@@ -171,10 +171,13 @@ vi.mock('google-auth-library', async (orig) => ({
   GoogleAuth: noModelClient('google-auth'),
 }));
 /** The real roll (pre-llm.ts is its only user), seeded with the pinned session, not the row's call. */
-const pin = vi.hoisted(() => ({ session: '' }));
+const pin = vi.hoisted(() => ({ session: '', calls: [] as string[] }));
 vi.mock('../../../../conversation/humanizer/utils.js', async (orig) => {
   const real = await orig<typeof import('../../../../conversation/humanizer/utils.js')>();
-  const seeded = (_call: string, id: string) => real.createDeterministicTrigger(pin.session, id);
+  const seeded = (call: string, id: string) => {
+    pin.calls.push(call); // R0: the code under test builds its roll here
+    return real.createDeterministicTrigger(pin.session, id);
+  };
   return { ...real, createDeterministicTrigger: seeded };
 });
 
@@ -210,6 +213,8 @@ const { createDeterministicTrigger } = await vi.importActual<HumanizerUtils>(
 );
 const { createDeterministicTrigger: rowRoll } =
   await import('../../../../conversation/humanizer/utils.js');
+const { getConversationHumanizer, resetConversationHumanizer } =
+  await import('../../../../conversation/humanizer/humanizer.js');
 
 type Ctx = Parameters<typeof processTurn>[0];
 type Result = Awaited<ReturnType<typeof processTurn>>;
@@ -728,7 +733,18 @@ describe('the model guard', () => {
     expect(SESSIONS).toEqual(expect.arrayContaining([QUIET, ASKS]));
     expect(asksQuestion(QUIET)).toBe(false);
     expect(asksQuestion(ASKS)).toBe(true);
-    // The pin's evidence: the roll a row's own call gets is the quiet session's, then the asking one's.
+    // The mock is live: the production humanizer (pre-llm.ts) builds its roll through it, for
+    // the call it runs on. A mock outside its import closure leaves this empty.
+    pin.calls.length = 0;
+    const probe = 'r0-pin-probe';
+    getConversationHumanizer(persona.id, probe).processUserMessage({
+      personaId: persona.id,
+      turnNumber: 3,
+      userMessage: ORDINARY,
+    });
+    resetConversationHumanizer(probe);
+    expect(pin.calls).toEqual([probe]);
+    // The roll a row's own call gets is the quiet session's, then the asking one's.
     const rowAsks = () =>
       rowRoll('flags-none-31', persona.id)(3, 'guidance_question_suggestion', 0.4);
     expect(rowAsks()).toBe(false);
