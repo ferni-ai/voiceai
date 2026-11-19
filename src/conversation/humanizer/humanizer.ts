@@ -16,7 +16,9 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { createSessionRegistry, registerGlobalRegistry } from '../../utils/session-registry.js';
 
+import { resetCallEngines } from './call-engines.js';
 import { PreLlmProcessor } from './pre-llm.js';
 import type { ContextGuidance, HumanizationContext, PreResponseActions } from './types.js';
 
@@ -27,7 +29,8 @@ const log = createLogger({ module: 'ConversationHumanizer' });
 // ============================================================================
 
 /**
- * Main humanizer class that coordinates pre-LLM processing
+ * Main humanizer class that coordinates pre-LLM processing. One per persona per call
+ * (getConversationHumanizer), on that call's engines (call-engines.ts).
  */
 export class ConversationHumanizer {
   private personaId: string;
@@ -35,9 +38,9 @@ export class ConversationHumanizer {
 
   private preLlm: PreLlmProcessor;
 
-  constructor(personaId: string, sessionId?: string) {
+  constructor(personaId: string, sessionId: string) {
     this.personaId = personaId;
-    this.sessionId = sessionId || `humanizer-${personaId}-${Date.now()}`;
+    this.sessionId = sessionId;
     this.preLlm = new PreLlmProcessor(this.personaId, this.sessionId);
 
     log.debug({ personaId, sessionId: this.sessionId }, 'ConversationHumanizer initialized');
@@ -46,16 +49,6 @@ export class ConversationHumanizer {
   // =========================================================================
   // SESSION MANAGEMENT
   // =========================================================================
-
-  /**
-   * Set the session ID for session-scoped state
-   */
-  setSessionContext(sessionId: string): void {
-    this.sessionId = sessionId;
-    this.preLlm = new PreLlmProcessor(this.personaId, sessionId);
-
-    log.debug({ sessionId }, 'Session context updated');
-  }
 
   /**
    * Change persona
@@ -152,30 +145,35 @@ export class ConversationHumanizer {
 // FACTORY
 // ============================================================================
 
-const humanizers = new Map<string, ConversationHumanizer>();
+// Each call's humanizers by persona; the cleanup handler frees them when the call ends.
+const callHumanizers = createSessionRegistry<Map<string, ConversationHumanizer>>(() => new Map(), {
+  name: 'call-humanizers',
+  cleanup: (humanizers) => humanizers.clear(),
+});
+registerGlobalRegistry(callHumanizers);
 
-export function getConversationHumanizer(personaId: string): ConversationHumanizer {
+/** The persona's humanizer on this call (its rolls are keyed on the call's session id). */
+export function getConversationHumanizer(
+  personaId: string,
+  sessionId: string
+): ConversationHumanizer {
+  const humanizers = callHumanizers.get(sessionId);
   let humanizer = humanizers.get(personaId);
   if (!humanizer) {
-    humanizer = new ConversationHumanizer(personaId);
+    humanizer = new ConversationHumanizer(personaId, sessionId);
     humanizers.set(personaId, humanizer);
   }
   return humanizer;
 }
 
-export function resetConversationHumanizer(personaId?: string): void {
-  if (personaId) {
-    const humanizer = humanizers.get(personaId);
-    if (humanizer) {
-      humanizer.reset();
-    }
-    humanizers.delete(personaId);
-  } else {
-    for (const humanizer of humanizers.values()) {
-      humanizer.reset();
-    }
-    humanizers.clear();
-  }
+/**
+ * Frees one call's humanizers and engines, or every call's with no id. For tests and
+ * shutdown: a call's start must not clear another live call's.
+ */
+export function resetConversationHumanizer(sessionId?: string): void {
+  if (sessionId) callHumanizers.reset(sessionId);
+  else callHumanizers.resetAll();
+  resetCallEngines(sessionId);
 }
 
 export default ConversationHumanizer;

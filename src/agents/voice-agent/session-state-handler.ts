@@ -22,7 +22,7 @@ import {
 } from './music-handler.js';
 // Tool execution tracking - prevents dead air check-in during active tool calls
 import { getSessionFlags } from '../../config/voice-humanization-flags.js';
-import { getActiveListeningEngine } from '../../conversation/active-listening/index.js';
+import { callEngines } from '../../conversation/humanizer/index.js';
 import {
   analyzeSilence,
   recordSilence,
@@ -417,8 +417,8 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
     isMusicPlaying: false,
   };
 
-  // Active listening engine for backchannels
-  const activeListening = getActiveListeningEngine();
+  // Active listening engine for backchannels: this call's, shared with its humanizer (#3875)
+  const activeListening = callEngines(sessionId).listening;
 
   // Live backchanneling service (breath-pause aware)
   const voiceFlags = getSessionFlags(sessionId);

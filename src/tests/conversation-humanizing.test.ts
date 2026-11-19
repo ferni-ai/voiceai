@@ -517,7 +517,7 @@ describe('ConversationHumanizer', () => {
 
   beforeEach(() => {
     resetConversationHumanizer();
-    humanizer = getConversationHumanizer('ferni');
+    humanizer = getConversationHumanizer('ferni', 'test-call');
   });
 
   afterEach(() => {

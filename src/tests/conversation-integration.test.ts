@@ -318,7 +318,7 @@ describe('Conversation Integration Tests', () => {
 
   describe('Conversation Humanizer', () => {
     it('should process user messages and return pre-response actions', () => {
-      const humanizer = getConversationHumanizer('test-persona');
+      const humanizer = getConversationHumanizer('test-persona', 'test-call');
 
       const actions = humanizer.processUserMessage({
         personaId: 'test-persona',
@@ -453,7 +453,7 @@ describe('Conversation Integration Tests', () => {
 
     it('should have memory callbacks reference actual statements', () => {
       const memory = getConversationalMemory();
-      const humanizer = getConversationHumanizer('test-persona');
+      const humanizer = getConversationHumanizer('test-persona', 'test-call');
 
       // Record a memorable statement (using correct property: wasPersonal)
       memory.recordUserMessage('My son just graduated from college!', {

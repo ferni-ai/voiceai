@@ -42,7 +42,6 @@ import { resetActiveListeningEngine as _resetActiveListening } from './active-li
 import { resetConversationRhythmTracker as _resetConversationRhythm } from './conversation-rhythm.js';
 import { resetConversationalMemory as _resetConversationalMemory } from './conversational-memory/index.js';
 import { resetEmotionalArcTracker as _resetEmotionalArc } from './emotional-arc.js';
-import { resetConversationHumanizer as _resetHumanizer } from './humanizer/index.js';
 import { resetInterruptionHandler as _resetInterruption } from './interruption-handler.js';
 import { resetQuestionPatternEngine as _resetQuestionPatterns } from './question-patterns/index.js';
 import { resetResponseDynamicsEngine as _resetResponseDynamics } from './response-dynamics.js';
@@ -538,7 +537,9 @@ export {
  *
  * Only process-wide singletons are reset here. Session- and user-keyed engines
  * register with the global session registry, which the voice agent's cleanup
- * handler clears per session when the call ends.
+ * handler clears per session when the call ends. The humanizers and their engines
+ * are per call (humanizer/call-engines.ts), so a call's start leaves another live
+ * call's alone.
  */
 export function resetAllConversationState(): void {
   _resetEmotionalArc();
@@ -549,7 +550,6 @@ export function resetAllConversationState(): void {
   _resetActiveListening();
   _resetConversationalMemory();
   _resetQuestionPatterns();
-  _resetHumanizer();
   _resetSilencePresence();
   _resetConversationRhythm();
   // Reset thinking phrase coordinator (global singleton)

@@ -44,6 +44,7 @@ function humanizingInput() {
     analysis: { emotion: { primary: 'neutral', distressLevel: 0, intensity: 0.2 }, topics: {} },
     personaId: 'ferni',
     turnNumber: 9,
+    services: { sessionId: 'call-riley-test' },
   } as unknown as Parameters<typeof buildConversationHumanizingContext>[0];
 }
 

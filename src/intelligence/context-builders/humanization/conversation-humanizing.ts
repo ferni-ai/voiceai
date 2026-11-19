@@ -46,10 +46,10 @@ interface ConversationHumanizingInput extends ContextBuilderInput {
 export function buildConversationHumanizingContext(
   input: ConversationHumanizingInput
 ): ContextInjection[] {
-  const { userText, analysis, personaId, turnNumber } = input;
+  const { userText, analysis, personaId, turnNumber, services } = input;
 
-  // Get the humanizer for this persona
-  const humanizer = getConversationHumanizer(personaId);
+  // This persona's humanizer on this call (#3875)
+  const humanizer = getConversationHumanizer(personaId, services.sessionId);
 
   // Build humanization context
   const topic = analysis.topics?.detected?.[0] || analysis.topics?.primary || undefined;
@@ -130,13 +130,16 @@ export function formatConversationHumanizingForPrompt(injections: ContextInjecti
 /**
  * Get a summary of humanizing features for this persona
  */
-export function getHumanizingSummary(personaId: string): {
+export function getHumanizingSummary(
+  personaId: string,
+  sessionId: string
+): {
   unresolvedThreads: string[];
   commitments: Array<{ what: string; who: 'user' | 'agent'; fulfilled: boolean }>;
   emotionalTrajectory: string;
   suggestedPacing: string;
 } {
-  const humanizer = getConversationHumanizer(personaId);
+  const humanizer = getConversationHumanizer(personaId, sessionId);
   const emotional = getEmotionalArcTracker();
 
   const arc = emotional.getArc();
