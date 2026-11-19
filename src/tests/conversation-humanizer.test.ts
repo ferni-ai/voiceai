@@ -14,10 +14,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import {
   getConversationHumanizer,
-  resetConversationHumanizer,
   type ConversationHumanizer,
   type HumanizationContext,
 } from '../conversation/humanizer/index.js';
+import { resetAllSessionsGlobally, resetSessionGlobally } from '../utils/session-registry.js';
 
 // ============================================================================
 // TESTS
@@ -25,18 +25,18 @@ import {
 
 describe('ConversationHumanizer', () => {
   beforeEach(() => {
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
   });
 
   afterEach(() => {
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
   });
 
   // --------------------------------------------------------------------------
   // Singleton Pattern
   // --------------------------------------------------------------------------
 
-  describe('Singleton Pattern', () => {
+  describe('One humanizer per persona per call', () => {
     it('should return the same instance for the same persona on a call', () => {
       const instance1 = getConversationHumanizer('ferni', 'test-call');
       const instance2 = getConversationHumanizer('ferni', 'test-call');
@@ -51,7 +51,7 @@ describe('ConversationHumanizer', () => {
 
     it('should create new instance after reset', () => {
       const instance1 = getConversationHumanizer('ferni', 'test-call');
-      resetConversationHumanizer();
+      resetAllSessionsGlobally();
       const instance2 = getConversationHumanizer('ferni', 'test-call');
       expect(instance2).toBeDefined();
     });
@@ -60,7 +60,7 @@ describe('ConversationHumanizer', () => {
       const thisCall = getConversationHumanizer('ferni', 'test-call');
       const otherCall = getConversationHumanizer('ferni', 'other-call');
 
-      resetConversationHumanizer('test-call');
+      resetSessionGlobally('test-call');
 
       // This call's humanizer should be new, the other call's the same
       expect(getConversationHumanizer('ferni', 'test-call')).not.toBe(thisCall);

@@ -14,16 +14,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Conversation module exports
 import {
-  getActiveListeningEngine,
-  resetActiveListeningEngine,
+  ActiveListeningEngine,
   getEmotionalArcTracker,
   resetEmotionalArcTracker,
   getStoryTimingEngine,
   resetStoryTimingEngine,
-  getConversationalMemory,
-  resetConversationalMemory,
+  ConversationalMemoryEngine,
   getConversationHumanizer,
-  resetConversationHumanizer,
   getHumanizingConfig,
   resetHumanizingConfig,
   applyPreset,
@@ -33,6 +30,7 @@ import {
 
 // Proactive starters
 import { generateProactiveOpener, type OpenerContext } from '../conversation/proactive-starters.js';
+import { resetAllSessionsGlobally } from '../utils/session-registry.js';
 
 // Mock persona config
 const mockPersonaConfig = {
@@ -49,17 +47,15 @@ const mockPersonaConfig = {
 describe('Conversation Integration Tests', () => {
   beforeEach(() => {
     // Reset all conversation state
-    resetActiveListeningEngine();
     resetEmotionalArcTracker();
     resetStoryTimingEngine();
-    resetConversationalMemory();
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
     resetHumanizingConfig();
   });
 
   describe('Active Listening Engine', () => {
     it('should generate speech backchannels with persona style', () => {
-      const engine = getActiveListeningEngine();
+      const engine = new ActiveListeningEngine();
 
       const context: BackchannelContext = {
         userEmotion: 'neutral',
@@ -82,7 +78,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should generate empathy backchannels for emotional contexts', () => {
-      const engine = getActiveListeningEngine();
+      const engine = new ActiveListeningEngine();
 
       const emotionalContext: BackchannelContext = {
         userEmotion: 'sad',
@@ -99,7 +95,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should generate silence-aware backchannels', () => {
-      const engine = getActiveListeningEngine();
+      const engine = new ActiveListeningEngine();
 
       // Short silence - should not generate backchannel
       const shortSilence = engine.getSilenceBackchannel('ferni', {
@@ -122,7 +118,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should not backchannel in first 2 turns', () => {
-      const engine = getActiveListeningEngine();
+      const engine = new ActiveListeningEngine();
 
       const backchannel = engine.getSilenceBackchannel('ferni', {
         silenceDurationMs: 5000,
@@ -278,7 +274,7 @@ describe('Conversation Integration Tests', () => {
 
   describe('Conversational Memory', () => {
     it('should record user statements', () => {
-      const memory = getConversationalMemory();
+      const memory = new ConversationalMemoryEngine();
 
       // Record a message (using correct property: wasPersonal)
       memory.recordUserMessage("I'm worried about my daughter's college fund", {
@@ -295,7 +291,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should track topics from messages', () => {
-      const memory = getConversationalMemory();
+      const memory = new ConversationalMemoryEngine();
 
       memory.recordUserMessage("Let's talk about retirement", { topic: 'retirement' });
 
@@ -305,7 +301,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should detect topic from message if not provided', () => {
-      const memory = getConversationalMemory();
+      const memory = new ConversationalMemoryEngine();
 
       // Record message without explicit topic - should auto-detect
       memory.recordUserMessage("I'm thinking about my retirement savings");
@@ -452,7 +448,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should have memory callbacks reference actual statements', () => {
-      const memory = getConversationalMemory();
+      const memory = new ConversationalMemoryEngine();
       const humanizer = getConversationHumanizer('test-persona', 'test-call');
 
       // Record a memorable statement (using correct property: wasPersonal)
@@ -475,7 +471,7 @@ describe('Conversation Integration Tests', () => {
     });
 
     it('should coordinate backchannels with silence handling', () => {
-      const engine = getActiveListeningEngine();
+      const engine = new ActiveListeningEngine();
 
       // Speech backchannel
       const speechBackchannel = engine.getBackchannel('maya-santos', {

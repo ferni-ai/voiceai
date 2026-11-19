@@ -9,11 +9,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   ConversationHumanizer,
   getConversationHumanizer,
-  resetConversationHumanizer,
   type HumanizationContext,
   type PreResponseActions,
   type ContextGuidance,
 } from '../humanizer/index.js';
+import { resetAllSessionsGlobally, resetSessionGlobally } from '../../utils/session-registry.js';
 
 // ============================================================================
 // TEST SETUP
@@ -25,12 +25,12 @@ describe('ConversationHumanizer', () => {
   let humanizer: ConversationHumanizer;
 
   beforeEach(() => {
-    resetConversationHumanizer(testSessionId);
+    resetSessionGlobally(testSessionId);
     humanizer = new ConversationHumanizer(testPersonaId, testSessionId);
   });
 
   afterEach(() => {
-    resetConversationHumanizer(testSessionId);
+    resetSessionGlobally(testSessionId);
   });
 
   // ==========================================================================
@@ -264,14 +264,14 @@ describe('ConversationHumanizer', () => {
 describe('humanizer factory functions', () => {
   it("should free one call's humanizers", () => {
     const humanizer = getConversationHumanizer('test-persona', 'call-a');
-    resetConversationHumanizer('call-a');
+    resetSessionGlobally('call-a');
     expect(getConversationHumanizer('test-persona', 'call-a')).not.toBe(humanizer);
   });
 
   it("should free every call's humanizers", () => {
     const a = getConversationHumanizer('persona1', 'call-a');
     const b = getConversationHumanizer('persona2', 'call-b');
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
     expect(getConversationHumanizer('persona1', 'call-a')).not.toBe(a);
     expect(getConversationHumanizer('persona2', 'call-b')).not.toBe(b);
   });

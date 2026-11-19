@@ -38,13 +38,9 @@
  */
 
 // Import reset functions for local use
-import { resetActiveListeningEngine as _resetActiveListening } from './active-listening.js';
 import { resetConversationRhythmTracker as _resetConversationRhythm } from './conversation-rhythm.js';
-import { resetConversationalMemory as _resetConversationalMemory } from './conversational-memory/index.js';
 import { resetEmotionalArcTracker as _resetEmotionalArc } from './emotional-arc.js';
 import { resetInterruptionHandler as _resetInterruption } from './interruption-handler.js';
-import { resetQuestionPatternEngine as _resetQuestionPatterns } from './question-patterns/index.js';
-import { resetResponseDynamicsEngine as _resetResponseDynamics } from './response-dynamics.js';
 import { resetSilencePresenceEngine as _resetSilencePresence } from './silence-presence.js';
 import { resetStoryTimingEngine as _resetStoryTiming } from './story-timing.js';
 import { resetThinkingPhraseCoordinator as _resetThinkingPhraseCoordinator } from './thinking-phrase-coordinator.js';
@@ -71,8 +67,6 @@ export {
 
 // Response Dynamics (length adaptation, topic transitions)
 export {
-  getResponseDynamicsEngine,
-  resetResponseDynamicsEngine,
   ResponseDynamicsEngine,
   type PacingAnalysis,
   type ResponseLengthRecommendation,
@@ -145,8 +139,6 @@ export {
 // Active Listening (backchanneling, mirroring, silence handling)
 export {
   ActiveListeningEngine,
-  getActiveListeningEngine,
-  resetActiveListeningEngine,
   type Backchannel,
   type BackchannelContext,
   type ClarifyingQuestion,
@@ -156,8 +148,6 @@ export {
 // Conversational Memory (callbacks, threading, commitments, topic detection)
 export {
   ConversationalMemoryEngine,
-  getConversationalMemory,
-  resetConversationalMemory,
   type ConversationCommitment,
   type ConversationThread,
   type MemoryCallback,
@@ -168,9 +158,7 @@ export {
 
 // Question Patterns (diverse question types for natural conversation)
 export {
-  getQuestionPatternEngine,
   QuestionPatternEngine,
-  resetQuestionPatternEngine,
   type Question,
   type QuestionContext,
   type QuestionType,
@@ -180,7 +168,6 @@ export {
 export {
   ConversationHumanizer,
   getConversationHumanizer,
-  resetConversationHumanizer,
   type ContextGuidance,
   type HumanizationContext,
   type PreResponseActions,
@@ -537,19 +524,15 @@ export {
  *
  * Only process-wide singletons are reset here. Session- and user-keyed engines
  * register with the global session registry, which the voice agent's cleanup
- * handler clears per session when the call ends. The humanizers and their engines
- * are per call (humanizer/call-engines.ts), so a call's start leaves another live
- * call's alone.
+ * handler clears per session when the call ends. That includes the humanizers and the
+ * engines that keep the caller's words (humanizer/call-engines.ts), so a call's start
+ * leaves another live call's alone.
  */
 export function resetAllConversationState(): void {
   _resetEmotionalArc();
-  _resetResponseDynamics();
   _resetInterruption();
   _resetTurnTaking();
   _resetStoryTiming();
-  _resetActiveListening();
-  _resetConversationalMemory();
-  _resetQuestionPatterns();
   _resetSilencePresence();
   _resetConversationRhythm();
   // Reset thinking phrase coordinator (global singleton)

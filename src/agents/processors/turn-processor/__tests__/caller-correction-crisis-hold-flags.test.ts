@@ -213,8 +213,9 @@ const { createDeterministicTrigger } = await vi.importActual<HumanizerUtils>(
 );
 const { createDeterministicTrigger: rowRoll } =
   await import('../../../../conversation/humanizer/utils.js');
-const { getConversationHumanizer, resetConversationHumanizer } =
+const { getConversationHumanizer } =
   await import('../../../../conversation/humanizer/humanizer.js');
+const { resetSessionGlobally } = await import('../../../../utils/session-registry.js');
 
 type Ctx = Parameters<typeof processTurn>[0];
 type Result = Awaited<ReturnType<typeof processTurn>>;
@@ -742,7 +743,7 @@ describe('the model guard', () => {
       turnNumber: 3,
       userMessage: ORDINARY,
     });
-    resetConversationHumanizer(probe);
+    resetSessionGlobally(probe);
     expect(pin.calls).toEqual([probe]);
     // The roll a row's own call gets is the quiet session's, then the asking one's.
     const rowAsks = () =>

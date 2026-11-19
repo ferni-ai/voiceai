@@ -18,7 +18,6 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { createSessionRegistry, registerGlobalRegistry } from '../../utils/session-registry.js';
 
-import { resetCallEngines } from './call-engines.js';
 import { PreLlmProcessor } from './pre-llm.js';
 import type { ContextGuidance, HumanizationContext, PreResponseActions } from './types.js';
 
@@ -164,16 +163,6 @@ export function getConversationHumanizer(
     humanizers.set(personaId, humanizer);
   }
   return humanizer;
-}
-
-/**
- * Frees one call's humanizers and engines, or every call's with no id. For tests and
- * shutdown: a call's start must not clear another live call's.
- */
-export function resetConversationHumanizer(sessionId?: string): void {
-  if (sessionId) callHumanizers.reset(sessionId);
-  else callHumanizers.resetAll();
-  resetCallEngines(sessionId);
 }
 
 export default ConversationHumanizer;

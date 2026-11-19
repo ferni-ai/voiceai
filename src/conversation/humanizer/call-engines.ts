@@ -17,7 +17,7 @@
 import { createSessionRegistry, registerGlobalRegistry } from '../../utils/session-registry.js';
 import { ActiveListeningEngine } from '../active-listening/index.js';
 import { ConversationalMemoryEngine } from '../conversational-memory/index.js';
-import { QuestionPatternEngine } from '../question-patterns/engine.js';
+import { QuestionPatternEngine } from '../question-patterns/index.js';
 import { ResponseDynamicsEngine } from '../response-dynamics.js';
 
 export interface CallEngines {
@@ -49,10 +49,4 @@ registerGlobalRegistry(callEngineRegistry);
 /** The call's engines, created on first use. */
 export function callEngines(sessionId: string): CallEngines {
   return callEngineRegistry.get(sessionId);
-}
-
-/** Frees one call's engines, or every call's with no id (tests and shutdown). */
-export function resetCallEngines(sessionId?: string): void {
-  if (sessionId) callEngineRegistry.reset(sessionId);
-  else callEngineRegistry.resetAll();
 }

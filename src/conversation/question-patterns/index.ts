@@ -29,25 +29,3 @@ export { PERSONA_QUESTION_STYLES } from './persona-styles.js';
 
 // Engine
 export { QuestionPatternEngine, default } from './engine.js';
-
-// ============================================================================
-// SINGLETON
-// ============================================================================
-
-import { QuestionPatternEngine } from './engine.js';
-
-let instance: QuestionPatternEngine | null = null;
-
-export function getQuestionPatternEngine(): QuestionPatternEngine {
-  if (!instance) {
-    instance = new QuestionPatternEngine();
-  }
-  return instance;
-}
-
-export function resetQuestionPatternEngine(): void {
-  if (instance) {
-    instance.reset();
-  }
-  instance = null;
-}

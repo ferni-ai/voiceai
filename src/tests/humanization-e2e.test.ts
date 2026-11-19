@@ -9,17 +9,13 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import { resetConversationHumanizer } from '../conversation/humanizer/index.js';
 import {
   getInterruptionHandler,
   resetInterruptionHandler,
   type InterruptionHandler,
 } from '../conversation/interruption-handler.js';
-import {
-  getActiveListeningEngine,
-  resetActiveListeningEngine,
-} from '../conversation/active-listening/index.js';
 import { getHumanizingConfig } from '../conversation/humanizing-config.js';
+import { resetAllSessionsGlobally } from '../utils/session-registry.js';
 
 // ============================================================================
 // INTERRUPTION HANDLER TESTS
@@ -243,14 +239,12 @@ describe('InterruptionHandler', () => {
 
 describe('Humanization Pipeline E2E', () => {
   beforeEach(() => {
-    resetConversationHumanizer();
-    resetActiveListeningEngine();
+    resetAllSessionsGlobally();
     resetInterruptionHandler();
   });
 
   afterEach(() => {
-    resetConversationHumanizer();
-    resetActiveListeningEngine();
+    resetAllSessionsGlobally();
     resetInterruptionHandler();
   });
 

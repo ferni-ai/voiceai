@@ -11,11 +11,9 @@
  * @module tests/conversational-memory
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 import {
-  getConversationalMemory,
-  resetConversationalMemory,
   ConversationalMemoryEngine,
   type ConversationThread,
   type UserStatement,
@@ -33,31 +31,7 @@ describe('ConversationalMemoryEngine', () => {
   let engine: ConversationalMemoryEngine;
 
   beforeEach(() => {
-    resetConversationalMemory();
-    engine = getConversationalMemory();
-  });
-
-  afterEach(() => {
-    resetConversationalMemory();
-  });
-
-  // --------------------------------------------------------------------------
-  // Singleton Pattern
-  // --------------------------------------------------------------------------
-
-  describe('Singleton Pattern', () => {
-    it('should return the same instance on multiple calls', () => {
-      const instance1 = getConversationalMemory();
-      const instance2 = getConversationalMemory();
-      expect(instance1).toBe(instance2);
-    });
-
-    it('should create new instance after reset', () => {
-      const instance1 = getConversationalMemory();
-      resetConversationalMemory();
-      const instance2 = getConversationalMemory();
-      expect(instance2).toBeDefined();
-    });
+    engine = new ConversationalMemoryEngine();
   });
 
   // --------------------------------------------------------------------------
