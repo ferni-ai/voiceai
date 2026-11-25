@@ -89,6 +89,44 @@ describe('selfRecallNote', () => {
   });
 });
 
+describe('selfRecallNote, asked about his own past in words that name no topic', () => {
+  const NOT_HERE = "Answer only from these; if it isn't here, say you don't remember.";
+
+  it('answers "what were you into last time" with the newest thing he told', () => {
+    const n = note('What were you into last time we talked?') ?? '';
+    expect(n).toMatch(/^\[ABOUT YOU: You told them: You and your wife decided against/);
+    expect(n).toContain(NOT_HERE);
+    expect(tokens(n)).toBeLessThanOrEqual(SELF_RECALL_TOKENS);
+  });
+
+  it('answers "that thing you mentioned the other day" the same way', () => {
+    expect(note('What was that thing you mentioned the other day?')).toContain(NOT_HERE);
+  });
+
+  it('answers "did you ever finish it" from what he told, never a guess', () => {
+    const n = note('Oh, and did you ever finish it?') ?? '';
+    expect(n).toContain('You told them:');
+    expect(n).toContain(NOT_HERE);
+  });
+
+  it('says he told them nothing when the ledger is empty, so he names nothing', () => {
+    const n = note('What were you into last time we talked?', []) ?? '';
+    expect(n).toMatch(/^\[ABOUT YOU: You haven't told them about this\./);
+    expect(n).toContain("say you don't remember");
+    expect(tokens(n)).toBeLessThanOrEqual(SELF_RECALL_TOKENS);
+  });
+
+  it('says nothing when the past they mean is their own', () => {
+    expect(note('Last time I saw my brother he finished the whole pizza.')).toBeNull();
+    expect(note('I painted the fence the other day. Are you a fan of jazz?')).toBeNull();
+  });
+
+  it('says nothing for a hard line that asks about him without naming his past', () => {
+    expect(note('Earlier I felt like giving up. Have you ever felt that way?')).toBeNull();
+    expect(note('Have you ever felt this hopeless before?')).toBeNull();
+  });
+});
+
 describe('canonFor and inSecondPerson', () => {
   it('maps canon questions to their lines, and only when the bundle has one', () => {
     expect(canonFor('Where did you grow up again?', CANON)).toEqual([CANON.origin]);

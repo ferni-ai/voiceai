@@ -50,6 +50,19 @@ const ASKS_HIM =
 const RECENT =
   /\b(?:weekend|lately|since|new with you|what's new|up to|been doing|been up|how(?:'ve| have) you been|this week|last week|today)\b/i;
 
+/**
+ * "What were you into last time", "that thing you mentioned the other day", "did you ever
+ * finish it": his own past, asked in words that name no topic. Without a note the model
+ * named a book he never told them about and said he finished it (nightly 2026-11-15).
+ */
+const PAST_ASK = /\b(?:last time|the other day|earlier|did you (?:ever )?finish)\b/i;
+/** The past word and the question to him in one sentence, so "Earlier I felt..." plus an unrelated "have you ever" is not one. */
+const asksHisPast = (said: string): boolean =>
+  said.split(/(?<=[.?!])\s+/).some((s) => ASKS_HIM.test(s) && PAST_ASK.test(s));
+const ONLY_THESE = "Answer only from these; if it isn't here, say you don't remember.";
+const NOTHING_TOLD =
+  "[ABOUT YOU: You haven't told them about this. Don't name something now; say you don't remember.]";
+
 /** Words that point at the same thing in a question and in a fact, by thing. */
 const TOPICS: Record<string, string> = {
   book: 'book books reading read novel essays stories',
@@ -119,14 +132,17 @@ export function selfRecallNote(
   const asked = keys(unnamed(said));
   const newest = [...told].sort((a, b) => b.saidAt.localeCompare(a.saidAt));
   const recent = RECENT.test(said);
+  const past = asksHisPast(said);
   const relevant = newest.filter((f) => [...keys(unnamed(f.fact))].some((k) => asked.has(k)));
-  const facts = relevant.length > 0 ? relevant : recent ? newest.slice(0, 2) : [];
-  if (pins.length === 0 && facts.length === 0) return null;
+  const facts = relevant.length > 0 ? relevant : recent || past ? newest.slice(0, 2) : [];
+  if (pins.length === 0 && facts.length === 0) return past ? NOTHING_TOLD : null;
   // On the eval he retold the weekend he'd told a week before as "last
   // weekend" (7 of 18): say outright that it was an earlier one.
   const how = recent
     ? `Those happened before you told them${/\bweekend\b/i.test(said) ? ', not this past weekend' : ''}. What's happened since is something else, small, that fits them.`
-    : 'Answer from these; the newest is how it stands now.';
+    : past
+      ? ONLY_THESE
+      : 'Answer from these; the newest is how it stands now.';
   let note = `[ABOUT YOU: ${pins.join(' ')}`.trimEnd();
   const lines: string[] = [];
   for (const f of facts) {
