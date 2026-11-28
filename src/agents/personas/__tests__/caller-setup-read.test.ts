@@ -43,6 +43,43 @@ describe('callerMove: "and you" mid-line (CALLER_SETUP_READ)', () => {
     expect(callerMove(line, OFF)).toBe('about_ferni');
     expect(callerMove(line, ON)).toBe('about_ferni');
   });
+
+  // A tag after "and you", or a question to him: no list of exempt tags can name them all.
+  const STILL_ABOUT_HIM = [
+    'pretty good and you man',
+    'not bad and you buddy',
+    'good and you guys?',
+    'not bad and you my friend?',
+    'doing okay and you yourself?',
+    'and you have a dog right?',
+    'and you like jazz too, right?',
+    'wait and you live in seattle?',
+    // Fresh lines, named by no verifier: a tag and two questions to him.
+    'fine thanks and you sir',
+    'and you sleep okay last night?',
+    'and you work from home, right?',
+  ];
+
+  it.each(STILL_ABOUT_HIM)(
+    'flag on: a tag or a question to him still asks about him: %s',
+    (line) => {
+      expect(callerMove(line, OFF)).toBe('about_ferni');
+      expect(callerMove(line, ON)).toBe('about_ferni');
+    }
+  );
+
+  // The first is the round-one setup line; the other three are fresh, named by no verifier.
+  const STORY_SETUPS = [
+    'And you know what he did next?',
+    "and you'll never guess who called",
+    'and you should have seen his face',
+    "and you can't imagine the line at the counter",
+  ];
+
+  it.each(STORY_SETUPS)('flag on: "and you" that opens their story is a share: %s', (line) => {
+    expect(callerMove(line, OFF)).toBe('about_ferni');
+    expect(callerMove(line, ON)).toBe('share');
+  });
 });
 
 describe('callerSharing: a short setup holds his own story (CALLER_SETUP_READ)', () => {

@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// on: "and you" with a word straight after ("And you know what the thing is?") is the caller's own setup, not a question about Ferni, and a short setup line holds his own story (caller-move.ts). off = every "and you" asks about him.
+// on: "and you" that opens a story ("And you know what the thing is?", "and you won't believe") is the caller's own setup, not a question about Ferni, and a short setup line holds his own story (caller-move.ts). Every other "and you" still asks about him. off = every "and you" asks about him.
 export const CALLER_SETUP_READ = {
   default: 'off',
   owner: 'voice',

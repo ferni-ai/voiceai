@@ -63,14 +63,17 @@ export const ABOUT_THEIR_THINGS =
   /\b(?:do|did|can|could|would|will) you (?:still |even |actually )?(?:have|know|remember|keep|save|store|see|get|call|text|reach|ring|phone|message|email|send)\b(?:\s+\w+)?\s+(?:my|me|mine|our|us)\b/i;
 
 /**
- * CALLER_SETUP_READ=on: "and you" hands the turn to him only where it ends a
- * clause: the line ends, punctuation follows ("Not bad, and you? Busy day?"),
- * or only his name or a tag does ("pretty good and you ferni", "and you
- * though"). With a word straight after, "you" opens their own clause, the setup
- * to a punchline: on dev "And you know what the thing is?" read as about_ferni
- * and he told a story of his own about Hollis (#3810).
+ * CALLER_SETUP_READ=on: "and you" is the caller's own setup, not a question
+ * about him, only where it opens a story: "and you know what", "and you won't
+ * believe", "and you'll never guess", "and you should have seen", "and you
+ * can't imagine". On dev "And you know what the thing is?" read as about_ferni
+ * and he told a story of his own about Hollis (#3810). Every other "and you"
+ * still asks about him: a hand-back with a tag after it ("and you man", "and
+ * you my friend?") or a question to him ("and you have a dog, right?"). A list
+ * of exempt tags kept missing new ones, so the list names the setups instead.
  */
-const AND_YOU_OPENS_THEIR_CLAUSE = /\band you(?=\s+(?!(?:ferni|though|tho|too)\b)[a-z'])/gi;
+const AND_YOU_STORY_SETUP =
+  /\band you(?=(?:'ll| will)? never guess\b|\s+(?:know what|won'?t believe|wouldn'?t believe|will not believe|should(?:'?ve| have| of) (?:seen|heard)|can'?t imagine)\b)/gi;
 
 export function callerMove(
   text: string,
@@ -81,9 +84,7 @@ export function callerMove(
   if (words <= 3 && ACK.test(t)) return 'ack';
   if (isLookup(t)) return 'lookup';
   if (ASKS_FOR_MORE.test(t) || ABOUT_THEIR_THINGS.test(t)) return 'request';
-  const aboutHim = flagOn('CALLER_SETUP_READ', env)
-    ? t.replace(AND_YOU_OPENS_THEIR_CLAUSE, 'and')
-    : t;
+  const aboutHim = flagOn('CALLER_SETUP_READ', env) ? t.replace(AND_YOU_STORY_SETUP, 'and') : t;
   if (ABOUT_FERNI.test(aboutHim)) return 'about_ferni';
   if (OPINION_ASK.test(t)) return 'request';
   return 'share';
