@@ -17,7 +17,8 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 
-const log = createLogger({ module: 'AccountName' });
+// Made at the write, not at import: a test that mocks safe-logger without createLogger can still load this.
+const log = () => createLogger({ module: 'AccountName' });
 
 export type NameSource = 'confirm' | 'settings' | 'onboarding';
 /** api: a screen, not a call; call: a call's start, phone and app not told apart. */
@@ -42,7 +43,7 @@ export const SETTINGS_PREFERRED_NAME = {
 
 /** One words-free line per account name write. Only these three fields are logged. */
 export function logNameSaved({ source, sessionKind, hadName }: NameSave): void {
-  log.info({ source, sessionKind, hadName }, 'NAME_SAVED');
+  log().info({ source, sessionKind, hadName }, 'NAME_SAVED');
 }
 
 /**
