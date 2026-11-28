@@ -236,6 +236,22 @@ describe('outreach waits for the caller', () => {
     expect(textsSent()).toEqual([['+15551230001', 'Running late, love you']]);
   });
 
+  it('a yes over a held barge-in pause is not the answer; the same yes after the pause lands is', async () => {
+    // BARGE_IN_PAUSE_HOLD keeps Ferni audible for ~750 ms while LiveKit already reads 'listening'.
+    const audio = { holdActive: true };
+    const call = liveCall();
+    Object.assign(call.session, { output: { audio } });
+    await call.call('reachOut', TO_MOM, 'c1');
+    call.caller('yeah');
+    await call.call('reachOut', TO_MOM, 'c2');
+    expect(textsSent()).toEqual([]); // said over the read-back: it does not count
+
+    audio.holdActive = false; // the pause applied (or the flag is off)
+    call.caller('yes please');
+    await call.call('reachOut', TO_MOM, 'c3');
+    expect(textsSent()).toEqual([['+15551230001', 'Running late, love you']]);
+  });
+
   it('a yes cut into two speech-to-text finals still sends, once', async () => {
     const call = liveCall();
     await call.call('reachOut', TO_MOM, 'c1');

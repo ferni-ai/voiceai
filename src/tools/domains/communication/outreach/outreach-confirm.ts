@@ -242,13 +242,19 @@ function continues(
   return pending.spec === spec && spec.sameAction(pending.args, args);
 }
 
+/** A held barge-in pause (BARGE_IN_PAUSE_HOLD): the state reads 'listening' but Ferni is still audible. */
+function pauseHeld(session: { output?: { audio?: object | null } }): boolean {
+  const audio = session.output?.audio;
+  return !!audio && 'holdActive' in audio && audio.holdActive === true;
+}
+
 /**
  * Listeners for a live AgentSession: the caller's final transcripts and tool
  * outputs. If `speakerIsOwner` returns false, no reply on this call confirms.
  * `note` tells the model what the server sent on a yes (OUTREACH_SERVER_CONFIRM).
  */
 export function outreachConfirmListeners(
-  session: { agentState?: string },
+  session: { agentState?: string; output?: { audio?: object | null } },
   speakerIsOwner?: () => boolean,
   note?: (text: string) => void
 ) {
@@ -258,7 +264,7 @@ export function outreachConfirmListeners(
     onTranscript: (event: unknown) => {
       const e = event as { transcript?: string; isFinal?: boolean };
       if (!e.isFinal || !e.transcript?.trim()) return;
-      const agentSpeaking = session.agentState === 'speaking';
+      const agentSpeaking = session.agentState === 'speaking' || pauseHeld(session);
       record(session, { kind: 'caller', text: e.transcript, agentSpeaking });
       if (serverConfirmOn()) settleThenSend(serverGate, session, logFor(session));
     },

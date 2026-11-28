@@ -49,6 +49,7 @@ const PAUSE_HOLD_MS = 750;
 /** The caller's voice as LiveKit's AgentSession shows it (the owner; absent on a bare owner). */
 interface CallerVoice {
   userState?: string;
+  agentState?: string;
   on?: (event: string, handler: (ev: unknown) => void) => unknown;
   off?: (event: string, handler: (ev: unknown) => void) => unknown;
 }
@@ -105,6 +106,14 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   static readonly holdMs = PAUSE_HOLD_MS;
   /** BARGE_IN_PAUSE_HOLD: LiveKit's pause, waiting to see whether the caller keeps speaking. */
   private deferred?: { timer: ReturnType<typeof setTimeout>; since: number; off: () => void };
+
+  /**
+   * A pause is being held (BARGE_IN_PAUSE_HOLD): the caller spoke over Ferni, but his audio is
+   * still playing. Readers of "is Ferni audible" (the consent window) count this as speaking.
+   */
+  get holdActive(): boolean {
+    return this.deferred !== undefined;
+  }
 
   constructor(
     readonly inner: voice.AudioOutput,
@@ -179,6 +188,9 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     if (this.paused || !flagOn('BARGE_IN_PAUSE_HOLD')) return false;
     const caller = this.owner as CallerVoice;
     if (caller.userState !== 'speaking') return false; // no overlap now (or unknown): as on main
+    // Only the SDK's barge-in pause: Ferni is speaking when it comes. A reply that launches while the
+    // caller is already talking (the SDK's launch pauses) is paused at once, or it would talk over them.
+    if (caller.agentState !== 'speaking') return false;
     const onState = (ev: unknown): void => {
       if ((ev as { newState?: string })?.newState !== 'speaking') this.endDeferral('quiet');
     };
@@ -299,7 +311,11 @@ export class ResumeBufferOutput extends voice.AudioOutput {
 
   clearBuffer(): void {
     // A real interruption: the paused reply is cut, nothing to bring back.
-    this.endDeferral('interrupted');
+    if (this.deferred) {
+      // A held pause lands first, as on main, so BARGE_IN_FAST_STOP clears the queued audio too.
+      this.endDeferral('interrupted');
+      this.pauseNow();
+    }
     const wasHeld = this.held;
     const heldEv = this.heldEv;
     this.heldEv = undefined;

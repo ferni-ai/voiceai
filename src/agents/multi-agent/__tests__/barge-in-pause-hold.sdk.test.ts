@@ -13,13 +13,17 @@
 import { EventEmitter } from 'node:events';
 import { initializeLogger, voice } from '@livekit/agents';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createBargeInFastPath } from '../barge-in-fastpath.js';
 import { cancelHoldOnBackchannel } from '../barge-in-soft-pause.js';
 import { ResumeBufferOutput } from '../resume-buffer.js';
 import { frame, roomOutput, sleep } from './sdk-room-output.js';
 
 /** The session as the resume buffer sees it: a user state that changes, and says so. */
 class Caller extends EventEmitter {
-  constructor(public userState: string | undefined) {
+  constructor(
+    public userState: string | undefined,
+    public agentState: string | undefined
+  ) {
     super();
   }
   now(state: string): void {
@@ -44,6 +48,8 @@ function speak(out: voice.AudioOutput, replyMs: number) {
 }
 
 const PAUSE_HOLD_MS = ResumeBufferOutput.holdMs;
+/** One frame of the reply, as `speak` streams it. */
+const FRAME_MS = 100;
 
 beforeAll(() => {
   initializeLogger({ pretty: false, level: 'silent' });
@@ -54,11 +60,15 @@ afterEach(() => {
 });
 
 /** Ferni mid-reply with a full queue; LiveKit pauses him for the caller's overlap. */
-async function overlap(flag: 'on' | 'off', callerState: string | null = 'speaking') {
+async function overlap(
+  flag: 'on' | 'off',
+  callerState: string | null = 'speaking',
+  agentState: string | null = 'speaking'
+) {
   vi.stubEnv('BARGE_IN_PAUSE_HOLD', flag);
   vi.stubEnv('BARGE_IN_FAST_STOP', 'on');
   const room = roomOutput();
-  const caller = new Caller(callerState ?? undefined);
+  const caller = new Caller(callerState ?? undefined, agentState ?? undefined);
   const logs: Array<Record<string, unknown>> = [];
   const out = new ResumeBufferOutput(room, caller, (f) => logs.push({ ...f, at: Date.now() }));
   const clears = vi.spyOn(room.audioSource, 'clearQueue');
@@ -90,6 +100,7 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     const t = await overlap('off');
     await sleep(100);
     expect(t.paused()).toBe(true);
+    expect(t.out.holdActive).toBe(false);
     expect(t.framesSincePause()).toBe(0);
     expect(t.room.audioSource.audibleUntil - t.pausedAt).toBeLessThanOrEqual(20);
     await t.reply.interrupt();
@@ -97,6 +108,7 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
 
   it('on: a backchannel that ends before the hold does is never paused; the reply plays straight through', async () => {
     const t = await overlap('on');
+    expect(process.env.BARGE_IN_FAST_STOP).toBe('on'); // the fast-stop clear is live, and still never comes
     await sleep(300); // "mm-hm" is over
     t.caller.now('listening');
     await sleep(PAUSE_HOLD_MS); // past the hold
@@ -115,9 +127,11 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     const t = await overlap('on');
     await sleep(PAUSE_HOLD_MS - 150);
     expect(t.paused()).toBe(false);
+    expect(t.out.holdActive).toBe(true); // the consent window reads this: Ferni is audible
     expect(t.framesSincePause()).toBeGreaterThan(0); // still playing during the hold
     await sleep(300); // the hold has ended
     expect(t.paused()).toBe(true);
+    expect(t.out.holdActive).toBe(false);
     expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'applied' });
     // a real interruption stops Ferni PAUSE_HOLD_MS after LiveKit's pause, give or take a frame
     expect(t.stoppedAfterMs()).toBeGreaterThanOrEqual(PAUSE_HOLD_MS - 10);
@@ -153,16 +167,78 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     await t.reply.interrupt();
   });
 
-  it('on: a verdict to cut (clearBuffer) before the hold ends ends the hold; nothing is paused after', async () => {
+  it('on: a verdict to cut (clearBuffer) before the hold ends cuts at once: the queue is cleared, not left to play', async () => {
     const t = await overlap('on');
     await sleep(200);
+    const cutAt = Date.now();
     await t.reply.interrupt(); // clearBuffer + resume
-    await sleep(PAUSE_HOLD_MS);
-    expect(t.paused()).toBe(false);
+    expect(t.clears).toHaveBeenCalled(); // BARGE_IN_FAST_STOP cleared the queued audio, as on main
+    expect(t.room.audioSource.audibleUntil - cutAt).toBeLessThanOrEqual(FRAME_MS + 20);
     expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({
       why: 'interrupted',
     });
+    await sleep(PAUSE_HOLD_MS);
+    expect(t.logs.filter((l) => l.event === 'paused')).toHaveLength(1); // the cut's own, never a late one
   });
+
+  // The crisis line as the caller speaks it over Ferni: the fast path's gate decides on the words
+  // (3+, not a backchannel, not Ferni's echo) and cuts the reply. The hold adds nothing to that.
+  // What the SDK really does: right after its barge-in pause it sets the agent state to "listening".
+  // The fast path then no longer sees Ferni as speaking (as on main, flag off or on), so a crisis line
+  // is cut by LiveKit's own interruption (clearBuffer), and that cut clears the queued audio at once.
+  it.each(['off', 'on'] as const)(
+    'flag %s: after the SDK flips the state to listening, the cut that LiveKit decides still clears at once',
+    async (flag) => {
+      const t = await overlap(flag);
+      let fastPathCuts = 0;
+      const gate = createBargeInFastPath({
+        interrupt: () => {
+          fastPathCuts += 1;
+          return true;
+        },
+        sustainedSpeechMs: 60_000,
+        unlabel: (x) => x,
+      });
+      gate.onAgentState({ newState: 'speaking' });
+      gate.onUserState({ newState: 'speaking' });
+      gate.onAgentState({ newState: 'listening' }); // the SDK, right after its pause
+      await sleep(300);
+      gate.onTranscript({ transcript: 'i want to end my life tonight' });
+      expect(fastPathCuts).toBe(0); // blind, the same with the hold off: see the PR's readers list
+      const cutAt = Date.now();
+      void t.reply.interrupt(); // LiveKit's interruption on the model's verdict or the words
+      expect(t.clears).toHaveBeenCalled();
+      expect(t.room.audioSource.audibleUntil - cutAt).toBeLessThanOrEqual(FRAME_MS + 20);
+    }
+  );
+
+  it.each(['off', 'on'] as const)(
+    'flag %s: a crisis line spoken over Ferni cuts the reply the moment the gate decides',
+    async (flag) => {
+      const t = await overlap(flag);
+      const gate = createBargeInFastPath({
+        interrupt: () => {
+          void t.reply.interrupt(); // clearBuffer + resume, as session.interrupt() does
+          return true;
+        },
+        sustainedSpeechMs: 60_000,
+        unlabel: (x) => x,
+      });
+      gate.onAgentState({ newState: 'speaking' });
+      gate.onUserState({ newState: 'speaking' });
+      await sleep(300); // the words arrive 0.3 s into the overlap
+      const gateAt = Date.now();
+      gate.onTranscript({ transcript: 'i want to end my life tonight' });
+      const cutDelayMs = Date.now() - gateAt; // the cut runs inside the gate's handler
+      expect(cutDelayMs).toBeLessThanOrEqual(20);
+      expect(t.clears).toHaveBeenCalled();
+      expect(t.room.audioSource.audibleUntil - gateAt).toBeLessThanOrEqual(FRAME_MS + 20);
+      if (flag === 'on')
+        expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({
+          why: 'interrupted',
+        });
+    }
+  );
 
   it('on: a verdict that it is a backchannel ends the hold for good: no pause, no clear, no replay', async () => {
     const t = await overlap('on');
@@ -211,6 +287,18 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     expect(t.room.audioSource.audibleUntil - t.pausedAt).toBeLessThanOrEqual(20);
     await t.reply.interrupt();
   });
+
+  it.each([['thinking'], ['listening'], [null]])(
+    'on: a reply that launches while the caller is already speaking (agent state %s, null = unknown) is paused at once, not held',
+    async (agentState) => {
+      const t = await overlap('on', 'speaking', agentState);
+      await sleep(100);
+      expect(t.paused()).toBe(true);
+      expect(t.logs.some((l) => l.event === 'pause_hold_ended')).toBe(false);
+      expect(t.framesSincePause()).toBe(0);
+      await t.reply.interrupt();
+    }
+  );
 
   it.each([['listening'], [null]])(
     'on: a pause with no overlap to wait on (caller state %s, null = unknown) is applied at once, as on main',
