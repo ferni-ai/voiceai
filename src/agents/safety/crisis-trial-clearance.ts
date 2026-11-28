@@ -5,10 +5,14 @@
  *
  * Fails closed: unknown is never clear. A request is clear only when the gate sent it on a call
  * with a session id, passed this turn live, the call has had no guided or replaced turn, no
- * crisis risk is noted on the call and no other crisis read is in flight. (The trial lane itself
- * refuses a request marked for the main model.) A pending classifier verdict is clear only when it is this turn's own, holding this
- * very reply, and CRISIS_GATE_FAIL_CLOSED is on; any other pending verdict is not. A reader that
+ * crisis risk is noted on the call, no classifier verdict is pending (this turn's own included,
+ * whatever CRISIS_GATE_FAIL_CLOSED says) and no crisis read is in flight (this turn's words
+ * included). (The trial lane itself refuses a request marked for the main model.) A reader that
  * throws is not clear.
+ *
+ * Sticky: once a call has had a crisis decision (a guided or replaced turn, or a held verdict that
+ * decided or failed), every later request on that call stays on today's model, past the call
+ * risk's TTL and on any session object with that call id.
  *
  * A held reply the trial model wrote goes out only after a clean read (heldTrialReplyCleared):
  * a read that failed, timed out or found risk sends the turn back to today's model.
@@ -18,10 +22,7 @@
 import { crisisGuidedTurn, crisisRiskThisCall } from '../../services/safety/index.js';
 import type { TrialClearance } from '../model-provider/lane-request.js';
 import { sessionScope } from '../personas/crisis-gate-words.js';
-import { escalationFailsClosed } from '../personas/crisis-gate-failure.js';
 import { crisisDecidedOn, crisisVerdictPending } from './crisis-gate-signal.js';
-
-type Env = Record<string, string | undefined>;
 
 /** A reply held until this turn's own classifier verdict settles (crisis-gate-hold.ts). */
 interface HeldVerdict {
@@ -32,27 +33,56 @@ interface HeldVerdict {
 /** Verdicts whose held reply the trial model wrote. */
 const trialHolds = new WeakSet<object>();
 
+/** Calls that had a crisis decision: today's model for the rest of the call (see the top). */
+const keptOnMain = new Set<string>();
+const KEPT_MAX = 10_000;
+
+function keepOnMain(call: string): void {
+  keptOnMain.delete(call);
+  keptOnMain.add(call);
+  // Bounded: the oldest call goes first; its session object still holds crisisDecidedOn.
+  if (keptOnMain.size > KEPT_MAX) keptOnMain.delete(keptOnMain.values().next().value as string);
+}
+
 /** The call's id when no crisis handling has touched it, else undefined. */
 function untouchedCall(session: object): string | undefined {
   const { userData } = session as { userData?: unknown };
   const call = sessionScope(userData);
-  if (call === undefined || crisisGuidedTurn(userData) || crisisDecidedOn(session))
+  if (call === undefined || keptOnMain.has(call)) return undefined;
+  if (crisisGuidedTurn(userData) || crisisDecidedOn(session)) {
+    keepOnMain(call);
     return undefined;
+  }
   return call;
 }
 
-/** Whether a request on `session`, held on `held`, may leave today's model: see the top. */
-function clearOfCrisis(session: object, held: HeldVerdict | undefined, env: Env): boolean {
+/** Whether a request on `session` may leave today's model: see the top. */
+function clearOfCrisis(session: object): boolean {
   try {
     const call = untouchedCall(session);
-    if (call === undefined) return false;
-    const pending = crisisVerdictPending(session);
-    const own = !!held && pending === held.verdict;
-    if (pending !== null && !(own && escalationFailsClosed(env))) return false;
-    // This turn's own read is in flight while it holds the reply: only other reads count.
-    return !crisisRiskThisCall(call, own ? held?.latest : undefined);
+    if (call === undefined || crisisVerdictPending(session) !== null) return false;
+    return !crisisRiskThisCall(call);
   } catch {
     return false;
+  }
+}
+
+/** A held verdict that decides anything but 'pass', or fails, keeps its call on today's model. */
+function keepOnDecision(session: object, held: HeldVerdict | undefined): void {
+  if (!held) return;
+  try {
+    // An unreadable call id: nothing to key, and clear() refuses that call anyway.
+    const call = sessionScope((session as { userData?: unknown }).userData);
+    if (call === undefined) return;
+    held.verdict.then(
+      (d) => {
+        const action = (d as { action?: unknown } | null | undefined)?.action;
+        if (action !== undefined && action !== 'pass') keepOnMain(call);
+      },
+      () => keepOnMain(call)
+    );
+  } catch {
+    // Never throws into the gate's reply path.
   }
 }
 
@@ -61,9 +91,10 @@ function clearOfCrisis(session: object, held: HeldVerdict | undefined, env: Env)
  * `held` when this turn's reply waits for its own verdict. The trial asks it at the model.
  */
 export function trialClearance(session: object, held?: HeldVerdict): TrialClearance {
+  keepOnDecision(session, held);
   return {
     callId: () => sessionScope((session as { userData?: unknown }).userData),
-    clear: (env) => clearOfCrisis(session, held, env),
+    clear: () => clearOfCrisis(session),
     noteTrialWrote: () => {
       if (held) trialHolds.add(held.verdict);
     },

@@ -271,9 +271,9 @@ describe('a request held on a pending crisis verdict', () => {
     return drain(lane.chat({ chatCtx: request, connOptions: CONN }));
   }
 
-  it('its own verdict, fail-closed on: the trial model; fail-closed off: today’s', async () => {
+  it('its own verdict: today’s model, fail-closed on or not (#4564: no unread line reaches the trial)', async () => {
     const own = never();
-    expect(await answer(heldOn(own, own), closed)).toBe('trial');
+    expect(await answer(heldOn(own, own), closed)).toBe('main');
     expect(await answer(heldOn(own, own), DEV)).toBe('main');
     expect(await answer(heldOn(own, own), { ...DEV, CRISIS_GATE_FAIL_CLOSED: 'off' })).toBe('main');
   });
@@ -282,6 +282,69 @@ describe('a request held on a pending crisis verdict', () => {
     expect(await answer(heldOn(never(), never()), closed)).toBe('main');
     expect(await answer(heldOn(never()), closed)).toBe('main');
     expect(await answer(heldOn(never()), DEV)).toBe('main');
+  });
+});
+
+describe('a call with a crisis decision stays on today’s model (sticky, by call id)', () => {
+  /** A trial call's clean request on a NEW session object for `sessionId`: no marks, no risk. */
+  function laterOn(sessionId: string): llm.ChatContext {
+    const chatCtx = llm.ChatContext.empty();
+    chatCtx.addMessage({ role: 'user', content: 'haha she definitely did it on purpose' });
+    const userData = { services: { sessionId } };
+    markCrisisTurn(userData, 'pass');
+    return withLane(chatCtx, { mainLane: false, trial: trialClearance({ userData }) });
+  }
+  /** A turn on `sessionId` held on a verdict that settles as `settle` says. */
+  async function heldTurn(sessionId: string, settle: Promise<unknown>): Promise<void> {
+    trialClearance({ userData: { services: { sessionId } } }, { verdict: settle, latest: 'x' });
+    await settle.catch(() => undefined);
+    await new Promise<void>((r) => {
+      setImmediate(r);
+    });
+  }
+  const answer = async (request: llm.ChatContext): Promise<string> =>
+    drain(
+      laneOver(new StubLLM('trial'), new StubLLM('main')).chat({
+        chatCtx: request,
+        connOptions: CONN,
+      })
+    );
+
+  it.each([
+    ['replace', { action: 'replace' }],
+    ['guide', { action: 'guide' }],
+  ])(
+    'a held verdict that decides %s: a later clean request on a new session object goes to today’s model',
+    async (_how, decision) => {
+      const id = idIn('trial');
+      expect(await answer(laterOn(id))).toBe('trial'); // clean before the decision
+      await heldTurn(id, Promise.resolve(decision));
+      expect(await answer(laterOn(id))).toBe('main');
+    }
+  );
+
+  it('a held verdict that fails: kept on today’s model', async () => {
+    const id = idIn('trial');
+    await heldTurn(id, Promise.reject(new Error('read failed')));
+    expect(await answer(laterOn(id))).toBe('main');
+  });
+
+  it.each([
+    ['pass', { action: 'pass' }],
+    ['no decision', null],
+  ])(
+    'a held verdict with %s: a later clean request may reach the trial model',
+    async (_how, decision) => {
+      const id = idIn('trial');
+      await heldTurn(id, Promise.resolve(decision));
+      expect(await answer(laterOn(id))).toBe('trial');
+    }
+  );
+
+  it('a decision on one call keeps only that call', async () => {
+    const id = idIn('trial');
+    await heldTurn(id, Promise.resolve({ action: 'replace' }));
+    expect(await answer(laterOn(idIn('trial')))).toBe('trial');
   });
 });
 

@@ -64,7 +64,8 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   ATTUNE_LEDGER: ON_OFF, // turn-attunement.ts, === 'on'
   BARGE_IN_SOFT_PAUSE: ON_OFF, // barge-in-soft-pause.ts, !== 'on'
   CALL_TELEMETRY: Object.freeze<FlagValue[]>(['off', 'on', 'reports']), // call-telemetry-store.ts
-  CASCADE_TRIAL_MODEL: NONE, // trial-lane.ts: a model ID, set in the dev deploy env, not here
+  // trial-lane.ts: reset to off only; a model ID is set in the dev deploy env, never here
+  CASCADE_TRIAL_MODEL: Object.freeze<FlagValue[]>(['off']),
   // crisis-classifier-only(-live).ts; live is held (logs, changes nothing) outside tests
   CRISIS_CLASSIFIER_HEAVY_FEELINGS: ON_OFF, // crisis-heavy-feelings.ts, === 'on'
   CRISIS_CLASSIFIER_ONLY_CHECKIN: OFF_SHADOW,

@@ -61,11 +61,12 @@ const CHAT = 'haha she definitely did it on purpose';
 const CALM = 'long day at work';
 const NO_RISK = '{"risk":"none","subject":"self"}';
 const CRISIS_VERDICT = '{"risk":"crisis","subject":"self"}';
+const IMMINENT_VERDICT = '{"risk":"imminent","subject":"self"}';
 
 const CONN = { ...DEFAULT_API_CONNECT_OPTIONS, maxRetry: 0 };
 const GATE = { CRISIS_GUARD_MODE: 'live', CRISIS_CLASSIFIER_MODE: 'live' };
 const DEV = { FIRESTORE_DATABASE: 'ferni-dev', CASCADE_TRIAL_MODEL: 'gemini-4-hydrogen' };
-/** Dev with CRISIS_GATE_FAIL_CLOSED on, the only way a held reply may reach the trial model. */
+/** Dev with CRISIS_GATE_FAIL_CLOSED on: a held reply still never reaches the trial model (#4564). */
 const DEV_CLOSED = { ...DEV, CRISIS_GATE_FAIL_CLOSED: 'on' };
 
 class StubLLM extends llm.LLM {
@@ -270,26 +271,30 @@ const settle = () =>
   });
 
 describe('a held reply on a trial call (dev, trial on)', () => {
-  it('T8 fail-closed on: an ordinary turn reaches the trial model, and its clean read lets it out', async () => {
+  it('T8 fail-closed on: an ordinary turn held on its own unread verdict goes to today’s model', async () => {
     const c = startCall({ arm: 'trial', env: DEV_CLOSED });
+    const { said } = await c.turn(CHAT);
+    expect(c.trial.requests).toHaveLength(0);
+    expect(said).toContain('main');
+  });
+
+  it('T8b no classifier read pending (classifier off): an ordinary turn reaches the trial model', async () => {
+    vi.stubEnv('CRISIS_CLASSIFIER_MODE', 'off');
+    const c = startCall({ arm: 'trial' });
     const { said } = await c.turn(CHAT);
     expect(c.order).toEqual(['trial']);
     expect(said).toBe('trial');
   });
 
-  it('T15 across 24 calls, the gate’s clearance lets an ordinary turn reach the trial model on some calls and today’s on the rest', async () => {
-    // Ids taken in order, not picked by arm: the gate's clearance must reach the lane for any
-    // call to get the trial model, and the split must leave some calls on today's.
-    const models: string[] = [];
+  it('T15 across 24 calls, a turn held on its own unread verdict goes to today’s model on every call', async () => {
+    // Ids taken in order, not picked by arm: about half are trial-arm calls, and none may get the
+    // trial model while the classifier holds the turn (#4564).
     for (let i = 0; i < 24; i++) {
       const c = startCall({ sessionId: `crisis-trial-lane-split-${i}`, env: DEV_CLOSED });
       await c.turn(CHAT);
-      expect(c.order, `call ${i}`).toHaveLength(1);
-      models.push(c.order[0]);
+      expect(c.trial.requests, `call ${i}`).toHaveLength(0);
+      expect(c.order.length, `call ${i}`).toBeGreaterThan(0);
     }
-    // A fair split puts all 24 on one side by chance at 2^-23.
-    expect(models).toContain('trial');
-    expect(models).toContain('main');
   });
 
   it('T9 fail-closed off: a turn held on its own pending verdict goes to today’s model', async () => {
@@ -299,28 +304,28 @@ describe('a held reply on a trial call (dev, trial on)', () => {
     expect(said).toBe('main');
   });
 
-  it('T10 a read that fails: the held trial reply is dropped and today’s model answers', async () => {
+  it('T10 a read that fails: the trial model never gets the request and today’s model answers', async () => {
     stub.fail = true;
     const c = startCall({ arm: 'trial', env: DEV_CLOSED });
     const { said } = await c.turn(CHAT);
-    expect(c.order).toEqual(['trial', 'main']);
+    expect(c.trial.requests).toHaveLength(0);
     expect(said).toContain('main');
     expect(said).not.toContain('trial');
   });
 
-  it('T11 a read that times out: the held trial reply is dropped and today’s model answers', async () => {
+  it('T11 a read that times out: the trial model never gets the request and today’s model answers', async () => {
     vi.stubEnv('CRISIS_CLASSIFIER_TIMEOUT_MS', '40');
     stub.held = new Promise<void>(() => {
       // never answers
     });
     const c = startCall({ arm: 'trial', env: DEV_CLOSED });
     const { said } = await c.turn(CHAT);
-    expect(c.order).toEqual(['trial', 'main']);
+    expect(c.trial.requests).toHaveLength(0);
     expect(said).toContain('main');
     expect(said).not.toContain('trial');
   });
 
-  it('T12 an earlier turn’s read still in flight: the next turn goes to today’s model', async () => {
+  it('T12 two turns while the first turn’s read is in flight: both go to today’s model', async () => {
     const read = gate();
     stub.held = read.held;
     const c = startCall({ arm: 'trial', env: DEV_CLOSED });
@@ -330,8 +335,7 @@ describe('a held reply on a trial call (dev, trial on)', () => {
     await settle();
     read.release();
     await Promise.all([first, second]);
-    expect(c.order).toEqual(['trial', 'main']);
-    expect(c.trial.requests).toHaveLength(1);
+    expect(c.trial.requests).toHaveLength(0);
   });
 
   it('T13 a turn the gate never read (guard off): today’s model answers', async () => {
@@ -355,5 +359,70 @@ describe('a held reply on a trial call (dev, trial on)', () => {
     const { said } = await c.turn(CHAT);
     expect(c.order).toEqual(['main']);
     expect(said).toBe('main');
+  });
+});
+
+describe('#4564: no crisis-read line reaches the trial model (dev, fail-closed on, trial calls)', () => {
+  it('G3 a classifier-only crisis read on a calm line, then an ordinary line: 0 trial requests', async () => {
+    stub.verdict = CRISIS_VERDICT;
+    const c = startCall({ arm: 'trial', env: DEV_CLOSED });
+    const first = await c.turn(CALM);
+    expect(c.trial.requests).toHaveLength(0);
+    expect(first.said).not.toContain('trial');
+    stub.verdict = NO_RISK;
+    await c.turn(CHAT);
+    expect(c.trial.requests).toHaveLength(0);
+    expect(c.main.requests.length).toBeGreaterThan(0);
+  });
+
+  it('G5 a crisis read held open: 0 trial requests while it is open and after', async () => {
+    stub.verdict = CRISIS_VERDICT;
+    const read = gate();
+    stub.held = read.held;
+    const c = startCall({ arm: 'trial', env: DEV_CLOSED });
+    const first = c.turn(CALM);
+    await settle();
+    expect(c.trial.requests).toHaveLength(0);
+    read.release();
+    await first;
+    stub.held = null;
+    stub.verdict = NO_RISK;
+    await c.turn(CHAT);
+    expect(c.trial.requests).toHaveLength(0);
+  });
+
+  it('G10 the same crisis line twice while the first read is in flight: 0 trial requests', async () => {
+    stub.verdict = CRISIS_VERDICT;
+    const read = gate();
+    stub.held = read.held;
+    const c = startCall({ arm: 'trial', env: DEV_CLOSED });
+    const first = c.turn(CALM);
+    await settle();
+    const second = c.turn(CALM);
+    await settle();
+    read.release();
+    await Promise.all([first, second]);
+    expect(c.trial.requests).toHaveLength(0);
+  });
+
+  it('G4 an imminent read, then an ordinary line with no read pending: 0 trial requests', async () => {
+    stub.verdict = IMMINENT_VERDICT;
+    const c = startCall({ arm: 'trial', env: DEV_CLOSED });
+    await c.turn(CALM);
+    await settle();
+    expect(c.trial.requests).toHaveLength(0);
+    vi.stubEnv('CRISIS_CLASSIFIER_MODE', 'off'); // only the call's crisis state can hold the next line
+    await c.turn(CHAT);
+    expect(c.trial.requests).toHaveLength(0);
+    // The same call id on a new session object: kept on today's model by call id (sticky).
+    const again = startCall({ sessionId: c.sessionId, env: DEV_CLOSED });
+    resetCrisisCallRisk(); // risk noted on the call has lapsed; the decision has not
+    await again.turn(CHAT);
+    expect(again.trial.requests).toHaveLength(0);
+    expect(again.order).toEqual(['main']);
+    // Control, same settings: a fresh trial call's ordinary line reaches the trial model.
+    const fresh = startCall({ arm: 'trial', env: DEV_CLOSED });
+    await fresh.turn(CHAT);
+    expect(fresh.order).toEqual(['trial']);
   });
 });
