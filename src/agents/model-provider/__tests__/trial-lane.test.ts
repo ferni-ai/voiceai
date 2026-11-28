@@ -299,7 +299,7 @@ describe('a call with a crisis decision stays on today’s model (sticky, by cal
     trialClearance({ userData: { services: { sessionId } } }, { verdict: settle, latest: 'x' });
     await settle.catch(() => undefined);
     await new Promise<void>((r) => {
-      setImmediate(r);
+      setTimeout(r, 0);
     });
   }
   const answer = async (request: llm.ChatContext): Promise<string> =>
