@@ -68,6 +68,7 @@ import {
   callRiskBeforeTurn,
   loneImminentGoodbye,
 } from '../../services/safety/crisis-lone-imminent.js';
+import { logLoneImminentShadow } from '../../services/safety/crisis-lone-imminent-shadow.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-imminent.js';
 import {
@@ -305,6 +306,10 @@ export function startCrisisGate(
     );
     const at = { main: mainOf(stronger), reads: allReads, priorRisk, screen, call, voice };
     if (!options.noReply) shadowGrade({ source: 'gate', ...at, detection, verdict, ...said }, env);
+    if (verdict?.risk === 'imminent' && pattern === 'none' && stronger.action === 'replace') {
+      const turnOf = { call, detection, verdict, input: said, groundedPrior, priorRisk, env };
+      logLoneImminentShadow({ ...turnOf, readLatest: turn.latest, reads: allReads }); // log-only
+    }
     return stronger;
   };
   const checkinTurn = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts

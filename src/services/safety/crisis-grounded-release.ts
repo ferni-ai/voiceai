@@ -352,7 +352,10 @@ let defaultGenerates: CrisisGenerateFn[] | null = null;
 /** The gate and the turn pipeline share one run per turn. In memory only. */
 const RECENT_TTL_MS = 30_000;
 const RECENT_MAX = 32;
-const recent = new Map<string, { at: number; run: Promise<boolean> }>();
+/** `release`: what the reads decided, live or shadow, once they finish (groundedRunReleased). */
+const recent = new Map<string, { at: number; run: Promise<boolean>; release?: boolean }>();
+const runKey = (call: string | undefined, mode: GroundedReleaseMode, input: GroundedInput) =>
+  JSON.stringify([call, mode, groundedTranscript(input)]);
 
 /** For tests. */
 export function resetGroundedRelease(): void {
@@ -378,7 +381,7 @@ export function groundedRelease(
     const mode = resolveGroundedReleaseMode(env);
     if (mode === 'off') return Promise.resolve(false);
     const startedAt = Date.now();
-    const key = JSON.stringify([args.call, mode, groundedTranscript(args.input)]);
+    const key = runKey(args.call, mode, args.input);
     for (const [k, v] of recent) if (startedAt - v.at > RECENT_TTL_MS) recent.delete(k);
     // The turn's other path shares the run it started, before eligibility is asked again:
     // once this turn is released, the one-release cap must not make the two paths disagree.
@@ -396,6 +399,8 @@ export function groundedRelease(
             explainCrisisTurn(args.call, args.input.latest);
             if (args.call) noteScreenAsked(args.call, args.input);
           }
+          const kept = recent.get(key);
+          if (kept !== undefined && kept.run === run) kept.release = release;
           const stats = { mode, source: args.source, release, reads };
           log.info({ ...stats, latencyMs: Date.now() - startedAt }, 'CRISIS_GROUNDED_RELEASE');
           return release && mode === 'live';
@@ -410,6 +415,26 @@ export function groundedRelease(
     return mode === 'live' ? run : Promise.resolve(false);
   } catch {
     return Promise.resolve(false);
+  }
+}
+
+/**
+ * Log-only (crisis-lone-imminent-shadow.ts): whether this turn's run, live or shadow, released
+ * once its reads finish. Undefined when no run started (off, or not eligible). Never rejects.
+ */
+export async function groundedRunReleased(args: {
+  call: string | undefined;
+  input: GroundedInput;
+  env?: Record<string, string | undefined>;
+}): Promise<boolean | undefined> {
+  try {
+    const mode = resolveGroundedReleaseMode(args.env ?? process.env);
+    const entry = mode === 'off' ? undefined : recent.get(runKey(args.call, mode, args.input));
+    if (!entry) return undefined;
+    await entry.run;
+    return entry.release === true;
+  } catch {
+    return undefined;
   }
 }
 

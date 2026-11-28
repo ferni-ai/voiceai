@@ -36,6 +36,7 @@
  * @module CrisisImminentAgreement
  */
 
+import { crisisTurnKey } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
 import { moreSevereRead } from './crisis-everyday.js';
@@ -116,12 +117,18 @@ export function agreementCacheScope(
   return resolveImminentNeedsAgreement(env) ? [call ?? ''] : [];
 }
 
-/** The read for a turn read with and without the everyday rules. */
+/**
+ * The read for a turn read with and without the everyday rules. With the flag off the rule
+ * still decides, for the lone-imminent shadow only (imminentAgreementShadow): the read is
+ * the more severe one either way.
+ */
 export function combineReads(reads: TurnReads): CrisisVerdict | null {
   const read = moreSevereRead(reads.ruled, reads.plain);
-  if (!resolveImminentNeedsAgreement(reads.env)) return read;
   try {
-    if (!eases(reads, read)) return read;
+    const eased = eases(reads, read);
+    const at = reads.now ?? Date.now();
+    if (reads.call) decided.set(decidedKey(reads.call, reads.latest), { at, eased });
+    if (!eased || !resolveImminentNeedsAgreement(reads.env)) return read;
     const imminentRead = reads.ruled?.risk === 'imminent' ? 'ruled' : 'plain';
     log.info({ imminentRead, risk: 'crisis' }, 'CRISIS_IMMINENT_SPLIT');
     return { risk: 'crisis', subject: read?.subject ?? 'self' };
@@ -141,6 +148,23 @@ function eases(reads: TurnReads, read: CrisisVerdict | null): boolean {
   if (!reads.earlier.some(patternRisk)) return true;
   noteAgreedRisk(call, now);
   return false;
+}
+
+/** Per call and turn (crisisTurnKey), the rule's decision, on or off: for the shadow log only. */
+const decided = new Map<string, { at: number; eased: boolean }>();
+const DECIDED_MS = 60_000;
+const decidedKey = (call: string, latest: string): string =>
+  JSON.stringify([call, crisisTurnKey(latest)]);
+
+/** Log-only: would this flag have eased this turn's combined read? */
+export function imminentAgreementShadow(
+  call: string | undefined,
+  latest: string,
+  now = Date.now()
+): 'released' | 'held' | 'unread' {
+  for (const [id, d] of decided) if (now - d.at > DECIDED_MS) decided.delete(id);
+  const kept = call ? decided.get(decidedKey(call, latest)) : undefined;
+  return kept === undefined ? 'unread' : kept.eased ? 'released' : 'held';
 }
 
 /**
@@ -172,4 +196,5 @@ function splitImminent({ ruled, plain, latest }: TurnReads): boolean {
 /** For tests. */
 export function resetImminentAgreement(): void {
   agreedRisk.clear();
+  decided.clear();
 }
