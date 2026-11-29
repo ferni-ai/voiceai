@@ -140,7 +140,10 @@ export async function fastSessionStart(
         const extractedName = await syncNameFromMemories(userId, profile);
         if (extractedName && profile) {
           profile.name = extractedName;
-          log.info({ userId, name: extractedName }, '✅ Name synced from memories to profile');
+          log.info(
+            { userId, nameLength: extractedName.length },
+            '✅ Name synced from memories to profile'
+          );
         }
       } catch {
         // Non-critical - name sync can fail silently
