@@ -24,12 +24,21 @@ const NOT_THANKING: readonly RegExp[] = [
   /\bno,? thanks?\b|\bno thank you\b|\bthanks?,? but no\b/i,
   // A cause: "thanks to the storm we lost power". "Thanks to you" still counts.
   /\bthanks to (?!you\b)/i,
-  // Sarcasm: "thanks for nothing", "gee, thanks", "thanks a lot, now it's broken".
+  // Sarcasm: "thanks for nothing", "gee, thanks", "thanks a ton, now I'm late".
   /\bthanks for nothing\b/i,
   /\b(?:gee|geez|jeez),? thanks?\b/i,
-  /\bthanks a (?:lot|bunch)\b[^.!?]{0,40}?\b(?:now|reminding|broke|broken|ruined)\b/i,
+  /\bthanks a (?:lot|bunch|ton|million)\b[^.!?]{0,40}?\b(?:now|nothing|reminding|broke|broken|ruin\w*|wast\w*)\b/i,
   // Passed on, not said: "my mom says thanks", "my sister said thank you". "I said thanks" counts.
   /\b(?!i\b)[a-z]+ (?:says|said|sends|sent) (?:her |his |their )?(?:thanks|thank you)\b/i,
+  // Asked to pass it on: "my mom told me to say thank you". "I wanted to say thanks" counts.
+  /\b(?:told|asked|wants|wanted|reminded) (?:me|us) to (?:say|send) (?:thanks|thank you)\b/i,
+  // Nobody said it: "he didn't even say thanks", "my kids never say thank you".
+  // "I can't say thank you enough" counts.
+  /\b(?:didn'?t|don'?t|doesn'?t|never|won'?t|wouldn'?t|not)\b(?: [a-z']+){0,2} (?:say|says|said|send|sends|sent) (?:thanks|thank you)\b(?! enough\b)/i,
+  // A thing, not a thanks: "I sent a thank you card", "I wrote thank you notes".
+  /\bthank[ -]?you (?:cards?|notes?|letters?|gifts?|messages?|emails?|texts?)\b/i,
+  // Said to someone in the room: "thanks, honey, put it on the table".
+  /\bthank(?:s| you),? (?:honey|hon|babe|baby|sweetie|sweetheart|darling|dear|mom|mommy|mama|dad|daddy|kiddo)\b/i,
 ];
 
 /** A thank-you is read from the end of a long turn: where "anyway, thank you" is. */

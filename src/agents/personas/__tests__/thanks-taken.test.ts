@@ -52,14 +52,39 @@ describe('callerThanked', () => {
     expect(callerThanked('gee, thanks')).toBe(false);
     expect(callerThanked('gee, thanks a lot for reminding me')).toBe(false);
     expect(callerThanked("thanks a lot, now it's broken")).toBe(false);
+    expect(callerThanked('thanks a lot for ruining my day')).toBe(false);
+    expect(callerThanked('well thanks a lot for nothing')).toBe(false);
+    expect(callerThanked("yeah thanks a ton, now i'm late")).toBe(false);
     expect(callerThanked('Thanks a lot for listening to all that.')).toBe(true);
+    expect(callerThanked('Thanks a ton, that really helped.')).toBe(true);
+    expect(callerThanked('Thanks a million for staying on with me.')).toBe(true);
   });
 
   it('leaves out thanks passed on from someone else, but not the caller saying it', () => {
     expect(callerThanked('my mom says thanks')).toBe(false);
     expect(callerThanked('my sister said thank you for the advice')).toBe(false);
+    expect(callerThanked('my mom told me to say thank you')).toBe(false);
     expect(callerThanked('I said thanks and I meant it.')).toBe(true);
     expect(callerThanked('I just wanted to say thank you.')).toBe(true);
+  });
+
+  it('leaves out a thanks nobody said, but not "I can\'t say thank you enough"', () => {
+    expect(callerThanked("he didn't even say thanks")).toBe(false);
+    expect(callerThanked('my kids never say thank you')).toBe(false);
+    expect(callerThanked("I can't say thank you enough.")).toBe(true);
+    expect(callerThanked("I don't say thank you enough, so thank you.")).toBe(true);
+  });
+
+  it('leaves out a thank-you card or note, but not a thank-you said beside one', () => {
+    expect(callerThanked('i sent a thank you card to my aunt')).toBe(false);
+    expect(callerThanked('i wrote thank you notes all afternoon')).toBe(false);
+    expect(callerThanked('Thank you, that note you gave me helped.')).toBe(true);
+  });
+
+  it('leaves out a thanks to someone in the room, but not one to Ferni', () => {
+    expect(callerThanked('thanks, honey, put it on the table')).toBe(false);
+    expect(callerThanked('thank you, mom')).toBe(false);
+    expect(callerThanked('Thanks, buddy, that helped.')).toBe(true);
   });
 
   it("leaves out a decline that isn't the whole turn", () => {
