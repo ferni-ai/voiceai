@@ -67,6 +67,8 @@ describe('callerThanked', () => {
       'thanks so much for wasting my whole afternoon',
       "great, thanks, now the car won't start",
       'thanks, now the wifi stopped working',
+      'wow thanks a lot, now i have to start over',
+      'thanks a lot, now we have to wait another week',
     ]) {
       expect(callerThanked(t), t).toBe(false);
     }
@@ -77,6 +79,7 @@ describe('callerThanked', () => {
       'thank you for reminding me to breathe',
       "thanks, now I don't feel so alone",
       "thanks, now it doesn't seem so scary",
+      'thanks, now i can finally sleep',
     ]) {
       expect(callerThanked(t), t).toBe(true);
     }
@@ -131,6 +134,7 @@ describe('callerThanked', () => {
       "he didn't even say thanks",
       'my kids never say thank you',
       'my boss never says thank you',
+      'he never said thank you',
       "he didn't even bother to say thanks",
       'nobody says thank you anymore',
       'not a single thank you from him',
@@ -142,6 +146,9 @@ describe('callerThanked', () => {
       "I don't say thank you enough, so thank you.",
       "I don't know how to thank you.",
       'I never got the chance to thank you.',
+      'i never said thank you last time, so thank you',
+      "I don't think I can say thank you enough.",
+      "I didn't say thanks before, but thank you",
     ]) {
       expect(callerThanked(t), t).toBe(true);
     }
@@ -159,6 +166,8 @@ describe('callerThanked', () => {
       'thanks, honey, put it on the table',
       'thanks honey put it on the table',
       'thanks babe love you',
+      'thank you dear',
+      'thank you grandma!',
       'thank you, mom',
       'thanks, babe',
       'thanks, love.',
@@ -172,6 +181,8 @@ describe('callerThanked', () => {
       'Thanks, Ferni.',
       'Thanks, really.',
       'thanks again.',
+      'thank you dear ferni',
+      'thanks before, but honestly it helped',
     ]) {
       expect(callerThanked(t), t).toBe(true);
     }
