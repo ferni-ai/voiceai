@@ -481,7 +481,7 @@ export function createConversationTools() {
         const sessionId = userData.services?.sessionId;
 
         getLogger().info(
-          { callerName, sponsorName, relationship, sessionId },
+          { callerLen: callerName.length, sponsorLen: sponsorName.length, relationship, sessionId },
           '👨‍👩‍👧 Registering family caller'
         );
 
@@ -525,8 +525,8 @@ export function createConversationTools() {
           if (notifyResult.notifiedCount > 0) {
             getLogger().info(
               {
-                callerName,
-                sponsorName,
+                callerLen: callerName.length,
+                sponsorLen: sponsorName.length,
                 notifiedCount: notifyResult.notifiedCount,
                 identityId: identity.id,
               },
