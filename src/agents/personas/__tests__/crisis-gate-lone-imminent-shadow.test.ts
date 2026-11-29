@@ -52,7 +52,7 @@ import { startCrisisGate, type CrisisGateDecision } from '../crisis-gate.js';
 
 const LIVE = { CRISIS_GUARD_MODE: 'live', CRISIS_CLASSIFIER_MODE: 'live' };
 const RULES = { ...LIVE, CRISIS_CLASSIFIER_EVERYDAY_RULES: 'on' };
-type Risk = 'imminent' | 'none';
+type Risk = 'imminent' | 'crisis' | 'none';
 const verdict = (risk: Risk) => JSON.stringify({ risk, subject: 'self' });
 
 // The grounded turn must be eligible for CRISIS_GROUNDED_RELEASE: no always-hold word on any
@@ -157,10 +157,45 @@ describe('row 1: the fields log on a lone imminent read', () => {
 
   it('logs nothing when no read was imminent', async () => {
     expect((await gate({ ...SPLIT, reads: {} })).action).toBe('pass');
-    await new Promise<void>((r) => {
-      setTimeout(r, 20);
-    });
-    expect(shadowLogs()).toEqual([]);
+    expect(await settledShadowLogs()).toEqual([]);
+  });
+});
+
+/** The shadow's logs once a turn's grounded reads have had time to settle. */
+async function settledShadowLogs(): Promise<unknown[]> {
+  await new Promise<void>((r) => {
+    setTimeout(r, 20);
+  });
+  return shadowLogs();
+}
+/** The gate logged its classifier decision, which it does just before it calls the shadow. */
+const reachedShadow = (action: string) =>
+  info.mock.calls.some(
+    ([fields, event]) =>
+      event === 'CRISIS_GATE' &&
+      (fields as { source?: string; action?: string }).source === 'classifier' &&
+      (fields as { action?: string }).action === action
+  );
+// A passive-ideation line: the patterns guide (pattern 'crisis'), so an imminent read is not lone.
+const PASSIVE = "I hope I don't wake up tomorrow";
+
+describe('row 5: silent on a turn that reaches the shadow but is not a lone imminent', () => {
+  it('a crisis read, no imminent read: the reply is guided and nothing logs', async () => {
+    const turn: Turn = { line: LAST, reads: { [LAST]: ['crisis', 'crisis'] }, env: RULES };
+    expect((await gate(turn)).action).toBe('guide');
+    expect(reachedShadow('guide')).toBe(true); // the shadow was called, so silence is its own
+    expect(await settledShadowLogs()).toEqual([]);
+  });
+
+  it('an imminent read with a pattern that agrees: the script, and nothing logs', async () => {
+    const turn: Turn = {
+      line: PASSIVE,
+      reads: { [PASSIVE]: ['imminent', 'imminent'] },
+      env: RULES,
+    };
+    expect((await gate(turn)).action).toBe('replace');
+    expect(reachedShadow('replace')).toBe(true);
+    expect(await settledShadowLogs()).toEqual([]);
   });
 });
 
