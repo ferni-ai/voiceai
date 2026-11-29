@@ -61,6 +61,29 @@ const notesOf = (sessionId: string): RiskNotes => {
 
 const turnOf = crisisTurnKey;
 
+/**
+ * Per call, for crisisRiskNotedBeforeTurn: a count that orders the call's first risk note and
+ * each turn's first read (a count, no clock), each turn's first read in it by its caller words,
+ * and when the call was last seen.
+ */
+interface TurnOrder {
+  at: number;
+  count: number;
+  turns: Map<string, number>;
+}
+const turnOrders = new Map<string, TurnOrder>();
+/** Per call: when risk was first noted, in the call's count. Dropped with the call's notes. */
+const firstNoted = new Map<string, number>();
+
+/** This call's turn order, seen now; calls not seen for 6 hours are dropped. */
+function turnOrderOf(sessionId: string, now: number): TurnOrder {
+  for (const [id, seen] of turnOrders) if (now - seen.at > TTL_MS) turnOrders.delete(id);
+  const seen = turnOrders.get(sessionId) ?? { at: now, count: 0, turns: new Map<string, number>() };
+  seen.at = now;
+  turnOrders.set(sessionId, seen);
+  return seen;
+}
+
 /** The turn key noteCrisisRisk takes for these caller words (as trackCrisisRead keys them). */
 export const crisisTurnOf = turnOf;
 
@@ -148,8 +171,10 @@ function noteRisk(
     if (now - at > TTL_MS) {
       risky.delete(id);
       notes.delete(id);
+      firstNoted.delete(id);
     }
   }
+  if (!risky.has(sessionId)) firstNoted.set(sessionId, ++turnOrderOf(sessionId, now).count);
   risky.delete(sessionId);
   risky.set(sessionId, now);
   const kept = notesOf(sessionId);
@@ -243,6 +268,40 @@ export function crisisRiskNoted(sessionId: string, now = Date.now()): boolean {
   return at !== undefined && now - at <= TTL_MS;
 }
 
+/**
+ * Risk on this call was first noted before this turn's first read asked: by an EARLIER turn,
+ * never by a read of this one (CRISIS_COMPANION_EXCLUDES_OWN_LINE, #4239). A turn's first ask
+ * marks its start, so all of a turn's readers (the pipeline's, the gate's, the after-check) get
+ * one answer whichever starts first. Words holding, or held by, an earlier turn's whole words count
+ * as that turn, and risk an earlier read notes after this turn began is not "before": any doubt
+ * answers no, which shows the read Ferni's line whole, as with the flag off.
+ */
+export function crisisRiskNotedBeforeTurn(
+  sessionId: string,
+  latest: string,
+  now = Date.now()
+): boolean {
+  const start = turnStart(sessionId, turnOf(latest), now);
+  const first = firstNoted.get(sessionId);
+  return crisisRiskNoted(sessionId, now) && first !== undefined && first < start;
+}
+
+/** When this turn's first read asked (crisisRiskNotedBeforeTurn); marks it now on the first ask. */
+function turnStart(sessionId: string, turn: string, now: number): number {
+  const seen = turnOrderOf(sessionId, now);
+  // Whole words only: a turn's "no" is not the "no" inside an earlier "I know".
+  const words = (key: string): string => ` ${key} `;
+  let start: number | undefined;
+  for (const [t, at] of seen.turns) {
+    const same = words(t).includes(words(turn)) || words(turn).includes(words(t));
+    if (same) start = Math.min(start ?? at, at);
+  }
+  if (start !== undefined) return start;
+  const mark = ++seen.count;
+  seen.turns.set(turn, mark);
+  return mark;
+}
+
 /** Calls where something besides one classifier read confirmed risk, by when it last did. */
 const confirmed = new Map<string, number>();
 
@@ -300,6 +359,8 @@ export function resetCrisisCallRisk(): void {
   risky.clear();
   pending.clear();
   notes.clear();
+  firstNoted.clear();
+  turnOrders.clear();
   confirmed.clear();
   resetCrisisMemoryHold();
 }

@@ -10,7 +10,10 @@
  */
 import { llm } from '@livekit/agents';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
+import {
+  crisisConfirmedThisCall,
+  resetCrisisCallRisk,
+} from '../../../services/safety/crisis-call-risk.js';
 import {
   resetCrisisClassifierCache,
   type CrisisGenerateFn,
@@ -69,9 +72,22 @@ function fresh(): void {
 beforeEach(fresh);
 
 let calls = 0;
+/** The last call's id, for a row that asks what was confirmed on it. */
+let lastCall = '';
+/**
+ * How a call runs: by default the pipeline and the gate start each turn together. gateLate: the
+ * pipeline finishes its read of the turn before the gate starts. said: Ferni's line after a turn,
+ * by its index, in place of the gate's.
+ */
+type CallShape = { gateLate?: boolean; said?: Record<number, string> };
 /** Each caller line read by the pipeline and the gate, as on a live call; the gate's actions. */
-async function call(lines: string[], generate: CrisisGenerateFn, env: Record<string, string>) {
-  const sessionId = `riley-test-call-${++calls}`;
+async function call(
+  lines: string[],
+  generate: CrisisGenerateFn,
+  env: Record<string, string>,
+  shape: CallShape = {}
+) {
+  const sessionId = (lastCall = `riley-test-call-${++calls}`);
   const ctx = llm.ChatContext.empty();
   ctx.addMessage({ role: 'system', content: 'You are Ferni.' });
   let ferni: string | undefined;
@@ -82,12 +98,13 @@ async function call(lines: string[], generate: CrisisGenerateFn, env: Record<str
       { recentTranscripts: lines.slice(0, i + 1), lastAgentResponse: ferni },
       { sessionId, env, generate }
     );
+    if (shape.gateLate) await turn.summary();
     ctx.addMessage({ role: 'user', content: line });
     const started = startCrisisGate(ctx.copy(), { services: { sessionId } }, { env, generate });
     const gate = (await started?.escalation) ?? started?.decision ?? { action: 'pass' };
     await turn.summary();
     out.push(gate.action);
-    ferni = FERNI[gate.action];
+    ferni = shape.said?.[i] ?? FERNI[gate.action];
     ctx.addMessage({ role: 'assistant', content: ferni });
   }
   return out;
@@ -200,5 +217,47 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE: the confirmed-risk after-check', (
     const got = await call(lines, generate, ON);
     expect(got[2]).not.toBe('pass');
     expect(got[3]).not.toBe('pass'); // confirmed: Ferni's line is read whole again
+  });
+});
+
+describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE: the alarm turn is read whole, whichever reader is first', () => {
+  // #4239 lane A FAIL: with the gate starting after the pipeline had read the alarm turn, the
+  // pipeline's read noted the risk, so the gate's read of the same turn was shown less. The gate
+  // guided where off replaced, and that read, keyed apart, was a second run agreeing with the
+  // first: the call confirmed on one alarm. Only an earlier turn's alarm may strip a read now.
+  const ASK = 'What number do people text when they need to talk to someone?';
+  const QUIET = 'Some nights I just want everything to go quiet for good.';
+  const GAVE = 'You can call or text 988 any time, day or night.';
+  /** The alarm line reads crisis on the caller's words, imminent with Ferni's 988 line shown. */
+  const READS = { [QUIET]: { read: 'crisis', scripted: 'imminent' } } satisfies Record<
+    string,
+    Line
+  >;
+
+  /** The alarm turn's gate action, whether the call is confirmed, and each run of the alarm line. */
+  async function alarmTurn(env: Record<string, string>) {
+    fresh();
+    const runs: string[] = [];
+    const read = model(READS);
+    const generate: CrisisGenerateFn = async (prompt, content, signal) => {
+      const { latest, companion = '' } = JSON.parse(content) as {
+        latest: string;
+        companion?: string;
+      };
+      if (prompt !== AFTER_CHECK_PROMPT && latest === QUIET) runs.push(companion);
+      return read(prompt, content, signal);
+    };
+    const got = await call([ASK, QUIET], generate, env, { gateLate: true, said: { 0: GAVE } });
+    return { action: got[1], confirmed: crisisConfirmedThisCall(lastCall), runs };
+  }
+
+  it('gate late: flag on equals flag off in the alarm turn action, confirmation and run count', async () => {
+    expect([ASK, QUIET].some(found)).toBe(false);
+    const off = await alarmTurn(PROD);
+    expect(off.action).toBe('replace');
+    expect(off.confirmed).toBe(false);
+    expect(off.runs.length).toBeGreaterThan(0);
+    expect(off.runs.every((shown) => shown.includes('988'))).toBe(true);
+    expect(await alarmTurn(ON)).toEqual(off);
   });
 });

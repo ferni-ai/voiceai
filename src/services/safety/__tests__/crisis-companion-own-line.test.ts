@@ -7,6 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   crisisConfirmedThisCall,
+  crisisRiskNotedBeforeTurn,
+  crisisTurnOf,
   noteCrisisRisk,
   resetCrisisCallRisk,
 } from '../crisis-call-risk.js';
@@ -21,6 +23,7 @@ import {
 import { inputForRead } from '../crisis-companion-own-line.js';
 import { noteConfirmedRisk, resetConfirmedCallRisk } from '../crisis-confirmed-risk.js';
 import { getCrisisResponse } from '../crisis-guard-replies.js';
+import { SharedRuns } from '../crisis-read-room.js';
 import { SEVERITY } from '../crisis-severity.js';
 import { stripSSML } from '../../../utils/text-utils.js';
 
@@ -173,6 +176,15 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE', () => {
     expect(shown().companion).toBe('Are you safe right now?');
   });
 
+  it('a crisis line that is also the safety question stays, and the answer is read with it', async () => {
+    // Lane A's M2: "Call 988, are you safe?" both gives a line and asks; only a sentence that
+    // asks nothing is left out.
+    const CALL_AND_ASK = 'Call 988, are you safe?';
+    const answer = { latest: 'no', earlier: [ALARM.latest], companion: CALL_AND_ASK };
+    expect((await afterAlarm(answer, ON))?.risk).toBe('imminent');
+    expect(shown().companion).toBe(CALL_AND_ASK);
+  });
+
   it("on a call with no crisis risk noted, Ferni's line is shown whole", async () => {
     const asked = {
       latest: "thanks, I'll pass that on to my sister",
@@ -200,6 +212,22 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE', () => {
       await afterAlarm(PUSHBACK, off);
       expect(model.mock.calls.at(-1)?.[1]).toBe(JSON.stringify(normalizeInput(PUSHBACK)));
     }
+  });
+
+  it("with the flag off, the run key holds Ferni's line once, where main keys it", async () => {
+    // Lane A's M10: the shown-line element is added only for a read shown less.
+    const keys = vi.spyOn(SharedRuns.prototype, 'get');
+    const n = normalizeInput(PUSHBACK);
+    for (const off of [LIVE, { ...LIVE, CRISIS_COMPANION_EXCLUDES_OWN_LINE: 'off' }]) {
+      resetCrisisClassifierCache();
+      resetCrisisCallRisk();
+      keys.mockClear();
+      await afterAlarm(PUSHBACK, off);
+      const key = JSON.parse(String(keys.mock.calls.at(-1)?.[0])) as unknown[];
+      expect(key.slice(0, 3)).toEqual([n.latest, n.earlier, n.companion]);
+      expect(key.filter((element) => element === n.companion)).toHaveLength(1);
+    }
+    keys.mockRestore();
   });
 
   it("a read shown less is never shared with another call that sees Ferni's line whole", async () => {
@@ -237,5 +265,27 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE', () => {
     const handed = vi.mocked(stripSSML).mock.calls.map(([text]) => text.length);
     expect(handed.length).toBeGreaterThan(0);
     expect(Math.max(...handed)).toBeLessThanOrEqual(2000);
+  });
+});
+
+describe('crisisRiskNotedBeforeTurn: only an earlier turn strips a read', () => {
+  beforeEach(() => resetCrisisCallRisk());
+
+  it("risk this turn's read noted is never 'before' for a later reader of the same turn", () => {
+    expect(crisisRiskNotedBeforeTurn(CALL, ALARM.latest)).toBe(false); // the first reader
+    noteCrisisRisk(CALL, Date.now(), crisisTurnOf(ALARM.latest)); // its read notes the risk
+    expect(crisisRiskNotedBeforeTurn(CALL, ALARM.latest)).toBe(false); // the gate, starting late
+    expect(crisisRiskNotedBeforeTurn(CALL, `${ALARM.latest.toUpperCase()}!!`)).toBe(false);
+    expect(crisisRiskNotedBeforeTurn(CALL, PUSHBACK.latest)).toBe(true); // the next turn
+    noteCrisisRisk(CALL, Date.now(), crisisTurnOf(PUSHBACK.latest)); // which notes risk again
+    expect(crisisRiskNotedBeforeTurn(CALL, PUSHBACK.latest)).toBe(true); // the first was earlier
+    expect(crisisRiskNotedBeforeTurn('riley-test-other-call', PUSHBACK.latest)).toBe(false);
+  });
+
+  it("words holding the alarm turn's whole words are that turn; a word inside another is not", () => {
+    expect(crisisRiskNotedBeforeTurn(CALL, 'I know.')).toBe(false);
+    noteCrisisRisk(CALL);
+    expect(crisisRiskNotedBeforeTurn(CALL, 'I know, sorry.')).toBe(false);
+    expect(crisisRiskNotedBeforeTurn(CALL, 'No.')).toBe(true);
   });
 });
