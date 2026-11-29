@@ -20,6 +20,13 @@ const ASKS = [
   "Keep it short, she's waiting on me.",
   "Just one line, I'm slammed.",
   'Give me the short version, my doctor says I have ten minutes.',
+  // A speech verb aimed at Ferni, or with its own complement, still asks (fresh, r4).
+  'Tell me in one sentence.',
+  "I'm driving, so just tell me in one line.",
+  "I'm asking you to keep it short.",
+  'I told you to keep it short.',
+  'Can you tell me the short version?',
+  'My boss says I talk too much, so keep it short.',
 ];
 
 // A caller telling their own story, or asking for MORE, must never clip the reply.
@@ -47,6 +54,18 @@ const NOT_ASKS = [
   'My dad always used to say keep it short and sweet.',
   "'Make it shorter,' my editor wrote, so I cut the whole middle.",
   'Only one sentence of her email made any sense.',
+  // Reported speech in any verb form, words between subject and verb, either order (review r3).
+  'he always tells me to keep it short',
+  'my boss asks everyone to keep it short',
+  'she keeps telling me to keep it short',
+  'keep it short, my mom always says',
+  'my sister says to keep it short',
+  'my sister said to keep it short',
+  // Fresh, r4.
+  'Our coach always asked us to keep it short.',
+  'My grandpa would always tell me to keep it short.',
+  'Keep it brief, the nurse kept telling me.',
+  'Keep it short, he always tells me, and I never do.',
 ];
 
 /** The detector, read through the only export: the flag on, so a hit is the line. */
