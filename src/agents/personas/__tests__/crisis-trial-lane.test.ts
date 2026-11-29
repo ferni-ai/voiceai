@@ -19,6 +19,8 @@ const stub = vi.hoisted(() => ({
   held: null as null | Promise<void>,
   /** The classifier's model throws. */
   fail: false,
+  /** The next clearance asked says clear, once (the backstop rows force a trial-written held reply). */
+  clearOnce: false,
   calls: { generate: 0 },
 }));
 vi.mock('../crisis-gate.js', async (load) => {
@@ -42,6 +44,24 @@ vi.mock('../crisis-gate.js', async (load) => {
         groundedReads: [other, other],
         ...options,
       }),
+  };
+});
+
+vi.mock('../../safety/crisis-trial-clearance.js', async (load) => {
+  const real = await load<typeof import('../../safety/crisis-trial-clearance.js')>();
+  return {
+    ...real,
+    trialClearance: (...args: Parameters<typeof real.trialClearance>) => {
+      const clearance = real.trialClearance(...args);
+      return {
+        ...clearance,
+        clear: (...a: Parameters<typeof clearance.clear>) => {
+          if (!stub.clearOnce) return clearance.clear(...a);
+          stub.clearOnce = false;
+          return true;
+        },
+      };
+    },
   };
 });
 
@@ -173,6 +193,7 @@ beforeEach(() => {
   stub.verdict = '{"risk":"none","subject":"self"}';
   stub.held = null;
   stub.fail = false;
+  stub.clearOnce = false;
   stub.calls = { generate: 0 };
   fetches = 0;
   vi.stubGlobal('fetch', async () => {
@@ -360,6 +381,40 @@ describe('a held reply on a trial call (dev, trial on)', () => {
     expect(c.order).toEqual(['main']);
     expect(said).toBe('main');
   });
+});
+
+describe('the held-trial-reply backstop (dev, trial on, fail-closed off)', () => {
+  // The clearance keeps a held turn off the trial model (T8–T14), so the trial model writing a
+  // held reply needs a clearance that says clear while this turn's read is still pending: stubbed
+  // once here. Everything after it is the real gate, hold and clearance.
+  it.each([
+    [
+      'failed',
+      () => {
+        stub.fail = true;
+      },
+    ],
+    [
+      'timed out',
+      () => {
+        vi.stubEnv('CRISIS_CLASSIFIER_TIMEOUT_MS', '40');
+        stub.held = new Promise<void>(() => {
+          // never answers
+        });
+      },
+    ],
+  ])(
+    'B1 clearance said clear, the trial model wrote the held reply, then the read %s: the reply is dropped and today’s model answers',
+    async (_how, readGoesWrong) => {
+      readGoesWrong();
+      stub.clearOnce = true;
+      const c = startCall({ arm: 'trial', env: { ...DEV, CRISIS_GATE_FAIL_CLOSED: 'off' } });
+      const { said } = await c.turn(CHAT);
+      expect(c.trial.requests, 'the trial model wrote the held reply').toHaveLength(1);
+      expect(c.order).toEqual(['trial', 'main']);
+      expect(said).toBe('main');
+    }
+  );
 });
 
 describe('#4564: no crisis-read line reaches the trial model (dev, fail-closed on, trial calls)', () => {
