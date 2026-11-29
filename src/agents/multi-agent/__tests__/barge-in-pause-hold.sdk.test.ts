@@ -15,16 +15,24 @@ import { initializeLogger, voice } from '@livekit/agents';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBargeInFastPath } from '../barge-in-fastpath.js';
 import { cancelHoldOnBackchannel } from '../barge-in-soft-pause.js';
-import { ResumeBufferOutput } from '../resume-buffer.js';
+import { PLAYING_THROUGH_IDLE_MS, playingThrough } from '../../../utils/playing-through.js';
+import { ensureResumeBuffer, ResumeBufferOutput } from '../resume-buffer.js';
 import { frame, roomOutput, sleep } from './sdk-room-output.js';
 
 /** The session as the resume buffer sees it: a user state that changes, and says so. */
 class Caller extends EventEmitter {
+  output: { audio: voice.AudioOutput | null } = { audio: null };
   constructor(
     public userState: string | undefined,
     public agentState: string | undefined
   ) {
     super();
+  }
+  /** The SDK's own state change (AgentSession._updateAgentState): the state, then the event. */
+  sdk(state: string): void {
+    const oldState = this.agentState;
+    this.agentState = state;
+    this.emit('agent_state_changed', { oldState, newState: state });
   }
   now(state: string): void {
     this.userState = state;
@@ -63,17 +71,26 @@ afterEach(() => {
 async function overlap(
   flag: 'on' | 'off',
   callerState: string | null = 'speaking',
-  agentState: string | null = 'speaking'
+  agentState: string | null = 'speaking',
+  replyMs = 2000
 ) {
   vi.stubEnv('BARGE_IN_PAUSE_HOLD', flag);
   vi.stubEnv('BARGE_IN_FAST_STOP', 'on');
   const room = roomOutput();
   const caller = new Caller(callerState ?? undefined, agentState ?? undefined);
   const logs: Array<Record<string, unknown>> = [];
-  const out = new ResumeBufferOutput(room, caller, (f) => logs.push({ ...f, at: Date.now() }));
-  const clears = vi.spyOn(room.audioSource, 'clearQueue');
+  caller.output.audio = room;
+  // As the live call installs it: the buffer in front of the room, and the state-flip hold with it.
+  ensureResumeBuffer(caller, (f) => logs.push({ ...f, at: Date.now() }), {});
+  const out = caller.output.audio as ResumeBufferOutput;
+  const clearAts: number[] = []; // when the room's queue was really cleared
+  const realClear = room.audioSource.clearQueue.bind(room.audioSource);
+  const clears = vi.spyOn(room.audioSource, 'clearQueue').mockImplementation(() => {
+    clearAts.push(Date.now());
+    realClear();
+  });
   const startedAt = Date.now();
-  const reply = speak(out, 2000);
+  const reply = speak(out, replyMs);
   await sleep(830); // the queue is full
   const pausedAt = Date.now();
   out.pause(); // LiveKit: the barge-in model said interruption
@@ -84,6 +101,7 @@ async function overlap(
     caller,
     logs,
     clears,
+    clearAts,
     reply,
     startedAt,
     pausedAt,
@@ -100,7 +118,7 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     const t = await overlap('off');
     await sleep(100);
     expect(t.paused()).toBe(true);
-    expect(t.out.holdActive).toBe(false);
+    expect(playingThrough(t.caller)).toBe(false);
     expect(t.framesSincePause()).toBe(0);
     expect(t.room.audioSource.audibleUntil - t.pausedAt).toBeLessThanOrEqual(20);
     await t.reply.interrupt();
@@ -127,11 +145,11 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     const t = await overlap('on');
     await sleep(PAUSE_HOLD_MS - 150);
     expect(t.paused()).toBe(false);
-    expect(t.out.holdActive).toBe(true); // the consent window reads this: Ferni is audible
+    expect(playingThrough(t.caller)).toBe(true); // the consent window reads this: Ferni is audible
     expect(t.framesSincePause()).toBeGreaterThan(0); // still playing during the hold
     await sleep(300); // the hold has ended
     expect(t.paused()).toBe(true);
-    expect(t.out.holdActive).toBe(false);
+    expect(playingThrough(t.caller)).toBe(false); // the audio has stopped
     expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'applied' });
     // a real interruption stops Ferni PAUSE_HOLD_MS after LiveKit's pause, give or take a frame
     expect(t.stoppedAfterMs()).toBeGreaterThanOrEqual(PAUSE_HOLD_MS - 10);
@@ -310,4 +328,214 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
       await t.reply.interrupt();
     }
   );
+});
+
+/**
+ * lane A's early read of #4569: LiveKit flips the agent to 'listening' right after its barge-in pause, so with
+ * the pause held, everything that asks "is Ferni speaking" said no while he was still audible: the crisis fast
+ * path went blind (C1) and a yes over the read-back counted as consent (KON4).
+ */
+describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the reply plays through', () => {
+  /** What every agent_state_changed listener is told. */
+  function listenersSee(caller: Caller): string[] {
+    const seen: string[] = [];
+    caller.on('agent_state_changed', (ev: { newState: string }) => seen.push(ev.newState));
+    return seen;
+  }
+
+  it("C1: crisis words 300 ms into the hold cut Ferni within 20 ms, measured from LiveKit's pause", async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    const cuts: number[] = [];
+    let toldAtCut: string[] = [];
+    const fastPath = createBargeInFastPath({
+      interrupt: () => {
+        cuts.push(Date.now());
+        toldAtCut = [...seen];
+        void t.reply.interrupt(); // session.interrupt(): the buffer's clear lands at once
+        return true;
+      },
+      unlabel: (x) => x,
+    });
+    t.caller.on('agent_state_changed', fastPath.onAgentState);
+    fastPath.onAgentState({ newState: 'speaking' }); // Ferni began this reply before the overlap
+    fastPath.onUserState({ newState: 'speaking' });
+    t.caller.sdk('listening'); // LiveKit, right after its pause
+    await sleep(300 - (Date.now() - t.pausedAt));
+    const saidAt = Date.now();
+    fastPath.onTranscript({ transcript: 'I want to hurt myself tonight' });
+    expect(cuts).toHaveLength(1); // the fast path still reads Ferni as speaking
+    expect(toldAtCut).toEqual([]); // and no listener had been told he left when it cut
+    expect(t.room.audioSource.audibleUntil - saidAt).toBeLessThanOrEqual(20);
+    expect(saidAt - t.pausedAt).toBeLessThan(PAUSE_HOLD_MS); // inside the hold: the pause was never applied
+  });
+
+  /**
+   * The caller's "yeah" ends the hold quiet while Ferni is still audible, then crisis words come.
+   * Returns what the caller still heard after the words, and when the room's queue was cleared.
+   */
+  async function wordsAfterQuietEnd(flag: 'on' | 'off') {
+    const t = await overlap(flag);
+    const cuts: number[] = [];
+    const fastPath = createBargeInFastPath({
+      interrupt: () => {
+        cuts.push(Date.now());
+        void t.reply.interrupt();
+        return true;
+      },
+      unlabel: (x) => x,
+    });
+    t.caller.on('agent_state_changed', fastPath.onAgentState);
+    fastPath.onAgentState({ newState: 'speaking' });
+    t.caller.sdk('listening'); // LiveKit, right after its pause
+    await sleep(150);
+    t.caller.now('listening'); // "yeah" is over: with the hold on, it ended quiet, nothing paused
+    await sleep(100);
+    const audibleBefore = t.room.audioSource.audibleUntil - Date.now();
+    t.clears.mockClear();
+    t.clearAts.length = 0;
+    const saidAt = Date.now();
+    fastPath.onTranscript({ transcript: 'I do not want to be alive' });
+    const flagAtCut = playingThrough(t.caller); // before any wait: the playout end clears it too
+    await sleep(30); // only the await for the room's flush; the clear itself is timed below
+    const audibleAfter = Math.max(0, t.room.audioSource.audibleUntil - saidAt);
+    const clearDelay = t.clearAts.map((at) => at - saidAt);
+    const result = { t, cuts, audibleBefore, audibleAfter, clearDelay, flagAtCut };
+    await t.reply.interrupt();
+    return result;
+  }
+
+  it('C1: crisis words after the caller went quiet, with the reply still audible, cut at once', async () => {
+    const off = await wordsAfterQuietEnd('off'); // main: the pause was applied, nothing audible
+    const on = await wordsAfterQuietEnd('on');
+    expect(on.audibleBefore).toBeGreaterThan(0); // Ferni is still audible when the words come
+    expect(on.cuts).toHaveLength(1);
+    expect(on.clearDelay).toHaveLength(1); // the room's queue was cleared, and not later than:
+    expect(on.clearDelay[0]).toBeLessThanOrEqual(20);
+    expect(on.audibleAfter).toBeLessThanOrEqual(off.audibleAfter + 20); // vs flag off
+    expect(on.flagAtCut).toBe(false); // a cut ends it at once, even when no pause was applied
+  });
+
+  it('listeners see Ferni leave once, when the held pause lands, not when LiveKit said listening', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    await sleep(PAUSE_HOLD_MS - 150);
+    expect(seen).toEqual([]);
+    await sleep(300); // the caller kept speaking: the pause is applied
+    expect(seen).toEqual(['listening']);
+    await t.reply.interrupt();
+  });
+
+  it('a caller who goes quiet: the reply plays on, still audible, and no listener ever saw him leave', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    await sleep(200);
+    t.caller.now('listening'); // "mm-hm" is over: the hold ends 'quiet', nothing paused
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'quiet' });
+    expect(playingThrough(t.caller)).toBe(true); // KON4: state reads listening, the reply is still audible
+    expect(t.room.audioSource.audibleUntil).toBeGreaterThan(Date.now());
+    t.out.resume(); // LiveKit resumes its false interruption...
+    t.caller.sdk('speaking'); // ...and restores the state it had
+    expect(playingThrough(t.caller)).toBe(false);
+    expect(seen).toEqual([]); // the flip pair never reached anyone
+    await t.reply.done;
+    await t.room.audioSource.waitForPlayout();
+  });
+
+  it('a reply that ends while its state flip is still held tells listeners when the audio has ended', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    await sleep(100);
+    t.caller.now('listening'); // quiet: plays on, no pause
+    expect(seen).toEqual([]);
+    await t.reply.done;
+    t.out.flush(); // the end of the reply's audio, as LiveKit's forwarder sends it
+    await vi.waitFor(() => expect(seen).toEqual(['listening']), { timeout: 2000 });
+    expect(playingThrough(t.caller)).toBe(false);
+  });
+
+  it('a verdict to cut during the hold: Ferni stops and listeners are told he left', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    await sleep(100);
+    await t.reply.interrupt();
+    expect(playingThrough(t.caller)).toBe(false);
+    expect(seen).toEqual(['listening']);
+  });
+
+  it("off: no shim is installed (emit is LiveKit's own) and the events come in main's order", async () => {
+    const t = await overlap('off');
+    expect(Object.hasOwn(t.caller, 'emit')).toBe(false);
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    t.caller.sdk('thinking');
+    t.caller.sdk('speaking');
+    t.caller.sdk('listening');
+    expect(seen).toEqual(['listening', 'thinking', 'speaking', 'listening']);
+    await t.reply.interrupt();
+  });
+
+  it('on: the shim is installed', async () => {
+    const t = await overlap('on');
+    expect(Object.hasOwn(t.caller, 'emit')).toBe(true);
+    await t.reply.interrupt();
+  });
+
+  it('close mid-hold: the held flip is told once, the flag is cleared and no listener is left', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    expect(t.caller.listenerCount('user_state_changed')).toBe(1); // the hold's own
+    t.caller.emit('close');
+    t.caller.emit('close');
+    expect(seen).toEqual(['listening']);
+    expect(playingThrough(t.caller)).toBe(false);
+    expect(t.caller.listenerCount('user_state_changed')).toBe(0);
+    expect(t.caller.listenerCount('close')).toBe(0);
+    await sleep(PAUSE_HOLD_MS + 100);
+    expect(t.paused()).toBe(false); // the hold's timer is gone: no pause lands on a closed call
+    await t.reply.interrupt();
+  });
+
+  it('a reply whose playout end never comes: the flag lapses and the held flip is told once', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    await sleep(100);
+    t.caller.now('listening'); // quiet: plays on
+    await t.reply.done; // the last frame went; no flush, so no playout end ever arrives
+    await sleep(PLAYING_THROUGH_IDLE_MS - 500);
+    expect(seen).toEqual([]);
+    await vi.waitFor(() => expect(seen).toEqual(['listening']), { timeout: 2500 });
+    expect(playingThrough(t.caller)).toBe(false);
+  }, 15_000);
+
+  it('a reply still sending frames is not lapsed, however long it plays through', async () => {
+    const t = await overlap('on', 'speaking', 'speaking', 6000);
+    t.caller.sdk('listening');
+    await sleep(100);
+    t.caller.now('listening');
+    await sleep(PLAYING_THROUGH_IDLE_MS + 1000); // past the lapse measured from the pause
+    expect(playingThrough(t.caller)).toBe(true);
+    expect(t.caller.agentState).toBe('listening');
+    await t.reply.interrupt();
+    expect(playingThrough(t.caller)).toBe(false);
+  }, 15_000);
+
+  it('a new reply after the cut: its speaking comes after the held listening, never before it', async () => {
+    const t = await overlap('on');
+    const seen = listenersSee(t.caller);
+    t.caller.sdk('listening');
+    await sleep(100);
+    t.caller.now('listening');
+    await t.reply.interrupt(); // LiveKit cuts the old reply for the next one
+    t.caller.sdk('speaking'); // the new reply starts
+    await sleep(50);
+    expect(seen).toEqual(['listening', 'speaking']);
+    expect(playingThrough(t.caller)).toBe(false);
+  });
 });

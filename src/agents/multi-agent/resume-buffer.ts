@@ -34,6 +34,11 @@
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { flagOn } from '../../config/env-flag.js';
+import {
+  deferStateFlipWhilePlayingThrough,
+  setPlayingThrough,
+  touchPlayingThrough,
+} from '../../utils/playing-through.js';
 
 /** More than the room output can queue (rtc AudioSource, 1 s by default). */
 const KEEP_MS = 1500;
@@ -107,14 +112,6 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   /** BARGE_IN_PAUSE_HOLD: LiveKit's pause, waiting to see whether the caller keeps speaking. */
   private deferred?: { timer: ReturnType<typeof setTimeout>; since: number; off: () => void };
 
-  /**
-   * A pause is being held (BARGE_IN_PAUSE_HOLD): the caller spoke over Ferni, but his audio is
-   * still playing. Readers of "is Ferni audible" (the consent window) count this as speaking.
-   */
-  get holdActive(): boolean {
-    return this.deferred !== undefined;
-  }
-
   constructor(
     readonly inner: voice.AudioOutput,
     private readonly owner: object,
@@ -140,6 +137,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     // Counted only once forwarded: a reply cut at the gate before its first frame went
     // on must not leave a segment here that no "playout finished" will ever close.
     if (this.driftGuard) await super.captureFrame(frame);
+    touchPlayingThrough(this.owner); // still flowing: the playing-through lapse starts over
     this.keep(frame);
     await this.inner.captureFrame(frame);
   }
@@ -177,6 +175,12 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     }
   }
 
+  /** The call closed: nothing is held or playing through any more, and no listener is left behind. */
+  dispose(): void {
+    this.endDeferral('superseded');
+    setPlayingThrough(this.owner, false);
+  }
+
   /** LiveKit's pause for the caller's overlap; with BARGE_IN_PAUSE_HOLD it waits (deferPause). */
   pause(): void {
     if (!this.deferPause()) this.pauseNow();
@@ -204,6 +208,8 @@ export class ResumeBufferOutput extends voice.AudioOutput {
       since: Date.now(),
       off: () => caller.off?.('user_state_changed', onState),
     };
+    // The SDK reads 'listening' from here on, while this reply plays: readers must not (utils/playing-through.ts).
+    setPlayingThrough(this.owner, true);
     return true;
   }
 
@@ -228,6 +234,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   /** Pause now, never held: the soft pause decides on sustained speech, and the hold's end. */
   pauseNow(): void {
     this.endDeferral('superseded');
+    setPlayingThrough(this.owner, false); // paused now: the audio stops, listeners see the flip
     if (!this.paused) {
       this.paused = true;
       pausedSessions.add(this.owner);
@@ -316,6 +323,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
       this.endDeferral('interrupted');
       this.pauseNow();
     }
+    setPlayingThrough(this.owner, false); // cut: nothing plays on
     const wasHeld = this.held;
     const heldEv = this.heldEv;
     this.heldEv = undefined;
@@ -345,8 +353,19 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     }
     this.held = false;
     this.heldEv = undefined;
+    setPlayingThrough(this.owner, false); // the reply's audio has ended, whatever the SDK says
     super.onPlaybackFinished(ev);
   }
+}
+
+/**
+ * BARGE_IN_PAUSE_HOLD only (flag off installs nothing: session.emit stays LiveKit's own):
+ * the hold on the SDK's state flip, and its end when the call closes mid-hold.
+ */
+function installHoldGuards(buffer: ResumeBufferOutput, session: object): void {
+  deferStateFlipWhilePlayingThrough(session);
+  const target = session as { once?: (event: string, fn: () => void) => unknown };
+  target.once?.('close', () => buffer.dispose());
 }
 
 /**
@@ -362,6 +381,8 @@ export function ensureResumeBuffer(
   if (!output) return null;
   const audio = output.audio;
   if (!audio || audio instanceof ResumeBufferOutput || !audio.canPause) return output;
-  output.audio = new ResumeBufferOutput(audio, session, log, env.PLAYOUT_DRIFT_GUARD === 'on');
+  const buffer = new ResumeBufferOutput(audio, session, log, env.PLAYOUT_DRIFT_GUARD === 'on');
+  output.audio = buffer;
+  if (flagOn('BARGE_IN_PAUSE_HOLD')) installHoldGuards(buffer, session);
   return output;
 }
