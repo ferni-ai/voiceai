@@ -32,6 +32,7 @@ import {
   type PersonaGrowthRecord,
 } from '../../services/trust-systems/index.js';
 import { crisisSignalOnCall } from '../multi-agent/recall-note.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'PersonaGrowthRecall' });
@@ -177,7 +178,7 @@ export function growthRecallFor(
       // No call id: the call's risk can't be read, so none is offered.
       crisis ||= !sessionId || crisisSignalOnCall(sessionId, text);
     } catch (error) {
-      log.warn({ error: String(error) }, 'Persona growth crisis check failed');
+      log.warn(errorFields(error), 'Persona growth crisis check failed'); // never the message
       crisis = true; // fail closed
     }
     if (crisis) pending = null;
