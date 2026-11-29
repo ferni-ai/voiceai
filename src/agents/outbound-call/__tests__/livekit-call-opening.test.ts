@@ -97,7 +97,6 @@ beforeEach(() => {
     callType: 'personal',
     objective: 'general',
     script: '',
-    complianceScript: '',
     mustConfirm: [],
     mustNotDo: [],
     informationToGather: [],
