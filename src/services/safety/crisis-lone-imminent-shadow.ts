@@ -20,7 +20,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { CrisisVerdict } from './crisis-classifier.js';
+import type { CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
 import {
   groundedReleaseEligible,
   groundedRunReleased,
@@ -36,8 +36,11 @@ export interface LoneImminentTurn {
   detection: CrisisDetectionResult;
   verdict: CrisisVerdict | null;
   input: GroundedInput;
+  pattern: PatternOutcome;
+  /** The gate's decision. Only a replaced reply is logged. */
+  stronger: { action: string };
   /** The caller words the classifier read (the gate's turn), for this turn's agreement decision. */
-  readLatest: string;
+  turn: { latest: string };
   /** groundedPriorRisk, taken before this turn's reads. */
   groundedPrior: boolean;
   /** callRiskBeforeTurn: risk found on the call before this line. */
@@ -49,13 +52,21 @@ export interface LoneImminentTurn {
 
 const foundRisk = (v: CrisisVerdict | null) => v?.risk === 'crisis' || v?.risk === 'imminent';
 
-/** Logs CRISIS_LONE_IMMINENT_SHADOW once the turn's grounded reads settle. Returns at once. */
+/** A classifier imminent read, no pattern, and the reply replaced: the turns this logs. */
+const loneImminentReplace = ({ verdict, pattern, stronger }: LoneImminentTurn) =>
+  verdict?.risk === 'imminent' && pattern === 'none' && stronger.action === 'replace';
+
+/**
+ * Logs CRISIS_LONE_IMMINENT_SHADOW once the turn's grounded reads settle, for a lone imminent
+ * read that replaced the reply. Every other turn logs nothing. Returns at once.
+ */
 export function logLoneImminentShadow(turn: LoneImminentTurn): void {
   try {
+    if (!loneImminentReplace(turn)) return;
     const { call, detection, verdict, input, groundedPrior } = turn;
     const fields = {
       source: 'gate',
-      needsAgreement: imminentAgreementShadow(call, turn.readLatest),
+      needsAgreement: imminentAgreementShadow(call, turn.turn.latest),
       readersByLine: 1 + (turn.priorRisk ? 1 : 0),
       ...(turn.reads ? { sameLineReads: turn.reads.filter(foundRisk).length } : {}),
     };

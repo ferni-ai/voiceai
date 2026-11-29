@@ -81,6 +81,8 @@ export {
 // CRISIS_GRADED_RESPONSE=shadow: the graded crisis response, measured first (crisis-graded-shadow.ts).
 export { mainOf } from './crisis-graded-response.js';
 export { noteSpokenLifeline, shadowGrade, shadowPipelineGrade } from './crisis-graded-shadow.js';
+// Log-only: what each rule would do on a lone classifier imminent read (#4566).
+export { logLoneImminentShadow } from './crisis-lone-imminent-shadow.js';
 
 export type {
   CrisisDetectionResult,

@@ -36,6 +36,8 @@
  * @module CrisisImminentAgreement
  */
 
+import { createHash } from 'node:crypto';
+
 import { crisisTurnKey } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
@@ -126,8 +128,8 @@ export function combineReads(reads: TurnReads): CrisisVerdict | null {
   const read = moreSevereRead(reads.ruled, reads.plain);
   try {
     const eased = eases(reads, read);
-    const at = reads.now ?? Date.now();
-    if (reads.call) decided.set(decidedKey(reads.call, reads.latest), { at, eased });
+    const { call, latest, now } = reads;
+    if (call && read?.risk === 'imminent') noteDecided(call, latest, eased, now);
     if (!eased || !resolveImminentNeedsAgreement(reads.env)) return read;
     const imminentRead = reads.ruled?.risk === 'imminent' ? 'ruled' : 'plain';
     log.info({ imminentRead, risk: 'crisis' }, 'CRISIS_IMMINENT_SPLIT');
@@ -150,11 +152,25 @@ function eases(reads: TurnReads, read: CrisisVerdict | null): boolean {
   return false;
 }
 
-/** Per call and turn (crisisTurnKey), the rule's decision, on or off: for the shadow log only. */
+/**
+ * Per call and turn, the rule's decision, flag on or off: for the shadow log only. Recorded only
+ * on an imminent combined read (the only turns the shadow looks up), pruned on every insert,
+ * capped, and keyed by a hash of the turn key, never the caller's words.
+ */
 const decided = new Map<string, { at: number; eased: boolean }>();
 const DECIDED_MS = 60_000;
-const decidedKey = (call: string, latest: string): string =>
-  JSON.stringify([call, crisisTurnKey(latest)]);
+const DECIDED_MAX = 256;
+const turnHash = (latest: string): string =>
+  createHash('sha256').update(crisisTurnKey(latest)).digest('hex').slice(0, 16);
+const decidedKey = (call: string, latest: string): string => `${call}:${turnHash(latest)}`;
+
+function noteDecided(call: string, latest: string, eased: boolean, at = Date.now()): void {
+  for (const [id, d] of decided) if (at - d.at > DECIDED_MS) decided.delete(id);
+  const key = decidedKey(call, latest);
+  decided.delete(key); // re-inserted last, so the cap evicts the oldest
+  if (decided.size >= DECIDED_MAX) decided.delete(decided.keys().next().value as string);
+  decided.set(key, { at, eased });
+}
 
 /** Log-only: would this flag have eased this turn's combined read? */
 export function imminentAgreementShadow(
