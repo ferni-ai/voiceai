@@ -34,6 +34,7 @@
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { flagOn } from '../../config/env-flag.js';
+import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
 import {
   deferStateFlipWhilePlayingThrough,
   setPlayingThrough,
@@ -50,6 +51,17 @@ const KEEP_MS = 1500;
  * 750 ms clears that, and the sustained-speech fast path (950 ms) acts at about the same point.
  */
 const PAUSE_HOLD_MS = 750;
+
+/**
+ * After a hold ends quiet, the caller speaking again within this long applies the pause at once:
+ * LiveKit already called this overlap an interruption, and a second burst is not a backchannel.
+ * Bounded so an ordinary "yeah ... mm-hm" inside one reply is not paused twice.
+ */
+const REARM_WINDOW_MS = 1500;
+
+/** The hold is skipped on a call with crisis risk on record (or no call id): pause at first sound. */
+export const holdBypassedFor = (sessionId: string | undefined) => (): boolean =>
+  !sessionId || crisisRiskThisCall(sessionId);
 
 /** The caller's voice as LiveKit's AgentSession shows it (the owner; absent on a bare owner). */
 interface CallerVoice {
@@ -111,13 +123,17 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   static readonly holdMs = PAUSE_HOLD_MS;
   /** BARGE_IN_PAUSE_HOLD: LiveKit's pause, waiting to see whether the caller keeps speaking. */
   private deferred?: { timer: ReturnType<typeof setTimeout>; since: number; off: () => void };
+  /** After a quiet end: the caller speaking again applies the pause at once (REARM_WINDOW_MS). */
+  private rearm?: { timer: ReturnType<typeof setTimeout>; off: () => void };
 
   constructor(
     readonly inner: voice.AudioOutput,
     private readonly owner: object,
     private readonly log: (fields: Record<string, unknown>) => void = () => undefined,
     /** PLAYOUT_DRIFT_GUARD=on: never count a segment the room never got (see waitForPlayout). */
-    private readonly driftGuard = false
+    private readonly driftGuard = false,
+    /** True when the call has crisis risk on record: the hold is skipped (holdBypassedFor). */
+    private readonly callRisk: () => boolean = () => false
   ) {
     super(inner.sampleRate, inner, { pause: true });
     // BARGE_IN_FAST_STOP clears the room queue at a pause only with this buffer in front to
@@ -178,6 +194,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   /** The call closed: nothing is held or playing through any more, and no listener is left behind. */
   dispose(): void {
     this.endDeferral('superseded');
+    this.stopRearm();
     setPlayingThrough(this.owner, false);
   }
 
@@ -195,6 +212,10 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     // Only the SDK's barge-in pause: Ferni is speaking when it comes. A reply that launches while the
     // caller is already talking (the SDK's launch pauses) is paused at once, or it would talk over them.
     if (caller.agentState !== 'speaking') return false;
+    if (this.callRisk()) {
+      this.log({ event: 'pause_hold_bypassed', why: 'call_risk' });
+      return false; // risk on record: stop at first sound, as on main
+    }
     const onState = (ev: unknown): void => {
       if ((ev as { newState?: string })?.newState !== 'speaking') this.endDeferral('quiet');
     };
@@ -224,6 +245,31 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     held.off();
     this.log({ event: 'pause_hold_ended', why, heldMs: Date.now() - held.since });
     if (why === 'applied') this.pauseNow();
+    if (why === 'quiet') this.armRearm();
+  }
+
+  /** After a quiet end the caller speaking again pauses now: there is nothing left to wait for. */
+  private armRearm(): void {
+    this.stopRearm();
+    const caller = this.owner as CallerVoice;
+    const onState = (ev: unknown): void => {
+      if ((ev as { newState?: string })?.newState !== 'speaking') return;
+      this.log({ event: 'pause_rearmed' });
+      this.pauseNow();
+    };
+    caller.on?.('user_state_changed', onState);
+    this.rearm = {
+      timer: setTimeout(() => this.stopRearm(), REARM_WINDOW_MS),
+      off: () => caller.off?.('user_state_changed', onState),
+    };
+  }
+
+  private stopRearm(): void {
+    const armed = this.rearm;
+    if (!armed) return;
+    this.rearm = undefined;
+    clearTimeout(armed.timer);
+    armed.off();
   }
 
   /** The barge-in model's verdict says backchannel: drop the held pause for good, the reply plays on. */
@@ -234,6 +280,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   /** Pause now, never held: the soft pause decides on sustained speech, and the hold's end. */
   pauseNow(): void {
     this.endDeferral('superseded');
+    this.stopRearm();
     setPlayingThrough(this.owner, false); // paused now: the audio stops, listeners see the flip
     if (!this.paused) {
       this.paused = true;
@@ -323,6 +370,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
       this.endDeferral('interrupted');
       this.pauseNow();
     }
+    this.stopRearm();
     setPlayingThrough(this.owner, false); // cut: nothing plays on
     const wasHeld = this.held;
     const heldEv = this.heldEv;
@@ -353,6 +401,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     }
     this.held = false;
     this.heldEv = undefined;
+    this.stopRearm();
     setPlayingThrough(this.owner, false); // the reply's audio has ended, whatever the SDK says
     super.onPlaybackFinished(ev);
   }
@@ -375,13 +424,20 @@ function installHoldGuards(buffer: ResumeBufferOutput, session: object): void {
 export function ensureResumeBuffer(
   session: { output?: { audio: voice.AudioOutput | null } },
   log?: (fields: Record<string, unknown>) => void,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  callRisk?: () => boolean
 ): { audio: voice.AudioOutput | null } | null {
   const { output } = session;
   if (!output) return null;
   const audio = output.audio;
   if (!audio || audio instanceof ResumeBufferOutput || !audio.canPause) return output;
-  const buffer = new ResumeBufferOutput(audio, session, log, env.PLAYOUT_DRIFT_GUARD === 'on');
+  const buffer = new ResumeBufferOutput(
+    audio,
+    session,
+    log,
+    env.PLAYOUT_DRIFT_GUARD === 'on',
+    callRisk
+  );
   output.audio = buffer;
   if (flagOn('BARGE_IN_PAUSE_HOLD')) installHoldGuards(buffer, session);
   return output;

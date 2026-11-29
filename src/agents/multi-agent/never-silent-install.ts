@@ -10,7 +10,7 @@ import { isSessionClosing } from '../shared/session-closing-tracker.js';
 import { onToolCallRequested } from '../voice-agent/empty-response-watchdog.js';
 import { renderFallbackLine } from './fallback-line-render.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { ensureResumeBuffer, replyPaused } from './resume-buffer.js';
+import { ensureResumeBuffer, holdBypassedFor, replyPaused } from './resume-buffer.js';
 import {
   createNeverSilentGuard,
   hangMs,
@@ -91,7 +91,8 @@ export function installNeverSilent(
       ensureResumeBuffer(
         session as never,
         (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'),
-        env
+        env,
+        holdBypassedFor(sessionId)
       );
     wrap();
     for (const event of ['speech_created', 'agent_state_changed', 'user_state_changed'])

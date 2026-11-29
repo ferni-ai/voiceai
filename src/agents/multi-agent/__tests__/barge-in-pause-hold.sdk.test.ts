@@ -72,7 +72,8 @@ async function overlap(
   flag: 'on' | 'off',
   callerState: string | null = 'speaking',
   agentState: string | null = 'speaking',
-  replyMs = 2000
+  replyMs = 2000,
+  callRisk?: () => boolean
 ) {
   vi.stubEnv('BARGE_IN_PAUSE_HOLD', flag);
   vi.stubEnv('BARGE_IN_FAST_STOP', 'on');
@@ -81,7 +82,7 @@ async function overlap(
   const logs: Array<Record<string, unknown>> = [];
   caller.output.audio = room;
   // As the live call installs it: the buffer in front of the room, and the state-flip hold with it.
-  ensureResumeBuffer(caller, (f) => logs.push({ ...f, at: Date.now() }), {});
+  ensureResumeBuffer(caller, (f) => logs.push({ ...f, at: Date.now() }), {}, callRisk);
   const out = caller.output.audio as ResumeBufferOutput;
   const clearAts: number[] = []; // when the room's queue was really cleared
   const realClear = room.audioSource.clearQueue.bind(room.audioSource);
@@ -173,15 +174,17 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     await t.reply.interrupt();
   });
 
-  it('on: a caller who goes quiet and speaks again inside the hold is a new overlap: the pause is not applied', async () => {
+  it('on: a caller who goes quiet and speaks again inside the hold: the hold ended quiet, and the pause is re-armed at once', async () => {
     const t = await overlap('on');
     await sleep(150);
     t.caller.now('listening'); // the "mm-hm" is over: the hold ends here
     await sleep(100);
     t.caller.now('speaking'); // and they say something else, before the hold would have ended
-    await sleep(PAUSE_HOLD_MS);
-    expect(t.paused()).toBe(false);
+    expect(t.paused()).toBe(true); // a new overlap: paused now, not left to play on (scene d)
     expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'quiet' });
+    expect(t.logs.some((l) => l.event === 'pause_rearmed')).toBe(true);
+    await sleep(PAUSE_HOLD_MS);
+    expect(t.logs.filter((l) => l.event === 'paused')).toHaveLength(1); // never a second, late one
     await t.reply.interrupt();
   });
 
@@ -537,5 +540,87 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     await sleep(50);
     expect(seen).toEqual(['listening', 'speaking']);
     expect(playingThrough(t.caller)).toBe(false);
+  });
+});
+
+describe('BARGE_IN_PAUSE_HOLD: a second burst after a quiet end, and a call with risk on record', () => {
+  /** The "yeah" is over (the hold ended quiet at ~400 ms), Ferni plays on, then the caller speaks again. */
+  async function quietThenSpeech(flag: 'on' | 'off', waitMs = 100) {
+    const t = await overlap(flag);
+    t.caller.sdk('listening'); // LiveKit, right after its pause
+    await sleep(400);
+    t.caller.now('listening');
+    await sleep(waitMs);
+    const audibleBefore = t.room.audioSource.audibleUntil - Date.now();
+    const again = Date.now();
+    t.caller.now('speaking'); // the caller speaks again
+    return { t, again, audibleBefore };
+  }
+
+  it('d: speech again soon after a quiet end applies the pause at once, as with the hold off', async () => {
+    const off = await quietThenSpeech('off');
+    const offAudible = Math.max(0, off.t.room.audioSource.audibleUntil - off.again);
+    await off.t.reply.interrupt();
+    const on = await quietThenSpeech('on');
+    expect(on.audibleBefore).toBeGreaterThan(0); // Ferni was still audible when the caller spoke again
+    expect(on.t.paused()).toBe(true);
+    expect(on.t.logs.some((l) => l.event === 'pause_rearmed')).toBe(true);
+    const onAudible = Math.max(0, on.t.room.audioSource.audibleUntil - on.again);
+    expect(onAudible).toBeLessThanOrEqual(offAudible + 20);
+    expect(playingThrough(on.t.caller)).toBe(false); // listeners see the flip now
+    await on.t.reply.interrupt();
+  });
+
+  it('d: speech after the re-arm window is left to LiveKit: no pause is applied', async () => {
+    const t = await overlap('on', 'speaking', 'speaking', 4000);
+    t.caller.sdk('listening');
+    await sleep(400);
+    t.caller.now('listening');
+    await sleep(1500 + 150); // past the window (REARM_WINDOW_MS)
+    t.caller.now('speaking');
+    expect(t.paused()).toBe(false);
+    await t.reply.interrupt();
+  });
+
+  it('d: speech after the reply was cut pauses nothing', async () => {
+    const t = await overlap('on');
+    t.caller.sdk('listening');
+    await sleep(400);
+    t.caller.now('listening');
+    await sleep(100);
+    const cut = t.reply.interrupt(); // cut: clearBuffer runs now, its playout end comes later
+    t.caller.now('speaking'); // before that end can clear the watch by itself
+    expect(t.paused()).toBe(false);
+    expect(t.logs.some((l) => l.event === 'pause_rearmed')).toBe(false);
+    await cut;
+  });
+
+  it('d: with the hold off nothing is re-armed', async () => {
+    const t = await overlap('off');
+    t.caller.now('listening');
+    t.caller.now('speaking');
+    expect(t.logs.some((l) => l.event === 'pause_rearmed')).toBe(false);
+    await t.reply.interrupt();
+  });
+
+  it('risk on record: the pause is applied at first sound, as on main, not held', async () => {
+    const t = await overlap('on', 'speaking', 'speaking', 2000, () => true);
+    await sleep(30);
+    expect(t.paused()).toBe(true);
+    expect(t.logs.find((l) => l.event === 'pause_hold_bypassed')).toMatchObject({
+      why: 'call_risk',
+    });
+    expect(t.room.audioSource.audibleUntil - t.pausedAt).toBeLessThanOrEqual(20);
+    expect(playingThrough(t.caller)).toBe(false);
+    await t.reply.interrupt();
+  });
+
+  it('no risk on record: the pause is still held (the trade stays visible)', async () => {
+    const t = await overlap('on', 'speaking', 'speaking', 2000, () => false);
+    await sleep(30);
+    expect(t.paused()).toBe(false);
+    expect(t.logs.some((l) => l.event === 'pause_hold_bypassed')).toBe(false);
+    expect(playingThrough(t.caller)).toBe(true);
+    await t.reply.interrupt();
   });
 });

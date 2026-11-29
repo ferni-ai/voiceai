@@ -34,7 +34,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { setPlayoutHeld } from '../shared/playout-hold.js';
 import { speechPausedForCaller } from './interruption-config.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { ensureResumeBuffer, ResumeBufferOutput } from './resume-buffer.js';
+import { ensureResumeBuffer, holdBypassedFor, ResumeBufferOutput } from './resume-buffer.js';
 
 const log = getLogger();
 
@@ -156,7 +156,12 @@ export function liveCallSoftPause(
   if (!soft) return undefined;
   const events = input.sessionWithEvents as { on: (event: string, handler: Handler) => void };
   const wrap = () =>
-    ensureResumeBuffer(output, (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'), env);
+    ensureResumeBuffer(
+      output,
+      (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'),
+      env,
+      holdBypassedFor(sessionId)
+    );
   // A session with no audio output can't pause: the fast path interrupts, as with the flag off.
   if (!wrap()) {
     soft.log?.({ event: 'no-output' });
