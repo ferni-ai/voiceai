@@ -101,7 +101,7 @@ import {
   type CrisisGateDecision,
   type GuideDecision,
 } from './crisis-gate-decision.js';
-import { gateEscalation } from './crisis-gate-failure.js';
+import { gateEnds, gateEscalation } from './crisis-gate-failure.js';
 import { holdFor } from './crisis-gate-hold.js';
 import { callerWords, callTranscript, crisisScriptFor, sessionScope } from './crisis-gate-words.js';
 import { gateTurnReadsOn, withTurnReads } from './crisis-gate-turn-reads.js';
@@ -129,6 +129,7 @@ export interface CrisisGateTurn {
   /** The caller went quiet after a release: this reply asks the direct question again. */
   reask?: boolean;
   read?: Promise<ScriptRead>; // CRISIS_SCRIPT_IMMINENT_READ: a scripted turn's read
+  ends?: Promise<boolean>; // CRISIS_TIMEOUT_CHECKIN: a guided reply still gets the check-in's end
 }
 
 type Chunk = llm.ChatChunk | string | object;
@@ -310,8 +311,9 @@ export function startCrisisGate(
   };
   const checkinTurn = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts
   const acted = turnReads ? withTurnReads(verdictRead, readScope, turn, env) : verdictRead;
-  const logged = gateEscalation(acted, { ...raise, checkin: checkinTurn, escalate, call, env });
-  return { decision, escalation: logged, reask };
+  const escalating = { ...raise, checkin: checkinTurn, escalate, call, env };
+  const logged = gateEscalation(acted, escalating);
+  return { decision, escalation: logged, reask, ends: gateEnds(acted, escalating, logged) };
 }
 
 /** A reply stream that speaks one fixed text. */
@@ -458,17 +460,26 @@ export async function gatedReply(
       ? null
       : ask(ctx, burst, false, true).then((s) => asking(s));
   // No first reply: an empty one, so a release still speaks its question.
-  return holdFor(env, { unreleased })(reply ?? textReply(''), gate.escalation, async (decision) => {
-    if (decision.action !== 'pass') holdAfterCrisis(session);
-    if (decision.action === 'replace') return textReply(script(decision.script));
-    if (decision.action === 'pass') return null;
-    const asked = await ask(guidedRequest(decision), burst === undefined ? undefined : false, true);
-    // CRISIS_TIMEOUT_CHECKIN: code adds the question or 988 it lacks; a crisis guide, its line.
-    const guided = withGuidedLine(
-      checkin.ending(asked, decision, callerWords(chatCtx)),
-      decision,
-      env
-    );
-    return asking(guided, decision.guidance === GROUNDED_LIGHT_TOUCH);
-  });
+  const heldReply = holdFor(env, { unreleased })(
+    reply ?? textReply(''),
+    gate.escalation,
+    async (decision) => {
+      if (decision.action !== 'pass') holdAfterCrisis(session);
+      if (decision.action === 'replace') return textReply(script(decision.script));
+      if (decision.action === 'pass') return null;
+      const asked = await ask(
+        guidedRequest(decision),
+        burst === undefined ? undefined : false,
+        true
+      );
+      // CRISIS_TIMEOUT_CHECKIN: code adds the question or 988 it lacks; a crisis guide, its line.
+      const guided = withGuidedLine(
+        checkin.ending(asked, decision, callerWords(chatCtx)),
+        decision,
+        env
+      );
+      return asking(guided, decision.guidance === GROUNDED_LIGHT_TOUCH);
+    }
+  );
+  return checkin.guided(heldReply, gate.ends, callerWords(chatCtx));
 }
