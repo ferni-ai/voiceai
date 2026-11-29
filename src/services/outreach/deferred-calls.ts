@@ -115,11 +115,7 @@ const purposeForRequester = (request: OnBehalfCallRequest): string =>
 export interface DeferOptions {
   /** Held only because it's late or early there; a call-now to family may go on a second yes. */
   lateNow?: boolean;
-  /**
-   * The guard's input, kept when their saved window covers all their call hours
-   * (QUIET_HOURS_FROM_PREFS, decision.none). The call then waits for their next day and is
-   * dropped, not held again, if the window still covers it all (executeDueDeferredCalls).
-   */
+  /** The saved call-hours window to recheck on the next day, or undefined. */
   quietAllDay?: CallHoursInput;
 }
 
