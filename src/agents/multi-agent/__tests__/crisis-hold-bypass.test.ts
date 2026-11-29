@@ -37,7 +37,9 @@ describe('holdBypassedFor: when the barge-in pause hold is skipped', () => {
     const read = trackCrisisRead(
       call,
       'some words',
-      new Promise<{ risk: string }>((resolve) => (settle = resolve))
+      new Promise<{ risk: string }>((resolve) => {
+        settle = resolve;
+      })
     );
     expect(holdBypassedFor(call)()).toBe(true); // at the start of a hold: a read in flight is risk
     expect(holdBypassedFor(call)(true)).toBe(false); // inside it: that is the caller's own words
