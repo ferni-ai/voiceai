@@ -75,6 +75,9 @@ const SURFACE = [
   'src/services/contacts/contact-relationship-service.ts',
   'src/services/identity/contacts/contact-onboarding.ts',
   'src/services/trust-and-identity/identity-orchestrator.ts',
+  // Ferni's own lines pass here, and a TTS error can echo one: lengths and error classes only.
+  'src/speech/coordination/speech-coordinator.ts',
+  'src/speech/coordination/session-integration.ts',
   // Every tool call's arguments and output pass this: names and sizes only (#4442).
   'src/agents/voice-agent/tool-tracking-handler.ts',
   // #4392: what the person said they'd do, their commitments, and Ferni's handoff line.
@@ -117,6 +120,9 @@ const REQUIRED = [
   'src/services/superhuman/commitment-calendar-integration.ts',
   'src/agents/multi-agent/handoff-brief.ts',
   'src/agents/processors/injection-builders/safety-coaching-builders.ts',
+  // Ferni's own lines pass here, and a TTS error can echo one (#4448): lengths, error classes.
+  'src/speech/coordination/speech-coordinator.ts',
+  'src/speech/coordination/session-integration.ts',
 ];
 
 /**
