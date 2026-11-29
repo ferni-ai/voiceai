@@ -205,8 +205,10 @@ export class ResumeBufferOutput extends voice.AudioOutput {
 
   /** LiveKit's pause for the caller's overlap; with BARGE_IN_PAUSE_HOLD it waits (deferPause). */
   pause(): void {
-    // LiveKit pauses again while one is held: nothing is left to wait for, so apply it now.
-    if (this.deferred) return this.endDeferral('repeated');
+    // A pause already held: the SDK repeats its pause call every 32 ms for as long as the caller
+    // speaks, so a repeat is the same overlap, never a new one. The hold ends only by its timer,
+    // noted risk, quiet, or a cut (a second burst inside the hold waits for the 750 ms cap).
+    if (this.deferred) return;
     if (!this.deferPause()) this.pauseNow();
   }
 
@@ -248,19 +250,11 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   }
 
   /**
-   * Stop holding the pause. 'applied' (the caller kept speaking), 'risk' (noted inside the hold) and
-   * 'repeated' (LiveKit paused again) apply it now.
+   * Stop holding the pause. 'applied' (the caller kept speaking) and 'risk' (noted inside the hold)
+   * apply it now.
    */
   private endDeferral(
-    why:
-      | 'applied'
-      | 'quiet'
-      | 'resumed'
-      | 'interrupted'
-      | 'superseded'
-      | 'backchannel'
-      | 'risk'
-      | 'repeated'
+    why: 'applied' | 'quiet' | 'resumed' | 'interrupted' | 'superseded' | 'backchannel' | 'risk'
   ): void {
     const held = this.deferred;
     if (!held) return;
@@ -268,7 +262,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     clearTimeout(held.timer);
     held.off();
     this.log({ event: 'pause_hold_ended', why, heldMs: Date.now() - held.since });
-    if (why === 'applied' || why === 'risk' || why === 'repeated') this.pauseNow();
+    if (why === 'applied' || why === 'risk') this.pauseNow();
     if (why === 'quiet') this.armRearm();
   }
 

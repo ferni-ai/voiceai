@@ -625,16 +625,66 @@ describe('BARGE_IN_PAUSE_HOLD: a second burst after a quiet end, and a call with
   });
 });
 
-describe('BARGE_IN_PAUSE_HOLD: a second pause call inside a hold', () => {
-  it('a second pause 400 ms into the hold applies the held pause within 20 ms, not at 750 ms', async () => {
+/** LiveKit's pause call comes again on every VAD inference (32 ms) while the caller's speech lasts. */
+const VAD_WINDOW_MS = 32;
+
+/** The SDK's repeats: a pause call every 32 ms until `untilMs` after the first one. */
+async function repeatPauses(t: Awaited<ReturnType<typeof overlap>>, untilMs: number) {
+  while (Date.now() - t.pausedAt < untilMs) {
+    await sleep(VAD_WINDOW_MS);
+    t.out.pause();
+  }
+}
+
+describe('BARGE_IN_PAUSE_HOLD: LiveKit pauses again inside a hold', () => {
+  it.each([250, 400, 600])(
+    'one continuous "mm-hm" of %i ms, paused again every 32 ms, never ends the hold early',
+    async (ms) => {
+      const t = await overlap('on');
+      await repeatPauses(t, ms);
+      expect(t.paused()).toBe(false); // still held, however many repeats came
+      expect(t.logs.some((l) => l.event === 'pause_hold_ended')).toBe(false);
+      t.caller.now('listening'); // the "mm-hm" ends before the hold does
+      await sleep(PAUSE_HOLD_MS); // past the hold: it was never applied
+      expect(t.paused()).toBe(false);
+      expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'quiet' });
+      await t.reply.interrupt();
+    }
+  );
+
+  it('speech that goes on past the hold, paused again every 32 ms, is paused at 750 ms, not before', async () => {
     const t = await overlap('on');
-    await sleep(400);
-    expect(t.paused()).toBe(false); // still held
-    const again = Date.now();
-    t.out.pause(); // LiveKit pauses again: the interruption is still on
-    expect(Number(t.logs.find((l) => l.event === 'paused')?.at) - again).toBeLessThanOrEqual(20);
-    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'repeated' });
-    expect(flagIsSet(t.caller)).toBe(false);
+    await repeatPauses(t, PAUSE_HOLD_MS + 100);
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'applied' });
+    expect(t.stoppedAfterMs()).toBeGreaterThanOrEqual(PAUSE_HOLD_MS - 10);
+    expect(t.stoppedAfterMs()).toBeLessThanOrEqual(PAUSE_HOLD_MS + 100);
+    await t.reply.interrupt();
+  });
+
+  it('a 400 ms "mm-hm" with a 150 ms gap in the pause calls does not end the hold early', async () => {
+    const t = await overlap('on');
+    await repeatPauses(t, 100); // the first part
+    await sleep(150); // a dip inside one "mm-hm": the SDK sends no pause call, user state is still speaking
+    await repeatPauses(t, 400); // and on again
+    expect(t.paused()).toBe(false);
+    expect(t.logs.some((l) => l.event === 'pause_hold_ended')).toBe(false);
+    t.caller.now('listening'); // the "mm-hm" ends before the hold does
+    await sleep(PAUSE_HOLD_MS);
+    expect(t.paused()).toBe(false);
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'quiet' });
+    await t.reply.interrupt();
+  });
+
+  it('a second burst 500 ms into the hold waits for the 750 ms cap, and never longer', async () => {
+    const t = await overlap('on');
+    await repeatPauses(t, 200); // the first burst
+    await sleep(300); // quiet between the bursts: no pause calls, the SDK still reads speaking
+    t.out.pause(); // the second burst's first call, 500 ms into the hold
+    expect(t.paused()).toBe(false); // by design it waits: a repeat is the same overlap
+    await sleep(PAUSE_HOLD_MS - (Date.now() - t.pausedAt) + 100);
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'applied' });
+    expect(t.stoppedAfterMs()).toBeGreaterThanOrEqual(PAUSE_HOLD_MS - 10);
+    expect(t.stoppedAfterMs()).toBeLessThanOrEqual(PAUSE_HOLD_MS + 100);
     await t.reply.interrupt();
   });
 
