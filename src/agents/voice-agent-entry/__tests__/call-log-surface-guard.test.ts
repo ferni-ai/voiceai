@@ -120,6 +120,9 @@ const REQUIRED = [
   'src/services/superhuman/commitment-calendar-integration.ts',
   'src/agents/multi-agent/handoff-brief.ts',
   'src/agents/processors/injection-builders/safety-coaching-builders.ts',
+  // Ferni's own lines pass here, and a TTS error can echo one (#4448): lengths, error classes.
+  'src/speech/coordination/speech-coordinator.ts',
+  'src/speech/coordination/session-integration.ts',
 ];
 
 /**
