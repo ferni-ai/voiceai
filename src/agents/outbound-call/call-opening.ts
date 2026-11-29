@@ -35,6 +35,7 @@ import {
 import type { CallDisposition } from './call-control.js';
 import { isRecordedGreeting } from '../../services/outreach/voicemail-outcome.js';
 import { isCallScreener, waitThroughScreener } from './call-screener.js';
+import { voicemailInTheirWords, type VoicemailIntent } from './voicemail-message.js';
 
 const log = createLogger({ module: 'call-opening' });
 
@@ -155,16 +156,29 @@ export async function afterOpener(heard: FirstWords, ports: CallOpeningPorts): P
   return 'silence';
 }
 
-/** What Ferni says on a voicemail: short, warm, self-contained, about 15-20 seconds. */
-export function voicemailInstructions(parties: OutboundParties, purpose: string): string {
+/**
+ * What Ferni says on a voicemail: short, warm, self-contained, about 15-20 seconds.
+ * With `intent` (CALL_VOICEMAIL_THEIR_WORDS) a personal call that isn't a family
+ * check-in passes on the user's words as they meant them and says "nothing
+ * urgent" only when it isn't (voicemail-message.ts); without it, main's message.
+ */
+export function voicemailInstructions(
+  parties: OutboundParties,
+  purpose: string,
+  intent?: VoicemailIntent
+): string {
   const hello = parties.recipientName ? `Hi ${parties.recipientName}` : 'Hi';
   const sponsor = parties.sponsorName ?? 'the person who asked you to call';
   return [
     'This is a voicemail, not a conversation, and the greeting has finished.',
     'Ignore the opener instruction. Leave ONE short, warm message, under 20 seconds, then stop.',
     `Start with exactly: "${hello}, ${ferniIntro(parties)}." Then, in your own natural words:`,
-    ...(parties.personal ? ["- That it's nothing urgent."] : []),
-    `- In one sentence, why ${sponsor} wanted to reach them: ${purpose}.`,
+    ...(intent && parties.personal && !parties.checkin
+      ? voicemailInTheirWords(parties, sponsor, purpose, intent)
+      : [
+          ...(parties.personal ? ["- That it's nothing urgent."] : []),
+          `- In one sentence, why ${sponsor} wanted to reach them: ${purpose}.`,
+        ]),
     `- No need to call you back; they can just call or text ${sponsor}.`,
     '- "Thanks, bye!"',
     "No questions (it's a recording), no numbers they don't already have, nothing private.",

@@ -64,6 +64,7 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
   const session = agent.session as voice.AgentSession;
   const identity = phoneIdentity(call.callId);
   const voicemailV2 = flagOn('CALL_VOICEMAIL_V2');
+  const theirWords = flagOn('CALL_VOICEMAIL_THEIR_WORDS');
   let openerPlayed = false;
 
   const listen = async (noSpeechTimeoutMs: number, stage: string): Promise<FirstWords> => {
@@ -130,7 +131,11 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
     leaveVoicemail: async () => {
       void noteCallProgress(sessionId, 'voicemail'); // CALL_LIVE_RELAY: the owner hears it now
       const message = session.generateReply({
-        instructions: voicemailInstructions(parties, context.purpose),
+        instructions: voicemailInstructions(
+          parties,
+          context.purpose,
+          theirWords ? { objective: context.objective } : undefined
+        ),
       });
       await message.waitForPlayout();
       // Evidence for the report: a machine was heard and the message played to the end.
