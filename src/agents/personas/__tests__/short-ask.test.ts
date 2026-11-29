@@ -16,6 +16,10 @@ const ASKS = [
   // A negation in another clause, or followed by words that aren't part of an ask, leaves the ask.
   "I don't have long so keep it short.",
   "It's not a big deal, just give me the quick version.",
+  // Near the reported shapes below, but still asks (fresh, re-verify on #4385).
+  "Keep it short, she's waiting on me.",
+  "Just one line, I'm slammed.",
+  'Give me the short version, my doctor says I have ten minutes.',
 ];
 
 // A caller telling their own story, or asking for MORE, must never clip the reply.
@@ -34,6 +38,15 @@ const NOT_ASKS = [
   'I do not want you to give me the short version, I want all of it.',
   'I told him to just keep it short and he rambled anyway.',
   'I told my manager twice to keep it short.',
+  // Someone else's words quoted without a "to", and "one line" as a thing (re-verify on #4385).
+  'my sister always says keep it short',
+  'the teacher said keep it short',
+  'keep it short, she said, and then she talked for an hour',
+  'just one line from the poem stuck with me',
+  // Fresh, named by no verifier.
+  'My dad always used to say keep it short and sweet.',
+  "'Make it shorter,' my editor wrote, so I cut the whole middle.",
+  'Only one sentence of her email made any sense.',
 ];
 
 /** The detector, read through the only export: the flag on, so a hit is the line. */
