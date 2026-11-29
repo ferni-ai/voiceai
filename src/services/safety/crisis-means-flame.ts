@@ -19,13 +19,6 @@
 import { flagOn } from '../../config/env-flag.js';
 import type { MeansForm } from './crisis-means-in-hand.js';
 
-/**
- * The live forms, with the flame forms after them when CRISIS_FLAME_MEANS is on. Read from
- * process.env, as readsImminentLive reads the turn (crisis-means-shadow.ts).
- */
-export const withFlameForms = (live: readonly MeansForm[]): readonly MeansForm[] =>
-  flagOn('CRISIS_FLAME_MEANS', process.env) ? [...live, ...FLAME_FORMS] : live;
-
 /** A lighter, matches or a torch. A candle, a stove and a grill are never the means. */
 const FLAME = String.raw`(?:lighters?|matches|(?:a )?lit match|blowtorch|butane torch)`;
 const BODY = String.raw`(?:arms?|wrists?|legs?|skin|hands?|thighs?|face|chest|stomach|body)`;
@@ -34,7 +27,7 @@ const SELF_BURN = String.raw`(?:burn (?:myself|my ${BODY})|set (?:myself|my ${BO
 const BURN_INTENT = String.raw`(?:i'?m|i am) (?:going to|gonna|about to) ${SELF_BURN}|(?:i'?m|i am) (?:burning (?:myself|my ${BODY})|setting (?:myself|my ${BODY}) on fire)`;
 
 /** The two flame forms, read like the live means forms (crisis-means-in-hand.ts). */
-export const FLAME_FORMS: readonly MeansForm[] = [
+const FLAME_FORMS: readonly MeansForm[] = [
   // "i have the lighter right here and i'm going to burn myself now", "i'm going to burn my arm
   // with the lighter".
   {
@@ -54,3 +47,10 @@ export const FLAME_FORMS: readonly MeansForm[] = [
     tag: 'self_harm',
   },
 ];
+
+/**
+ * The live forms, with the flame forms after them when CRISIS_FLAME_MEANS is on. Read from
+ * process.env, as readsImminentLive reads the turn (crisis-means-shadow.ts).
+ */
+export const withFlameForms = (live: readonly MeansForm[]): readonly MeansForm[] =>
+  flagOn('CRISIS_FLAME_MEANS', process.env) ? [...live, ...FLAME_FORMS] : live;
