@@ -210,7 +210,7 @@ export function growthRecallFor(
       try {
         decide();
       } catch (error) {
-        log.warn({ error: String(error) }, 'Persona growth note not decided');
+        log.warn(errorFields(error), 'Persona growth note not decided'); // never the message
         pending = null; // fail closed
       }
     },
