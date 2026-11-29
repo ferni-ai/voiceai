@@ -32,6 +32,7 @@ import {
   type PersonaGrowthRecord,
 } from '../../services/trust-systems/index.js';
 import { crisisSignalOnCall } from '../multi-agent/recall-note.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'PersonaGrowthRecall' });
@@ -209,7 +210,7 @@ export function growthRecallFor(
       try {
         decide();
       } catch (error) {
-        log.warn({ error: String(error) }, 'Persona growth note not decided');
+        log.warn(errorFields(error), 'Persona growth note not decided'); // never the message
         pending = null; // fail closed
       }
     },
