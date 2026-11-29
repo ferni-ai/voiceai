@@ -13,10 +13,12 @@
  * aimed at Ferni's reply, never on a negated one ("don't give me the one
  * liner") or on a caller telling their own story ("the short version is she
  * left", "I told him to keep it short", "my boss asks everyone to keep it short",
- * "keep it short, my mom always says"). Reported speech is read by shape (a speech
- * verb in any form, with a subject, governing the ask), not by a word list. A miss
- * costs one long reply, as today; a false hit would clip Ferni while someone is
- * opening up.
+ * "keep it short, my mom always says", "she was like, keep it short"). The ask is
+ * read positively: its clause must be addressed to Ferni (nothing before it, or a
+ * filler, "can you", "I need you to", "give me the", "tell me"), any clause
+ * before it free of speech verbs and quotatives, and no speaker named after it. Anything else,
+ * reported or quoted in any form, does not clip. A miss costs one long reply, as
+ * today; a false hit would clip Ferni while someone is opening up.
  *
  * @module agents/personas/short-ask
  */
@@ -50,60 +52,56 @@ const ASKS: readonly RegExp[] = [
 const NEGATED =
   /\b(don'?t|do not|not|no|never|without|instead of|rather than)\s+((give|giving|want|wanna|need|do|tell|hear|get|just|really|even|please|me|us|you|to|i|it|the|a|any|your|this|that|with)\s+){0,6}$/;
 
-/** "Here's the short version", "I'll give you the quick version": the caller is telling. */
-const TELLING =
-  /\b(here'?s|here is|that'?s|this is|i'?ll give you|let me give you|i'?ll tell you|i'?ll do)\s+(the|a|my)\s*$/;
-
-/** Every form of a verb that reports speech (say, tell, ask, want, write, ...). */
-const SPEECH =
-  /\b(say|says|said|saying|tell|tells|told|telling|ask|asks|asked|asking|goes|went|wants?|wanted|wanting|writes?|wrote|texts?|texted|yells?|yelled)\b/g;
+/**
+ * The words that may lead the ask's own clause when the caller is asking Ferni: discourse fillers,
+ * then optionally "can/could/would you" or "I need/want you to" (or "I told/asked you to", a
+ * repeat of their own ask), then the verb the ask hangs on ("give me the", "tell me", "say it",
+ * "just the"). Nothing else: no subject of its own, no speech verb with a speaker, no quote.
+ */
+const FILLER =
+  '(?:please|just|so|and|but|ok|okay|alright|um|uh|hey|now|then|well|honestly|seriously|really|actually|look|listen|no|nah|yeah)';
+const ADDRESSED = new RegExp(
+  [
+    `^(${FILLER}\\s+)*`,
+    "((can|could|would|will) (you|ya)\\s+|(i'?m asking|i am asking|i (really )?(need|want)|i'?d (like|love)|i would like|i asked|i told|we need|we want) you to\\s+)?",
+    `(${FILLER}\\s+)*`,
+    "((give|tell|send|get) (me|us)( the| a| your)?|(say|put|keep|make|sum|boil) it( up| down)?|what'?s( the)?|the)?\\s*$",
+  ].join('')
+);
 
 /**
- * What may sit between a speech verb and the ask it governs: nothing or a bare listener ("says
- * keep it short", "he goes, make it shorter", "tells me keep it short"), or a few words ending in
- * "to" ("tells me to", "asks everyone to", "told my manager twice to"). Anything else ("the
- * meeting went long, keep it short") means the verb is not reporting the ask.
+ * A clause before the ask's own clause (cut at a comma) is the caller's own context, whatever its
+ * subject ("I'm driving", "my meeting's in five", "the kids are asleep"), unless it has a speech
+ * verb or a quotative in any form ("she was like", "he goes", "I told her", "my coach told us").
  */
-const GOVERNS =
-  /^((me|him|her|us|them|you|everyone|everybody)\s*)?[,:"'\s]*$|^([\w']+\s+){0,4}to(\s+(just|really|please|always|also|even))*\s*$/;
+const QUOTING =
+  /\b(say|says|said|saying|tell|tells|told|telling|ask|asks|asked|asking|goes|wrote|writes|texted|yelled|(was|is|were|are|'s|'re|be|being|been) (like|all))\b/;
 
 /**
- * A clause that asks Ferni with a speech verb and no subject of its own: "tell me", "so just tell
- * me", "can you tell me", "I'd like you to tell me".
+ * True when the ask is aimed at Ferni, read positively: the stretch of its sentence since the last
+ * strong break (a sentence end or "so", "because", "but", "and", "then") is only an addressed
+ * lead ("can you just give me the", "tell me", nothing at all), optionally after comma-cut clauses
+ * of the caller's own context. Anything else, reported or quoted, does not clip.
  */
-const ASK_LEAD =
-  /^((please|just|so|and|ok|okay|um|uh|hey|now|then|well|honestly|seriously|really)\b\s*)*((can|could|would|will) (you|ya)|(i'?d like|i want|i need|we need|i'?d love) you to)?(\s+(please|just))*$/;
+function addressedToFerni(before: string): boolean {
+  const stretch = before.split(/[.!?;]|\b(?:so|because|but|and|then)\b/).pop() ?? '';
+  const clauses = stretch.split(/[,:]/).map(tidy);
+  const own = clauses.pop() ?? '';
+  const noQuoteBefore = clauses.every((c) => !QUOTING.test(c));
+  return ADDRESSED.test(own ? `${own} ` : '') && noQuoteBefore;
+}
 
-/** The caller as subject ("I", "I've been", "we"): speaking to Ferni when the listener is "you". */
-const FIRST_PERSON =
-  /^(i|i'm|i've|i'd|we|we're|we've)(\s+(just|always|already|really|literally|keep|kept|have|had|been|was|am|do|did))*$/;
-
-/**
- * Someone else's words before the ask, found by shape rather than by word: a speech verb in the
- * same sentence that governs the ask, with a subject of its own. "My boss asks everyone to keep it
- * short", "she keeps telling me to", "my sister said to", "I told him to": telling. "Tell me in
- * one sentence", "I'm driving, so just tell me in one line", "I'm asking you to keep it short",
- * "I want you to keep it short": asks.
- */
-function reportedBefore(before: string): boolean {
-  const sentence = before.split(/[.!?;]/).pop() ?? '';
-  const verb = [...sentence.matchAll(SPEECH)].pop();
-  if (verb?.index === undefined) return false;
-  const rest = sentence.slice(verb.index + verb[0].length).trim();
-  if (!GOVERNS.test(rest) || /\b(but|and|so|because|though|then)\b/.test(rest)) return false;
-  // The subject is the clause just before the verb: "i'm driving, so just tell me" leads with "just".
-  const subject = (
-    sentence
-      .slice(0, verb.index)
-      .split(/[,:]|\b(?:so|and|but|then|because)\b/)
-      .pop() ?? ''
-  )
+/** Lower-case words only: punctuation to spaces, one space between words. */
+function tidy(clause: string): string {
+  return clause
     .replace(/[^\w'\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (FIRST_PERSON.test(subject) && /^you\b/.test(rest)) return false;
-  return !ASK_LEAD.test(subject);
 }
+
+/** The speaker named after the quote in a cleft or "as": "keep it short, is what he told us". */
+const CLEFT_AFTER =
+  /^["'\s]*,?\s*(is what|was what|that'?s what|that is what|as|like)\b[^.!?;]*\b(say|says|said|tell|tells|told|ask|asks|asked|goes|went|wrote|put it)\b/;
 
 /**
  * The quote first, then who said it: "keep it short, she said", "keep it short, my mom always
@@ -125,8 +123,8 @@ function asksForShort(userText: string): boolean {
     if (!hit) continue;
     const before = text.slice(0, hit.index);
     const after = text.slice(hit.index + hit[0].length);
-    if (NEGATED.test(before) || TELLING.test(before)) continue;
-    if (reportedBefore(before) || SAID_AFTER.test(after)) continue;
+    if (NEGATED.test(before) || !addressedToFerni(before)) continue;
+    if (SAID_AFTER.test(after) || CLEFT_AFTER.test(after)) continue;
     return true;
   }
   return false;

@@ -27,6 +27,15 @@ const ASKS = [
   'I told you to keep it short.',
   'Can you tell me the short version?',
   'My boss says I talk too much, so keep it short.',
+  // The plainest asks: a matcher that matched nothing would still pass every not-ask row (r5).
+  'keep it short',
+  'just the short version',
+  'can you keep it short',
+  'could you give me the short version',
+  // A reason first, whoever its subject, then the ask: still the caller's own (r5).
+  "my meeting's in five, keep it short",
+  'the meeting starts soon, keep it short',
+  'the kids are asleep, so keep it short',
 ];
 
 // A caller telling their own story, or asking for MORE, must never clip the reply.
@@ -66,6 +75,13 @@ const NOT_ASKS = [
   'My grandpa would always tell me to keep it short.',
   'Keep it brief, the nurse kept telling me.',
   'Keep it short, he always tells me, and I never do.',
+  // A quotative or a cleft names someone else's words (review r4), and fresh ones of the same kind.
+  'she was like, keep it short',
+  'keep it short, is what my coach always told us',
+  'And he goes, give me the short version.',
+  'My roommate was all, make it shorter.',
+  'Keep it brief, as my grandma would say.',
+  "Keep it short, that's what my editor told me.",
 ];
 
 /** The detector, read through the only export: the flag on, so a hit is the line. */
