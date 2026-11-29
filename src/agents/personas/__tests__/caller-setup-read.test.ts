@@ -58,6 +58,13 @@ describe('callerMove: "and you" mid-line (CALLER_SETUP_READ)', () => {
     'fine thanks and you sir',
     'and you sleep okay last night?',
     'and you work from home, right?',
+    // Starts like a setup, but "know what" runs into a question to him (review r3).
+    'and you know what time it is there?',
+    'and you know what day it is?',
+    'and you know what i should do?',
+    'and you know what you want for dinner?',
+    'and you know what kind of dog he has?',
+    'and you know what my name is?',
   ];
 
   it.each(STILL_ABOUT_HIM)(
@@ -96,6 +103,39 @@ describe('callerSharing: a short setup holds his own story (CALLER_SETUP_READ)',
     expect(callerSharing('It was a Tuesday.', 'share', ON)).toBe(false);
     expect(callerSharing('Guess what happened', 'request', ON)).toBe(false);
   });
+
+  // Read by shape, not from a phrase list: one row per shape (review r3), fresh lines.
+  const BY_SHAPE = [
+    "you're never gonna guess who showed up",
+    'you are gonna laugh at this',
+    "you should've seen it",
+    "and here's where it gets weird",
+    "here's the kicker",
+    'okay check this out',
+    'brace yourself',
+    'and you know what? he quit',
+    'and you know what dana said?',
+    'and you know what his boss did?',
+  ];
+
+  it.each(BY_SHAPE)('flag on: a setup read by its shape holds his story: %s', (line) => {
+    expect(callerSharing(line, 'share', OFF)).toBe(false);
+    expect(callerSharing(line, 'share', ON)).toBe(true);
+  });
+
+  // A question is never a setup: "do/did you know" first, or a "?" after anything but
+  // "you know what" itself (review r3).
+  const QUESTIONS = [
+    'you know what i should do?',
+    'you know what i mean?',
+    'do you know what day it is',
+    'do you know what happened to him',
+    "so you can't imagine living there?",
+  ];
+
+  it.each(QUESTIONS)('flag on: a question to him is never a setup: %s', (line) => {
+    expect(callerSharing(line, 'share', ON)).toBe(false);
+  });
 });
 
 describe('selfShareFor on the setup line', () => {
@@ -115,6 +155,25 @@ describe('selfShareFor on the setup line', () => {
     vi.stubEnv('CALLER_SETUP_READ', 'on');
     const self = selfShareFor(turn);
     expect(self.line).not.toContain('DAY');
+    expect(self.line).toContain('stay with it, nothing about yourself');
+    expect(self.ownStory).toBe(false);
+  });
+
+  // Every "and you" setup callerMove reads as a share holds his story too, not only "you know
+  // what" (review r3): under 8 words, so only the setup list can hold them.
+  const SHORT_SETUPS = [
+    "and you won't believe this",
+    'and you will not believe it',
+    'and you should of heard him',
+    'and you should have heard her',
+    "and you'll never guess who",
+    "and you can't imagine the noise",
+  ];
+
+  it.each(SHORT_SETUPS)('flag on: a short "and you" setup offers no story of his: %s', (said) => {
+    vi.stubEnv('CALLER_SETUP_READ', 'on');
+    const self = selfShareFor({ ...turn, said });
+    expect(self.line).not.toContain('If something of your own fits');
     expect(self.line).toContain('stay with it, nothing about yourself');
     expect(self.ownStory).toBe(false);
   });
