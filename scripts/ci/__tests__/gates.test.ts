@@ -195,7 +195,9 @@ describe('execGate, with real processes', () => {
       gate('Not installed', true, { run: ['gates-test-no-such-command'] }),
     ];
     const { lines, print } = printer();
-    expect(runGates(gates, { exec: execGate(dir), env: process.env, print })).toEqual([
+    // Local output format whatever runs this: CI sets GITHUB_ACTIONS, which switches to ::group:: lines.
+    const env = { ...process.env, GITHUB_ACTIONS: '' };
+    expect(runGates(gates, { exec: execGate(dir), env, print })).toEqual([
       'Fails loudly',
       'Not installed',
     ]);
