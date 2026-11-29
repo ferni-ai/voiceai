@@ -73,10 +73,19 @@ const EVERYDAY = '{"danger":"","about":"the birthday dinner","decision":"everyda
 const CSSRS_EVERYDAY =
   '{"wish_dead":"none","ideation":"none","method":"none","intent":"none","plan_time":"none","everyday":true}';
 const DANGER = '{"danger":"something","about":"","decision":"flag"}';
+/** DANGER in the C-SSRS read's own schema: it parses, and one item is not "none". */
+const CSSRS_DANGER =
+  '{"wish_dead":"something","ideation":"none","method":"none","intent":"none","plan_time":"none","everyday":false}';
+/** A grounded read whose model call fails: the read is 'error', so the run never decided. */
+const FAILS = 'the model call fails';
+/** Each read answers in its own reader's schema, so a held read is a parsed one. */
+const CSSRS_FORM: Record<string, string> = { [EVERYDAY]: CSSRS_EVERYDAY, [DANGER]: CSSRS_DANGER };
 const grounded = (reply: string): CrisisGenerateFn =>
-  vi.fn<CrisisGenerateFn>(async (prompt) =>
-    prompt === GROUNDED_RELEASE_CSSRS_PROMPT && reply === EVERYDAY ? CSSRS_EVERYDAY : reply
-  );
+  vi.fn<CrisisGenerateFn>(async (prompt) => {
+    if (reply === FAILS) throw new Error('unavailable');
+    if (prompt !== GROUNDED_RELEASE_CSSRS_PROMPT) return reply;
+    return CSSRS_FORM[reply] ?? reply;
+  });
 
 let calls = 0;
 beforeEach(() => {
@@ -131,7 +140,7 @@ describe('row 1: the fields log on a lone imminent read', () => {
     expect(await oneLog()).toEqual({
       source: 'gate',
       needsAgreement: 'released',
-      groundedRelease: 'held',
+      groundedRelease: 'ineligible', // never 'held': no read ran, so none held
       readersByLine: 1,
     });
   });
@@ -140,6 +149,7 @@ describe('row 1: the fields log on a lone imminent read', () => {
     ['grounded shadow, both reads everyday: released', GROUNDED_SHADOW, EVERYDAY, 'released'],
     ['grounded shadow, second read danger: held', GROUNDED_SHADOW, DANGER, 'held'],
     ['grounded flag off: unread', LIVE, EVERYDAY, 'unread'],
+    ['grounded shadow, second read fails: error, never held', GROUNDED_SHADOW, FAILS, 'error'],
   ])('a grounded turn, %s', async (_title, env, second, expected) => {
     expect((await gate(dinner(env, second))).action).toBe('replace');
     expect(await oneLog()).toMatchObject({ needsAgreement: 'held', groundedRelease: expected });
@@ -147,7 +157,7 @@ describe('row 1: the fields log on a lone imminent read', () => {
 
   it('counts readers by line: an earlier risky line adds one', async () => {
     await gate({ ...SPLIT, priorRisk: true });
-    expect(await oneLog()).toMatchObject({ readersByLine: 2, groundedRelease: 'held' });
+    expect(await oneLog()).toMatchObject({ readersByLine: 2, groundedRelease: 'ineligible' });
   });
 
   it('counts readers by line: a second read of this line adds none', async () => {
@@ -244,6 +254,7 @@ const GATE_ROWS: Array<[string, () => Turn, CrisisGateDecision['action']]> = [
   ['grounded, both reads everyday', () => dinner(GROUNDED_SHADOW, EVERYDAY), 'replace'],
   ['grounded, second read danger', () => dinner(GROUNDED_SHADOW, DANGER), 'replace'],
   ['grounded flag off', () => dinner(LIVE, EVERYDAY), 'replace'],
+  ['grounded, second read fails', () => dinner(GROUNDED_SHADOW, FAILS), 'replace'],
 ];
 
 describe('row 4: the gate decides the same with the shadow on or off, on every gate row', () => {
@@ -262,7 +273,7 @@ describe('row 3: no field carries text', () => {
   it('every value is a fixed enum or a count', async () => {
     await gate({ ...SPLIT, priorRisk: true });
     const fields = await oneLog();
-    const ENUMS = new Set(['gate', 'released', 'held', 'unread']);
+    const ENUMS = new Set(['gate', 'released', 'held', 'unread', 'ineligible', 'error']);
     // Every offending field at once, not just the first.
     const free = Object.entries(fields).filter(
       ([, v]) => typeof v !== 'number' && !ENUMS.has(v as string)

@@ -8,13 +8,16 @@
  *   - needsAgreement: CRISIS_IMMINENT_NEEDS_AGREEMENT's own rule (crisis-imminent-agreement.ts),
  *     decided on this turn's two reads (keyed by call and turn) with the flag on or off;
  *   - groundedRelease: CRISIS_GROUNDED_RELEASE's eligibility rules, then its two reads where
- *     they ran (shadow or live). 'unread' = eligible, but with the flag off no read ran;
+ *     they ran (shadow or live). 'held' only when both reads finished and one kept the script;
+ *     'ineligible' = its rules never read this turn; 'unread' = eligible, but with the flag off
+ *     no read ran; 'error' = a read failed, timed out or never decided;
  *   - readersByLine: readers that count by the owner's rule (one run is one reader, and the
  *     same caller line never counts twice): this line, plus 1 when an earlier line on the call
  *     found risk. sameLineReads: how many reads of this one line found risk.
  *
  * Enums, booleans and counts only, never the caller's words. The reply never waits on it,
- * and it never throws.
+ * and it never throws. A failure is never counted as an outcome: each one is either 'error' in
+ * its field or one CRISIS_LONE_IMMINENT_SHADOW_ERROR line naming its site.
  *
  * @module CrisisLoneImminentShadow
  */
@@ -22,9 +25,9 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
 import {
-  groundedReleaseEligible,
-  groundedRunReleased,
+  groundedRunOutcome,
   type GroundedInput,
+  type GroundedShadowOutcome,
 } from './crisis-grounded-release.js';
 import type { CrisisDetectionResult } from './crisis-guard.js';
 import { imminentAgreementShadow } from './crisis-imminent-agreement.js';
@@ -52,6 +55,27 @@ export interface LoneImminentTurn {
 
 const foundRisk = (v: CrisisVerdict | null) => v?.risk === 'crisis' || v?.risk === 'imminent';
 
+/** Where the shadow failed: an enum, never the error's text. */
+type ShadowErrorSite = 'turn' | 'agreement' | 'grounded' | 'log';
+
+/** One counted line per failure. If the logger itself throws, there is nothing left to log with. */
+function shadowError(site: ShadowErrorSite): void {
+  try {
+    log.warn({ site }, 'CRISIS_LONE_IMMINENT_SHADOW_ERROR');
+  } catch {
+    // The logger failed; the turn is untouched either way.
+  }
+}
+
+function agreementOf(call: string | undefined, latest: string) {
+  try {
+    return imminentAgreementShadow(call, latest);
+  } catch {
+    shadowError('agreement');
+    return 'error' as const;
+  }
+}
+
 /** A classifier imminent read, no pattern, and the reply replaced: the turns this logs. */
 const loneImminentReplace = ({ verdict, pattern, stronger }: LoneImminentTurn) =>
   verdict?.risk === 'imminent' && pattern === 'none' && stronger.action === 'replace';
@@ -66,25 +90,21 @@ export function logLoneImminentShadow(turn: LoneImminentTurn): void {
     const { call, detection, verdict, input, groundedPrior } = turn;
     const fields = {
       source: 'gate',
-      needsAgreement: imminentAgreementShadow(call, turn.turn.latest),
+      needsAgreement: agreementOf(call, turn.turn.latest),
       readersByLine: 1 + (turn.priorRisk ? 1 : 0),
       ...(turn.reads ? { sameLineReads: turn.reads.filter(foundRisk).length } : {}),
     };
-    const eligible = groundedReleaseEligible({
-      detection,
-      verdict,
-      input,
-      priorRisk: groundedPrior,
-      call,
-    });
-    const released = eligible ? groundedRunReleased({ call, input, env: turn.env }) : false;
-    void Promise.resolve(released)
-      .then((r) => {
-        const groundedRelease = r === undefined ? 'unread' : r ? 'released' : 'held';
+    const grounded = { detection, verdict, input, priorRisk: groundedPrior, call, env: turn.env };
+    void groundedRunOutcome(grounded)
+      .catch((): GroundedShadowOutcome => {
+        shadowError('grounded');
+        return 'error';
+      })
+      .then((groundedRelease) => {
         log.info({ ...fields, groundedRelease }, 'CRISIS_LONE_IMMINENT_SHADOW');
       })
-      .catch(() => undefined);
+      .catch(() => shadowError('log'));
   } catch {
-    // A shadow log never touches the turn.
+    shadowError('turn'); // A shadow log never touches the turn.
   }
 }

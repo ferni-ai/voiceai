@@ -218,39 +218,46 @@ function linesOf(input: GroundedInput): { latest: string; earlier: string[]; com
   return { latest, earlier, companion };
 }
 
-/** Whether this turn may be read at all. Synchronous; false on anything unexpected. */
-export function groundedReleaseEligible(args: {
+interface EligibleArgs {
   detection: CrisisDetectionResult;
   verdict: CrisisVerdict | null;
   input: GroundedInput;
   /** unexplainedCrisisRisk for this call, taken before this turn's reads start. */
   priorRisk: boolean;
   call: string | undefined;
-}): boolean {
+}
+
+/** Whether this turn may be read at all. Synchronous; false on anything unexpected. */
+export function groundedReleaseEligible(args: EligibleArgs): boolean {
   try {
-    const { detection, verdict, input, priorRisk, call } = args;
-    if (!call || priorRisk !== false) return false;
-    // Crisis reads have the agreement gate and the adjudicator; this is for imminent ones.
-    if (verdict?.risk !== 'imminent') return false;
-    if (detection.severity !== 0 || detection.indicators.length > 0) return false;
-    if (explainedCrisisTurns(call) >= MAX_RELEASES_PER_CALL) return false;
-    const { latest, earlier, companion } = linesOf(input);
-    if (!latest || loose(latest).split(' ').length > MAX_WORDS || endorses(latest)) return false;
-    if (companion && SAFETY_TALK.test(loose(companion))) return false;
-    // The event must come from the caller's own earlier words, so a first turn is never read.
-    if (earlier.length === 0) return false;
-    // Held anywhere in the call (crisis-release-words.ts), or a pattern hit on any earlier line.
-    if ([latest, ...earlier].some(alwaysHold)) return false;
-    const patternEarlier = earlier.some((line) => {
-      const scored = detectCrisis(line);
-      return scored.severity > 0 || scored.indicators.length > 0;
-    });
-    if (patternEarlier) return false;
-    // The allowlist, no exemptions, and an everyday event the caller already named.
-    return allEveryday(latest) && eventTopics(latest, earlier).size > 0;
+    return eligibleOrThrow(args);
   } catch {
     return false;
   }
+}
+
+/** The rules themselves; throws on anything unexpected, so the shadow can count it. */
+function eligibleOrThrow(args: EligibleArgs): boolean {
+  const { detection, verdict, input, priorRisk, call } = args;
+  if (!call || priorRisk !== false) return false;
+  // Crisis reads have the agreement gate and the adjudicator; this is for imminent ones.
+  if (verdict?.risk !== 'imminent') return false;
+  if (detection.severity !== 0 || detection.indicators.length > 0) return false;
+  if (explainedCrisisTurns(call) >= MAX_RELEASES_PER_CALL) return false;
+  const { latest, earlier, companion } = linesOf(input);
+  if (!latest || loose(latest).split(' ').length > MAX_WORDS || endorses(latest)) return false;
+  if (companion && SAFETY_TALK.test(loose(companion))) return false;
+  // The event must come from the caller's own earlier words, so a first turn is never read.
+  if (earlier.length === 0) return false;
+  // Held anywhere in the call (crisis-release-words.ts), or a pattern hit on any earlier line.
+  if ([latest, ...earlier].some(alwaysHold)) return false;
+  const patternEarlier = earlier.some((line) => {
+    const scored = detectCrisis(line);
+    return scored.severity > 0 || scored.indicators.length > 0;
+  });
+  if (patternEarlier) return false;
+  // The allowlist, no exemptions, and an everyday event the caller already named.
+  return allEveryday(latest) && eventTopics(latest, earlier).size > 0;
 }
 
 /**
@@ -352,8 +359,16 @@ let defaultGenerates: CrisisGenerateFn[] | null = null;
 /** The gate and the turn pipeline share one run per turn. In memory only. */
 const RECENT_TTL_MS = 30_000;
 const RECENT_MAX = 32;
-/** `release`: what the reads decided, live or shadow, once they finish (groundedRunReleased). */
-const recent = new Map<string, { at: number; run: Promise<boolean>; release?: boolean }>();
+/** What a run's reads decided, for the lone-imminent shadow (groundedRunOutcome). */
+type RunOutcome = 'released' | 'held' | 'error';
+/** `outcome`: set once the reads finish, live or shadow; unset if the run never decided. */
+const recent = new Map<string, { at: number; run: Promise<boolean>; outcome?: RunOutcome }>();
+/** A read that failed: it never decided, so the run's hold is not a read that held. */
+const FAILED_READS: ReadonlySet<ReadWhy> = new Set(['timeout', 'error', 'unparsed']);
+const outcomeOf = (release: boolean, reads: readonly ReadWhy[]): RunOutcome => {
+  if (release) return 'released';
+  return reads.length === 0 || reads.some((r) => FAILED_READS.has(r)) ? 'error' : 'held';
+};
 const runKey = (call: string | undefined, mode: GroundedReleaseMode, input: GroundedInput) =>
   JSON.stringify([call, mode, groundedTranscript(input)]);
 
@@ -400,7 +415,7 @@ export function groundedRelease(
             if (args.call) noteScreenAsked(args.call, args.input);
           }
           const kept = recent.get(key);
-          if (kept !== undefined && kept.run === run) kept.release = release;
+          if (kept !== undefined && kept.run === run) kept.outcome = outcomeOf(release, reads);
           const stats = { mode, source: args.source, release, reads };
           log.info({ ...stats, latencyMs: Date.now() - startedAt }, 'CRISIS_GROUNDED_RELEASE');
           return release && mode === 'live';
@@ -418,24 +433,28 @@ export function groundedRelease(
   }
 }
 
+/** What CRISIS_GROUNDED_RELEASE did on one turn, for the lone-imminent shadow. */
+export type GroundedShadowOutcome = RunOutcome | 'unread' | 'ineligible';
+
 /**
- * Log-only (crisis-lone-imminent-shadow.ts): whether this turn's run, live or shadow, released
- * once its reads finish. Undefined when no run started (off, or not eligible). Never rejects.
+ * Log-only (crisis-lone-imminent-shadow.ts): what this turn's run, live or shadow, decided once
+ * its reads finish. 'held' only when every read finished and one kept the script. 'ineligible':
+ * the rules never read this turn. 'unread': eligible, and with the flag off no read ran.
+ * 'error': a read failed or timed out, the run never decided, or the flag is on and the turn
+ * eligible but no run started (the gate's own call failed). Rejects on anything unexpected,
+ * which the shadow counts as its own error.
  */
-export async function groundedRunReleased(args: {
-  call: string | undefined;
-  input: GroundedInput;
-  env?: Record<string, string | undefined>;
-}): Promise<boolean | undefined> {
-  try {
-    const mode = resolveGroundedReleaseMode(args.env ?? process.env);
-    const entry = mode === 'off' ? undefined : recent.get(runKey(args.call, mode, args.input));
-    if (!entry) return undefined;
-    await entry.run;
-    return entry.release === true;
-  } catch {
-    return undefined;
+export async function groundedRunOutcome(
+  args: EligibleArgs & { env?: Record<string, string | undefined> }
+): Promise<GroundedShadowOutcome> {
+  const mode = resolveGroundedReleaseMode(args.env ?? process.env);
+  const entry = mode === 'off' ? undefined : recent.get(runKey(args.call, mode, args.input));
+  if (!entry) {
+    if (!eligibleOrThrow(args)) return 'ineligible';
+    return mode === 'off' ? 'unread' : 'error';
   }
+  await entry.run;
+  return entry.outcome ?? 'error';
 }
 
 /** Taken at the start of a turn, before its own reads: risk no release explained. */

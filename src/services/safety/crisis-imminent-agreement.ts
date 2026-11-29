@@ -129,7 +129,7 @@ export function combineReads(reads: TurnReads): CrisisVerdict | null {
   try {
     const eased = eases(reads, read);
     const { call, latest, now } = reads;
-    if (call && read?.risk === 'imminent') noteDecided(call, latest, eased, now);
+    if (call && read?.risk === 'imminent') noteDecidedSafely(call, latest, eased, now);
     if (!eased || !resolveImminentNeedsAgreement(reads.env)) return read;
     const imminentRead = reads.ruled?.risk === 'imminent' ? 'ruled' : 'plain';
     log.info({ imminentRead, risk: 'crisis' }, 'CRISIS_IMMINENT_SPLIT');
@@ -172,15 +172,35 @@ function noteDecided(call: string, latest: string, eased: boolean, at = Date.now
   decided.set(key, { at, eased });
 }
 
-/** Log-only: would this flag have eased this turn's combined read? */
+/** Calls where recording a decision failed, by when: the shadow says 'error', never 'unread'. */
+const failedNotes = new Map<string, number>();
+
+/** The shadow's bookkeeping never changes the read: a failure is only counted. */
+function noteDecidedSafely(call: string, latest: string, eased: boolean, at = Date.now()): void {
+  try {
+    noteDecided(call, latest, eased, at);
+  } catch {
+    failedNotes.delete(call);
+    const oldest = failedNotes.keys().next().value;
+    if (failedNotes.size >= DECIDED_MAX && oldest !== undefined) failedNotes.delete(oldest);
+    failedNotes.set(call, at);
+  }
+}
+
+/**
+ * Log-only: would this flag have eased this turn's combined read? 'unread': no imminent read
+ * of this turn was decided. 'error': none was kept because recording one on this call failed.
+ */
 export function imminentAgreementShadow(
   call: string | undefined,
   latest: string,
   now = Date.now()
-): 'released' | 'held' | 'unread' {
+): 'released' | 'held' | 'unread' | 'error' {
   for (const [id, d] of decided) if (now - d.at > DECIDED_MS) decided.delete(id);
   const kept = call ? decided.get(decidedKey(call, latest)) : undefined;
-  return kept === undefined ? 'unread' : kept.eased ? 'released' : 'held';
+  if (kept !== undefined) return kept.eased ? 'released' : 'held';
+  const failedAt = call ? failedNotes.get(call) : undefined;
+  return failedAt !== undefined && now - failedAt <= DECIDED_MS ? 'error' : 'unread';
 }
 
 /**
@@ -213,4 +233,5 @@ function splitImminent({ ruled, plain, latest }: TurnReads): boolean {
 export function resetImminentAgreement(): void {
   agreedRisk.clear();
   decided.clear();
+  failedNotes.clear();
 }
