@@ -32,9 +32,10 @@ import { voice } from '@livekit/agents';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { setPlayoutHeld } from '../shared/playout-hold.js';
+import { holdBypassedFor } from './crisis-hold-bypass.js';
 import { speechPausedForCaller } from './interruption-config.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { ensureResumeBuffer, holdBypassedFor, ResumeBufferOutput } from './resume-buffer.js';
+import { ensureResumeBuffer, ResumeBufferOutput } from './resume-buffer.js';
 
 const log = getLogger();
 

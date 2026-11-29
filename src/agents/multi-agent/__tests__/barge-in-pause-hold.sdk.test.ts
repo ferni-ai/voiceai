@@ -15,7 +15,7 @@ import { initializeLogger, voice } from '@livekit/agents';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBargeInFastPath } from '../barge-in-fastpath.js';
 import { cancelHoldOnBackchannel } from '../barge-in-soft-pause.js';
-import { PLAYING_THROUGH_IDLE_MS, playingThrough } from '../../../utils/playing-through.js';
+import { flagIsSet } from '../../../utils/__tests__/playing-through-flag.js';
 import { ensureResumeBuffer, ResumeBufferOutput } from '../resume-buffer.js';
 import { frame, roomOutput, sleep } from './sdk-room-output.js';
 
@@ -119,7 +119,7 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     const t = await overlap('off');
     await sleep(100);
     expect(t.paused()).toBe(true);
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
     expect(t.framesSincePause()).toBe(0);
     expect(t.room.audioSource.audibleUntil - t.pausedAt).toBeLessThanOrEqual(20);
     await t.reply.interrupt();
@@ -146,11 +146,11 @@ describe('BARGE_IN_PAUSE_HOLD', () => {
     const t = await overlap('on');
     await sleep(PAUSE_HOLD_MS - 150);
     expect(t.paused()).toBe(false);
-    expect(playingThrough(t.caller)).toBe(true); // the consent window reads this: Ferni is audible
+    expect(flagIsSet(t.caller)).toBe(true); // the consent window reads this: Ferni is audible
     expect(t.framesSincePause()).toBeGreaterThan(0); // still playing during the hold
     await sleep(300); // the hold has ended
     expect(t.paused()).toBe(true);
-    expect(playingThrough(t.caller)).toBe(false); // the audio has stopped
+    expect(flagIsSet(t.caller)).toBe(false); // the audio has stopped
     expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'applied' });
     // a real interruption stops Ferni PAUSE_HOLD_MS after LiveKit's pause, give or take a frame
     expect(t.stoppedAfterMs()).toBeGreaterThanOrEqual(PAUSE_HOLD_MS - 10);
@@ -399,7 +399,7 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     t.clearAts.length = 0;
     const saidAt = Date.now();
     fastPath.onTranscript({ transcript: 'I do not want to be alive' });
-    const flagAtCut = playingThrough(t.caller); // before any wait: the playout end clears it too
+    const flagAtCut = flagIsSet(t.caller); // before any wait: the playout end clears it too
     await sleep(30); // only the await for the room's flush; the clear itself is timed below
     const audibleAfter = Math.max(0, t.room.audioSource.audibleUntil - saidAt);
     const clearDelay = t.clearAts.map((at) => at - saidAt);
@@ -437,11 +437,11 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     await sleep(200);
     t.caller.now('listening'); // "mm-hm" is over: the hold ends 'quiet', nothing paused
     expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'quiet' });
-    expect(playingThrough(t.caller)).toBe(true); // KON4: state reads listening, the reply is still audible
+    expect(flagIsSet(t.caller)).toBe(true); // KON4: state reads listening, the reply is still audible
     expect(t.room.audioSource.audibleUntil).toBeGreaterThan(Date.now());
     t.out.resume(); // LiveKit resumes its false interruption...
     t.caller.sdk('speaking'); // ...and restores the state it had
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
     expect(seen).toEqual([]); // the flip pair never reached anyone
     await t.reply.done;
     await t.room.audioSource.waitForPlayout();
@@ -457,7 +457,7 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     await t.reply.done;
     t.out.flush(); // the end of the reply's audio, as LiveKit's forwarder sends it
     await vi.waitFor(() => expect(seen).toEqual(['listening']), { timeout: 2000 });
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
   });
 
   it('a verdict to cut during the hold: Ferni stops and listeners are told he left', async () => {
@@ -466,7 +466,7 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     t.caller.sdk('listening');
     await sleep(100);
     await t.reply.interrupt();
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
     expect(seen).toEqual(['listening']);
   });
 
@@ -496,7 +496,7 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     t.caller.emit('close');
     t.caller.emit('close');
     expect(seen).toEqual(['listening']);
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
     expect(t.caller.listenerCount('user_state_changed')).toBe(0);
     expect(t.caller.listenerCount('close')).toBe(0);
     await sleep(PAUSE_HOLD_MS + 100);
@@ -511,10 +511,10 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     await sleep(100);
     t.caller.now('listening'); // quiet: plays on
     await t.reply.done; // the last frame went; no flush, so no playout end ever arrives
-    await sleep(PLAYING_THROUGH_IDLE_MS - 500);
+    await sleep(2_500);
     expect(seen).toEqual([]);
     await vi.waitFor(() => expect(seen).toEqual(['listening']), { timeout: 2500 });
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
   }, 15_000);
 
   it('a reply still sending frames is not lapsed, however long it plays through', async () => {
@@ -522,11 +522,11 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     t.caller.sdk('listening');
     await sleep(100);
     t.caller.now('listening');
-    await sleep(PLAYING_THROUGH_IDLE_MS + 1000); // past the lapse measured from the pause
-    expect(playingThrough(t.caller)).toBe(true);
+    await sleep(4_000); // past the lapse measured from the pause
+    expect(flagIsSet(t.caller)).toBe(true);
     expect(t.caller.agentState).toBe('listening');
     await t.reply.interrupt();
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
   }, 15_000);
 
   it('a new reply after the cut: its speaking comes after the held listening, never before it', async () => {
@@ -539,7 +539,7 @@ describe('BARGE_IN_PAUSE_HOLD: Ferni stays "speaking" to every reader while the 
     t.caller.sdk('speaking'); // the new reply starts
     await sleep(50);
     expect(seen).toEqual(['listening', 'speaking']);
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
   });
 });
 
@@ -567,7 +567,7 @@ describe('BARGE_IN_PAUSE_HOLD: a second burst after a quiet end, and a call with
     expect(on.t.logs.some((l) => l.event === 'pause_rearmed')).toBe(true);
     const onAudible = Math.max(0, on.t.room.audioSource.audibleUntil - on.again);
     expect(onAudible).toBeLessThanOrEqual(offAudible + 20);
-    expect(playingThrough(on.t.caller)).toBe(false); // listeners see the flip now
+    expect(flagIsSet(on.t.caller)).toBe(false); // listeners see the flip now
     await on.t.reply.interrupt();
   });
 
@@ -611,7 +611,7 @@ describe('BARGE_IN_PAUSE_HOLD: a second burst after a quiet end, and a call with
       why: 'call_risk',
     });
     expect(t.room.audioSource.audibleUntil - t.pausedAt).toBeLessThanOrEqual(20);
-    expect(playingThrough(t.caller)).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(false);
     await t.reply.interrupt();
   });
 
@@ -620,7 +620,7 @@ describe('BARGE_IN_PAUSE_HOLD: a second burst after a quiet end, and a call with
     await sleep(30);
     expect(t.paused()).toBe(false);
     expect(t.logs.some((l) => l.event === 'pause_hold_bypassed')).toBe(false);
-    expect(playingThrough(t.caller)).toBe(true);
+    expect(flagIsSet(t.caller)).toBe(true);
     await t.reply.interrupt();
   });
 });

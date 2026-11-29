@@ -8,14 +8,13 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { isRealSilence } from '../../agents/voice-agent/dead-air.js';
 import {
-  PLAYING_THROUGH_IDLE_MS,
   agentAudible,
   deferStateFlipWhilePlayingThrough,
   effectiveAgentState,
-  playingThrough,
   setPlayingThrough,
   touchPlayingThrough,
 } from '../playing-through.js';
+import { flagIsSet } from './playing-through-flag.js';
 
 class Session extends EventEmitter {
   agentState = 'speaking';
@@ -65,9 +64,9 @@ describe('readers of "is Ferni audible"', () => {
       session.sdk('listening');
       // Literal ms, not the constant: a test that reads it back can never see it changed.
       vi.advanceTimersByTime(2_500);
-      expect(playingThrough(session)).toBe(true);
+      expect(flagIsSet(session)).toBe(true);
       vi.advanceTimersByTime(1_000);
-      expect(playingThrough(session)).toBe(false);
+      expect(flagIsSet(session)).toBe(false);
       expect(seen).toEqual(['listening']); // and the held flip is told once
     } finally {
       vi.useRealTimers();
@@ -82,12 +81,12 @@ describe('the idle lapse', () => {
       const session = { agentState: 'listening' };
       setPlayingThrough(session, true);
       for (let i = 0; i < 5; i++) {
-        vi.advanceTimersByTime(PLAYING_THROUGH_IDLE_MS - 500);
+        vi.advanceTimersByTime(2_500);
         touchPlayingThrough(session);
       }
-      expect(playingThrough(session)).toBe(true);
-      vi.advanceTimersByTime(PLAYING_THROUGH_IDLE_MS + 1);
-      expect(playingThrough(session)).toBe(false);
+      expect(flagIsSet(session)).toBe(true);
+      vi.advanceTimersByTime(3_001);
+      expect(flagIsSet(session)).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -96,7 +95,7 @@ describe('the idle lapse', () => {
   it('a touch with nothing playing through does not start it', () => {
     const session = { agentState: 'listening' };
     touchPlayingThrough(session);
-    expect(playingThrough(session)).toBe(false);
+    expect(flagIsSet(session)).toBe(false);
   });
 });
 
@@ -122,7 +121,7 @@ describe('the SDK flip out of speaking, held while the reply plays through', () 
     setPlayingThrough(session, true);
     session.sdk('listening');
     session.sdk('speaking');
-    expect(playingThrough(session)).toBe(false);
+    expect(flagIsSet(session)).toBe(false);
     expect(seen).toEqual([]); // nobody saw him leave, nobody sees a second start
   });
 

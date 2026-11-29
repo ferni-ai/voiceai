@@ -8,9 +8,10 @@ import { getDJController } from '../../audio/dj-controller.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { isSessionClosing } from '../shared/session-closing-tracker.js';
 import { onToolCallRequested } from '../voice-agent/empty-response-watchdog.js';
+import { holdBypassedFor } from './crisis-hold-bypass.js';
 import { renderFallbackLine } from './fallback-line-render.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { ensureResumeBuffer, holdBypassedFor, replyPaused } from './resume-buffer.js';
+import { ensureResumeBuffer, replyPaused } from './resume-buffer.js';
 import {
   createNeverSilentGuard,
   hangMs,

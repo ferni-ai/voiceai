@@ -20,7 +20,7 @@ type Listener = () => void;
  * playout end that never comes must not leave Ferni "speaking" to the never-silent and dead-air
  * timers, or arm barge-in for nothing.
  */
-export const PLAYING_THROUGH_IDLE_MS = 3000;
+const PLAYING_THROUGH_IDLE_MS = 3000;
 
 const through = new WeakMap<object, ReturnType<typeof setTimeout>>();
 const listeners = new WeakMap<object, Set<Listener>>();
@@ -51,7 +51,7 @@ export function touchPlayingThrough(session: object): void {
   through.set(session, lapseTimer(session));
 }
 
-export function playingThrough(session: object): boolean {
+function playingThrough(session: object): boolean {
   return through.has(session);
 }
 

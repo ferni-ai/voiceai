@@ -34,7 +34,6 @@
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { flagOn } from '../../config/env-flag.js';
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
 import {
   deferStateFlipWhilePlayingThrough,
   setPlayingThrough,
@@ -58,10 +57,6 @@ const PAUSE_HOLD_MS = 750;
  * Bounded so an ordinary "yeah ... mm-hm" inside one reply is not paused twice.
  */
 const REARM_WINDOW_MS = 1500;
-
-/** The hold is skipped on a call with crisis risk on record (or no call id): pause at first sound. */
-export const holdBypassedFor = (sessionId: string | undefined) => (): boolean =>
-  !sessionId || crisisRiskThisCall(sessionId);
 
 /** The caller's voice as LiveKit's AgentSession shows it (the owner; absent on a bare owner). */
 interface CallerVoice {
@@ -132,7 +127,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     private readonly log: (fields: Record<string, unknown>) => void = () => undefined,
     /** PLAYOUT_DRIFT_GUARD=on: never count a segment the room never got (see waitForPlayout). */
     private readonly driftGuard = false,
-    /** True when the call has crisis risk on record: the hold is skipped (holdBypassedFor). */
+    /** True when the call has crisis risk on record: the hold is skipped (crisis-hold-bypass.ts). */
     private readonly callRisk: () => boolean = () => false
   ) {
     super(inner.sampleRate, inner, { pause: true });
