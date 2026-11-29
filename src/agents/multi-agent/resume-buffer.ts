@@ -58,6 +58,12 @@ const PAUSE_HOLD_MS = 750;
  */
 const REARM_WINDOW_MS = 1500;
 
+/**
+ * While a pause is held, risk noted on the call ends the hold. Polled, not subscribed: the buffer
+ * imports no safety module, and the probe it was given is the one source of the answer.
+ */
+const RISK_POLL_MS = 10;
+
 /** The caller's voice as LiveKit's AgentSession shows it (the owner; absent on a bare owner). */
 interface CallerVoice {
   userState?: string;
@@ -127,8 +133,12 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     private readonly log: (fields: Record<string, unknown>) => void = () => undefined,
     /** PLAYOUT_DRIFT_GUARD=on: never count a segment the room never got (see waitForPlayout). */
     private readonly driftGuard = false,
-    /** True when the call has crisis risk on record: the hold is skipped (crisis-hold-bypass.ts). */
-    private readonly callRisk: () => boolean = () => false
+    /**
+     * True when the call has crisis risk: the hold is skipped (crisis-hold-bypass.ts). Asked with
+     * `heldNow` while a hold is set, it counts only risk noted on the call, not a read in flight:
+     * the caller's own words start a read of their own inside every hold.
+     */
+    private readonly callRisk: (heldNow?: boolean) => boolean = () => false
   ) {
     super(inner.sampleRate, inner, { pause: true });
     // BARGE_IN_FAST_STOP clears the room queue at a pause only with this buffer in front to
@@ -195,12 +205,13 @@ export class ResumeBufferOutput extends voice.AudioOutput {
 
   /** LiveKit's pause for the caller's overlap; with BARGE_IN_PAUSE_HOLD it waits (deferPause). */
   pause(): void {
+    // LiveKit pauses again while one is held: nothing is left to wait for, so apply it now.
+    if (this.deferred) return this.endDeferral('repeated');
     if (!this.deferPause()) this.pauseNow();
   }
 
   /** Hold LiveKit's pause while the caller is speaking; true when it is being held. */
   private deferPause(): boolean {
-    if (this.deferred) return true;
     if (this.paused || !flagOn('BARGE_IN_PAUSE_HOLD')) return false;
     const caller = this.owner as CallerVoice;
     if (caller.userState !== 'speaking') return false; // no overlap now (or unknown): as on main
@@ -219,19 +230,37 @@ export class ResumeBufferOutput extends voice.AudioOutput {
       () => this.endDeferral(caller.userState === 'speaking' ? 'applied' : 'quiet'),
       PAUSE_HOLD_MS
     );
+    // Risk noted inside the hold (a classifier verdict) ends it now: the pause lands at once.
+    const watch = setInterval(() => {
+      if (this.callRisk(true)) this.endDeferral('risk');
+    }, RISK_POLL_MS);
     this.deferred = {
       timer,
       since: Date.now(),
-      off: () => caller.off?.('user_state_changed', onState),
+      off: () => {
+        clearInterval(watch);
+        caller.off?.('user_state_changed', onState);
+      },
     };
     // The SDK reads 'listening' from here on, while this reply plays: readers must not (utils/playing-through.ts).
     setPlayingThrough(this.owner, true);
     return true;
   }
 
-  /** Stop holding the pause; 'applied' (the caller kept speaking) applies it now. */
+  /**
+   * Stop holding the pause. 'applied' (the caller kept speaking), 'risk' (noted inside the hold) and
+   * 'repeated' (LiveKit paused again) apply it now.
+   */
   private endDeferral(
-    why: 'applied' | 'quiet' | 'resumed' | 'interrupted' | 'superseded' | 'backchannel'
+    why:
+      | 'applied'
+      | 'quiet'
+      | 'resumed'
+      | 'interrupted'
+      | 'superseded'
+      | 'backchannel'
+      | 'risk'
+      | 'repeated'
   ): void {
     const held = this.deferred;
     if (!held) return;
@@ -239,7 +268,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     clearTimeout(held.timer);
     held.off();
     this.log({ event: 'pause_hold_ended', why, heldMs: Date.now() - held.since });
-    if (why === 'applied') this.pauseNow();
+    if (why === 'applied' || why === 'risk' || why === 'repeated') this.pauseNow();
     if (why === 'quiet') this.armRearm();
   }
 
@@ -420,7 +449,7 @@ export function ensureResumeBuffer(
   session: { output?: { audio: voice.AudioOutput | null } },
   log?: (fields: Record<string, unknown>) => void,
   env: Record<string, string | undefined> = process.env,
-  callRisk?: () => boolean
+  callRisk?: (heldNow?: boolean) => boolean
 ): { audio: voice.AudioOutput | null } | null {
   const { output } = session;
   if (!output) return null;

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { noteCrisisRisk } from '../../../services/safety/index.js';
-import { resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
+import { resetCrisisCallRisk, trackCrisisRead } from '../../../services/safety/crisis-call-risk.js';
 import { holdBypassedFor } from '../crisis-hold-bypass.js';
 
 afterEach(() => resetCrisisCallRisk());
@@ -29,5 +29,23 @@ describe('holdBypassedFor: when the barge-in pause hold is skipped', () => {
     expect(probe()).toBe(false);
     noteCrisisRisk('call-risk-later');
     expect(probe()).toBe(true);
+  });
+
+  it('asked inside a hold it counts only risk noted on the call, not a read in flight', async () => {
+    const call = 'call-read-in-flight';
+    let settle: (v: { risk: string }) => void = () => undefined;
+    const read = trackCrisisRead(
+      call,
+      'some words',
+      new Promise<{ risk: string }>((resolve) => (settle = resolve))
+    );
+    expect(holdBypassedFor(call)()).toBe(true); // at the start of a hold: a read in flight is risk
+    expect(holdBypassedFor(call)(true)).toBe(false); // inside it: that is the caller's own words
+    settle({ risk: 'none' });
+    await read;
+    expect(holdBypassedFor(call)()).toBe(false);
+    noteCrisisRisk(call);
+    expect(holdBypassedFor(call)(true)).toBe(true); // noted risk ends the hold
+    expect(holdBypassedFor(undefined)(true)).toBe(true);
   });
 });

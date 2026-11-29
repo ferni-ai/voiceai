@@ -73,7 +73,7 @@ async function overlap(
   callerState: string | null = 'speaking',
   agentState: string | null = 'speaking',
   replyMs = 2000,
-  callRisk?: () => boolean
+  callRisk?: (heldNow?: boolean) => boolean
 ) {
   vi.stubEnv('BARGE_IN_PAUSE_HOLD', flag);
   vi.stubEnv('BARGE_IN_FAST_STOP', 'on');
@@ -621,6 +621,77 @@ describe('BARGE_IN_PAUSE_HOLD: a second burst after a quiet end, and a call with
     expect(t.paused()).toBe(false);
     expect(t.logs.some((l) => l.event === 'pause_hold_bypassed')).toBe(false);
     expect(flagIsSet(t.caller)).toBe(true);
+    await t.reply.interrupt();
+  });
+});
+
+describe('BARGE_IN_PAUSE_HOLD: a second pause call inside a hold', () => {
+  it('a second pause 400 ms into the hold applies the held pause within 20 ms, not at 750 ms', async () => {
+    const t = await overlap('on');
+    await sleep(400);
+    expect(t.paused()).toBe(false); // still held
+    const again = Date.now();
+    t.out.pause(); // LiveKit pauses again: the interruption is still on
+    expect(Number(t.logs.find((l) => l.event === 'paused')?.at) - again).toBeLessThanOrEqual(20);
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'repeated' });
+    expect(flagIsSet(t.caller)).toBe(false);
+    await t.reply.interrupt();
+  });
+
+  it('with no hold set a pause is applied as before: one paused event, none ended', async () => {
+    const t = await overlap('on', 'listening', 'speaking'); // the caller is quiet: nothing to hold
+    expect(t.logs.filter((l) => l.event === 'paused')).toHaveLength(1);
+    expect(t.logs.some((l) => l.event === 'pause_hold_ended')).toBe(false);
+    await t.reply.interrupt();
+  });
+});
+
+describe('BARGE_IN_PAUSE_HOLD: risk noted inside a hold', () => {
+  /** The call's risk as the hold asks it: `noted` answers the in-hold question, `inFlight` the start one. */
+  const probe = (state: { noted: boolean; inFlight: boolean }) => (heldNow?: boolean) =>
+    heldNow ? state.noted : state.noted || state.inFlight;
+
+  it('risk noted 300 ms into the hold: the pause lands within 20 ms of the note, not at 750 ms', async () => {
+    const state = { noted: false, inFlight: false };
+    const t = await overlap('on', 'speaking', 'speaking', 2000, probe(state));
+    await sleep(300);
+    expect(t.paused()).toBe(false); // nothing noted yet: held
+    const notedAt = Date.now();
+    state.noted = true;
+    await vi.waitFor(() => expect(t.paused()).toBe(true), { timeout: 200, interval: 2 });
+    expect(Number(t.logs.find((l) => l.event === 'paused')?.at) - notedAt).toBeLessThanOrEqual(20);
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'risk' });
+    expect(flagIsSet(t.caller)).toBe(false);
+    await t.reply.interrupt();
+  });
+
+  it('a read that starts inside the hold is not noted risk: the hold runs to its end', async () => {
+    const state = { noted: false, inFlight: false };
+    const t = await overlap('on', 'speaking', 'speaking', 2000, probe(state));
+    await sleep(100);
+    state.inFlight = true; // the caller's own words are being read, as in every hold
+    await sleep(300);
+    expect(t.paused()).toBe(false);
+    expect(t.logs.some((l) => l.event === 'pause_hold_ended')).toBe(false);
+    expect(flagIsSet(t.caller)).toBe(true);
+    await t.reply.interrupt();
+  });
+
+  it('the risk poll stops when the hold ends, and a note after a quiet end pauses nothing', async () => {
+    const state = { noted: false, inFlight: false };
+    const polls = vi.spyOn(globalThis, 'setInterval');
+    const stops = vi.spyOn(globalThis, 'clearInterval');
+    const t = await overlap('on', 'speaking', 'speaking', 2000, probe(state));
+    const mine = polls.mock.results.filter((_, i) => polls.mock.calls[i][1] === 10);
+    expect(mine).toHaveLength(1); // one poll for the one hold
+    t.caller.sdk('listening');
+    await sleep(100);
+    t.caller.now('listening'); // quiet end
+    expect(t.logs.find((l) => l.event === 'pause_hold_ended')).toMatchObject({ why: 'quiet' });
+    expect(stops.mock.calls.map((c) => c[0])).toContain(mine[0].value);
+    state.noted = true;
+    await sleep(60);
+    expect(t.paused()).toBe(false); // nothing is watching; the re-arm acts on speech only
     await t.reply.interrupt();
   });
 });

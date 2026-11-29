@@ -9,9 +9,17 @@
  *
  * @module agents/multi-agent/crisis-hold-bypass
  */
-import { crisisRiskThisCall } from '../../services/safety/index.js';
+import { crisisRiskNoted, crisisRiskThisCall } from '../../services/safety/index.js';
 
-/** The `callRisk` probe for `ensureResumeBuffer`: true when the hold is skipped for this call. */
-export function holdBypassedFor(sessionId: string | undefined): () => boolean {
-  return () => !sessionId || crisisRiskThisCall(sessionId);
+/**
+ * The `callRisk` probe for `ensureResumeBuffer`: true when the hold is skipped for this call.
+ * Asked while a hold is set (`heldNow`), it counts only risk already noted on the call: a read in
+ * flight there is the caller's own words being read, which happens inside every hold and would end
+ * each one at once.
+ */
+export function holdBypassedFor(sessionId: string | undefined): (heldNow?: boolean) => boolean {
+  return (heldNow) => {
+    if (!sessionId) return true;
+    return heldNow ? crisisRiskNoted(sessionId) : crisisRiskThisCall(sessionId);
+  };
 }

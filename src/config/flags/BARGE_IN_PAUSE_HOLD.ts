@@ -5,4 +5,6 @@ export const BARGE_IN_PAUSE_HOLD = {
   default: 'off',
   owner: 'voice',
   kind: 'experiment',
+  expires: '2027-02-26',
+  issue: '#4548',
 } as const satisfies FlagSpec;
