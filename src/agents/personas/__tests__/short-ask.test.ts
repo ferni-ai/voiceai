@@ -36,6 +36,18 @@ const ASKS = [
   "my meeting's in five, keep it short",
   'the meeting starts soon, keep it short',
   'the kids are asleep, so keep it short',
+  // "go" mid-clause is the caller's own context, not a quotative (r6).
+  'the meeting went long, keep it short',
+  "I'm going to bed soon, so keep it short",
+  "I'm going to bed soon, keep it short",
+  // A caller in a hurry: "go" after "gotta", "have to", "get", or no person at all (review r6).
+  'i gotta go, keep it short',
+  'i have to go, just the short version',
+  'we need to get going, so keep it short',
+  'we need to get going, keep it short',
+  "I'm going, keep it short",
+  "let's just go, keep it short",
+  "he's gotta go, keep it short",
 ];
 
 // A caller telling their own story, or asking for MORE, must never clip the reply.
@@ -82,6 +94,12 @@ const NOT_ASKS = [
   'My roommate was all, make it shorter.',
   'Keep it brief, as my grandma would say.',
   "Keep it short, that's what my editor told me.",
+  // Every "be" form before like/all, and "go" ending the clause after a speaker (review r5).
+  "and i'm like, keep it short?",
+  "i'm like, keep it short",
+  "i'm all, keep it short",
+  'he went, keep it short',
+  'and then i go, just the short version',
 ];
 
 /** The detector, read through the only export: the flag on, so a hit is the line. */

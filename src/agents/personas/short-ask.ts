@@ -72,10 +72,18 @@ const ADDRESSED = new RegExp(
 /**
  * A clause before the ask's own clause (cut at a comma) is the caller's own context, whatever its
  * subject ("I'm driving", "my meeting's in five", "the kids are asleep"), unless it has a speech
- * verb or a quotative in any form ("she was like", "he goes", "I told her", "my coach told us").
+ * verb or a quotative in any form ("she was like", "I'm all", "I told her", "my coach told us").
  */
 const QUOTING =
-  /\b(say|says|said|saying|tell|tells|told|telling|ask|asks|asked|asking|goes|wrote|writes|texted|yelled|(was|is|were|are|'s|'re|be|being|been) (like|all))\b/;
+  /\b(say|says|said|saying|tell|tells|told|telling|ask|asks|asked|asking|wrote|writes|texted|yelled|(am|'m|was|is|were|are|'s|'re|be|being|been) (like|all))\b/;
+
+/**
+ * "go" quotes only when it ends the clause right after a person ("he went", "and then I go", "my
+ * boss goes"). Anywhere else it is the caller's own context: "the meeting went long", "I gotta go",
+ * "we need to get going", "let's just go".
+ */
+const QUOTE_ENDS_CLAUSE =
+  /(^|\s)(i|he|she|they|we|you|my \w+|(?!let's )\w+'s \w+)( just| then)? (?<!\b(gotta|gonna|wanna|to|get|getting) )(go|goes|went)$/;
 
 /**
  * True when the ask is aimed at Ferni, read positively: the stretch of its sentence since the last
@@ -87,7 +95,7 @@ function addressedToFerni(before: string): boolean {
   const stretch = before.split(/[.!?;]|\b(?:so|because|but|and|then)\b/).pop() ?? '';
   const clauses = stretch.split(/[,:]/).map(tidy);
   const own = clauses.pop() ?? '';
-  const noQuoteBefore = clauses.every((c) => !QUOTING.test(c));
+  const noQuoteBefore = clauses.every((c) => !QUOTING.test(c) && !QUOTE_ENDS_CLAUSE.test(c));
   return ADDRESSED.test(own ? `${own} ` : '') && noQuoteBefore;
 }
 
