@@ -22,6 +22,7 @@ import {
   isCallFollowthroughEnabled,
   isCallOptedOut,
   isCallRetryAsksFirst,
+  markOfferAccepted,
   OFFER_TTL_MS,
   retryOffersOf,
   storeScheduledRetry,
@@ -192,16 +193,9 @@ async function acceptCallRetry(
   if (!(await storeScheduledRetry(offer.signed, plan.at, now))) {
     return `Nothing new was scheduled: a retry to ${name} is already set, or it couldn't be saved.`;
   }
-  const stored = await retryOffersOf(userId);
-  await stored
-    ?.doc(offer.id)
-    // expireAt: the TTL clock restarts at the yes, so the accepted offer goes two days on.
-    .update({
-      status: 'accepted',
-      acceptedAt: now,
-      expireAt: new Date(now.getTime() + OFFER_TTL_MS),
-    })
-    .catch((error: unknown) => log.warn({ error: String(error) }, 'Offer not marked accepted'));
+  await markOfferAccepted(userId, offer.id, now).catch((error: unknown) =>
+    log.warn({ error: String(error) }, 'Offer not marked accepted')
+  );
   // Said like a person, not a status line (owner, 2026-11-26).
   return `Okay, I'll try ${name} again ${plan.whenAgain}.`;
 }

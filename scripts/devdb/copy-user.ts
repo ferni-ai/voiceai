@@ -120,6 +120,7 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   scheduled_calls: QUEUE,
   contacts: `${OTHERS}: contacts`,
   on_behalf_calls: `${OTHERS}: third parties' numbers and what they said`,
+  call_retry_offers: `${OTHERS}: a retry holding the callee's number and purpose`,
   activity: `${OTHERS}: the errand ledger keeps what the called person said (theySaid)`,
   reminders: SCHEDULING,
   outreach_attempts: SCHEDULING,

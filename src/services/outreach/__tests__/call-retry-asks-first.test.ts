@@ -219,7 +219,7 @@ describe('ask first: nothing is scheduled until the owner says yes', () => {
     expect(found.readBack).not.toMatch(/"|Scheduled|\bthem\b/);
   });
 
-  it('the offer carries expireAt, two days on, for the TTL policy; the yes restarts it', async () => {
+  it('the offer carries expireAt, two days on, for a TTL policy; the yes restarts it', async () => {
     flags('on');
     await retry.scheduleCallRetry(firstCall().call);
     const offered = offerRow().data;
@@ -228,6 +228,18 @@ describe('ask first: nothing is scheduled until the owner says yes', () => {
     vi.setSystemTime(new Date(NOW.getTime() + 3_600_000));
     await acceptCallRetry('user-sam', 'retry_call-rosa-1');
     expect((offerRow().data.expireAt as Date).getTime()).toBe(NOW.getTime() + 49 * 3_600_000);
+  });
+
+  it('a yes marks only an open offer; one already taken keeps its first yes', async () => {
+    flags('on');
+    await retry.scheduleCallRetry(firstCall().call);
+    expect(offerRow().data.status).toBe('offered');
+    expect(await retry.markOfferAccepted('user-sam', 'retry_call-rosa-1', NOW)).toBe(true);
+    expect(offerRow().data).toMatchObject({ status: 'accepted', acceptedAt: NOW });
+    const later = new Date(NOW.getTime() + 3_600_000);
+    expect(await retry.markOfferAccepted('user-sam', 'retry_call-rosa-1', later)).toBe(false);
+    expect(offerRow().data.acceptedAt).toBe(NOW);
+    expect(await retry.markOfferAccepted('user-sam', 'retry_no-such-call', later)).toBe(false);
   });
 
   it("only a signed offer of the owner's own, and not a stale one, is accepted", async () => {

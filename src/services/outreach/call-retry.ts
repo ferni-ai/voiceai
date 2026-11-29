@@ -329,6 +329,27 @@ export async function retryOffersOf(userId: string) {
   return getFirestoreDb()?.collection('bogle_users').doc(userId).collection(RETRY_OFFERS) ?? null;
 }
 
+/** Mark the owner's yes, in one transaction, only on an open offer (true if marked); a second yes
+ * or a gone offer changes nothing. expireAt restarts at the yes. */
+export async function markOfferAccepted(
+  userId: string,
+  offerId: string,
+  now: Date
+): Promise<boolean> {
+  const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
+  const db = getFirestoreDb();
+  const offers = await retryOffersOf(userId);
+  if (!db || !offers) return false;
+  const offer = offers.doc(offerId);
+  return db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(offer);
+    if (!snapshot.exists || snapshot.data()?.status !== 'offered') return false;
+    const expireAt = new Date(now.getTime() + OFFER_TTL_MS);
+    tx.update(offer, { status: 'accepted', acceptedAt: now, expireAt });
+    return true;
+  });
+}
+
 async function offerRetry(signed: OnBehalfDispatch, now: Date): Promise<null> {
   try {
     const offers = await retryOffersOf(signed.requester.userId);
@@ -338,8 +359,8 @@ async function offerRetry(signed: OnBehalfDispatch, now: Date): Promise<null> {
       contactName: signed.contact.name,
       offeredAt: now.getTime(),
       onBehalfDispatch: JSON.parse(JSON.stringify(signed)),
-      // expireAt (a Date is stored as a Timestamp): the TTL field that deletes the offer, with
-      // the callee's number and the call's purpose, once it can no longer be said yes to.
+      // expireAt (stored as a Timestamp) is for a Firestore TTL policy; prod has none yet (that
+      // needs the owner's OK), so reads drop offers past OFFER_TTL_MS themselves.
       expireAt: new Date(now.getTime() + OFFER_TTL_MS),
     });
     log.info({ callId: signed.retryOf }, 'Offered one retry for a missed call');
