@@ -104,13 +104,20 @@ const COMPLAINT =
 const STOCK_SARCASM =
   /\b(?:just my luck|story of my life|oh joy|could (?:this|today|my) (?:day |week )?(?:get|be) any better)\b/gi;
 /**
- * SARCASM_READ: idioms people also say sincerely, so they are sarcasm only when
- * said flat or next to a complaint. "I'm living the dream over here." is flat;
- * "we moved to the beach, living the dream!" is not. "Best Monday ever. Truly."
- * is flat; "truly the best day ever" and "best birthday ever." are not.
+ * SARCASM_READ: idioms people mostly say sincerely ("we moved to the beach, living the
+ * dream", "best christmas ever"), so they are sarcasm only beside the caller's own bad
+ * event, or "best X ever" with a deadpan "Truly." No punctuation test: speech-to-text
+ * punctuation is arbitrary. Alone, "I'm living the dream over here" reads as said: a
+ * happy caller asked how it really went is worse than a dry joke missed.
  */
 const LIVING_THE_DREAM = /\bliving the dream\b/gi;
 const BEST_EVER = /\bbest (?:\w+ ){1,2}ever\b/gi;
+/**
+ * The caller's own bad event, as whole phrases: a bare "lost", "missed", "forgot", "sick",
+ * "again" or "cancelled" is often good news ("lost 20 pounds", "missed you so much").
+ */
+const BAD_EVENT =
+  /\b(?:got towed|(?:everyone|everybody) forgot|missed (?:my|our) flight|lost (?:my|our) (?:job|wallet)|got sick|broke down|flat tire|got fired|stuck in traffic|rained out)\b/gi;
 /** A deadpan "Truly." as a sentence of its own. */
 const FLAT_TRULY = /(?:^|[.!?…]\s*)truly\s*(?:[.…]|$)/i;
 /** Stock sarcasm sits early in a line: the scan stops here so a long turn costs nothing extra. */
@@ -205,15 +212,9 @@ function dropsShort(text: string, baseline: number | undefined): boolean {
 function stockSarcasm(text: string): boolean {
   const head = text.slice(0, SARCASM_SCAN_CHARS);
   if (firstOwn(head, STOCK_SARCASM)) return true;
-  const complaint = COMPLAINT.test(head);
-  const dream = firstOwn(head, LIVING_THE_DREAM);
-  if (dream && (complaint || !exclaimed(head, dream))) return true;
-  return firstOwn(head, BEST_EVER) !== undefined && (complaint || FLAT_TRULY.test(head));
-}
-
-/** The match is said with an exclamation mark ("living the dream!"): sincere, not deadpan. */
-function exclaimed(text: string, match: RegExpMatchArray): boolean {
-  return /^\s*!/.test(text.slice((match.index ?? 0) + match[0].length));
+  const event = firstOwn(head, BAD_EVENT) !== undefined;
+  if (event && firstOwn(head, LIVING_THE_DREAM)) return true;
+  return firstOwn(head, BEST_EVER) !== undefined && (event || FLAT_TRULY.test(head));
 }
 
 /** Options for one ledger read. */
