@@ -273,7 +273,7 @@ export interface LedgerRead {
   state: LedgerState;
   /** The live cues behind the read, for the log ("low because of X at turn 3"). */
   cues: Cue[];
-  /** SARCASM_READ only: the latest turn is sarcastic and the caller isn't low. */
+  /** SARCASM_READ only: the latest turn is sarcastic, whether or not the caller is low. */
   sarcastic?: true;
 }
 
@@ -321,7 +321,10 @@ export function ledgerRead(
   const now = turns.length - 1;
   const arousal = confidentArousal(voice);
   if (read.sarcastic && !low) return sarcasmRead(cues, options);
-  if (arousal !== undefined && arousal >= 0.45 && cues.length > 0) return { state: 'mixed', cues };
+  // SARCASM_READ: a low caller's sarcasm is still not good news, so the read carries it too.
+  const marked = options.stockSarcasm && read.sarcastic ? { sarcastic: true as const } : {};
+  if (arousal !== undefined && arousal >= 0.45 && cues.length > 0)
+    return { state: 'mixed', cues, ...marked };
   if (read.up)
     return { state: arousal !== undefined && arousal <= -0.35 ? 'mixed' : 'excited', cues };
   if (arousal !== undefined && arousal <= -0.35 && cues.length > 0) {
@@ -336,5 +339,5 @@ export function ledgerRead(
     cues = [...cues, flat];
     low = low || independent(cues) >= 2;
   }
-  return { state: low ? 'low' : undefined, cues };
+  return { state: low ? 'low' : undefined, cues, ...marked };
 }

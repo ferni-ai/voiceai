@@ -132,7 +132,15 @@ describe('SARCASM_READ: stock sarcasm reads mixed (#4054)', () => {
     expect(on([line])).not.toBe('mixed');
   });
 
-  it('the ledger says sarcastic only with the flag, and only when it reads mixed', () => {
+  it('a sarcastic "best day ever" after a low turn never reads cheerful', () => {
+    // Sarcasm is not good news: an earlier "so tired" still counts, so the read stays in the low
+    // family (any of which gets a careful reply), never excited.
+    const read = on(["I'm so tired.", 'Yeah.', 'Best day ever, my car broke down again.']);
+    expect(read).not.toBe('excited');
+    expect(['low', 'sad', 'venting']).toContain(read);
+  });
+
+  it('the ledger says sarcastic only with the flag, low caller or not', () => {
     expect(ledgerRead([REPORTED]).sarcastic).toBeUndefined();
     expect(ledgerRead([REPORTED], undefined, undefined, { stockSarcasm: true })).toEqual({
       state: 'mixed',
@@ -143,7 +151,17 @@ describe('SARCASM_READ: stock sarcasm reads mixed (#4054)', () => {
       stockSarcasm: true,
     });
     expect(low.state).toBe('low');
+    // "Living the dream." alone is not sarcasm.
     expect(low.sarcastic).toBeUndefined();
+    // A sarcastic "yay" after a low turn: the excited read stands down, so the earlier "so tired"
+    // still counts and the read stays low, saying sarcastic with the flag only.
+    const yay = ["I'm so tired.", 'Yeah.', 'Yay, more meetings.'];
+    expect(ledgerRead(yay, undefined, undefined, { stockSarcasm: true })).toMatchObject({
+      state: 'low',
+      sarcastic: true,
+    });
+    expect(ledgerRead(yay).state).toBe('low');
+    expect(ledgerRead(yay).sarcastic).toBeUndefined();
   });
 
   it('the reply line asks how it really was, only with the flag', () => {
