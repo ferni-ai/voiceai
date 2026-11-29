@@ -36,8 +36,13 @@ export const CRISIS_READ_WAIT = { startMs: 5000, settleMs: 10_000 };
 const held = new Map<string, number>();
 /** sessionId -> the turns a crisis read started for (crisisTurnKey). */
 const seen = new Map<string, string[]>();
-/** CRISIS_HOLD_FOLLOWS_REPLY: sessionId -> the caller turn being spoken now (callerTurnNoter). */
-const callerTurns = new Map<string, string>();
+/** A caller turn the pusher named: its name, and the words its final segments gave it so far. */
+interface TurnNote {
+  key: string;
+  words: string;
+}
+/** CRISIS_HOLD_FOLLOWS_REPLY: sessionId -> its caller turns, newest last (callerTurnNoter). */
+const callerTurns = new Map<string, TurnNote[]>();
 /** A reply gate read: the caller turn it started in and the words it read (crisisTurnKey). */
 interface GateRead {
   callerTurn: string;
@@ -102,25 +107,47 @@ export function noteCrisisTurnRead(sessionId: string | undefined, words: string)
 }
 
 /**
- * CRISIS_HOLD_FOLLOWS_REPLY on: notes that the caller is now speaking the turn named `callerTurn`,
- * the key the turn context pusher gives each caller turn (multi-agent/caller-turn-builder.ts,
- * CALLER_TURN_KEY). Undefined when off or with no call: nothing noted.
+ * CRISIS_HOLD_FOLLOWS_REPLY on: notes the caller turn named `callerTurn`, the key the turn context
+ * pusher gives each caller turn (multi-agent/caller-turn-builder.ts, CALLER_TURN_KEY), with the
+ * words its final segments gave it so far (none until the first final). Called again as the turn
+ * gains words. Undefined when off or with no call: nothing noted.
  */
 export function callerTurnNoter(
   sessionId: string | undefined,
   env: Readonly<Record<string, string | undefined>> = process.env
-): ((callerTurn: string) => void) | undefined {
+): ((callerTurn: string, words?: string) => void) | undefined {
   if (!sessionId || !flagOn('CRISIS_HOLD_FOLLOWS_REPLY', env)) return undefined;
-  return (callerTurn) => {
+  return (callerTurn, words = '') => {
+    const note = { key: callerTurn, words: crisisTurnKey(words) };
+    const turns = (callerTurns.get(sessionId) ?? []).filter((t) => t.key !== callerTurn);
     callerTurns.delete(sessionId);
-    callerTurns.set(sessionId, callerTurn);
+    callerTurns.set(sessionId, turns.concat(note).slice(-TURNS_KEPT));
     trim(callerTurns);
   };
 }
 
 /**
- * CRISIS_HOLD_FOLLOWS_REPLY: the reply gate read these caller words, in the caller turn being
- * spoken now (callerTurnNoter); none named, the read counts for no turn. Its escalation, when it
+ * The caller turn a reply gate read of `words` belongs to, or undefined (fail closed). The gate
+ * can note its read after the next turn has opened (an interim at reply start, a barge-in, a tool
+ * follow-up), so the turn open now is not necessarily the one it read: the read belongs to the one
+ * turn that has exactly these words. The turn open now counts as a candidate too while it has no
+ * final yet, since the gate reads a preflight before the first final. Two candidates (an exact
+ * repeat, or an earlier turn's late read beside a new turn that has not spoken) are
+ * indistinguishable, so no turn is named.
+ */
+function gateTurnOf(sessionId: string, words: string): string | undefined {
+  const turns = callerTurns.get(sessionId) ?? [];
+  const latest = turns[turns.length - 1];
+  if (!latest || !words) return undefined;
+  const same = turns.filter((t) => t.words === words);
+  const candidates = latest.words === '' ? new Set([...same, latest]) : new Set(same);
+  return candidates.size === 1 ? [...candidates][0].key : undefined;
+}
+
+/**
+ * CRISIS_HOLD_FOLLOWS_REPLY: the reply gate read these caller words, filed under the caller turn
+ * that has exactly these words (gateTurnOf); no such turn, or two, the read counts for no turn.
+ * Its escalation, when it
  * has one, runs as one of the call's reads until it settles, registered here with the note, so a
  * writer that finds the note also waits for it (replyGateTurnSettled). Flag off: nothing noted,
  * so no other reader waits longer than on main. Returns the gate's turn.
@@ -132,7 +159,7 @@ export function noteReplyGateTurn<G extends { escalation: Promise<unknown> | nul
   env: Readonly<Record<string, string | undefined>> = process.env
 ): G {
   if (!sessionId || !flagOn('CRISIS_HOLD_FOLLOWS_REPLY', env)) return gate;
-  const callerTurn = callerTurns.get(sessionId);
+  const callerTurn = gateTurnOf(sessionId, crisisTurnKey(words));
   if (callerTurn) remember(gateReads, sessionId, { callerTurn, words: crisisTurnKey(words) });
   if (!gate.escalation) return gate;
   const { end } = beginCrisisRead(sessionId, words);
@@ -208,9 +235,9 @@ export async function crisisTurnSettled(
 
 /**
  * crisisTurnSettled for the reply gate's read of this caller turn alone (noteReplyGateTurn): a
- * read counts only when it started in this turn (`callerTurn`) and read exactly these words, so
- * neither an earlier turn's read nor another engine's stands in for it. False when the gate read
- * none within `startMs`, or with no turn named.
+ * read counts only when it was filed under this turn (`callerTurn`, gateTurnOf) and read exactly
+ * these words, so neither an earlier turn's read nor another engine's stands in for it. False
+ * when the gate read none within `startMs`, or with no turn named.
  */
 export async function replyGateTurnSettled(
   sessionId: string | undefined,

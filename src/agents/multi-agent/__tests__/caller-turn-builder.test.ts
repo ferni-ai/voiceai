@@ -58,6 +58,43 @@ describe('callerTurnBuilder', () => {
     expect(await replyGateTurnSettled(sessionId, next, 'the bus was late')).toBe(false);
   });
 
+  it.each(['yeah', 'no'])(
+    "flag on: turn 1's read noted after turn 2 opened, with %s said twice, counts for neither turn",
+    async (said) => {
+      Object.assign(CRISIS_READ_WAIT, { startMs: 200, settleMs: 200 });
+      const sessionId = `builder-${++n}`;
+      const turn = callerTurnBuilder(sessionId, ON);
+      const one = turn.add(said).key;
+      turn.end();
+      turn.heard(); // turn 2 opens at an interim, before turn 1's reply gate notes its read
+      noteReplyGateTurn(sessionId, said, { escalation: null }, ON);
+      const two = turn.add(said).key;
+      expect(await replyGateTurnSettled(sessionId, two, said)).toBe(false);
+      expect(await replyGateTurnSettled(sessionId, one, said)).toBe(false);
+    }
+  );
+
+  it("flag on: turn 1's read noted before turn 2 opened counts for turn 1 alone", async () => {
+    Object.assign(CRISIS_READ_WAIT, { startMs: 200, settleMs: 200 });
+    const sessionId = `builder-${++n}`;
+    const turn = callerTurnBuilder(sessionId, ON);
+    const one = turn.add('yeah').key;
+    turn.end();
+    noteReplyGateTurn(sessionId, 'yeah', { escalation: null }, ON);
+    const two = turn.add('yeah').key;
+    expect(await replyGateTurnSettled(sessionId, one, 'yeah')).toBe(true);
+    expect(await replyGateTurnSettled(sessionId, two, 'yeah')).toBe(false);
+  });
+
+  it("flag on: the turn's words and the gate's match however they are spelled", async () => {
+    Object.assign(CRISIS_READ_WAIT, { startMs: 200, settleMs: 200 });
+    const sessionId = `builder-${++n}`;
+    const turn = callerTurnBuilder(sessionId, ON);
+    const { key } = turn.add(' Yeah, I GUESS. ');
+    noteReplyGateTurn(sessionId, 'yeah i guess', { escalation: null }, ON);
+    expect(await replyGateTurnSettled(sessionId, key, 'Yeah, I GUESS.')).toBe(true);
+  });
+
   it('flag off: no name is noted, so no gate read counts for the turn', async () => {
     Object.assign(CRISIS_READ_WAIT, { startMs: 200, settleMs: 200 });
     const sessionId = `builder-${++n}`;

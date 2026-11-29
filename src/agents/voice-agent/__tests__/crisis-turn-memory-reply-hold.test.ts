@@ -6,7 +6,7 @@
  * stands in for it, however its words overlap. Flag off: the pipeline's read alone, as on main.
  * Every line is fictional.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCrisisCallRisk, trackCrisisRead } from '../../../services/safety/crisis-call-risk.js';
 import {
   CRISIS_READ_WAIT,
@@ -14,9 +14,16 @@ import {
   callerTurnNoter,
   noteCrisisTurnRead,
   noteReplyGateTurn,
+  replyGateTurnSettled,
 } from '../../../utils/crisis-memory-hold.js';
 import type { CrisisDetection } from '../../processors/types.js';
 import { turnHold } from '../crisis-turn-memory.js';
+
+// A spy over the real check: one row makes it throw (the rejection branch of replyReadHold).
+vi.mock('../../../utils/crisis-memory-hold.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../utils/crisis-memory-hold.js')>();
+  return { ...real, replyGateTurnSettled: vi.fn(real.replyGateTurnSettled) };
+});
 
 const WORDS = 'the garden had a slow week and the tomatoes are late again';
 const ON = { CRISIS_HOLD_FOLLOWS_REPLY: 'on' }; // the reply gate is live by default
@@ -26,8 +33,8 @@ const WAIT = { ...CRISIS_READ_WAIT };
 const CLEAN = { shouldOverrideLLM: false, isCrisis: false } as CrisisDetection;
 let n = 0;
 /** The pusher names the caller turn now being spoken (caller-turn-builder.ts). */
-const nameTurn = (sessionId: string, callerTurn: string): void =>
-  callerTurnNoter(sessionId, ON)?.(callerTurn);
+const nameTurn = (sessionId: string, callerTurn: string, words?: string): void =>
+  callerTurnNoter(sessionId, ON)?.(callerTurn, words);
 /** The call, and the turn being asked about: the pusher names it `${sessionId}:now`. */
 const call = (): string => {
   const sessionId = `reply-hold-unit-${++n}`;
@@ -138,7 +145,89 @@ describe('turnHold: an earlier turn never stands in for this turn', () => {
   });
 });
 
+/**
+ * The lane-28 shapes on #4090's second head: the caller's NEXT turn opens before the previous
+ * reply's gate notes its read (an interim at reply start, a barge-in, a tool follow-up), so the
+ * turn open at note time is not the turn the gate read. The read is filed under the one turn that
+ * has the words it read; two candidates (an exact repeat, or a new turn that has not spoken yet)
+ * name no turn, and a turn with no read of its own is held (fail closed).
+ */
+describe('turnHold: a gate read is filed under the turn that has its words', () => {
+  /** The handler's hold for one named turn of the call. */
+  const holdFor = (sessionId: string, key: string, words: string) =>
+    turnHold(
+      CLEAN,
+      { services: { sessionId }, userText: words, userData: { callerTurnKey: key } },
+      ON
+    );
+  /** A gate read that finds a crisis `ms` from now and holds the call. */
+  const crisisAfter = (sessionId: string, ms: number): Promise<{ risk: string }> =>
+    sleep(ms).then(() => {
+      holdForCrisis(sessionId);
+      return { risk: 'crisis' };
+    });
+  /** The turn's own gate read finds a crisis, 250 ms after the writers asked. */
+  const crisisLater = (sessionId: string, words: string): void => {
+    setTimeout(() => gateRead(sessionId, crisisAfter(sessionId, 0), words), 250);
+  };
+
+  it.each(['yeah', 'no'])(
+    "turn 2 opens at an interim before turn 1's read is noted, then says %s again: held",
+    async (said) => {
+      const sessionId = `reply-hold-unit-${++n}`;
+      nameTurn(sessionId, `${sessionId}:1`, said);
+      nameTurn(sessionId, `${sessionId}:2`, said); // turn 2 already has its final
+      const turn2 = holdFor(sessionId, `${sessionId}:2`, said)();
+      await sleep(50);
+      gateRead(sessionId, Promise.resolve({ risk: 'none' }), said); // turn 1's, noted late
+      crisisLater(sessionId, said); // turn 2's own read finds a crisis
+      expect(await turn2).toBe(true);
+    }
+  );
+
+  it("turn 2 has only an interim when turn 1's read is noted late: neither turn is credited", async () => {
+    const sessionId = `reply-hold-unit-${++n}`;
+    nameTurn(sessionId, `${sessionId}:1`, WORDS);
+    nameTurn(sessionId, `${sessionId}:2`); // an interim opened turn 2, no final yet
+    gateRead(sessionId, Promise.resolve({ risk: 'none' }), WORDS);
+    expect(await holdFor(sessionId, `${sessionId}:2`, WORDS)()).toBe(true);
+    expect(await holdFor(sessionId, `${sessionId}:1`, WORDS)()).toBe(true);
+  });
+
+  it('a tool follow-up re-gate of turn 1 during turn 2: turn 1 keeps its read, turn 2 waits for its own', async () => {
+    const sessionId = `reply-hold-unit-${++n}`;
+    const two = 'the garden is fine today';
+    nameTurn(sessionId, `${sessionId}:1`, WORDS);
+    nameTurn(sessionId, `${sessionId}:2`, two);
+    gateRead(sessionId, Promise.resolve({ risk: 'none' }), WORDS); // the re-gate of turn 1
+    expect(await holdFor(sessionId, `${sessionId}:1`, WORDS)()).toBe(false);
+    const turn2 = holdFor(sessionId, `${sessionId}:2`, two)(); // asked before its own read
+    await sleep(50);
+    gateRead(sessionId, crisisAfter(sessionId, 100), two); // turn 2's own read, a crisis
+    expect(await turn2).toBe(true);
+  });
+
+  it("each turn's own read is filed under it when the words differ: neither is held", async () => {
+    const sessionId = `reply-hold-unit-${++n}`;
+    const two = 'the garden is fine today';
+    nameTurn(sessionId, `${sessionId}:1`, WORDS);
+    gateRead(sessionId, Promise.resolve({ risk: 'none' }), WORDS);
+    nameTurn(sessionId, `${sessionId}:2`, two);
+    gateRead(sessionId, Promise.resolve({ risk: 'none' }), two);
+    expect(await holdFor(sessionId, `${sessionId}:1`, WORDS)()).toBe(false);
+    expect(await holdFor(sessionId, `${sessionId}:2`, two)()).toBe(false);
+  });
+});
+
 describe('turnHold', () => {
+  it("the check of the gate's read throws: held (fail closed), and the handler's hold does not", async () => {
+    const sessionId = call();
+    gateRead(sessionId, Promise.resolve({ risk: 'none' })); // read clean: kept unless it throws
+    expect(await ask(sessionId)).toBe(false);
+    vi.mocked(replyGateTurnSettled).mockRejectedValueOnce(new Error('the check failed'));
+    expect(await ask(sessionId)).toBe(true);
+  });
+
   it("flag off (unset or off): the pipeline's read alone, and the gate notes nothing", async () => {
     for (const env of [{}, { CRISIS_HOLD_FOLLOWS_REPLY: 'off' }]) {
       const clean = turnHold(CLEAN, turnOf(call()), env);
