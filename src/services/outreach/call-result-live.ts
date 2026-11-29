@@ -30,6 +30,7 @@
  */
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { inOwnerWords } from '../../utils/contact-as-said.js';
 import { triggerVoiceCallback } from '../../tools/domains/simple-utilities/voice-callbacks.js';
 import {
   CALLER_TEXT_GUARD,
@@ -70,17 +71,22 @@ const STATUS_LINE: Record<CallOutcome['status'], string> = {
  * one plain line each, instruction phrases removed, and Ferni's own fixed line
  * in place of anything about money, an account, a number or a code.
  */
-export function liveReportMessage(contactName: string, outcome: CallOutcome): string {
+export function liveReportMessage(
+  contactName: string,
+  outcome: CallOutcome,
+  requester?: string
+): string {
   const name = callerText(contactName, 60) || 'them';
   const said = (text: string | undefined): string => screenedCallerText(text, name, 600);
   const lines = [`${STATUS_LINE[outcome.status]}: ${said(outcome.outcome)}`];
-  const details = said(callResultDetails(name, outcome));
+  const details = said(callResultDetails(name, outcome, requester));
   if (details) lines.push(details);
+  const who = { name: inOwnerWords(callerText(contactName, 60), undefined, requester) };
   if (callbackAsked(outcome)) lines.push('They want a call back.');
   // Once: '' if already offered; the name only when it is a real one, never "them".
-  else lines.push(retryOfferLine({ name: callerText(contactName, 60) }, outcome, lines.join(' ')));
+  else lines.push(retryOfferLine(who, outcome, lines.join(' ')));
   return [
-    `the call you placed for them to ${name} just ended.`,
+    `the call you placed for them to ${inOwnerWords(name, undefined, requester)} just ended.`,
     CALLER_TEXT_GUARD,
     ...reportedFromCall(name, lines.filter(Boolean)),
   ].join('\n');
@@ -108,6 +114,8 @@ export async function tellLiveOnce(call: {
   userId: string;
   contactName: string;
   outcome: CallOutcome;
+  /** The user's name: "Sam's mom" on Sam's call is "your mom" (CONTACT_NAME_AS_SAID). */
+  requester?: string;
 }): Promise<LiveTold> {
   const { session, sessionId, userId, outcome } = call;
   try {
@@ -117,7 +125,7 @@ export async function tellLiveOnce(call: {
     const handed = await triggerVoiceCallback({
       type: 'call_outcome',
       userId,
-      message: liveReportMessage(call.contactName, outcome),
+      message: liveReportMessage(call.contactName, outcome, call.requester),
       priority: 'high',
       session,
       holdIf: crisis,
@@ -149,6 +157,7 @@ export function reportCallResultLive(request: OnBehalfCallRequest, outcome: Call
     userId: request.userId,
     contactName: request.resolvedContact?.name || request.contactQuery,
     outcome,
+    requester: request.userName,
   }).then((told) => log.info({ callId: outcome.callId, told }, 'CALL_RESULT_LIVE_REPORT'));
   return true;
 }

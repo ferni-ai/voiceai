@@ -30,6 +30,19 @@ vi.mock('../delivery/push-notifications.js', () => ({
   sendPushNotification: vi.fn(),
 }));
 vi.mock('../guarded-text.js', () => ({ sendGuardedText: vi.fn(async () => ({ sent: false })) }));
+// The live report (CALL_RESULT_LIVE_REPORT): its words are read here, never spoken.
+const trigger = vi.hoisted(() => vi.fn(async (_callback: { message: string }) => true));
+vi.mock('../../../tools/domains/simple-utilities/voice-callbacks.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../tools/domains/simple-utilities/voice-callbacks.js')
+  >()),
+  triggerVoiceCallback: trigger,
+}));
+vi.mock('../live-report-record.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../live-report-record.js')>()),
+  claimVoiceReport: vi.fn(async () => true),
+  markLiveReportSpoken: vi.fn(async () => undefined),
+}));
 
 /** Every log line, from every logger, as { level, fields, msg }. */
 const logs = vi.hoisted(
@@ -56,19 +69,21 @@ const { setEmailSenderForTests } = await import('../../email-transport/index.js'
 const { buildCallOutcome, toOnBehalfCallRequest } =
   await import('../../../agents/outbound-call/on-behalf-call-lifecycle.js');
 const { captureCallResult } = await import('../call-result-capture.js');
-const { completedAtFor, contactForOwner } = await import('../call-result-words.js');
+const { completedAtFor } = await import('../call-result-words.js');
+const { contactForOwner } = await import('../../../utils/contact-as-said.js');
 const { captureBackgroundResult } =
   await import('../../background-agents/unified-result-capture.js');
 const { buildOnBehalfDispatch } = await import('../on-behalf-dispatch.js');
+const { noteLiveSession } = await import('../../../tools/registry/live-session.js');
 
 const fetchMock = vi.fn(async () => new Response('', { status: 599 }));
 const FAILED: EmailSendResult = { ok: false, provider: 'gmail', status: 401, error: 'gmail 401: not authorized' }; // prettier-ignore
 
-function callFor(userId: string) {
+function callFor(userId: string, name = 'Mom') {
   const call = buildOnBehalfDispatch({
     callId: `call-${userId}`,
     requester: { userId, name: 'Sam', timezone: 'America/New_York', originalSessionId: 'gone' },
-    contact: { name: 'Mom', phone: '+15555550100', relationship: 'mother' },
+    contact: { name, phone: '+15555550100', relationship: 'mother' },
     purpose: 'check in on her',
     objective: 'check_in',
     callType: 'personal',
@@ -180,5 +195,64 @@ describe('background result email (captureBackgroundResult)', () => {
     expect(said('Email notification NOT sent')[0]?.fields).toMatchObject({ code: '401' });
     expect(JSON.stringify(logs.filter((l) => l.level !== 'info'))).not.toContain(OWNER);
     expect(said('Background result captured')[0]?.fields).toMatchObject({ email: 'failed' });
+  });
+});
+
+describe('CONTACT_NAME_AS_SAID: the owner hears "your mom", never the saved name (#4471)', () => {
+  beforeEach(() => vi.stubEnv('CALL_RESULT_LIVE_REPORT', 'on'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** One report of Sam's call to a contact saved as `name` ("Mom"), with Sam live on the app. */
+  async function reportOfCallToMom(
+    userId: string,
+    name = 'Mom'
+  ): Promise<{ email: string; live: string }> {
+    const { call, outcome, request } = callFor(userId, name);
+    const sessionId = `live-${userId}`;
+    const gone = noteLiveSession({}, sessionId);
+    await captureCallResult(call.callId, outcome, { ...request, originalSessionId: sessionId });
+    await vi.waitFor(() => expect(trigger).toHaveBeenCalledTimes(1));
+    gone();
+    const { subject, text } = send.mock.calls[0][0];
+    return { email: `${subject}\n${text}`, live: trigger.mock.calls[0][0].message };
+  }
+
+  it('off: the email and the live report say the saved name, as main does', async () => {
+    vi.stubEnv('CONTACT_NAME_AS_SAID', 'off');
+    const { email, live } = await reportOfCallToMom('u-name-off');
+    expect(email).toContain('Call update: Mom');
+    expect(live).toContain('the call you placed for them to Mom just ended.');
+    expect(live).toContain('I talked with Mom,');
+  });
+
+  it('on: the email and the live report say "your mom"', async () => {
+    vi.stubEnv('CONTACT_NAME_AS_SAID', 'on');
+    const { email, live } = await reportOfCallToMom('u-name-on');
+    expect(email).toContain('Call update: your mom');
+    expect(email).toContain('about the call to your mom.');
+    expect(email).not.toMatch(/\bMom\b/);
+    expect(live).toContain('the call you placed for them to your mom just ended.');
+    expect(live).toContain('I talked with your mom,');
+  });
+
+  it('"Sam\'s mom" on Sam\'s call is "your mom"; "Jake\'s mom" stays as saved', async () => {
+    vi.stubEnv('CONTACT_NAME_AS_SAID', 'off');
+    const main = await reportOfCallToMom('u-sams-off', "Sam's mom");
+    expect(main.live).toContain("the call you placed for them to Sam's mom just ended.");
+    expect(main.email).toContain("Call update: Sam's mom");
+
+    vi.stubEnv('CONTACT_NAME_AS_SAID', 'on');
+    vi.clearAllMocks();
+    const sams = await reportOfCallToMom('u-sams-on', "Sam's mom");
+    expect(sams.live).toContain('the call you placed for them to your mom just ended.');
+    expect(sams.live).toContain('I talked with your mom,');
+    expect(sams.email).toContain('Call update: your mom');
+    expect(sams.email).not.toContain("Sam's mom");
+
+    vi.clearAllMocks();
+    const jakes = await reportOfCallToMom('u-jakes-on', "Jake's mom");
+    expect(jakes.live).toContain("the call you placed for them to Jake's mom just ended.");
+    expect(jakes.email).toContain("Call update: Jake's mom");
+    expect(jakes.email).not.toMatch(/\byour mom\b/i);
   });
 });
