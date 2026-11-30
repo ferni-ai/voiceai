@@ -68,6 +68,7 @@ import {
   callRiskBeforeTurn,
   loneImminentGoodbye,
 } from '../../services/safety/crisis-lone-imminent.js';
+import { noteReplyGateTurn } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-imminent.js';
 import {
@@ -229,7 +230,8 @@ export function startCrisisGate(
   const wait = decision.action === 'pass' && !gentle && !reask ? options.readAfter?.() : null;
   const verdictRead = wait ? wait.then(async (go) => (go ? read() : undefined)) : read();
   const scripted = scriptRead(said, detection, decision, at); // CRISIS_SCRIPT_IMMINENT_READ
-  if (!verdictRead) return { decision, escalation: null, reask, read: scripted };
+  const noted = (g: CrisisGateTurn): CrisisGateTurn => noteReplyGateTurn(call, latest, g, env);
+  if (!verdictRead) return noted({ decision, escalation: null, reask, read: scripted });
   const raise = { detection, decision, gentle, latest }; // a read only raises it (raisedTo)
   const escalate = async (verdict: CrisisVerdict | null): Promise<CrisisGateDecision | null> => {
     // A lone imminent read of a plain goodbye on a call with no risk: the soft check.
@@ -311,8 +313,24 @@ export function startCrisisGate(
   const checkinTurn = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts
   const acted = turnReads ? withTurnReads(verdictRead, readScope, turn, env) : verdictRead;
   const escalating = { ...raise, checkin: checkinTurn, escalate, call, env };
+  return gateTurnFrom({ acted, escalating, noted, decision, reask });
+}
+
+/**
+ * The gate's turn once its read can escalate: the escalation (crisis-gate-failure.ts), the
+ * check-in's end for a guided reply (CRISIS_TIMEOUT_CHECKIN), noted under its caller turn
+ * (CRISIS_HOLD_FOLLOWS_REPLY).
+ */
+function gateTurnFrom(turn: {
+  acted: Parameters<typeof gateEscalation>[0];
+  escalating: Parameters<typeof gateEscalation>[1];
+  noted: (gate: CrisisGateTurn) => CrisisGateTurn;
+  decision: CrisisGateDecision;
+  reask: boolean | undefined;
+}): CrisisGateTurn {
+  const { acted, escalating, noted, decision, reask } = turn;
   const logged = gateEscalation(acted, escalating);
-  return { decision, escalation: logged, reask, ends: gateEnds(acted, escalating, logged) };
+  return noted({ decision, escalation: logged, reask, ends: gateEnds(acted, escalating, logged) });
 }
 
 /** A reply stream that speaks one fixed text. */
