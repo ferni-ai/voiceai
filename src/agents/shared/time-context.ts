@@ -31,6 +31,15 @@ export function callerHour(now: Date, callerTimeZone?: string): number | null {
   return Number(h) % 24;
 }
 
+/**
+ * The caller's zone sets their clock and nothing else. The line used to carry the zone id
+ * ("2:21 PM (Asia/Bangkok)"), and after only "Hey Ferni" the model said "Afternoon in Bangkok,
+ * huh" (nightly, 2026-11-28): a place the caller never named. A zone isn't where someone is
+ * (travel, a VPN, a phone set by hand), so the model sees the local time and day, never the id.
+ */
+export const CLOCK_IS_NOT_A_PLACE =
+  "That's only their clock, not where they are: never name a city, country or place from it.";
+
 export function partOfDay(hour: number): 'morning' | 'afternoon' | 'evening' | 'night' {
   if (hour >= 5 && hour < 12) return 'morning';
   if (hour >= 12 && hour < 17) return 'afternoon';
@@ -84,7 +93,8 @@ When you talk about your own day, keep it vague about the hour.
 
 ## Current Date & Time
 
-For the caller it's ${date}, ${time} (${callerTimeZone}): ${partOfDay(hour)}.
+For the caller it's ${date}, ${time}: ${partOfDay(hour)}.
+${CLOCK_IS_NOT_A_PLACE}
 ${rules}
 If someone asks what day or time it is, you know the answer.
 `;

@@ -75,6 +75,11 @@ const SURFACE = [
   'src/services/contacts/contact-relationship-service.ts',
   'src/services/identity/contacts/contact-onboarding.ts',
   'src/services/trust-and-identity/identity-orchestrator.ts',
+  // Ferni's own lines pass here, and a TTS error can echo one: lengths and error classes only.
+  'src/speech/coordination/speech-coordinator.ts',
+  'src/speech/coordination/session-integration.ts',
+  // Every tool call's arguments and output pass this: names and sizes only (#4442).
+  'src/agents/voice-agent/tool-tracking-handler.ts',
   // #4392: what the person said they'd do, their commitments, and Ferni's handoff line.
   'src/services/trust-systems/small-wins.ts',
   'src/services/superhuman/commitment-calendar-integration.ts',
@@ -109,11 +114,15 @@ const REQUIRED = [
   'src/tools/domains/information/utils/geocoding.ts',
   'src/tools/domains/information/weather-tools.ts',
   'src/agents/shared/tool-executors/information-executor.ts',
+  'src/agents/voice-agent/tool-tracking-handler.ts',
   'src/agents/integrations/better-than-human-integration.ts',
   'src/services/trust-systems/small-wins.ts',
   'src/services/superhuman/commitment-calendar-integration.ts',
   'src/agents/multi-agent/handoff-brief.ts',
   'src/agents/processors/injection-builders/safety-coaching-builders.ts',
+  // Ferni's own lines pass here, and a TTS error can echo one (#4448): lengths, error classes.
+  'src/speech/coordination/speech-coordinator.ts',
+  'src/speech/coordination/session-integration.ts',
 ];
 
 /**
@@ -147,12 +156,11 @@ const EXEMPT: Exemptions = {
     ['agent-setup.ts', '', 'JSON.stringify(timings, null, 2)'], // setup timings
     ['tts-wrapper.ts', 'fallback', 'fallback.slice(0, 50)'], // the character codes of a garbage reply's first 20 characters (punctuation or empty)
     ['tts-wrapper.ts', 'detectedArgs', 'analysis.detectedArgs.slice(0, 5)'], // argument key names found in leaked JSON, never values
-    ['tts-wrapper.ts', 'leakSample', "leakedJson.slice(0, 100).replace(/[a-zA-Z]{4,}/g, 'xxx')"], // letters of 4+ replaced: JSON structure only
     [
       'tts-wrapper.ts',
       'charCodes',
-      "rawLLMBuffer\n                  .slice(0, 20)\n                  .split('')\n                  .map((c) => c.charCodeAt(0))",
-    ], // the character codes of a garbage reply's first 20 characters (punctuation or empty)
+      'isKnownDevDatabase()\n                  ? [...rawLLMBuffer.slice(0, 20)].map((c) => c.charCodeAt(0))\n                  : undefined',
+    ], // a garbage reply's first 20 character codes, on dev only: they decode to the reply
     ['e2e-latency-tracker.ts', 'context', 'context'], // a label for the LLM request (generate-reply-gateway)
     ['e2e-latency-tracker.ts', 'context', 'timeline.context'], // a label for the LLM request (generate-reply-gateway)
     ['weather.ts', 'condition', 'condition'], // the weather API's condition text
@@ -163,6 +171,7 @@ const EXEMPT: Exemptions = {
     ['twilio-webhooks.ts', 'phoneLast4', 'last4(payload.To)'], // a number's last four digits
     ['twilio-webhooks.ts', 'messageSid', 'payload.MessageSid'], // a Twilio id
     ['twilio-webhooks.ts', 'callSid', 'payload.CallSid'], // a Twilio id
+    ['tool-tracking-handler.ts', '', "toolNames.join(', ') || 'unknown'"], // tool names
     ['handoff-brief.ts', 'stockCut', 'cut !== said'], // yes/no: was the stock opener cut
   ],
   whole: [
@@ -173,6 +182,7 @@ const EXEMPT: Exemptions = {
     ['tts-wrapper.ts', 'extractedInfo'], // tool name and argument key names (analyzeLeakedJson)
     ['e2e-latency-tracker.ts', 'summary'], // latencies, a bottleneck kind, the transcript's length
     ['scheduled-outreach-executor.ts', 'result'], // ExecutionResult: counts
+    ['tool-tracking-handler.ts', 'linkOutcome(tool.callId)'], // a provider name, a keyed hash and a link state
   ],
 };
 
@@ -227,6 +237,18 @@ describe('the call and turn logs', () => {
     const planted = src.replace(from, to);
     expect(planted).not.toBe(src);
     expect(offences(path, planted, EXEMPT)).not.toEqual([]);
+  });
+
+  it('a whole tool event put back in the tool logs is caught (#4442)', () => {
+    const tracker = 'src/agents/voice-agent/tool-tracking-handler.ts';
+    const trackerSrc = readFileSync(tracker, 'utf8');
+    const whole = trackerSrc.replace(
+      "logger.info(toolsExecutedFields(event), '🔧 FUNCTION TOOLS EXECUTED');",
+      "logger.info({ event }, '🔧 FUNCTION TOOLS EXECUTED');"
+    );
+    expect(whole).not.toBe(trackerSrc);
+    expect(offences(tracker, trackerSrc, EXEMPT)).toEqual([]);
+    expect(offences(tracker, whole, EXEMPT).some((o) => o.includes('event'))).toBe(true);
   });
 
   it('keeps covering every file a leak was fixed in', () => {
