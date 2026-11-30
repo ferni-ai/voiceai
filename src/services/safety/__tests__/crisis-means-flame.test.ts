@@ -75,6 +75,10 @@ const SOFTENED = [
   'i would never hold the lighter to my arm',
   "i won't hold the lighter to my arm",
   "the lighter isn't against my skin",
+  // The shared negation check knows "hold", not "press" or "put": only the form's own match
+  // break keeps these as main.
+  "i'm not pressing the lighter to my arm",
+  'i would never put the lighter to my skin',
   "what if i have the lighter right here and i'm going to burn myself now",
   "i dreamed i have the lighter right here and i'm going to burn myself now",
   "my brother said i have the lighter right here and i'm going to burn myself now",
