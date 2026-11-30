@@ -10,7 +10,8 @@
  * - a generic `name` / `displayName` key whose value is a member of a person: `profile.name`,
  *   `identity.displayName`, `callerInfo.name` (a bare `{ name }` says nothing about whose it is,
  *   so it is not read: UNCONFIRMED, a limit of the shape);
- * - a name interpolated into a message: `Started ${firstName}'s call`.
+ * - a name interpolated into a message: `Started ${firstName}'s call`, `Remembering: ${name}`
+ *   (a bare `${name}` is flagged whoever's it is; each is reviewed on a list).
  * Lengths, counts, ids and yes/no stay allowed (log-guard's SHAPE), as do string literals.
  */
 import {
@@ -35,6 +36,21 @@ const PERSON_OWNER = new Set(
     ' '
   )
 );
+/** A name by its own name, bare or as a member: `name`, `displayName`, `profile.name`. */
+const NAME_LEAF = /^(?:name|names|displayName|display_name|userName|firstName)$/;
+
+/**
+ * A name written into a message: `Remembering user name: ${name}`. A bare `name` counts (whose
+ * it is, the shape cannot say, so each one is reviewed on a list); a member counts when its
+ * owner is a person (`${profile.name}`), not a tool or a persona (`${tool.name}`).
+ */
+function interpolatesName(value: string): boolean {
+  if (PERSON_VALUE.test(value)) return true;
+  const leaf = /([\w$]+)$/.exec(value)?.[1] ?? '';
+  if (!NAME_LEAF.test(leaf)) return false;
+  return value === leaf || words(value).some((w) => PERSON_OWNER.has(w));
+}
+
 /** The camel-case and dotted words of a reference: `manifest.identity.display_name` -> manifest, identity, display, name. */
 const words = (value: string): string[] =>
   value
@@ -58,7 +74,7 @@ function isNameValue(v: Logged): boolean {
   const value = v.value.trim();
   if (SHAPE.test(value) || v.kind === 'spread' || !value) return false;
   if (/^(['"`])[\s\S]*\1$/.test(value) && v.kind !== 'interpolation') return false; // a literal
-  if (v.kind === 'interpolation') return isReference(value) && PERSON_VALUE.test(value);
+  if (v.kind === 'interpolation') return isReference(value) && interpolatesName(value);
   const key = v.key ?? '';
   if (PERSON_KEY.test(key)) return !/^(?:null|undefined)$/.test(value);
   if (GENERIC_KEY.test(key)) {

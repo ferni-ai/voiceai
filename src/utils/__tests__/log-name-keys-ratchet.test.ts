@@ -202,10 +202,21 @@ const PENDING_THIRD_PARTY: Calls = {
   ],
 };
 
-/** Names set in code, not a person's: a persona's first name, a tool manifest's display name. */
+/**
+ * A bare `${name}` is flagged whoever's it is, so each one is reviewed here. None is a person's:
+ * the name of a timing step, a cleanup step, a context builder or a handoff target, set in code.
+ */
 const NOT_A_PERSON: Calls = {
+  'src/agents/multi-agent/agent-setup.ts': ['${name}', '${name}'], // a setup timing step
+  'src/agents/processors/context-injection-builder.ts': ['${name}'], // a context builder's name
+  'src/agents/shared/dev-telemetry.ts': ['${name}'], // a timing label
+  'src/speech/session-mgmt/session-cleanup.ts': ['${name}', '${name}'], // a cleanup step
+  'src/tools/handoff/handoff-unlock-check.ts': ['${name}', '${name}'], // a team agent's display name
+  // A persona's first name; a tool manifest's display name.
   'src/services/voice/voice-call.ts': ['${firstName}', '${firstName}', '${firstName}'],
   'src/tools/builder.ts': ['displayName: manifest.identity.display_name'],
+  // A topic category from the detector's fixed list ('retirement', 'health'), not caller words.
+  'src/intelligence/detectors/topic.ts': ['${name}'],
 };
 
 const ALLOWED: Calls[] = [PENDING_4590, PENDING_4592, PENDING_THIRD_PARTY, NOT_A_PERSON];
@@ -268,6 +279,9 @@ describe("log-name-shapes: which calls carry a person's name", () => {
       'displayName: identity.displayName',
     ]);
     expect(flags(call('`Calling ${firstName} back`'))).toEqual(['${firstName}']);
+    // a bare name in the message text (#4589 round 2: "Remembering user name: ${name}")
+    expect(flags(call('`Remembering user name: ${name}`'))).toEqual(['${name}']);
+    expect(flags(call('`Saved ${profile.name} for the call`'))).toEqual(['${profile.name}']);
     expect(flags("logger.warn({ extractedName }, 'learned');")).toEqual([
       'extractedName: extractedName',
     ]);
@@ -282,6 +296,8 @@ describe("log-name-shapes: which calls carry a person's name", () => {
     );
     expect(flags(call("{ approvalId, status }, 'x'"))).toEqual([]);
     expect(flags('const callerName = body.callerName;')).toEqual([]); // not a logger call
+    expect(flags('log.info(`Calling ${tool.name} from ${persona.name}`);')).toEqual([]);
+    expect(flags('log.info(`Remembering: ${name.length} chars`);')).toEqual([]);
   });
 });
 
