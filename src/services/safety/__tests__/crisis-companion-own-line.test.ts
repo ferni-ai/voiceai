@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   crisisConfirmedThisCall,
+  crisisFirstNotedCount,
   crisisRiskNotedBeforeTurn,
   crisisTurnOf,
   noteCrisisRisk,
@@ -287,5 +288,35 @@ describe('crisisRiskNotedBeforeTurn: only an earlier turn strips a read', () => 
     noteCrisisRisk(CALL);
     expect(crisisRiskNotedBeforeTurn(CALL, 'I know, sorry.')).toBe(false);
     expect(crisisRiskNotedBeforeTurn(CALL, 'No.')).toBe(true);
+  });
+
+  // #4239 lane A FAIL r2: the wrap-up window notes a goodbye that carries risk, with the turn's own
+  // words, before that turn's first read asks (wrap-up-window.ts).
+  it("a note carrying a turn's words before that turn's first read is never 'before' it", () => {
+    expect(crisisRiskNotedBeforeTurn(CALL, ALARM.latest)).toBe(false); // an earlier turn's read
+    noteCrisisRisk(CALL, Date.now(), crisisTurnOf(PUSHBACK.latest)); // before the turn's reads
+    expect(crisisRiskNotedBeforeTurn(CALL, PUSHBACK.latest)).toBe(false); // its first reader
+    expect(crisisRiskNotedBeforeTurn(CALL, PUSHBACK.latest)).toBe(false); // a later reader
+    expect(crisisRiskNotedBeforeTurn(CALL, 'Okay, thanks.')).toBe(true); // the next turn
+  });
+});
+
+describe('crisis-call-risk: first-note marks are memory only', () => {
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  beforeEach(() => resetCrisisCallRisk());
+
+  it("a call's first-note mark is dropped with its notes when its risk expires", () => {
+    const t0 = Date.now();
+    noteCrisisRisk(CALL, t0);
+    expect(crisisFirstNotedCount()).toBe(1);
+    noteCrisisRisk('riley-test-other-call', t0 + SIX_HOURS + 1);
+    expect(crisisFirstNotedCount()).toBe(1); // the other call's alone: the first call's expired
+  });
+
+  it('a reset drops every first-note mark', () => {
+    noteCrisisRisk(CALL);
+    expect(crisisFirstNotedCount()).toBe(1);
+    resetCrisisCallRisk();
+    expect(crisisFirstNotedCount()).toBe(0);
   });
 });

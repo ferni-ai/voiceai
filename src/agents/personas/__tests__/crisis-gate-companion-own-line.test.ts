@@ -12,6 +12,8 @@ import { llm } from '@livekit/agents';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   crisisConfirmedThisCall,
+  crisisTurnOf,
+  noteCrisisRisk,
   resetCrisisCallRisk,
 } from '../../../services/safety/crisis-call-risk.js';
 import {
@@ -77,9 +79,10 @@ let lastCall = '';
 /**
  * How a call runs: by default the pipeline and the gate start each turn together. gateLate: the
  * pipeline finishes its read of the turn before the gate starts. said: Ferni's line after a turn,
- * by its index, in place of the gate's.
+ * by its index, in place of the gate's. noted: the turn whose own words are noted as risk before
+ * its reads start, as the wrap-up window notes a goodbye that carries risk (wrap-up-window.ts).
  */
-type CallShape = { gateLate?: boolean; said?: Record<number, string> };
+type CallShape = { gateLate?: boolean; said?: Record<number, string>; noted?: number };
 /** Each caller line read by the pipeline and the gate, as on a live call; the gate's actions. */
 async function call(
   lines: string[],
@@ -93,6 +96,7 @@ async function call(
   let ferni: string | undefined;
   const out: CrisisGateDecision['action'][] = [];
   for (const [i, line] of lines.entries()) {
+    if (shape.noted === i) noteCrisisRisk(sessionId, Date.now(), crisisTurnOf(line));
     const turn = startTurnCrisis(
       line,
       { recentTranscripts: lines.slice(0, i + 1), lastAgentResponse: ferni },
@@ -235,7 +239,7 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE: the alarm turn is read whole, whic
   >;
 
   /** The alarm turn's gate action, whether the call is confirmed, and each run of the alarm line. */
-  async function alarmTurn(env: Record<string, string>) {
+  async function alarmTurn(env: Record<string, string>, shape: CallShape = { gateLate: true }) {
     fresh();
     const runs: string[] = [];
     const read = model(READS);
@@ -247,7 +251,7 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE: the alarm turn is read whole, whic
       if (prompt !== AFTER_CHECK_PROMPT && latest === QUIET) runs.push(companion);
       return read(prompt, content, signal);
     };
-    const got = await call([ASK, QUIET], generate, env, { gateLate: true, said: { 0: GAVE } });
+    const got = await call([ASK, QUIET], generate, env, { ...shape, said: { 0: GAVE } });
     return { action: got[1], confirmed: crisisConfirmedThisCall(lastCall), runs };
   }
 
@@ -259,5 +263,19 @@ describe('CRISIS_COMPANION_EXCLUDES_OWN_LINE: the alarm turn is read whole, whic
     expect(off.runs.length).toBeGreaterThan(0);
     expect(off.runs.every((shown) => shown.includes('988'))).toBe(true);
     expect(await alarmTurn(ON)).toEqual(off);
+  });
+
+  // #4239 lane A FAIL r2: the wrap-up window noted the goodbye's own words before its reads, so
+  // the turn's first read counted that note as an earlier turn's: shown less, guide for replace.
+  it.each([
+    { order: 'gate late', gateLate: true },
+    { order: 'pipeline first', gateLate: false },
+  ])('a turn noted before its reads, $order: flag on equals flag off', async ({ gateLate }) => {
+    const shape = { gateLate, noted: 1 };
+    const off = await alarmTurn(PROD, shape);
+    expect(off.action).not.toBe('pass');
+    expect(off.runs.length).toBeGreaterThan(0);
+    expect(off.runs.every((shown) => shown.includes('988'))).toBe(true);
+    expect(await alarmTurn(ON, shape)).toEqual(off);
   });
 });

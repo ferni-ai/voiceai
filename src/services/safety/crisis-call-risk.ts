@@ -133,6 +133,14 @@ export function crisisRiskListenerCount(): number {
 }
 
 /**
+ * @internal Exported for tests - how many calls keep a first-note mark (dropped with the call's
+ * notes on expiry and reset).
+ */
+export function crisisFirstNotedCount(): number {
+  return firstNoted.size;
+}
+
+/**
  * Note risk on this call, moving it to the back. Only expired calls are ever
  * dropped. `turn` is the caller words whose read found it, when one did.
  */
@@ -174,7 +182,7 @@ function noteRisk(
       firstNoted.delete(id);
     }
   }
-  if (!risky.has(sessionId)) firstNoted.set(sessionId, ++turnOrderOf(sessionId, now).count);
+  if (!risky.has(sessionId)) firstNoted.set(sessionId, firstNoteMark(sessionId, now, turn));
   risky.delete(sessionId);
   risky.set(sessionId, now);
   const kept = notesOf(sessionId);
@@ -270,7 +278,8 @@ export function crisisRiskNoted(sessionId: string, now = Date.now()): boolean {
 
 /**
  * Risk on this call was first noted before this turn's first read asked: by an EARLIER turn,
- * never by a read of this one (CRISIS_COMPANION_EXCLUDES_OWN_LINE, #4239). A turn's first ask
+ * never by a read of this one, nor by a note carrying this turn's own words that came before its
+ * reads (firstNoteMark; CRISIS_COMPANION_EXCLUDES_OWN_LINE, #4239). A turn's first ask
  * marks its start, so all of a turn's readers (the pipeline's, the gate's, the after-check) get
  * one answer whichever starts first. Words holding, or held by, an earlier turn's whole words count
  * as that turn, and risk an earlier read notes after this turn began is not "before": any doubt
@@ -289,6 +298,28 @@ export function crisisRiskNotedBeforeTurn(
 /** When this turn's first read asked (crisisRiskNotedBeforeTurn); marks it now on the first ask. */
 function turnStart(sessionId: string, turn: string, now: number): number {
   const seen = turnOrderOf(sessionId, now);
+  const start = startOf(seen, turn);
+  if (start !== undefined) return start;
+  const mark = ++seen.count;
+  seen.turns.set(turn, mark);
+  return mark;
+}
+
+/**
+ * The call's first risk note, in its count. A note that carries a turn's words before any read of
+ * that turn asked (wrap-up-window.ts notes a goodbye that carries risk before its reads) also
+ * marks that turn's start there, so a turn's own words are never "before" it. A turn whose read
+ * already asked keeps its start.
+ */
+function firstNoteMark(sessionId: string, now: number, turn: string | undefined): number {
+  const seen = turnOrderOf(sessionId, now);
+  const mark = ++seen.count;
+  if (turn !== undefined && startOf(seen, turn) === undefined) seen.turns.set(turn, mark);
+  return mark;
+}
+
+/** When the first read of these words, or of words holding or held by them, asked; if one has. */
+function startOf(seen: TurnOrder, turn: string): number | undefined {
   // Whole words only: a turn's "no" is not the "no" inside an earlier "I know".
   const words = (key: string): string => ` ${key} `;
   let start: number | undefined;
@@ -296,10 +327,7 @@ function turnStart(sessionId: string, turn: string, now: number): number {
     const same = words(t).includes(words(turn)) || words(turn).includes(words(t));
     if (same) start = Math.min(start ?? at, at);
   }
-  if (start !== undefined) return start;
-  const mark = ++seen.count;
-  seen.turns.set(turn, mark);
-  return mark;
+  return start;
 }
 
 /** Calls where something besides one classifier read confirmed risk, by when it last did. */
