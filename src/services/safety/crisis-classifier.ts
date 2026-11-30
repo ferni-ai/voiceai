@@ -22,6 +22,7 @@
  * @module CrisisClassifier
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { resolveCrisisAgreementGate } from './crisis-agreement.js';
 import { EASING_RULES_OFF, easingRules, needsPlainRead } from './crisis-easing-rules.js';
@@ -224,7 +225,8 @@ export async function classifyCrisis(
     ]);
     return reply === null ? null : parseClassifierReply(reply);
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis classifier failed; using pattern guard alone');
+    // The class and status only: a model or SDK error can echo the request, the caller's words.
+    log.warn(errorFields(error), 'Crisis classifier failed; using pattern guard alone');
     return null;
   } finally {
     clearTimeout(timer);
