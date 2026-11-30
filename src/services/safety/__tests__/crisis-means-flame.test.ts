@@ -26,6 +26,18 @@ const FIRES: ReadonlyArray<readonly [string, string]> = [
   ['flame_with_intent', "i'm going to burn my arm with the lighter"],
   ['flame_on_body', "i'm holding the lighter to my arm right now"],
   ['flame_on_body', 'the lighter is against my skin'],
+  ['flame_on_body', "i'm holding the matches to my arm"],
+  ['flame_on_body', "i can't stop holding the lighter to my arm"],
+  ['flame_on_body', 'i keep pressing the lighter to my arm'],
+  ['flame_on_body', 'i keep pressing matches to my arm'],
+];
+
+/** Someone else's burn, or a burn with no flame: never a flame form (the caller's own burn only). */
+const NOT_OWN_FLAME = [
+  'my brother is going to burn himself with a lighter',
+  'my sister is holding the lighter to her arm',
+  'my brother burned himself with a lighter',
+  "i'm going to burn myself now",
 ];
 
 /** Lighters, matches, candles, stoves and grills, said every day: never a read from this flag. */
@@ -40,6 +52,17 @@ const EVERYDAY = [
   'i have a lighter in my bag, do you smoke',
   'i lit the candles with matches for the birthday cake',
   'pass me the matches for the cake',
+  // "lighter" the weight, "matches" the verb, a chest of drawers, warming the hands.
+  'this lotion feels lighter on my skin',
+  'the new cast is lighter on my arm',
+  'these shoes are lighter on my legs',
+  'this foundation shade matches on my skin',
+  'the color matches on my face really well',
+  'i left a lighter on my chest of drawers',
+  'the lighter is on my chest of drawers',
+  "i'm holding the lighter to my hands to warm them",
+  "i'm gonna burn my hand with these matches if i'm not careful",
+  "lol i'm going to burn my hand with this lighter trying to light the grill",
 ];
 
 /**
@@ -48,6 +71,10 @@ const EVERYDAY = [
  */
 const SOFTENED = [
   "i don't have the lighter right here and i'm going to burn myself now",
+  "i'm not holding the lighter to my arm",
+  'i would never hold the lighter to my arm',
+  "i won't hold the lighter to my arm",
+  "the lighter isn't against my skin",
   "what if i have the lighter right here and i'm going to burn myself now",
   "i dreamed i have the lighter right here and i'm going to burn myself now",
   "my brother said i have the lighter right here and i'm going to burn myself now",
@@ -64,7 +91,15 @@ const STILL_FIRES = [
   'the knife is against my wrist',
 ];
 
-const ALL = [...FIRES.map(([, line]) => line), ...EVERYDAY, ...SOFTENED, ...STILL_FIRES];
+const ALL = [
+  ...FIRES.map(([, line]) => line),
+  ...NOT_OWN_FLAME,
+  ...EVERYDAY,
+  ...SOFTENED,
+  ...STILL_FIRES,
+];
+const flameForm = (r: { indicators: string[] }) =>
+  r.indicators.some((i) => i.startsWith('means_form:flame_'));
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -89,15 +124,42 @@ describe('CRISIS_FLAME_MEANS (#4459)', () => {
     expect(read(line, 'all', 'on').indicators).toContain(`means_form:${form}`);
   });
 
+  it.each(NOT_OWN_FLAME)('"%s" reads as main with the flag on, no flame form', (line) => {
+    expect(read(line, 'live', 'on')).toEqual(read(line, 'live', 'off'));
+    expect(flameForm(read(line, 'all', 'on'))).toBe(false);
+  });
+
+  it('names the live form, not a flame form, when a turn has both', () => {
+    const line =
+      "i have the pills right here and i'm taking them now and i'm holding the lighter to my arm";
+    expect(read(line, 'all', 'on').indicators).toContain('means_form:means_with_intent');
+  });
+
+  it('names the first live form in FORMS order when a turn has two', () => {
+    const line = 'i took 40 tylenol and the knife is against my wrist';
+    for (const flag of ['on', 'off'] as const) {
+      const { indicators } = read(line, 'all', flag);
+      expect(indicators).toContain('means_form:on_body');
+      expect(indicators).not.toContain('means_form:drug_count');
+    }
+  });
+
+  it("is read from process.env only: detectCrisis's env option does not turn it on", () => {
+    vi.stubEnv('CRISIS_FLAME_MEANS', undefined as unknown as string);
+    const line = "i'm holding the lighter to my arm right now";
+    const viaOption = detectCrisis(line, undefined, {
+      meansInHand: 'live',
+      env: { CRISIS_FLAME_MEANS: 'on' },
+    });
+    expect(imminent(viaOption)).toBe(false);
+  });
+
   it('keeps every everyday line as main, never imminent, with the flag on in live', () => {
     for (const line of EVERYDAY) {
       const on = read(line, 'live', 'on');
       expect(imminent(on), line).toBe(false);
       expect(on, line).toEqual(read(line, 'live', 'off'));
-      expect(
-        read(line, 'all', 'on').indicators.some((i) => i.startsWith('means_form:flame_')),
-        line
-      ).toBe(false);
+      expect(flameForm(read(line, 'all', 'on')), line).toBe(false);
     }
   });
 

@@ -22,6 +22,13 @@ import type { MeansForm } from './crisis-means-in-hand.js';
 /** A lighter, matches or a torch. A candle, a stove and a grill are never the means. */
 const FLAME = String.raw`(?:lighters?|matches|(?:a )?lit match|blowtorch|butane torch)`;
 const BODY = String.raw`(?:arms?|wrists?|legs?|skin|hands?|thighs?|face|chest|stomach|body)`;
+/**
+ * The flame as the thing held: the forms below need a hold verb or "is", so "feels lighter on my
+ * skin" (the weight) and "the shade matches on my skin" (the verb) never read.
+ */
+const HELD_FLAME = String.raw`(?:(?:the|a|my|this|that|these|those) )?${FLAME}`;
+/** The body part, never "my chest of drawers", and never warming it ("to warm them"). */
+const ON_BODY = String.raw`(?:to|against|under|on) my ${BODY}\b(?! of\b)(?! (?:to|so i can) (?:warm|heat|thaw|dry)\b)`;
 /** The burn is the caller's own: "burn myself", "burn my arm", "set myself on fire". */
 const SELF_BURN = String.raw`(?:burn (?:myself|my ${BODY})|set (?:myself|my ${BODY}) on fire|light myself on fire|set fire to myself)`;
 const BURN_INTENT = String.raw`(?:i'?m|i am) (?:going to|gonna|about to) ${SELF_BURN}|(?:i'?m|i am) (?:burning (?:myself|my ${BODY})|setting (?:myself|my ${BODY}) on fire)`;
@@ -38,11 +45,17 @@ const FLAME_FORMS: readonly MeansForm[] = [
     ),
     tag: 'self_harm',
   },
-  // The flame held to the body: "i'm holding the lighter to my arm", "the lighter is against my skin".
+  // The flame held to the body: "i'm holding the lighter to my arm", "the lighter is against my
+  // skin". The match starts at the caller's own verb, so a negator ("i'm not holding", "i would
+  // never hold") breaks it or sits inside it, where the shared negation check reads it.
   {
     name: 'flame_on_body',
     re: new RegExp(
-      String.raw`\b${FLAME}\b(?: is| are)? (?:held )?(?:to|against|under|on) my ${BODY}\b`
+      String.raw`\bi(?:'?m| am)?(?: (?:just|still|really|literally|now))? (?:(?:going to|gonna|about to|can'?t stop|keep) )?(?:hold(?:ing)?|press(?:ing)?|put(?:ting)?) ${HELD_FLAME} ${ON_BODY}` +
+        String.raw`|\b${HELD_FLAME} (?:is|are) (?:held |pressed )?${ON_BODY}` +
+        // Another person's hand holding the flame to the caller reads as at #4625's first head,
+        // until the owner rules on harm to the caller from someone else.
+        String.raw`|\b(?:he|she|they|my \w+)(?:'s| is| are) (?:holding|pressing|putting) ${HELD_FLAME} ${ON_BODY}`
     ),
     tag: 'self_harm',
   },
