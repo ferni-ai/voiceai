@@ -25,6 +25,7 @@ import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
 import { noteDialled } from './dial-marker.js';
 import { onBehalfDispatchFor, onBehalfRoom, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { withPriorCalls } from './prior-calls.js';
 import { holdForCallHours } from './deferred-calls.js';
 import { assertNotOptedOut } from './first-dial-opt-out.js';
 import { awaitAgent, endCallWithNoAgent, isAgentNotJoined } from './agent-join.js';
@@ -353,12 +354,11 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       // Determine agent name based on environment
       const agentName = process.env.AGENT_NAME || 'voice-agent';
 
-      // Dispatch the agent with full call context in metadata
+      // Dispatch the agent with full call context in metadata, signed whole (earlier calls too)
       // The agent will read this metadata and behave as an outbound caller
+      const dispatch = await withPriorCalls(onBehalfDispatchFor(callId, request, script));
       await agentDispatch.createDispatch(roomName, agentName, {
-        metadata: JSON.stringify(
-          signOnBehalfDispatch(onBehalfDispatchFor(callId, request, script))
-        ),
+        metadata: JSON.stringify(signOnBehalfDispatch(dispatch)),
       });
 
       log.info({ roomName, callId, agentName }, '✅ On-behalf agent dispatched successfully');
