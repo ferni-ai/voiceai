@@ -12,12 +12,14 @@
  *
  * REVIEWED lists the calls that may stay, with the reason. PENDING_4619 lists the calls #4619
  * fixes, each by what it logs. A new call fails, and so does a listed call that is gone (remove
- * it here, so the lists only shrink).
+ * it here, so the lists only shrink). The pin below holds the list to the size it had when #4618
+ * landed, so a new leak cannot be listed instead of fixed.
  */
 import { readdirSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
 import { describe, expect, it } from 'vitest';
 import { PENDING_4619 } from './log-tool-args-pending.js';
+import { PENDING_4619_BASELINE, type PendingBaseline } from './log-tool-args-pending-baseline.js';
 import { type ToolArgLog, toolArgLogsIn } from './log-tool-arg-shapes.js';
 
 const ROOT = join(__dirname, '..', '..', '..');
@@ -68,6 +70,34 @@ export function unreviewed(found: Record<string, ToolArgLog[]>, allowed: Calls):
   for (const [file, whats] of Object.entries(allowed)) {
     if (!found[file]) out.push(...whats.map((what) => `${file}: '${what}' is gone, remove it`));
   }
+  return out;
+}
+
+/**
+ * What the pin reports: an entry the baseline does not have (a new leak listed instead of fixed),
+ * a fixed call whose baseline is not lowered yet, and a baseline that disagrees with itself.
+ */
+export function pendingPinProblems(pending: Calls, baseline: PendingBaseline): string[] {
+  const out: string[] = [];
+  const counts = Object.fromEntries(Object.entries(pending).map(([file, w]) => [file, w.length]));
+  const sum = (by: Record<string, number>): number => Object.values(by).reduce((a, n) => a + n, 0);
+  if (sum(baseline.files) !== baseline.total) {
+    out.push(
+      `the baseline total ${baseline.total} is not the sum of its files ${sum(baseline.files)}`
+    );
+  }
+  for (const [file, n] of Object.entries(counts)) {
+    const was = baseline.files[file] ?? 0;
+    if (n > was)
+      out.push(`${file}: ${n} listed, the baseline has ${was}: fix the call, do not list it`);
+  }
+  for (const [file, was] of Object.entries(baseline.files)) {
+    const n = counts[file] ?? 0;
+    if (n < was)
+      out.push(`${file}: ${n} listed, the baseline still has ${was}: lower the baseline`);
+  }
+  if (sum(counts) > baseline.total)
+    out.push(`${sum(counts)} listed in all, over ${baseline.total}`);
   return out;
 }
 
@@ -149,5 +179,39 @@ describe('tool-argument ratchet (#4618)', () => {
       if (logs.length) found[relative(ROOT, file)] = logs;
     }
     expect(unreviewed(found, listed([REVIEWED, PENDING_4619]))).toEqual([]);
+  });
+});
+
+describe('pending list pin (#4619): the list only shrinks', () => {
+  const base: PendingBaseline = { total: 3, files: { 'src/a.ts': 2, 'src/b.ts': 1 } };
+  const same = { 'src/a.ts': ['x', 'y'], 'src/b.ts': ['z'] };
+
+  it('passes when the list is the baseline', () => {
+    expect(pendingPinProblems(same, base)).toEqual([]);
+  });
+
+  it('fails on an entry the baseline does not have: one more in a file, or a new file', () => {
+    // the shape that stayed green before the pin: a new leak in a listed file, listed with it
+    expect(pendingPinProblems({ ...same, 'src/a.ts': ['x', 'y', 'connection'] }, base)).toEqual([
+      'src/a.ts: 3 listed, the baseline has 2: fix the call, do not list it',
+      '4 listed in all, over 3',
+    ]);
+    expect(pendingPinProblems({ ...same, 'src/c.ts': ['q'] }, base)).toEqual([
+      'src/c.ts: 1 listed, the baseline has 0: fix the call, do not list it',
+      '4 listed in all, over 3',
+    ]);
+  });
+
+  it('fails on a fixed call until the baseline is lowered, and on a baseline that disagrees', () => {
+    expect(pendingPinProblems({ 'src/a.ts': ['x', 'y'] }, base)).toEqual([
+      'src/b.ts: 0 listed, the baseline still has 1: lower the baseline',
+    ]);
+    expect(pendingPinProblems(same, { ...base, total: 4 })).toEqual([
+      'the baseline total 4 is not the sum of its files 3',
+    ]);
+  });
+
+  it('the pending list is pinned: it can only shrink, against the checked-in baseline', () => {
+    expect(pendingPinProblems(PENDING_4619, PENDING_4619_BASELINE)).toEqual([]);
   });
 });
