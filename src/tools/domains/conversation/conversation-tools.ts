@@ -7,6 +7,7 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/log-lengths.js';
 import { isFerniSpelling, nameCaptureStrict, rejectsAsName } from '../../../utils/caller-name.js';
 import { accountNameHeld, callOnlyNote } from '../../../utils/guest-names-owner.js';
 import { z } from 'zod';
@@ -125,7 +126,7 @@ export function createConversationTools() {
         context: z.string().describe('Brief context about why they feel this way'),
       }),
       execute: async ({ state, context }, { ctx }) => {
-        getLogger().info(`Noting emotional state: ${state} - ${context}`);
+        getLogger().info(lengthsOf({ state, context }), 'Noting emotional state');
         (ctx.userData as UserData).emotionalState = state;
         // Return is for internal confirmation only
         return `[INTERNAL: Emotional state "${state}" noted. Respond with genuine empathy - do NOT read this.]`;
@@ -144,7 +145,7 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ theme }, { ctx }) => {
-        getLogger().info(`Sharing story about theme: ${theme}`);
+        getLogger().info(lengthsOf({ theme }), 'Sharing story about a theme');
         const themeLower = theme.toLowerCase();
 
         // Track stories shared
@@ -235,7 +236,7 @@ export function createConversationTools() {
         thought: z.string().describe('What Jack is considering or mulling over'),
       }),
       execute: async ({ thought }) => {
-        getLogger().info(`Thinking out loud: ${thought}`);
+        getLogger().info(lengthsOf({ thought }), 'Thinking out loud');
         const fillers = [
           `Hmm... ${thought}... let me think about that.`,
           `You know, ${thought}... that's an interesting question.`,
@@ -255,7 +256,7 @@ export function createConversationTools() {
         connection: z.string().describe('How it connects to now'),
       }),
       execute: async ({ topic, connection }) => {
-        getLogger().info(`Circling back to: ${topic}`);
+        getLogger().info(lengthsOf({ topic }), 'Circling back');
         const intros = [
           `You know, you mentioned ${topic} earlier, and ${connection}`,
           `I keep thinking about what you said about ${topic}. ${connection}`,
@@ -277,7 +278,7 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ reason }) => {
-        getLogger().info(`Checking in: ${reason}`);
+        getLogger().info(lengthsOf({ reason }), 'Checking in');
         const checkIns = [
           "Hey—how are you doing with all this? I want to make sure I'm not overwhelming you.",
           'Let me pause for a second. How are you feeling? Really.',
@@ -415,12 +416,10 @@ export function createConversationTools() {
         const sessionId = userData.services?.sessionId;
         const personaId = userData.services?.personaId;
 
-        getLogger().warn(`🛑 Agent-initiated graceful exit: ${reason}`, {
-          reason,
-          note: briefNote,
-          userId,
-          personaId,
-        });
+        getLogger().warn(
+          { reason, ...lengthsOf({ briefNote }), userId, personaId },
+          '🛑 Agent-initiated graceful exit'
+        );
 
         // 📊 Track in security events for pattern detection
         try {
@@ -681,7 +680,7 @@ export function createConversationTools() {
           .describe('How strongly to express it'),
       }),
       execute: async ({ topic, intensity }) => {
-        getLogger().info(`Expressing ${intensity} opinion on: ${topic}`);
+        getLogger().info({ intensity, ...lengthsOf({ topic }) }, 'Expressing an opinion');
         const intros: Record<string, string[]> = {
           mild: [`You know, I think... `, `Here's how I see it: `, `In my experience... `],
           moderate: [
@@ -712,7 +711,7 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ reminder, timeframe }, { ctx }) => {
-        getLogger().info(`Setting reminder: ${reminder} - ${timeframe}`);
+        getLogger().info(lengthsOf({ reminder, timeframe }), 'Setting reminder');
         const userData = ctx.userData as UserData;
         const reminderNote = `${reminder} (${timeframe})`;
         if (!userData.topics) {
@@ -731,7 +730,7 @@ export function createConversationTools() {
         reason: z.string().optional().describe("Why they're interested, if mentioned"),
       }),
       execute: async ({ topic, reason }, { ctx }) => {
-        getLogger().info(`Noting interest: ${topic}${reason ? ` - ${reason}` : ''}`);
+        getLogger().info(lengthsOf({ topic, reason }), 'Noting interest');
         const userData = ctx.userData as UserData;
         if (!userData.topics) {
           userData.topics = [];
