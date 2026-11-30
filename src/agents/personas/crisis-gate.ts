@@ -179,9 +179,7 @@ export function startCrisisGate(
   // whole turn; patterns and every other decision keep the latest line, so none can be lower.
   const turnReads = gateTurnReadsOn(env);
 
-  const voice = toGuardVoiceEmotion(
-    (userData as { voiceEmotion?: ProsodyEmotionLike } | undefined)?.voiceEmotion
-  );
+  const voice = gateVoice(userData);
   const found = detectCrisis(latest, voice, { recentMessages: earlier, env });
   // The answer to a grounded release's direct question: not a clear no is a gentle 988 offer,
   // or crisis guidance when the answer carries risk content (crisis-grounded-screen.ts).
@@ -333,6 +331,13 @@ function gateTurnFrom(turn: {
   const { acted, escalating, noted, decision, reask } = turn;
   const logged = gateEscalation(acted, escalating);
   return noted({ decision, escalation: logged, reask, ends: gateEnds(acted, escalating, logged) });
+}
+
+/** The caller's voice reading from the session, if any (detectCrisis, the graded shadow). */
+function gateVoice(userData: unknown): ReturnType<typeof toGuardVoiceEmotion> {
+  return toGuardVoiceEmotion(
+    (userData as { voiceEmotion?: ProsodyEmotionLike } | undefined)?.voiceEmotion
+  );
 }
 
 /** A reply stream that speaks one fixed text. */
