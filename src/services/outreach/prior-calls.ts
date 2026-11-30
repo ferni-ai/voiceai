@@ -83,13 +83,17 @@ export async function withPriorCalls(
 ): Promise<OnBehalfDispatch> {
   const { userId } = dispatch.requester;
   if (!flagOn('ON_BEHALF_PRIOR_CALLS') || !dispatch.contact.phone) return dispatch;
-  const { late, stop } = lateAfter(readMs);
+  let stop = (): void => undefined;
   try {
+    // Loaded here, so with the flag off the call path loads nothing new. The limit starts after
+    // it: it bounds the read, and a module's first load under load must not use it up.
     const { mayRecall, resultsToPhone } = await import('./call-recall.js');
     if (!mayRecall(userId)) return dispatch;
+    const deadline = lateAfter(readMs);
+    stop = deadline.stop;
     const read = resultsToPhone(userId, dispatch.contact.phone, now, records);
     read.catch(() => undefined); // a read that fails after the deadline is not an unhandled rejection
-    const results = await Promise.race([read, late]);
+    const results = await Promise.race([read, deadline.late]);
     if (!results) {
       log.warn(
         { callId: dispatch.callId, readMs },
@@ -101,8 +105,10 @@ export async function withPriorCalls(
     log.info({ callId: dispatch.callId, lastCalls: lastCalls.length }, 'ON_BEHALF_PRIOR_CALLS');
     return lastCalls.length > 0 ? { ...dispatch, lastCalls } : dispatch;
   } catch (error) {
-    const fields = { callId: dispatch.callId, error: errorClass(error) };
-    log.warn(fields, 'ON_BEHALF_PRIOR_CALLS: records not read');
+    log.warn(
+      { callId: dispatch.callId, error: errorClass(error) },
+      'ON_BEHALF_PRIOR_CALLS: records not read'
+    );
     return dispatch;
   } finally {
     stop();

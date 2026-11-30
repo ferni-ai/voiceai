@@ -121,6 +121,11 @@ describe('ON_BEHALF_PRIOR_CALLS off', () => {
 });
 
 describe('ON_BEHALF_PRIOR_CALLS on: what the dispatch carries', () => {
+  // The read's limit is a timer: with fake timers it never fires unless a row moves the clock,
+  // so no row depends on how fast the machine is (CI under load used up 1 s, #4621).
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => vi.useRealTimers());
+
   it("row 2: a voicemail Tuesday: when, how it ended, the message left and Sam's purpose, signed with the rest", async () => {
     const tuesday = NOW - 2 * DAY;
     const { records, load } = recordsOf([result(tuesday, 'voicemail', { voicemailLeft: true })]);
@@ -213,22 +218,60 @@ describe('ON_BEHALF_PRIOR_CALLS on: what the dispatch carries', () => {
     expect(await withPriorCalls(placed, NOW, failing)).toBe(placed);
   });
 
-  it('row 8: a read slower than its limit never holds the call: the same dispatch, on time', async () => {
+  it('row 8: a read slower than its limit never holds the call: the same dispatch, at the limit', async () => {
     const placed = dispatch();
+    let reading = (): void => undefined;
+    const started = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
     // A store that never answers: without the limit this await would never settle.
-    const never = (): Promise<never> =>
-      new Promise<never>(() => {
-        // never settles
-      });
-    const hung: CallRecords = { load: vi.fn(never) };
-    const started = Date.now();
-    expect(await withPriorCalls(placed, NOW, hung, 50)).toBe(placed);
+    const hung: CallRecords = {
+      load: vi.fn(() => {
+        reading();
+        return new Promise<never>(() => {
+          // never settles
+        });
+      }),
+    };
+    let settled = false;
+    const out = withPriorCalls(placed, NOW, hung, 50).finally(() => {
+      settled = true;
+    });
+    await started;
+    await vi.advanceTimersByTimeAsync(49);
+    expect(settled).toBe(false); // the read still has 1 ms
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await out).toBe(placed);
     expect(hung.load).toHaveBeenCalledTimes(1);
-    expect(Date.now() - started).toBeLessThan(1000);
 
     // An answer inside the limit still carries the earlier call.
     const quick = recordsOf([result(NOW - DAY, 'voicemail', { voicemailLeft: true })]);
-    const out = await withPriorCalls(dispatch(), NOW, quick.records, 1000);
-    expect(out.lastCalls).toHaveLength(1);
+    const carried = await withPriorCalls(dispatch(), NOW, quick.records, 1000);
+    expect(carried.lastCalls).toHaveLength(1);
+  });
+
+  it("row 9: the limit starts after call-recall loads: a slow first load doesn't use it up", async () => {
+    // A fresh prior-calls whose call-recall import takes 1.5 s (a cold start under load): the
+    // limit (1 s) must count from the read, so the earlier call still reaches the dispatch.
+    vi.resetModules();
+    let loaded = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      loaded = resolve;
+    });
+    vi.doMock('../call-recall.js', async (importOriginal) => {
+      await gate;
+      return importOriginal();
+    });
+    try {
+      const { withPriorCalls: fresh } = await import('../prior-calls.js');
+      const quick = recordsOf([result(NOW - DAY, 'voicemail', { voicemailLeft: true })]);
+      const out = fresh(dispatch(), NOW, quick.records);
+      await vi.advanceTimersByTimeAsync(1500);
+      loaded();
+      expect((await out).lastCalls).toHaveLength(1);
+      expect(quick.load).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doUnmock('../call-recall.js');
+    }
   });
 });
