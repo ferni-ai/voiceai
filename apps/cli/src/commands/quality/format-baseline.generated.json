@@ -633,7 +633,6 @@
   "src/tools/orchestrator/tool-chains.ts",
   "src/tools/orchestrator/tool-orchestrator.ts",
   "src/tools/proactive-coaching.ts",
-  "src/tools/registry/__tests__/tool-availability.test.ts",
   "src/tools/registry/loader.ts",
   "src/tools/scheduling/delivery-tools.ts",
   "src/tools/scheduling/types.ts",
