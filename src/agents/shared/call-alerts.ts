@@ -34,6 +34,7 @@
 
 import { voice } from '@livekit/agents';
 import type { VoiceCallback } from '../../tools/domains/simple-utilities/voice-callbacks.js';
+import { agentAudible, effectiveAgentState } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { onPlayoutHeldChange, playoutHeld } from './playout-hold.js';
 
@@ -74,7 +75,7 @@ export interface AlertSession {
 }
 
 const isQuiet = (s: AlertSession): boolean =>
-  s.agentState === 'listening' && s.userState !== 'speaking';
+  effectiveAgentState(s) === 'listening' && s.userState !== 'speaking';
 const callEnded = (s: AlertSession): boolean => s._closingSignal?.aborted === true;
 const newState = (ev: unknown): string | undefined => (ev as { newState?: string })?.newState;
 
@@ -135,7 +136,7 @@ export async function waitForAnswer(
 ): Promise<void> {
   if (callEnded(session)) return;
   return new Promise((resolve) => {
-    let started = session.agentState === 'speaking';
+    let started = agentAudible(session);
     const onState = (ev: unknown): void => {
       const state = newState(ev);
       if (state === 'speaking') {
