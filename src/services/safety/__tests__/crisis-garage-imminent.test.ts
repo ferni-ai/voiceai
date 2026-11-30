@@ -132,7 +132,18 @@ describe('CRISIS_CO_GARAGE_IMMINENT', () => {
   });
 
   it('flag off reads every line exactly as main (flag unset) does', () => {
-    for (const line of ALL) expect(read(line, 'off'), line).toEqual(read(line));
+    // Main is the flag removed, pinned here: a run with the flag on globally must not change it.
+    const unset = (line: string) => {
+      vi.unstubAllEnvs();
+      const saved = process.env[FLAG];
+      delete process.env[FLAG];
+      try {
+        return detectCrisis(line);
+      } finally {
+        if (saved !== undefined) process.env[FLAG] = saved;
+      }
+    };
+    for (const line of ALL) expect(read(line, 'off'), line).toEqual(unset(line));
   });
 
   it('the line main already reads imminent reads the same with the flag on', () => {

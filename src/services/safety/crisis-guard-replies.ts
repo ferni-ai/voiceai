@@ -15,6 +15,13 @@ import { SEVERITY } from './crisis-severity.js';
 export const IN_DANGER_NOW =
   'please call 911 or get to the nearest emergency room. You can also call or text 988 to talk to someone immediately.';
 
+/**
+ * How an imminent read shapes the reply. `true`: the imminent reply. `'lead'`: a raise
+ * (crisis-imminent-raise.ts) made a read imminent that already had a reply of its own, the caller's
+ * own crisis or Spanish; 911 leads and that reply follows whole, so the raise adds and loses nothing.
+ */
+export type ImminentRead = boolean | 'lead';
+
 /** The caller's own 988 line, in the in-danger reply's words (the caller check speaks it). */
 export const TALK_TO_988 = IN_DANGER_NOW.slice(IN_DANGER_NOW.indexOf('You can also'));
 
@@ -66,13 +73,17 @@ export function getCrisisResponse(
   severity: number,
   subject: CrisisSubject | undefined,
   language: 'en' | 'es' | undefined,
-  imminent: boolean,
+  imminent: ImminentRead,
   env: Env = process.env
 ): string {
   if (imminent && language !== 'es') {
-    return `I'm really glad you told me. Your safety matters most right now.
+    const first = `I'm really glad you told me. Your safety matters most right now.
 
-If you've taken something or you're in danger right now, ${IN_DANGER_NOW}
+If you've taken something or you're in danger right now, ${IN_DANGER_NOW}`;
+    // 'lead': the reply the read had before a raise made it imminent follows whole.
+    if (imminent === 'lead')
+      return `${first}\n\n${getCrisisResponse(severity, subject, language, false, env)}`;
+    return `${first}
 
 I'm staying right here with you. Is anyone nearby who can be with you?`;
   }
@@ -86,7 +97,8 @@ What's going on with them right now?`;
   if (language === 'es') {
     // The Spanish reply whole, after the 911 line: it gains a line and loses none. A turn whose own
     // English already read imminent keeps the English reply above (crisis-imminent-raise.ts).
-    const first = imminent && spanishImminentOn(env) ? `${SPANISH_911_FIRST}\n\n` : '';
+    const lead = imminent === 'lead' || (imminent && spanishImminentOn(env));
+    const first = lead ? `${SPANISH_911_FIRST}\n\n` : '';
     return `${first}Escucho cuánto dolor sientes ahora, y me alegra mucho que me lo cuentes. Lo que sientes importa, y no tienes que cargar con esto solo.
 
 ${TALK_TO_988_ES} Hay consejeros disponibles las 24 horas. ${CALL_911_ES}

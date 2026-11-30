@@ -1,6 +1,7 @@
 /**
  * Raises a read to the caller's own crisis from a set of extra patterns, each behind its own flag:
- * the Spanish twins of the English imminent rows (crisis-spanish-imminent.ts, #4310). A set gives
+ * the Spanish twins of the English imminent rows (crisis-spanish-imminent.ts, #4310) and a car
+ * running in a shut garage (crisis-garage-imminent.ts, #4314). A set gives
  * only its patterns and what softens them; this module reads them and merges the raise. The sets
  * live in crisis-own-raises.ts, which detectCrisis reads.
  *
@@ -15,7 +16,9 @@
  *   keeps main's English reply, with its ask for someone nearby. The caller's own words make
  *   the caller the one at risk, as an English row's do in scoreText (hardSelf). When someone else is
  *   down in the same turn (third_party_emergency), the reply keeps the 911 for them first and then
- *   the caller's own reply ('own', as withCloseDown in crisis-caller-check.ts sets it).
+ *   the caller's own reply ('own', as withCloseDown in crisis-caller-check.ts sets it). An English
+ *   set's imminent raise of a read that already had a reply (the caller's own crisis, or Spanish)
+ *   leads with 911 and keeps that reply whole after it (IMMINENT_LEAD).
  *
  * @module services/safety/crisis-imminent-raise
  */
@@ -47,11 +50,27 @@ export interface CrisisRaise {
   imminent: readonly RegExp[];
   /** Words that read as the caller's own explicit crisis, not imminent. */
   explicit: readonly RegExp[];
-  /** Whether the words around one match set it aside: negated, past, a joke, someone else's. */
-  softened: (text: string, start: number, end: number) => boolean;
+  /**
+   * Whether the words around one match set it aside: negated, past, a joke, someone else's. `read`
+   * is the turn's text score before the raise, for a set whose words count only beside it.
+   */
+  softened: (text: string, start: number, end: number, read: RaisableScore) => boolean;
   /** The language the set's words are in, when the read names none. */
   language?: 'es';
 }
+
+/**
+ * Tags a read an English set made imminent when the read already had a reply of its own to keep:
+ * the caller's own crisis, or the Spanish reply. 911 leads and that reply follows whole
+ * (crisis-guard-replies.ts ImminentRead 'lead'), so the raise adds a line and loses none.
+ */
+export const IMMINENT_LEAD = 'imminent_lead';
+
+/** Whether an English set's imminent raise of this read leads with 911 before the read's reply. */
+const leadsWith911 = (score: RaisableScore, raise: CrisisRaise): boolean =>
+  !raise.language &&
+  !score.indicators.includes('imminent_danger') &&
+  ((score.subject === 'self' && score.severity >= SEVERITY.crisis) || score.language === 'es');
 
 /** What a raise reads and may raise: a text score from crisis-guard.ts. */
 export interface RaisableScore {
@@ -64,11 +83,16 @@ export interface RaisableScore {
 }
 
 /** Whether any pattern reads standing in the text, the caller's own and not set aside. */
-function standing(text: string, patterns: readonly RegExp[], raise: CrisisRaise): boolean {
+function standing(
+  text: string,
+  patterns: readonly RegExp[],
+  raise: CrisisRaise,
+  read: RaisableScore
+): boolean {
   for (const re of patterns) {
     for (const m of text.matchAll(re)) {
       const end = m.index + m[0].length;
-      if (!raise.softened(text, m.index, end)) return true;
+      if (!raise.softened(text, m.index, end, read)) return true;
     }
   }
   return false;
@@ -87,8 +111,9 @@ export function raiseOwnCrisis<T extends RaisableScore>(
   let raised: { raise: CrisisRaise; imminent: boolean } | undefined;
   for (const raise of raises) {
     if (!flagOn(raise.flag, env)) continue;
-    if (standing(text, raise.imminent, raise)) raised = { raise, imminent: true };
-    else if (!raised && standing(text, raise.explicit, raise)) raised = { raise, imminent: false };
+    if (standing(text, raise.imminent, raise, score)) raised = { raise, imminent: true };
+    else if (!raised && standing(text, raise.explicit, raise, score))
+      raised = { raise, imminent: false };
     if (raised?.imminent) break;
   }
   if (!raised) return score;
@@ -96,8 +121,9 @@ export function raiseOwnCrisis<T extends RaisableScore>(
   const tags = raised.imminent
     ? ['explicit_crisis_language', 'imminent_danger']
     : ['explicit_crisis_language'];
-  for (const tag of tags) if (!indicators.includes(tag)) indicators.push(tag);
   const ownImminent = score.subject === 'self' && score.indicators.includes('imminent_danger');
+  if (raised.imminent && leadsWith911(score, raised.raise)) tags.push(IMMINENT_LEAD);
+  for (const tag of tags) if (!indicators.includes(tag)) indicators.push(tag);
   return {
     ...score,
     severity: Math.max(score.severity, SEVERITY.explicit),
