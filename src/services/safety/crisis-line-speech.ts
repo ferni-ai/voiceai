@@ -19,7 +19,9 @@
  * Kill switch: SPEAK_988_DIGITS (default on), for both.
  *
  * The same forms are the one reader of whether a reply names 988 or 911 (names988, names911,
- * offersCrisisLine): what this pass turns into speech, a presence check must count as said.
+ * offersCrisisLine): what this pass turns into speech, a presence check must count as said. This
+ * pass reads the same Unicode dashes and spaces those readers fold (#4039); a digit form with no
+ * cue nearby still goes to the voice as written.
  *
  * @module services/safety/crisis-line-speech
  */
@@ -79,7 +81,8 @@ const UNICODE_SPACE = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
  * The text as the 988 and 911 patterns read it: a model writes "9–8–8" (en dash), "9‑8‑8"
  * (non-breaking hyphen) or "9 8 8" with no-break spaces as readily as the ASCII forms, so every
  * Unicode dash becomes "-" and every Unicode space " " once, here, instead of in each pattern.
- * Presence only: the speech rewrite and the transcript keep the text as written.
+ * Every index is kept (one code unit in, one out), so the speech rewrite matches on this text and
+ * changes only the matched spans of the original; the transcript keeps the text as written.
  */
 const asWritten = (text: string): string =>
   text.replace(UNICODE_DASH, '-').replace(UNICODE_SPACE, ' ');
@@ -141,13 +144,26 @@ function nearCue(text: string, start: number, end: number): boolean {
 /**
  * Rewrite the crisis line to its spoken form. Only matches inside [from, to)
  * are rewritten; the text around them is context for the cue search.
+ *
+ * Matched on the text as names988 reads it (asWritten), so every form a presence check counts as
+ * said ("9–8–8", "ninety–eight–eight", "9 8 8" with no-break spaces) is also the form spoken
+ * (#4039). asWritten keeps every index (each folded character is one code unit, replaced by one),
+ * so a match in the folded text is the same span of the original, and only matched spans change:
+ * everything else goes to the voice as written.
  */
 export function speakCrisisLine(text: string, from = 0, to = text.length): string {
-  return text.replace(LINE, (m: string, at: number) => {
-    if (at < from || at + m.length > to) return m;
-    const digits = /\d/.test(m);
-    return !digits || nearCue(text, at, at + m.length) ? CRISIS_LINE_SPOKEN : m;
-  });
+  const read = asWritten(text);
+  let out = '';
+  let last = 0;
+  for (const m of read.matchAll(LINE)) {
+    const at = m.index;
+    const end = at + m[0].length;
+    if (at < from || end > to) continue;
+    if (/\d/.test(m[0]) && !nearCue(read, at, end)) continue;
+    out += text.slice(last, at) + CRISIS_LINE_SPOKEN;
+    last = end;
+  }
+  return out + text.slice(last);
 }
 
 const LEAD = String.raw`^[^\w$€£#]*`;
