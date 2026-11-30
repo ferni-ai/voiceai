@@ -63,7 +63,6 @@
   "src/agents/realtime/emotion-event-dispatcher.ts",
   "src/agents/shared/__tests__/native-speech.test.ts",
   "src/agents/shared/__tests__/session-listener-limit.test.ts",
-  "src/agents/shared/__tests__/time-context.test.ts",
   "src/agents/shared/__tests__/turn-detector-local.test.ts",
   "src/agents/shared/cameo-handler.ts",
   "src/agents/shared/crash-analytics.ts",

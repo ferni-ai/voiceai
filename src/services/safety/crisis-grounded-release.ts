@@ -47,6 +47,7 @@
  * @module CrisisGroundedRelease
  */
 
+import { createHash } from 'node:crypto';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import { detectCrisis, type CrisisDetectionResult } from './crisis-guard.js';
@@ -369,8 +370,11 @@ const outcomeOf = (release: boolean, reads: readonly ReadWhy[]): RunOutcome => {
   if (release) return 'released';
   return reads.length === 0 || reads.some((r) => FAILED_READS.has(r)) ? 'error' : 'held';
 };
-const runKey = (call: string | undefined, mode: GroundedReleaseMode, input: GroundedInput) =>
-  JSON.stringify([call, mode, groundedTranscript(input)]);
+/** One turn's run: the call, the mode and a hash of the transcript, never the caller's words. */
+function runKey(call: string | undefined, mode: GroundedReleaseMode, input: GroundedInput): string {
+  const hash = createHash('sha256').update(groundedTranscript(input)).digest('hex');
+  return `${call ?? ''}:${mode}:${hash.slice(0, 16)}`;
+}
 
 /** For tests. */
 export function resetGroundedRelease(): void {
