@@ -96,7 +96,7 @@ export type TtlAllowList = Record<string, string | null>;
 /**
  * TTL policies that one database has and the index file cannot carry. The check reports
  * them as allowed would-deletes instead of failing. Keyed to the live listing
- * (`gcloud firestore fields ttls list --database=ferni-dev`, read-only, 2026-10-25); each
+ * (`gcloud firestore fields ttls list --database=ferni-dev`, read-only, 2026-11-29); each
  * entry must match a live policy exactly (same offset, not declared in the file) or the
  * check fails, so the list cannot outlive the policies.
  *
@@ -106,7 +106,7 @@ export type TtlAllowList = Record<string, string | null>;
  * - The 8 with an offset: declaring them would create offset-less policies in prod, and
  *   prod would delete every document whose timestamp has already passed (a year of
  *   ai_email_log, all of health_checks, ...).
- * - The 3 without one: dev-first rollouts. Declaring them would switch them on in prod at
+ * - The 4 without one: dev-first rollouts. Declaring them would switch them on in prod at
  *   the next index deploy, which needs Seth's OK. Move each into the file (and out of
  *   here) once prod has the policy.
  * - 3 more without one (from the 2026-11-12 listing): live on ferni-dev, not declared.
@@ -129,6 +129,8 @@ export const UNDECLARABLE_TTLS: Record<string, TtlAllowList> = {
     '_rate_limits.expiresAt': null,
     'intelligence_queue.expireAt': null,
     'security_events.expireAt': null,
+    // #4547: a missed call's retry offer; on dev 2026-11-29, prod waits on Seth.
+    'call_retry_offers.expireAt': null,
     // live on ferni-dev, not declared; see the prod check
     'background_results.expireAt': null,
     // live on ferni-dev, not declared; see the prod check

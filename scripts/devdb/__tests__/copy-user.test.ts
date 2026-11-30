@@ -421,6 +421,8 @@ const THIRD_PARTY = [
   'tool_executions',
   'semantic_intelligence',
   'guest_consents',
+  // a missed call's retry offer: the callee's number and the call's purpose, signed (#4547)
+  'call_retry_offers',
 ];
 
 describe('other people stay in prod', () => {
