@@ -109,17 +109,16 @@ describe('BACKCHANNEL_CRISIS_GUARD: a backchannel during a paused reply (patched
     delete (globalThis as { __FERNI_IS_BACKCHANNEL?: unknown }).__FERNI_IS_BACKCHANNEL;
   });
 
-  it.each(['Yeah.', 'yes', 'Okay.'])(
-    'on: crisis script said earlier in the call, then "yeah" during the pause, is answered: %s',
-    async (said) => {
-      vi.stubEnv('BACKCHANNEL_CRISIS_GUARD', 'on');
-      noteCrisisRisk(CALL); // the crisis script, a few turns back
-      const run = await onEndOfTurn();
+  it('on: crisis script said earlier in the call, then a yes during the pause, is answered', async () => {
+    vi.stubEnv('BACKCHANNEL_CRISIS_GUARD', 'on');
+    noteCrisisRisk(CALL); // the crisis script, a few turns back
+    const run = await onEndOfTurn();
+    for (const said of ['Yeah.', 'yes', 'Okay.']) {
       const a = pausedActivity('listening');
       await run.call(a, { newTranscript: said });
       expectAnswered(a);
     }
-  );
+  });
 
   it('on: a call with no crisis risk is unchanged, the backchannel is dropped', async () => {
     vi.stubEnv('BACKCHANNEL_CRISIS_GUARD', 'on');
