@@ -410,7 +410,6 @@
   "src/services/identity/__tests__/linked-phone-lookup.test.ts",
   "src/services/identity/__tests__/spotify-auth-revoked.test.ts",
   "src/services/identity/firebase-auth.ts",
-  "src/services/identity/sponsor-notifications.ts",
   "src/services/identity/sponsored-identity.ts",
   "src/services/identity/spotify-auth.ts",
   "src/services/integrations/lyft/lyft-client.ts",
