@@ -28,6 +28,8 @@ export const firestoreSupersessionStore: SupersessionStore = {
         value: String(x.value ?? ''),
         extractedAt: String(x.extractedAt ?? ''),
         ...(typeof x.supersededAt === 'string' && { supersededAt: x.supersededAt }),
+        ...(typeof x.validAt === 'string' && { validAt: x.validAt }),
+        ...(typeof x.invalidAt === 'string' && { invalidAt: x.invalidAt }),
       };
     });
   },
@@ -36,7 +38,11 @@ export const firestoreSupersessionStore: SupersessionStore = {
     if (!db) return;
     const facts = db.collection('bogle_users').doc(userId).collection('dynamic_facts');
     const batch = db.batch();
-    for (const m of marks) batch.update(facts.doc(m.id), { supersededAt: at, supersededBy: m.by });
+    // Closed, never deleted: the older fact stays for "how things were" (MEMORY_VALIDITY).
+    for (const m of marks) {
+      const close = m.invalidAt ? { invalidAt: m.invalidAt } : {};
+      batch.update(facts.doc(m.id), { supersededAt: at, supersededBy: m.by, ...close });
+    }
     await batch.commit();
   },
   async cursor(userId) {

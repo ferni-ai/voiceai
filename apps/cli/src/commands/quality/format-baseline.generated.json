@@ -242,7 +242,6 @@
   "src/memory/dynamic/__tests__/extraction-firestore-docs.test.ts",
   "src/memory/dynamic/__tests__/memory-pipeline-e2e.test.ts",
   "src/memory/dynamic/async-events-config.ts",
-  "src/memory/dynamic/extraction-firestore-docs.ts",
   "src/memory/dynamic/metrics.ts",
   "src/memory/embedding-dimension-guard.ts",
   "src/memory/entity-store/__tests__/entity-resolver.test.ts",

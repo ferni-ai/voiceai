@@ -9,3 +9,12 @@ export * from './reader.js';
 export * from './llm-teacher.js';
 export * from './compare.js';
 export { clash } from './teacher-prompts.js';
+// When a caller's words put a time, on their own calendar (memory's fact validity, #4664)
+export {
+  eventState,
+  resolveTime,
+  sentenceTense,
+  warmTemporalParser,
+  type EventState,
+  type ResolvedTime,
+} from './temporal/index.js';
