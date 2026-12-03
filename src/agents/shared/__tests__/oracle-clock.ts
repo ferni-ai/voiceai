@@ -80,8 +80,9 @@ export function wall(at: Date, zone: string): Wall {
     f = new Intl.DateTimeFormat('en-US', { ...o, hourCycle: 'h23', timeZone: zone });
     formats.set(zone, f);
   }
-  const n = (type: string): number =>
-    Number(f.formatToParts(at).find((p) => p.type === type)?.value);
+  // One formatToParts per instant, not one per field: the year sweeps call this ~200k times.
+  const parts = f.formatToParts(at);
+  const n = (type: string): number => Number(parts.find((p) => p.type === type)?.value);
   const [year, month, day] = [n('year'), n('month'), n('day')];
   return {
     year,
