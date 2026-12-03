@@ -88,9 +88,8 @@ export async function promptingFor(root: string, variant: Variant): Promise<Prom
     system,
     reminder: (history, seed) => {
       const said = history[history.length - 1]?.text ?? '';
-      return seed === undefined
-        ? shape.reminderForTurn(said)
-        : shape.turnShapeFor(said, shape.rngFor(`${seed}:${said}`)).reminder;
+      const rng = seed === undefined ? Math.random : shape.rngFor(`${seed}:${said}`);
+      return shape.turnShapeFor(said, rng).reminder;
     },
   };
 }

@@ -80,6 +80,30 @@ describe('promptingFor (this tree, no model call)', () => {
     }
   }, 60_000);
 
+  it('the reminder follows the latest caller turn, in the replay and on the live path', async () => {
+    const p = await promptingFor(HERE_ROOT, 'shaped');
+    const history: Turn[] = [
+      { who: 'user', text: said[0].text },
+      { who: 'agent', text: 'No way, how did it feel?' },
+      { who: 'user', text: 'Do you think I should sign up for a 10k?' },
+    ];
+    const live = (turns: Turn[]): string | undefined => {
+      const call = llm.ChatContext.empty();
+      for (const t of turns)
+        call.addMessage({ role: t.who === 'agent' ? 'assistant' : 'user', content: t.text });
+      const spy = vi.spyOn(Math, 'random').mockReturnValue(0.25); // the call's seed is "9"
+      const reminder = styleFor(call, {}, true).turn?.reminder;
+      spy.mockRestore();
+      return reminder;
+    };
+    const latest = p.reminder(history, 9);
+    // The first and latest caller turns draw different reminders, so the two can't be confused.
+    expect(p.reminder(history.slice(0, 1), 9)).not.toBe(latest);
+    expect(latest).toBe(p.reminder(history.slice(2), 9));
+    expect(live(history)).toBe(latest);
+    expect(live(history)).toBe(live(history.slice(2)));
+  }, 60_000);
+
   it('loads the prompt code from the tree it is given, so a tree without it fails', async () => {
     await expect(promptingFor('/nonexistent-tree', 'shaped')).rejects.toThrow();
   });
