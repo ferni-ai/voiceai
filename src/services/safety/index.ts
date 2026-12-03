@@ -44,11 +44,13 @@ export { noteMeansInHandShadow, readsImminentLive } from './crisis-means-shadow.
 // Whether a crisis read is still out on a call: handoff arrival lines stay as today (arrival-once.ts).
 // Whether a call has crisis risk noted, settled reads only: crisis replies get no recalled memory.
 // Note risk on a call: the reply gate's fail-closed settle (crisis-gate-failure.ts).
+// Hear risk noted on a call as it happens: the spoken AI notice waits out calm turns (ai-notice-wiring.ts).
 export {
   crisisReadInFlight,
   crisisRiskNoted,
   crisisRiskThisCall,
   noteCrisisRisk,
+  onCrisisRiskNoted,
 } from './crisis-call-risk.js';
 // A crisis pattern holds the call's memory before capture (transcript-handler.ts).
 export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
