@@ -109,6 +109,18 @@ describe('BACKCHANNEL_RESUME_ON_FINAL (patched)', () => {
     expect(a.startFalseInterruptionTimer).toHaveBeenCalledTimes(1);
   });
 
+  it('on: a caller still talking after 3 s is never talked over; the end of turn decides', async () => {
+    vi.stubEnv('BACKCHANNEL_RESUME_ON_FINAL', 'on');
+    const { onFinalTranscript } = await proto();
+    const a = pausedActivity('speaking');
+    onFinalTranscript.call(a, final('Yeah,'), true);
+    vi.advanceTimersByTime(5000);
+    expect(a.startFalseInterruptionTimer).not.toHaveBeenCalled();
+    a.agentSession.userState = 'listening';
+    vi.advanceTimersByTime(1000);
+    expect(a.startFalseInterruptionTimer).not.toHaveBeenCalled(); // gave up; no late resume either
+  });
+
   it('on: does not resume a reply the caller has since interrupted', async () => {
     vi.stubEnv('BACKCHANNEL_RESUME_ON_FINAL', 'on');
     const { onFinalTranscript } = await proto();
