@@ -145,21 +145,39 @@ describe('oracle: worldNowNote', () => {
 });
 
 describe('unknown omitted: worldNowNote', () => {
-  it.each(UNKNOWN)('zone %s, honest actions on: no time, no part of the day', (zone) => {
-    vi.stubEnv('WORLD_NOW', 'on');
-    vi.stubEnv('PROMPT_HONEST_ACTIONS', 'on');
-    const line = worldNowNote({ userData: { callerTimezone: zone } }, at);
-    expect(line).toContain('Right now');
-    expect(line).not.toMatch(CLOCK);
-    expect(line).not.toMatch(PART_WORDS);
-  });
+  /**
+   * Both branches of unknownZoneLine: at 07:30Z it is Saturday night in Hawaii and Sunday in
+   * Puerto Rico, so no day is named; at 15:00Z it is Sunday in both, so the day is named. Every
+   * row runs at both.
+   */
+  const INSTANTS = [
+    { when: '07:30Z, days differ', now: at, day: undefined },
+    { when: '15:00Z, one day', now: new Date('2028-03-12T15:00:00Z'), day: 'Sunday' },
+  ];
+  const ANY_WEEKDAY = new RegExp(`\\b(${WEEKDAYS.join('|')})\\b`);
 
-  it.each(UNKNOWN)(
-    'zone %s, honest actions off: a labelled UTC clock, never a part of their day',
-    (zone) => {
+  it.each(UNKNOWN.flatMap((zone) => INSTANTS.map((i) => ({ zone, ...i }))))(
+    'zone $zone at $when, honest actions on: no time, no part of the day',
+    ({ zone, now, day }) => {
+      vi.stubEnv('WORLD_NOW', 'on');
+      vi.stubEnv('PROMPT_HONEST_ACTIONS', 'on');
+      const line = worldNowNote({ userData: { callerTimezone: zone } }, now);
+      if (day) {
+        expect(line).toContain(`Right now: ${day}.`); // the branch that names the day ran
+      } else {
+        expect(line).not.toMatch(ANY_WEEKDAY);
+      }
+      expect(line).not.toMatch(CLOCK);
+      expect(line).not.toMatch(PART_WORDS);
+    }
+  );
+
+  it.each(UNKNOWN.flatMap((zone) => INSTANTS.map((i) => ({ zone, ...i }))))(
+    'zone $zone at $when, honest actions off: a labelled UTC clock, never a part of their day',
+    ({ zone, now }) => {
       vi.stubEnv('WORLD_NOW', 'on');
       vi.stubEnv('PROMPT_HONEST_ACTIONS', 'off');
-      const line = worldNowNote({ userData: { callerTimezone: zone } }, at);
+      const line = worldNowNote({ userData: { callerTimezone: zone } }, now);
       expect(line).toContain("the caller's local time is unknown");
       expect(line).not.toContain('for the caller');
       expect(line).not.toMatch(PART_WORDS);
