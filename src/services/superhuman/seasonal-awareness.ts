@@ -112,7 +112,7 @@ function calendarDaysUntil(from: Date, year: number, month: number, day: number)
   return Math.round((Date.UTC(year, month, day) - today) / (24 * 60 * 60 * 1000));
 }
 
-/** Calendar days until the next `month`/`day` (month 1-based) after `from`'s date: 1 to 366. */
+/** Calendar days to the next `month`/`day` (1-based) after `from`'s date: 1 to 366, never today. */
 function daysUntilNext(from: Date, month: number, day: number): number {
   const days = calendarDaysUntil(from, from.getFullYear(), month - 1, day);
   return days > 0 ? days : calendarDaysUntil(from, from.getFullYear() + 1, month - 1, day);
@@ -422,7 +422,7 @@ export async function findUpcomingDates(
   for (const pd of personalDates) {
     const daysUntil = daysUntilNext(now, pd.month, pd.day);
 
-    if (daysUntil <= daysAhead && daysUntil >= 0) {
+    if (daysUntil <= daysAhead) {
       upcoming.push({ date: pd, daysUntil });
     }
   }
@@ -431,7 +431,7 @@ export async function findUpcomingDates(
   for (const ud of UNIVERSAL_DATES) {
     const daysUntil = daysUntilNext(now, ud.month, ud.day);
 
-    if (daysUntil <= daysAhead && daysUntil >= 0) {
+    if (daysUntil <= daysAhead) {
       // Only include if not already a personal date
       const isPersonal = personalDates.some((pd) => pd.month === ud.month && pd.day === ud.day);
       if (!isPersonal) {
