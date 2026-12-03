@@ -23,6 +23,7 @@
  * @module CrisisAdjudicator
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import type { CrisisGenerateFn, CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
@@ -322,7 +323,7 @@ export function shadowAdjudication(
     .then((verdicts) => adjudicatedCheckin(startCrisisAdjudicator(lines, { ...options, verdicts })))
     .catch((error: unknown) => {
       log.warn(
-        { source: options.source, error: String(error) },
+        { source: options.source, ...errorFields(error) }, // never the message
         'CRISIS_ADJUDICATOR shadow failed'
       );
     });
@@ -343,8 +344,10 @@ export async function adjudicatedCheckin(run: CrisisAdjudicatorRun | null): Prom
   return r?.decision === 'checkin';
 }
 
-/** A failed run escalates as before; log why (never the transcript). */
+/**
+ * A failed run escalates as before. Logs its class and status, never a message: it can quote the
+ * call.
+ */
 function logRunFailure(mode: CrisisAdjudicatorMode, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
-  log.warn({ mode, error: message }, 'CRISIS_ADJUDICATOR run failed, escalating as before');
+  log.warn({ mode, ...errorFields(error) }, 'CRISIS_ADJUDICATOR run failed, escalating as before');
 }

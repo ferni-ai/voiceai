@@ -4,6 +4,7 @@
  * @module agents/multi-agent/recall-note
  */
 import type { Env } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { ForgottenCheck } from '../../memory/recall/forget-every-reader.js';
 import { crisisRiskThisCall, scoreCrisisLanguage } from '../../services/safety/index.js';
@@ -210,7 +211,7 @@ export function selfNoteSlot(sessionId: string | undefined, on: boolean): SelfNo
     try {
       return !sessionId || crisisSignalOnCall(sessionId, said);
     } catch (error) {
-      log.warn({ error: String(error) }, 'Self note crisis check failed; holding it');
+      log.warn(errorFields(error), 'Self note crisis check failed; holding it'); // never the message
       return true;
     }
   };
