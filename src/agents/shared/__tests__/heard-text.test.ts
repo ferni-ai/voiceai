@@ -121,7 +121,7 @@ describe('attachHeardText', () => {
     expect(item.textContent).toBe(`${first(5)} ${HEARD_MARK}`);
   });
 
-  it('a soft-paused stretch is not heard (the call-alert playout measure)', () => {
+  it('a soft-paused stretch is not heard', () => {
     const s = callSession();
     const handle = play(s, msFor(3));
     setPlayoutHeld(s.session, true);

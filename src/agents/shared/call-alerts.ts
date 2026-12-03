@@ -36,7 +36,7 @@ import { voice } from '@livekit/agents';
 import type { VoiceCallback } from '../../tools/domains/simple-utilities/voice-callbacks.js';
 import { agentAudible, effectiveAgentState } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { watchPlayout } from './playout-clock.js';
+import { onPlayoutHeldChange, playoutHeld } from './playout-hold.js';
 
 const log = createLogger({ module: 'CallAlerts' });
 
@@ -178,8 +178,9 @@ type Outcome = 'played' | 'requested' | 'cut' | { failed: string };
 
 /**
  * Ask for the alert's reply and settle once HEARD_AFTER_MS of it has played ('played'),
- * or when it ends sooner ('cut'). Playout is counted by playout-clock.ts (LiveKit has it
- * 'speaking', no soft pause holds it), only while it is LiveKit's current speech. A reply that finished uninterrupted counts as played. The call
+ * or when it ends sooner ('cut'). Playout is the time LiveKit has it 'speaking' and no
+ * soft pause holds it (playout-hold.ts): a pause for the caller's voice stops the count,
+ * a resume restarts it. A reply that finished uninterrupted counts as played. The call
  * closing settles it as 'cut' (the caller then sees call_ended); a reply that does
  * neither within `maxMs` fails as reply_timeout, so a handle that never finishes can't
  * hold the alert. With `onLatePlay`, a timed-out reply is still watched for up to
@@ -193,20 +194,29 @@ async function sayOnce(
 ): Promise<Outcome> {
   return new Promise((resolve) => {
     let handle: unknown;
+    let speaking = false;
     let playedMs = 0;
+    let since: number | undefined;
     let heard: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     let over = false;
-    const clock = watchPlayout(session, {
-      counts: () => handle !== undefined && session._activity?.currentSpeech === handle,
-      onStart: () => {
+    const count = (): void => {
+      const playing = speaking && !playoutHeld(session);
+      if (playing && since === undefined && handle !== undefined) {
+        if (session._activity?.currentSpeech !== handle) return;
+        since = Date.now();
         heard = setTimeout(() => settle('played'), HEARD_AFTER_MS - playedMs);
-      },
-      onSpan: (ms) => {
-        playedMs += ms;
+      } else if (!playing && since !== undefined) {
+        playedMs += Date.now() - since;
+        since = undefined;
         clearTimeout(heard);
-      },
-    });
+      }
+    };
+    const onState = (ev: unknown): void => {
+      speaking = newState(ev) === 'speaking';
+      count();
+    };
+    const offHold = onPlayoutHeldChange(session, count);
     const onClose = (): void => settle('cut');
     let cap = setTimeout(() => {
       if (!late) return settle({ failed: 'reply_timeout' });
@@ -218,13 +228,15 @@ async function sayOnce(
     const settle = (outcome: Outcome): void => {
       if (over) return;
       over = true;
-      clock.stop();
       clearTimeout(heard);
       clearTimeout(cap);
+      session.off(voice.AgentSessionEventTypes.AgentStateChanged, onState);
+      offHold();
       session._closingSignal?.removeEventListener('abort', onClose);
       if (!timedOut) resolve(outcome);
       else if (outcome === 'played') late?.onLatePlay();
     };
+    session.on(voice.AgentSessionEventTypes.AgentStateChanged, onState);
     session._closingSignal?.addEventListener('abort', onClose);
     try {
       handle = session.generateReply({ instructions: alertInstructions(cb) });

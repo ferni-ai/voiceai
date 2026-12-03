@@ -1,7 +1,9 @@
 /**
- * How long Ferni's reply has been audible: one measure for every reader of "how much
- * of it played" (the call-alert speaker, call-alerts.ts; the heard-text commit,
- * heard-text.ts).
+ * How long Ferni's reply has been audible, for the heard-text commit (heard-text.ts).
+ * It counts as the call-alert speaker does (call-alerts.ts keeps its own count for
+ * now), except that it starts from the agent's state at attach: a reply already
+ * playing when it attaches counts from then, where call-alerts.ts waits for the
+ * next state change.
  *
  * Playout is the time LiveKit has the agent 'speaking' (playing through its
  * 'listening' too, utils/playing-through.ts, which holds the flip back from these

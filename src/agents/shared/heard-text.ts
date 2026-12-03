@@ -9,8 +9,8 @@
  * never heard as said.
  *
  * With the flag on, an interrupted assistant message is cut, as it is committed,
- * to the words that fit the reply's playout (playout-clock.ts, the measure the
- * call-alert speaker uses) at LiveKit's own caption pace, and ends in HEARD_MARK.
+ * to the words that fit the reply's playout (playout-clock.ts: speaking, playing
+ * through included, and no soft pause) at LiveKit's own caption pace, and ends in HEARD_MARK.
  * A word counts as heard only once all of it fits. The listener is prepended, so
  * every other reader of the item sees the heard text. With CUT_REPLY_IN_HISTORY
  * on, the unheard rest is its separately marked note (cut-reply-history.ts reads
