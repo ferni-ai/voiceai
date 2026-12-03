@@ -37,7 +37,7 @@ import { EMERGENCY_FOR_THEM, getCrisisResponse, IN_DANGER_NOW } from './crisis-g
 import { meansFormsFor, meansInHandRead, type MeansForms } from './crisis-means-in-hand.js';
 import { addNotSafeAnswer, meansNominatedLines, meansReadTags } from './crisis-means-nominate.js';
 import { explicitModifier, normalize } from './crisis-modifiers.js';
-import { OWN_RAISES, withCloseDownAndRaises } from './crisis-own-raises.js';
+import { imminentRead, OWN_RAISES, withCloseDownAndRaises } from './crisis-own-raises.js';
 import {
   HIGH_DISTRESS_VOICE_EMOTIONS,
   MODERATE_DISTRESS_VOICE_EMOTIONS,
@@ -379,7 +379,7 @@ export function detectCrisis(
 
   const isCrisis = severity >= SEVERITY.crisis;
   // A caller-check read always gets the help for them, never the caller's own imminent script.
-  const imminent = !callerCheck && indicators.includes('imminent_danger');
+  const imminent = !callerCheck && imminentRead(indicators);
   const script = emergency
     ? EMERGENCY_FOR_THEM
     : getCrisisResponse(severity, subject, score.language, imminent, options?.env);
