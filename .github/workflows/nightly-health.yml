@@ -21,6 +21,8 @@ on:
       - CI
       - Build Native Apps
       - Secret Scan (main)
+      # The nightly crisis read targets (#4650) and the model evals' drift check.
+      - Eval Gate
       # The monitors themselves: when one dies, nothing else reports it.
       - Required Check Backfill
       - CI Health
