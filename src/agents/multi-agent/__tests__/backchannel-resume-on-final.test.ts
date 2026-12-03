@@ -194,6 +194,20 @@ describe('BACKCHANNEL_RESUME_ON_FINAL (patched)', () => {
     expect(logged(a, 'BACKCHANNEL_NOT_A_TURN')).toBe(0);
   });
 
+  it('on: a "Yeah." answer right after real words is a turn (the marker is spent on the first end of turn)', async () => {
+    vi.stubEnv('BACKCHANNEL_RESUME_ON_FINAL', 'on');
+    const { onFinalTranscript, onEndOfTurn } = await proto();
+    const a = pausedActivity('listening');
+    onFinalTranscript.call(a, final('Mm-hmm.'), false);
+    vi.advanceTimersByTime(100);
+    await onEndOfTurn
+      .call(a, { newTranscript: 'Actually, can you text her?' })
+      .catch(() => undefined);
+    vi.advanceTimersByTime(1000); // Ferni asks "want me to send it now?"
+    await onEndOfTurn.call(a, { newTranscript: 'Yeah.' }).catch(() => undefined);
+    expect(logged(a, 'BACKCHANNEL_NOT_A_TURN')).toBe(0);
+  });
+
   it('on: a new pause after an early resume goes the end-of-turn way, and still resumes', async () => {
     vi.stubEnv('BACKCHANNEL_RESUME_ON_FINAL', 'on');
     const { onFinalTranscript, onEndOfTurn } = await proto();

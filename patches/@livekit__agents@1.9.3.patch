@@ -412,8 +412,8 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..5c0e1b9b46476892b67745bfc2bc1a84
 +    // 2 s default was too late, 0 ms talked over "Yeah, so..." (resume waits).
 +    // PATCHED(ferni): BACKCHANNEL_RESUME_ON_FINAL. Its final transcript already resumed the reply,
 +    // so no pause is left: the end of turn is the same backchannel. Drop it, never answer it.
-+    if (!this.pausedSpeech && this.__ferniResumedOnFinalAt !== void 0 && Date.now() - this.__ferniResumedOnFinalAt < 3e3 && __ferniIsBackchannel(info.newTranscript)) {
-+      this.__ferniResumedOnFinalAt = void 0;
++    const __ferniResumedAt = this.__ferniResumedOnFinalAt; this.__ferniResumedOnFinalAt = void 0;
++    if (!this.pausedSpeech && __ferniResumedAt !== void 0 && Date.now() - __ferniResumedAt < 3e3 && __ferniIsBackchannel(info.newTranscript)) {
 +      this.cancelPreemptiveGeneration();
 +      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_NOT_A_TURN");
 +      return true;
@@ -645,8 +645,8 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..a7c75fb2c7ee8a582f9b309234f75f56
 +    // 2 s default was too late, 0 ms talked over "Yeah, so..." (resume waits).
 +    // PATCHED(ferni): BACKCHANNEL_RESUME_ON_FINAL. Its final transcript already resumed the reply,
 +    // so no pause is left: the end of turn is the same backchannel. Drop it, never answer it.
-+    if (!this.pausedSpeech && this.__ferniResumedOnFinalAt !== void 0 && Date.now() - this.__ferniResumedOnFinalAt < 3e3 && __ferniIsBackchannel(info.newTranscript)) {
-+      this.__ferniResumedOnFinalAt = void 0;
++    const __ferniResumedAt = this.__ferniResumedOnFinalAt; this.__ferniResumedOnFinalAt = void 0;
++    if (!this.pausedSpeech && __ferniResumedAt !== void 0 && Date.now() - __ferniResumedAt < 3e3 && __ferniIsBackchannel(info.newTranscript)) {
 +      this.cancelPreemptiveGeneration();
 +      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_NOT_A_TURN");
 +      return true;
