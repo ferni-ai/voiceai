@@ -15,7 +15,7 @@ import {
 import { withTurnReminder } from '../turn-request.js';
 import { TURN_CONTEXT_HEADER } from '../../multi-agent/turn-context-header.js';
 
-const KEYS = ['ATTUNE', 'ATTUNE_LENGTH', 'TURN_LENGTH'] as const;
+const KEYS = ['ATTUNE', 'ATTUNE_LENGTH', 'TURN_LENGTH', 'ATTUNE_LEDGER'] as const;
 const before = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 afterEach(() => {
   for (const k of KEYS) {
@@ -46,6 +46,16 @@ describe('readCaller', () => {
   it('reads short, quiet answers as low energy (the 2026-10-11 call)', () => {
     expect(readCaller(['Still still on there.', 'Why is that?', "I'm still here."])).toBe('low');
     expect(readCaller(['Hey.', 'Long day. Just got home.'])).toBe('low');
+  });
+
+  it('the ledger leaves the same three short answers unread (ATTUNE_LEDGER, #4617)', () => {
+    // Design note: these are the caller's only words on that call. The avoidance line in the call
+    // fixture is Ferni's turn, not theirs. None of the three says anything low, and shortness
+    // alone is never a ledger cue: the 2026-10-21 prod canary read upbeat callers as low that way
+    // (attune-ledger.ts). So the legacy read above attunes here and the ledger, by design, does not.
+    expect(
+      readCaller(['Still still on there.', 'Why is that?', "I'm still here."], undefined, {})
+    ).toBe('neutral');
   });
 
   it('reads each state from the words', () => {
@@ -207,32 +217,55 @@ const ANY_LENGTH = new RegExp(
 describe('on the live request path (withTurnReminder)', () => {
   // A call with a session id: without one, call risk can't be read and ATTUNE is careful (exits-held.ts).
   const CALL = { userData: { services: { sessionId: 'attune' } } };
+  // An invented caller both reads take as low: an explicit self-report, then a short answer.
+  const TIRED_CALLER = [
+    'Hey.',
+    'Hey you. How are you doing?',
+    "Honestly, I'm exhausted.",
+    'Long day?',
+    'Yeah.',
+  ];
+  // Each row runs with ATTUNE_LEDGER unset and on (#4617). The assertion counts are literal, so a
+  // row that skips the ledger pass goes red.
+  const LEDGER = [undefined, 'on'] as const;
+  const setLedger = (value: (typeof LEDGER)[number]): void => {
+    if (value === undefined) delete process.env.ATTUNE_LEDGER;
+    else process.env.ATTUNE_LEDGER = value;
+  };
 
   it('ATTUNE off leaves the request byte for byte as before; on adds one line, last', () => {
+    expect.assertions(6);
     const session = CALL;
-    delete process.env.ATTUNE;
-    const unset = last(withTurnReminder(call(...SETH), session));
-    process.env.ATTUNE = 'off';
-    const off = last(withTurnReminder(call(...SETH), session));
-    process.env.ATTUNE = 'on';
-    const on = last(withTurnReminder(call(...SETH), session));
-    expect(off).toBe(unset);
-    expect(off).not.toContain('Meet them where they are');
-    const line = attunementNote(call(...SETH), session);
-    expect(on).toBe(off.replace(/\)$/, ` ${line})`));
+    for (const ledger of LEDGER) {
+      setLedger(ledger);
+      delete process.env.ATTUNE;
+      const unset = last(withTurnReminder(call(...TIRED_CALLER), session));
+      process.env.ATTUNE = 'off';
+      const off = last(withTurnReminder(call(...TIRED_CALLER), session));
+      process.env.ATTUNE = 'on';
+      const on = last(withTurnReminder(call(...TIRED_CALLER), session));
+      expect(off).toBe(unset);
+      expect(off).not.toContain('Meet them where they are');
+      const line = attunementNote(call(...TIRED_CALLER), session);
+      expect(on).toBe(off.replace(/\)$/, ` ${line})`));
+    }
   });
 
   it('with TURN_LENGTH=learned the request carries one length target, the learned one', () => {
+    expect.assertions(8);
     const session = CALL;
-    process.env.ATTUNE = 'on';
-    process.env.ATTUNE_LENGTH = 'on';
-    process.env.TURN_LENGTH = 'learned';
-    const request = last(withTurnReminder(call(...SETH), session));
-    expect(request).toContain('Meet them where they are');
-    expect(request).not.toMatch(/at most \d+ words/);
-    expect(request).toMatch(LEARNED_LENGTH);
-    delete process.env.TURN_LENGTH;
-    expect(last(withTurnReminder(call(...SETH), session))).toMatch(/at most \d+ words/);
+    for (const ledger of LEDGER) {
+      setLedger(ledger);
+      process.env.ATTUNE = 'on';
+      process.env.ATTUNE_LENGTH = 'on';
+      process.env.TURN_LENGTH = 'learned';
+      const request = last(withTurnReminder(call(...TIRED_CALLER), session));
+      expect(request).toContain('Meet them where they are');
+      expect(request).not.toMatch(/at most \d+ words/);
+      expect(request).toMatch(LEARNED_LENGTH);
+      delete process.env.TURN_LENGTH;
+      expect(last(withTurnReminder(call(...TIRED_CALLER), session))).toMatch(/at most \d+ words/);
+    }
   });
 
   it('a tired caller asking about Ferni, or for advice, still gets exactly one length target', () => {

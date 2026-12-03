@@ -13,6 +13,7 @@
  */
 
 import type { voice } from '@livekit/agents';
+import { errorClass } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getSpeechCoordinator, SpeechPriority, type SpeechRequest } from './speech-coordinator.js';
 import { generateAcknowledgment, getToolCategory } from './persona-acknowledgments.js';
@@ -379,7 +380,7 @@ export async function coordinatedSayId(
   try {
     return (await routeSpeech(sessionId, text, { ...options, source: 'direct' })).id;
   } catch (err) {
-    log.warn({ sessionId, error: String(err) }, 'Coordinated say failed');
+    log.warn({ sessionId, error: errorClass(err) }, 'Coordinated say failed');
     return undefined;
   }
 }
