@@ -11,6 +11,9 @@
  *       runs `pnpm audit --audit-level=high --json` here and syncs the issue (the daily job)
  *   node --experimental-strip-types scripts/ci/audit-watch.ts --dry-run --from <audit.json>
  *       prints the issue body it would write for a saved report; touches nothing
+ *   node --experimental-strip-types scripts/ci/audit-watch.ts --summary-json <file>
+ *       writes the advisory count per severity to <file> and touches no issue: Security Scan's
+ *       Slack alert reads it, so the webhook secret stays in that workflow and this one has none
  *
  * Output that is not an audit report (a registry error, an empty file), or an exit code that
  * disagrees with what the report lists, is an error, never "clean": a watch that can't read
@@ -45,8 +48,8 @@ interface RawAdvisory {
   findings?: Array<{ version?: string }>;
 }
 
-/** The high and critical advisories in a `pnpm audit --json` report, critical first. */
-export function highAdvisories(text: string): Advisory[] {
+/** Every advisory in a `pnpm audit --json` report, one per advisory id; throws on anything else. */
+function readReport(text: string): Map<string, RawAdvisory> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -63,12 +66,19 @@ export function highAdvisories(text: string): Advisory[] {
     report.metadata?.vulnerabilities === undefined
   )
     throw new Error('the audit output has no advisories or metadata, so the audit did not run');
-  const byId = new Map<string, Advisory>();
-  for (const [key, a] of Object.entries(report.advisories)) {
+  const byId = new Map<string, RawAdvisory>();
+  for (const [key, a] of Object.entries(report.advisories))
+    byId.set(a.github_advisory_id || key, a);
+  return byId;
+}
+
+/** The high and critical advisories in a `pnpm audit --json` report, critical first. */
+export function highAdvisories(text: string): Advisory[] {
+  const found: Advisory[] = [];
+  for (const [id, a] of readReport(text)) {
     const severity = a.severity as Severity;
     if (!SEVERITIES.includes(severity)) continue;
-    const id = a.github_advisory_id || key;
-    byId.set(id, {
+    found.push({
       pkg: a.module_name ?? '(unknown package)',
       severity,
       fixedIn: a.patched_versions || 'no fixed version',
@@ -77,12 +87,30 @@ export function highAdvisories(text: string): Advisory[] {
       installed: [...new Set((a.findings ?? []).map((f) => f.version ?? '?'))].sort(),
     });
   }
-  return [...byId.values()].sort(
+  return found.sort(
     (x, y) =>
       SEVERITIES.indexOf(x.severity) - SEVERITIES.indexOf(y.severity) ||
       x.pkg.localeCompare(y.pkg) ||
       x.id.localeCompare(y.id)
   );
+}
+
+export interface Counts {
+  critical: number;
+  high: number;
+  moderate: number;
+  low: number;
+  info: number;
+}
+
+/** How many advisories the report lists at each severity, each advisory counted once. */
+export function severityCounts(text: string): Counts {
+  const counts: Counts = { critical: 0, high: 0, moderate: 0, low: 0, info: 0 };
+  for (const a of readReport(text).values()) {
+    const s = a.severity as keyof Counts;
+    if (Object.hasOwn(counts, s)) counts[s] += 1;
+  }
+  return counts;
 }
 
 /** A table cell: registry text must not break the row or inject markup. */
@@ -163,7 +191,15 @@ export function checkExitAgrees(status: number | null, found: number): void {
     );
 }
 
-function runAudit(): { status: number | null; stdout: string } {
+export interface Deps {
+  audit: () => { status: number | null; stdout: string };
+  gh: Gh;
+  readFile: (path: string) => string;
+  writeFile: (path: string, text: string) => void;
+  log: (line: string) => void;
+}
+
+const runAudit: Deps['audit'] = () => {
   const r = spawnSync(
     'pnpm',
     ['audit', '--audit-level=high', '--ignore-registry-errors', '--json'],
@@ -171,26 +207,54 @@ function runAudit(): { status: number | null; stdout: string } {
   );
   if (r.error) throw r.error;
   return { status: r.status, stdout: r.stdout };
+};
+
+/** The value after `name`, or undefined when absent. A flag given without a value is an error. */
+function flag(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  const value = args[i + 1];
+  if (value === undefined || value.startsWith('--')) throw new Error(`${name} needs a file path`);
+  return value;
 }
 
-function main(args: string[]): void {
-  const from = args.includes('--from') ? args[args.indexOf('--from') + 1] : undefined;
-  let advisories: Advisory[];
-  if (from) advisories = highAdvisories(readFileSync(from, 'utf8'));
+/** Summary mode: the counts go to `file` for the Slack alert; no issue is read or written. */
+function writeSummary(deps: Deps, file: string, text: string): void {
+  const counts = severityCounts(text);
+  deps.writeFile(file, `${JSON.stringify(counts)}\n`);
+  deps.log(`Audit summary: ${JSON.stringify(counts)}`);
+}
+
+export function run(args: string[], deps: Deps): void {
+  const from = flag(args, '--from');
+  const summaryFile = flag(args, '--summary-json');
+  let text: string;
+  if (from !== undefined) text = deps.readFile(from);
   else {
-    const { status, stdout } = runAudit();
-    advisories = highAdvisories(stdout);
-    checkExitAgrees(status, advisories.length);
+    const audit = deps.audit();
+    text = audit.stdout;
+    checkExitAgrees(audit.status, highAdvisories(text).length);
   }
+  if (summaryFile !== undefined) {
+    writeSummary(deps, summaryFile, text);
+    return;
+  }
+  const advisories = highAdvisories(text);
   const runUrl = process.env.RUN_URL ?? '';
   const day = new Date().toISOString().slice(0, 10);
   const body = advisories.length ? issueBody(advisories, runUrl, day) : null;
-  if (args.includes('--dry-run') || from) {
-    console.log(body ?? 'clean: no high or critical advisories');
+  if (args.includes('--dry-run') || from !== undefined) {
+    deps.log(body ?? 'clean: no high or critical advisories');
     return;
   }
-  console.log(`Audit watch: ${advisories.length} high or critical; ${syncIssue(runGh, body)}.`);
+  deps.log(`Audit watch: ${advisories.length} high or critical; ${syncIssue(deps.gh, body)}.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  main(process.argv.slice(2));
+  run(process.argv.slice(2), {
+    audit: runAudit,
+    gh: runGh,
+    readFile: (path) => readFileSync(path, 'utf8'),
+    writeFile: (path, text) => writeFileSync(path, text),
+    log: (line) => console.log(line),
+  });

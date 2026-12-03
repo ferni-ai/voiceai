@@ -3,13 +3,19 @@
  * keep exactly one open issue, and go red, never "clean", on output that isn't an audit report.
  * Every package and advisory below is invented.
  */
+import { readdirSync, readFileSync } from 'fs';
+import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import {
   checkExitAgrees,
+  type Deps,
   type Gh,
   highAdvisories,
   issueBody,
   LABEL,
+  run,
+  severityCounts,
   syncIssue,
   TITLE,
 } from '../audit-watch.js';
@@ -173,5 +179,139 @@ describe('syncIssue keeps one open issue', () => {
     const { gh, calls } = fakeGh([]);
     syncIssue(gh, null);
     expect(calls[0]).toEqual(expect.arrayContaining(['list', '--state', 'open', '--label', LABEL]));
+  });
+});
+
+describe('severityCounts', () => {
+  it('counts each advisory once at its severity', () => {
+    expect(severityCounts(REPORT)).toEqual({ critical: 1, high: 1, moderate: 1, low: 1, info: 0 });
+  });
+
+  it('throws on a registry error object instead of counting zero', () => {
+    const text = JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' } });
+    expect(() => severityCounts(text)).toThrow(/did not run/);
+  });
+});
+
+/** Deps around a canned audit: records gh calls and the files written. */
+function fakeDeps(
+  stdout: string,
+  status: number | null
+): Deps & {
+  calls: string[][];
+  files: Map<string, string>;
+} {
+  const { gh, calls } = fakeGh([]);
+  const files = new Map<string, string>();
+  return {
+    audit: () => ({ status, stdout }),
+    gh,
+    readFile: () => stdout,
+    writeFile: (path, text) => files.set(path, text),
+    log: () => undefined,
+    calls,
+    files,
+  };
+}
+
+describe('run --summary-json (the Slack alert in security-scan.yml reads this)', () => {
+  it('writes the count per severity and touches no issue', () => {
+    const deps = fakeDeps(REPORT, 1);
+    run(['--summary-json', '/out/summary.json'], deps);
+    expect(JSON.parse(deps.files.get('/out/summary.json') ?? 'null')).toEqual({
+      critical: 1,
+      high: 1,
+      moderate: 1,
+      low: 1,
+      info: 0,
+    });
+    expect(deps.calls).toEqual([]);
+  });
+
+  it('goes red and writes nothing when the audit did not run', () => {
+    const deps = fakeDeps(JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' } }), 1);
+    expect(() => run(['--summary-json', '/out/summary.json'], deps)).toThrow(/did not run/);
+    expect(deps.files.size).toBe(0);
+  });
+
+  it('goes red when the exit code disagrees with the report', () => {
+    const deps = fakeDeps(REPORT, 0);
+    expect(() => run(['--summary-json', '/out/summary.json'], deps)).toThrow(/exited 0/);
+    expect(deps.files.size).toBe(0);
+  });
+
+  it('refuses the flag without a path instead of falling back to syncing the issue', () => {
+    const deps = fakeDeps(REPORT, 1);
+    expect(() => run(['--summary-json'], deps)).toThrow(/needs a file path/);
+    expect(deps.calls).toEqual([]);
+  });
+
+  it('without the flag, syncs the issue (the daily watch)', () => {
+    const deps = fakeDeps(REPORT, 1);
+    run([], deps);
+    expect(writes(deps.calls).map((c) => c.slice(0, 2))).toEqual([['issue', 'create']]);
+    expect(deps.files.size).toBe(0);
+  });
+});
+
+/** The workflows this repo runs; `pnpm audit:*` scripts are other tools, not the audit. */
+const WORKFLOWS = resolve(__dirname, '../../../.github/workflows');
+const AUDIT = /pnpm audit(?![:\w-])|audit-watch\.ts/;
+const SWALLOWED = /\|\|\s*(?:true\b|:(?=\s|$)|echo\b)|set \+e|\/\/ 0\b/m;
+interface Step {
+  name?: string;
+  run?: string;
+  'continue-on-error'?: unknown;
+}
+interface Job {
+  steps?: Step[];
+  'continue-on-error'?: unknown;
+}
+const workflow = (file: string) =>
+  parse(readFileSync(join(WORKFLOWS, file), 'utf8')) as { jobs?: Record<string, Job> };
+
+function auditSteps(): Array<{ where: string; job: Job; step: Step }> {
+  const found: Array<{ where: string; job: Job; step: Step }> = [];
+  for (const file of readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f)))
+    for (const [id, job] of Object.entries(workflow(file).jobs ?? {}))
+      for (const step of job.steps ?? [])
+        if (AUDIT.test(step.run ?? '')) found.push({ where: `${file} ${id}`, job, step });
+  return found;
+}
+
+describe('no workflow runs the dependency audit fail-open', () => {
+  it('finds the audit steps it checks, including Security Scan and Audit watch', () => {
+    const where = auditSteps().map((s) => s.where);
+    expect(where).toEqual(
+      expect.arrayContaining(['security-scan.yml dependency-audit', 'audit-watch.yml watch'])
+    );
+  });
+
+  it('no audit step swallows its exit (|| true, || echo, set +e, continue-on-error)', () => {
+    const open = auditSteps()
+      .filter(
+        ({ job, step }) =>
+          SWALLOWED.test(step.run ?? '') ||
+          step['continue-on-error'] !== undefined ||
+          job['continue-on-error'] !== undefined
+      )
+      .map(({ where, step }) => `${where}: ${step.name ?? step.run}`);
+    expect(open).toEqual([]);
+  });
+
+  it("Security Scan's alert reads audit-watch.ts's summary and fails on a missing count", () => {
+    const steps = workflow('security-scan.yml').jobs?.['dependency-audit']?.steps ?? [];
+    const runs = steps.map((s) => s.run ?? '');
+    expect(runs.filter((r) => /pnpm audit(?![:\w-])/.test(r))).toEqual([]);
+    expect(runs.filter((r) => SWALLOWED.test(r))).toEqual([]);
+    expect(runs.some((r) => r.includes('audit-watch.ts --summary-json'))).toBe(true);
+    const alert = steps.find((s) => s.run?.includes('SLACK_WEBHOOK_URL'));
+    expect(alert?.run).toMatch(/jq -er '\.critical'/);
+  });
+
+  it('Audit watch uses no secrets: the webhook stays in Security Scan', () => {
+    expect(readFileSync(join(WORKFLOWS, 'audit-watch.yml'), 'utf8')).not.toMatch(
+      /\$\{\{\s*secrets\./
+    );
   });
 });
