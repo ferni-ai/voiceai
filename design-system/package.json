@@ -31,16 +31,16 @@
     "site:build": "node build-site.js"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "^10.6.6",
-    "@storybook/addon-docs": "^10.6.6",
-    "@storybook/html": "^10.6.6",
-    "@storybook/html-vite": "^10.6.6",
-    "@types/react": "19.3.0",
+    "@storybook/addon-a11y": "^10.6.9",
+    "@storybook/addon-docs": "^10.6.9",
+    "@storybook/html": "^10.6.9",
+    "@storybook/html-vite": "^10.6.9",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "chromatic": "18.14.2",
+    "chromatic": "18.15.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "storybook": "^10.6.6",
+    "storybook": "^10.6.9",
     "vite": "^8.3.6"
   },
   "files": [
