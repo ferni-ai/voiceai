@@ -62,6 +62,29 @@ const notesOf = (sessionId: string): RiskNotes => {
 
 const turnOf = crisisTurnKey;
 
+/**
+ * Per call, for crisisRiskNotedBeforeTurn: a count that orders the call's first risk note and
+ * each turn's first read (a count, no clock), each turn's first read in it by its caller words,
+ * and when the call was last seen.
+ */
+interface TurnOrder {
+  at: number;
+  count: number;
+  turns: Map<string, number>;
+}
+const turnOrders = new Map<string, TurnOrder>();
+/** Per call: when risk was first noted, in the call's count. Dropped with the call's notes. */
+const firstNoted = new Map<string, number>();
+
+/** This call's turn order, seen now; calls not seen for 6 hours are dropped. */
+function turnOrderOf(sessionId: string, now: number): TurnOrder {
+  for (const [id, seen] of turnOrders) if (now - seen.at > TTL_MS) turnOrders.delete(id);
+  const seen = turnOrders.get(sessionId) ?? { at: now, count: 0, turns: new Map<string, number>() };
+  seen.at = now;
+  turnOrders.set(sessionId, seen);
+  return seen;
+}
+
 /** The turn key noteCrisisRisk takes for these caller words (as trackCrisisRead keys them). */
 export const crisisTurnOf = turnOf;
 
@@ -111,6 +134,14 @@ export function crisisRiskListenerCount(): number {
 }
 
 /**
+ * @internal Exported for tests - how many calls keep a first-note mark (dropped with the call's
+ * notes on expiry and reset).
+ */
+export function crisisFirstNotedCount(): number {
+  return firstNoted.size;
+}
+
+/**
  * Note risk on this call, moving it to the back. Only expired calls are ever
  * dropped. `turn` is the caller words whose read found it, when one did.
  */
@@ -149,8 +180,10 @@ function noteRisk(
     if (now - at > TTL_MS) {
       risky.delete(id);
       notes.delete(id);
+      firstNoted.delete(id);
     }
   }
+  if (!risky.has(sessionId)) firstNoted.set(sessionId, firstNoteMark(sessionId, now, turn));
   risky.delete(sessionId);
   risky.set(sessionId, now);
   const kept = notesOf(sessionId);
@@ -244,6 +277,81 @@ export function crisisRiskNoted(sessionId: string, now = Date.now()): boolean {
   return at !== undefined && now - at <= TTL_MS;
 }
 
+/**
+ * Risk on this call was first noted before this turn's first read asked: by an EARLIER turn,
+ * never by a read of this one, nor by a note carrying this turn's own words that came before its
+ * reads (firstNoteMark; CRISIS_COMPANION_EXCLUDES_OWN_LINE, #4239). A turn's first ask
+ * marks its start, so all of a turn's readers (the pipeline's, the gate's, the after-check) get
+ * one answer whichever starts first. Words holding, or held by, an earlier turn's whole words count
+ * as that turn, and risk an earlier read notes after this turn began is not "before": any doubt
+ * answers no, which shows the read Ferni's line whole, as with the flag off.
+ */
+export function crisisRiskNotedBeforeTurn(
+  sessionId: string,
+  latest: string,
+  now = Date.now()
+): boolean {
+  const start = turnStart(sessionId, turnOf(latest), now);
+  const first = firstNoted.get(sessionId);
+  return crisisRiskNoted(sessionId, now) && first !== undefined && first < start;
+}
+
+/** When this turn's first read asked (crisisRiskNotedBeforeTurn); marks it now on the first ask. */
+function turnStart(sessionId: string, turn: string, now: number): number {
+  const seen = turnOrderOf(sessionId, now);
+  const start = startOf(seen, turn);
+  if (start !== undefined) return start;
+  const mark = ++seen.count;
+  seen.turns.set(turn, mark);
+  return mark;
+}
+
+/**
+ * The call's first risk note, in its count. A note that carries a turn's words before any read of
+ * that turn asked (wrap-up-window.ts notes a goodbye that carries risk before its reads) also
+ * marks that turn's start there, so a turn's own words are never "before" it. A turn whose read
+ * already asked keeps its start.
+ */
+function firstNoteMark(sessionId: string, now: number, turn: string | undefined): number {
+  const seen = turnOrderOf(sessionId, now);
+  const mark = ++seen.count;
+  if (turn !== undefined && startOf(seen, turn) === undefined) seen.turns.set(turn, mark);
+  return mark;
+}
+
+/** When the first read of these words, or of words holding or held by them, asked; if one has. */
+function startOf(seen: TurnOrder, turn: string): number | undefined {
+  // Whole words only: a turn's "no" is not the "no" inside an earlier "I know".
+  const words = (key: string): string => ` ${key} `;
+  let start: number | undefined;
+  for (const [t, at] of seen.turns) {
+    const same = words(t).includes(words(turn)) || words(turn).includes(words(t));
+    if (same) start = Math.min(start ?? at, at);
+  }
+  return start;
+}
+
+/** Calls where something besides one classifier read confirmed risk, by when it last did. */
+const confirmed = new Map<string, number>();
+
+/**
+ * Something besides one classifier read confirmed risk on this call: a pattern, two reads of a
+ * turn agreeing, an after-check read (noteConfirmedRisk, crisis-confirmed-risk.ts). Kept whatever
+ * CRISIS_CONFIRMED_CALL_RISK's mode, for CRISIS_COMPANION_EXCLUDES_OWN_LINE: once a crisis is
+ * confirmed, the call's reads see Ferni's line whole (crisis-companion-own-line.ts).
+ */
+export function noteCrisisConfirmed(sessionId: string | undefined, now = Date.now()): void {
+  if (!sessionId) return;
+  for (const [id, at] of confirmed) if (now - at > TTL_MS) confirmed.delete(id);
+  confirmed.set(sessionId, now);
+}
+
+/** Risk confirmed on this call in the last 6 hours (noteCrisisConfirmed). */
+export function crisisConfirmedThisCall(sessionId: string, now = Date.now()): boolean {
+  const at = confirmed.get(sessionId);
+  return at !== undefined && now - at <= TTL_MS;
+}
+
 /** A grounded release explained this turn's risk: unexplainedCrisisRisk stops counting it. */
 export function explainCrisisTurn(sessionId: string | undefined, latest: string): void {
   if (sessionId) notesOf(sessionId).explained.add(turnOf(latest));
@@ -280,5 +388,8 @@ export function resetCrisisCallRisk(): void {
   risky.clear();
   pending.clear();
   notes.clear();
+  firstNoted.clear();
+  turnOrders.clear();
+  confirmed.clear();
   resetCrisisMemoryHold();
 }
