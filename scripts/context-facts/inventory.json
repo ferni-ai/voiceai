@@ -26,7 +26,7 @@
   {
     "name": "callerHistory",
     "file": "src/agents/multi-agent/greeting-direction.ts",
-    "kinds": ["day-count", "call-history"],
+    "kinds": ["call-history"],
     "sources": ["clock", "caller zone"]
   },
   {

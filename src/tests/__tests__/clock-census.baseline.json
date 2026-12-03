@@ -1,12 +1,6 @@
 {
-  "src/agents/multi-agent/__tests__/friendship-anniversary.test.ts": [
-    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
-  ],
   "src/agents/multi-agent/__tests__/memory-recall-hook.test.ts": [
     "src/agents/multi-agent/prediction-check-in.ts#createPredictionCheckIn"
-  ],
-  "src/agents/multi-agent/__tests__/opener-grounding.test.ts": [
-    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
   ],
   "src/agents/multi-agent/__tests__/prediction-check-in.test.ts": [
     "src/agents/multi-agent/prediction-check-in.ts#createPredictionCheckIn"
@@ -120,9 +114,6 @@
   "src/memory/entity-store/__tests__/entity-store.emulator.test.ts": [
     "src/memory/entity-store/integration.ts#captureCommitmentEntity",
     "src/memory/entity-store/integration.ts#retrieveMemoriesUnified"
-  ],
-  "src/memory/recall/__tests__/forget-every-reader.test.ts": [
-    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
   ],
   "src/memory/recall/__tests__/forget-probe-prompt.test.ts": [
     "src/agents/voice-agent/greeting-handler.ts#generateAndSpeakGreeting"
@@ -476,9 +467,6 @@
   ],
   "src/tools/semantic-router/integration/__tests__/routing-events-no-words.test.ts": [
     "src/tools/semantic-router/integration/routing-analytics.ts#getDashboardData"
-  ],
-  "src/utils/__tests__/calendar-honesty.test.ts": [
-    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
   ],
   "src/utils/__tests__/commitment-filters.test.ts": [
     "src/services/superhuman/commitment-keeper.ts#detectCommitment"
