@@ -185,3 +185,30 @@ describe('near midnight across a DST change, in America/New_York', () => {
     expect(await upcoming(PINNED_USER)).toContain(want);
   });
 });
+
+// A date that falls today is next year's (daysUntilNext returns 1 to 366), so findUpcomingDates
+// never lists it as 0: the only guard is daysUntilNext, with no second check in the loops.
+describe('findUpcomingDates on the day of a date', () => {
+  const TODAY_USER = 'today-pinned-user';
+  beforeAll(async () => {
+    await remember(TODAY_USER, 6, 10);
+    await remember(TODAY_USER, 6, 11);
+  });
+
+  it.each([
+    ['00:30', 0],
+    ['23:30', 23],
+  ])('at %s, a personal date that falls today is not listed; tomorrow is in 1', async (_, hour) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 5, 10, hour, 30));
+    expect(await upcoming(TODAY_USER)).toEqual(['6/11 in 1']);
+  });
+
+  it("a universal date that falls today is not listed (New Year's Day, no personal dates)", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 0, 1, 9, 30));
+    expect(await upcoming('no-dates-user')).not.toContainEqual(expect.stringMatching(/^1\/1 in /));
+    vi.setSystemTime(new Date(2026, 11, 31, 9, 30));
+    expect(await upcoming('no-dates-user')).toContain('1/1 in 1');
+  });
+});
