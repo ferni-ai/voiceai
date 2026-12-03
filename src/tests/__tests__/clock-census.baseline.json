@@ -1,0 +1,496 @@
+{
+  "src/agents/multi-agent/__tests__/friendship-anniversary.test.ts": [
+    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
+  ],
+  "src/agents/multi-agent/__tests__/memory-recall-hook.test.ts": [
+    "src/agents/multi-agent/prediction-check-in.ts#createPredictionCheckIn"
+  ],
+  "src/agents/multi-agent/__tests__/opener-grounding.test.ts": [
+    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
+  ],
+  "src/agents/multi-agent/__tests__/prediction-check-in.test.ts": [
+    "src/agents/multi-agent/prediction-check-in.ts#createPredictionCheckIn"
+  ],
+  "src/agents/multi-agent/__tests__/recall-bridge.test.ts": [
+    "src/agents/personas/life-ledger.ts#formatLedger"
+  ],
+  "src/agents/personas/__tests__/life-ledger.test.ts": [
+    "src/agents/personas/life-ledger.ts#formatLedger"
+  ],
+  "src/agents/personas/__tests__/life-updates.test.ts": [
+    "src/agents/personas/life-ledger.ts#formatLedger"
+  ],
+  "src/agents/processors/turn-processor/__tests__/turn-capture-crisis-hold.test.ts": [
+    "src/agents/processors/turn-processor/process-turn.ts#processTurn"
+  ],
+  "src/agents/realtime/__tests__/better-than-human-signals.test.ts": [
+    "src/agents/realtime/emotion-event-dispatcher.ts#getTimeContext"
+  ],
+  "src/agents/shared/tool-executors/__tests__/calculate-tip-zero.test.ts": [
+    "src/agents/shared/tool-executors/legacy-fallback-executor.ts#executeLegacyFallback"
+  ],
+  "src/agents/shared/tool-executors/__tests__/language-replies.test.ts": [
+    "src/agents/shared/tool-executors/legacy-fallback-executor.ts#executeLegacyFallback"
+  ],
+  "src/agents/shared/tool-executors/__tests__/legacy-not-connected.test.ts": [
+    "src/agents/shared/tool-executors/legacy-fallback-executor.ts#executeLegacyFallback"
+  ],
+  "src/agents/voice-agent/__tests__/onbehalf-write-gate.test.ts": [
+    "src/agents/processors/turn-processor/process-turn.ts#processTurn"
+  ],
+  "src/agents/voice-agent/__tests__/our-songs-no-caller-words.test.ts": [
+    "src/services/trust-systems/our-songs.ts#getProactiveRememberWhen"
+  ],
+  "src/agents/voice-agent/__tests__/trust-recording-crisis-turn.test.ts": [
+    "src/services/trust-systems/life-events.ts#getEventsNeedingFollowUp"
+  ],
+  "src/agents/voice-agent/__tests__/try-first-logs.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ],
+  "src/agents/voice-agent/__tests__/try-first-session-start.test.ts": [
+    "src/agents/voice-agent/session-init-handler.ts#initializeSession"
+  ],
+  "src/api/__tests__/admin-key-landing-flags.test.ts": [
+    "src/api/landing-intelligence.routes.ts#handleLandingIntelligenceRoutes"
+  ],
+  "src/api/__tests__/landing-chat-removed.test.ts": [
+    "src/api/landing-intelligence.routes.ts#handleLandingIntelligenceRoutes"
+  ],
+  "src/api/__tests__/landing-social-proof-empty.test.ts": [
+    "src/api/landing-intelligence.routes.ts#handleLandingIntelligenceRoutes"
+  ],
+  "src/api/__tests__/landing-tts-plain.test.ts": [
+    "src/api/landing-intelligence.routes.ts#handleLandingIntelligenceRoutes"
+  ],
+  "src/api/marketplace/__tests__/billing-tier.test.ts": [
+    "src/api/marketplace/billing-routes.ts#handleUsageRoutes"
+  ],
+  "src/api/routes/__tests__/team-by-need-route.test.ts": [
+    "src/api/routes/relationship.ts#handleGetTeamUnlocks"
+  ],
+  "src/api/routes/__tests__/team-unlocks-route.test.ts": [
+    "src/api/routes/relationship.ts#handleGetTeamUnlocks"
+  ],
+  "src/audio/__tests__/music-enhancements.test.ts": [
+    "src/audio/music-memory-integration.ts#findRelevantMemories",
+    "src/audio/music-transition-analytics.ts#createTransitionEvent"
+  ],
+  "src/conversation/superhuman/__tests__/brand-evolution.test.ts": [
+    "src/conversation/superhuman/brand-secrets.ts#checkAchievements",
+    "src/conversation/superhuman/memory-callbacks.ts#generateMemoryCallback",
+    "src/services/rituals/growth-letter.ts#getCurrentTheme",
+    "src/services/rituals/reflection-sunday.ts#getCurrentWeekNumber",
+    "src/services/rituals/reflection-sunday.ts#getUserStats"
+  ],
+  "src/intelligence/deep-understanding/__tests__/deep-understanding-minor-care.test.ts": [
+    "src/intelligence/deep-understanding/silence.ts#recordSilence"
+  ],
+  "src/intelligence/pondering/__tests__/pondering-reader.test.ts": [
+    "src/intelligence/pondering/pondering-reader.ts#readPonderingForGreeting"
+  ],
+  "src/intelligence/pondering/__tests__/pondering.test.ts": [
+    "src/intelligence/pondering/ponder-user.ts#ponderUser"
+  ],
+  "src/intelligence/predictive/__tests__/markov-sequence-predictor.test.ts": [
+    "src/intelligence/predictive/markov-sequence-predictor.ts#extractStatesFromTurn"
+  ],
+  "src/intelligence/predictive/__tests__/time-series-forecaster.test.ts": [
+    "src/intelligence/predictive/time-series-forecaster.ts#analyzeTrend",
+    "src/intelligence/predictive/time-series-forecaster.ts#recordObservation"
+  ],
+  "src/intelligence/triggers/__tests__/anticipatory-trigger.test.ts": [
+    "src/intelligence/triggers/anticipatory-signal-learner.ts#recordAnticipationEvent",
+    "src/intelligence/triggers/anticipatory-trigger-engine.ts#processPartialInput"
+  ],
+  "src/intelligence/triggers/__tests__/effectiveness-calculator.test.ts": [
+    "src/intelligence/triggers/effectiveness-calculator.ts#calculateEffectivenessFromEvents"
+  ],
+  "src/intelligence/triggers/__tests__/personal-context-integrator.test.ts": [
+    "src/intelligence/triggers/personal-context-integrator.ts#generatePersonalContextBoost"
+  ],
+  "src/intelligence/triggers/__tests__/temporal-pattern-detector.test.ts": [
+    "src/intelligence/triggers/temporal-pattern-detector.ts#calculateTemporalBoost",
+    "src/intelligence/triggers/temporal-pattern-detector.ts#createTriggerFiringEvent",
+    "src/intelligence/triggers/temporal-pattern-detector.ts#recordFiringEvent"
+  ],
+  "src/intelligence/triggers/__tests__/voice-agent-integration.test.ts": [
+    "src/intelligence/triggers/voice-agent-integration.ts#getApproachingSignificantDates",
+    "src/intelligence/triggers/voice-agent-integration.ts#loadUserTriggerContext"
+  ],
+  "src/memory/entity-store/__tests__/entity-store.emulator.test.ts": [
+    "src/memory/entity-store/integration.ts#captureCommitmentEntity",
+    "src/memory/entity-store/integration.ts#retrieveMemoriesUnified"
+  ],
+  "src/memory/recall/__tests__/forget-every-reader.test.ts": [
+    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
+  ],
+  "src/memory/recall/__tests__/forget-probe-prompt.test.ts": [
+    "src/agents/voice-agent/greeting-handler.ts#generateAndSpeakGreeting"
+  ],
+  "src/memory/storage/__tests__/conversation-days.test.ts": [
+    "src/services/social/team-unlocks.ts#calculateStreaks"
+  ],
+  "src/personas/__tests__/greetings.test.ts": ["src/personas/greetings.ts#generateStaticGreeting"],
+  "src/servers/api/routes/__tests__/semantic-intelligence.routes.test.ts": [
+    "src/servers/api/routes/semantic-intelligence.ts#handleSemanticIntelligenceRoutes"
+  ],
+  "src/services/__tests__/ferni-awareness.test.ts": [
+    "src/services/intelligence/ferni-awareness.ts#buildFerniAwareness"
+  ],
+  "src/services/biometrics/__tests__/biometrics.test.ts": [
+    "src/services/biometrics/index.ts#handleTerraWebhook"
+  ],
+  "src/services/biometrics/__tests__/no-fabrication.test.ts": [
+    "src/services/biometrics/index.ts#handleTerraWebhook"
+  ],
+  "src/services/biometrics/__tests__/terra-no-fake-snapshot.test.ts": [
+    "src/services/biometrics/index.ts#handleTerraWebhook"
+  ],
+  "src/services/calendar/__tests__/calendar-service.test.ts": [
+    "src/services/calendar/calendar-service.ts#getEventsForDay"
+  ],
+  "src/services/calendar/__tests__/event-confirmation.test.ts": [
+    "src/services/calendar/event-confirmation.ts#parseEventRequest"
+  ],
+  "src/services/calendar/__tests__/meeting-memory-service.test.ts": [
+    "src/services/calendar/meeting-memory-service.ts#getMeetingAttendeeContext"
+  ],
+  "src/services/calendar/__tests__/natural-date-parser.test.ts": [
+    "src/services/calendar/natural-date-parser.ts#isValidForScheduling"
+  ],
+  "src/services/cross-persona/__tests__/cross-persona-insights-read-failure.test.ts": [
+    "src/services/cross-persona/cross-persona-insights.ts#addCrossPersonaInsight",
+    "src/services/cross-persona/cross-persona-insights.ts#getInsightsForPersona"
+  ],
+  "src/services/cross-persona/__tests__/financial-health-status.test.ts": [
+    "src/services/cross-persona/cross-persona-insights.ts#getInsightsForPersona"
+  ],
+  "src/services/cross-persona/__tests__/insight-visibility.test.ts": [
+    "src/services/cross-persona/cross-persona-insights.ts#addCrossPersonaInsight",
+    "src/services/cross-persona/cross-persona-insights.ts#getInsightsForPersona"
+  ],
+  "src/services/data-layer/__tests__/count-client-fails-loudly.test.ts": [
+    "src/services/data-layer/ttl-cleanup.ts#runTTLCleanup"
+  ],
+  "src/services/engagement/__tests__/daily-challenges.test.ts": [
+    "src/services/engagement/daily-challenges.ts#getTodaysChallenge",
+    "src/services/engagement/daily-challenges.ts#getUpcomingChallenges",
+    "src/services/engagement/daily-challenges.ts#hasCompletedTodaysChallenge",
+    "src/services/engagement/daily-challenges.ts#isStreakAtRisk",
+    "src/services/engagement/daily-challenges.ts#useStreakFreeze"
+  ],
+  "src/services/finance/__tests__/prediction.test.ts": [
+    "src/services/finance/prediction.ts#createSavingsGoal"
+  ],
+  "src/services/habits/__tests__/habits.test.ts": [
+    "src/services/habits/habit-calendar-integration.ts#buildHabitCalendarContext",
+    "src/services/habits/habit-calendar-integration.ts#getTomorrowHabitRecommendations"
+  ],
+  "src/services/human-transfer/__tests__/recent-crisis-cache.test.ts": [
+    "src/agents/processors/injection-builders/better-than-human-builders.ts#buildCrisisHistoryInjection"
+  ],
+  "src/services/message-validation/__tests__/message-validation.test.ts": [
+    "src/services/message-validation/message-validation-service.ts#analyzeMessage"
+  ],
+  "src/services/messaging/__tests__/consent-owner-call-paths.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
+  ],
+  "src/services/messaging/__tests__/consent-raw-and-sponsored.test.ts": [
+    "src/agents/shared/tool-executors/legacy-fallback-executor.ts#executeLegacyFallback"
+  ],
+  "src/services/messaging/__tests__/consent-tool-gates.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools",
+    "src/tools/domains/finance/plaid.ts#createPlaidTools"
+  ],
+  "src/services/musical-you/__tests__/daily-challenges.test.ts": [
+    "src/services/musical-you/daily-challenges.ts#getDailyChallenge",
+    "src/services/musical-you/daily-challenges.ts#getUpcomingChallenges"
+  ],
+  "src/services/musical-you/__tests__/shareable-cards.test.ts": [
+    "src/services/musical-you/shareable-cards.ts#generateGameVictoryCard",
+    "src/services/musical-you/shareable-cards.ts#generateMusicalDNACard"
+  ],
+  "src/services/outreach/__tests__/session-outreach-abuse-hold.test.ts": [
+    "src/services/outreach/session-integration.ts#analyzeSessionForOutreach"
+  ],
+  "src/services/principal-alignment/__tests__/principal-alignment.test.ts": [
+    "src/services/principal-alignment/unhealthy-attachment.ts#assessAttachmentHealth"
+  ],
+  "src/services/session/__tests__/after-call-tasks.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ],
+  "src/services/session/__tests__/call-end-user-held.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ],
+  "src/services/session/__tests__/mid-call-user-held.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ],
+  "src/services/session/__tests__/session-summary.test.ts": [
+    "src/services/session/session-summary.ts#formatContextForVoiceCall"
+  ],
+  "src/services/session/__tests__/silent-call.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ],
+  "src/services/social-graph/__tests__/social-graph.test.ts": [
+    "src/services/social-graph/index.ts#detectWithdrawal",
+    "src/services/social-graph/index.ts#getUpcomingDates"
+  ],
+  "src/services/superhuman/__tests__/commitment-keeper-abuse-hold.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#saveCommitment"
+  ],
+  "src/services/superhuman/__tests__/commitment-keeper-quality.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#saveCommitment"
+  ],
+  "src/services/superhuman/__tests__/commitments-wins-minor-care.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#saveCommitment"
+  ],
+  "src/services/superhuman/__tests__/milestone-calendar-coordinator.test.ts": [
+    "src/services/superhuman/milestone-calendar-coordinator.ts#findOptimalMilestoneWindows"
+  ],
+  "src/services/superhuman/__tests__/multi-turn-scenarios.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment"
+  ],
+  "src/services/superhuman/__tests__/planning-state-read-failure.test.ts": [
+    "src/services/superhuman/celebration-balance.ts#recordCelebration",
+    "src/services/superhuman/post-event-learning.ts#recordLearning",
+    "src/services/superhuman/proactive-milestone-detector.ts#acknowledgeMilestone",
+    "src/services/superhuman/proactive-milestone-detector.ts#trackDate",
+    "src/services/superhuman/proactive-milestone-detector.ts#trackQuietWin"
+  ],
+  "src/services/superhuman/__tests__/safety-critical.test.ts": [
+    "src/services/superhuman/capacity-guardian.ts#assessBurnoutRisk",
+    "src/services/superhuman/capacity-guardian.ts#loadEnergyHistory",
+    "src/services/superhuman/capacity-guardian.ts#recordEnergyReading",
+    "src/services/superhuman/protective-silence.ts#buildProtectiveSilenceContext"
+  ],
+  "src/services/superhuman/__tests__/synthetic-scenarios.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment",
+    "src/services/superhuman/perfect-timing.ts#detectReceptivity",
+    "src/services/superhuman/perfect-timing.ts#isGoodTimeFor"
+  ],
+  "src/services/trust-systems/__tests__/e2e.test.ts": [
+    "src/services/trust-systems/celebration-momentum.ts#recordWin",
+    "src/services/trust-systems/conversation-starters.ts#generateStarters",
+    "src/services/trust-systems/relationship-health.ts#calculateHealthScore"
+  ],
+  "src/services/trust-systems/__tests__/integration.test.ts": [
+    "src/services/trust-systems/celebration-momentum.ts#recordWin",
+    "src/services/trust-systems/conversation-starters.ts#generateStarters",
+    "src/services/trust-systems/life-events.ts#getUpcomingEvents",
+    "src/services/trust-systems/relationship-health.ts#calculateHealthScore"
+  ],
+  "src/services/trust-systems/__tests__/life-events.test.ts": [
+    "src/services/trust-systems/life-events.ts#getEventsNeedingReminders",
+    "src/services/trust-systems/life-events.ts#getUpcomingEvents"
+  ],
+  "src/services/trust-systems/__tests__/our-songs.test.ts": [
+    "src/services/trust-systems/our-songs.ts#getProactiveRememberWhen"
+  ],
+  "src/services/trust-systems/__tests__/relationship-health.test.ts": [
+    "src/services/trust-systems/relationship-health.ts#calculateHealthScore"
+  ],
+  "src/services/trust-systems/__tests__/reload-before-save-minor-care.test.ts": [
+    "src/services/trust-systems/celebration-momentum.ts#recordWin"
+  ],
+  "src/services/trust-systems/__tests__/sentiment-timeline.test.ts": [
+    "src/services/trust-systems/sentiment-timeline.ts#exportTimelineData"
+  ],
+  "src/services/trust-systems/__tests__/thinking-of-you.test.ts": [
+    "src/services/trust-systems/thinking-of-you.ts#generateRandomWarmth",
+    "src/services/trust-systems/thinking-of-you.ts#generateThinkingOfYouMoments"
+  ],
+  "src/services/wellbeing-tracking/__tests__/crisis-substring-sites-predictive-context.test.ts": [
+    "src/intelligence/context-builders/intelligence/predictive-context.ts#detectPatternSignals"
+  ],
+  "src/speech/adaptive-ssml/__tests__/temporal-voice.test.ts": [
+    "src/speech/adaptive-ssml/temporal-voice.ts#applyTemporalVoice",
+    "src/speech/adaptive-ssml/temporal-voice.ts#getTimePeriodName",
+    "src/speech/adaptive-ssml/temporal-voice.ts#isLateNight"
+  ],
+  "src/tasks/scheduled/__tests__/marketplace-billing-jobs.test.ts": [
+    "src/tasks/scheduled/marketplace-billing-jobs.ts#runMonthlyRevenueCalculation",
+    "src/tasks/scheduled/marketplace-billing-jobs.ts#runWeeklyUsageReports"
+  ],
+  "src/tests/agi-features/audit-log.test.ts": [
+    "src/services/automation/audit-log.ts#getAuditSummary"
+  ],
+  "src/tests/better-than-human-comprehensive.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment"
+  ],
+  "src/tests/better-than-human-e2e.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment",
+    "src/services/superhuman/seasonal-awareness.ts#getCurrentSeason"
+  ],
+  "src/tests/better-than-human-gaps.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment"
+  ],
+  "src/tests/better-than-human-services.test.ts": [
+    "src/services/superhuman/future-self.ts#generateFutureSelfLetter",
+    "src/services/superhuman/perfect-timing.ts#detectReceptivity"
+  ],
+  "src/tests/creative-you/intelligent-curator.test.ts": [
+    "src/services/creative-you/intelligent-curator.ts#createIntelligentCurator"
+  ],
+  "src/tests/cross-session-reflection.test.ts": [
+    "src/intelligence/cross-session-reflection.ts#selectBestReflection"
+  ],
+  "src/tests/data-routes.test.ts": ["src/api/routes/data.ts#handleExportData"],
+  "src/tests/gift-tracking.test.ts": [
+    "src/services/contacts/gift-tracking-service.ts#getUpcomingGiftOccasions"
+  ],
+  "src/tests/greetings.test.ts": [
+    "src/personas/greetings.ts#generateDynamicGreeting",
+    "src/personas/greetings.ts#generateGreeting",
+    "src/personas/greetings.ts#generateStaticGreeting"
+  ],
+  "src/tests/human-first-2fa.test.ts": [
+    "src/services/trust-and-identity/human-first-2fa.ts#calculateTrustLevel"
+  ],
+  "src/tests/humanizing-systems.test.ts": [
+    "src/intelligence/context-builders/personas/persona-mood.ts#getMoodContext"
+  ],
+  "src/tests/integration/better-than-human-memory-e2e.test.ts": [
+    "src/services/superhuman/relationship-health.ts#calculateRelationshipHealth"
+  ],
+  "src/tests/integration/new-integrations.test.ts": [
+    "src/intelligence/context-builders/personas/mortality-perspective.ts#buildMortalityPerspectiveContext",
+    "src/intelligence/context-builders/personas/mortality-perspective.ts#calculateParentVisitsRemaining",
+    "src/services/finance/sec-edgar.ts#generateSECInsight",
+    "src/services/wisdom/life-expectancy.ts#calculateLifeExpectancy"
+  ],
+  "src/tests/intelligence/unified-intelligence.test.ts": [
+    "src/agents/integrations/unified-intelligence-integration.ts#getUnifiedIntelligence"
+  ],
+  "src/tests/jordan-retirement-goals.test.ts": [
+    "src/tools/domains/finance/retirement-planning.ts#createRetirementPlan"
+  ],
+  "src/tests/life-automation/e2e-full-flow.test.ts": [
+    "src/services/stores/workflow-store.ts#saveWorkflowData"
+  ],
+  "src/tests/life-automation/integration.test.ts": [
+    "src/services/stores/document-store.ts#addDocument",
+    "src/services/stores/document-store.ts#getExpiringDocuments",
+    "src/services/stores/workflow-store.ts#saveWorkflowData"
+  ],
+  "src/tests/life-automation/services.test.ts": [
+    "src/services/stores/workflow-store.ts#saveWorkflowData"
+  ],
+  "src/tests/life-automation/stores.test.ts": [
+    "src/services/stores/document-store.ts#addDocument",
+    "src/services/stores/document-store.ts#getExpiringDocuments",
+    "src/services/stores/workflow-store.ts#saveWorkflowData"
+  ],
+  "src/tests/marketplace-billing.test.ts": ["src/marketplace/billing/index.ts#getUsageSummary"],
+  "src/tests/marketplace-e2e.test.ts": ["src/marketplace/billing/index.ts#getUsageSummary"],
+  "src/tests/monetization/b2b-licensing.test.ts": [
+    "src/services/monetization/b2b-licensing.ts#createInvite",
+    "src/services/monetization/b2b-licensing.ts#getOrgUsageStats"
+  ],
+  "src/tests/monetization/growth-journey.test.ts": [
+    "src/services/monetization/journey.ts#calculateWeeksTogether",
+    "src/services/monetization/journey.ts#getCurrentSeason"
+  ],
+  "src/tests/natural-auth.test.ts": ["src/services/identity/natural-auth.ts#getNaturalGreeting"],
+  "src/tests/personal-journey/chapter-detector.test.ts": [
+    "src/services/personal-journey/chapter-detector.ts#getChapterMoments",
+    "src/services/personal-journey/chapter-detector.ts#getCurrentChapterSummary",
+    "src/services/personal-journey/chapter-detector.ts#updateChapterDetection"
+  ],
+  "src/tests/personal-journey/e2e.test.ts": [
+    "src/services/personal-journey/chapter-detector.ts#updateChapterDetection",
+    "src/services/personal-journey/rhythm-awareness.ts#getRhythmStats",
+    "src/services/personal-journey/rhythm-awareness.ts#recordSession"
+  ],
+  "src/tests/personal-journey/integration.test.ts": [
+    "src/services/personal-journey/rhythm-awareness.ts#getRhythmStats"
+  ],
+  "src/tests/personal-journey/journey-orchestrator.test.ts": [
+    "src/services/personal-journey/journey-orchestrator.ts#filterMoments",
+    "src/services/personal-journey/rhythm-awareness.ts#recordSession"
+  ],
+  "src/tests/personal-journey/rhythm-awareness.test.ts": [
+    "src/services/personal-journey/rhythm-awareness.ts#getRhythmStats",
+    "src/services/personal-journey/rhythm-awareness.ts#getUnacknowledgedMilestones",
+    "src/services/personal-journey/rhythm-awareness.ts#recordSession"
+  ],
+  "src/tests/personal-journey/seasonal-memory.test.ts": [
+    "src/services/personal-journey/seasonal-memory.ts#captureSeasonalSnapshot",
+    "src/services/personal-journey/seasonal-memory.ts#getCurrentSeason",
+    "src/services/personal-journey/seasonal-memory.ts#getRelevantTimeMemories",
+    "src/services/personal-journey/seasonal-memory.ts#getSeasonalGreetingContext",
+    "src/services/personal-journey/seasonal-memory.ts#shouldCaptureSnapshot"
+  ],
+  "src/tests/predictions-routes.test.ts": ["src/api/routes/predictions.ts#handleGetPredictions"],
+  "src/tests/productivity-tools.test.ts": [
+    "src/tools/domains/habits/habits.ts#createHabit",
+    "src/tools/domains/wellness/medications.ts#addMedication"
+  ],
+  "src/tests/relationship-progress-integration.test.ts": [
+    "src/api/routes/relationship.ts#handleGetRelationshipProgress"
+  ],
+  "src/tests/superhuman/superhuman-services-e2e.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#buildCommitmentContextForLLM",
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment",
+    "src/services/superhuman/values-alignment.ts#buildValuesContext"
+  ],
+  "src/tests/trust-outreach-bridge.test.ts": [
+    "src/services/outreach/trust-outreach-bridge.ts#handleConcernDetection"
+  ],
+  "src/tools/__tests__/communication-reminders-per-caller.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
+  ],
+  "src/tools/__tests__/communication-tools-per-caller.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
+  ],
+  "src/tools/__tests__/communication-tools-reminder-channel.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
+  ],
+  "src/tools/__tests__/communication-tools-voice-message.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
+  ],
+  "src/tools/domains/calendar/__tests__/business-tools-never-dial.test.ts": [
+    "src/tools/scheduling/appointments-tools.ts#createAppointmentTools"
+  ],
+  "src/tools/domains/communication/__tests__/alex-verified-reach.test.ts": [
+    "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
+  ],
+  "src/tools/domains/finance/__tests__/plaid-per-caller.test.ts": [
+    "src/tools/domains/finance/financial-habits.ts#createFinancialHabitsTools",
+    "src/tools/domains/finance/plaid.ts#createPlaidTools"
+  ],
+  "src/tools/domains/information/relationships/__tests__/relationships.test.ts": [
+    "src/tools/domains/information/relationships/index.ts#createRelationshipTools",
+    "src/tools/domains/information/relationships/insights.ts#getBirthdayInsights",
+    "src/tools/domains/information/relationships/storage.ts#getRelationshipsNeedingContact",
+    "src/tools/domains/information/relationships/storage.ts#getUpcomingBirthdays"
+  ],
+  "src/tools/domains/research/__tests__/no-invented-figures.test.ts": [
+    "src/tools/domains/research/insights-analysis.ts#createInsightsAnalysisTools"
+  ],
+  "src/tools/semantic-router/advanced/__tests__/emotional-history-strip.test.ts": [
+    "src/tools/semantic-router/advanced/better-than-human.ts#analyzeEmotionalArc",
+    "src/tools/semantic-router/advanced/better-than-human.ts#recordEmotionalDataPoint"
+  ],
+  "src/tools/semantic-router/integration/__tests__/routed-turn-no-words.test.ts": [
+    "src/tools/semantic-router/integration/routing-analytics.ts#getDashboardData"
+  ],
+  "src/tools/semantic-router/integration/__tests__/routing-events-no-words.test.ts": [
+    "src/tools/semantic-router/integration/routing-analytics.ts#getDashboardData"
+  ],
+  "src/utils/__tests__/calendar-honesty.test.ts": [
+    "src/agents/multi-agent/greeting-direction.ts#callerHistory"
+  ],
+  "src/utils/__tests__/commitment-filters.test.ts": [
+    "src/services/superhuman/commitment-keeper.ts#detectCommitment"
+  ],
+  "src/utils/__tests__/minor-care-purge-trust.test.ts": [
+    "src/services/trust-systems/boundary-memory.ts#recordPrematureAdvice",
+    "src/services/trust-systems/celebration-momentum.ts#recordWin"
+  ],
+  "src/utils/__tests__/minor-care-stores.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ],
+  "src/utils/__tests__/minor-care-writers.test.ts": [
+    "src/services/session/session-manager.ts#createSessionServices"
+  ]
+}

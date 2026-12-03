@@ -56,6 +56,22 @@ export function calendarDaysSince(
   return Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, Math.round((b - a) / DAY_MS)) : 0;
 }
 
+/**
+ * Calendar days from `from`'s date to `to`'s date in the server's own zone (negative when `to` is
+ * earlier). Counted on dates, not milliseconds, so the hour and a DST change between don't move it.
+ */
+export function hostCalendarDaysBetween(from: Date, to: Date): number {
+  const day = (d: Date): number => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.round((day(to) - day(from)) / DAY_MS);
+}
+
+/** `date`'s calendar date in the server's own zone, as YYYY-MM-DD. */
+export function hostDayKey(date: Date): string {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+    .toISOString()
+    .slice(0, 10);
+}
+
 /** A calendar-day count (calendarDaysSince) as a friend would say it: "yesterday", "4 days ago". */
 export function daysAgoInWords(days: number): string {
   if (days === 0) return 'earlier today';
