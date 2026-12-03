@@ -461,7 +461,6 @@
   "src/services/superhuman/emotional-vocabulary.ts",
   "src/services/superhuman/event-story-capture.ts",
   "src/services/superhuman/habit-optimization-engine.ts",
-  "src/services/superhuman/life-trajectory-simulator.ts",
   "src/services/superhuman/semantic-intelligence/integration.ts",
   "src/services/superhuman/validation/benchmark-runner.ts",
   "src/services/team-engagement/evolution-stories.ts",
