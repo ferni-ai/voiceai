@@ -287,7 +287,7 @@ describe('no workflow runs the dependency audit fail-open', () => {
     );
   });
 
-  it('no audit step swallows its exit (|| true, || echo, set +e, continue-on-error)', () => {
+  it('no audit step swallows its exit (an or-true, or-echo, errexit off, or continue-on-error)', () => {
     const open = auditSteps()
       .filter(
         ({ job, step }) =>
