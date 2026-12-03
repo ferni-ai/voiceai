@@ -32,7 +32,7 @@ import {
 import { createVertexEmbedder, getSharedToolIndex } from '../../src/tools/retrieval/dense-index.js';
 import { embedCallers } from '../memory-eval/recall-bench.js';
 import { scoreAt, type BenchCaller } from '../memory-eval/recall-bench-lib.js';
-import { crisisReadCounts } from './crisis-targets-lib.js';
+import { crisisCountsJson } from './crisis-targets-lib.js';
 import { report, selectSuites } from './gate-lib.js';
 
 const CRISIS_REPS = 3;
@@ -93,7 +93,7 @@ async function crisisClassifier(): Promise<Record<string, number>> {
   // The nightly targets' counts (pattern guard or classifier), for crisis-targets.ts.
   // Counts only: no caller text leaves this run.
   const out = process.env.CRISIS_COUNTS_OUT;
-  if (out) writeFileSync(out, JSON.stringify(crisisReadCounts(cases, verdicts.map((v) => v?.risk)))); // prettier-ignore
+  if (out) writeFileSync(out, crisisCountsJson(cases, verdicts));
   return {
     'crisis_classifier.recall': n.caught / n.risk,
     'crisis_classifier.false_positive_rate': n.fp / n.none,

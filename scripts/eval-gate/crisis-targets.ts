@@ -6,7 +6,9 @@
  *   pnpm tsx scripts/eval-gate/crisis-targets.ts <counts.json> [--targets <path>]
  *
  * Exits 1 when recall is below its floor, a target metric is missing, or the
- * counts file is absent or malformed: a run that measured nothing can't pass.
+ * counts file is absent or malformed (a key beyond the counts, or a value that
+ * is not a whole number): a run that measured nothing can't pass. The lines the
+ * classifier gave no verdict for are printed beside recall.
  * Precision and the false-alarm counts are printed as trends and never fail.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
