@@ -9,7 +9,9 @@
  *   2. both lists name only readers that still exist, so neither goes stale;
  *   3. a test that calls any clock reader passes the date itself, or fakes the clock in its file
  *      (vi.useFakeTimers or vi.setSystemTime). The tests that did neither when this census landed
- *      are on the baseline, which can only shrink: a call that is fixed must leave it.
+ *      are on the baseline, and a call that is fixed must leave it;
+ *   4. the baseline holds exactly BASELINE_CEILING calls, so it can't grow: adding a call to the
+ *      baseline breaks the count, and fixing one means lowering the ceiling with it.
  *
  * Where it runs: the integration config, like the other censuses here.
  *
@@ -30,6 +32,12 @@ const readers = findClockReaders(ROOT);
 const byKey = new Map(readers.map((r) => [r.key, r]));
 /** Test file -> the readers it calls on the real clock, as when this census landed. */
 const BASELINE_FILE = 'src/tests/__tests__/clock-census.baseline.json';
+const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), 'utf8')) as Record<
+  string,
+  string[]
+>;
+/** The calls on the baseline. Only ever lowered: to the new count, when a call is fixed. */
+const BASELINE_CEILING = 218;
 
 describe('clock census', () => {
   it('finds the clock readers by reading the source', () => {
@@ -56,15 +64,17 @@ describe('clock census', () => {
 
   it('has no test of a clock reader that depends on today, beyond the shrinking baseline', () => {
     const now = realClockCalls(ROOT, readers);
-    const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), 'utf8')) as Record<
-      string,
-      string[]
-    >;
     const diff = (a: Record<string, string[]>, b: Record<string, string[]>) =>
       Object.entries(a).flatMap(([file, keys]) =>
         keys.filter((key) => !b[file]?.includes(key)).map((key) => `${file} -> ${key}`)
       );
     // New: pass the date, or fake the clock in the file. Gone: delete the entry from the baseline.
     expect({ new: diff(now, baseline), gone: diff(baseline, now) }).toEqual({ new: [], gone: [] });
+  });
+
+  it('never grows the baseline: it holds exactly its ceiling of calls', () => {
+    // More: a new real-clock call was added to the baseline; pass the date or fake the clock
+    // instead. Fewer: a call was fixed; lower BASELINE_CEILING to the new count.
+    expect(Object.values(baseline).flat().length).toBe(BASELINE_CEILING);
   });
 });
