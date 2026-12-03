@@ -104,15 +104,25 @@ export function getCurrentSeason(date: Date = new Date()): Season {
 const SEASON_START_MONTHS = [2, 5, 8, 11];
 
 /**
- * Days until getCurrentSeason reports the next season: to the first day of its month. Seasons
- * here are by month (winter from December 1), so the count does the same. It used to run to the
- * equinox or solstice, which gave winter 107 days remaining on December 3.
+ * Calendar days from `from`'s local date to year-month-day (month 0-based). Counted on dates, not
+ * milliseconds, so the hour and a DST change in between don't move it.
  */
+function calendarDaysUntil(from: Date, year: number, month: number, day: number): number {
+  const today = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  return Math.round((Date.UTC(year, month, day) - today) / (24 * 60 * 60 * 1000));
+}
+
+/** Calendar days until the next `month`/`day` (month 1-based) after `from`'s date: 1 to 366. */
+function daysUntilNext(from: Date, month: number, day: number): number {
+  const days = calendarDaysUntil(from, from.getFullYear(), month - 1, day);
+  return days > 0 ? days : calendarDaysUntil(from, from.getFullYear() + 1, month - 1, day);
+}
+
+/** Calendar days until getCurrentSeason reports the next season, on the 1st of its month. */
 export function getDaysUntilSeasonChange(date: Date = new Date()): number {
-  const year = date.getFullYear();
   const next = SEASON_START_MONTHS.find((month) => month > date.getMonth());
-  const start = next === undefined ? new Date(year + 1, 2, 1) : new Date(year, next, 1);
-  return Math.ceil((start.getTime() - date.getTime()) / (24 * 60 * 60 * 1000));
+  const year = date.getFullYear() + (next === undefined ? 1 : 0);
+  return calendarDaysUntil(date, year, next ?? 2, 1);
 }
 
 // ============================================================================
@@ -406,22 +416,11 @@ export async function findUpcomingDates(
 ): Promise<Array<{ date: PersonalDate; daysUntil: number }>> {
   const personalDates = await loadPersonalDates(userId);
   const now = new Date();
-  const currentMonth = now.getMonth() + 1;
-  const currentDay = now.getDate();
-  const currentYear = now.getFullYear();
-
   const upcoming: Array<{ date: PersonalDate; daysUntil: number }> = [];
 
   // Check personal dates
   for (const pd of personalDates) {
-    let targetDate = new Date(currentYear, pd.month - 1, pd.day);
-
-    // If date has passed this year, check next year
-    if (targetDate < now) {
-      targetDate = new Date(currentYear + 1, pd.month - 1, pd.day);
-    }
-
-    const daysUntil = Math.ceil((targetDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+    const daysUntil = daysUntilNext(now, pd.month, pd.day);
 
     if (daysUntil <= daysAhead && daysUntil >= 0) {
       upcoming.push({ date: pd, daysUntil });
@@ -430,13 +429,7 @@ export async function findUpcomingDates(
 
   // Check universal dates too
   for (const ud of UNIVERSAL_DATES) {
-    let targetDate = new Date(currentYear, ud.month - 1, ud.day);
-
-    if (targetDate < now) {
-      targetDate = new Date(currentYear + 1, ud.month - 1, ud.day);
-    }
-
-    const daysUntil = Math.ceil((targetDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+    const daysUntil = daysUntilNext(now, ud.month, ud.day);
 
     if (daysUntil <= daysAhead && daysUntil >= 0) {
       // Only include if not already a personal date
