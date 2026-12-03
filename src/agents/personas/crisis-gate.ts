@@ -68,6 +68,7 @@ import {
   callRiskBeforeTurn,
   loneImminentGoodbye,
 } from '../../services/safety/crisis-lone-imminent.js';
+import { noteReplyGateTurn } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-imminent.js';
 import {
@@ -100,7 +101,7 @@ import {
   type CrisisGateDecision,
   type GuideDecision,
 } from './crisis-gate-decision.js';
-import { gateEscalation } from './crisis-gate-failure.js';
+import { gateEnds, gateEscalation } from './crisis-gate-failure.js';
 import { holdFor } from './crisis-gate-hold.js';
 import { callerWords, callTranscript, crisisScriptFor, sessionScope } from './crisis-gate-words.js';
 import { gateTurnReadsOn, withTurnReads } from './crisis-gate-turn-reads.js';
@@ -114,7 +115,7 @@ import { withoutPastLeadIns, withToolLeadIn } from './tool-lead-in.js';
 import { withLookupBridge } from './lookup-bridge.js';
 import { tapToolCalls, withTurnReminder } from './turn-request.js';
 import { withTurnStyleReminder } from './turn-style.js';
-import { burstAllowed } from './vocal-bursts.js';
+import { burstAllowed, type BurstPermit } from './vocal-bursts.js';
 
 const log = createLogger({ module: 'CrisisGate' });
 
@@ -128,6 +129,7 @@ export interface CrisisGateTurn {
   /** The caller went quiet after a release: this reply asks the direct question again. */
   reask?: boolean;
   read?: Promise<ScriptRead>; // CRISIS_SCRIPT_IMMINENT_READ: a scripted turn's read
+  ends?: Promise<boolean>; // CRISIS_TIMEOUT_CHECKIN: a guided reply still gets the check-in's end
 }
 
 type Chunk = llm.ChatChunk | string | object;
@@ -228,7 +230,8 @@ export function startCrisisGate(
   const wait = decision.action === 'pass' && !gentle && !reask ? options.readAfter?.() : null;
   const verdictRead = wait ? wait.then(async (go) => (go ? read() : undefined)) : read();
   const scripted = scriptRead(said, detection, decision, at); // CRISIS_SCRIPT_IMMINENT_READ
-  if (!verdictRead) return { decision, escalation: null, reask, read: scripted };
+  const noted = (g: CrisisGateTurn): CrisisGateTurn => noteReplyGateTurn(call, latest, g, env);
+  if (!verdictRead) return noted({ decision, escalation: null, reask, read: scripted });
   const raise = { detection, decision, gentle, latest }; // a read only raises it (raisedTo)
   const escalate = async (verdict: CrisisVerdict | null): Promise<CrisisGateDecision | null> => {
     // A lone imminent read of a plain goodbye on a call with no risk: the soft check.
@@ -309,8 +312,25 @@ export function startCrisisGate(
   };
   const checkinTurn = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts
   const acted = turnReads ? withTurnReads(verdictRead, readScope, turn, env) : verdictRead;
-  const logged = gateEscalation(acted, { ...raise, checkin: checkinTurn, escalate, call, env });
-  return { decision, escalation: logged, reask };
+  const escalating = { ...raise, checkin: checkinTurn, escalate, call, env };
+  return gateTurnFrom({ acted, escalating, noted, decision, reask });
+}
+
+/**
+ * The gate's turn once its read can escalate: the escalation (crisis-gate-failure.ts), the
+ * check-in's end for a guided reply (CRISIS_TIMEOUT_CHECKIN), noted under its caller turn
+ * (CRISIS_HOLD_FOLLOWS_REPLY).
+ */
+function gateTurnFrom(turn: {
+  acted: Parameters<typeof gateEscalation>[0];
+  escalating: Parameters<typeof gateEscalation>[1];
+  noted: (gate: CrisisGateTurn) => CrisisGateTurn;
+  decision: CrisisGateDecision;
+  reask: boolean | undefined;
+}): CrisisGateTurn {
+  const { acted, escalating, noted, decision, reask } = turn;
+  const logged = gateEscalation(acted, escalating);
+  return noted({ decision, escalation: logged, reask, ends: gateEnds(acted, escalating, logged) });
 }
 
 /** A reply stream that speaks one fixed text. */
@@ -357,19 +377,21 @@ export async function gatedReply(
     wrap(
       stream: ReadableStream<Chunk>,
       openedBySound?: () => boolean,
-      burst?: boolean,
+      burst?: BurstPermit,
       bright?: boolean
     ): ReadableStream<Chunk>;
   },
   options: CrisisGateOptions = {}
 ): Promise<ReadableStream<Chunk> | null> {
   const { env = process.env } = options;
-  // The notes about Ferni himself (recall-note.ts: PERSONA_GROWTH's, FERNI_SELF_RECALL's)
-  // never reach a reply on a call with crisis risk noted.
+  // The notes about Ferni himself (recall-note.ts: PERSONA_GROWTH's, FERNI_SELF_RECALL's), and
+  // the caller's recalled memories (CRISIS_NO_MEMORY_RECALL), never reach a reply on a call with
+  // crisis risk noted.
   const risk = sessionScope(session.userData);
   const chatCtx = withoutCrisisHeldNotes(
     withoutPastLeadIns(request, env),
-    !!risk && crisisRiskNoted(risk)
+    !!risk && crisisRiskNoted(risk),
+    env
   );
   const askedAt = Date.now();
   // A turn-opening clip played after this request began: the reply follows it.
@@ -391,7 +413,7 @@ export async function gatedReply(
   // A soft check-in asks for no crisis talk, so it gets no youth crisis note (MINOR_CRISIS_CARE);
   // a friend at risk gets the friend note.
   const plain = ({ guidance, about }: GuideDecision): llm.ChatContext =>
-    withTurnReminder(withoutCrisisHeldNotes(chatCtx), session, {
+    withTurnReminder(withoutCrisisHeldNotes(chatCtx, true, env), session, {
       shape: false,
       closeLoop: false,
       youth: guidance !== SOFT_CRISIS_CHECK && guidance !== GROUNDED_LIGHT_TOUCH && (about ?? true),
@@ -444,7 +466,7 @@ export async function gatedReply(
   );
   if (!gate?.escalation) return reply;
   // No first reply: an empty one, so a release still speaks its question.
-  return holdFor(env)(reply ?? textReply(''), gate.escalation, async (decision) => {
+  const held = holdFor(env)(reply ?? textReply(''), gate.escalation, async (decision) => {
     if (decision.action !== 'pass') holdAfterCrisis(session);
     if (decision.action === 'replace') return textReply(script(decision.script));
     if (decision.action === 'pass') return null;
@@ -457,4 +479,5 @@ export async function gatedReply(
     );
     return asking(guided, decision.guidance === GROUNDED_LIGHT_TOUCH);
   });
+  return checkin.guided(held, gate.ends, callerWords(chatCtx));
 }

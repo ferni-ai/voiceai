@@ -23,6 +23,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { noteTurnTiming } from '../../speech/output-control/turn-timing.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { isBackchannel, words } from './barge-in-fastpath.js';
 import { TURN_KEEPER_GRACE_MS } from './turn-keeper.js';
 
@@ -58,6 +59,13 @@ const DANGLING_WORDS = new Set([
   // a subject with nothing after it ("I", "so I")
   'i',
 ]);
+
+/**
+ * Words no sentence ends on, even one ink closed with a period: "...and." / "...um." is a
+ * thought that stopped (#4242). Narrower than DANGLING_WORDS, whose other words end real
+ * sentences ("I think so.", "I wanted to.", "Just because.", "Turn it on.").
+ */
+const NEVER_LAST_WORDS = new Set(['and', 'but', 'or', 'um', 'uh', 'er', 'erm']);
 
 /** Short replies that are whole turns even when ink leaves them unpunctuated. */
 const WHOLE_SHORT_REPLIES = new Set(['no', 'nope', 'nah', 'hi', 'hello', 'hey', 'bye', 'thanks']);
@@ -125,6 +133,12 @@ export function unfinishedness(transcript: string, env: Env = process.env): Unfi
   const text = transcript.trim().replace(/["')\]]+$/, '');
   const ws = words(text);
   if (ws.length === 0) return 'finished';
+  if (
+    text.endsWith('.') &&
+    NEVER_LAST_WORDS.has(ws[ws.length - 1]) &&
+    flagOn('UNFINISHED_TURN_PERIOD_DANGLING', env)
+  )
+    return 'dangling';
   if (/[.?!]$/.test(text) && !/\.\.\.$/.test(text)) return 'finished';
   if (/(,|-|—|…|\.\.\.)$/.test(text)) return 'dangling';
   // Before the dangling words: "hold on" ends on one.
@@ -231,7 +245,7 @@ export function installFinishedTurnEndpointing(
   let current = baseMs;
   const onTranscript = (ev: unknown): void => {
     const transcript = unlabel((ev as { transcript?: string } | undefined)?.transcript ?? '');
-    if (!transcript.trim() || session.agentState === 'speaking') return;
+    if (!transcript.trim() || agentAudible(session)) return;
     const next = finishedTurnMinDelayMs(transcript, baseMs, fastMs);
     if (next === current) return;
     current = next;
