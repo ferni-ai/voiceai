@@ -100,26 +100,19 @@ export function getCurrentSeason(date: Date = new Date()): Season {
   return 'winter';
 }
 
+/** The months getCurrentSeason starts a season in, 0-based: March, June, September, December. */
+const SEASON_START_MONTHS = [2, 5, 8, 11];
+
+/**
+ * Days until getCurrentSeason reports the next season: to the first day of its month. Seasons
+ * here are by month (winter from December 1), so the count does the same. It used to run to the
+ * equinox or solstice, which gave winter 107 days remaining on December 3.
+ */
 export function getDaysUntilSeasonChange(date: Date = new Date()): number {
-  const season = getCurrentSeason(date);
   const year = date.getFullYear();
-
-  // Season end dates (approximate)
-  const seasonEnds: Record<Season, Date> = {
-    winter: new Date(year, 2, 20), // March 20
-    spring: new Date(year, 5, 21), // June 21
-    summer: new Date(year, 8, 22), // September 22
-    fall: new Date(year, 11, 21), // December 21
-  };
-
-  let endDate = seasonEnds[season];
-  if (endDate < date) {
-    // We're past this season's end, calculate for next occurrence
-    endDate = new Date(endDate);
-    endDate.setFullYear(year + 1);
-  }
-
-  return Math.ceil((endDate.getTime() - date.getTime()) / (24 * 60 * 60 * 1000));
+  const next = SEASON_START_MONTHS.find((month) => month > date.getMonth());
+  const start = next === undefined ? new Date(year + 1, 2, 1) : new Date(year, next, 1);
+  return Math.ceil((start.getTime() - date.getTime()) / (24 * 60 * 60 * 1000));
 }
 
 // ============================================================================
