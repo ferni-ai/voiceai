@@ -77,6 +77,8 @@ import {
   mainOf,
   shadowGrade,
   withGuidedLine,
+  clockOf,
+  noteReferralDecided,
 } from '../../services/safety/index.js';
 import {
   applyClassifierVerdict,
@@ -219,7 +221,7 @@ export function startCrisisGate(
   // CRISIS_CLASSIFIER_SECOND_READ: the gate decides for the turn (crisis-second-read-turn.ts).
   const secondRead = secondReadOf('gate', userData, detection.subject);
   let who: ReturnType<typeof startWhoRead> | undefined;
-  const at = { pattern, env, generate, scope, call, secondRead } as const;
+  const at = { pattern, env, generate, scope, call, secondRead, clock: clockOf(userData) } as const;
   const readScope = scope ?? (turnReads ? call : undefined); // kept for the turn's other reads
   const read = (): Promise<CrisisVerdict | null> | undefined => {
     const run = startCrisisClassifier(turn, { ...at, scope: readScope });
@@ -354,11 +356,15 @@ const gateRequest = (
 /**
  * A crisis turn: no background thought now or for the next few turns
  * (deliberation.ts), and no small-step invite for the rest of the call
- * (commitment-invite.ts).
+ * (commitment-invite.ts). The call's referral note keeps the turn
+ * (crisis-referral-note.ts), read by CRISIS_FRESH_WINDOW.
  */
-function holdAfterCrisis(session: object): void {
+function holdAfterCrisis(session: { userData: unknown }): void {
   getDeliberator(session)?.hold();
   holdCommitmentInvite(session);
+  const call = sessionScope(session.userData);
+  const { turn } = clockOf(session.userData);
+  if (call && turn !== undefined) noteReferralDecided(call, turn);
 }
 
 /**

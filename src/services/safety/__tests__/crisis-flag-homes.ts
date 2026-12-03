@@ -499,3 +499,43 @@ export const NON_SAFETY_LINE_REMOVED: Readonly<Record<string, readonly MemoryOnl
     },
   ],
 };
+
+/**
+ * Crisis-lane flags that change what the classifier model is sent for a caller line (which
+ * earlier lines, and what is known about the call), and nothing else. The six readers never see
+ * the model, and the reply grid stubs its answer, so neither can show such a flag; it adds no
+ * plain second read (PROMPT_RULES_SHOWN_ON) and changes what a read says, not only which reads
+ * are shared (READ_CACHE_SHOWN_ON). This home is open only to a flag whose named rows drive the
+ * real classifier path, and the real reply gate and turn pipeline, and show that:
+ *
+ * - with the flag off, the prompt and the input are sent byte for byte as before;
+ * - flag off and on, one caller line gets one classifier call across the gate and the pipeline;
+ * - flag on, no call's read or state is borrowed by another call.
+ *
+ * What the model does with the new input is measured only by the live crisis eval: a flag here
+ * stays off everywhere until that eval has run with it on, with no must-catch turn missed.
+ *
+ * The census checks that each named file exists and holds each title as an it() or test() call,
+ * as for MEMORY_ONLY. What a row asserts is a reviewer's check.
+ */
+export const CLASSIFIER_INPUT_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyRow[]>> = {
+  // A fixed 6-line caller window and a per-line call state for the classifier (#4662).
+  CRISIS_FRESH_WINDOW: [
+    {
+      file: 'src/services/safety/__tests__/crisis-fresh-window.test.ts',
+      rows: [
+        'flag off: the prompt and the input are sent byte for byte as before',
+        'two calls with the same words, risk noted on one: each call gets its own state and its own read',
+      ],
+    },
+    {
+      file: 'src/agents/personas/__tests__/crisis-fresh-window-one-read.test.ts',
+      rows: [
+        'flag off: the gate and the pipeline share one call',
+        'flag on: still exactly one',
+        'flag on, the state rebuilt for the pipeline 2 s later: both paths build the same state',
+        'flag on, risk noted between the two reads: the frozen state keeps them one call',
+      ],
+    },
+  ],
+};
