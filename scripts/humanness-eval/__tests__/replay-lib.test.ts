@@ -1,18 +1,20 @@
 /**
  * The replay pieces replay.ts now uses (#4650): moments from a recording, the
  * prompting this tree's code gives a reply (seeded the way a live call draws its
- * turn shape), the model call, and the order-keeping pool. Every line here is
- * invented; the model call is a stand-in fetch.
+ * turn shape), the adapter onto the shared eval client, and the order-keeping
+ * pool. Every line here is invented; the client is a stand-in (its own
+ * transport rows are in first-call-eval/__tests__/vertex.test.ts).
  */
+import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('google-auth-library', () => ({
-  GoogleAuth: class {
-    getAccessToken(): Promise<string> {
-      return Promise.resolve('test-token');
-    }
-  },
+import { styleFor } from '../../../src/agents/personas/turn-request-style.js';
+import type { GenerateOptions } from '../../first-call-eval/vertex.js';
+
+const client = vi.hoisted(() => ({
+  generate: vi.fn<(opts: GenerateOptions) => Promise<string>>(async () => 'Oh no.'),
 }));
+vi.mock('../../first-call-eval/vertex.js', () => client);
 
 import {
   HERE_ROOT,
@@ -61,14 +63,20 @@ describe('promptingFor (this tree, no model call)', () => {
     expect(typeof p.reminder(said)).toBe('string');
   }, 60_000);
 
-  it('a seeded reminder is the shape a live turn draws from the same seed and words', async () => {
-    const shape = await import('../../../src/agents/personas/turn-shape.js');
+  it('a seeded reminder is the reminder a live turn draws for the same call seed and words', async () => {
     const p = await promptingFor(HERE_ROOT, 'shaped');
-    for (const seed of [0, 5, 9]) {
-      const said0 = said[0].text;
-      expect(p.reminder(said, seed)).toBe(
-        shape.turnShapeFor(said0, shape.rngFor(`${seed}:${said0}`)).reminder
-      );
+    const call = llm.ChatContext.empty();
+    call.addMessage({ role: 'user', content: said[0].text });
+    // A live call's seed is Math.random() in base 36 after the "0.": 0.25 is "9", 0.0625 is "29".
+    for (const [random, seed] of [
+      [0.25, 9],
+      [0.0625, 29],
+    ]) {
+      const spy = vi.spyOn(Math, 'random').mockReturnValue(random);
+      const live = styleFor(call, {}, true).turn; // a fresh session draws its seed
+      spy.mockRestore();
+      expect(live?.reminder).toBeTruthy();
+      expect(p.reminder(said, seed)).toBe(live?.reminder);
     }
   }, 60_000);
 
@@ -84,67 +92,31 @@ describe('promptingFor (this tree, no model call)', () => {
   }, 60_000);
 });
 
-describe('vertexGenerate (stand-in fetch)', () => {
+describe('vertexGenerate (stand-in client)', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
+    client.generate.mockClear();
   });
-  const reply = (text: string) =>
-    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
   const history: Turn[] = [
     { who: 'user', text: 'Hi.' },
     { who: 'agent', text: 'Hey.' },
     { who: 'user', text: 'My plant died.' },
   ];
 
-  it('asks the way the cascade does: the reminder on the last caller turn, the seed in the config', async () => {
-    const fetch = vi.fn(async () => reply(' Oh no. '));
-    vi.stubGlobal('fetch', fetch);
-    expect(await vertexGenerate('p', 'm')('SYS', history, 'be brief', 42)).toBe('Oh no.');
-    const [url, init] = fetch.mock.calls[0] as unknown as [string, { body: string }];
-    expect(url).toContain(
-      '/projects/p/locations/global/publishers/google/models/m:generateContent'
-    );
-    const body = JSON.parse(init.body) as {
-      contents: Array<{ role: string; parts: Array<{ text: string }> }>;
-      systemInstruction: { parts: Array<{ text: string }> };
-      generationConfig: Record<string, unknown>;
-    };
-    expect(body.systemInstruction.parts[0].text).toBe('SYS');
-    expect(body.contents.map((c) => c.role)).toEqual(['user', 'model', 'user']);
-    expect(body.contents[2].parts[0].text).toBe('My plant died.\n\n(be brief)');
-    expect(body.generationConfig).toMatchObject({ temperature: 0.8, seed: 42 });
-    expect(init).toMatchObject({ headers: { Authorization: 'Bearer test-token' } });
-    expect((body as { labels?: Record<string, string> }).labels).toMatchObject({
-      ferni_env: 'local',
+  it('asks the way the cascade does: the reminder on the last caller turn, thinking MINIMAL, the seed', async () => {
+    expect(await vertexGenerate('m')('SYS', history, 'be brief', 42)).toBe('Oh no.');
+    expect(client.generate).toHaveBeenCalledWith({
+      model: 'm',
+      system: 'SYS',
+      contents: [
+        { role: 'user', parts: [{ text: 'Hi.' }] },
+        { role: 'model', parts: [{ text: 'Hey.' }] },
+        { role: 'user', parts: [{ text: 'My plant died.\n\n(be brief)' }] },
+      ],
+      thinkingLevel: 'MINIMAL',
+      seed: 42,
     });
-    expect(typeof (body as { labels?: Record<string, string> }).labels?.ferni_job).toBe('string');
-    await vertexGenerate('p', 'm')('SYS', history, 'be brief');
-    const unseeded = JSON.parse(
-      (fetch.mock.calls[1] as unknown as [string, { body: string }])[1].body
-    ) as {
-      generationConfig: Record<string, unknown>;
-    };
-    expect(unseeded.generationConfig).not.toHaveProperty('seed');
-  });
-
-  it('retries a 429 or 5xx, and is empty after four tries', async () => {
-    vi.useFakeTimers();
-    const flaky = vi
-      .fn()
-      .mockResolvedValueOnce(new Response('', { status: 503 }))
-      .mockResolvedValueOnce(reply('Fine.'));
-    vi.stubGlobal('fetch', flaky);
-    const first = vertexGenerate('p', 'm')('S', history, 'r');
-    await vi.runAllTimersAsync();
-    expect(await first).toBe('Fine.');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('', { status: 429 }))
-    );
-    const never = vertexGenerate('p', 'm')('S', history, 'r');
-    await vi.runAllTimersAsync();
-    expect(await never).toBe('');
+    await vertexGenerate('m')('SYS', history, 'be brief');
+    expect(client.generate.mock.calls[1]?.[0]).toMatchObject({ seed: undefined });
   });
 });
 

@@ -9,9 +9,8 @@
  * module state, so head and base run as separate processes.
  */
 import { fileURLToPath } from 'node:url';
-import { GoogleAuth } from 'google-auth-library';
 
-import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
+import { generate } from '../first-call-eval/vertex.js';
 
 export interface Turn {
   who: 'agent' | 'user';
@@ -58,8 +57,12 @@ export type Variant = 'current' | 'shaped';
 export interface Prompting {
   system: string;
   /**
-   * With a seed, the shape is drawn the way a live call draws it (seeded by the
-   * call and the caller's words), so two trees asked with one seed draw alike.
+   * With a seed, the shape is drawn with a live call's seeding (the call's seed
+   * and the caller's words), so two trees asked with one seed draw alike. Only
+   * the words steer it: the listening reply, the signals a live turn adds
+   * (understanding, support hold, own story, recent turns, quiet caller,
+   * playful, heavy moment, laugh cap, call trouble, crisis risk, substance)
+   * and the vocal burst are not replayed.
    */
   reminder: (history: Turn[], seed?: number) => string;
 }
@@ -100,57 +103,26 @@ export type Generate = (
 ) => Promise<string>;
 
 /**
- * One reply per call, the way the cascade asks: thinking MINIMAL, temperature
- * 0.8, the reminder on the last caller message. `seed` makes a repeat of the
- * same request return the same reply where the model honours it. A reply that
- * never comes back (four tries) is ''.
+ * One reply per call, the way the cascade asks: thinking MINIMAL, the reminder
+ * on the last caller message, through the shared eval client
+ * (first-call-eval/vertex.ts: temperature 0.8, billing labels, retries, ''
+ * after the last failure). `seed` makes a repeat of the same request return the
+ * same reply where the model honours it.
  */
 export function vertexGenerate(
-  project: string,
   model = process.env.CASCADE_LLM_MODEL ?? 'gemini-3.5-flash'
 ): Generate {
-  const auth = new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
-  const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`;
-  return async (system, history, reminder, seed) => {
-    const contents = history.map((t, i) => ({
-      role: t.who === 'agent' ? 'model' : 'user',
-      parts: [{ text: i === history.length - 1 ? `${t.text}\n\n(${reminder})` : t.text }],
-    }));
-    const body = JSON.stringify(
-      withBillingLabels({
-        systemInstruction: { parts: [{ text: system }] },
-        contents,
-        generationConfig: {
-          temperature: 0.8,
-          maxOutputTokens: 400,
-          thinkingConfig: { thinkingLevel: 'MINIMAL' },
-          ...(seed === undefined ? {} : { seed }),
-        },
-      })
-    );
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const token = await auth.getAccessToken();
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body,
-      }).catch(() => null);
-      if (!res || res.status === 429 || res.status >= 500) {
-        await new Promise((r) => {
-          setTimeout(r, 1500 * (attempt + 1));
-        });
-        continue;
-      }
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      return (json.candidates?.[0]?.content?.parts ?? [])
-        .map((p) => p.text ?? '')
-        .join('')
-        .trim();
-    }
-    return '';
-  };
+  return async (system, history, reminder, seed) =>
+    generate({
+      model,
+      system,
+      contents: history.map((t, i) => ({
+        role: t.who === 'agent' ? 'model' : 'user',
+        parts: [{ text: i === history.length - 1 ? `${t.text}\n\n(${reminder})` : t.text }],
+      })),
+      thinkingLevel: 'MINIMAL',
+      seed,
+    });
 }
 
 /** Runs `jobs` with at most `width` in flight; results keep the jobs' order. */

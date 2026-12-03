@@ -40,7 +40,7 @@ const { values, positionals } = parseArgs({
 });
 const project = process.env.GOOGLE_CLOUD_PROJECT;
 if (!project) throw new Error('Set GOOGLE_CLOUD_PROJECT');
-const generate = vertexGenerate(project);
+const generate = vertexGenerate();
 const prompting = await promptingFor(HERE_ROOT, values.variant as Variant);
 
 const moments = positionals.flatMap((f) =>
