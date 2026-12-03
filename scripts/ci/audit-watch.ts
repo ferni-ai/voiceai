@@ -12,7 +12,7 @@
  *   node --experimental-strip-types scripts/ci/audit-watch.ts --dry-run --from <audit.json>
  *       prints the issue body it would write for a saved report; touches nothing
  *   node --experimental-strip-types scripts/ci/audit-watch.ts --summary-json <file>
- *       writes the advisory count per severity to <file> and touches no issue: Security Scan's
+ *       writes the critical and high counts to <file> and touches no issue: Security Scan's
  *       Slack alert reads it, so the webhook secret stays in that workflow and this one has none
  *
  * Output that is not an audit report (a registry error, an empty file), or an exit code that
@@ -95,17 +95,18 @@ export function highAdvisories(text: string): Advisory[] {
   );
 }
 
+/**
+ * Critical and high only. The audit runs at --audit-level=high, which leaves moderate and lower
+ * out of `advisories` (metadata still counts them), so a 0 for those would be false.
+ */
 export interface Counts {
   critical: number;
   high: number;
-  moderate: number;
-  low: number;
-  info: number;
 }
 
-/** How many advisories the report lists at each severity, each advisory counted once. */
+/** How many high-or-above advisories the report lists, each advisory counted once. */
 export function severityCounts(text: string): Counts {
-  const counts: Counts = { critical: 0, high: 0, moderate: 0, low: 0, info: 0 };
+  const counts: Counts = { critical: 0, high: 0 };
   for (const a of readReport(text).values()) {
     const s = a.severity as keyof Counts;
     if (Object.hasOwn(counts, s)) counts[s] += 1;
@@ -222,7 +223,7 @@ function flag(args: string[], name: string): string | undefined {
 function writeSummary(deps: Deps, file: string, text: string): void {
   const counts = severityCounts(text);
   deps.writeFile(file, `${JSON.stringify(counts)}\n`);
-  deps.log(`Audit summary: ${JSON.stringify(counts)}`);
+  deps.log(`High-or-above audit: ${JSON.stringify(counts)}`);
 }
 
 export function run(args: string[], deps: Deps): void {

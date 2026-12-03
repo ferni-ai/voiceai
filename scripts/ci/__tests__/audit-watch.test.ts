@@ -35,18 +35,34 @@ const advisory = (
   findings: versions.map((version) => ({ version, paths: [`.>${name}`] })),
 });
 
+const HIGH_ADVISORIES = {
+  '900001': advisory('quillfeather', 'high', 'GHSA-aaaa-0001-test', '>=2.4.1', ['2.4.0']),
+  '900002': advisory('brassknob', 'critical', 'GHSA-aaaa-0002-test', '>=0.9.3', [
+    '0.9.1',
+    '0.9.2',
+    '0.9.1',
+  ]),
+  '900005': advisory('quillfeather', 'high', 'GHSA-aaaa-0001-test', '>=2.4.1', ['2.4.0']),
+};
+
+/**
+ * Shaped like `pnpm audit --audit-level=high --json`, the command the watch runs: `advisories`
+ * holds high and critical only, while metadata still counts every severity.
+ */
 const REPORT = JSON.stringify({
   actions: [],
+  advisories: HIGH_ADVISORIES,
+  muted: [],
+  metadata: { vulnerabilities: { info: 0, low: 4, moderate: 17, high: 1, critical: 1 } },
+});
+
+/** A full report (`pnpm audit --json`, no level), as a saved file given to --from may be. */
+const FULL_REPORT = JSON.stringify({
+  actions: [],
   advisories: {
-    '900001': advisory('quillfeather', 'high', 'GHSA-aaaa-0001-test', '>=2.4.1', ['2.4.0']),
-    '900002': advisory('brassknob', 'critical', 'GHSA-aaaa-0002-test', '>=0.9.3', [
-      '0.9.1',
-      '0.9.2',
-      '0.9.1',
-    ]),
+    ...HIGH_ADVISORIES,
     '900003': advisory('moss-lantern', 'moderate', 'GHSA-aaaa-0003-test', '>=1.1.0', ['1.0.0']),
     '900004': advisory('tin-whistle', 'low', 'GHSA-aaaa-0004-test', '>=3.0.0', ['2.9.9']),
-    '900005': advisory('quillfeather', 'high', 'GHSA-aaaa-0001-test', '>=2.4.1', ['2.4.0']),
   },
   muted: [],
   metadata: { vulnerabilities: { info: 0, low: 1, moderate: 1, high: 1, critical: 1 } },
@@ -65,7 +81,7 @@ const writes = (calls: string[][]) => calls.filter((c) => c[1] !== 'list');
 
 describe('highAdvisories', () => {
   it('keeps high and critical only, critical first, one row per advisory', () => {
-    const rows = highAdvisories(REPORT);
+    const rows = highAdvisories(FULL_REPORT);
     expect(rows.map((r) => [r.pkg, r.severity, r.fixedIn])).toEqual([
       ['brassknob', 'critical', '>=0.9.3'],
       ['quillfeather', 'high', '>=2.4.1'],
@@ -105,7 +121,7 @@ describe('checkExitAgrees', () => {
 
 describe('issueBody', () => {
   it('has one table row per advisory with package, severity, fixed-in and installed', () => {
-    const body = issueBody(highAdvisories(REPORT), 'https://example.test/run/1', '2030-01-02');
+    const body = issueBody(highAdvisories(FULL_REPORT), 'https://example.test/run/1', '2030-01-02');
     expect(body).toContain('found 2 high or critical advisories on 2030-01-02');
     expect(body).toContain(
       '| brassknob | critical | >=0.9.3 | [GHSA-aaaa-0002-test](https://github.com/advisories/GHSA-aaaa-0002-test) | 0.9.1, 0.9.2 |'
@@ -183,8 +199,8 @@ describe('syncIssue keeps one open issue', () => {
 });
 
 describe('severityCounts', () => {
-  it('counts each advisory once at its severity', () => {
-    expect(severityCounts(REPORT)).toEqual({ critical: 1, high: 1, moderate: 1, low: 1, info: 0 });
+  it('counts each high or critical advisory once, and nothing else', () => {
+    expect(severityCounts(REPORT)).toEqual({ critical: 1, high: 1 });
   });
 
   it('throws on a registry error object instead of counting zero', () => {
@@ -200,32 +216,41 @@ function fakeDeps(
 ): Deps & {
   calls: string[][];
   files: Map<string, string>;
+  logs: string[];
 } {
   const { gh, calls } = fakeGh([]);
   const files = new Map<string, string>();
+  const logs: string[] = [];
   return {
     audit: () => ({ status, stdout }),
     gh,
     readFile: () => stdout,
     writeFile: (path, text) => files.set(path, text),
-    log: () => undefined,
+    log: (line) => logs.push(line),
     calls,
     files,
+    logs,
   };
 }
 
 describe('run --summary-json (the Slack alert in security-scan.yml reads this)', () => {
-  it('writes the count per severity and touches no issue', () => {
+  it('writes the critical and high counts and touches no issue', () => {
     const deps = fakeDeps(REPORT, 1);
     run(['--summary-json', '/out/summary.json'], deps);
     expect(JSON.parse(deps.files.get('/out/summary.json') ?? 'null')).toEqual({
       critical: 1,
       high: 1,
-      moderate: 1,
-      low: 1,
-      info: 0,
     });
     expect(deps.calls).toEqual([]);
+  });
+
+  it('publishes no moderate, low or info value, though the report metadata counts them', () => {
+    const deps = fakeDeps(REPORT, 1);
+    run(['--summary-json', '/out/summary.json'], deps);
+    const published = deps.files.get('/out/summary.json') ?? '';
+    expect(Object.keys(JSON.parse(published))).toEqual(['critical', 'high']);
+    expect([published, ...deps.logs].join('\n')).not.toMatch(/moderate|\blow\b|info/);
+    expect(deps.logs).toEqual(['High-or-above audit: {"critical":1,"high":1}']);
   });
 
   it('goes red and writes nothing when the audit did not run', () => {
@@ -307,6 +332,14 @@ describe('no workflow runs the dependency audit fail-open', () => {
     expect(runs.some((r) => r.includes('audit-watch.ts --summary-json'))).toBe(true);
     const alert = steps.find((s) => s.run?.includes('SLACK_WEBHOOK_URL'));
     expect(alert?.run).toMatch(/jq -er '\.critical'/);
+  });
+
+  it("Security Scan's table shows only critical and high, under a high-or-above heading", () => {
+    const steps = workflow('security-scan.yml').jobs?.['dependency-audit']?.steps ?? [];
+    const table = steps.find((s) => s.name === 'Summarize')?.run ?? '';
+    expect(table).toContain('High-or-above audit');
+    expect(table).toContain('keys == ["critical", "high"]');
+    expect(table).not.toMatch(/moderate|\blow\b|info/);
   });
 
   it('Audit watch uses no secrets: the webhook stays in Security Scan', () => {

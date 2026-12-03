@@ -56,9 +56,13 @@ jobs:
       - name: Summarize
         run: |
           summary="$RUNNER_TEMP/audit-summary.json"
-          jq -e '[.critical, .high, .moderate, .low] | all(type == "number")' "$summary" > /dev/null
-          jq -r '"| Severity | Count |", "|----------|-------|", (to_entries[] | "| \(.key) | \(.value) |")' \
-            "$summary" >> "$GITHUB_STEP_SUMMARY"
+          # Exactly critical and high: the audit runs at --audit-level=high and lists nothing below it.
+          jq -e 'keys == ["critical", "high"] and all(.[]; type == "number")' "$summary" > /dev/null
+          {
+            echo "High-or-above audit"
+            echo
+            jq -r '"| Severity | Count |", "|----------|-------|", (to_entries[] | "| \(.key) | \(.value) |")' "$summary"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Alert on critical vulnerabilities (scheduled runs only)
         if: github.event_name == 'schedule'
