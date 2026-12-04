@@ -23,8 +23,9 @@ import { flagOn } from '../../config/env-flag.js';
 import { eventState } from '../../understanding/temporal/event-state.js';
 import { resolveTimes, warmTemporalParser } from '../../understanding/temporal/resolve-time.js';
 import { sentenceTense } from '../../understanding/temporal/tense.js';
-import { targetDateAhead } from '../../utils/calendar-days.js';
-import { isValidTimeZone } from '../../utils/time-zone.js';
+// localDayKey: the caller's YYYY-MM-DD from the shared per-zone formatter (UTC for no or an
+// unknown zone), not a new Intl.DateTimeFormat on every hello.
+import { localDayKey, targetDateAhead } from '../../utils/calendar-days.js';
 import type { CallerHistory } from './greeting-direction.js';
 import { recentCallRestraintEnabled } from './welcome-back.js';
 
@@ -34,16 +35,6 @@ if (flagOn('TEMPORAL_RESOLVER')) void warmTemporalParser();
 /** Added to the hello's direction on a same-day return (RECENT_CALL_RESTRAINT). */
 export const SAME_DAY_DIRECTION =
   ' You already talked earlier today: just a plain hello and how they are doing, and let them lead. Do not open with anything from earlier, and never guess how something went.';
-
-/** YYYY-MM-DD of an instant where the caller is (UTC when the zone is unknown). */
-export function localYmd(at: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: isValidTimeZone(timeZone) ? timeZone : 'UTC',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(at));
-}
 
 const DAY = 86_400_000;
 
@@ -136,8 +127,8 @@ export function commitmentAhead(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   if (c.targetDate !== undefined && targetDateAhead(c.targetDate, now, timeZone)) return true;
-  const today = localYmd(now, timeZone);
-  const saidOn = Number.isFinite(c.createdAt) ? localYmd(c.createdAt, timeZone) : undefined;
+  const today = localDayKey(now, timeZone);
+  const saidOn = Number.isFinite(c.createdAt) ? localDayKey(c.createdAt, timeZone) : undefined;
   if (saidOn && flagOn('TEMPORAL_RESOLVER', env)) {
     return resolvedAhead(c.statement, c.createdAt, now, timeZone);
   }
@@ -160,7 +151,7 @@ export function openingRestraint(
   now: number = Date.now(),
   env: Record<string, string | undefined> = process.env
 ): OpeningRestraint {
-  const today = localYmd(now, timeZone);
+  const today = localDayKey(now, timeZone);
   const sameDay = history?.daysSince === 0 && recentCallRestraintEnabled(env);
   const allows = (thread: string | undefined): boolean =>
     thread === undefined || (!sameDay && !namesDayAhead(thread, today));
