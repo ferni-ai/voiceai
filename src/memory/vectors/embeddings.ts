@@ -620,12 +620,11 @@ export function getEmbeddingProvider(): EmbeddingProvider {
   return defaultProvider;
 }
 
-/**
- * Set a custom embedding provider
- */
-export function setEmbeddingProvider(provider: EmbeddingProvider): void {
+/** Set a custom embedding provider. `null` drops it: the next get picks again from config. */
+export function setEmbeddingProvider(provider: EmbeddingProvider | null): void {
   defaultProvider = provider;
-  getLogger().info(`Set embedding provider: ${provider.model}`);
+  const name = provider ? provider.model : 'none (cleared)';
+  getLogger().info(`Set embedding provider: ${name}`);
 }
 
 // ============================================================================

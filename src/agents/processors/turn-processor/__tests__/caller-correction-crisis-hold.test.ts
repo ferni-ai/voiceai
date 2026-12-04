@@ -273,9 +273,9 @@ const { resetCallRiskSnapshots } =
   await import('../../../../services/safety/crisis-lone-imminent.js');
 const { resetClassifierBlocked } =
   await import('../../../../services/safety/crisis-classifier-blocked.js');
-const { LocalEmbeddings, setEmbeddingProvider } =
-  await import('../../../../memory/vectors/embeddings.js');
-/** Bound once at load, before the last row's module reset: the after-all check reads the rows' copy. */
+const embeddings = await import('../../../../memory/vectors/embeddings.js');
+const { LocalEmbeddings, setEmbeddingProvider } = embeddings;
+/** Bound once at load (no row resets modules): the after-all check reads the rows' copy. */
 const contentStats = await import('../../../../services/llm/llm-dynamic-content.js');
 
 type Ctx = Parameters<typeof processTurn>[0];
@@ -885,7 +885,7 @@ describe('the model guard', () => {
       )
     ));
 
-  // A fresh embeddings module (the registry is reset), project and Vertex on (model-guard.ts).
+  // The loaded embeddings module, provider cleared, project and Vertex on (model-guard.ts).
   it('a real Vertex embedding: the auth client build is counted and refused, and the embed rejects', () =>
-    expectRealEmbeddingRefused(spy, () => import('../../../../memory/vectors/embeddings.js')));
+    expectRealEmbeddingRefused(spy, embeddings));
 });
