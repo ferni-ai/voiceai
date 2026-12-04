@@ -99,7 +99,8 @@ export {
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
 export { SOFT_CRISIS_CHECK } from './crisis-agreement.js';
-// Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts).
+// Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts),
+// and the spoken AI notice waits out calm turns (ai-notice-wiring.ts).
 export { onCrisisRiskNoted } from './crisis-call-risk.js';
 
 // ============================================================================
