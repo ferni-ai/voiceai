@@ -14,19 +14,22 @@ import {
   attachCutReplyHistory,
   noteGeneratedForCut,
 } from '../cut-reply-history.js';
-import {
-  CAPTION_SYLLABLES_PER_SEC,
-  HEARD_EXTRA,
-  HEARD_MARK,
-  attachHeardText,
-  heardPrefix,
-} from '../heard-text.js';
+import { attachHeardText, heardTextOf } from '../heard-text.js';
 import { setPlayoutHeld } from '../playout-hold.js';
 
 const logged = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock('../../../utils/safe-logger.js', () => ({
   createLogger: () => ({ info: logged.info, warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
+
+/** What the model, TOLD_THIS_CALL and the transcript read at the end of a cut reply. */
+const HEARD_MARK = '[cut off]';
+/**
+ * LiveKit's caption pace, syllables a second (agents transcription/synchronizer.js
+ * STANDARD_SPEECH_RATE, not exported). The commit must count words at this pace; the rows
+ * below pin it.
+ */
+const CAPTION_SYLLABLES_PER_SEC = 3.83;
 
 const ON = { HEARD_TEXT_ONLY: 'on' };
 const BOTH = { HEARD_TEXT_ONLY: 'on', CUT_REPLY_IN_HISTORY: 'on' };
@@ -92,13 +95,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('heardPrefix', () => {
-  it('counts a word only once all of it played, and keeps the punctuation', () => {
+describe('heard words', () => {
+  it('a word counts only once all of it played, and the punctuation is kept', () => {
     const text = 'Okay, so honestly, the plan works.';
     // Okay(2) so(1) hon-est-ly(3): 3.5 syllables of playout covers "Okay, so" only.
-    expect(heardPrefix(text, (3.5 * 1000) / CAPTION_SYLLABLES_PER_SEC)).toBe('Okay, so');
-    expect(heardPrefix(text, 0)).toBe('');
-    expect(heardPrefix(text, 60_000)).toBe(text);
+    const cut = (ms: number) => {
+      const s = callSession();
+      play(s, ms);
+      return commit(s, text, true).textContent;
+    };
+    expect(cut((3.5 * 1000) / CAPTION_SYLLABLES_PER_SEC)).toBe(`Okay, so ${HEARD_MARK}`);
+    expect(cut(0)).toBe(HEARD_MARK);
+    expect(cut(60_000)).toBe(`${text} ${HEARD_MARK}`);
   });
 });
 
@@ -108,7 +116,7 @@ describe('attachHeardText', () => {
     const handle = play(s, msFor(5));
     const item = commit(s, TWENTY, true); // say(): LiveKit commits the whole text
     expect(item.textContent).toBe(`${first(5)} ${HEARD_MARK}`);
-    expect(item.extra[HEARD_EXTRA]).toBe(true);
+    expect(heardTextOf(item)).toBe(first(5)); // marked as cut: the heard part reads back unmarked
     expect(assistantTexts(s.agent)).toEqual([`${first(5)} ${HEARD_MARK}`]);
     expect(handle.chatItems).toHaveLength(0);
   });

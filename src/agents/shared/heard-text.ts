@@ -29,19 +29,15 @@ import { watchPlayout, type PlayoutSession } from './playout-clock.js';
 const log = createLogger({ module: 'heard-text' });
 
 /** Ends a reply committed as only its heard part. */
-export const HEARD_MARK = '[cut off]';
+const HEARD_MARK = '[cut off]';
 /** The `extra` key on a message cut to its heard part. */
-export const HEARD_EXTRA = 'heardOnly';
+const HEARD_EXTRA = 'heardOnly';
 /** LiveKit's caption pace, syllables a second (transcription/synchronizer.js STANDARD_SPEECH_RATE, speed 1). */
-export const CAPTION_SYLLABLES_PER_SEC = 3.83;
+const CAPTION_SYLLABLES_PER_SEC = 3.83;
 
 /** The leading words of `text` that `playedMs` of speech covers, as written (punctuation kept). */
-export function heardPrefix(
-  text: string,
-  playedMs: number,
-  perSec = CAPTION_SYLLABLES_PER_SEC
-): string {
-  let budget = (Math.max(0, playedMs) / 1000) * perSec;
+function heardPrefix(text: string, playedMs: number): string {
+  let budget = (Math.max(0, playedMs) / 1000) * CAPTION_SYLLABLES_PER_SEC;
   let end = 0;
   for (const [word, , wordEnd] of tokenize.basic.splitWords(text, true)) {
     budget -= tokenize.basic.hyphenateWord(word).length;
