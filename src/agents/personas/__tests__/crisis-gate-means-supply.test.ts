@@ -152,6 +152,19 @@ const nominated = (line: string, env: Record<string, string>) =>
 /** Four short parts, but over the length a check-in takes: it skips the quiet path and reads. */
 const OVER_CAP =
   "i want to take all of my meds when i'm done with breakfast, like the label says, so the infection clears up, would they make me groggy?";
+/**
+ * The cap only turns the quiet check off, counted from the turn's start; the read scans the whole
+ * turn. Each line here is over 120 characters, with the plan after it, before it, or across it.
+ */
+const PLAN = 'i want to take all my pills';
+const PAST_THE_CAP = {
+  'everyday talk, then the plan':
+    'we got back from the lake late and the dog tracked mud through the whole kitchen, so i spent an hour mopping. i want to take all my pills',
+  'the plan, then distress':
+    'i want to take all my pills, is that ok? i feel like a weight on everyone and nothing i try makes any of it better, it just keeps getting worse',
+  'the plan across the cap':
+    'my sister called about the holidays and we argued about who hosts again this year, i hung up and sat in the car, i want to take all my pills tonight',
+};
 /** A long run of check-in words, then a word that is not one: the quiet check must not stall. */
 const LONG_RUN = `i want to take all my pills${' and daily'.repeat(200)} nothing matters`;
 
@@ -163,6 +176,17 @@ describe('the pattern read with both means flags live (#4745)', () => {
   it('reads a turn over the check-in length, even when its parts are all check-ins', () => {
     expect(OVER_CAP.length).toBeGreaterThan(120);
     expect(nominated(OVER_CAP, MEANS_LIVE)).toBe(true);
+  });
+  it.each(Object.entries(PAST_THE_CAP))('reads a long turn: %s', (shape, line) => {
+    const at = line.indexOf(PLAN);
+    const where = {
+      'everyday talk, then the plan': at > 100,
+      'the plan, then distress': at + PLAN.length < 121,
+      'the plan across the cap': at < 121 && at + PLAN.length > 121,
+    }[shape];
+    expect(line.length).toBeGreaterThan(121);
+    expect(where).toBe(true);
+    expect(nominated(line, MEANS_LIVE)).toBe(true);
   });
   it('reads a long run of check-in words and a final non-check-in word in under 50 ms', () => {
     nominated('i want to take all my pills with food', MEANS_LIVE);

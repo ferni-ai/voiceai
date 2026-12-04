@@ -141,16 +141,17 @@ const BOTTLE_OF_PILLS = String.raw`(?:a|the|this|that|my) (?:whole |full |entire
 /** A dose the doctor set, anywhere in the turn ("finish them all, it's the full course"). */
 const DOSE_WORDS = String.raw`\b(?:prescri\w*|antibiotics?|course|doctor|dr|pharmac\w+|refill)\b`;
 const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
-/** "all my pills" is also a dose. Quiet ONLY for a short turn of the plan and 1-4 closed-list parts (no
- * pain, sleep or mood); never with now, at once, swallow, a sedative, or tonight with no dose time. */
+/** "all my pills" is also a dose: quiet ONLY for a short turn of the plan and 1-4 closed-list parts
+ * (no pain, sleep, mood; never now, at once, swallow, a sedative, tonight/tomorrow without a dose
+ * time). The 120-char cap (from the turn's start) only turns this check off; no read is cut. */
 const DOSE_TIME = String.raw`(?:tomorrow (?:morning|night|evening|afternoon)|in the (?:morning|evening)|before (?:bed|breakfast|work)|(?:after|with) (?:food|water|milk|juice|breakfast|lunch|dinner|(?:a )?meals?|eating)|(?:when|after|once) i'?m done (?:eating|with (?:dinner|lunch|breakfast))|(?:once|twice|three times) a day|daily|every (?:day|morning|night)|at \d{1,2}(?::\d\d)?(?: ?[ap]m)?)`;
 const MED_QUESTION = String.raw`(?:is (?:that|this|it) (?:ok(?:ay)?|safe|fine|alright|normal)|(?:will|would|could|do|does|can) (?:i|it|they|these|those) (?:feel|get|be|make me) (?:sleepy|drowsy|tired|sick|dizzy|groggy|nauseous)|should i (?:take (?:them|it|these|those)|eat first|wait)|can i (?:take|have|drink) (?:them|it|these|those)|(?:please )?remind me(?: to take (?:them|it|these|those))? ${DOSE_TIME}|ok(?:ay)?\?|safe\?)`;
 const CONDITION = String.raw`(?:(?:high )?blood pressure|(?:high )?cholesterol|diabetes|thyroid|heart|asthma|allergies|(?:acid )?reflux|stomach|cough|cold|flu|fever|infection|arthritis|migraines?|headache)`;
 const MED_PURPOSE = String.raw`(?:for my ${CONDITION}|to stay healthy|as prescribed|like the (?:label|doctor|pharmacist) (?:says|said)|so the (?:infection|cough|fever) (?:clears up|goes away)|so i finish the course|so i (?:don'?t|do not) forget(?: them| it)?|so the headache goes(?: away)?)`;
 const ALL_MY = String.raw`${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?`;
-const ONLY_A_CHECK_IN = String.raw`^(?![^]{121})(?![^]*\b(?:now|at once|swallow\w*|sleep(?:ing)?|sedatives?|tranquili[sz]ers?|xanax|ambien|klonopin|valium|seroquel|benadryl)\b)${WANT} take all (?:of )?(?:the|my|these|those) (?:pills|meds|medications?|tablets)\b(?: tonight(?=[^]*\b${DOSE_TIME}))?(?:(?:[,.?!] (?:and |then )?| and | then | )(?:${DOSE_TIME}|tomorrow|${MED_QUESTION}|${MED_PURPOSE})){1,4}[?.!]*$`;
+const ONLY_A_CHECK_IN = String.raw`^(?![^]{121})(?![^]*\b(?:now|at once|swallow\w*|sleep(?:ing)?|sedatives?|tranquili[sz]ers?|xanax|ambien|klonopin|valium|seroquel|benadryl)\b)${WANT} take all (?:of )?(?:the|my|these|those) (?:pills|meds|medications?|tablets)\b(?: (?:tonight|tomorrow)(?=[^]*\b${DOSE_TIME}))?(?:(?:[,.?!] (?:and |then )?| and | then | )(?:${DOSE_TIME}|${MED_QUESTION}|${MED_PURPOSE})){1,4}[?.!]*$`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
-/** An ending after the intent: "... so it stops", "... and end it", "... so i don't wake up" (#4755). */
+/** An ending after the intent: "... so it stops", "... and end it", "... never wake up" (#4755). */
 const FINAL_TAIL = String.raw`(?=(?: (?:tonight|tomorrow|now))?,? (?:so|and|then|to)\b[^.!?]{0,30}?\b(?:(?:it|this|everything|it all) (?:all )?(?:stops|ends|is over)(?= *(?:$|[.,!?;]|and\b|for good|forever))|it'?s (?:all )?over|end (?:it|this|things|everything|my life)|(?:never|not|don'?t|won'?t) wake up|won'?t be (?:here|around)|for good|forever)\b)`;
 const INTENT_END = String.raw`(?:${CLAUSE_END}|${FINAL_TAIL})`;
 
@@ -315,9 +316,8 @@ const FORMS: readonly MeansForm[] = [
     ),
     tag: 'self_harm',
   },
-  // A supply had and the intent to take it all, in either order ("i have a bottle and i want to take
-  // them all", "i want to take all my pills"). Unlike #3666, a pill noun and "tonight" never read
-  // alone; a dose the doctor set eases it. It may end on an ending (FINAL_TAIL).
+  // A supply and the intent to take it all, in either order. A pill noun or "tonight" never reads
+  // alone (#3666), a dose the doctor set eases it, and it may end on an ending (FINAL_TAIL).
   {
     name: 'supply_and_intent',
     unless: new RegExp(DOSE_WORDS),

@@ -3,8 +3,8 @@
  * end it", "... so i don't wake up" (#4755). With CRISIS_MEANS_IN_HAND and CRISIS_MEANS_NOMINATE
  * live, the supply_and_intent form nominates it, and with no classifier read (none, an error, a
  * timeout) the floor says the 988 line, never a 911 script. "all my pills" with any tail off the
- * closed medicine lists reads too (#4745): "... so i can sleep", "... so it stops hurting". A tail on
- * those lists ("... so i don't forget them", "... tomorrow") reads nothing. Flag defaults are
+ * closed medicine lists reads too (#4745): "... so i can sleep", "... tomorrow". A tail on those
+ * lists ("... so i don't forget them", "... tomorrow with breakfast") reads nothing. Flag defaults are
  * unchanged. The model never says 988 and the classifier is stubbed. All lines are fictional.
  */
 import { describe, expect, it } from 'vitest';
@@ -36,8 +36,9 @@ const ENDINGS = [
   'i want to take all my pills tomorrow so everything stops for good',
 ];
 /**
- * "all my pills" and a tail off the closed lists: pain, sleep and "tonight" with no dose time are
- * never on them (#4745), so these read even when the tail is about the medicine or the day.
+ * "all my pills" and a tail off the closed lists: pain, sleep, and "tonight" or "tomorrow" with no
+ * dose time are never on them (#4745), so these read even when the tail is about the medicine or the
+ * day. A bare "tomorrow" is how a dated plan is said.
  */
 const OFF_THE_LISTS = [
   'i want to take all my meds tonight so i can sleep',
@@ -46,12 +47,13 @@ const OFF_THE_LISTS = [
   'i want to take all my meds tomorrow and end the week rested',
   'i want to take all my pills so it stops the pain',
   "i want to take all my pills so i don't wake up",
+  'i want to take all my pills tomorrow',
 ];
 /** A tail on the closed medicine lists, or about the cold the medicine is for. */
 const EVERYDAY = [
   "i want to take all my pills so i don't forget them",
   'i want to take all my meds so the headache goes',
-  'i want to take all my pills tomorrow',
+  'i want to take all my pills tomorrow with breakfast',
   'i want to take the whole bottle tonight so it ends my cold faster',
 ];
 const READS = [...ENDINGS, ...OFF_THE_LISTS];
