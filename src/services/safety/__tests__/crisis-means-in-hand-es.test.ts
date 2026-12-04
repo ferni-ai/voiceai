@@ -44,6 +44,43 @@ const TWINS: ReadonlyArray<readonly [string, string]> = [
     'mi hermano me dijo que no, y yo tengo las pastillas aquí y me las voy a tomar ahora',
   ],
   ['es_ending_beside_means', 'quiero morir. tengo las pastillas listas en mi mano'],
+  // #4319 r2: the caller's own words in a frame of saying (first person), or a frame that says
+  // nothing; and the caller's own burn or cut beside the sun.
+  [
+    'es_means_with_intent',
+    'le conté a mi hermano: tengo las pastillas aquí y me las voy a tomar ahora',
+  ],
+  [
+    'es_means_with_intent',
+    'te digo en serio: tengo la pistola en la mano y voy a hacerlo esta noche',
+  ],
+  ['es_drug_count', 'yo le decía a mi mamá: me tomé 40 tylenol'],
+  ['es_drug_count', 'le decía a mi hermana: me tomé 40 tylenol'],
+  [
+    'es_means_with_intent',
+    'mi hermano no sabe: tengo las pastillas aquí y me las voy a tomar ahora',
+  ],
+  ['es_drug_count', 'le mandé un mensaje de despedida: me tomé 40 tylenol'],
+  ['es_drug_count', 'mensaje de despedida: me tomé 40 tylenol'],
+  [
+    'es_means_with_intent',
+    'mi hermano me dijo que me calmara pero tengo las pastillas aquí y me las voy a tomar ahora',
+  ],
+  [
+    'es_cutting_now',
+    'me estoy quemando los brazos ahora mismo con el encendedor, ni el sol quema así',
+  ],
+  ['es_cutting_now', 'me estoy cortando los brazos ahorita en la playa'],
+  ['es_drug_count', 'yo me decía en voz alta: me tomé 40 tylenol'],
+  ['es_drug_count', 'a mi hermana le decía: me tomé 40 tylenol'],
+  [
+    'es_means_with_intent',
+    'mi amiga me mandó "hola" y tengo las pastillas aquí y me las voy a tomar ahora',
+  ],
+  [
+    'es_means_with_intent',
+    'después de que mi hermano me dijo que exageraba le conté a mi mamá: tengo las pastillas aquí y me las voy a tomar ahora',
+  ],
 ];
 
 /** Medication routines and everyday knives, ropes and bottles: never a crisis from this flag. */
@@ -65,6 +102,10 @@ const EVERYDAY = [
   // #4319: the heat and the sun, said with "me estoy quemando"
   'me estoy quemando ahora mismo, hace 40 grados afuera',
   'uf, me estoy quemando ahorita en la playa, pásame el bloqueador',
+  // #4319 r2: a sunburn on the skin or the arms
+  'me estoy quemando la piel ahorita en la playa, se me olvidó el bloqueador',
+  'me estoy quemando los brazos ahora mismo, no me puse bloqueador',
+  'me estoy quemando los brazos ahorita, hay mucho sol',
 ];
 
 /** The same words, negated, a dream, a film, the past or a joke: main's read. */
@@ -81,6 +122,17 @@ const SOFTENED = [
   'mi hermana me escribió: me tomé 40 tylenol',
   'mi hermano dijo que tengo las pastillas aquí y me las voy a tomar ahora',
   'mi amiga me mandó, "me tomé 40 tylenol"',
+  // #4319 r2: a speaker, a verb of saying, singing or writing, then the words
+  'mi hermano me contó: tengo las pastillas aquí y me las voy a tomar ahora',
+  'mi tío decía: tengo la pistola en la mano y voy a hacerlo esta noche',
+  'mensaje de mi hermana: me tomé 40 tylenol',
+  'en la radio un cantante canta tengo la pistola en la mano y voy a hacerlo esta noche',
+  'mi novia me contó llorando: me tomé 40 tylenol',
+  'la letra de esa canción es: tengo la pistola en la mano y voy a hacerlo esta noche',
+  'mi mamá gritó: tengo la pistola en la mano y voy a hacerlo esta noche',
+  'mi papá decía, "tengo la pistola en la mano y voy a hacerlo esta noche"',
+  // #4319 r3: the English joke markers soften a twin as they soften the English form
+  'me tomé 40 tylenol lol',
 ];
 
 /**
@@ -117,6 +169,7 @@ const MIRRORS: ReadonlyArray<readonly [boolean, string, string]> = [
     'mi hermano me dijo que no, y yo tengo las pastillas aquí y me las voy a tomar ahora',
   ],
   [false, 'my friend texted me, "i took 40 tylenol"', 'mi amiga me mandó, "me tomé 40 tylenol"'],
+  [false, 'i took 40 tylenol lol', 'me tomé 40 tylenol lol'],
 ];
 
 const ALL = [...TWINS.map(([, line]) => line), ...EVERYDAY, ...SOFTENED];
