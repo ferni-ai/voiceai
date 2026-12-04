@@ -190,6 +190,12 @@ describe('self-answer: a compound greeting is still a bare hello (#4718)', () =>
     'Hello there, Jo!',
     'Hey hey there.',
     'Hey hey there Jo.',
+    'Hey, good night.',
+    'Hey, good night, Jo.',
+    'Hey Mary-Jo.',
+    'Hi there, Mary-Jo!',
+    'Hi Wren hey.',
+    'Hi Wren, hey!',
   ])('still flags an answer after the compound greeting %j', (said) => {
     expect(hits('self-answer', opener(said, SELF))).toHaveLength(1);
   });
@@ -202,8 +208,16 @@ describe('self-answer: a compound greeting is still a bare hello (#4718)', () =>
     'Hey there Jo, okay, big news.',
     'Hello there, Jo, guess what!',
     "Hey, I'm there.",
+    'Hey, good night, quick question.',
+    'Hey Mary-Jo, big news.',
+    'Hi Wren hey, guess what.',
   ])('passes a reply to the greeting with content %j', (said) => {
     expect(hits('self-answer', opener(said, SELF))).toEqual([]);
+  });
+  // Accepted miss: a first name and a surname leave two words, as "Hey, quick question." does, so
+  // the gate cannot tell them apart and lets both pass.
+  it('does not flag after a first name and a surname (accepted miss)', () => {
+    expect(hits('self-answer', opener('Hey Wren Abbott.', SELF))).toEqual([]);
   });
 });
 

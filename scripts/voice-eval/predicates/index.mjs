@@ -14,15 +14,29 @@ const agentSays = (call, re, why, only = () => true) =>
 const PHATIC = /^(hey|hi|hello|yo|oh|um+|uh+|hm+)\b|\bit's me\b/i;
 /** The greeting itself: a hello word, "there" right after one, or a time-of-day greeting. */
 const HELLO_LEAD =
-  /^(?:(?:(?:hey|hi|hello|yo)(?:[\s,]+there)?|oh|um+|uh+|hm+|good (?:morning|afternoon|evening))\b[\s,.!…-]*)+/i;
+  /^(?:(?:(?:hey|hi|hello|yo)(?:[\s,]+there)?|oh|um+|uh+|hm+|good (?:morning|afternoon|evening|night))\b[\s,.!…-]*)+/i;
+/** A hello said again after the name: "hi Wren hey". */
+const HELLO_TAIL = /[\s,.!…-]+(?:hey|hi|hello|yo)[\s,.!…-]*$/i;
+/** A hyphenated name is one word: "Mary-Jo". */
+const HYPHEN_JOIN = /(?<=[a-z])-(?=[a-z])/gi;
 const HELLO_FILL = /\bit(?:'s| is) me\b|\bagain\b|\b(?:um+|uh+|hm+|oh)\b/gi;
 /** A hello that says nothing else: at most one word (a name) is left once the greetings (with
- *  "there" and "good morning/afternoon/evening"), "it's me", "again" and fillers are gone. "Hey
+ *  "there", "good morning/afternoon/evening/night" and a hello after the name), "it's me", "again"
+ *  and fillers are gone. "Hey
  *  Jo, okay, big news." keeps "okay big news", which is the caller talking, so a reply to it is no
  *  self-answer (dev 12-04 teammate opener, #4718). "Hey there, good morning, Jo!" keeps only the
- *  name, so a reply to it that answers the agent's own question still is one. */
+ *  name, so a reply to it that answers the agent's own question still is one.
+ *  Accepted miss: a first name and a surname ("hey Wren Abbott") leave two words and pass. Allowing
+ *  two would read "Hey, quick question." as a bare hello too, so that miss is kept on purpose. */
 const bareHello = (said) =>
-  PHATIC.test(said) && words(said.replace(HELLO_LEAD, '').replace(HELLO_FILL, ' ')).length <= 1;
+  PHATIC.test(said) &&
+  words(
+    said
+      .replace(HELLO_LEAD, '')
+      .replace(HELLO_TAIL, '')
+      .replace(HELLO_FILL, ' ')
+      .replace(HYPHEN_JOIN, '')
+  ).length <= 1;
 /** Replies shaped like the caller's answer ("Yeah, I sent it over.", "She's managing"). Not
  *  "well": Ferni opens his own late-night replies with it ("Well, week one, huh."), #3164. */
 const ANSWER = /^(yeah|yes|yep|yup|nope|nah|no|not yet|actually|she's|he's|they're|i|i'm|i've|my)\b/i;
