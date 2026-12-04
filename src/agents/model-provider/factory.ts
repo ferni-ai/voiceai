@@ -14,12 +14,24 @@ import { CartesiaCascadeProvider } from './cartesia-cascade.js';
 import { GeminiNativeAudioProvider } from './gemini-native-audio.js';
 import { GeminiLiveProvider } from './gemini-live.js';
 import { voicePipeline } from '../../config/model-provider-config.js';
+import { realtimeCrisisGateOrFail } from '../../config/realtime-crisis-gate.js';
 
 const log = createLogger({ module: 'ModelProviderFactory' });
 
 // ============================================================================
 // SINGLETON CACHE
 // ============================================================================
+
+/**
+ * Throws on a realtime pipeline unless REALTIME_WITHOUT_CRISIS_GATE=on: a realtime model writes
+ * its own reply, so llmNode and its crisis reply gate never run (config/realtime-crisis-gate.ts).
+ */
+function refuseWithoutCrisisGate(pipeline: ModelProviderId): void {
+  realtimeCrisisGateOrFail((message) => log.warn({ pipeline }, message), {
+    ...process.env,
+    VOICE_PIPELINE: pipeline,
+  });
+}
 
 /**
  * Cached provider instance (singleton)
@@ -57,6 +69,7 @@ let isTestInjection = false;
 export function getModelProvider(): ModelProvider {
   if (!cachedProvider) {
     const pipeline = voicePipeline();
+    refuseWithoutCrisisGate(pipeline);
 
     if (pipeline === 'openai-realtime') {
       cachedProvider = new OpenAIRealtimeProvider();
@@ -184,6 +197,7 @@ export function isTestInjectedProvider(): boolean {
  * Note: This does NOT cache the provider.
  */
 export function createProvider(id: ModelProviderId): ModelProvider {
+  refuseWithoutCrisisGate(id);
   switch (id) {
     case 'cartesia-cascade':
       return new CartesiaCascadeProvider();
