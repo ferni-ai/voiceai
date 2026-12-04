@@ -153,3 +153,44 @@ describe('the hello reads the caller day from the shared per-zone formatter', ()
     expect(built).toBe(0);
   });
 });
+
+// localDayKey gives '' for a non-finite now (the offline eval passes Date.parse of a malformed
+// row). Every day compares as ahead of '', so without a guard every dated line read as "ahead";
+// the old localYmd threw instead.
+describe('no today (a non-finite now)', () => {
+  const said = START - 30 * HOUR;
+
+  it.each([
+    ['an ISO-dated statement', { statement: 'my review on 2028-03-17', createdAt: said }],
+    ['a weekday statement', { statement: 'interview monday', createdAt: said }],
+    [
+      'a stored target date',
+      { statement: 'the review', createdAt: said, targetDate: START + 86_400_000 },
+    ],
+  ])('commitmentAhead: %s is not ahead', (_name, c) => {
+    expect(localDayKey(Number.NaN)).toBe('');
+    // Positive control: the same commitment with a real now is ahead.
+    expect(commitmentAhead(c, START, 'America/Los_Angeles', NO_FLAGS)).toBe(true);
+    expect(commitmentAhead(c, Number.NaN, 'America/Los_Angeles', NO_FLAGS)).toBe(false);
+  });
+
+  it.each([2, undefined])('openingRestraint keeps a dated topic (daysSince %s)', (daysSince) => {
+    const topic = 'my review on 2028-03-17';
+    // Positive control: with a real now the topic names a day ahead and is dropped.
+    const real = openingRestraint(
+      { calls: 3, daysSince, lastTopic: topic },
+      'Asia/Tokyo',
+      START,
+      NO_FLAGS
+    );
+    expect(real.history?.lastTopic).toBeUndefined();
+    const r = openingRestraint(
+      { calls: 3, daysSince, lastTopic: topic },
+      'Asia/Tokyo',
+      Number.NaN,
+      NO_FLAGS
+    );
+    expect(r.history?.lastTopic).toBe(topic);
+    expect(r.allows(topic)).toBe(true);
+  });
+});
