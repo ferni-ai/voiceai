@@ -12,6 +12,7 @@
 import { z } from 'zod';
 import { llm } from '@livekit/agents';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
+import type { ToolResult } from '../../utils/tool-wrapper.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
 import {
@@ -47,6 +48,17 @@ const log = getLogger();
 
 /** The user asked for a text but there's no verified number to send it to. */
 export const NO_NUMBER_TO_TEXT = `I don't have a verified number for you, so I can't text this one. ${WHERE_TO_ADD_NUMBER} For now I can keep it in the app. Want that?`;
+
+/**
+ * The save failed: a structured failure, so the result reaches the model and every reader of tool
+ * results (action claims, the handoff desk, TOOL_RESULT_ERRORS) as failed, not as words that could
+ * pass for done. Nothing retries it, so it promises no retry.
+ */
+const REMINDER_NOT_SAVED: ToolResult<never> = {
+  success: false,
+  error: "I couldn't save that reminder, so nothing is set.",
+  code: 'NOT_SAVED',
+};
 
 /** REMINDER_SMS_DEFAULT: they asked for a text, there's no verified number, so it was kept in the app. */
 export const KEPT_IN_APP_NO_NUMBER = `I don't have a verified number for you, so I'll leave this one in the Ferni app instead of texting it. ${WHERE_TO_ADD_NUMBER}`;
@@ -216,7 +228,7 @@ const setReminderDef: ToolDefinition = {
           return `Saved: ${formatStoredLocalTime(scheduledFor, zone)}, one reminder to "${message}", sent ${how}.${moved}${keptInApp}${repeat}`;
         } catch (error) {
           log.error({ error: String(error), userId: ctx.userId }, 'Failed to create reminder');
-          return "I couldn't set that reminder. Let me try again in a moment.";
+          return REMINDER_NOT_SAVED;
         }
       },
     });
