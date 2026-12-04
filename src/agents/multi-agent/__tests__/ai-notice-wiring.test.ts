@@ -5,7 +5,7 @@
  */
 import { EventEmitter } from 'node:events';
 import { voice } from '@livekit/agents';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installAiNotice } from '../ai-notice-wiring.js';
 import {
   openingNotice,
@@ -22,6 +22,22 @@ import {
   trackCrisisRead,
 } from '../../../services/safety/crisis-call-risk.js';
 
+// The notice wiring's own logger, so a row can read what a failure logged.
+const noticeLog = vi.hoisted(() => ({
+  warn: vi.fn(),
+  info: vi.fn(),
+  debug: vi.fn(),
+  error: vi.fn(),
+}));
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const createLogger: typeof real.createLogger = (options) =>
+    (options as { module?: string } | undefined)?.module === 'ai-notice-wiring'
+      ? (noticeLog as unknown as ReturnType<typeof real.createLogger>)
+      : real.createLogger(options);
+  return { ...real, createLogger };
+});
+
 const EV = voice.AgentSessionEventTypes;
 const HOUR = 60 * 60 * 1000;
 const ON = { AI_NOTICE_SPOKEN: 'on' };
@@ -32,21 +48,28 @@ class FakeSession extends EventEmitter {
   /** Keep the next notice playing until playOut() or a stop, as a real one plays for seconds. */
   holdPlayout = false;
   stops = 0;
+  /** Errors to throw: from say(), from the playout, from a stop. */
+  fail: { say?: Error; playout?: Error; stop?: Error } = {};
   private end: (() => void) | null = null;
   say(text: string) {
+    if (this.fail.say) throw this.fail.say;
     this.said.push(text);
     let end = (): void => {};
-    const played = this.holdPlayout
-      ? new Promise<void>((resolve) => {
-          end = resolve;
-        })
-      : Promise.resolve();
+    const failed = this.fail.playout;
+    const played = failed
+      ? Promise.reject(failed)
+      : this.holdPlayout
+        ? new Promise<void>((resolve) => {
+            end = resolve;
+          })
+        : Promise.resolve();
     this.end = end;
     // As @livekit/agents' SpeechHandle: interrupt() marks it interrupted at once, then playout ends.
     const handle = {
       interrupted: this.interruptNext,
       waitForPlayout: () => played,
       interrupt: () => {
+        if (this.fail.stop) throw this.fail.stop;
         this.stops++;
         handle.interrupted = true;
         end();
@@ -357,6 +380,29 @@ describe('AI notice repeat: a crisis read stops it, a read in flight holds it (A
     expect(session.said).toEqual([]);
     await reply(session, 3 * HOUR + 30 * MIN);
     expect(session.said).toEqual([REPEAT_NOTICE]);
+  });
+});
+
+describe('AI notice failures are logged by class, never by message (AI_NOTICE_SPOKEN=on)', () => {
+  // An error message can quote what the caller said; the crisis path logs only its class.
+  const CALLER_WORDS = 'my brother says he cannot see a way through tonight';
+  const warned = (): unknown[][] => noticeLog.warn.mock.calls;
+
+  it.each([
+    ['say', 'AI notice not spoken'],
+    ['playout', 'AI notice playout failed'],
+    ['stop', 'AI notice not stopped'],
+  ] as const)('a failed %s logs "%s" with the error class only', async (how, line) => {
+    const before = warned().length;
+    const { session, sessionId } = await startCall();
+    session.fail[how] = new TypeError(CALLER_WORDS);
+    session.holdPlayout = how === 'stop';
+    await reply(session, 3 * HOUR + 60_000);
+    if (how === 'stop') noteRisk(sessionId, 3 * HOUR + 90_000);
+    await flush();
+    const logged = warned().slice(before);
+    expect(logged).toEqual([[{ sessionId, error: 'TypeError', status: undefined }, line]]);
+    expect(JSON.stringify(logged)).not.toContain('cannot see');
   });
 });
 

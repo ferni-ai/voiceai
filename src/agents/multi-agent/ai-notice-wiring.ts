@@ -29,6 +29,7 @@ import {
   crisisRiskThisCall,
   onCrisisRiskNoted,
 } from '../../services/safety/index.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { CRISIS_GATE_SIGNAL, crisisVerdictPending } from '../safety/crisis-gate-signal.js';
 import {
@@ -123,7 +124,7 @@ export function installAiNotice(
       handle = session.say(text, { allowInterruptions: true });
     } catch (error) {
       repeatSpeaking(sessionId, false);
-      return log.warn({ sessionId, error: String(error) }, 'AI notice not spoken');
+      return log.warn({ sessionId, ...errorFields(error) }, 'AI notice not spoken');
     }
     playing = handle;
     const ended = (): void => {
@@ -137,7 +138,7 @@ export function installAiNotice(
       (error: unknown) => {
         ended();
         repeatSpeaking(sessionId, false);
-        log.warn({ sessionId, error: String(error) }, 'AI notice playout failed');
+        log.warn({ sessionId, ...errorFields(error) }, 'AI notice playout failed');
       }
     );
   };
@@ -162,7 +163,7 @@ export function installAiNotice(
       cut.interrupt(true);
       log.info({ sessionId }, 'AI notice stopped mid-play: crisis read on the call');
     } catch (error) {
-      log.warn({ sessionId, error: String(error) }, 'AI notice not stopped');
+      log.warn({ sessionId, ...errorFields(error) }, 'AI notice not stopped');
     }
   };
   const stopRisk = onCrisisRiskNoted((id) => {
