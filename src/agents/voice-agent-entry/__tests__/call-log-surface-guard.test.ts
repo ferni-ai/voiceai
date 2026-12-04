@@ -75,6 +75,8 @@ const SURFACE = [
   'src/services/contacts/contact-relationship-service.ts',
   'src/services/identity/contacts/contact-onboarding.ts',
   'src/services/trust-and-identity/identity-orchestrator.ts',
+  // The caller's contact and purpose pass here: yes/no and lengths only (#4442).
+  'src/agents/shared/tool-executors/telephony-executor.ts',
   // Ferni's own lines pass here, and a TTS error can echo one: lengths and error classes only.
   'src/speech/coordination/speech-coordinator.ts',
   'src/speech/coordination/session-integration.ts',
@@ -114,6 +116,7 @@ const REQUIRED = [
   'src/tools/domains/information/utils/geocoding.ts',
   'src/tools/domains/information/weather-tools.ts',
   'src/agents/shared/tool-executors/information-executor.ts',
+  'src/agents/shared/tool-executors/telephony-executor.ts',
   'src/agents/voice-agent/tool-tracking-handler.ts',
   'src/agents/integrations/better-than-human-integration.ts',
   'src/services/trust-systems/small-wins.ts',
@@ -237,6 +240,15 @@ describe('the call and turn logs', () => {
     const planted = src.replace(from, to);
     expect(planted).not.toBe(src);
     expect(offences(path, planted, EXEMPT)).not.toEqual([]);
+  });
+
+  it('a contact or purpose put back in the telephony logs is caught (#4442)', () => {
+    const phone = 'src/agents/shared/tool-executors/telephony-executor.ts';
+    const phoneSrc = readFileSync(phone, 'utf8');
+    expect(offences(phone, phoneSrc, EXEMPT)).toEqual([]);
+    const named = phoneSrc.replace('hasName: !!contactQuery,', 'contactQuery,');
+    expect(named).not.toBe(phoneSrc);
+    expect(offences(phone, named, EXEMPT).some((o) => o.includes('contactQuery'))).toBe(true);
   });
 
   it('a whole tool event put back in the tool logs is caught (#4442)', () => {
