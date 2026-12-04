@@ -6,12 +6,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 type Op = { op: 'update' | 'delete' | 'set'; path: string; data?: Record<string, unknown> };
 const ops = vi.hoisted(() => [] as Op[]);
-vi.mock('../../../utils/firestore-utils.js', () => {
+// The real cleanForFirestore runs, so the store's undefined handling is what's tested.
+vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => {
   const ref = (path: string): Record<string, unknown> => ({
     path,
     collection: (c: string) => ({ doc: (d: string) => ref(`${path}/${c}/${d}`) }),
   });
   return {
+    ...(await importOriginal<typeof import('../../../utils/firestore-utils.js')>()),
     getFirestoreDb: () => ({
       collection: (c: string) => ({ doc: (d: string) => ref(`${c}/${d}`) }),
       batch: () => ({
@@ -123,7 +125,8 @@ describe('the Firestore store closes, never deletes', () => {
   it('a mark without one writes what it wrote before', async () => {
     ops.length = 0;
     await firestoreSupersessionStore.markSuperseded('riley-test', [{ id: 'f-moving', by: 'f-moved' }], at); // prettier-ignore
-    expect(ops).toEqual([
+    // Strict: no invalidAt key at all, not even an undefined one.
+    expect(ops).toStrictEqual([
       { op: 'update', path, data: { supersededAt: at, supersededBy: 'f-moved' } },
     ]);
   });

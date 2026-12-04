@@ -4,7 +4,7 @@
  *
  * @module memory/storage/supersession-store
  */
-import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import type { SupersessionStore } from '../dynamic/fact-supersession.js';
 
 /** bogle_users/{uid}/dynamic_facts, and the cursor in bogle_users/{uid}/memory_state/supersession. */
@@ -39,9 +39,10 @@ export const firestoreSupersessionStore: SupersessionStore = {
     const facts = db.collection('bogle_users').doc(userId).collection('dynamic_facts');
     const batch = db.batch();
     // Closed, never deleted: the older fact stays for "how things were" (MEMORY_VALIDITY).
+    // A mark carries invalidAt only with the flag on; cleanForFirestore drops it otherwise.
     for (const m of marks) {
-      const close = m.invalidAt ? { invalidAt: m.invalidAt } : {};
-      batch.update(facts.doc(m.id), { supersededAt: at, supersededBy: m.by, ...close });
+      const data = { supersededAt: at, supersededBy: m.by, invalidAt: m.invalidAt };
+      batch.update(facts.doc(m.id), cleanForFirestore(data));
     }
     await batch.commit();
   },
