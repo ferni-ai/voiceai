@@ -68,6 +68,32 @@ export function wallTimeIn(instant: Date, zone: string): WallTime {
   return { year, month, day, hour: hour % 24, minute };
 }
 
+// One en-US formatter per zone and option set, for prompt lines that spell a day or time out
+// ("Thursday", "Dec 3", "4:05 PM MST"): they ask for the same few pairs on every turn.
+const textFormatters = new Map<string, Intl.DateTimeFormat>();
+const MAX_TEXT_FORMATTERS = 2000; // a few option sets for each of about 500 zones
+
+/**
+ * An instant written out in a zone with en-US options, from a formatter kept per zone and
+ * option set. Throws for a zone the runtime doesn't know, as a new Intl.DateTimeFormat would.
+ */
+export function formatInZone(
+  instant: Date,
+  zone: string,
+  options: Intl.DateTimeFormatOptions
+): string {
+  // The options of each call site are a fixed literal, so its key is the same every time
+  const key = `${zone}|${JSON.stringify(options)}`;
+  let f = textFormatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { ...options, timeZone: zone });
+    // Bounded as wallFormatters is: any letter case of a zone is a new key
+    if (textFormatters.size >= MAX_TEXT_FORMATTERS) textFormatters.clear();
+    textFormatters.set(key, f);
+  }
+  return f.format(instant);
+}
+
 /** The zone's UTC offset at an instant, in ms (New York in summer: -4 h). */
 function offsetMs(instantMs: number, zone: string): number {
   const w = wallTimeIn(new Date(instantMs), zone);
