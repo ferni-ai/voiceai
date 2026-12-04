@@ -27,20 +27,59 @@ const MINUTE = 60_000;
 // both sides of every DST change in these zones, so the row stays well inside CI's time limit
 const steps = Array.from({ length: 378 }, (_, i) => START + i * 1397 * MINUTE);
 
-/** The instants in 2028 at which a zone's UTC offset changes, found hour by hour. */
-function offsetChanges(zone: string): number[] {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' });
-  const hourAt = (t: number): number => Number(f.format(t)) % 24;
-  const offset = (t: number): number => (hourAt(t) - new Date(t).getUTCHours() + 24) % 24;
+/** The formatter `offsetAt` reads a zone's full local date and time from, to the minute. */
+function zoneClock(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23',
+  });
+}
+
+/**
+ * A zone's UTC offset at `t`, in minutes: the full local date and time read as if it were UTC,
+ * minus the instant. No wrap-around, so a whole-day jump (Samoa's in 2011) reads as 1,440 minutes,
+ * and -10:00 and +14:00 stay apart.
+ */
+function offsetAt(f: Intl.DateTimeFormat, t: number): number {
+  const parts = f.formatToParts(t);
+  const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value);
+  const local = new Date(
+    Date.UTC(2000, get('month') - 1, get('day'), get('hour') % 24, get('minute'))
+  );
+  local.setUTCFullYear(get('year')); // Date.UTC reads years 0-99 as 1900-1999
+  return (local.getTime() - Math.floor(t / MINUTE) * MINUTE) / MINUTE;
+}
+
+/** The first minute of each new UTC offset in [from, to): found hour by hour, then to the minute. */
+function offsetChanges(zone: string, from = START, to = Date.UTC(2029, 0, 1)): number[] {
+  const f = zoneClock(zone);
   const changes: number[] = [];
-  for (let t = START; t < Date.UTC(2029, 0, 1); t += 60 * MINUTE) {
-    if (offset(t) !== offset(t + 60 * MINUTE)) changes.push(t + 60 * MINUTE);
+  for (let t = from; t < to; t += 60 * MINUTE) {
+    const before = offsetAt(f, t);
+    if (before === offsetAt(f, t + 60 * MINUTE)) continue;
+    // The offset is `before` at lo and new at hi: halve the gap down to one minute
+    let lo = t;
+    let hi = t + 60 * MINUTE;
+    while (hi - lo > MINUTE) {
+      const mid = lo + Math.floor((hi - lo) / MINUTE / 2) * MINUTE;
+      if (offsetAt(f, mid) === before) lo = mid;
+      else hi = mid;
+    }
+    changes.push(hi);
   }
   return changes;
 }
-const edges = ZONES.filter((z): z is string => !!z && z !== 'Not/AZone')
-  .flatMap(offsetChanges)
-  .flatMap((t) => [t - 61 * MINUTE, t - MINUTE, t + MINUTE, t + 61 * MINUTE]);
+const changes = new Map(
+  ZONES.filter((z): z is string => !!z && z !== 'Not/AZone').map((z) => [z, offsetChanges(z)])
+);
+const edges = [...changes.values()]
+  .flat()
+  .flatMap((t) => [t - 61 * MINUTE, t - MINUTE, t, t + MINUTE, t + 61 * MINUTE]);
 const instants = [...steps, ...edges].map((t) => new Date(t));
 
 /** The line as the old code wrote it: a new Intl.DateTimeFormat for every piece. */
@@ -110,8 +149,22 @@ describe('the call-moment line from the shared per-zone formatter', () => {
     }
     expect(checked).toBe(instants.length * ZONES.length);
     // Positive control: the DST changes were found (two a year in New York, Denver, Lord Howe and
-    // Chatham), so the edges are really in the sweep
-    expect(edges.length).toBe(4 * 2 * 4);
+    // Chatham), each to the minute, so the edges really straddle them
+    expect(edges.length).toBe(4 * 2 * 5);
+    // Lord Howe moves by half an hour at 2:00 local: 15:00 UTC on Apr 1 and 15:30 UTC on Sep 30
+    expect(changes.get('Australia/Lord_Howe')).toEqual([
+      Date.UTC(2028, 3, 1, 15, 0),
+      Date.UTC(2028, 8, 30, 15, 30),
+    ]);
+    expect(changes.get('America/New_York')).toEqual([
+      Date.UTC(2028, 2, 12, 7, 0),
+      Date.UTC(2028, 10, 5, 6, 0),
+    ]);
+    // A whole-day jump is found too: Samoa skipped Dec 30, 2011, going from UTC-10 to UTC+14
+    const apia = offsetChanges('Pacific/Apia', Date.UTC(2011, 11, 29), Date.UTC(2012, 0, 1));
+    expect(apia).toEqual([Date.UTC(2011, 11, 30, 10, 0)]);
+    const clock = zoneClock('Pacific/Apia');
+    expect(offsetAt(clock, apia[0]) - offsetAt(clock, apia[0] - MINUTE)).toBe(1440);
   });
 
   it('crosses Feb 29 and the new year the way the old line did', () => {
