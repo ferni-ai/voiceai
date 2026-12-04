@@ -171,6 +171,13 @@ const NOT_LIVE_2026_11_29 = [
   'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
 ];
 
+/** Life ledger recall by persona (ledger-recall-query.ts falls back to the old read until it is live). */
+const NOT_LIVE_LEDGER_RECALL = [
+  'composite persona_told (COLLECTION): personaId ASCENDING, saidAt DESCENDING',
+];
+
+const NOT_LIVE = [...NOT_LIVE_2026_11_29, ...NOT_LIVE_LEDGER_RECALL];
+
 /**
  * Per database: composites the file declares that are not live yet. Creating them is the
  * owner's step (gcloud, docs/runbooks/firestore-indexes.md). Once an index is READY, refresh
@@ -178,9 +185,9 @@ const NOT_LIVE_2026_11_29 = [
  * reads one of these must not be turned on in that database until the entry is gone.
  */
 export const PENDING_INDEXES: Record<string, PendingIndexes> = {
-  '(default)': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE_2026_11_29 },
+  '(default)': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE },
   // Dev was creating its own at the time; the fixture predates that. Refresh it and clear this.
-  'ferni-dev': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE_2026_11_29 },
+  'ferni-dev': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE },
 };
 
 const groupOf = (name: string): string => name.split('/collectionGroups/')[1].split('/')[0];
