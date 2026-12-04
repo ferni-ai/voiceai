@@ -16,6 +16,7 @@ const stubs = vi.hoisted(() => ({
   queue: [] as Verdict[],
   amdOptions: [] as unknown[],
   amdCreated: 0,
+  amdStarted: 0,
   hangUpCall: vi.fn(async (_sessionId: string, _disposition?: string) => true),
   noteCallProgress: vi.fn(async (_sessionId: string, _kind: string) => undefined),
 }));
@@ -32,8 +33,15 @@ vi.mock('@livekit/agents', async (importOriginal) => {
       stubs.amdCreated += 1;
       stubs.amdOptions.push(options);
     }
+    async start() {
+      stubs.amdStarted += 1;
+      return this;
+    }
     async execute() {
-      return stubs.queue.shift() ?? stubs.verdict;
+      // 1.11's AMDCompletedEvent: the words are on the last prediction
+      const { category, transcript, delayMs } = stubs.queue.shift() ?? stubs.verdict;
+      const lastPrediction = { transcript, delay: delayMs };
+      return { type: 'amd_completed', category, reason: 'finished', lastPrediction };
     }
     async aclose() {}
   }
@@ -70,7 +78,11 @@ function phoneRoom(callStatus: string) {
 
 function callingAgent() {
   const playout = { waitForPlayout: vi.fn(async () => undefined) };
-  const session = { say: vi.fn(() => playout), generateReply: vi.fn(() => playout) };
+  const session = {
+    say: vi.fn(() => playout),
+    generateReply: vi.fn(() => playout),
+    interrupt: vi.fn(() => ({ await: Promise.resolve() })),
+  };
   return {
     session,
     say: vi.fn(),
@@ -83,6 +95,7 @@ const savedFlag = process.env.CALL_OPENING_AMD;
 
 beforeEach(() => {
   stubs.amdCreated = 0;
+  stubs.amdStarted = 0;
   stubs.queue = [];
   stubs.amdOptions = [];
   stubs.hangUpCall.mockClear();
@@ -142,6 +155,8 @@ describe('with CALL_OPENING_AMD on', () => {
     expect(openIfOnBehalfCall(SESSION, agent)).toBe(true);
     await vi.waitFor(() => expect(agent.wireHandlers).toHaveBeenCalledTimes(1));
     expect(stubs.amdCreated).toBe(1);
+    expect(stubs.amdStarted).toBe(1);
+    expect(agent.session.interrupt).not.toHaveBeenCalled(); // a person's reply is not cut
     expect(agent.say).not.toHaveBeenCalled();
     expect(stubs.hangUpCall).not.toHaveBeenCalled();
   });
@@ -166,6 +181,10 @@ describe('with CALL_OPENING_AMD on', () => {
     expect(instructions).toContain(`"Hi Doug, it's Ferni, Seth's AI friend."`);
     expect(instructions).toContain('check in on Doug');
     expect(stubs.hangUpCall).toHaveBeenCalledWith(SESSION, 'voicemail_left');
+    expect(agent.session.interrupt).toHaveBeenCalledWith({ force: true }); // before the message
+    expect(agent.session.interrupt.mock.invocationCallOrder[0]).toBeLessThan(
+      agent.session.generateReply.mock.invocationCallOrder[0] ?? 0
+    );
     expect(agent.say).not.toHaveBeenCalled();
     expect(agent.wireHandlers).not.toHaveBeenCalled();
   });
@@ -179,10 +198,23 @@ describe('with CALL_OPENING_AMD on', () => {
     expect(agent.say).not.toHaveBeenCalled();
   });
 
+  it('hangs up on a machine-screening verdict without screener words, as 1.9 did for machine-ivr', async () => {
+    stubs.verdict = {
+      category: 'machine-screening',
+      transcript: 'Thank you for calling. Please hold.',
+      delayMs: 0,
+    };
+    const agent = callingAgent();
+    openIfOnBehalfCall(SESSION, agent);
+    await vi.waitFor(() => expect(stubs.hangUpCall).toHaveBeenCalledWith(SESSION, 'unreachable'));
+    expect(agent.session.generateReply).not.toHaveBeenCalled();
+    expect(agent.say).not.toHaveBeenCalled();
+  });
+
   it('answers a call screener once, then leaves the hello of the person to the reply', async () => {
     stubs.queue = [
       {
-        category: 'machine-ivr',
+        category: 'machine-screening', // 1.11's own screener stage; 1.9 said machine-ivr
         transcript:
           "The person you're calling is using a screening service. Say your name and why you're calling.",
         delayMs: 800,
@@ -199,10 +231,10 @@ describe('with CALL_OPENING_AMD on', () => {
       { allowInterruptions: false }
     );
     expect(stubs.amdCreated).toBe(3);
-    expect(stubs.amdOptions).toMatchObject([
-      { noSpeechTimeoutMs: 2_500, interruptOnMachine: true },
-      { noSpeechTimeoutMs: 10_000, interruptOnMachine: true },
-      { noSpeechTimeoutMs: 10_000, interruptOnMachine: true },
+    expect(stubs.amdOptions).toEqual([
+      { participantIdentity: 'phone_c1', gateReplies: false, idleTimeout: 2_500 },
+      { participantIdentity: 'phone_c1', gateReplies: false, idleTimeout: 10_000 },
+      { participantIdentity: 'phone_c1', gateReplies: false, idleTimeout: 10_000 },
     ]);
     expect(agent.say).not.toHaveBeenCalled(); // the reply to "Hello?" is the opener
     expect(agent.userData).toEqual({}); // the screener line is not the greeting

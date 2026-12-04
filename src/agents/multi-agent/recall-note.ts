@@ -4,12 +4,14 @@
  * @module agents/multi-agent/recall-note
  */
 import type { Env } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { ForgottenCheck } from '../../memory/recall/forget-every-reader.js';
 import { crisisRiskThisCall, scoreCrisisLanguage } from '../../services/safety/index.js';
 import {
   crisisNoMemoryRecallOn,
   memoryFreeText,
+  WITHOUT_RECALLED_MEMORY,
   withoutRecalledMemory,
 } from '../processors/turn-processor/crisis-memory-recall.js';
 import { afterPreemptive, preemptStableMode, restartPreemptive } from './preempt-stable-context.js';
@@ -30,7 +32,12 @@ interface NoteItem {
 export interface RecallAgent {
   readonly chatCtx: {
     copy(): {
-      addMessage(msg: { role: 'system'; content: string; id?: string }): unknown;
+      addMessage(msg: {
+        role: 'system';
+        content: string;
+        id?: string;
+        extra?: Record<string, unknown>;
+      }): unknown;
       items?: unknown[];
     };
   };
@@ -47,6 +54,23 @@ function update(agent: RecallAgent, ctx: unknown): void {
 export interface RecallNote {
   note: string;
   id: string;
+  /** Set on a note that carries the caller's recalled memory (callerMemoryNote). */
+  extra?: Record<string, unknown>;
+}
+
+/**
+ * A note that carries the caller's recalled memory (recall's general note, the mind note), as a
+ * RecallNote. With CRISIS_NO_MEMORY_RECALL on it is marked as made of nothing without that
+ * memory: a request the crisis gate takes crisis-held notes out of leaves it out
+ * (withoutCrisisHeldNotes). Off: unmarked, as before.
+ */
+export function callerMemoryNote(
+  note: string,
+  id = recallNoteId(),
+  env: Env = process.env
+): RecallNote {
+  const extra = crisisNoMemoryRecallOn(env) ? { [WITHOUT_RECALLED_MEMORY]: '' } : undefined;
+  return { note, id, ...(extra && { extra }) };
 }
 
 /** A fresh id for a recall note, under `prefix`. */
@@ -78,7 +102,9 @@ export function addRecallNotes(agent: RecallAgent, notes: RecallNote[], said?: s
   if (notes.length === 0) return;
   const write = () => {
     const ctx = agent.chatCtx.copy();
-    for (const { note, id } of notes) ctx.addMessage({ role: 'system', content: note, id });
+    for (const { note, id, extra } of notes) {
+      ctx.addMessage({ role: 'system', content: note, id, ...(extra && { extra }) });
+    }
     agent.updateChatCtx(ctx).catch((error: unknown) => {
       log.warn({ error: String(error) }, 'Recall note not added');
     });
@@ -185,7 +211,7 @@ export function selfNoteSlot(sessionId: string | undefined, on: boolean): SelfNo
     try {
       return !sessionId || crisisSignalOnCall(sessionId, said);
     } catch (error) {
-      log.warn({ error: String(error) }, 'Self note crisis check failed; holding it');
+      log.warn(errorFields(error), 'Self note crisis check failed; holding it'); // never the message
       return true;
     }
   };

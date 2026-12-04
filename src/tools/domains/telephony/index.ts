@@ -33,6 +33,8 @@ export type { GatedCall, Placement } from './gated-call-port.js';
 import { withLiveSessionId } from '../../registry/live-session.js';
 // "Did you call my dad?": read-only status from the owner's own call records
 import { callStatusReply } from './call-status-tool.js';
+// CALL_RETRY_ASKS_FIRST: a missed call is tried again only on the owner's yes
+import { RETRY_MISSED_CALL_TOLD, retryMissedCall } from './call-retry-tool.js';
 import { flagOn } from '../../../config/env-flag.js';
 
 // The call path that really rings the user's phone
@@ -95,6 +97,11 @@ const CALL_STATUS_TOLD =
   'voicemail, no answer, and what they said), or failed. Use it whenever the caller ' +
   'asks "did you call my dad?", "how did the call go?" or "what did she say?". Read-only: ' +
   'it never calls anyone. Never use callOnBehalf to answer such a question.';
+const ACTIVITY_HINT =
+  ' It also lists everything else Ferni did for the caller in the last 30 days: every earlier ' +
+  'call ("and the time before that?"), reminders ("did my reminder go out?"), emails ("why did ' +
+  'you email me?") and promises, and what is still open ("is anything still open?"). For those, ' +
+  'call it with contactQuery empty.';
 const BY_PURPOSE_HINT =
   ' It also finds a call by what it was about ("how\'s the dentist thing?", "did the ' +
   'restaurant get back?"): pass those words as contactQuery.';
@@ -102,6 +109,7 @@ const BY_PURPOSE_HINT =
 /** callStatus: read-only, never calls anyone (call-status-tool.ts). */
 function callStatusDefinition(): ToolDefinition {
   const byPurpose = flagOn('CALL_STATUS_BY_PURPOSE');
+  const activity = flagOn('RECALL_ACTIVITY');
   return {
     id: 'callStatus',
     name: 'Call Status',
@@ -110,20 +118,43 @@ function callStatusDefinition(): ToolDefinition {
     tags: ['telephony', 'phone', 'status', 'history'],
     create: (ctx: ToolContext): Tool =>
       llm.tool({
-        description: `${CALL_STATUS_TOLD}${byPurpose ? BY_PURPOSE_HINT : ''}`,
+        description: `${CALL_STATUS_TOLD}${byPurpose ? BY_PURPOSE_HINT : ''}${activity ? ACTIVITY_HINT : ''}`,
         parameters: z.object({
           contactQuery: z
             .string()
             .describe(
-              byPurpose
+              (byPurpose
                 ? 'Who, or what the call was about: e.g. "dad", "Sam" or "the dentist"'
-                : 'Who: a name or relationship, e.g. "dad" or "Sam"'
+                : 'Who: a name or relationship, e.g. "dad" or "Sam"') +
+                (activity ? '; empty for everything Ferni did and what is still open' : '')
             ),
         }),
         execute: async ({ contactQuery }, opts) => {
           const session = (opts as { ctx?: { session?: object } } | undefined)?.ctx?.session;
           return callStatusReply(ctx.userId, contactQuery, session);
         },
+      }),
+  };
+}
+
+/** retryMissedCall: one more try at a missed call, read back for the owner's yes (call-retry-tool.ts). */
+function retryMissedCallDefinition(): ToolDefinition {
+  return {
+    id: 'retryMissedCall',
+    name: 'Retry Missed Call',
+    description: 'Schedule one more try at a missed call, after the owner says yes',
+    domain: 'telephony',
+    tags: ['telephony', 'outbound', 'retry', 'on-behalf'],
+    requiredServices: ['twilio'],
+    create: (ctx: ToolContext): Tool =>
+      llm.tool({
+        description: RETRY_MISSED_CALL_TOLD,
+        parameters: z.object({
+          contactName: z
+            .string()
+            .describe('Who did not pick up, as the caller said it: e.g. "Rosa" or "mom"'),
+        }),
+        execute: async (args: { contactName: string }) => retryMissedCall(ctx.userId, args),
       }),
   };
 }
@@ -193,6 +224,7 @@ function getTelephonyToolDefinitions(): ToolDefinition[] {
       create: (ctx: ToolContext) => withLiveSessionId(ctx, createCallOnBehalfTool),
     },
     callStatusDefinition(),
+    ...(flagOn('CALL_RETRY_ASKS_FIRST') ? [retryMissedCallDefinition()] : []),
   ];
 }
 
@@ -213,6 +245,8 @@ export const { getToolDefinitions, domain, definitions } = createDomainExport(
 
 export { getTelephonyToolDefinitions, callStatusReply };
 export { setCallRecallPort } from './call-status-tool.js';
+export { setMissedCallOffersPort } from './call-retry-tool.js';
+export type { FoundRetryOffer, MissedCallOffers } from './call-retry-tool.js';
 export { AGENT_NOT_JOINED, isAgentNotJoined } from './call-not-placed.js';
 export type { CallOutcome, OnBehalfCallRequest } from './types.js';
 export type { CallQuery, CallRecallPort, RecalledCall, SeenCall } from './call-status-tool.js';

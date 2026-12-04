@@ -30,6 +30,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 import { toGuardVoiceEmotion, type ProsodyEmotionLike } from '../safety/crisis-shadow.js';
 import { LATE_WORDS_MERGED, type LateWordsMergedEvent } from '../shared/late-words-event.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { startCrisisGate } from './crisis-gate.js';
 import { recordCrisisOnCall, replaceKind } from '../safety/crisis-event-record.js';
 import { quietAfterCrisis } from '../safety/crisis-quiet-window.js';
@@ -115,7 +116,7 @@ export function lateWordsMerger(
   options: { env?: Record<string, string | undefined>; generate?: CrisisGenerateFn } = {}
 ): LateWordsMerger {
   const voice = () => (session.userData as { voiceEmotion?: unknown } | undefined)?.voiceEmotion;
-  const open = () => session.agentState !== 'speaking' && !negativeVoice(voice());
+  const open = () => !agentAudible(session) && !negativeVoice(voice());
 
   /** Gate the merged sentence as CrisisGate would; a crisis replaces the reply in flight. */
   const regate = async (ctx: unknown): Promise<void> => {

@@ -35,6 +35,7 @@
  * @module utils/minor-care
  */
 import { flagModeOf, flagOn } from '../config/env-flag.js';
+import { errorFields } from './error-class.js';
 import { statesUnder18 } from './minor-care-detect.js';
 import { createLogger } from './safe-logger.js';
 import { isAnonymousDemoUser, PLACEHOLDER_IDS } from './synthetic-user.js';
@@ -48,7 +49,6 @@ import {
 export { crisisTurnSettled } from './crisis-memory-hold.js';
 
 const log = createLogger({ module: 'minor-care' });
-
 type Env = Record<string, string | undefined>;
 
 export function minorCareOn(env: Env = process.env): boolean {
@@ -98,7 +98,7 @@ export function bindSessionPhone(sessionId: string, e164: string): void {
     try {
       onPhoneHeld(e164);
     } catch (error) {
-      log.warn({ error: String(error) }, 'MINOR_CARE phone hold listener failed');
+      log.warn(errorFields(error), 'MINOR_CARE phone hold listener failed'); // never the message
     }
   }
   // Not held yet: a number another call left on hold holds this call too (minor-care-purge.ts).
@@ -106,7 +106,7 @@ export function bindSessionPhone(sessionId: string, e164: string): void {
     try {
       onPhoneBound(sessionId, e164);
     } catch (error) {
-      log.warn({ error: String(error) }, 'MINOR_CARE phone bound listener failed');
+      log.warn(errorFields(error), 'MINOR_CARE phone bound listener failed'); // never the message
     }
   }
 }
@@ -164,7 +164,7 @@ function announceHold(sessionId: string): void {
   try {
     onUserHeld(userId, sessionId);
   } catch (error) {
-    log.warn({ error: String(error) }, 'MINOR_CARE hold listener failed');
+    log.warn(errorFields(error), 'MINOR_CARE hold listener failed'); // never the message
   }
 }
 

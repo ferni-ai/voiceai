@@ -140,9 +140,9 @@ async function answerMachine(
 /**
  * After the opener (CALL_VOICEMAIL_V2) only a definitive voicemail ends the
  * call: AMD's machine-vm AND words only a recorded greeting says ("leave a
- * message", "after the tone"). LiveKit's AMD (1.9.3) returns a category, the
- * transcript, a free-text reason and timings: no confidence score and no beep
- * detection, so the transcript is the extra evidence. A person who sounds like
+ * message", "after the tone"). LiveKit's AMD (1.11) returns a category, a reason
+ * code and the last turn's transcript and timings: no confidence score and no
+ * beep detection, so the transcript is the extra evidence. A person who sounds like
  * a machine ("Hi, you've reached... oh hey, it's me") is answered instead.
  */
 export async function afterOpener(heard: FirstWords, ports: CallOpeningPorts): Promise<Answered> {
