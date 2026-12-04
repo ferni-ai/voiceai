@@ -141,6 +141,32 @@ describe("self-answer: a state report to its own how's-your-evening ask (dev 1cf
   });
 });
 
+// dev 12-04 teammate opener: the caller's line opened with "Hey <name>" and then said something.
+describe('self-answer: a caller line that says something after its hello is not phatic (#4718)', () => {
+  const opener = (said, reply = "I'm listening. What's the news?") =>
+    call(["a: Hi Sam, it's Jo. What's on your mind today?", `u: ${said}`, `a: ${reply}`]);
+  // The name counts: "Hey Jo, okay." and "Hey, quick question." leave exactly two words.
+  it.each([
+    'Hey Jo, okay, big news.',
+    'Hi, so, about the move.',
+    'Hey Jo, guess what.',
+    'Hey Jo, okay.',
+    'Hey, quick question.',
+  ])('passes a reply to %j', (said) => {
+    expect(hits('self-answer', opener(said))).toEqual([]);
+  });
+  it.each(["It's me.", "Hi, it's me.", "Hey Jo, it's me again.", 'Um, hey Jo.'])(
+    'still flags an answer after the bare hello %j',
+    (said) => {
+      expect(hits('self-answer', opener(said, 'Yeah, mostly the move this week.'))).toHaveLength(1);
+    }
+  );
+  it('passes when neither agent turn asks anything (control)', () => {
+    const c = call(["a: Hi Sam, it's Jo.", 'u: Hey Jo.', "a: I'm glad you called."]);
+    expect(hits('self-answer', c)).toEqual([]);
+  });
+});
+
 describe('shared-past-first-call', () => {
   it('flags "again?" to a first-time caller (prod 374dfd00b, 5 of 16)', () => {
     expect(

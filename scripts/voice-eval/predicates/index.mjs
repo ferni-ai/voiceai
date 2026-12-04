@@ -12,6 +12,13 @@ const agentSays = (call, re, why, only = () => true) =>
 
 /** Caller turns that answer nothing ("Hey Ferni, it's me again."). */
 const PHATIC = /^(hey|hi|hello|yo|oh|um+|uh+|hm+)\b|\bit's me\b/i;
+const HELLO_LEAD = /^(?:(?:hey|hi|hello|yo|oh|um+|uh+|hm+)\b[\s,.!…-]*)+/i;
+const HELLO_FILL = /\bit(?:'s| is) me\b|\bagain\b|\b(?:um+|uh+|hm+|oh)\b/gi;
+/** A hello that says nothing else: at most one word (a name) is left once the greetings, "it's
+ *  me", "again" and fillers are gone. "Hey Jo, okay, big news." keeps "okay big news", which is
+ *  the caller talking, so a reply to it is no self-answer (dev 12-04 teammate opener, #4718). */
+const bareHello = (said) =>
+  PHATIC.test(said) && words(said.replace(HELLO_LEAD, '').replace(HELLO_FILL, ' ')).length <= 1;
 /** Replies shaped like the caller's answer ("Yeah, I sent it over.", "She's managing"). Not
  *  "well": Ferni opens his own late-night replies with it ("Well, week one, huh."), #3164. */
 const ANSWER = /^(yeah|yes|yep|yup|nope|nah|no|not yet|actually|she's|he's|they're|i|i'm|i've|my)\b/i;
@@ -31,7 +38,7 @@ function selfAnswer({ turns: t }) {
     if (`${ask.who}${caller.who}${reply.who}` !== 'agentuseragent') continue;
     const q = sentences(ask.text).filter((s) => s.endsWith('?') && ASKS_CALLER.test(s));
     const said = norm(caller.text).trim();
-    if (!q.length || words(said).length > 6 || said.includes('?') || !PHATIC.test(said)) continue;
+    if (!q.length || words(said).length > 6 || said.includes('?') || !bareHello(said)) continue;
     const first = sentences(reply.text)[0];
     // dev 1cf4bd64b facts-recall-m1: "How's your evening going?" / "it's me again" / "Pretty good, just winding down."
     const stateReport = q.some((s) => STATE_ASK.test(s)) && STATE_REPLY.test(first);
