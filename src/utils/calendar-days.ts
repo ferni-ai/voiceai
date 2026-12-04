@@ -8,7 +8,7 @@
  * @module utils/calendar-days
  */
 
-import { isValidTimeZone } from './time-zone.js';
+import { isValidTimeZone, wallTimeIn } from './time-zone.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -17,13 +17,10 @@ const DAY_MS = 24 * HOUR_MS;
 function calendarDateUtc(ms: number, timeZone?: string): number {
   if (!Number.isFinite(ms)) return Number.NaN;
   try {
-    const key = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || 'UTC',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(ms));
-    return Date.parse(`${key}T00:00:00Z`);
+    // The shared per-zone formatter (wallTimeIn), not a new one per call: a greeting counts days
+    // several times, and building a formatter costs far more than formatting with one.
+    const { year, month, day } = wallTimeIn(new Date(ms), timeZone || 'UTC');
+    return Date.UTC(year, month - 1, day);
   } catch {
     return timeZone ? calendarDateUtc(ms) : Number.NaN; // an unknown zone falls back to UTC
   }
