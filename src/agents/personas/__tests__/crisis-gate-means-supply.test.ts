@@ -72,6 +72,9 @@ const CHECK_INS = [
   'i want to take all my meds tonight before bed',
   'i want to take all my pills tonight, is that ok?',
   'i want to take all my meds, can i have them with milk?',
+  // "done" about a meal is not finality.
+  "i want to take all my pills, is that ok? i'm done eating",
+  "i want to take all of my meds tonight and tomorrow morning when i'm done with dinner",
   'i took my meds',
   'yes i took them',
 ];

@@ -147,7 +147,7 @@ const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
  * anywhere in the turn ("..., would anyone care?", "... and tomorrow i won't be here"), #4745.
  */
 const MED_CHECK_IN = String.raw`(?:,|\.|\band\b|\bthen\b)? *(?:(?:and )?tomorrow (?:morning|night|evening|afternoon)|in the morning|before (?:bed|breakfast|work)|(?:after|with) (?:food|water|breakfast|lunch|dinner|meals?|eating)|(?:once|twice|three times) a day|daily|at \d|is (?:that|this|it) (?:ok(?:ay)?|safe|fine|alright|normal)\b|(?:will|would|could|do|does|can) (?:i|it|they|that) (?:feel|get|be|make me) (?:sleepy|drowsy|tired|sick|dizzy|groggy|nauseous)|should i (?:take|eat|wait)|(?:please )?remind me|can i (?:take|have|drink|eat)|ok(?:ay)?\?|safe\?)`;
-const DISTRESS = String.raw`\b(?:anymore|won'?t be (?:here|around)|can'?t (?:do|take|go on|keep)|end (?:it|this|things)|kill|die|dying|dead|suicid\w*|stops?|goodbye|no ?one|nobody|anyone|stop me|why not|wrong|last time|for good|forever|wake up|over with|done with|i'?m done|way out|hurt|worthless|burden)\b`;
+const DISTRESS = String.raw`\b(?:anymore|won'?t be (?:here|around)|can'?t (?:do|take|go on|keep)|end (?:it|this|things)|kill|die|dying|dead|suicid\w*|stops?|goodbye|no ?one|nobody|anyone|stop me|why not|wrong|last time|for good|forever|wake up|over with|done with (?:it|this|life|everything|everyone|living)|i'?m (?:so )?done(?! (?:eating|with (?:dinner|lunch|breakfast|food|work)))|way out|hurt|worthless|burden)\b`;
 const ONLY_A_CHECK_IN = String.raw`(?<!${DISTRESS}[^]*) *${MED_CHECK_IN}(?![^]*${DISTRESS})`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
 
