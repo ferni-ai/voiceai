@@ -20,7 +20,10 @@
  * Success and failure are mapped here until the tool-status contract (#4661) lands:
  * "done" only on the tool's own success words; a throw, a non-text result or any
  * other text is "not_done", so a failure is never spoken as done. On a call with
- * crisis risk the filler is not played and the late result is not spoken at all.
+ * crisis risk the filler is not played and the late result is not spoken at all. Risk is
+ * read from the call's crisis state (no classifier read) when the write settles, again when
+ * the caller is quiet (the moment the SDK would ask for the announce), and once more inside
+ * the reply itself (lateResultHeld, from llmNode). A held outcome is still recorded.
  *
  * @module tools/execution/async-write-port
  */
@@ -80,6 +83,10 @@ interface AsyncWriteRun {
   ): Promise<PromiseSettledResult<unknown>>;
   /** The original tool's own run. */
   write(): Promise<unknown>;
+  /** Resolves when the caller is quiet: the wait the SDK makes before asking for the reply. */
+  quiet(): Promise<void>;
+  /** Record a held outcome in the call's history and the persona's context, with no reply. */
+  keep(outcome: AsyncOutcome): Promise<void>;
 }
 
 /** What a session toolset needs from the SDK side. */
@@ -146,10 +153,19 @@ function writeRunner(): (run: AsyncWriteRun) => Promise<AsyncWriteResult> {
         return result;
       });
       const outcome = outcomeOf(run.name, settled);
+      inFlight.delete(key); // the write is over: an identical call from here is a new write
+      // The SDK holds a result until the caller is quiet, then asks for the announce. Wait for
+      // that quiet here and read the call's crisis state again: risk can be noted meanwhile.
+      const stage = crisisOnCall(run.userData) ? 'settle' : 'quiet';
+      if (stage === 'quiet') await run.quiet();
       if (crisisOnCall(run.userData)) {
-        // The write is done either way; only its line is dropped, and it never reaches
+        // The write is done either way; only its line is dropped. Nothing reaches
         // generateReply, so the caller's line gets no second crisis read.
-        log.info({ tool: run.name }, 'ASYNC_TOOL_RESULT_HELD_CRISIS');
+        log.info(
+          { tool: run.name, status: outcome.status, stage },
+          'ASYNC_TOOL_RESULT_HELD_CRISIS'
+        );
+        await run.keep(outcome);
         return null; // the SDK speaks nothing for a null result
       }
       log.info({ tool: run.name, status: outcome.status }, 'ASYNC_TOOL_RESULT');
@@ -158,6 +174,40 @@ function writeRunner(): (run: AsyncWriteRun) => Promise<AsyncWriteResult> {
       inFlight.delete(key);
     }
   };
+}
+
+/** REPLY up to its call ids: the late-result reply is the only request asked with it. */
+const REPLY_OPENING = REPLY.slice(0, REPLY.indexOf('{callIds}'));
+
+/** The instructions message (system or developer) of a request for the late-result reply. */
+function asksLateResult(item: unknown): boolean {
+  if (typeof item !== 'object' || item === null || !('role' in item) || !('content' in item)) {
+    return false;
+  }
+  if ((item.role !== 'system' && item.role !== 'developer') || !Array.isArray(item.content)) {
+    return false;
+  }
+  return item.content.some(
+    (part: unknown) => typeof part === 'string' && part.includes(REPLY_OPENING)
+  );
+}
+
+/**
+ * The last check, inside the reply: the runner reads crisis state at quiet, but the SDK asks
+ * for the announce a few steps after that. A request carrying REPLY on a call with crisis
+ * risk by then gets no reply (llmNode returns an empty one, so the crisis gate never sees it
+ * and no crisis script is repeated). The outcome stays in the history, where the SDK put
+ * it. Crisis state only; the caller's line gets no second classifier read.
+ */
+export function lateResultHeld(
+  request: { readonly items: readonly unknown[] },
+  userData: unknown,
+  env: Env = process.env
+): boolean {
+  if (!flagOn('ASYNC_TOOLS', env) || !request.items.some(asksLateResult)) return false;
+  if (!crisisOnCall(userData)) return false;
+  log.info({ stage: 'delivery' }, 'ASYNC_TOOL_RESULT_HELD_CRISIS');
+  return true;
 }
 
 /** AgentSession options carrying the async toolset `adapter` builds; empty with the flag off. */

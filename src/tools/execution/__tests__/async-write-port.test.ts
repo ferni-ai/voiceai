@@ -185,7 +185,107 @@ describe('ASYNC_TOOLS: a slow calendar write', () => {
     // no reply reaches llmNode, so no new crisis read and no second crisis script on that line.
     expect(call.generateReply).not.toHaveBeenCalled();
     expect(call.say).not.toHaveBeenCalled();
-    expect(call.first.updateChatCtx).not.toHaveBeenCalled();
+    expect(outputsOf(call.first)).toContain('"status":"done"'); // recorded, for later
+  });
+});
+
+/** Every wait for the caller's quiet holds until `quiet()`; `held()`: a wait since `mark()`. */
+function holdQuiet(call: ReturnType<typeof callWith>) {
+  let quiet!: () => void;
+  const quietNow = new Promise<void>((resolve) => {
+    quiet = resolve;
+  });
+  const waits = vi.mocked(call.session.waitForIdle);
+  waits.mockImplementation(async () => quietNow.then(() => undefined as never));
+  // Waits made before the write settles (the filler's) don't count: only the result's own wait.
+  let before = 0;
+  const mark = () => {
+    before = waits.mock.calls.length;
+  };
+  return { quiet, mark, held: () => waits.mock.calls.length > before };
+}
+
+describe('ASYNC_TOOLS: crisis risk noted while a settled result waits for the quiet', () => {
+  const SESSION = 'fictional-call-held';
+
+  it('Q1: settled with success, risk noted while held, then quiet: no reply and no line', async () => {
+    const write = slowWrite();
+    const call = callWith({ createCalendarEvent: write.tool }, ON, SESSION);
+    const quiet = holdQuiet(call);
+    expect(String(await call.run('createCalendarEvent', EVENT))).toContain(ACK); // turn returned
+    quiet.mark();
+    write.settle({ value: SAVED });
+    await vi.waitFor(() => expect(quiet.held()).toBe(true)); // the caller is not quiet yet
+    await new Promise((r) => {
+      setTimeout(r, 20); // the settle-time check has run (no risk then)
+    });
+    noteCrisisRisk(SESSION); // the call's crisis state, as the gate and turn processor note it
+    quiet.quiet();
+    await vi.waitFor(() => expect(outputsOf(call.first)).toContain('"status":"done"'));
+    await new Promise((r) => {
+      setTimeout(r, 50);
+    });
+    expect(call.generateReply).not.toHaveBeenCalled();
+    expect(call.say).not.toHaveBeenCalled();
+    const history = call.session.history.items;
+    expect(
+      history.some((i) => i.type === 'function_call_output' && i.output.includes('done'))
+    ).toBe(true); // the outcome is recorded in the call's history, for later
+    const lines = [...history, ...call.first.chatCtx.items].filter(
+      (i) => i.type === 'message' && i.role === 'assistant'
+    );
+    expect(lines).toEqual([]); // no assistant line, not even an empty one
+  });
+
+  it('Q1c: the same with no risk: one reply after the quiet, none before, no tools', async () => {
+    const write = slowWrite();
+    const call = callWith({ createCalendarEvent: write.tool }, ON, SESSION);
+    const quiet = holdQuiet(call);
+    await call.run('createCalendarEvent', EVENT);
+    quiet.mark();
+    write.settle({ value: SAVED });
+    await vi.waitFor(() => expect(quiet.held()).toBe(true));
+    await new Promise((r) => {
+      setTimeout(r, 50);
+    });
+    expect(call.generateReply).not.toHaveBeenCalled(); // held for the quiet
+    quiet.quiet();
+    await vi.waitFor(() => expect(call.generateReply).toHaveBeenCalledTimes(1));
+    expect(call.generateReply.mock.calls[0]?.[0]).toMatchObject({ toolChoice: 'none' });
+    expect(call.say).not.toHaveBeenCalled();
+  });
+
+  it('a held result frees its key: the same request again is a new write, here or on a new call', async () => {
+    const write = slowWrite();
+    const call = callWith({ createCalendarEvent: write.tool }, ON, SESSION);
+    const quiet = holdQuiet(call);
+    await call.run('createCalendarEvent', EVENT);
+    quiet.mark();
+    write.settle({ value: SAVED });
+    await vi.waitFor(() => expect(quiet.held()).toBe(true));
+    noteCrisisRisk(SESSION); // noted at release: the result is held
+    quiet.quiet();
+    await vi.waitFor(() => expect(outputsOf(call.first)).toContain('"status":"done"'));
+    expect(String(await call.run('createCalendarEvent', EVENT))).toContain(ACK);
+    expect(write.execute).toHaveBeenCalledTimes(2); // not "still working": a second write ran
+    const later = callWith({ createCalendarEvent: write.tool }, ON, 'fictional-call-later');
+    const again = String(await later.run('createCalendarEvent', EVENT));
+    expect(again).toContain(ACK);
+    expect(again).not.toContain(STILL_WORKING);
+    expect(write.execute).toHaveBeenCalledTimes(3);
+  });
+
+  it('a settled write waiting for the quiet is over: the same request is a new write', async () => {
+    const write = slowWrite();
+    const call = callWith({ createCalendarEvent: write.tool }, ON, SESSION);
+    const quiet = holdQuiet(call);
+    await call.run('createCalendarEvent', EVENT);
+    quiet.mark();
+    write.settle({ value: SAVED });
+    await vi.waitFor(() => expect(quiet.held()).toBe(true)); // settled, not yet announced
+    expect(String(await call.run('createCalendarEvent', EVENT))).not.toContain(STILL_WORKING);
+    expect(write.execute).toHaveBeenCalledTimes(2);
+    quiet.quiet();
   });
 });
 

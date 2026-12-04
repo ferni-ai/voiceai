@@ -153,5 +153,6 @@ export {
   type AsyncToolsetSpec,
   type AsyncWriteAdapter,
   asyncSessionOptions,
+  lateResultHeld,
   withoutAsyncHeld,
 } from './async-write-port.js';

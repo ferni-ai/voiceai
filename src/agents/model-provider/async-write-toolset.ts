@@ -5,7 +5,9 @@
  *
  * Each named tool becomes an async tool that hands its run to the port: `ack` is the
  * tool's first output (RunContext.update), `whileWaiting` is RunContext.filler (it stops
- * when the write settles), and `write` is the original tool's execute.
+ * when the write settles), `write` is the original tool's execute, `quiet` is the session's
+ * own idle wait, and `keep` files a held outcome the way the SDK files a result (the current
+ * persona's context and the session history) without asking for a reply.
  *
  * @module agents/model-provider/async-write-toolset
  */
@@ -16,6 +18,25 @@ import type { AsyncToolsetSpec, AsyncWriteAdapter } from '../../tools/execution/
 /** A function tool, named or not (a call's tool list is keyed by name, its tools anonymous). */
 function isFunctionTool(t: unknown): t is llm.FunctionTool {
   return llm.isTool(t) && 'execute' in t && typeof t.execute === 'function';
+}
+
+type RunCtx = Parameters<llm.FunctionTool['execute']>[1]['ctx'];
+
+/** A held outcome, filed as the SDK files a late result (tool_executor enqueueReply), no reply. */
+async function keepOutcome(ctx: RunCtx, outcome: unknown): Promise<void> {
+  const { callId, name, args } = ctx.functionCall;
+  const call = llm.FunctionCall.create({ callId: `${callId}_final`, name, args });
+  const output = llm.FunctionCallOutput.create({
+    name,
+    callId: call.callId,
+    output: JSON.stringify(outcome),
+    isError: false,
+  });
+  const agent = ctx.session.currentAgent;
+  const next = agent.chatCtx.copy();
+  next.insert([call, output]);
+  await agent.updateChatCtx(next);
+  ctx.session.history.insert([call, output]);
 }
 
 /** `tool` run async under `name`, its run handed to the port. */
@@ -32,6 +53,10 @@ function asyncTool(name: string, tool: llm.FunctionTool, spec: AsyncToolsetSpec)
         ack: (text) => opts.ctx.update(text),
         whileWaiting: (filler, delay, work) => opts.ctx.filler(filler, { delay }, work),
         write: () => tool.execute(args, opts),
+        quiet: async () => {
+          await opts.ctx.session.waitForIdle();
+        },
+        keep: async (outcome) => keepOutcome(opts.ctx, outcome),
       }),
   });
 }
