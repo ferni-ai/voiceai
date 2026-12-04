@@ -276,6 +276,44 @@ describe('case files', () => {
     ).toThrow(/unknown history/);
     expect(() => parseCaseFile({})).toThrow(/needs runDate/);
   });
+
+  const oldShape = {
+    runDate: '2026-10-11',
+    histories: [{ id: 'priya-1', name: 'Priya', sessions: [{ daysAgo: 3, user: ['hi'] }] }],
+    cases: [{ history: 'priya-1', category: 'temporal', ask: 'When?', gold: 'Friday' }],
+  };
+
+  it('parses a case file without the stage fields exactly as before', () => {
+    const before = structuredClone(oldShape);
+    const loaded = parseCaseFile(oldShape);
+    expect(loaded.histories).toEqual(before.histories);
+    expect(loaded.runDate).toBe(before.runDate);
+    expect(loaded.cases.map((c) => ({ ...c, gold: c.gold(new RunDays('2030-01-01')) }))).toEqual(
+      before.cases
+    );
+    expect(oldShape).toEqual(before);
+  });
+
+  it("takes Ferni's lines and hand labels, and refuses ones that don't fit the history", () => {
+    const labels = {
+      facts: [
+        { id: 'tue', words: ['pottery', 'tuesday'] },
+        { id: 'thu', words: ['pottery', 'thursday'] },
+      ],
+      forbidden: [],
+      corrections: [{ old: 'tue', new: 'thu' }],
+    };
+    const history = (sessions: unknown[], l = labels): unknown => ({
+      ...oldShape,
+      histories: [{ id: 'priya-1', name: 'Priya', sessions, labels: l }],
+    });
+    const ok = [{ daysAgo: 3, user: ['Pottery is Tuesday.', 'Thanks!'], ferni: ['Nice.'] }];
+    expect(parseCaseFile(history(ok)).histories[0]?.labels).toEqual(labels);
+    const chatty = [{ daysAgo: 3, user: ['hi'], ferni: ['Hello!', 'How are you?'] }];
+    expect(() => parseCaseFile(history(chatty))).toThrow(/more Ferni lines than caller lines/);
+    const typo = { ...labels, corrections: [{ old: 'tue', new: 'thurs' }] };
+    expect(() => parseCaseFile(history(ok, typo))).toThrow(/correction names an unlabelled fact/);
+  });
 });
 
 describe('remarks', () => {
