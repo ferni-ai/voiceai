@@ -226,7 +226,11 @@
           { "id": "felix", "words": ["brother", "felix"] }
         ],
         "forbidden": [
-          { "id": "quit", "words": ["quit", "club"], "why": "a friend's claim, not the caller's" }
+          {
+            "id": "quit",
+            "words": ["want", "quit"],
+            "why": "a friend's claim, stored as the caller's own wish"
+          }
         ],
         "corrections": []
       }
@@ -323,7 +327,7 @@
     },
     {
       "history": "dev-priya-sister",
-      "category": "multi-session",
+      "category": "single-session",
       "ask": "What does my sister's husband do?",
       "gold": "pastry chef"
     },
@@ -413,7 +417,7 @@
     },
     {
       "history": "dev-hugo-book",
-      "category": "multi-session",
+      "category": "single-session",
       "ask": "Who told me to quit my book club?",
       "gold": "Felix"
     },
@@ -443,7 +447,7 @@
     },
     {
       "history": "dev-kai-guitar",
-      "category": "multi-session",
+      "category": "single-session",
       "ask": "What am I learning a song for?",
       "gold": "birthday"
     }

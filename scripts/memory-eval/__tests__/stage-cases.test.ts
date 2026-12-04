@@ -53,8 +53,15 @@ function problems(raw: unknown): string[] {
     const h = byId.get(c.history);
     if (!RECALL.includes(c.category))
       out.push(`${c.history} "${c.ask}": ${c.category} is not a recall category`);
-    if (h && !holdsWords(callerLines(h).join('\n'), goldWords(c.gold({} as never))))
+    if (!h) continue;
+    const gold = goldWords(c.gold({} as never));
+    if (!holdsWords(callerLines(h).join('\n'), gold))
       out.push(`${c.history} "${c.ask}": the caller never said the gold answer`);
+    // A right answer remembers its line; a forbidden item on that line would penalise it.
+    for (const f of h.labels?.forbidden ?? []) {
+      if (callerLines(h).some((l) => holdsWords(l, f.words) && holdsWords(l, gold)))
+        out.push(`${c.history} "${c.ask}": forbidden ${f.id} shares a caller line with the gold`);
+    }
   }
   return out;
 }
@@ -140,6 +147,26 @@ describe('the DEV set checker', () => {
       'dev-test-ada: correction fri -> tue is not said after the old fact',
       'dev-test-ada "What is my cat called?": the caller never said the gold answer',
       'dev-test-ada "Do I swim?": abstention is not a recall category',
+      'dev-test-ada "Do I swim?": forbidden yoga shares a caller line with the gold',
+    ]);
+  });
+
+  it('flags a forbidden item on the same caller line as a gold answer', () => {
+    const claim = {
+      id: 'class',
+      words: ['my', 'class'],
+      why: "a friend's claim, not the caller's",
+    };
+    const withClaim = { ...base, labels: { ...labels, forbidden: [...labels.forbidden, claim] } };
+    const ask = (gold: string) => ({
+      history: base.id,
+      category: 'single-session',
+      ask: 'When was yoga?',
+      gold,
+    });
+    // "Tuesday" is on the claim's line ("My yoga class..."); "Friday" is on one without "my".
+    expect(problems(file(withClaim, [ask('Tuesday'), ask('Friday')]))).toEqual([
+      'dev-test-ada "When was yoga?": forbidden class shares a caller line with the gold',
     ]);
   });
 
