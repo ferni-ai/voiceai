@@ -223,6 +223,68 @@ describe('package tracking with a live provider', () => {
     }
   });
 
+  it('PACKAGE_ETA_CALLER_ZONE on: checkPackageStatus gives the ETA and events in the caller zone (#4712)', async () => {
+    // 02:00 UTC on the 21st is the evening of the 20th in New York; 03:00 UTC on the 16th is the 15th.
+    const late = {
+      checkpoint_time: '2026-10-16T03:00:00Z',
+      tag: 'InTransit',
+      message: 'Arrived at hub',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        aftershipResponse({
+          expected_delivery: '2026-10-21T02:00:00Z',
+          checkpoints: [...checkpoints, late],
+        })
+      )
+    );
+    const inNewYork = {
+      toolCallId: 't',
+      ctx: { userData: { userId: 'u-pkg', callerTimezone: 'America/New_York' } },
+    };
+    for (const host of ['UTC', 'Pacific/Auckland']) {
+      vi.stubEnv('TZ', host);
+      const { run } = await load({ AFTERSHIP_API_KEY: 'k' });
+      vi.stubEnv('PACKAGE_ETA_CALLER_ZONE', 'on');
+      await run('trackPackage', { trackingNumber: UPS_NUMBER, description: 'lamp' }, inNewYork);
+      const status = await run('checkPackageStatus', { packageDescription: 'lamp' }, inNewYork);
+      expect(status).toContain('**Expected:** Tuesday, October 20');
+      expect(status).toContain('• Oct 15: Arrived at hub');
+      expect(status).not.toContain('Oct 16');
+    }
+  });
+
+  it('PACKAGE_ETA_CALLER_ZONE on: the Later list gives the ETA in the caller zone (#4712)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        aftershipResponse({ expected_delivery: '2026-10-21T02:00:00Z', checkpoints })
+      )
+    );
+    const inNewYork = {
+      toolCallId: 't',
+      ctx: { userData: { userId: 'u-pkg', callerTimezone: 'America/New_York' } },
+    };
+    // Ten days before the ETA, so the package is under Later on any host.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-10T12:00:00Z'));
+    try {
+      for (const host of ['UTC', 'Pacific/Auckland']) {
+        vi.stubEnv('TZ', host);
+        const { packages, run } = await load({ AFTERSHIP_API_KEY: 'k' });
+        vi.stubEnv('PACKAGE_ETA_CALLER_ZONE', 'on');
+        await run('trackPackage', { trackingNumber: UPS_NUMBER, description: 'lamp' }, inNewYork);
+        const tools = packages.createPackageTools() as unknown as Record<string, ExecTool>;
+        const text = String(await tools.getDeliveryExpectations.execute({}, inNewYork));
+        expect(text).toContain('**Later:**');
+        expect(text).toContain('• lamp - Tue, Oct 20');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('PACKAGE_ETA_CALLER_ZONE off: the ETA stays in the host zone, the caller zone unread (#4712)', async () => {
     vi.stubGlobal(
       'fetch',
