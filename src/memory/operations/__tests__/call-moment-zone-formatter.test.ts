@@ -22,8 +22,26 @@ const ZONES = [
   'Not/AZone',
 ];
 const START = Date.UTC(2028, 0, 1);
-// 3 h 17 min steps over 2028: every hour drifts past, both sides of each DST change, and Feb 29
-const instants = Array.from({ length: 2700 }, (_, i) => new Date(START + i * 197 * 60_000));
+const MINUTE = 60_000;
+// 23 h 17 min steps over 2028 (every hour of the day drifts past, Feb 29 and the new year), plus
+// both sides of every DST change in these zones, so the row stays well inside CI's time limit
+const steps = Array.from({ length: 378 }, (_, i) => START + i * 1397 * MINUTE);
+
+/** The instants in 2028 at which a zone's UTC offset changes, found hour by hour. */
+function offsetChanges(zone: string): number[] {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' });
+  const hourAt = (t: number): number => Number(f.format(t)) % 24;
+  const offset = (t: number): number => (hourAt(t) - new Date(t).getUTCHours() + 24) % 24;
+  const changes: number[] = [];
+  for (let t = START; t < Date.UTC(2029, 0, 1); t += 60 * MINUTE) {
+    if (offset(t) !== offset(t + 60 * MINUTE)) changes.push(t + 60 * MINUTE);
+  }
+  return changes;
+}
+const edges = ZONES.filter((z): z is string => !!z && z !== 'Not/AZone')
+  .flatMap(offsetChanges)
+  .flatMap((t) => [t - 61 * MINUTE, t - MINUTE, t + MINUTE, t + 61 * MINUTE]);
+const instants = [...steps, ...edges].map((t) => new Date(t));
 
 /** The line as the old code wrote it: a new Intl.DateTimeFormat for every piece. */
 function oldLine(at: Date, timeZone?: string): string {
@@ -91,6 +109,9 @@ describe('the call-moment line from the shared per-zone formatter', () => {
       }
     }
     expect(checked).toBe(instants.length * ZONES.length);
+    // Positive control: the DST changes were found (two a year in New York, Denver, Lord Howe and
+    // Chatham), so the edges are really in the sweep
+    expect(edges.length).toBe(4 * 2 * 4);
   });
 
   it('crosses Feb 29 and the new year the way the old line did', () => {
