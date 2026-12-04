@@ -116,7 +116,14 @@ export function watchCallResult(
       }
       resultSeen = true; // a progress line not yet said is dropped (call-progress.ts)
       stop('result');
-      const told = await tellLiveOnce({ session, sessionId, userId, contactName, outcome });
+      const told = await tellLiveOnce({
+        session,
+        sessionId,
+        userId,
+        contactName,
+        outcome,
+        requester: request.userName, // "Sam's mom" on Sam's call is "your mom"
+      });
       log.info({ callId, told }, 'CALL_RESULT_LIVE_REPORT (watch)');
     };
 

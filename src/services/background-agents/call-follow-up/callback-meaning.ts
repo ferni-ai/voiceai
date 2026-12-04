@@ -33,6 +33,7 @@ import type { CallOutcome } from '../../../tools/domains/telephony/index.js';
 // consent-words.ts is a leaf in this same context (L3 agency), so the gate allows it; the
 // outreach folder's index.ts would load the outreach tools at every call path's start.
 import { pronounOf } from '../../../tools/domains/communication/outreach/consent-words.js';
+import { inOwnerWords, startingInOwnerWords } from '../../../utils/contact-as-said.js';
 
 type Env = Record<string, string | undefined>;
 /** A call's follow-up fields as either store keeps them; `status` is CallOutcome's. */
@@ -135,12 +136,12 @@ function pronounsOf(relationship: string | undefined): { subject: string; object
 const capitalised = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What happened to a call Ferni can try again, said the way a person would, by name. */
-const MISSED: Partial<Record<CallOutcome['status'], (name: string) => string>> = {
-  no_answer: (name) => `${name} didn't pick up.`,
-  busy: (name) => `${name}'s line was busy.`,
-  voicemail: (name) => `The call went to ${name}'s voicemail.`,
+const MISSED: Partial<Record<CallOutcome['status'], (name: string, env?: Env) => string>> = {
+  no_answer: (name, env) => `${startingInOwnerWords(name, env)} didn't pick up.`,
+  busy: (name, env) => `${startingInOwnerWords(name, env)}'s line was busy.`,
+  voicemail: (name, env) => `The call went to ${inOwnerWords(name, env)}'s voicemail.`,
   // A call that never connected and one whose transcript was lost are both 'failed'.
-  failed: (name) => `My call to ${name} didn't go through.`,
+  failed: (name, env) => `My call to ${inOwnerWords(name, env)} didn't go through.`,
 };
 
 /**
@@ -163,12 +164,12 @@ export function spokenOutcome(
     const left = outcome.voicemailLeft
       ? 'so I left a warm message from you'
       : "but I didn't leave a message";
-    const spoken = `I got ${name}'s voicemail, ${left}.`;
+    const spoken = `I got ${inOwnerWords(name, env)}'s voicemail, ${left}.`;
     // Said once already (completeOnBehalfCall), maybe with "I'll try again tomorrow" after it.
     return outcome.outcome.startsWith(spoken) ? outcome : { ...outcome, outcome: spoken };
   }
   const missed = MISSED[outcome.status];
-  return missed && retryWanted(outcome, env) ? { ...outcome, outcome: missed(name) } : outcome;
+  return missed && retryWanted(outcome, env) ? { ...outcome, outcome: missed(name, env) } : outcome;
 }
 
 /**
@@ -186,12 +187,12 @@ export function declinedWords(
   crisis = false,
   env?: Env
 ): string {
-  const { name } = contact;
+  const name = inOwnerWords(contact.name, env); // CONTACT_NAME_AS_SAID: "your mom"
   const flagged = (said: string): string => (flags ? `${said} ${flags}` : said);
   if (!callbackMeansAskedOn(env)) {
     if (how === 'refused') {
       return flagged(
-        `${name} picked up but didn't want to talk with me. It might be better coming from you.`
+        `${startingInOwnerWords(contact.name, env)} picked up but didn't want to talk with me. It might be better coming from you.`
       );
     }
     const promise =
@@ -226,7 +227,8 @@ export function retryOfferLine(
   const them = pronounsOf(contact.relationship)?.object;
   if (them) return `Want me to try ${them} again later, or would you rather call ${them} yourself?`;
   if (!contact.name) return 'Want me to try again later?';
-  return `Want me to try again later, or would you rather call ${contact.name} yourself?`;
+  const name = inOwnerWords(contact.name, env); // CONTACT_NAME_AS_SAID: "your mom"
+  return `Want me to try again later, or would you rather call ${name} yourself?`;
 }
 
 /**
@@ -238,7 +240,8 @@ export function askedLine(who: CallContact, main: string, env?: Env): string {
   if (!callbackMeansAskedOn(env)) return main;
   const pronoun = pronounsOf(who.relationship)?.object;
   const object = pronoun ? `${pronoun} ` : ''; // "call her back"; no pronoun, "call back"
-  return `${capitalised(who.name || 'they')} asked you to call ${object}back.`;
+  const name = who.name ? inOwnerWords(who.name, env) : 'they';
+  return `${capitalised(name)} asked you to call ${object}back.`;
 }
 
 /**

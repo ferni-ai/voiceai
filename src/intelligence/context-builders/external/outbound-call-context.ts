@@ -27,6 +27,7 @@ import { outboundOpener, partiesOf } from '../../../services/outreach/opening-li
 import type { RelationGroup } from '../../../memory/domain/index.js';
 import { isCallOpeningAmdEnabled } from '../../../config/call-opening-flag.js';
 import { flagOn } from '../../../config/env-flag.js';
+import { calleeWords } from '../../../utils/contact-as-said.js';
 
 const log = createLogger({ module: 'context:outbound-call' });
 
@@ -293,10 +294,18 @@ function relationOnly(context: OutboundCallContext): string | undefined {
   return recipientName ? undefined : relation;
 }
 
+/** CONTACT_NAME_AS_SAID: how the call names them (utils/contact-as-said.ts); undefined when off. */
+const calleeOf = (call: {
+  recipientName: string;
+  userName: string;
+  callType: string;
+}): ReturnType<typeof calleeWords> =>
+  calleeWords(call.recipientName, call.userName, call.callType === 'personal');
+
 /** Who Ferni is calling, as the prompt names them: never a bare "mom" to say back to them. */
 function calledAs(context: OutboundCallContext): string {
   const relation = relationOnly(context);
-  if (!relation) return context.recipientName;
+  if (!relation) return calleeOf(context)?.called ?? context.recipientName;
   const family = context.relationshipGroup === 'family' && context.relationship;
   return `${context.userName}'s ${family || relation}`;
 }
@@ -372,6 +381,10 @@ This call has ID: ${context.callId} (reference if needed)
 }
 
 function buildScriptInjection(context: OutboundCallContext): string {
+  // The closing's ", Linda" in "Thanks, Linda. Bye!": nothing when there is no name to say.
+  const callee = calleeOf(context);
+  const unnamed = relationOnly(context) || (callee && !callee.name);
+  const thanks = unnamed ? '' : `, ${callee?.name ?? context.recipientName}`;
   return `
 CALL SCRIPT GUIDANCE
 
@@ -391,7 +404,7 @@ When the reason for the call is done, or they say they need to go:
 2. Leave room once: "Anything you'd like me to pass along to ${context.userName}?" If they bring
    up something new, that's normal: follow it, then wind down again.
 3. Recap in one sentence what you'll tell ${context.userName}.
-4. "Thanks${relationOnly(context) ? '' : `, ${context.recipientName}`}. Bye!" Wait for their goodbye, then call the endCall tool.
+4. "Thanks${thanks}. Bye!" Wait for their goodbye, then call the endCall tool.
 If they're rushed or frustrated, skip to a one-line recap and goodbye. If they say bye first,
 say bye back and call endCall.
 

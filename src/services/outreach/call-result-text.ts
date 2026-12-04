@@ -21,6 +21,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { isValidTimeZone } from '../../utils/time-zone.js';
+import { inOwnerWords, startingInOwnerWords } from '../../utils/contact-as-said.js';
 import { isQuietHour } from '../follow-through/index.js';
 import {
   crisisCallerLine,
@@ -112,9 +113,15 @@ function screened(text: string, contactName: string, prefix = ''): string {
  * The text. With a message: that they were reached and what they asked to pass
  * on, quoted. Without one: the call's own outcome line.
  */
-export function callResultText(contactName: string, outcome: CallOutcome): string {
-  const passOn = passOnLine(contactName, outcome, `${contactName} asked me to tell you:`);
-  const reached = `It's Ferni. I talked to ${contactName}.`;
+export function callResultText(
+  contactName: string,
+  outcome: CallOutcome,
+  requester?: string
+): string {
+  // Ferni's own lines say them in the owner's words; the screens match the name as given.
+  const asked = `${startingInOwnerWords(contactName, undefined, requester)} asked me to tell you:`;
+  const passOn = passOnLine(contactName, outcome, asked);
+  const reached = `It's Ferni. I talked to ${inOwnerWords(contactName, undefined, requester)}.`;
   if (outcome.status !== 'completed' || !passOn) {
     const lead = outcome.status === 'completed' ? reached : "It's Ferni.";
     return screened(capped(`It's Ferni. ${outcome.outcome.trim()}`), contactName, lead);
@@ -123,8 +130,13 @@ export function callResultText(contactName: string, outcome: CallOutcome): strin
 }
 
 /** The While You Were Away details: what they asked to pass on first, then the summary. */
-export function callResultDetails(contactName: string, outcome: CallOutcome): string | undefined {
-  const passOn = passOnLine(contactName, outcome, `${contactName} asked to pass on:`);
+export function callResultDetails(
+  contactName: string,
+  outcome: CallOutcome,
+  requester?: string
+): string | undefined {
+  const lead = `${startingInOwnerWords(contactName, undefined, requester)} asked to pass on:`;
+  const passOn = passOnLine(contactName, outcome, lead);
   const details = [passOn, outcome.transcriptSummary].filter(Boolean).join(' ');
   return details ? screened(details, contactName) : undefined;
 }
@@ -181,7 +193,7 @@ export async function tellOwnerAboutCall(
     const contactName = request.resolvedContact?.name || request.contactQuery;
     const sent = await deps.sendText({
       userId: request.userId,
-      body: callResultText(contactName, outcome),
+      body: callResultText(contactName, outcome, request.userName),
       kind: 'call-result',
       refId: callId,
       minGapMs: CALL_RESULT_GAP_MS,

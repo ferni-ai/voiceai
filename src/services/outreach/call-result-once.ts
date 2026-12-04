@@ -142,10 +142,11 @@ function crisisLead(outcome: CallOutcome, contactName: string): string | undefin
 /** The email's first line (Ferni's crisis line) and what they asked to pass on plus the summary. */
 export function ownerEmailWords(
   contactName: string,
-  outcome: CallOutcome
+  outcome: CallOutcome,
+  requester?: string
 ): { lead?: string; details?: string } {
   const lead = crisisLead(outcome, contactName);
-  const details = callResultDetails(contactName, outcome);
+  const details = callResultDetails(contactName, outcome, requester); // "Your mom asked…"
   const rest = lead ? details?.split(lead).join(' ').replace(/\s+/g, ' ').trim() : details;
   return { lead, details: rest || undefined };
 }

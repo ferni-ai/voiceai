@@ -115,6 +115,14 @@ export function openerSponsorName(
 ): string | undefined {
   const full = realName(userName);
   if (!full || !personal || !flagOn('OPENER_FIRST_NAME_PERSONAL', env)) return full;
+  return sayableFirstName(full);
+}
+
+/**
+ * The first name to say from a full name ("Sam" from "Sam Lee", "Sam" from "Dr Sam Lee"), or
+ * the full name when there is no usable one or it is likely initials ("JR Rivera").
+ */
+export function sayableFirstName(full: string): string {
   if (initialsFirst(full)) return full;
   return spokenFirstName(full) ?? full;
 }

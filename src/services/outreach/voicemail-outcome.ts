@@ -19,6 +19,8 @@
  * @module services/outreach/voicemail-outcome
  */
 
+import { inOwnerWords } from '../../utils/contact-as-said.js';
+
 /**
  * Phrases only a recorded greeting says. "Not available right now" and "can't
  * come to the phone" are left out on purpose: a person can say them too, often
@@ -66,7 +68,8 @@ export interface VoicemailWords {
 }
 
 /** The requester-facing words for a voicemail outcome, one place for every channel. */
-export function voicemailWords(left: boolean | undefined, name: string): VoicemailWords {
+export function voicemailWords(left: boolean | undefined, contact: string): VoicemailWords {
+  const name = inOwnerWords(contact); // CONTACT_NAME_AS_SAID: "your mom"
   return left === true
     ? {
         outcome: `I got ${name}'s voicemail and left a message letting them know you were thinking of them.`,

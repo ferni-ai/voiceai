@@ -21,7 +21,7 @@ import { logCallResultOutcome } from '../follow-through/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
 import { voicemailWords } from './voicemail-outcome.js';
-import { completedAtFor, contactForOwner, type StepOutcome } from './call-result-words.js';
+import { completedAtFor, reportContact, type StepOutcome } from './call-result-words.js';
 import { callResultExpireAt } from './call-result-expiry.js';
 import { writeCallResult } from './call-result-watchdog.js';
 import { callbackEventFor } from './callback-calendar-event.js';
@@ -316,7 +316,7 @@ export async function captureCallResult(
   request: OnBehalfCallRequest
 ): Promise<void> {
   // Every channel and both stores get one wording: a missed call in Ferni's words (#4468).
-  const outcome = spokenOutcome(produced, request.resolvedContact?.name || request.contactQuery);
+  const outcome = spokenOutcome(produced, reportContact(request).asked); // as lifecycle said it
   const { status, objectiveAchieved } = outcome;
   log.info(
     { callId, status, objectiveAchieved, hasContactName: Boolean(request.resolvedContact?.name) },
@@ -398,7 +398,7 @@ async function sendCallResultPushNotification(
       return 'skipped';
     }
 
-    const contactName = request.resolvedContact?.name || contactForOwner(request.contactQuery);
+    const contactName = reportContact(request).said;
 
     // Build notification content based on outcome
     let title: string;
@@ -469,15 +469,15 @@ async function sendCallResultEmail(
       return 'skipped';
     }
 
-    const contactName = request.resolvedContact?.name || contactForOwner(request.contactQuery);
+    const { name: contactName, said } = reportContact(request); // the screens match `name`
     const completedAt = completedAtFor(request.userTimezone);
 
     // Warm, human, and what they said: Ferni's crisis line first when the call carried one
-    const words = ownerEmailWords(contactName, outcome);
-    const who = { name: contactName, relationship: request.resolvedContact?.relationship };
+    const words = ownerEmailWords(contactName, outcome, request.userName);
+    const who = { name: said, relationship: request.resolvedContact?.relationship };
     const offer = retryOfferLine(who, outcome, outcome.outcome); // asked once
     const asked = askedLine(who, 'They mentioned wanting a callback.');
-    const { subject, body } = buildCallResultEmailContent(contactName, outcome, request.purpose, completedAt, { ...words, offer, asked }); // prettier-ignore
+    const { subject, body } = buildCallResultEmailContent(said, outcome, request.purpose, completedAt, { ...words, offer, asked }); // prettier-ignore
 
     const sent = await sendEmail({
       to: email,
@@ -651,7 +651,7 @@ async function storeInUnifiedResults(
     } else if (outcome.objectiveAchieved) {
       summary = `Called ${contactName} - ${outcome.outcome}`;
     } else if (outcome.status === 'voicemail') {
-      summary = voicemailWords(outcome.voicemailLeft, contactName).summary;
+      summary = voicemailWords(outcome.voicemailLeft, reportContact(request).asked).summary;
     } else if (outcome.status === 'no_answer') {
       summary = `Tried calling ${contactName} - no answer`;
     } else if (outcome.status === 'busy') {
@@ -679,7 +679,7 @@ async function storeInUnifiedResults(
       sessionId: request.originalSessionId,
       contactName,
       contactId: request.resolvedContact?.id,
-      details: callResultDetails(contactName, outcome),
+      details: callResultDetails(contactName, outcome, request.userName),
       actionItems: outcome.actionItems,
       requiresCallback: callbackAsked(outcome),
       callbackTime: outcome.callbackTime,

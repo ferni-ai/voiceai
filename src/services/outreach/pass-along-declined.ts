@@ -23,6 +23,7 @@
 
 import type { CallTranscriptTurn } from './call-transcript-intelligence.js';
 import { PASS_ALONG_ASK_HEADING } from '../../tools/domains/telephony/scripts/index.js';
+import { inOwnerWords } from '../../utils/contact-as-said.js';
 
 /** A no and nothing else: "No.", "Um, no.", "No thanks.", "Not really.", "Don't tell him." */
 const LONE_NO =
@@ -163,7 +164,7 @@ export function passAlongDeclined(
 
 /** What the requester hears when they said no: that they did, and nothing they said. */
 export function passAlongDeclinedLine(name: string, optedOut: boolean): string {
-  const asked = `I reached ${name}. They asked me not to pass anything along from the call`;
+  const asked = `I reached ${inOwnerWords(name)}. They asked me not to pass anything along from the call`;
   return optedOut
     ? `${asked}, and not to call them again, so I won't. That's all I can share.`
     : `${asked}, so that's all I can share.`;

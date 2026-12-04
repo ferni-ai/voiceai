@@ -13,6 +13,7 @@ import { businessScript } from './business.js';
 import { personalScript } from './personal.js';
 import type { CallScriptTemplate, CallObjective, ResolvedContact } from '../types.js';
 import { callingPersonaName } from './calling-persona.js';
+import { calleeWords } from '../../../../utils/contact-as-said.js';
 
 export {
   askingPersonaRecord,
@@ -148,13 +149,16 @@ export function buildCallScript(
   } = params;
 
   const agentName = callingPersonaName(callingPersonaId);
+  // CONTACT_NAME_AS_SAID: "Hi Linda!" or "Hi, is this Sam's mom?", never "Hi my mom!"
+  const callee = calleeWords(contactName, userName, template.type === 'personal');
+  const called = callee?.called ?? contactName;
   const parts: string[] = [];
 
   // -------------------------------------------------------------------------
   // Opening
   // -------------------------------------------------------------------------
   parts.push('## CALL SCRIPT\n');
-  parts.push(`You are ${agentName}, calling ${contactName} on behalf of ${userName}.\n`);
+  parts.push(`You are ${agentName}, calling ${called} on behalf of ${userName}.\n`);
 
   // -------------------------------------------------------------------------
   // Introduction Template
@@ -162,9 +166,10 @@ export function buildCallScript(
   parts.push('### Opening');
   parts.push(
     template.greeting
+      .replace('Hi {contactName}!', callee?.hello ?? 'Hi {contactName}!')
       .replace('{agentName}', agentName)
       .replace('{userName}', userName)
-      .replace('{contactName}', contactName)
+      .replace('{contactName}', called)
   );
   parts.push(
     template.identityDisclosure.replace('{agentName}', agentName).replace('{userName}', userName)
@@ -198,7 +203,7 @@ export function buildCallScript(
     objectiveText
       .replace('{userName}', userName)
       .replace('{details}', purpose)
-      .replace('{contactName}', contactName)
+      .replace('{contactName}', called)
   );
 
   // Additional context

@@ -32,6 +32,7 @@ import {
   screenedCallerText,
 } from '../../services/outreach/caller-text.js';
 import { isCallFollowthroughEnabled } from '../../services/outreach/call-retry.js';
+import { ownerContact, startingInOwnerWords } from '../../utils/contact-as-said.js';
 import {
   callbackMeansAskedOn,
   declinedWords,
@@ -137,14 +138,14 @@ function heardOutcome(
   durationSeconds: number,
   voicemailSpoken: boolean
 ): CallOutcome | null {
-  const name = call.contact.name;
+  const who = ownerContact(call.contact, call.requester.name); // CONTACT_NAME_AS_SAID: "your mom"
   const how = classifyAnsweredCall(heard, durationSeconds);
   if (how === 'voicemail') {
     return {
       callId: call.callId,
       status: 'voicemail',
       objectiveAchieved: false,
-      outcome: `I got ${name}'s voicemail. Want me to try again later?`,
+      outcome: `I got ${who.name}'s voicemail. Want me to try again later?`,
       ...retryOffer(),
       voicemailLeft: voicemailSpoken,
     };
@@ -155,7 +156,7 @@ function heardOutcome(
       status: 'completed',
       objectiveAchieved: false,
       // Crisis words still reach the requester when they opt out (#2861); on, they lead.
-      outcome: declinedWords(call.contact, how, flaggedLines(heard, name), heardCrisis(heard)),
+      outcome: declinedWords(who, how, flaggedLines(heard, call.contact.name), heardCrisis(heard)),
     };
   }
   if (how === 'hung_up_early') {
@@ -164,8 +165,8 @@ function heardOutcome(
       status: 'completed',
       objectiveAchieved: false,
       outcome: withFlags(
-        `I reached ${name}, but they had to go before we really got to talk.`,
-        flaggedLines(heard, name)
+        `I reached ${who.name}, but they had to go before we really got to talk.`,
+        flaggedLines(heard, call.contact.name)
       ),
     };
   }
@@ -189,6 +190,7 @@ export function buildCallOutcome(
   voicemailSpoken = false
 ): CallOutcome {
   const name = call.contact.name;
+  const said = ownerContact(call.contact, call.requester.name).name; // screens use `name`
   // What Ferni knew when it hung up beats what the transcript suggests: a
   // voicemail greeting is transcribed as the other side talking. But "left a
   // message" needs the voicemail path's own record that it spoke one, never the
@@ -198,7 +200,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'voicemail',
       objectiveAchieved: false,
-      outcome: voicemailWords(voicemailSpoken, name).outcome,
+      outcome: voicemailWords(voicemailSpoken, said).outcome,
       ...retryOffer(!voicemailSpoken),
       voicemailLeft: voicemailSpoken,
     };
@@ -208,7 +210,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'no_answer',
       objectiveAchieved: false,
-      outcome: `I couldn't reach ${name}; their voicemail wasn't taking messages. Want me to try again later?`,
+      outcome: `I couldn't reach ${said}; their voicemail wasn't taking messages. Want me to try again later?`,
       ...retryOffer(),
     };
   }
@@ -217,7 +219,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'failed',
       objectiveAchieved: false,
-      outcome: `The number I have for ${name} reached someone else. Can you double-check it?`,
+      outcome: `The number I have for ${said} reached someone else. Can you double-check it?`,
       callbackRequired: false,
     };
   }
@@ -226,7 +228,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'completed',
       objectiveAchieved: false,
-      outcome: declinedWords(call.contact, 'refused'),
+      outcome: declinedWords({ ...call.contact, name: said }, 'refused'),
       ...retryOffer(!callbackMeansAskedOn()), // on: a no is handed back, never redialled
     };
   }
@@ -235,7 +237,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'failed',
       objectiveAchieved: false,
-      outcome: `I called ${name}, but something went wrong on my end and I lost track of how it went. Want me to try again?`,
+      outcome: `I called ${said}, but something went wrong on my end and I lost track of how it went. Want me to try again?`,
       ...retryOffer(),
     };
   }
@@ -246,7 +248,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'no_answer',
       objectiveAchieved: false,
-      outcome: `I called ${name} but couldn't reach them. Want me to try again later?`,
+      outcome: `I called ${said} but couldn't reach them. Want me to try again later?`,
       ...retryOffer(),
     };
   }
@@ -259,7 +261,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'completed',
       objectiveAchieved: false,
-      outcome: withFlags(passAlongDeclinedLine(name, optedOut), flaggedLines(heard, name)),
+      outcome: withFlags(passAlongDeclinedLine(said, optedOut), flaggedLines(heard, name)),
     };
   }
 
@@ -274,7 +276,7 @@ export function buildCallOutcome(
       status: 'completed',
       objectiveAchieved: false,
       outcome: withFlags(
-        `I talked with ${name}, but I couldn't put together a summary of the call.`,
+        `I talked with ${said}, but I couldn't put together a summary of the call.`,
         flaggedLines(heard, name)
       ),
       summaryUnavailable: true,
@@ -285,7 +287,7 @@ export function buildCallOutcome(
   const clean = (items: string[] | undefined) =>
     (items ?? []).map((item) => screenedCallerText(item, name, 200)).filter(Boolean);
   const actionItems = [
-    ...clean(insights.messagesForUser).map((m) => `${name} said: ${m}`),
+    ...clean(insights.messagesForUser).map((m) => `${startingInOwnerWords(said)} said: ${m}`),
     ...clean(insights.actionItems),
   ];
   const outcome = screenedCallerText(friendlyReport || insights.summary, name, 500);
@@ -441,7 +443,7 @@ async function reportCall(
     // captureCallResult rewords it again, to the same words.
     let outcome = spokenOutcome(
       buildCallOutcome(call, turns, analysis, disposition, durationSeconds, voicemailSpoken),
-      call.contact.name
+      ownerContact(call.contact, call.requester.name).name // CONTACT_NAME_AS_SAID: "your mom"
     );
     const followthrough = isCallFollowthroughEnabled();
     const heardAs = followthrough ? classifyAnsweredCall(heard, durationSeconds) : 'answered';
