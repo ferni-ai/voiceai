@@ -30,6 +30,9 @@ import { bothClocks, clockAt, SAY_CLOCKS_AS_WRITTEN, spokenWhen } from './held-c
 import { callNowVerdict, wantsCallNow } from './call-now-override.js';
 import { wasDialled } from './dial-marker.js';
 import { watchCallResult } from './call-result-watch.js';
+import { heldAtDial, noteDialJobCall, settleDeferral, watchDeferral } from './crisis-dial-hold.js';
+import { armCallResultWatchdog, startCallResultWatchdog } from './call-result-watchdog.js';
+import { callResultPromise } from './call-result-promise.js';
 import {
   alreadyRingingReply,
   claimHeldCall,
@@ -112,11 +115,7 @@ const purposeForRequester = (request: OnBehalfCallRequest): string =>
 export interface DeferOptions {
   /** Held only because it's late or early there; a call-now to family may go on a second yes. */
   lateNow?: boolean;
-  /**
-   * The guard's input, kept when their saved window covers all their call hours
-   * (QUIET_HOURS_FROM_PREFS, decision.none). The call then waits for their next day and is
-   * dropped, not held again, if the window still covers it all (executeDueDeferredCalls).
-   */
+  /** The saved call-hours window to recheck on the next day, or undefined. */
   quietAllDay?: CallHoursInput;
 }
 
@@ -126,6 +125,7 @@ export async function deferCall(
   decision: CallHoursDecision,
   { lateNow, quietAllDay }: DeferOptions = {}
 ): Promise<Deferral> {
+  watchDeferral(userId, held, decision.at.getTime() + LATE_AFTER_MS); // CRISIS_DIAL_HOLD
   const id = `deferred_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   // Stored without the call-now ask: when it's picked up, the hours alone decide.
   const call: DeferredCall =
@@ -165,6 +165,7 @@ export async function deferCall(
         ...(quietAllDay && { quietAllDay }),
       })
     );
+  await settleDeferral(db, userId, id, held); // CRISIS_DIAL_HOLD: risk noted mid-write
   recent.set(id, deferral);
   if (recent.size > 100) recent.delete(recent.keys().next().value as string);
   log.info(
@@ -305,7 +306,7 @@ export async function placeOrHold(
   request: OnBehalfCallRequest,
   place: (request: OnBehalfCallRequest) => Promise<string>,
   now = new Date()
-): Promise<{ callId?: string; held?: string; others?: string }> {
+): Promise<{ callId?: string; held?: string; others?: string; promise?: string }> {
   const name = request.resolvedContact?.name || request.contactQuery;
   const want = lastTen(request.resolvedContact?.phone);
   const all = await pendingCalls(request.userId, now);
@@ -343,8 +344,12 @@ export async function placeOrHold(
   const held = deferredCallReply(callId, name, purposeForRequester(request), now);
   // CALL_RESULT_LIVE_REPORT: the owner's call hears the result, whichever worker captures it.
   if (!held) watchCallResult(request, callId);
+  // CALL_RESULT_WATCHDOG: started, never waited on: a hung write must not hold the reply.
+  const armed = !held && startCallResultWatchdog(request, callId);
   const also = otherCallsLine(others, now, callId);
-  return { callId, held: held && held + also, others: also };
+  // CALL_RESULT_WATCHDOG: how the result will reach them, once its watch is started (off: no key).
+  const promise = held ? undefined : callResultPromise(armed);
+  return { callId, held: held && held + also, others: also, ...(promise !== undefined && { promise }) }; // prettier-ignore
 }
 
 /**
@@ -402,12 +407,12 @@ async function place(userId: string, call: DeferredCall): Promise<string | undef
   if (call.kind === 'on_behalf') {
     const { getOnBehalfCallOrchestrator } = await import('./on-behalf-call-orchestrator.js');
     const userName = await requesterNameNow(userId, call.request.userName);
-    const callId = await getOnBehalfCallOrchestrator().initiateCall({
-      ...call.request,
-      userId,
-      userName,
-    });
-    return callId.startsWith('deferred_') ? callId : undefined;
+    const request = { ...call.request, userId, userName };
+    noteDialJobCall(request); // held again, it isn't a new deferral (CRISIS_DIAL_HOLD)
+    const callId = await getOnBehalfCallOrchestrator().initiateCall(request);
+    if (callId.startsWith('deferred_')) return callId;
+    await armCallResultWatchdog(request, callId); // CALL_RESULT_WATCHDOG: it rang, so it reports
+    return undefined;
   }
   const { scheduleProactiveCall } = await import('./conversational-calls.js');
   const result = await scheduleProactiveCall({ ...call.request, userId });
@@ -450,6 +455,7 @@ export async function executeDueDeferredCalls(
     logPromiseOutcome('deferred-call', deferredCallOutcome('missed'), { userId: item.userId });
   }
   for (const item of claim.claimed) {
+    if (await heldAtDial(db, item)) continue; // CRISIS_DIAL_HOLD: no origin, or its call noted risk
     const call = item.data as unknown as DeferredCall;
     let status: 'placed' | 'rescheduled' | 'failed' | 'quiet-all-day' = 'placed';
     let heldAs: string | undefined;

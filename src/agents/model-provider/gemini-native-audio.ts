@@ -9,7 +9,7 @@
  * Custom voice: Gemini Live can replicate a voice from a 10-20s sample
  * (speech_config.voice_config.replicated_voice_config). LiveKit's Google
  * plugin hard-codes the prebuilt voice, so this relies on
- * patches/@livekit__agents-plugin-google@1.9.3.patch, which adds a
+ * patches/@livekit__agents-plugin-google@1.11.1.patch, which adds a
  * `voiceConfig` option. Replicated voices are allowlisted by Google ("select
  * customers") and require consent and rights for the sample.
  *
@@ -64,6 +64,7 @@ export interface NativeAudioModelOptions {
   voiceConfig?: ReplicatedVoiceConfig;
   inputAudioTranscription: Record<string, never>;
   outputAudioTranscription: Record<string, never>;
+  toolBehavior: 'BLOCKING';
 }
 
 /** Wrap a PCM sample in the Live API's replicated voice config. */
@@ -96,6 +97,10 @@ export function buildNativeAudioModelOptions(
     // Keep transcripts flowing: crisis shadow, per-turn metrics and memory read them.
     inputAudioTranscription: {},
     outputAudioTranscription: {},
+    // Tool calls block the reply, as before agents 1.11. Since 1.11 the plugin makes them
+    // NON_BLOCKING by default for gemini-3.8 and gemini-4-live models, so Gemini would
+    // talk on while a tool runs.
+    toolBehavior: 'BLOCKING',
   };
 }
 

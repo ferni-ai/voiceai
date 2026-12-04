@@ -110,6 +110,10 @@ vi.mock('../../../../services/contacts/contact-relationship-service.js', () => (
   upsertContact: vi.fn(async () => undefined),
 }));
 vi.mock('../../../../services/global-services.js', () => ({ getGlobalServicesSync: () => null }));
+// No model here: the call message is reworded by one, and falls back to its template.
+vi.mock('../../../../services/llm-utils.js', async () =>
+  (await import('../../../../tests/helpers/no-model.js')).llmUtilsWithNoModel()
+);
 
 process.env.LIVEKIT_URL = 'wss://example.livekit.cloud';
 process.env.LIVEKIT_API_KEY = 'k';
@@ -141,6 +145,8 @@ beforeEach(() => {
   docs = [];
   afterNextRead = undefined;
   vi.clearAllMocks();
+  // A row below unsets the zone; clearAllMocks keeps that, mockReset puts New York back.
+  getUserContactInfo.mockReset();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(AT_8_43_DENVER);
   vi.stubEnv('CALL_HOURS_GUARD', 'on');

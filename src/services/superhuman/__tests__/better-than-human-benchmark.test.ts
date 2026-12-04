@@ -91,13 +91,7 @@ import {
   getDaysUntilSeasonChange,
   detectSeasonalPattern,
   buildSeasonalContext,
-} from '../index.js';
-
-// ============================================================================
-// IMPORTS - V1 ENHANCED AWARENESS (5)
-// ============================================================================
-
-import {
+  // V1 ENHANCED AWARENESS (5)
   // Silence Interpreter
   analyzeSilence,
   buildSilenceContext,
@@ -117,13 +111,7 @@ import {
   buildPatternMirrorContext,
   // Future Self
   buildFutureSelfContext,
-} from '../index.js';
-
-// ============================================================================
-// IMPORTS - V2 SUPERHUMAN CAPABILITIES (10)
-// ============================================================================
-
-import {
+  // V2 SUPERHUMAN CAPABILITIES (10)
   // Voice Biomarkers
   analyzeVoiceBiomarkers,
   calculateStressTrajectory,
@@ -163,13 +151,7 @@ import {
   detectPotentialMoment,
   suggestCallback,
   buildInsideJokeContext,
-} from '../index.js';
-
-// ============================================================================
-// IMPORTS - V3 SEMANTIC INTELLIGENCE (6+)
-// ============================================================================
-
-import {
+  // V3 SEMANTIC INTELLIGENCE (6+)
   buildSemanticIntelligenceContext,
   formatSemanticIntelligenceContext,
   getSemanticIntelligenceSummary,
@@ -180,7 +162,7 @@ import {
 // ============================================================================
 
 describe('Better Than Human Benchmark', () => {
-  const TEST_USER = 'benchmark-user-' + Date.now();
+  const TEST_USER = `benchmark-user-${Date.now()}`;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -397,12 +379,12 @@ describe('Better Than Human Benchmark', () => {
 
     describe('10. Seasonal Awareness', () => {
       it('should get current season', () => {
-        const season = getCurrentSeason();
+        const season = getCurrentSeason(new Date(2026, 11, 3, 12));
         expect(['spring', 'summer', 'fall', 'winter']).toContain(season);
       });
 
       it('should calculate days until season change', () => {
-        const days = getDaysUntilSeasonChange();
+        const days = getDaysUntilSeasonChange(new Date(2026, 11, 3, 12)); // December 3
         expect(days).toBeGreaterThanOrEqual(0);
         expect(days).toBeLessThanOrEqual(93); // Max days in a season
       });

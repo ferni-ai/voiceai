@@ -47,6 +47,7 @@
  * @module CrisisGroundedRelease
  */
 
+import { createHash } from 'node:crypto';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import { detectCrisis, type CrisisDetectionResult } from './crisis-guard.js';
@@ -353,6 +354,11 @@ let defaultGenerates: CrisisGenerateFn[] | null = null;
 const RECENT_TTL_MS = 30_000;
 const RECENT_MAX = 32;
 const recent = new Map<string, { at: number; run: Promise<boolean> }>();
+/** One turn's run: the call, the mode and a hash of the transcript, never the caller's words. */
+function runKey(call: string | undefined, mode: GroundedReleaseMode, input: GroundedInput): string {
+  const hash = createHash('sha256').update(groundedTranscript(input)).digest('hex');
+  return `${call ?? ''}:${mode}:${hash.slice(0, 16)}`;
+}
 
 /** For tests. */
 export function resetGroundedRelease(): void {
@@ -378,7 +384,7 @@ export function groundedRelease(
     const mode = resolveGroundedReleaseMode(env);
     if (mode === 'off') return Promise.resolve(false);
     const startedAt = Date.now();
-    const key = JSON.stringify([args.call, mode, groundedTranscript(args.input)]);
+    const key = runKey(args.call, mode, args.input);
     for (const [k, v] of recent) if (startedAt - v.at > RECENT_TTL_MS) recent.delete(k);
     // The turn's other path shares the run it started, before eligibility is asked again:
     // once this turn is released, the one-release cap must not make the two paths disagree.

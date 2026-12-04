@@ -5,7 +5,7 @@
  * the opener played over the greeting.
  *
  * The fake detector follows the real one's rule (no speech inside
- * noSpeechTimeoutMs settles "uncertain") on one clock that runs from pickup,
+ * idleTimeout settles "uncertain") on one clock that runs from pickup,
  * so each test only says when the greeting starts.
  */
 import { EventEmitter } from 'node:events';
@@ -21,7 +21,7 @@ const stubs = vi.hoisted(() => ({
   messageCutOff: false,
   /** Ms after pickup that the current detector run starts listening. */
   clockMs: 0,
-  amdOptions: [] as Array<{ noSpeechTimeoutMs?: number; interruptOnMachine?: boolean }>,
+  amdOptions: [] as Array<{ idleTimeout?: number; gateReplies?: boolean }>,
   hangUpCall: vi.fn(async (_sessionId: string, _disposition?: string) => true),
 }));
 
@@ -29,18 +29,22 @@ vi.mock('@livekit/agents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@livekit/agents')>();
   class FakeAMD {
     private readonly windowMs: number;
-    constructor(_session: unknown, options: { noSpeechTimeoutMs?: number }) {
+    constructor(_session: unknown, options: { idleTimeout?: number }) {
       stubs.amdOptions.push(options);
-      this.windowMs = options.noSpeechTimeoutMs ?? 0;
+      this.windowMs = options.idleTimeout ?? 0;
+    }
+    async start() {
+      return this;
     }
     async execute() {
       const end = stubs.clockMs + this.windowMs;
       if (stubs.greetingAtMs <= end) {
         stubs.clockMs = stubs.greetingAtMs;
-        return { ...stubs.greeting, delayMs: 0 };
+        const { category, transcript } = stubs.greeting;
+        return { category, reason: 'finished', lastPrediction: { transcript, delay: 0 } };
       }
       stubs.clockMs = end;
-      return { category: 'uncertain', transcript: '', delayMs: 0 };
+      return { category: 'uncertain', reason: 'idle_timeout', lastPrediction: null };
     }
     async aclose() {}
   }
@@ -75,6 +79,7 @@ function callingAgent() {
   });
   const session = Object.assign(new EventEmitter(), {
     agentState: 'listening',
+    interrupt: vi.fn(() => ({ await: Promise.resolve() })),
     say: vi.fn(() => playout),
     generateReply: vi.fn((_options?: { instructions: string }) => reply()),
   });
@@ -158,7 +163,7 @@ describe('a voicemail greeting that starts 4.5 s after pickup', () => {
     await vi.waitFor(() =>
       expect(stubs.hangUpCall).toHaveBeenCalledWith(SESSION, 'voicemail_left')
     );
-    expect(stubs.amdOptions[0]).toMatchObject({ noSpeechTimeoutMs: FIRST_SPEECH_TIMEOUT_MS });
+    expect(stubs.amdOptions[0]).toMatchObject({ idleTimeout: FIRST_SPEECH_TIMEOUT_MS });
     expect(FIRST_SPEECH_TIMEOUT_MS).toBeGreaterThan(4_500);
     expect(agent.say).not.toHaveBeenCalled(); // no opener over the greeting
     expect(agent.session.generateReply).toHaveBeenCalledTimes(1);
@@ -205,10 +210,11 @@ describe('a voicemail greeting that starts after the opener (9 s after pickup)',
     );
     expect(agent.say).toHaveBeenCalledTimes(1); // the opener to the silent pickup
     expect(stubs.amdOptions).toMatchObject([
-      { noSpeechTimeoutMs: FIRST_SPEECH_TIMEOUT_MS, interruptOnMachine: true },
-      // interruptOnMachine is what stops the opener when the greeting is recognised
-      { noSpeechTimeoutMs: AFTER_OPENER_LISTEN_MS, interruptOnMachine: true },
+      { idleTimeout: FIRST_SPEECH_TIMEOUT_MS, gateReplies: false },
+      { idleTimeout: AFTER_OPENER_LISTEN_MS, gateReplies: false },
     ]);
+    // the machine verdict is what stops the opener when the greeting is recognised
+    expect(agent.session.interrupt).toHaveBeenCalledWith({ force: true });
     expect(agent.session.generateReply).toHaveBeenCalledTimes(1);
     expect(stubs.hangUpCall).toHaveBeenCalledTimes(1);
     expect(agent.wireHandlers).not.toHaveBeenCalled();
