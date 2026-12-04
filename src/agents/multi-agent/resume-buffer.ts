@@ -142,7 +142,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   ) {
     super(inner.sampleRate, inner, { pause: true });
     // BARGE_IN_FAST_STOP clears the room queue at a pause only with this buffer in front to
-    // replay it (patches/@livekit__agents@1.9.3.patch, room_io/_output.js).
+    // replay it (patches/@livekit__agents@1.11.1.patch, room_io/_output.js).
     for (let o: unknown = inner; o; o = (o as { nextInChain?: unknown }).nextInChain) {
       if ((o as Queued).audioSource)
         (o as { __ferniResumeBuffered?: boolean }).__ferniResumeBuffered = true;
