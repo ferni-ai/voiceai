@@ -19,6 +19,7 @@ import {
   crisisRiskListenerCount,
   noteCrisisRisk,
   resetCrisisCallRisk,
+  trackCrisisRead,
 } from '../../../services/safety/crisis-call-risk.js';
 
 const EV = voice.AgentSessionEventTypes;
@@ -28,11 +29,36 @@ const ON = { AI_NOTICE_SPOKEN: 'on' };
 class FakeSession extends EventEmitter {
   said: string[] = [];
   interruptNext = false;
+  /** Keep the next notice playing until playOut() or a stop, as a real one plays for seconds. */
+  holdPlayout = false;
+  stops = 0;
+  private end: (() => void) | null = null;
   say(text: string) {
     this.said.push(text);
-    const interrupted = this.interruptNext;
+    let end = (): void => {};
+    const played = this.holdPlayout
+      ? new Promise<void>((resolve) => {
+          end = resolve;
+        })
+      : Promise.resolve();
+    this.end = end;
+    // As @livekit/agents' SpeechHandle: interrupt() marks it interrupted at once, then playout ends.
+    const handle = {
+      interrupted: this.interruptNext,
+      waitForPlayout: () => played,
+      interrupt: () => {
+        this.stops++;
+        handle.interrupted = true;
+        end();
+        return handle;
+      },
+    };
     this.interruptNext = false;
-    return { interrupted, waitForPlayout: () => Promise.resolve() };
+    return handle;
+  }
+  /** The held notice plays to its end. */
+  playOut() {
+    this.end?.();
   }
 }
 
@@ -222,6 +248,115 @@ describe('AI notice repeat with crisis risk on the call (AI_NOTICE_SPOKEN=on)', 
     await reply(session, 3 * HOUR + 31 * MIN);
     await reply(session, 7 * HOUR);
     expect(session.said).toEqual([]);
+  });
+});
+
+// #4673 follow-up: a crisis read while the notice plays stops it; a read in flight holds it past
+// the cap too; risk on another call is not this call's; the cap is exact to the millisecond.
+describe('AI notice repeat: a crisis read stops it, a read in flight holds it (AI_NOTICE_SPOKEN=on)', () => {
+  const MIN = 60_000;
+
+  it('risk noted while the notice plays: stopped mid-play, not counted, and it waits out the risk', async () => {
+    const { session, sessionId } = await startCall();
+    records = [];
+    session.holdPlayout = true;
+    await reply(session, 3 * HOUR + MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE]);
+    noteRisk(sessionId, 3 * HOUR + 1.5 * MIN);
+    await flush();
+    expect(session.stops).toBe(1);
+    expect(records).toHaveLength(0);
+    await reply(session, 3 * HOUR + 2 * MIN); // risk on the call, under the cap: still held
+    expect(session.said).toEqual([REPEAT_NOTICE]);
+  });
+
+  it('a notice cut mid-play is said again from the start once the call is calm, exactly once', async () => {
+    const { session, sessionId } = await startCall();
+    session.holdPlayout = true;
+    await reply(session, 3 * HOUR + MIN);
+    noteRisk(sessionId, 3 * HOUR + 1.5 * MIN); // cut: due since 3 h, so the cap ends at 3 h 30
+    await flush();
+    for (const m of [2, 10, 20]) await reply(session, 3 * HOUR + m * MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE]);
+    await reply(session, 3 * HOUR + 31 * MIN); // past the cap, 3 calm turns since the cut
+    expect(session.said).toEqual([REPEAT_NOTICE, REPEAT_NOTICE]);
+    session.playOut();
+    await flush();
+    expect(session.stops).toBe(1);
+    for (const m of [40, 50, 60]) await reply(session, 3 * HOUR + m * MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE, REPEAT_NOTICE]); // played in full: the 3 h clock restarted
+  });
+
+  it('a crisis decision by the gate while the notice plays stops it too', async () => {
+    const { session } = await startCall();
+    records = [];
+    session.holdPlayout = true;
+    await reply(session, 3 * HOUR + MIN);
+    session.emit(CRISIS_GATE_SIGNAL, { action: 'replace' });
+    await flush();
+    expect(session.stops).toBe(1);
+    expect(records).toHaveLength(0);
+  });
+
+  it('control: no crisis read while it plays: it plays out and is recorded, and later risk stops nothing', async () => {
+    const { session, sessionId } = await startCall();
+    records = [];
+    session.holdPlayout = true;
+    await reply(session, 3 * HOUR + MIN);
+    session.playOut();
+    await flush();
+    expect(records).toHaveLength(1);
+    noteRisk(sessionId, 3 * HOUR + 2 * MIN);
+    expect(session.stops).toBe(0);
+  });
+
+  it('past the cap, a classifier read still in flight holds it until the read settles', async () => {
+    const { session, sessionId } = await startCall();
+    await reply(session, 1 * HOUR);
+    await reply(session, 2 * HOUR);
+    let settle = (_read: { risk: string }): void => {};
+    void trackCrisisRead(
+      sessionId,
+      'the caller line being read',
+      new Promise<{ risk: string }>((resolve) => {
+        settle = resolve;
+      })
+    );
+    await reply(session, 3 * HOUR + 31 * MIN);
+    expect(session.said).toEqual([]);
+    settle({ risk: 'none' });
+    await flush();
+    await reply(session, 3 * HOUR + 32 * MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE]);
+  });
+
+  it('risk noted on another call: this call says its due notice, and keeps playing it', async () => {
+    const { session } = await startCall();
+    noteRisk('session-another-call', 1 * HOUR);
+    session.holdPlayout = true;
+    await reply(session, 3 * HOUR + MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE]);
+    noteRisk('session-another-call', 3 * HOUR + 1.5 * MIN);
+    expect(session.stops).toBe(0);
+  });
+
+  it("risk noted on another call past the cap does not count against this call's calm turns", async () => {
+    const { session, sessionId } = await startCall();
+    noteRisk(sessionId, 1 * HOUR);
+    for (const m of [10, 20, 30]) await reply(session, 3 * HOUR + m * MIN);
+    noteRisk('session-another-call', 3 * HOUR + 30.5 * MIN);
+    await reply(session, 3 * HOUR + 31 * MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE]);
+  });
+
+  it('the cap to the millisecond: held at 29:59.999 past due, said at 30:00.000', async () => {
+    const { session, sessionId } = await startCall();
+    noteRisk(sessionId, 1 * HOUR);
+    for (const at of [2 * HOUR, 2 * HOUR + 10 * MIN, 2 * HOUR + 20 * MIN]) await reply(session, at);
+    await reply(session, 3 * HOUR + 30 * MIN - 1);
+    expect(session.said).toEqual([]);
+    await reply(session, 3 * HOUR + 30 * MIN);
+    expect(session.said).toEqual([REPEAT_NOTICE]);
   });
 });
 
