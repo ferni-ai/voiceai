@@ -207,6 +207,16 @@ export async function adjudicateCrisis(
   if (!transcript) return { decision: 'escalate', why: 'no_context' };
   const guarded = escalateWithoutModel(transcript); // shapes the model softened (guards module)
   if (guarded) return { decision: 'escalate', why: guarded };
+  return askAdjudicatorModel(transcript, generate, timeoutMs, prompt);
+}
+
+/** The model's read of a normalized transcript, guards aside. Never rejects. */
+async function askAdjudicatorModel(
+  transcript: readonly AdjudicatorLine[],
+  generate: CrisisGenerateFn,
+  timeoutMs: number,
+  prompt: string = CRISIS_ADJUDICATOR_PROMPT
+): Promise<AdjudicatorResult> {
   const controller = new globalThis.AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
@@ -227,6 +237,41 @@ export async function adjudicateCrisis(
   } finally {
     clearTimeout(timer);
   }
+}
+
+const GUARD_WHYS: ReadonlySet<AdjudicatorWhy> = new Set<GuardWhy>([
+  'ferni_safety_line',
+  'arranging_care',
+  'brushed_off',
+]);
+
+/**
+ * In shadow, a turn a guard decided still gets the model's read, logged beside the guard
+ * (CRISIS_ADJUDICATOR_BEHIND_GUARD), so shadow data can weigh each guard against the model.
+ * Off the decision path: the guard's escalation never waits for it.
+ */
+function logModelBehindGuard(
+  lines: readonly AdjudicatorLine[],
+  guard: AdjudicatorWhy,
+  generate: CrisisGenerateFn,
+  timeoutMs: number,
+  source: string
+): void {
+  const transcript = normalizeTranscript(lines);
+  if (!transcript) return;
+  const startedAt = Date.now();
+  void askAdjudicatorModel(transcript, generate, timeoutMs).then((model) =>
+    log.info(
+      {
+        guard,
+        source,
+        modelDecision: model.decision,
+        modelWhy: model.why,
+        latencyMs: Date.now() - startedAt,
+      },
+      'CRISIS_ADJUDICATOR_BEHIND_GUARD'
+    )
+  );
 }
 
 /** Gemini-backed, tool-free JSON reads. '' (escalate) when Gemini is not configured. */
@@ -304,14 +349,15 @@ export function startCrisisAdjudicator(
   if (shared) return shared;
 
   const generate = options.generate ?? (defaultGenerate ??= createGeminiAdjudicatorGenerate());
-  const result = adjudicateCrisis(lines, generate, resolveCrisisAdjudicatorTimeoutMs(env)).then(
-    (r) => {
-      const held = mode === 'shadow' && env.CRISIS_ADJUDICATOR?.trim().toLowerCase() === 'live';
-      const stats = { latencyMs: Date.now() - startedAt, ...(held ? { liveHeld: true } : {}) };
-      log.info({ mode, source: options.source, ...r, ...stats }, 'CRISIS_ADJUDICATOR');
-      return r;
-    }
-  );
+  const timeoutMs = resolveCrisisAdjudicatorTimeoutMs(env);
+  const result = adjudicateCrisis(lines, generate, timeoutMs).then((r) => {
+    const held = mode === 'shadow' && env.CRISIS_ADJUDICATOR?.trim().toLowerCase() === 'live';
+    const stats = { latencyMs: Date.now() - startedAt, ...(held ? { liveHeld: true } : {}) };
+    log.info({ mode, source: options.source, ...r, ...stats }, 'CRISIS_ADJUDICATOR');
+    if (mode === 'shadow' && GUARD_WHYS.has(r.why))
+      logModelBehindGuard(lines, r.why, generate, timeoutMs, options.source);
+    return r;
+  });
   const run: CrisisAdjudicatorRun = { mode, result };
   if (cacheable) recent.set(key, run, { scope: options.scope ?? '', on, now: startedAt });
   const drop = () => recent.drop(key, run);
