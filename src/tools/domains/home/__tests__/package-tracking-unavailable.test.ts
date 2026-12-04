@@ -67,8 +67,8 @@ async function load(env: Record<string, string>) {
       return [id, def.create(toolCtx) as ExecTool];
     })
   ) as Record<(typeof TOOL_IDS)[number], ExecTool>;
-  const run = async (id: (typeof TOOL_IDS)[number], args: object) =>
-    String(await tools[id].execute(args, opts));
+  const run = async (id: (typeof TOOL_IDS)[number], args: object, callOpts: unknown = opts) =>
+    String(await tools[id].execute(args, callOpts));
   return { packages, run };
 }
 
@@ -178,6 +178,8 @@ describe('package tracking with a live provider', () => {
   ];
 
   it("reports the provider's status, ETA and events", async () => {
+    // Flag off: dates in the host's zone, as before. Pinned to UTC, the servers' zone (#4712).
+    vi.stubEnv('TZ', 'UTC');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -194,6 +196,51 @@ describe('package tracking with a live provider', () => {
     const status = await run('checkPackageStatus', { packageDescription: 'headphones' });
     expect(status).toContain('**Status:** in transit');
     expect(status).toContain('Departed UPS facility');
+  });
+
+  it('PACKAGE_ETA_CALLER_ZONE on: the ETA is the date where the caller is, on any host (#4712)', async () => {
+    // 02:00 UTC on the 21st is the evening of the 20th in New York.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        aftershipResponse({ expected_delivery: '2026-10-21T02:00:00Z', checkpoints })
+      )
+    );
+    const inNewYork = {
+      toolCallId: 't',
+      ctx: { userData: { userId: 'u-pkg', callerTimezone: 'America/New_York' } },
+    };
+    for (const host of ['UTC', 'Pacific/Auckland']) {
+      vi.stubEnv('TZ', host);
+      const { run } = await load({ AFTERSHIP_API_KEY: 'k' });
+      vi.stubEnv('PACKAGE_ETA_CALLER_ZONE', 'on');
+      const added = await run(
+        'trackPackage',
+        { trackingNumber: UPS_NUMBER, description: 'lamp' },
+        inNewYork
+      );
+      expect(added).toContain('Expected: Tuesday, October 20');
+    }
+  });
+
+  it('PACKAGE_ETA_CALLER_ZONE off: the ETA stays in the host zone, the caller zone unread (#4712)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        aftershipResponse({ expected_delivery: '2026-10-21T02:00:00Z', checkpoints })
+      )
+    );
+    vi.stubEnv('TZ', 'Etc/UTC');
+    const { run } = await load({ AFTERSHIP_API_KEY: 'k' });
+    const added = await run(
+      'trackPackage',
+      { trackingNumber: UPS_NUMBER, description: 'lamp' },
+      {
+        toolCallId: 't',
+        ctx: { userData: { userId: 'u-pkg', callerTimezone: 'America/New_York' } },
+      }
+    );
+    expect(added).toContain('Expected: Wednesday, October 21');
   });
 
   it('gives no ETA when the provider gives none', async () => {
