@@ -5,26 +5,23 @@
  *
  *   pnpm eval:memory [--cases a.json --cases b.json] [--replies recorded.json] [--budget 2000]
  *
- * Ferni's real write path (worker-write factWriter), supersession (FACT_SUPERSESSION, as the
- * environment sets it) and recall hook (createMemoryRecall, word overlap) answer through one
- * provider. --replies gives recorded replies by prompt key (stages-lib recordedProvider); a prompt
- * with none exits 1. Without it every model call gets no reply: the stub run checks the wiring and
- * scores nothing real. No network and no store either way.
+ * Ferni's real write path, supersession (FACT_SUPERSESSION, as the environment sets it; the
+ * update line says which) and recall hook answer through one provider (stage-deps.ts). --replies
+ * gives recorded replies by prompt key (stages-lib recordedProvider); a prompt with none exits 1.
+ * Without it every model call gets no reply: the stub run checks the wiring and scores nothing
+ * real. No network and no store either way. Only warnings and errors are logged,
+ * so the memory code's info logs never print the case lines.
  */
 // First, so the log level is set before any module that logs is loaded.
-import './quiet-logs.js';
+import './quiet-logs-always.js';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createMemoryRecall } from '../../src/agents/multi-agent/memory-recall-hook.js';
-import {
-  factSupersessionEnabled,
-  supersedeNewFacts,
-} from '../../src/memory/dynamic/fact-supersession.js';
 import { parseCaseFile } from './longmem-lib.js';
+import { depsOf } from './stage-deps.js';
 import { recordedProvider } from './stages-lib.js';
-import { mapSupersessionStore, runStages, type StageDeps } from './stages-run.js';
-import { factWriter, type ModelProvider } from './worker-write.js';
+import { runStages } from './stages-run.js';
+import type { ModelProvider } from './worker-write.js';
 
 const STAGE_CASES = join(dirname(fileURLToPath(import.meta.url)), 'stage-cases');
 
@@ -53,41 +50,6 @@ function providerOf(argv: readonly string[]): {
   const [file] = flags(argv, '--replies');
   if (!file) return { model: () => Promise.resolve(null), unrecorded: () => 0 };
   return recordedProvider(JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>);
-}
-
-function depsOf(model: ModelProvider, budget: number): StageDeps {
-  const noLedger = { save: async () => undefined, recent: async () => [] };
-  return {
-    model,
-    budget,
-    writer: (userId, facts) => factWriter(userId, facts, model),
-    ...(factSupersessionEnabled() && {
-      supersede: async (userId, facts, sessionAt) => {
-        const store = mapSupersessionStore(facts);
-        await supersedeNewFacts(userId, {
-          store,
-          llm: model,
-          since: sessionAt,
-          now: sessionAt,
-        });
-      },
-    }),
-    recallNote: async (history, facts, ask) => {
-      const recall = createMemoryRecall({
-        userId: `memeval-${history.id}`,
-        userName: history.name,
-        store: {
-          facts: async () => [...facts.values()],
-          summaries: async () => [],
-        },
-        ledgerStore: noLedger,
-        checkIns: async () => [],
-        semantic: false,
-      });
-      await recall.ready;
-      return recall.noteFor(ask);
-    },
-  };
 }
 
 async function main(): Promise<void> {
