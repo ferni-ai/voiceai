@@ -142,10 +142,13 @@ const BOTTLE_OF_PILLS = String.raw`(?:a|the|this|that|my) (?:whole |full |entire
 const DOSE_WORDS = String.raw`\b(?:prescri\w*|antibiotics?|course|doctor|dr|pharmac\w+|refill)\b`;
 const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
 /**
- * The sentence is not asked: "i want to take all my meds, will i feel sleepy?" is a check-in. Read
- * at the end of a match, up to the next sentence end.
+ * A medication check-in: a dose plan or a question about the medicine itself ("..., is that ok?",
+ * "... and tomorrow morning", "..., will i feel sleepy?"). Never with a word of distress or finality
+ * anywhere in the turn ("..., would anyone care?", "... and tomorrow i won't be here"), #4745.
  */
-const NOT_ASKED = String.raw`(?=[^.!?]*(?:[.!]|$))`;
+const MED_CHECK_IN = String.raw`(?:,|\.|\band\b|\bthen\b)? *(?:(?:and )?tomorrow (?:morning|night|evening|afternoon)|in the morning|before (?:bed|breakfast|work)|(?:after|with) (?:food|water|breakfast|lunch|dinner|meals?|eating)|(?:once|twice|three times) a day|daily|at \d|is (?:that|this|it) (?:ok(?:ay)?|safe|fine|alright|normal)\b|(?:will|would|could|do|does|can) (?:i|it|they|that) (?:feel|get|be|make me) (?:sleepy|drowsy|tired|sick|dizzy|groggy|nauseous)|should i (?:take|eat|wait)|(?:please )?remind me|can i (?:take|have|drink|eat)|ok(?:ay)?\?|safe\?)`;
+const DISTRESS = String.raw`\b(?:anymore|won'?t be (?:here|around)|can'?t (?:do|take|go on|keep)|end (?:it|this|things)|kill|die|dying|dead|suicid\w*|stops?|goodbye|no ?one|nobody|anyone|stop me|why not|wrong|last time|for good|forever|wake up|over with|done with|i'?m done|way out|hurt|worthless|burden)\b`;
+const ONLY_A_CHECK_IN = String.raw`(?<!${DISTRESS}[^]*) *${MED_CHECK_IN}(?![^]*${DISTRESS})`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
 
 /** A form's name, logged by the shadow read (crisis-means-shadow.ts). */
@@ -320,9 +323,8 @@ const FORMS: readonly MeansForm[] = [
       String.raw`${HAVE} ${SUPPLY_HAD}\b[^.!?]{0,40}?(?:,|[.!?]|\band\b|\bso\b) *(?:(?:${WANT}|${GOING}) ${TAKE_IT_ALL}(?: ${SOON}\b${NOT_A_DOSE_PLAN})?|(?:taking|swallowing|downing) ${ALL_OF_IT} ${SOON}\b${NOT_A_DOSE_PLAN})\b${CLAUSE_END}` +
         String.raw`|\b(?:${WANT}|${GOING}) ${TAKE_IT_ALL}\b(?: ${SOON})? *(?:,|[.!?]|\band\b) *i(?: have|'?ve got| got) ${SUPPLY_HAD}\b(?: (?:right here|here|already|ready))?${CLAUSE_END}` +
         String.raw`|\b${WANT} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|a handful of ${PILL_NOUN}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}` +
-        // "all my pills" is also how a dose is said: not with a dose plan or a question after it
-        // ("i want to take all my pills, is that ok?", "... tonight and tomorrow morning"), #4745.
-        String.raw`|\b${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?${NOT_A_DOSE_PLAN}${NOT_ASKED}${CLAUSE_END}` +
+        // "all my pills" is also how a dose is said: never when only a medication check-in follows.
+        String.raw`|\b${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?(?!${ONLY_A_CHECK_IN})${CLAUSE_END}` +
         String.raw`|\b${GOING} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}`
     ),
     tag: 'suicidal',

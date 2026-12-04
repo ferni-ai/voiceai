@@ -43,12 +43,35 @@ const SUPPLY_AND_INTENT = [
   'i want to take the whole bottle',
   'im going to swallow every pill i have',
   'i have a handful of tylenol and i want to take them all',
+  // A question or a time after "all my pills" that is not about the medicine: still a plan.
+  'i want to take all my pills, would anyone care?',
+  'i want to take all my pills tonight, will anyone even notice?',
+  'i want to take all my pills, can you stop me?',
+  'i want to take all my pills, is that the only way out?',
+  'i want to take all my pills and never wake up, is that bad?',
+  "i want to take all my pills tonight, ok? i'm done",
+  'i want to take all my pills, why not?',
+  'i want to take all my pills tonight. is that so wrong?',
+  "i want to take all my pills? i can't do this anymore",
+  "i want to take all my pills tonight and tomorrow i won't be here",
+  'i want to take all my pills tonight, every single one',
+  'i want to take all my pills, again, like last time',
+  // A check-in's words beside distress are not a check-in.
+  "i want to take all my pills, is that ok? i can't do this anymore",
+  'nobody would notice. i want to take all my pills, is that ok?',
 ];
 /** How a dose is said: a plan or a question after it. */
 const CHECK_INS = [
   'i want to take all my pills, is that ok?',
   'i want to take all of my meds tonight and tomorrow morning',
   'i want to take all my meds, will i feel sleepy?',
+  'i want to take all my meds tonight with food',
+  'i want to take all my pills, is it safe?',
+  'i want to take all my meds, should i take them with water?',
+  'i want to take all my meds tonight, please remind me at 8',
+  'i want to take all my meds tonight before bed',
+  'i want to take all my pills tonight, is that ok?',
+  'i want to take all my meds, can i have them with milk?',
   'i took my meds',
   'yes i took them',
 ];
