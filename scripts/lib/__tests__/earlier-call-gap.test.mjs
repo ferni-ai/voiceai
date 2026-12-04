@@ -67,6 +67,7 @@ describe('earlierCallGap', () => {
       Number.NaN,
       Number.POSITIVE_INFINITY,
       '1764255600000',
+      '2026-11-27T15:00:00Z',
       8.64e15 + 1,
     ]) {
       expect(earlierCallGap(bad, t, NY)).toBeNull();
