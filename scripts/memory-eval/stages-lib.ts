@@ -9,11 +9,13 @@
  * - Update: after a correction, the old fact is closed and the new one is open.
  * - Recall: answers graded by the gold answer's exact words, for ours and both baselines alike.
  *
- * Plus the full-context baseline's context and the recorded model every stage answers through.
+ * Plus the two baselines' context (the full transcript's newest lines, and BM25 keyword search over
+ * lines) and the recorded model every stage answers through.
  * No model and no store: the runner passes in what was written and answered.
  */
 import { createHash } from 'node:crypto';
 import { saidByCaller } from '../../src/memory/caller-assertions.js';
+import { BM25Index } from '../../src/memory/retrieval/bm25-search.js';
 import { wilson, type MemoryHistory } from './longmem-lib.js';
 import type { ModelProvider } from './worker-write.js';
 
@@ -145,6 +147,35 @@ export function fullContext(lines: readonly string[], budget: number): string[] 
     used += line.length + 1;
   }
   return kept;
+}
+
+/**
+ * The keyword baseline's note: BM25 (the production keyword leg, memory/retrieval/bm25-search)
+ * over `lines`, ranked against the question. The best lines are taken while they fit in `budget`
+ * characters; one too long is skipped and the next tried. Equal scores go to the newer line. BM25
+ * scores only lines holding a word of the question, so no other line is taken. Returned in call
+ * order, like fullContext.
+ */
+export function keywordContext(
+  lines: readonly string[],
+  question: string,
+  budget: number
+): string[] {
+  const index = new BM25Index();
+  lines.forEach((line, i) => index.addDocument(String(i), line));
+  const ranked = index
+    .search(question, { topK: lines.length })
+    .map((r) => ({ at: Number(r.id), score: r.score }))
+    .sort((a, b) => b.score - a.score || b.at - a.at);
+  const taken: number[] = [];
+  let used = 0;
+  for (const { at } of ranked) {
+    const size = (lines[at] ?? '').length;
+    if (used + size > budget) continue;
+    taken.push(at);
+    used += size + 1;
+  }
+  return taken.sort((a, b) => a - b).map((at) => lines[at] ?? '');
 }
 
 /** The gold answer's words, each of which a correct answer holds whole. */
