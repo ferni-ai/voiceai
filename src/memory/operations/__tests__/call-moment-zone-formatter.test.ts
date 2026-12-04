@@ -116,6 +116,36 @@ describe('the call-moment line from the shared per-zone formatter', () => {
     expect(() => callMomentLine(new Date(Number.NaN), 'Asia/Kolkata')).toThrow(RangeError);
   });
 
+  it('throws for a BC instant instead of writing it as an AD date', () => {
+    const bc = new Date(Date.UTC(2000, 11, 31, 12));
+    bc.setUTCFullYear(-1200); // 1201 BC: the old formatter wrote "1201-12-31", an AD date
+    expect(oldLine(bc, 'America/Denver')).toContain('1201-12-31');
+    for (const zone of ['Asia/Kolkata', 'America/Denver', undefined]) {
+      expect(() => callMomentLine(bc, zone), String(zone)).toThrow(RangeError);
+    }
+  });
+
+  it('still throws for a year outside 1000-9999, never writing NaN dates', () => {
+    const yearAt = (year: number): Date => {
+      const d = new Date(Date.UTC(2000, 5, 15, 12));
+      d.setUTCFullYear(year);
+      return d;
+    };
+    const far = [yearAt(50), yearAt(999), yearAt(-500), yearAt(10_000)];
+    far.push(new Date(8.64e15), new Date(-8.64e15));
+    for (const at of far) {
+      for (const zone of ['Asia/Kolkata', 'America/Denver', undefined]) {
+        const where = `${String(zone)} ${at.getUTCFullYear()}`;
+        expect(() => oldLine(at, zone), where).toThrow(RangeError);
+        expect(() => callMomentLine(at, zone), where).toThrow(RangeError);
+      }
+    }
+    // Positive control: the edges of 1000-9999 still write the old line
+    for (const at of [yearAt(1000), yearAt(9999)]) {
+      for (const zone of ZONES) expect(callMomentLine(at, zone)).toBe(oldLine(at, zone));
+    }
+  });
+
   it('builds no Intl.DateTimeFormat once the zone has been seen', () => {
     const known = ZONES.filter((z) => z && z !== 'Not/AZone');
     const Real = Intl.DateTimeFormat;

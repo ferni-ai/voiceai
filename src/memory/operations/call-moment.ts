@@ -52,6 +52,9 @@ function localTime(at: Date, timeZone: string): { hhmm: string; hour: number } {
 
 /** YYYY-MM-DD and weekday of an instant in a zone. */
 function localDay(at: Date, timeZone: string): { ymd: string; weekday: string } {
+  // wallTimeIn drops the era: a BC instant would come back as an AD year, so it throws as a year
+  // outside 1000-9999 does in addDays (the old formatter wrote such a date as if it were AD)
+  if (at.getUTCFullYear() < 1) throw new RangeError('Invalid time value');
   const { year, month, day } = wallTimeIn(at, timeZone);
   return dayOf(year, month, day);
 }
@@ -59,6 +62,9 @@ function localDay(at: Date, timeZone: string): { ymd: string; weekday: string } 
 /** The calendar day `days` after a YYYY-MM-DD, with its weekday. */
 function addDays(ymd: string, days: number): { ymd: string; weekday: string } {
   const d = new Date(`${ymd}T12:00:00Z`);
+  // A year outside 1000-9999 writes no four-digit date to parse; throw as the old formatter did,
+  // never pad the NaN fields into "NaN-NaN-NaN"
+  if (Number.isNaN(d.getTime())) throw new RangeError('Invalid time value');
   d.setUTCDate(d.getUTCDate() + days);
   return dayOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
 }
