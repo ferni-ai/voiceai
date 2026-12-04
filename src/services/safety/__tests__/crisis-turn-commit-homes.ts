@@ -1,6 +1,6 @@
 /**
  * Crisis-lane flags that change only whether what the caller says becomes a turn at all: a word
- * the voice SDK would drop during a paused reply (patches/@livekit__agents@1.9.3.patch), before
+ * the voice SDK would drop during a paused reply (patches/@livekit__agents@1.11.1.patch), before
  * any crisis read or the reply gate runs. The six readers and SHOWN_ON read turns that were
  * already made, so neither sees a turn that was never made. This home is open only to a flag
  * whose named rows run the real patched onEndOfTurn against the real crisis-call state, flag off

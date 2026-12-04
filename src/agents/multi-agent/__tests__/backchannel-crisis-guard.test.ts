@@ -1,6 +1,6 @@
 /**
  * BACKCHANNEL_CRISIS_GUARD (#4585): a backchannel word said while Ferni's reply is paused is
- * dropped as BACKCHANNEL_NOT_A_TURN (patches/@livekit__agents@1.9.3.patch). On a call with crisis
+ * dropped as BACKCHANNEL_NOT_A_TURN (patches/@livekit__agents@1.11.1.patch). On a call with crisis
  * risk on record that word may be the answer to a safety question, so with the flag on it is a
  * turn and is answered. With the flag on, the resume after a dropped backchannel also gives up at
  * its ~3 s cap instead of resuming over a caller still speaking. Flag off: exactly as main.

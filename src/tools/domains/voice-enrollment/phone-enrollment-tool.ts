@@ -75,7 +75,10 @@ Parameters:
           };
         }
 
-        log.info({ identityId, callerName }, '🎤 Started phone voice enrollment');
+        log.info(
+          { identityId, callerNameLength: callerName.length },
+          '🎤 Started phone voice enrollment'
+        );
 
         return {
           success: true,
