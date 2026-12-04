@@ -20,6 +20,9 @@ function calendarDateUtc(ms: number, timeZone?: string): number {
     // The shared per-zone formatter (wallTimeIn), not a new one per call: a greeting counts days
     // several times, and building a formatter costs far more than formatting with one.
     const { year, month, day } = wallTimeIn(new Date(ms), timeZone || 'UTC');
+    // Only four-digit years count: Date.UTC reads years 0-99 as 1900-1999, and the formatter
+    // drops the era, so a BC year reads as the AD year of the same number.
+    if (year < 1000 || year > 9999 || new Date(ms).getUTCFullYear() < 1) return Number.NaN;
     return Date.UTC(year, month - 1, day);
   } catch {
     return timeZone ? calendarDateUtc(ms) : Number.NaN; // an unknown zone falls back to UTC

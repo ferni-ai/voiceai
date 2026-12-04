@@ -94,4 +94,24 @@ describe('calendar days with the shared per-zone formatter', () => {
     expect(targetDateAhead(Date.UTC(2028, 4, 9), now, 'America/New_York')).toBe(true);
     expect(targetDateAhead(Date.UTC(2028, 4, 8), now, 'America/New_York')).toBe(false);
   });
+
+  it('counts only four-digit years: two-digit, BC and five-digit years stay uncounted', () => {
+    const at = (year: number, month = 6, day = 15, hour = 12): number => {
+      const d = new Date(Date.UTC(2000, month - 1, day, hour));
+      d.setUTCFullYear(year); // Date.UTC alone would read year 50 as 1950
+      return d.getTime();
+    };
+    for (const zone of [undefined, 'America/New_York', 'Pacific/Kiritimati']) {
+      for (const year of [50, 999, -500, -2000, 10000]) {
+        expect(localDayKey(at(year), zone), `${year} ${zone}`).toBe('');
+        expect(calendarDaysSince(at(year), at(2028), zone), `${year} ${zone}`).toBe(0);
+      }
+      // Positive control: the first and last four-digit years still count, as the old formatter did
+      expect(localDayKey(at(1000), zone)).toBe(oldDayKey(new Date(at(1000)), zone ?? 'UTC'));
+      expect(localDayKey(at(9999), zone)).toBe(oldDayKey(new Date(at(9999)), zone ?? 'UTC'));
+    }
+    // A zone that carries a four-digit UTC year across the edge leaves it uncounted too
+    expect(localDayKey(at(1000, 1, 1, 2), 'Pacific/Honolulu')).toBe(''); // 999-12-31 there
+    expect(localDayKey(at(9999, 12, 31, 20), 'Pacific/Kiritimati')).toBe(''); // 10000-01-01 there
+  });
 });
