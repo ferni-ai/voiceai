@@ -60,7 +60,10 @@ function wallFormatter(zone: string): Intl.DateTimeFormat {
   return f;
 }
 
-/** The wall-clock time of an instant in a zone. */
+/**
+ * The wall-clock time of an instant in a zone. Throws RangeError for an instant that isn't a
+ * finite time (an invalid Date), rather than fall back to some other time.
+ */
 export function wallTimeIn(instant: Date, zone: string): WallTime {
   const parts = wallFormatter(zone).formatToParts(instant);
   const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
@@ -75,7 +78,8 @@ const MAX_TEXT_FORMATTERS = 2000; // a few option sets for each of about 500 zon
 
 /**
  * An instant written out in a zone with en-US options, from a formatter kept per zone and
- * option set. Throws for a zone the runtime doesn't know, as a new Intl.DateTimeFormat would.
+ * option set. Throws for a zone the runtime doesn't know, as a new Intl.DateTimeFormat would, and
+ * RangeError for an instant that isn't a finite time (an invalid Date).
  */
 export function formatInZone(
   instant: Date,
