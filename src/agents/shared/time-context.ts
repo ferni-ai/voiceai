@@ -78,7 +78,7 @@ When you talk about your own day, keep it vague about the hour.
     hour12: true,
     timeZone: callerTimeZone,
   });
-  const hour = wallTimeIn(now, callerTimeZone).hour;
+  const { hour } = wallTimeIn(now, callerTimeZone);
   return `
 ---
 
