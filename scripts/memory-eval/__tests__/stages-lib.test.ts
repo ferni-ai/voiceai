@@ -5,9 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { wilson, type MemoryHistory } from '../longmem-lib.js';
 import {
+  callerLines,
   fullContext,
   goldWords,
   holdsWords,
+  keywordContext,
   promptKey,
   recordedProvider,
   scoreExtraction,
@@ -163,6 +165,64 @@ describe('fullContext', () => {
 
   it('stops at the first line too long to fit, and keeps no older line past it', () => {
     expect(fullContext(['aaaa', 'bbbbbbbbbb', 'cc'], 8)).toEqual(['cc']);
+  });
+});
+
+describe('keywordContext', () => {
+  const LINES = [
+    'My sister Priya visits in June.',
+    'The dentist moved my cleaning to Friday.',
+    'I walked the dog by the river.',
+    'Remind me the dentist is on Elm Street.',
+  ];
+  const ASK = 'when is my cleaning at the dentist';
+
+  it('takes only the lines sharing a word with the question, in call order', () => {
+    expect(keywordContext(LINES, ASK, 1000)).toEqual([LINES[1], LINES[3]]);
+    // The later line ranks first here (only it fits its own length), and still comes back second.
+    const street = 'which street is the dentist on';
+    expect(keywordContext(LINES, street, (LINES[3] ?? '').length)).toEqual([LINES[3]]);
+    expect(keywordContext(LINES, street, 1000)).toEqual([LINES[1], LINES[3]]);
+  });
+
+  it('takes the best match first when the budget fits one line', () => {
+    expect(keywordContext(LINES, ASK, (LINES[1] ?? '').length)).toEqual([LINES[1]]);
+  });
+
+  it('gives an equal score to the newer line, whichever line that is', () => {
+    const ask = 'what is the dog called';
+    expect(keywordContext(['My dog is called Rex.', 'My dog is called Max.'], ask, 22)).toEqual([
+      'My dog is called Max.',
+    ]);
+    expect(keywordContext(['My dog is called Max.', 'My dog is called Rex.'], ask, 22)).toEqual([
+      'My dog is called Rex.',
+    ]);
+  });
+
+  it('skips a better line too long to fit and takes the next one that does', () => {
+    const long =
+      'The dentist said the cleaning will take two hours and cost a lot more than last time.';
+    expect(keywordContext([long, 'Dentist on Friday.'], 'dentist cleaning', 30)).toEqual([
+      'Dentist on Friday.',
+    ]);
+    expect(keywordContext([long, 'Dentist on Friday.'], 'dentist cleaning', 1000)).toEqual([
+      long,
+      'Dentist on Friday.',
+    ]);
+  });
+
+  it('takes nothing when no line shares a word, or there are no lines', () => {
+    expect(keywordContext(['I like tea.'], 'dentist', 100)).toEqual([]);
+    expect(keywordContext([], 'dentist', 100)).toEqual([]);
+  });
+
+  it("reads only the lines it is given: caller lines never surface Ferni's", () => {
+    // Ferni's line about Maine is found in the transcript, and never in the caller's lines.
+    const ask = 'lighthouses in Maine';
+    expect(keywordContext(transcriptLines(RILEY), ask, 1000)).toEqual([
+      'Ferni: I grew up near the lighthouses in Maine.',
+    ]);
+    expect(keywordContext(callerLines(RILEY), ask, 1000)).toEqual([]);
   });
 });
 
