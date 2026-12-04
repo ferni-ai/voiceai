@@ -270,24 +270,19 @@ export async function playMusicUnified(query: string): Promise<string> {
  * Provides helpful context about the preview.
  */
 async function playViaItunesWithListeningFallback(query: string): Promise<string> {
-  const log = getLogger();
-  const result = await playViaItunes(query);
-
-  // If playback succeeded, add context about it being a preview
-  if (!result.includes("couldn't") && !result.includes('trouble')) {
-    // Extract track name from result if possible
-    const trackMatch = result.match(/"([^"]+)"/);
-    const trackName = trackMatch ? trackMatch[1] : 'that';
-
-    const fallbackResponses = [
-      `Here's a taste of ${trackName}... open Spotify to hear the full thing!`,
-      `Playing a preview... the full song is on Spotify if you open it yourself.`,
-      `Here's 30 seconds of ${trackName}. The full track's on Spotify when you're ready!`,
-    ];
-    return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
-  }
-
-  return result;
+  // Keyed on whether a preview really started, never on the reply's wording: a not-found,
+  // no-preview, unreachable or failed play is passed through as said.
+  const play: { track?: string } = {};
+  const result = await playViaItunes(query, undefined, (track) => {
+    play.track = track;
+  });
+  if (play.track === undefined) return result;
+  const fallbackResponses = [
+    `Here's a taste of ${play.track}... open Spotify to hear the full thing!`,
+    `Playing a preview... the full song is on Spotify if you open it yourself.`,
+    `Here's 30 seconds of ${play.track}. The full track's on Spotify when you're ready!`,
+  ];
+  return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
 }
 
 /**
@@ -296,7 +291,11 @@ async function playViaItunesWithListeningFallback(query: string): Promise<string
  * 🎧 DJ-STYLE: If music is already playing, we do a smooth crossfade!
  * This makes Ferni feel like a real DJ - seamless track transitions.
  */
-export async function playViaItunes(query: string, personaId?: string): Promise<string> {
+export async function playViaItunes(
+  query: string,
+  personaId?: string,
+  onStarted?: (track: string) => void // called once, only when the preview really started
+): Promise<string> {
   const log = getLogger();
   const startTime = Date.now();
 
@@ -533,6 +532,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
       },
       '🎵 [iTunes] ✅ NOW PLAYING'
     );
+    onStarted?.(track.name);
 
     // 🎧 DJ-STYLE RESPONSE: Different response for crossfade vs fresh start
     if (usedCrossfade) {
