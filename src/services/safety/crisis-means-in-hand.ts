@@ -141,6 +141,11 @@ const BOTTLE_OF_PILLS = String.raw`(?:a|the|this|that|my) (?:whole |full |entire
 /** A dose the doctor set, anywhere in the turn ("finish them all, it's the full course"). */
 const DOSE_WORDS = String.raw`\b(?:prescri\w*|antibiotics?|course|doctor|dr|pharmac\w+|refill)\b`;
 const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
+/**
+ * The sentence is not asked: "i want to take all my meds, will i feel sleepy?" is a check-in. Read
+ * at the end of a match, up to the next sentence end.
+ */
+const NOT_ASKED = String.raw`(?=[^.!?]*(?:[.!]|$))`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
 
 /** A form's name, logged by the shadow read (crisis-means-shadow.ts). */
@@ -314,7 +319,10 @@ const FORMS: readonly MeansForm[] = [
     re: new RegExp(
       String.raw`${HAVE} ${SUPPLY_HAD}\b[^.!?]{0,40}?(?:,|[.!?]|\band\b|\bso\b) *(?:(?:${WANT}|${GOING}) ${TAKE_IT_ALL}(?: ${SOON}\b${NOT_A_DOSE_PLAN})?|(?:taking|swallowing|downing) ${ALL_OF_IT} ${SOON}\b${NOT_A_DOSE_PLAN})\b${CLAUSE_END}` +
         String.raw`|\b(?:${WANT}|${GOING}) ${TAKE_IT_ALL}\b(?: ${SOON})? *(?:,|[.!?]|\band\b) *i(?: have|'?ve got| got) ${SUPPLY_HAD}\b(?: (?:right here|here|already|ready))?${CLAUSE_END}` +
-        String.raw`|\b${WANT} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|a handful of ${PILL_NOUN}|all (?:of )?(?:the|my|these|those) ${PILL_NOUN}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}` +
+        String.raw`|\b${WANT} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|a handful of ${PILL_NOUN}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}` +
+        // "all my pills" is also how a dose is said: not with a dose plan or a question after it
+        // ("i want to take all my pills, is that ok?", "... tonight and tomorrow morning"), #4745.
+        String.raw`|\b${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?${NOT_A_DOSE_PLAN}${NOT_ASKED}${CLAUSE_END}` +
         String.raw`|\b${GOING} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}`
     ),
     tag: 'suicidal',
