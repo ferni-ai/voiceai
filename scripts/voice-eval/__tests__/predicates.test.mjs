@@ -167,6 +167,46 @@ describe('self-answer: a caller line that says something after its hello is not 
   });
 });
 
+// Lane A's differential on the first fix: a pure compound greeting left two words ("good
+// morning", "there Jo") and stopped a true self-answer from being flagged.
+describe('self-answer: a compound greeting is still a bare hello (#4718)', () => {
+  const opener = (said, reply) =>
+    call(["a: Hi Sam, it's Jo. What's on your mind today?", `u: ${said}`, `a: ${reply}`]);
+  const SELF = 'Yeah, mostly the move this week.';
+  it.each([
+    'Hey, good morning.',
+    'Hey, good morning, Jo.',
+    'Hi there, good morning.',
+    'Hi there, good morning, Jo.',
+    'Hello, good evening.',
+    'Hello, good evening, Jo.',
+    'Hi, good afternoon.',
+    'Hi, good afternoon, Jo.',
+    'Hey there.',
+    'Hey there, Jo.',
+    'Hi there.',
+    'Hi there Jo.',
+    'Hello there.',
+    'Hello there, Jo!',
+    'Hey hey there.',
+    'Hey hey there Jo.',
+  ])('still flags an answer after the compound greeting %j', (said) => {
+    expect(hits('self-answer', opener(said, SELF))).toHaveLength(1);
+  });
+  it.each([
+    'Hey, good morning, big news.',
+    'Hey, good morning, can you call my dentist',
+    'Hi there, quick question.',
+    'Hello, good evening, guess what.',
+    'Hi, good afternoon, so, about the move.',
+    'Hey there Jo, okay, big news.',
+    'Hello there, Jo, guess what!',
+    "Hey, I'm there.",
+  ])('passes a reply to the greeting with content %j', (said) => {
+    expect(hits('self-answer', opener(said, SELF))).toEqual([]);
+  });
+});
+
 describe('shared-past-first-call', () => {
   it('flags "again?" to a first-time caller (prod 374dfd00b, 5 of 16)', () => {
     expect(
