@@ -185,7 +185,7 @@ describe('tool outcomes, pass^4, offline', () => {
     expect(healthy.filter((r) => !r.trials.every((t) => t.pass)).map((r) => r.id)).toEqual([]);
   });
 
-  it('known failures stay pinned to their issues: an empty call id claims a call (#4746), a catalogue failure reads as not-found (#4747)', async () => {
+  it('known failures stay pinned to their issues: an empty call id claims a call (#4746); a catalogue failure now says so (#4747 fixed)', async () => {
     const results = await runCases(CASES, K, replay);
     const failing = results.filter((r) => !r.trials.every((t) => t.pass)).map((r) => r.id);
     expect(failing).toEqual(CASES.filter((c) => c.knownFailure).map((c) => c.id));

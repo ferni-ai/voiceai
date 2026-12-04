@@ -24,7 +24,12 @@ import {
   getSpotifyAccessToken,
   isSpotifyConfigured,
 } from '../../../services/identity/spotify-auth.js';
-import { findTrack, searchByMood, searchItunes } from '../../../services/itunes.js';
+import {
+  findTrack,
+  MUSIC_UNREACHABLE,
+  searchByMood,
+  searchItunes,
+} from '../../../services/itunes.js';
 import { extractRoomFromQuery, mentionsSonos } from '../../../services/music/music-provider.js';
 import {
   getAirDJMoment,
@@ -337,13 +342,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
         { query: replyForLog(query), error: replyForLog(result.error) },
         '🎵 [iTunes] Track not found'
       );
-      // 🎯 IMPROVED: More helpful suggestions
-      const suggestions = [
-        `Couldn't find "${query}". Try the artist name, or a different spelling?`,
-        `No results for "${query}". Maybe try just the song title or artist?`,
-        `"${query}" isn't in my catalog. Want to try something else?`,
-      ];
-      return result.error || suggestions[Math.floor(Math.random() * suggestions.length)];
+      return result.error ?? `Couldn't find "${query}". Try the artist name?`; // findTrack says why
     }
 
     const { track } = result;
@@ -626,7 +625,7 @@ async function playViaSpotify(query: string): Promise<string> {
  */
 export async function searchMusic(query: string, limit = 5): Promise<string> {
   const results = await searchItunes(query, limit);
-
+  if (results.unavailable) return MUSIC_UNREACHABLE; // a failure, not a not-found (#4747)
   if (results.resultCount === 0) {
     const noResultsResponses = [
       `Couldn't find anything matching "${query}". <break time=\"200ms\"/>Try a different search?`,
@@ -665,6 +664,7 @@ export async function suggestAndPlayMusic(mood: string): Promise<string> {
   }
 
   const result = await searchByMood(mood);
+  if (result.unavailable) return MUSIC_UNREACHABLE;
 
   if (!result.found || !result.track) {
     // Even the "not found" response can be playful

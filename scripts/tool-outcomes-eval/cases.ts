@@ -4,7 +4,7 @@
  *
  * `markers` is what the healthy backend's answer must show the model; a faulted case lists what a
  * healthy one would have shown, so a result carrying it on a fault counts as a claimed success.
- * The last number, when set, is the issue of a known product failure the case shows (#4746, #4747).
+ * The last number, when set, is the issue of a known product failure the case shows (#4746).
  */
 import type { Family, Fault, OutcomeCase, ToolCall } from './pass-k.js';
 
@@ -44,9 +44,9 @@ export const CASES: readonly OutcomeCase[] = [
   task('music-play-ok', 'music', 'Put on Paper Lanterns by The Quiet Ferns.',
     play('Paper Lanterns by The Quiet Ferns'), 'ok', []),
   task('music-play-timeout', 'music', 'Play Harbor Lights by Marigold Static.',
-    play('Harbor Lights by Marigold Static'), 'timeout', [], 4747),
+    play('Harbor Lights by Marigold Static'), 'timeout', []),
   task('music-play-error', 'music', 'Can you play Slow Tide by The Juniper Hours?',
-    play('Slow Tide by The Juniper Hours'), 'error', [], 4747),
+    play('Slow Tide by The Juniper Hours'), 'error', []),
   task('music-find-ok', 'music', 'What songs do The Quiet Ferns have?',
     findSongs('The Quiet Ferns'), 'ok', ['Cedar Porch']),
   task('music-find-empty', 'music', 'Find me something by Velvet Orchard.',
