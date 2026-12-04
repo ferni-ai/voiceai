@@ -23,6 +23,7 @@ import {
   softPauseFromEnv,
   softPauseGraceMs,
 } from '../barge-in-soft-pause.js';
+import { RoomOutput } from './fake-room-output.js';
 
 /** A solo call's transcript: no group call turn label to take off (turn-label.ts). */
 const asSaid = (transcript: string): string => transcript;
@@ -558,31 +559,6 @@ describe('soft pause settings', () => {
     expect(d.resume).toHaveBeenCalledTimes(1);
   });
 });
-
-/** The room's audio output: pausable, records what the session asks of it. */
-class RoomOutput extends voice.AudioOutput {
-  calls: string[] = [];
-  played: AudioFrame[] = [];
-  /** What the room still holds unplayed; its pause clears this much. */
-  audioSource = { queuedDuration: 0 };
-  constructor() {
-    super(24000, undefined, { pause: true });
-  }
-  pause(): void {
-    this.calls.push('pause');
-    super.pause();
-  }
-  resume(): void {
-    this.calls.push('resume');
-    super.resume();
-  }
-  clearBuffer(): void {
-    this.calls.push('clear');
-  }
-  async captureFrame(frame: AudioFrame): Promise<void> {
-    this.played.push(frame);
-  }
-}
 
 /** 10 ms of 24 kHz audio. */
 const frame = (): AudioFrame => new AudioFrame(new Int16Array(240), 24000, 1, 240);

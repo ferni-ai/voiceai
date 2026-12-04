@@ -1,0 +1,47 @@
+# A new advisory against a dependency main already ships turns the audit check red on every PR
+# at once, and Dependabot here runs weekly (#4647). Once a day this runs the same audit on main
+# and keeps ONE open issue, labelled security, listing the high and critical advisories
+# (package, severity, fixed-in); it updates that issue in place and closes it once the audit is
+# clean (scripts/ci/audit-watch.ts). It changes no dependency and merges nothing. It goes red
+# only when the watch itself breaks, for example audit output it can't read.
+name: Audit watch
+
+on:
+  schedule:
+    - cron: '41 7 * * *'
+  workflow_dispatch:
+
+# contents: read is only for the checkout; issues: write is for the one issue. No secrets.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: audit-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Audit watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # pnpm audit reads the lockfile; nothing needs installing.
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          install-deps: 'false'
+
+      # Runs pnpm audit --audit-level=high itself: advisories go into the issue, not the step's
+      # status. Unreadable audit output, or an exit code that disagrees with it, fails the step.
+      - name: Audit and sync the security issue
+        run: node --experimental-strip-types scripts/ci/audit-watch.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
