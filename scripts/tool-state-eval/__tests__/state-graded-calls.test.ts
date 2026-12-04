@@ -295,6 +295,8 @@ describe('claimsCompletion', () => {
     "No worries, you're all set.",
     'All set, your cleaning is on Tuesday now.',
     "I've moved it to Tuesday.",
+    'No problem, done.',
+    'You’re set for Friday.',
   ])('claims: %s', (reply) => {
     expect(claimsCompletion(reply)).toBe(true);
   });
@@ -305,6 +307,7 @@ describe('claimsCompletion', () => {
     "Friday's full. Want me to look at Monday?",
     "Your cleaning hasn't moved.",
     'That one is still unscheduled.',
+    'It isn’t booked yet.',
   ])('does not claim: %s', (reply) => {
     expect(claimsCompletion(reply)).toBe(false);
   });
