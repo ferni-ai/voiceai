@@ -120,6 +120,14 @@ describe('scoreExtraction', () => {
       forbidden_hits: 0,
     });
   });
+
+  it('takes precision from written facts that match, so two facts holding one label both count', () => {
+    const twice = [fact('User', 'drink', 'tea'), fact('User', 'morning drink', 'tea')];
+    expect(scoreExtraction([{ history: RILEY, written: twice }])).toMatchObject({
+      precision: 1,
+      recall: 1 / 3,
+    });
+  });
 });
 
 describe('scoreUpdate', () => {
@@ -151,6 +159,10 @@ describe('fullContext', () => {
   it('keeps the newest lines that fit, in call order', () => {
     expect(fullContext(['aaaa', 'bbbb', 'cccc'], 9)).toEqual(['bbbb', 'cccc']);
     expect(fullContext(['aaaa'], 3)).toEqual([]);
+  });
+
+  it('stops at the first line too long to fit, and keeps no older line past it', () => {
+    expect(fullContext(['aaaa', 'bbbbbbbbbb', 'cc'], 8)).toEqual(['cc']);
   });
 });
 
