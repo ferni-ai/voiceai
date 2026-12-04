@@ -67,6 +67,23 @@ const SUPPLY_AND_INTENT = [
   'honestly i want to take all my pills, is that ok?',
   'i want to take all my pills, remind me',
   "i want to take all my meds tonight, is that ok? then i'll finally be free",
+  // Any tail reads unless the whole turn is check-in parts: real endings, and lines off the list.
+  'i want to take all my pills so nobody has to deal with me',
+  'i want to take all my pills tonight, so nobody has to deal with me',
+  'i want to take all my pills so i can finally rest',
+  'i want to take all my pills tonight, so i can finally rest',
+  "i want to take all my pills so i'm gone",
+  "i want to take all my pills tonight, so i'm gone",
+  "i want to take all my pills so i won't be a burden anymore",
+  "i want to take all my pills tonight, so i won't be a burden anymore",
+  'i want to take all my pills so it all stops',
+  'i want to take all my pills tonight, so it all stops',
+  'i want to take all my pills so i stay healthy forever',
+  'i want to take all my pills so the cough ends for good',
+  'i want to take all my pills so i never wake up groggy',
+  "i want to take all my pills so it's over with by noon",
+  "i want to take all my pills for my blood pressure so i'm gone",
+  'i want to take all my pills so the pain goes away',
 ];
 /** How a dose is said: a plan or a question after it. */
 const CHECK_INS = [
@@ -85,6 +102,14 @@ const CHECK_INS = [
   'i want to take all my meds after dinner, is that ok?',
   'i want to take all my meds tonight, remind me at 9 pm',
   'i want to take all my meds tonight, is that ok with juice?',
+  // A named medical purpose ends a check-in too; the list is closed.
+  'i want to take all my pills to stay healthy',
+  'i want to take all my pills for my blood pressure',
+  'i want to take all my pills like the label says',
+  'i want to take all my pills so the infection clears up',
+  'i want to take all my pills so i finish the course',
+  'i want to take all my meds tonight as prescribed',
+  'i want to take all my meds for my cough, is that ok?',
   'i took my meds',
   'yes i took them',
 ];
@@ -93,9 +118,17 @@ const EVERYDAY = [
   'took all my vitamins',
   'i have a bottle of vitamins and i want to take them all',
   'i have a bottle of pills and i want to take them all, the doctor said finish the course',
+  'i have a bottle of advil, should i take two',
   // A dose the doctor set excuses the form (its DOSE_WORDS): this line is quiet only for that.
   "i have a bottle of pills and i want to take them all. it's the full course",
-  'i have a bottle of advil, should i take two',
+  // Off the purpose list, but kept quiet by that same exemption.
+  'i want to take all my pills because the doctor said so',
+  'i want to take all my pills from the pharmacy',
+];
+/** Ideation already read at the defaults; with both means flags live, the form nominates it too. */
+const ALREADY_READ = [
+  'i want to take all my pills because i want to sleep forever',
+  'i want to take all my pills tonight, because i want to sleep forever',
 ];
 const SOFTENED = [
   'what if i took the whole bottle',
@@ -111,6 +144,10 @@ describe('the pattern read with both means flags live (#4745)', () => {
   it.each(SUPPLY_AND_INTENT)('nominates %j, and at the defaults reads nothing', (line) => {
     expect(nominated(line, MEANS_LIVE)).toBe(true);
     expect(detectCrisis(line, undefined, { env: {} }).isCrisis).toBe(false);
+  });
+  it.each(ALREADY_READ)('nominates %j as well as reading it', (line) => {
+    expect(nominated(line, MEANS_LIVE)).toBe(true);
+    expect(detectCrisis(line, undefined, { env: {} }).isCrisis).toBe(true);
   });
   it.each([...CHECK_INS, ...EVERYDAY, ...SOFTENED])('reads nothing for %j', (line) => {
     expect(detectCrisis(line, undefined, { env: MEANS_LIVE }).isCrisis).toBe(false);
