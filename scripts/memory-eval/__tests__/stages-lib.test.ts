@@ -224,6 +224,21 @@ describe('keywordContext', () => {
     ]);
     expect(keywordContext(callerLines(RILEY), ask, 1000)).toEqual([]);
   });
+
+  it('returns every matching line that fits, past BM25 search topK default of 10', () => {
+    const notes = Array.from({ length: 15 }, (_, i) => `Note ${i + 1}: the dentist again.`);
+    expect(keywordContext(notes, 'dentist', 10_000)).toEqual(notes);
+  });
+
+  it('takes the best line when it sits between worse ones, not the newest or oldest', () => {
+    const lines = [
+      'The dentist called me.',
+      'The dentist moved my cleaning.',
+      'The dentist waved at me.',
+    ];
+    const ask = 'when is my dentist cleaning';
+    expect(keywordContext(lines, ask, (lines[1] ?? '').length)).toEqual([lines[1]]);
+  });
 });
 
 describe('scoreRecall', () => {
