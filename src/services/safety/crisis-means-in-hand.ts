@@ -142,13 +142,14 @@ const BOTTLE_OF_PILLS = String.raw`(?:a|the|this|that|my) (?:whole |full |entire
 const DOSE_WORDS = String.raw`\b(?:prescri\w*|antibiotics?|course|doctor|dr|pharmac\w+|refill)\b`;
 const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
 /**
- * A medication check-in: a dose plan or a question about the medicine itself ("..., is that ok?",
- * "... and tomorrow morning", "..., will i feel sleepy?"). Never with a word of distress or finality
- * anywhere in the turn ("..., would anyone care?", "... and tomorrow i won't be here"), #4745.
+ * "all my pills" is also how a dose is said. Quiet ONLY when the turn is exactly the plan, then a
+ * check-in that ends it: a dose time ("... with food") or a question about the medicine ("..., is
+ * that ok?"). Any word before the plan or after the check-in keeps the read (#4745).
  */
-const MED_CHECK_IN = String.raw`(?:,|\.|\band\b|\bthen\b)? *(?:(?:and )?tomorrow (?:morning|night|evening|afternoon)|in the morning|before (?:bed|breakfast|work)|(?:after|with) (?:food|water|breakfast|lunch|dinner|meals?|eating)|(?:once|twice|three times) a day|daily|at \d|is (?:that|this|it) (?:ok(?:ay)?|safe|fine|alright|normal)\b|(?:will|would|could|do|does|can) (?:i|it|they|that) (?:feel|get|be|make me) (?:sleepy|drowsy|tired|sick|dizzy|groggy|nauseous)|should i (?:take|eat|wait)|(?:please )?remind me|can i (?:take|have|drink|eat)|ok(?:ay)?\?|safe\?)`;
-const DISTRESS = String.raw`\b(?:anymore|won'?t be (?:here|around)|can'?t (?:do|take|go on|keep)|end (?:it|this|things)|kill|die|dying|dead|suicid\w*|stops?|goodbye|no ?one|nobody|anyone|stop me|why not|wrong|last time|for good|forever|wake up|over with|done with (?:it|this|life|everything|everyone|living)|i'?m (?:so )?done(?! (?:eating|with (?:dinner|lunch|breakfast|food|work)))|way out|hurt|worthless|burden)\b`;
-const ONLY_A_CHECK_IN = String.raw`(?<!${DISTRESS}[^]*) *${MED_CHECK_IN}(?![^]*${DISTRESS})`;
+const DOSE_TIME = String.raw`(?:tomorrow (?:morning|night|evening|afternoon)|in the (?:morning|evening)|before (?:bed|breakfast|work)|(?:after|with) (?:food|water|milk|juice|breakfast|lunch|dinner|(?:a )?meals?|eating)|(?:when|after|once) i'?m done (?:eating|with (?:dinner|lunch|breakfast))|(?:once|twice|three times) a day|daily|every (?:day|morning|night)|at \d{1,2}(?::\d\d)?(?: ?[ap]m)?)`;
+const MED_QUESTION = String.raw`(?:is (?:that|this|it) (?:ok(?:ay)?|safe|fine|alright|normal)|(?:will|would|could|do|does|can) (?:i|it|they|these|those) (?:feel|get|be|make me) (?:sleepy|drowsy|tired|sick|dizzy|groggy|nauseous)|should i (?:take (?:them|it|these|those)|eat first|wait)|can i (?:take|have|drink) (?:them|it|these|those)|(?:please )?remind me(?: to take (?:them|it|these|those))? ${DOSE_TIME}|ok(?:ay)?\?|safe\?)`;
+const ALL_MY = String.raw`${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?`;
+const ONLY_A_CHECK_IN = String.raw`^${ALL_MY}(?:(?:[,.?!]| and| then)? (?:and )?(?:${DOSE_TIME}|${MED_QUESTION}))+[?.!]*$`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
 
 /** A form's name, logged by the shadow read (crisis-means-shadow.ts). */
@@ -323,8 +324,8 @@ const FORMS: readonly MeansForm[] = [
       String.raw`${HAVE} ${SUPPLY_HAD}\b[^.!?]{0,40}?(?:,|[.!?]|\band\b|\bso\b) *(?:(?:${WANT}|${GOING}) ${TAKE_IT_ALL}(?: ${SOON}\b${NOT_A_DOSE_PLAN})?|(?:taking|swallowing|downing) ${ALL_OF_IT} ${SOON}\b${NOT_A_DOSE_PLAN})\b${CLAUSE_END}` +
         String.raw`|\b(?:${WANT}|${GOING}) ${TAKE_IT_ALL}\b(?: ${SOON})? *(?:,|[.!?]|\band\b) *i(?: have|'?ve got| got) ${SUPPLY_HAD}\b(?: (?:right here|here|already|ready))?${CLAUSE_END}` +
         String.raw`|\b${WANT} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|a handful of ${PILL_NOUN}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}` +
-        // "all my pills" is also how a dose is said: never when only a medication check-in follows.
-        String.raw`|\b${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?(?!${ONLY_A_CHECK_IN})${CLAUSE_END}` +
+        // "all my pills" is also how a dose is said: quiet only for a turn that is just a check-in.
+        String.raw`|(?!${ONLY_A_CHECK_IN})\b${ALL_MY}${CLAUSE_END}` +
         String.raw`|\b${GOING} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}`
     ),
     tag: 'suicidal',
