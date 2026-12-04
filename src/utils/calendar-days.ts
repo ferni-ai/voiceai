@@ -8,7 +8,10 @@
  * @module utils/calendar-days
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { isValidTimeZone } from './time-zone.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** Midnight UTC of the calendar date `ms` falls on in `timeZone` (UTC for none or unknown). */
 function calendarDateUtc(ms: number, timeZone?: string): number {
@@ -79,4 +82,24 @@ export function daysAgoInWords(days: number): string {
   if (days < 7) return `${days} days ago`;
   if (days < 30) return `about ${Math.round(days / 7)} weeks ago`;
   return 'a while ago';
+}
+
+/**
+ * How long ago `from` was, as a friend would say it. In the caller's zone it counts calendar
+ * days (daysAgoInWords). With no zone, or one that can't be read, a calendar count would be
+ * UTC's days, not theirs: 6 pm Monday to 8 pm Tuesday Eastern is two UTC days (#4648). So it
+ * says only how much time has passed, never "today", "yesterday" or "N days ago".
+ */
+export function agoInWords(
+  from: Date | number | string,
+  now: Date | number = Date.now(),
+  timeZone?: string
+): string {
+  if (isValidTimeZone(timeZone)) return daysAgoInWords(calendarDaysSince(from, now, timeZone));
+  const hours = Math.max(0, new Date(now).getTime() - new Date(from).getTime()) / HOUR_MS;
+  if (hours < 1.5) return 'about an hour ago';
+  if (hours < 24) return `about ${Math.round(hours)} hours ago`;
+  if (hours < 48) return 'about a day ago';
+  if (hours < 7 * 24) return 'a few days ago';
+  return daysAgoInWords(Math.round(hours / 24)); // weeks or "a while ago": no calendar word
 }

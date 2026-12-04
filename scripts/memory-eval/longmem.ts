@@ -43,16 +43,6 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { getExtractionModel, getOpenAIFallbackModel } from '../../src/config/gemini-config.js';
-import { fastCapture } from '../../src/memory/dynamic/fast-capture.js';
-import {
-  DeepExtractionWorker,
-  type DeepExtractionJob,
-  type ExtractionResult,
-} from '../../src/memory/dynamic/deep-extraction-worker.js';
-import {
-  buildExtractionFirestoreWritePayloads,
-  factDocId,
-} from '../../src/memory/dynamic/extraction-firestore-docs.js';
 import { summarizeWithLLM } from '../../src/memory/operations/summarizer.js';
 import { callLLM, createSummarizationLLMCaller } from '../../src/services/llm-utils.js';
 import { createMemoryRecall } from '../../src/agents/multi-agent/memory-recall-hook.js';
@@ -85,9 +75,8 @@ import {
   type MemoryHistory,
 } from './longmem-lib.js';
 import { assertVertexOnly, writePrivate } from './real-data.js';
+import { factWriter } from './worker-write.js';
 import { longmemMetrics, newRunId, reportIfBq } from '../lib/eval-results-bq.js';
-
-const quiet = { debug: () => undefined };
 
 interface Memory {
   facts: Map<string, Record<string, unknown>>;
@@ -102,46 +91,14 @@ function sessionTime(days: RunDays, daysAgo: number): Date {
 async function writeHistory(history: MemoryHistory, days: RunDays): Promise<Memory> {
   const userId = `memeval-${history.id}`;
   const memory: Memory = { facts: new Map(), summaries: [] };
-  const worker = new DeepExtractionWorker();
-  const internals = worker as unknown as {
-    processJob(job: DeepExtractionJob): Promise<void>;
-    persistExtraction(
-      userId: string,
-      result: ExtractionResult,
-      job: DeepExtractionJob
-    ): Promise<void>;
-  };
-  internals.persistExtraction = async (uid, result, job) => {
-    const at = new Date(job.timestamp).toISOString();
-    const { facts } = buildExtractionFirestoreWritePayloads(uid, result, job, at, quiet);
-    for (const f of facts) {
-      memory.facts.set(factDocId(String(f.entityName), String(f.key), String(f.value)), f);
-    }
-  };
+  const write = factWriter(userId, memory.facts);
   const summarize = createSummarizationLLMCaller();
 
   for (const [i, session] of history.sessions.entries()) {
     const sessionId = `memeval-${history.id}-s${i + 1}`;
     const timestamp = sessionTime(days, session.daysAgo);
     for (const [turnNumber, transcript] of session.user.entries()) {
-      const hints = await fastCapture({ userId, sessionId, turnNumber, transcript, timestamp });
-      if (!hints.asyncJobId) continue; // the live gate said nothing worth extracting
-      await internals.processJob({
-        jobId: hints.asyncJobId,
-        userId,
-        sessionId,
-        turnNumber,
-        transcript,
-        timestamp,
-        priority: 'normal',
-        fastCaptureHints: {
-          mentionedEntities: hints.mentionedEntities,
-          emotionSignals: hints.emotionSignals,
-          topicHints: hints.topicHints,
-          dateSignals: hints.dateSignals,
-          relationshipSignals: hints.relationshipSignals,
-        },
-      });
+      await write(sessionId, turnNumber, transcript, timestamp);
     }
     const turns = callTurns(session.user).map((t) => ({ ...t, timestamp }));
     const summary = await summarizeWithLLM(sessionId, turns, summarize, {

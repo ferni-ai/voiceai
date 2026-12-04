@@ -36,17 +36,33 @@ export interface WallTime {
   minute: number;
 }
 
+// One wall-clock formatter per zone: building an Intl.DateTimeFormat costs several times more
+// than formatting with one, and a call's prompt asks about the same zone many times.
+const wallFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function wallFormatter(zone: string): Intl.DateTimeFormat {
+  let f = wallFormatters.get(zone);
+  if (!f) {
+    // Throws for a zone the runtime doesn't know, before anything is cached
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+    });
+    // Bounded as validZones is: any letter case of a zone is a new key
+    if (wallFormatters.size >= MAX_VALID_ZONES) wallFormatters.clear();
+    wallFormatters.set(zone, f);
+  }
+  return f;
+}
+
 /** The wall-clock time of an instant in a zone. */
 export function wallTimeIn(instant: Date, zone: string): WallTime {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: zone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-  }).formatToParts(instant);
+  const parts = wallFormatter(zone).formatToParts(instant);
   const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const [year, month, day, hour, minute] = ['year', 'month', 'day', 'hour', 'minute'].map(get);
   return { year, month, day, hour: hour % 24, minute };

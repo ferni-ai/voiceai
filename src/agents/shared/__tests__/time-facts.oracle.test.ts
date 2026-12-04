@@ -29,6 +29,14 @@ const YEAR = 2028; // a leap year
 const CLOCK = /\b\d{1,2}:\d{2}\b/;
 const UNKNOWN = [undefined, 'Not/AZone'];
 const at = new Date('2028-03-12T07:30:00Z'); // a DST-change morning in the US
+/**
+ * Each year sweep calls its builder for 21,960 instants (366 days x 10 wall times x 6 zones), so the
+ * rows are heavy by design. Under coverage on a CI runner (the merge-queue run that dropped #4660)
+ * they took 8.1, 17.4, 11.8, 34.0 and 2.5 s against the unit config's 20 s testTimeout; the
+ * recentTextsBlock row (65,880 sentWhen calls, each building up to four Intl.DateTimeFormat) timed
+ * out. The sweeps stay whole, so every year-sweep block gets its own limit.
+ */
+const SWEEP = { timeout: 120_000 };
 
 /** "the middle of the night" before five (local-clock.ts' promise), else the part of the day. */
 const ferniPart = (h: number) => (h < 5 ? 'the middle of the night' : specPartOfDay(h));
@@ -73,7 +81,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('oracle: timeContext', () => {
+describe('oracle: timeContext', SWEEP, () => {
   it("states the caller's own date, time and part of the day, every day of a year in six zones", () => {
     for (const { zone, at: now, local } of sweep(YEAR)) {
       const line = timeContext(now, zone);
@@ -94,7 +102,7 @@ describe('unknown omitted: timeContext', () => {
   });
 });
 
-describe('oracle: localClockContext', () => {
+describe('oracle: localClockContext', SWEEP, () => {
   it("states Ferni's mountain-time day and the caller's, every day of a year in six zones", () => {
     for (const { zone, at: now, local } of sweep(YEAR)) {
       const text = localClockContext(now, zone);
@@ -122,7 +130,7 @@ describe('unknown omitted: localClockContext', () => {
   });
 });
 
-describe('oracle: worldNowNote', () => {
+describe('oracle: worldNowNote', SWEEP, () => {
   it("states the caller's day, time, part of the day and US holiday, every day of a year in six zones", () => {
     vi.stubEnv('WORLD_NOW', 'on');
     vi.stubEnv('FERNI_LOCAL_CLOCK', 'off');
@@ -186,8 +194,15 @@ describe('unknown omitted: worldNowNote', () => {
 });
 
 /** recentTextsBlock's time fact is sentWhen's phrase, one per text sent in the last six hours. */
-describe('oracle: recentTextsBlock', () => {
+describe('oracle: recentTextsBlock', SWEEP, () => {
   const part3 = (h: number) => (h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening');
+  // Every label sentWhen can end with, built once instead of once per check.
+  const ENDS = new Map(
+    ['', ', last night', ', this morning', ', this afternoon', ', this evening'].map((label) => [
+      label,
+      new RegExp(`ago${label}$`),
+    ])
+  );
   it('labels a text sent earlier by its own local day and part of the day, every day of a year in six zones', () => {
     let lastNight = 0;
     for (const { zone, at: now, local } of sweep(YEAR)) {
@@ -204,7 +219,7 @@ describe('oracle: recentTextsBlock', () => {
             : `, this ${part3(then.hour)}`;
         if (!sameDay) lastNight++;
         expect(phrase, `${zone} ${now.toISOString()} -${hours}h`).toMatch(
-          new RegExp(`ago${label}$`)
+          ENDS.get(label) ?? new RegExp(`ago${label}$`)
         );
       }
     }
@@ -223,7 +238,7 @@ describe('unknown omitted: recentTextsBlock', () => {
   });
 });
 
-describe('oracle: packetReminder', () => {
+describe('oracle: packetReminder', SWEEP, () => {
   it("states the caller's weekday and time, every day of a year in six zones", () => {
     vi.useFakeTimers();
     const times: Array<[number, number]> = [
