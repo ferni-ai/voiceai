@@ -72,7 +72,8 @@ function addDays(ymd: string, days: number): { ymd: string; weekday: string } {
 /**
  * The prompt line naming when the call took place. `timeZone` is the
  * caller's IANA zone where known; without it the date is given in UTC and
- * labelled so.
+ * labelled so. Throws RangeError for an instant that isn't a finite time (an
+ * invalid Date): a clock must never tell the model a guessed time.
  */
 export function callMomentLine(at: Date, timeZone?: string): string {
   const zone = validZone(timeZone);

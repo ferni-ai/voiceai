@@ -84,7 +84,38 @@ describe('day and time words from formatters kept per zone and option set', () =
     expect(formatInZone(at, 'Asia/Kolkata', OPTION_SETS[0])).toBe('Saturday'); // positive control
   });
 
-  it('builds no Intl.DateTimeFormat to write a day or time once its zone and options were seen', () => {
+  it('leaves the shared text cache one key short of its bound, for the next row', async () => {
+    // The next row must not depend on what rows before it put in the cache. This row leaves it at
+    // 1,999 keys, so the next row's own first-sight keys would pass 2,000 and start the cache over
+    // if it read this copy of the module instead of loading a fresh one.
+    vi.resetModules();
+    const { formatInZone: format } = await import('../../../utils/time-zone.js');
+    const Real = Intl.DateTimeFormat;
+    let built = 0;
+    const counting = new Proxy(Real, {
+      construct(target, args) {
+        built++;
+        return Reflect.construct(target, args) as object;
+      },
+    });
+    try {
+      Intl.DateTimeFormat = counting;
+      for (let i = 1; i <= 1999; i++) {
+        const options: Record<string, unknown> = { weekday: 'long', [`filler${i}`]: 1 };
+        format(instants[0], 'UTC', options as Intl.DateTimeFormatOptions);
+      }
+    } finally {
+      Intl.DateTimeFormat = Real;
+    }
+    expect(built).toBe(1999); // a fresh copy: one formatter per key, none started over
+  });
+
+  it('builds no Intl.DateTimeFormat to write a day or time once its zone and options were seen', async () => {
+    // A fresh copy of the module (and of the line that reads it), so the count does not depend on
+    // what earlier rows left in the cache
+    vi.resetModules();
+    const { formatInZone } = await import('../../../utils/time-zone.js');
+    const { unknownZoneLine } = await import('../world-now.js');
     const Real = Intl.DateTimeFormat;
     let built = 0;
     const counting = new Proxy(Real, {
