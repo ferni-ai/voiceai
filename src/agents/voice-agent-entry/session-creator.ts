@@ -30,6 +30,8 @@ import { modelConfig } from '../../services/model-config.js';
 import { baseTurnHandling } from '../shared/base-turn-handling.js';
 import { isolateSessionListeners } from '../shared/session-listener-guard.js';
 import { limitSessionListeners } from '../shared/session-listener-limit.js';
+import { asyncSessionOptions } from '../../tools/execution/index.js';
+import { liveKitAsyncWrites } from '../model-provider/async-write-toolset.js';
 
 
 // ============================================================================
@@ -439,6 +441,8 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     turnDetection: modelProvider.getSessionTurnDetection(),
     vad, ...(externalStt && { stt: externalStt }),
     llm, tts, userData, turnHandling: baseTurnHandling(),
+    // ASYNC_TOOLS: the slow writes run from a session toolset, so a handoff keeps their result.
+    ...asyncSessionOptions(liveKitAsyncWrites, sessionTools ?? {}),
   });
   limitSessionListeners(session); // see session-listener-limit.ts
   isolateSessionListeners(session); // a throwing listener must not deafen the call (#3991)

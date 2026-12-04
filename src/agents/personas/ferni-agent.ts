@@ -44,6 +44,7 @@ import { logToolMarkup, withToolMarkupStrip } from '../shared/tool-markup-strip.
 import { fillEmptyToolOutputs } from './tool-output-guard.js';
 import { isScreeningCall } from '../shared/line-screen.js';
 import { spokenCaptions, toolsForTurn, withTeammateTool } from './turn-request.js';
+import { withoutAsyncHeld } from '../../tools/execution/index.js';
 import { CaptionBackfill, captionsFromFrameTimings } from '../shared/aligned-caption-backfill.js';
 import { noteRequest } from '../shared/turn-receipt-session.js';
 import { toolsForRequest } from './unverified-turn-tools.js';
@@ -694,6 +695,11 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
 
   private readonly turnTools = { loggedLockedHandoffs: false, agent: this };
 
+  /** ASYNC_TOOLS: a tool the session's async toolset holds is never this persona's too. */
+  override get toolCtx(): llm.ToolContext<PersonaSessionData> {
+    return withoutAsyncHeld(super.toolCtx, () => this.session);
+  }
+
   /** Limits stock reaction-word openers across this agent's replies. See opener-gate.ts. */
   private readonly openerGate = new OpenerGate().forSession(() => this.session);
 
@@ -733,7 +739,6 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
 
 /**
  * Create a PersonaVoiceAgent with the given system prompt.
- * @alias createFerniAgent - Backwards compatibility
  */
 export function createPersonaVoiceAgent(
   systemPrompt: string,
@@ -745,17 +750,11 @@ export function createPersonaVoiceAgent(
 // ============================================================================
 // BACKWARDS COMPATIBILITY ALIASES
 // ============================================================================
-// These aliases maintain compatibility with existing code that uses the old names.
+// FerniAgent stays for the many callers that still use the old name.
 // New code should use PersonaVoiceAgent, PersonaVoiceAgentOptions, createPersonaVoiceAgent.
 
 /** @deprecated Use PersonaVoiceAgent instead */
 export const FerniAgent = PersonaVoiceAgent;
-
-/** @deprecated Use PersonaVoiceAgentOptions instead */
-export type FerniAgentOptions = PersonaVoiceAgentOptions;
-
-/** @deprecated Use createPersonaVoiceAgent instead */
-export const createFerniAgent = createPersonaVoiceAgent;
 
 /**
  * Build all Ferni tools externally (for filtering before passing to constructor).
