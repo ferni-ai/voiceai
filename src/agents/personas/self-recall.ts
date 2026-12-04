@@ -23,6 +23,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { flagOn } from '../../config/env-flag.js';
 import type { LedgerFact } from './life-ledger.js';
 
 export function selfRecallEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -137,8 +138,9 @@ function howToAnswer(said: string, recent: boolean, past: boolean): string {
 /**
  * The note for a caller turn, or null: only when they ask him about himself
  * and there is something that answers it. Facts newest first; at most
- * SELF_RECALL_TOKENS. With `unnamedPast` (SELF_RECALL_UNNAMED) an ask about
- * his past that names no topic is answered too, or told he said nothing.
+ * SELF_RECALL_TOKENS. With `unnamedPast` (default: the SELF_RECALL_UNNAMED
+ * flag) an ask about his past that names no topic is answered too, or told he
+ * said nothing.
  */
 export function selfRecallNote(
   said: string,
@@ -153,7 +155,7 @@ export function selfRecallNote(
   const asked = keys(unnamed(said));
   const newest = [...told].sort((a, b) => b.saidAt.localeCompare(a.saidAt));
   const recent = RECENT.test(said);
-  const past = opts.unnamedPast === true && asksHisPast(said);
+  const past = (opts.unnamedPast ?? flagOn('SELF_RECALL_UNNAMED')) && asksHisPast(said);
   const relevant = newest.filter((f) => [...keys(unnamed(f.fact))].some((k) => asked.has(k)));
   const facts = relevant.length > 0 ? relevant : recent || past ? newest.slice(0, 2) : [];
   if (pins.length === 0 && facts.length === 0) return past ? NOTHING_TOLD : null;
