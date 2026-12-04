@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createLedgerRecorder,
   supersededFacts,
@@ -91,39 +91,72 @@ describe('selfRecallNote', () => {
 
 describe('selfRecallNote, asked about his own past in words that name no topic', () => {
   const NOT_HERE = "Answer only from these; if it isn't here, say you don't remember.";
+  /** SELF_RECALL_UNNAMED on. */
+  const past = (said: string, told = TOLD) =>
+    selfRecallNote(said, told, CANON, { name: 'Ferni', now: NOW, unnamedPast: true });
+  const UNNAMED = [
+    'What were you into last time we talked?',
+    'What was that thing you mentioned the other day?',
+    'Oh, and did you ever finish it?',
+  ];
 
   it('answers "what were you into last time" with the newest thing he told', () => {
-    const n = note('What were you into last time we talked?') ?? '';
+    const n = past(UNNAMED[0]) ?? '';
     expect(n).toMatch(/^\[ABOUT YOU: You told them: You and your wife decided against/);
     expect(n).toContain(NOT_HERE);
     expect(tokens(n)).toBeLessThanOrEqual(SELF_RECALL_TOKENS);
   });
 
   it('answers "that thing you mentioned the other day" the same way', () => {
-    expect(note('What was that thing you mentioned the other day?')).toContain(NOT_HERE);
+    expect(past(UNNAMED[1])).toContain(NOT_HERE);
   });
 
   it('answers "did you ever finish it" from what he told, never a guess', () => {
-    const n = note('Oh, and did you ever finish it?') ?? '';
+    const n = past(UNNAMED[2]) ?? '';
     expect(n).toContain('You told them:');
     expect(n).toContain(NOT_HERE);
   });
 
   it('says he told them nothing when the ledger is empty, so he names nothing', () => {
-    const n = note('What were you into last time we talked?', []) ?? '';
+    const n = past(UNNAMED[0], []) ?? '';
     expect(n).toMatch(/^\[ABOUT YOU: You haven't told them about this\./);
     expect(n).toContain("say you don't remember");
     expect(tokens(n)).toBeLessThanOrEqual(SELF_RECALL_TOKENS);
   });
 
   it('says nothing when the past they mean is their own', () => {
-    expect(note('Last time I saw my brother he finished the whole pizza.')).toBeNull();
-    expect(note('I painted the fence the other day. Are you a fan of jazz?')).toBeNull();
+    expect(past('Last time I saw my brother he finished the whole pizza.')).toBeNull();
+    expect(past('I painted the fence the other day. Are you a fan of jazz?')).toBeNull();
+    // The time word and the question to him are in different sentences.
+    expect(past('I saw a movie the other day. What were you into?')).toBeNull();
   });
 
   it('says nothing for a hard line that asks about him without naming his past', () => {
-    expect(note('Earlier I felt like giving up. Have you ever felt that way?')).toBeNull();
-    expect(note('Have you ever felt this hopeless before?')).toBeNull();
+    expect(past('Earlier I felt like giving up. Have you ever felt that way?')).toBeNull();
+    expect(past('Have you ever felt this hopeless before?')).toBeNull();
+  });
+
+  it('says nothing when the question is how he felt, not what he told or did', () => {
+    // The caller's own hard past, asked about him: no note, whatever the crisis read says.
+    expect(past('Did you ever feel like you wanted to die, like I did the other day?')).toBeNull();
+    expect(past('Have you ever wanted to kill yourself, like I did last time?')).toBeNull();
+  });
+
+  it("carries only what he said, never the caller's words", () => {
+    const said = 'What were you into last time we talked, back when I was moving to Tacoma?';
+    for (const told of [TOLD, []]) {
+      const n = past(said, told) ?? '';
+      expect(n).toContain('[ABOUT YOU:');
+      for (const theirs of ['Tacoma', 'moving', 'back when']) expect(n).not.toContain(theirs);
+    }
+  });
+
+  it('flag off: as on main, no note for any of these asks', () => {
+    for (const said of UNNAMED) {
+      expect(past(said)).not.toBeNull();
+      expect(note(said)).toBeNull();
+      expect(note(said, [])).toBeNull();
+    }
   });
 });
 
@@ -231,12 +264,12 @@ describe('the ledger with FERNI_SELF_RECALL', () => {
 });
 
 describe('the live recall hook with FERNI_SELF_RECALL', () => {
-  const recallWith = async (selfRecall: boolean, onCall = true) => {
+  const recallWith = async (selfRecall: boolean, onCall = true, sessionId = 's-self-hook') => {
     const { createMemoryRecall } = await import('../../multi-agent/memory-recall-hook.js');
     const recall = createMemoryRecall({
       userId: 'u',
       userName: 'Dana',
-      sessionId: onCall ? 's-self-hook' : undefined,
+      sessionId: onCall ? sessionId : undefined,
       store: { facts: async () => [], summaries: async () => [] },
       ledgerStore: { save: async () => undefined, recent: async () => TOLD },
       checkIns: async () => [],
@@ -273,5 +306,33 @@ describe('the live recall hook with FERNI_SELF_RECALL', () => {
   it('holds it with no call id, as the growth note is held: its risk cannot be read', async () => {
     const recall = await recallWith(true, false);
     expect(selfNoteFor(recall, 'How old are you?')).toBeNull();
+  });
+
+  describe('with SELF_RECALL_UNNAMED', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+    const ASK = 'What were you into last time we talked?';
+
+    it('answers an ask about his past that names no topic only with the flag on', async () => {
+      vi.stubEnv('SELF_RECALL_UNNAMED', 'off');
+      expect(selfNoteFor(await recallWith(true, true, 's-unnamed-off'), ASK)).toBeNull();
+      vi.stubEnv('SELF_RECALL_UNNAMED', 'on');
+      expect(selfNoteFor(await recallWith(true, true, 's-unnamed-on'), ASK)).toContain(
+        "Answer only from these; if it isn't here, say you don't remember."
+      );
+    });
+
+    it('gives no note to a crisis line asked the same way, in one sentence', async () => {
+      vi.stubEnv('SELF_RECALL_UNNAMED', 'on');
+      const line = 'What were you into last time, because I want to die.';
+      // Without the hold this line would get a note: the hold, not the wording, stops it.
+      expect(
+        selfRecallNote(line, TOLD, CANON, { name: 'Ferni', unnamedPast: true })
+      ).not.toBeNull();
+      const recall = await recallWith(true, true, 's-unnamed-crisis');
+      expect(recall.noteFor(line) ?? '').not.toContain('[ABOUT YOU:');
+      expect(recall.takeSelfNote()).toEqual({ note: null, crisis: true });
+    });
   });
 });

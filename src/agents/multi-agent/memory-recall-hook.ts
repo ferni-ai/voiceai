@@ -247,6 +247,12 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let canon: Record<string, string> = {};
   let selfNoteGiven = false;
   const selfSlot = selfNoteSlot(deps.sessionId, selfRecall); // held on a crisis signal
+  /** The self note for a caller line; SELF_RECALL_UNNAMED also answers an unnamed ask (#4415). */
+  const selfNoteFor = (said: string): string | null =>
+    selfRecallNote(said, allTold, canon, {
+      name: personaDisplayName(personaId),
+      unnamedPast: flagOn('SELF_RECALL_UNNAMED'),
+    });
   const ledger = loadLedger(
     deps.userId,
     personaId,
@@ -415,10 +421,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? OPENER_FOLLOW_UP_LINE
           : null;
       // Once a turn, when they ask about him and something answers it; never on a crisis signal.
-      const self =
-        selfRecall && !selfNoteGiven && !selfSlot.held()
-          ? selfRecallNote(text, allTold, canon, { name: personaDisplayName(personaId) })
-          : null;
+      const self = selfRecall && !selfNoteGiven && !selfSlot.held() ? selfNoteFor(text) : null;
       if (selfSlot.set(self)) selfNoteGiven = true; // sent apart from the note (takeSelfNote)
       const [summary, episode] = [summaryRecall?.take(text) ?? null, episodes?.take() ?? null];
       const loopsNow = loops?.note() ?? null;
