@@ -1,5 +1,5 @@
 /**
- * The log lines our @livekit/agents patch adds (patches/@livekit__agents@1.9.3.patch)
+ * The log lines our @livekit/agents patch adds (patches/@livekit__agents@1.11.1.patch)
  * carry lengths, never the caller's words: a caller's words do not go into logs
  * outside a dev environment, and the SDK patch keeps no dev exception of its own.
  *

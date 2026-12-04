@@ -30,6 +30,7 @@ import {
   crisisRiskThisCall,
   scoreCrisisLanguage,
 } from '../../../services/safety/index.js';
+import { errorFields } from '../../../utils/error-class.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { crisisReadTurn } from '../../voice-agent/crisis-turn-memory.js';
 import type { CrisisDetection } from '../types.js';
@@ -56,7 +57,8 @@ export function skipsRecall(sessionId: string | undefined, said: string, env: En
     if (callRisk && !crisisWords) countOrdinarySkip(sessionId);
     return callRisk || crisisWords;
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis recall check failed; skipping the memory search');
+    // The error's class and status only: a message could quote the caller's line.
+    log.warn(errorFields(error), 'Crisis recall check failed; skipping the memory search');
     return true;
   }
 }
@@ -81,7 +83,7 @@ function memoryHeldOnTurn(crisis: CrisisDetection | undefined, sessionId: string
   try {
     return crisisReadTurn(crisis) || (!!sessionId && crisisRiskNoted(sessionId));
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis memory check failed; holding recalled memory');
+    log.warn(errorFields(error), 'Crisis memory check failed; holding recalled memory');
     return true;
   }
 }

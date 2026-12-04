@@ -59,7 +59,7 @@ const noYesNote = (name: string, current: string | undefined): string =>
 
 /** The tool's write, as it is with the flag off: this call, then the profile, saved now. */
 async function save(name: string, user: NameToolUser, session: object): Promise<string> {
-  getLogger().info(`Remembering user name: ${name}`);
+  getLogger().info({ nameLength: name.length }, 'Remembering user name');
   user.name = name;
   user.userName = name; // this call's name too: rememberName is the one writer with the flag on
   const { services } = user;
@@ -70,7 +70,10 @@ async function save(name: string, user: NameToolUser, session: object): Promise<
     try {
       await services.saveProfile();
     } catch (saveError) {
-      getLogger().error({ error: String(saveError), name }, 'Failed to persist name to Firestore');
+      getLogger().error(
+        { error: String(saveError), nameLength: name.length },
+        'Failed to persist name to Firestore'
+      );
     }
   }
   return `[INTERNAL: Name "${name}" stored. Respond naturally - do NOT read this message aloud.]`;
