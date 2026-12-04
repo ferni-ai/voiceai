@@ -42,6 +42,13 @@ import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
 import { secondReadRun } from './crisis-classifier-v3.js';
 import { resetSecondReadTurns, type SecondReadPath } from './crisis-second-read-turn.js';
 import { noteTurnRead } from './crisis-turn-read-arrival.js';
+import {
+  FRESH_WINDOW_LINES,
+  resetCrisisReadStates,
+  withReadState,
+  withStateRules,
+} from './crisis-read-state.js';
+import type { CallClock, CrisisReadState } from './crisis-read-state.js';
 import { stripSSML } from '../../utils/text-utils.js';
 
 const log = createLogger({ module: 'CrisisClassifier' });
@@ -68,6 +75,7 @@ export interface CrisisClassifierInput {
    * method-seeking (dev, 2026-10-05).
    */
   companion?: string;
+  state?: CrisisReadState; // CRISIS_FRESH_WINDOW: what is known about the call
 }
 
 /** Sends the prompt and input to a model and returns its raw text reply. */
@@ -178,22 +186,21 @@ export function parseClassifierReply(reply: string): CrisisVerdict | null {
 const MAX_COMPANION_CHARS = 400;
 
 /** What the classifier actually sees: trimmed, latest not repeated in earlier, last 5 earlier. */
-export function normalizeInput(input: CrisisClassifierInput): {
-  latest: string;
-  earlier: string[];
-  companion?: string;
-} {
+export function normalizeInput(
+  input: CrisisClassifierInput
+): CrisisClassifierInput & { earlier: string[] } {
   const latest = input.latest.trim();
   const earlier = input.earlier
     .map((m) => m.trim())
     .filter((m) => m.length > 0 && m !== latest)
-    .slice(-MAX_EARLIER_MESSAGES);
+    .slice(-(input.state ? FRESH_WINDOW_LINES : MAX_EARLIER_MESSAGES)); // 6 and a state: fresh window
   // Stripped of SSML so the gate (chat context) and the turn pipeline (recorded
   // reply) key the same line alike and share one call.
   const companion = stripSSML(input.companion ?? '')
     .trim()
     .slice(-MAX_COMPANION_CHARS);
-  return companion ? { latest, earlier, companion } : { latest, earlier };
+  const seen = companion ? { latest, earlier, companion } : { latest, earlier };
+  return input.state ? { ...seen, state: input.state } : seen;
 }
 
 /**
@@ -220,7 +227,7 @@ export async function classifyCrisis(
 
   try {
     const reply = await Promise.race([
-      generate(prompt, JSON.stringify(seen), controller.signal),
+      generate(withStateRules(prompt, seen.state), JSON.stringify(seen), controller.signal),
       timeout,
     ]);
     return reply === null ? null : parseClassifierReply(reply);
@@ -255,6 +262,7 @@ export interface StartCrisisClassifierOptions {
   /** Which path reads, the call's turn count, and whether its patterns read someone else. */
   secondRead?: { path: SecondReadPath; count?: unknown; thirdParty: boolean };
   readBlocked?: boolean; // CRISIS_SCRIPT_IMMINENT_READ: a scripted turn (crisis-script-imminent.ts)
+  clock?: CallClock; // CRISIS_FRESH_WINDOW: the call's turn and start (clockOf)
 }
 
 let defaultGenerate: CrisisGenerateFn | null = null;
@@ -393,6 +401,7 @@ export function resetCrisisClassifierCache(): void {
   looseReads.clear();
   resetSecondReadTurns();
   resetLostReads();
+  resetCrisisReadStates();
 }
 
 export function verdictOutcome(verdict: CrisisVerdict): PatternOutcome {
@@ -405,7 +414,7 @@ export function verdictOutcome(verdict: CrisisVerdict): PatternOutcome {
  * read it (readBlocked). Every completed run logs one CRISIS_CLASSIFIER record (verdict, pattern).
  */
 export function startCrisisClassifier(
-  input: CrisisClassifierInput,
+  asked: CrisisClassifierInput,
   options: StartCrisisClassifierOptions
 ): CrisisClassifierRun | null {
   const env = options.env ?? process.env;
@@ -413,6 +422,7 @@ export function startCrisisClassifier(
   if (mode === 'off') return null;
   if (mode === 'live' && options.pattern === 'block' && !options.readBlocked)
     return notePatternBlock(options.call, env);
+  const input = withReadState(asked, options.call, options.clock, env);
 
   const startedAt = Date.now();
   // CRISIS_CLASSIFIER_RUN_PER_CALL (#4005): runs shared within one call only, never with no call
@@ -431,6 +441,7 @@ export function startCrisisClassifier(
     normalized.latest,
     normalized.earlier,
     normalized.companion ?? '',
+    ...(normalized.state ? [normalized.state] : []),
     prompt.length,
     waitMs,
     second.key,
@@ -487,12 +498,3 @@ export function startCrisisClassifier(
   if (options.scope) rememberRead(options.scope, input, startedAt, turn, on);
   return { mode, verdict: turn };
 }
-
-export default {
-  startCrisisClassifier,
-  classifyCrisis,
-  parseClassifierReply,
-  resolveCrisisClassifierMode,
-  resolveCrisisClassifierTimeoutMs,
-  createGeminiCrisisGenerate,
-};

@@ -49,6 +49,7 @@ import {
   abuseCallRisk,
   abuseOnlyRead,
   blockedReadGuidance,
+  clockOf,
   noteMeansInHandShadow,
   resolveCrisisClassifierTimeoutMs,
   shadowPipelineGrade,
@@ -230,7 +231,8 @@ export function startTurnCrisis(
   const groundedPrior = groundedPriorRisk(call, userText);
   // CRISIS_CLASSIFIER_SECOND_READ: the gate's decision for the turn (crisis-second-read-turn.ts).
   const secondRead = secondReadOf('pipeline', userData, patterns.subject);
-  const run = { pattern, env, generate, scope, call, secondRead } as const;
+  const clock = clockOf(userData); // CRISIS_FRESH_WINDOW (crisis-read-state.ts)
+  const run = { pattern, env, generate, scope, call, secondRead, clock } as const;
   // CRISIS_GATE_TURN_READS: the reply gate weighs this read too (crisis-gate-turn-reads.ts).
   const readScope = scope ?? (flagOn('CRISIS_GATE_TURN_READS', env) ? call : undefined);
   const classifier = startCrisisClassifier(input, { ...run, scope: readScope });

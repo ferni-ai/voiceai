@@ -29,6 +29,7 @@ import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { abuseOnlyRead } from './abuse-disclosure.js';
 import { noteAbuseRead } from './abuse-outreach-hold.js';
+import { resetCrisisReferralNotes } from './crisis-referral-note.js';
 
 const log = createLogger({ module: 'CrisisCallRisk' });
 
@@ -281,4 +282,5 @@ export function resetCrisisCallRisk(): void {
   pending.clear();
   notes.clear();
   resetCrisisMemoryHold();
+  resetCrisisReferralNotes();
 }

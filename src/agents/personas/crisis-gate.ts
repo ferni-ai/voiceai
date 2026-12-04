@@ -77,6 +77,8 @@ import {
   mainOf,
   shadowGrade,
   withGuidedLine,
+  clockOf,
+  noteReferralForState,
 } from '../../services/safety/index.js';
 import {
   applyClassifierVerdict,
@@ -219,7 +221,7 @@ export function startCrisisGate(
   // CRISIS_CLASSIFIER_SECOND_READ: the gate decides for the turn (crisis-second-read-turn.ts).
   const secondRead = secondReadOf('gate', userData, detection.subject);
   let who: ReturnType<typeof startWhoRead> | undefined;
-  const at = { pattern, env, generate, scope, call, secondRead } as const;
+  const at = { pattern, env, generate, scope, call, secondRead, clock: clockOf(userData) } as const;
   const readScope = scope ?? (turnReads ? call : undefined); // kept for the turn's other reads
   const read = (): Promise<CrisisVerdict | null> | undefined => {
     const run = startCrisisClassifier(turn, { ...at, scope: readScope });
@@ -354,11 +356,16 @@ const gateRequest = (
 /**
  * A crisis turn: no background thought now or for the next few turns
  * (deliberation.ts), and no small-step invite for the rest of the call
- * (commitment-invite.ts).
+ * (commitment-invite.ts). With CRISIS_FRESH_WINDOW on, the call's referral
+ * note keeps the turn (crisis-referral-note.ts) for the classifier's state.
  */
-function holdAfterCrisis(session: object): void {
+function holdAfterCrisis(
+  session: { userData: unknown },
+  env: Record<string, string | undefined>
+): void {
   getDeliberator(session)?.hold();
   holdCommitmentInvite(session);
+  noteReferralForState(sessionScope(session.userData), clockOf(session.userData).turn, env);
 }
 
 /**
@@ -399,7 +406,7 @@ export async function gatedReply(
   const gate = gateRequest(chatCtx, session, options);
   signalGateDecisions(session, gate);
   if (gate?.escalation) noteCrisisVerdictPending(session, gate.escalation);
-  if (gate && gate.decision.action !== 'pass') holdAfterCrisis(session);
+  if (gate && gate.decision.action !== 'pass') holdAfterCrisis(session, env);
   const script = (text: string): string => crisisScriptFor(text, chatCtx, risk, env);
   if (gate?.decision.action === 'replace') {
     // A turn with no moves, so the script isn't counted as the last reply's (move-log.ts).
@@ -467,7 +474,7 @@ export async function gatedReply(
   if (!gate?.escalation) return reply;
   // No first reply: an empty one, so a release still speaks its question.
   const held = holdFor(env)(reply ?? textReply(''), gate.escalation, async (decision) => {
-    if (decision.action !== 'pass') holdAfterCrisis(session);
+    if (decision.action !== 'pass') holdAfterCrisis(session, env);
     if (decision.action === 'replace') return textReply(script(decision.script));
     if (decision.action === 'pass') return null;
     const asked = await ask(guidedRequest(decision), burst === undefined ? undefined : false, true);
