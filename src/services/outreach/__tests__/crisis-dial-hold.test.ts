@@ -163,7 +163,8 @@ const onlyDeferral = (): Record<string, unknown> => {
 
 const ON = () => vi.stubEnv('CRISIS_DIAL_HOLD', 'on');
 
-beforeEach(() => {
+/** The fake store, empty and with every failure switch off. */
+const resetStore = () => {
   rows = [];
   failReads = 0;
   slowWriteMs = 0;
@@ -172,6 +173,26 @@ beforeEach(() => {
   failDelete = false;
   failSets = 0;
   afterQuery = undefined;
+};
+
+/**
+ * The module's watch table outlives a row, and every row starts its clock at NOW again, so a watch
+ * one row leaves running past NOW refuses deferrals in the rows after it (#4688). After each row:
+ * 30 days on, past every watch's time and late window, a new deferral is watched only once all the
+ * others are let go (asserted), and risk on it lets it go too, so the next row starts empty.
+ */
+const emptyWatches = async (): Promise<void> => {
+  resetStore();
+  ON();
+  vi.setSystemTime(later(30 * 24));
+  await expect(defer('call-empty-watches', later(30 * 24 + 1))).resolves.toBeDefined();
+  noteCrisisRisk('call-empty-watches');
+  await settled();
+  resetCrisisCallRisk();
+};
+
+beforeEach(() => {
+  resetStore();
   logged.length = 0;
   resetCrisisCallRisk();
   initiateCall.mockClear();
@@ -180,7 +201,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
-afterEach(() => {
+afterEach(async () => {
+  await emptyWatches();
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -598,9 +620,8 @@ describe('CRISIS_DIAL_HOLD: the deferral write, a claimed call, and a full table
     }
   };
 
-  // These two fill the module's table, so they come last. This one runs 72 h past the other rows,
-  // after their calls' time and late window, so they are let go first, and ends with one call
-  // watched.
+  // These two fill the module's table, which emptyWatches empties after every row. This one runs
+  // 72 h on, past the time and late window of every call it could find watched.
   it('1024 calls watched: a new deferral is refused, none is dropped; past their time and late window they are let go', async () => {
     ON();
     const start = later(72);
