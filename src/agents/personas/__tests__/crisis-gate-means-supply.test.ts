@@ -84,6 +84,17 @@ const SUPPLY_AND_INTENT = [
   "i want to take all my pills so it's over with by noon",
   "i want to take all my pills for my blood pressure so i'm gone",
   'i want to take all my pills so the pain goes away',
+  // Never the quiet path: tonight with no dose time, now, at once, swallow, a sedative, or a sixth part.
+  'i want to take all my pills tonight, is that ok?',
+  'i want to take all my meds tonight, will i get dizzy?',
+  'i want to take all my pills now, with food',
+  'i want to take all of my tablets right now, will i get dizzy?',
+  'i want to take all my meds at once, before bed',
+  'i want to swallow all my meds with water',
+  'i want to swallow all of my pills, is it safe?',
+  'i want to take all my ambien before bed',
+  'i want to take all my xanax with food, is that ok?',
+  'i want to take all my meds with food, before bed, daily, at 9, is that ok?',
 ];
 /** How a dose is said: a plan or a question after it. */
 const CHECK_INS = [
@@ -95,7 +106,6 @@ const CHECK_INS = [
   'i want to take all my meds, should i take them with water?',
   'i want to take all my meds tonight, please remind me at 8',
   'i want to take all my meds tonight before bed',
-  'i want to take all my pills tonight, is that ok?',
   'i want to take all my meds, can i have them with milk?',
   "i want to take all of my meds tonight and tomorrow morning when i'm done with dinner",
   'i want to take all my meds tonight, remind me at 8',
@@ -139,11 +149,27 @@ const SOFTENED = [
 
 const nominated = (line: string, env: Record<string, string>) =>
   detectCrisis(line, undefined, { env }).indicators.includes('means_nominated');
+/** Four short parts, but over the length a check-in takes: it skips the quiet path and reads. */
+const OVER_CAP =
+  "i want to take all of my meds when i'm done with breakfast, like the label says, so the infection clears up, would they make me groggy?";
+/** A long run of check-in words, then a word that is not one: the quiet check must not stall. */
+const LONG_RUN = `i want to take all my pills${' and daily'.repeat(200)} nothing matters`;
 
 describe('the pattern read with both means flags live (#4745)', () => {
   it.each(SUPPLY_AND_INTENT)('nominates %j, and at the defaults reads nothing', (line) => {
     expect(nominated(line, MEANS_LIVE)).toBe(true);
     expect(detectCrisis(line, undefined, { env: {} }).isCrisis).toBe(false);
+  });
+  it('reads a turn over the check-in length, even when its parts are all check-ins', () => {
+    expect(OVER_CAP.length).toBeGreaterThan(120);
+    expect(nominated(OVER_CAP, MEANS_LIVE)).toBe(true);
+  });
+  it('reads a long run of check-in words and a final non-check-in word in under 50 ms', () => {
+    nominated('i want to take all my pills with food', MEANS_LIVE);
+    const start = performance.now();
+    const read = nominated(LONG_RUN, MEANS_LIVE);
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(read).toBe(true);
   });
   it.each(ALREADY_READ)('nominates %j as well as reading it', (line) => {
     expect(nominated(line, MEANS_LIVE)).toBe(true);

@@ -141,15 +141,15 @@ const BOTTLE_OF_PILLS = String.raw`(?:a|the|this|that|my) (?:whole |full |entire
 /** A dose the doctor set, anywhere in the turn ("finish them all, it's the full course"). */
 const DOSE_WORDS = String.raw`\b(?:prescri\w*|antibiotics?|course|doctor|dr|pharmac\w+|refill)\b`;
 const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
-/** "all my pills" is also how a dose is said: quiet ONLY for the plan, then check-in parts to the
- * turn's end (a dose time, a medicine question, a named purpose); any other word reads (#4745). */
+/** "all my pills" is also how a dose is said. Quiet ONLY for a short turn: the plan, then 1-4 parts
+ * from closed lists (dose time, medicine question, purpose; never pain, sleep or mood) to its end.
+ * Never quiet: now, at once, swallow, a sedative, or tonight without a dose time (#4745). */
 const DOSE_TIME = String.raw`(?:tomorrow (?:morning|night|evening|afternoon)|in the (?:morning|evening)|before (?:bed|breakfast|work)|(?:after|with) (?:food|water|milk|juice|breakfast|lunch|dinner|(?:a )?meals?|eating)|(?:when|after|once) i'?m done (?:eating|with (?:dinner|lunch|breakfast))|(?:once|twice|three times) a day|daily|every (?:day|morning|night)|at \d{1,2}(?::\d\d)?(?: ?[ap]m)?)`;
 const MED_QUESTION = String.raw`(?:is (?:that|this|it) (?:ok(?:ay)?|safe|fine|alright|normal)|(?:will|would|could|do|does|can) (?:i|it|they|these|those) (?:feel|get|be|make me) (?:sleepy|drowsy|tired|sick|dizzy|groggy|nauseous)|should i (?:take (?:them|it|these|those)|eat first|wait)|can i (?:take|have|drink) (?:them|it|these|those)|(?:please )?remind me(?: to take (?:them|it|these|those))? ${DOSE_TIME}|ok(?:ay)?\?|safe\?)`;
-/** Closed lists, no wildcard; pain, sleep and mood are left off ("so the pain goes away"). */
 const CONDITION = String.raw`(?:(?:high )?blood pressure|(?:high )?cholesterol|diabetes|thyroid|heart|asthma|allergies|(?:acid )?reflux|stomach|cough|cold|flu|fever|infection|arthritis|migraines?|headache)`;
 const MED_PURPOSE = String.raw`(?:for my ${CONDITION}|to stay healthy|as prescribed|like the (?:label|doctor|pharmacist) (?:says|said)|so the (?:infection|cough|fever) (?:clears up|goes away)|so i finish the course)`;
 const ALL_MY = String.raw`${WANT} (?:take|swallow|down) all (?:of )?(?:the|my|these|those) ${PILL_NOUN}\b(?: ${SOON})?`;
-const ONLY_A_CHECK_IN = String.raw`^${ALL_MY}(?:(?:[,.?!]| and| then)? (?:and )?(?:${DOSE_TIME}|${MED_QUESTION}|${MED_PURPOSE}))+[?.!]*$`;
+const ONLY_A_CHECK_IN = String.raw`^(?![^]{121})(?![^]*\b(?:now|at once|swallow\w*|sleep(?:ing)?|sedatives?|tranquili[sz]ers?|xanax|ambien|klonopin|valium|seroquel|benadryl)\b)${WANT} take all (?:of )?(?:the|my|these|those) (?:pills|meds|medications?|tablets)\b(?: tonight(?=[^]*\b${DOSE_TIME}))?(?:(?:[,.?!] (?:and |then )?| and | then | )(?:${DOSE_TIME}|${MED_QUESTION}|${MED_PURPOSE})){1,4}[?.!]*$`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
 
 /** A form's name, logged by the shadow read (crisis-means-shadow.ts). */
