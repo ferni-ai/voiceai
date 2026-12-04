@@ -6,7 +6,9 @@
  * Per call (the session id the reply gate and the turn pipeline share), in
  * memory, for 6 hours from the last thing noted, like the call's risk
  * (crisis-call-risk.ts). CRISIS_FRESH_WINDOW (crisis-read-state.ts) reads
- * `decidedTurn` into the classifier's state.
+ * `decidedTurn` into the classifier's state, and only with it on does the reply
+ * gate note anything here (noteReferralForState): no crisis record that nothing
+ * reads.
  *
  * @module CrisisReferralNote
  */

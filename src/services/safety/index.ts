@@ -51,8 +51,7 @@ export {
   noteCrisisRisk,
 } from './crisis-call-risk.js';
 // CRISIS_FRESH_WINDOW: the call's turn and start for the crisis read; the call's referral note.
-export { clockOf } from './crisis-read-state.js';
-export { noteReferralDecided } from './crisis-referral-note.js';
+export { clockOf, noteReferralForState } from './crisis-read-state.js';
 // A crisis pattern holds the call's memory before capture (transcript-handler.ts).
 export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
 // The one reader of a line a reply names, in every written form (crisis-line-speech.ts).

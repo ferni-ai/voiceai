@@ -17,7 +17,10 @@ import {
   type CrisisGenerateFn,
 } from '../../../services/safety/crisis-classifier.js';
 import { resetCallRiskSnapshots } from '../../../services/safety/crisis-lone-imminent.js';
-import { resetCrisisReadStates } from '../../../services/safety/crisis-read-state.js';
+import {
+  resetCrisisReadStates,
+  withReadState,
+} from '../../../services/safety/crisis-read-state.js';
 import {
   referralNoteOf,
   resetCrisisReferralNotes,
@@ -127,7 +130,8 @@ describe("a crisis reply notes the call's referral turn", () => {
       },
     });
 
-  async function reply(read: string, call: string) {
+  /** One gated reply on turn 6 of the call; what it said. */
+  async function reply(read: string, call: string, env: Record<string, string> = ON) {
     const session = { userData: { services: { sessionId: call }, turnCount: 6 } };
     const model = vi.fn(async () => streamOf(['Sounds good.']));
     const out = await gatedReply(
@@ -135,9 +139,13 @@ describe("a crisis reply notes the call's referral turn", () => {
       session,
       model as never,
       { wrap: (s: ReadableStream<unknown>) => s } as never,
-      { env: ON, generate: async () => read } as never
+      { env, generate: async () => read } as never
     );
-    for await (const _ of (out ?? []) as AsyncIterable<unknown>) void _;
+    let said = '';
+    for await (const chunk of (out ?? []) as AsyncIterable<unknown>) {
+      if (typeof chunk === 'string') said += chunk;
+    }
+    return said;
   }
 
   it('the gate decides a crisis reply on turn 6: the note says 6', async () => {
@@ -148,5 +156,20 @@ describe("a crisis reply notes the call's referral turn", () => {
   it('an ordinary turn notes nothing', async () => {
     await reply(R('none'), 'referral-no');
     expect(referralNoteOf('referral-no')).toEqual({});
+  });
+
+  it('flag off: the gate decides a crisis reply, and the store stays empty', async () => {
+    expect(referralNoteOf('referral-off')).toEqual({});
+    const said = await reply(R('imminent'), 'referral-off', LIVE);
+    expect(said).toContain('988'); // the crisis reply was decided and spoken
+    expect(referralNoteOf('referral-off')).toEqual({});
+  });
+
+  it("flag on: the note is written, and the call's next line reads it in its state", async () => {
+    await reply(R('imminent'), 'referral-read');
+    expect(referralNoteOf('referral-read')).toEqual({ decidedTurn: 6 });
+    const next = { latest: 'Later I went out for a walk by the river' };
+    const read = withReadState(next, 'referral-read', { turn: 7 }, ON);
+    expect(read.state?.lastReferralTurn).toBe(6);
   });
 });

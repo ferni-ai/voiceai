@@ -22,7 +22,7 @@
 
 import { flagOn } from '../../config/env-flag.js';
 import { crisisRiskNoted } from './crisis-call-risk.js';
-import { referralNoteOf } from './crisis-referral-note.js';
+import { noteReferralDecided, referralNoteOf } from './crisis-referral-note.js';
 
 type Env = Record<string, string | undefined>;
 
@@ -114,6 +114,18 @@ function crisisReadState(
   }
   frozen.set(key, { at: now, state });
   return state;
+}
+
+/**
+ * CRISIS_FRESH_WINDOW: the reply gate decided a crisis reply on this turn, kept in the call's
+ * referral note for the state. Off, nothing is kept: no crisis record that nothing reads.
+ */
+export function noteReferralForState(
+  call: string | undefined,
+  turn: number | undefined,
+  env: Env
+): void {
+  if (call && turn !== undefined && freshWindowOn(env)) noteReferralDecided(call, turn);
 }
 
 /** CRISIS_FRESH_WINDOW: the input with the call's state on this line, once per line. */
