@@ -260,18 +260,22 @@ function logModelBehindGuard(
   const transcript = normalizeTranscript(lines);
   if (!transcript) return;
   const startedAt = Date.now();
-  void askAdjudicatorModel(transcript, generate, timeoutMs).then((model) =>
-    log.info(
-      {
-        guard,
-        source,
-        modelDecision: model.decision,
-        modelWhy: model.why,
-        latencyMs: Date.now() - startedAt,
-      },
-      'CRISIS_ADJUDICATOR_BEHIND_GUARD'
+  void askAdjudicatorModel(transcript, generate, timeoutMs)
+    .then((model) =>
+      log.info(
+        {
+          guard,
+          source,
+          modelDecision: model.decision,
+          modelWhy: model.why,
+          latencyMs: Date.now() - startedAt,
+        },
+        'CRISIS_ADJUDICATOR_BEHIND_GUARD'
+      )
     )
-  );
+    .catch((error: unknown) =>
+      log.warn({ guard, source, ...errorFields(error) }, 'CRISIS_ADJUDICATOR_BEHIND_GUARD failed')
+    );
 }
 
 /** Gemini-backed, tool-free JSON reads. '' (escalate) when Gemini is not configured. */
