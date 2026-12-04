@@ -574,7 +574,6 @@
   "src/tools/domains/games/__tests__/twenty-questions-secret.test.ts",
   "src/tools/domains/games/games-frontend.ts",
   "src/tools/domains/grief/index.ts",
-  "src/tools/domains/home/packages.ts",
   "src/tools/domains/information/environmental/types.ts",
   "src/tools/domains/information/relationships/__tests__/relationship-tools-auth.test.ts",
   "src/tools/domains/information/weather-tools.ts",
