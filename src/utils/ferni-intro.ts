@@ -168,7 +168,7 @@ function ownPossessive(requester: string): RegExp | undefined {
 /**
  * Whether a call's opener may change the user's name: a personal call to
  * someone saved by name. A call is personal only when its type says so
- * (call-on-behalf.ts inferCallType from the contact's relationship; a family
+ * (call-type.ts inferCallType from the contact's relationship; a family
  * check-in is dispatched as personal); a missing or other type is treated as
  * business. A relation ("Mom") or a family check-in keeps main's name (Seth,
  * 2026-11-07: first name in the personal opener only). callOnBehalf asks this

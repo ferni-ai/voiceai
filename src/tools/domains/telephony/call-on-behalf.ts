@@ -19,14 +19,14 @@
 import { llm } from '@livekit/agents';
 import { flagOn } from '../../../config/env-flag.js';
 import { dispatchedUserName, opensByFirstName } from '../../../utils/ferni-intro.js';
-import { callOnBehalfSchema } from './call-on-behalf-schema.js';
+import { callOnBehalfSchema, callOnBehalfUrgencySchema } from './call-on-behalf-schema.js';
+import { callKindOf, callTypeStated, inferCallType } from './call-type.js';
 import { askingPersonaRecord, callingLead } from './scripts/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolContext, Tool } from '../../registry/types.js';
 import { pickFromTie, type PickRow } from './contact-pick.js';
 import { isAgentNotJoined, isCallNotStarted, NO_AGENT_REPLY, NOT_STARTED_REPLY as NO_CALL, requireCallId } from './call-not-placed.js'; // prettier-ignore
 import type {
-  CallType,
   CallObjective,
   OnBehalfCallRequest,
   CallOutcome,
@@ -133,76 +133,6 @@ async function findContact(
 async function resolveContact(contactQuery: string, userId: string) {
   const found = await findContact(contactQuery, userId);
   return found && 'ask' in found ? null : found;
-}
-
-/**
- * Infer call type from contact relationship
- */
-function inferCallType(contact: ResolvedContact, purpose: string): CallType {
-  const relationship = (contact.relationship || '').toLowerCase();
-  const purposeLower = purpose.toLowerCase();
-
-  // Emergency keywords
-  if (purposeLower.includes('emergency') || purposeLower.includes('urgent')) {
-    return 'emergency';
-  }
-
-  // Personal relationships
-  const personalKeywords = [
-    'mom',
-    'mother',
-    'dad',
-    'father',
-    'parent',
-    'grandma',
-    'grandmother',
-    'grandpa',
-    'grandfather',
-    'sister',
-    'brother',
-    'sibling',
-    'wife',
-    'husband',
-    'partner',
-    'spouse',
-    'son',
-    'daughter',
-    'child',
-    'friend',
-    'family',
-  ];
-
-  if (personalKeywords.some((kw) => relationship.includes(kw))) {
-    return 'personal';
-  }
-
-  // Business relationships
-  const businessKeywords = [
-    'doctor',
-    'dentist',
-    'therapist',
-    'lawyer',
-    'accountant',
-    'restaurant',
-    'bank',
-    'office',
-    'company',
-    'service',
-    'pharmacy',
-    'clinic',
-    'hospital',
-  ];
-
-  if (businessKeywords.some((kw) => relationship.includes(kw))) {
-    return 'business';
-  }
-
-  // Default to business if we have a company
-  if (contact.company) {
-    return 'business';
-  }
-
-  return 'personal';
 }
 
 /**
@@ -339,7 +269,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
       'Example: "call my mom at 801-555-0142" → contactQuery: "my mom", phoneNumber: "8015550142". ' +
       'You will handle the entire conversation autonomously and report back the outcome.',
 
-    parameters: callOnBehalfSchema,
+    // CALL_TYPE_STATED_URGENCY: the model states urgency (call-type.ts); off, main's parameters
+    parameters: callTypeStated() ? callOnBehalfUrgencySchema : callOnBehalfSchema,
 
     execute: async (params) => {
       const {
@@ -352,6 +283,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
         callNow,
         lateConfirmed,
       } = params;
+      const urgent =
+        'urgent' in params && typeof params.urgent === 'boolean' ? params.urgent : undefined;
 
       log.info(
         { userId: ctx.userId, hasPhone: Boolean(phoneNumber) }, // never who or why
@@ -403,7 +336,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
         }
 
         // Step 2: Infer call type and objective
-        const callType = inferCallType(contact, purpose);
+        const { callType, requiresHIPAA } = callKindOf(contact, purpose, urgent);
         const personal = opensByFirstName({ recipientName: contact.name, callType });
         const objective = inferObjective(purpose);
 
@@ -443,11 +376,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
           recordingConsent: recordingConsent ?? false,
           ...askingPersonaRecord(ctx.agentId), // CALL_AS_PERSONA: the persona asked places it
           ...(callNow && { callNow, ...(lateConfirmed && { lateConfirmed }) }),
-          requiresHIPAA:
-            callType === 'business' &&
-            ['doctor', 'dentist', 'therapist', 'pharmacy', 'clinic', 'hospital'].some((kw) =>
-              (contact.relationship || '').toLowerCase().includes(kw)
-            ),
+          requiresHIPAA,
         };
 
         // Step 5: Check compliance
