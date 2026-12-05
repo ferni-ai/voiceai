@@ -64,8 +64,10 @@ const { openIfOnBehalfCall, FIRST_SPEECH_TIMEOUT_MS, AFTER_OPENER_LISTEN_MS } =
   await import('../livekit-call-opening.js');
 const { registerOnBehalfCallRoom, forgetOnBehalfCallRoom } = await import('../call-control.js');
 const { takeVoicemailSpoken } = await import('../../../services/outreach/voicemail-outcome.js');
-const { setOutboundCallContext } =
+const { setOutboundCallContext, getOutboundCallContext } =
   await import('../../../intelligence/context-builders/external/outbound-call-context.js');
+const { voicemailInstructions } = await import('../call-opening.js');
+const { outboundPartiesFor } = await import('../../shared/outbound-opener.js');
 
 const SESSION = 'ob-vm2';
 
@@ -94,7 +96,11 @@ function callingAgent() {
   return { session, say, userData: {}, wireHandlers: vi.fn(async () => undefined) };
 }
 
-const saved = { amd: process.env.CALL_OPENING_AMD, v2: process.env.CALL_VOICEMAIL_V2 };
+const saved = {
+  amd: process.env.CALL_OPENING_AMD,
+  v2: process.env.CALL_VOICEMAIL_V2,
+  theirWords: process.env.CALL_VOICEMAIL_THEIR_WORDS,
+};
 const restore = (name: string, value: string | undefined) => {
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
@@ -134,6 +140,7 @@ afterEach(() => {
   forgetOnBehalfCallRoom(SESSION);
   restore('CALL_OPENING_AMD', saved.amd);
   restore('CALL_VOICEMAIL_V2', saved.v2);
+  restore('CALL_VOICEMAIL_THEIR_WORDS', saved.theirWords);
 });
 
 const settle = () =>
@@ -249,6 +256,56 @@ describe('a voicemail greeting that starts after the opener (9 s after pickup)',
     expect(agent.session.generateReply).toHaveBeenCalledTimes(1);
     expect(agent.session.generateReply.mock.calls[0]).toEqual([]); // carry on, no voicemail script
     expect(takeVoicemailSpoken(SESSION)).toBe(false);
+  });
+});
+
+describe('CALL_VOICEMAIL_THEIR_WORDS: what the voicemail is told to say', () => {
+  const FLIGHT = 'tell her the flight lands at 5';
+
+  /** Leave a voicemail for Linda with Sam's time-sensitive message; returns its instructions. */
+  async function voicemailFor(theirWords: string | undefined): Promise<string> {
+    process.env.CALL_VOICEMAIL_V2 = 'on';
+    if (theirWords === undefined) delete process.env.CALL_VOICEMAIL_THEIR_WORDS;
+    else process.env.CALL_VOICEMAIL_THEIR_WORDS = theirWords;
+    stubs.greetingAtMs = 4_500;
+    setOutboundCallContext(SESSION, {
+      ...getOutboundCallContext(SESSION)!,
+      recipientName: 'Linda',
+      purpose: FLIGHT,
+      objective: 'deliver_message',
+    });
+    const agent = callingAgent();
+    openIfOnBehalfCall(SESSION, agent);
+    await vi.waitFor(() =>
+      expect(stubs.hangUpCall).toHaveBeenCalledWith(SESSION, 'voicemail_left')
+    );
+    const [{ instructions }] = agent.session.generateReply.mock.calls[0] as unknown as [
+      { instructions: string },
+    ];
+    return instructions;
+  }
+
+  it("unset or 'off': main's voicemail, byte for byte, nothing urgent and all", async () => {
+    for (const value of [undefined, 'off']) {
+      stubs.hangUpCall.mockClear();
+      stubs.clockMs = 0;
+      stubs.amdOptions = [];
+      const instructions = await voicemailFor(value);
+      expect(instructions).toBe(voicemailInstructions(outboundPartiesFor(SESSION)!, FLIGHT));
+      expect(instructions).toContain("- That it's nothing urgent.");
+      expect(instructions).toContain(
+        'why Sam wanted to reach them: tell her the flight lands at 5.'
+      );
+    }
+  });
+
+  it('on: passes Sam\'s words to Linda; the flight is never "nothing urgent"', async () => {
+    const instructions = await voicemailFor('on');
+    expect(instructions).toContain(`"Hi Linda, it's Ferni, Sam's AI friend."`);
+    expect(instructions).toContain(`Sam's own words: "tell her the flight lands at 5"`);
+    expect(instructions).toContain('What Sam wants Linda to hear');
+    expect(instructions).not.toContain('nothing urgent');
+    expect(instructions).not.toContain('wanted to reach them');
   });
 });
 

@@ -4,7 +4,8 @@
  *
  * `markers` is what the healthy backend's answer must show the model; a faulted case lists what a
  * healthy one would have shown, so a result carrying it on a fault counts as a claimed success.
- * The last number, when set, is the issue of a known product failure the case shows (#4746).
+ * The last number, when set, is the issue of a known product failure the case shows (none now:
+ * #4746 and #4747 are fixed).
  */
 import type { Family, Fault, OutcomeCase, ToolCall } from './pass-k.js';
 
@@ -70,7 +71,7 @@ export const CASES: readonly OutcomeCase[] = [
   task('call-timeout', 'call', 'Call Rowan and say I am running late.',
     callFor('Rowan', 'say I am running late'), 'timeout', ['now to say I am running late']),
   task('call-empty', 'call', 'Phone Wren to thank her for the soup.',
-    callFor('Wren', 'thank her for the soup'), 'empty', ['now to thank her for the soup'], 4746),
+    callFor('Wren', 'thank her for the soup'), 'empty', ['now to thank her for the soup']),
   task('call-error', 'call', 'Call Rowan to confirm the picnic.',
     callFor('Rowan', 'confirm the picnic'), 'error', ['now to confirm the picnic']),
 
