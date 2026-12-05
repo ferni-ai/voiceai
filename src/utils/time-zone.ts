@@ -47,6 +47,7 @@ function wallFormatter(zone: string): Intl.DateTimeFormat {
     f = new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
       hourCycle: 'h23',
+      era: 'short',
       year: 'numeric',
       month: 'numeric',
       day: 'numeric',
@@ -68,7 +69,9 @@ export function wallTimeIn(instant: Date, zone: string): WallTime {
   const parts = wallFormatter(zone).formatToParts(instant);
   const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const [year, month, day, hour, minute] = ['year', 'month', 'day', 'hour', 'minute'].map(get);
-  return { year, month, day, hour: hour % 24, minute };
+  // Intl writes years before 1 as 1 BC, 2 BC, ...; count them astronomically (1 BC is year 0)
+  const bc = parts.some((p) => p.type === 'era' && p.value === 'BC');
+  return { year: bc ? 1 - year : year, month, day, hour: hour % 24, minute };
 }
 
 // One en-US formatter per zone and option set, for prompt lines that spell a day or time out
