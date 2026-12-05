@@ -7,6 +7,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { swapPersona } from '../persona-swap.js';
 
+const log = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+vi.mock('../../../utils/safe-logger.js', () => ({ getLogger: () => log, createLogger: () => log }));
+
 interface FakeAgent {
   name: string;
   chatCtx: { copy: () => unknown };
@@ -79,7 +82,11 @@ const later = (ms: number, fn: () => void) => setTimeout(fn, ms);
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.clearAllMocks();
 });
+
+const swapBackFailed = () =>
+  log.error.mock.calls.filter((c) => c[1] === 'HANDOFF_SWAP_BACK_FAILED');
 
 describe('a handoff whose goodbye plays past the swap timeout', () => {
   it('waits for the reply to finish, and the SDK swap completes the handoff', async () => {
@@ -184,6 +191,7 @@ describe('a swap the SDK makes after the handoff was given up', () => {
     await vi.waitFor(() => expect(session.live).toBe(ferni.agent));
     expect(session.currentAgent).toBe(ferni.agent);
     expect(userData.personaId).toBe('ferni'); // the id and voice match the agent running
+    expect(swapBackFailed()).toEqual([]);
   });
 
   it('a swap back that keeps failing is tried twice, not forever', async () => {
@@ -207,6 +215,10 @@ describe('a swap the SDK makes after the handoff was given up', () => {
       setTimeout(r, 150);
     });
     expect(session.swappedTo).toEqual(['maya-santos', 'ferni', 'ferni']);
+    // one error-level event, persona ids only, so the double fault shows in logs and the nightly
+    expect(swapBackFailed()).toEqual([
+      [{ fromPersonaId: 'ferni', toPersonaId: 'maya-santos' }, 'HANDOFF_SWAP_BACK_FAILED'],
+    ]);
   });
 
   it('is left alone once the call is ending', async () => {

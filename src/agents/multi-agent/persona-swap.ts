@@ -207,7 +207,7 @@ const SWAP_BACK_ATTEMPTS = 2;
  */
 function undoLateSwap(
   session: voice.AgentSession<UserData>,
-  offered: voice.Agent<UserData>,
+  offered: SwappablePersona,
   from: SwappablePersona,
   swapNumber: number,
   timeoutMs: number
@@ -216,9 +216,9 @@ function undoLateSwap(
   const stillOurs = (): boolean => latestSwap.get(session) === swapNumber && !sessionOver(session);
   const watch = (): void => {
     if (!stillOurs()) return;
-    if (currentAgentOf(session) === offered) {
+    if (currentAgentOf(session) === offered.agent) {
       log.warn({ personaId: from.personaId }, 'HANDOFF_LATE_SWAP_UNDONE');
-      void swapBack(session, from, stillOurs, timeoutMs);
+      void swapBack(session, from, offered, stillOurs, timeoutMs);
       return;
     }
     if (Date.now() < until) setTimeout(watch, 25).unref?.();
@@ -234,6 +234,7 @@ function undoLateSwap(
 async function swapBack(
   session: voice.AgentSession<UserData>,
   from: SwappablePersona,
+  offered: SwappablePersona,
   stillOurs: () => boolean,
   timeoutMs: number
 ): Promise<void> {
@@ -245,6 +246,13 @@ async function swapBack(
     } catch (error) {
       log.error({ error: String(error), attempt }, '🎭 Could not swap back');
     }
+  }
+  // Every try failed: the call stays on the teammate's Agent under the outgoing persona's id
+  if (stillOurs()) {
+    log.error(
+      { fromPersonaId: from.personaId, toPersonaId: offered.personaId },
+      'HANDOFF_SWAP_BACK_FAILED'
+    );
   }
 }
 
@@ -280,7 +288,7 @@ export async function swapPersona(
   } catch (error) {
     forget(to); // not swapped in yet: nothing to swap back now
     await to.release();
-    if (onReady && swapAfterPlayout()) undoLateSwap(session, to.agent, from, swapNumber, timeoutMs);
+    if (onReady && swapAfterPlayout()) undoLateSwap(session, to, from, swapNumber, timeoutMs);
     throw error;
   }
   try {
