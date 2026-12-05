@@ -120,7 +120,8 @@ process.env.LIVEKIT_API_KEY = 'k';
 process.env.LIVEKIT_API_SECRET = 's';
 process.env.SIP_TRUNK_ID = 'ST_test';
 
-const { createCallOnBehalfTool } = await import('../call-on-behalf.js');
+const { createCallOnBehalfTool, registerOnBehalfCallInitiator } =
+  await import('../call-on-behalf.js');
 const { callConfirm } = await import('../call-confirm.js');
 const { isFamilyCallee, isCallNowOverrideOn } =
   await import('../../../../services/outreach/call-now-override.js');
@@ -311,6 +312,11 @@ describe('call now replaces exactly one held call, and never rings twice', () =>
     expect(status('u1', 'same')).toBe('superseded');
     expect(status('u1', 'mom-cell')).toBe('pending');
     expect(status('u2', 'other-requester')).toBe('pending');
+    const by = (uid: string, id: string) =>
+      docs.find((d) => d.uid === uid && d.id === id)?.data.supersededBy;
+    expect(by('u1', 'same')).toEqual(expect.stringMatching(/\S/)); // the call that rang
+    expect(by('u1', 'mom-cell')).toBeUndefined();
+    expect(by('u2', 'other-requester')).toBeUndefined();
   });
 
   it('the dial itself fails: nothing rang, so the held call goes back to pending', async () => {
@@ -320,6 +326,22 @@ describe('call now replaces exactly one held call, and never rings twice', () =>
     expect(createSipParticipant).toHaveBeenCalledTimes(1);
     expect(reply).toMatchObject({ success: false });
     expect(status('u1', 'same')).toBe('pending'); // it still rings at its hour
+  });
+
+  it('the initiator gives no call id: nothing started, so the held call goes back to pending', async () => {
+    heldRow('u1', 'same', '+13035550100');
+    registerOnBehalfCallInitiator(async () => ''); // #4746: resolved, but no call to ring
+    let reply: unknown;
+    try {
+      reply = await call('my mom', { callNow: true });
+    } finally {
+      const orchestrator = getOnBehalfCallOrchestrator();
+      registerOnBehalfCallInitiator(orchestrator.initiateCall.bind(orchestrator));
+    }
+    expect(reply).toMatchObject({ success: false, code: 'NOT_STARTED' });
+    expect(createSipParticipant).not.toHaveBeenCalled();
+    expect(status('u1', 'same')).toBe('pending'); // it still rings at its hour
+    expect(docs.find((d) => d.id === 'same')?.data.supersededBy).toBeUndefined();
   });
 
   it('a step after a successful dial throws: the call rang, so the held call is not put back', async () => {
