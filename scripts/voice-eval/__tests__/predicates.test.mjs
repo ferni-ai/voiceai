@@ -141,6 +141,86 @@ describe("self-answer: a state report to its own how's-your-evening ask (dev 1cf
   });
 });
 
+// dev 12-04 teammate opener: the caller's line opened with "Hey <name>" and then said something.
+describe('self-answer: a caller line that says something after its hello is not phatic (#4718)', () => {
+  const opener = (said, reply = "I'm listening. What's the news?") =>
+    call(["a: Hi Sam, it's Jo. What's on your mind today?", `u: ${said}`, `a: ${reply}`]);
+  // The name counts: "Hey Jo, okay." and "Hey, quick question." leave exactly two words.
+  it.each([
+    'Hey Jo, okay, big news.',
+    'Hi, so, about the move.',
+    'Hey Jo, guess what.',
+    'Hey Jo, okay.',
+    'Hey, quick question.',
+  ])('passes a reply to %j', (said) => {
+    expect(hits('self-answer', opener(said))).toEqual([]);
+  });
+  it.each(["It's me.", "Hi, it's me.", "Hey Jo, it's me again.", 'Um, hey Jo.'])(
+    'still flags an answer after the bare hello %j',
+    (said) => {
+      expect(hits('self-answer', opener(said, 'Yeah, mostly the move this week.'))).toHaveLength(1);
+    }
+  );
+  it('passes when neither agent turn asks anything (control)', () => {
+    const c = call(["a: Hi Sam, it's Jo.", 'u: Hey Jo.', "a: I'm glad you called."]);
+    expect(hits('self-answer', c)).toEqual([]);
+  });
+});
+
+// Lane A's differential on the first fix: a pure compound greeting left two words ("good
+// morning", "there Jo") and stopped a true self-answer from being flagged.
+describe('self-answer: a compound greeting is still a bare hello (#4718)', () => {
+  const opener = (said, reply) =>
+    call(["a: Hi Sam, it's Jo. What's on your mind today?", `u: ${said}`, `a: ${reply}`]);
+  const SELF = 'Yeah, mostly the move this week.';
+  it.each([
+    'Hey, good morning.',
+    'Hey, good morning, Jo.',
+    'Hi there, good morning.',
+    'Hi there, good morning, Jo.',
+    'Hello, good evening.',
+    'Hello, good evening, Jo.',
+    'Hi, good afternoon.',
+    'Hi, good afternoon, Jo.',
+    'Hey there.',
+    'Hey there, Jo.',
+    'Hi there.',
+    'Hi there Jo.',
+    'Hello there.',
+    'Hello there, Jo!',
+    'Hey hey there.',
+    'Hey hey there Jo.',
+    'Hey, good night.',
+    'Hey, good night, Jo.',
+    'Hey Mary-Jo.',
+    'Hi there, Mary-Jo!',
+    'Hi Wren hey.',
+    'Hi Wren, hey!',
+  ])('still flags an answer after the compound greeting %j', (said) => {
+    expect(hits('self-answer', opener(said, SELF))).toHaveLength(1);
+  });
+  it.each([
+    'Hey, good morning, big news.',
+    'Hey, good morning, can you call my dentist',
+    'Hi there, quick question.',
+    'Hello, good evening, guess what.',
+    'Hi, good afternoon, so, about the move.',
+    'Hey there Jo, okay, big news.',
+    'Hello there, Jo, guess what!',
+    "Hey, I'm there.",
+    'Hey, good night, quick question.',
+    'Hey Mary-Jo, big news.',
+    'Hi Wren hey, guess what.',
+  ])('passes a reply to the greeting with content %j', (said) => {
+    expect(hits('self-answer', opener(said, SELF))).toEqual([]);
+  });
+  // Accepted miss: a first name and a surname leave two words, as "Hey, quick question." does, so
+  // the gate cannot tell them apart and lets both pass.
+  it('does not flag after a first name and a surname (accepted miss)', () => {
+    expect(hits('self-answer', opener('Hey Wren Abbott.', SELF))).toEqual([]);
+  });
+});
+
 describe('shared-past-first-call', () => {
   it('flags "again?" to a first-time caller (prod 374dfd00b, 5 of 16)', () => {
     expect(
