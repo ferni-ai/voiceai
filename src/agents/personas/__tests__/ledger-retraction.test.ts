@@ -7,7 +7,6 @@ const fake = vi.hoisted(() => {
     { personaId: 'ferni', fact: 'Ferni has a pet named Biscuit', saidAt: '2026-10-09', retracted: true },
   ];
   const query = {
-    where: () => query,
     orderBy: () => query,
     limit: () => ({ get: async () => ({ docs: rows.map((d) => ({ data: () => d })) }) }),
   };

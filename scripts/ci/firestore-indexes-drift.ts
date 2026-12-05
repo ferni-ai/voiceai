@@ -171,7 +171,7 @@ const NOT_LIVE_2026_11_29 = [
   'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
 ];
 
-/** Life ledger recall by persona (ledger-recall-query.ts falls back to the old read until it is live). */
+/** Life ledger recall by persona (ledger-recall-query.ts): LEDGER_RECALL_BY_PERSONA stays off until it is live. */
 const NOT_LIVE_LEDGER_RECALL = [
   'composite persona_told (COLLECTION): personaId ASCENDING, saidAt DESCENDING',
 ];
