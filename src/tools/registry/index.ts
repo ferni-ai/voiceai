@@ -662,7 +662,7 @@ export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult
 
 // EXPORTS (the SDK port for result-errors.ts is installed by each live call)
 export { setToolErrorPort, type ToolErrorPort } from './result-errors.js';
-
+export { statusFails } from './tool-status.js'; // TOOL_STATUS_CONTRACT, read by the action-claim gate
 export { setLateWriteResultPort } from './write-results.js';
 export {
   ALL_TOOL_DOMAINS,
