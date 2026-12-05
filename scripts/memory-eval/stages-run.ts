@@ -39,6 +39,8 @@ export interface StageDeps {
   recallNote: (history: MemoryHistory, facts: WrittenFacts, ask: string) => Promise<string | null>;
   /** Characters each baseline's note may hold. */
   budget: number;
+  /** Sees every graded answer (null: no reply), for a runner that scores answers its own way. */
+  onAnswer?: (c: MemoryCase, arm: RecallArm, gold: string, answer: string | null) => void;
 }
 
 /** A parsed case file (longmem-lib parseCaseFile). */
@@ -158,7 +160,11 @@ export async function runStages(
       runs.push({ history, written: [...facts.values()].map(toEval) });
       for (const c of file.cases.filter((x) => x.history === history.id)) {
         const replies = await answerArms(history, facts, c, days, deps);
-        for (const arm of ARMS) answers[arm].push({ gold: c.gold(days), answer: replies[arm] });
+        const gold = c.gold(days);
+        for (const arm of ARMS) {
+          answers[arm].push({ gold, answer: replies[arm] });
+          deps.onAnswer?.(c, arm, gold, replies[arm]);
+        }
       }
     }
   }

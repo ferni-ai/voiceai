@@ -97,6 +97,31 @@ describe('runStages', () => {
     ]);
   });
 
+  it('hands each graded answer to onAnswer once per arm, with the case and its gold', async () => {
+    const seen: Array<[string, string, string, string | null]> = [];
+    await runStages(
+      [FILE],
+      baseDeps({
+        model: echoNote([]),
+        onAnswer: (c, arm, gold, answer) => seen.push([c.ask, arm, gold, answer]),
+      })
+    );
+    expect(seen.map(([ask, arm, gold]) => [ask, arm, gold])).toEqual([
+      ['what is my cat called', 'ours', 'Pip'],
+      ['what is my cat called', 'keyword', 'Pip'],
+      ['what is my cat called', 'full', 'Pip'],
+    ]);
+    // Ours had no note to answer from; both baselines answered from notes holding "Pip".
+    expect(seen.map(([, , , answer]) => answer?.includes('Pip') ?? false)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    const silent: Array<string | null> = [];
+    await runStages([FILE], baseDeps({ onAnswer: (_c, _arm, _gold, a) => silent.push(a) }));
+    expect(silent).toEqual([null, null, null]);
+  });
+
   it('answers each arm from its own note: ours from recall, keyword from caller lines', async () => {
     const prompts: string[] = [];
     const lines = await runStages(
