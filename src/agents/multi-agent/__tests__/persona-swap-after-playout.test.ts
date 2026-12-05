@@ -20,20 +20,29 @@ const agentFor = (name: string): FakeAgent => ({
 });
 
 /** As @livekit/agents AgentSession: updateAgent queues a transition; agentState says who talks */
-function callSession() {
+/** `transition` runs the SDK's swap to an agent; `live` is the agent whose transition finished. */
+function callSession(transition: (agent: FakeAgent) => Promise<void> = async () => undefined) {
   const session = {
     agentState: 'listening',
     _closing: false,
     swappedTo: [] as string[],
     updateActivityTask: undefined as { result: Promise<void> } | undefined,
     current: undefined as FakeAgent | undefined,
+    live: undefined as FakeAgent | undefined,
     get currentAgent() {
       return session.current ?? agentFor('none');
     },
     updateAgent(agent: FakeAgent) {
       session.current = agent;
       session.swappedTo.push(agent.name);
-      session.updateActivityTask = { result: Promise.resolve() };
+      const previous = session.updateActivityTask?.result.catch(() => undefined);
+      session.updateActivityTask = {
+        result: (async () => {
+          await previous;
+          await transition(agent);
+          session.live = agent;
+        })(),
+      };
     },
   };
   return session;
@@ -57,12 +66,12 @@ function persona(session: Session, personaId: string, userData: { personaId?: st
   return record;
 }
 
-function call() {
-  const session = callSession();
+function call(transition?: (agent: FakeAgent) => Promise<void>) {
+  const session = callSession(transition);
   const userData = { personaId: 'ferni' };
   const ferni = persona(session, 'ferni', userData);
   const maya = persona(session, 'maya-santos', userData);
-  session.current = ferni.agent;
+  session.current = session.live = ferni.agent;
   return { session, userData, ferni, maya };
 }
 
@@ -152,6 +161,52 @@ describe('a swap the SDK makes after the handoff was given up', () => {
     expect(session.currentAgent).toBe(ferni.agent);
     expect(userData.personaId).toBe('ferni');
     expect(maya.released).toBe(true);
+  });
+
+  it("a swap back that fails is tried again, so the agent running is Ferni's, under his id", async () => {
+    vi.stubEnv('HANDOFF_SWAP_AFTER_PLAYOUT', 'on');
+    let ferniStarts = 0;
+    const { session, userData, ferni, maya } = call(async (agent) => {
+      if (agent.name === 'ferni' && (ferniStarts += 1) === 1) throw new Error('swap back failed');
+    });
+    const swap = swapPersona(
+      ferni as never,
+      maya,
+      () => undefined,
+      (agent) => {
+        later(60, () => session.updateAgent(agent as never));
+      },
+      30
+    );
+
+    await expect(swap).rejects.toThrow(/didn't swap within 30ms/);
+    await vi.waitFor(() => expect(session.swappedTo).toEqual(['maya-santos', 'ferni', 'ferni']));
+    await vi.waitFor(() => expect(session.live).toBe(ferni.agent));
+    expect(session.currentAgent).toBe(ferni.agent);
+    expect(userData.personaId).toBe('ferni'); // the id and voice match the agent running
+  });
+
+  it('a swap back that keeps failing is tried twice, not forever', async () => {
+    vi.stubEnv('HANDOFF_SWAP_AFTER_PLAYOUT', 'on');
+    const { session, ferni, maya } = call(async (agent) => {
+      if (agent.name === 'ferni') throw new Error('swap back failed');
+    });
+    const swap = swapPersona(
+      ferni as never,
+      maya,
+      () => undefined,
+      (agent) => {
+        later(60, () => session.updateAgent(agent as never));
+      },
+      30
+    );
+
+    await expect(swap).rejects.toThrow(/didn't swap within 30ms/);
+    await vi.waitFor(() => expect(session.swappedTo).toEqual(['maya-santos', 'ferni', 'ferni']));
+    await new Promise((r) => {
+      setTimeout(r, 150);
+    });
+    expect(session.swappedTo).toEqual(['maya-santos', 'ferni', 'ferni']);
   });
 
   it('is left alone once the call is ending', async () => {

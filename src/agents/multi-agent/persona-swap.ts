@@ -194,12 +194,16 @@ export function isSwappable(persona: object): persona is SwappablePersona {
 /** The latest swap per call: a late swap back must not undo a newer one */
 const latestSwap = new WeakMap<object, number>();
 
+/** Tries at swapping `from` back after a late SDK swap: a failed one would leave the call split */
+const SWAP_BACK_ATTEMPTS = 2;
+
 /**
  * The tool already returned `llm.handoff({ agent: offered })`, so a handoff given up on is
  * still swapped in by the SDK once the reply ends: the call then ran on the teammate's Agent
- * in the outgoing persona's voice, under its id (#4784). Watch for that, as long as the
- * deadline could have been, and swap `from` back unless a newer handoff or the call's end
- * came first.
+ * in the outgoing persona's voice, under its id (#4784). From the give-up this watches for
+ * that for SWAP_PLAYOUT_CAP timeouts more (with the 8 s default: 32 s after the give-up, up
+ * to 64 s after the handoff started), and swaps `from` back unless a newer handoff or the
+ * call's end came first.
  */
 function undoLateSwap(
   session: voice.AgentSession<UserData>,
@@ -209,18 +213,39 @@ function undoLateSwap(
   timeoutMs: number
 ): void {
   const until = Date.now() + SWAP_PLAYOUT_CAP * timeoutMs;
+  const stillOurs = (): boolean => latestSwap.get(session) === swapNumber && !sessionOver(session);
   const watch = (): void => {
-    if (latestSwap.get(session) !== swapNumber || sessionOver(session)) return;
+    if (!stillOurs()) return;
     if (currentAgentOf(session) === offered) {
       log.warn({ personaId: from.personaId }, 'HANDOFF_LATE_SWAP_UNDONE');
-      within(beginSwap(session, from.agent), timeoutMs).catch((e: unknown) =>
-        log.error({ error: String(e) }, '🎭 Could not swap back')
-      );
+      void swapBack(session, from, stillOurs, timeoutMs);
       return;
     }
     if (Date.now() < until) setTimeout(watch, 25).unref?.();
   };
   watch();
+}
+
+/**
+ * Swap `from` back in, and once more if that fails or times out: the SDK runs transitions
+ * in order, so the retry follows the failed one. Stops as soon as a newer handoff or the
+ * call's end makes the swap back moot.
+ */
+async function swapBack(
+  session: voice.AgentSession<UserData>,
+  from: SwappablePersona,
+  stillOurs: () => boolean,
+  timeoutMs: number
+): Promise<void> {
+  for (let attempt = 1; attempt <= SWAP_BACK_ATTEMPTS && stillOurs(); attempt++) {
+    try {
+      // eslint-disable-next-line no-await-in-loop -- one swap back at a time, by design
+      await within(beginSwap(session, from.agent), timeoutMs);
+      return;
+    } catch (error) {
+      log.error({ error: String(error), attempt }, '🎭 Could not swap back');
+    }
+  }
 }
 
 /**
