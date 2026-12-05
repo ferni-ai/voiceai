@@ -258,7 +258,6 @@ describe('the guards before any read', () => {
       callType: 'personal',
       objective: '',
       script: '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],
