@@ -109,6 +109,9 @@ describe('targetFor', () => {
     expect(targetFor('venting', ['My roommate never does dishes.'], false).advice).toBe(false);
     expect(targetFor('venting', ['Should I just say something?'], false).advice).toBe(true);
     expect(targetFor('sad', ['What would you do?'], false).advice).toBe(false);
+    // #3856: an excited caller who asks for advice gets it; good news alone still gets none.
+    expect(targetFor('excited', ['I got the job!'], false).advice).toBe(false);
+    expect(targetFor('excited', ['Should I take the offer now or wait?'], false).advice).toBe(true);
   });
 });
 
@@ -125,7 +128,7 @@ describe('attunementLine', () => {
     expect(line).toContain('no stories or news of your own');
     expect(line).toContain('no question');
     expect(line).toContain('no instructions, not even caring ones');
-    expect(line).toContain('This outranks any extras above.');
+    expect(line).toContain('This outranks any extras above, but not how the persona sounds.');
     expect(line).not.toContain('length');
   });
 
@@ -133,7 +136,18 @@ describe('attunementLine', () => {
     const turns = ['Hey.', 'Quiet Sunday.', "I'm still here."];
     const line = attunementLine(targetFor('low', turns, true), turns, true);
     expect(line).toContain('at most 10 words');
-    expect(line).toContain('This outranks any length or extras above.');
+    expect(line).toContain(
+      'This outranks any length or extras above, but not how the persona sounds.'
+    );
+  });
+});
+
+describe('an excited caller asking for advice (#3856)', () => {
+  it('gets an honest take instead of "no advice"', () => {
+    const turns = ['I got the job!', 'Should I take the offer now or wait?'];
+    const line = attunementLine(targetFor('excited', turns, false), turns);
+    expect(line).toContain('they asked, so give your honest take, one idea, not a list');
+    expect(line).not.toContain('no advice');
   });
 });
 

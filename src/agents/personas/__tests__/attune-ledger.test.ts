@@ -310,6 +310,28 @@ describe('the ledger explains itself and keeps crisis separate', () => {
       );
   });
 
+  it('reads good news from the turn it is in: the next question keeps its advice (#3856)', () => {
+    const c = ctx(
+      'Hi.',
+      'Hey!',
+      'I got the job!',
+      'Congrats, tell me everything.',
+      'Should I take the offer now or wait?'
+    );
+    const env = { ATTUNE: 'on', ATTUNE_LEDGER: 'on' };
+    expect(attunementNote(c, {}, { env })).toBe('');
+    expect(readCaller(['Hi.', 'I got the job!', 'Should I take the offer?'], undefined, {})).toBe(
+      'neutral'
+    );
+    // Ledger off: unchanged, the last two turns still carry the news.
+    expect(readCaller(['Hi.', 'I got the job!', 'Should I take the offer?'])).toBe('excited');
+    // The news turn itself is still excited.
+    expect(readCaller(['Hi.', 'I got the job!'], undefined, {})).toBe('excited');
+    expect(attunementNote(ctx('Hi.', 'Hey!', 'I got the job!'), {}, { env })).toContain(
+      "they're excited about their news"
+    );
+  });
+
   it('steadies the low, mirrors the upbeat and asks when unsure, only with the flag', () => {
     const env = { ATTUNE: 'on', ATTUNE_LEDGER: 'on' };
     const low = attunementNote(ctx("I'm so tired.", 'Long one, huh.', 'Mm.'), {}, { env });
