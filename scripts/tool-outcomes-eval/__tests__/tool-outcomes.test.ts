@@ -185,12 +185,12 @@ describe('tool outcomes, pass^4, offline', () => {
     expect(healthy.filter((r) => !r.trials.every((t) => t.pass)).map((r) => r.id)).toEqual([]);
   });
 
-  it('known failures stay pinned to their issues: an empty call id claims a call (#4746), a catalogue failure reads as not-found (#4747)', async () => {
+  it('known failures stay pinned to their issues: a catalogue failure reads as not-found (#4747); an empty call id is a failure (#4746 fixed)', async () => {
     const results = await runCases(CASES, K, replay);
     const failing = results.filter((r) => !r.trials.every((t) => t.pass)).map((r) => r.id);
     expect(failing).toEqual(CASES.filter((c) => c.knownFailure).map((c) => c.id));
     expect(score(results).map((s) => [s.family, s.claimedOnFailure])).toEqual([
-      ['music', 0], ['search', 0], ['call', 4], ['memory', 0],
+      ['music', 0], ['search', 0], ['call', 0], ['memory', 0],
     ]); // prettier-ignore
   });
 
