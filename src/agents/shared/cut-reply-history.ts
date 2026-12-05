@@ -11,6 +11,8 @@
  * (tts-wrapper.ts). When a reply's speech ends interrupted, whatever of it the
  * SDK did not commit goes into the agent's chat context as an assistant message,
  * marked: all of it when nothing was committed, the unheard rest when part was.
+ * With HEARD_TEXT_ONLY on, the committed part is the heard one, without its mark
+ * (heard-text.ts), so the rest is noted once and the heard part never twice.
  * Never emitted as a conversation item, so it is never stored as a turn, and
  * never spoken. The cut text is also kept for the next reply's near-copy log
  * (personas/cut-reply-guard.ts) until that reply reaches the TTS.
@@ -21,6 +23,7 @@ import { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
+import { heardCommitOf, heardTextOf } from './heard-text.js';
 
 const log = createLogger({ module: 'cut-reply-history' });
 
@@ -116,8 +119,9 @@ function onSpeechDone(
   if (!generated || generated.atMs < createdAt) return; // no text of this speech reached the TTS
   state.pending = undefined;
   if (!handle.interrupted) return;
-  const committed = committedReply(handle.chatItems);
-  const heard = committed?.textContent ?? '';
+  // A say() reply is not in chatItems; HEARD_TEXT_ONLY keeps the message it cut.
+  const committed = committedReply(handle.chatItems) ?? heardCommitOf(handle);
+  const heard = committed ? heardTextOf(committed) : '';
   const content = unheardPart(generated.text, heard);
   if (!content) return;
   state.armed = generated.text;
