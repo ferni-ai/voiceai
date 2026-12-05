@@ -17,6 +17,7 @@ import { getOnboardingProgress } from './onboarding-checkin-arc.js';
 import { getReengagementSummary } from './reengagement-arc.js';
 import { calculateDeliveryStats, type DeliveryStats } from './delivery/delivery-tracker.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { outreachBuckets } from './outreach-local-time.js';
 
 const log = createLogger({ module: 'OutreachAnalytics' });
 
@@ -111,26 +112,20 @@ const userSummaries = new Map<string, UserOutreachSummary>();
 /**
  * Record an outreach event
  */
-export function recordOutreachEvent(event: {
+export function recordOutreachEvent({
+  timeZone,
+  ...event
+}: {
   id: string;
   userId: string;
   type: string;
   channel: string;
   delivered: boolean;
+  /** The person's zone (outreachZone); undefined files the event on the server clock. */
+  timeZone?: string;
 }): void {
   const now = new Date();
-  const hour = now.getHours();
-  const dayOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
-    now.getDay()
-  ];
-
-  let timeSlot: string;
-  if (hour >= 5 && hour < 9) timeSlot = 'early_morning';
-  else if (hour >= 9 && hour < 12) timeSlot = 'morning';
-  else if (hour >= 12 && hour < 14) timeSlot = 'midday';
-  else if (hour >= 14 && hour < 17) timeSlot = 'afternoon';
-  else if (hour >= 17 && hour < 21) timeSlot = 'evening';
-  else timeSlot = 'night';
+  const { dayOfWeek, timeSlot } = outreachBuckets(now, timeZone);
 
   const outreachEvent: OutreachEvent = {
     ...event,
