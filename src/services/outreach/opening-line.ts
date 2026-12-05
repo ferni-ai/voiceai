@@ -83,26 +83,60 @@ export function partiesOf(
   };
 }
 
+/** A dispatched opening line (a family check-in's) that replaces the opener. */
+function dispatchedOpener({ openingLine, checkin }: OutboundParties): string | undefined {
+  // A check-in's opener is the server's own (signed dispatch) and names no AI on purpose
+  return openingLine && (checkin || /\bAI\b/.test(openingLine)) ? openingLine : undefined;
+}
+
+/**
+ * OPENER_SAYS_THE_REASON, confirm first (Seth, 2026-12-04): someone saved by
+ * name hears only who is calling, and for whom, until they say they are that
+ * person. Whoever answers a number may not be the one it was saved for.
+ */
+function confirmsFirst(parties: OutboundParties): parties is OutboundParties & {
+  recipientName: string;
+  sponsorName: string;
+  reason: CallReason;
+} {
+  const { reason, personal, recipientName, sponsorName } = parties;
+  return Boolean(reason && personal && recipientName && sponsorName) && !dispatchedOpener(parties);
+}
+
+const capitalized = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 /**
  * The opener: addresses the person on the line, introduces Ferni as the
  * user's AI friend, and says why it called. A dispatched opening line (a
  * family check-in's) is used instead when it says Ferni is an AI. The
- * disclosure half is fixed; with OPENER_SAYS_THE_REASON on, the words after
- * the user's name follow what they asked for (opener-reason.ts).
+ * disclosure half is fixed. With OPENER_SAYS_THE_REASON on, someone saved by
+ * name is only asked whether it's them ("Hi, is this Linda? It's Ferni, Sam's
+ * AI friend."), and the reason waits for their yes (reasonOnceConfirmed).
  */
 export function outboundOpener(parties: OutboundParties): string {
-  const { recipientName, relation, sponsorName, personal, openingLine, reason } = parties;
-  // A check-in's opener is the server's own (signed dispatch) and names no AI on purpose
-  if (openingLine && (parties.checkin || /\bAI\b/.test(openingLine))) return openingLine;
+  const { recipientName, relation, sponsorName, personal, reason } = parties;
+  const dispatched = dispatchedOpener(parties);
+  if (dispatched) return dispatched;
   const intro = ferniIntro(parties);
   if (!personal) return `Hi, ${intro}. Do you have a quick minute?`;
+  if (confirmsFirst(parties)) return `Hi, is this ${recipientName}? ${capitalized(intro)}.`;
   // Saved only as "mom": ask who answered, never greet them as "mom".
   if (!recipientName && relation && sponsorName) {
-    const said = `${intro.charAt(0).toUpperCase()}${intro.slice(1)}`;
-    return `Hi, is this ${sponsorName}'s ${relation}? ${said}. ${sponsorName} ${reasonAfterName(reason, false)}. Is now an okay time?`;
+    return `Hi, is this ${sponsorName}'s ${relation}? ${capitalized(intro)}. ${sponsorName} ${reasonAfterName(reason, false)}. Is now an okay time?`;
   }
   const hello = recipientName ? `Hi ${recipientName}` : 'Hi';
   return sponsorName
     ? `${hello}, ${intro}. ${sponsorName} ${reasonAfterName(reason, Boolean(recipientName))}. Is now an okay time?`
     : `${hello}, ${intro}, calling to check in on you. Is now an okay time?`;
+}
+
+/**
+ * What Ferni says once the person asked "is this Linda?" says yes: "Sam
+ * wanted me to say thanks for breakfast. Is now an okay time?" Undefined when
+ * the opener didn't hold the reason back (flag off, a business, a contact
+ * saved only as a relation, no name, a family check-in).
+ */
+export function reasonOnceConfirmed(parties: OutboundParties): string | undefined {
+  if (!confirmsFirst(parties)) return undefined;
+  return `${parties.sponsorName} ${reasonAfterName(parties.reason, true)}. Is now an okay time?`;
 }

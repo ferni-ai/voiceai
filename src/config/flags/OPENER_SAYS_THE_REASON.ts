@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// On: a personal call Ferni places for a user says why the user asked, after the fixed AI disclosure (services/outreach/opener-reason.ts). A check-in keeps "Sam asked me to check in on you"; a message or a general call says "Sam asked me to give you a call", and a short thank-you or birthday wish to someone greeted by name leads with it ("Sam wanted me to say thanks for breakfast"). The disclosure half, business, healthcare and restaurant calls, family check-ins and every other objective keep main's words. Off: main's opener, byte for byte.
+// On: a personal call Ferni places for a user says why the user asked (services/outreach/opener-reason.ts). Someone saved by name is first only asked "Hi, is this Linda? It's Ferni, Sam's AI friend.", and the reason follows their yes (opening-line.ts reasonOnceConfirmed): a check-in keeps "Sam asked me to check in on you"; a message or a general call says "Sam asked me to give you a call", and a short thank-you or birthday wish leads with it ("Sam wanted me to say thanks for breakfast"). A contact saved only as a relation is asked who they are first; neither it nor a call to no name hears the user's words. The AI disclosure's words, business, healthcare and restaurant calls and family check-ins keep main's text, and every other objective keeps main's reason after the yes. Off: main's opener, byte for byte.
 export const OPENER_SAYS_THE_REASON = {
   default: 'off',
   owner: 'outreach',
