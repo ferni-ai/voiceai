@@ -336,3 +336,83 @@ describe('the AMD first-reply rule', () => {
     }
   });
 });
+
+/**
+ * A recording that AMD missed (lane review, 2026-12-05): the call prompt's own voicemail rule
+ * asked for "the gist" on every call, so a mid-call voicemail said why Sam called with the flag
+ * on, though voicemailInstructions holds it back. Flag on and personal: who, for whom, call back.
+ */
+describe('the mid-call voicemail rule', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const MAIN_RULE =
+    "Voicemail is usually detected before you speak. If you still realize mid-call that you're\n" +
+    'talking to a recording, leave ONE short, warm message (under 20 seconds): who you are, that\n' +
+    "you're calling for Sam, the gist, and that they can just call or text\n" +
+    'Sam. No questions to a recording. Then call endCall with "voicemail_left".';
+
+  /** The prompt's "### Voicemail" section for one call, built by the real context builder. */
+  async function voicemailSection(
+    env: Record<string, string>,
+    extra: {
+      callType?: 'personal' | 'business' | 'healthcare' | 'restaurant';
+      kind?: 'on_behalf' | 'family_checkin';
+    } = {}
+  ): Promise<string> {
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    const { outboundCallContextBuilder, setOutboundCallContext, clearOutboundCallContext } =
+      await import('../../../intelligence/context-builders/external/outbound-call-context.js');
+    const sessionId = `session-vm-${extra.callType ?? 'personal'}-${extra.kind ?? 'on_behalf'}`;
+    setOutboundCallContext(sessionId, {
+      recipientName: 'Linda',
+      userName: 'Sam',
+      callId: `call-${sessionId}`,
+      recipientPhone: '+15555550142',
+      callType: extra.callType ?? 'personal',
+      objective: 'deliver_message',
+      purpose: 'tell her thanks for breakfast',
+      // The script carries the purpose for a live listener, as the script builder writes it
+      script:
+        '### Your Objective\nSam asked me to pass along a message. tell her thanks for breakfast.',
+      complianceScript: '',
+      mustConfirm: [],
+      mustNotDo: [],
+      informationToGather: [],
+      originalSessionId: '',
+      kind: extra.kind ?? 'on_behalf',
+    });
+    try {
+      const injections = await outboundCallContextBuilder.build({
+        services: { sessionId },
+      } as never);
+      const prompt = injections.map((i) => i.content).join('\n');
+      const section = /### Voicemail\n([\s\S]*?)\n\n###/.exec(prompt)?.[1];
+      expect(section, 'the prompt has a voicemail section').toBeDefined();
+      return section ?? '';
+    } finally {
+      clearOutboundCallContext(sessionId);
+    }
+  }
+
+  it('flag on, personal call: who is calling, for whom, call or text back, and no purpose', async () => {
+    const rule = await voicemailSection(ON);
+    expect(rule).not.toContain('the gist');
+    expect(rule).not.toContain('breakfast');
+    expect(rule).toContain('Sam asked you to call, and that they can call or text Sam back');
+    expect(rule).toContain(
+      'Nothing about why Sam called or anything Sam said, the script above included'
+    );
+    expect(rule).toContain('Then call endCall with "voicemail_left".');
+    // A family check-in's voicemail holds its purpose back the same way
+    expect(await voicemailSection(ON, { kind: 'family_checkin' })).toBe(rule);
+  });
+
+  it("flag off, or a business, healthcare or restaurant call: main's rule, word for word", async () => {
+    expect(await voicemailSection(OFF)).toBe(MAIN_RULE);
+    expect(await voicemailSection(ON, { callType: 'business' })).toBe(MAIN_RULE);
+    expect(await voicemailSection(ON, { callType: 'healthcare' })).toBe(MAIN_RULE);
+    expect(await voicemailSection(ON, { callType: 'restaurant' })).toBe(MAIN_RULE);
+  });
+});

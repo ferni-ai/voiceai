@@ -390,6 +390,27 @@ This call has ID: ${context.callId} (reference if needed)
 `.trim();
 }
 
+/**
+ * A recording AMD missed. OPENER_SAYS_THE_REASON on a personal call: no reason, purpose or note,
+ * as in voicemailInstructions (call-opening.ts), since someone else may hear the mailbox.
+ */
+function voicemailRule(context: OutboundCallContext): string {
+  const intro = `Voicemail is usually detected before you speak. If you still realize mid-call that you're
+talking to a recording, leave ONE short, warm message (under 20 seconds): who you are, that`;
+  const close = `No questions to a recording. Then call endCall with "voicemail_left".`;
+  const { reason, personal } = partiesOf(context);
+  const user = context.userName;
+  if (!reason || !personal) {
+    return `${intro}
+you're calling for ${user}, the gist, and that they can just call or text
+${user}. ${close}`;
+  }
+  return `${intro}
+${user} asked you to call, and that they can call or text ${user} back when they get a chance.
+Nothing about why ${user} called or anything ${user} said, the script above included: someone
+else may hear this mailbox. ${close}`;
+}
+
 function buildScriptInjection(context: OutboundCallContext): string {
   return `
 CALL SCRIPT GUIDANCE
@@ -419,10 +440,7 @@ endCall outcomes: "completed" after a goodbye; "refused" if they don't want to t
 Your goodbye finishes playing before the line drops. Never keep talking after the goodbyes.
 
 ### Voicemail
-Voicemail is usually detected before you speak. If you still realize mid-call that you're
-talking to a recording, leave ONE short, warm message (under 20 seconds): who you are, that
-you're calling for ${context.userName}, the gist, and that they can just call or text
-${context.userName}. No questions to a recording. Then call endCall with "voicemail_left".
+${voicemailRule(context)}
 
 ### Detecting Frustration (SUPERHUMAN AWARENESS)
 Watch for these signals and BACK OFF gracefully:
