@@ -1,0 +1,178 @@
+/**
+ * SELF_MEMORY_OWN_FACTS (#4763): the self-memory filter keeps Ferni's own facts it used to drop
+ * and catches caller leaks with no name in them. Each row runs the real symbol with the rules off
+ * (as on main) and on. Every fact and name here is invented.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { planRetractions } from '../ledger-retraction.js';
+import {
+  createLedgerRecorder,
+  lifeFactsOnly,
+  notTheCallers,
+  type LedgerFact,
+  type LedgerStore,
+} from '../life-ledger.js';
+import { notInBiography, ownFactsEnabled } from '../self-memory-own.js';
+
+/** Shaped like his biography-core.md: his people, his job, his homes. */
+const BIO =
+  'Wyoming kid. Third of seven siblings. These days my wife and I live in a house back in Wyoming. ' +
+  'Lived in Japan almost a decade. Lost my mentor Tanaka-san on the ridge trail. ' +
+  'Life coach who coordinates. I have a team: Peter, Maya, Alex. Made peace with my dad.';
+
+const HIS_OWN = [
+  'Ferni would rather hike than run',
+  'Ferni could hear the wind all night at his house',
+  'Ferni and his sister finally had the chat about their dad',
+  'Ferni misheard what his wife said about dinner',
+];
+const STILL_DROPPED = [
+  'Ferni would end up eating his own wallet by Tuesday',
+  'Ferni could probably eat a whole pizza in one sitting',
+  'Ferni enjoyed the conversation about gardening',
+  'Ferni got mixed up and confused the question about taxes',
+];
+const NAMELESS_LEAKS = [
+  'Ferni works night shifts as a nurse',
+  'Ferni has a son in third grade',
+  "Ferni's roommate keeps eating his leftovers",
+  "Ferni's landlord is raising his rent",
+  'Ferni grew up in Ohio',
+  'Ferni is nervous about his job interview at the bank on Friday',
+  'Ferni just moved to Phoenix for a new job',
+  "Ferni's husband cooks on Sundays",
+  "Ferni's boss keeps moving his deadlines",
+];
+const KEPT_BY_BIOGRAPHY = [
+  'Ferni grew up in Wyoming',
+  'Ferni works as a life coach with a small team',
+  'Ferni used to work nights at a diner in Japan',
+  'Ferni lived in Japan for almost ten years',
+  "Ferni's wife works at the library on weekends",
+  "Ferni's wife grew up in Oregon",
+  "Ferni's sister has a son in college",
+  "Ferni helped his wife's boss move a couch",
+  'Ferni works hard on his garden',
+  'Ferni lives for quiet Sunday mornings',
+];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('SELF_MEMORY_OWN_FACTS', () => {
+  it('is off by default', () => {
+    expect(ownFactsEnabled({})).toBe(false);
+    expect(ownFactsEnabled({ SELF_MEMORY_OWN_FACTS: 'on' })).toBe(true);
+  });
+});
+
+describe('lifeFactsOnly with the own-facts rules', () => {
+  it('drops his preferences and talk about his people when off, keeps them when on', () => {
+    expect(lifeFactsOnly(HIS_OWN)).toEqual([]);
+    expect(lifeFactsOnly(HIS_OWN, true)).toEqual(HIS_OWN);
+  });
+
+  it('still drops jokes and remarks about the call when on', () => {
+    expect(lifeFactsOnly(STILL_DROPPED, true)).toEqual([]);
+  });
+});
+
+describe('notTheCallers with the biography', () => {
+  const facts = [
+    "Ferni's mentor Tanaka-san hiked the ridge trail with him on Sundays",
+    "Ferni's team includes Maya and Peter",
+    'Ferni has a dog named Biscuit',
+  ];
+  const callers = ['Tanaka', 'Maya', 'Biscuit'];
+
+  it('drops his own people whose names a caller shares when off', () => {
+    expect(notTheCallers(facts, callers, 'Ferni')).toEqual([]);
+  });
+
+  it('keeps names his biography gives his people, still drops the caller pet, when on', () => {
+    expect(notTheCallers(facts, callers, 'Ferni', BIO)).toEqual(facts.slice(0, 2));
+  });
+});
+
+describe('notInBiography', () => {
+  it.each(NAMELESS_LEAKS)('catches a leak with no name in it: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(true);
+  });
+
+  it.each(KEPT_BY_BIOGRAPHY)('keeps what his biography names, or what is not his: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(false);
+  });
+
+  it('checks nothing without a biography', () => {
+    expect(NAMELESS_LEAKS.filter((f) => notInBiography(f, ''))).toEqual([]);
+  });
+});
+
+describe('planRetractions with the own-facts rules', () => {
+  const stored = [...HIS_OWN, ...NAMELESS_LEAKS].map((fact, i) => ({ id: String(i), fact }));
+  const reasons = async (own?: boolean) =>
+    (await planRetractions(stored, [], BIO, 'Ferni', async () => 'NONE', own)).map(
+      (r) => `${r.reason}: ${r.fact}`
+    );
+
+  it('flag off: as on main, his own facts go and every nameless leak stays', async () => {
+    expect(await reasons()).toEqual(HIS_OWN.map((f) => `not-his-life: ${f}`));
+  });
+
+  it('flag on: his own facts stay and every nameless leak goes, as not-in-biography', async () => {
+    vi.stubEnv('SELF_MEMORY_OWN_FACTS', 'on');
+    expect(await reasons()).toEqual(NAMELESS_LEAKS.map((f) => `not-in-biography: ${f}`));
+  });
+
+  it('a leak the rule drops never reaches the biography model', async () => {
+    const seen: string[] = [];
+    const ask = async (_system: string, input: string) => {
+      seen.push(input);
+      return 'NONE';
+    };
+    await planRetractions(stored, [], BIO, 'Ferni', ask, true);
+    expect(seen.join('\n')).toContain(HIS_OWN[0]);
+    expect(NAMELESS_LEAKS.filter((f) => seen.join('\n').includes(f))).toEqual([]);
+  });
+});
+
+describe('createLedgerRecorder with the own-facts rules', () => {
+  const extracted = [HIS_OWN[0], NAMELESS_LEAKS[0], NAMELESS_LEAKS[1]];
+  const lines = [
+    "I'd rather hike than run, honestly.",
+    'Ha, I work night shifts as a nurse, and I have a son in third grade.',
+  ];
+  async function saved(env: Record<string, string>): Promise<string[]> {
+    const rows: LedgerFact[] = [];
+    const store: LedgerStore = {
+      async save(_u, facts) {
+        rows.push(...facts);
+      },
+      async recent() {
+        return rows;
+      },
+    };
+    const rec = createLedgerRecorder('u1', {
+      store,
+      extract: async () => extracted,
+      env,
+      ask: async () => 'NONE',
+      callerNames: async () => [],
+    });
+    for (const line of lines) rec.add('ferni', line);
+    await rec.flush();
+    return rows.map((r) => r.fact);
+  }
+
+  it('on the save path: off stores the leaks and drops his own, on does the reverse', async () => {
+    expect(await saved({ FERNI_SELF_MEMORY: 'on' })).toEqual(extracted.slice(1));
+    expect(await saved({ FERNI_SELF_MEMORY: 'on', SELF_MEMORY_OWN_FACTS: 'on' })).toEqual([
+      HIS_OWN[0],
+    ]);
+  });
+
+  it('does nothing unless FERNI_SELF_MEMORY is on', async () => {
+    expect(await saved({ SELF_MEMORY_OWN_FACTS: 'on' })).toEqual(extracted);
+  });
+});
