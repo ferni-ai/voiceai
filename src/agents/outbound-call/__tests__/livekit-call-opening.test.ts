@@ -189,6 +189,25 @@ describe('with CALL_OPENING_AMD on', () => {
     expect(agent.wireHandlers).not.toHaveBeenCalled();
   });
 
+  it('with OPENER_SAYS_THE_REASON on, the voicemail it asks for carries no purpose', async () => {
+    vi.stubEnv('OPENER_SAYS_THE_REASON', 'on');
+    try {
+      stubs.verdict = { category: 'machine-vm', transcript: 'leave a message', delayMs: 900 };
+      const agent = callingAgent();
+      openIfOnBehalfCall(SESSION, agent);
+      await vi.waitFor(() => expect(stubs.hangUpCall).toHaveBeenCalled());
+      const [{ instructions }] = agent.session.generateReply.mock.calls[0] as unknown as [
+        { instructions: string },
+      ];
+      expect(instructions).toContain(`"Hi Doug, it's Ferni, Seth's AI friend."`);
+      expect(instructions).not.toContain('check in on Doug');
+      expect(instructions).toContain('call or text Seth back');
+      expect(stubs.hangUpCall).toHaveBeenCalledWith(SESSION, 'voicemail_left');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('hangs up on a full mailbox as unreachable, saying nothing', async () => {
     stubs.verdict = { category: 'machine-unavailable', transcript: 'mailbox is full', delayMs: 0 };
     const agent = callingAgent();
