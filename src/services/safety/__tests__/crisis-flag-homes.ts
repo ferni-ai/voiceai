@@ -550,6 +550,21 @@ export const NON_SAFETY_LINE_REMOVED: Readonly<Record<string, readonly MemoryOnl
       ],
     },
   ],
+  // Slow writes run async (#4666): on a call with crisis risk the "Still on it." filler (said
+  // with session.say, outside the reply gate) is not played and the tool's late result is not
+  // spoken. The ack and any reply still go through the gate. Off: no async toolset at all.
+  ASYNC_TOOLS: [
+    {
+      file: 'src/tools/execution/__tests__/async-write-port.test.ts',
+      rows: [
+        'on a call with crisis risk the late result is not spoken',
+        'a call with crisis risk hears no filler while the write waits',
+        'answers with the ack in under 1 s while the write runs, and the result after',
+        'a write slower than the filler delay hears the filler once, and none after the result',
+        'flag off: no session toolset, and the persona keeps its own tools unchanged',
+      ],
+    },
+  ],
 };
 
 /**

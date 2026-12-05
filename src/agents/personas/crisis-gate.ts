@@ -343,6 +343,11 @@ export function textReply(text: string): ReadableStream<Chunk> {
   });
 }
 
+/** A reply stream that ends with no words: the reply runs its course and says nothing. */
+export function noReply(): ReadableStream<Chunk> {
+  return new ReadableStream<Chunk>({ start: (controller) => controller.close() });
+}
+
 /** A reply request's gate; CRISIS_READ_JOINED_TURN may hold a held line's read. */
 const gateRequest = (
   ctx: llm.ChatContext,
