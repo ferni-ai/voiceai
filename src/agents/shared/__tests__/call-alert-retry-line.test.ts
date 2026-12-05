@@ -1,0 +1,184 @@
+/**
+ * CALL_ALERT_RETRY_SAYS_IT (#4785): dev nightly, 2026-12-05. The timer fired as the caller
+ * started talking, the alert's reply was cut, and the retry's reply went back to the
+ * previous topic without a word about the timer. It still counted as heard. With the flag
+ * on, a cut timer alert's retry says one fixed line instead.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { voice } from '@livekit/agents';
+import { createCallAlertSpeaker, HEARD_AFTER_MS } from '../call-alerts.js';
+
+const LINE = 'Your timer just went off.';
+
+function fakeHandle() {
+  const done: Array<() => void> = [];
+  const h = {
+    interrupted: false,
+    addDoneCallback: (fn: () => void) => done.push(fn),
+    finish(interrupted: boolean) {
+      h.interrupted = interrupted;
+      done.splice(0).forEach((fn) => fn());
+    },
+  };
+  return h;
+}
+
+function fakeSession(preferredLanguage?: string) {
+  const listeners = new Map<string, Set<(ev: unknown) => void>>();
+  const handles: Array<ReturnType<typeof fakeHandle>> = [];
+  const newHandle = () => {
+    const h = fakeHandle();
+    handles.push(h);
+    return h;
+  };
+  const s = {
+    agentState: 'listening',
+    userState: 'listening',
+    userData: { preferredLanguage },
+    _activity: { currentSpeech: undefined as unknown, endpointingOpts: { maxDelay: 0 } },
+    handles,
+    generateReply: vi.fn((_: { instructions: string }) => newHandle()),
+    say: vi.fn((_: string) => newHandle()),
+    on: (e: string, fn: (ev: unknown) => void) =>
+      listeners.set(e, (listeners.get(e) ?? new Set()).add(fn)),
+    off: (e: string, fn: (ev: unknown) => void) => listeners.get(e)?.delete(fn),
+    emit: (e: string, ev: unknown) => [...(listeners.get(e) ?? [])].forEach((fn) => fn(ev)),
+    setAgent(state: string) {
+      s.agentState = state;
+      s.emit(voice.AgentSessionEventTypes.AgentStateChanged, { newState: state });
+    },
+    setUser(state: string) {
+      s.userState = state;
+      s.emit(voice.AgentSessionEventTypes.UserStateChanged, { newState: state });
+    },
+    play() {
+      s._activity.currentSpeech = handles[handles.length - 1];
+      s.setAgent('speaking');
+    },
+    /** Ferni's answer to the caller starts playing. */
+    answer() {
+      s._activity.currentSpeech = {};
+      s.setAgent('speaking');
+    },
+  };
+  return s;
+}
+
+type Session = ReturnType<typeof fakeSession>;
+
+const timer = {
+  type: 'timer_complete' as const,
+  userId: 'u',
+  message: "Timer's up for the tea!",
+  priority: 'high' as const,
+  context: { label: 'tea' },
+};
+
+const tick = async (ms = 0) => {
+  await vi.advanceTimersByTimeAsync(ms);
+};
+
+/** The first reply is cut by the caller, Ferni answers them, then the retry plays. */
+async function cutThenRetry(
+  s: Session,
+  cb: Parameters<ReturnType<typeof createCallAlertSpeaker>>[0]
+) {
+  const logs: string[] = [];
+  const done = createCallAlertSpeaker(s as never, { log: (msg) => logs.push(msg) })(cb);
+  await tick();
+  s.play();
+  await tick(40);
+  s.setUser('speaking');
+  s.handles[0].finish(true);
+  s.setUser('listening');
+  await tick();
+  s.setAgent('thinking');
+  await tick(1400);
+  s.answer();
+  await tick(2000);
+  s.setAgent('listening');
+  await tick();
+  s.play();
+  await tick(HEARD_AFTER_MS);
+  await done;
+  return logs;
+}
+
+describe('a timer alert cut before it was heard', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('is retried with the fixed line, not a second reply from Ferni', async () => {
+    vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+    const s = fakeSession();
+    const logs = await cutThenRetry(s, timer);
+    expect(s.generateReply).toHaveBeenCalledTimes(1); // the first try only
+    expect(s.say).toHaveBeenCalledTimes(1);
+    expect(s.say).toHaveBeenCalledWith(LINE);
+    expect(logs).toEqual(['CALL_ALERT_RETRY', 'CALL_ALERT_SPOKEN']);
+  });
+
+  it('on an English-variant call too', async () => {
+    vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+    const s = fakeSession('en-GB');
+    await cutThenRetry(s, timer);
+    expect(s.say).toHaveBeenCalledWith(LINE);
+  });
+
+  it("with no userData yet (LiveKit's getter throws), the call is taken as English", async () => {
+    vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+    const s = fakeSession();
+    Object.defineProperty(s, 'userData', {
+      get: () => {
+        throw new Error('Voice agent userData is not set');
+      },
+    });
+    await cutThenRetry(s, timer);
+    expect(s.say).toHaveBeenCalledWith(LINE);
+  });
+
+  it('on a call in another language, Ferni is asked again, so it is said in that language', async () => {
+    vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+    const s = fakeSession('es');
+    await cutThenRetry(s, timer);
+    expect(s.say).not.toHaveBeenCalled();
+    expect(s.generateReply).toHaveBeenCalledTimes(2);
+  });
+
+  it('other alerts are still asked of Ferni on the retry', async () => {
+    vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+    const s = fakeSession();
+    await cutThenRetry(s, {
+      ...timer,
+      type: 'countdown_milestone' as never,
+      message: 'Ten minutes left',
+    });
+    expect(s.say).not.toHaveBeenCalled();
+    expect(s.generateReply).toHaveBeenCalledTimes(2);
+  });
+
+  it('with the flag off, the retry asks Ferni again, as before', async () => {
+    const s = fakeSession();
+    const logs = await cutThenRetry(s, timer);
+    expect(s.say).not.toHaveBeenCalled();
+    expect(s.generateReply).toHaveBeenCalledTimes(2);
+    expect(logs).toEqual(['CALL_ALERT_RETRY', 'CALL_ALERT_SPOKEN']);
+  });
+
+  it('the first try is always Ferni in his own words', async () => {
+    vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+    const s = fakeSession();
+    const done = createCallAlertSpeaker(s as never, { log: () => undefined })(timer);
+    await tick();
+    s.play();
+    await tick(HEARD_AFTER_MS);
+    await done;
+    expect(s.say).not.toHaveBeenCalled();
+    expect(s.generateReply).toHaveBeenCalledTimes(1);
+  });
+});
