@@ -113,9 +113,10 @@ export async function expectRealLlmUtilsRefused(
 
 /**
  * Embeddings with a project configured and Vertex on (embeddings.ts:594-605): the first embed's
- * token builds an auth client (:577-579), which is refused, and the embed rejects. A fresh copy
- * of the module (the registry is reset here), because every row set the local provider on the
- * loaded one.
+ * token builds an auth client (:577-579), which is refused, and the embed rejects. A separate copy
+ * of the module (the loader imports it under a query suffix), because every row set the local
+ * provider on the loaded one. The registry is never reset: the turn path keeps the copy the rows
+ * set up, so this row can run in any position.
  */
 export async function expectRealEmbeddingRefused(
   spy: GuardCounters,
@@ -123,7 +124,6 @@ export async function expectRealEmbeddingRefused(
 ): Promise<void> {
   vi.stubEnv('USE_VERTEX_AI', 'true');
   vi.stubEnv('GOOGLE_CLOUD_PROJECT', 'invented-project-id');
-  vi.resetModules();
   const fresh = await loadFresh();
   expect(spy.realSdk).toEqual([]);
   await expect(fresh.embed('An invented line about a picnic.')).rejects.toThrow(

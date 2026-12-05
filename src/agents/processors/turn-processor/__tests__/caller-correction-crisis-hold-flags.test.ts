@@ -195,7 +195,9 @@ const { allowCrisisAdjudicatorLiveForTests, resetCrisisAdjudicatorCache } =
   await import('../../../../services/safety/crisis-adjudicator.js');
 const { resetEasingReads } =
   await import('../../../../services/safety/crisis-classifier-only-live.js');
-/** Bound once at load, before G2's module reset, so the after-all check reads the rows' copy. */
+/** The guard row's own embeddings copy: a query suffix loads a separate instance of the module. */
+const FRESH_EMBEDDINGS = '../../../../memory/vectors/embeddings.js?guard';
+/** Bound once at load; the after-all check reads the rows' copy. */
 const contentStats = await import('../../../../services/llm/llm-dynamic-content.js');
 const { getConversationHumanizer } =
   await import('../../../../conversation/humanizer/humanizer.js');
@@ -702,7 +704,7 @@ describe('CRISIS_AGREEMENT_GATE=on, CRISIS_ADJUDICATOR=shadow: the hold rows abo
 });
 
 /**
- * The guard's own rows, last in the file (the last resets the module registry). G0 and R0 check
+ * The guard's own rows; none resets the module registry, so they hold in any order. G0 and R0 check
  * what the after-all check and the rows rely on. G1 and G2 each build through a real production
  * path with the guard's mocks in place: the build is counted and refused, and the call fails as
  * it does with no client. Their own refused builds are expected, so each clears its counts at the
@@ -732,7 +734,13 @@ describe('the model guard', () => {
       )
     ));
 
-  // A fresh embeddings module (the registry is reset), project and Vertex on (model-guard.ts).
+  // A separate embeddings copy (FRESH_EMBEDDINGS), project and Vertex on (model-guard.ts).
   it('a real Vertex embedding: the auth client build is counted and refused, and the embed rejects', () =>
-    expectRealEmbeddingRefused(spy, () => import('../../../../memory/vectors/embeddings.js')));
+    expectRealEmbeddingRefused(
+      spy,
+      () =>
+        import(FRESH_EMBEDDINGS) as Promise<
+          typeof import('../../../../memory/vectors/embeddings.js')
+        >
+    ));
 });
