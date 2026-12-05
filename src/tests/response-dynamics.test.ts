@@ -10,13 +10,9 @@
  * @module tests/response-dynamics
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
-import {
-  getResponseDynamicsEngine,
-  resetResponseDynamicsEngine,
-  type ResponseDynamicsEngine,
-} from '../conversation/response-dynamics.js';
+import { ResponseDynamicsEngine } from '../conversation/response-dynamics.js';
 
 // ============================================================================
 // TESTS
@@ -26,31 +22,7 @@ describe('ResponseDynamicsEngine', () => {
   let engine: ResponseDynamicsEngine;
 
   beforeEach(() => {
-    resetResponseDynamicsEngine();
-    engine = getResponseDynamicsEngine();
-  });
-
-  afterEach(() => {
-    resetResponseDynamicsEngine();
-  });
-
-  // --------------------------------------------------------------------------
-  // Singleton Pattern
-  // --------------------------------------------------------------------------
-
-  describe('Singleton Pattern', () => {
-    it('should return the same instance on multiple calls', () => {
-      const instance1 = getResponseDynamicsEngine();
-      const instance2 = getResponseDynamicsEngine();
-      expect(instance1).toBe(instance2);
-    });
-
-    it('should create new instance after reset', () => {
-      const instance1 = getResponseDynamicsEngine();
-      resetResponseDynamicsEngine();
-      const instance2 = getResponseDynamicsEngine();
-      expect(instance2).toBeDefined();
-    });
+    engine = new ResponseDynamicsEngine();
   });
 
   // --------------------------------------------------------------------------
@@ -183,8 +155,7 @@ describe('ResponseDynamicsEngine', () => {
       const shortRecommendation = engine.getResponseLengthRecommendation();
       expect(shortRecommendation).toBeDefined();
 
-      resetResponseDynamicsEngine();
-      const newEngine = getResponseDynamicsEngine();
+      const newEngine = new ResponseDynamicsEngine();
 
       // Long user message
       newEngine.recordMessage(
@@ -391,8 +362,7 @@ describe('ResponseDynamicsEngine', () => {
       engine.recordMessage('agent', 'Test response');
       engine.recordInterruption();
 
-      resetResponseDynamicsEngine();
-      const newEngine = getResponseDynamicsEngine();
+      const newEngine = new ResponseDynamicsEngine();
 
       // New engine should have fresh state
       expect(newEngine).toBeDefined();

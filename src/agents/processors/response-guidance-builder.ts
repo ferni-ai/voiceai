@@ -12,9 +12,9 @@
 import {
   getConversationHumanizer,
   getEmotionalArcTracker,
-  getResponseDynamicsEngine,
   getStoryTimingEngine,
 } from '../../conversation/index.js';
+import { callEngines } from '../../conversation/humanizer/index.js';
 import type { EmotionalState, ResponseGuidance, TurnAnalysisResult, TurnContext } from './types.js';
 
 // ============================================================================
@@ -32,9 +32,9 @@ export function buildResponseGuidance(
   const { persona, services, userData } = ctx;
   const { analysis, currentTopic, previousTopic, topicChanged } = analysisResult;
 
-  const responseDynamics = getResponseDynamicsEngine();
+  const responseDynamics = callEngines(services.sessionId).dynamics; // this call's (#3875)
   const storyTiming = getStoryTimingEngine();
-  const humanizer = getConversationHumanizer(persona.id);
+  const humanizer = getConversationHumanizer(persona.id, services.sessionId);
 
   // Record user message for dynamics
   responseDynamics.recordMessage('user', ctx.userText, analysis.topics.detected);

@@ -478,24 +478,4 @@ export class ResponseDynamicsEngine {
   }
 }
 
-// ============================================================================
-// SINGLETON
-// ============================================================================
-
-let instance: ResponseDynamicsEngine | null = null;
-
-export function getResponseDynamicsEngine(): ResponseDynamicsEngine {
-  if (!instance) {
-    instance = new ResponseDynamicsEngine();
-  }
-  return instance;
-}
-
-export function resetResponseDynamicsEngine(): void {
-  if (instance) {
-    instance.reset();
-  }
-  instance = null;
-}
-
 export default ResponseDynamicsEngine;

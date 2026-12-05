@@ -20,10 +20,8 @@ export { createDeterministicTrigger } from './utils.js';
 // Processor
 export { PreLlmProcessor } from './pre-llm.js';
 
+// One call's engines (#3875)
+export { callEngines } from './call-engines.js';
+
 // Main class and factory
-export {
-  ConversationHumanizer,
-  getConversationHumanizer,
-  resetConversationHumanizer,
-  default,
-} from './humanizer.js';
+export { ConversationHumanizer, getConversationHumanizer, default } from './humanizer.js';

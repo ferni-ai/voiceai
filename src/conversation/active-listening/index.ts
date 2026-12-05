@@ -408,24 +408,4 @@ export class ActiveListeningEngine {
   }
 }
 
-// ============================================================================
-// SINGLETON
-// ============================================================================
-
-let instance: ActiveListeningEngine | null = null;
-
-export function getActiveListeningEngine(): ActiveListeningEngine {
-  if (!instance) {
-    instance = new ActiveListeningEngine();
-  }
-  return instance;
-}
-
-export function resetActiveListeningEngine(): void {
-  if (instance) {
-    instance.reset();
-  }
-  instance = null;
-}
-
 export default ActiveListeningEngine;

@@ -15,32 +15,20 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SpeechNaturalizer, generateFragment } from '../conversation/speech-naturalizer/index.js';
 
 // Active Listening
-import {
-  getActiveListeningEngine,
-  resetActiveListeningEngine,
-  type ActiveListeningEngine,
-} from '../conversation/active-listening/index.js';
+import { ActiveListeningEngine } from '../conversation/active-listening/index.js';
 
 // Conversational Memory
-import {
-  getConversationalMemory,
-  resetConversationalMemory,
-  type ConversationalMemoryEngine,
-} from '../conversation/conversational-memory/index.js';
+import { ConversationalMemoryEngine } from '../conversation/conversational-memory/index.js';
 
 // Question Patterns
-import {
-  getQuestionPatternEngine,
-  resetQuestionPatternEngine,
-  type QuestionPatternEngine,
-} from '../conversation/question-patterns/index.js';
+import { QuestionPatternEngine } from '../conversation/question-patterns/index.js';
 
 // Humanizer
 import {
   getConversationHumanizer,
-  resetConversationHumanizer,
   type ConversationHumanizer,
 } from '../conversation/humanizer/index.js';
+import { resetAllSessionsGlobally } from '../utils/session-registry.js';
 
 // ============================================================================
 // SPEECH NATURALIZER TESTS
@@ -179,12 +167,7 @@ describe('ActiveListeningEngine', () => {
   let engine: ActiveListeningEngine;
 
   beforeEach(() => {
-    resetActiveListeningEngine();
-    engine = getActiveListeningEngine();
-  });
-
-  afterEach(() => {
-    resetActiveListeningEngine();
+    engine = new ActiveListeningEngine();
   });
 
   describe('getBackchannel()', () => {
@@ -310,12 +293,7 @@ describe('ConversationalMemoryEngine', () => {
   let memory: ConversationalMemoryEngine;
 
   beforeEach(() => {
-    resetConversationalMemory();
-    memory = getConversationalMemory();
-  });
-
-  afterEach(() => {
-    resetConversationalMemory();
+    memory = new ConversationalMemoryEngine();
   });
 
   describe('recordUserMessage()', () => {
@@ -416,12 +394,7 @@ describe('QuestionPatternEngine', () => {
   let engine: QuestionPatternEngine;
 
   beforeEach(() => {
-    resetQuestionPatternEngine();
-    engine = getQuestionPatternEngine();
-  });
-
-  afterEach(() => {
-    resetQuestionPatternEngine();
+    engine = new QuestionPatternEngine();
   });
 
   describe('generateQuestion()', () => {
@@ -516,12 +489,12 @@ describe('ConversationHumanizer', () => {
   let humanizer: ConversationHumanizer;
 
   beforeEach(() => {
-    resetConversationHumanizer();
-    humanizer = getConversationHumanizer('ferni');
+    resetAllSessionsGlobally();
+    humanizer = getConversationHumanizer('ferni', 'test-call');
   });
 
   afterEach(() => {
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
   });
 
   describe('processUserMessage()', () => {

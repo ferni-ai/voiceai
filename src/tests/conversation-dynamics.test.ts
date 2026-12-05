@@ -14,11 +14,7 @@ import {
   resetEmotionalArcTracker,
   type EmotionalArcTracker,
 } from '../conversation/emotional-arc.js';
-import {
-  getResponseDynamicsEngine,
-  resetResponseDynamicsEngine,
-  type ResponseDynamicsEngine,
-} from '../conversation/response-dynamics.js';
+import { ResponseDynamicsEngine } from '../conversation/response-dynamics.js';
 import {
   getStoryTimingEngine,
   resetStoryTimingEngine,
@@ -144,8 +140,7 @@ describe('ResponseDynamicsEngine', () => {
   let engine: ResponseDynamicsEngine;
 
   beforeEach(() => {
-    resetResponseDynamicsEngine();
-    engine = getResponseDynamicsEngine();
+    engine = new ResponseDynamicsEngine();
   });
 
   describe('recordMessage', () => {
@@ -500,13 +495,12 @@ describe('Proactive Conversation Starters', () => {
 describe('Conversation Dynamics Integration', () => {
   beforeEach(() => {
     resetEmotionalArcTracker();
-    resetResponseDynamicsEngine();
     resetStoryTimingEngine();
   });
 
   it('should coordinate emotional arc with response dynamics', () => {
     const emotionalArc = getEmotionalArcTracker();
-    const responseDynamics = getResponseDynamicsEngine();
+    const responseDynamics = new ResponseDynamicsEngine();
 
     // User is highly distressed (distressLevel must be > 0.6 for needsEmotionalSupport)
     emotionalArc.recordEmotion({ primary: 'anxious', intensity: 0.8, distressLevel: 0.7 }, null);
