@@ -177,7 +177,7 @@ describe('shadow keeps the model read behind a guard', () => {
       why: 'arranging_care',
     });
     await vi.waitFor(() => expect(behind()).toHaveLength(1));
-    expect(behind()[0]![0]).toMatchObject({
+    expect(behind()[0]?.[0]).toMatchObject({
       guard: 'arranging_care',
       modelDecision: 'checkin',
       modelWhy: 'model',
@@ -187,7 +187,10 @@ describe('shadow keeps the model read behind a guard', () => {
   });
 
   it("the guard's escalation never waits for the model", async () => {
-    const never: CrisisGenerateFn = () => new Promise<string>(() => undefined);
+    const never: CrisisGenerateFn = () =>
+      new Promise<string>(() => {
+        // never settles
+      });
     expect((await start('shadow', never)?.result)?.why).toBe('arranging_care');
   });
 
