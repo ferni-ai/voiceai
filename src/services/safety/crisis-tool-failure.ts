@@ -20,7 +20,25 @@ interface CrisisToolFailure {
   error: string;
 }
 
+/** Each failure safetyFallback made, so a caller can tell one from any other tool's object. */
+const FAILURES = new WeakSet<object>();
+
 /** A safety tool's fallback `words` as its result: typed as a failure when the flag is on. */
 export function safetyFallback(words: string, env?: Env): string | CrisisToolFailure {
-  return flagOn('CRISIS_TOOL_TYPED_FAILURE', env) ? { success: false, error: words } : words;
+  if (!flagOn('CRISIS_TOOL_TYPED_FAILURE', env)) return words;
+  const failure: CrisisToolFailure = { success: false, error: words };
+  FAILURES.add(failure);
+  return failure;
+}
+
+/**
+ * The words to say for a tool result that is a safety tool's typed failure (its fallback, 988
+ * line included), else undefined. The semantic router speaks a result without the model, and
+ * says these, never "[object Object]". Any other result, a plain string or another tool's object,
+ * is undefined, so the router is unchanged for it. (FTIS reads success: false itself.)
+ */
+export function safetyFailureWords(result: unknown): string | undefined {
+  return typeof result === 'object' && result !== null && FAILURES.has(result)
+    ? (result as CrisisToolFailure).error
+    : undefined;
 }

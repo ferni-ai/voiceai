@@ -607,5 +607,15 @@ export const SAFETY_TOOL_RESULT_SHOWN_ON: Readonly<Record<string, readonly Memor
         'each tool, flag on: through the SDK the failure reaches the model with its words, not as an error',
       ],
     },
+    {
+      // The semantic router and FTIS speak the failure's words, never "[object Object]" or "Done!".
+      file: 'src/tools/domains/crisis/__tests__/crisis-tool-typed-failure-routed.test.ts',
+      rows: [
+        'flag on: each speaks its fallback words with the 988 line, success false',
+        'flag off: each speaks its fallback words with success true, as on main',
+        'flag on: each carries its fallback words with the 988 line, success false',
+        'flag off: each carries its fallback words with success true, as on main',
+      ],
+    },
   ],
 };

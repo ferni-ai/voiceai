@@ -15,6 +15,7 @@ import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
 import type { ToolMapping } from './types.js';
 import { generateFallbackResponse } from './fallbacks.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
+import { safetyFailureWords } from '../../../services/safety/index.js';
 
 const log = createLogger({ module: 'domain-bridge' });
 
@@ -143,23 +144,7 @@ export async function executeDomainTool(
         `🔍 E2E TRACE [TOOL] Completed: ${mapping.domainToolId} in ${durationMs}ms (via semantic-router)`
       );
 
-      // Domain tools return strings, convert to ToolExecutionResult
-      if (typeof result === 'string') {
-        return {
-          success: true,
-          naturalResponse: result,
-          speakImmediately: true,
-          data: { result },
-        };
-      }
-
-      // If already a result object, return as-is
-      return {
-        success: true,
-        naturalResponse: String(result),
-        speakImmediately: true,
-        data: { result },
-      };
+      return routedResult(result);
     }
 
     log.warn({ domainToolId: mapping.domainToolId }, 'Domain tool instance has no execute method');
@@ -184,4 +169,37 @@ export async function executeDomainTool(
       naturalResponse: 'Something went wrong. Let me try another way.',
     };
   }
+}
+
+/** A domain tool's result as the router speaks it, without the model. */
+function routedResult(result: unknown): ToolExecutionResult {
+  // Domain tools return strings, convert to ToolExecutionResult
+  if (typeof result === 'string') {
+    return {
+      success: true,
+      naturalResponse: result,
+      speakImmediately: true,
+      data: { result },
+    };
+  }
+
+  // A safety tool's typed failure says its fallback words, 988 line included (#4744).
+  const failed = safetyFailureWords(result);
+  if (failed !== undefined) {
+    return {
+      success: false,
+      error: failed,
+      naturalResponse: failed,
+      speakImmediately: true,
+      data: { result },
+    };
+  }
+
+  // If already a result object, return as-is
+  return {
+    success: true,
+    naturalResponse: String(result),
+    speakImmediately: true,
+    data: { result },
+  };
 }

@@ -124,7 +124,7 @@ export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
 // A failed safety tool's fallback words, typed as a failure (CRISIS_TOOL_TYPED_FAILURE, #4744).
-export { safetyFallback } from './crisis-tool-failure.js';
+export { safetyFailureWords, safetyFallback } from './crisis-tool-failure.js';
 // Someone hurting the caller (ABUSE_DISCLOSURE_PATTERNS, turn-crisis.ts and turn-handler.ts).
 export {
   abuseCallRisk,

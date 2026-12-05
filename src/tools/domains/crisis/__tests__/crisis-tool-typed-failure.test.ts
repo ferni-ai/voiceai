@@ -11,46 +11,18 @@ import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FLAG_MANIFEST } from '../../../../config/flag-manifest.js';
-import { humanTransfer } from '../../../../services/human-transfer/index.js';
-import { crisisLines } from '../../../../services/safety/index.js';
 import type { Tool, ToolContext, ToolDefinition } from '../../../registry/types.js';
 import { getToolDefinitions as humanTransferTools } from '../../human-transfer/index.js';
-import { CRISIS_RESOURCES, getToolDefinitions as crisisTools } from '../index.js';
-
-const FLAG = 'CRISIS_TOOL_TYPED_FAILURE';
-const L988 = crisisLines.LIFELINE_988;
-const CTL = crisisLines.CRISIS_TEXT_LINE;
-const THROWS = 'zz-throws-on-read';
-
-/** The fallback words each tool returns today, as written on main. */
-const WORDS: Record<ToolId, string> = {
-  provideCrisisResources:
-    `If you're in crisis or need support right now:\n\n` +
-    `📞 **${L988.name}** - Call or text ${L988.phone} (24/7)\n` +
-    `📱 **${CTL.name}** - ${CTL.text} (24/7)\n\n` +
-    `You don't have to face this alone. These trained professionals are ready to help.`,
-  guideGroundingExercise:
-    `Let's slow down together.\n\n**Quick grounding: 5-4-3-2-1**\n\n` +
-    `1. Name 5 things you can see\n2. Name 4 things you can touch\n` +
-    `3. Name 3 things you can hear\n4. Name 2 things you can smell\n` +
-    `5. Name 1 thing you can taste\n\nTake your time. I'm here with you.`,
-  evaluateHumanTransfer:
-    `**Assessment Error** - Returning default crisis resources:\n\n` +
-    `📞 **${L988.name}** - Call or text ${L988.phone} (24/7)\n` +
-    `📱 **${CTL.name}** - ${CTL.text} (24/7)\n\n` +
-    `If there's any concern about safety, please surface these resources to the user.`,
-  connectToHumanExpert:
-    `I encountered an issue, but here are resources that can help:\n\n` +
-    `📞 **${L988.phone}** - Crisis support (24/7)\n` +
-    `📱 **211** - Local services\n` +
-    `🌐 **psychologytoday.com** - Find therapists\n\n` +
-    `I'm still here with you.`,
-};
-type ToolId =
-  | 'provideCrisisResources'
-  | 'guideGroundingExercise'
-  | 'evaluateHumanTransfer'
-  | 'connectToHumanExpert';
+import { getToolDefinitions as crisisTools } from '../index.js';
+import {
+  CTL,
+  FAILING_ARGS,
+  FLAG,
+  forceFailure,
+  L988,
+  WORDS,
+  type ToolId,
+} from './safety-tool-failures.js';
 
 const CTX: ToolContext = {
   userId: 'member-test',
@@ -68,26 +40,11 @@ async function tool(id: ToolId): Promise<Tool & { execute: (args: unknown) => Pr
 
 /** Runs `id` so that its try throws, then returns what its catch handed back. */
 async function failing(id: ToolId): Promise<unknown> {
-  const boom = (): never => {
-    throw new Error('forced failure');
-  };
-  switch (id) {
-    case 'provideCrisisResources': {
-      Object.defineProperty(CRISIS_RESOURCES, THROWS, { get: boom, configurable: true });
-      try {
-        return await (await tool(id)).execute({ crisisType: THROWS, urgency: 'immediate' });
-      } finally {
-        Reflect.deleteProperty(CRISIS_RESOURCES, THROWS);
-      }
-    }
-    case 'guideGroundingExercise':
-      return (await tool(id)).execute({ technique: 'no-such-technique', intensity: 'severe' });
-    case 'evaluateHumanTransfer':
-      vi.spyOn(humanTransfer, 'evaluateTransferNeed').mockImplementation(boom);
-      return (await tool(id)).execute({ userStatement: 'a fictional line' });
-    case 'connectToHumanExpert':
-      vi.spyOn(humanTransfer, 'getAvailableServices').mockImplementation(boom);
-      return (await tool(id)).execute({ transferType: 'crisis_immediate', userConsent: 'none' });
+  const restore = forceFailure(id);
+  try {
+    return await (await tool(id)).execute(FAILING_ARGS[id]);
+  } finally {
+    restore();
   }
 }
 
