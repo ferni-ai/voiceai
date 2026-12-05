@@ -62,7 +62,7 @@ describe('firestore index drift', () => {
     ]);
   });
 
-  it('the repo file deletes nothing in prod; it only creates the 3 exemptions and the activity, BTH, call-watch, waitlist and wisdom indexes', () => {
+  it('the repo file deletes nothing in prod; it only creates the 3 exemptions and the activity, BTH, call-watch, ledger recall, waitlist and wisdom indexes', () => {
     const drift = computeDrift(indexFile(), prod());
     expect(drift.wouldDelete).toEqual([]);
     expect(drift.allowedDelete).toEqual([]);
@@ -81,6 +81,8 @@ describe('firestore index drift', () => {
       'composite legacy_statements (COLLECTION): importance ASCENDING, recordedAt DESCENDING',
       'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
       'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
+      // life ledger recall by persona (ledger-recall-query.ts), not deployed yet
+      'composite persona_told (COLLECTION): personaId ASCENDING, saidAt DESCENDING',
       // the waitlist wave store's lapse query (wave-store.ts), not deployed yet
       'composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING',
       'composite wisdom_incubation (COLLECTION): status ASCENDING, recordedAt DESCENDING',
@@ -208,19 +210,19 @@ describe('firestore index drift', () => {
 describe('declared but not live (#4609)', () => {
   it('a declared composite the listing lacks and nothing pends fails, naming each one', () => {
     const drift = computeDrift(indexFile(), prod(), {}, []);
-    expect(drift.missing).toHaveLength(12);
+    expect(drift.missing).toHaveLength(13);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain(
       'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
     );
-    expect(out.text).toContain('FAIL: 12 declared index(es) are not live in (default)');
+    expect(out.text).toContain('FAIL: 13 declared index(es) are not live in (default)');
   });
 
   it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
     const p = computeDrift(indexFile(), prod(), {}, prodPending);
     expect([p.missing, p.stalePending]).toEqual([[], []]);
-    expect(p.pendingCreates).toHaveLength(12);
+    expect(p.pendingCreates).toHaveLength(13);
     expect(report('(default)', 'fixture', p).ok).toBe(true);
     const d = computeDrift(indexFile(), dev(), devAllow, devPending);
     expect([d.missing, d.stalePending]).toEqual([[], []]);
@@ -254,7 +256,7 @@ describe('declared but not live (#4609)', () => {
 
   it('a pending entry that is live by now fails as stale, so the list cannot outlive the gap', () => {
     const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, prodPending);
-    expect(drift.stalePending).toHaveLength(12);
+    expect(drift.stalePending).toHaveLength(13);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain('FAIL: update PENDING_INDEXES');

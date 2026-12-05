@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { getDisplayName, isKnownId } from '../../personas/persona-ids.js';
 import { getPersonaPronouns, type PersonaPronouns } from '../../personas/persona-pronouns.js';
 import { selfRecallEnabled } from './self-recall.js';
+import { recentLedgerFacts } from './ledger-recall-query.js';
 import { writeHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -385,22 +386,7 @@ export const firestoreLedgerStore: LedgerStore = {
     for (const f of facts) batch.set(col.doc(factDocId(f)), f, { merge: true });
     await batch.commit();
   },
-  async recent(userId, personaId, limit) {
-    const { getFirestoreDb } = await import('../../utils/firestore-utils.js');
-    const db = getFirestoreDb();
-    if (!db) return [];
-    const snap = await db
-      .collection('bogle_users')
-      .doc(userId)
-      .collection('persona_told')
-      .orderBy('saidAt', 'desc')
-      .limit(limit * 3)
-      .get();
-    return snap.docs
-      .map((d) => d.data() as LedgerFact & { retracted?: boolean })
-      .filter((f) => f.personaId === personaId && f.retracted !== true && !f.supersededAt)
-      .slice(0, limit);
-  },
+  recent: recentLedgerFacts,
 };
 
 /** What a persona has told this user before, newest first. Never throws. */
