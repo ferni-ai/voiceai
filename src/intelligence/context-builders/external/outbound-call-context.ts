@@ -23,7 +23,11 @@ import {
 } from '../index.js';
 import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { outboundOpener, partiesOf } from '../../../services/outreach/opening-line.js';
+import {
+  outboundOpener,
+  partiesOf,
+  reasonOnceConfirmed,
+} from '../../../services/outreach/opening-line.js';
 import type { RelationGroup } from '../../../memory/domain/index.js';
 import { isCallOpeningAmdEnabled } from '../../../config/call-opening-flag.js';
 import { flagOn } from '../../../config/env-flag.js';
@@ -256,6 +260,21 @@ function firstReplyRule(context: OutboundCallContext): string {
 }
 
 /**
+ * OPENER_SAYS_THE_REASON, confirm first: the opener to someone saved by name
+ * only asks whether it's them. Their yes decides whether the user's words are
+ * said at all; anyone else gets the "someone else answers" rule.
+ */
+function confirmFirstRule(context: OutboundCallContext): string {
+  const parties = partiesOf(context);
+  const line = reasonOnceConfirmed(parties);
+  if (!line) return '';
+  return `- The opener only asks whether this is ${parties.recipientName}. Once they say it is, your next words are exactly:
+  "${line}"
+  Until they say so, say nothing about why you're calling or what ${context.userName} said.
+`;
+}
+
+/**
  * GROUNDED_CLAIMS (#3008). Prod 2026-10-28: on a call placed for the owner, asked
  * whether Ferni had passed on a message "last time", he said "I forgot, but I will
  * tell him." He had no record of an earlier call, so he made up a relay and a failure.
@@ -347,7 +366,7 @@ PRIMARY OBJECTIVE: ${context.objective}
 ${purposeLine(context)}${backgroundLines(context)}
 
 TALK THE WAY PEOPLE DO ON THE PHONE:
-${firstReplyRule(context)}- After they respond, say why you're calling in one or two sentences. Don't open with small
+${firstReplyRule(context)}${confirmFirstRule(context)}- After they respond, say why you're calling in one or two sentences. Don't open with small
   talk or ask "how are you" yourself; if they ask how you are, answer in a few words
   ("Doing well, thanks!") and carry on.
 - Short turns, one or two sentences, then let them talk. React like a person before moving on
@@ -369,6 +388,27 @@ CRITICAL REMINDERS:
 
 This call has ID: ${context.callId} (reference if needed)
 `.trim();
+}
+
+/**
+ * A recording AMD missed. OPENER_SAYS_THE_REASON on a personal call: no reason, purpose or note,
+ * as in voicemailInstructions (call-opening.ts), since someone else may hear the mailbox.
+ */
+function voicemailRule(context: OutboundCallContext): string {
+  const intro = `Voicemail is usually detected before you speak. If you still realize mid-call that you're
+talking to a recording, leave ONE short, warm message (under 20 seconds): who you are, that`;
+  const close = `No questions to a recording. Then call endCall with "voicemail_left".`;
+  const { reason, personal } = partiesOf(context);
+  const user = context.userName;
+  if (!reason || !personal) {
+    return `${intro}
+you're calling for ${user}, the gist, and that they can just call or text
+${user}. ${close}`;
+  }
+  return `${intro}
+${user} asked you to call, and that they can call or text ${user} back when they get a chance.
+Nothing about why ${user} called or anything ${user} said, the script above included: someone
+else may hear this mailbox. ${close}`;
 }
 
 function buildScriptInjection(context: OutboundCallContext): string {
@@ -400,10 +440,7 @@ endCall outcomes: "completed" after a goodbye; "refused" if they don't want to t
 Your goodbye finishes playing before the line drops. Never keep talking after the goodbyes.
 
 ### Voicemail
-Voicemail is usually detected before you speak. If you still realize mid-call that you're
-talking to a recording, leave ONE short, warm message (under 20 seconds): who you are, that
-you're calling for ${context.userName}, the gist, and that they can just call or text
-${context.userName}. No questions to a recording. Then call endCall with "voicemail_left".
+${voicemailRule(context)}
 
 ### Detecting Frustration (SUPERHUMAN AWARENESS)
 Watch for these signals and BACK OFF gracefully:
