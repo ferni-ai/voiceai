@@ -345,7 +345,7 @@ export function targetFor(state: CallerState, turns: string[], askedLast: boolea
         state,
         maxWords: null,
         questions: 1,
-        advice: wantsAdvice,
+        advice: wantsAdvice && EXCITED.test(said) && !SAD.test(said) && !hardNews(said),
         ownStories: false,
         pace: 'match',
       };
