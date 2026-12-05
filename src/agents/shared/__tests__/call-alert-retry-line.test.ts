@@ -226,6 +226,42 @@ describe('a timer alert cut before it was heard', () => {
     });
   });
 
+  describe("when the line can't be said, the retry asks Ferni, as with the flag off", () => {
+    // Realtime pipelines with no TTS throw from say, as does a session not running or AMD running.
+    it.each([
+      [
+        'say throws',
+        () => {
+          throw new Error('trying to generate speech from text without a TTS model');
+        },
+      ],
+      ['say gives no speech handle', () => undefined],
+    ])('%s: Ferni is asked once, and the alert is heard', async (_, sayImpl) => {
+      vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+      const s = fakeSession();
+      s.say.mockImplementation(sayImpl as never);
+      const logs = await cutThenRetry(s, timer);
+      expect(s.say).toHaveBeenCalledTimes(1);
+      expect(s.generateReply).toHaveBeenCalledTimes(2); // the first try, then the retry
+      expect(s.generateReply.mock.calls[1][0].instructions).toContain('tea');
+      expect(logs).toEqual([
+        'CALL_ALERT_RETRY',
+        'CALL_ALERT_RETRY_LINE_FAILED',
+        'CALL_ALERT_SPOKEN',
+      ]);
+    });
+
+    it('when say speaks, Ferni is not asked as well: one alert, not two', async () => {
+      vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+      const s = fakeSession();
+      const logs = await cutThenRetry(s, timer);
+      expect(s.say).toHaveBeenCalledTimes(1);
+      expect(s.generateReply).toHaveBeenCalledTimes(1);
+      expect(s.handles).toHaveLength(2); // the cut first try and the line
+      expect(logs).not.toContain('CALL_ALERT_RETRY_LINE_FAILED');
+    });
+  });
+
   it('the first try is always Ferni in his own words', async () => {
     vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
     const s = fakeSession();

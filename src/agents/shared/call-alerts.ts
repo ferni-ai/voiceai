@@ -353,10 +353,21 @@ export function createCallAlertSpeaker(
       if (callEnded(session)) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'call_ended' });
       if (cb.holdIf?.()) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'held' });
       const line = retryLine(session, cb, attempt);
-      const ask = (): unknown =>
-        line !== undefined
-          ? session.say?.(line)
-          : session.generateReply({ instructions: alertInstructions(cb) });
+      const askFerni = (): unknown =>
+        session.generateReply({ instructions: alertInstructions(cb) });
+      // say throws on realtime pipelines with no TTS, and while the session isn't running or
+      // AMD is: then Ferni is asked, as with the flag off, so the alert is never dropped for it.
+      const ask = (): unknown => {
+        if (line === undefined) return askFerni();
+        try {
+          const speech = session.say?.(line);
+          if (isSpeech(speech)) return speech;
+          say('CALL_ALERT_RETRY_LINE_FAILED', { ...fields, error: 'no_speech_handle' });
+        } catch (error) {
+          say('CALL_ALERT_RETRY_LINE_FAILED', { ...fields, error: String(error) });
+        }
+        return askFerni();
+      };
       // eslint-disable-next-line no-await-in-loop -- one attempt at a time, by design
       const outcome = await sayOnce(session, ask, opts.replyWaitMs, {
         lateMs: opts.latePlayWaitMs,
