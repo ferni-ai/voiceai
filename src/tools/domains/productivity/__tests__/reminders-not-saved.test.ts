@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const saved = vi.hoisted(() => ({ fail: false, promises: 0 }));
+const saved = vi.hoisted(() => ({ fail: false, promises: 0, afterFails: '' }));
 
 vi.mock('../../../../utils/safe-logger.js', () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -30,7 +30,14 @@ vi.mock('../../../../services/scheduling/reminder-scheduler.js', async (importOr
 }));
 vi.mock('../../../../services/superhuman/semantic-intelligence/promise-keeper.js', () => ({
   recordReminderPromise: vi.fn(async () => {
+    if (saved.afterFails === 'promise') throw new Error('promise store unavailable');
     saved.promises += 1;
+  }),
+}));
+vi.mock('../reminder-time-heard.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../reminder-time-heard.js')>()),
+  rememberReminderSet: vi.fn(() => {
+    if (saved.afterFails === 'remember') throw new Error('call memory unavailable');
   }),
 }));
 vi.mock('../../../../services/outreach/user-reach.js', () => ({ userReach: vi.fn() }));
@@ -56,6 +63,7 @@ describe('setReminder: a save that fails', () => {
   beforeEach(() => {
     saved.fail = false;
     saved.promises = 0;
+    saved.afterFails = '';
   });
 
   it('a save that works still reads back what was stored', async () => {
@@ -78,4 +86,17 @@ describe('setReminder: a save that fails', () => {
     expect(JSON.stringify(said)).not.toMatch(/try again in a moment|Saved:/i);
     expect(saved.promises).toBe(0);
   });
+
+  // The reminder is stored and will fire: a later bookkeeping step failing must not say "nothing is set".
+  it.each(['promise', 'remember'])(
+    'a save that works stays "Saved:" when the %s step after it throws',
+    async (step) => {
+      saved.afterFails = step;
+
+      const said = await setReminder().execute({ message: 'water the plants', when: 'in 2 hours' });
+
+      expect(said).toEqual(expect.stringContaining('Saved:'));
+      expect(JSON.stringify(said)).not.toMatch(/nothing is set|NOT_SAVED/);
+    }
+  );
 });
