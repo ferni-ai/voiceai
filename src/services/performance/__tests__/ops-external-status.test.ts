@@ -33,7 +33,7 @@ async function externalTick(
   env: Record<string, string> = {}
 ): Promise<string[]> {
   const cartesia = feeds.cartesia ?? recorded('cartesia-summary.json');
-  const google = feeds.google ?? [];
+  const google = feeds.google ?? recorded('google-incidents.json');
   vi.resetModules();
   const hosts: string[] = [];
   vi.stubGlobal('fetch', async (url: string) => {
@@ -128,6 +128,21 @@ describe('ops orchestrator external status check', () => {
     expect(alert.severity).toBe('error');
     expect(alert.message).toBe(
       'Provider issues: Vertex AI (Gemini) (down: Gemini on Agent Platform)'
+    );
+  });
+
+  it('alerts when Cartesia reports none overall but its speech component is degraded', async () => {
+    const summary = recorded('cartesia-summary.json') as any;
+    const cartesia = {
+      ...summary,
+      components: summary.components.map((c: any) =>
+        c.name === 'Speech to Text (US)' ? { ...c, status: 'degraded_performance' } : c
+      ),
+    };
+    await externalTick({ cartesia });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]![0].message).toBe(
+      'Provider issues: Cartesia (degraded: Speech to Text (US))'
     );
   });
 });

@@ -153,6 +153,41 @@ describe('Statuspage summary (LiveKit, Cartesia, OpenAI)', () => {
     );
   });
 
+  it('indicator none with a degraded speech component reads degraded and names it', async () => {
+    const component = (name: string, status: string) => ({
+      ...recorded,
+      components: recorded.components.map((c: any) => (c.name === name ? { ...c, status } : c)),
+    });
+    const stt = await cartesia(component('Speech to Text (US)', 'degraded_performance'));
+    expect([stt.status, stt.components]).toEqual(['degraded', ['Speech to Text (US)']]);
+    const tts = await cartesia(component('Text to Speech (EU)', 'major_outage'));
+    expect([tts.status, tts.components]).toEqual(['down', ['Text to Speech (EU)']]);
+    expect(describeProviderIssue(stt)).toBe('Cartesia (degraded: Speech to Text (US))');
+    const planned = await cartesia(component('Speech to Text (EU)', 'under_maintenance'));
+    expect([planned.status, planned.components]).toEqual(['operational', []]);
+    const partial = await cartesia(component('Speech to Text (APAC)', 'partial_outage'));
+    expect([partial.status, partial.components]).toEqual(['degraded', ['Speech to Text (APAC)']]);
+  });
+
+  it('a degraded component we do not use does not move Cartesia, and says nothing', async () => {
+    const result = await cartesia({
+      ...recorded,
+      components: recorded.components.map((c: any) =>
+        c.name === 'Playground' ? { ...c, status: 'degraded_performance' } : c
+      ),
+    });
+    expect([result.status, result.components]).toEqual(['operational', []]);
+  });
+
+  it('LiveKit and OpenAI still follow the overall indicator, not their components', async () => {
+    const page = {
+      status: { indicator: 'none' },
+      components: [{ name: 'Japan - Egress', status: 'major_outage' }],
+    };
+    const { by } = await poll(() => page, { VOICE_PIPELINE: 'openai-realtime' });
+    expect([by('LiveKit').status, by('OpenAI').status]).toEqual(['operational', 'operational']);
+  });
+
   it('a payload that is not a Statuspage object is unknown', async () => {
     for (const bad of [null, 'ok', 42, [], {}]) {
       expect((await cartesia(bad)).status).toBe('unknown');
@@ -213,11 +248,18 @@ describe('Google Cloud incidents.json (Vertex Gemini API)', () => {
     expect([result.status, result.components]).toEqual(['down', ['Gemini on Agent Platform']]);
   });
 
+  it('an empty list, or one with no valid incident, is unknown: the real feed lists history', async () => {
+    for (const broken of [[], [null, 3, 'x', {}]]) {
+      expect((await vertex(broken)).status).toBe('unknown');
+    }
+  });
+
   it('a payload that is not an incident list is unknown, and junk entries are skipped', async () => {
     for (const bad of [null, {}, 'ok', 7]) {
       expect((await vertex(bad)).status).toBe('unknown');
     }
-    expect((await vertex([null, 3, 'x', {}])).status).toBe('operational');
+    const recorded = feed('google-incidents.json');
+    expect((await vertex([null, ...recorded, 3, 'x', {}])).status).toBe('operational');
   });
 });
 

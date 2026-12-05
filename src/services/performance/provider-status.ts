@@ -29,7 +29,7 @@ interface ProviderStatus {
 }
 
 type Feed =
-  | { kind: 'statuspage'; label: string; url: string }
+  | { kind: 'statuspage'; label: string; url: string; relevant?: RegExp }
   | { kind: 'google-cloud'; label: string; url: string; productIds: readonly string[] };
 
 const PROVIDER_FEEDS: Record<ProviderId, Feed> = {
@@ -42,6 +42,8 @@ const PROVIDER_FEEDS: Record<ProviderId, Feed> = {
     kind: 'statuspage',
     label: 'Cartesia',
     url: 'https://status.cartesia.ai/api/v2/summary.json',
+    // Cartesia's page reports "none" while one product is degraded: follow the speech components.
+    relevant: /speech to text|text to speech|\bapi\b/i,
   },
   openai: {
     kind: 'statuspage',
@@ -98,23 +100,43 @@ function statuspageState(indicator: unknown): ProviderState {
   }
 }
 
-function parseStatuspage(payload: unknown): Parsed {
-  const body = record(payload);
-  if (!body) return UNKNOWN;
-  const components = Array.isArray(body.components) ? body.components : [];
-  return {
-    status: statuspageState(record(body.status)?.indicator),
-    components: components.flatMap((c) => {
-      const item = record(c);
-      if (!item || typeof item.name !== 'string') return [];
-      return item.status === 'operational' || item.status === 'under_maintenance'
-        ? []
-        : [item.name.trim()];
-    }),
-  };
+const RANK: Record<ProviderState, number> = { operational: 0, unknown: 1, degraded: 2, down: 3 };
+
+function componentState(status: unknown): ProviderState {
+  switch (status) {
+    case 'operational':
+    case 'under_maintenance':
+      return 'operational';
+    case 'degraded_performance':
+    case 'partial_outage':
+      return 'degraded';
+    case 'major_outage':
+      return 'down';
+    default:
+      return 'unknown';
+  }
 }
 
-const RANK: Record<ProviderState, number> = { operational: 0, unknown: 1, degraded: 2, down: 3 };
+/**
+ * The overall indicator, raised to the worst component we depend on when the feed names them
+ * (`relevant`): a page can say "none" while the speech API is degraded.
+ */
+function parseStatuspage(payload: unknown, relevant?: RegExp): Parsed {
+  const body = record(payload);
+  if (!body) return UNKNOWN;
+  const listed = (Array.isArray(body.components) ? body.components : []).flatMap((c) => {
+    const item = record(c);
+    return item && typeof item.name === 'string'
+      ? [{ name: item.name.trim(), state: componentState(item.status) }]
+      : [];
+  });
+  const notOperational = listed.filter((c) => c.state !== 'operational');
+  const ours = relevant ? notOperational.filter((c) => relevant.test(c.name)) : notOperational;
+  let status = statuspageState(record(body.status)?.indicator);
+  if (relevant) for (const c of ours) if (RANK[c.state] > RANK[status]) status = c.state;
+  const named = ours.length > 0 || status === 'operational' ? ours : notOperational;
+  return { status, components: named.map((c) => c.name) };
+}
 
 function googleState(status: unknown): ProviderState {
   switch (status) {
@@ -144,7 +166,10 @@ function parseGoogleCloudIncidents(
   productIds: readonly string[],
   region: string
 ): Parsed {
-  if (!Array.isArray(payload)) return UNKNOWN;
+  // The real feed carries months of past incidents, so a list with none is broken or cut off.
+  if (!Array.isArray(payload) || !payload.some((e) => typeof record(e)?.id === 'string')) {
+    return UNKNOWN;
+  }
   let status: ProviderState = 'operational';
   const components = new Set<string>();
   for (const entry of payload) {
@@ -184,7 +209,7 @@ async function checkOne(id: ProviderId, options: CheckOptions): Promise<Provider
       const body: unknown = await response.json();
       parsed =
         feed.kind === 'statuspage'
-          ? parseStatuspage(body)
+          ? parseStatuspage(body, feed.relevant)
           : parseGoogleCloudIncidents(
               body,
               feed.productIds,
