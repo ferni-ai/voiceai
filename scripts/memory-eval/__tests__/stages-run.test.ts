@@ -170,14 +170,83 @@ describe('runStages', () => {
     expect(calls).toEqual(['2026-03-23T18:00:00.000Z', '2026-03-30T18:00:00.000Z']);
     expect(without[1]).toMatchObject({
       stage: 'update',
+      supersession: 'off',
       updated: 0,
       stale_open: 1,
     });
     expect(withIt[1]).toMatchObject({
       stage: 'update',
+      supersession: 'on',
       updated: 1,
       stale_open: 0,
     });
+  });
+
+  it("asks each question once, of its own history, so its recall sees only that history's facts", async () => {
+    const vega: MemoryHistory = {
+      id: 'vega',
+      name: 'Vega',
+      sessions: [{ daysAgo: 4, user: ['My bike is a red Bianchi.'] }],
+    };
+    const file: StageCases = {
+      ...FILE,
+      histories: [JUNO, vega],
+      cases: [
+        ...FILE.cases,
+        {
+          history: 'vega',
+          category: 'single-session',
+          ask: 'what bike do I ride',
+          gold: () => 'Bianchi',
+        },
+      ],
+    };
+    const seen: Array<[string, string, string[]]> = [];
+    const recallNote: StageDeps['recallNote'] = (h, facts, ask) => {
+      seen.push([h.id, ask, [...facts.values()].map((f) => String(f.value))]);
+      return Promise.resolve(null);
+    };
+    await runStages([file], baseDeps({ recallNote }));
+    expect(seen).toEqual([
+      [
+        'juno',
+        'what is my cat called',
+        [
+          'I teach violin on Tuesdays.',
+          'My cat is called Pip.',
+          'I moved my lessons to Thursdays now.',
+        ],
+      ],
+      ['vega', 'what bike do I ride', ['My bike is a red Bianchi.']],
+    ]);
+  });
+
+  it('keeps the keyword note within the budget when more caller lines match than fit', async () => {
+    const said = [
+      'My garden has tomatoes this year.',
+      'The garden tomatoes need water daily.',
+      'I gave garden tomatoes to my neighbour.',
+    ];
+    const budget = 60;
+    // Every line matches the question and fits alone, but no two fit together.
+    expect(said.join('\n').length).toBeGreaterThan(budget);
+    const garden: StageCases = {
+      runDate: FILE.runDate,
+      histories: [{ id: 'juno', name: 'Juno', sessions: [{ daysAgo: 6, user: said }] }],
+      cases: [
+        {
+          history: 'juno',
+          category: 'single-session',
+          ask: 'what about my garden tomatoes',
+          gold: () => 'tomatoes',
+        },
+      ],
+    };
+    const prompts: string[] = [];
+    await runStages([garden], baseDeps({ model: echoNote(prompts), budget }));
+    const note = /earlier calls:\n([\s\S]*?)\n\nJuno asks/.exec(prompts[1] ?? '')?.[1] ?? '';
+    expect(said).toContain(note);
+    expect(note.length).toBeLessThanOrEqual(budget);
   });
 });
 
