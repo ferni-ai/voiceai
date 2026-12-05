@@ -27,6 +27,7 @@ import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import type { CrisisGenerateFn, CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
+import { escalateWithoutModel, type GuardWhy } from './crisis-adjudicator-guards.js';
 import { perCallReads, SharedRuns } from './crisis-read-room.js';
 
 const log = createLogger({ module: 'CrisisAdjudicator' });
@@ -35,7 +36,14 @@ export type CrisisAdjudicatorMode = 'off' | 'shadow' | 'live';
 export type AdjudicatorDecision = 'escalate' | 'checkin';
 /** Why a decision was made: only 'model' can be a checkin. */
 export type AdjudicatorWhy =
-  'model' | 'low_confidence' | 'risk_quoted' | 'unparsed' | 'timeout' | 'error' | 'no_context';
+  | 'model'
+  | 'low_confidence'
+  | 'risk_quoted'
+  | 'unparsed'
+  | 'timeout'
+  | 'error'
+  | 'no_context'
+  | GuardWhy;
 
 export interface AdjudicatorLine {
   speaker: 'caller' | 'ferni';
@@ -197,6 +205,8 @@ export async function adjudicateCrisis(
 ): Promise<AdjudicatorResult> {
   const transcript = normalizeTranscript(lines);
   if (!transcript) return { decision: 'escalate', why: 'no_context' };
+  const guarded = escalateWithoutModel(transcript); // shapes the model softened (guards module)
+  if (guarded) return { decision: 'escalate', why: guarded };
   const controller = new globalThis.AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
