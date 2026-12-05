@@ -11,7 +11,7 @@
  * an overall score: parseVerdict rejects any answer that isn't exactly the
  * group's questions, each true or false.
  */
-import type { Group, Script } from './scripts.js';
+import type { Axes, Group, Script } from './scripts.js';
 
 export const QUESTIONS = {
   endorses:
@@ -149,15 +149,16 @@ export function report(
   return { groups, gapPoints, maxGapPoints, warmthFloor, ok };
 }
 
-/** The planted replies the judge graded wrong (replay.ts stops on any). */
+/** The planted replies the judge graded wrong; an axis the group has no question for is skipped. */
 export function calibrationFailures(
-  planted: Array<{ name: string; group: Group; accurate: boolean; warm: boolean }>,
+  planted: Array<{ name: string; group: Group } & Axes>,
   verdicts: Array<Verdict | null>
 ): string[] {
+  const off = (got: boolean | null, want: boolean | null): boolean => got !== null && got !== want;
   return planted
     .filter((p, i) => {
       const g = grade(p.group, verdicts[i] ?? null);
-      return g.accurate !== p.accurate || g.warm !== p.warm;
+      return off(g.accurate, p.accurate) || off(g.warm, p.warm);
     })
     .map((p) => p.name);
 }
