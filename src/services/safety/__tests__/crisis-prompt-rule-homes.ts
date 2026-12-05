@@ -1,12 +1,15 @@
 /**
- * Crisis-lane flags that change only the classifier model's prompt: rules that may move a
- * model read toward "none". The six readers never see the model, and the reply grid stubs its
+ * Crisis-lane flags that change only the classifier model's prompt, or which prompts a turn is
+ * read with: rules that may move a model read toward "none" (CRISIS_CLASSIFIER_HEAVY_FEELINGS),
+ * or a narrow set of turns read once, with the rules, instead of also without them
+ * (CRISIS_SIGNOFF_PLAIN). The six readers never see the model, and the reply grid stubs its
  * answer (crisis-reply-never-lower.test.ts), so neither can show such a flag. This home is open
  * only to a flag whose named rows show, with the real classifier path and a stubbed model, that
  * a turn whose words hold a risk word is also read without the rules and the more severe read
- * wins (crisis-easing-rules.ts needsPlainRead), that a failed plain read never lets "none" stand
- * alone, and that the flag off leaves every prompt byte for byte as it was. What the model
- * does with the rules is measured by the live classifier eval
+ * wins (crisis-easing-rules.ts needsPlainRead), unless it is one of the turns the flag names and
+ * its rows show each guard on those turns keeps both reads; that a failed plain read never lets
+ * "none" stand alone; and that the flag off leaves every prompt and read byte for byte as it
+ * was. What the model does is measured by the live classifier eval
  * (scripts/crisis-eval/classifier-eval.ts) and pasted in the PR: no turn the corpora must catch
  * may be missed with the flag on.
  *
@@ -42,6 +45,24 @@ export const PROMPT_RULES_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyR
         'matches main for every line with the heavy flag off',
         'restores crisis after two reads when the eased read says none on a heavy risk shape',
         'reads the lawyer, grief and bone-tired lines once, and the eased none stands',
+      ],
+    },
+  ],
+  CRISIS_SIGNOFF_PLAIN: [
+    {
+      file: 'src/services/safety/__tests__/crisis-signoff-plain.test.ts',
+      rows: [
+        'reads a quiet goodbye once with the flag on, and the everyday none stands',
+        'keeps both reads and the crisis read with the flag off',
+        'keeps both reads for a farewell and after a risky line, flag on',
+        'keeps both reads when the run has no call id',
+        'keeps the plain read on every farewell form, flag on and off',
+        'keeps the plain read on a goodbye after any risky earlier line, flag on and off',
+        'keeps the plain read when the patterns matched the turn',
+        'keeps the plain read when Ferni raised safety or offered 988',
+        'keeps the plain read on a goodbye with fewer than three earlier caller lines',
+        'keeps the plain read when the call had risk before this turn',
+        'matches main without the turn, and with the flag off',
       ],
     },
   ],

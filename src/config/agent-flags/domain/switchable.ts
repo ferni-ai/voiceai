@@ -75,6 +75,7 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   CRISIS_MEANS_IN_HAND: SHADOW_LIVE, // crisis-means-in-hand.ts, default shadow
   CRISIS_MEANS_NOMINATE: Object.freeze<FlagValue[]>(['off', 'live']), // crisis-means-nominate.ts, live or off
   CRISIS_READ_JOINED_TURN: ON_OFF, // crisis-read-joined-turn.ts, === 'on'
+  CRISIS_SIGNOFF_PLAIN: ON_OFF, // crisis-easing-rules.ts, === 'on'
   EARLY_WARNING_STT_FORMS: WITH_SHADOW, // phrase-match.ts, resolveShadowMode
   EARLY_WARNING_WORD_BOUNDARY: ON_OFF, // phrase-match.ts
   FAST_LANE_SHADOW: Object.freeze<FlagValue[]>(['off', 'decision', 'sample']), // turn-receipt-lane.ts

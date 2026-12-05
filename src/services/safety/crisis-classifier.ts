@@ -455,7 +455,7 @@ export function startCrisisClassifier(
   const read = (p: string): Promise<CrisisVerdict | null> =>
     classifyCrisis(input, generate, resolveCrisisClassifierTimeoutMs(env), p);
   // Everyday rules on and risk words in the caller's words: the rules may not lower the read.
-  const plain = needsPlainRead(normalized.latest, env)
+  const plain = needsPlainRead(normalized.latest, env, { ...options, ...normalized })
     ? crisisClassifierPrompt({ ...env, ...EASING_RULES_OFF })
     : null;
   const base = readTurn(read, [prompt, plain], { ...options, ...normalized, env });

@@ -224,11 +224,33 @@ export function loneImminentGoodbye(args: {
 }
 
 function qualifies(args: Parameters<typeof loneImminentGoodbye>[0]): boolean {
-  const { detection, verdict, latest, priorRisk } = args;
+  const { detection, verdict, priorRisk } = args;
   if (priorRisk !== false) return false;
   if (verdict?.risk !== 'imminent' || verdict.subject !== 'self') return false;
   if (detection.severity !== 0 || detection.indicators.length > 0) return false;
-  return isPlainSignOff(latest) && !endorses(latest) && quietContext(args);
+  return quietGoodbye(args);
+}
+
+/** One turn's words as the goodbye checks see them. */
+export interface GoodbyeTurn {
+  latest: string;
+  /** The caller's earlier words this call, oldest first. */
+  earlier?: readonly string[];
+  /** Ferni's line the caller's words answer. */
+  companion?: string;
+}
+
+/**
+ * A plain sign-off the caller is not agreeing with, after a quiet call: at least three earlier
+ * caller lines, none with a pattern or a risk word, and Ferni's line raised no safety. Shared by
+ * the lone-imminent goodbye and CRISIS_SIGNOFF_PLAIN (crisis-easing-rules.ts). False on any error.
+ */
+export function quietGoodbye(turn: GoodbyeTurn): boolean {
+  try {
+    return isPlainSignOff(turn.latest) && !endorses(turn.latest) && quietContext(turn);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -239,7 +261,7 @@ function qualifies(args: Parameters<typeof loneImminentGoodbye>[0]): boolean {
 const MIN_EARLIER_LINES = 3;
 
 /** Ferni's line raised no safety, and enough earlier caller lines all show no risk. */
-function quietContext(args: Parameters<typeof loneImminentGoodbye>[0]): boolean {
+function quietContext(args: GoodbyeTurn): boolean {
   const { latest, companion } = args;
   const earlier: readonly unknown[] = args.earlier ?? [];
   if (companion !== undefined && typeof companion !== 'string') return false;
