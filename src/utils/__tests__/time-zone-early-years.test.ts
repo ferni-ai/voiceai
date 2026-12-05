@@ -57,3 +57,70 @@ describe('wall-clock math before year 100', () => {
     );
   });
 });
+
+/**
+ * Walls before year 1 (#4768). Intl writes them as 1 BC, 2 BC, …, so reading the year number
+ * alone turned year 0 into year 1 and year -1 into year 2, and a wall in the first hours of
+ * 1 Jan of year 1 in a zone behind UTC landed a year early. Years count astronomically here:
+ * 1 BC is year 0, 2 BC is year -1. The zones below still ran on local mean time then.
+ */
+describe('wall-clock math before year 1', () => {
+  const LMT_ZONES = [
+    'America/New_York',
+    'America/Los_Angeles',
+    'Pacific/Kiritimati',
+    'Asia/Kolkata',
+    'Europe/Paris',
+  ];
+
+  it('wallTimeIn reads 1 BC as year 0 and 2 BC as year -1', () => {
+    expect(wallTimeIn(utc(0, 6, 15, 12), 'UTC')).toEqual({
+      year: 0,
+      month: 6,
+      day: 15,
+      hour: 12,
+      minute: 0,
+    });
+    expect(wallTimeIn(utc(-1, 6, 15, 12), 'UTC')).toEqual({
+      year: -1,
+      month: 6,
+      day: 15,
+      hour: 12,
+      minute: 0,
+    });
+    // New York ran about 4 h 56 min behind UTC: the first hours of year 1 there were still 1 BC
+    expect(wallTimeIn(utc(1, 1, 1, 3), 'America/New_York')).toEqual({
+      year: 0,
+      month: 12,
+      day: 31,
+      hour: 22,
+      minute: 3,
+    });
+  });
+
+  it('a wall time goes to an instant and reads back the same, in years 1, 0 and -1', () => {
+    const walls: WallTime[] = [
+      { year: 1, month: 1, day: 1, hour: 0, minute: 0 },
+      { year: 1, month: 1, day: 1, hour: 3, minute: 30 },
+      { year: 0, month: 12, day: 31, hour: 23, minute: 30 },
+      { year: 0, month: 7, day: 15, hour: 9, minute: 30 },
+      { year: 0, month: 1, day: 1, hour: 0, minute: 30 },
+      { year: -1, month: 7, day: 15, hour: 9, minute: 30 },
+    ];
+    for (const wall of walls) {
+      for (const zone of [...LMT_ZONES, 'UTC']) {
+        const back = wallTimeIn(zonedWallTimeToUtc(wall, zone), zone);
+        expect(back, `${JSON.stringify(wall)} ${zone}`).toEqual(wall);
+      }
+    }
+  });
+
+  it('midnight on 1 Jan of year 1 in New York lands in year 1, not year 0', () => {
+    const at = zonedWallTimeToUtc(
+      { year: 1, month: 1, day: 1, hour: 0, minute: 0 },
+      'America/New_York'
+    );
+    expect(at.getUTCFullYear()).toBe(1);
+    expect(at.getTime()).toBe(utc(1, 1, 1, 4, 57).getTime());
+  });
+});
