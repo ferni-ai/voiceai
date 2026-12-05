@@ -312,7 +312,7 @@ diff --git a/dist/voice/agent_activity.cjs b/dist/voice/agent_activity.cjs
 index 920782e..9b49832 100644
 --- a/dist/voice/agent_activity.cjs
 +++ b/dist/voice/agent_activity.cjs
-@@ -311,6 +311,12 @@ class AutoToolReplyTurnHold {
+@@ -311,6 +311,30 @@ class AutoToolReplyTurnHold {
      (0, import_speech_handle.endCarriedAgentTurn)(held.carry);
    }
  }
@@ -322,10 +322,28 @@ index 920782e..9b49832 100644
 +  const __hook = globalThis.__FERNI_IS_BACKCHANNEL; if (typeof __hook === "function") return __hook(String(text ?? "")); const words = String(text ?? "").toLowerCase().replace(/-/g, "").split(/[^a-z']+/).map((w) => w.replace(/'/g, "")).filter(Boolean);
 +  return words.length > 0 && words.length <= 4 && words.every((w) => __FERNI_BACKCHANNEL.has(w));
 +}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585), read as flagOn reads a flag (src/config/env-flag.ts).
++function __ferniCrisisGuardOn() {
++  const v = String(process.env.BACKCHANNEL_CRISIS_GUARD ?? "").trim().toLowerCase();
++  return v === "on" || v === "true" || v === "1" || v === "live";
++}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD. Whether this call has crisis risk on record, from the
++// probe the app sets on the session (multi-agent/crisis-resume-bypass.ts). No probe, or one that
++// throws, counts as risk.
++function __ferniCrisisKeepsTurn(activity, text) {
++  if (!__ferniCrisisGuardOn()) return false;
++  const probe = activity.agentSession.__ferniCrisisCall;
++  if (typeof probe !== "function") return true;
++  try {
++    return probe(String(text ?? "")) !== false;
++  } catch {
++    return true;
++  }
++}
  class AgentActivity {
    agent;
    agentSession;
-@@ -1612,6 +1618,13 @@ class AgentActivity {
+@@ -1612,6 +1636,13 @@ class AgentActivity {
          }
          this.updatePausedSpeech(this._currentSpeech, timeout);
          audioOutput.pause();
@@ -339,7 +357,7 @@ index 920782e..9b49832 100644
          const stateLease = this.activeAgentStateLease;
          if (wasAgentSpeaking && stateLease && this.updateAgentState(stateLease, "listening")) {
            this.onEndOfAgentSpeech(Date.now());
-@@ -1689,6 +1702,12 @@ class AgentActivity {
+@@ -1689,6 +1720,12 @@ class AgentActivity {
          );
        }
      }
@@ -352,7 +370,7 @@ index 920782e..9b49832 100644
      this.cancelSpeechPauseTask = this.cancelSpeechPause();
    }
    onTranscriptionTimeout(speechDuration, turnStart) {
-@@ -1713,14 +1732,23 @@ class AgentActivity {
+@@ -1713,14 +1750,23 @@ class AgentActivity {
      if (!preemptiveOpts.enabled || this.schedulingPaused || this.newTurnsBlocked || this._currentSpeech !== void 0 && !this._currentSpeech.interrupted || !(this.llm instanceof import_llm2.LLM)) {
        return;
      }
@@ -377,7 +395,7 @@ index 920782e..9b49832 100644
      this._preemptiveGenerationCount++;
      this.logger.info(
        {
-@@ -1956,6 +1984,40 @@ class AgentActivity {
+@@ -1956,6 +2002,46 @@ class AgentActivity {
        }
        return true;
      }
@@ -386,10 +404,16 @@ index 920782e..9b49832 100644
 +    // it was committed as a turn that cut the reply off mid-sentence (dev,
 +    // 2026-09-30). Drop it and resume 350 ms on, once the caller is quiet: the
 +    // 2 s default was too late, 0 ms talked over "Yeah, so..." (resume waits).
-+    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
++    // PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585). On a call with crisis risk on record, a
++    // backchannel word during the pause (a yes to a safety question) is a turn: end the pause the
++    // way any other final does, and answer it.
++    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript) && __ferniCrisisKeepsTurn(this, info.newTranscript)) {
++      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_CRISIS_TURN");
++      this.cancelSpeechPauseTask = this.cancelSpeechPause();
++    } else if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
 +      this.cancelPreemptiveGeneration();
 +      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_NOT_A_TURN");
-+      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && tries < 20) { this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
++      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && (tries < 20 || __ferniCrisisGuardOn())) { if (tries < 20) this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
 +      return true;
 +    }
 +    // PATCHED(ferni): hold a turn that sounds unfinished ("We don't get", then
@@ -418,7 +442,7 @@ index 920782e..9b49832 100644
      let turnHooks = this.agentSession._turnHooks;
      if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_b = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _b.minWords) > 0) {
        const wordCount = (0, import_word.splitWords)(info.newTranscript, true).length;
-@@ -2548,7 +2610,15 @@ class AgentActivity {
+@@ -2548,7 +2634,15 @@ class AgentActivity {
      let discardedPreemptive;
      if (this._preemptiveGeneration !== void 0) {
        const preemptive = this._preemptiveGeneration;
@@ -435,7 +459,7 @@ index 920782e..9b49832 100644
          speechHandle = preemptive.speechHandle;
          if (userMessage) {
            preemptive.userMessage.content = [...userMessage.content];
-@@ -4543,10 +4613,47 @@ class AgentActivity {
+@@ -4543,10 +4637,47 @@ class AgentActivity {
      if (pauseIsAllowed && this.agentSession.agentState !== "speaking" && !this.userSilenceEvent.isSet) {
        this.updatePausedSpeech(speechHandle, 0);
        audioOutput.pause();
@@ -483,7 +507,7 @@ index 920782e..9b49832 100644
    cancelFalseInterruptionTimer() {
      if (this.falseInterruptionTimer !== void 0) {
        clearTimeout(this.falseInterruptionTimer);
-@@ -4639,8 +4746,16 @@ class AgentActivity {
+@@ -4639,8 +4770,16 @@ class AgentActivity {
      if (!this.pausedSpeech) {
        return;
      }
@@ -500,7 +524,7 @@ index 920782e..9b49832 100644
        if (this.pausedSpeech.handle._hasGenerations) {
          await this.pausedSpeech.handle.waitIfNotInterrupted([
            this.pausedSpeech.handle._waitForGeneration()
-@@ -4649,7 +4764,7 @@ class AgentActivity {
+@@ -4649,7 +4788,7 @@ class AgentActivity {
      }
      this.pausedSpeech = void 0;
      const interruptionOptions = this.agentSession.sessionOptions.turnHandling.interruption;
@@ -513,7 +537,7 @@ diff --git a/dist/voice/agent_activity.js b/dist/voice/agent_activity.js
 index d41259b..4446a91 100644
 --- a/dist/voice/agent_activity.js
 +++ b/dist/voice/agent_activity.js
-@@ -366,6 +366,12 @@ class AutoToolReplyTurnHold {
+@@ -366,6 +366,30 @@ class AutoToolReplyTurnHold {
      endCarriedAgentTurn(held.carry);
    }
  }
@@ -523,10 +547,28 @@ index d41259b..4446a91 100644
 +  const __hook = globalThis.__FERNI_IS_BACKCHANNEL; if (typeof __hook === "function") return __hook(String(text ?? "")); const words = String(text ?? "").toLowerCase().replace(/-/g, "").split(/[^a-z']+/).map((w) => w.replace(/'/g, "")).filter(Boolean);
 +  return words.length > 0 && words.length <= 4 && words.every((w) => __FERNI_BACKCHANNEL.has(w));
 +}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585), read as flagOn reads a flag (src/config/env-flag.ts).
++function __ferniCrisisGuardOn() {
++  const v = String(process.env.BACKCHANNEL_CRISIS_GUARD ?? "").trim().toLowerCase();
++  return v === "on" || v === "true" || v === "1" || v === "live";
++}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD. Whether this call has crisis risk on record, from the
++// probe the app sets on the session (multi-agent/crisis-resume-bypass.ts). No probe, or one that
++// throws, counts as risk.
++function __ferniCrisisKeepsTurn(activity, text) {
++  if (!__ferniCrisisGuardOn()) return false;
++  const probe = activity.agentSession.__ferniCrisisCall;
++  if (typeof probe !== "function") return true;
++  try {
++    return probe(String(text ?? "")) !== false;
++  } catch {
++    return true;
++  }
++}
  class AgentActivity {
    agent;
    agentSession;
-@@ -1667,6 +1673,13 @@ class AgentActivity {
+@@ -1667,6 +1691,13 @@ class AgentActivity {
          }
          this.updatePausedSpeech(this._currentSpeech, timeout);
          audioOutput.pause();
@@ -540,7 +582,7 @@ index d41259b..4446a91 100644
          const stateLease = this.activeAgentStateLease;
          if (wasAgentSpeaking && stateLease && this.updateAgentState(stateLease, "listening")) {
            this.onEndOfAgentSpeech(Date.now());
-@@ -1744,6 +1757,12 @@ class AgentActivity {
+@@ -1744,6 +1775,12 @@ class AgentActivity {
          );
        }
      }
@@ -553,7 +595,7 @@ index d41259b..4446a91 100644
      this.cancelSpeechPauseTask = this.cancelSpeechPause();
    }
    onTranscriptionTimeout(speechDuration, turnStart) {
-@@ -1768,14 +1787,23 @@ class AgentActivity {
+@@ -1768,14 +1805,23 @@ class AgentActivity {
      if (!preemptiveOpts.enabled || this.schedulingPaused || this.newTurnsBlocked || this._currentSpeech !== void 0 && !this._currentSpeech.interrupted || !(this.llm instanceof LLM)) {
        return;
      }
@@ -578,7 +620,7 @@ index d41259b..4446a91 100644
      this._preemptiveGenerationCount++;
      this.logger.info(
        {
-@@ -2011,6 +2039,40 @@ class AgentActivity {
+@@ -2011,6 +2057,46 @@ class AgentActivity {
        }
        return true;
      }
@@ -587,10 +629,16 @@ index d41259b..4446a91 100644
 +    // it was committed as a turn that cut the reply off mid-sentence (dev,
 +    // 2026-09-30). Drop it and resume 350 ms on, once the caller is quiet: the
 +    // 2 s default was too late, 0 ms talked over "Yeah, so..." (resume waits).
-+    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
++    // PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585). On a call with crisis risk on record, a
++    // backchannel word during the pause (a yes to a safety question) is a turn: end the pause the
++    // way any other final does, and answer it.
++    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript) && __ferniCrisisKeepsTurn(this, info.newTranscript)) {
++      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_CRISIS_TURN");
++      this.cancelSpeechPauseTask = this.cancelSpeechPause();
++    } else if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
 +      this.cancelPreemptiveGeneration();
 +      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_NOT_A_TURN");
-+      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && tries < 20) { this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
++      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && (tries < 20 || __ferniCrisisGuardOn())) { if (tries < 20) this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
 +      return true;
 +    }
 +    // PATCHED(ferni): hold a turn that sounds unfinished ("We don't get", then
@@ -619,7 +667,7 @@ index d41259b..4446a91 100644
      let turnHooks = this.agentSession._turnHooks;
      if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_b = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _b.minWords) > 0) {
        const wordCount = splitWords(info.newTranscript, true).length;
-@@ -2603,7 +2665,15 @@ class AgentActivity {
+@@ -2603,7 +2689,15 @@ class AgentActivity {
      let discardedPreemptive;
      if (this._preemptiveGeneration !== void 0) {
        const preemptive = this._preemptiveGeneration;
@@ -636,7 +684,7 @@ index d41259b..4446a91 100644
          speechHandle = preemptive.speechHandle;
          if (userMessage) {
            preemptive.userMessage.content = [...userMessage.content];
-@@ -4598,10 +4668,47 @@ class AgentActivity {
+@@ -4598,10 +4692,47 @@ class AgentActivity {
      if (pauseIsAllowed && this.agentSession.agentState !== "speaking" && !this.userSilenceEvent.isSet) {
        this.updatePausedSpeech(speechHandle, 0);
        audioOutput.pause();
@@ -684,7 +732,7 @@ index d41259b..4446a91 100644
    cancelFalseInterruptionTimer() {
      if (this.falseInterruptionTimer !== void 0) {
        clearTimeout(this.falseInterruptionTimer);
-@@ -4694,8 +4801,16 @@ class AgentActivity {
+@@ -4694,8 +4825,16 @@ class AgentActivity {
      if (!this.pausedSpeech) {
        return;
      }
@@ -701,7 +749,7 @@ index d41259b..4446a91 100644
        if (this.pausedSpeech.handle._hasGenerations) {
          await this.pausedSpeech.handle.waitIfNotInterrupted([
            this.pausedSpeech.handle._waitForGeneration()
-@@ -4704,7 +4819,7 @@ class AgentActivity {
+@@ -4704,7 +4843,7 @@ class AgentActivity {
      }
      this.pausedSpeech = void 0;
      const interruptionOptions = this.agentSession.sessionOptions.turnHandling.interruption;
