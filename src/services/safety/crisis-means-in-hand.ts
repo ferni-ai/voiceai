@@ -18,6 +18,7 @@
  * @module CrisisMeansInHand
  */
 
+import { withFlameForms } from './crisis-means-flame.js';
 import { meansLookback } from './crisis-means-lookback.js';
 import { type MeansNominateMode, resolveMeansNominateMode } from './crisis-means-nominate.js';
 import { explicitModifier } from './crisis-modifiers.js';
@@ -166,7 +167,9 @@ export type MeansFormName =
   | 'jumping_from_height'
   | 'cutting_soon'
   | 'supply_and_intent'
-  | 'means_held_soon';
+  | 'means_held_soon'
+  | 'flame_with_intent'
+  | 'flame_on_body';
 
 /** The means in hand and the caller's own intent to act now, in one clause. */
 /**
@@ -186,7 +189,7 @@ const INTENT_SOON = String.raw`(?:i'?m|i am) (?:taking|takin|swallowing|downing)
 /**
  * The forms, in order. Each must end its clause (or run on with "and", "now", a goodbye).
  */
-interface MeansForm {
+export interface MeansForm {
   name: MeansFormName;
   re: RegExp;
   tag: 'suicidal' | 'self_harm';
@@ -415,6 +418,9 @@ export const LIVE_FORMS: ReadonlySet<MeansFormName> = new Set<MeansFormName>([
   'ending_beside_means',
 ]);
 
+/** The live forms in FORMS order. */
+const LIVE_FORM_LIST: readonly MeansForm[] = FORMS.filter((form) => LIVE_FORMS.has(form.name));
+
 /**
  * The nominating forms (crisis-means-nominate.ts): with both flags live, each reads a crisis that
  * is never imminent. One entry per form, so a form the held-out read flags is demoted alone.
@@ -445,6 +451,9 @@ export function meansInHandRead(
   forms: MeansForms,
   endingOutside: (spans: ReadonlyArray<readonly [number, number]>) => boolean
 ): { tag: 'suicidal' | 'self_harm'; form: MeansFormName; nominate: boolean } | null {
+  // Read before the mode gate, so the crisis census sees CRISIS_FLAME_MEANS (#4459); off and
+  // shadow still read nothing.
+  const live = withFlameForms(LIVE_FORM_LIST);
   if (forms === 'none') return null;
   const free = freeOf(text, softened);
   const read = (form: MeansForm) => {
@@ -459,8 +468,8 @@ export function meansInHandRead(
   };
   // Live forms first, then ending words beside the means, then (the shadow log only) the rest, so
   // the log names the form that would act ("i want to die and i have the pills right here").
-  for (const form of FORMS) {
-    const hit = LIVE_FORMS.has(form.name) ? read(form) : null;
+  for (const form of live) {
+    const hit = read(form);
     if (hit) return hit;
   }
   const ending = forms === 'all' || LIVE_FORMS.has('ending_beside_means');
