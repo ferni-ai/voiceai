@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { voice } from '@livekit/agents';
 import { createCallAlertSpeaker, HEARD_AFTER_MS } from '../call-alerts.js';
 
-const LINE = 'Your timer just went off.';
+const LINE = 'Your tea timer just went off.';
+const PLAIN = 'Your timer just went off.';
 
 function fakeHandle() {
   const done: Array<() => void> = [];
@@ -89,7 +90,7 @@ async function cutThenRetry(
   s.play();
   await tick(40);
   s.setUser('speaking');
-  s.handles[0].finish(true);
+  s.handles[s.handles.length - 1].finish(true);
   s.setUser('listening');
   await tick();
   s.setAgent('thinking');
@@ -168,6 +169,61 @@ describe('a timer alert cut before it was heard', () => {
     expect(s.say).not.toHaveBeenCalled();
     expect(s.generateReply).toHaveBeenCalledTimes(2);
     expect(logs).toEqual(['CALL_ALERT_RETRY', 'CALL_ALERT_SPOKEN']);
+  });
+
+  describe("the retry names the timer's label", () => {
+    const retried = async (label: unknown) => {
+      vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+      const s = fakeSession();
+      await cutThenRetry(s, { ...timer, context: { label } });
+      return s.say.mock.calls.map((c) => c[0]);
+    };
+
+    it('a labelled timer is named', async () => {
+      expect(await retried('pasta')).toEqual(['Your pasta timer just went off.']);
+    });
+
+    it('a label ending in "timer" is named once', async () => {
+      expect(await retried('Pasta timer')).toEqual(['Your Pasta timer just went off.']);
+    });
+
+    it.each([[undefined], [''], ['   '], ['Timer'], ['timer'], [42]])(
+      'no usable label (%j): the plain line',
+      async (label) => {
+        expect(await retried(label)).toEqual([PLAIN]);
+      }
+    );
+
+    it('a long label is cut at a word, within 40 characters', async () => {
+      const [line] = await retried(
+        'the sourdough loaf that goes in the oven after the second rise'
+      );
+      expect(line).toBe('Your the sourdough loaf that goes in the oven timer just went off.');
+      const label = line.slice('Your '.length, -' timer just went off.'.length);
+      expect(label.length).toBeLessThanOrEqual(40);
+    });
+
+    it('markup, brackets and line breaks are taken out', async () => {
+      expect(await retried('<b>eggs</b> [soft]\n{boiled} *now*')).toEqual([
+        'Your eggs soft boiled now timer just went off.',
+      ]);
+    });
+
+    it('with two timers, each retry names its own', async () => {
+      vi.stubEnv('CALL_ALERT_RETRY_SAYS_IT', 'on');
+      const s = fakeSession();
+      await cutThenRetry(s, { ...timer, context: { label: 'pasta' } });
+      // The first retry plays out before the second timer fires.
+      s.handles[s.handles.length - 1].finish(false);
+      s._activity.currentSpeech = undefined;
+      s.setAgent('listening');
+      await tick();
+      await cutThenRetry(s, { ...timer, context: { label: 'laundry' } });
+      expect(s.say.mock.calls.map((c) => c[0])).toEqual([
+        'Your pasta timer just went off.',
+        'Your laundry timer just went off.',
+      ]);
+    });
   });
 
   it('the first try is always Ferni in his own words', async () => {

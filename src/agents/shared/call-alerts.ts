@@ -179,12 +179,40 @@ export function alertInstructions(cb: VoiceCallback): string {
  * CALL_ALERT_RETRY_SAYS_IT (#4785): the words a cut timer alert's retry says, or undefined
  * to ask Ferni again. Dev nightly, 2026-12-05: the retry's reply went back to the tea story
  * without a word about the timer, and still counted as heard (any HEARD_AFTER_MS of
- * playout does). A fixed line can't drift. English calls only: anywhere else Ferni says it.
+ * playout does). A fixed line can't drift, and it names the timer's label when it has
+ * one, so with two timers running the caller hears which went off. English calls only:
+ * anywhere else Ferni says it.
  */
 function retryLine(session: AlertSession, cb: VoiceCallback, attempt: number): string | undefined {
   if (attempt < 2 || cb.type !== 'timer_complete' || !session.say) return undefined;
   if (!flagOn('CALL_ALERT_RETRY_SAYS_IT')) return undefined;
-  return /^en\b/i.test(callLanguage(session)) ? 'Your timer just went off.' : undefined;
+  if (!/^en\b/i.test(callLanguage(session))) return undefined;
+  const label = spokenLabel(cb.context?.label);
+  return label ? `Your ${label} timer just went off.` : 'Your timer just went off.';
+}
+
+/** Longest label the retry line names; a longer one is cut at a word. */
+const LABEL_MAX_CHARS = 40;
+
+/**
+ * The timer's label as the retry line can say it, or undefined for none. It is the caller's
+ * own words, so markup, brackets and line breaks go, a trailing "timer" is dropped ("pasta
+ * timer" is said once), and it is capped at LABEL_MAX_CHARS. Blank or just "timer" is none.
+ */
+function spokenLabel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let label = raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[[\]{}()<>*_`#|\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s*\btimer$/i, '');
+  if (label.length > LABEL_MAX_CHARS) {
+    const cut = label.slice(0, LABEL_MAX_CHARS + 1);
+    const space = cut.lastIndexOf(' ');
+    label = (space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS)).trim();
+  }
+  return label || undefined;
 }
 
 /** The call's language; 'en' when unset. LiveKit's userData getter throws until it is set. */
