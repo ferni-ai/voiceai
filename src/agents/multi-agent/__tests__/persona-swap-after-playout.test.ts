@@ -1,0 +1,177 @@
+/**
+ * HANDOFF_SWAP_AFTER_PLAYOUT (#4784): the SDK swaps a tool's handoff in only once the
+ * tool call's reply has played. On dev (nightly, 2026-12-05) a long goodbye used up the 8 s
+ * swap deadline, the handoff was given up while Ferni was still talking, and the SDK then
+ * swapped the teammate in anyway: the rest of the call ran on her Agent in Ferni's voice.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { swapPersona } from '../persona-swap.js';
+
+interface FakeAgent {
+  name: string;
+  chatCtx: { copy: () => unknown };
+  updateChatCtx: (ctx: unknown) => Promise<void>;
+}
+
+const agentFor = (name: string): FakeAgent => ({
+  name,
+  chatCtx: { copy: () => ({ talk: 'so far' }) },
+  updateChatCtx: async () => undefined,
+});
+
+/** As @livekit/agents AgentSession: updateAgent queues a transition; agentState says who talks */
+function callSession() {
+  const session = {
+    agentState: 'listening',
+    _closing: false,
+    swappedTo: [] as string[],
+    updateActivityTask: undefined as { result: Promise<void> } | undefined,
+    current: undefined as FakeAgent | undefined,
+    get currentAgent() {
+      return session.current ?? agentFor('none');
+    },
+    updateAgent(agent: FakeAgent) {
+      session.current = agent;
+      session.swappedTo.push(agent.name);
+      session.updateActivityTask = { result: Promise.resolve() };
+    },
+  };
+  return session;
+}
+
+type Session = ReturnType<typeof callSession>;
+
+function persona(session: Session, personaId: string, userData: { personaId?: string }) {
+  const record = {
+    id: personaId,
+    personaId,
+    session,
+    userData,
+    agent: agentFor(personaId),
+    ownsSession: personaId === 'ferni',
+    released: false,
+    release: async () => {
+      record.released = true;
+    },
+  };
+  return record;
+}
+
+function call() {
+  const session = callSession();
+  const userData = { personaId: 'ferni' };
+  const ferni = persona(session, 'ferni', userData);
+  const maya = persona(session, 'maya-santos', userData);
+  session.current = ferni.agent;
+  return { session, userData, ferni, maya };
+}
+
+const later = (ms: number, fn: () => void) => setTimeout(fn, ms);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('a handoff whose goodbye plays past the swap timeout', () => {
+  it('waits for the reply to finish, and the SDK swap completes the handoff', async () => {
+    vi.stubEnv('HANDOFF_SWAP_AFTER_PLAYOUT', 'on');
+    const { session, userData, ferni, maya } = call();
+    session.agentState = 'speaking'; // Ferni's reply and goodbye, still playing
+    const swap = swapPersona(
+      ferni as never,
+      maya,
+      () => undefined,
+      (agent) => {
+        later(120, () => {
+          session.agentState = 'listening'; // the reply ends; the SDK runs the tool's handoff
+          session.updateAgent(agent as never);
+        });
+      },
+      50
+    );
+
+    await expect(swap).resolves.toBeUndefined();
+    expect(session.swappedTo).toEqual(['maya-santos']);
+    expect(userData.personaId).toBe('maya-santos');
+  });
+
+  it('a reply that never ends still gives up, at four timeouts', async () => {
+    vi.stubEnv('HANDOFF_SWAP_AFTER_PLAYOUT', 'on');
+    const { session, ferni, maya } = call();
+    session.agentState = 'speaking';
+    const started = Date.now();
+    await expect(
+      swapPersona(
+        ferni as never,
+        maya,
+        () => undefined,
+        () => undefined,
+        30
+      )
+    ).rejects.toThrow(/didn't swap within 30ms/);
+    const waited = Date.now() - started;
+    expect(waited).toBeGreaterThanOrEqual(110);
+    expect(waited).toBeLessThan(400);
+    expect(maya.released).toBe(true);
+  });
+
+  it('with the flag off it gives up at the timeout while Ferni still talks, as before', async () => {
+    const { session, userData, ferni, maya } = call();
+    session.agentState = 'speaking';
+    const swap = swapPersona(
+      ferni as never,
+      maya,
+      () => undefined,
+      (agent) => {
+        later(120, () => session.updateAgent(agent as never));
+      },
+      50
+    );
+
+    await expect(swap).rejects.toThrow(/didn't swap within 50ms/);
+    expect(userData.personaId).toBe('ferni');
+  });
+});
+
+describe('a swap the SDK makes after the handoff was given up', () => {
+  it('is swapped back, so the call stays on Ferni in his own voice', async () => {
+    vi.stubEnv('HANDOFF_SWAP_AFTER_PLAYOUT', 'on');
+    const { session, userData, ferni, maya } = call();
+    const swap = swapPersona(
+      ferni as never,
+      maya,
+      () => undefined,
+      (agent) => {
+        later(60, () => session.updateAgent(agent as never)); // the tool's handoff, still pending
+      },
+      30
+    );
+
+    await expect(swap).rejects.toThrow(/didn't swap within 30ms/);
+    await vi.waitFor(() => expect(session.swappedTo).toEqual(['maya-santos', 'ferni']));
+    expect(session.currentAgent).toBe(ferni.agent);
+    expect(userData.personaId).toBe('ferni');
+    expect(maya.released).toBe(true);
+  });
+
+  it('is left alone once the call is ending', async () => {
+    vi.stubEnv('HANDOFF_SWAP_AFTER_PLAYOUT', 'on');
+    const { session, ferni, maya } = call();
+    const swap = swapPersona(
+      ferni as never,
+      maya,
+      () => undefined,
+      (agent) => {
+        later(60, () => session.updateAgent(agent as never));
+      },
+      30
+    );
+
+    await expect(swap).rejects.toThrow(/didn't swap within 30ms/);
+    session._closing = true;
+    await new Promise((r) => {
+      setTimeout(r, 150);
+    });
+    expect(session.swappedTo).toEqual(['maya-santos']);
+  });
+});
