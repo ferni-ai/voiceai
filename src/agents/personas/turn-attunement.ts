@@ -345,7 +345,7 @@ export function targetFor(state: CallerState, turns: string[], askedLast: boolea
         state,
         maxWords: null,
         questions: 1,
-        advice: wantsAdvice && EXCITED.test(said) && !SAD.test(said) && !hardNews(said),
+        advice: false,
         ownStories: false,
         pace: 'match',
       };
@@ -403,7 +403,7 @@ const NO_ORDERS =
 function talkParts(t: AttuneTarget, withLength: boolean): string[] {
   const parts: string[] = [];
   if (!t.advice) parts.push('no advice, lessons or sayings about life');
-  else if (t.state === 'venting' || t.state === 'hurried' || t.state === 'excited')
+  else if (t.state === 'venting' || t.state === 'hurried')
     parts.push(
       `they asked, so give your honest take${withLength ? ' in a sentence' : ''}, one idea, not a list`
     );

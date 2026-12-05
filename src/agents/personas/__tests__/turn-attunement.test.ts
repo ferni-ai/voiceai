@@ -109,19 +109,9 @@ describe('targetFor', () => {
     expect(targetFor('venting', ['My roommate never does dishes.'], false).advice).toBe(false);
     expect(targetFor('venting', ['Should I just say something?'], false).advice).toBe(true);
     expect(targetFor('sad', ['What would you do?'], false).advice).toBe(false);
-    // #3856: asking in the turn that carries the news gets advice; good news alone still gets none.
+    // An excited caller gets no advice, even when asked (#4775: advice waits for a real crisis reader).
     expect(targetFor('excited', ['I got the job!'], false).advice).toBe(false);
-    expect(targetFor('excited', ['I got the job! Should I take it?'], false).advice).toBe(true);
-    // An ask after the news turn that doesn't carry it, or reads sad, keeps "no advice".
-    expect(targetFor('excited', ['Should I take the offer now or wait?'], false).advice).toBe(
-      false
-    );
-    expect(
-      targetFor('excited', ['I got in! But I miss him, what should I do?'], false).advice
-    ).toBe(false);
-    expect(
-      targetFor('excited', ['I got in! Mom is in the hospital, should I go?'], false).advice
-    ).toBe(false);
+    expect(targetFor('excited', ['I got the job! Should I take it?'], false).advice).toBe(false);
   });
 });
 
@@ -152,12 +142,17 @@ describe('attunementLine', () => {
   });
 });
 
-describe('an excited caller asking for advice (#3856)', () => {
-  it('gets an honest take instead of "no advice"', () => {
-    const turns = ['Hi.', 'I got the job! Should I take the offer now or wait?'];
+describe('an excited caller asking for advice (#4775)', () => {
+  it.each([
+    [
+      'news and the ask in one turn',
+      ['Hi.', 'I got the job! Should I take the offer now or wait?'],
+    ],
+    ['news, then the ask', ['I got the job!', 'Should I take the offer now or wait?']],
+  ])('%s: still "no advice", never an honest take', (_, turns) => {
     const line = attunementLine(targetFor('excited', turns, false), turns);
-    expect(line).toContain('they asked, so give your honest take, one idea, not a list');
-    expect(line).not.toContain('no advice');
+    expect(line).toContain('no advice, lessons or sayings about life');
+    expect(line).not.toContain('honest take');
   });
 });
 

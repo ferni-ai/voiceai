@@ -333,10 +333,11 @@ describe('the ledger explains itself and keeps crisis separate', () => {
   });
 
   it('a low turn asking for advice after good news never gets an honest take, ledger on or off', () => {
-    // Fictional. A news turn, then a turn that reads low and asks what to do (#4775 review).
+    // Fictional. A news turn, then a turn that reads low and asks what to do, news in it or not (#4775).
     for (const low of [
       "I can't do this anymore, what should I do?",
       'I just want to give up. What should I do?',
+      "I got the house! But I don't want to be here anymore, what should I do?",
     ]) {
       const c = ctx('I got the job!!', 'That is wonderful!', low);
       for (const ATTUNE_LEDGER of ['on', undefined]) {
