@@ -203,6 +203,31 @@ describe('a timer alert cut before it was heard', () => {
       expect(label.length).toBeLessThanOrEqual(40);
     });
 
+    it('a cut that falls mid-word keeps only whole words', async () => {
+      // the 40th character is the "c" of "comes"
+      expect(await retried('move the car before the street sweeper comes by')).toEqual([
+        'Your move the car before the street sweeper timer just went off.',
+      ]);
+    });
+
+    it('a short word left dangling by the cut is dropped', async () => {
+      expect(await retried('check the roast that is resting in the oven and baste it')).toEqual([
+        'Your check the roast that is resting timer just went off.',
+      ]);
+    });
+
+    it('a "timer" left last by the cut is said once', async () => {
+      // the cut keeps "ask the vet about the cat medicine timer"
+      expect(await retried('ask the vet about the cat medicine timer refill please')).toEqual([
+        'Your ask the vet about the cat medicine timer just went off.',
+      ]);
+    });
+
+    it('repeated trailing "timer"s are said once, or not at all on their own', async () => {
+      expect(await retried('pasta timer timer')).toEqual(['Your pasta timer just went off.']);
+      expect(await retried('Timer TIMER')).toEqual([PLAIN]);
+    });
+
     it('markup, brackets and line breaks are taken out', async () => {
       expect(await retried('<b>eggs</b> [soft]\n{boiled} *now*')).toEqual([
         'Your eggs soft boiled now timer just went off.',

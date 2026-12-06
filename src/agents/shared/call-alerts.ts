@@ -193,11 +193,16 @@ function retryLine(session: AlertSession, cb: VoiceCallback, attempt: number): s
 
 /** Longest label the retry line names; a longer one is cut at a word. */
 const LABEL_MAX_CHARS = 40;
+/** A short word left dangling at the end of a cut label ("...goes in the") is dropped. */
+const DANGLING = new Set('a an the and or of to in on at for with'.split(' '));
+/** "pasta timer", "pasta timer timer": the line says "timer" itself. */
+const TRAILING_TIMER = /(?:\s*\btimer)+$/i;
 
 /**
  * The timer's label as the retry line can say it, or undefined for none. It is the caller's
- * own words, so markup, brackets and line breaks go, a trailing "timer" is dropped ("pasta
- * timer" is said once), and it is capped at LABEL_MAX_CHARS. Blank or just "timer" is none.
+ * own words, so markup, brackets and line breaks go, trailing "timer"s are dropped ("pasta
+ * timer" is said once), and it is cut at a word within LABEL_MAX_CHARS, without a dangling
+ * short word. Blank or just "timer" is none.
  */
 function spokenLabel(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -206,11 +211,14 @@ function spokenLabel(raw: unknown): string | undefined {
     .replace(/[[\]{}()<>*_`#|\\]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/\s*\btimer$/i, '');
+    .replace(TRAILING_TIMER, '');
   if (label.length > LABEL_MAX_CHARS) {
     const cut = label.slice(0, LABEL_MAX_CHARS + 1);
     const space = cut.lastIndexOf(' ');
-    label = (space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS)).trim();
+    const kept = space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS);
+    const words = kept.trim().replace(TRAILING_TIMER, '').split(' ');
+    while (words.length > 1 && DANGLING.has(words[words.length - 1].toLowerCase())) words.pop();
+    label = words.join(' ');
   }
   return label || undefined;
 }
