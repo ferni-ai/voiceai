@@ -17,6 +17,7 @@ const fake = vi.hoisted(() => {
     failCode: 0,
   };
   interface Spec {
+    user?: string;
     where?: [string, unknown];
     order?: [string, 'asc' | 'desc'];
     limit?: number;
@@ -45,7 +46,10 @@ const fake = vi.hoisted(() => {
       }
       if (state.failCode)
         throw Object.assign(new Error(`${state.failCode} UNAVAILABLE`), { code: state.failCode });
-      let rows = state.rows.filter((r) => !spec.where || r[spec.where[0]] === spec.where[1]);
+      // A row's `user` is the bogle_users doc it lives under (u1 unless a row says otherwise).
+      let rows = state.rows.filter(
+        (r) => (r.user ?? 'u1') === spec.user && (!spec.where || r[spec.where[0]] === spec.where[1])
+      );
       if (spec.order) {
         const [field, dir] = spec.order;
         rows = [...rows].sort(
@@ -57,7 +61,12 @@ const fake = vi.hoisted(() => {
       return { docs: rows.map((r) => ({ data: () => r })) };
     },
   });
-  const db = { collection: () => ({ doc: () => ({ collection: () => query({}) }) }) };
+  const db = {
+    collection: (name: string) => {
+      if (name !== 'bogle_users') throw new Error(`fake holds bogle_users only, got ${name}`);
+      return { doc: (user: string) => ({ collection: () => query({ user }) }) };
+    },
+  };
   return { state, db };
 });
 vi.mock('../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => fake.db }));
@@ -78,8 +87,8 @@ const fact = (
   saidAt: at(minutesAgo),
   ...extra,
 });
-const recall = async (limit: number) =>
-  (await firestoreLedgerStore.recent('u1', 'ferni', limit)).map((f) => f.fact);
+const recall = async (limit: number, userId = 'u1') =>
+  (await firestoreLedgerStore.recent(userId, 'ferni', limit)).map((f) => f.fact);
 
 beforeEach(() => {
   fake.state.rows = [];
@@ -139,6 +148,21 @@ describe('LEDGER_RECALL_BY_PERSONA off (the default): the old read, as on main',
   });
 });
 
+describe.each([
+  ['off', ''],
+  ['on', 'on'],
+])('LEDGER_RECALL_BY_PERSONA %s: one user', (_label, value) => {
+  it("returns none of another user's facts", async () => {
+    vi.stubEnv('LEDGER_RECALL_BY_PERSONA', value);
+    fake.state.rows = [
+      fact('ferni', 1, 1, { user: 'u1' }),
+      fact('ferni', 2, 2, { user: 'u2' }),
+      fact('ferni', 3, 3, { user: 'u1' }),
+    ];
+    expect(await recall(10, 'u2')).toEqual(['ferni fact 2']);
+  });
+});
+
 describe('LEDGER_RECALL_BY_PERSONA on: one persona in the query', () => {
   beforeEach(() => {
     vi.stubEnv('LEDGER_RECALL_BY_PERSONA', 'on');
@@ -168,6 +192,23 @@ describe('LEDGER_RECALL_BY_PERSONA on: one persona in the query', () => {
   it('still returns at most the limit, newest first', async () => {
     fake.state.rows = Array.from({ length: 25 }, (_, i) => fact('ferni', i, i));
     expect(await recall(10)).toEqual(Array.from({ length: 10 }, (_, i) => `ferni fact ${i}`));
+  });
+
+  it('asks the next page only for the facts still missing, so it never returns more than the limit', async () => {
+    // Page 1 (30 reads for limit 10) holds 3 live facts among 27 retracted; page 2 is 30 live.
+    fake.state.rows = [
+      ...Array.from({ length: 30 }, (_, i) =>
+        fact('ferni', 100 + i, i, i % 10 === 0 ? {} : { retracted: true })
+      ),
+      ...Array.from({ length: 30 }, (_, i) => fact('ferni', i, 100 + i)),
+    ];
+    expect(await recall(10)).toEqual([
+      'ferni fact 100',
+      'ferni fact 110',
+      'ferni fact 120',
+      ...Array.from({ length: 7 }, (_, i) => `ferni fact ${i}`),
+    ]);
+    expect(fake.state.gets).toBe(2);
   });
 
   it('stops after 4 reads when every fact is retracted', async () => {
