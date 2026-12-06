@@ -223,6 +223,14 @@ describe('a timer alert cut before it was heard', () => {
       ]);
     });
 
+    const pad = (n: number, rest: string): string => `${'z'.repeat(n)} ${rest}`;
+    it.each([
+      [pad(24, 'egg timer for the end of it all'), pad(24, 'egg')],
+      [pad(22, 'oven timer with a lid on top please'), pad(22, 'oven')],
+    ])('a "timer" bared by dropping dangling words is said once (%s)', async (label, said) => {
+      expect(await retried(label)).toEqual([`Your ${said} timer just went off.`]);
+    });
+
     it('repeated trailing "timer"s are said once, or not at all on their own', async () => {
       expect(await retried('pasta timer timer')).toEqual(['Your pasta timer just went off.']);
       expect(await retried('Timer TIMER')).toEqual([PLAIN]);

@@ -215,10 +215,14 @@ function spokenLabel(raw: unknown): string | undefined {
   if (label.length > LABEL_MAX_CHARS) {
     const cut = label.slice(0, LABEL_MAX_CHARS + 1);
     const space = cut.lastIndexOf(' ');
-    const kept = space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS);
-    const words = kept.trim().replace(TRAILING_TIMER, '').split(' ');
-    while (words.length > 1 && DANGLING.has(words[words.length - 1].toLowerCase())) words.pop();
-    label = words.join(' ');
+    label = (space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS)).trim();
+    // "egg timer for the": dropping "for the" leaves "timer" last, so repeat until stable
+    for (let before = ''; before !== label;) {
+      before = label;
+      const words = label.replace(TRAILING_TIMER, '').split(' ');
+      if (words.length > 1 && DANGLING.has(words[words.length - 1].toLowerCase())) words.pop();
+      label = words.join(' ');
+    }
   }
   return label || undefined;
 }
