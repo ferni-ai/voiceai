@@ -617,5 +617,17 @@ export const SAFETY_TOOL_RESULT_SHOWN_ON: Readonly<Record<string, readonly Memor
         'flag off: each carries its fallback words with success true, as on main',
       ],
     },
+    {
+      // The turn consumers of both routers speak those words instead of handing the turn on.
+      file: 'src/tools/domains/crisis/__tests__/crisis-tool-typed-failure-consumers.test.ts',
+      rows: [
+        'flag on: the turn speaks its fallback words with the 988 line, success false, marked done',
+        'flag off: the turn speaks its fallback words with success true, as on main',
+        'flag on: the turn speaks its fallback words with the 988 line, success false',
+        'flag on or off: its returned failure is spoken as on main, with no spokenFailure',
+        'flag on or off: its thrown failure is not spoken and not marked done',
+        'flag on or off: its returned failure goes back to the model, as on main',
+      ],
+    },
   ],
 };

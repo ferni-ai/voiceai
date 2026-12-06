@@ -19,6 +19,9 @@ import { safetyFailureWords } from '../../../services/safety/index.js';
 
 const log = createLogger({ module: 'domain-bridge' });
 
+/** A routed result. A safety tool's failure also carries its words to speak, 988 line kept. */
+export type RoutedToolResult = ToolExecutionResult & { spokenFailure?: string };
+
 /**
  * Execute a domain tool via the semantic router bridge.
  *
@@ -34,7 +37,7 @@ export async function executeDomainTool(
   args: Record<string, unknown>,
   context: Omit<ToolExecutionContext, 'originalText' | 'confidence'>,
   toolMappings: Record<string, ToolMapping>
-): Promise<ToolExecutionResult> {
+): Promise<RoutedToolResult> {
   const mapping = toolMappings[semanticToolId];
 
   if (!mapping) {
@@ -172,7 +175,7 @@ export async function executeDomainTool(
 }
 
 /** A domain tool's result as the router speaks it, without the model. */
-function routedResult(result: unknown): ToolExecutionResult {
+function routedResult(result: unknown): RoutedToolResult {
   // Domain tools return strings, convert to ToolExecutionResult
   if (typeof result === 'string') {
     return {
@@ -190,6 +193,7 @@ function routedResult(result: unknown): ToolExecutionResult {
       success: false,
       error: failed,
       naturalResponse: failed,
+      spokenFailure: failed,
       speakImmediately: true,
       data: { result },
     };
