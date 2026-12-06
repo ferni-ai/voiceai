@@ -13,8 +13,10 @@
  * the line is a plain sign-off the caller is not agreeing with, the call was quiet before it
  * (quietGoodbye, crisis-lone-imminent.ts: three or more earlier caller lines with no pattern and
  * no risk word, and Ferni's line raised no safety), and nothing on the call found risk before
- * this turn (callRiskBeforeTurn; an unknown call counts as risk). Farewells ("this is goodbye",
- * "thanks for everything, bye") and a goodbye after any risk word keep both reads.
+ * this turn (callRiskBeforeTurn; an unknown call counts as risk), and no earlier caller line gives
+ * things away or puts affairs in order (putsAffairsInOrder, crisis-affairs-in-order.ts: "gave my
+ * dog to my neighbor", "said my goodbyes"), which the risk word list misses. Farewells ("this is
+ * goodbye", "thanks for everything, bye") and a goodbye after any risk word keep both reads.
  *
  * @module CrisisEasingRules
  */
@@ -28,6 +30,7 @@ import {
   hasHeavyRiskShape,
   resolveCrisisHeavyFeelings,
 } from './crisis-heavy-feelings.js';
+import { putsAffairsInOrder } from './crisis-affairs-in-order.js';
 import { callRiskBeforeTurn, quietGoodbye } from './crisis-lone-imminent.js';
 
 const log = createLogger({ module: 'CrisisEasingRules' });
@@ -87,7 +90,10 @@ export function needsPlainRead(
   return hasRiskContent(latest) && !readOnce(latest, env, turn);
 }
 
-/** CRISIS_SIGNOFF_PLAIN's one read: flag on, no pattern, a quiet goodbye, no risk on the call before. */
+/**
+ * CRISIS_SIGNOFF_PLAIN's one read: flag on, no pattern, a quiet goodbye, no earlier line giving
+ * things away, no risk on the call before.
+ */
 function readOnce(
   latest: string,
   env: Record<string, string | undefined>,
@@ -96,7 +102,8 @@ function readOnce(
   try {
     if (!turn || !resolveCrisisSignoffPlain(env) || turn.pattern !== 'none') return false;
     const words = { latest, earlier: turn.earlier, companion: turn.companion };
-    if (!quietGoodbye(words) || callRiskBeforeTurn(turn.call, words)) return false;
+    if (!quietGoodbye(words) || turn.earlier.some(putsAffairsInOrder)) return false;
+    if (callRiskBeforeTurn(turn.call, words)) return false;
     log.info({ pattern: turn.pattern }, 'CRISIS_SIGNOFF_PLAIN'); // never the caller's words
     return true;
   } catch {
