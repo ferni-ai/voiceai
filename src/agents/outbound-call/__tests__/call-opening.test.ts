@@ -8,6 +8,7 @@ import {
 import {
   outboundOpener,
   partiesOf,
+  reasonOnceConfirmed,
   type OutboundParties,
 } from '../../../services/outreach/opening-line.js';
 
@@ -319,5 +320,27 @@ describe('the voicemail, with OPENER_SAYS_THE_REASON', () => {
     expect(voicemailInstructions(partiesOf(c, ON), 'confirm the table for two')).toBe(
       voicemailInstructions(partiesOf(c, OFF), 'confirm the table for two')
     );
+  });
+
+  // partiesOf gives only a personal call a reason, so each reader's own `personal` check (the
+  // voicemail, the opener, confirmsFirst) is what keeps another caller on main's business words.
+  it("a business call keeps main's words even when its parties carry a reason", () => {
+    const purpose = 'confirm the table for two';
+    for (const callType of ['business', 'healthcare', 'restaurant']) {
+      for (const recipientName of ['Linda', 'mom', undefined]) {
+        const main = partiesOf(call(purpose, { callType, recipientName }), OFF);
+        const withReason = { ...main, reason: { objective: 'deliver_message', purpose } };
+        const label = `${callType} ${recipientName}`;
+        expect(withReason.personal, label).toBe(false);
+        expect(outboundOpener(withReason), label).toBe(outboundOpener(main));
+        expect(reasonOnceConfirmed(withReason), label).toBeUndefined();
+        for (const intent of [undefined, { objective: 'deliver_message' }]) {
+          const text = voicemailInstructions(withReason, purpose, intent);
+          expect(text, label).toBe(voicemailInstructions(main, purpose, intent));
+          expect(text, label).toContain(`why Sam wanted to reach them: ${purpose}`);
+          expect(text, label).not.toContain('Nothing about why Sam called');
+        }
+      }
+    }
   });
 });

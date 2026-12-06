@@ -12,6 +12,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ferniIntro, outboundOpener, partiesOf, reasonOnceConfirmed } from '../opening-line.js';
 import { reasonAfterName } from '../opener-reason.js';
 
+// partiesOf gives only a personal call a reason, so the call prompt (which calls partiesOf itself)
+// can't otherwise meet a business call with one. Set `forced.reason` to add one; unset passes through.
+const forced = vi.hoisted(() => ({
+  reason: undefined as { objective: string; purpose: string } | undefined,
+}));
+vi.mock('../opening-line.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../opening-line.js')>();
+  return {
+    ...actual,
+    partiesOf: (...args: Parameters<typeof actual.partiesOf>) => {
+      const parties = actual.partiesOf(...args);
+      return forced.reason ? { ...parties, reason: forced.reason } : parties;
+    },
+  };
+});
+
 const ON = { OPENER_SAYS_THE_REASON: 'on' };
 const OFF = {};
 const OBJECTIVES = [
@@ -458,5 +474,19 @@ describe('the mid-call voicemail rule', () => {
     expect(await voicemailSection(ON, { callType: 'business' })).toBe(MAIN_RULE);
     expect(await voicemailSection(ON, { callType: 'healthcare' })).toBe(MAIN_RULE);
     expect(await voicemailSection(ON, { callType: 'restaurant' })).toBe(MAIN_RULE);
+  });
+
+  // The rule's own `personal` check, with a reason forced onto every call's parties
+  it("a business call keeps main's rule even when its parties carry a reason", async () => {
+    forced.reason = { objective: 'deliver_message', purpose: 'tell her thanks for breakfast' };
+    try {
+      // Control: the forced reason reaches the builder (a personal call, flag off, holds back)
+      expect(await voicemailSection(OFF)).not.toBe(MAIN_RULE);
+      expect(await voicemailSection(ON, { callType: 'business' })).toBe(MAIN_RULE);
+      expect(await voicemailSection(ON, { callType: 'healthcare' })).toBe(MAIN_RULE);
+      expect(await voicemailSection(ON, { callType: 'restaurant' })).toBe(MAIN_RULE);
+    } finally {
+      forced.reason = undefined;
+    }
   });
 });
