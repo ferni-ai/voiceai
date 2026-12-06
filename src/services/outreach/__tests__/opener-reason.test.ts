@@ -91,6 +91,22 @@ describe('flag off', () => {
   });
 });
 
+describe("a business call's parties", () => {
+  it('carry no reason, flag on or off: the same record as main', () => {
+    expect(partiesOf(call('general'), ON)).toHaveProperty('reason');
+    for (const objective of OBJECTIVES) {
+      for (const callType of CALL_TYPES.filter((t) => t !== 'personal')) {
+        for (const recipientName of RECIPIENTS) {
+          const c = call(objective, undefined, { callType, recipientName });
+          const label = `${objective} ${callType} ${recipientName}`;
+          expect(partiesOf(c, ON), label).not.toHaveProperty('reason');
+          expect(partiesOf(c, ON), label).toEqual(partiesOf(c, OFF));
+        }
+      }
+    }
+  });
+});
+
 describe('flag on', () => {
   it('asks a contact saved by name whether it is them, and says nothing of why', () => {
     for (const objective of OBJECTIVES) {
@@ -249,6 +265,25 @@ describe('reasonAfterName', () => {
     expect(reasonAfterName(thanks, true)).toBe('wanted me to say thanks for breakfast');
     expect(reasonAfterName(thanks, false)).toBe('asked me to give you a call');
   });
+
+  it('says a thank-you only when it is the whole request, short, and points at no one', () => {
+    const said = (purpose: string) =>
+      reasonAfterName({ objective: 'deliver_message', purpose }, true);
+    const GIVE_A_CALL = 'asked me to give you a call';
+    // Six words after "for" is the longest that is still said; seven is not
+    expect(said('tell her thanks for the lovely dinner last Friday night')).toBe(
+      'wanted me to say thanks for the lovely dinner last Friday night'
+    );
+    expect(said('tell her thanks for the lovely dinner at the lake house')).toBe(GIVE_A_CALL);
+    // A thank-you inside a longer request is not the whole request, at either end
+    expect(said('say thanks and ask if she is free Saturday')).toBe(GIVE_A_CALL);
+    expect(said('ask about Saturday and say thanks')).toBe(GIVE_A_CALL);
+    // A curly apostrophe reads as the straight one: a pronoun is caught, and the words say it plainly
+    expect(said('thank her for everything she’s done')).toBe(GIVE_A_CALL);
+    expect(said('tell her thanks for Jo’s cookies')).toBe(
+      "wanted me to say thanks for Jo's cookies"
+    );
+  });
 });
 
 // The reply to "Hello?" under CALL_OPENING_AMD is the opener itself, so it carries the same sentence.
@@ -292,6 +327,12 @@ describe('the AMD first-reply rule', () => {
       expect(afterYes?.[1]).toBe('Sam wanted me to say thanks for breakfast. Is now an okay time?');
       expect(prompt).toContain("Until they say so, say nothing about why you're calling");
       expect(prompt).not.toContain('Sam asked me to check in on you');
+      // The confirm rule comes before the bullet that says why, or the model reads that first
+      const confirmAt = prompt.indexOf('The opener only asks whether this is Linda');
+      expect(confirmAt).toBeGreaterThan(-1);
+      expect(confirmAt).toBeLessThan(
+        prompt.indexOf("- After they respond, say why you're calling")
+      );
     } finally {
       clearOutboundCallContext('session-4470');
     }
@@ -399,7 +440,10 @@ describe('the mid-call voicemail rule', () => {
   it('flag on, personal call: who is calling, for whom, call or text back, and no purpose', async () => {
     const rule = await voicemailSection(ON);
     expect(rule).not.toContain('the gist');
-    expect(rule).not.toContain('breakfast');
+    // The whole section, not paragraph by paragraph: nothing of the script or its purpose
+    for (const token of ['breakfast', 'pass along a message', 'Your Objective']) {
+      expect(rule).not.toContain(token);
+    }
     expect(rule).toContain('Sam asked you to call, and that they can call or text Sam back');
     expect(rule).toContain(
       'Nothing about why Sam called or anything Sam said, the script above included'

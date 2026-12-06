@@ -77,9 +77,11 @@ export function partiesOf(
     openingLine: call.openingLine,
     ...(checkin && { checkin: true }),
     ...(call.agentName && { agentName: call.agentName }),
-    ...(flagOn('OPENER_SAYS_THE_REASON', env) && {
-      reason: { objective: call.objective, purpose: call.purpose },
-    }),
+    // Only a personal call's opener holds the reason back; a business's parties stay main's.
+    ...(personal &&
+      flagOn('OPENER_SAYS_THE_REASON', env) && {
+        reason: { objective: call.objective, purpose: call.purpose },
+      }),
   };
 }
 

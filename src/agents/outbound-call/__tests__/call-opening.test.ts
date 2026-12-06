@@ -261,7 +261,7 @@ describe('the voicemail, with OPENER_SAYS_THE_REASON', () => {
     purpose,
     ...extra,
   });
-  const SHAPES: Record<string, unknown>[] = [
+  const SHAPES: Array<Record<string, unknown>> = [
     {},
     { recipientName: 'mom' },
     { recipientName: undefined },

@@ -208,6 +208,39 @@ describe('with CALL_OPENING_AMD on', () => {
     }
   });
 
+  it("with OPENER_SAYS_THE_REASON on, the voicemail carries nothing of the call's script", async () => {
+    vi.stubEnv('OPENER_SAYS_THE_REASON', 'on');
+    try {
+      setOutboundCallContext(SESSION, {
+        callId: 'c1',
+        recipientName: 'Doug',
+        recipientPhone: '+18015550100',
+        purpose: 'tell Doug the lasagna recipe is in the blue folder',
+        callType: 'personal',
+        objective: 'deliver_message',
+        script:
+          '### Your Objective\nPass along a message: the lasagna recipe is in the blue folder.',
+        complianceScript: '',
+        mustConfirm: [],
+        mustNotDo: [],
+        informationToGather: [],
+        userName: 'Seth',
+        originalSessionId: '',
+      });
+      stubs.verdict = { category: 'machine-vm', transcript: 'leave a message', delayMs: 900 };
+      const agent = callingAgent();
+      openIfOnBehalfCall(SESSION, agent);
+      await vi.waitFor(() => expect(stubs.hangUpCall).toHaveBeenCalled());
+      const [{ instructions }] = agent.session.generateReply.mock.calls[0] as unknown as [
+        { instructions: string },
+      ];
+      expect(instructions).toContain('call or text Seth back');
+      expect(instructions).not.toMatch(/lasagna|blue folder|pass along|objective/i);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('hangs up on a full mailbox as unreachable, saying nothing', async () => {
     stubs.verdict = { category: 'machine-unavailable', transcript: 'mailbox is full', delayMs: 0 };
     const agent = callingAgent();
