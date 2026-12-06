@@ -109,6 +109,86 @@ describe('notInBiography', () => {
   });
 });
 
+describe('other people, and what he never did, stay kept', () => {
+  it.each([
+    'Ferni says his old neighbor lives in Denver now',
+    'Ferni laughed when the guide said "I grew up in Reno"',
+    'Ferni helped his friend get ready for a job interview',
+    'Ferni is proud that his brother got a new job',
+    'Ferni never moved to Chicago',
+    'Ferni works in the garden most mornings',
+    'Ferni works at the pottery wheel on rainy days',
+    'Ferni has no kids',
+    'Ferni and his sister went hiking',
+  ])('keeps: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(false);
+  });
+
+  it.each([
+    'Ferni and his daughter baked bread on Sunday',
+    'Ferni has kids in middle school',
+    'Ferni works at a bank downtown',
+  ])('catches: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(true);
+  });
+});
+
+describe('a caller name that is only a word in his biography', () => {
+  const SUMMER = `${BIO} Back home, every Summer felt endless.`;
+
+  it('stays a caller name: lowercase in the biography, or never given as a person', () => {
+    expect(
+      notTheCallers(['Ferni went hiking with Peace on Saturday'], ['Peace'], 'Ferni', BIO)
+    ).toEqual([]);
+    expect(notTheCallers(['Ferni met Summer for coffee'], ['Summer'], 'Ferni', SUMMER)).toEqual([]);
+  });
+
+  it('stays a caller name when the biography only opens a sentence with it', () => {
+    const bio = `${BIO} Patience is what my mentor taught.`;
+    const fact = 'Ferni talked with Patience about the trip';
+    expect(notTheCallers([fact], ['Patience'], 'Ferni', bio)).toEqual([]);
+  });
+
+  it('a fact about that caller friend is dropped as the caller’s and never reaches the model', async () => {
+    const seen: string[] = [];
+    const stored = [{ id: '1', fact: 'Ferni went hiking with Peace on Saturday' }];
+    const out = await planRetractions(
+      stored,
+      ['Peace'],
+      BIO,
+      'Ferni',
+      async (_s, input) => {
+        seen.push(input);
+        return 'NONE';
+      },
+      true
+    );
+    expect(out.map((r) => r.reason)).toEqual(['callers']);
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('the caller’s family is never his people', () => {
+  const THEIRS = 'Ferni enjoyed the conversation about their mom';
+
+  it('a remark about their family is not his life, and never reaches the model', async () => {
+    expect(lifeFactsOnly([THEIRS], true)).toEqual([]);
+    const seen: string[] = [];
+    await planRetractions(
+      [{ id: '1', fact: THEIRS }],
+      [],
+      BIO,
+      'Ferni',
+      async (_s, input) => {
+        seen.push(input);
+        return 'NONE';
+      },
+      true
+    );
+    expect(seen).toEqual([]);
+  });
+});
+
 describe('planRetractions with the own-facts rules', () => {
   const stored = [...HIS_OWN, ...NAMELESS_LEAKS].map((fact, i) => ({ id: String(i), fact }));
   const reasons = async (own?: boolean) =>
