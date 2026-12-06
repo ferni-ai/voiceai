@@ -344,6 +344,22 @@ describe('call now replaces exactly one held call, and never rings twice', () =>
     expect(docs.find((d) => d.id === 'same')?.data.supersededBy).toBeUndefined();
   });
 
+  it('the initiator gives a blank call id: spaces are no call, so the held call goes back to pending', async () => {
+    heldRow('u1', 'same', '+13035550100');
+    registerOnBehalfCallInitiator(async () => '   '); // resolved with only spaces: still no call to ring
+    let reply: unknown;
+    try {
+      reply = await call('my mom', { callNow: true });
+    } finally {
+      const orchestrator = getOnBehalfCallOrchestrator();
+      registerOnBehalfCallInitiator(orchestrator.initiateCall.bind(orchestrator));
+    }
+    expect(reply).toMatchObject({ success: false, code: 'NOT_STARTED' });
+    expect(createSipParticipant).not.toHaveBeenCalled();
+    expect(status('u1', 'same')).toBe('pending'); // it still rings at its hour
+    expect(docs.find((d) => d.id === 'same')?.data.supersededBy).toBeUndefined();
+  });
+
   it('a step after a successful dial throws: the call rang, so the held call is not put back', async () => {
     heldRow('u1', 'same', '+13035550100');
     expect(status('u1', 'same')).toBe('pending');
