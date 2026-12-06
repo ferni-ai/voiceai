@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { ftisOutcome } from './ftis-outcome.js';
 
 const log = createLogger({ module: 'tool-executor' });
 
@@ -909,27 +910,12 @@ export async function executeDirectFromClassification(
     // Execute the tool
     const result = await tool.execute(args);
 
-    // Format the result for natural response
-    let naturalResponse = 'Done!';
-    if (typeof result === 'string') {
-      naturalResponse = result;
-    } else if (result && typeof result === 'object') {
-      const r = result as Record<string, unknown>;
-      naturalResponse =
-        (r.message as string) ||
-        (r.response as string) ||
-        (r.result as string) ||
-        (r.naturalResponse as string) ||
-        'Done!';
-    }
-
+    // A structured failure goes back to the model, never spoken as "Done!" (ftis-outcome.ts).
     return {
-      success: true,
+      ...ftisOutcome(result),
       toolId: actualToolId,
-      naturalResponse: naturalResponse || `Done!`,
       rawResult: result,
       durationMs: Date.now() - startTime,
-      bypassLLM: true,
     };
   } catch (error) {
     log.error(

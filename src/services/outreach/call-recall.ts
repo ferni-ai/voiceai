@@ -47,6 +47,10 @@ function callStatusRecallOn(env: Env = process.env): boolean {
   return flagOn('CALL_STATUS_RECALL', env);
 }
 
+function strongestMatchOn(env: Env = process.env): boolean {
+  return flagOn('CALL_STATUS_STRONGEST_MATCH', env);
+}
+
 /** Only a verified member's own records: never an onbehalf:, anon:, phone: or device: id. */
 export function mayRecall(userId: string | undefined): userId is string {
   return isMemberIdentity(userId) && !isUnverifiedUserId(userId);
@@ -74,10 +78,43 @@ function samePhone(phone: string | undefined, ...stored: unknown[]): boolean {
   return want.length >= 7 && stored.some((p) => lastTen(p) === want);
 }
 
+const phonesOf = (doc: Doc): unknown[] => {
+  const r = (doc.request ?? {}) as Doc;
+  return [((r.resolvedContact ?? {}) as Doc).phone, r.contactPhone];
+};
+const phoneOf = (doc: Doc): string => phonesOf(doc).map(lastTen).find(Boolean) ?? '';
+
 function matches(doc: Doc, q: CallQuery): boolean {
   const r = (doc.request ?? {}) as Doc;
   const c = (r.resolvedContact ?? {}) as Doc;
   return samePhone(q.phone, c.phone, r.contactPhone) || q.words.some((w) => about(doc, w));
+}
+
+type Match = { match: (d: Doc) => boolean; seen: (c: SeenCall) => RecalledCall[] };
+
+/**
+ * CALL_STATUS_STRONGEST_MATCH (#3163): the strongest evidence of who the words mean. A
+ * contact's number, when any call has it, beats a shared word ("my dad" is Sam: never Sam's
+ * Club). Words alone that fit calls to two different people or places ask which one.
+ */
+function strongest(q: CallQuery, input: Records, now: number): Match | RecalledCall {
+  const calls = [...input.deferred.filter((d) => d.kind === 'on_behalf'), ...input.results];
+  const byPhone = (d: Doc): boolean => samePhone(q.phone, ...phonesOf(d));
+  if (calls.some(byPhone) || (input.awaiting ?? []).some((c) => samePhone(q.phone, c.phone)))
+    return { match: byPhone, seen: awaitingAs({ words: [], phone: q.phone }) };
+  const byWords = (d: Doc): boolean => q.words.some((w) => about(d, w));
+  // One callee per number or name: a record that shares either with an earlier one joins it.
+  const [people, calleeOf] = [new Map<string, string>(), new Map<string, string>()];
+  for (const d of calls.filter(byWords)) {
+    const [name, phone] = [nameOf(d), phoneOf(d)];
+    const lower = name.toLowerCase();
+    const key = calleeOf.get(phone) ?? calleeOf.get(lower) ?? (phone || lower);
+    if (phone) calleeOf.set(phone, key);
+    calleeOf.set(lower, key);
+    people.set(key, people.get(key) ?? name);
+  }
+  if (people.size > 1) return { state: 'which', name: [...new Set(people.values())].join(' or '), at: now }; // prettier-ignore
+  return { match: byWords, seen: awaitingAs({ words: q.words }) };
 }
 
 const nameOf = (doc: Doc): string => {
@@ -135,7 +172,11 @@ export function recallFrom(q: CallQuery, records: Records, now: number): Recalle
     ...records,
     results: records.results.filter((d) => !isCallResultExpired(d, now)),
   };
-  return latestCall(input, now, (d) => matches(d, q), awaitingAs(q)) ?? byPurpose(q, input, now);
+  const by = strongestMatchOn()
+    ? strongest(q, input, now)
+    : { match: (d: Doc) => matches(d, q), seen: awaitingAs(q) };
+  if ('state' in by) return by;
+  return latestCall(input, now, by.match, by.seen) ?? byPurpose(q, input, now);
 }
 
 const aboutOf = (d: Doc): string =>
@@ -299,6 +340,8 @@ export function recallLine(
     return `No call to ${person} in the last 30 days: Ferni hasn't called them. Say "not yet" plainly; offer to call only if the caller wants it.`;
   if (call.about !== undefined) return purposeLine(call, person, now);
   const { name } = call;
+  if (call.state === 'which')
+    return `Ferni has calls to more than one match for ${person}: ${name}. Ask which one they mean; don't guess, and don't offer a new call.`;
   const when = ago(call.at, now);
   if (call.state === 'awaiting_yes')
     return `Not called: Ferni read back a call to ${name} ${when} and never got the caller's yes, so nothing was dialed. Say that plainly; read a call back only if they want it now.`;
