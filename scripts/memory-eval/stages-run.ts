@@ -153,6 +153,7 @@ export async function runStages(
     keyword: [],
     full: [],
   };
+  let hookFailures = 0;
   for (const file of files) {
     const days = new RunDays(file.runDate);
     for (const history of file.histories) {
@@ -163,11 +164,18 @@ export async function runStages(
         const gold = c.gold(days);
         for (const arm of ARMS) {
           answers[arm].push({ gold, answer: replies[arm] });
-          deps.onAnswer?.(c, arm, gold, replies[arm]);
+          try {
+            deps.onAnswer?.(c, arm, gold, replies[arm]);
+          } catch (error) {
+            // Counted, not fatal: one bad hook call must not lose the run's answers.
+            hookFailures += 1;
+            console.error(`onAnswer threw on ${c.history} (${arm}): ${String(error)}`);
+          }
         }
       }
     }
   }
+  if (hookFailures) console.error(`${hookFailures} onAnswer calls threw; the run went on`);
   return [
     { stage: 'extraction', ...scoreExtraction(runs) },
     // Off unless a supersession step was given, so an off run's stale facts are read as such.

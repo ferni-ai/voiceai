@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getExtractionModel } from '../../../src/config/gemini-config.js';
 import { callLLM } from '../../../src/services/llm-utils.js';
-import { depsOf, providerOf } from '../stage-deps.js';
+import { depsOf, flag, providerOf } from '../stage-deps.js';
 import { TRAP, bounded, offlineEnv } from './offline-run.js';
 
 // The live provider's one model call; no row here reaches the network.
@@ -143,6 +143,19 @@ describe('pnpm eval:memory with recorded replies', () => {
     expect(incomplete.status, incomplete.stderr).toBe(1);
     expect(incomplete.stderr).toMatch(/\d+ model calls got no reply: the run is incomplete/);
   }, 150_000);
+});
+
+describe('flag', () => {
+  it('gives the one value after a flag, and refuses a flag given twice rather than pick one', () => {
+    expect(flag(['--budget', '500'], '--budget')).toBe('500');
+    expect(flag([], '--budget')).toBeUndefined();
+    expect(() => flag(['--budget', '500', '--budget', '900'], '--budget')).toThrow(
+      'pass --budget once'
+    );
+    expect(() => providerOf(['--replies', 'a.json', '--replies', 'b.json'], {})).toThrow(
+      'pass --replies once'
+    );
+  });
 });
 
 describe('providerOf', () => {

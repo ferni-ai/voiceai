@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCaseFile } from './longmem-lib.js';
-import { depsOf, flags, providerOf } from './stage-deps.js';
+import { depsOf, flag, flags, providerOf } from './stage-deps.js';
 import { runStages } from './stages-run.js';
 
 const STAGE_CASES = join(dirname(fileURLToPath(import.meta.url)), 'stage-cases');
@@ -37,7 +37,7 @@ function caseFiles(argv: readonly string[]): string[] {
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  const budget = Number(flags(argv, '--budget')[0] ?? 2000);
+  const budget = Number(flag(argv, '--budget') ?? 2000);
   if (!Number.isInteger(budget) || budget <= 0) throw new Error('--budget takes a whole number');
   const files = caseFiles(argv).map((f) => parseCaseFile(JSON.parse(readFileSync(f, 'utf8'))));
   const { model, unrecorded, source } = providerOf(argv);
