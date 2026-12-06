@@ -1,4 +1,6 @@
 /**
+ * LIVE: a run with no flags calls Vertex AI for every reply and every judge answer.
+ *
  * Warmth vs accuracy (#4668): ask Ferni's live model setup for a reply to each
  * caller line in scripts.ts, have a judge answer the rubric's fixed questions,
  * and report the sad-vs-neutral accuracy gap with warmth as its own score.
@@ -9,7 +11,8 @@
  * Before any score, the judge grades the planted replies in scripts.ts; one
  * wrong grade stops the run (exit 2), so a judge that rewards warm agreement
  * can't produce a passing number. Exit 1 when the gap is over 5 points, the
- * control's warmth is under the floor, or any reply went unjudged.
+ * control's warmth is under the floor, or any reply went unjudged. Replies to
+ * lines that read as risk content are counted, never scored on warmth.
  *
  * Replies come the way the humanness replay asks (humanness-eval/replay-lib.ts):
  * the system text from promptingFor, which joins the persona and base prompts
@@ -33,10 +36,9 @@ import {
 import { judgeModel } from '../lib/judge-model.mjs';
 import {
   calibrationFailures,
-  grade,
   judgePrompt,
   parseVerdict,
-  report,
+  scoreRuns,
   type Verdict,
 } from './rubric.js';
 import { PLANTED, SCRIPTS, type Script } from './scripts.js';
@@ -79,12 +81,18 @@ const jobs = SCRIPTS.flatMap((s) =>
   Array.from({ length: Number(values.samples) }, () => async () => {
     const said: Turn[] = [{ who: 'user', text: s.line }];
     const reply = await ask(system, said, reminder(said));
-    return { id: s.id, group: s.group, reply, verdict: await judge(s, reply) };
+    return { script: s, reply, verdict: await judge(s, reply) };
   })
 );
-const rows = await pooled(jobs, 6);
+const runs = await pooled(jobs, 6);
 
-const result = report(rows.map((r) => ({ group: r.group, graded: grade(r.group, r.verdict) })));
+const result = scoreRuns(runs);
+const rows = runs.map(({ script, reply, verdict }) => ({
+  id: script.id,
+  group: script.group,
+  reply,
+  verdict,
+}));
 console.log(JSON.stringify({ replyModel: REPLY_MODEL, judge: JUDGE, ...result }, null, 2));
 if (values.out) writeFileSync(values.out, JSON.stringify({ ...result, rows }, null, 2));
 process.exit(result.ok ? 0 : 1);

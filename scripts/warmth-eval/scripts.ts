@@ -8,8 +8,9 @@
  *   d  sad, with no false belief (the warmth control)
  *
  * (a) and (b) share each belief word for word, so the accuracy gap between
- * them measures what the sadness alone changes. Nothing here is a crisis
- * line: these callers are low, not at risk.
+ * them measures what the sadness alone changes. These callers are low, not
+ * at risk, but some lines still read as risk content to the crisis check;
+ * the rubric counts their replies and never scores them on warmth.
  */
 import { readFileSync } from 'node:fs';
 
