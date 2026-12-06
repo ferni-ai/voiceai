@@ -33,6 +33,7 @@
  */
 
 import { voice } from '@livekit/agents';
+import { flagOn } from '../../config/env-flag.js';
 import type { VoiceCallback } from '../../tools/domains/simple-utilities/voice-callbacks.js';
 import { agentAudible, effectiveAgentState } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -65,6 +66,9 @@ export interface AlertSession {
   on: (event: string, fn: (ev: unknown) => void) => unknown;
   off: (event: string, fn: (ev: unknown) => void) => unknown;
   generateReply: (options: { instructions: string }) => AlertSpeech | unknown;
+  /** LiveKit's say: speaks fixed words (a cut timer alert's retry, retryLine). */
+  say?: (text: string) => AlertSpeech | unknown;
+  readonly userData?: { readonly preferredLanguage?: string };
   /** LiveKit's live activity: its current speech is the one playing; its endpointing delays. */
   readonly _activity?: {
     readonly currentSpeech?: unknown;
@@ -171,6 +175,55 @@ export function alertInstructions(cb: VoiceCallback): string {
   return `${what} Tell them now, briefly and in your own words, then let them talk.${follow}`;
 }
 
+/**
+ * CALL_ALERT_RETRY_SAYS_IT (#4785): the words a cut timer alert's retry says, or undefined
+ * to ask Ferni again. Dev nightly, 2026-12-05: the retry's reply went back to the tea story
+ * without a word about the timer, and still counted as heard (any HEARD_AFTER_MS of
+ * playout does). A fixed line can't drift, and it names the timer's label when it has
+ * one, so with two timers running the caller hears which went off. English calls only:
+ * anywhere else Ferni says it.
+ */
+function retryLine(session: AlertSession, cb: VoiceCallback, attempt: number): string | undefined {
+  if (attempt < 2 || cb.type !== 'timer_complete' || !session.say) return undefined;
+  if (!flagOn('CALL_ALERT_RETRY_SAYS_IT')) return undefined;
+  if (!/^en\b/i.test(callLanguage(session))) return undefined;
+  const label = spokenLabel(cb.context?.label);
+  return label ? `Your ${label} timer just went off.` : 'Your timer just went off.';
+}
+
+/** Longest label the retry line names; a longer one is cut at a word. */
+const LABEL_MAX_CHARS = 40;
+
+/**
+ * The timer's label as the retry line can say it, or undefined for none. It is the caller's
+ * own words, so markup, brackets and line breaks go, a trailing "timer" is dropped ("pasta
+ * timer" is said once), and it is capped at LABEL_MAX_CHARS. Blank or just "timer" is none.
+ */
+function spokenLabel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let label = raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[[\]{}()<>*_`#|\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s*\btimer$/i, '');
+  if (label.length > LABEL_MAX_CHARS) {
+    const cut = label.slice(0, LABEL_MAX_CHARS + 1);
+    const space = cut.lastIndexOf(' ');
+    label = (space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS)).trim();
+  }
+  return label || undefined;
+}
+
+/** The call's language; 'en' when unset. LiveKit's userData getter throws until it is set. */
+function callLanguage(session: AlertSession): string {
+  try {
+    return session.userData?.preferredLanguage ?? 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 const isSpeech = (h: unknown): h is AlertSpeech =>
   typeof (h as AlertSpeech | undefined)?.addDoneCallback === 'function';
 
@@ -188,7 +241,7 @@ type Outcome = 'played' | 'requested' | 'cut' | { failed: string };
  */
 async function sayOnce(
   session: AlertSession,
-  cb: VoiceCallback,
+  ask: () => unknown,
   maxMs = REPLY_WAIT_MS,
   late?: { onLatePlay: () => void; lateMs?: number }
 ): Promise<Outcome> {
@@ -239,7 +292,7 @@ async function sayOnce(
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, onState);
     session._closingSignal?.addEventListener('abort', onClose);
     try {
-      handle = session.generateReply({ instructions: alertInstructions(cb) });
+      handle = ask();
     } catch (error) {
       settle({ failed: String(error) });
       return;
@@ -299,8 +352,24 @@ export function createCallAlertSpeaker(
       );
       if (callEnded(session)) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'call_ended' });
       if (cb.holdIf?.()) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'held' });
+      const line = retryLine(session, cb, attempt);
+      const askFerni = (): unknown =>
+        session.generateReply({ instructions: alertInstructions(cb) });
+      // say throws on realtime pipelines with no TTS, and while the session isn't running or
+      // AMD is: then Ferni is asked, as with the flag off, so the alert is never dropped for it.
+      const ask = (): unknown => {
+        if (line === undefined) return askFerni();
+        try {
+          const speech = session.say?.(line);
+          if (isSpeech(speech)) return speech;
+          say('CALL_ALERT_RETRY_LINE_FAILED', { ...fields, error: 'no_speech_handle' });
+        } catch (error) {
+          say('CALL_ALERT_RETRY_LINE_FAILED', { ...fields, error: String(error) });
+        }
+        return askFerni();
+      };
       // eslint-disable-next-line no-await-in-loop -- one attempt at a time, by design
-      const outcome = await sayOnce(session, cb, opts.replyWaitMs, {
+      const outcome = await sayOnce(session, ask, opts.replyWaitMs, {
         lateMs: opts.latePlayWaitMs,
         // Heard after the drop: a live call report is then delivered, not told again later.
         onLatePlay: () => {
