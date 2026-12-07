@@ -50,6 +50,8 @@ const CLOCK_WORDS: readonly RegExp[] = [
   // "at the end of the day" alone is an idiom ("in the end"), not a deadline
   /\bby (?:the )?end of (?:the )?day\b|\bend of day\b|\beod\b/i,
   /\bin the morning\b/i,
+  /\bnext weekend\b/i,
+  /\bthis week\b/i,
 ];
 
 function isTimeSensitive(words: string): boolean {
