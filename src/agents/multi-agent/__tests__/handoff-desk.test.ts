@@ -267,8 +267,12 @@ describe('HANDOFF_DESK: a follow-up the tool failed is not reported as set', () 
     );
 
   it.each([
-    // productivity/reminders.ts:211, :129, and communication/index.ts:335
-    ['setReminder', "I couldn't set that reminder. Let me try again in a moment."],
+    // productivity/reminders.ts (REMINDER_NOT_SAVED, as the SDK sends it; the bad-time line),
+    // and communication/index.ts:335
+    [
+      'setReminder',
+      '{"success":false,"error":"I couldn\'t save that reminder, so nothing is set.","code":"NOT_SAVED"}',
+    ],
     ['setReminder', 'I couldn\'t understand "blah" as a time. Try something like "in 30 minutes".'],
     ['scheduleReminder', "I can't send that follow-up to Rosa Vega: blocked. Nothing was sent."],
   ])('%s answering %j is asked for, not done', (tool, output) => {

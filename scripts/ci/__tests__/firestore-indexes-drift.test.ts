@@ -10,6 +10,7 @@ import {
   computeDrift,
   databasesInFirebaseJson,
   fixtureDir,
+  PENDING_INDEXES,
   readListing,
   report,
   UNDECLARABLE_TTLS,
@@ -22,6 +23,8 @@ const indexFile = (): IndexFile =>
 const prod = () => readListing(fixtureDir('(default)'));
 const dev = () => readListing(fixtureDir('ferni-dev'));
 const devAllow = UNDECLARABLE_TTLS['ferni-dev'];
+const prodPending = PENDING_INDEXES['(default)'].indexes;
+const devPending = PENDING_INDEXES['ferni-dev'].indexes;
 
 function without(file: IndexFile, group: string, path: string): IndexFile {
   return {
@@ -30,6 +33,25 @@ function without(file: IndexFile, group: string, path: string): IndexFile {
       (o) => !(o.collectionGroup === group && o.fieldPath === path)
     ),
   };
+}
+
+/** The live form of a declared composite: what the database lists once the index is READY. */
+function liveForm(spec: IndexFile['indexes'][number], database: string) {
+  const suffix = [...spec.fields].reverse().find((f) => f.order)?.order ?? 'ASCENDING';
+  return {
+    ...spec,
+    name: `projects/p/databases/${database}/collectionGroups/${spec.collectionGroup}/indexes/x`,
+    queryScope: spec.queryScope ?? 'COLLECTION',
+    fields: [...spec.fields, { fieldPath: '__name__', order: suffix }],
+  };
+}
+/** The listing with every declared composite it lacks created, as after a deploy. */
+function deployed(listing: ReturnType<typeof prod>, database: string): ReturnType<typeof prod> {
+  const lacking = indexFile().indexes.filter(
+    (spec) => computeDrift({ indexes: [spec] }, listing).missing.length > 0
+  );
+  const created = lacking.map((spec) => liveForm(spec, database));
+  return { ...listing, composite: [...listing.composite, ...created] as never };
 }
 
 describe('firestore index drift', () => {
@@ -70,7 +92,11 @@ describe('firestore index drift', () => {
   });
 
   it('removing one TTL policy from the file fails the check with "would delete"', () => {
-    const before = report('(default)', 'fixture', computeDrift(indexFile(), prod()));
+    const before = report(
+      '(default)',
+      'fixture',
+      computeDrift(indexFile(), prod(), {}, prodPending)
+    );
     expect(before.ok).toBe(true);
 
     const after = report(
@@ -176,5 +202,79 @@ describe('firestore index drift', () => {
     const out = report('ferni-dev', 'fixture', computeDrift(indexFile(), listing, devAllow));
     expect(out.ok).toBe(false);
     expect(out.text).toContain('! security_events.expireAt offset=none');
+  });
+});
+
+describe('declared but not live (#4609)', () => {
+  it('a declared composite the listing lacks and nothing pends fails, naming each one', () => {
+    const drift = computeDrift(indexFile(), prod(), {}, []);
+    expect(drift.missing).toHaveLength(12);
+    const out = report('(default)', 'fixture', drift);
+    expect(out.ok).toBe(false);
+    expect(out.text).toContain(
+      'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
+    );
+    expect(out.text).toContain('FAIL: 12 declared index(es) are not live in (default)');
+  });
+
+  it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
+    const p = computeDrift(indexFile(), prod(), {}, prodPending);
+    expect([p.missing, p.stalePending]).toEqual([[], []]);
+    expect(p.pendingCreates).toHaveLength(12);
+    expect(report('(default)', 'fixture', p).ok).toBe(true);
+    const d = computeDrift(indexFile(), dev(), devAllow, devPending);
+    expect([d.missing, d.stalePending]).toEqual([[], []]);
+    expect(report('ferni-dev', 'fixture', d).ok).toBe(true);
+  });
+
+  it('a live index the file does not declare still fails with the pending list in place', () => {
+    const file = indexFile();
+    const gone = file.indexes.find((i) => i.collectionGroup === 'family_checkin_calls');
+    expect(gone).toBeDefined();
+    const out = report(
+      '(default)',
+      'fixture',
+      computeDrift(
+        { ...file, indexes: file.indexes.filter((i) => i !== gone) },
+        prod(),
+        {},
+        prodPending
+      )
+    );
+    expect(out.ok).toBe(false);
+    expect(out.text).toContain('would delete (1)');
+  });
+
+  it('declared and live equal: green with nothing pending', () => {
+    const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, []);
+    expect(drift.wouldDelete).toEqual([]);
+    expect(drift.missing).toEqual([]);
+    expect(report('(default)', 'fixture', drift).ok).toBe(true);
+  });
+
+  it('a pending entry that is live by now fails as stale, so the list cannot outlive the gap', () => {
+    const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, prodPending);
+    expect(drift.stalePending).toHaveLength(12);
+    const out = report('(default)', 'fixture', drift);
+    expect(out.ok).toBe(false);
+    expect(out.text).toContain('FAIL: update PENDING_INDEXES');
+  });
+
+  it('a pending entry for an index the file no longer declares fails as stale', () => {
+    const file = indexFile();
+    const only = file.indexes.filter((i) => i.collectionGroup !== 'life_chapters');
+    const drift = computeDrift({ ...file, indexes: only }, prod(), {}, prodPending);
+    expect(drift.stalePending).toEqual([
+      'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
+    ]);
+  });
+
+  it('every pending list has an owner and a database firebase.json deploys', () => {
+    const deployedTo = databasesInFirebaseJson(REPO).map((d) => d.database);
+    for (const [database, pending] of Object.entries(PENDING_INDEXES)) {
+      expect(deployedTo).toContain(database);
+      expect(pending.owner).not.toBe('');
+      expect(pending.tracking).toMatch(/^#\d+$/);
+    }
   });
 });
