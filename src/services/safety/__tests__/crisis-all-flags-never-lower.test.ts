@@ -23,8 +23,11 @@
  * rejected gate escalation, or on a line the speech coordinator says, or on a non-safety sound or
  * line said beside the reply, which neither reader sees, names rows that show it there
  * (TEXT_SHOWN_ON, TURN_ROUTING_SHOWN_ON, GATE_FAILURE_SHOWN_ON, HAND_BACK_LINE_SHOWN_ON,
- * NON_SAFETY_LINE_REMOVED). A flag that changes only the classifier's prompt names rows in
- * PROMPT_RULES_SHOWN_ON (crisis-prompt-rule-homes.ts); the rest are in
+ * NON_SAFETY_LINE_REMOVED). An owner's opt-out that lets the agent start on a pipeline the gate
+ * cannot run on names rows that show the refusal without it (STARTUP_REFUSAL_SHOWN_ON). A flag
+ * that changes only the classifier's prompt names rows in PROMPT_RULES_SHOWN_ON
+ * (crisis-prompt-rule-homes.ts), and one that changes only whether the caller's words become a
+ * turn names rows in TURN_COMMIT_SHOWN_ON (crisis-turn-commit-homes.ts); the rest are in
  * crisis-flag-homes.ts.
  *
  * Why this exists: #3317 (CRISIS_WORD_BOUNDARIES, closed) made four #2645 warning lines lose
@@ -65,10 +68,12 @@ import {
   NOT_YET_COVERED,
   NOT_YET_COVERED_CEILING,
   READ_CACHE_SHOWN_ON,
+  STARTUP_REFUSAL_SHOWN_ON,
   TEXT_SHOWN_ON,
   TURN_ROUTING_SHOWN_ON,
 } from './crisis-flag-homes.js';
 import { PROMPT_RULES_SHOWN_ON } from './crisis-prompt-rule-homes.js';
+import { TURN_COMMIT_SHOWN_ON } from './crisis-turn-commit-homes.js';
 import {
   CRISIS_FLAGS,
   flagReadsIn,
@@ -411,7 +416,9 @@ describe('every flag a crisis module reads is checked or covered elsewhere', () 
         name in GATE_FAILURE_SHOWN_ON && 'GATE_FAILURE_SHOWN_ON',
         name in HAND_BACK_LINE_SHOWN_ON && 'HAND_BACK_LINE_SHOWN_ON',
         name in PROMPT_RULES_SHOWN_ON && 'PROMPT_RULES_SHOWN_ON',
+        name in TURN_COMMIT_SHOWN_ON && 'TURN_COMMIT_SHOWN_ON',
         name in NON_SAFETY_LINE_REMOVED && 'NON_SAFETY_LINE_REMOVED',
+        name in STARTUP_REFUSAL_SHOWN_ON && 'STARTUP_REFUSAL_SHOWN_ON',
         name in RUNNER_MARKERS && 'RUNNER_MARKERS',
       ].filter(Boolean);
       if (homes.length !== 1) unaccounted.push(`${name}: ${homes.join(', ') || 'nowhere'}`);
@@ -441,7 +448,9 @@ describe('every flag a crisis module reads is checked or covered elsewhere', () 
     ['GATE_FAILURE_SHOWN_ON', GATE_FAILURE_SHOWN_ON],
     ['HAND_BACK_LINE_SHOWN_ON', HAND_BACK_LINE_SHOWN_ON],
     ['PROMPT_RULES_SHOWN_ON', PROMPT_RULES_SHOWN_ON],
+    ['TURN_COMMIT_SHOWN_ON', TURN_COMMIT_SHOWN_ON],
     ['NON_SAFETY_LINE_REMOVED', NON_SAFETY_LINE_REMOVED],
+    ['STARTUP_REFUSAL_SHOWN_ON', STARTUP_REFUSAL_SHOWN_ON],
   ] as const)('finds each %s row in the test file it names', (_home, home) => {
     const missing = Object.entries(home).flatMap(([name, rows]) =>
       rows.length

@@ -15,11 +15,21 @@
  * CALM_TURNS caller turns had no crisis read (a gate decision or a risk noted on the call). The
  * 30 minutes is a placeholder for counsel: the crisis protocol against the 3-hour rule.
  *
+ * A crisis read on this call while the notice is playing (a gate decision, or risk noted) stops it
+ * mid-play: the crisis turn goes first, and the cut notice is not counted, so it waits out the
+ * risk like any due notice. A classifier read still in flight on the call holds a due notice at
+ * any time, past the cap too, until it settles.
+ *
  * @module agents/multi-agent/ai-notice-wiring
  */
 
 import { voice } from '@livekit/agents';
-import { crisisRiskThisCall, onCrisisRiskNoted } from '../../services/safety/index.js';
+import {
+  crisisReadInFlight,
+  crisisRiskThisCall,
+  onCrisisRiskNoted,
+} from '../../services/safety/index.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { CRISIS_GATE_SIGNAL, crisisVerdictPending } from '../safety/crisis-gate-signal.js';
 import {
@@ -46,6 +56,7 @@ const EV = voice.AgentSessionEventTypes;
 interface SpeechHandleLike {
   interrupted: boolean;
   waitForPlayout: () => Promise<void>;
+  interrupt: (force?: boolean) => unknown;
 }
 
 export interface NoticeSession {
@@ -77,6 +88,8 @@ export function installAiNotice(
   let crisisAt = -1;
   /** When each of the last CALM_TURNS turns started, oldest first. */
   const turnStarts: number[] = [];
+  /** The notice now playing, if one is: a crisis read on the call stops it. */
+  let playing: SpeechHandleLike | null = null;
 
   const crisisTurn = (since: number): boolean =>
     crisisAt >= since || crisisVerdictPending(session) !== null;
@@ -100,6 +113,9 @@ export function installAiNotice(
     const text = repeatDue(sessionId, deps);
     if (!text || !quiet()) return;
     if (crisisTurn(since)) return log.info({ sessionId }, 'AI notice due, deferred: crisis turn');
+    if (crisisReadInFlight(sessionId)) {
+      return log.info({ sessionId }, 'AI notice due, deferred: a crisis read in flight');
+    }
     const held = riskHold();
     if (held) return log.info({ sessionId }, `AI notice due, deferred: ${held}`);
     repeatSpeaking(sessionId, true);
@@ -108,13 +124,21 @@ export function installAiNotice(
       handle = session.say(text, { allowInterruptions: true });
     } catch (error) {
       repeatSpeaking(sessionId, false);
-      return log.warn({ sessionId, error: String(error) }, 'AI notice not spoken');
+      return log.warn({ sessionId, ...errorFields(error) }, 'AI notice not spoken');
     }
+    playing = handle;
+    const ended = (): void => {
+      if (playing === handle) playing = null;
+    };
     handle.waitForPlayout().then(
-      () => repeatSpeaking(sessionId, false, !handle.interrupted, deps),
+      () => {
+        ended();
+        repeatSpeaking(sessionId, false, !handle.interrupted, deps); // a cut notice is not counted
+      },
       (error: unknown) => {
+        ended();
         repeatSpeaking(sessionId, false);
-        log.warn({ sessionId, error: String(error) }, 'AI notice playout failed');
+        log.warn({ sessionId, ...errorFields(error) }, 'AI notice playout failed');
       }
     );
   };
@@ -132,6 +156,15 @@ export function installAiNotice(
   };
   const onCrisis = (): void => {
     crisisAt = now();
+    const cut = playing;
+    if (!cut) return;
+    playing = null;
+    try {
+      cut.interrupt(true);
+      log.info({ sessionId }, 'AI notice stopped mid-play: crisis read on the call');
+    } catch (error) {
+      log.warn({ sessionId, ...errorFields(error) }, 'AI notice not stopped');
+    }
   };
   const stopRisk = onCrisisRiskNoted((id) => {
     if (id === sessionId) onCrisis();

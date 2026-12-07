@@ -82,7 +82,7 @@ patchedDependencies:
     hash: 289e095ce146d3b371af69986571c892b4a7ebc978281e28050e77e8c0360aa5
     path: patches/@livekit__agents-plugin-google@1.11.1.patch
   '@livekit/agents@1.11.1':
-    hash: d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f
+    hash: 9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6
     path: patches/@livekit__agents@1.11.1.patch
 
 importers:
@@ -124,19 +124,19 @@ importers:
         version: 4.3.2(@types/node@22.20.5)
       '@livekit/agents':
         specifier: 1.11.1
-        version: 1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
+        version: 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/agents-plugin-cartesia':
         specifier: 1.11.1
-        version: 1.11.1(patch_hash=f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1)(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)
+        version: 1.11.1(patch_hash=f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)
       '@livekit/agents-plugin-google':
         specifier: 1.11.1
-        version: 1.11.1(patch_hash=289e095ce146d3b371af69986571c892b4a7ebc978281e28050e77e8c0360aa5)(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(ws@8.23.1)(zod@4.6.7)
+        version: 1.11.1(patch_hash=289e095ce146d3b371af69986571c892b4a7ebc978281e28050e77e8c0360aa5)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(ws@8.23.1)(zod@4.6.7)
       '@livekit/agents-plugin-openai':
         specifier: 1.11.1
-        version: 1.11.1(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)
+        version: 1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)
       '@livekit/agents-plugin-silero':
         specifier: 1.11.1
-        version: 1.11.1(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)
+        version: 1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)
       '@livekit/noise-cancellation-node':
         specifier: ^0.3.0
         version: 0.3.0(@livekit/rtc-node@1.2.3)
@@ -8991,9 +8991,9 @@ snapshots:
 
   '@levischuck/tiny-cbor@0.2.11': {}
 
-  '@livekit/agents-plugin-cartesia@1.11.1(patch_hash=f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1)(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)':
+  '@livekit/agents-plugin-cartesia@1.11.1(patch_hash=f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)':
     dependencies:
-      '@livekit/agents': 1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/rtc-node': 1.2.3
       ws: 8.23.1
       zod: 4.6.7
@@ -9001,10 +9001,10 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents-plugin-google@1.11.1(patch_hash=289e095ce146d3b371af69986571c892b4a7ebc978281e28050e77e8c0360aa5)(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(ws@8.23.1)(zod@4.6.7)':
+  '@livekit/agents-plugin-google@1.11.1(patch_hash=289e095ce146d3b371af69986571c892b4a7ebc978281e28050e77e8c0360aa5)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@google/genai': 2.32.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))
-      '@livekit/agents': 1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/mutex': 1.1.1
       '@livekit/rtc-node': 1.2.3
       '@types/json-schema': 7.0.15
@@ -9019,9 +9019,9 @@ snapshots:
       - ws
       - zod
 
-  '@livekit/agents-plugin-openai@1.11.1(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)':
+  '@livekit/agents-plugin-openai@1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)':
     dependencies:
-      '@livekit/agents': 1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/rtc-node': 1.2.3
       openai: 6.44.0(ws@8.23.1)(zod@4.6.7)
       ws: 8.23.1
@@ -9030,9 +9030,9 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents-plugin-silero@1.11.1(@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)':
+  '@livekit/agents-plugin-silero@1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)':
     dependencies:
-      '@livekit/agents': 1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/rtc-node': 1.2.3
       onnxruntime-node: 1.30.0
       ws: 8.23.1
@@ -9040,7 +9040,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents@1.11.1(patch_hash=d78d300fdaf8fca5e81655e371d1e3e15ed4c7080d5e5d5cbb214eeff516c16f)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)':
+  '@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.5)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
       '@livekit/av': 10.1.0

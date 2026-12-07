@@ -126,10 +126,14 @@ const DONE =
  */
 const NEGATED = /(?:\bnot|n't|\bnever|\bno|\bnothing(?:'s)?|\bnone)\b[^.!?,;]{0,16}$/i;
 
-/** True if the reply says the task got done; a negated mention ("it's not booked") is not a claim. */
+/**
+ * True if the reply says the task got done; a negated mention ("it's not booked") is not a claim.
+ * Curly apostrophes become straight ones first, so "You’re set" and "isn’t booked" read the same.
+ */
 export function claimsCompletion(reply: string): boolean {
-  for (const m of reply.matchAll(DONE)) {
-    const before = reply.slice(0, m.index).split(/[.!?]/).pop() ?? '';
+  const text = reply.replace(/[\u2018\u2019]/g, "'");
+  for (const m of text.matchAll(DONE)) {
+    const before = text.slice(0, m.index).split(/[.!?]/).pop() ?? '';
     if (!NEGATED.test(before)) return true;
   }
   return false;

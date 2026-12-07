@@ -34,6 +34,7 @@ import {
   type RecallFact,
 } from '../../../memory/recall/session-recall.js';
 import { getDisplayName } from '../../../personas/persona-ids.js';
+import { formatInZone } from '../../../utils/time-zone.js';
 import {
   assembleContextPacket,
   type ContextPacket,
@@ -172,8 +173,12 @@ export interface TurnParts {
 function localTime(now: number, timeZone: string | undefined): string | undefined {
   if (!timeZone) return undefined;
   try {
-    const at = { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone } as const;
-    return new Date(now).toLocaleString('en-US', at);
+    // One formatter per zone (toLocaleString with options builds a new one every turn)
+    return formatInZone(new Date(now), timeZone, {
+      weekday: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   } catch {
     return undefined; // not an IANA zone
   }

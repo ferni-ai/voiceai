@@ -5,7 +5,7 @@
  * built per call writes, the lines to the same words, and that writing builds no formatter once a
  * zone and option set have been seen.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { formatInZone } from '../../../utils/time-zone.js';
 import { FERNI_HOME_TIME_ZONE, ferniClockLine, localClockContext } from '../local-clock.js';
@@ -84,7 +84,38 @@ describe('day and time words from formatters kept per zone and option set', () =
     expect(formatInZone(at, 'Asia/Kolkata', OPTION_SETS[0])).toBe('Saturday'); // positive control
   });
 
-  it('builds no Intl.DateTimeFormat to write a day or time once its zone and options were seen', () => {
+  it('leaves the shared text cache one key short of its bound, for the next row', async () => {
+    // The next row must not depend on what rows before it put in the cache. This row leaves it at
+    // 1,999 keys, so the next row's own first-sight keys would pass 2,000 and start the cache over
+    // if it read this copy of the module instead of loading a fresh one.
+    vi.resetModules();
+    const { formatInZone: format } = await import('../../../utils/time-zone.js');
+    const Real = Intl.DateTimeFormat;
+    let built = 0;
+    const counting = new Proxy(Real, {
+      construct(target, args) {
+        built++;
+        return Reflect.construct(target, args) as object;
+      },
+    });
+    try {
+      Intl.DateTimeFormat = counting;
+      for (let i = 1; i <= 1999; i++) {
+        const options: Record<string, unknown> = { weekday: 'long', [`filler${i}`]: 1 };
+        format(instants[0], 'UTC', options as Intl.DateTimeFormatOptions);
+      }
+    } finally {
+      Intl.DateTimeFormat = Real;
+    }
+    expect(built).toBe(1999); // a fresh copy: one formatter per key, none started over
+  });
+
+  it('builds no Intl.DateTimeFormat to write a day or time once its zone and options were seen', async () => {
+    // A fresh copy of the module (and of the line that reads it), so the count does not depend on
+    // what earlier rows left in the cache
+    vi.resetModules();
+    const { formatInZone } = await import('../../../utils/time-zone.js');
+    const { unknownZoneLine } = await import('../world-now.js');
     const Real = Intl.DateTimeFormat;
     let built = 0;
     const counting = new Proxy(Real, {
@@ -114,5 +145,89 @@ describe('day and time words from formatters kept per zone and option set', () =
       Intl.DateTimeFormat = Real;
     }
     expect(built).toBe(0);
+  });
+
+  it('keeps exactly 2,000 formatters: the 2,001st zone and option set starts over', async () => {
+    // A fresh copy of the module, so the cache starts empty and every count below is exact
+    vi.resetModules();
+    const { formatInZone: format } = await import('../../../utils/time-zone.js');
+    const at = new Date('2028-03-06T23:30:00Z'); // already Tuesday in Kiritimati
+    const weekday = { weekday: 'long' } as const;
+    // An option Intl ignores still makes a new key
+    const unused = (i: number): Intl.DateTimeFormatOptions => {
+      const options: Record<string, unknown> = { ...weekday, [`unused${i}`]: 1 };
+      return options as Intl.DateTimeFormatOptions;
+    };
+    const Real = Intl.DateTimeFormat;
+    let built = 0;
+    const counting = new Proxy(Real, {
+      construct(target, args) {
+        built++;
+        return Reflect.construct(target, args) as object;
+      },
+    });
+    try {
+      Intl.DateTimeFormat = counting;
+      expect(format(at, 'Pacific/Kiritimati', weekday)).toBe('Tuesday'); // key 1
+      for (let i = 1; i <= 1999; i++) format(at, 'UTC', unused(i)); // keys 2-2,000
+      expect(built).toBe(2000); // one formatter per key, all kept
+      built = 0;
+      expect(format(at, 'Pacific/Kiritimati', weekday)).toBe('Tuesday');
+      expect(built).toBe(0); // 2,000 keys held: Kiritimati is still kept
+      format(at, 'UTC', unused(2000)); // key 2,001 starts over
+      built = 0;
+      expect(format(at, 'Pacific/Kiritimati', weekday)).toBe('Tuesday');
+      expect(built).toBe(1); // so Kiritimati is built again, once
+      built = 0;
+      format(at, 'Pacific/Kiritimati', weekday);
+      expect(built).toBe(0); // and kept again
+    } finally {
+      Intl.DateTimeFormat = Real;
+      vi.resetModules();
+    }
+  });
+
+  it('keeps exactly 500 wall-clock formatters: the 501st zone key starts over', async () => {
+    // A fresh copy of the module, so the cache starts empty and every count below is exact
+    vi.resetModules();
+    const { wallTimeIn: wall } = await import('../../../utils/time-zone.js');
+    const at = new Date('2028-03-06T23:30:00Z'); // 13:30 on Mar 7 in Kiritimati, 15:30 on Mar 6 in LA
+    const kiritimati = { year: 2028, month: 3, day: 7, hour: 13, minute: 30 };
+    const la = { year: 2028, month: 3, day: 6, hour: 15, minute: 30 };
+    // Intl takes a zone in any letter case, and each spelling is a new key
+    const letters = 'America/Los_Angeles';
+    const spelling = (i: number): string => {
+      let bit = 0;
+      return [...letters]
+        .map((c) => (/[a-z]/i.test(c) ? ((i >> bit++) & 1 ? c.toUpperCase() : c.toLowerCase()) : c))
+        .join('');
+    };
+    const Real = Intl.DateTimeFormat;
+    let built = 0;
+    const counting = new Proxy(Real, {
+      construct(target, args) {
+        built++;
+        return Reflect.construct(target, args) as object;
+      },
+    });
+    try {
+      Intl.DateTimeFormat = counting;
+      expect(wall(at, 'Pacific/Kiritimati')).toEqual(kiritimati); // key 1
+      for (let i = 1; i <= 499; i++) expect(wall(at, spelling(i))).toEqual(la); // keys 2-500
+      expect(built).toBe(500); // one formatter per key, all kept
+      built = 0;
+      expect(wall(at, 'Pacific/Kiritimati')).toEqual(kiritimati);
+      expect(built).toBe(0); // 500 keys held: Kiritimati is still kept
+      expect(wall(at, spelling(500))).toEqual(la); // key 501 starts over
+      built = 0;
+      expect(wall(at, 'Pacific/Kiritimati')).toEqual(kiritimati);
+      expect(built).toBe(1); // so Kiritimati is built again, once
+      built = 0;
+      wall(at, 'Pacific/Kiritimati');
+      expect(built).toBe(0); // and kept again
+    } finally {
+      Intl.DateTimeFormat = Real;
+      vi.resetModules();
+    }
   });
 });
