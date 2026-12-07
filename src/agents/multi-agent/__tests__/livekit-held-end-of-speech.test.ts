@@ -1,5 +1,5 @@
 /**
- * Pins our @livekit/agents patch (patches/@livekit__agents@1.9.3.patch,
+ * Pins our @livekit/agents patch (patches/@livekit__agents@1.11.1.patch,
  * END_OF_SPEECH_PASSTHROUGH): a caller who finishes just as Ferni's reply starts
  * still gets a turn.
  *

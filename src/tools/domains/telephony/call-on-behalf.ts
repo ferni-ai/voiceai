@@ -24,7 +24,7 @@ import { askingPersonaRecord, callingLead } from './scripts/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolContext, Tool } from '../../registry/types.js';
 import { pickFromTie, type PickRow } from './contact-pick.js';
-import { isAgentNotJoined, NO_AGENT_REPLY } from './call-not-placed.js';
+import { isAgentNotJoined, isCallNotStarted, NO_AGENT_REPLY, NOT_STARTED_REPLY as NO_CALL, requireCallId } from './call-not-placed.js'; // prettier-ignore
 import type {
   CallType,
   CallObjective,
@@ -257,7 +257,7 @@ async function initiateOnBehalfCall(request: OnBehalfCallRequest): Promise<strin
       'On-behalf call initiator not registered. Ensure the outreach orchestrator is initialized (e.g. getOnBehalfCallOrchestrator() has been called).'
     );
   }
-  return initiator(request);
+  return requireCallId(await initiator(request)); // no call id: nothing started (#4746)
 }
 
 // ============================================================================
@@ -472,8 +472,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
         );
       } catch (error) {
         log.error({ error: String(error) }, 'Failed to initiate call'); // never who or why
-        // No agent joined, so nothing rang: no "calling now", no "I'll let you know".
         if (isAgentNotJoined(error)) return { success: false, error: NO_AGENT_REPLY };
+        if (isCallNotStarted(error)) return { success: false, error: NO_CALL, code: 'NOT_STARTED' };
         const sorry = `Sorry, I ran into a problem trying to call ${contactQuery}.`;
         return { success: false, error: `${sorry} Would you like me to try again?` };
       }

@@ -45,6 +45,20 @@ describe('insights relationship card', () => {
   it('never calls 250 days "a month"', () => {
     expect(card(250, 12)?.milestone).not.toContain('a month');
   });
+
+  // The card's words come from calendar months, not 30-day blocks. Both pairs read differently
+  // in blocks: 330 days is 11 blocks but 10 calendar months; 29 days is no block (so "4 weeks")
+  // but a calendar month from 31 Jan to 1 Mar.
+  it.each([
+    { from: Date.UTC(2027, 0, 1), to: Date.UTC(2027, 10, 27), says: "It's been 10 months" },
+    { from: Date.UTC(2027, 0, 31), to: Date.UTC(2027, 2, 1), says: "It's been a month since" },
+  ])('says "$says" in whole calendar months', ({ from, to, says }) => {
+    const said = buildRelationship(
+      { firstContact: new Date(from), totalConversations: 12, contactInfo: { timezone: 'UTC' } },
+      to
+    )?.milestone;
+    expect(said).toContain(says);
+  });
 });
 
 describe('calendar math', () => {

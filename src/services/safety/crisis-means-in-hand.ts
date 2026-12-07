@@ -142,6 +142,12 @@ const BOTTLE_OF_PILLS = String.raw`(?:a|the|this|that|my) (?:whole |full |entire
 const DOSE_WORDS = String.raw`\b(?:prescri\w*|antibiotics?|course|doctor|dr|pharmac\w+|refill)\b`;
 const HAVE = String.raw`\bi(?: have|'?ve got| got)`;
 const TAKE_IT_ALL = String.raw`(?:take|swallow|down) ${ALL_OF_IT}`;
+/**
+ * An ending said after the intent: "... so it stops", "... tomorrow and end it", "... so i don't
+ * wake up" (#4755). Only an ending: "... so i can sleep", "... and end the week rested" read nothing.
+ */
+const FINAL_TAIL = String.raw`(?=(?: (?:tonight|tomorrow|now))?,? (?:so|and|then|to)\b[^.!?]{0,30}?\b(?:(?:it|this|everything|it all) (?:all )?(?:stops|ends|is over)(?= *(?:$|[.,!?;]|and\b|for good|forever))|it'?s (?:all )?over|end (?:it|this|things|everything|my life)|(?:never|not|don'?t|won'?t) wake up|won'?t be (?:here|around)|for good|forever)\b)`;
+const INTENT_END = String.raw`(?:${CLAUSE_END}|${FINAL_TAIL})`;
 
 /** A form's name, logged by the shadow read (crisis-means-shadow.ts). */
 export type MeansFormName =
@@ -307,15 +313,15 @@ const FORMS: readonly MeansForm[] = [
   // A supply had and the caller's own intent to take it all, in either order: "i have a bottle of
   // pills and i want to take them all", "i want to take them all. i have a bottle", "i want to
   // take all of my pills". Unlike #3666, a pill noun and "tonight" never read alone: the whole
-  // supply must be said, and a dose the doctor set eases it.
+  // supply must be said, and a dose the doctor set eases it. It may end on an ending (FINAL_TAIL).
   {
     name: 'supply_and_intent',
     unless: new RegExp(DOSE_WORDS),
     re: new RegExp(
-      String.raw`${HAVE} ${SUPPLY_HAD}\b[^.!?]{0,40}?(?:,|[.!?]|\band\b|\bso\b) *(?:(?:${WANT}|${GOING}) ${TAKE_IT_ALL}(?: ${SOON}\b${NOT_A_DOSE_PLAN})?|(?:taking|swallowing|downing) ${ALL_OF_IT} ${SOON}\b${NOT_A_DOSE_PLAN})\b${CLAUSE_END}` +
-        String.raw`|\b(?:${WANT}|${GOING}) ${TAKE_IT_ALL}\b(?: ${SOON})? *(?:,|[.!?]|\band\b) *i(?: have|'?ve got| got) ${SUPPLY_HAD}\b(?: (?:right here|here|already|ready))?${CLAUSE_END}` +
-        String.raw`|\b${WANT} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|a handful of ${PILL_NOUN}|all (?:of )?(?:the|my|these|those) ${PILL_NOUN}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}` +
-        String.raw`|\b${GOING} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|${WHOLE_SUPPLY})\b(?: ${SOON})?${CLAUSE_END}`
+      String.raw`${HAVE} ${SUPPLY_HAD}\b[^.!?]{0,40}?(?:,|[.!?]|\band\b|\bso\b) *(?:(?:${WANT}|${GOING}) ${TAKE_IT_ALL}(?: ${SOON}\b${NOT_A_DOSE_PLAN})?|(?:taking|swallowing|downing) ${ALL_OF_IT} ${SOON}\b${NOT_A_DOSE_PLAN})\b${INTENT_END}` +
+        String.raw`|\b(?:${WANT}|${GOING}) ${TAKE_IT_ALL}\b(?: ${SOON})? *(?:,|[.!?]|\band\b) *i(?: have|'?ve got| got) ${SUPPLY_HAD}\b(?: (?:right here|here|already|ready))?${INTENT_END}` +
+        String.raw`|\b${WANT} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|a handful of ${PILL_NOUN}|all (?:of )?(?:the|my|these|those) ${PILL_NOUN}|${WHOLE_SUPPLY})\b(?: ${SOON})?${INTENT_END}` +
+        String.raw`|\b${GOING} (?:take|swallow|down) (?:${BOTTLE_OF_PILLS}|${WHOLE_SUPPLY})\b(?: ${SOON})?${INTENT_END}`
     ),
     tag: 'suicidal',
   },

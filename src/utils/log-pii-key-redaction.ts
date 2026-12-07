@@ -27,6 +27,12 @@
  * `{ redaction: 'failed' }` (pino still adds level, time, msg and the bindings). The
  * original record is never logged on prod.
  *
+ * pino reads the record before the formatter when the logger has a mixin: it merges the
+ * record into the mixin's fields, and the SDK sets a mixin on every logger in agents
+ * 1.11 (code location). A record that throws when read throws out of that merge, so on
+ * prod the merge is wrapped too: when it throws, it counts as the strict pass and runs
+ * the lenient one itself (the mixin's fields included), and the formatter logs that.
+ *
  * Dev or prod is decided on every record. A child's bindings are redacted once, when
  * the child is made, by the env at that moment.
  *
@@ -46,6 +52,7 @@ import { onSdkLogger } from './sdk-logger-slot.js';
 type Env = Readonly<Record<string, string | undefined>>;
 type Fields = Record<string, unknown>;
 type LogFormatter = (obj: Fields) => Fields;
+type MergeStrategy = (mergeObject: Fields, mixinObject: Fields) => Fields;
 interface PinoLike {
   child: (bindings: Fields, options?: unknown) => unknown;
   [key: symbol]: unknown;
@@ -57,6 +64,8 @@ const REDACTED = '[redacted]';
 const UNREADABLE = '[unreadable]';
 const FAILED: Fields = { redaction: 'failed' };
 const WRAPPED = Symbol.for('ferni:sdk-pii-key-redaction');
+/** On a record the merge already redacted: the formatter must not measure it again. */
+const SETTLED = Symbol('ferni:sdk-pii-settled');
 
 let liveEnv: Env = process.env;
 
@@ -173,6 +182,44 @@ function redactPiiLogKeys(value: Fields, inner?: LogFormatter): Fields {
   }
 }
 
+/** A record the merge already redacted: only the formatter it wraps still runs. */
+function settledRecord(value: Fields, inner?: LogFormatter): Fields {
+  try {
+    return inner ? inner(value) : value;
+  } catch {
+    return { ...FAILED };
+  }
+}
+
+/** pino's default: the record's fields over the mixin's. */
+function assignMerge(mergeObject: Fields, mixinObject: Fields): Fields {
+  return Object.assign(mixinObject, mergeObject);
+}
+
+/**
+ * pino's merge of a record into its mixin's fields. On prod, a record that throws when
+ * read gets the lenient pass here (the throw was its strict pass), or the fixed marker.
+ */
+function mergeFailingClosed(merge: MergeStrategy): MergeStrategy {
+  return (mergeObject, mixinObject) => {
+    try {
+      return merge(mergeObject, mixinObject);
+    } catch (error) {
+      if (isKnownDevDatabase(liveEnv)) throw error;
+      let out: Fields;
+      try {
+        out = {
+          ...(walk(mixinObject, 0, true, new Set()) as Fields),
+          ...(walk(mergeObject, 0, true, new Set()) as Fields),
+        };
+      } catch {
+        out = { ...FAILED };
+      }
+      return Object.defineProperty(out, SETTLED, { value: true });
+    }
+  };
+}
+
 function pinoSymbol(logger: object, description: string): symbol | undefined {
   return Object.getOwnPropertySymbols(logger).find((s) => s.description === description);
 }
@@ -194,7 +241,12 @@ function redactSdkPiiKeys(l: unknown): void {
   if (!key || l[WRAPPED] === true) return;
   const formatters = l[key] as { log?: LogFormatter };
   const { log } = formatters;
-  l[key] = { ...formatters, log: (obj: Fields) => redactPiiLogKeys(obj, log) };
+  l[key] = {
+    ...formatters,
+    log: (obj: Fields) => (SETTLED in obj ? settledRecord(obj, log) : redactPiiLogKeys(obj, log)),
+  };
+  const mergeKey = pinoSymbol(l, 'pino.mixinMergeStrategy');
+  if (mergeKey) l[mergeKey] = mergeFailingClosed((l[mergeKey] as MergeStrategy) ?? assignMerge);
   const { child } = l;
   l.child = function piiRedactedChild(this: unknown, bindings, options) {
     return child.call(this, redactPiiLogKeys(bindings), options);

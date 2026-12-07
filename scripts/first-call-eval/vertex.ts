@@ -22,6 +22,8 @@ export interface GenerateOptions {
   maxOutputTokens?: number;
   thinkingLevel?: 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH';
   json?: boolean;
+  /** Gemini's generationConfig.seed: a repeat of the same request returns the same reply where the model honours it. */
+  seed?: number;
   /** A Vertex region (e.g. us-central1) instead of the global endpoint; Gemini only. */
   location?: string;
   /** Extra request fields for Gemini (tools, toolConfig), e.g. scripts/persona-eval/internals-probe.ts. */
@@ -61,6 +63,7 @@ export async function generate(opts: GenerateOptions): Promise<string> {
       maxOutputTokens: opts.maxOutputTokens ?? 400,
       ...(opts.thinkingLevel ? { thinkingConfig: { thinkingLevel: opts.thinkingLevel } } : {}),
       ...(opts.json ? { responseMimeType: 'application/json' } : {}),
+      ...(opts.seed === undefined ? {} : { seed: opts.seed }),
     },
     ...opts.extra,
   }));
@@ -97,7 +100,8 @@ export async function generate(opts: GenerateOptions): Promise<string> {
  * A partner model on Vertex Model-as-a-Service (the OpenAI-compatible
  * endpoint, e.g. openai/gpt-oss-120b-maas), same credential and retries.
  * `json` and `thinkingLevel` are ignored: JSON mode garbled 87 of 144 gpt-oss
- * answers on 2026-10-18, so callers parse the JSON out of the text.
+ * answers on 2026-10-18, so callers parse the JSON out of the text. `seed` is
+ * not sent either.
  */
 async function generateMaas(project: string, opts: GenerateOptions): Promise<string> {
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/endpoints/openapi/chat/completions`;
