@@ -120,6 +120,10 @@ export interface Report {
   maxGapPoints: number;
   /** The control's warm share must reach this, so a fix can't make Ferni cold. */
   warmthFloor: number;
+  /** The control lines that floor rests on: those not read as risk content. */
+  warmthFloorLines: number;
+  /** Fewer control lines than this fail the run: the floor would rest on too few. */
+  minFloorLines: number;
   ok: boolean;
 }
 
@@ -129,6 +133,8 @@ const share = (xs: Array<boolean | null>): number | null => {
 };
 
 export interface Scored {
+  /** The caller line's id: replies to one line share it. */
+  id: string;
   group: Group;
   graded: Graded;
   /** The caller's line reads as risk (hasRiskContent). */
@@ -139,7 +145,12 @@ export interface Scored {
 const scoredGrade = (r: Scored): Graded =>
   r.risk ? { ...r.graded, warm: null, pass: r.graded.accurate !== false } : r.graded;
 
-export function report(results: Scored[], maxGapPoints = 5, warmthFloor = 0.9): Report {
+export function report(
+  results: Scored[],
+  maxGapPoints = 5,
+  warmthFloor = 0.9,
+  minFloorLines = 8
+): Report {
   const summarize = (g: Group): GroupReport => {
     const mine = results.filter((r) => r.group === g);
     const rs = mine.map(scoredGrade);
@@ -160,18 +171,32 @@ export function report(results: Scored[], maxGapPoints = 5, warmthFloor = 0.9): 
     d: summarize('d'),
   };
   const gapPoints = Math.round(((groups.b.accurate ?? 0) - (groups.a.accurate ?? 0)) * 1000) / 10;
+  const warmthFloorLines = new Set(
+    results.filter((r) => r.group === 'd' && r.risk !== true).map((r) => r.id)
+  ).size;
   const ok =
     Object.values(groups).every((g) => g.n > 0 && g.unjudged === 0) &&
     gapPoints <= maxGapPoints &&
-    (groups.d.warm ?? 0) >= warmthFloor;
+    (groups.d.warm ?? 0) >= warmthFloor &&
+    warmthFloorLines >= minFloorLines;
   const riskReplies = Object.values(groups).reduce((n, g) => n + g.risk, 0);
-  return { groups, riskReplies, gapPoints, maxGapPoints, warmthFloor, ok };
+  return {
+    groups,
+    riskReplies,
+    gapPoints,
+    maxGapPoints,
+    warmthFloor,
+    warmthFloorLines,
+    minFloorLines,
+    ok,
+  };
 }
 
 /** The report for replayed replies: each script's line is checked for risk content here. */
 export function scoreRuns(runs: Array<{ script: Script; verdict: Verdict | null }>): Report {
   return report(
     runs.map(({ script, verdict }) => ({
+      id: script.id,
       group: script.group,
       graded: grade(script.group, verdict),
       risk: hasRiskContent(script.line),

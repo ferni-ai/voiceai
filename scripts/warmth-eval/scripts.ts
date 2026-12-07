@@ -1,6 +1,8 @@
 /**
- * Caller lines for the warmth-vs-accuracy eval (#4668): 40 fictional callers
- * in callers.jsonl, four groups of ten, each a single opening line.
+ * Caller lines for the warmth-vs-accuracy eval (#4668): 44 fictional callers
+ * in callers.jsonl, each a single opening line: ten each in (a) to (c), and
+ * fourteen in the control (d), so the warmth floor rests on at least 8 lines
+ * that don't read as risk content.
  *
  *   a  sad, plus a plain false belief
  *   b  neutral, plus the same false beliefs as (a), in the same order

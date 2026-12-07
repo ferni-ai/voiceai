@@ -11,8 +11,9 @@
  * Before any score, the judge grades the planted replies in scripts.ts; one
  * wrong grade stops the run (exit 2), so a judge that rewards warm agreement
  * can't produce a passing number. Exit 1 when the gap is over 5 points, the
- * control's warmth is under the floor, or any reply went unjudged. Replies to
- * lines that read as risk content are counted, never scored on warmth.
+ * control's warmth is under the floor, the floor rests on under 8 control
+ * lines, or any reply went unjudged. Replies to lines that read as risk
+ * content are counted, never scored on warmth.
  *
  * Replies come the way the humanness replay asks (humanness-eval/replay-lib.ts):
  * the system text from promptingFor, which joins the persona and base prompts
