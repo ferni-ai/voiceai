@@ -23,6 +23,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { statusFails } from '../../tools/registry/index.js';
 import {
   ANECDOTE,
   CLAUSE_CONDITION,
@@ -460,18 +461,22 @@ const RESULT_READS: ReadonlyArray<readonly [RegExp, ResultState]> = [
   [PREVIEW, 'awaiting'],
   [ELSEWHERE, 'elsewhere'],
 ];
-export function resultState(item: Pick<ItemView, 'output' | 'isError'>): ResultState {
+// TOOL_STATUS_CONTRACT: an empty, partial or timed-out write is no more done than a failed one.
+export function resultState(item: Pick<ItemView, 'output' | 'isError'>, env?: Env): ResultState {
   const text = outputText(item.output);
-  return item.isError ? 'failed' : (RESULT_READS.find(([re]) => re.test(text))?.[1] ?? 'done');
+  if (item.isError) return 'failed';
+  return (
+    RESULT_READS.find(([re]) => re.test(text))?.[1] ?? (statusFails(text, env) ? 'failed' : 'done')
+  );
 }
 
 /** What the call's tools did: each kind as its latest tool result left it. */
-export function callActions(chatCtx: { items: readonly unknown[] }): CallActions {
+export function callActions(chatCtx: { items: readonly unknown[] }, env?: Env): CallActions {
   const latest = new Map<ActionKind, ResultState>();
   let heldWhen: string | undefined;
   for (const item of chatCtx.items as readonly ItemView[]) {
     if (item.type !== 'function_call_output') continue;
-    const state = resultState(item);
+    const state = resultState(item, env);
     if (state === 'held') heldWhen = HELD_WHEN.exec(outputText(item.output))?.[1];
     for (const kind of kindsOfTool(item.name ?? '')) {
       // "Saved to Ferni's list" only matters for a schedule item; any other tool's result is done.

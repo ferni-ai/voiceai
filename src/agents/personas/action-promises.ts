@@ -126,9 +126,9 @@ interface TurnItem {
 }
 
 /** The call ids whose tool result refused or failed. */
-function failedCallIds(items: readonly TurnItem[]): Set<string> {
+function failedCallIds(items: readonly TurnItem[], env: Env): Set<string> {
   const failed = items.filter(
-    (item) => item.type === 'function_call_output' && resultState(item) === 'failed'
+    (item) => item.type === 'function_call_output' && resultState(item, env) === 'failed'
   );
   return new Set(failed.flatMap((item) => (item.callId ? [item.callId] : [])));
 }
@@ -161,7 +161,9 @@ export function kindsRunThisTurn(
 ): Set<ClaimKind> {
   const kinds = new Set<ClaimKind>();
   const items = chatCtx.items as readonly TurnItem[];
-  const failed = flagOn('ACTION_PROMISE_KEPT_ON_SUCCESS', env) ? failedCallIds(items) : undefined;
+  const failed = flagOn('ACTION_PROMISE_KEPT_ON_SUCCESS', env)
+    ? failedCallIds(items, env)
+    : undefined;
   for (const item of toolItemsThisTurn(items)) {
     if (item.callId && failed?.has(item.callId)) continue; // the call and its failed result
     for (const kind of kindsOfTool(item.name ?? '')) kinds.add(kind);

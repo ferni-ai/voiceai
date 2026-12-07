@@ -230,7 +230,8 @@ async function checkActionClaims<T>(
   if (stream === null || stream === undefined) return stream;
   if (!actionClaimGuardEnabled(env)) return withAnnouncedCheckLog(stream, tools, env);
   const reader = (stream as unknown as ReadableStream<Chunk>).getReader();
-  const { done, failed, awaiting, elsewhere, held, heldWhen }: SeenActions = callActions(chatCtx);
+  const seen: SeenActions = callActions(chatCtx, env); // TOOL_STATUS_CONTRACT reads env too
+  const { done, failed, awaiting, elsewhere, held, heldWhen } = seen;
   const grounded = flagOn('GROUNDED_CLAIMS', env); // claims stand only on a tool's run
   // A plain yes to the read-back: the tool sends on its next call, so the claim may stand.
   const yesTurn = isClearYes(lastCallerWords(chatCtx));

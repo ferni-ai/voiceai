@@ -46,6 +46,9 @@ export function setToolErrorPort(next: ToolErrorPort | undefined): void {
   port = next;
 }
 
+/** True when the SDK runs this tool for the model on a live call (tool-status.ts reads it too). */
+export const sdkToolRun = (opts: unknown): boolean => port?.sdkRun(opts) === true;
+
 /** Domains whose results are never changed: the crisis lane's tools. */
 const EXEMPT_DOMAINS: ReadonlySet<string> = new Set([
   'crisis',
@@ -57,7 +60,8 @@ const EXEMPT_DOMAINS: ReadonlySet<string> = new Set([
 /** Support tools outside those domains (referral rings a support person). */
 const EXEMPT_IDS: ReadonlySet<string> = new Set(['sendSupportCall']);
 
-const exempt = (def: ToolDefinition): boolean =>
+/** The result layers (this one and tool-status.ts) leave these definitions untouched. */
+export const resultLayerExempt = (def: ToolDefinition): boolean =>
   EXEMPT_IDS.has(def.id) ||
   EXEMPT_DOMAINS.has(def.domain) ||
   (def.additionalDomains ?? []).some((d) => EXEMPT_DOMAINS.has(d));
@@ -67,7 +71,7 @@ const exempt = (def: ToolDefinition): boolean =>
  * symbol. Re-registering the stored definition (parallel init) must not stack a second wrapper.
  */
 const REGISTERED = Symbol.for('ferni.tools.userIdGuardApplied');
-const builtByRegister = (def: ToolDefinition): boolean =>
+export const builtByRegister = (def: ToolDefinition): boolean =>
   Reflect.get(def.create, REGISTERED) === true;
 
 /** The JSON the model would read for a `{ success: false }` result, or undefined for any other. */
@@ -84,7 +88,7 @@ function failureText(result: unknown): string | undefined {
 interface Runnable {
   execute: (...args: unknown[]) => Promise<unknown>;
 }
-const runnable = (t: unknown): t is Runnable =>
+export const runnable = (t: unknown): t is Runnable =>
   typeof t === 'object' && t !== null && typeof (t as Partial<Runnable>).execute === 'function';
 
 function wrapTool(t: unknown, toolId: string): unknown {
@@ -107,7 +111,7 @@ function wrapTool(t: unknown, toolId: string): unknown {
  * (read each time a tool is built). An exempt definition comes back as the same object.
  */
 export function withToolResultErrors(definition: ToolDefinition, env?: Env): ToolDefinition {
-  if (exempt(definition) || builtByRegister(definition)) return definition;
+  if (resultLayerExempt(definition) || builtByRegister(definition)) return definition;
   const build = definition.create;
   const create = (ctx: ToolContext): Tool => {
     const tool: unknown = build(ctx);
