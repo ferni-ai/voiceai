@@ -48,6 +48,7 @@ import { startWithin } from './music-start.js';
 import { listeningUnavailable, NOT_YOUR_SPOTIFY, notLinkedReply } from './music-honesty.js';
 import { noteMusicRequest, playAmbientMusic, resetAmbientSession } from './ambient-play.js';
 import { getParameterDescription, getToolDescription } from '../../utils/tool-descriptions.js';
+import { failure } from '../../utils/tool-wrapper.js';
 
 // ============================================================================
 // MUSIC SOURCE CONFIGURATION
@@ -766,20 +767,17 @@ export function createMusicTools() {
             },
             '🎵 [DIAG] playMusic completed - check if music actually played'
           );
-          return result;
+          return result || failure(`"${query}" didn't start; nothing is playing.`, 'EMPTY');
         } catch (error) {
           log.error(
             { error: String(error), stack: (error as Error).stack?.slice(0, 300) },
             '🎵 [DIAG] playMusic EXCEPTION'
           );
-          // 🚨 IMPROVED: Clear error that helps LLM understand the issue
-          // Check if music system is working at all
-          const postErrorAvailability = isMusicAvailable();
-          if (!postErrorAvailability.available) {
-            return `I tried to play "${query}" but the music system isn't working this session. The audio didn't initialize properly - reconnecting might help. For now, let's keep talking!`;
+          // The music system is down this session, or only this request failed.
+          if (!isMusicAvailable().available) {
+            return failure(`Music is down this session; "${query}" isn't playing.`, 'NO_MUSIC');
           }
-          // Music system is working, just this track/request failed
-          return `I had trouble with "${query}". Maybe try a different song or artist?`;
+          return failure(`Couldn't play "${query}", so nothing is playing.`, 'NOT_PLAYED');
         }
       },
     }),
