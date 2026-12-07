@@ -37,6 +37,7 @@
  * @module agents/multi-agent/never-silent
  */
 import { ReadableStream } from 'node:stream/web';
+import { agentAudible } from '../../utils/playing-through.js';
 
 export type NeverSilentMode = 'off' | 'shadow' | 'on';
 export type SilenceReason = 'abandoned' | 'hang';
@@ -215,7 +216,7 @@ export function createNeverSilentGuard(deps: {
   /** A reply was attempted for this turn, nobody interrupted it and the caller isn't talking. */
   const check = (reason: SilenceReason): void => {
     if (!turn) return;
-    if (session.userState === 'speaking' || session.agentState === 'speaking') return disarm();
+    if (session.userState === 'speaking' || agentAudible(session)) return disarm();
     // Paused for noise: the reply resumes ~1 s later; the hang deadline still stands.
     if (deps.replyPaused?.()) {
       if (reason === 'hang' && !timer) schedule(hang);

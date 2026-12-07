@@ -64,29 +64,37 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
   const session = agent.session as voice.AgentSession;
   const identity = phoneIdentity(call.callId);
   const voicemailV2 = flagOn('CALL_VOICEMAIL_V2');
+  const theirWords = flagOn('CALL_VOICEMAIL_THEIR_WORDS');
   let openerPlayed = false;
 
-  const listen = async (noSpeechTimeoutMs: number, stage: string): Promise<FirstWords> => {
+  const listen = async (idleTimeout: number, stage: string): Promise<FirstWords> => {
+    // Ungated (1.11 multi-turn AMD): it only listens and classifies. Gated AMD would hold
+    // replies and switch the session's interruptions on, and call-opening.ts speaks itself.
     const detector = new voice.AMD(session, {
       participantIdentity: identity,
-      humanSilenceThresholdMs: 500, // answer "Hello?" within about half a second
-      noSpeechTimeoutMs,
-      waitUntilFinished: true, // let a voicemail greeting finish before speaking
-      interruptOnMachine: true, // a machine verdict also stops Ferni mid-opener
+      gateReplies: false,
+      idleTimeout, // no speech this long: settles 'uncertain'
     });
     try {
+      await detector.start();
       const verdict = await detector.execute();
+      // 1.9's interruptOnMachine: a machine verdict also stops Ferni mid-opener
+      if (voice.isMachinePrediction(verdict)) stopSpeaking(session);
       log.info(
         {
           callId: call.callId,
           category: verdict.category,
-          delayMs: verdict.delayMs,
+          reason: verdict.reason,
+          delayMs: verdict.lastPrediction?.delay,
           afterScreener: stage === 'after_screener',
           stage,
         },
         'Call answered'
       );
-      return { category: verdict.category, transcript: verdict.transcript };
+      return {
+        category: firstWordsCategory(verdict.category),
+        transcript: verdict.lastPrediction?.transcript ?? '',
+      };
     } finally {
       await detector.aclose();
     }
@@ -130,7 +138,11 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
     leaveVoicemail: async () => {
       void noteCallProgress(sessionId, 'voicemail'); // CALL_LIVE_RELAY: the owner hears it now
       const message = session.generateReply({
-        instructions: voicemailInstructions(parties, context.purpose),
+        instructions: voicemailInstructions(
+          parties,
+          context.purpose,
+          theirWords ? { objective: context.objective } : undefined
+        ),
       });
       await message.waitForPlayout();
       // Evidence for the report: a machine was heard and the message played to the end.
@@ -153,6 +165,35 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
     }
   });
   return true;
+}
+
+/**
+ * 1.11 adds machine-screening, which 1.9 reported as machine-ivr; call-screener.ts tells a
+ * screener by its words. A completed run's category is never 'wait'.
+ */
+function firstWordsCategory(category: voice.AMDCategory): FirstWords['category'] {
+  switch (category) {
+    case voice.AMDCategory.HUMAN:
+      return 'human';
+    case voice.AMDCategory.MACHINE_VM:
+      return 'machine-vm';
+    case voice.AMDCategory.MACHINE_UNAVAILABLE:
+      return 'machine-unavailable';
+    case voice.AMDCategory.MACHINE_IVR:
+    case voice.AMDCategory.MACHINE_SCREENING:
+      return 'machine-ivr';
+    default:
+      return 'uncertain';
+  }
+}
+
+/** Stops any speech now, as 1.9's AMD did on a machine verdict (a stopped session throws). */
+function stopSpeaking(session: voice.AgentSession): void {
+  try {
+    void session.interrupt({ force: true }).await.catch(() => undefined);
+  } catch (error) {
+    log.warn({ error: String(error) }, 'Could not stop speech on a machine verdict');
+  }
 }
 
 /** Resolves once Ferni is speaking, or after `ms` (a muted or failed opener never starts). */

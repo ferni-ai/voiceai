@@ -1,5 +1,5 @@
 /**
- * The log lines our @livekit/agents patch adds (patches/@livekit__agents@1.9.3.patch)
+ * The log lines our @livekit/agents patch adds (patches/@livekit__agents@1.11.1.patch)
  * carry lengths, never the caller's words: a caller's words do not go into logs
  * outside a dev environment, and the SDK patch keeps no dev exception of its own.
  *
@@ -119,6 +119,7 @@ function endOfTurnActivity(logger: unknown, opts: { paused: boolean; holdMs?: nu
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe.each(TWINS)('agent_activity.%s: patch log lines carry lengths', (twin) => {
@@ -154,6 +155,22 @@ describe.each(TWINS)('agent_activity.%s: patch log lines carry lengths', (twin) 
     expect(a.createSpeechTask).not.toHaveBeenCalled();
     expect(rec.fields('BACKCHANNEL_NOT_A_TURN')).toEqual({ user_input_len: said.length });
     expect(leaked(rec.call('BACKCHANNEL_NOT_A_TURN'), said)).toEqual([]);
+  });
+
+  it('BACKCHANNEL_CRISIS_TURN logs the length of the backchannel it keeps as a turn', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('BACKCHANNEL_CRISIS_GUARD', 'on'); // no probe on the session: read as a crisis call
+    const said = 'Yeah, okay, totally, gotcha.';
+    const rec = recordingLogger();
+    const fn = await activityMethod(twin, 'onEndOfTurn');
+    const a = {
+      ...endOfTurnActivity(rec.logger, { paused: true }),
+      cancelSpeechPause: vi.fn(async () => undefined),
+    };
+    expect(await fn.call(a, { newTranscript: said })).toBe(true);
+    expect(a.createSpeechTask).toHaveBeenCalledTimes(1);
+    expect(rec.fields('BACKCHANNEL_CRISIS_TURN')).toEqual({ user_input_len: said.length });
+    expect(leaked(rec.call('BACKCHANNEL_CRISIS_TURN'), said)).toEqual([]);
   });
 
   it('UNFINISHED_TURN_HELD logs the length and keeps holdMs', async () => {

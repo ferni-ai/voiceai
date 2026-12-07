@@ -1,5 +1,5 @@
 diff --git a/dist/llm/provider_format/google.cjs b/dist/llm/provider_format/google.cjs
-index 5fd1b543e2efcc19882ae1d0d936acbcf6810f19..5cbddb1314a10fa5457b69800d786a07e4d7d017 100644
+index 5fd1b54..5cbddb1 100644
 --- a/dist/llm/provider_format/google.cjs
 +++ b/dist/llm/provider_format/google.cjs
 @@ -24,11 +24,21 @@ module.exports = __toCommonJS(google_exports);
@@ -56,7 +56,7 @@ index 5fd1b543e2efcc19882ae1d0d936acbcf6810f19..5cbddb1314a10fa5457b69800d786a07
    }
    return [
 diff --git a/dist/llm/provider_format/google.js b/dist/llm/provider_format/google.js
-index 9920f2c7d37504a433f04c8b148c386dabb800db..e2672a788d3912ff777f8a39db65341d76390429 100644
+index 9920f2c..e2672a7 100644
 --- a/dist/llm/provider_format/google.js
 +++ b/dist/llm/provider_format/google.js
 @@ -1,11 +1,21 @@
@@ -113,10 +113,10 @@ index 9920f2c7d37504a433f04c8b148c386dabb800db..e2672a788d3912ff777f8a39db65341d
    }
    return [
 diff --git a/dist/stt/stt.cjs b/dist/stt/stt.cjs
-index 0c3bbab906a45829c8d2a26326fb7c0bd39f1792..2c308e1fb58ebba21e966f4a1000e29eca9d0645 100644
+index e2c1893..fafa452 100644
 --- a/dist/stt/stt.cjs
 +++ b/dist/stt/stt.cjs
-@@ -200,7 +200,14 @@ class SpeechStream {
+@@ -202,7 +202,14 @@ class SpeechStream {
          if (this.abortController.signal.aborted) {
            return;
          }
@@ -132,7 +132,7 @@ index 0c3bbab906a45829c8d2a26326fb7c0bd39f1792..2c308e1fb58ebba21e966f4a1000e29e
            this._numRetries = 0;
          }
          if (error instanceof import_exceptions.APIError) {
-@@ -216,7 +223,7 @@ class SpeechStream {
+@@ -218,7 +225,7 @@ class SpeechStream {
              });
            } else {
              this.logger.warn(
@@ -142,10 +142,10 @@ index 0c3bbab906a45829c8d2a26326fb7c0bd39f1792..2c308e1fb58ebba21e966f4a1000e29e
              );
            }
 diff --git a/dist/stt/stt.js b/dist/stt/stt.js
-index 6012dbba6bcff20ff321ee2e2db75f2d6473b929..b06dee1b38e3f0e69697cd71c48099c4961474b6 100644
+index 746e727..11ef547 100644
 --- a/dist/stt/stt.js
 +++ b/dist/stt/stt.js
-@@ -175,7 +175,14 @@ class SpeechStream {
+@@ -176,7 +176,14 @@ class SpeechStream {
          if (this.abortController.signal.aborted) {
            return;
          }
@@ -161,7 +161,7 @@ index 6012dbba6bcff20ff321ee2e2db75f2d6473b929..b06dee1b38e3f0e69697cd71c48099c4
            this._numRetries = 0;
          }
          if (error instanceof APIError) {
-@@ -191,7 +198,7 @@ class SpeechStream {
+@@ -192,7 +199,7 @@ class SpeechStream {
              });
            } else {
              this.logger.warn(
@@ -171,7 +171,7 @@ index 6012dbba6bcff20ff321ee2e2db75f2d6473b929..b06dee1b38e3f0e69697cd71c48099c4
              );
            }
 diff --git a/dist/utils.cjs b/dist/utils.cjs
-index 283765d34a86573e5dc984eed48b507e8a395543..60f6e65d45c1d90a41fb643b5ecced940ef99c42 100644
+index 283765d..60f6e65 100644
 --- a/dist/utils.cjs
 +++ b/dist/utils.cjs
 @@ -45,6 +45,8 @@ __export(utils_exports, {
@@ -237,7 +237,7 @@ index 283765d34a86573e5dc984eed48b507e8a395543..60f6e65d45c1d90a41fb643b5ecced94
    resampleStream,
    resolveEnvVar,
 diff --git a/dist/utils.d.ts b/dist/utils.d.ts
-index 2bfbb004729ea1c635b01358a69324f05593ae6e..a9837a4d9713687eb577c5e2b999f11e2af804c1 100644
+index 2bfbb00..a9837a4 100644
 --- a/dist/utils.d.ts
 +++ b/dist/utils.d.ts
 @@ -383,6 +383,10 @@ export declare function waitForTrackPublication({ room, identity, kind, waitForS
@@ -252,7 +252,7 @@ index 2bfbb004729ea1c635b01358a69324f05593ae6e..a9837a4d9713687eb577c5e2b999f11e
  export declare function toStream<T>(iterable: AsyncIterable<T>): ReadableStream<T>;
  export declare function waitForAbort(signal: AbortSignal): Promise<Throws<void, Error>>;
 diff --git a/dist/utils.js b/dist/utils.js
-index 047893c809b6f2b1c6760b49f5a1548b45dab34a..89534ef2b68f8a68b1b43b67dcb223507ece4ba3 100644
+index 047893c..89534ef 100644
 --- a/dist/utils.js
 +++ b/dist/utils.js
 @@ -905,14 +905,41 @@ async function waitForTrackPublication({
@@ -309,10 +309,10 @@ index 047893c809b6f2b1c6760b49f5a1548b45dab34a..89534ef2b68f8a68b1b43b67dcb22350
    Event,
    ExpFilter,
 diff --git a/dist/voice/agent_activity.cjs b/dist/voice/agent_activity.cjs
-index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e07845cd0e 100644
+index 920782e..9b49832 100644
 --- a/dist/voice/agent_activity.cjs
 +++ b/dist/voice/agent_activity.cjs
-@@ -240,6 +240,12 @@ class AutoToolReplyTurnHold {
+@@ -311,6 +311,30 @@ class AutoToolReplyTurnHold {
      (0, import_speech_handle.endCarriedAgentTurn)(held.carry);
    }
  }
@@ -322,10 +322,28 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
 +  const __hook = globalThis.__FERNI_IS_BACKCHANNEL; if (typeof __hook === "function") return __hook(String(text ?? "")); const words = String(text ?? "").toLowerCase().replace(/-/g, "").split(/[^a-z']+/).map((w) => w.replace(/'/g, "")).filter(Boolean);
 +  return words.length > 0 && words.length <= 4 && words.every((w) => __FERNI_BACKCHANNEL.has(w));
 +}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585), read as flagOn reads a flag (src/config/env-flag.ts).
++function __ferniCrisisGuardOn() {
++  const v = String(process.env.BACKCHANNEL_CRISIS_GUARD ?? "").trim().toLowerCase();
++  return v === "on" || v === "true" || v === "1" || v === "live";
++}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD. Whether this call has crisis risk on record, from the
++// probe the app sets on the session (multi-agent/crisis-resume-bypass.ts). No probe, or one that
++// throws, counts as risk.
++function __ferniCrisisKeepsTurn(activity, text) {
++  if (!__ferniCrisisGuardOn()) return false;
++  const probe = activity.agentSession.__ferniCrisisCall;
++  if (typeof probe !== "function") return true;
++  try {
++    return probe(String(text ?? "")) !== false;
++  } catch {
++    return true;
++  }
++}
  class AgentActivity {
    agent;
    agentSession;
-@@ -1550,6 +1556,13 @@ class AgentActivity {
+@@ -1612,6 +1636,13 @@ class AgentActivity {
          }
          this.updatePausedSpeech(this._currentSpeech, timeout);
          audioOutput.pause();
@@ -339,7 +357,7 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
          const stateLease = this.activeAgentStateLease;
          if (wasAgentSpeaking && stateLease && this.updateAgentState(stateLease, "listening")) {
            this.onEndOfAgentSpeech(Date.now());
-@@ -1629,6 +1642,12 @@ class AgentActivity {
+@@ -1689,6 +1720,12 @@ class AgentActivity {
          );
        }
      }
@@ -352,7 +370,7 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
      this.cancelSpeechPauseTask = this.cancelSpeechPause();
    }
    onTranscriptionTimeout(speechDuration, turnStart) {
-@@ -1653,14 +1672,23 @@ class AgentActivity {
+@@ -1713,14 +1750,23 @@ class AgentActivity {
      if (!preemptiveOpts.enabled || this.schedulingPaused || this.newTurnsBlocked || this._currentSpeech !== void 0 && !this._currentSpeech.interrupted || !(this.llm instanceof import_llm2.LLM)) {
        return;
      }
@@ -377,7 +395,7 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
      this._preemptiveGenerationCount++;
      this.logger.info(
        {
-@@ -1858,6 +1886,40 @@ class AgentActivity {
+@@ -1956,6 +2002,46 @@ class AgentActivity {
        }
        return true;
      }
@@ -386,10 +404,16 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
 +    // it was committed as a turn that cut the reply off mid-sentence (dev,
 +    // 2026-09-30). Drop it and resume 350 ms on, once the caller is quiet: the
 +    // 2 s default was too late, 0 ms talked over "Yeah, so..." (resume waits).
-+    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
++    // PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585). On a call with crisis risk on record, a
++    // backchannel word during the pause (a yes to a safety question) is a turn: end the pause the
++    // way any other final does, and answer it.
++    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript) && __ferniCrisisKeepsTurn(this, info.newTranscript)) {
++      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_CRISIS_TURN");
++      this.cancelSpeechPauseTask = this.cancelSpeechPause();
++    } else if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
 +      this.cancelPreemptiveGeneration();
 +      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_NOT_A_TURN");
-+      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && tries < 20) { this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
++      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && (tries < 20 || __ferniCrisisGuardOn())) { if (tries < 20) this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
 +      return true;
 +    }
 +    // PATCHED(ferni): hold a turn that sounds unfinished ("We don't get", then
@@ -415,10 +439,10 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
 +      }, __holdMs);
 +      return false;
 +    }
-     if (this.stt && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_c = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _c.minWords) > 0) {
+     let turnHooks = this.agentSession._turnHooks;
+     if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_b = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _b.minWords) > 0) {
        const wordCount = (0, import_word.splitWords)(info.newTranscript, true).length;
-       if (wordCount < ((_d = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _d.minWords)) {
-@@ -2368,7 +2430,15 @@ class AgentActivity {
+@@ -2548,7 +2634,15 @@ class AgentActivity {
      let discardedPreemptive;
      if (this._preemptiveGeneration !== void 0) {
        const preemptive = this._preemptiveGeneration;
@@ -435,7 +459,7 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
          speechHandle = preemptive.speechHandle;
          if (userMessage) {
            preemptive.userMessage.content = [...userMessage.content];
-@@ -4183,10 +4253,47 @@ class AgentActivity {
+@@ -4543,10 +4637,47 @@ class AgentActivity {
      if (pauseIsAllowed && this.agentSession.agentState !== "speaking" && !this.userSilenceEvent.isSet) {
        this.updatePausedSpeech(speechHandle, 0);
        audioOutput.pause();
@@ -483,7 +507,7 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
    cancelFalseInterruptionTimer() {
      if (this.falseInterruptionTimer !== void 0) {
        clearTimeout(this.falseInterruptionTimer);
-@@ -4279,8 +4386,16 @@ class AgentActivity {
+@@ -4639,8 +4770,16 @@ class AgentActivity {
      if (!this.pausedSpeech) {
        return;
      }
@@ -500,7 +524,7 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
        if (this.pausedSpeech.handle._hasGenerations) {
          await this.pausedSpeech.handle.waitIfNotInterrupted([
            this.pausedSpeech.handle._waitForGeneration()
-@@ -4289,7 +4404,7 @@ class AgentActivity {
+@@ -4649,7 +4788,7 @@ class AgentActivity {
      }
      this.pausedSpeech = void 0;
      const interruptionOptions = this.agentSession.sessionOptions.turnHandling.interruption;
@@ -510,10 +534,10 @@ index f8d71967401e60955d2144a8c57ff2eaa1340e3c..934969085fed3db0c65acd11a2b7c9e0
      }
    }
 diff --git a/dist/voice/agent_activity.js b/dist/voice/agent_activity.js
-index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee7c02ebfa 100644
+index d41259b..4446a91 100644
 --- a/dist/voice/agent_activity.js
 +++ b/dist/voice/agent_activity.js
-@@ -293,6 +293,12 @@ class AutoToolReplyTurnHold {
+@@ -366,6 +366,30 @@ class AutoToolReplyTurnHold {
      endCarriedAgentTurn(held.carry);
    }
  }
@@ -523,10 +547,28 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
 +  const __hook = globalThis.__FERNI_IS_BACKCHANNEL; if (typeof __hook === "function") return __hook(String(text ?? "")); const words = String(text ?? "").toLowerCase().replace(/-/g, "").split(/[^a-z']+/).map((w) => w.replace(/'/g, "")).filter(Boolean);
 +  return words.length > 0 && words.length <= 4 && words.every((w) => __FERNI_BACKCHANNEL.has(w));
 +}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585), read as flagOn reads a flag (src/config/env-flag.ts).
++function __ferniCrisisGuardOn() {
++  const v = String(process.env.BACKCHANNEL_CRISIS_GUARD ?? "").trim().toLowerCase();
++  return v === "on" || v === "true" || v === "1" || v === "live";
++}
++// PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD. Whether this call has crisis risk on record, from the
++// probe the app sets on the session (multi-agent/crisis-resume-bypass.ts). No probe, or one that
++// throws, counts as risk.
++function __ferniCrisisKeepsTurn(activity, text) {
++  if (!__ferniCrisisGuardOn()) return false;
++  const probe = activity.agentSession.__ferniCrisisCall;
++  if (typeof probe !== "function") return true;
++  try {
++    return probe(String(text ?? "")) !== false;
++  } catch {
++    return true;
++  }
++}
  class AgentActivity {
    agent;
    agentSession;
-@@ -1603,6 +1609,13 @@ class AgentActivity {
+@@ -1667,6 +1691,13 @@ class AgentActivity {
          }
          this.updatePausedSpeech(this._currentSpeech, timeout);
          audioOutput.pause();
@@ -540,7 +582,7 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
          const stateLease = this.activeAgentStateLease;
          if (wasAgentSpeaking && stateLease && this.updateAgentState(stateLease, "listening")) {
            this.onEndOfAgentSpeech(Date.now());
-@@ -1682,6 +1695,12 @@ class AgentActivity {
+@@ -1744,6 +1775,12 @@ class AgentActivity {
          );
        }
      }
@@ -553,7 +595,7 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
      this.cancelSpeechPauseTask = this.cancelSpeechPause();
    }
    onTranscriptionTimeout(speechDuration, turnStart) {
-@@ -1706,14 +1725,23 @@ class AgentActivity {
+@@ -1768,14 +1805,23 @@ class AgentActivity {
      if (!preemptiveOpts.enabled || this.schedulingPaused || this.newTurnsBlocked || this._currentSpeech !== void 0 && !this._currentSpeech.interrupted || !(this.llm instanceof LLM)) {
        return;
      }
@@ -578,7 +620,7 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
      this._preemptiveGenerationCount++;
      this.logger.info(
        {
-@@ -1911,6 +1939,40 @@ class AgentActivity {
+@@ -2011,6 +2057,46 @@ class AgentActivity {
        }
        return true;
      }
@@ -587,10 +629,16 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
 +    // it was committed as a turn that cut the reply off mid-sentence (dev,
 +    // 2026-09-30). Drop it and resume 350 ms on, once the caller is quiet: the
 +    // 2 s default was too late, 0 ms talked over "Yeah, so..." (resume waits).
-+    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
++    // PATCHED(ferni): BACKCHANNEL_CRISIS_GUARD (#4585). On a call with crisis risk on record, a
++    // backchannel word during the pause (a yes to a safety question) is a turn: end the pause the
++    // way any other final does, and answer it.
++    if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript) && __ferniCrisisKeepsTurn(this, info.newTranscript)) {
++      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_CRISIS_TURN");
++      this.cancelSpeechPauseTask = this.cancelSpeechPause();
++    } else if (this.pausedSpeech && !this.pausedSpeech.handle.interrupted && __ferniIsBackchannel(info.newTranscript)) {
 +      this.cancelPreemptiveGeneration();
 +      this.logger.info({ user_input_len: String(info.newTranscript ?? "").length }, "BACKCHANNEL_NOT_A_TURN");
-+      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && tries < 20) { this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
++      const __resume = (tries) => { if (!this.pausedSpeech || this.pausedSpeech.handle.interrupted) return; if (this.agentSession.userState === "speaking" && (tries < 20 || __ferniCrisisGuardOn())) { if (tries < 20) this.__ferniResumeTimer = setTimeout(() => __resume(tries + 1), 150); return; } this.startFalseInterruptionTimer(0); }; clearTimeout(this.__ferniResumeTimer); this.__ferniResumeTimer = setTimeout(() => __resume(0), 350);
 +      return true;
 +    }
 +    // PATCHED(ferni): hold a turn that sounds unfinished ("We don't get", then
@@ -616,10 +664,10 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
 +      }, __holdMs);
 +      return false;
 +    }
-     if (this.stt && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_c = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _c.minWords) > 0) {
+     let turnHooks = this.agentSession._turnHooks;
+     if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_b = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _b.minWords) > 0) {
        const wordCount = splitWords(info.newTranscript, true).length;
-       if (wordCount < ((_d = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _d.minWords)) {
-@@ -2421,7 +2483,15 @@ class AgentActivity {
+@@ -2603,7 +2689,15 @@ class AgentActivity {
      let discardedPreemptive;
      if (this._preemptiveGeneration !== void 0) {
        const preemptive = this._preemptiveGeneration;
@@ -636,7 +684,7 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
          speechHandle = preemptive.speechHandle;
          if (userMessage) {
            preemptive.userMessage.content = [...userMessage.content];
-@@ -4236,10 +4306,47 @@ class AgentActivity {
+@@ -4598,10 +4692,47 @@ class AgentActivity {
      if (pauseIsAllowed && this.agentSession.agentState !== "speaking" && !this.userSilenceEvent.isSet) {
        this.updatePausedSpeech(speechHandle, 0);
        audioOutput.pause();
@@ -684,7 +732,7 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
    cancelFalseInterruptionTimer() {
      if (this.falseInterruptionTimer !== void 0) {
        clearTimeout(this.falseInterruptionTimer);
-@@ -4332,8 +4439,16 @@ class AgentActivity {
+@@ -4694,8 +4825,16 @@ class AgentActivity {
      if (!this.pausedSpeech) {
        return;
      }
@@ -701,7 +749,7 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
        if (this.pausedSpeech.handle._hasGenerations) {
          await this.pausedSpeech.handle.waitIfNotInterrupted([
            this.pausedSpeech.handle._waitForGeneration()
-@@ -4342,7 +4457,7 @@ class AgentActivity {
+@@ -4704,7 +4843,7 @@ class AgentActivity {
      }
      this.pausedSpeech = void 0;
      const interruptionOptions = this.agentSession.sessionOptions.turnHandling.interruption;
@@ -711,10 +759,10 @@ index a345f90082ca2e5de031c4bfe940b021d218bc30..45c4e70a6abdf74800325cbc90a809ee
      }
    }
 diff --git a/dist/voice/audio_recognition.cjs b/dist/voice/audio_recognition.cjs
-index e2de266631f0c3fffc6fdc7e33dde9720722d341..39fde0ce94c7f4a0c479e0cbb0dca7db7768c1b8 100644
+index c64b8eb..f673d16 100644
 --- a/dist/voice/audio_recognition.cjs
 +++ b/dist/voice/audio_recognition.cjs
-@@ -738,13 +738,18 @@ class AudioRecognition {
+@@ -805,13 +805,18 @@ class AudioRecognition {
      if (this.agentSpeechStartedAt !== void 0) {
        trimStart = Math.max(trimStart, this.agentSpeechStartedAt);
      }
@@ -734,7 +782,7 @@ index e2de266631f0c3fffc6fdc7e33dde9720722d341..39fde0ce94c7f4a0c479e0cbb0dca7db
      }
    }
    flushHeldTranscripts(resolvedAt, vadSpeechStartedAt) {
-@@ -877,6 +882,15 @@ class AudioRecognition {
+@@ -952,6 +957,15 @@ class AudioRecognition {
        }
      }
      if (ev.type !== import_stt.SpeechEventType.RECOGNITION_USAGE && this.transcriptGateActive) {
@@ -750,7 +798,7 @@ index e2de266631f0c3fffc6fdc7e33dde9720722d341..39fde0ce94c7f4a0c479e0cbb0dca7db
        this.logger.trace({ event: ev.type }, "holding STT event during agent speech");
        this.transcriptBuffer.push(ev);
        return;
-@@ -1622,10 +1636,11 @@ class AudioRecognition {
+@@ -1730,10 +1744,11 @@ class AudioRecognition {
          }
          forwardTask = (async () => {
            const inputReader = this.interruptionStreamChannel.stream().getReader();
@@ -764,7 +812,7 @@ index e2de266631f0c3fffc6fdc7e33dde9720722d341..39fde0ce94c7f4a0c479e0cbb0dca7db
                if (!res) break;
                const { value, done } = res;
                if (done) break;
-@@ -1635,9 +1650,10 @@ class AudioRecognition {
+@@ -1743,9 +1758,10 @@ class AudioRecognition {
              inputReader.releaseLock();
            }
          })();
@@ -778,11 +826,11 @@ index e2de266631f0c3fffc6fdc7e33dde9720722d341..39fde0ce94c7f4a0c479e0cbb0dca7db
            const { done, value: ev } = res;
            if (done) break;
 diff --git a/dist/voice/audio_recognition.js b/dist/voice/audio_recognition.js
-index 3ba771633fd96a8611ac12968ec0a9c7ec5a3bf6..e3da07ff98ebd1c607ee96ee2126c503bca897cb 100644
+index 116759d..6f09d70 100644
 --- a/dist/voice/audio_recognition.js
 +++ b/dist/voice/audio_recognition.js
-@@ -26,7 +26,7 @@ import { createStreamChannel } from "../stream/stream_channel.js";
- import { SpeechEventType } from "../stt/stt.js";
+@@ -29,7 +29,7 @@ import {
+ } from "../stt/stt.js";
  import { traceTypes, tracer } from "../telemetry/index.js";
  import { splitWords } from "../tokenize/basic/word.js";
 -import { Task, cancelAndWait, delay, readStream, toError, waitForAbort } from "../utils.js";
@@ -790,7 +838,7 @@ index 3ba771633fd96a8611ac12968ec0a9c7ec5a3bf6..e3da07ff98ebd1c607ee96ee2126c503
  import { VADEventType } from "../vad.js";
  import {
    _createAgentBackchannelOpportunityEvent,
-@@ -733,13 +733,18 @@ class AudioRecognition {
+@@ -803,13 +803,18 @@ class AudioRecognition {
      if (this.agentSpeechStartedAt !== void 0) {
        trimStart = Math.max(trimStart, this.agentSpeechStartedAt);
      }
@@ -810,7 +858,7 @@ index 3ba771633fd96a8611ac12968ec0a9c7ec5a3bf6..e3da07ff98ebd1c607ee96ee2126c503
      }
    }
    flushHeldTranscripts(resolvedAt, vadSpeechStartedAt) {
-@@ -872,6 +877,15 @@ class AudioRecognition {
+@@ -950,6 +955,15 @@ class AudioRecognition {
        }
      }
      if (ev.type !== SpeechEventType.RECOGNITION_USAGE && this.transcriptGateActive) {
@@ -826,7 +874,7 @@ index 3ba771633fd96a8611ac12968ec0a9c7ec5a3bf6..e3da07ff98ebd1c607ee96ee2126c503
        this.logger.trace({ event: ev.type }, "holding STT event during agent speech");
        this.transcriptBuffer.push(ev);
        return;
-@@ -1617,10 +1631,11 @@ class AudioRecognition {
+@@ -1728,10 +1742,11 @@ class AudioRecognition {
          }
          forwardTask = (async () => {
            const inputReader = this.interruptionStreamChannel.stream().getReader();
@@ -840,7 +888,7 @@ index 3ba771633fd96a8611ac12968ec0a9c7ec5a3bf6..e3da07ff98ebd1c607ee96ee2126c503
                if (!res) break;
                const { value, done } = res;
                if (done) break;
-@@ -1630,9 +1645,10 @@ class AudioRecognition {
+@@ -1741,9 +1756,10 @@ class AudioRecognition {
              inputReader.releaseLock();
            }
          })();
@@ -854,7 +902,7 @@ index 3ba771633fd96a8611ac12968ec0a9c7ec5a3bf6..e3da07ff98ebd1c607ee96ee2126c503
            const { done, value: ev } = res;
            if (done) break;
 diff --git a/dist/voice/room_io/_output.cjs b/dist/voice/room_io/_output.cjs
-index 660ca7bdf237af285774bb13ba552d94e08e7848..914547464e7863302a7918d9381be885858019a1 100644
+index 660ca7b..9145474 100644
 --- a/dist/voice/room_io/_output.cjs
 +++ b/dist/voice/room_io/_output.cjs
 @@ -379,6 +379,11 @@ class ParalellTextOutput extends import_io.TextOutput {
@@ -919,7 +967,7 @@ index 660ca7bdf237af285774bb13ba552d94e08e7848..914547464e7863302a7918d9381be885
      if (interrupted) {
        const queuedDuration = this.audioSource.queuedDuration;
 diff --git a/dist/voice/room_io/_output.js b/dist/voice/room_io/_output.js
-index 8d2ee3646c1638f50eaf273777649b5e46c8c373..9ae02e4ccb735b078eed500268bd532bbe3d6627 100644
+index 8d2ee36..9ae02e4 100644
 --- a/dist/voice/room_io/_output.js
 +++ b/dist/voice/room_io/_output.js
 @@ -372,6 +372,11 @@ class ParalellTextOutput extends TextOutput {
@@ -984,10 +1032,10 @@ index 8d2ee3646c1638f50eaf273777649b5e46c8c373..9ae02e4ccb735b078eed500268bd532b
      if (interrupted) {
        const queuedDuration = this.audioSource.queuedDuration;
 diff --git a/dist/voice/transcription/synchronizer.cjs b/dist/voice/transcription/synchronizer.cjs
-index e7351b5e4d0db18cf9554448da10c3c982d37dcb..4ae8293504515fd7762acaedca52cd4f20578f82 100644
+index 4a4c1c2..cc00328 100644
 --- a/dist/voice/transcription/synchronizer.cjs
 +++ b/dist/voice/transcription/synchronizer.cjs
-@@ -147,6 +147,8 @@ class SegmentSynchronizerImpl {
+@@ -148,6 +148,8 @@ class SegmentSynchronizerImpl {
    closedFuture = new import_utils.Future();
    playbackCompleted = false;
    interrupted = false;
@@ -996,7 +1044,7 @@ index e7351b5e4d0db18cf9554448da10c3c982d37dcb..4ae8293504515fd7762acaedca52cd4f
    // The audio source failed before covering the segment's text, e.g. a TTS error.
    audioTruncated = false;
    /**
-@@ -171,6 +173,11 @@ class SegmentSynchronizerImpl {
+@@ -172,6 +174,11 @@ class SegmentSynchronizerImpl {
    get textInputEnded() {
      return this.textData.done;
    }
@@ -1008,7 +1056,7 @@ index e7351b5e4d0db18cf9554448da10c3c982d37dcb..4ae8293504515fd7762acaedca52cd4f
    get hasPendingText() {
      return this.textData.pushedText.length > this.textData.forwardedText.length;
    }
-@@ -276,6 +283,7 @@ class SegmentSynchronizerImpl {
+@@ -277,6 +284,7 @@ class SegmentSynchronizerImpl {
      }
      interrupted ||= this.audioTruncated;
      this.interrupted = interrupted;
@@ -1016,7 +1064,7 @@ index e7351b5e4d0db18cf9554448da10c3c982d37dcb..4ae8293504515fd7762acaedca52cd4f
      if (!this.textData.done || !this.audioData.done) {
        this.logger.warn(
          { textDone: this.textData.done, audioDone: this.audioData.done },
-@@ -771,10 +779,16 @@ class SyncedTextOutput extends import_io.TextOutput {
+@@ -774,10 +782,16 @@ class SyncedTextOutput extends import_io.TextOutput {
        this.logger.warn(
          "SegmentSynchronizerImpl text marked as ended in capture text, rotating segment"
        );
@@ -1038,10 +1086,10 @@ index e7351b5e4d0db18cf9554448da10c3c982d37dcb..4ae8293504515fd7762acaedca52cd4f
        await this.synchronizer.barrier();
      }
 diff --git a/dist/voice/transcription/synchronizer.js b/dist/voice/transcription/synchronizer.js
-index 88db34b9f4e4effdba097614e5948d974d179eb2..46263cf7460ff6cf6138ffcfbbbb36a56875e90f 100644
+index 2a66c6a..8cccc98 100644
 --- a/dist/voice/transcription/synchronizer.js
 +++ b/dist/voice/transcription/synchronizer.js
-@@ -127,6 +127,8 @@ class SegmentSynchronizerImpl {
+@@ -128,6 +128,8 @@ class SegmentSynchronizerImpl {
    closedFuture = new Future();
    playbackCompleted = false;
    interrupted = false;
@@ -1050,7 +1098,7 @@ index 88db34b9f4e4effdba097614e5948d974d179eb2..46263cf7460ff6cf6138ffcfbbbb36a5
    // The audio source failed before covering the segment's text, e.g. a TTS error.
    audioTruncated = false;
    /**
-@@ -151,6 +153,11 @@ class SegmentSynchronizerImpl {
+@@ -152,6 +154,11 @@ class SegmentSynchronizerImpl {
    get textInputEnded() {
      return this.textData.done;
    }
@@ -1062,7 +1110,7 @@ index 88db34b9f4e4effdba097614e5948d974d179eb2..46263cf7460ff6cf6138ffcfbbbb36a5
    get hasPendingText() {
      return this.textData.pushedText.length > this.textData.forwardedText.length;
    }
-@@ -256,6 +263,7 @@ class SegmentSynchronizerImpl {
+@@ -257,6 +264,7 @@ class SegmentSynchronizerImpl {
      }
      interrupted ||= this.audioTruncated;
      this.interrupted = interrupted;
@@ -1070,7 +1118,7 @@ index 88db34b9f4e4effdba097614e5948d974d179eb2..46263cf7460ff6cf6138ffcfbbbb36a5
      if (!this.textData.done || !this.audioData.done) {
        this.logger.warn(
          { textDone: this.textData.done, audioDone: this.audioData.done },
-@@ -751,10 +759,16 @@ class SyncedTextOutput extends TextOutput {
+@@ -754,10 +762,16 @@ class SyncedTextOutput extends TextOutput {
        this.logger.warn(
          "SegmentSynchronizerImpl text marked as ended in capture text, rotating segment"
        );
