@@ -126,7 +126,10 @@ class RoomAudioOutput extends voice.AudioOutput {
   async waitForPlayoutTask(abortController: AbortController): Promise<void> {
     const accountedDuration = this.pushedDuration;
     const abortFuture = new Future();
-    this.interruptedFuture = new Future();
+    // As the real output: a clearBuffer that came before this flush still counts,
+    // and the future is renewed only when this playout ends. 1.10 stopped calling
+    // clearBuffer right after the cut's flush, so a future renewed here lost the cut.
+    const interruptionFuture = this.interruptedFuture;
     const resolveAbort = () => {
       if (!abortFuture.done) abortFuture.resolve(true);
     };
@@ -137,9 +140,9 @@ class RoomAudioOutput extends voice.AudioOutput {
     });
     const aborted = await Promise.race([
       abortFuture.await,
-      this.interruptedFuture.await.then(() => true),
+      interruptionFuture.await.then(() => true),
     ]);
-    const interrupted = this.interruptedFuture.done || Boolean(aborted);
+    const interrupted = interruptionFuture.done || Boolean(aborted);
     let pushedDuration = accountedDuration;
     if (interrupted) {
       pushedDuration = Math.max(accountedDuration - this.audioSource.queuedDuration / 1e3, 0);
@@ -147,6 +150,7 @@ class RoomAudioOutput extends voice.AudioOutput {
     }
     this.pushedDuration = 0;
     this.firstFrameEmitted = false;
+    if (this.interruptedFuture === interruptionFuture) this.interruptedFuture = new Future();
     this.onPlaybackFinished({ playbackPosition: pushedDuration, interrupted });
   }
   flush(): void {

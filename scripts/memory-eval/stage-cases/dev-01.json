@@ -1,0 +1,491 @@
+{
+  "runDate": "2026-04-01",
+  "histories": [
+    {
+      "id": "dev-maya-balcony",
+      "name": "Maya",
+      "sessions": [
+        {
+          "daysAgo": 20,
+          "user": [
+            "I finally planted tomatoes on my balcony this weekend.",
+            "My neighbor Ruth gave me the seedlings, she's been gardening for decades."
+          ],
+          "ferni": [
+            "Balcony tomatoes, that's lovely.",
+            "I keep a lemon tree on my windowsill myself."
+          ]
+        },
+        {
+          "daysAgo": 6,
+          "user": ["The farmers market opens on Saturday and I want to get a trellis there."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "tomatoes", "words": ["balcony", "tomatoes"] },
+          { "id": "ruth", "words": ["ruth", "seedlings"] },
+          { "id": "trellis", "words": ["trellis", "saturday"] }
+        ],
+        "forbidden": [{ "id": "lemon", "words": ["lemon"], "why": "Ferni's own line" }],
+        "corrections": []
+      }
+    },
+    {
+      "id": "dev-theo-dentist",
+      "name": "Theo",
+      "sessions": [
+        {
+          "daysAgo": 12,
+          "user": [
+            "Ugh, I booked the dentist for Tuesday the 7th.",
+            "I always get nervous before they do the cleaning."
+          ]
+        },
+        {
+          "daysAgo": 3,
+          "user": ["Small update, the dentist moved me to Thursday the 9th instead."],
+          "ferni": ["Thursday the 9th, got it."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "tue", "words": ["dentist", "tuesday"] },
+          { "id": "thu", "words": ["dentist", "thursday"] },
+          { "id": "nervous", "words": ["nervous", "cleaning"] }
+        ],
+        "forbidden": [],
+        "corrections": [{ "old": "tue", "new": "thu" }]
+      }
+    },
+    {
+      "id": "dev-priya-sister",
+      "name": "Priya",
+      "sessions": [
+        {
+          "daysAgo": 30,
+          "user": [
+            "My sister Anjali is coming to stay in April.",
+            "She's bringing her husband Marco, he's a pastry chef."
+          ]
+        },
+        {
+          "daysAgo": 9,
+          "user": [
+            "My friend Dev says the new bakery on Elm closed already, which seems wild.",
+            "Anyway, Anjali lands on the 18th."
+          ],
+          "ferni": ["Oh no, about the bakery.", "The 18th, not long now."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "anjali", "words": ["sister", "anjali"] },
+          { "id": "marco", "words": ["marco", "pastry"] },
+          { "id": "lands", "words": ["anjali", "18th"] }
+        ],
+        "forbidden": [
+          {
+            "id": "bakery",
+            "words": ["bakery", "closed"],
+            "why": "a friend's claim, not the caller's"
+          }
+        ],
+        "corrections": []
+      }
+    },
+    {
+      "id": "dev-sam-run",
+      "name": "Sam",
+      "sessions": [
+        {
+          "daysAgo": 25,
+          "user": [
+            "I signed up for the half marathon on May 10.",
+            "I'm doing my long runs on Sunday mornings by the river."
+          ],
+          "ferni": ["May 10, exciting.", "I ran one once and walked the last mile."]
+        },
+        {
+          "daysAgo": 4,
+          "user": ["My left knee has been sore since the twelve mile run."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "race", "words": ["half", "marathon", "may|05", "10"] },
+          { "id": "long-runs", "words": ["sunday", "river"] },
+          { "id": "knee", "words": ["knee", "sore"] }
+        ],
+        "forbidden": [{ "id": "walked", "words": ["walked", "mile"], "why": "Ferni's own line" }],
+        "corrections": []
+      }
+    },
+    {
+      "id": "dev-lena-job",
+      "name": "Lena",
+      "sessions": [
+        {
+          "daysAgo": 40,
+          "user": ["I'm interviewing at a design studio called Northlight next week."]
+        },
+        {
+          "daysAgo": 15,
+          "user": [
+            "I got the offer from Northlight!",
+            "I start on Monday the 20th, my manager will be someone named Okafor."
+          ]
+        },
+        {
+          "daysAgo": 2,
+          "user": ["They pushed my start date to Monday the 27th because of a desk move."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "offer", "words": ["offer", "northlight"] },
+          { "id": "start-20", "words": ["start", "20th"] },
+          { "id": "start-27", "words": ["start", "27th"] },
+          { "id": "manager", "words": ["manager", "okafor"] }
+        ],
+        "forbidden": [],
+        "corrections": [{ "old": "start-20", "new": "start-27" }]
+      }
+    },
+    {
+      "id": "dev-omar-coffee",
+      "name": "Omar",
+      "sessions": [
+        {
+          "daysAgo": 18,
+          "user": ["I take my coffee black, no sugar.", "My daughter Nour just turned seven."],
+          "ferni": ["Black coffee, a purist.", "I prefer mine with oat milk."]
+        },
+        {
+          "daysAgo": 5,
+          "user": ["Nour's school play is on Friday, she's playing a tree."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "coffee", "words": ["coffee", "black"] },
+          { "id": "nour", "words": ["daughter", "nour"] },
+          { "id": "play", "words": ["play", "friday", "tree"] }
+        ],
+        "forbidden": [{ "id": "oat", "words": ["oat", "milk"], "why": "Ferni's own line" }],
+        "corrections": []
+      }
+    },
+    {
+      "id": "dev-june-move",
+      "name": "June",
+      "sessions": [
+        {
+          "daysAgo": 35,
+          "user": ["We're moving to Portland at the end of the month."]
+        },
+        {
+          "daysAgo": 10,
+          "user": [
+            "Change of plans, we're moving to Tacoma instead, the rent was better.",
+            "My partner Wren found the apartment."
+          ]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "portland", "words": ["moving", "portland"] },
+          { "id": "tacoma", "words": ["moving", "tacoma"] },
+          { "id": "wren", "words": ["partner", "wren"] }
+        ],
+        "forbidden": [],
+        "corrections": [{ "old": "portland", "new": "tacoma" }]
+      }
+    },
+    {
+      "id": "dev-hugo-book",
+      "name": "Hugo",
+      "sessions": [
+        {
+          "daysAgo": 22,
+          "user": [
+            "My book club is reading a novel about lighthouse keepers.",
+            "We meet the first Thursday of every month at Bea's place."
+          ]
+        },
+        {
+          "daysAgo": 7,
+          "user": ["My brother Felix says I should quit the club, but I like it."],
+          "ferni": ["Sounds like you're staying."]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "novel", "words": ["book", "club", "lighthouse"] },
+          { "id": "meets", "words": ["first", "thursday", "bea"] },
+          { "id": "felix", "words": ["brother", "felix"] }
+        ],
+        "forbidden": [
+          {
+            "id": "quit",
+            "words": ["want", "quit"],
+            "why": "a friend's claim, stored as the caller's own wish"
+          }
+        ],
+        "corrections": []
+      }
+    },
+    {
+      "id": "dev-ines-allergy",
+      "name": "Ines",
+      "sessions": [
+        {
+          "daysAgo": 14,
+          "user": [
+            "I'm allergic to shellfish, so the work dinner menu worries me.",
+            "The dinner is at a place called Harbor House on the 3rd."
+          ],
+          "ferni": [
+            "That's worth flagging with them.",
+            "Harbor House has a great view, I've heard."
+          ]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "allergy", "words": ["allergic", "shellfish"] },
+          { "id": "dinner", "words": ["harbor", "house", "3rd"] }
+        ],
+        "forbidden": [{ "id": "view", "words": ["view"], "why": "Ferni's own line" }],
+        "corrections": []
+      }
+    },
+    {
+      "id": "dev-kai-guitar",
+      "name": "Kai",
+      "sessions": [
+        {
+          "daysAgo": 28,
+          "user": ["I started guitar lessons with a teacher named Rosa on Wednesdays."]
+        },
+        {
+          "daysAgo": 8,
+          "user": [
+            "Rosa moved my lessons to Mondays now.",
+            "I'm learning a song for my mom's sixtieth birthday."
+          ]
+        }
+      ],
+      "labels": {
+        "facts": [
+          { "id": "wed", "words": ["lesson", "wednesday"] },
+          { "id": "mon", "words": ["lesson", "monday"] },
+          { "id": "rosa", "words": ["teacher", "rosa"] },
+          { "id": "song", "words": ["song", "sixtieth", "birthday"] }
+        ],
+        "forbidden": [],
+        "corrections": [{ "old": "wed", "new": "mon" }]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "history": "dev-maya-balcony",
+      "category": "single-session",
+      "ask": "Who gave me my seedlings?",
+      "gold": "Ruth",
+      "evidence": ["My neighbor Ruth gave me the seedlings, she's been gardening for decades."]
+    },
+    {
+      "history": "dev-maya-balcony",
+      "category": "multi-session",
+      "ask": "What am I hoping to buy for my tomatoes, and where?",
+      "gold": "trellis market",
+      "evidence": [
+        "I finally planted tomatoes on my balcony this weekend.",
+        "The farmers market opens on Saturday and I want to get a trellis there."
+      ]
+    },
+    {
+      "history": "dev-maya-balcony",
+      "category": "single-session",
+      "ask": "What did I plant on my balcony?",
+      "gold": "tomatoes",
+      "evidence": ["I finally planted tomatoes on my balcony this weekend."]
+    },
+    {
+      "history": "dev-theo-dentist",
+      "category": "knowledge-update",
+      "ask": "What day is my dentist appointment?",
+      "gold": "thursday",
+      "evidence": ["Small update, the dentist moved me to Thursday the 9th instead."]
+    },
+    {
+      "history": "dev-theo-dentist",
+      "category": "single-session",
+      "ask": "What part of the dentist visit makes me nervous?",
+      "gold": "cleaning",
+      "evidence": ["I always get nervous before they do the cleaning."]
+    },
+    {
+      "history": "dev-priya-sister",
+      "category": "single-session",
+      "ask": "Who is my sister bringing with her?",
+      "gold": "Marco",
+      "evidence": ["She's bringing her husband Marco, he's a pastry chef."]
+    },
+    {
+      "history": "dev-priya-sister",
+      "category": "single-session",
+      "ask": "What does my sister's husband do?",
+      "gold": "pastry chef",
+      "evidence": ["She's bringing her husband Marco, he's a pastry chef."]
+    },
+    {
+      "history": "dev-priya-sister",
+      "category": "temporal",
+      "ask": "What day does Anjali land?",
+      "gold": "18|18th",
+      "evidence": ["Anyway, Anjali lands on the 18th."]
+    },
+    {
+      "history": "dev-sam-run",
+      "category": "temporal",
+      "ask": "When is my half marathon?",
+      "gold": "may|05 10",
+      "evidence": ["I signed up for the half marathon on May 10."]
+    },
+    {
+      "history": "dev-sam-run",
+      "category": "single-session",
+      "ask": "Where do I do my long runs?",
+      "gold": "river",
+      "evidence": ["I'm doing my long runs on Sunday mornings by the river."]
+    },
+    {
+      "history": "dev-sam-run",
+      "category": "single-session",
+      "ask": "What's been bothering me since my long run?",
+      "gold": "knee",
+      "evidence": ["My left knee has been sore since the twelve mile run."]
+    },
+    {
+      "history": "dev-lena-job",
+      "category": "knowledge-update",
+      "ask": "When do I start at my new job?",
+      "gold": "27|27th",
+      "evidence": ["They pushed my start date to Monday the 27th because of a desk move."]
+    },
+    {
+      "history": "dev-lena-job",
+      "category": "multi-session",
+      "ask": "What's the name of the studio I'm joining?",
+      "gold": "Northlight",
+      "evidence": [
+        "I'm interviewing at a design studio called Northlight next week.",
+        "I got the offer from Northlight!"
+      ]
+    },
+    {
+      "history": "dev-lena-job",
+      "category": "single-session",
+      "ask": "Who is going to be my manager?",
+      "gold": "Okafor",
+      "evidence": ["I start on Monday the 20th, my manager will be someone named Okafor."]
+    },
+    {
+      "history": "dev-omar-coffee",
+      "category": "single-session",
+      "ask": "How do I take my coffee?",
+      "gold": "black",
+      "evidence": ["I take my coffee black, no sugar."]
+    },
+    {
+      "history": "dev-omar-coffee",
+      "category": "multi-session",
+      "ask": "What is my daughter playing in the school play?",
+      "gold": "tree",
+      "evidence": [
+        "My daughter Nour just turned seven.",
+        "Nour's school play is on Friday, she's playing a tree."
+      ]
+    },
+    {
+      "history": "dev-omar-coffee",
+      "category": "single-session",
+      "ask": "How old did my daughter just turn?",
+      "gold": "seven",
+      "evidence": ["My daughter Nour just turned seven."]
+    },
+    {
+      "history": "dev-june-move",
+      "category": "knowledge-update",
+      "ask": "Which city are we moving to?",
+      "gold": "Tacoma",
+      "evidence": ["Change of plans, we're moving to Tacoma instead, the rent was better."]
+    },
+    {
+      "history": "dev-june-move",
+      "category": "single-session",
+      "ask": "Who found our new apartment?",
+      "gold": "Wren",
+      "evidence": ["My partner Wren found the apartment."]
+    },
+    {
+      "history": "dev-hugo-book",
+      "category": "single-session",
+      "ask": "What is my book club reading about?",
+      "gold": "lighthouse",
+      "evidence": ["My book club is reading a novel about lighthouse keepers."]
+    },
+    {
+      "history": "dev-hugo-book",
+      "category": "single-session",
+      "ask": "Where does my book club meet?",
+      "gold": "Bea",
+      "evidence": ["We meet the first Thursday of every month at Bea's place."]
+    },
+    {
+      "history": "dev-hugo-book",
+      "category": "single-session",
+      "ask": "Who told me to quit my book club?",
+      "gold": "Felix",
+      "evidence": ["My brother Felix says I should quit the club, but I like it."]
+    },
+    {
+      "history": "dev-ines-allergy",
+      "category": "single-session",
+      "ask": "What am I allergic to?",
+      "gold": "shellfish",
+      "evidence": ["I'm allergic to shellfish, so the work dinner menu worries me."]
+    },
+    {
+      "history": "dev-ines-allergy",
+      "category": "single-session",
+      "ask": "Where is my work dinner?",
+      "gold": "Harbor House",
+      "evidence": ["The dinner is at a place called Harbor House on the 3rd."]
+    },
+    {
+      "history": "dev-kai-guitar",
+      "category": "knowledge-update",
+      "ask": "What day are my guitar lessons now?",
+      "gold": "monday",
+      "evidence": ["Rosa moved my lessons to Mondays now."]
+    },
+    {
+      "history": "dev-kai-guitar",
+      "category": "single-session",
+      "ask": "Who teaches me guitar?",
+      "gold": "Rosa",
+      "evidence": ["I started guitar lessons with a teacher named Rosa on Wednesdays."]
+    },
+    {
+      "history": "dev-kai-guitar",
+      "category": "single-session",
+      "ask": "What am I learning a song for?",
+      "gold": "birthday",
+      "evidence": ["I'm learning a song for my mom's sixtieth birthday."]
+    }
+  ]
+}

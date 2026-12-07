@@ -20,6 +20,8 @@
  */
 
 import { forgetTokens, isForgotten, worldFactText } from '../../../memory/index.js';
+import { isValidTimeZone, wallTimeIn } from '../../../utils/time-zone.js';
+
 import { AVOID_THREAD, avoidedTopics, type TemporalFact } from './types.js';
 
 /** True when WORLD_FACTS_IN_CALL=on. Off by default. */
@@ -57,44 +59,45 @@ const GENERIC = new Set(
   'work job live lived home house place school started start moved move new old'.split(' ')
 );
 
+// The dates here come from the shared per-zone formatter (wallTimeIn) and fixed en-US names, not
+// from up to three new Intl.DateTimeFormat objects for every fact line on every turn.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// What toLocaleDateString wrote for an invalid date, kept so a bad stored date reads as before
+const INVALID = 'Invalid Date';
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
 function zone(timeZone: string | undefined): string {
-  if (!timeZone) return 'UTC';
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC'; // not an IANA zone
-  }
+  return isValidTimeZone(timeZone) ? timeZone : 'UTC'; // no zone, or not an IANA zone
 }
 
 /** YYYY-MM-DD of `t` in `tz`. */
 function dayOf(t: number, tz: string): string {
-  return new Date(t).toLocaleDateString('en-CA', { timeZone: tz });
+  if (!Number.isFinite(t)) return INVALID;
+  const { year, month, day } = wallTimeIn(new Date(t), tz);
+  return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
-/** "Oct 9", with the year when it isn't this year's. */
+/** "Oct 9", with the year when it isn't this year's; a year before 1 AD with its era ("501 BC"). */
 function shortDate(iso: string, now: number, tz: string): string | null {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
-  const year = (x: number) =>
-    new Date(x).toLocaleString('en-US', { year: 'numeric', timeZone: tz });
-  return new Date(t).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(year(t) === year(now) ? {} : { year: 'numeric' }),
-    timeZone: tz,
-  });
+  const said = wallTimeIn(new Date(t), tz);
+  const thisYear = Number.isFinite(now) ? wallTimeIn(new Date(now), tz).year : Number.NaN;
+  const monthDay = `${MONTHS[said.month - 1]} ${said.day}`;
+  if (said.year === thisYear) return monthDay;
+  // wallTimeIn counts years before 1 astronomically (1 BC is year 0), which was said as "-500"
+  return said.year >= 1 ? `${monthDay}, ${said.year}` : `${monthDay}, ${1 - said.year} BC`;
 }
 
 /** A YYYY-MM-DD day as "Thu Oct 15" (it is already the caller's calendar day). */
 function dayName(day: string): string {
   const at = new Date(`${day}T12:00:00Z`);
-  const part = (o: Intl.DateTimeFormatOptions) =>
-    at.toLocaleDateString('en-US', { ...o, timeZone: 'UTC' });
-  return `${part({ weekday: 'short' })} ${part({ month: 'short', day: 'numeric' })}`;
+  if (Number.isNaN(at.getTime())) return `${INVALID} ${INVALID}`;
+  return `${WEEKDAYS[at.getUTCDay()]} ${MONTHS[at.getUTCMonth()]} ${at.getUTCDate()}`;
 }
 
 /** The caller just named the value this fact replaced ("how's Acme?" after "started at Beta"). */
