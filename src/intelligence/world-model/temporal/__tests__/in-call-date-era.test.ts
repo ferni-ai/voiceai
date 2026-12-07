@@ -132,6 +132,42 @@ describe('a remembered date before 1 AD is said with its era', () => {
     expect(said('-000500-01-25T12:00:00.000Z', now)).toBe('Jan 25');
     expect(said('-000499-01-25T12:00:00.000Z', now)).toBe('Jan 25, 500 BC');
   });
+
+  // 1 BC and 1 AD are both "year 1" once the era is dropped: only the era tells them apart
+  it('a date in 1 BC keeps its year and era when now is in 1 AD', () => {
+    expect(said('0000-12-30T12:00:00.000Z', Date.parse('0001-06-15T12:00:00Z'))).toBe(
+      'Dec 30, 1 BC'
+    );
+  });
+
+  it('a date in 1 AD keeps its year when now is in 1 BC', () => {
+    expect(said('0001-01-02T12:00:00.000Z', Date.parse('0000-06-15T12:00:00Z'))).toBe('Jan 2, 1');
+  });
+
+  const ACROSS = [
+    '0000-06-01T12:00:00.000Z',
+    '0000-12-30T12:00:00.000Z',
+    '0000-12-31T23:30:00.000Z',
+    '0001-01-01T00:30:00.000Z',
+    '0001-01-02T12:00:00.000Z',
+    '0001-07-04T12:00:00.000Z',
+  ];
+  const NEAR_NOWS = [Date.parse('0000-06-15T12:00:00Z'), Date.parse('0001-06-15T12:00:00Z')];
+
+  it.each(ZONES)('in %s, a date across the 1 BC / 1 AD line keeps its year and era', (tz) => {
+    let sameYear = 0;
+    let withYear = 0;
+    for (const at of ACROSS) {
+      for (const now of NEAR_NOWS) {
+        const spoken = said(at, now, tz);
+        expect(spoken, `${at} now=${now}`).toBe(withEra(at, now, tz));
+        if (spoken.includes(',')) withYear += 1;
+        else sameYear += 1;
+      }
+    }
+    expect(sameYear).toBeGreaterThan(0);
+    expect(withYear).toBeGreaterThan(0);
+  });
 });
 
 describe('dates from 1 AD on are said exactly as main said them', () => {
