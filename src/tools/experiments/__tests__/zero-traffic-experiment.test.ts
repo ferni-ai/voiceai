@@ -30,10 +30,10 @@ const { setupSmartRoutingExperiment, SMART_ROUTING_EXPERIMENT_ID } =
   await import('../../../intelligence/context-routing/smart-selector.js');
 
 const percentages = (id: string): number[] =>
-  (getABTestingManager()
+  getABTestingManager()
     .getActiveExperiments()
     .find((e) => e.id === id)
-    ?.variants.map((v) => v.trafficPercent)) ?? [];
+    ?.variants.map((v) => v.trafficPercent) ?? [];
 
 const mismatchWarns = () =>
   logged.filter(({ msg }) => String(msg).startsWith('Traffic percentages did not sum'));
