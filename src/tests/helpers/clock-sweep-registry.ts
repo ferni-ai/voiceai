@@ -208,7 +208,6 @@ export const NOT_SWEPT: Record<string, string> = {
   'src/tools/domains/finance/plaid.ts#createPlaidTools': TOOLS,
   'src/tools/domains/finance/retirement-planning.ts#createRetirementPlanningTools': TOOLS,
   'src/tools/domains/habits/habits.ts#createHabitTools': TOOLS,
-  'src/tools/domains/home/packages.ts#createPackageTools': TOOLS,
   'src/tools/domains/information/daily-briefing.ts#createDailyBriefingTools': TOOLS,
   'src/tools/domains/information/relationships/index.ts#createRelationshipTools': TOOLS,
   'src/tools/domains/life-planning/event-planning.ts#createEventPlanningTools': TOOLS,
