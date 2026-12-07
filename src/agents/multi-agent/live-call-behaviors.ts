@@ -35,6 +35,7 @@ import {
   liveCallSoftPause,
   onBargeInVerdict,
 } from './barge-in-soft-pause.js';
+import { installCrisisCallProbe } from './crisis-resume-bypass.js';
 import {
   isOutreachConfirmOn,
   outreachConfirmListeners,
@@ -265,6 +266,9 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   }
   // One backchannel list for the patched LiveKit and the barge-in fast path.
   installBackchannelHook();
+  // Whether this call has crisis risk on record, for BACKCHANNEL_CRISIS_GUARD in the patched
+  // LiveKit: a yes during a paused reply is then answered, not dropped (crisis-resume-bypass.ts).
+  installCrisisCallProbe(session, sessionId);
 
   // Open the next reply softly only after a real barge-in, not after any
   // overlap (barge-in-judge.ts). BARGE_IN_ACK=any keeps the old behavior.

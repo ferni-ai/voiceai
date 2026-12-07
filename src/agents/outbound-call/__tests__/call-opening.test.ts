@@ -144,3 +144,93 @@ describe('the voicemail', () => {
     );
   });
 });
+
+// CALL_VOICEMAIL_THEIR_WORDS: the caller passes `intent` only with the flag on
+// (livekit-call-opening.ts); without it the message is main's, pinned above.
+describe('the voicemail, in their words', () => {
+  const linda: OutboundParties = { recipientName: 'Linda', sponsorName: 'Sam', personal: true };
+  const NOT_URGENT = "- That it's nothing urgent.";
+  const said = (purpose: string, objective: string, parties = linda) =>
+    voicemailInstructions(parties, purpose, { objective });
+
+  it('never calls a time-sensitive message "nothing urgent" (main did)', () => {
+    const flight = 'tell her the flight lands at 5';
+    expect(voicemailInstructions(linda, flight)).toContain(NOT_URGENT); // main
+    expect(said(flight, 'deliver_message')).not.toContain('nothing urgent');
+    // the clock wins even on a call with no stated aim
+    for (const timed of [
+      'remind Linda the flight lands at 5',
+      'dinner moved to 6:30',
+      'see if she can still come tonight',
+      'she should call the hospital',
+      'the table is booked for 7pm',
+    ]) {
+      expect(said(timed, 'general'), timed).not.toContain('nothing urgent');
+    }
+  });
+
+  it('a check-in, or a call with no stated aim, still says it is nothing urgent', () => {
+    expect(said('check on Linda', 'check_in')).toContain(NOT_URGENT);
+    expect(said('say thank you for breakfast', 'general')).toContain(NOT_URGENT);
+  });
+
+  it('only a check-in or general call can be "nothing urgent"', () => {
+    expect(said('say thank you for breakfast', 'deliver_message')).not.toContain('nothing urgent');
+    expect(said('say thank you for breakfast', 'say thanks')).not.toContain('nothing urgent');
+  });
+
+  it('matches clock words whole, and "not urgent" is not urgent', () => {
+    expect(said('thank her for the landscaping tips', 'general')).toContain(NOT_URGENT);
+    expect(said('tell her it is not urgent', 'general')).toContain(NOT_URGENT);
+    expect(said('ask what 3 things she wants for her birthday', 'general')).toContain(NOT_URGENT);
+  });
+
+  it("passes on the user's words warmly, never as a reason for calling", () => {
+    const love = 'tell her I love her';
+    expect(voicemailInstructions(linda, love)).toContain(
+      'why Sam wanted to reach them: tell her I love her'
+    ); // main
+    const text = said(love, 'deliver_message');
+    expect(text).toContain('What Sam wants Linda to hear, passed on warmly the way Sam meant it');
+    expect(text).toContain(`Sam's own words: "tell her I love her"`);
+    expect(text).toContain('"I" means Sam, and "her", "him" or "them" means Linda');
+    expect(text).not.toContain('reason for calling: ');
+    expect(text).not.toContain('wanted to reach them');
+  });
+
+  it('is these exact words, personal and named', () => {
+    expect(said('say thank you for breakfast', 'general')).toBe(
+      [
+        'This is a voicemail, not a conversation, and the greeting has finished.',
+        'Ignore the opener instruction. Leave ONE short, warm message, under 20 seconds, then stop.',
+        `Start with exactly: "Hi Linda, it's Ferni, Sam's AI friend." Then, in your own natural words:`,
+        `- What Sam wants Linda to hear, passed on warmly the way Sam meant it, in a sentence or two. Sam's own words: "say thank you for breakfast". In them "I" means Sam, and "her", "him" or "them" means Linda. Say it to Linda, about Sam; don't read out the request or call it a reason for calling.`,
+        "- That it's nothing urgent.",
+        '- No need to call you back; they can just call or text Sam.',
+        '- "Thanks, bye!"',
+        "No questions (it's a recording), no numbers they don't already have, nothing private.",
+        "Don't call endCall; the call ends by itself after your message.",
+      ].join('\n')
+    );
+  });
+
+  it('a contact saved only as a relation is named that way, never "them"', () => {
+    const mom: OutboundParties = { relation: 'mom', sponsorName: 'Sam', personal: true };
+    expect(said('tell her I miss her', 'deliver_message', mom)).toContain(
+      "What Sam wants Sam's mom to hear"
+    );
+  });
+
+  it("a business call, and a family check-in, keep main's message", () => {
+    const business: OutboundParties = { personal: false };
+    expect(said('confirm the table for two', 'reservation', business)).toBe(
+      voicemailInstructions(business, 'confirm the table for two')
+    );
+    const checkin: OutboundParties = { ...linda, checkin: true };
+    const purpose = 'Sam asked you to check in on Linda.';
+    expect(said(purpose, 'See how Linda is doing.', checkin)).toBe(
+      voicemailInstructions(checkin, purpose)
+    );
+    expect(voicemailInstructions(checkin, purpose)).toContain(NOT_URGENT);
+  });
+});

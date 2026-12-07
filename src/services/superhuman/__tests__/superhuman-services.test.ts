@@ -984,7 +984,7 @@ describe('Seasonal Awareness', () => {
 
   describe('getDaysUntilSeasonChange', () => {
     it('should return positive number of days', () => {
-      const result = seasonalAwareness.getDaysUntilSeasonChange(new Date());
+      const result = seasonalAwareness.getDaysUntilSeasonChange(new Date(2026, 11, 3, 12)); // Dec 3
       expect(result).toBeGreaterThan(0);
       expect(result).toBeLessThanOrEqual(92); // Max days in a season
     });
