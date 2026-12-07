@@ -43,6 +43,13 @@ const CLOCK_WORDS: readonly RegExp[] = [
   /\bsoon\b/i,
   /\b(?:tmrw|tmr|tonite)\b/i,
   /\b(?:by|before|until|till) \d{1,2}(?::\d{2})?\b/i,
+  // #4824. "first thing" counts only with a time after it ("first thing tomorrow"), which is
+  // already a time word here, so it has no pattern of its own.
+  /\bnext week\b/i,
+  /\bthis weekend\b/i,
+  // "at the end of the day" alone is an idiom ("in the end"), not a deadline
+  /\bby (?:the )?end of (?:the )?day\b|\bend of day\b|\beod\b/i,
+  /\bin the morning\b/i,
 ];
 
 function isTimeSensitive(words: string): boolean {
