@@ -133,6 +133,34 @@ describe('other people, and what he never did, stay kept', () => {
   });
 });
 
+describe('a job by its object, and a home after an adverb or "who"', () => {
+  it.each([
+    'Ferni works for hours on his model trains',
+    'Ferni works in clay on weekends',
+    'Ferni works for free when friends need a hand',
+    'Ferni congratulated Tom on his new job',
+    'Ferni, whose sister grew up in Maine, loves the coast',
+  ])('keeps: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(false);
+  });
+
+  it.each([
+    'Ferni works at Corvadyne',
+    'Ferni works for Corvadyne now',
+    'Ferni works for a startup',
+    'Ferni works in finance',
+    'Ferni works in health care these days',
+    'Ferni works in the tech industry',
+    'Ferni told Maya about his new job',
+    'Ferni says he has a new job',
+    'Ferni actually grew up in Montana',
+    'Ferni is originally from Vermont',
+    'Ferni, who grew up in Vermont, loves hiking',
+  ])('catches: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(true);
+  });
+});
+
 describe('a caller name that is only a word in his biography', () => {
   const SUMMER = `${BIO} Back home, every Summer felt endless.`;
 

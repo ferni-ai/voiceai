@@ -36,9 +36,12 @@ const ROLE_WORD = new RegExp(
   `\\b(?:${PEOPLE}|friends?|teammates?|coworkers?|colleagues?|partner|neighbou?rs?)\\b`,
   'i'
 );
-/** A person who isn't him, in the words before a job: "his friend", "she", "Maya". */
+/**
+ * A person who isn't him, in the words before a job: "his friend", "she". Not "he": in a fact about
+ * him, "says he has a new job" is his.
+ */
 const SOMEONE_ELSE = new RegExp(
-  `\\b(?:${PEOPLE}|friends?|cousins?|neighbou?rs?|coworkers?|colleagues?|roommates?|partner|someone|somebody|she|he|they|her|him|them)\\b`,
+  `\\b(?:${PEOPLE}|friends?|cousins?|neighbou?rs?|coworkers?|colleagues?|roommates?|partner|someone|somebody|she|they|her|him|them)\\b`,
   'i'
 );
 
@@ -85,27 +88,39 @@ const BIO_ROLE = (role: string): RegExp => new RegExp(`\\b(?:my|our)${ROLE_AFTER
 /** "Ferni works as a nurse", "works nights": present, and his. */
 const WORKS =
   /^\S+\s+(?:\w+ly\s+)?(?:works|is working) (as|at|for|in|nights|night shifts|shifts|full-time|part-time)\b/i;
-/** "works at the bank": with no job title, only a workplace makes "works at/in" a job. */
+/**
+ * With no job title, "works at/for/in" is a job only by its object: a workplace ("at the bank"), a
+ * named employer ("at Acme", "for Acme") or a field ("in finance"). Not "for hours on his
+ * garden", "in the garden" or "in clay".
+ */
 const WORKPLACE =
-  /\bwork(?:s|ing) (?:at|in) (?:an?|the)\s+(?:[\w-]+\s+)?(?:hospital|clinic|bank|office|firm|store|shop|school|restaurant|cafe|factory|warehouse|company|startup|hotel|lab|agency)\b/i;
+  /\bwork(?:s|ing) (?:at|for|in) (?:an?|the)\s+(?:[\w-]+\s+)?(?:hospital|clinic|bank|office|firm|store|shop|school|restaurant|cafe|factory|warehouse|company|startup|hotel|lab|agency|industry|sector|department)\b/i;
+const EMPLOYER = /\bwork(?:s|ing) (?:at|for|in) [A-Z]/;
+const FIELD =
+  /\bwork(?:s|ing) in (?!(?:an?|the|his|my|our|their|her|clay|wood|watercolou?rs?|oils?|acrylics?|pastels?|charcoal|ink|bursts|batches|silence)\b)[a-z][\w-]*(?:\s+(?:care|estate|services?|support|resources))?(?=[,.;]|\s+(?:at|for|in|on|now|these|since|and|downtown|remotely|from|with)\b|$)/;
 const NEW_JOB = /\b(?:his|a) (?:job interview|new job)\b/i;
+const TOLD = /\b(?:told|tells?|telling) [A-Z][\w-]*(?:\s+[A-Z][\w-]*)? about\b/g;
 const OCCUPATION =
   /\bas an?\s+([a-z][\w -]*?)(?=[,.;]|\s+(?:at|in|for|on|with|and|who|since)\b|$)/i;
 /** A job that is his: "Ferni is nervous about his job interview", not "helped his friend to a new job". */
 function hisJob(fact: string, subjectLength: number): boolean {
   const works = fact.match(WORKS)?.[1]?.toLowerCase();
-  if (works) return !['at', 'in'].includes(works) || OCCUPATION.test(fact) || WORKPLACE.test(fact);
+  if (works && !['at', 'for', 'in'].includes(works)) return true;
+  if (works) return [OCCUPATION, WORKPLACE, EMPLOYER, FIELD].some((re) => re.test(fact));
   const job = NEW_JOB.exec(fact);
-  const before = job ? fact.slice(subjectLength, job.index) : '';
+  // "told Maya about his new job": whom he told is not whose job it is.
+  const before = job ? fact.slice(subjectLength, job.index).replace(TOLD, ' ') : '';
   return job !== null && !SOMEONE_ELSE.test(before) && !/\b[A-Z][a-z]/.test(before);
 }
 /**
- * "Ferni grew up in Ohio", "Ferni just moved to Phoenix": the verb follows him, so not "lived in
- * Japan", "never moved to", or a home in what someone else said.
+ * "Ferni grew up in Ohio", "Ferni actually moved to Phoenix", "Ferni, who grew up in Ohio, ...":
+ * the verb follows him, so not "lived in Japan", "never moved to", or a home in what someone else
+ * said.
  */
+const ADVERB = '(?:just|recently|finally|now|still|actually|originally|really|also)\\s+';
 const HOME = (subject: string): RegExp =>
   new RegExp(
-    `^${subject}\\s+(?:(?:just|recently|finally|now|still)\\s+)?(?:grew up in|was born in|is from|comes from|lives in|is living in|moved to)\\s+((?:[A-Z][\\w-]*\\s?)+)`
+    `^${subject}(?:,\\s*who)?\\s+(?:${ADVERB})?(?:grew up in|was (?:${ADVERB})?born in|is (?:${ADVERB})?from|comes from|lives in|is living in|moved to)\\s+((?:[A-Z][\\w-]*\\s?)+)`
   );
 
 /** The role a fact gives him: "his roommate", "Ferni and his son", "Ferni's boss". */
