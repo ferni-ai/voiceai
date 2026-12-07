@@ -27,14 +27,27 @@ const UNHURRIED_OBJECTIVES = new Set(['check_in', 'general']);
 const NOT_URGENT = /\b(?:not|no|nothing)\s+urgent\b/gi;
 
 /**
- * Words that put a clock on a message, matched as whole words: a day or a time
- * ("tonight", "at 5", "6:30", "5pm"), a landing, running late, or "urgent".
+ * Words that put a clock on a message, matched as whole words, one shape each.
+ * The first three were the whole list; the rest are the soft time words that
+ * still got "nothing urgent" (#4756): "see her Friday", "lunch this afternoon",
+ * "meet at noon", "call her in an hour", "see you soon", "dinner tmrw", "be home by 6".
  */
-const TIME_SENSITIVE =
-  /\b(?:today|tonight|tomorrow|asap|urgent|urgently|emergency|hospital|lands|landing)\b|\bright (?:now|away)\b|\brunning late\b|\bat \d{1,2}\b|\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i;
+const CLOCK_WORDS: readonly RegExp[] = [
+  /\b(?:today|tonight|tomorrow|asap|urgent|urgently|emergency|hospital|lands|landing)\b/i,
+  /\bright (?:now|away)\b|\brunning late\b/i,
+  /\bat \d{1,2}\b|\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i,
+  /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b/i,
+  /\bthis (?:morning|afternoon|evening)\b/i,
+  /\b(?:noon|midday|midnight)\b/i,
+  /\bin (?:\d+|an?|half an|a (?:few|couple(?: of)?)|[a-z]+(?:-[a-z]+)?) (?:min(?:ute)?s?|h(?:ou)?rs?)\b/i,
+  /\bsoon\b/i,
+  /\b(?:tmrw|tmr|tonite)\b/i,
+  /\b(?:by|before|until|till) \d{1,2}(?::\d{2})?\b/i,
+];
 
 function isTimeSensitive(words: string): boolean {
-  return TIME_SENSITIVE.test(words.replace(NOT_URGENT, ''));
+  const said = words.replace(NOT_URGENT, '');
+  return CLOCK_WORDS.some((clock) => clock.test(said));
 }
 
 /** The person the voicemail is for, by name when Ferni knows it. */
