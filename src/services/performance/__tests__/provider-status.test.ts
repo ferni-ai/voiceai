@@ -8,7 +8,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkProviderStatuses, describeProviderIssue } from '../provider-status.js';
+import {
+  checkProviderStatuses,
+  describeProviderIssue,
+  healthServices,
+} from '../provider-status.js';
 
 function feed(name: string): any {
   return JSON.parse(
@@ -179,6 +183,45 @@ describe('Statuspage summary (LiveKit, Cartesia, OpenAI)', () => {
     expect([result.status, result.components]).toEqual(['operational', []]);
   });
 
+  it('overall minor with only a component we do not use degraded reads degraded and names nothing', async () => {
+    const result = await cartesia({
+      ...recorded,
+      status: { description: 'Minor Service Outage', indicator: 'minor' },
+      components: recorded.components.map((c: any) =>
+        c.name === 'Playground' || c.name === 'Voice Cloning'
+          ? { ...c, status: 'degraded_performance' }
+          : c
+      ),
+    });
+    expect([result.status, result.components]).toEqual(['degraded', []]);
+    expect(describeProviderIssue(result)).toBe('Cartesia (degraded)');
+  });
+
+  it('overall minor names only the speech components, not an unused one degraded beside them', async () => {
+    const result = await cartesia({
+      ...recorded,
+      status: { description: 'Minor Service Outage', indicator: 'minor' },
+      components: recorded.components.map((c: any) =>
+        c.name === 'Playground' || c.name === 'Speech to Text (US)'
+          ? { ...c, status: 'degraded_performance' }
+          : c
+      ),
+    });
+    expect(describeProviderIssue(result)).toBe('Cartesia (degraded: Speech to Text (US))');
+  });
+
+  it('LiveKit has no component filter, so it names its degraded components', async () => {
+    const page = {
+      status: { indicator: 'minor' },
+      components: [
+        { name: 'Japan - Egress', status: 'partial_outage' },
+        { name: 'Agents', status: 'operational' },
+      ],
+    };
+    const { by } = await poll((url) => (url.includes('livekit') ? page : QUIET));
+    expect(describeProviderIssue(by('LiveKit'))).toBe('LiveKit (degraded: Japan - Egress)');
+  });
+
   it('LiveKit and OpenAI still follow the overall indicator, not their components', async () => {
     const page = {
       status: { indicator: 'none' },
@@ -278,5 +321,63 @@ describe('a feed that cannot be read', () => {
       const results = await checkProviderStatuses({ env: {}, fetchFn });
       expect(results.map((r) => r.status)).toEqual(['unknown', 'unknown', 'unknown']);
     }
+  });
+});
+
+describe('health monitors derived from the pipeline', () => {
+  it.each([
+    ['cartesia-cascade', ['livekit', 'cartesia', 'gemini']],
+    ['gemini-native-audio', ['livekit', 'gemini', 'cartesia']],
+    ['gemini-live', ['livekit', 'gemini']],
+    ['openai-realtime', ['livekit', 'openai']],
+    [undefined, ['livekit', 'cartesia', 'gemini']],
+  ])('pipeline %s is probed through %j', (pipeline, expected) => {
+    expect(healthServices({ VOICE_PIPELINE: pipeline })).toEqual(expected);
+  });
+
+  it('no pipeline probes Deepgram', () => {
+    for (const pipeline of [
+      'cartesia-cascade',
+      'gemini-native-audio',
+      'gemini-live',
+      'openai-realtime',
+    ]) {
+      expect(healthServices({ VOICE_PIPELINE: pipeline })).not.toContain('deepgram');
+    }
+  });
+});
+
+describe('why a feed reads unknown', () => {
+  type FetchFn = NonNullable<NonNullable<Parameters<typeof checkProviderStatuses>[0]>['fetchFn']>;
+  const reasons = async (fetchFn: FetchFn) =>
+    (await checkProviderStatuses({ env: {}, fetchFn })).map((r) => [r.status, r.reason]);
+
+  it('an HTTP error says which status', async () => {
+    const answer = () => Promise.resolve({ ok: false, status: 503 } as Response);
+    expect(await reasons(answer)).toEqual(Array(3).fill(['unknown', 'HTTP 503']));
+  });
+
+  it('a feed that cannot be fetched says what failed, without the url', async () => {
+    const answer = () => Promise.reject(new TypeError('fetch failed: https://x.test/secret'));
+    expect(await reasons(answer)).toEqual(Array(3).fill(['unknown', 'TypeError']));
+  });
+
+  it('a body that is not JSON says so', async () => {
+    const answer = () =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.reject(new SyntaxError('Unexpected token <')),
+      } as Response);
+    expect(await reasons(answer)).toEqual(Array(3).fill(['unknown', 'SyntaxError']));
+  });
+
+  it('a readable feed with an unexpected shape says so, and a known status carries no reason', async () => {
+    const { results } = await poll((url) => (url.includes('google') ? [] : QUIET));
+    const byProvider = Object.fromEntries(results.map((r) => [r.provider, [r.status, r.reason]]));
+    expect(byProvider).toEqual({
+      LiveKit: ['operational', undefined],
+      Cartesia: ['operational', undefined],
+      'Vertex AI (Gemini)': ['unknown', 'unexpected feed shape'],
+    });
   });
 });
