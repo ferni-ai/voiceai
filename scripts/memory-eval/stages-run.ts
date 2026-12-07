@@ -50,7 +50,7 @@ export interface StageCases {
 
 export type StageLine =
   | ({ stage: 'extraction' } & ExtractionScore)
-  | ({ stage: 'update' } & UpdateScore)
+  | ({ stage: 'update'; supersession: 'on' | 'off' } & UpdateScore)
   | ({ stage: 'recall'; arm: RecallArm } & RecallScore);
 
 /** A session at 18:00 UTC on its day, as longmem.ts dates them (noon in the caller's zone). */
@@ -164,7 +164,8 @@ export async function runStages(
   }
   return [
     { stage: 'extraction', ...scoreExtraction(runs) },
-    { stage: 'update', ...scoreUpdate(runs) },
+    // Off unless a supersession step was given, so an off run's stale facts are read as such.
+    { stage: 'update', supersession: deps.supersede ? 'on' : 'off', ...scoreUpdate(runs) },
     ...ARMS.map((arm): StageLine => ({
       stage: 'recall',
       arm,

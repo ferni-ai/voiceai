@@ -20,7 +20,8 @@ Each `dev-*.json` is a case file (`CaseFile` in `scripts/memory-eval/longmem-lib
   - `forbidden`: what must never be stored, such as Ferni's own line or something a friend claimed.
   - `corrections`: a later line that ends an earlier fact (`old` closed, `new` open).
 - `cases`: recall questions with a fixed gold answer, graded by every gold word appearing whole in
-  the answer.
+  the answer. Each case lists its `evidence`: the caller's own lines, quoted exactly, that a friend
+  would need to answer it.
 
 ## Rules for adding a caller
 
@@ -31,5 +32,10 @@ Each `dev-*.json` is a case file (`CaseFile` in `scripts/memory-eval/longmem-lib
 - A correction's new fact is said after its old one.
 - Recall questions use the answerable categories: `single-session`, `multi-session`, `temporal`,
   `knowledge-update`.
+- Each evidence line is one of the caller's lines, said once, and together they hold every gold
+  word. A `single-session` question's evidence comes from exactly one session; a `multi-session`
+  question's from two or more.
+- A forbidden item never shares a caller line with a gold answer, so a memory that keeps the
+  answer's line is not penalised.
 
 `scripts/memory-eval/__tests__/stage-cases.test.ts` checks every rule above on every file.

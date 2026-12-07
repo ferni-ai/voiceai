@@ -4,7 +4,7 @@
  * new answers to what that per-call formatter said, across DST changes and odd offsets, and that
  * reading the hour builds no formatter once its zone has been seen.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { callerHour, partOfDay, timeContext } from '../time-context.js';
 
@@ -96,5 +96,74 @@ describe('the caller hour from the shared per-zone formatter', () => {
       Intl.DateTimeFormat = Real;
     }
     expect(built).toBe(0);
+  });
+});
+
+/**
+ * The prompt's date and time text, read from formatInZone's per-zone formatters. A toLocale*String
+ * call with options builds a new ICU formatter every time, outside the JS heap: one oracle test file
+ * built 50,579 of them and peaked at 661 MB. The text must stay what those calls wrote.
+ */
+describe("the prompt's date and time text from the shared per-zone formatters", () => {
+  const DATE = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' } as const;
+  const TIME = { hour: 'numeric', minute: '2-digit', hour12: true } as const;
+  const oldText = new Map<string, Intl.DateTimeFormat>();
+  /** What the old toLocale*String call wrote; one formatter per zone here, so the rows stay cheap. */
+  function old(at: Date, zone: string, kind: 'date' | 'time'): string {
+    const key = `${kind}|${zone}`;
+    let f = oldText.get(key);
+    if (!f) {
+      f = new Intl.DateTimeFormat('en-US', { ...(kind === 'date' ? DATE : TIME), timeZone: zone });
+      oldText.set(key, f);
+    }
+    return f.format(at);
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('writes the date and time the old toLocale calls wrote, in every zone across a year', () => {
+    // The oracle above matches the literal old calls (checked on a sample, so it can stand for them)
+    for (const at of instants.slice(0, 40)) {
+      for (const zone of ZONES) {
+        expect(old(at, zone, 'date')).toBe(
+          at.toLocaleDateString('en-US', { ...DATE, timeZone: zone })
+        );
+        expect(old(at, zone, 'time')).toBe(
+          at.toLocaleTimeString('en-US', { ...TIME, timeZone: zone })
+        );
+      }
+    }
+    let checked = 0;
+    for (const at of instants.filter((_, i) => i % 7 === 0)) {
+      for (const zone of ZONES) {
+        const line = `For the caller it's ${old(at, zone, 'date')}, ${old(at, zone, 'time')}: `;
+        expect(timeContext(at, zone), `${zone} ${at.toISOString()}`).toContain(line);
+        checked++;
+      }
+    }
+    expect(checked).toBe(ZONES.length * Math.ceil(STEPS / 7));
+  });
+
+  it('writes the UTC date the old call wrote when the zone is unknown', () => {
+    for (const at of instants.filter((_, i) => i % 97 === 0)) {
+      const date = at.toLocaleDateString('en-US', { ...DATE, timeZone: 'UTC' });
+      expect(timeContext(at, 'Mars/Olympus_Mons')).toContain(`Today is ${date} (UTC).`);
+      expect(timeContext(at)).toContain(`Today is ${date} (UTC).`);
+    }
+  });
+
+  it('calls no toLocale*String, so it builds no hidden formatter per prompt', () => {
+    const spies = (['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'] as const).map(
+      (m) => vi.spyOn(Date.prototype, m)
+    );
+    const calls = (): number => spies.reduce((n, s) => n + s.mock.calls.length, 0);
+    new Date(0).toLocaleDateString('en-US', { timeZone: 'UTC' }); // positive control: counted
+    expect(calls()).toBe(1);
+    for (const at of instants.slice(0, 50)) {
+      for (const zone of ZONES) timeContext(at, zone);
+      timeContext(at, 'Mars/Olympus_Mons');
+      timeContext(at);
+    }
+    expect(calls()).toBe(1);
   });
 });
