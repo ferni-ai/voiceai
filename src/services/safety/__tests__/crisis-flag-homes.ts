@@ -275,6 +275,18 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'a phone call held while the turns were read: none go back',
     ],
   },
+  // Takes the caller's recalled memories out of what a crisis reply's request reads: a crisis
+  // turn's background note is built without them, and every crisis-guided request, or request on
+  // a call with risk noted, gets the note without them. It only removes words: the guidance, the
+  // override and every other note are the flag off's, and nothing is kept. The grid's calls carry
+  // no recalled memory, so no reply there moves.
+  CRISIS_NO_MEMORY_RECALL: {
+    file: 'src/agents/voice-agent/__tests__/crisis-no-memory-recall.test.ts',
+    rows: [
+      'crisis-guided turn, flag on: no recalled memory reaches the model, every other word as with the flag off',
+      'crisis read pending (reply held), flag on: the guided re-ask carries no recalled memory, every other word as with the flag off',
+    ],
+  },
   // Logs where the fast lane would send a turn (TURN_RECEIPT prompt.laneShadow); only the receipt
   // builder reads it. Crisis half: the first three rows. Held half: the fourth. Reply unchanged:
   // the last (the request the model gets is left as it came, flag on or off).
@@ -286,6 +298,26 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'a crisis read still running: null (its verdict could hold the call)',
       'a caller who sounds under 18: null, even read with MINOR_CARE off',
       'the flag on leaves the request the model gets as it came: an open call logs, a guided one is quiet',
+    ],
+  },
+  // An outbound call confirmed before a crisis line never dials later (crisis-dial-hold.ts). It
+  // touches no reply: the cancel runs after the risk note returns. What it writes is a user
+  // cancel's two fields, with no crisis words and no reason.
+  CRISIS_DIAL_HOLD: {
+    file: 'src/services/outreach/__tests__/crisis-dial-hold.test.ts',
+    rows: [
+      'the risk note returns before the cancel writes: the turn never waits on it',
+      "the cancel writes only a user cancel's status and time: nothing of the line, no reason",
+    ],
+  },
+  // The voice turn handler's memory writers also hold on a turn only the reply gate read as a
+  // crisis, or whose gate read did not settle (fail closed). The gate only notes that it read the
+  // turn, so the reply is unchanged; the flag only ever keeps less.
+  CRISIS_HOLD_FOLLOWS_REPLY: {
+    file: 'src/agents/voice-agent/__tests__/turn-handler-crisis-hold-follows-reply.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, the reply gate decides as with the flag off',
+      "what the handler keeps holds none of the caller's words, on a guided turn and a held turn",
     ],
   },
   // One spoken check-in before a quiet multi-agent call's idle end (phases/idle-checkin.ts). It
@@ -428,6 +460,124 @@ export const GATE_FAILURE_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyR
         '(b) a rejection before any verdict: the check-in with 988, no held chunk goes out',
         'the forced check-in stays on its turn: a later failed read, on the same call or another, gets none, and no env is written',
         'turns that settle read the same with the flag on as off',
+      ],
+    },
+  ],
+};
+
+/**
+ * Crisis-lane flags that change when or how long the line the speech coordinator says to the
+ * caller waits, not the reply: when a hand-back line is queued and how long it lasts. The six
+ * readers and SHOWN_ON (the gate's reply) never see that step. This home is open only to a flag
+ * whose named rows run the real exit handler and the real coordinator (only the LiveKit session is
+ * a stub), flag off then on, and assert that with it on the line is still spoken, only earlier or
+ * kept longer, with nothing added or cut off, never cutting in on a line being spoken, and never
+ * outliving the call. A flag that removes speech does not belong here, except the step-away
+ * goodbye the exit itself made false (dropped only while still queued), never a crisis or safety line.
+ *
+ * The census checks that each named file exists and holds each title as an it() or test() call,
+ * as for MEMORY_ONLY. What a row asserts is a reviewer's check.
+ */
+export const HAND_BACK_LINE_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyRow[]>> = {
+  // STILL_HERE_LINE, said when a step-away exit is held for a caller at risk (#4447).
+  CRISIS_LINE_NEVER_DROP: [
+    {
+      file: 'src/agents/shared/gateway/__tests__/still-here-line-never-drop.test.ts',
+      rows: [
+        'on: survives a line that is slow to end, where it expired before',
+        'off: expires in the queue after 10 s, as on main',
+        'on: is spoken before a line that was queued earlier',
+        'off: waits its turn behind a line queued earlier, as on main',
+        'on: a call that ends while the line is queued discards it; nothing is said on a closed session',
+        'on: a call that attaches 30 s later does not hear it',
+        'on: a call that attaches 3 s later does not hear it',
+        'on: the same call attaching again (a hand-off) still hears it, once',
+      ],
+    },
+    {
+      // The step-away goodbye, false once the exit is held: dropped only while still queued.
+      file: 'src/agents/shared/gateway/__tests__/step-away-goodbye-dropped.test.ts',
+      rows: [
+        'on: a goodbye still queued is dropped; the still-here line is said once, and the call is not ended',
+        'on: a goodbye already being spoken finishes, and the still-here line follows it once',
+        'off: a goodbye still queued is said, then the still-here line, as on main',
+        'on: with no crisis read in the wait, the goodbye is said and the call ends, as on main',
+      ],
+    },
+  ],
+};
+
+/**
+ * Crisis-lane flags that remove a sound or line said beside a turn, not the reply: a filler or
+ * clip that is not crisis or safety speech. The six readers and SHOWN_ON (the gate's reply) never
+ * see that step. This home is open only to a flag that removes nothing but such a sound, and whose
+ * named rows run the real wiring (the live-call attachment or the turn handler), flag off then
+ * on, and assert both that the sound is removed and that an ordinary turn still gets it. Where the
+ * flag acts inside the turn handler, a row also asserts the crisis reply is given unchanged on the
+ * same turn; where its only reader is the sound's own emitter, it reads no reply path, and the
+ * only reply timing it touches is the hold that sound itself set, which it releases. A flag that
+ * delays or shortens a crisis or safety line does not belong here.
+ *
+ * The census checks that each named file exists and holds each title as an it() or test() call,
+ * as for MEMORY_ONLY. What a row asserts is a reviewer's check.
+ */
+export const NON_SAFETY_LINE_REMOVED: Readonly<Record<string, readonly MemoryOnlyRow[]>> = {
+  // The turn-opening "Mm" (TURN_OPENING_SOUND, plain and early): none while a crisis verdict is
+  // pending or once the gate acted on the call, and one just played is cut, and the reply it held
+  // released, when the gate's decision lands (#4451). Only that sound is dropped.
+  // The sound's own switch: off, the "Mm" is not made; on or early, an ordinary turn gets it.
+  TURN_OPENING_SOUND: [
+    {
+      file: 'src/agents/integrations/__tests__/turn-opening-sound-crisis.test.ts',
+      rows: [
+        'TURN_OPENING_SOUND unset: no sound at all; on: an ordinary turn gets it',
+        'control, ordinary turn: the clip plays and holds the reply',
+      ],
+    },
+  ],
+  CRISIS_NO_OPENING_SOUND: [
+    {
+      file: 'src/agents/integrations/__tests__/turn-opening-sound-crisis.test.ts',
+      rows: [
+        'control, ordinary turn: the sound plays, flag on or off',
+        'on: a crisis verdict pending when the wait ends, no sound, even once it clears',
+        'off: the same pending verdict plays the sound, as on main',
+        'on: after the gate replaced a reply on this call, no sound on a later turn',
+        'on: a gate pass is no crisis, the sound still plays',
+        'control, ordinary turn: the clip plays and holds the reply',
+        'on: a crisis verdict pending at the commit, no clip',
+        'on: the gate decides right after the clip started: the clip is cut and the reply released',
+      ],
+    },
+  ],
+};
+
+/**
+ * Crisis-lane flags that let the agent start where a crisis gate cannot run, an owner's explicit
+ * opt-out. Nothing on a call reads them, so neither the six readers nor SHOWN_ON see them. This
+ * home is open only to a flag whose named rows drive the real startup path, flag off then on, and
+ * assert that off the agent refuses to start, the error naming the missing gate and the flag, and
+ * that on it starts with a warning; every pipeline the gate runs on starts as before either way;
+ * and every pipeline id is classed, so a new one can't skip the refusal.
+ *
+ * The census checks that each named file exists and holds each title as an it() or test() call,
+ * as for MEMORY_ONLY. What a row asserts is a reviewer's check.
+ */
+export const STARTUP_REFUSAL_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyRow[]>> = {
+  // A realtime model writes its own reply, so llmNode and its crisis reply gate never run (#4706).
+  REALTIME_WITHOUT_CRISIS_GATE: [
+    {
+      file: 'src/config/__tests__/realtime-pipeline-crisis-gate.test.ts',
+      rows: [
+        'openai-realtime without REALTIME_WITHOUT_CRISIS_GATE: startup throws, naming the missing gate and the opt-out',
+        'gemini-native-audio without REALTIME_WITHOUT_CRISIS_GATE: startup throws, naming the missing gate and the opt-out',
+        'gemini-live without REALTIME_WITHOUT_CRISIS_GATE: startup throws, naming the missing gate and the opt-out',
+        'openai-realtime with REALTIME_WITHOUT_CRISIS_GATE=on: starts and warns once',
+        'gemini-native-audio with REALTIME_WITHOUT_CRISIS_GATE=on: starts and warns once',
+        'gemini-live with REALTIME_WITHOUT_CRISIS_GATE=on: starts and warns once',
+        'the default and the cascade start as before, with no warning, the opt-out on or off',
+        'every voice pipeline is classed: runs llmNode, or refused without REALTIME_WITHOUT_CRISIS_GATE',
+        'only the factory builds a realtime provider, and checks the crisis gate before it does',
       ],
     },
   ],

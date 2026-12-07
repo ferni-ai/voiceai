@@ -2,7 +2,7 @@
  * Cartesia closes the STT socket with 1006 about 300 s after the caller's last
  * words. The SDK reconnects and the call goes on, but the plugin logged every
  * one at error ("Cartesia STT stream error"): 4 alert-level lines per quiet
- * 20 minutes. Our patch (patches/@livekit__agents-plugin-cartesia@1.9.3.patch)
+ * 20 minutes. Our patch (patches/@livekit__agents-plugin-cartesia@1.11.1.patch)
  * logs that close at warn with expectedIdleClose; any other failure stays at
  * error. This drives the real plugin, ESM and CJS builds, against a local
  * WebSocket server that drops the socket, so an upgrade that loses the patch

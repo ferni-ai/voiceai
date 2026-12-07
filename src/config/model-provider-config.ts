@@ -17,6 +17,20 @@ export type ModelProviderIdSync =
   'cartesia-cascade' | 'gemini-native-audio' | 'openai-realtime' | 'gemini-live';
 
 /**
+ * How each pipeline writes its reply. `cascade` runs the agent's llmNode, so every turn passes
+ * the crisis reply gate. `realtime` is a RealtimeModel: the SDK skips llmNode, so the gate never
+ * runs, and the agent refuses to start on it without REALTIME_WITHOUT_CRISIS_GATE=on
+ * (config/realtime-crisis-gate.ts). A new pipeline must be classed here (#4706).
+ */
+export type PipelineClass = 'cascade' | 'realtime';
+export const PIPELINE_CLASS = {
+  'cartesia-cascade': 'cascade',
+  'gemini-live': 'realtime',
+  'gemini-native-audio': 'realtime',
+  'openai-realtime': 'realtime',
+} as const satisfies Record<ModelProviderIdSync, PipelineClass>;
+
+/**
  * VOICE_PIPELINE picks the voice pipeline: `openai-realtime`, `gemini-live` or
  * `gemini-native-audio`. Unset or anything else is the Cartesia cascade, which
  * dev and prod run. This is the only place it is read; the factory, the
