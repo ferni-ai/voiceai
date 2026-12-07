@@ -58,6 +58,7 @@ import { turnsOf } from './humanness.mjs';
 import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 import * as stats from './judge-stats.mjs';
 import { judgeModel } from '../lib/judge-model.mjs';
+import { earlierCallGap } from '../lib/earlier-call-gap.mjs';
 
 export const DIMENSIONS = {
   understanding:
@@ -258,25 +259,20 @@ export function earlierCallsIn(f, run) {
   return earlierCallsOf(run, runs);
 }
 
-const MINUTE = 60_000;
-const DAY = 86_400_000;
-
 /**
  * When an earlier call happened, as the judge is told it. The nightly plays a seed call
  * minutes before the call it seeds, so "days before" made the judge score Ferni's correct
  * "we talked about that today" and "your class is tomorrow, Saturday the 28th" as invented
- * (11-24 and 11-27 nightlies: 6 of 11 invented-memory items). Calls without both start
- * times keep the old wording.
+ * (11-24 and 11-27 nightlies: 6 of 11 invented-memory items). The gap is counted in the
+ * caller's zone (meta.caller_tz) by the shared earlierCallGap (#4558). A same-day gap adds
+ * that "today" about it is accurate. Without both starts and a known zone it keeps the old
+ * wording.
  */
 export function whenBefore(earlier, run) {
-  const gap = run?.wallT0 - earlier?.wallT0;
-  if (!Number.isFinite(gap) || gap < 0) return 'days before';
-  if (gap >= DAY) return `${Math.round(gap / DAY)} day${gap >= 1.5 * DAY ? 's' : ''} before`;
-  const minutes = Math.max(1, Math.round(gap / MINUTE));
-  const span = minutes < 90 ? `${minutes} minute${minutes === 1 ? '' : 's'}` : `about ${Math.round(minutes / 60)} hours`;
-  // Past half a day it may be yesterday in the caller's zone, which the run doesn't record.
-  if (gap >= DAY / 2) return `it began ${span} before this call`;
-  return `it began ${span} before this call, the same day: "today", "earlier" or "just now" about it is accurate, and dates count from today`;
+  const gap = earlierCallGap(earlier?.wallT0, run?.wallT0, run?.meta?.caller_tz);
+  if (!gap) return 'days before';
+  if (!gap.includes('the same day')) return gap;
+  return `${gap}: "today", "earlier" or "just now" about it is accurate, and dates count from today`;
 }
 
 /** The judge prompt; `order` is the order the dimensions are listed and asked for in.
