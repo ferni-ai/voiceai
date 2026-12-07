@@ -1,22 +1,36 @@
 /**
- * The ops orchestrator's external status check, driven through its real interval with the
- * status feeds replaced by recorded payloads. On main it polls Deepgram and OpenAI, which no
- * call uses, and never asks Cartesia or Google Cloud.
+ * The ops orchestrator's external status check and service health check, driven through
+ * their real intervals with the status feeds replaced by recorded payloads. On main the
+ * status check polls Deepgram and OpenAI, which no call uses, and never asks Cartesia or
+ * Google Cloud; the health check probes a fixed list that includes Deepgram.
  */
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const notify = vi.fn();
+const { notify, warn, probed, unhealthy } = vi.hoisted(() => ({
+  notify: vi.fn(),
+  warn: vi.fn(),
+  probed: [] as string[],
+  unhealthy: new Set<string>(),
+}));
 vi.mock('../../slack-notifications.js', () => ({
   SlackNotificationService: class {
     notify = notify;
   },
 }));
 vi.mock('../../self-healing/health-monitors.js', () => ({
-  checkServiceHealth: async () => ({ healthy: true }),
+  checkServiceHealth: async (name: string) => {
+    probed.push(name);
+    return { healthy: !unhealthy.has(name) };
+  },
 }));
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const log: Record<string, unknown> = { info() {}, debug() {}, error() {}, warn };
+  log.child = () => log;
+  return { ...(await importOriginal<object>()), createLogger: () => log };
+});
 vi.mock('../../self-healing/circuit-breaker.js', () => ({ getAllCircuitStats: () => [] }));
 
 function recorded(name: string): unknown {
@@ -61,10 +75,74 @@ async function externalTick(
   return hosts.filter((h) => h.startsWith('status.'));
 }
 
+const UNREADABLE = 'Provider status feed unreadable; status unknown';
+
+/**
+ * Runs `ticks` external status ticks in one orchestrator. `answer(host, tick)` is each feed's
+ * reply; the feeds default to the recordings.
+ */
+async function externalRun(
+  ticks: number,
+  answer: (host: string, tick: number) => { ok: boolean; status?: number; body?: unknown }
+): Promise<void> {
+  vi.resetModules();
+  let tick = 0;
+  vi.stubGlobal('fetch', async (url: string) => {
+    const reply = answer(new URL(url).host, tick);
+    return { ok: reply.ok, status: reply.status, json: async () => reply.body } as Response;
+  });
+  const ops = await import('../ops-orchestrator.js');
+  ops.startOpsOrchestrator({
+    enableSlack: true,
+    externalStatusIntervalMs: 1000,
+    serviceHealthIntervalMs: 1e9,
+    costCheckIntervalMs: 1e9,
+    latencyCheckIntervalMs: 1e9,
+  });
+  for (tick = 1; tick <= ticks; tick++) await vi.advanceTimersByTimeAsync(1000);
+  ops.stopOpsOrchestrator();
+}
+
+const quietFeeds = (host: string) => ({
+  ok: true,
+  body:
+    host === 'status.cartesia.ai'
+      ? recorded('cartesia-summary.json')
+      : host.includes('google')
+        ? recorded('google-incidents.json')
+        : EMPTY_STATUSPAGE,
+});
+
+/** Runs the service health check once and returns the services probed, in order. */
+async function healthRun(
+  env: Record<string, string> = {},
+  failing: string[] = [],
+  nodeEnv = 'production'
+): Promise<string[]> {
+  vi.resetModules();
+  probed.length = 0;
+  unhealthy.clear();
+  failing.forEach((name) => unhealthy.add(name));
+  vi.stubEnv('NODE_ENV', nodeEnv);
+  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+  const ops = await import('../ops-orchestrator.js');
+  ops.startOpsOrchestrator({
+    enableSlack: true,
+    serviceHealthIntervalMs: 1000,
+    externalStatusIntervalMs: 1e9,
+    costCheckIntervalMs: 1e9,
+    latencyCheckIntervalMs: 1e9,
+  });
+  await vi.advanceTimersByTimeAsync(1000);
+  ops.stopOpsOrchestrator();
+  return [...new Set(probed)];
+}
+
 describe('ops orchestrator external status check', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     notify.mockClear();
+    warn.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -144,5 +222,87 @@ describe('ops orchestrator external status check', () => {
     expect(notify.mock.calls[0]![0].message).toBe(
       'Provider issues: Cartesia (degraded: Speech to Text (US))'
     );
+  });
+
+  it('overall minor with only an unused Cartesia component degraded alerts without naming it', async () => {
+    const summary = recorded('cartesia-summary.json') as any;
+    const cartesia = {
+      ...summary,
+      status: { description: 'Minor Service Outage', indicator: 'minor' },
+      components: summary.components.map((c: any) =>
+        c.name === 'Playground' ? { ...c, status: 'degraded_performance' } : c
+      ),
+    };
+    await externalTick({ cartesia });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]![0].message).toBe('Provider issues: Cartesia (degraded)');
+  });
+
+  it('an unreadable feed warns once with the provider and reason, and sends no alert', async () => {
+    await externalRun(1, (host) =>
+      host.includes('google') ? { ok: false, status: 503 } : quietFeeds(host)
+    );
+    const warned = warn.mock.calls.filter((c) => c[1] === UNREADABLE);
+    expect(warned).toEqual([
+      [{ provider: 'Vertex AI (Gemini)', reason: 'HTTP 503', consecutiveChecks: 1 }, UNREADABLE],
+    ]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('a feed that stays unreadable warns on the first check and every tenth after, not every tick', async () => {
+    await externalRun(22, (host) => (host.includes('google') ? { ok: false } : quietFeeds(host)));
+    const streaks = warn.mock.calls
+      .filter((c) => c[1] === UNREADABLE)
+      .map((c) => c[0].consecutiveChecks);
+    expect(streaks).toEqual([1, 11, 21]);
+  });
+
+  it('a feed that reads again and then breaks again warns again', async () => {
+    await externalRun(3, (host, tick) =>
+      host.includes('google') && tick !== 2 ? { ok: false, status: 500 } : quietFeeds(host)
+    );
+    const streaks = warn.mock.calls
+      .filter((c) => c[1] === UNREADABLE)
+      .map((c) => c[0].consecutiveChecks);
+    expect(streaks).toEqual([1, 1]);
+  });
+
+  it('readable feeds never warn', async () => {
+    await externalRun(3, quietFeeds);
+    expect(warn.mock.calls.filter((c) => c[1] === UNREADABLE)).toEqual([]);
+  });
+});
+
+describe('ops orchestrator service health check', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    notify.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [{}, ['livekit', 'cartesia', 'gemini', 'firestore']],
+    [{ VOICE_PIPELINE: 'gemini-live' }, ['livekit', 'gemini', 'firestore']],
+    [{ VOICE_PIPELINE: 'openai-realtime' }, ['livekit', 'openai', 'firestore']],
+  ])('with %j in production it probes %j, never Deepgram', async (env, expected) => {
+    expect(await healthRun(env)).toEqual(expected);
+  });
+
+  it('probes only Firestore in development', async () => {
+    expect(await healthRun({}, [], 'development')).toEqual(['firestore']);
+  });
+
+  it('a failing provider of the configured pipeline is critical', async () => {
+    await healthRun({ VOICE_PIPELINE: 'openai-realtime' }, ['openai']);
+    expect(notify.mock.calls[0]![0].title).toBe('Critical Services Down');
+    expect(notify.mock.calls[0]![0].message).toBe('Services failing: openai');
+  });
+
+  it('a failing Firestore is a warning, not critical', async () => {
+    await healthRun({}, ['firestore']);
+    expect(notify.mock.calls[0]![0].title).toBe('Services Degraded');
   });
 });

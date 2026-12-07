@@ -16,6 +16,9 @@
  */
 
 import { voicePipeline, type ModelProviderIdSync } from '../../config/model-provider-config.js';
+import { createLogger } from '../../utils/safe-logger.js';
+
+const log = createLogger({ module: 'ProviderStatus' });
 
 type ProviderId = 'livekit' | 'cartesia' | 'vertex' | 'openai';
 type ProviderState = 'operational' | 'degraded' | 'down' | 'unknown';
@@ -25,6 +28,8 @@ interface ProviderStatus {
   status: ProviderState;
   /** Components (Statuspage) or products (Google Cloud) that are not operational. */
   components: string[];
+  /** Why the feed could not be read, when `status` is unknown because it could not. */
+  reason?: string;
   checkedAt: Date;
 }
 
@@ -67,10 +72,27 @@ const PIPELINE_PROVIDERS = {
   'openai-realtime': ['livekit', 'openai'],
 } as const satisfies Record<ModelProviderIdSync, readonly ProviderId[]>;
 
+/** The self-healing health monitor (health-monitors.ts) that probes each provider. */
+const HEALTH_MONITORS: Record<ProviderId, string> = {
+  livekit: 'livekit',
+  cartesia: 'cartesia',
+  vertex: 'gemini',
+  openai: 'openai',
+};
+
 type Env = Readonly<Record<string, string | undefined>>;
 
 function configuredProviders(env: Env = process.env): readonly ProviderId[] {
   return PIPELINE_PROVIDERS[voicePipeline(env)];
+}
+
+/**
+ * Health monitors (health-monitors.ts) for the providers the configured pipeline uses. A call
+ * cannot run without them, so they are also the critical ones. A provider no call uses
+ * (Deepgram) is never probed, and a new pipeline's providers are never missed.
+ */
+export function healthServices(env: Env = process.env): string[] {
+  return configuredProviders(env).map((id) => HEALTH_MONITORS[id]);
 }
 
 interface Parsed {
@@ -134,8 +156,9 @@ function parseStatuspage(payload: unknown, relevant?: RegExp): Parsed {
   const ours = relevant ? notOperational.filter((c) => relevant.test(c.name)) : notOperational;
   let status = statuspageState(record(body.status)?.indicator);
   if (relevant) for (const c of ours) if (RANK[c.state] > RANK[status]) status = c.state;
-  const named = ours.length > 0 || status === 'operational' ? ours : notOperational;
-  return { status, components: named.map((c) => c.name) };
+  // Only components we depend on are named: an incident on one we do not use still moves the
+  // overall indicator, but the alert does not point at it.
+  return { status, components: ours.map((c) => c.name) };
 }
 
 function googleState(status: unknown): ProviderState {
@@ -201,11 +224,13 @@ async function checkOne(id: ProviderId, options: CheckOptions): Promise<Provider
   const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? ((url, init) => fetch(url, init));
   let parsed = UNKNOWN;
+  let reason: string | undefined;
   try {
     const response = await fetchFn(feed.url, {
       signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
     });
-    if (response.ok) {
+    if (!response.ok) reason = `HTTP ${response.status}`;
+    else {
       const body: unknown = await response.json();
       parsed =
         feed.kind === 'statuspage'
@@ -216,15 +241,51 @@ async function checkOne(id: ProviderId, options: CheckOptions): Promise<Provider
               env.GOOGLE_CLOUD_LOCATION || 'us-central1'
             );
     }
-  } catch {
+  } catch (error) {
     // Unreachable or unreadable feed: report unknown, never throw into the orchestrator.
+    reason = error instanceof Error ? error.name : 'error';
   }
-  return { provider: feed.label, ...parsed, checkedAt: new Date() };
+  if (parsed.status === 'unknown') reason ??= 'unexpected feed shape';
+  return {
+    provider: feed.label,
+    ...parsed,
+    ...(reason !== undefined && { reason }),
+    checkedAt: new Date(),
+  };
+}
+
+/** Consecutive unreadable checks per provider; reset when the feed reads again. */
+const unreadableStreak = new Map<string, number>();
+const WARN_EVERY = 10;
+
+/**
+ * An unreadable feed reads "unknown" and never alerts, so log it: the first time, then every
+ * WARN_EVERY-th consecutive check, so a feed that stays broken is neither silent nor noisy.
+ */
+function warnOnUnreadable(results: readonly ProviderStatus[]): void {
+  for (const { provider, status, reason } of results) {
+    if (status !== 'unknown') {
+      unreadableStreak.delete(provider);
+      continue;
+    }
+    const consecutiveChecks = (unreadableStreak.get(provider) ?? 0) + 1;
+    unreadableStreak.set(provider, consecutiveChecks);
+    if (consecutiveChecks % WARN_EVERY === 1) {
+      log.warn(
+        { provider, reason, consecutiveChecks },
+        'Provider status feed unreadable; status unknown'
+      );
+    }
+  }
 }
 
 /** Polls the feed of every provider the configured pipeline uses. */
-export function checkProviderStatuses(options: CheckOptions = {}): Promise<ProviderStatus[]> {
-  return Promise.all(configuredProviders(options.env).map((id) => checkOne(id, options)));
+export async function checkProviderStatuses(options: CheckOptions = {}): Promise<ProviderStatus[]> {
+  const results = await Promise.all(
+    configuredProviders(options.env).map((id) => checkOne(id, options))
+  );
+  warnOnUnreadable(results);
+  return results;
 }
 
 /** "Cartesia (degraded: Speech to Text (US), Text to Speech (US))": provider, state, components. */
