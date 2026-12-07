@@ -181,8 +181,14 @@ const NOT_LIVE_2026_11_29 = [
  */
 export const PENDING_INDEXES: Record<string, PendingIndexes> = {
   '(default)': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE_2026_11_29 },
-  // Dev was creating its own at the time; the fixture predates that. Refresh it and clear this.
-  'ferni-dev': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE_2026_11_29 },
+  // The 2026-11-29 dev fixture has activity, bth_production_events and waitlist live.
+  'ferni-dev': {
+    owner: 'sethford',
+    tracking: '#4609',
+    indexes: NOT_LIVE_2026_11_29.filter(
+      (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
+    ),
+  },
 };
 
 const groupOf = (name: string): string => name.split('/collectionGroups/')[1].split('/')[0];
