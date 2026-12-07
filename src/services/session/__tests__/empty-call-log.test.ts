@@ -41,7 +41,10 @@ const { EMPTY_CALL_MAX_SECONDS } = await import('../constants.js');
 
 /** Ends a call with no turns after `secondsIn` seconds; returns the empty-call log lines. */
 async function endEmptyCall(secondsIn: number): Promise<typeof logged> {
-  const services = await createSessionServices(`empty-call-${secondsIn}-${Date.now()}`, 'user-pat-3');
+  const services = await createSessionServices(
+    `empty-call-${secondsIn}-${Date.now()}`,
+    'user-pat-3'
+  );
   vi.setSystemTime(Date.now() + secondsIn * 1000);
   logged.length = 0;
   await services.endSession();

@@ -41,11 +41,8 @@ import {
   startSessionCleanup as startCleanup,
   stopSessionCleanup as stopCleanup,
 } from './cleanup.js';
-import {
-  EMPTY_CALL_MAX_SECONDS,
-  MAX_HUMANIZING_UPDATES,
-  SUMMARIZE_TIMEOUT_MS,
-} from './constants.js';
+import { MAX_HUMANIZING_UPDATES, SUMMARIZE_TIMEOUT_MS } from './constants.js';
+import { logNoTurnCallEnd } from './empty-call-log.js';
 import { trackDeferredProfileLoad, trackJsonReply, withTimeout } from './utils.js';
 import { shouldSkipProfileForSilentCall } from './silent-call.js';
 import { validateUserId } from './validation.js';
@@ -1590,21 +1587,7 @@ export async function createSessionServices(
           // FIX BUG #session-20: Handle empty turns gracefully
           // Still finalize learning even if no turns (may have session-level insights)
           if (turns.length === 0) {
-            const durationSec = historyTracker.getDurationSeconds();
-            if (durationSec < EMPTY_CALL_MAX_SECONDS) {
-              // Caller left before either side spoke (prod: 2 of 308 call ends in 3 days, both
-              // under a minute). Not a wiring fault, so not a warning.
-              getLogger().info(
-                { sessionId, userId: validatedUserId, durationSec },
-                'Session ended before any turn; nothing to summarize'
-              );
-            } else {
-              // A call that ran this long with no turn at all: addTurn() was likely never reached.
-              getLogger().warn(
-                { sessionId, userId: validatedUserId, durationSec },
-                '⚠️ No conversation turns to summarize after a call that ran for a while - addTurn() was likely never called'
-              );
-            }
+            logNoTurnCallEnd(sessionId, validatedUserId, historyTracker.getDurationSeconds());
           }
 
           let summary = null;
