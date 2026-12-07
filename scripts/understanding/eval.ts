@@ -79,7 +79,11 @@ export function guardSealed(path: string, sealed: boolean): void {
   if (!sealed && /sealed/.test(basename(path))) throw new Error(`${basename(path)}: pass --sealed`);
 }
 
-/** Golden-set rows; a sealed row is refused unless `sealed`. */
+/**
+ * Golden-set rows; a sealed row is refused unless `sealed`. A row whose call_local_time is not a
+ * time is refused too: the rules would read the call at NaN, where the greeting's day key is empty
+ * and nothing counts as ahead (greeting-not-yet.ts), and that answer would be scored as a reading.
+ */
 export function loadGolden(text: string, o: { tz: string; sealed?: boolean }): GoldenRow[] {
   return text
     .split('\n')
@@ -88,6 +92,8 @@ export function loadGolden(text: string, o: { tz: string; sealed?: boolean }): G
       const row = JSON.parse(l) as RawRow;
       if (!o.sealed && row.split === 'test_sealed')
         throw new Error(`row ${row.id} is sealed: pass --sealed`);
+      if (!Number.isFinite(Date.parse(row.call_local_time)))
+        throw new Error(`row ${row.id}: call_local_time is not a time, so it is not scored`);
       const said = (who: string) => row.context.filter((c) => c.speaker === who).map((c) => c.text);
       const firstFerni = row.context.findIndex((c) => c.speaker === 'ferni');
       const input: TurnInput = {
