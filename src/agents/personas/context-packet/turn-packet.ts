@@ -13,12 +13,16 @@ import { createHash } from 'node:crypto';
 
 import { contextPacketEnabled } from '../../../config/context-packet-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { type MemoryRecall, type RecallAgent } from '../../multi-agent/memory-recall-hook.js';
 import {
-  addRecallNote,
-  type MemoryRecall,
-  type RecallAgent,
-} from '../../multi-agent/memory-recall-hook.js';
-import { dropForgottenNotes } from '../../multi-agent/recall-note.js';
+  addRecallNotes,
+  dropForgottenNotes,
+  dropSelfNotes,
+  callerMemoryNote,
+  recallNoteId,
+  SELF_NOTE_ID_PREFIX,
+  type RecallNote,
+} from '../../multi-agent/recall-note.js';
 import { sendGrowth } from '../persona-growth-note.js';
 import { forgottenCheckNow } from '../../../memory/recall/forget-every-reader.js';
 
@@ -30,6 +34,7 @@ import {
   type RecallFact,
 } from '../../../memory/recall/session-recall.js';
 import { getDisplayName } from '../../../personas/persona-ids.js';
+import { formatInZone } from '../../../utils/time-zone.js';
 import {
   assembleContextPacket,
   type ContextPacket,
@@ -47,8 +52,9 @@ export interface RecallPick {
   /**
    * The rest of the note, word for word as recall writes it and on the same
    * turns (check-ins, threads, inside jokes, opener, summaries, people, his own
-   * life and its footer, life updates, episodes, self-recall); null when only
-   * facts. Still sent as recall's chat note, so no recall flag changes.
+   * life and its footer, life updates, episodes); null when only facts. Still
+   * sent as recall's chat note, so no recall flag changes. Self-recall's note is
+   * sent after it on its own (sendRecall).
    */
   rest: string | null;
 }
@@ -105,12 +111,16 @@ export function rememberForPacket(
 /**
  * A recall note, sent: CONTEXT_PACKET=on keeps what recall picked for the
  * turn's packet, labelled, and adds only the rest (RecallPick.rest) as recall's
- * chat note. Off: the note as before (memory-recall-hook.ts addRecallNote).
+ * chat note. Off: the note as before (recall-note.ts addRecallNote).
  * `said` is the transcript the note was built for (PREEMPT_STABLE_CONTEXT).
  * FORGET_EVERY_READER=on: every turn, recall notes already in the chat are
  * checked again (a topic forgotten mid-call takes them out), and a new note
  * about a forgotten topic is not sent. PERSONA_GROWTH's note goes in or out
  * on its own (persona-growth-note.ts), before the reply to `said`.
+ * FERNI_SELF_RECALL's note goes in on its own right after recall's, so the
+ * model reads the same words in the same order; a crisis signal on `said` or
+ * the call takes every self note back out instead (recall-note.ts), as it does
+ * the growth note, and crisis-gate.ts keeps them from a crisis-guided reply.
  */
 export function sendRecall(
   agent: RecallAgent,
@@ -123,11 +133,19 @@ export function sendRecall(
   const forgotten = forgottenCheckNow(userId);
   dropForgottenNotes(agent, forgotten, said);
   sendGrowth(agent, recall, said);
-  if (!note || forgotten?.(note)) return;
-  const pick = contextPacketEnabled() ? recall.lastPick() : null;
-  if (!pick) return addRecallNote(agent, note, said);
-  rememberForPacket(session, pick);
-  if (pick.rest) addRecallNote(agent, pick.rest, said);
+  const self = recall.takeSelfNote();
+  if (self.crisis) dropSelfNotes(agent, said);
+  const notes: RecallNote[] = [];
+  if (note && !forgotten?.(note)) {
+    const pick = contextPacketEnabled() ? recall.lastPick() : null;
+    if (pick) rememberForPacket(session, pick);
+    const general = pick ? pick.rest : note;
+    if (general) notes.push(callerMemoryNote(general));
+  }
+  if (self.note && !forgotten?.(self.note)) {
+    notes.push({ note: self.note, id: recallNoteId(SELF_NOTE_ID_PREFIX) });
+  }
+  addRecallNotes(agent, notes, said);
 }
 
 /** "How do you know", "who told you", "where did you hear that". */
@@ -155,8 +173,12 @@ export interface TurnParts {
 function localTime(now: number, timeZone: string | undefined): string | undefined {
   if (!timeZone) return undefined;
   try {
-    const at = { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone } as const;
-    return new Date(now).toLocaleString('en-US', at);
+    // One formatter per zone (toLocaleString with options builds a new one every turn)
+    return formatInZone(new Date(now), timeZone, {
+      weekday: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   } catch {
     return undefined; // not an IANA zone
   }

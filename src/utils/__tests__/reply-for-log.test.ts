@@ -1,7 +1,8 @@
 /**
- * Words in a log line are a length on prod. A dev process (a Firestore database other than
- * prod's) logs them, cut at a limit that LOG_FULL_RESPONSES lifts. "Dev" is the database,
- * not NODE_ENV: the agent image runs NODE_ENV=production on dev too (docker/Dockerfile.agent).
+ * Words in a log line are a length everywhere but dev. A dev process (dev's Firestore
+ * database, by its exact name) logs them, cut at a limit that LOG_FULL_RESPONSES lifts. "Dev"
+ * is the database, not NODE_ENV: the agent image runs NODE_ENV=production on dev too
+ * (docker/Dockerfile.agent). A name that is neither prod's nor dev's is not dev.
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -44,6 +45,25 @@ describe('replyForLog', () => {
       expect(isFullLoggingEnabled()).toBe(false);
       expect(truncateForLog(long, 50)).toBe(`${'x'.repeat(50)}...`);
     }
+  });
+
+  // A prod process whose FIRESTORE_DATABASE is wrong must not start logging what callers say.
+  it.each([
+    ['a single space', ' '],
+    ["prod's name with space around it", ' (default)\n'],
+    ["dev's name with space before it", ' ferni-dev'],
+    ["dev's name with a newline after it", 'ferni-dev\n'],
+    ["prod's name in another case", '(Default)'],
+    ["prod's name without its brackets", 'default'],
+    ["dev's name in another case", 'Ferni-Dev'],
+    ["dev's name misspelt", 'ferni-dve'],
+    ["a longer name that starts with dev's", 'ferni-dev-2'],
+    ['a name that says prod', 'ferni-prod'],
+  ])('logs only the length on %s, with LOG_FULL_RESPONSES set', (_name, FIRESTORE_DATABASE) => {
+    as({ NODE_ENV: 'production', LOG_FULL_RESPONSES: 'true', FIRESTORE_DATABASE });
+    expect(replyForLog(TEXT)).toBe(`[${TEXT.length} chars]`);
+    expect(repliesForLog([TEXT])).toEqual([`[${TEXT.length} chars]`]);
+    expect(isFullLoggingEnabled()).toBe(false);
   });
 
   it('gives the text on dev, cut at the limit, whatever NODE_ENV says', () => {
@@ -125,6 +145,9 @@ describe('the reply-text log lines use it', () => {
  * one does not count). A file below its floor has lost a wrap, i.e. a raw field is back in a
  * log call: log-text-ratchet only sees slices, not a bare `{ text }`. Raise a floor when a site
  * is added; lower one only when the site is deleted.
+ *
+ * speech-coordinator.ts is not listed: it logs lengths and error classes only, so it has nothing
+ * to wrap (a floor there would force a reply back into a log line). Its own rows are below.
  */
 const WRAPPED_CALLS: Record<string, number> = {
   'src/agents/integrations/live-backchanneling-integration.ts': 1,
@@ -150,7 +173,6 @@ const WRAPPED_CALLS: Record<string, number> = {
   'src/services/evalops/response-evaluator.ts': 1,
   'src/services/performance/speculative-tts.ts': 1,
   'src/speech/coordination/coordinated-tool-executor.ts': 1,
-  'src/speech/coordination/speech-coordinator.ts': 3,
   'src/speech/direction/director.ts': 4,
   'src/speech/tts-gateway/gateway-tts-node.ts': 13,
   'src/speech/tts-gateway/gateway.ts': 8,
@@ -179,6 +201,23 @@ describe('no reply-text log line loses its wrap', () => {
 
   it.each(Object.entries(WRAPPED_CALLS))('%s keeps at least %i wrapped calls', (rel, floor) => {
     expect(wrappedCalls(rel, read(rel))).toBeGreaterThanOrEqual(floor);
+  });
+
+  it('speech-coordinator.ts logs lengths and error classes, not the line or the error', () => {
+    const rel = 'src/speech/coordination/speech-coordinator.ts';
+    const src = read(rel);
+    expect(wrappedCalls(rel, src)).toBe(0); // nothing to wrap: the line is never in a log field
+    expect(src).toContain('textChars: request.text.length,');
+    expect(src).toContain('cleanChars: ssmlResult.text.length,');
+    expect(src).toContain('`  📝 Text: ${request.text.length} chars\\n`');
+    expect(src).not.toMatch(/\b(original|cleanText): /);
+    expect(src).not.toMatch(/process\.stderr\.write\(`[^`]*\$\{request\.text\}/);
+    expect(src).not.toMatch(/error: (String\(|errorStr)/); // an error can echo the line it spoke
+    expect(src.match(/error: errorClass\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    // Its session wrapper's failed-say line: the class, not what the error said.
+    const wrapper = read('src/speech/coordination/session-integration.ts');
+    expect(wrapper).toContain('error: errorClass(err)');
+    expect(wrapper).not.toMatch(/error: String\(/);
   });
 
   it('does not count a comment or a string that mentions replyForLog(', () => {

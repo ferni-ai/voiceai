@@ -23,9 +23,12 @@
  * @module CrisisAdjudicator
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import type { CrisisGenerateFn, CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
+import { escalateWithoutModel, type GuardWhy } from './crisis-adjudicator-guards.js';
+import { perCallReads, SharedRuns } from './crisis-read-room.js';
 
 const log = createLogger({ module: 'CrisisAdjudicator' });
 
@@ -33,7 +36,14 @@ export type CrisisAdjudicatorMode = 'off' | 'shadow' | 'live';
 export type AdjudicatorDecision = 'escalate' | 'checkin';
 /** Why a decision was made: only 'model' can be a checkin. */
 export type AdjudicatorWhy =
-  'model' | 'low_confidence' | 'risk_quoted' | 'unparsed' | 'timeout' | 'error' | 'no_context';
+  | 'model'
+  | 'low_confidence'
+  | 'risk_quoted'
+  | 'unparsed'
+  | 'timeout'
+  | 'error'
+  | 'no_context'
+  | GuardWhy;
 
 export interface AdjudicatorLine {
   speaker: 'caller' | 'ferni';
@@ -195,6 +205,8 @@ export async function adjudicateCrisis(
 ): Promise<AdjudicatorResult> {
   const transcript = normalizeTranscript(lines);
   if (!transcript) return { decision: 'escalate', why: 'no_context' };
+  const guarded = escalateWithoutModel(transcript); // shapes the model softened (guards module)
+  if (guarded) return { decision: 'escalate', why: guarded };
   const controller = new globalThis.AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
@@ -254,7 +266,9 @@ let defaultGenerate: CrisisGenerateFn | null = null;
 /** A turn's preemptive and final requests share one adjudication. In memory only. */
 const RECENT_TTL_MS = 30_000;
 const RECENT_MAX = 32;
-const recent = new Map<string, { at: number; run: CrisisAdjudicatorRun }>();
+const recent = new SharedRuns<CrisisAdjudicatorRun>(RECENT_TTL_MS, RECENT_MAX);
+/** A run that never read the transcript: not shared with the flag on (#4005). */
+const FAILED: ReadonlySet<AdjudicatorWhy> = new Set(['timeout', 'error', 'unparsed']);
 
 /** For tests: forget shared runs. */
 export function resetCrisisAdjudicatorCache(): void {
@@ -283,8 +297,10 @@ export function startCrisisAdjudicator(
   if (mode === 'off' || !adjudicatorEligible(options.pattern, options.verdicts)) return null;
   const startedAt = Date.now();
   const key = JSON.stringify([options.scope ?? '', mode, normalizeTranscript(lines)]);
-  for (const [k, v] of recent) if (startedAt - v.at > RECENT_TTL_MS) recent.delete(k);
-  const shared = recent.get(key)?.run;
+  // CRISIS_CLASSIFIER_RUN_PER_CALL: shared within one call only, a failed run never reused.
+  const on = perCallReads(env);
+  const cacheable = !on || !!options.scope;
+  const shared = cacheable ? recent.get(key, startedAt)?.run : undefined;
   if (shared) return shared;
 
   const generate = options.generate ?? (defaultGenerate ??= createGeminiAdjudicatorGenerate());
@@ -297,11 +313,9 @@ export function startCrisisAdjudicator(
     }
   );
   const run: CrisisAdjudicatorRun = { mode, result };
-  if (recent.size >= RECENT_MAX) {
-    const oldest = recent.keys().next().value;
-    if (oldest !== undefined) recent.delete(oldest);
-  }
-  recent.set(key, { at: startedAt, run });
+  if (cacheable) recent.set(key, run, { scope: options.scope ?? '', on, now: startedAt });
+  const drop = () => recent.drop(key, run);
+  if (on) result.then((r) => FAILED.has(r.why) && drop(), drop);
   return run;
 }
 
@@ -319,7 +333,7 @@ export function shadowAdjudication(
     .then((verdicts) => adjudicatedCheckin(startCrisisAdjudicator(lines, { ...options, verdicts })))
     .catch((error: unknown) => {
       log.warn(
-        { source: options.source, error: String(error) },
+        { source: options.source, ...errorFields(error) }, // never the message
         'CRISIS_ADJUDICATOR shadow failed'
       );
     });
@@ -340,8 +354,10 @@ export async function adjudicatedCheckin(run: CrisisAdjudicatorRun | null): Prom
   return r?.decision === 'checkin';
 }
 
-/** A failed run escalates as before; log why (never the transcript). */
+/**
+ * A failed run escalates as before. Logs its class and status, never a message: it can quote the
+ * call.
+ */
 function logRunFailure(mode: CrisisAdjudicatorMode, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
-  log.warn({ mode, error: message }, 'CRISIS_ADJUDICATOR run failed, escalating as before');
+  log.warn({ mode, ...errorFields(error) }, 'CRISIS_ADJUDICATOR run failed, escalating as before');
 }

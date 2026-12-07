@@ -131,14 +131,14 @@ import {
 import { getMicroMomentDetector } from '../../intelligence/deep-understanding/micro-moments/engine.js';
 import { getPatternConnector } from '../../intelligence/deep-understanding/pattern-connector/engine.js';
 import { getRelationalMemory } from '../../services/superhuman/relational-memory/engine.js';
-import { crisisReadTurn, momentRecorder } from './crisis-turn-memory.js';
+import { momentRecorder, turnHold, writeInBackground, writeInPlace } from './crisis-turn-memory.js';
+import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
 import { getPrimaryPersonName } from '../../services/superhuman/semantic-intelligence/person-extractor.js';
 
 // NEW: Unified Intelligence System (Levels 2-5)
 import {
   getUnifiedIntelligence,
   markProactiveInsightSurfaced,
-  processTurnLearning,
 } from '../integrations/unified-intelligence-integration.js';
 
 // "Better Than Human" dynamic memory capture - LLM-powered extraction
@@ -803,11 +803,10 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
       : Promise.resolve(null);
 
     // ================================================================
-    // 🧠 BETTER THAN HUMAN: Memory Retrieval (Phase 9)
-    // Retrieve relevant memories to inject into the conversation
-    // This runs in parallel with turn processing for minimal latency (<100ms target)
+    // 🧠 BTH Memory Retrieval (Phase 9), beside turn processing; none on a crisis line (skipsRecall)
     // ================================================================
-    const memoryRetrievalPromise = services.userId
+    const recallsMemory = !!services.userId && !skipsRecall(services.sessionId, userText);
+    const memoryRetrievalPromise = recallsMemory
       ? buildMemoryRetrievalContext({
           userText,
           analysis: {
@@ -851,6 +850,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
       // Record turn latency for future adaptive calculations
       completeTurnProfile(services.sessionId, turnNumber, !timesReply);
     });
+    const hold = turnHold(result.crisis, ctx); // crisis-turn-memory.ts
 
     // Get unified intelligence result (should be ready by now)
     const intelligence = await intelligencePromise;
@@ -1005,20 +1005,20 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
 
       // ================================================================
       // 💞 BTH: EMOTIONAL BOND DEEPEN - Gratitude or vulnerability shared
-      // Detect when relationship is deepening through vulnerability/gratitude
+      // Relationship deepening through vulnerability/gratitude; never on a crisis turn
       // ================================================================
       const isGratitude = /thank(s| you)|grateful|appreciate/i.test(userText);
       const isVulnerable =
         result.emotional.distressLevel > 0.4 ||
         /i('m| am) (scared|afraid|worried|nervous|anxious)/i.test(userText);
-      if (isGratitude || isVulnerable) {
+      if (!hold.read && (isGratitude || isVulnerable)) {
         fireAndForget(async () => {
+          if (await hold()) return;
           await dispatchEmotionalBondDeepen(sendDataMessage, {
             trigger: isGratitude ? 'gratitude_expressed' : 'vulnerability_shared',
             intensity: isVulnerable ? 0.85 : 0.7,
             relationshipContext: isGratitude ? 'gratitude' : 'vulnerability',
           });
-          // Also trigger warmth micro-expression
           await dispatchMicroExpression('warmth_pulse', sendDataMessage, 0.75);
         }, 'bth-emotional-bond');
       }
@@ -2199,7 +2199,6 @@ IMPORTANT:
     // ================================================================
     // LEARNING & TRUST RECORDING
     // ================================================================
-    const crisisTurn = crisisReadTurn(result.crisis); // keeps no happy memory (crisis-turn-memory.ts)
     const learningCtx: LearningContext = {
       userId: services.userId ?? null,
       sessionId: services.sessionId,
@@ -2209,7 +2208,7 @@ IMPORTANT:
       emotionalResult: result.emotional,
       humanizingResult: result.context.humanizingResult as LearningContext['humanizingResult'],
       injections: result.context.injections,
-      crisisTurn,
+      crisisTurn: hold.read,
       turnResult: {
         emotional: result.emotional,
         context: {
@@ -2218,7 +2217,7 @@ IMPORTANT:
       },
     };
 
-    await recordAllLearningData(learningCtx);
+    await writeInPlace(hold, learningCtx, recordAllLearningData, 'learning-trust-recording');
 
     // ================================================================
     // 🧠 BTH v4: MICRO-MOMENT OUTCOME RECORDING
@@ -2257,8 +2256,8 @@ IMPORTANT:
       try {
         const { recordUnifiedMoment } =
           await import('../../personality/bridge/personality-bridge.js');
-        // Holds the happy moments on a crisis turn; crisis_support and vulnerability still record.
-        const record = momentRecorder(recordUnifiedMoment, crisisTurn);
+        // Holds every moment on a crisis turn (crisis-turn-memory.ts).
+        const record = momentRecorder(recordUnifiedMoment, await hold());
 
         // Detect shared moments based on emotional intensity and content
         const emotionalAnalysis = result.analysis.analysis.emotion;
@@ -2540,10 +2539,9 @@ IMPORTANT:
     // ================================================================
     fireAndForget(async () => {
       try {
+        if (await hold()) return; // no trust milestone of any kind on a crisis turn
         const relMem = getRelationalMemory();
-
-        // Detect and record trust milestones; no gratitude milestone of a crisis turn
-        if (!crisisTurn && /thank(s| you)|grateful|appreciate/i.test(userText)) {
+        if (/thank(s| you)|grateful|appreciate/i.test(userText)) {
           await relMem.addMilestone(services.userId || 'anonymous', {
             type: 'expressed-gratitude',
             description: `User expressed gratitude during turn ${turnNumber}`,
@@ -2601,23 +2599,12 @@ IMPORTANT:
         sessionCount: services.userProfile?.totalConversations,
         relationshipStage: services.userProfile?.relationshipStage,
         mentionedPerson, // V3.1: Enhanced person extraction
+        crisisTurn: hold.read,
       };
 
-      // Fire-and-forget to not block turn completion
-      fireAndForget(async () => processSemanticIntelligence(semanticData), 'semantic-intelligence');
-
-      // NEW: Unified intelligence turn learning (cross-domain correlation & pattern detection)
-      if (services.userId) {
-        processTurnLearning({
-          userId: services.userId,
-          sessionId: services.sessionId,
-          turnNumber,
-          transcript: userText,
-          emotion: result.emotional.primary,
-          topics: result.analysis.analysis.topics?.detected || [],
-          reactionToInsight: intelligence?.insightToSurface ? 'acknowledged' : undefined,
-        });
-      }
+      // Fire-and-forget to not block turn completion. The only semantic intelligence pass
+      // for the turn: a second one (processTurnLearning) saved every loop twice.
+      writeInBackground(hold, semanticData, processSemanticIntelligence, 'semantic-intelligence');
 
       // ================================================================
       // DYNAMIC MEMORY CAPTURE: LLM-powered extraction with temporal decoupling
@@ -2636,6 +2623,8 @@ IMPORTANT:
         });
 
         fireAndForget(async () => {
+          // A crisis turn's words reach no capture; no crisis read counts as one (fail closed).
+          if (await hold()) return void diag.info('🧠 Turn memory held', { site: 'turn-handler' });
           const captureResult = await fastCapture({
             userId: captureUserId,
             sessionId: services.sessionId,
@@ -2670,8 +2659,6 @@ IMPORTANT:
             persona.id,
             voiceEmotionSnapshot
           );
-
-          // voice-session-store removed during DDD cleanup
 
           // 🧠 MEMORY AUDIT: Log capture results (upgraded to info level)
           diag.info('🧠 [MEMORY-AUDIT] turn-handler memory capture DONE', {

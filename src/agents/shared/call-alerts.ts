@@ -20,19 +20,24 @@
  * once more after Ferni answers the caller (MAX_ALERT_ATTEMPTS), and an alert
  * that still isn't heard is logged as CALL_ALERT_DROPPED with the reason.
  * Heard means HEARD_AFTER_MS of playout: a pause for the caller's voice stops
- * the count. Each attempt also waits LiveKit's endpointing delay after the
- * caller last stopped (watched for the whole call, so the first attempt knows
+ * the count, and so does a soft pause (BARGE_IN_SOFT_PAUSE, playout-hold.ts).
+ * Each attempt also waits LiveKit's endpointing delay after the caller last stopped (watched for the whole call, so the first attempt knows
  * it too), so a turn of theirs still to be committed can't cut it, and a call
  * that ends meanwhile drops it (call_ended) without asking for it. A reply
- * that neither plays nor ends within REPLY_WAIT_MS is dropped (reply_timeout).
- * Such a reply ends on Ferni's turn, so it stays on the main model (fast-lane.ts).
+ * that neither plays nor ends within REPLY_WAIT_MS is dropped (reply_timeout);
+ * if it is heard later after all, onSpoken still runs (CALL_ALERT_SPOKEN late),
+ * so a live call report the owner heard isn't told again at the next opener.
+ * An alert's reply ends on Ferni's turn, so it stays on the main model (fast-lane.ts).
  *
  * @module agents/shared/call-alerts
  */
 
 import { voice } from '@livekit/agents';
+import { flagOn } from '../../config/env-flag.js';
 import type { VoiceCallback } from '../../tools/domains/simple-utilities/voice-callbacks.js';
+import { agentAudible, effectiveAgentState } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { onPlayoutHeldChange, playoutHeld } from './playout-hold.js';
 
 const log = createLogger({ module: 'CallAlerts' });
 
@@ -46,6 +51,8 @@ export const HEARD_AFTER_MS = 600;
 export const ANSWER_START_MS = 5000;
 /** Longest an attempt waits for its reply to be heard or to end. */
 export const REPLY_WAIT_MS = 30_000;
+/** After a reply_timeout drop, how long the reply is still watched in case it plays. */
+const LATE_PLAY_WAIT_MS = 120_000;
 
 /** The parts of LiveKit's SpeechHandle the speaker watches. */
 export interface AlertSpeech {
@@ -59,6 +66,9 @@ export interface AlertSession {
   on: (event: string, fn: (ev: unknown) => void) => unknown;
   off: (event: string, fn: (ev: unknown) => void) => unknown;
   generateReply: (options: { instructions: string }) => AlertSpeech | unknown;
+  /** LiveKit's say: speaks fixed words (a cut timer alert's retry, retryLine). */
+  say?: (text: string) => AlertSpeech | unknown;
+  readonly userData?: { readonly preferredLanguage?: string };
   /** LiveKit's live activity: its current speech is the one playing; its endpointing delays. */
   readonly _activity?: {
     readonly currentSpeech?: unknown;
@@ -69,7 +79,7 @@ export interface AlertSession {
 }
 
 const isQuiet = (s: AlertSession): boolean =>
-  s.agentState === 'listening' && s.userState !== 'speaking';
+  effectiveAgentState(s) === 'listening' && s.userState !== 'speaking';
 const callEnded = (s: AlertSession): boolean => s._closingSignal?.aborted === true;
 const newState = (ev: unknown): string | undefined => (ev as { newState?: string })?.newState;
 
@@ -130,7 +140,7 @@ export async function waitForAnswer(
 ): Promise<void> {
   if (callEnded(session)) return;
   return new Promise((resolve) => {
-    let started = session.agentState === 'speaking';
+    let started = agentAudible(session);
     const onState = (ev: unknown): void => {
       const state = newState(ev);
       if (state === 'speaking') {
@@ -165,6 +175,67 @@ export function alertInstructions(cb: VoiceCallback): string {
   return `${what} Tell them now, briefly and in your own words, then let them talk.${follow}`;
 }
 
+/**
+ * CALL_ALERT_RETRY_SAYS_IT (#4785): the words a cut timer alert's retry says, or undefined
+ * to ask Ferni again. Dev nightly, 2026-12-05: the retry's reply went back to the tea story
+ * without a word about the timer, and still counted as heard (any HEARD_AFTER_MS of
+ * playout does). A fixed line can't drift, and it names the timer's label when it has
+ * one, so with two timers running the caller hears which went off. English calls only:
+ * anywhere else Ferni says it.
+ */
+function retryLine(session: AlertSession, cb: VoiceCallback, attempt: number): string | undefined {
+  if (attempt < 2 || cb.type !== 'timer_complete' || !session.say) return undefined;
+  if (!flagOn('CALL_ALERT_RETRY_SAYS_IT')) return undefined;
+  if (!/^en\b/i.test(callLanguage(session))) return undefined;
+  const label = spokenLabel(cb.context?.label);
+  return label ? `Your ${label} timer just went off.` : 'Your timer just went off.';
+}
+
+/** Longest label the retry line names; a longer one is cut at a word. */
+const LABEL_MAX_CHARS = 40;
+/** A short word left dangling at the end of a cut label ("...goes in the") is dropped. */
+const DANGLING = new Set('a an the and or of to in on at for with'.split(' '));
+/** "pasta timer", "pasta timer timer": the line says "timer" itself. */
+const TRAILING_TIMER = /(?:\s*\btimer)+$/i;
+
+/**
+ * The timer's label as the retry line can say it, or undefined for none. It is the caller's
+ * own words, so markup, brackets and line breaks go, trailing "timer"s are dropped ("pasta
+ * timer" is said once), and it is cut at a word within LABEL_MAX_CHARS, without a dangling
+ * short word. Blank or just "timer" is none.
+ */
+function spokenLabel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let label = raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[[\]{}()<>*_`#|\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(TRAILING_TIMER, '');
+  if (label.length > LABEL_MAX_CHARS) {
+    const cut = label.slice(0, LABEL_MAX_CHARS + 1);
+    const space = cut.lastIndexOf(' ');
+    label = (space > 0 ? cut.slice(0, space) : cut.slice(0, LABEL_MAX_CHARS)).trim();
+    // "egg timer for the": dropping "for the" leaves "timer" last, so repeat until stable
+    for (let before = ''; before !== label;) {
+      before = label;
+      const words = label.replace(TRAILING_TIMER, '').split(' ');
+      if (words.length > 1 && DANGLING.has(words[words.length - 1].toLowerCase())) words.pop();
+      label = words.join(' ');
+    }
+  }
+  return label || undefined;
+}
+
+/** The call's language; 'en' when unset. LiveKit's userData getter throws until it is set. */
+function callLanguage(session: AlertSession): string {
+  try {
+    return session.userData?.preferredLanguage ?? 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 const isSpeech = (h: unknown): h is AlertSpeech =>
   typeof (h as AlertSpeech | undefined)?.addDoneCallback === 'function';
 
@@ -172,24 +243,30 @@ type Outcome = 'played' | 'requested' | 'cut' | { failed: string };
 
 /**
  * Ask for the alert's reply and settle once HEARD_AFTER_MS of it has played ('played'),
- * or when it ends sooner ('cut'). Playout is the time LiveKit has it 'speaking': a pause
- * for the caller's voice (speaking -> listening) stops the count, a resume restarts it.
- * A reply that finished uninterrupted counts as played. The call closing settles it as
- * 'cut' (the caller then sees call_ended); a reply that does neither within `maxMs`
- * fails as reply_timeout, so a handle that never finishes can't hold the alert.
+ * or when it ends sooner ('cut'). Playout is the time LiveKit has it 'speaking' and no
+ * soft pause holds it (playout-hold.ts): a pause for the caller's voice stops the count,
+ * a resume restarts it. A reply that finished uninterrupted counts as played. The call
+ * closing settles it as 'cut' (the caller then sees call_ended); a reply that does
+ * neither within `maxMs` fails as reply_timeout, so a handle that never finishes can't
+ * hold the alert. With `onLatePlay`, a timed-out reply is still watched for up to
+ * `lateMs`: if it is heard after all (by the same rule), `onLatePlay` runs once.
  */
 async function sayOnce(
   session: AlertSession,
-  cb: VoiceCallback,
-  maxMs = REPLY_WAIT_MS
+  ask: () => unknown,
+  maxMs = REPLY_WAIT_MS,
+  late?: { onLatePlay: () => void; lateMs?: number }
 ): Promise<Outcome> {
   return new Promise((resolve) => {
     let handle: unknown;
+    let speaking = false;
     let playedMs = 0;
     let since: number | undefined;
     let heard: ReturnType<typeof setTimeout> | undefined;
-    const onState = (ev: unknown): void => {
-      const playing = newState(ev) === 'speaking';
+    let timedOut = false;
+    let over = false;
+    const count = (): void => {
+      const playing = speaking && !playoutHeld(session);
       if (playing && since === undefined && handle !== undefined) {
         if (session._activity?.currentSpeech !== handle) return;
         since = Date.now();
@@ -200,19 +277,34 @@ async function sayOnce(
         clearTimeout(heard);
       }
     };
+    const onState = (ev: unknown): void => {
+      speaking = newState(ev) === 'speaking';
+      count();
+    };
+    const offHold = onPlayoutHeldChange(session, count);
     const onClose = (): void => settle('cut');
-    const cap = setTimeout(() => settle({ failed: 'reply_timeout' }), maxMs);
+    let cap = setTimeout(() => {
+      if (!late) return settle({ failed: 'reply_timeout' });
+      // Dropped now; a reply that is heard later still counts (onLatePlay).
+      timedOut = true;
+      resolve({ failed: 'reply_timeout' });
+      cap = setTimeout(() => settle('cut'), late.lateMs ?? LATE_PLAY_WAIT_MS);
+    }, maxMs);
     const settle = (outcome: Outcome): void => {
+      if (over) return;
+      over = true;
       clearTimeout(heard);
       clearTimeout(cap);
       session.off(voice.AgentSessionEventTypes.AgentStateChanged, onState);
+      offHold();
       session._closingSignal?.removeEventListener('abort', onClose);
-      resolve(outcome);
+      if (!timedOut) resolve(outcome);
+      else if (outcome === 'played') late?.onLatePlay();
     };
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, onState);
     session._closingSignal?.addEventListener('abort', onClose);
     try {
-      handle = session.generateReply({ instructions: alertInstructions(cb) });
+      handle = ask();
     } catch (error) {
       settle({ failed: String(error) });
       return;
@@ -234,6 +326,7 @@ export function createCallAlertSpeaker(
     quietWaitMs?: number;
     answerStartMs?: number;
     replyWaitMs?: number;
+    latePlayWaitMs?: number;
     /** CALL_ALERT_SPOKEN / CALL_ALERT_RETRY / CALL_ALERT_DROPPED lines; the module log by default. */
     log?: (msg: string, fields: Record<string, unknown>) => void;
   } = {}
@@ -271,8 +364,31 @@ export function createCallAlertSpeaker(
       );
       if (callEnded(session)) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'call_ended' });
       if (cb.holdIf?.()) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'held' });
+      const line = retryLine(session, cb, attempt);
+      const askFerni = (): unknown =>
+        session.generateReply({ instructions: alertInstructions(cb) });
+      // say throws on realtime pipelines with no TTS, and while the session isn't running or
+      // AMD is: then Ferni is asked, as with the flag off, so the alert is never dropped for it.
+      const ask = (): unknown => {
+        if (line === undefined) return askFerni();
+        try {
+          const speech = session.say?.(line);
+          if (isSpeech(speech)) return speech;
+          say('CALL_ALERT_RETRY_LINE_FAILED', { ...fields, error: 'no_speech_handle' });
+        } catch (error) {
+          say('CALL_ALERT_RETRY_LINE_FAILED', { ...fields, error: String(error) });
+        }
+        return askFerni();
+      };
       // eslint-disable-next-line no-await-in-loop -- one attempt at a time, by design
-      const outcome = await sayOnce(session, cb, opts.replyWaitMs);
+      const outcome = await sayOnce(session, ask, opts.replyWaitMs, {
+        lateMs: opts.latePlayWaitMs,
+        // Heard after the drop: a live call report is then delivered, not told again later.
+        onLatePlay: () => {
+          cb.onSpoken?.();
+          say('CALL_ALERT_SPOKEN', { ...fields, late: true });
+        },
+      });
       if (outcome === 'played') {
         cb.onSpoken?.();
         return say('CALL_ALERT_SPOKEN', fields);

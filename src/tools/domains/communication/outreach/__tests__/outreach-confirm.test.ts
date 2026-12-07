@@ -13,6 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetMemoryTexts } from '../../../../../services/outreach/__tests__/memory-text-store.js';
+import { setPlayingThrough } from '../../../../../utils/playing-through.js';
 
 // The real text guards over an in-memory store (no Firestore).
 vi.mock('../../../../../services/outreach/guarded-text.js', async (orig) =>
@@ -231,6 +232,22 @@ describe('outreach waits for the caller', () => {
     await call.call('reachOut', TO_MOM, 'c2');
     expect(textsSent()).toEqual([]);
 
+    call.caller('yes please');
+    await call.call('reachOut', TO_MOM, 'c3');
+    expect(textsSent()).toEqual([['+15551230001', 'Running late, love you']]);
+  });
+
+  it("a yes while the reply plays through LiveKit's listening is not the answer; the same yes after it stops is", async () => {
+    // BARGE_IN_PAUSE_HOLD keeps Ferni audible (a held pause, or after a backchannel) while LiveKit reads 'listening'.
+    const call = liveCall();
+    call.session.agentState = 'listening';
+    setPlayingThrough(call.session, true);
+    await call.call('reachOut', TO_MOM, 'c1');
+    call.caller('yeah');
+    await call.call('reachOut', TO_MOM, 'c2');
+    expect(textsSent()).toEqual([]); // said over the read-back: it does not count
+
+    setPlayingThrough(call.session, false); // the audio has stopped
     call.caller('yes please');
     await call.call('reachOut', TO_MOM, 'c3');
     expect(textsSent()).toEqual([['+15551230001', 'Running late, love you']]);

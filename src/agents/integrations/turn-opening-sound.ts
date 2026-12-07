@@ -30,7 +30,13 @@
  * @module agents/integrations/turn-opening-sound
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
+import {
+  CRISIS_GATE_SIGNAL,
+  crisisDecidedOn,
+  crisisVerdictPending,
+} from '../safety/crisis-gate-signal.js';
 import {
   noteOpeningSound,
   slowSoundBlocksEarly,
@@ -117,11 +123,19 @@ export function turnOpenedSince(session: object, since: number): boolean {
 export interface EarlyOpening {
   waitMs: number;
   /** Whether the reply's words reached TTS at or after this time. */
-  replyTextSince(since: number): boolean;
+  replyTextSince: (since: number) => boolean;
   /** The clip's length in ms (0 when unknown). */
-  clipMs(text: string): number;
+  clipMs: (text: string) => number;
   /** Hold the reply's first audio this long. */
-  holdReply(ms: number): void;
+  holdReply: (ms: number) => void;
+  /**
+   * The pause hold has this turn's reply waiting (pauseHoldHolding, pause-hold.ts). The clip is
+   * then skipped: played 120 ms after a hesitant commit, it lands in the pause the hold waits
+   * out, and the reply comes up to ~2.5 s later, so the "Mm" reads as a cut-in, then dead air.
+   */
+  replyHeld?: () => boolean;
+  /** Logged with each early clip and skip, so a night's logs can join them to the hold's lines. */
+  sessionId?: string;
 }
 
 export interface TurnOpeningMoment {
@@ -148,9 +162,12 @@ export function turnOpeningClip(
   return question ? 'Hmm' : 'Mm';
 }
 
+/** A clip older than this can no longer be cut (direct-clip-track.ts cancelIfFresh's window is 200 ms). */
+const OPENER_CUT_MS = 250;
+
 interface SessionEvents {
-  on(event: string, handler: (ev: unknown) => void): unknown;
-  off(event: string, handler: (ev: unknown) => void): unknown;
+  on: (event: string, handler: (ev: unknown) => void) => unknown;
+  off: (event: string, handler: (ev: unknown) => void) => unknown;
 }
 
 /**
@@ -165,6 +182,8 @@ export function attachTurnOpeningSound(
     lastPlayedAt: () => number;
     /** play() to the wire for a clip (clip-player.ts); early mode holds the reply for it too. */
     wireDelayMs?: () => number;
+    /** Cut a clip played moments ago (clip-player.ts cancelFresh); true if cut. */
+    cancelFresh?: () => boolean;
   },
   lastUserTranscript: () => string,
   /** Whether reply audio was produced at or after this time (TTS first frame). */
@@ -177,9 +196,23 @@ export function attachTurnOpeningSound(
   let lastThinkingTurn = -1;
   let userStartedAt = 0;
   let userSpeaking = false;
+  let openerPlayedAt = 0;
   const cancel = (): void => {
     if (timer) clearTimeout(timer);
     timer = null;
+  };
+  // CRISIS_NO_OPENING_SOUND: no "Mm" while a crisis verdict is pending or the gate acted on this
+  // call, as for the slow-turn sound and the tool hum (slow-turn-wiring.ts, tool-hum.ts).
+  const crisisHolds = (): boolean =>
+    flagOn('CRISIS_NO_OPENING_SOUND') &&
+    (crisisDecidedOn(session) || crisisVerdictPending(session) !== null);
+  // A verdict lands just after an opener started: cut it and let the reply go at once (a queued
+  // opener never plays: crisisHolds, above, is checked when its wait ends and the gate has marked the call).
+  const onCrisisDecision = (): void => {
+    if (!flagOn('CRISIS_NO_OPENING_SOUND')) return;
+    if (Date.now() - openerPlayedAt >= OPENER_CUT_MS || !clips.cancelFresh?.()) return;
+    early?.holdReply(0);
+    log.info({ sessionId: early?.sessionId }, 'TURN_OPENING_CUT_CRISIS');
   };
   // Hard news in this turn or the last few, or crisis risk on the call (presence-heavy.ts).
   const heavy = (): boolean =>
@@ -198,10 +231,18 @@ export function attachTurnOpeningSound(
     if (slowSoundBlocksEarly(session)) return; // one sound a turn (opening-sound-ledger.ts)
     // Not right after a backchannel either: "mm-hm ... Mm".
     if (Date.now() - clips.lastPlayedAt() < TURN_OPENING.afterBackchannelMs) return;
+    if (early.replyHeld?.()) {
+      log.info(
+        { sessionId: early.sessionId, afterCommitMs: Date.now() - thinkingAt },
+        'TURN_OPENING_SKIPPED_HOLD'
+      );
+      return;
+    }
     const text = earlyOpeningClip(lastUserTranscript(), lastClip, heavy());
     playedLastTurn = text !== null && clips.playClip(text);
     if (!playedLastTurn || text === null) return;
     lastClip = text;
+    openerPlayedAt = Date.now();
     openedAt.set(session, Date.now());
     noteOpeningSound(session, 'early');
     const clipMs = early.clipMs(text);
@@ -210,7 +251,13 @@ export function attachTurnOpeningSound(
     const wireMs = clips.wireDelayMs?.() ?? 0;
     early.holdReply(clipMs + wireMs);
     log.info(
-      { text: replyForLog(text), afterCommitMs: Date.now() - thinkingAt, clipMs, wireMs },
+      {
+        sessionId: early.sessionId,
+        text: replyForLog(text),
+        afterCommitMs: Date.now() - thinkingAt,
+        clipMs,
+        wireMs,
+      },
       'TURN_OPENING_EARLY'
     );
   };
@@ -227,6 +274,10 @@ export function attachTurnOpeningSound(
     timer = setTimeout(() => {
       timer = null;
       if (userSpeaking) return;
+      if (crisisHolds()) {
+        log.info({ sessionId: early?.sessionId }, 'TURN_OPENING_SKIPPED_CRISIS');
+        return;
+      }
       // The reply's audio exists already; its playback is about to start.
       if (replyAudioSince(userStartedAt)) return;
       if (early) {
@@ -240,14 +291,18 @@ export function attachTurnOpeningSound(
         heavy: heavy(),
       });
       playedLastTurn = text !== null && clips.playClip(text);
-      if (playedLastTurn) log.info({ text: replyForLog(text) }, 'turn opening clip played');
+      if (!playedLastTurn) return;
+      openerPlayedAt = Date.now();
+      log.info({ text: replyForLog(text) }, 'turn opening clip played');
     }, early?.waitMs ?? TURN_OPENING.waitMs);
   };
   session.on('agent_state_changed', onState);
   session.on('user_state_changed', onUserState);
+  session.on(CRISIS_GATE_SIGNAL, onCrisisDecision);
   return () => {
     cancel();
     session.off('agent_state_changed', onState);
     session.off('user_state_changed', onUserState);
+    session.off(CRISIS_GATE_SIGNAL, onCrisisDecision);
   };
 }

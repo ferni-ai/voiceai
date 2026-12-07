@@ -6,9 +6,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const logs = vi.hoisted(() => ({ info: vi.fn() }));
+const logs = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('../../../utils/safe-logger.js', () => {
-  const l = { debug: vi.fn(), info: logs.info, warn: vi.fn(), error: vi.fn(), child: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) };
+  const l = {
+    debug: logs.debug,
+    info: logs.info,
+    warn: logs.warn,
+    error: logs.error,
+    child: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  };
   return { getLogger: () => l, createLogger: () => l, safeLog: () => l };
 });
 
@@ -57,7 +63,7 @@ describe('requiresEnv availability', () => {
   beforeEach(() => {
     for (const k of KEYS) vi.stubEnv(k, '');
     resetToolAvailabilityLog();
-    logs.info.mockClear();
+    for (const fn of Object.values(logs)) fn.mockClear();
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -73,12 +79,13 @@ describe('requiresEnv availability', () => {
     expect(registered([fake()])).toEqual(['fakeKeyedTool']);
   });
 
-  it('logs a skipped tool once, with the names of the missing vars and no values', () => {
+  it('logs a skipped tool once, with a code and the names of the missing vars and no values', () => {
     registered([fake(['FAKE_TOOL_KEY'])]);
     registered([fake(['FAKE_TOOL_KEY'])]);
-    const skips = logs.info.mock.calls.filter((c) => String(c[1]).startsWith('TOOL_UNAVAILABLE'));
+    const skips = logs.debug.mock.calls.filter((c) => String(c[1]).startsWith('TOOL_UNAVAILABLE'));
     expect(skips).toHaveLength(1);
     expect(skips[0][0]).toEqual({
+      code: 'TOOL_UNAVAILABLE',
       toolId: 'fakeKeyedTool',
       domain: 'information',
       missingEnv: ['FAKE_TOOL_KEY'],
@@ -116,5 +123,37 @@ describe('requiresEnv availability', () => {
     vi.stubEnv('SONOS_CLIENT_ID', 'id');
     const ids = registered(entertainmentDefs);
     for (const id of SONOS) expect(ids).not.toContain(id);
+  });
+
+  it('a boot without Sonos credentials logs nothing above debug about a tool it left out', () => {
+    registered(entertainmentDefs);
+    registered(entertainmentDefs); // registered again: still one line per tool
+    const above = [...logs.info.mock.calls, ...logs.warn.mock.calls, ...logs.error.mock.calls];
+    const mentions = above.filter((c) =>
+      /TOOL_UNAVAILABLE|SONOS_CLIENT|Sonos/i.test(JSON.stringify(c))
+    );
+    expect(mentions).toEqual([]);
+    const ids = logs.debug.mock.calls
+      .filter((c) => c[0]?.code === 'TOOL_UNAVAILABLE')
+      .map((c) => c[0].toolId);
+    expect(ids.sort()).toEqual([...SONOS].sort()); // each Sonos tool, once
+  });
+
+  it('with the credentials set, nothing is logged about an unavailable tool', () => {
+    vi.stubEnv('SONOS_CLIENT_ID', 'id');
+    vi.stubEnv('SONOS_CLIENT_SECRET', 'secret');
+    registered(entertainmentDefs);
+    const all = [...Object.values(logs)].flatMap((fn) => fn.mock.calls);
+    expect(all.filter((c) => /TOOL_UNAVAILABLE/.test(JSON.stringify(c)))).toEqual([]);
+  });
+
+  it('a real failure still logs at error: a malformed tool definition is refused loudly', () => {
+    const registry = new ToolRegistry();
+    expect(() => registry.register({ ...fake(), id: '9 not a valid id' })).toThrow(
+      /Invalid tool definition/
+    );
+    expect(logs.error).toHaveBeenCalledTimes(1);
+    expect(logs.error.mock.calls[0][1]).toBe('Invalid tool definition');
+    expect(logs.error.mock.calls[0][0].toolId).toBe('9 not a valid id');
   });
 });

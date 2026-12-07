@@ -103,6 +103,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'family_shared_context[toUserId]': `${OTHERS}: shared by family members`,
   'consent[grants.{uid}]': `${OTHERS}: a contact's own consent record`,
   'consent[asks.{uid}]': `${OTHERS}: a contact's own consent record`,
+  'guest_invites[uid]': `${OTHERS}: invites to a guest, keyed to her phone`,
 };
 
 /**
@@ -116,9 +117,11 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   voice_profile: 'the voiceprint that recognizes the caller, an authenticator',
   pending_messages: QUEUE,
   deferred_calls: QUEUE,
+  call_result_watchdogs: QUEUE,
   scheduled_calls: QUEUE,
   contacts: `${OTHERS}: contacts`,
   on_behalf_calls: `${OTHERS}: third parties' numbers and what they said`,
+  call_retry_offers: `${OTHERS}: a retry holding the callee's number and purpose`,
   activity: `${OTHERS}: the errand ledger keeps what the called person said (theySaid)`,
   reminders: SCHEDULING,
   outreach_attempts: SCHEDULING,
@@ -175,6 +178,8 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   visual_memories: `${OTHERS}: OCR of uploaded images (screenshots, cards, letters)`,
   tool_executions: `${OTHERS}: tool arguments and results (recipients, messages)`,
   semantic_intelligence: `${OTHERS}: execution_records keeps the raw args of the last 100 tool calls`,
+  // A guest's yes to being called into the person's calls (messaging/guest-consent)
+  guest_consents: `${OTHERS}: guests' consent to be called in, keyed by their phone's hash`,
 };
 
 /**

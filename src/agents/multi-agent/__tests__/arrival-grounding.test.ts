@@ -5,7 +5,8 @@
 import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../utils/safe-logger.js', () => {
+vi.mock('../../../utils/safe-logger.js', async () => {
+  const { realReplyForLog } = await import('../../../tests/helpers/real-reply-for-log.js');
   const log: Record<string, unknown> = {
     debug: vi.fn(),
     info: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock('../../../utils/safe-logger.js', () => {
   return {
     createLogger: () => log,
     getLogger: () => log,
-    replyForLog: (text: unknown) => String(text ?? ''),
+    ...(await realReplyForLog()),
   };
 });
 vi.mock('../../../services/diagnostic-logger.js', () => ({ diag: { entry: vi.fn() } }));
@@ -134,6 +135,19 @@ describe('prepareBriefing with ARRIVAL_LINE_GROUNDED', () => {
     const caller = ['Can I talk to Jordan about retirement?'];
     const invented = 'Hey, Jordan here! Sounds like a lot going on with a job offer.';
     expect((await brief(caller, invented, ON).done).firstLine).toBeUndefined();
+  });
+
+  it("logs a dropped line's added words as lengths on prod, never the words (#4392)", async () => {
+    const { createLogger } = await import('../../../utils/safe-logger.js');
+    const info = (createLogger({}) as unknown as { info: ReturnType<typeof vi.fn> }).info;
+    info.mockClear();
+    const invented = 'Hey, Jordan here! Sounds like a lot going on with a job offer.';
+    await brief(['Can I talk to Jordan about retirement?'], invented, ON).done;
+    const ready = info.mock.calls.find((call) => call[1] === 'Handoff brief ready');
+    const added = (ready?.[0] as { added?: string[] } | undefined)?.added ?? [];
+    expect(added.length).toBeGreaterThan(0); // the line did add words
+    expect(added.every((w) => /^\[\d+ chars\]$/.test(w))).toBe(true);
+    expect(JSON.stringify(ready)).not.toMatch(/offer|job/i);
   });
 
   it('keeps a line that restates the caller', async () => {

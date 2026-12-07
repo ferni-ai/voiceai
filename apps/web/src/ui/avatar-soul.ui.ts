@@ -39,7 +39,8 @@ import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { avatarMotionAllowed } from './avatar-motion/motion-allowed.js';
 import { onThinkingTurns } from './avatar-motion/thinking-glance.js';
-import { crisisAffectAllows } from './face/crisis-face-hold.js';
+import { crisisAffectAllows, onCrisisHoldStart } from './face/crisis-face-hold.js';
+import { leanBack, leanCloser } from './avatar-motion/protective-lean.js';
 import { ferniExpressions } from './ferni-expressions.ui.js';
 
 const log = createLogger('AvatarSoul');
@@ -243,6 +244,8 @@ const GLOW_BLEED_MAX_RADIUS = 90;
 let grainOverlay: HTMLElement | null = null;
 let memorySparkElement: HTMLElement | null = null;
 let comfortPulseElement: HTMLElement | null = null;
+/** Stops the comfort pulse when a crisis hold starts; the hold allows no pulse. */
+let stopPulseOnHold: (() => void) | null = null;
 let anticipationRing: HTMLElement | null = null;
 let growthCelebrationElement: HTMLElement | null = null;
 let warmthBloomElement: HTMLElement | null = null;
@@ -293,6 +296,7 @@ export function initAvatarSoul(): void {
   createGrainOverlay();
   createMemorySparkEffect();
   createComfortPulseEffect();
+  stopPulseOnHold ??= onCrisisHoldStart(stopComfortPulse);
   createAnticipationRing();
   createGrowthCelebration();
   createWarmthBloom();
@@ -485,6 +489,7 @@ export function triggerWarmthBloom(intensity: number = 1, color?: string): void 
 
   // Trigger animation
   warmthBloomElement.classList.add('active');
+  soulStatsService.recordWarmthBloom();
 
   // Remove class after animation
   trackedTimeout(() => {
@@ -1036,7 +1041,6 @@ export function triggerMemorySpark(): void {
   setPupilDilation('DILATED', 'fast');
   trackedTimeout(() => setPupilDilation('INTERESTED', 'slow'), 400);
 
-  // Track stats
   soulStatsService.recordMemorySpark();
 
   log.debug('Memory spark triggered');
@@ -1052,6 +1056,7 @@ export function triggerMemorySpark(): void {
  */
 export function startComfortPulse(): void {
   if (!comfortPulseElement || state.comfortPulseActive || state.reducedMotion) return;
+  if (!avatarMotionAllowed('comfortPulse')) return;
 
   state.comfortPulseActive = true;
 
@@ -1083,7 +1088,6 @@ export function startComfortPulse(): void {
   // Also set protective glow
   setGlowBleed(0.4, GLOW_COLORS.PROTECTIVE);
 
-  // Track stats
   soulStatsService.recordComfortPulse();
 
   log.debug('Comfort pulse started');
@@ -1307,6 +1311,7 @@ export function celebrateGrowth(): void {
   // Bump up glow
   setGlowBleed(0.7, GLOW_COLORS.WARM);
   trackedTimeout(() => setGlowBleed(0.2), 1500);
+  soulStatsService.recordCelebrateGrowth();
 
   log.debug('Growth celebration triggered');
 }
@@ -1324,14 +1329,8 @@ export function enterProtectiveMode(): void {
 
   state.protectiveMode = true;
 
-  // Scale up slightly (drawing closer)
-  if (avatarContainer) {
-    gsap.to(avatarContainer, {
-      scale: 1.03,
-      duration: 0.6,
-      ease: EASING.GENTLE,
-    });
-  }
+  // Draw closer; during a crisis hold, one slow calm lean that stays (protective-lean.ts)
+  if (avatarContainer) leanCloser(avatarContainer);
 
   // Warm, protective glow
   setGlowBleed(0.45, GLOW_COLORS.PROTECTIVE);
@@ -1342,7 +1341,6 @@ export function enterProtectiveMode(): void {
   // Start comfort pulse
   startComfortPulse();
 
-  // Track stats
   soulStatsService.recordProtectiveMode();
 
   log.debug('Protective mode entered');
@@ -1356,13 +1354,7 @@ export function exitProtectiveMode(): void {
 
   state.protectiveMode = false;
 
-  if (avatarContainer) {
-    gsap.to(avatarContainer, {
-      scale: 1,
-      duration: 0.8,
-      ease: EASING.GENTLE,
-    });
-  }
+  if (avatarContainer) leanBack(avatarContainer);
 
   stopComfortPulse();
   setGlowBleed(0.1);
@@ -1384,6 +1376,7 @@ export function exitProtectiveMode(): void {
  */
 export function triggerCameoArrival(personaColor: string, isFirstCameo: boolean = false): void {
   if (state.reducedMotion) return;
+  soulStatsService.recordCameoArrival();
 
   log.debug('Cameo arrival triggered', { personaColor, isFirstCameo });
 
@@ -2025,6 +2018,8 @@ function injectSoulStyles(): void {
 export function disposeAvatarSoul(): void {
   // FIX BUG: Clear all tracked timeouts first
   _clearAllTimeouts();
+  stopPulseOnHold?.();
+  stopPulseOnHold = null;
 
   // Kill all GSAP animations
   if (pupilTimeline) pupilTimeline.kill();

@@ -6,6 +6,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import * as teammate from './teammate-moment.js';
+import { addFamilyMembers } from './family-members.js';
 import type { UserProfile, KeyMoment, EmotionalPattern } from '../../types/user-profile.js';
 import type { EmotionResult } from '../emotion-detector.js';
 import type { IntentResult } from '../intent-classifier.js';
@@ -107,7 +108,7 @@ export class UserLearningEngine {
     if (keyMoment) {
       this.sessionKeyMoments.push(keyMoment);
       const { type, summary } = keyMoment;
-      getLogger().info(logsWords ? { type, summary } : { type }, 'Captured key moment');
+      getLogger().info(logsWords ? { type, len: summary.length } : { type }, 'Captured key moment');
     }
 
     // 5. Learn preferences every 5 turns
@@ -911,57 +912,10 @@ export class UserLearningEngine {
       updated.sharedStories = updated.sharedStories.slice(-50);
     }
 
-    // Extract family members from small details
-    // Look for person_name details with family relationship context
-    if (learning.smallDetails && learning.smallDetails.length > 0) {
-      if (!updated.familyMembers) {
-        updated.familyMembers = [];
-      }
-
-      const familyRelationships = [
-        'wife',
-        'husband',
-        'spouse',
-        'partner',
-        'son',
-        'daughter',
-        'mother',
-        'father',
-        'mom',
-        'dad',
-        'brother',
-        'sister',
-        'grandma',
-        'grandpa',
-        'grandmother',
-        'grandfather',
-        'aunt',
-        'uncle',
-        'cousin',
-        'niece',
-        'nephew',
-      ];
-
-      for (const detail of learning.smallDetails) {
-        if (detail.type === 'person_name' && detail.context) {
-          const contextLower = detail.context.toLowerCase();
-          // Check if context contains a family relationship word
-          const relationship = familyRelationships.find((rel) => contextLower.includes(rel));
-          if (relationship) {
-            // Check if not already in familyMembers
-            const alreadyExists = updated.familyMembers.some(
-              (m) => m.name?.toLowerCase() === detail.value.toLowerCase()
-            );
-            if (!alreadyExists) {
-              updated.familyMembers.push({
-                relationship,
-                name: detail.value,
-                mentionedTopics: [],
-              });
-            }
-          }
-        }
-      }
+    // Family members from the names the caller said ("my brother Jason")
+    if (learning.smallDetails?.length) {
+      updated.familyMembers = [...(updated.familyMembers ?? [])];
+      addFamilyMembers(updated.familyMembers, learning.smallDetails);
     }
 
     updated.updatedAt = now;
@@ -1031,7 +985,7 @@ export class UserLearningEngine {
   captureExternalKeyMoment(moment: KeyMoment): void {
     if (teammate.keepsMoment(moment)) this.sessionKeyMoments.push(moment);
     getLogger().info(
-      { type: moment.type, summary: moment.summary },
+      { type: moment.type, len: moment.summary.length },
       'Captured external key moment'
     );
   }

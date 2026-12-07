@@ -76,6 +76,7 @@ export const LAYER_MAP: Record<string, string> = {
 
   // L3 contexts. Dirs named for a quality ("superhuman") go to the closest context.
   ...under('src', 'L3:identity', ['personas', 'personality']),
+  'src/personas/identity': 'L3:identity', // a second public entry: ids and names, no audio (#4154)
   ...under('src/services', 'L3:identity', ['persona', 'persona-service', 'cameo', 'custom-agent']),
   ...under('src/speech', 'L3:perception', ['audio-prosody', 'fft-analyzer', 'voice-biomarkers', 'human-listening-pipeline']),
   ...under('src/speech', 'L3:perception', ['audio-processing', 'audio-dsp', 'ambient-reactivity']),
@@ -114,7 +115,7 @@ export const LAYER_MAP: Record<string, string> = {
   // L1: adapters for storage, models, speech engines and telemetry.
   ...under('src', 'L1', ['agents/model-provider', 'diagnostics']),
   ...under('src/speech', 'L1', ['tts-gateway', 'providers', 'sonata', 'tts']),
-  ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store', 'spanner-graph']),
+  ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store']),
   ...under('src/services', 'L1', ['redis', 'cache', 'persistence', 'stores', 'data', 'data-layer', 'llm', 'tts', 'pubsub']),
   ...under('src/services', 'L1', ['external-apis', 'apple', 'linkedin', 'observability', 'analytics', 'performance']),
   ...under('src/services', 'L1', ['self-healing', 'async-events', 'webhooks', 'email-transport']),

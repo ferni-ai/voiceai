@@ -24,6 +24,7 @@ import {
 } from '../operations/memory-extraction-telemetry.js';
 import { createDeepExtractionBatcher } from './deep-extraction-batch.js';
 import { extractionMoment } from './extraction-moment.js';
+import { callerBackedFacts } from './refine-caller-backed.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';
 import { dualWriteFacts, mapDynamicFacts } from '../writer/facts-dual-write.js';
 import { personFlagOn } from '../../config/person-flag.js';
@@ -248,7 +249,7 @@ export class DeepExtractionWorker {
 
   private async processJob(job: DeepExtractionJob): Promise<void> {
     const startTime = Date.now();
-
+    if (memoryHeld(job.sessionId) || userHeld(job.userId)) return; // held since: no model call
     this.log.debug({ jobId: job.jobId, userId: job.userId }, 'Starting deep extraction');
 
     // 1. LLM Entity Extraction
@@ -448,9 +449,7 @@ Extract relationships as JSON array:`;
   }> {
     try {
       const model = await this.getGeminiModel();
-      if (!model) {
-        return current;
-      }
+      if (!model) return current;
 
       const prompt = `${SELF_QUESTIONING_PROMPT}
 
@@ -477,7 +476,7 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
 
       return {
         entities: refined?.entities || current.entities,
-        facts: refined?.facts || current.facts,
+        facts: callerBackedFacts(current, refined?.facts || current.facts),
         relationships: refined?.relationships || current.relationships,
       };
     } catch (error) {

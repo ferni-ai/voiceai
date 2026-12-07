@@ -4,11 +4,16 @@
  * Monitors text-to-speech output for potential issues:
  * - Stage directions that slipped through sanitization
  * - Suspicious patterns that might be spoken literally
- * - Tracks sanitization effectiveness over time
+ *
+ * What it records: a match is a piece of Ferni's reply, and replies echo callers' words.
+ * Anywhere but dev (any process not on dev's Firestore database, by its exact name) the
+ * log line holds each issue's fixed pattern label and the reply's length, never the
+ * matched text. A dev process logs the matched text, for debugging.
  *
  * @module TTSMonitoring
  */
 
+import { isKnownDevDatabase } from '../../config/firestore-database.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
@@ -18,25 +23,54 @@ const log = getLogger();
 // ============================================================================
 
 /**
+ * One kind of text that should never reach TTS. `label` is what prod logs in place of
+ * the match, so it is a fixed string: never build it from the text.
+ */
+interface SuspiciousPattern {
+  readonly label: string;
+  readonly regex: RegExp;
+}
+
+/**
  * Patterns that suggest stage directions slipped through.
  * These should never appear in TTS output.
  */
-const SUSPICIOUS_PATTERNS = [
+const SUSPICIOUS_PATTERNS: readonly SuspiciousPattern[] = [
   // Literal action words that shouldn't be spoken (including -ing forms)
-  /\b(laugh(?:s|ing)?|chuckl(?:es?|ing)|giggl(?:es?|ing)|sigh(?:s|ing)?|smil(?:es?|ing)|grinn?(?:s|ing)?|nodd?(?:s|ing)?|wink(?:s|ing)?|paus(?:es?|ing)|exhal(?:es?|ing)|inhal(?:es?|ing))\b/gi,
+  {
+    label: 'action word',
+    regex:
+      /\b(laugh(?:s|ing)?|chuckl(?:es?|ing)|giggl(?:es?|ing)|sigh(?:s|ing)?|smil(?:es?|ing)|grinn?(?:s|ing)?|nodd?(?:s|ing)?|wink(?:s|ing)?|paus(?:es?|ing)|exhal(?:es?|ing)|inhal(?:es?|ing))\b/gi,
+  },
   // Stage direction formats
-  /\*[^*]+\*/g, // *anything in asterisks*
-  /\([^)]*(?:ly|ing)\)/g, // (softly), (nodding), etc.
-  /\[[^\]]+\](?!\s*$)/g, // [anything in brackets] not at end (allows [laughter])
+  { label: 'asterisk direction', regex: /\*[^*]+\*/g }, // *anything in asterisks*
+  { label: 'parenthetical direction', regex: /\([^)]*(?:ly|ing)\)/g }, // (softly), (nodding), etc.
+  { label: 'bracket direction', regex: /\[[^\]]+\](?!\s*$)/g }, // [anything] not at end (allows [laughter])
   // Tone descriptors as standalone words
-  /\b(softly|gently|warmly|tenderly|quietly|playfully|teasingly|knowingly|sarcastically|wryly|dryly|ironically|mockingly)\b/gi,
+  {
+    label: 'tone adverb',
+    regex:
+      /\b(softly|gently|warmly|tenderly|quietly|playfully|teasingly|knowingly|sarcastically|wryly|dryly|ironically|mockingly)\b/gi,
+  },
   // Tone adjectives that shouldn't be spoken
-  /\b(sarcastic|wry|ironic|deadpan|mischievous|playful)\b/gi,
+  { label: 'tone adjective', regex: /\b(sarcastic|wry|ironic|deadpan|mischievous|playful)\b/gi },
   // Voice/manner descriptions
-  /\bwith a (warm|soft|gentle|knowing|playful|teasing) (smile|grin|tone|voice)\b/gi,
+  {
+    label: 'manner phrase',
+    regex: /\bwith a (warm|soft|gentle|knowing|playful|teasing) (smile|grin|tone|voice)\b/gi,
+  },
   // Common LLM stage direction phrases
-  /\b(trails off|voice (softens|drops|rises)|clears throat|takes a breath)\b/gi,
+  {
+    label: 'stage phrase',
+    regex: /\b(trails off|voice (softens|drops|rises)|clears throat|takes a breath)\b/gi,
+  },
 ];
+
+/** Any bracket notation, anywhere, that Cartesia does not support (see SAFE_BRACKET_PATTERNS). */
+const UNKNOWN_BRACKET: SuspiciousPattern = {
+  label: 'unknown bracket notation',
+  regex: /\[[^\]]+\]/g,
+};
 
 /**
  * Known safe bracket notations (Cartesia Sonic-3 supports these)
@@ -52,15 +86,35 @@ const SAFE_BRACKET_PATTERNS = [/\[laughter\]/i];
 // MONITORING FUNCTIONS
 // ============================================================================
 
+/** One suspicious piece of the text: which pattern found it, and the piece itself. */
+interface TTSIssue {
+  /** The pattern's fixed label: the only part of an issue prod logs or counts */
+  label: string;
+  /** The matched text, a piece of the reply: logged and counted on a dev process only */
+  match: string;
+}
+
 export interface TTSMonitorResult {
   /** Whether any issues were found */
   hasIssues: boolean;
   /** List of suspicious patterns found */
-  issues: string[];
+  issues: TTSIssue[];
   /** The text that was checked */
   originalText: string;
   /** Suggested fix (if any) */
   suggestedFix?: string;
+}
+
+/** The matches of one pattern in the text, less the bracket notations Cartesia supports. */
+function unsafeMatches(text: string, pattern: SuspiciousPattern): string[] {
+  return (text.match(pattern.regex) ?? []).filter(
+    (match) => !SAFE_BRACKET_PATTERNS.some((safe) => safe.test(match))
+  );
+}
+
+/** What a log line may hold for an issue: its match on dev, its label anywhere else. */
+function recordedIssue(issue: TTSIssue): string {
+  return isKnownDevDatabase() ? issue.match : issue.label;
 }
 
 /**
@@ -75,32 +129,15 @@ export function checkTTSText(
   text: string,
   context?: { sessionId?: string; turnNumber?: number; personaId?: string }
 ): TTSMonitorResult {
-  const issues: string[] = [];
+  const issues: TTSIssue[] = [];
 
-  // Check each suspicious pattern
   for (const pattern of SUSPICIOUS_PATTERNS) {
-    const matches = text.match(pattern);
-    if (matches) {
-      // Filter out safe patterns
-      const unsafeMatches = matches.filter((match) => {
-        return !SAFE_BRACKET_PATTERNS.some((safe) => safe.test(match));
-      });
-
-      if (unsafeMatches.length > 0) {
-        issues.push(...unsafeMatches);
-      }
-    }
+    for (const match of unsafeMatches(text, pattern)) issues.push({ label: pattern.label, match });
   }
 
   // Check for standalone bracket notation that isn't [laughter]
-  const bracketMatches = text.match(/\[[^\]]+\]/g);
-  if (bracketMatches) {
-    for (const match of bracketMatches) {
-      const isSafe = SAFE_BRACKET_PATTERNS.some((safe) => safe.test(match));
-      if (!isSafe) {
-        issues.push(`Unknown bracket notation: ${match}`);
-      }
-    }
+  for (const match of unsafeMatches(text, UNKNOWN_BRACKET)) {
+    issues.push({ label: UNKNOWN_BRACKET.label, match: `Unknown bracket notation: ${match}` });
   }
 
   // Log warning if issues found
@@ -110,7 +147,7 @@ export function checkTTSText(
         sessionId: context?.sessionId,
         turnNumber: context?.turnNumber,
         personaId: context?.personaId,
-        issues,
+        issues: issues.map(recordedIssue),
         textLen: text.length,
       },
       'TTS text contains suspicious patterns that may be spoken literally'
@@ -128,12 +165,12 @@ export function checkTTSText(
 /**
  * Generate a suggested fix for the problematic text
  */
-function generateSuggestedFix(text: string, issues: string[]): string {
+function generateSuggestedFix(text: string, issues: TTSIssue[]): string {
   let fixed = text;
 
   for (const issue of issues) {
     // Remove the problematic pattern
-    fixed = fixed.replace(new RegExp(escapeRegex(issue), 'gi'), '');
+    fixed = fixed.replace(new RegExp(escapeRegex(issue.match), 'gi'), '');
   }
 
   // Clean up double spaces
@@ -147,80 +184,6 @@ function generateSuggestedFix(text: string, issues: string[]): string {
  */
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-// ============================================================================
-// ANALYTICS TRACKING
-// ============================================================================
-
-interface SanitizationStats {
-  totalChecks: number;
-  issuesFound: number;
-  patternCounts: Map<string, number>;
-  lastIssueTime?: Date;
-  lastIssueText?: string;
-}
-
-const stats: SanitizationStats = {
-  totalChecks: 0,
-  issuesFound: 0,
-  patternCounts: new Map(),
-};
-
-/**
- * Track sanitization check for analytics
- */
-export function trackTTSCheck(result: TTSMonitorResult): void {
-  stats.totalChecks++;
-
-  if (result.hasIssues) {
-    stats.issuesFound++;
-    stats.lastIssueTime = new Date();
-    stats.lastIssueText = result.originalText.substring(0, 100);
-
-    // Count pattern occurrences
-    for (const issue of result.issues) {
-      const normalizedIssue = issue.toLowerCase();
-      stats.patternCounts.set(normalizedIssue, (stats.patternCounts.get(normalizedIssue) || 0) + 1);
-    }
-  }
-}
-
-/**
- * Get current sanitization statistics
- */
-export function getTTSStats(): {
-  totalChecks: number;
-  issuesFound: number;
-  issueRate: number;
-  topPatterns: Array<{ pattern: string; count: number }>;
-  lastIssue?: { time: Date; textPreview: string };
-} {
-  const topPatterns = Array.from(stats.patternCounts.entries())
-    .map(([pattern, count]) => ({ pattern, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 10);
-
-  return {
-    totalChecks: stats.totalChecks,
-    issuesFound: stats.issuesFound,
-    issueRate: stats.totalChecks > 0 ? stats.issuesFound / stats.totalChecks : 0,
-    topPatterns,
-    lastIssue: stats.lastIssueTime
-      ? { time: stats.lastIssueTime, textPreview: stats.lastIssueText || '' }
-      : undefined,
-  };
-}
-
-/**
- * Reset statistics (for testing)
- */
-export function resetTTSStats(): void {
-  stats.totalChecks = 0;
-  stats.issuesFound = 0;
-  stats.patternCounts.clear();
-  stats.lastIssueTime = undefined;
-  stats.lastIssueText = undefined;
 }
 
 // ============================================================================
@@ -242,7 +205,6 @@ export function monitorTTSText(
     turnNumber?: number;
     personaId?: string;
     autoFix?: boolean;
-    trackStats?: boolean;
   } = {}
 ): { text: string; result: TTSMonitorResult } {
   const result = checkTTSText(text, {
@@ -250,10 +212,6 @@ export function monitorTTSText(
     turnNumber: options.turnNumber,
     personaId: options.personaId,
   });
-
-  if (options.trackStats !== false) {
-    trackTTSCheck(result);
-  }
 
   // Auto-fix if enabled and issues found
   const finalText =
@@ -265,7 +223,4 @@ export function monitorTTSText(
 export default {
   checkTTSText,
   monitorTTSText,
-  getTTSStats,
-  resetTTSStats,
-  trackTTSCheck,
 };

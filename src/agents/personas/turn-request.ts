@@ -261,8 +261,8 @@ function buildTurnReminder(
     safe.attunementNote(chatCtx, session, { careful: held }),
     // COMMITMENT_INVITE=on: one small step, once a call; after the self-share, so it wins.
     attempt('invite', () => inviteFor(chatCtx, session, words, options.shape === false), ''),
-    // GOOD_NEWS_BIGGER=on: own words, no echo, one question about the moment; after the pace note.
-    safe.goodNewsNote(words, callerTurnsOf(chatCtx), { crisis: options.shape === false, session }),
+    // GOOD_NEWS_BIGGER=on: one question about the moment; else BIDS_TURN_TOWARD=on (never held).
+    safe.newsNote(words, callerTurnsOf(chatCtx), { crisis, session, held }),
     // CALLER_SETS_DEPTH=on: they played heavy news down; take their lead (caller-sets-depth.ts).
     safe.callerSetsDepthNote(words, callerTurnsOf(chatCtx), { crisis: options.shape === false }),
     // DIRECTOR_ESCALATE=on: a note given twice becomes a rule, last but repair; never if held.
@@ -420,14 +420,14 @@ export async function toolsForTurn(
   const view = unlockViewFor(session.userData);
   const sessionId = sessionIdOf(session.userData);
   const userId = userIdOf(session.userData);
-  // Not a verified owner (an anon: caller included): nothing that reaches other people.
-  // MINOR_CARE=on: a caller under 18 who isn't a verified owner gets no tool that stores
-  // anything. The phone-safe set holds no tool that reaches others, so it covers both.
-  // ONBEHALF_WRITE_GATE: a call placed for a member (onbehalf:) acts on nobody's account either.
+  // Not a verified owner (an anon: caller included): nothing that reaches other people. MINOR_CARE
+  // on: a held caller under 18 gets no tool that stores anything; the phone-safe set reaches no
+  // one, so it covers both. ONBEHALF_WRITE_GATE: a call placed for a member acts on no account.
   const others = mayReachOthers(userId, sessionId, sessionIsVerifiedOwner);
   const held = heldAfter(sessionId, callerWords(chatCtx), {
     asked: lastFerniLine(chatCtx.items),
     userId, // userHeld follows
+    careOnly: true, // a crisis hold keeps the call's tools (support, handoffs); each writer refuses
   });
   const allowed =
     phoneOnlyIdentity(sessionId) || held || ownerWritesBlocked(userId)

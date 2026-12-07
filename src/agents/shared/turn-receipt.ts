@@ -35,16 +35,19 @@
  */
 import { createHash } from 'node:crypto';
 import { createLogger } from '../../utils/safe-logger.js';
-import { callerTurn, fastLaneEnabled, laneReason } from '../model-provider/fast-lane.js';
+import type { RoutedRequest } from '../model-provider/fast-lane.js';
 import { toolRetrievalMode } from '../../tools/retrieval/turn-tool-retrieval.js';
 import type { EouMetric, LlmMetric } from './turn-metrics.js';
 import { eotReceiptField, PendingEot, type EotCall } from './turn-receipt-eot.js';
 import { keepLlm, replyRequest, tokensField, type RequestView } from './turn-receipt-llm.js';
 import { receiptBuild } from './turn-receipt-flags.js';
+import { laneFields, type LaneShadow } from './turn-receipt-lane.js';
 import { PendingPreemptive, type PreemptiveCause } from './preemptive-cause.js';
 import { latencyArmFor } from '../../services/platform/latency-arm.js';
+import { sentenceCount, userKindOf, type UserKind } from './turn-receipt-caller.js';
 import * as timed from './turn-receipt-timing.js';
 import * as steps from './turn-receipt-tool-timing.js';
+import { CallVoice, type SpokenItem } from './turn-receipt-overlap.js';
 import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer.js';
 import type { TurnTimingKind } from '../../speech/output-control/turn-timing.js';
 import {
@@ -55,28 +58,11 @@ import {
 } from './prompt-sections.js';
 
 export const TURN_RECEIPT_VERSION = 1;
-export type UserKind = 'owner' | 'eval' | 'other';
+export { sentenceCount, userKindOf, type UserKind } from './turn-receipt-caller.js';
 /** Whether LiveKit kept the reply it generated before the commit. */
 export type Preemptive = 'reused' | 'dropped' | 'none';
 /** What stopped Ferni for the caller (see the module doc). */
 export type BargeInSource = 'fastpath' | 'adaptive' | 'vad';
-
-/** owner (TURN_RECEIPT_OWNER_UIDS), eval (voice-eval users) or other. Never the uid itself. */
-export function userKindOf(
-  userId: string | undefined,
-  env: Record<string, string | undefined> = process.env
-): UserKind {
-  if (!userId) return 'other';
-  if (userId.startsWith('voice-eval-')) return 'eval';
-  const owners = (env.TURN_RECEIPT_OWNER_UIDS ?? '').split(',').map((s) => s.trim());
-  return owners.includes(userId) ? 'owner' : 'other';
-}
-
-/** Sentences in a reply, counted and forgotten. */
-export function sentenceCount(text: string): number {
-  if (!text.trim()) return 0;
-  return Math.max(1, (text.match(/[.!?]+(?=\s|$)/g) ?? []).length);
-}
 
 const isHandoffTool = (name: string): boolean => /^handoffto/i.test(name); // handoff-factory.ts
 
@@ -97,6 +83,7 @@ interface OpenTurn {
   requests: number;
   sections: PromptSection[] | null;
   lane: { lane: 'fast' | 'main'; reason: string } | null;
+  laneShadow: LaneShadow | null; // FAST_LANE_SHADOW, lane off
   director: Omit<ReminderNote, 'reminder' | 'directorNotes'> & { kept: number };
   toolsOffered: number | null;
   toolSchemaChars?: number;
@@ -167,10 +154,12 @@ export class TurnReceiptRecorder {
   private heldCut: { turn: OpenTurn; n: number } | null = null;
   /** Digest of the last reply text added, to spot a cut reply committed with it again. */
   private lastReplyDigest: string | null = null;
+  private readonly voice: CallVoice; // who was talking when
 
   constructor(private readonly opts: TurnReceiptOptions) {
     this.userKind = userKindOf(opts.userId, opts.env);
     this.now = opts.now ?? Date.now;
+    this.voice = new CallVoice(this.now);
   }
 
   private open(): OpenTurn {
@@ -182,6 +171,7 @@ export class TurnReceiptRecorder {
       requests: 0,
       sections: null,
       lane: null,
+      laneShadow: null,
       director: { offered: 0, kept: 0, droppedIdx: [] },
       toolsOffered: null,
       called: [],
@@ -207,6 +197,7 @@ export class TurnReceiptRecorder {
     if (!turn.user) turn.personaAtStart = this.opts.persona() ?? null;
     turn.user = true;
     turn.handling ??= this.opts.handling?.() ?? null;
+    this.voice.commit(turn);
     this.pendingEot.claim(turn);
     this.pendingHold.claim(turn);
     this.pendingPreemptive.claim(turn);
@@ -214,6 +205,7 @@ export class TurnReceiptRecorder {
 
   /** LiveKit's end-of-turn model judged the caller's pause (turn-receipt-eot.ts). */
   readonly onEot = (call: EotCall | null): void => this.pendingEot.note(call);
+  readonly onUserState = (state?: string): void => this.voice.caller(state, this.turn);
 
   /** LiveKit decided whether to keep its preemptive reply (PREEMPTIVE_DECISION); the commit follows. */
   readonly onPreemptive = (used: boolean, cause?: PreemptiveCause): void =>
@@ -254,7 +246,8 @@ export class TurnReceiptRecorder {
   }
 
   /** A request to the model (preemptive, final or after tools): the last one's prompt counts. */
-  onRequest(items: readonly ItemView[], toolsOffered: number, schemaChars?: number): void {
+  onRequest(request: RoutedRequest, toolsOffered: number, schemaChars?: number): void {
+    const items = request.items as readonly ItemView[];
     const turn = this.open();
     const note = this.reminder;
     this.reminder = null;
@@ -270,10 +263,11 @@ export class TurnReceiptRecorder {
           droppedIdx: note.droppedIdx,
         }
       : { offered: 0, kept: 0, droppedIdx: [] };
-    if (fastLaneEnabled(this.opts.env)) {
-      const reason = laneReason(callerTurn(items as never));
-      turn.lane = { lane: reason === 'chat' ? 'fast' : 'main', reason };
-    }
+    // Where FastLaneLLM sends it, or with the lane off would (a crisis mark, then the words).
+    const call = { sessionId: this.opts.sessionId, userId: this.opts.userId };
+    const { lane, laneShadow } = laneFields(request, call, this.opts.env);
+    turn.lane = lane;
+    turn.laneShadow = laneShadow;
   }
 
   /**
@@ -287,7 +281,7 @@ export class TurnReceiptRecorder {
     if (pushMs !== undefined) this.turn.ttsPushMs ??= pushMs;
   }
 
-  onItem(item: { role?: string; interrupted?: boolean; textContent?: string } | undefined): void {
+  onItem(item: SpokenItem | undefined): void {
     if (item?.role === 'user') return this.onCommit();
     if (item?.role !== 'assistant') return;
     const text = item.textContent ?? '';
@@ -301,6 +295,7 @@ export class TurnReceiptRecorder {
     reply.sentences += sentenceCount(text);
     reply.interrupted ||= interrupted;
     reply.repeatsPrevious ||= repeats;
+    this.voice.heard(owner, item);
     owner.replied = true;
     if (owner === this.heldCut?.turn) this.releaseCut();
   }
@@ -342,6 +337,7 @@ export class TurnReceiptRecorder {
       steps.noteSpeaking(turn.steps, this.now);
       turn.replied = true;
     }
+    this.voice.agent(state, this.turn);
     if (state !== 'listening' || !this.turn?.replied) return;
     // Prod 2026-10-14..17: 9 of 12 REPLY_NOT_RECORDED fired at this pause, and in each
     // the reply's item was added once it resumed or was cut.
@@ -359,6 +355,7 @@ export class TurnReceiptRecorder {
     this.releaseCut();
     if (this.turn?.user) this.finish('session_end');
     this.turn = null;
+    this.voice.end(this.opts.sessionId);
   }
 
   /**
@@ -463,6 +460,7 @@ export class TurnReceiptRecorder {
         totalTokensEst: sections.reduce((n, s) => n + s.tokensEst, 0),
         sections,
         lane: req.lane,
+        laneShadow: req.laneShadow,
       },
       director: req.director,
       tools: {
@@ -479,6 +477,7 @@ export class TurnReceiptRecorder {
       },
       reply: {
         ...turn.reply,
+        heardMs: this.voice.heardMs(turn), // audio that played out
         ttsCancelled: turn.ttsCancelled,
         /** Ferni spoke and the caller's turn ended, but no reply reached the chat history. */
         unrecorded: this.unrecorded(turn, endedBy),
@@ -493,6 +492,7 @@ export class TurnReceiptRecorder {
       interruptionMode: turn.handling?.interruptionMode ?? 'unknown',
       bargeInSource: turn.bargeInSource ?? (turn.reply.interrupted ? 'other' : null),
       ...eotReceiptField(turn.eot),
+      ...this.voice.fields(turn, turn.reply.interrupted || turn.bargeInSource !== null),
       ...timed.attributionFields(turn),
       ...receiptBuild(this.opts.env),
     });

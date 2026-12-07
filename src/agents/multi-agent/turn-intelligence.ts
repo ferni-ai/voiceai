@@ -15,7 +15,6 @@
  * @module agents/multi-agent/turn-intelligence
  */
 
-import { randomUUID } from 'node:crypto';
 import type { llm } from '@livekit/agents';
 import type { PersonaConfig } from '../../personas/types.js';
 import type { SessionServices } from '../../services/index.js';
@@ -31,21 +30,25 @@ import {
 } from '../../intelligence/revived/revived-intelligence.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { firestoreRevivedStore } from '../../memory/storage/revived-store.js';
-import { forgottenInProcess, forgottenTopicsOrNull } from '../../memory/recall/forget.js';
+import { forgottenInProcess, forgottenPassageWithin } from '../../memory/index.js';
 import { isForgottenPassage } from '../../memory/recall/episodes.js';
 import { CRISIS_GATE_SIGNAL } from '../safety/crisis-gate-signal.js';
 import { CALLER_TURN_KEY, callerTurnFor, type WithCallerTurn } from '../shared/caller-turn-count.js';
+import { noteTurnPathAttached } from '../shared/turn-path-capture.js';
 import { backgroundTurnVoice } from './background-voice-emotion.js';
+import { callerTurnBuilder } from './caller-turn-builder.js';
 import { deferralForSession, noteUserTurn } from './first-turn-defer.js';
 import { firstTurnWarmOn, yieldIfFirstTurnWarm } from './first-turn-warm.js';
 import { TURN_CONTEXT_FOR, TURN_CONTEXT_HEADER } from './turn-context-header.js';
-import { carriesSafety, carriesCrisisOverride } from '../processors/turn-processor/safety-note.js';
+import { WITHOUT_RECALLED_MEMORY } from '../processors/turn-processor/crisis-memory-recall.js';
 import { heldForPreemptive } from './preempt-stable-context.js';
 import {
+  memoryFreeNotesText,
   pushedNotesText,
   safetyOnlyNote,
   safetyText,
   TURN_CONTEXT_SAFETY,
+  turnNotesOf,
   type TurnNote,
   withHeldSafety,
 } from './pushed-notes.js';
@@ -87,12 +90,12 @@ export function createTurnIntelligenceHook(deps: TurnIntelligenceDeps): UserTurn
       lastContact: profile?.lastContact,
       lastConversationSummary: profile?.lastConversationSummary,
       store: deps.revivedStore ?? firestoreRevivedStore,
-      // Earlier calls' words never bring back what they asked Ferni to forget,
-      // before this call or during it.
-      forgotten: async () => {
-        const topics = userId ? await forgottenTopicsOrNull(userId) : null;
-        return topics && ((text: string) => isForgottenPassage(text, topics));
-      },
+      // Earlier calls' words never bring back what they asked Ferni to forget, before this call
+      // or during it. Read from the store itself, never an old list or the 15 s cache (#2755).
+      // Null (flag off, no member, a late or failed read) means nothing from earlier calls.
+      forgotten: async () =>
+        forgottenPassageWithin(userId, 'revived-intelligence', process.env, true),
+      // Per turn, sync: only what was forgotten in this process since the load.
       forgottenNow: () => {
         const topics = userId ? forgottenInProcess(userId) : [];
         return (text: string) => isForgottenPassage(text, topics);
@@ -104,8 +107,8 @@ export function createTurnIntelligenceHook(deps: TurnIntelligenceDeps): UserTurn
     const userText = newMessage.textContent?.trim();
     if (!userText) return;
     // Counted before any await; the pusher names each caller turn, so a turn's segments count once.
-    const callerTurn = callerTurnFor(sessionId, newMessage.extra?.[CALLER_TURN_KEY] as string | undefined);
-
+    const callerTurnKey = newMessage.extra?.[CALLER_TURN_KEY] as string | undefined;
+    const callerTurn = callerTurnFor(sessionId, callerTurnKey);
     const start = Date.now();
     try {
       // The turn handler records each turn's voice pattern; the engine must
@@ -144,7 +147,7 @@ export function createTurnIntelligenceHook(deps: TurnIntelligenceDeps): UserTurn
         services: deps.services,
         userData: {
           turnCount: userData.turnCount,
-          ...({ callerTurn } satisfies WithCallerTurn), // read by callerTurnOf (shared/caller-turn-count.ts)
+          ...({ callerTurn, callerTurnKey } satisfies WithCallerTurn), // shared/caller-turn-count.ts
           extensibilitySessionPrompt: state?.extensibility?.sessionPrompt,
           pauseBeforeMs,
           speechRateWPM: getAverageSpeechRate(deps.services.sessionId),
@@ -348,17 +351,20 @@ interface ContextAgent {
  * question. Appended at the end, it was dropped as stale 122 times in 112 turns
  * (some turns pushed twice): the per-turn context reached no reply.
  */
-export function createTurnContextPusher(hook: UserTurnHook, agent: ContextAgent) {
+export function createTurnContextPusher(
+  hook: UserTurnHook,
+  agent: ContextAgent,
+  turn = callerTurnBuilder() // the caller turn being built: its words and its name
+) {
   let pending: string | null = null;
   let pushedId: string | null = null;
-  let turnText = '';
-  let turnKey = ''; // names the caller turn turnText is building (caller-turn-count.ts)
   let run = 0;
   let agentListening = true;
   let userSpeaking = false;
 
   let pendingFor = '';
   let pendingSafety: TurnNote[] = []; // its crisis or safety notes (safety-note.ts), whole
+  let pendingBare: string | undefined; // without recalled memory (CRISIS_NO_MEMORY_RECALL)
 
   const tryPush = async (): Promise<void> => {
     if (!pending || !agentListening || userSpeaking) return;
@@ -367,12 +373,15 @@ export function createTurnContextPusher(hook: UserTurnHook, agent: ContextAgent)
     if (pendingSafety.length === 0 && heldForPreemptive(agent, 'turn-context', retry)) return;
     const content = `${TURN_CONTEXT_HEADER}\n${pending}`;
     const safety = safetyText(pendingSafety);
+    const bare = pendingBare && `${TURN_CONTEXT_HEADER}\n${pendingBare}`;
     const extra = {
       [TURN_CONTEXT_FOR]: pendingFor,
       ...(safety && { [TURN_CONTEXT_SAFETY]: safety }),
+      ...(bare !== undefined && { [WITHOUT_RECALLED_MEMORY]: bare }),
     };
     pending = null;
     pendingSafety = [];
+    pendingBare = undefined;
     try {
       const chatCtx = agent.chatCtx.copy();
       if (pushedId) chatCtx.items = chatCtx.items.filter((item) => item.id !== pushedId);
@@ -403,10 +412,7 @@ export function createTurnContextPusher(hook: UserTurnHook, agent: ContextAgent)
     /** A final transcript segment; segments of one turn accumulate. */
     async onFinalTranscript(transcript: string): Promise<void> {
       if (!transcript.trim()) return;
-      if (turnText === '') turnKey = randomUUID(); // the first final of a new caller turn
-      turnText = `${turnText} ${transcript.trim()}`.trim();
-      const forText = turnText;
-      const forKey = turnKey;
+      const { text: forText, key: forKey } = turn.add(transcript);
       const mine = ++run;
       const { llm } = await import('@livekit/agents');
       const scratch = llm.ChatContext.empty();
@@ -415,24 +421,19 @@ export function createTurnContextPusher(hook: UserTurnHook, agent: ContextAgent)
         llm.ChatMessage.create({ role: 'user', content: forText, extra: { [CALLER_TURN_KEY]: forKey } })
       );
       if (mine !== run) return; // a later segment of this turn superseded it
-      const notes = scratch.items
-        .map((item) => ({
-          safety: carriesSafety(item as never),
-          override: carriesCrisisOverride(item as never),
-          text: (item as { textContent?: string }).textContent?.trim() ?? '',
-        }))
-        .filter((note) => note.text !== '');
+      const notes = turnNotesOf(scratch.items);
       if (notes.length === 0) return;
       // Safety guidance still waiting goes ahead of a later note, never replaced by it (#2642).
       const all = withHeldSafety(pendingSafety, notes);
       pending = pushedNotesText(all); // safety guidance last and never cut, the override last of all
       pendingSafety = all.filter((note) => note.safety);
+      pendingBare = memoryFreeNotesText(all);
       pendingFor = forText;
       await tryPush();
     },
 
     async onAgentState(newState: string | undefined): Promise<void> {
-      if (newState === 'thinking' || newState === 'speaking') turnText = ''; // the turn ended
+      if (newState === 'thinking' || newState === 'speaking') turn.end(); // the turn ended
       agentListening = newState === 'listening';
       await tryPush();
     },
@@ -461,12 +462,15 @@ export function attachTurnContextPusher(
   options: { env?: Record<string, string | undefined>; userData?: unknown } = {}
 ): () => Promise<void> {
   const { env = process.env, userData } = options;
+  if (session.on) noteTurnPathAttached(session); // the turn path captures this call's lines
   const deferral = deferralForSession(hook, session, env, userData);
-  const pusher = createTurnContextPusher(deferral?.hook ?? hook, agent);
+  const turn = callerTurnBuilder((userData as UserData | undefined)?.services?.sessionId, env);
+  const pusher = createTurnContextPusher(deferral?.hook ?? hook, agent, turn);
   const failed = (error: unknown) => log.warn({ error: String(error) }, 'Turn context failed');
   const onTranscript = (event: unknown) => {
     const evt = event as { transcript?: string; isFinal?: boolean };
-    if (!evt.isFinal || !evt.transcript?.trim()) return;
+    if (!evt.transcript?.trim()) return;
+    if (!evt.isFinal) return turn.heard();
     deferral?.onFinalTranscript(evt.transcript);
     noteUserTurn(session);
     pusher.onFinalTranscript(evt.transcript).catch(failed);
