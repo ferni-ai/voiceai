@@ -100,8 +100,15 @@ type Match = { match: (d: Doc) => boolean; seen: (c: SeenCall) => RecalledCall[]
 function strongest(q: CallQuery, input: Records, now: number): Match | RecalledCall {
   const calls = [...input.deferred.filter((d) => d.kind === 'on_behalf'), ...input.results];
   const byPhone = (d: Doc): boolean => samePhone(q.phone, ...phonesOf(d));
-  if (calls.some(byPhone) || (input.awaiting ?? []).some((c) => samePhone(q.phone, c.phone)))
-    return { match: byPhone, seen: awaitingAs({ words: [], phone: q.phone }) };
+  if (calls.some(byPhone) || (input.awaiting ?? []).some((c) => samePhone(q.phone, c.phone))) {
+    // A newer record of that contact saved without a number is still theirs (#4807): the whole
+    // name it is to, compared as the callee join below does, is one a numbered record has. A
+    // shared word never joins, nor does a record with any other number.
+    const names = new Set(calls.filter(byPhone).map(contactNameOf).filter(Boolean));
+    const sameContact = (d: Doc): boolean =>
+      byPhone(d) || (phoneOf(d) === '' && names.has(contactNameOf(d)));
+    return { match: sameContact, seen: awaitingAs({ words: [], phone: q.phone }) };
+  }
   const byWords = (d: Doc): boolean => q.words.some((w) => about(d, w));
   // One callee per number or name: a record that shares either with an earlier one joins it.
   const [people, calleeOf] = [new Map<string, string>(), new Map<string, string>()];
@@ -116,6 +123,16 @@ function strongest(q: CallQuery, input: Records, now: number): Match | RecalledC
   if (people.size > 1) return { state: 'which', name: [...new Set(people.values())].join(' or '), at: now }; // prettier-ignore
   return { match: byWords, seen: awaitingAs({ words: q.words }) };
 }
+
+/** Who a record is to, as nameOf reads it, lower-cased; '' when it names no one ("them"). */
+const contactNameOf = (doc: Doc): string => {
+  const r = (doc.request ?? {}) as Doc;
+  const c = (r.resolvedContact ?? {}) as Doc;
+  const named = [c.name, r.contactName, r.contactQuery].find(
+    (n) => typeof n === 'string' && n.trim() !== ''
+  );
+  return typeof named === 'string' ? named.trim().toLowerCase() : '';
+};
 
 const nameOf = (doc: Doc): string => {
   const r = (doc.request ?? {}) as Doc;
