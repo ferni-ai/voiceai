@@ -584,7 +584,7 @@ jobs:
           # replaces the defaults, so default and github-actions are named too.
           # vitest-file-progress logs each file's start and end, and every 5 min the files
           # still running, so a shard stopped at its time limit names the file it was in.
-          args+=(--reporter=default --reporter=github-actions --reporter=./scripts/ci/vitest-file-progress.ts --reporter=json "--outputFile.json=$RUNNER_TEMP/unit-report.json")
+          args+=(--reporter=default --reporter=github-actions --reporter=json --reporter=./scripts/ci/vitest-file-progress.ts "--outputFile.json=$RUNNER_TEMP/unit-report.json")
           pnpm exec vitest run "${args[@]}"
         env:
           NODE_ENV: test
@@ -598,7 +598,7 @@ jobs:
       - name: Run unit tests with coverage
         id: full-unit
         if: env.FULL_SUITE == 'true'
-        run: pnpm test:unit:coverage --shard=${{ matrix.shard }}/4 --reporter=default --reporter=github-actions --reporter=./scripts/ci/vitest-file-progress.ts --reporter=json "--outputFile.json=$RUNNER_TEMP/unit-report.json"
+        run: pnpm test:unit:coverage --shard=${{ matrix.shard }}/4 --reporter=default --reporter=github-actions --reporter=json --reporter=./scripts/ci/vitest-file-progress.ts "--outputFile.json=$RUNNER_TEMP/unit-report.json"
         env:
           NODE_ENV: test
 
