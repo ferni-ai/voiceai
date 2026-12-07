@@ -12,7 +12,7 @@
  * @module agents/shared/time-context
  */
 
-import { isValidTimeZone } from '../../utils/time-zone.js';
+import { formatInZone, isValidTimeZone, wallTimeIn } from '../../utils/time-zone.js';
 
 export { isValidTimeZone };
 
@@ -23,13 +23,19 @@ export { isValidTimeZone };
  */
 export function callerHour(now: Date, callerTimeZone?: string): number | null {
   if (!isValidTimeZone(callerTimeZone)) return null;
-  const h = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    hourCycle: 'h23',
-    timeZone: callerTimeZone,
-  }).format(now);
-  return Number(h) % 24;
+  // The shared per-zone formatter (wallTimeIn), not a new one per call: the hour is read on
+  // every greeting, handoff and idle check, and building a formatter costs far more than using one.
+  return wallTimeIn(now, callerTimeZone).hour;
 }
+
+/**
+ * The caller's zone sets their clock and nothing else. The line used to carry the zone id
+ * ("2:21 PM (Asia/Bangkok)"), and after only "Hey Ferni" the model said "Afternoon in Bangkok,
+ * huh" (nightly, 2026-11-28): a place the caller never named. A zone isn't where someone is
+ * (travel, a VPN, a phone set by hand), so the model sees the local time and day, never the id.
+ */
+export const CLOCK_IS_NOT_A_PLACE =
+  "That's only their clock, not where they are: never name a city, country or place from it.";
 
 export function partOfDay(hour: number): 'morning' | 'afternoon' | 'evening' | 'night' {
   if (hour >= 5 && hour < 12) return 'morning';
@@ -43,12 +49,11 @@ export function timeContext(now: Date, callerTimeZone?: string): string {
   const rules =
     "Use this naturally; don't announce it unless asked. When you talk about your own day, keep it in step with this time of day.";
   if (!isValidTimeZone(callerTimeZone)) {
-    const date = now.toLocaleDateString('en-US', {
+    const date = formatInZone(now, 'UTC', {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
       day: 'numeric',
-      timeZone: 'UTC',
     });
     return `
 ---
@@ -59,32 +64,27 @@ Today is ${date} (UTC). You don't know the caller's local time: don't greet them
 When you talk about your own day, keep it vague about the hour.
 `;
   }
-  const date = now.toLocaleDateString('en-US', {
+  // A toLocale*String call with options builds a new formatter (native ICU memory) every time;
+  // formatInZone keeps one per zone and option set.
+  const date = formatInZone(now, callerTimeZone, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
-    timeZone: callerTimeZone,
   });
-  const time = now.toLocaleTimeString('en-US', {
+  const time = formatInZone(now, callerTimeZone, {
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
-    timeZone: callerTimeZone,
   });
-  const hour = Number(
-    new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      hourCycle: 'h23',
-      timeZone: callerTimeZone,
-    }).format(now)
-  );
+  const { hour } = wallTimeIn(now, callerTimeZone);
   return `
 ---
 
 ## Current Date & Time
 
-For the caller it's ${date}, ${time} (${callerTimeZone}): ${partOfDay(hour)}.
+For the caller it's ${date}, ${time}: ${partOfDay(hour)}.
+${CLOCK_IS_NOT_A_PLACE}
 ${rules}
 If someone asks what day or time it is, you know the answer.
 `;

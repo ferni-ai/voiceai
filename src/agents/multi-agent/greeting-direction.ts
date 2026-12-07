@@ -32,7 +32,7 @@ import {
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { takeRecentTextFacts } from './recent-texts-awareness.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
-import { calendarDaysSince, daysAgoInWords } from '../../utils/calendar-days.js';
+import { lastCallTimes, lastTalkedWords, type LastCallTimes } from './greeting-time.js';
 import * as notYet from './greeting-not-yet.js';
 import {
   MAX_TOPIC_CHARS,
@@ -222,9 +222,8 @@ export function calmGreeting(text: string): string {
 }
 
 /** What the greeting knows about a returning caller. */
-export interface CallerHistory {
+export interface CallerHistory extends LastCallTimes {
   calls: number;
-  daysSince?: number;
   lastTopic?: string;
   /** Their first call (ISO), for the friendship anniversary. */
   firstContact?: string;
@@ -258,7 +257,7 @@ export function callerHistory(
     // Calendar days in their zone: "yesterday" means the calendar day, not 24-48 hours ago
     const last = new Date(profile.lastContact).getTime();
     if (Number.isFinite(last) && last <= now.getTime()) {
-      history.daysSince = calendarDaysSince(last, now, timeZone);
+      Object.assign(history, lastCallTimes(last, now, timeZone));
     }
   }
   const fc = profile.firstContact;
@@ -295,13 +294,13 @@ export function greetingFacts(
     facts['something to ask about from an earlier call'] = ponder.slice(0, MAX_TOPIC_CHARS);
   if (!history) return facts;
   facts['how well you know each other'] = `${history.calls} calls so far`;
-  if (history.daysSince !== undefined)
-    facts['last time you talked'] = daysAgoInWords(history.daysSince);
+  const lastTalked = lastTalkedWords(history);
+  if (lastTalked !== undefined) facts['last time you talked'] = lastTalked;
   if (history.lastTopic) facts['what you talked about last time'] = history.lastTopic;
   return facts;
 }
 
-export { firstTalkNote } from '../../services/identity/returning-caller.js';
+export { firstTalkNote } from './first-call-stranger.js';
 
 /** Agent setup knows the profile, the greeting needs it: handed over per session. */
 const pendingHistory = new Map<string, CallerHistory>();
@@ -450,14 +449,14 @@ export async function directedGreeting(
         win?.text
       ),
       ...(unknown ? {} : takeRecentTextFacts(sessionId)), // not for a caller not recognised
-      ...(firstCall ? stranger.FIRST_CALL_FACTS : {}),
+      ...(firstCall ? stranger.firstCallFacts() : {}),
       ...newsNow?.facts,
       ...dateNow?.facts,
     },
     fallback: introAs ? firstCallFallback(userData?.userName, introAs) : scripted,
     urgency: 'now',
     maxChars: 140,
-    rejectIf: unplaced ? greetsAsFriend : firstCall ? stranger.impliesSharedPast : undefined,
+    rejectIf: unplaced ? greetsAsFriend : firstCall ? stranger.strangerHelloRejects : undefined,
   });
   const spoken = unknown ? directed.text : afterAsking(directed, scripted, ask);
   if (party && directed.source === 'actor' && lineSaysAnniversary(spoken, party)) party.mark();

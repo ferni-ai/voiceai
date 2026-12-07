@@ -10,6 +10,9 @@
  * @module understanding/time-resolver
  */
 import { createRequire } from 'node:module';
+
+import { wallTimeIn } from '../utils/time-zone.js';
+
 import type { TurnReading } from './schema.js';
 
 interface DatesView {
@@ -38,17 +41,10 @@ function parser(): Nlp {
 
 /** The wall clock in `zone` at `at`, "YYYY-MM-DDTHH:mm". */
 export function localClock(at: Date, zone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(at);
-  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  // The shared per-zone formatter, not a new one per reading; it throws for an unknown zone
+  const { year, month, day, hour, minute } = wallTimeIn(at, zone);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${year}-${two(month)}-${two(day)}T${two(hour)}:${two(minute)}`;
 }
 
 type Relation = TurnReading['time_expressions'][number]['relation'];

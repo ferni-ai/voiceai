@@ -12,14 +12,23 @@
  * caller message. The model call matches the cascade: gemini-3.5-flash,
  * thinking MINIMAL, temperature 0.8. Context notes, recall and tools are not
  * replayed, so absolute numbers run a little short of live; compare variants.
+ * The pieces (moments, prompting, the model call) live in replay-lib.ts.
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import { TURN_STYLE_REMINDER } from '../../src/agents/personas/turn-style.js';
 // @ts-expect-error plain .mjs script, no types
 import { computeHumanness } from '../voice-eval/humanness.mjs';
+import {
+  HERE_ROOT,
+  momentsOf,
+  pooled,
+  promptingFor,
+  turnsOf,
+  vertexGenerate,
+  type Run,
+  type Variant,
+} from './replay-lib.js';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -31,96 +40,22 @@ const { values, positionals } = parseArgs({
 });
 const project = process.env.GOOGLE_CLOUD_PROJECT;
 if (!project) throw new Error('Set GOOGLE_CLOUD_PROJECT');
-const MODEL = process.env.CASCADE_LLM_MODEL ?? 'gemini-3.5-flash';
-const token = execFileSync('gcloud', ['auth', 'application-default', 'print-access-token'])
-  .toString()
-  .trim();
-const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${MODEL}:generateContent`;
+const generate = vertexGenerate();
+const prompting = await promptingFor(HERE_ROOT, values.variant as Variant);
 
-type Turn = { who: 'agent' | 'user'; text: string };
-type Run = { userSpeech?: number[][]; events: Array<{ t: number; who: string; text: string }> };
-
-function turnsOf(run: Run): Turn[] {
-  const firstUserAt = run.userSpeech?.[0]?.[0] ?? 0;
-  const turns: Turn[] = [];
-  for (const e of run.events) {
-    const who = e.who === 'agent' ? 'agent' : 'user';
-    const last = turns[turns.length - 1];
-    if (last && last.who === who) last.text = who === 'user' ? e.text : `${last.text} ${e.text}`;
-    else if (who === 'user' || e.t > firstUserAt) turns.push({ who, text: e.text });
-    // The greeting is left out: a Gemini conversation starts with the user.
-  }
-  return turns;
-}
-
-async function reminderFor(history: Turn[]): Promise<string> {
-  if (values.variant === 'current') return TURN_STYLE_REMINDER;
-  const { reminderForTurn } = await import('../../src/agents/personas/turn-shape.js');
-  const userText = history[history.length - 1]?.text ?? '';
-  return reminderForTurn(userText);
-}
-
-async function generate(system: string, history: Turn[], reminder: string): Promise<string> {
-  const contents = history.map((t, i) => ({
-    role: t.who === 'agent' ? 'model' : 'user',
-    parts: [{ text: i === history.length - 1 ? `${t.text}\n\n(${reminder})` : t.text }],
-  }));
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: system }] },
-    contents,
-    generationConfig: {
-      temperature: 0.8,
-      maxOutputTokens: 400,
-      thinkingConfig: { thinkingLevel: 'MINIMAL' },
-    },
-  });
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body,
-    }).catch(() => null);
-    if (res?.status === 429 || !res) {
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-      continue;
-    }
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    return (json.candidates?.[0]?.content?.parts ?? [])
-      .map((p) => p.text ?? '')
-      .join('')
-      .trim();
-  }
-  return '';
-}
-
-process.env.PROMPT_MODE = 'character';
-const { loadSystemPrompt, loadModelBaseInstructions } =
-  await import('../../src/agents/personas/prompt-loader.js');
-const persona = await loadSystemPrompt('ferni', 'voice_agent');
-const base = await loadModelBaseInstructions();
-const system = `${base.trim()}\n\n---\n\n${persona}`;
-
-const moments: Turn[][] = [];
-for (const f of positionals) {
-  const turns = turnsOf(JSON.parse(readFileSync(f, 'utf8')) as Run);
-  turns.forEach((t, i) => {
-    if (t.who === 'agent' && i > 0 && turns[i - 1].who === 'user') moments.push(turns.slice(0, i));
-  });
-}
-
-const samples = Number(values.samples);
-const replies: Array<{ caller: string; reply: string }> = [];
-const queue = moments.flatMap((m) => Array.from({ length: samples }, () => m));
-await Promise.all(
-  Array.from({ length: 6 }, async () => {
-    for (let m = queue.shift(); m; m = queue.shift()) {
-      const reply = await generate(system, m, await reminderFor(m));
-      if (reply) replies.push({ caller: m[m.length - 1].text, reply });
-    }
-  })
+const moments = positionals.flatMap((f) =>
+  momentsOf(turnsOf(JSON.parse(readFileSync(f, 'utf8')) as Run))
 );
+const samples = Number(values.samples);
+const queue = moments.flatMap((m) => Array.from({ length: samples }, () => m));
+const replies = (
+  await pooled(
+    queue.map((m) => async () => ({
+      caller: m[m.length - 1].text,
+      reply: await generate(prompting.system, m, prompting.reminder(m)),
+    }))
+  )
+).filter((r) => r.reply);
 
 // Score as one synthetic call: caller line, then the reply, per moment.
 const events = replies.flatMap((r, i) => [

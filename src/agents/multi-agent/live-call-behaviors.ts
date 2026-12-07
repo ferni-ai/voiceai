@@ -13,7 +13,9 @@ import { installQuietHoursWriter } from '../../services/messaging/voice-quiet-ho
 import { installConfirmThreadPort } from '../../services/outreach/confirm-thread-adapter.js';
 import { installCallRecallPort } from '../../services/outreach/call-recall.js';
 import { installGatedCallPort } from '../../services/outreach/gated-call-paths.js';
+import { installMissedCallOffersPort } from '../../services/outreach/call-retry-offer.js';
 import { installForgetFollowUpsPort } from '../../services/outreach/forget-follow-ups-adapter.js';
+import { installToolErrorPort } from './tool-error-adapter.js';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
@@ -28,7 +30,12 @@ import {
   installBackchannelHook,
   setBargeInFastPath,
 } from './barge-in-fastpath.js';
-import { liveCallSoftPause, onBargeInVerdict } from './barge-in-soft-pause.js';
+import {
+  cancelHoldOnBackchannel,
+  liveCallSoftPause,
+  onBargeInVerdict,
+} from './barge-in-soft-pause.js';
+import { installCrisisCallProbe } from './crisis-resume-bypass.js';
 import {
   isOutreachConfirmOn,
   outreachConfirmListeners,
@@ -40,7 +47,7 @@ import {
   followThroughOpenerEnabled,
   followThroughReplyListeners,
 } from './follow-through-opener.js';
-import { hasGuests, roomGuestsEnabled } from '../personas/room-guests.js';
+import { guestOnCall } from '../personas/room-guests.js';
 import { installNeverSilent } from './never-silent-install.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
@@ -60,6 +67,7 @@ import { noteBargeIn } from '../shared/turn-receipt-session.js';
 import { attachCallTimeline } from '../shared/call-timeline-session.js';
 import { attachCutReplyHistory } from '../shared/cut-reply-history.js';
 import { addRecallNote, type RecallAgent } from './recall-note.js';
+import { installLateWriteResultPort } from './late-write-result.js';
 
 const log = getLogger();
 
@@ -131,6 +139,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
       unlabel,
     });
     if (softPause) onBargeInVerdict(input, bargeIn.onOverlapDecision);
+    cancelHoldOnBackchannel(input); // BARGE_IN_PAUSE_HOLD
     setBargeInFastPath(session, bargeIn);
     sessionWithEvents.on('user_input_transcribed', bargeIn.onTranscript);
     sessionWithEvents.on('agent_state_changed', bargeIn.onAgentState);
@@ -155,8 +164,14 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   installCallRecallPort();
   // CALL_PATHS_PLACE_OR_HOLD: backgroundCall and referral calls go through placeOrHold.
   installGatedCallPort();
+  // CALL_RETRY_ASKS_FIRST: retryMissedCall schedules a missed call's retry on the owner's yes.
+  installMissedCallOffersPort();
   // "Forget that" also closes open follow-ups about it (forget-follow-ups.ts).
   installForgetFollowUpsPort();
+  // TOOL_RESULT_ERRORS: a tool's { success: false } reaches the model as an error (result-errors.ts).
+  installToolErrorPort();
+  // LATE_WRITE_RESULT_KEPT: a write that lands after a barge-in still reaches the model.
+  installLateWriteResultPort();
 
   // Timers and other callbacks the caller asked for ring in this call, at a
   // pause, in Ferni's words (call-alerts.ts). Nothing registered a handler
@@ -251,6 +266,9 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   }
   // One backchannel list for the patched LiveKit and the barge-in fast path.
   installBackchannelHook();
+  // Whether this call has crisis risk on record, for BACKCHANNEL_CRISIS_GUARD in the patched
+  // LiveKit: a yes during a paused reply is then answered, not dropped (crisis-resume-bypass.ts).
+  installCrisisCallProbe(session, sessionId);
 
   // Open the next reply softly only after a real barge-in, not after any
   // overlap (barge-in-judge.ts). BARGE_IN_ACK=any keeps the old behavior.
@@ -313,8 +331,8 @@ function confirmNote(session: { currentAgent: unknown }, sessionId: string) {
 
 /** Whether the person on the line is the account owner, whose yes may confirm a send. */
 export function speakerIsAccountOwner(sessionId: string): boolean {
-  // ROOM_GUESTS=on: with a guest on the same mic, the yes may not be the owner's.
-  if (roomGuestsEnabled() && hasGuests(sessionId)) return false;
+  // ROOM_GUESTS or NAME_GUEST_NAMES_OWNER: a guest is on the line, so the yes may be theirs.
+  if (guestOnCall(sessionId)) return false;
   return !outboundPartiesFor(sessionId) && sessionIsVerifiedOwner(sessionId);
 }
 
