@@ -2,6 +2,7 @@
  * Google's search-suggestion HTML is third-party content: it keeps its look
  * (style, svg, chips that link to Google) and loses anything active.
  */
+import DOMPurify from 'dompurify';
 import { describe, expect, it } from 'vitest';
 import {
   SUGGESTIONS_SANDBOX,
@@ -76,6 +77,41 @@ describe('sanitizeSearchSuggestions', () => {
     );
     expect(hrefs).toEqual([CHIP_HREF]);
     expect(doc.querySelector('use')).toBeNull();
+  });
+
+  // Each row below pins one condition of keepOnlyGoogleLinks. The element must still be in
+  // the output, so a pass means the hook removed the href and DOMPurify did not drop the tag.
+  it('removes a Google https href from a non-anchor element', () => {
+    const dirty = `<map name="m"><area shape="rect" coords="0,0,8,8" alt="chip" href="${CHIP_HREF}"></map>`;
+    const area = parse(sanitizeSearchSuggestions(dirty)).querySelector('area');
+    expect(area).not.toBeNull();
+    expect(area?.hasAttribute('href')).toBe(false);
+  });
+
+  it('removes a Google link that is not https', () => {
+    const out = parse(
+      sanitizeSearchSuggestions(
+        '<a class="chip" href="http://www.google.com/search?q=tide+tables">t</a>'
+      )
+    );
+    const chip = out.querySelector('a.chip');
+    expect(chip).not.toBeNull();
+    expect(chip?.hasAttribute('href')).toBe(false);
+  });
+
+  it('removes a relative href, which has no host to check', () => {
+    const out = parse(
+      sanitizeSearchSuggestions('<a class="chip" href="/search?q=tide+tables">t</a>')
+    );
+    const chip = out.querySelector('a.chip');
+    expect(chip).not.toBeNull();
+    expect(chip?.hasAttribute('href')).toBe(false);
+  });
+
+  it('leaves no hook behind for other DOMPurify callers', () => {
+    sanitizeSearchSuggestions(`<a class="chip" href="${CHIP_HREF}">ok</a>`);
+    const other = parse(DOMPurify.sanitize('<a href="https://docs.example.org/page">docs</a>'));
+    expect(other.querySelector('a')?.getAttribute('href')).toBe('https://docs.example.org/page');
   });
 
   it('returns nothing for empty input', () => {

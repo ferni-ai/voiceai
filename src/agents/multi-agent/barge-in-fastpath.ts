@@ -110,7 +110,7 @@ export function isBackchannel(ws: string[]): boolean {
 
 /**
  * Make the patched LiveKit (BACKCHANNEL_KEEPS_PAUSE / BACKCHANNEL_NOT_A_TURN in
- * patches/@livekit__agents@1.9.3.patch) use this list: the patch had its own,
+ * patches/@livekit__agents@1.11.1.patch) use this list: the patch had its own,
  * without "aha", "alright", "got it" or "I see", so those cut Ferni off.
  */
 export function installBackchannelHook(): void {
@@ -152,6 +152,18 @@ export interface BargeInFastPath {
   onSpokenText(chunk: string): void;
   /** The barge-in model's verdict on an overlap (BARGE_IN_DECISION). */
   onOverlapDecision(event: unknown): void;
+}
+
+/**
+ * SOFT_PAUSE_CUT_DROPS_HELD: the cut reply's held audio goes now, not after LiveKit's 2 s wait.
+ * A throw is logged by name only (never its message) and the cut goes on as without the flag.
+ */
+function dropCutSafely(soft: SoftPause): void {
+  try {
+    soft.dropCut?.();
+  } catch (error) {
+    soft.log?.({ event: 'drop-failed', error: error instanceof Error ? error.name : typeof error });
+  }
 }
 
 export function createBargeInFastPath(deps: {
@@ -227,7 +239,7 @@ export function createBargeInFastPath(deps: {
         soft.log?.({ outcome, ...fields, pausedMs });
         // SOFT_PAUSE_ONE_OUTCOME: the watchdog would play the cut reply's held frame (#3857).
         if (soft.oneOutcome) stopWatchdog();
-        soft.dropCut?.(); // SOFT_PAUSE_CUT_DROPS_HELD: the cut ends now, not after LiveKit's 2 s wait
+        dropCutSafely(soft);
         return;
       }
       // An uninterruptible reply would otherwise stay paused, and "speaking", for good.
