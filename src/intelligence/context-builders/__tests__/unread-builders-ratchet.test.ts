@@ -8,9 +8,11 @@
  * in neither, so its purpose, script and voicemail rules never reached a call.
  *
  * The check is per builder, not per file. A builder is read when another
- * production file imports its module and uses its build function: the builder
- * object, the function its `build` names, or (DELEGATES) the one function an
- * inline build returns as is. Comments, strings, import and export lines, and
+ * production file uses its build function through an import of its module: the
+ * builder object, the function its `build` names, or (DELEGATES) the one function
+ * an inline build returns as is, by the name the file imported it as (an alias
+ * counts, a same-named local function does not) or as a member of the module
+ * (`import * as m`, `import()`). Comments, strings, import and export lines, and
  * tests are not reads. KNOWN_UNREAD holds today's unread builders, each with the
  * issue that will wire or delete it; it only shrinks.
  */
@@ -245,9 +247,59 @@ function buildersIn(source: Source): Builder[] {
   });
 }
 
-/** What one file imports (modules by relative path), and its code outside imports. */
+/** A name a file reaches a module's export by: `local` for `imported`, or `local.<name>` for '*'. */
+interface Binding {
+  module: string;
+  imported: string;
+  local: string;
+}
+
+/** A file's bindings to relative modules: named (aliased), namespace, and import() forms. */
+function bindingsOf(path: string, raw: string, code: string): Binding[] {
+  const mod = (spec = '') => join(dirname(path), spec).replace(/\.(js|ts)$/, '');
+  const live = (at = 0) => code.startsWith('import', at); // not inside a comment or a string
+  const named = (module: string, list = '', sep: RegExp) =>
+    list.split(',').flatMap((part): Binding[] => {
+      const [imported, local = imported] = part.trim().split(sep);
+      return imported && !/^type\s/.test(part.trim()) ? [{ module, imported, local }] : [];
+    });
+  const out: Binding[] = [];
+  for (const m of raw.matchAll(/\bimport\s+(?!type\b)([^;'"]*?)\s*from\s*['"](\.[^'"]+)['"]/g)) {
+    if (!live(m.index)) continue;
+    const module = mod(m[2]);
+    const ns = /\*\s*as\s+([\w$]+)/.exec(m[1] ?? '')?.[1];
+    if (ns) out.push({ module, imported: '*', local: ns });
+    out.push(...named(module, /\{([^}]*)\}/.exec(m[1] ?? '')?.[1], /\s+as\s+/));
+  }
+  for (const m of raw.matchAll(/\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g)) {
+    if (!live(m.index)) continue;
+    const module = mod(m[1]);
+    const before = raw.slice(Math.max(0, (m.index ?? 0) - 300), m.index);
+    const after = raw.slice((m.index ?? 0) + m[0].length);
+    const decl = /(?:const|let|var)\s+(?:([\w$]+)|\{([^}]*)\})\s*=\s*(?:await\s*)?$/.exec(before);
+    const then = /^\s*\.then\(\s*(?:async\s*)?\(?\s*([\w$]+)/.exec(after)?.[1];
+    const member = /\(\s*await\s*$/.test(before) ? /^\s*\)\s*\.\s*([\w$]+)/.exec(after)?.[1] : '';
+    if (decl?.[1]) out.push({ module, imported: '*', local: decl[1] });
+    out.push(...named(module, decl?.[2], /\s*:\s*/));
+    if (then) out.push({ module, imported: '*', local: then });
+    if (member) out.push({ module, imported: member, local: member });
+  }
+  return out;
+}
+
+const esc = (name: string): string => name.replace(/\$/g, '\\$');
+
+/** Whether `uses` reaches `target` through one of these bindings. */
+const reaches = (bindings: Binding[], uses: string, target: string): boolean =>
+  bindings.some((b) =>
+    b.imported === '*'
+      ? new RegExp(`\\b${esc(b.local)}\\s*\\??\\.\\s*${esc(target)}\\b`).test(uses)
+      : b.imported === target && new RegExp(`\\b${esc(b.local)}\\b`).test(uses)
+  );
+
+/** What one file imports, and its code outside import statements. */
 interface Scan {
-  modules: Set<string>;
+  bindings: Binding[];
   uses: string;
   runsRegistry: boolean;
   builders: Builder[];
@@ -260,15 +312,16 @@ function scan(source: Source): Scan {
   const hit = scans.get(source);
   if (hit) return hit;
   const code = codeOf(source.text);
-  const specs = source.text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)['"](\.[^'"]+)['"]/g);
   const result: Scan = {
-    modules: new Set(
-      [...specs].map((m) => join(dirname(source.path), m[1] ?? '').replace(/\.(js|ts)$/, ''))
-    ),
-    // Import and export-from statements name a function without using it
-    uses: code.replace(/^\s*(?:import|export)\b[^;]*?\bfrom\s*['"][^'"]*['"]\s*;?/gm, (st) =>
-      st.replace(/[^\n]/g, ' ')
-    ),
+    bindings: bindingsOf(source.path, source.text, code),
+    // Import and export-from statements, and an import() destructure, name a function without using it
+    uses: code
+      .replace(/^\s*(?:import|export)\b[^;]*?\bfrom\s*['"][^'"]*['"]\s*;?/gm, (st) =>
+        st.replace(/[^\n]/g, ' ')
+      )
+      .replace(/\b(?:const|let|var)\s*\{[^}]*\}\s*=\s*(?:await\s*)?import\s*\(/g, (st) =>
+        st.replace(/[^\n]/g, ' ')
+      ),
     runsRegistry: RUNNER.test(code),
     builders: source.path === REGISTRY ? [] : buildersIn(source),
   };
@@ -288,11 +341,11 @@ function unreadBuilders(all: Source[]): string[] {
   if (others.some((s) => scan(s).runsRegistry)) return [];
   const isRead = (b: Builder): boolean => {
     const modules = modulesOf(b.path);
-    const names = b.targets.map((t) => new RegExp(`\\b${t.replace(/\$/g, '\\$')}\\b`));
     return others.some((o) => {
       if (o.path === b.path) return false;
-      const { modules: imported, uses } = scan(o);
-      return modules.some((m) => imported.has(m)) && names.some((n) => n.test(uses));
+      const { bindings, uses } = scan(o);
+      const own = bindings.filter((x) => modules.includes(x.module));
+      return b.targets.some((t) => reaches(own, uses, t));
     });
   };
   return others
@@ -403,6 +456,51 @@ describe('context builders nothing reads (#4794)', () => {
     expect(unreadBuilders([...without, { path: notes, text: called }])).not.toContain(RECALL);
   });
 
+  // The reader must use the name it imported from the builder's module, or a member of the module
+  it.each([
+    [
+      'a same-named local function, the module imported for other names',
+      false,
+      `// import { buildMemoryRetrievalContext } from '${RECALL_SPEC}';\nimport { formatRecall } from '${RECALL_SPEC}';\nconst buildMemoryRetrievalContext = (i: unknown) => formatRecall(i);\nawait buildMemoryRetrievalContext(input);\nawait other.buildMemoryRetrievalContext(input);\n`,
+    ],
+    [
+      'an alias imported, the original name called',
+      false,
+      `import { buildMemoryRetrievalContext as recall } from '${RECALL_SPEC}';\nawait buildMemoryRetrievalContext(input);\n`,
+    ],
+    [
+      'an import() destructure never called',
+      false,
+      `const { buildMemoryRetrievalContext: run } = await import('${RECALL_SPEC}');\nawait buildMemoryRetrievalContext(input);\n`,
+    ],
+    [
+      'an aliased import, used',
+      true,
+      `import { buildMemoryRetrievalContext as recall } from '${RECALL_SPEC}';\nawait recall(input);\n`,
+    ],
+    [
+      'a namespace member',
+      true,
+      `import * as recallMod from '${RECALL_SPEC}';\nawait recallMod.buildMemoryRetrievalContext(input);\n`,
+    ],
+    [
+      'an import() destructure, aliased and called',
+      true,
+      `const { buildMemoryRetrievalContext: run } = await import('${RECALL_SPEC}');\nawait run(input);\n`,
+    ],
+    [
+      'an import().then member',
+      true,
+      `await import('${RECALL_SPEC}').then((m) => m.buildMemoryRetrievalContext(input));\n`,
+    ],
+  ])('%s: read is %s', (_label, read, text) => {
+    const files = [
+      ...withFile(TURN, withoutRecall()),
+      { path: `${dirname(TURN)}/recall-use.ts`, text },
+    ];
+    expect(unreadBuilders(files).includes(RECALL)).toBe(!read);
+  });
+
   it('a production use of the builder or its build function takes it off the list', () => {
     const caller = {
       path: 'src/agents/multi-agent/call-prompt.ts',
@@ -418,10 +516,10 @@ describe('context builders nothing reads (#4794)', () => {
     };
     expect(unreadBuilders(tree)).toContain(journey);
     expect(unreadBuilders([...tree, direct])).not.toContain(journey);
-    // The same name in a file that doesn't import the module is someone else's function
+    // The same name imported from another module, or not imported, is someone else's function
     const stranger = {
       path: 'src/agents/multi-agent/other.ts',
-      text: 'await buildPersonalJourneyContext(input);\n',
+      text: "import { buildPersonalJourneyContext } from './journey-elsewhere.js';\nawait buildPersonalJourneyContext(input);\n",
     };
     expect(unreadBuilders([...tree, stranger])).toContain(journey);
   });
