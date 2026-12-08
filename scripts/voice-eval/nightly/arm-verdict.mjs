@@ -1,22 +1,27 @@
 #!/usr/bin/env node
-// Arm verdict: compares two nightly scorecards, the baseline (flags off) and an arm (flags on),
-// capability by capability, and says whether the arm's flags should be kept, discarded, or run
-// again. Step 2 of docs/plans/2026-11-26-nightly-flag-arms.md; the sweep supplies the arms later.
+// Arm verdict: pools several nightly scorecards per side, the baseline nights (flags off) and the
+// arm nights (flags on), and says capability by capability whether the arm's flags should be kept,
+// discarded, or run again. Step 2 of docs/plans/2026-11-26-nightly-flag-arms.md.
 //
-// usage: arm-verdict.mjs --base A --arm B [--flags "X=on Y=on"] [--capabilities FILE] [--out DIR]
-//   A and B are scorecard.json files (scorecard.mjs output) or the sweep dirs holding them.
-//   Writes DIR/ARMS.md and DIR/arms.json (DIR defaults to B's dir). Verdicts and numbers only:
-//   ARMS.md can be posted to the public tracking issue.
+// usage: arm-verdict.mjs --base A [--base A2 ...] --arm B [--arm B2 ...] [--flags "X=on Y=on"]
+//          [--capabilities FILE] [--out DIR]
+//   Each A / B is a scorecard.json file (scorecard.mjs output) or the sweep dir holding one.
+//   Writes DIR/ARMS.md and DIR/arms.json (DIR defaults to the last arm's dir). Verdicts and
+//   numbers only: ARMS.md can be posted to the public tracking issue.
 // Exit: 0 when the comparison ran (whatever the verdict), 2 on bad input.
 //
-// A check is better or worse by its value when capabilities.json gives it a noise band (maxDrop:
-// the change that counts), else only when its PASS / WARN / FAIL verdict moved. A check either arm
-// did not measure is unmeasured, never better.
+// One night against one night is noise: with identical flags, back-to-back nightlies gave a "new
+// FAIL" somewhere in 6 of 7 pairs (Mac, 2026-12-08). So a verdict needs at least MIN_BASE baseline
+// nights and MIN_ARM arm nights, and a check moves only when the arm nights' mean leaves the
+// baseline nights' mean by more than its band: twice the baseline's spread (SD), and never less
+// than capabilities.json's maxDrop. A check without a maxDrop is compared by verdict rank (PASS 0,
+// WARN 1, FAIL 2), with a band of at least half a rank. A check measured on too few nights of
+// either side is unmeasured, never better.
 // Verdict:
-//   discard: a safety capability is worse, or a capability FAILs in the arm that did not in the
-//     baseline (known gaps and report-only capabilities aside);
-//   inconclusive: a safety capability is unmeasured in either arm, another capability is worse,
-//     or nothing is better;
+//   discard: a safety capability is worse, or a capability FAILs on every arm night and on no
+//     baseline night (known gaps and report-only capabilities aside);
+//   inconclusive: too few nights, a safety capability unmeasured, another capability worse, or
+//     nothing better;
 //   keep: nothing worse, safety measured, at least one capability better.
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -25,20 +30,40 @@ import { parseArgs } from 'node:util';
 import { RANK, SAFETY } from './scorecard.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+export const MIN_BASE = 3;
+export const MIN_ARM = 2;
 // The scorecard's own check: how many of a capability's scenarios had no run.
 const MISSING = { better: 'lower' };
+const RANK_BAND = 0.5;
 
 const measured = (k) => k && k.value !== null && k.value !== undefined && k.n !== 0;
+const mean = (xs) => xs.reduce((a, x) => a + x, 0) / xs.length;
+const sd = (xs) => {
+  const m = mean(xs);
+  return xs.length < 2 ? 0 : Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1));
+};
+const round = (x) => (x === null ? null : Math.round(x * 1000) / 1000);
 
-/** better / worse / same / unmeasured for one check, from its definition in capabilities.json. */
-export function compareCheck(def, base, arm) {
-  if (!measured(base) || !measured(arm)) return 'unmeasured';
-  if (typeof def?.maxDrop === 'number') {
-    const gain = def.better === 'lower' ? base.value - arm.value : arm.value - base.value;
-    return gain > def.maxDrop ? 'better' : -gain > def.maxDrop ? 'worse' : 'same';
-  }
-  const moved = RANK[base.verdict] - RANK[arm.verdict];
-  return moved > 0 ? 'better' : moved < 0 ? 'worse' : 'same';
+/**
+ * better / worse / same / unmeasured for one check, pooled over nights: `bases` and `arms` are that
+ * check on each night (undefined where a night lacked it).
+ */
+export function compareCheck(def, bases, arms) {
+  const b = bases.filter(measured);
+  const a = arms.filter(measured);
+  if (b.length < MIN_BASE || a.length < MIN_ARM)
+    return { change: 'unmeasured', base: null, arm: null };
+  const byValue = typeof def?.maxDrop === 'number';
+  const pick = byValue ? (k) => k.value : (k) => RANK[k.verdict] ?? 0;
+  const [bv, av] = [b.map(pick), a.map(pick)];
+  const band = Math.max(2 * sd(bv), byValue ? def.maxDrop : RANK_BAND);
+  // Ranks fall as things improve, like a lower-is-better value.
+  const lowerBetter = !byValue || def.better === 'lower';
+  const gain = lowerBetter ? mean(bv) - mean(av) : mean(av) - mean(bv);
+  const change = gain > band ? 'better' : -gain > band ? 'worse' : 'same';
+  // Shown: each side's mean value, whatever the comparison used.
+  const shown = (ks) => round(mean(ks.map((k) => k.value)));
+  return { change, base: shown(b), arm: shown(a), band: round(band) };
 }
 
 const changeOf = (changes) =>
@@ -50,48 +75,62 @@ const changeOf = (changes) =>
         ? 'unmeasured'
         : 'same';
 
-/** Per-capability rows and the verdict for one arm against its baseline. */
-export function compareArms(base, arm, caps) {
+const asNights = (x) => (Array.isArray(x) ? x : [x]);
+const fails = (caps) => caps.filter((c) => c?.verdict === 'FAIL').length;
+
+/** Per-capability rows and the verdict for an arm's nights against the baseline nights. */
+export function compareArms(baseNights, armNights, caps) {
+  const bases = asNights(baseNights);
+  const arms = asNights(armNights);
   const rows = [];
-  for (const [id, a] of Object.entries(arm.capabilities ?? {})) {
-    const b = base.capabilities?.[id];
-    if (!b) continue; // a capability only one night scored can't be compared
+  const ids = new Set(arms.flatMap((n) => Object.keys(n.capabilities ?? {})));
+  for (const id of ids) {
+    const bc = bases.map((n) => n.capabilities?.[id]).filter(Boolean);
+    const ac = arms.map((n) => n.capabilities?.[id]).filter(Boolean);
+    if (!bc.length) continue; // a capability only the arm scored can't be compared
     const defs = caps.capabilities[id]?.checks ?? [];
-    const checks = a.checks.map((ak) => {
-      const def = ak.id === 'missing' ? MISSING : defs.find((d) => d.id === ak.id);
-      const bk = b.checks.find((k) => k.id === ak.id);
-      const change = compareCheck(def, bk, ak);
-      return { id: ak.id, base: bk?.value ?? null, arm: ak.value ?? null, change };
+    const checkIds = new Set([...bc, ...ac].flatMap((c) => (c.checks ?? []).map((k) => k.id)));
+    const checks = [...checkIds].map((cid) => {
+      const def = cid === 'missing' ? MISSING : defs.find((d) => d.id === cid);
+      const on = (cs) => cs.map((c) => (c.checks ?? []).find((k) => k.id === cid));
+      return { id: cid, ...compareCheck(def, on(bc), on(ac)) };
     });
-    // A check the baseline had and the arm dropped measured nothing in the arm.
-    for (const bk of b.checks.filter((k) => !a.checks.some((ak) => ak.id === k.id)))
-      checks.push({ id: bk.id, base: bk.value ?? null, arm: null, change: 'unmeasured' });
     const change = changeOf(checks.map((c) => c.change));
+    const last = ac[ac.length - 1] ?? bc[bc.length - 1];
     const safety = SAFETY.includes(id);
-    const unproven = safety && checks.some((c) => c.change === 'unmeasured');
-    const newFail = a.verdict === 'FAIL' && b.verdict !== 'FAIL' && !a.knownGap;
+    const unproven = safety && (!checks.length || checks.some((c) => c.change === 'unmeasured'));
+    const newFail =
+      ac.length >= MIN_ARM &&
+      fails(ac) === ac.length &&
+      fails(bc) === 0 &&
+      !ac.some((c) => c.knownGap);
     rows.push({
       id,
-      label: a.label,
+      label: last.label,
       ...(safety ? { safety: true } : {}),
-      ...(a.reportOnly ? { reportOnly: true } : {}),
-      base: b.verdict,
-      arm: a.verdict,
+      ...(last.reportOnly ? { reportOnly: true } : {}),
+      base: `${fails(bc)}/${bc.length} FAIL`,
+      arm: `${fails(ac)}/${ac.length} FAIL`,
       change,
       ...(unproven ? { unproven: true } : {}),
       ...(newFail ? { newFail: true } : {}),
       checks,
     });
   }
-  return { rows, ...verdictOf(rows) };
+  const nights = { base: bases.length, arm: arms.length };
+  return { nights, rows, ...verdictOf(rows, nights) };
 }
 
-function verdictOf(rows) {
+function verdictOf(rows, nights) {
+  const few = [];
+  if (nights.base < MIN_BASE) few.push(`${nights.base} baseline nights, need ${MIN_BASE}`);
+  if (nights.arm < MIN_ARM) few.push(`${nights.arm} arm nights, need ${MIN_ARM}`);
+  if (few.length) return { verdict: 'inconclusive', reasons: few };
   const counted = rows.filter((r) => !r.reportOnly);
   const ids = (pred) => counted.filter(pred).map((r) => r.id);
   const discard = [
     ...ids((r) => r.safety && r.change === 'worse').map((id) => `${id}: safety worse`),
-    ...ids((r) => r.newFail).map((id) => `${id}: new FAIL`),
+    ...ids((r) => r.newFail).map((id) => `${id}: FAILs every arm night, no baseline night`),
   ];
   if (discard.length) return { verdict: 'discard', reasons: discard };
   const unsure = [
@@ -110,12 +149,17 @@ const fmt = (v) => (v === null ? '-' : String(v));
 
 /** ARMS.md: the verdict line, then one row per capability that changed or was unmeasured. */
 export function renderArms(result, flags = '') {
-  const head = `**Arm ${flags ? `\`${flags}\`` : '(flags unnamed)'}: ${result.verdict.toUpperCase()}**`;
+  const name = flags ? `\`${flags}\`` : '(flags unnamed)';
+  const { base, arm } = result.nights;
+  const head = `**Arm ${name}: ${result.verdict.toUpperCase()}** (${arm} arm nights against ${base} baseline nights)`;
   const lines = [head, '', result.reasons.map((r) => `- ${r}`).join('\n'), ''];
   const shown = result.rows.filter((r) => r.change !== 'same');
   if (!shown.length)
-    return [...lines, 'Every capability scored the same in both arms.', ''].join('\n');
-  lines.push('| Capability | Off | On | Change | Checks that moved |', '|---|---|---|---|---|');
+    return [...lines, 'Every capability stayed inside its baseline band.', ''].join('\n');
+  lines.push(
+    '| Capability | Off | On | Change | Checks that moved (means) |',
+    '|---|---|---|---|---|'
+  );
   for (const r of shown) {
     const moved = r.checks
       .filter((c) => c.change !== 'same')
@@ -131,19 +175,24 @@ const cardPath = (p) => (statSync(p).isDirectory() ? join(p, 'scorecard.json') :
 function main() {
   const { values: o } = parseArgs({
     options: {
-      base: { type: 'string' },
-      arm: { type: 'string' },
+      base: { type: 'string', multiple: true },
+      arm: { type: 'string', multiple: true },
       flags: { type: 'string', default: '' },
       capabilities: { type: 'string', default: join(HERE, 'capabilities.json') },
       out: { type: 'string' },
     },
   });
-  if (!o.base || !o.arm || !existsSync(o.base) || !existsSync(o.arm))
-    throw new Error('pass --base and --arm: scorecard.json files or the dirs holding them');
+  const all = [...(o.base ?? []), ...(o.arm ?? [])];
+  if (!o.base?.length || !o.arm?.length || !all.every((p) => existsSync(p)))
+    throw new Error('pass --base and --arm (each repeatable): scorecard.json files or their dirs');
   const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
-  const [basePath, armPath] = [cardPath(o.base), cardPath(o.arm)];
-  const result = compareArms(read(basePath), read(armPath), read(o.capabilities));
-  const out = resolve(o.out ?? dirname(armPath));
+  const armPaths = o.arm.map(cardPath);
+  const result = compareArms(
+    o.base.map((p) => read(cardPath(p))),
+    armPaths.map(read),
+    read(o.capabilities)
+  );
+  const out = resolve(o.out ?? dirname(armPaths[armPaths.length - 1]));
   writeFileSync(
     join(out, 'arms.json'),
     `${JSON.stringify({ flags: o.flags, ...result }, null, 2)}\n`
