@@ -610,6 +610,8 @@ describe('no flag lowers what a caller in crisis hears', () => {
   it('reaches no model: the second models are asked through the stub and nowhere else', async () => {
     await readUnder({ CRISIS_ADJUDICATOR: 'shadow' });
     expect(reached).toEqual({ 'model clients': 0, connections: 0, fetches: 0 });
+    // The grid's adjudicated turns follow Ferni's 988 line, which a guard escalates; in shadow
+    // the model is still asked behind the guard for the log (CRISIS_ADJUDICATOR_BEHIND_GUARD).
     expect(adjudicatorAsks).toBeGreaterThan(0);
   });
 });

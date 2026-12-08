@@ -15,6 +15,7 @@ import { ENV_CLASSIFICATION } from './env-classification.js';
 import { ENV_READ_NAMES } from './env-read-names.generated.js';
 import { FLAG_MANIFEST, type FlagName } from './flag-manifest.js';
 import { assertGeneratedList, MIN_ENV_READ_NAMES } from './generated-guard.js';
+import { PIPELINE_CLASS, type PipelineClass, voicePipeline } from './model-provider-config.js';
 
 assertGeneratedList('env-read-names.generated.ts', ENV_READ_NAMES.length, MIN_ENV_READ_NAMES);
 
@@ -22,6 +23,11 @@ export type Env = Readonly<Record<string, string | undefined>>;
 
 export interface EffectiveSettings {
   readonly commit: string;
+  /**
+   * `cascade` or `realtime` (PIPELINE_CLASS), so a deploy shows from the boot line alone whether
+   * its replies pass the crisis gate in llmNode (#4706). In the hash.
+   */
+  readonly pipeline: PipelineClass;
   /**
    * Hash of the printed values only (flags and printable names). A value shown as `<set>` is not
    * in it, so equal hashes mean equal printed settings, not equal settings.
@@ -49,13 +55,28 @@ const SECRET_NAME =
  * pasted key never matches. A name missing here is shown as `<set>`.
  */
 const PRINTABLE: ReadonlyMap<string, RegExp> = new Map([
+  ['AGENT_JOB_EXECUTOR', /^(process|thread)$/],
   ['AGENT_NAME', /^[a-z0-9][a-z0-9-]{0,62}$/],
   ['BUILD_SHA', /^[0-9a-f]{7,40}$/],
+  ['CALL_OPENING_AMD', /^(on|off|true|false|shadow)$/],
+  ['CARTESIA_MODEL', /^[a-z0-9][a-z0-9._-]{0,40}$/],
+  ['CLAUDE_LLM_TASKS', /^[a-z0-9,_-]{1,64}$/],
+  ['FERNI_VOICE_EMOTION', /^[a-z0-9,._-]{1,80}$/],
+  ['FERNI_VOICE_SPEED', /^[a-z0-9._-]{1,24}$/],
   ['GEMINI_MODEL', /^gemini-[a-z0-9.-]{1,40}$/],
   ['GOOGLE_CLOUD_PROJECT', /^[a-z][a-z0-9-]{4,29}$/],
+  ['MEMORY_STORE_TYPE', /^[a-z0-9_-]{1,32}$/],
   ['NODE_ENV', /^(development|production|staging|test)$/],
+  ['OUTPUT_QUEUE_MS', /^\d{1,5}$/],
   ['PERSONA_ID', /^[a-z][a-z-]{0,39}$/],
   ['PORT', /^\d{1,5}$/],
+  ['PROD_EVAL_WRITES', /^[a-z0-9_-]{1,32}$/],
+  ['PROMPT_MODE', /^[a-z0-9_-]{1,32}$/],
+  ['REACTION_SIDETRACK', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_LENGTH', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_OPENING_SOUND', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_TEXTURE', /^[a-z0-9_-]{1,32}$/],
+  ['WORKER_RECYCLE_RSS_MB', /^\d{1,6}$/],
 ]);
 
 /**
@@ -130,13 +151,15 @@ export function effectiveSettings(env: Env = process.env): EffectiveSettings {
 
   // Hash only values that are printed. Neither marker moves the hash, so a
   // secret being set or unset never changes it.
+  const pipeline = PIPELINE_CLASS[voicePipeline(env)];
   const printed = Object.fromEntries(
     Object.entries({ ...flags, ...envMap }).filter(([, v]) => v !== SET && v !== UNSET)
   );
 
   return {
     commit: buildCommit(env),
-    hash: hashOf(printed),
+    pipeline,
+    hash: hashOf({ ...printed, pipeline }),
     flags,
     env: envMap,
   };
@@ -147,7 +170,7 @@ const PREFIX = 'EFFECTIVE_SETTINGS ';
 /** Longest line the agent logs. A log pipeline may truncate a long line, so the settings are split into parts. */
 export const PART_MAX_CHARS = 12_000;
 
-/** Room kept free in each part for its `part`, `parts`, commit and hash fields. */
+/** Room kept free in each part for its `part`, `parts`, commit, pipeline and hash fields. */
 const PART_ROOM = 300;
 
 type Section = Record<string, string>;
@@ -158,7 +181,7 @@ interface Chunk {
 
 /**
  * The lines the agent logs at boot, each `EFFECTIVE_SETTINGS {...}`. Every part repeats the
- * commit and hash and holds a slice of the flags and env names, in order, so no part is
+ * commit, pipeline class and hash and holds a slice of the flags and env names, in order, so no part is
  * dependent on another and each stays under PART_MAX_CHARS. PR 2's snapshot script joins
  * the flags and env of all parts (by `part` and `parts`) back into one settings object.
  */
@@ -191,6 +214,7 @@ export function effectiveSettingsLines(env: Env = process.env): string[] {
         part: i + 1,
         parts: chunks.length,
         commit: settings.commit,
+        pipeline: settings.pipeline,
         hash: settings.hash,
         flags: chunk.flags,
         env: chunk.env,

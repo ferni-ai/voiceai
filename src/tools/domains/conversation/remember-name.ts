@@ -1,8 +1,8 @@
 /**
- * rememberName with CALL_ME_VOCATIVE=on (conversation-tools.ts hands the call
- * here; with the flag off the tool is unchanged), and then the one writer of the
- * caller's name. A new name is never written on the call that names it: the
- * model asks "Want me to call you X from now on?", and the name is saved when
+ * rememberName with CALL_ME_VOCATIVE=on or NAME_SAVE_NEEDS_YES=on (nameNeedsYes;
+ * conversation-tools.ts hands the call here; with both off the tool is unchanged),
+ * and then the one writer of the caller's name. A new name is never written on
+ * the call that names it: the model asks "Want me to call you X from now on?", and the name is saved when
  * the tool is called again for it on the caller's next turn and that turn is a
  * clear yes (isClearYes), or name-correction heard that yes (agreeTo). Which name
  * is confirmed follows the tool calls (name-confirm-calls.ts). Ferni's own name is
@@ -13,13 +13,15 @@
  */
 
 import { nameCaptureStrict, rejectsAsName } from '../../../utils/caller-name.js';
-import { callMeVocativeEnabled } from '../../../utils/call-me-vocative.js';
+import { nameNeedsYes } from '../../../utils/call-me-vocative.js';
+import { writeAccountName } from '../../../services/identity/account-name.js';
 import { isCallbackTime } from '../../../utils/callback-time.js';
+import { accountNameHeld, callOnlyNote } from '../../../utils/guest-names-owner.js';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { ownerOnTheLine, stepFor } from './name-confirm-calls.js';
+import { ownerOnTheLine, phoneOnTheLine, stepFor } from './name-confirm-calls.js';
 import { nameLikeness, secondQuestion } from './name-likeness.js';
 
-export { callMeVocativeEnabled };
+export { nameNeedsYes };
 
 /** What this reads and writes of the session's userData (services: services/types.ts). */
 interface NameToolUser {
@@ -58,24 +60,27 @@ const noYesNote = (name: string, current: string | undefined): string =>
 
 /** The tool's write, as it is with the flag off: this call, then the profile, saved now. */
 async function save(name: string, user: NameToolUser, session: object): Promise<string> {
-  getLogger().info(`Remembering user name: ${name}`);
+  getLogger().info({ nameLength: name.length }, 'Remembering user name');
   user.name = name;
   user.userName = name; // this call's name too: rememberName is the one writer with the flag on
   const { services } = user;
   // Anyone may rename the call; only the verified owner renames the account.
   if (services?.userProfile && ownerOnTheLine(session)) {
-    services.userProfile.name = name;
-    services.userProfile.preferredName = name;
+    const sessionKind = phoneOnTheLine(session) ? 'phone' : 'app';
+    writeAccountName(services.userProfile, name, { source: 'confirm', sessionKind });
     try {
       await services.saveProfile();
     } catch (saveError) {
-      getLogger().error({ error: String(saveError), name }, 'Failed to persist name to Firestore');
+      getLogger().error(
+        { error: String(saveError), nameLength: name.length },
+        'Failed to persist name to Firestore'
+      );
     }
   }
   return `[INTERNAL: Name "${name}" stored. Respond naturally - do NOT read this message aloud.]`;
 }
 
-/** CALL_ME_VOCATIVE=on: refuse a non-name, ask (once or twice) before a new name, else save. */
+/** nameNeedsYes: refuse a non-name, ask (once or twice) before a new name, else save. */
 export async function rememberNameConfirmed(
   name: string,
   userData: unknown,
@@ -91,6 +96,13 @@ export async function rememberNameConfirmed(
   }
   if (isCallbackTime(name)) {
     return `[INTERNAL: "${name}" is when they want a call, not their name. Don't save it as a name.]`;
+  }
+  // NAME_GUEST_NAMES_OWNER=on, a guest on the line: nothing can reach the account, so no
+  // "from now on?": the name is simply this call's.
+  if (accountNameHeld(user)) {
+    user.name = name;
+    user.userName = name;
+    return callOnlyNote(name);
   }
   // Loaded here so the flag-off tool's import graph is unchanged.
   const { isClearYes } = await import('../communication/outreach/outreach-confirm.js');

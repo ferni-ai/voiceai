@@ -22,6 +22,11 @@
  * tool argument), passed in by turn-request.ts. Anyone else is renamed for
  * this call only. Still possible: someone else talking on a verified owner's
  * session (on speaker) who says "I'm X" without naming whose phone it is.
+ * NAME_GUEST_NAMES_OWNER=on: one who does name the account holder ("this is Raj,
+ * a friend of Sam") puts a guest on the line (room-guests.ts). From then on the
+ * call never changes the account's name (ownerMayKeep here; rememberName through
+ * room-guests.ts), and a name given is for this call only, never asked "from now
+ * on?".
  *
  * @module agents/personas/name-correction
  */
@@ -31,6 +36,7 @@ import type { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { runBackground } from '../../utils/background-task.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { guestNamesOwnerEnabled } from '../../utils/guest-names-owner.js';
 import {
   acceptsSpokenName,
   extractCallerName,
@@ -39,13 +45,9 @@ import {
   nameCaptureStrict,
 } from '../../utils/caller-name.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
-import { guestsPresent } from './room-guests.js';
+import { guestsPresent, hasGuests } from './room-guests.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
-import {
-  callMeVocativeEnabled,
-  readCallMe,
-  withoutVocatives,
-} from '../../utils/call-me-vocative.js';
+import { nameNeedsYes, readCallMe, withoutVocatives } from '../../utils/call-me-vocative.js';
 import { isCallbackTime } from '../../utils/callback-time.js';
 import { agreeTo } from '../../tools/domains/conversation/index.js';
 import { callerTurns } from './call-me-note.js';
@@ -181,16 +183,21 @@ export function lastAgentLine(chatCtx: llm.ChatContext): string {
 const outboundOf = (deps: NameCorrectionDeps): ((sessionId: string) => boolean) =>
   deps.outbound ?? ((id: string) => outboundPartiesFor(id) !== undefined);
 
+/** NAME_GUEST_NAMES_OWNER=on and a guest is on this call (room-guests.ts). */
+const guestOnLine = (user: SessionUser): boolean =>
+  guestNamesOwnerEnabled() && hasGuests(user.services?.sessionId);
+
 /**
  * Whether the account may keep the name: only on an affirmative owner signal
  * for this session (a signed-in app session or a signed caller attestation,
- * from turn-request.ts), never on a call Ferni placed for someone, and never
- * without an account. Undefined or anything but true is no.
+ * from turn-request.ts), never on a call Ferni placed for someone, never
+ * without an account, and (NAME_GUEST_NAMES_OWNER=on) never with a guest on
+ * the line. Undefined or anything but true is no.
  */
 function ownerMayKeep(user: SessionUser, deps: NameCorrectionDeps): boolean {
   const { userId, services } = user;
   const sessionId = services?.sessionId;
-  if (!isMemberIdentity(userId) || !sessionId) return false;
+  if (!isMemberIdentity(userId) || !sessionId || guestOnLine(user)) return false;
   return deps.verifiedOwner?.(sessionId) === true && !outboundOf(deps)(sessionId);
 }
 
@@ -234,7 +241,7 @@ const sameName = (name: string, current: string | undefined): boolean =>
   name.toLowerCase() === current?.split(/\s+/)[0].toLowerCase();
 
 /**
- * CALL_ME_VOCATIVE=on: a self-introduction cue, where a word like a team name
+ * nameNeedsYes: a self-introduction cue, where a word like a team name
  * ("I'm Pete", "my friends call me Mya") may still be theirs. Only ever a name
  * to confirm (name-confirm.ts), so the team-name stoplists don't apply.
  */
@@ -267,7 +274,7 @@ const currentName = (session: object, user: SessionUser): string | undefined =>
 /**
  * A yes to "Sam from now on?", or "the name" to "ring or call you Fern?". The
  * rename itself is rememberName's (remember-name.ts), the one writer of the
- * caller's name with CALL_ME_VOCATIVE on: this records the yes for this turn
+ * caller's name with nameNeedsYes on: this records the yes for this turn
  * (agreeTo) and returns the names the model should now save.
  */
 function agreedNames(
@@ -293,7 +300,7 @@ const saveNote = (name: string, current: string | undefined): string =>
   `${current ? `; until it's saved, keep calling them ${current}` : ''}.`;
 
 /**
- * CALL_ME_VOCATIVE=on: a new name waits for their yes (name-confirm.ts). This
+ * nameNeedsYes: a new name waits for their yes (name-confirm.ts). This
  * turn may answer the last question, and may raise a new one. `words` is ''
  * with a guest in the room.
  */
@@ -308,6 +315,7 @@ function confirmingNote(
     ? heardName(words, currentName(session, user), session, lastAgentLine(chatCtx))
     : null;
   const count = callerTurns(chatCtx.items);
+  if (guestOnLine(user)) return guestCallName(session, user, { words, count }, heard);
   const yes = agreedNames(session, user, { words, heard, count });
   const current = currentName(session, user);
   if (heard && !sameName(heard, current) && pendingOf(session, 'rename')?.name !== heard)
@@ -322,10 +330,33 @@ function confirmingNote(
 }
 
 /**
+ * NAME_GUEST_NAMES_OWNER=on, a guest on the line: the name they give, or agree
+ * to when asked, is theirs for this call (Ferni calls them by it). Never asked
+ * "from now on?", never saved.
+ */
+function guestCallName(
+  session: object,
+  user: SessionUser,
+  turn: { words: string; count: number },
+  heard: string | null
+): string {
+  const done = settle(session, 'rename', turn, heard);
+  const agreed = done?.outcome === 'yes' || done?.outcome === 'name' ? done.pending.name : null;
+  const name = heard ?? agreed;
+  const known = corrected.get(session);
+  if (name && !sameName(name, known?.name ?? user.userName)) {
+    corrected.set(session, { name, was: known?.was ?? user.userName });
+    user.userName = name;
+  }
+  const now = corrected.get(session);
+  return now ? nameNote(now.name, now.was) : '';
+}
+
+/**
  * The name note for this reply, or ''. On the turn the caller gives a new
  * name it also renames them (rename above). Idempotent: the preemptive and
- * final requests of one turn rename once. CALL_ME_VOCATIVE=on: the name is
- * confirmed first (confirmingNote).
+ * final requests of one turn rename once. CALL_ME_VOCATIVE or NAME_SAVE_NEEDS_YES
+ * on (nameNeedsYes): the name is confirmed first (confirmingNote).
  */
 export function nameCorrectionNote(
   chatCtx: llm.ChatContext,
@@ -338,12 +369,12 @@ export function nameCorrectionNote(
   if (!user) return '';
   // With a guest in the room, "I'm David" may be the guest (room-guests.ts).
   const words = callerWords !== '' && !guestsPresent(session, env) ? callerWords : '';
-  return callMeVocativeEnabled(env)
+  return nameNeedsYes(env)
     ? confirmingNote(chatCtx, session, user, words, deps)
     : renameAtOnce(chatCtx, session, user, words, deps);
 }
 
-/** CALL_ME_VOCATIVE off: a name they state renames them on this turn. `words`: '' with a guest in the room. */
+/** nameNeedsYes off: a name they state renames them on this turn. `words`: '' with a guest in the room. */
 function renameAtOnce(
   chatCtx: llm.ChatContext,
   session: object,

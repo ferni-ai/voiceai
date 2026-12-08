@@ -10,6 +10,7 @@ import {
   computeDrift,
   databasesInFirebaseJson,
   fixtureDir,
+  PENDING_INDEXES,
   readListing,
   report,
   UNDECLARABLE_TTLS,
@@ -22,6 +23,8 @@ const indexFile = (): IndexFile =>
 const prod = () => readListing(fixtureDir('(default)'));
 const dev = () => readListing(fixtureDir('ferni-dev'));
 const devAllow = UNDECLARABLE_TTLS['ferni-dev'];
+const prodPending = PENDING_INDEXES['(default)'].indexes;
+const devPending = PENDING_INDEXES['ferni-dev'].indexes;
 
 function without(file: IndexFile, group: string, path: string): IndexFile {
   return {
@@ -32,6 +35,25 @@ function without(file: IndexFile, group: string, path: string): IndexFile {
   };
 }
 
+/** The live form of a declared composite: what the database lists once the index is READY. */
+function liveForm(spec: IndexFile['indexes'][number], database: string) {
+  const suffix = [...spec.fields].reverse().find((f) => f.order)?.order ?? 'ASCENDING';
+  return {
+    ...spec,
+    name: `projects/p/databases/${database}/collectionGroups/${spec.collectionGroup}/indexes/x`,
+    queryScope: spec.queryScope ?? 'COLLECTION',
+    fields: [...spec.fields, { fieldPath: '__name__', order: suffix }],
+  };
+}
+/** The listing with every declared composite it lacks created, as after a deploy. */
+function deployed(listing: ReturnType<typeof prod>, database: string): ReturnType<typeof prod> {
+  const lacking = indexFile().indexes.filter(
+    (spec) => computeDrift({ indexes: [spec] }, listing).missing.length > 0
+  );
+  const created = lacking.map((spec) => liveForm(spec, database));
+  return { ...listing, composite: [...listing.composite, ...created] as never };
+}
+
 describe('firestore index drift', () => {
   it('checks every database firebase.json deploys', () => {
     expect(databasesInFirebaseJson(REPO).map((d) => d.database)).toEqual([
@@ -40,7 +62,7 @@ describe('firestore index drift', () => {
     ]);
   });
 
-  it('the repo file deletes nothing in prod; it only creates the 3 exemptions and the activity, BTH, waitlist and wisdom indexes', () => {
+  it('the repo file deletes nothing in prod; it only creates the 3 exemptions and the activity, BTH, call-watch, waitlist and wisdom indexes', () => {
     const drift = computeDrift(indexFile(), prod());
     expect(drift.wouldDelete).toEqual([]);
     expect(drift.allowedDelete).toEqual([]);
@@ -51,6 +73,8 @@ describe('firestore index drift', () => {
       'composite activity (COLLECTION): subjectKeys CONTAINS, updatedAt DESCENDING',
       // the admin BTH telemetry query (getCapabilityTelemetry), not deployed yet
       'composite bth_production_events (COLLECTION): capability ASCENDING, timestamp ASCENDING',
+      // the no-report watch sweep (call-result-watchdog.ts, CALL_RESULT_WATCHDOG), not deployed yet
+      'composite call_result_watchdogs (COLLECTION_GROUP): status ASCENDING, dueAt ASCENDING',
       // the wisdom reads' filtered lists (wisdom-intelligence-services.ts): prod 11-16..23
       // failed 4 of them with FAILED_PRECONDITION, and the other 2 share the shape
       'composite enough_statements (COLLECTION): domain ASCENDING, recordedAt DESCENDING',
@@ -68,7 +92,11 @@ describe('firestore index drift', () => {
   });
 
   it('removing one TTL policy from the file fails the check with "would delete"', () => {
-    const before = report('(default)', 'fixture', computeDrift(indexFile(), prod()));
+    const before = report(
+      '(default)',
+      'fixture',
+      computeDrift(indexFile(), prod(), {}, prodPending)
+    );
     expect(before.ok).toBe(true);
 
     const after = report(
@@ -122,7 +150,7 @@ describe('firestore index drift', () => {
     const drift = computeDrift(indexFile(), dev(), devAllow);
     expect(drift.wouldDelete).toEqual([]);
     expect(drift.staleAllow).toEqual([]);
-    expect(drift.allowedDelete).toHaveLength(14);
+    expect(drift.allowedDelete).toHaveLength(15);
     const prodTtls = prod().ttls.map((f) =>
       f.name.split('/collectionGroups/')[1].replace('/fields/', '.')
     );
@@ -138,9 +166,9 @@ describe('firestore index drift', () => {
       ).toBe(true);
   });
 
-  it('without the allow-list, dev fails on its 14 dev-only TTL policies', () => {
+  it('without the allow-list, dev fails on its 15 dev-only TTL policies', () => {
     const drift = computeDrift(indexFile(), dev());
-    expect(drift.wouldDelete).toHaveLength(14);
+    expect(drift.wouldDelete).toHaveLength(15);
     expect(report('ferni-dev', 'fixture', drift).ok).toBe(false);
   });
 
@@ -151,7 +179,7 @@ describe('firestore index drift', () => {
       'field override rate_limits.expireAt [TTL policy] indexes=[ASCENDING/COLLECTION, DESCENDING/COLLECTION, CONTAINS/COLLECTION]',
     ]);
     // ...and every dev-only entry is stale against prod, which has none of them.
-    expect(drift.staleAllow).toHaveLength(14);
+    expect(drift.staleAllow).toHaveLength(15);
   });
 
   it('an allow-list entry whose offset no longer matches the listing fails', () => {
@@ -174,5 +202,79 @@ describe('firestore index drift', () => {
     const out = report('ferni-dev', 'fixture', computeDrift(indexFile(), listing, devAllow));
     expect(out.ok).toBe(false);
     expect(out.text).toContain('! security_events.expireAt offset=none');
+  });
+});
+
+describe('declared but not live (#4609)', () => {
+  it('a declared composite the listing lacks and nothing pends fails, naming each one', () => {
+    const drift = computeDrift(indexFile(), prod(), {}, []);
+    expect(drift.missing).toHaveLength(12);
+    const out = report('(default)', 'fixture', drift);
+    expect(out.ok).toBe(false);
+    expect(out.text).toContain(
+      'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
+    );
+    expect(out.text).toContain('FAIL: 12 declared index(es) are not live in (default)');
+  });
+
+  it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
+    const p = computeDrift(indexFile(), prod(), {}, prodPending);
+    expect([p.missing, p.stalePending]).toEqual([[], []]);
+    expect(p.pendingCreates).toHaveLength(12);
+    expect(report('(default)', 'fixture', p).ok).toBe(true);
+    const d = computeDrift(indexFile(), dev(), devAllow, devPending);
+    expect([d.missing, d.stalePending]).toEqual([[], []]);
+    expect(report('ferni-dev', 'fixture', d).ok).toBe(true);
+  });
+
+  it('a live index the file does not declare still fails with the pending list in place', () => {
+    const file = indexFile();
+    const gone = file.indexes.find((i) => i.collectionGroup === 'family_checkin_calls');
+    expect(gone).toBeDefined();
+    const out = report(
+      '(default)',
+      'fixture',
+      computeDrift(
+        { ...file, indexes: file.indexes.filter((i) => i !== gone) },
+        prod(),
+        {},
+        prodPending
+      )
+    );
+    expect(out.ok).toBe(false);
+    expect(out.text).toContain('would delete (1)');
+  });
+
+  it('declared and live equal: green with nothing pending', () => {
+    const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, []);
+    expect(drift.wouldDelete).toEqual([]);
+    expect(drift.missing).toEqual([]);
+    expect(report('(default)', 'fixture', drift).ok).toBe(true);
+  });
+
+  it('a pending entry that is live by now fails as stale, so the list cannot outlive the gap', () => {
+    const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, prodPending);
+    expect(drift.stalePending).toHaveLength(12);
+    const out = report('(default)', 'fixture', drift);
+    expect(out.ok).toBe(false);
+    expect(out.text).toContain('FAIL: update PENDING_INDEXES');
+  });
+
+  it('a pending entry for an index the file no longer declares fails as stale', () => {
+    const file = indexFile();
+    const only = file.indexes.filter((i) => i.collectionGroup !== 'life_chapters');
+    const drift = computeDrift({ ...file, indexes: only }, prod(), {}, prodPending);
+    expect(drift.stalePending).toEqual([
+      'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
+    ]);
+  });
+
+  it('every pending list has an owner and a database firebase.json deploys', () => {
+    const deployedTo = databasesInFirebaseJson(REPO).map((d) => d.database);
+    for (const [database, pending] of Object.entries(PENDING_INDEXES)) {
+      expect(deployedTo).toContain(database);
+      expect(pending.owner).not.toBe('');
+      expect(pending.tracking).toMatch(/^#\d+$/);
+    }
   });
 });

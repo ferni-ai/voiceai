@@ -42,6 +42,7 @@ export { coachingFloorRead, type CoachingFloorRead } from './crisis-coaching-flo
 export { noteMeansInHandShadow, readsImminentLive } from './crisis-means-shadow.js';
 // Whether anything on a call noted crisis risk (crisis-call-risk.ts): after-call writers skip it.
 // Whether a crisis read is still out on a call: handoff arrival lines stay as today (arrival-once.ts).
+// Risk noted on a call, reads in flight aside: the outreach gate holds outbound (consent-send.ts).
 // Whether a call has crisis risk noted, settled reads only: crisis replies get no recalled memory.
 // Note risk on a call: the reply gate's fail-closed settle (crisis-gate-failure.ts).
 export {
@@ -81,6 +82,8 @@ export {
 // CRISIS_GRADED_RESPONSE=shadow: the graded crisis response, measured first (crisis-graded-shadow.ts).
 export { mainOf } from './crisis-graded-response.js';
 export { noteSpokenLifeline, shadowGrade, shadowPipelineGrade } from './crisis-graded-shadow.js';
+// Log-only: what each rule would do on a lone classifier imminent read (#4566).
+export { logLoneImminentShadow } from './crisis-lone-imminent-shadow.js';
 
 export type {
   CrisisDetectionResult,
@@ -98,6 +101,9 @@ export {
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
 export { SOFT_CRISIS_CHECK } from './crisis-agreement.js';
+// Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts),
+// and the spoken AI notice waits out calm turns (ai-notice-wiring.ts).
+export { onCrisisRiskNoted } from './crisis-call-risk.js';
 
 // ============================================================================
 // CRISIS RESPONSE

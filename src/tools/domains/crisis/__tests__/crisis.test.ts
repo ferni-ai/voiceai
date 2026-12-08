@@ -383,19 +383,18 @@ describe('Crisis Domain Tools', () => {
       expect(result).toContain('988');
     });
 
-    it('guideGroundingExercise should return fallback on error', async () => {
-      const toolDef = toolDefinitions.find((t) => t.id === 'guideGroundingExercise');
-      const tool = toolDef!.create(mockContext);
-
-      // Using valid technique
-      const result = await tool.execute({
-        technique: '5-4-3-2-1',
-        intensity: 'moderate',
-      });
-
-      // Should always return something useful
-      expect(result).toBeDefined();
-      expect(result.length).toBeGreaterThan(50);
+    it('guideGroundingExercise says its exact fallback when the exercise throws', async () => {
+      const tool = toolDefinitions
+        .find((t) => t.id === 'guideGroundingExercise')!
+        .create(mockContext);
+      // No such technique: reading its steps throws inside the try, so only the catch can answer.
+      const result = await tool.execute({ technique: 'no-such-technique', intensity: 'severe' });
+      expect(result).toBe(
+        `Let's slow down together.\n\n**Quick grounding: 5-4-3-2-1**\n\n` +
+          `1. Name 5 things you can see\n2. Name 4 things you can touch\n` +
+          `3. Name 3 things you can hear\n4. Name 2 things you can smell\n` +
+          `5. Name 1 thing you can taste\n\nTake your time. I'm here with you.`
+      );
     });
   });
 

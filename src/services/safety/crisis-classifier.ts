@@ -22,13 +22,10 @@
  * @module CrisisClassifier
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { resolveCrisisAgreementGate } from './crisis-agreement.js';
-import {
-  CRISIS_EVERYDAY_RULES,
-  needsPlainRead,
-  resolveCrisisEverydayRules,
-} from './crisis-everyday.js';
+import { EASING_RULES_OFF, easingRules, needsPlainRead } from './crisis-easing-rules.js';
 import { agreementCacheScope, notePatternBlock, readTurn } from './crisis-imminent-agreement.js';
 import { trackCrisisRead } from './crisis-call-risk.js';
 import {
@@ -42,6 +39,7 @@ import {
 } from './crisis-read-room.js';
 import { watchBlocked } from './crisis-classifier-blocked.js';
 import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
+import { markReader, readerKey } from './crisis-one-reader.js';
 import { secondReadRun } from './crisis-classifier-v3.js';
 import { resetSecondReadTurns, type SecondReadPath } from './crisis-second-read-turn.js';
 import { noteTurnRead } from './crisis-turn-read-arrival.js';
@@ -137,10 +135,10 @@ export { CRISIS_EVERYDAY_RULES, resolveCrisisEverydayRules } from './crisis-ever
 export function crisisClassifierPrompt(
   env: Record<string, string | undefined> = process.env
 ): string {
-  const everyday = resolveCrisisEverydayRules(env);
+  const extra = easingRules(env);
   const rules = [
-    everyday || resolveCrisisAgreementGate(env) ? CRISIS_ATTRIBUTION_RULES : '',
-    everyday ? CRISIS_EVERYDAY_RULES : '',
+    extra || resolveCrisisAgreementGate(env) ? CRISIS_ATTRIBUTION_RULES : '',
+    extra,
   ].join('');
   return rules
     ? CRISIS_CLASSIFIER_PROMPT.replace('\n\nReturn JSON only', `\n${rules}\n\nReturn JSON only`)
@@ -228,7 +226,8 @@ export async function classifyCrisis(
     ]);
     return reply === null ? null : parseClassifierReply(reply);
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis classifier failed; using pattern guard alone');
+    // The class and status only: a model or SDK error can echo the request, the caller's words.
+    log.warn(errorFields(error), 'Crisis classifier failed; using pattern guard alone');
     return null;
   } finally {
     clearTimeout(timer);
@@ -458,7 +457,7 @@ export function startCrisisClassifier(
     classifyCrisis(input, generate, resolveCrisisClassifierTimeoutMs(env), p);
   // Everyday rules on and risk words in the caller's words: the rules may not lower the read.
   const plain = needsPlainRead(normalized.latest, env)
-    ? crisisClassifierPrompt({ ...env, CRISIS_CLASSIFIER_EVERYDAY_RULES: 'off' })
+    ? crisisClassifierPrompt({ ...env, ...EASING_RULES_OFF })
     : null;
   const base = readTurn(read, [prompt, plain], { ...options, ...normalized, env });
   const reads = second.apply(base, read, prompt);
@@ -479,7 +478,7 @@ export function startCrisisClassifier(
       },
       'CRISIS_CLASSIFIER'
     );
-    return v;
+    return markReader(v, readerKey(normalized, prompt, env)); // one reader per input
   });
   const run = { mode, verdict };
   if (cacheable) recentRuns.set(key, run, { scope: options.call ?? '', on, now: startedAt });

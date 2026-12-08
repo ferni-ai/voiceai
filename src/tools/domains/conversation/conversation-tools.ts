@@ -7,13 +7,15 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/log-lengths.js';
 import { isFerniSpelling, nameCaptureStrict, rejectsAsName } from '../../../utils/caller-name.js';
+import { accountNameHeld, callOnlyNote } from '../../../utils/guest-names-owner.js';
 import { z } from 'zod';
 // Import directly from types to avoid circular dependency through services/index
 import type { SessionServices } from '../../../services/types.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-import { callMeVocativeEnabled, rememberNameConfirmed } from './remember-name.js';
+import { nameNeedsYes, rememberNameConfirmed } from './remember-name.js';
 // ============================================================================
 // TYPE DEFINITIONS
 // ============================================================================
@@ -59,8 +61,8 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ name }, { ctx }) => {
-        // CALL_ME_VOCATIVE=on: ask before saving a name (remember-name.ts); else as below
-        if (callMeVocativeEnabled()) return rememberNameConfirmed(name, ctx.userData, ctx.session);
+        // CALL_ME_VOCATIVE or NAME_SAVE_NEEDS_YES on: ask before saving a name (remember-name.ts)
+        if (nameNeedsYes()) return rememberNameConfirmed(name, ctx.userData, ctx.session);
         const personaNames = new Set(
           'ferni|maya|peter|alex|jordan|nayan|santos|chen|taylor|john|patel|maya santos|alex chen|jordan taylor|peter john|nayan patel'.split(
             '|'
@@ -68,27 +70,25 @@ export function createConversationTools() {
         );
 
         const nameLower = name.toLowerCase().trim();
+        const nameLength = name.length;
         if (personaNames.has(nameLower) || isFerniSpelling(name)) {
-          getLogger().warn(
-            `Blocked saving persona name "${name}" as user name - this is a team member, not the user!`
-          );
+          getLogger().warn({ nameLength }, 'Blocked saving persona name as user name');
           return `[INTERNAL: "${name}" is a team member name, not the user's name. Ask the user for their actual name.]`;
         }
         // NAME_CAPTURE_STRICT=on: a common word ("not", "sure") or a teammate's speech-to-text
         // spelling is not a name either (utils/caller-name.ts).
         if (nameCaptureStrict() && rejectsAsName(nameLower.split(/\s+/)[0] ?? '')) {
-          getLogger().warn({ name }, 'Blocked saving a non-name as the user name');
+          getLogger().warn({ nameLength }, 'Blocked saving a non-name as the user name');
           return `[INTERNAL: "${name}" is not a name. Do not call them that; ask their name if you need it.]`;
         }
 
-        getLogger().info(`Remembering user name: ${name}`);
+        getLogger().info({ nameLength }, 'Remembering user name');
         const userData = ctx.userData as UserData;
 
         // Store in session memory
         userData.name = name;
-
-        // CRITICAL: Persist to user profile AND save to Firestore!
-        if (userData.services?.userProfile) {
+        const held = accountNameHeld(userData); // NAME_GUEST_NAMES_OWNER: this call only
+        if (userData.services?.userProfile && !held) {
           userData.services.userProfile.name = name;
           userData.services.userProfile.preferredName = name;
 
@@ -96,18 +96,18 @@ export function createConversationTools() {
           try {
             await userData.services.saveProfile();
             getLogger().info(
-              { name, userId: userData.services.userProfile.id },
+              { nameLength, userId: userData.services.userProfile.id },
               '🎉 User name persisted to Firestore!'
             );
           } catch (saveError) {
             getLogger().error(
-              { error: String(saveError), name },
+              { error: String(saveError), nameLength },
               'Failed to persist name to Firestore - will be saved at session end'
             );
           }
         }
 
-        // Return is for internal confirmation only - Jack should respond naturally, not read this
+        if (held) return callOnlyNote(name); // never "stored" when the account wasn't written
         return `[INTERNAL: Name "${name}" stored. Respond naturally - do NOT read this message aloud.]`;
       },
     }),
@@ -125,7 +125,7 @@ export function createConversationTools() {
         context: z.string().describe('Brief context about why they feel this way'),
       }),
       execute: async ({ state, context }, { ctx }) => {
-        getLogger().info(`Noting emotional state: ${state} - ${context}`);
+        getLogger().info(lengthsOf({ state, context }), 'Noting emotional state');
         (ctx.userData as UserData).emotionalState = state;
         // Return is for internal confirmation only
         return `[INTERNAL: Emotional state "${state}" noted. Respond with genuine empathy - do NOT read this.]`;
@@ -144,7 +144,7 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ theme }, { ctx }) => {
-        getLogger().info(`Sharing story about theme: ${theme}`);
+        getLogger().info(lengthsOf({ theme }), 'Sharing story about a theme');
         const themeLower = theme.toLowerCase();
 
         // Track stories shared
@@ -235,7 +235,7 @@ export function createConversationTools() {
         thought: z.string().describe('What Jack is considering or mulling over'),
       }),
       execute: async ({ thought }) => {
-        getLogger().info(`Thinking out loud: ${thought}`);
+        getLogger().info(lengthsOf({ thought }), 'Thinking out loud');
         const fillers = [
           `Hmm... ${thought}... let me think about that.`,
           `You know, ${thought}... that's an interesting question.`,
@@ -255,7 +255,7 @@ export function createConversationTools() {
         connection: z.string().describe('How it connects to now'),
       }),
       execute: async ({ topic, connection }) => {
-        getLogger().info(`Circling back to: ${topic}`);
+        getLogger().info(lengthsOf({ topic }), 'Circling back');
         const intros = [
           `You know, you mentioned ${topic} earlier, and ${connection}`,
           `I keep thinking about what you said about ${topic}. ${connection}`,
@@ -277,7 +277,7 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ reason }) => {
-        getLogger().info(`Checking in: ${reason}`);
+        getLogger().info(lengthsOf({ reason }), 'Checking in');
         const checkIns = [
           "Hey—how are you doing with all this? I want to make sure I'm not overwhelming you.",
           'Let me pause for a second. How are you feeling? Really.',
@@ -415,12 +415,10 @@ export function createConversationTools() {
         const sessionId = userData.services?.sessionId;
         const personaId = userData.services?.personaId;
 
-        getLogger().warn(`🛑 Agent-initiated graceful exit: ${reason}`, {
-          reason,
-          note: briefNote,
-          userId,
-          personaId,
-        });
+        getLogger().warn(
+          { reason, ...lengthsOf({ briefNote }), userId, personaId },
+          '🛑 Agent-initiated graceful exit'
+        );
 
         // 📊 Track in security events for pattern detection
         try {
@@ -481,7 +479,7 @@ export function createConversationTools() {
         const sessionId = userData.services?.sessionId;
 
         getLogger().info(
-          { callerName, sponsorName, relationship, sessionId },
+          { callerLen: callerName.length, sponsorLen: sponsorName.length, relationship, sessionId },
           '👨‍👩‍👧 Registering family caller'
         );
 
@@ -525,8 +523,8 @@ export function createConversationTools() {
           if (notifyResult.notifiedCount > 0) {
             getLogger().info(
               {
-                callerName,
-                sponsorName,
+                callerLen: callerName.length,
+                sponsorLen: sponsorName.length,
                 notifiedCount: notifyResult.notifiedCount,
                 identityId: identity.id,
               },
@@ -681,7 +679,7 @@ export function createConversationTools() {
           .describe('How strongly to express it'),
       }),
       execute: async ({ topic, intensity }) => {
-        getLogger().info(`Expressing ${intensity} opinion on: ${topic}`);
+        getLogger().info({ intensity, ...lengthsOf({ topic }) }, 'Expressing an opinion');
         const intros: Record<string, string[]> = {
           mild: [`You know, I think... `, `Here's how I see it: `, `In my experience... `],
           moderate: [
@@ -712,7 +710,7 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ reminder, timeframe }, { ctx }) => {
-        getLogger().info(`Setting reminder: ${reminder} - ${timeframe}`);
+        getLogger().info(lengthsOf({ reminder, timeframe }), 'Setting reminder');
         const userData = ctx.userData as UserData;
         const reminderNote = `${reminder} (${timeframe})`;
         if (!userData.topics) {
@@ -731,7 +729,7 @@ export function createConversationTools() {
         reason: z.string().optional().describe("Why they're interested, if mentioned"),
       }),
       execute: async ({ topic, reason }, { ctx }) => {
-        getLogger().info(`Noting interest: ${topic}${reason ? ` - ${reason}` : ''}`);
+        getLogger().info(lengthsOf({ topic, reason }), 'Noting interest');
         const userData = ctx.userData as UserData;
         if (!userData.topics) {
           userData.topics = [];
