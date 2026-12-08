@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   backchannelAudioClockEnabled,
+  backchannelQuietPauseEnabled,
   PauseClock,
   STALE_FRAME_MS,
 } from '../backchannel-pause-clock.js';
@@ -17,6 +18,13 @@ const LEVELS = { silence: 0.02, speech: 0.05 };
 function frame(loud: boolean) {
   const data = new Int16Array(FRAME);
   if (loud) for (let i = 0; i < FRAME; i++) data[i] = Math.round(12000 * Math.sin(i / 6));
+  return { data, sampleRate: RATE, channels: 1 };
+}
+
+/** A frame whose energy sits between silence (0.02) and speech (0.05): soft mid-utterance audio. */
+function midFrame() {
+  const data = new Int16Array(FRAME);
+  for (let i = 0; i < FRAME; i++) data[i] = Math.round(1600 * Math.sin(i / 6));
   return { data, sampleRate: RATE, channels: 1 };
 }
 
@@ -103,5 +111,41 @@ describe('PauseClock', () => {
     expect(clock.lagMs()).toBe(2000);
     feed(clock, true, 3100, t);
     expect(clock.lagMs()).toBe(0);
+  });
+
+  it('BACKCHANNEL_QUIET_PAUSE clears an in-progress pause on soft mid-utterance audio', () => {
+    expect(backchannelQuietPauseEnabled({})).toBe(false);
+    expect(backchannelQuietPauseEnabled({ BACKCHANNEL_QUIET_PAUSE: 'off' })).toBe(false);
+    expect(backchannelQuietPauseEnabled({ BACKCHANNEL_QUIET_PAUSE: 'on' })).toBe(true);
+
+    // Flag off (default): a soft frame between silence and speech keeps growing pauseMs.
+    const legacy = new PauseClock(false);
+    const tl = { wall: 0 };
+    feed(legacy, true, 1500, tl);
+    feed(legacy, false, 10, tl);
+    for (let i = 0; i < 25; i++) {
+      tl.wall += 10;
+      legacy.push(midFrame(), LEVELS, tl.wall);
+    }
+    expect(legacy.pauseMs()).toBe(260);
+    expect(legacy.isBreathPause()).toBe(true);
+
+    // Flag on: soft mid-utterance audio resets the pause, while real silence still counts.
+    const guarded = new PauseClock(true);
+    const tg = { wall: 0 };
+    feed(guarded, true, 1500, tg);
+    feed(guarded, false, 10, tg);
+    for (let i = 0; i < 25; i++) {
+      tg.wall += 10;
+      guarded.push(midFrame(), LEVELS, tg.wall);
+    }
+    expect(guarded.pauseMs()).toBe(0);
+    expect(guarded.isBreathPause()).toBe(false);
+    expect(guarded.userSpeaking()).toBe(true);
+
+    // Genuine continuous silence after speech still triggers a breath pause.
+    feed(guarded, false, 260, tg);
+    expect(guarded.pauseMs()).toBe(260);
+    expect(guarded.isBreathPause()).toBe(true);
   });
 });
