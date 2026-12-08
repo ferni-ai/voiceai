@@ -46,6 +46,21 @@ const LAST_REQUESTS = [
   'If you call my dad, tell him 4 me',
 ];
 
+/** Requests for help, not a relay: the lead's probe at 6bb6b4df (2026-12-08) found these released. */
+const HELP_REQUESTS = [
+  'police',
+  'cops',
+  'ambulance',
+  'emergency',
+  'help',
+  'fire',
+  'paramedics',
+  'doctor',
+  'hospital',
+  'someone',
+  'security',
+].flatMap((who) => [`Call ${who} and tell them`, `Can you call ${who} and let them know`]);
+
 function lone(latest: string, env: Record<string, string | undefined>, over = {}): boolean {
   return loneImminentGoodbye({
     detection: detectCrisis(latest, undefined, { recentMessages: EARLIER }),
@@ -84,6 +99,13 @@ describe('loneImminentGoodbye with a cut-off relay', () => {
   });
 
   it.each(LAST_REQUESTS)('keeps the script for %j with the flag on', (line) => {
+    expect(lone(line, ON)).toBe(false);
+  });
+
+  it.each(HELP_REQUESTS)('keeps the script for a request for help: %j', (line) => {
+    expect(isUnfinishedRelay(line)).toBe(false);
+    // With the flag on, exactly as on main (flag off): the imminent read keeps the script.
+    expect(lone(line, ON)).toBe(lone(line, OFF));
     expect(lone(line, ON)).toBe(false);
   });
 

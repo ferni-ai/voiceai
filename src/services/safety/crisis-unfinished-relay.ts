@@ -35,8 +35,13 @@ const BARE = /^[a-z' .,!?…-]+$/i;
 const LEAD = '(?:(?:hey|so|ok|okay|oh|um|uh|and|yeah|ferni|fern|please) )*';
 const ASK = '(?:(?:if|when|can|could|would|will) you |(?:you can |please )?)?(?:also )?';
 const REACH = '(?:call|text|message|ring|phone|reach|contact|email)';
-const PERSON =
-  '(?:my (?:\\w+ )?(?:dad|father|mom|mother|mum|brother|sister|son|daughter|wife|husband|partner|boyfriend|girlfriend|friend|grandma|grandpa|aunt|uncle|cousin|boss|neighbor|neighbour|roommate)|him|her|them|\\w+)';
+/**
+ * A bare word that names help, not someone to pass words to: "call police and tell them" asks
+ * for help and keeps the script (lead review, 2026-12-08).
+ */
+const HELP =
+  '(?:police|cops?|sheriff|ambulance|emergency|emergencies|help|fire|firefighters?|paramedics?|medics?|ems|doctors?|nurse|hospital|er|security|someone|somebody|anyone|anybody|everyone|crisis|hotline|lifeline|counselor|therapist|nine|suicide)';
+const PERSON = `(?:my (?:\\w+ )?(?:dad|father|mom|mother|mum|brother|sister|son|daughter|wife|husband|partner|boyfriend|girlfriend|friend|grandma|grandpa|aunt|uncle|cousin|boss|neighbor|neighbour|roommate)|him|her|them|(?!${HELP}\\b)\\w+)`;
 const START =
   '(?:(?:and )?(?:tell|let) (?:him|her|them)(?: know)?|(?:and )?(?:say|ask)(?: to (?:him|her|them))?)(?: that)?';
 const RELAY = new RegExp(`^${LEAD}${ASK}${REACH} ${PERSON} ${START}$`);
