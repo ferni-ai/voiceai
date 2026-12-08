@@ -52,7 +52,11 @@ export function isUnfinishedRelay(latest: string): boolean {
   return RELAY.test(said);
 }
 
-/** CRISIS_UNFINISHED_RELAY: on only for the word on (off by default). */
+/**
+ * CRISIS_UNFINISHED_RELAY: on only for the word on (off by default). Not flagOn: this flag
+ * lowers a reply by design, and the never-lower grid pins it to exactly one word
+ * (LOWERS_A_REPLY), so 'live', 'true' or '1' must not turn it on beside other flags.
+ */
 export function unfinishedRelayEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
