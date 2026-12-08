@@ -64,12 +64,16 @@ const PROVIDER_FEEDS: Record<ProviderId, Feed> = {
   },
 };
 
-/** Providers each pipeline depends on. A new pipeline must be listed here to compile. */
+/**
+ * Providers each pipeline depends on. A new pipeline must be listed here to compile.
+ * gemini-live and openai-realtime run text-only and speak through Cartesia TTS, so Cartesia is
+ * a provider of all four.
+ */
 const PIPELINE_PROVIDERS = {
   'cartesia-cascade': ['livekit', 'cartesia', 'vertex'],
   'gemini-native-audio': ['livekit', 'vertex', 'cartesia'],
-  'gemini-live': ['livekit', 'vertex'],
-  'openai-realtime': ['livekit', 'openai'],
+  'gemini-live': ['livekit', 'vertex', 'cartesia'],
+  'openai-realtime': ['livekit', 'openai', 'cartesia'],
 } as const satisfies Record<ModelProviderIdSync, readonly ProviderId[]>;
 
 /** The self-healing health monitor (health-monitors.ts) that probes each provider. */

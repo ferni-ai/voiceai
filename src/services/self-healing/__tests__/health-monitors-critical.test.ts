@@ -47,10 +47,22 @@ describe('overall health is critical when a service the pipeline uses is down', 
   it.each([
     ['openai', 'critical'], // the realtime pipeline's own provider
     ['livekit', 'critical'],
+    ['cartesia', 'critical'], // text-only: every reply is spoken by Cartesia TTS
     ['gemini', 'degraded'], // unused by this pipeline
-    ['cartesia', 'degraded'],
   ])('openai-realtime, %s down: %s', async (service, expected) => {
     const got = await overallAfterChecks([service], { VOICE_PIPELINE: 'openai-realtime' });
+    expect(got).toEqual({ full: expected, cached: expected });
+  });
+
+  it.each([
+    ['gemini-live', 'cartesia', 'critical'], // text-only: every reply is spoken by Cartesia TTS
+    ['gemini-live', 'gemini', 'critical'],
+    ['gemini-live', 'openai', 'degraded'],
+    ['gemini-native-audio', 'cartesia', 'critical'],
+    ['gemini-native-audio', 'gemini', 'critical'],
+    ['gemini-native-audio', 'openai', 'degraded'],
+  ])('%s, %s down: %s', async (pipeline, service, expected) => {
+    const got = await overallAfterChecks([service], { VOICE_PIPELINE: pipeline });
     expect(got).toEqual({ full: expected, cached: expected });
   });
 
