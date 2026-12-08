@@ -63,7 +63,8 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
 
   const session = agent.session as voice.AgentSession;
   const identity = phoneIdentity(call.callId);
-  const voicemailV2 = flagOn('CALL_VOICEMAIL_V2');
+  const voicemailV2 = flagOrOff('CALL_VOICEMAIL_V2');
+  const theirWords = flagOrOff('CALL_VOICEMAIL_THEIR_WORDS');
   let openerPlayed = false;
 
   const listen = async (idleTimeout: number, stage: string): Promise<FirstWords> => {
@@ -137,7 +138,11 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
     leaveVoicemail: async () => {
       void noteCallProgress(sessionId, 'voicemail'); // CALL_LIVE_RELAY: the owner hears it now
       const message = session.generateReply({
-        instructions: voicemailInstructions(parties, context.purpose),
+        instructions: voicemailInstructions(
+          parties,
+          context.purpose,
+          theirWords ? { objective: context.objective } : undefined
+        ),
       });
       await message.waitForPlayout();
       // Evidence for the report: a machine was heard and the message played to the end.
@@ -160,6 +165,19 @@ export function openIfOnBehalfCall(sessionId: string, agent: CallingAgent): bool
     }
   });
   return true;
+}
+
+/**
+ * A voicemail flag, read once per call. A read that throws counts as off, so the call still
+ * opens with main's voicemail; the caller (handler-setup.ts) runs this outside a try.
+ */
+function flagOrOff(name: 'CALL_VOICEMAIL_V2' | 'CALL_VOICEMAIL_THEIR_WORDS'): boolean {
+  try {
+    return flagOn(name);
+  } catch (error) {
+    log.warn({ flag: name, error: String(error) }, 'Voicemail flag unreadable; reading it as off');
+    return false;
+  }
 }
 
 /**

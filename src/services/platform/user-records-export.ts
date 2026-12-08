@@ -185,6 +185,8 @@ export const WITHHELD_STORES: Readonly<Record<string, string>> = {
   insights_cache: 'cache rebuilt from the stores above',
   deferred_calls: 'in-flight call queue: a held-back call waits here until its hour',
   call_result_watchdogs: 'in-flight watch: a placed call waits here until it reports, then goes',
+  // #4547
+  call_retry_offers: 'in-flight retry offer: deleted once used or after 7 days',
   system: 'pipeline bookkeeping (when memory maintenance last ran)',
 };
 

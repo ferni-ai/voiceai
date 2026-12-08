@@ -70,6 +70,16 @@ describe('callMomentLine', () => {
   });
 });
 
+describe('callMomentLine with an instant that is not a time', () => {
+  it('throws RangeError rather than date the call at some other time', () => {
+    for (const at of [new Date(Number.NaN), new Date(Number.POSITIVE_INFINITY), new Date('x')]) {
+      for (const zone of ['America/Denver', undefined]) {
+        expect(() => callMomentLine(at, zone)).toThrow(RangeError);
+      }
+    }
+  });
+});
+
 describe('caller zone per session', () => {
   it('remembers a valid zone and ignores anything else', () => {
     rememberCallerTimeZone('America/Denver', 's-a');

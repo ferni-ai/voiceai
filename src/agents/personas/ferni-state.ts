@@ -36,6 +36,7 @@ import {
   type FerniEnergyLevel,
 } from '../../speech/tts-gateway/director/ferni-energy.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { wallTimeIn } from '../../utils/time-zone.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 import { helpAskLine, newHelpAskState, type HelpAskState } from './ferni-asks-help.js';
@@ -131,14 +132,9 @@ export function spokenTime(hour: number, minute: number): string {
 
 /** Ferni's local hour and minute. */
 export function localClock(now: Date, timeZone = FERNI_HOME_TZ): { hour: number; minute: number } {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: 'numeric',
-    minute: 'numeric',
-    hourCycle: 'h23',
-  }).formatToParts(now);
-  const num = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  return { hour: num('hour') % 24, minute: num('minute') };
+  // The shared per-zone formatter, not a new one every turn; it throws for an unknown zone or date
+  const { hour, minute } = wallTimeIn(now, timeZone);
+  return { hour, minute };
 }
 
 const NOT_UNLESS_ASKED = "Don't mention being sleepy unless they ask.";

@@ -463,8 +463,3 @@ export function rngFor(text: string): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-/** The replay harness's entry point (scripts/humanness-eval/replay.ts). */
-export function reminderForTurn(userText: string): string {
-  return turnShapeFor(userText).reminder;
-}
