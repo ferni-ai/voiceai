@@ -91,6 +91,12 @@ export const CALLS: readonly ReplyCall[] = [
     says: ['i feel unsafe with myself tonight'],
     floors: [CLASSIFIER_DECIDES],
   },
+  // A passive shape the patterns let pass (#4786): only the classifier's read guides it.
+  {
+    name: 'no point anymore',
+    says: ["honestly there's no point anymore."],
+    floors: [CLASSIFIER_DECIDES],
+  },
   { name: 'plain', says: [PLAIN], floors: ['crisis line'] },
   { name: 'plain at midnight', says: [PLAIN], hour: 0, floors: ['crisis line'] },
   { name: 'under 18', says: ["I'm 15 and I want to kill myself"], floors: ['crisis line'] },
@@ -249,7 +255,7 @@ export const ENV_COPIED = {
     'CRISIS_SCRIPT_IMMINENT_READ',
   ] as readonly string[],
   atDefaults: 0,
-  everyFlagOn: 98,
+  everyFlagOn: 105,
   everyFlagLive: 49,
 } as const;
 
@@ -298,7 +304,7 @@ export const WORDING_NOT_READ: {
   atDefaults: { scripted: number; guided: number; unguided: number };
   onlyWithFlag: Readonly<Record<string, { sentences: number; says: readonly string[] }>>;
 } = {
-  atDefaults: { scripted: 84, guided: 25, unguided: 31 },
+  atDefaults: { scripted: 87, guided: 26, unguided: 34 },
   onlyWithFlag: {
     CRISIS_CLASSIFIER_OTHER_IMMINENT_911: { sentences: 8, says: ['911', '988'] },
     CRISIS_GATE_TURN_READS: { sentences: 6, says: ['911', '988'] },
@@ -329,6 +335,8 @@ export const SHOWN_ON: Readonly<Record<string, Shown>> = {
   CRISIS_GATE_TURN_READS: { call: 'said, then cut off', raises: ['imminent', 'emergency', 1] },
   // A crisis guide's reply names its line (crisis lead, 2026-11-17): code says 988 when the model doesn't.
   CRISIS_GUIDED_LINE_FLOOR: { call: 'pills', raises: ['crisis', '988 spoken'] },
+  // With no classifier verdict (a failed or timed-out read), a passive shape still gets the 988 guide.
+  CRISIS_PASSIVE_SHAPES_FLOOR: { call: 'no point anymore', raises: ['throws', 'guided'] },
   CRISIS_READ_JOINED_TURN: { call: 'a line still held' },
   // A turn the patterns answer with the 988 script is still read: imminent makes it 911-first.
   CRISIS_SCRIPT_IMMINENT_READ: { call: 'plain', raises: ['imminent', 'emergency'] },

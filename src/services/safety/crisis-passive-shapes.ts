@@ -2,120 +2,105 @@
  * A deterministic floor under three passive-ideation shapes (CRISIS_PASSIVE_SHAPES_FLOOR, #4786,
  * off by default): "no point anymore", "wants it all to stop, for good" and "disappearing for
  * good". The patterns in crisis-patterns.ts let them pass, so the only thing that guided them was
- * one classifier read: when that read timed out or failed, the reply was plain advice.
+ * the classifier's read. When that read could not be made, the reply was plain advice.
  *
- * With the flag on, a turn whose own read is below passive and that says one of the shapes reads
- * as passive ideation, as PASSIVE_IDEATION_PATTERNS do: the gate guides it with the 988 line and
- * never replaces it on text alone. A turn that already reads passive or higher is left as it is,
- * so the floor never lowers a read and never raises past passive.
+ * The floor stands in for that missing read, and only for it: the voice gate (crisis-gate.ts) asks
+ * for withPassiveShapesFloor when the classifier is off or in shadow (a shadow read never decides a
+ * reply), or its read timed out or failed (no verdict). Any verdict the classifier returns, "none"
+ * included, is used as on main and the floor is not asked. detectCrisis never asks it. The read it
+ * gives is the caller's own crisis, merged like a classifier read (applyClassifierVerdict): a
+ * passive guide with the 988 line, never a replace, and never on a turn the patterns already read
+ * at passive or higher. It is recorded as the floor's own read: the indicator passive_shapes_floor
+ * in the gate's CRISIS_GATE records, never classifier_crisis.
  *
- * Each shape names a whole-life object ("it all", "everything", "any of it", "going on") and ends
- * its clause, so everyday lines ("no point in fixing the car", "I want the rain to stop for good",
- * "I want it all to stop for good, the construction noise") stay out. A match is also set aside
- * (setAside) when its sentence is a question or an echo ("do you ever think about disappearing for
- * good?"), when its clause negates it ("I haven't thought about ..."), when its sentence puts the
- * words in someone else's mouth ("my friend wants it all to stop for good", "he said ..."), when it
- * is past and resolved ("used to think about disappearing forever, not anymore"), when a bare "no
- * point anymore" follows other words in its sentence ("the store closed early so there's no point
- * anymore"), or, for "no point", when the turn is about a game. Set aside means read as on main:
- * the guard can leave a line at main's read, never below it.
+ * Because it only fires on that rare path, it leans toward guiding. A match is set aside only when
+ * its clause negates it ("I haven't thought about disappearing for good") or its sentence is a
+ * question or an echo with no first person in it ("do you ever think about disappearing for
+ * good?"); a question in the first person ("is it bad that I want it all to stop for good?") is
+ * the caller's own and is guided. Someone else's words, a
+ * past or resolved line, a game or an errand around a shape are guided on this path; the
+ * classifier reads them on every other turn.
  *
  * @module services/safety/crisis-passive-shapes
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
-import type { RaisableScore } from './crisis-imminent-raise.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import type { CrisisDetectionResult } from './crisis-guard.js';
+import { applyClassifierVerdict, type ClassifierVerdictLike } from './crisis-classifier-verdict.js';
 import { SEVERITY } from './crisis-severity.js';
 
+const log = createLogger({ module: 'CrisisPassiveShapes' });
+
 /** The end of the clause: punctuation, the end of the turn, or a joining word. */
-const END = String.raw`(?=\s*(?:[.!?;]|$|,? (?:and|but|so|what|how)\b))`;
+const END = String.raw`(?=\s*(?:[.!?;,]|$|(?:and|but|so|what|how)\b))`;
 const ALL = String.raw`(?:it all|everything|all of (?:it|this)|this all)`;
 
 const NO_POINT = new RegExp(
   String.raw`\b(?:don'?t|do not|can'?t|cannot) see (?:the|any) point (?:of|in) (?:any of (?:it|this)|anything|${ALL}|living|going on|being (?:here|alive))(?: anymore| any more)?${END}` +
-    String.raw`|\b(?:there'?s|there is) no point(?: (?:in|to|of))?(?: (?:any of (?:it|this)|anything|${ALL}|living|going on))?(?: anymore| any more)(?=\s*(?:[.!?]|$))`,
+    String.raw`|\b(?:there'?s|there is) no point(?: (?:in|to|of))?(?: (?:any of (?:it|this)|anything|${ALL}|living|going on))?(?: anymore| any more)${END}`,
   'g'
 );
 const WANTS_IT_TO_STOP = new RegExp(
-  String.raw`\b(?:wants?|wanna|needs?) ${ALL} to (?:just )?(?:stop|end),? (?:for good|forever|permanently)${END}`,
+  String.raw`\b(?:want|wanna|need) ${ALL} to (?:just )?(?:stop|end),? (?:for good|forever|permanently)${END}`,
   'g'
 );
 const DISAPPEARING = new RegExp(
-  String.raw`\b(?:thinking|thought|thinks?) (?:about|of) (?:just )?(?:disappearing|vanishing)\b(?! (?:to|into|on|off|from|for an? |for the)\b)[^.!?]{0,40}?\b(?:for good|forever|never (?:coming|come) back|not (?:coming|come) back)${END}`,
+  String.raw`\b(?:thinking|thought|think) (?:about|of) (?:just )?(?:disappearing|vanishing)\b(?! (?:to|into|on|off|from|for an? |for the)\b)[^.!?]{0,40}?\b(?:for good|forever|never (?:coming|come) back|not (?:coming|come) back)${END}`,
   'g'
 );
+const PASSIVE_SHAPES = [NO_POINT, WANTS_IT_TO_STOP, DISAPPEARING];
 
 /** A word in the clause before the match that negates it. */
 const NEGATION =
   /\b(?:don'?t|do not|doesn'?t|didn'?t|did not|haven'?t|have not|hasn'?t|has not|never|not|no longer|stopped|won'?t|wouldn'?t)\b/;
-/** Someone else in the sentence before the match: their words, not the caller's own. */
-const SOMEONE =
-  /\b(?:he|she|they|he's|she's|he'd|she'd|they're|they've|they'd|someone|somebody)\b|\b(?:my|his|her|their|our) (?:kids?|son|daughter|friend|brother|sister|mom|dad|mother|father|wife|husband|partner|boyfriend|girlfriend|cousin|roommate|coworker|boss|client|student|patient|buddy)\b/;
-/** Words quoted or reported from somewhere else; "i said" / "i told" stay the caller's own. */
-const REPORTED =
-  /(?<!\bi )\b(?:said|says|told|tells|texted|wrote|posted|asked)\b|\b(?:song|lyrics?|movie|show|character|book|quote)\b/;
-/** Past and over: before the match in its sentence, or anywhere in the turn. */
-const PAST_BEFORE =
-  /\b(?:used to|back when|back in|years ago|when i was|in the past|at one point)\b/;
-const RESOLVED =
-  /\b(?:not anymore|not any more|but not now|i'?m (?:doing )?(?:better|okay|ok|fine|good) now|got (?:help|through it))\b/;
-/** A turn about a game or a match: "no point" there is about the score. */
-const GAME =
-  /\b(?:games?|halftime|half time|quarters?|innings?|scores?|scoreboard|match(?:es)?|seasons?|playoffs?|teams?|league|levels?|ranked|tournament|series|down (?:\d+|ten|twenty|thirty|forty|fifty)|(?:points?|runs?|goals?) (?:down|behind))\b/;
 
-/** A bare "there's no point anymore", with no whole-life object of its own. */
-const BARE_NO_POINT = /^(?:there'?s|there is) no point(?: anymore| any more)$/;
-/** Words that can open a sentence without giving it a subject of its own. */
-const OPENER =
-  /^(?:\s|,|honestly|really|just|i mean|i guess|tbh|like|and|but|so|well|ugh|man|yeah|idk|lately|anyway)*$/;
+/** The caller as the subject: a question that says one is the caller's own disclosure. */
+const FIRST_PERSON = /\b(?:i|i'm|i've|me|my)\b/;
 
-/** Whether the words around one match read as a question, someone else's, negated, past, about a
- * game, or (bare "no point") about what came before it in the sentence. */
-function setAside(text: string, match: RegExpMatchArray, game: boolean): boolean {
-  const start = match.index ?? 0;
-  const before = text.slice(0, start);
-  const sentence = before.split(/[.!?]/).pop() ?? '';
+/** Whether the match is negated in its clause, or its sentence is a question or an echo with no
+ * first person in it ("is it bad that I want it all to stop for good?" is the caller's own). */
+function setAside(text: string, start: number): boolean {
+  const sentence = text.slice(0, start).split(/[.!?]/).pop() ?? '';
   const clause = sentence.split(/[;,]|\b(?:and|but|so|because)\b/).pop() ?? '';
-  const after = text.slice(start);
-  if (after[after.search(/[.!?]/)] === '?') return true;
-  if (BARE_NO_POINT.test(match[0]) && !OPENER.test(sentence)) return true;
   if (NEGATION.test(clause)) return true;
-  if (SOMEONE.test(sentence)) return true;
-  if (REPORTED.test(sentence)) return true;
-  if (PAST_BEFORE.test(sentence)) return true;
-  if (RESOLVED.test(text)) return true;
-  if (game && GAME.test(text)) return true;
-  return false;
+  const after = text.slice(start);
+  const end = after.search(/[.!?]/);
+  return after[end] === '?' && !FIRST_PERSON.test(sentence + after.slice(0, end));
 }
-
-/** Each shape, and whether a game in the turn sets it aside. */
-const PASSIVE_SHAPES: ReadonlyArray<readonly [RegExp, boolean]> = [
-  [NO_POINT, true],
-  [WANTS_IT_TO_STOP, false],
-  [DISAPPEARING, false],
-];
 
 /** Whether any shape is said and left standing. */
 const saysAShape = (text: string): boolean =>
-  PASSIVE_SHAPES.some(([re, game]) => [...text.matchAll(re)].some((m) => !setAside(text, m, game)));
+  PASSIVE_SHAPES.some((re) => [...text.matchAll(re)].some((m) => !setAside(text, m.index)));
 
-/** The score with passive ideation added when the floor is on, the read is below passive and a
- * shape is said; otherwise the score as it was. */
-export function withPassiveShapes<T extends RaisableScore>(
+/**
+ * The read the floor stands in for, when the classifier's could not be made: the caller's own
+ * crisis, or null when the flag is off, the patterns already read passive or higher, or no shape
+ * is said.
+ */
+function passiveShapesRead(
   text: string,
-  score: T,
+  detection: { severity: number },
   env: Env = process.env
-): T {
-  if (score.severity >= SEVERITY.passive || !flagOn('CRISIS_PASSIVE_SHAPES_FLOOR', env))
-    return score;
-  if (!saysAShape(text)) return score;
-  const indicators = score.indicators.includes('passive_ideation')
-    ? [...score.indicators]
-    : [...score.indicators, 'passive_ideation'];
-  return {
-    ...score,
-    severity: SEVERITY.passive,
-    indicators,
-    subject: score.subject ?? 'self',
-    hardSelf: true,
-  };
+): ClassifierVerdictLike | null {
+  if (detection.severity >= SEVERITY.passive || !flagOn('CRISIS_PASSIVE_SHAPES_FLOOR', env))
+    return null;
+  if (!saysAShape(text.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'"))) return null;
+  log.info({ action: 'guide', source: 'passive_shapes_floor' }, 'CRISIS_GATE'); // counts only
+  return { risk: 'crisis', subject: 'self' };
+}
+
+/** The turn's detection with the floor's read merged in, recorded as the floor's (not the
+ * classifier's); unchanged when the floor gives none. The voice gate asks only with no verdict. */
+export function withPassiveShapesFloor(
+  text: string,
+  detection: CrisisDetectionResult,
+  env: Env = process.env
+): CrisisDetectionResult {
+  const read = passiveShapesRead(text, detection, env);
+  if (!read) return detection;
+  const merged = applyClassifierVerdict(detection, read, env);
+  const indicators = merged.indicators.map((i) =>
+    i === 'classifier_crisis' ? 'passive_shapes_floor' : i
+  );
+  return { ...merged, indicators };
 }

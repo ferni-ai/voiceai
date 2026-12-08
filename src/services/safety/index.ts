@@ -61,6 +61,7 @@ export { emergencyDialRefusal } from '../../utils/dialable-number.js';
 export { blockedReadGuidance } from './crisis-classifier-blocked.js';
 // A failed crisis read on safety words: the check-in (CRISIS_TIMEOUT_CHECKIN, crisis-gate.ts).
 export { checkin, holdsCheckinWords } from './crisis-timeout-checkin.js';
+export { withPassiveShapesFloor } from './crisis-passive-shapes.js';
 // CRISIS_GATE_TURN_READS: a pipeline read that starts after the gate's (crisis-gate-turn-reads.ts).
 export { nextTurnRead } from './crisis-turn-read-arrival.js';
 // CRISIS_GUIDED_LINE_FLOOR: a crisis guide's reply always names its line

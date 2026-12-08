@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// off | on (#4786): three passive-ideation shapes the crisis patterns missed (no point anymore; wants it all to stop, for good; disappearing for good) read as passive ideation, so the voice gate guides them with the 988 line even when the classifier read times out or fails (services/safety/crisis-passive-shapes.ts). Escalate-only and guide-only: it never replaces a reply and never lowers a read.
+// off | on (#4786): when the voice gate has no classifier verdict (the classifier off or in shadow, or its read timed out or failed), three passive-ideation shapes the crisis patterns missed (no point anymore; wants it all to stop, for good; disappearing for good) get the 988 guide (services/safety/crisis-passive-shapes.ts). Any classifier verdict, none included, is used as on main. Guide-only: it never replaces a reply and never lowers a read.
 export const CRISIS_PASSIVE_SHAPES_FLOOR = {
   default: 'off',
   owner: 'intelligence',

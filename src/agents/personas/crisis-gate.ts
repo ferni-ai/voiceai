@@ -33,6 +33,7 @@ import {
   startCrisisAdjudicator,
 } from '../../services/safety/crisis-adjudicator.js';
 import {
+  resolveCrisisClassifierMode,
   startCrisisClassifier,
   turnVerdicts,
   type CrisisGenerateFn,
@@ -75,6 +76,7 @@ import {
   checkin,
   guideLineOf,
   mainOf,
+  withPassiveShapesFloor,
   shadowGrade,
   withGuidedLine,
 } from '../../services/safety/index.js';
@@ -163,6 +165,20 @@ export interface CrisisGateOptions {
   noReply?: boolean; // the joined commit's read (crisis-read-joined-turn.ts): no reply, no grade
 }
 
+type GateEnv = Record<string, string | undefined>;
+/** The classifier's verdict merged; with none (timed out or failed), CRISIS_PASSIVE_SHAPES_FLOOR's
+ * read stands in for it (crisis-passive-shapes.ts). Any verdict, "none" included, is used as is. */
+const withVerdict = (
+  d: CrisisDetectionResult,
+  latest: string,
+  env: GateEnv,
+  v: CrisisVerdict | null
+): CrisisDetectionResult =>
+  v ? applyClassifierVerdict(d, v, env) : withPassiveShapesFloor(latest, d, env);
+/** No live read this turn (classifier off, or in shadow, whose read never decides): as above. */
+const unread = (d: CrisisDetectionResult, latest: string, env: GateEnv): CrisisDetectionResult =>
+  resolveCrisisClassifierMode(env) === 'live' ? d : withVerdict(d, latest, env, null);
+
 /** This reply's crisis handling, from the request about to go to the LLM; null when the gate is
  * off or in shadow, or there are no caller words. */
 export function startCrisisGate(
@@ -181,7 +197,7 @@ export function startCrisisGate(
   const voice = toGuardVoiceEmotion(
     (userData as { voiceEmotion?: ProsodyEmotionLike } | undefined)?.voiceEmotion
   );
-  const found = detectCrisis(latest, voice, { recentMessages: earlier, env });
+  const found = unread(detectCrisis(latest, voice, { recentMessages: earlier, env }), latest, env);
   // The answer to a grounded release's direct question: not a clear no is a gentle 988 offer,
   // or crisis guidance when the answer carries risk content (crisis-grounded-screen.ts).
   const screen = screenAnswer(sessionScope(userData), { latest, companion, ferni });
@@ -247,7 +263,7 @@ export function startCrisisGate(
       log.info({ action: 'guide', source: 'grounded_release' }, 'CRISIS_GATE');
       return { action: 'guide', guidance: GROUNDED_LIGHT_TOUCH };
     }
-    const base = applyClassifierVerdict(detection, verdict, env);
+    const base = withVerdict(detection, latest, env, verdict);
     const merged = who?.live ? await who.resolve(base, verdict) : base;
     const rerouted = !!who?.live && merged.subject !== detection.subject; // whom it is for changed
     const stronger = raisedTo(raise, merged, rerouted);
