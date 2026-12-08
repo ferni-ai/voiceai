@@ -79,6 +79,12 @@ const { buildAllPendingResultsContext } =
 
 const T0 = Date.parse('2026-10-29T05:40:00Z');
 const CRISIS = "i can't breathe, please help me";
+/**
+ * The second turn step (processFinalTranscript) and the background crisis-signal write are
+ * fire-and-forget, with no event to await. Under load they land after vitest's 1000 ms default
+ * waitFor timeout (#4861), so the waits get room. A step that never lands still fails.
+ */
+const SETTLE = { timeout: 5000 };
 const OKAY = 'okay sure, that makes sense to me';
 
 let calls = 0;
@@ -192,12 +198,15 @@ function liveCall() {
     vi.setSystemTime(T0 + turns * 10_000);
     const steps = userData.turnCount as number;
     onTranscribed({ transcript: words, isFinal: true });
-    await vi.waitFor(() => expect(userData.turnCount).toBe(steps + 2));
+    await vi.waitFor(() => expect(userData.turnCount).toBe(steps + 2), SETTLE);
     await pusher.onFinalTranscript(words);
-    await vi.waitFor(() => expect(seen[turns]).toBeDefined());
+    await vi.waitFor(() => expect(seen[turns]).toBeDefined(), SETTLE);
     // The crisis signal is written in the background; the next turn's follow-up reads it.
     if (words === CRISIS)
-      await vi.waitFor(() => expect(fake.stores.get(`${userId}/crisis_signals`)?.length).toBe(1));
+      await vi.waitFor(
+        () => expect(fake.stores.get(`${userId}/crisis_signals`)?.length).toBe(1),
+        SETTLE
+      );
     await pusher.onAgentState('thinking');
     await pusher.onAgentState('listening');
     return seen[turns];
