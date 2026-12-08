@@ -19,6 +19,8 @@
  * @module agents/integrations/backchannel-pause-clock
  */
 
+import { flagOn } from '../../config/env-flag.js';
+
 /**
  * Frames older than this are not decided on: the caller may have resumed in
  * audio we have not read yet. Fresh frames sit within a few 10 ms frames of
@@ -44,10 +46,8 @@ export function backchannelAudioClockEnabled(
 }
 
 /** BACKCHANNEL_QUIET_PAUSE=on: non-quiet frames clear an in-progress breath pause. */
-function backchannelQuietPauseEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
-  return env.BACKCHANNEL_QUIET_PAUSE === 'on';
+function backchannelQuietPauseEnabled(): boolean {
+  return flagOn('BACKCHANNEL_QUIET_PAUSE');
 }
 
 export interface PauseClockFrame {
