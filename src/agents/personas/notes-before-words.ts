@@ -24,8 +24,13 @@ function notesBeforeWordsOn(env: Env = process.env): boolean {
   return flagOn('DIRECTOR_NOTES_BEFORE_WORDS', env);
 }
 
+const LABEL = '[Director: ';
+const BEFORE_WORDS =
+  '[Director, written before their latest words; if they have moved on, follow them, not this: ';
+
 /** The notes as the text appended to the caller's latest words for this request. */
 export function formatNotes(notes: string[], env: Env = process.env): string {
-  if (!notes.length || !notesBeforeWordsOn(env)) return plainNotes(notes);
-  return `[Director, written before their latest words; if they have moved on, follow them, not this: ${notes.join(' / ')}]`;
+  const plain = plainNotes(notes);
+  if (!plain.startsWith(LABEL) || !notesBeforeWordsOn(env)) return plain;
+  return BEFORE_WORDS + plain.slice(LABEL.length);
 }
