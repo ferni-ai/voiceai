@@ -5,4 +5,6 @@ export const BACKCHANNEL_QUIET_PAUSE = {
   default: 'off',
   owner: 'voice',
   kind: 'experiment',
+  expires: '2027-03-07',
+  issue: '#4854',
 } as const satisfies FlagSpec;
