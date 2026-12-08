@@ -20,7 +20,7 @@ import { formatNotes as plainNotes } from './director-notes.js';
 
 type Env = Record<string, string | undefined>;
 
-export function notesBeforeWordsOn(env: Env = process.env): boolean {
+function notesBeforeWordsOn(env: Env = process.env): boolean {
   return flagOn('DIRECTOR_NOTES_BEFORE_WORDS', env);
 }
 
