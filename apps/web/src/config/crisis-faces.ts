@@ -26,7 +26,8 @@ export type CrisisAffect =
   | 'sparkle' // sparkles, the joy flash, the memory spark, the waveform's laugh particles
   | 'lamp' // the lamp's bounce, laugh shake and perk-up
   | 'tap-reaction' // laugh, wink and giggle when the avatar is tapped, and the rapid-tap "tickles"
-  | 'celebration'; // overlays, confetti, the milestone pulse and celebrations, the celebration buzz
+  | 'celebration' // overlays, confetti, the milestone pulse and celebrations, the celebration buzz
+  | 'prop'; // the sidekicks: small props (a music note, dice, a pen) beside the avatar
 
 /** The only affect the crisis hold allows (the crisis lead, 2026-11-09). */
 export const CRISIS_CALM_AFFECT: readonly CrisisAffect[] = ['warm', 'glow'];

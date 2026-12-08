@@ -30,6 +30,7 @@
  * - ONE icon on screen at a time. A new one waits while the old one yields
  *   (a short fade), so two never share a slot or squeeze each other.
  * - None in the first seconds of a call: the arrival belongs to his face.
+ * - None while the crisis face is held (face/crisis-face-hold.ts, affect 'prop').
  *
  * Brand compliant: NO emojis - uses Lucide SVG icons only
  */
@@ -38,6 +39,7 @@ import { gsap } from '../utils/gsap-setup.js';
 import { DURATION } from '../config/animation-constants.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
+import { crisisAffectAllows, onCrisisHoldStart } from './face/crisis-face-hold.js';
 
 const log = createLogger('AvatarSidekicks');
 
@@ -244,6 +246,7 @@ let queued: PendingShow | null = null;
 let quietUntil = 0;
 let isInitialized = false;
 let eventAbortController: AbortController | null = null;
+let stopCrisisListener: (() => void) | null = null;
 
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
 
@@ -330,6 +333,7 @@ export function showSidekick(config: SidekickConfig): void {
   if (!isInitialized) initAvatarSidekicks();
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (Date.now() < quietUntil) return;
+  if (!crisisAffectAllows('prop')) return;
 
   const {
     icon,
@@ -413,7 +417,7 @@ function yieldCurrent(): void {
     if (yielding === leaving) yielding = null;
     const next = queued;
     queued = null;
-    if (next && Date.now() >= quietUntil) mountSidekick(next);
+    if (next && Date.now() >= quietUntil && crisisAffectAllows('prop')) mountSidekick(next);
   }, SIDEKICK_YIELD_MS);
 }
 
@@ -1183,6 +1187,12 @@ function setupEventListeners(): void {
   // Dispatched on window by app.ts.
   window.addEventListener('ferni:conversation-start', quietForArrival, { signal });
 
+  // A crisis hold starting mid-call: drop what waits and fade what shows.
+  stopCrisisListener = onCrisisHoldStart(() => {
+    queued = null;
+    yieldCurrent();
+  });
+
   // eq/capabilities/anticipation.ts: "I remember!"
   document.addEventListener('ferni:memory-callback', () => {
     showSidekick({ icon: 'lightbulb', position: 'right', duration: 2000 });
@@ -1270,6 +1280,8 @@ function removeEventListeners(): void {
     eventAbortController.abort();
     eventAbortController = null;
   }
+  stopCrisisListener?.();
+  stopCrisisListener = null;
 }
 
 // ============================================================================
@@ -1332,25 +1344,8 @@ export const avatarSidekicks = {
   planning: showPlanning,
   complete: showComplete,
   
-  // Icon list for dev panel (organized by category)
+  // Icon list for the dev panel
   icons: Object.keys(SIDEKICK_ICONS) as SidekickIcon[],
-  
-  // Icon categories for better discovery in dev panel
-  categories: {
-    timeOfDay: ['coffee', 'sun', 'sunrise', 'sunset', 'moon', 'flame', 'clock', 'alarm', 'hourglass'],
-    weather: ['cloud', 'cloudSun', 'cloudRain', 'snowflake', 'wind', 'rainbow'],
-    nature: ['leaf', 'flower', 'sprout', 'palmtree', 'waves', 'grow'],
-    ideas: ['lightbulb', 'brain', 'thinking', 'compass', 'focus', 'target', 'search'],
-    emotions: ['heart', 'heartPulse', 'sparkles', 'sparkle', 'smile', 'laughing', 'wink', 'worried', 'hug', 'thumbsUp'],
-    gestures: ['hand', 'handshake', 'pointer', 'flex'],
-    activities: ['music', 'headphones', 'book', 'bookOpen', 'palette', 'brush', 'gamepad', 'yoga', 'movie', 'tent'],
-    celebrations: ['trophy', 'star', 'crown', 'gift', 'cake', 'party', 'confetti', 'fireworks', 'rocket', 'flag'],
-    energy: ['zap', 'trendingUp', 'activity', 'flame'],
-    rest: ['sleepy', 'bedtime', 'tea', 'moon', 'cloud'],
-    communication: ['messageCircle', 'chat', 'bell', 'phone', 'mail'],
-    misc: ['eye', 'calendar', 'checkCircle', 'crystalBall', 'magic', 'layers', 'wifi', 'info', 'mic', 'pen', 'dice'],
-    animals: ['turtle', 'snail', 'bug'],
-  } as const,
 };
 
 export default avatarSidekicks;
