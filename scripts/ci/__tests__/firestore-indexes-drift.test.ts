@@ -229,6 +229,19 @@ describe('declared but not live (#4609)', () => {
     expect(report('ferni-dev', 'fixture', d).ok).toBe(true);
   });
 
+  it('the ledger recall index (persona_told) stays pending in both databases, and dev lacks it', () => {
+    const told = 'composite persona_told (COLLECTION): personaId ASCENDING, saidAt DESCENDING';
+    expect(prodPending).toContain(told);
+    expect(devPending).toContain(told);
+    const d = computeDrift(
+      indexFile(),
+      dev(),
+      devAllow,
+      devPending.filter((i) => i !== told)
+    );
+    expect(d.missing).toEqual([told]);
+  });
+
   it('a live index the file does not declare still fails with the pending list in place', () => {
     const file = indexFile();
     const gone = file.indexes.find((i) => i.collectionGroup === 'family_checkin_calls');
