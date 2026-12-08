@@ -44,7 +44,7 @@ export function backchannelAudioClockEnabled(
 }
 
 /** BACKCHANNEL_QUIET_PAUSE=on: non-quiet frames clear an in-progress breath pause. */
-export function backchannelQuietPauseEnabled(
+function backchannelQuietPauseEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   return env.BACKCHANNEL_QUIET_PAUSE === 'on';
