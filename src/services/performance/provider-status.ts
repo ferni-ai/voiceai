@@ -95,6 +95,11 @@ export function healthServices(env: Env = process.env): string[] {
   return configuredProviders(env).map((id) => HEALTH_MONITORS[id]);
 }
 
+/** A critical service is down. A service with no result yet counts as down, as it always has. */
+export function criticalDown(results: Readonly<Record<string, { healthy: boolean }>>): boolean {
+  return healthServices().some((s) => !results[s]?.healthy);
+}
+
 interface Parsed {
   status: ProviderState;
   components: string[];
