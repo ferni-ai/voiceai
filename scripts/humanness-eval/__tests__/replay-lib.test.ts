@@ -104,6 +104,26 @@ describe('promptingFor (this tree, no model call)', () => {
     expect(live(history)).toBe(live(history.slice(2)));
   }, 60_000);
 
+  it("is the live call's composed text: composeAgentInstructions with its provider's modules", async () => {
+    const p = await promptingFor(HERE_ROOT, 'shaped');
+    const loader = await import('../../../src/agents/personas/prompt-loader.js');
+    const { composeAgentInstructions } =
+      await import('../../../src/agents/multi-agent/agent-instructions.js');
+    const { getModelProvider } = await import('../../../src/agents/model-provider/factory.js');
+    const persona = await loader.loadSystemPrompt('ferni', 'voice_agent');
+    const base = await loader.loadModelBaseInstructions();
+    const provider = getModelProvider(); // agent-setup.ts's modelProvider
+    const modules = provider.getPromptModules();
+    // The cascade carries both levels in the agent prompt, so the text is more than the persona.
+    expect(provider.id).toBe('cartesia-cascade');
+    expect(modules.modelInstructionsInAgentPrompt).toBe(true);
+    expect(base.trim()).not.toBe('');
+    expect(p.system).toBe(composeAgentInstructions(persona, base, modules));
+    expect(p.system).not.toBe(persona);
+    expect(p.system.startsWith(base.trim())).toBe(true);
+    expect(p.system.endsWith(persona)).toBe(true);
+  }, 60_000);
+
   it('loads the prompt code from the tree it is given, so a tree without it fails', async () => {
     await expect(promptingFor('/nonexistent-tree', 'shaped')).rejects.toThrow();
   });

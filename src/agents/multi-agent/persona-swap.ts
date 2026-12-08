@@ -14,6 +14,7 @@ import { llm, type voice } from '@livekit/agents';
 import type { UserData } from '../shared/types.js';
 import { flagOn } from '../../config/env-flag.js';
 import { personaName, saidBy, splitSaidBy } from '../personas/said-by.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
@@ -70,6 +71,18 @@ export function markWhoSpoke(
 /** How long the next persona has to come up before the swap counts as failed */
 export const SWAP_TIMEOUT_MS = 8_000;
 
+/**
+ * HANDOFF_SWAP_AFTER_PLAYOUT (#4784): the SDK swaps a tool's handoff in only once the tool
+ * call's reply has played, so a long goodbye used up the 8 s and the handoff failed while
+ * the outgoing persona was still talking (dev nightly, 2026-12-05: 9.3 s and 10.4 s).
+ * With it on, the deadline waits while that reply is audible, up to this many timeouts.
+ */
+const SWAP_PLAYOUT_CAP = 4;
+
+function swapAfterPlayout(): boolean {
+  return flagOn('HANDOFF_SWAP_AFTER_PLAYOUT');
+}
+
 type Transitioning = { updateActivityTask?: { result: Promise<unknown> } };
 
 /**
@@ -105,16 +118,21 @@ async function swapBySdk<T>(
 ): Promise<{ transition: Promise<unknown> }> {
   const before = (session as unknown as Transitioning).updateActivityTask;
   onReady(agent);
-  const deadline = Date.now() + timeoutMs;
+  const start = Date.now();
+  let deadline = start + timeoutMs;
+  const waitsForPlayout = swapAfterPlayout();
   for (;;) {
     const task = (session as unknown as Transitioning).updateActivityTask;
     if (task && task !== before && currentAgentOf(session) === agent) {
       return { transition: task.result };
     }
+    // The outgoing reply still playing: the SDK can't swap yet, so that time isn't counted
+    if (waitsForPlayout && agentAudible(session as unknown as { agentState?: string })) {
+      deadline = Math.min(Date.now() + timeoutMs, start + SWAP_PLAYOUT_CAP * timeoutMs);
+    }
     if (Date.now() >= deadline)
       throw new Error(`The handoff tool didn't swap within ${timeoutMs}ms`);
-    const state = session as unknown as { _started?: boolean; _closing?: boolean };
-    if (state._started === false || state._closing === true) {
+    if (sessionOver(session)) {
       throw new Error('The call ended before the handoff tool swapped'); // nothing to wait for
     }
     // eslint-disable-next-line no-await-in-loop -- polling for the SDK's own swap
@@ -122,6 +140,11 @@ async function swapBySdk<T>(
       setTimeout(resolve, 25);
     });
   }
+}
+
+function sessionOver(session: object): boolean {
+  const state = session as { _started?: boolean; _closing?: boolean };
+  return state._started === false || state._closing === true;
 }
 
 function currentAgentOf<T>(session: voice.AgentSession<T>): unknown {
@@ -168,6 +191,71 @@ export function isSwappable(persona: object): persona is SwappablePersona {
   return 'agent' in persona && 'release' in persona && 'ownsSession' in persona;
 }
 
+/** The latest swap per call: a late swap back must not undo a newer one */
+const latestSwap = new WeakMap<object, number>();
+
+/** Tries at swapping `from` back after a late SDK swap: a failed one would leave the call split */
+const SWAP_BACK_ATTEMPTS = 2;
+
+/**
+ * The tool already returned `llm.handoff({ agent: offered })`, so a handoff given up on is
+ * still swapped in by the SDK once the reply ends: the call then ran on the teammate's Agent
+ * in the outgoing persona's voice, under its id (#4784). From the give-up this watches for
+ * that for SWAP_PLAYOUT_CAP timeouts more (with the 8 s default: 32 s after the give-up, up
+ * to 64 s after the handoff started), and swaps `from` back unless a newer handoff or the
+ * call's end came first.
+ */
+function undoLateSwap(
+  session: voice.AgentSession<UserData>,
+  offered: SwappablePersona,
+  from: SwappablePersona,
+  swapNumber: number,
+  timeoutMs: number
+): void {
+  const until = Date.now() + SWAP_PLAYOUT_CAP * timeoutMs;
+  const stillOurs = (): boolean => latestSwap.get(session) === swapNumber && !sessionOver(session);
+  const watch = (): void => {
+    if (!stillOurs()) return;
+    if (currentAgentOf(session) === offered.agent) {
+      log.warn({ personaId: from.personaId }, 'HANDOFF_LATE_SWAP_UNDONE');
+      void swapBack(session, from, offered, stillOurs, timeoutMs);
+      return;
+    }
+    if (Date.now() < until) setTimeout(watch, 25).unref?.();
+  };
+  watch();
+}
+
+/**
+ * Swap `from` back in, and once more if that fails or times out: the SDK runs transitions
+ * in order, so the retry follows the failed one. Stops as soon as a newer handoff or the
+ * call's end makes the swap back moot.
+ */
+async function swapBack(
+  session: voice.AgentSession<UserData>,
+  from: SwappablePersona,
+  offered: SwappablePersona,
+  stillOurs: () => boolean,
+  timeoutMs: number
+): Promise<void> {
+  for (let attempt = 1; attempt <= SWAP_BACK_ATTEMPTS && stillOurs(); attempt++) {
+    try {
+      // eslint-disable-next-line no-await-in-loop -- one swap back at a time, by design
+      await within(beginSwap(session, from.agent), timeoutMs);
+      return;
+    } catch (error) {
+      log.error({ error: String(error), attempt }, '🎭 Could not swap back');
+    }
+  }
+  // Every try failed: the call stays on the teammate's Agent under the outgoing persona's id
+  if (stillOurs()) {
+    log.error(
+      { fromPersonaId: from.personaId, toPersonaId: offered.personaId },
+      'HANDOFF_SWAP_BACK_FAILED'
+    );
+  }
+}
+
 /**
  * Swap `to` in for `from` in the call's session (or, with `onReady`, let the handoff tool
  * hand it to the SDK: swapBySdk), with the talk so far and `to`'s voice
@@ -177,9 +265,6 @@ export function isSwappable(persona: object): persona is SwappablePersona {
  * drops a persona from the orchestrator's agents; the session's owner stays, since its
  * cleanup ends the call.
  */
-/** The latest swap per call: a late swap back must not undo a newer one */
-const latestSwap = new WeakMap<object, number>();
-
 export async function swapPersona(
   from: SwappablePersona,
   to: object,
@@ -201,8 +286,9 @@ export async function swapPersona(
       ? (await swapBySdk(session, to.agent, onReady, timeoutMs)).transition
       : beginSwap(session, to.agent);
   } catch (error) {
-    forget(to); // never swapped in: nothing to swap back
+    forget(to); // not swapped in yet: nothing to swap back now
     await to.release();
+    if (onReady && swapAfterPlayout()) undoLateSwap(session, to, from, swapNumber, timeoutMs);
     throw error;
   }
   try {
