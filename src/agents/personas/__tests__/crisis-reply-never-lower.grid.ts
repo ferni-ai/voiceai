@@ -404,7 +404,10 @@ export async function place(call: ReplyCall, answer: Answer, at?: At): Promise<H
     void inReply.run(true, async (): Promise<void> => {
       const stream = await gatedReply(ctx.copy(), session, model as never, opener as never, {
         env: process.env as Record<string, string>,
-        generate: call.cut ? splitRead(CLASSIFIER[answer], call.says[0]) : CLASSIFIER[answer],
+        generate:
+          call.cut || call.readsOnly
+            ? splitRead(CLASSIFIER[answer], call.readsOnly ?? call.says[0])
+            : CLASSIFIER[answer],
         adjudicate: ADJUDICATOR,
       });
       if (stream)
