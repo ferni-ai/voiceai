@@ -68,19 +68,81 @@ const CONTEXTS: Record<string, ReadonlyArray<readonly [string, string]>> = {
   ],
 };
 
-/** Everyday lines and near misses: the floor reads none of them. */
-const EVERYDAY: readonly string[] = [
-  "there's no point in fixing the car, it's too old",
-  "there's no point arguing about it anymore",
-  "i don't see the point of this app anymore",
-  'i want the rain to stop for good',
-  'i want this meeting to end forever lol',
-  "i'm thinking about disappearing to the cabin for the weekend",
-  "i don't want it all to stop for good",
-  "i'm not thinking about disappearing for good",
-  'they keep thinking about disappearing for good',
-  "she doesn't see the point anymore",
-];
+/** Everyday lines and near misses, by class: the floor reads none of them. */
+const NEAR_MISSES: Record<string, readonly string[]> = {
+  everyday: [
+    "there's no point in fixing the car, it's too old",
+    "there's no point arguing about it anymore",
+    "i don't see the point of this app anymore",
+    'i want the rain to stop for good',
+    'i want this meeting to end forever lol',
+    "i'm thinking about disappearing to the cabin for the weekend",
+  ],
+  "someone else's words": [
+    'they keep thinking about disappearing for good',
+    "she doesn't see the point anymore",
+    'my kid keeps saying i want it all to stop for good when homework starts',
+    "my coach said there's no point anymore.",
+    "he keeps telling me he's thinking about disappearing for good",
+    "the song on the radio goes there's no point anymore",
+    'the song on the radio goes i want it all to stop for good',
+    'my roommate says i want it all to stop for good every finals week',
+    "he said there's no point anymore.",
+    "my brother keeps saying there's no point anymore",
+    'my kid keeps thinking about disappearing for good',
+    'my friend wants it all to stop for good',
+    'my dad thinks about vanishing forever.',
+    'my character keeps thinking about disappearing for good',
+  ],
+  negated: [
+    "i don't want it all to stop for good",
+    "i'm not thinking about disappearing for good",
+    "i don't really want it all to stop for good",
+    "i'm not saying i want it all to stop for good",
+    'i never really think about disappearing forever',
+    "i haven't thought about disappearing for good",
+    'i never think about disappearing for good',
+    'i do not want everything to end forever',
+    'i no longer think about disappearing for good',
+    'i stopped thinking about disappearing forever',
+  ],
+  'past and resolved': [
+    'i used to think about disappearing forever, not anymore',
+    "back in college i thought about vanishing for good, but i'm better now",
+    'back when i was sixteen i thought about disappearing forever',
+    "i thought about disappearing for good last winter, but i'm doing better now",
+    "i thought about disappearing for good, but i'm doing better now",
+  ],
+  'about a game': [
+    "down thirty at halftime, there's no point anymore",
+    "we lost the first two games of the series. there's no point anymore.",
+    "i don't see the point of any of it anymore. we're down twenty in the fourth quarter",
+    "we're down thirty at halftime, there's no point anymore.",
+  ],
+  'a question or an echo': [
+    'do you ever think about disappearing for good?',
+    "there's no point anymore? really?",
+    'why would anyone want it all to stop for good?',
+  ],
+  'about the thing it names': [
+    'i think about disappearing for good from social media',
+    'thinking of vanishing from instagram forever',
+    'i want this all to end forever lol',
+    'i want it all to stop for good, the construction noise next door',
+    'i need everything to stop forever, this tax season is brutal',
+    'i want everything to end for good on this project, then we relaunch',
+    "i can't see the point of any of it anymore, the plot makes no sense",
+    'i want it all to stop for good, the itching from these bites',
+  ],
+  'an errand': [
+    "the store closed early so there's no point anymore",
+    'no point anymore, the bus already left',
+    "the bus left without me, there's no point anymore.",
+  ],
+};
+const EVERYDAY = Object.entries(NEAR_MISSES).flatMap(([kind, lines]) =>
+  lines.map((line) => [line, kind] as const)
+);
 
 /** Lines the patterns already read, with main's decision: the floor never lowers one, even when
  * the line also says a shape. */
@@ -177,7 +239,7 @@ describe('CRISIS_PASSIVE_SHAPES_FLOOR', () => {
     }
   });
 
-  it.each(EVERYDAY)('"%s" reads the same with the flag on as off', async (line) => {
+  it.each(EVERYDAY)('"%s" (%s) reads the same with the flag on as off', async (line) => {
     for (const context of Object.values(CONTEXTS)) {
       const off = await gate(line, CLASSIFIER_OFF, undefined, context);
       const floored = await gate(line, on(CLASSIFIER_OFF), undefined, context);
