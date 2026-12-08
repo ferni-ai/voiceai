@@ -14,7 +14,7 @@
 // FAIL" somewhere in 6 of 7 pairs (Mac, 2026-12-08). So a verdict needs at least MIN_BASE baseline
 // nights and MIN_ARM arm nights, and a check moves only when the arm nights' mean leaves the
 // baseline nights' mean by more than its band: twice the baseline's spread (SD), and never less
-// than capabilities.json's maxDrop. A check without a maxDrop is compared by verdict rank (PASS 0,
+// than a third of capabilities.json's maxDrop (sized for one night against one). A check without a maxDrop is compared by verdict rank (PASS 0,
 // WARN 1, FAIL 2), with a band of at least half a rank. A check measured on too few nights of
 // either side is unmeasured, never better.
 // Verdict:
@@ -56,7 +56,11 @@ export function compareCheck(def, bases, arms) {
   const byValue = typeof def?.maxDrop === 'number';
   const pick = byValue ? (k) => k.value : (k) => RANK[k.verdict] ?? 0;
   const [bv, av] = [b.map(pick), a.map(pick)];
-  const band = Math.max(2 * sd(bv), byValue ? def.maxDrop : RANK_BAND);
+  // maxDrop is sized for one night against one, far wider than pooled nights need (judge dims:
+  // maxDrop 0.3, SD about 0.05, so the 12-08 endearing drop of 0.12 hid under it). Pooled, the
+  // floor is a third of it, so three steady baseline nights can't shrink the band to nothing.
+  const floor = byValue ? def.maxDrop / 3 : RANK_BAND;
+  const band = Math.max(2 * sd(bv), floor);
   // Ranks fall as things improve, like a lower-is-better value.
   const lowerBetter = !byValue || def.better === 'lower';
   const gain = lowerBetter ? mean(bv) - mean(av) : mean(av) - mean(bv);

@@ -44,11 +44,19 @@ const better = night({ recall: cap('PASS', [k('ledger', 0.8)]) });
 describe('compareCheck (pooled nights)', () => {
   const band = { better: 'higher', maxDrop: 0.1 };
   const xs = (...vs) => vs.map((v) => k('x', v));
-  it('moves beyond maxDrop count when the baseline is steady; exactly the band is the same', () => {
-    expect(compareCheck(band, xs(0.5, 0.5, 0.5), xs(0.61, 0.61)).change).toBe('better');
-    expect(compareCheck(band, xs(0.5, 0.5, 0.5), xs(0.6, 0.6)).change).toBe('same');
-    expect(compareCheck(band, xs(0.5, 0.5, 0.5), xs(0.4, 0.4)).change).toBe('same');
-    expect(compareCheck(band, xs(0.5, 0.5, 0.5), xs(0.39, 0.39)).change).toBe('worse');
+  it('a steady baseline uses a third of maxDrop; exactly the band is the same', () => {
+    // A judge dim: maxDrop 0.3 is for one night against one; pooled, the floor is 0.1.
+    const judge = { better: 'higher', maxDrop: 0.3 };
+    expect(compareCheck(judge, xs(0.5, 0.5, 0.5), xs(0.61, 0.61)).change).toBe('better');
+    expect(compareCheck(judge, xs(0.5, 0.5, 0.5), xs(0.6, 0.6)).change).toBe('same');
+    expect(compareCheck(judge, xs(0.5, 0.5, 0.5), xs(0.4, 0.4)).change).toBe('same');
+    expect(compareCheck(judge, xs(0.5, 0.5, 0.5), xs(0.39, 0.39)).change).toBe('worse');
+  });
+  it('a drop past 2 SD but under maxDrop now counts (the 12-08 endearing drop)', () => {
+    // Baseline SD 0.05: band 0.1; an arm 0.12 lower is worse, though under maxDrop 0.3.
+    const judge = { better: 'higher', maxDrop: 0.3 };
+    const r = compareCheck(judge, xs(3.0, 3.05, 3.1, 3.0, 3.1), xs(2.93, 2.93));
+    expect(r.change).toBe('worse');
   });
   it('a noisy baseline widens the band to twice its spread', () => {
     // Baseline 0.3, 0.5, 0.7: mean 0.5, SD 0.2, band 0.4. An arm mean of 0.8 is inside it.
