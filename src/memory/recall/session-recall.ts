@@ -28,8 +28,15 @@ import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
 import { peopleOf } from './people.js';
+import {
+  asksAboutPast,
+  isClosed,
+  validityFields,
+  validityMark,
+  type FactValidity,
+} from './fact-validity-recall.js';
 
-export interface RecallFact {
+export interface RecallFact extends FactValidity {
   entity: string;
   key: string;
   value: string;
@@ -161,9 +168,12 @@ export function recallForTurn(
 ): RecallFact[] {
   const words = contentWords(userText);
   const scored: Array<{ fact: RecallFact; score: number }> = [];
+  const now = blend?.now ?? Date.now();
   for (const fact of snapshot.facts) {
     const id = factId(fact);
     if (surfaced.has(id)) continue;
+    // MEMORY_VALIDITY: no longer true, kept for a turn about how things were.
+    if (isClosed(fact, now) && !asksAboutPast(userText)) continue;
     const named = !SELF_ENTITY.test(fact.entity) && mentions(userText, fact.entity);
     let overlap = 0;
     for (const w of contentWords(`${fact.entity} ${fact.key} ${fact.value}`)) {
@@ -286,7 +296,7 @@ export function formatRecall(
   for (const f of facts) {
     const subject = SELF_ENTITY.test(f.entity) ? who : f.entity;
     // "baker at Rise and Grind" read as his job after he'd moved to Northwind (benchmark, 2026-10-11).
-    const was = f.supersededAt ? ' [no longer true: how things were before]' : '';
+    const was = f.supersededAt ? ' [no longer true: how things were before]' : validityMark(f, now);
     lines.push(
       `- ${subject}: ${f.key.replace(/_/g, ' ')} = ${f.value}${age(f.extractedAt, now)}${was}`
     );
@@ -408,6 +418,7 @@ export async function loadRecallSnapshot(
           ...(typeof d.factType === 'string' ? { factType: d.factType } : {}),
           ...(typeof d.temporalContext === 'string' ? { temporalContext: d.temporalContext } : {}),
           ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
+          ...validityFields(d),
         }))
         .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)
         .filter((f) => !isForgotten(`${f.entity} ${f.key} ${f.value}`, forgotten))
