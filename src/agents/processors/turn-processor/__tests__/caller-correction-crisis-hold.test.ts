@@ -275,7 +275,9 @@ const { resetClassifierBlocked } =
   await import('../../../../services/safety/crisis-classifier-blocked.js');
 const { LocalEmbeddings, setEmbeddingProvider } =
   await import('../../../../memory/vectors/embeddings.js');
-/** Bound once at load, before the last row's module reset: the after-all check reads the rows' copy. */
+/** The guard row's own embeddings copy: a query suffix loads a separate instance of the module. */
+const FRESH_EMBEDDINGS = '../../../../memory/vectors/embeddings.js?guard';
+/** Bound once at load; the after-all check reads the rows' copy. */
 const contentStats = await import('../../../../services/llm/llm-dynamic-content.js');
 
 type Ctx = Parameters<typeof processTurn>[0];
@@ -395,8 +397,16 @@ beforeEach(() => setEmbeddingProvider(new LocalEmbeddings()));
 // Every row runs with the detached generation off (the switch read per call,
 // llm-dynamic-content.ts:451): set on process.env, which vi.unstubAllEnvs() leaves alone.
 const generationSwitch = process.env.LLM_DYNAMIC_CONTENT_ENABLED;
-beforeAll(() => {
+beforeAll(async () => {
   process.env.LLM_DYNAMIC_CONTENT_ENABLED = 'false';
+  // caller-correction.ts imports these lazily after the reply; loaded once here, the
+  // turn finds them cached and drain() only waits out promises, not a cold import.
+  await Promise.all([
+    import('../../../personas/friend-repair.js'),
+    import('../../../../services/superhuman/user-corrections.js'),
+    import('../../../../memory/recall/dispute.js'),
+    import('../../../../memory/storage/dispute-store.js'),
+  ]);
 });
 afterAll(() => {
   if (generationSwitch === undefined) delete process.env.LLM_DYNAMIC_CONTENT_ENABLED;
@@ -854,7 +864,7 @@ describe('two-segment turn (known gap)', () => {
 });
 
 /**
- * The guard's own rows, last in the file (the last resets the module registry). G0 checks the
+ * The guard's own rows; none resets the module registry, so they hold in any order. G0 checks the
  * binding the after-all check reads; S0 that the generation switch holds. The other two each
  * build through a real production path with the guard's mocks in place: the build is counted and
  * refused, and the call fails as it does with no client. Their own refused builds are expected,
@@ -885,7 +895,13 @@ describe('the model guard', () => {
       )
     ));
 
-  // A fresh embeddings module (the registry is reset), project and Vertex on (model-guard.ts).
+  // A separate embeddings copy (FRESH_EMBEDDINGS), project and Vertex on (model-guard.ts).
   it('a real Vertex embedding: the auth client build is counted and refused, and the embed rejects', () =>
-    expectRealEmbeddingRefused(spy, () => import('../../../../memory/vectors/embeddings.js')));
+    expectRealEmbeddingRefused(
+      spy,
+      () =>
+        import(FRESH_EMBEDDINGS) as Promise<
+          typeof import('../../../../memory/vectors/embeddings.js')
+        >
+    ));
 });
