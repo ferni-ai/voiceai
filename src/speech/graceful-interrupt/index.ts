@@ -532,18 +532,8 @@ export function wrapWithInterruptAwareness(
   };
 }
 
-// =============================================================================
-// RE-EXPORT SPEECH WRAPPER
-// =============================================================================
-
-export {
-  wrapSpeechWithInterruptAwareness,
-  createInterruptAwareTransform,
-  markRecoveryComplete,
-  isInRecoveryPhase,
-  type InterruptContext,
-  type WrappedSpeech,
-} from './speech-wrapper.js';
+// The speech wrapper (speech-wrapper.ts) imports this module's state, so it is not
+// re-exported here: that would close an import cycle. Import it from its own file.
 
 // =============================================================================
 // EXPORTS
