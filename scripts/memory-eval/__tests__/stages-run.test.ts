@@ -2,7 +2,7 @@
  * The stage runner (stages-run.ts) with stub deps: what it writes, which note each recall arm
  * answers from, and how supersession closes a fact. All callers and facts are invented.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MemoryHistory } from '../longmem-lib.js';
 import { mapSupersessionStore, runStages, type StageCases, type StageDeps } from '../stages-run.js';
 import type { WrittenFacts } from '../worker-write.js';
@@ -94,6 +94,62 @@ describe('runStages', () => {
       'I teach violin on Tuesdays.',
       'My cat is called Pip.',
       'I moved my lessons to Thursdays now.',
+    ]);
+  });
+
+  it('hands each graded answer to onAnswer once per arm, with the case and its gold', async () => {
+    const seen: Array<[string, string, string, string | null]> = [];
+    await runStages(
+      [FILE],
+      baseDeps({
+        model: echoNote([]),
+        onAnswer: (c, arm, gold, answer) => seen.push([c.ask, arm, gold, answer]),
+      })
+    );
+    expect(seen.map(([ask, arm, gold]) => [ask, arm, gold])).toEqual([
+      ['what is my cat called', 'ours', 'Pip'],
+      ['what is my cat called', 'keyword', 'Pip'],
+      ['what is my cat called', 'full', 'Pip'],
+    ]);
+    // Ours had no note to answer from; both baselines answered from notes holding "Pip".
+    expect(seen.map(([, , , answer]) => answer?.includes('Pip') ?? false)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    const silent: Array<string | null> = [];
+    await runStages([FILE], baseDeps({ onAnswer: (_c, _arm, _gold, a) => silent.push(a) }));
+    expect(silent).toEqual([null, null, null]);
+  });
+
+  it('logs and counts an onAnswer that throws, and still makes every call and scores every arm', async () => {
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((m: unknown) => {
+      errors.push(String(m));
+    });
+    const calls: string[] = [];
+    try {
+      const lines = await runStages(
+        [FILE, { ...FILE, runDate: '2026-05-01' }],
+        baseDeps({
+          model: echoNote([]),
+          onAnswer: (_c, arm) => {
+            calls.push(arm);
+            if (arm === 'keyword') throw new Error('hook broke');
+          },
+        })
+      );
+      expect(calls).toEqual(['ours', 'keyword', 'full', 'ours', 'keyword', 'full']);
+      for (const l of lines.slice(2)) expect(l).toMatchObject({ questions: 2 });
+      // The arm whose hook threw is still scored: its notes held "Pip" both times.
+      expect(lines[3]).toMatchObject({ stage: 'recall', arm: 'keyword', correct: 2 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(errors).toEqual([
+      'onAnswer threw on juno (keyword): Error: hook broke',
+      'onAnswer threw on juno (keyword): Error: hook broke',
+      '2 onAnswer calls threw; the run went on',
     ]);
   });
 
