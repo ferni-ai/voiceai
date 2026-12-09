@@ -105,9 +105,7 @@ function containsRawTransactionDocs(payload: unknown): boolean {
   return Object.keys(obj).some((k) => FORBIDDEN_RAW_TX_KEYS.has(k));
 }
 
-function sanitizeCategoryTotals(
-  raw: readonly CategoryAggregateTotal[]
-): CategoryAggregateTotal[] {
+function sanitizeCategoryTotals(raw: readonly CategoryAggregateTotal[]): CategoryAggregateTotal[] {
   const out: CategoryAggregateTotal[] = [];
   for (const item of raw) {
     if (

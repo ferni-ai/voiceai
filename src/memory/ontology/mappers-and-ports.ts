@@ -23,10 +23,12 @@ export {
   ontologyToWorldFact,
   worldFactToOntology,
   type WorldFactForwardResult,
-  type WorldFactOntologyBundle,
   type WorldFactRecord,
-  type WorldFactReverseResult,
 } from './mapping/world-facts.js';
+export type {
+  WorldFactOntologyBundle,
+  WorldFactReverseResult,
+} from './mapping/world-facts-reverse.js';
 
 export {
   lifeDataToOntology,

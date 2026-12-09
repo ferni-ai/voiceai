@@ -84,10 +84,7 @@ export interface WhoopDailyStorePort {
 }
 
 export type WellnessSignalKind =
-  | 'sleep_deficit_3d'
-  | 'mindful_streak'
-  | 'resting_hr_elevated'
-  | 'activity_dip_3d';
+  'sleep_deficit_3d' | 'mindful_streak' | 'resting_hr_elevated' | 'activity_dip_3d';
 
 export interface DerivedWellnessSignal {
   readonly kind: WellnessSignalKind;
@@ -126,7 +123,8 @@ export function parseAppleHealthV2DailyTotals(raw: unknown): DailyTotalsParseRes
   }
   const obj = raw as Record<string, unknown>;
   const keys = Object.keys(obj);
-  if (keys.some((k) => RAW_SAMPLE_KEYS.has(k))) return { ok: false, reason: 'raw_samples_forbidden' };
+  if (keys.some((k) => RAW_SAMPLE_KEYS.has(k)))
+    return { ok: false, reason: 'raw_samples_forbidden' };
   if (keys.some((k) => FORBIDDEN_META_KEYS.has(k))) {
     return { ok: false, reason: 'source_metadata_forbidden' };
   }

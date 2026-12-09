@@ -127,11 +127,7 @@ export async function resolveContactExternalUriLinks(
 
     const e164 = record.phone ? toE164(record.phone) : null;
     const confidence =
-      normalizedPhone && e164 === normalizedPhone
-        ? 0.98
-        : record.relationshipHint
-          ? 0.9
-          : 0.8;
+      normalizedPhone && e164 === normalizedPhone ? 0.98 : record.relationshipHint ? 0.9 : 0.8;
 
     const safeId = record.contactId.replace(/[^\w:.@-]/g, '_').slice(0, 120);
     links.push({

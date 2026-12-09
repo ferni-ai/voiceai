@@ -145,7 +145,10 @@ export async function readSpotifyMediaSignals(
     };
   }
 
-  const summary = await port.readRollingSummary(userId, Math.max(1, Math.min(opts.windowDays ?? 7, 14)));
+  const summary = await port.readRollingSummary(
+    userId,
+    Math.max(1, Math.min(opts.windowDays ?? 7, 14))
+  );
   if (!summary) {
     return {
       ok: false,
@@ -192,7 +195,10 @@ export async function readSpotifyMediaSignals(
   return {
     ok: true,
     persistedToFacts: 0,
-    genres: summary.topGenres.map((g) => clipText(g, 40)).filter(Boolean).slice(0, 8),
+    genres: summary.topGenres
+      .map((g) => clipText(g, 40))
+      .filter(Boolean)
+      .slice(0, 8),
     artifacts,
     affectSignal,
   };
@@ -226,7 +232,10 @@ export async function readGmailErrandCandidates(
 
   for (const t of threads) {
     if (Object.keys(t as object).some((k) => FORBIDDEN_EMAIL_BODY_KEYS.has(k))) {
-      log.warn({ uid: userId, reason: 'raw_body_forbidden' }, 'Refused raw Gmail body in metadata port');
+      log.warn(
+        { uid: userId, reason: 'raw_body_forbidden' },
+        'Refused raw Gmail body in metadata port'
+      );
       return { ok: false, reason: 'raw_body_forbidden', persistedToFacts: 0, candidates: [] };
     }
     if (!t.threadId.trim()) continue;

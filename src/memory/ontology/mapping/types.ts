@@ -88,7 +88,8 @@ export interface LifeGoalRecord {
   readonly timeframe: string;
   readonly startDate: Date | string;
   readonly targetDate?: Date | string;
-  readonly status: 'not-started' | 'in-progress' | 'on-track' | 'at-risk' | 'completed' | 'abandoned';
+  readonly status:
+    'not-started' | 'in-progress' | 'on-track' | 'at-risk' | 'completed' | 'abandoned';
   readonly progressPercent: number;
   readonly targetValue?: number;
   readonly currentValue?: number;
@@ -216,13 +217,7 @@ export type MindModelReverseResult =
 
 export type ActivityLedgerKind = 'call' | 'text' | 'email' | 'reminder' | 'promise' | 'errand';
 export type ActivityLedgerState =
-  | 'asked'
-  | 'confirmed'
-  | 'scheduled'
-  | 'in_progress'
-  | 'done'
-  | 'failed'
-  | 'cancelled';
+  'asked' | 'confirmed' | 'scheduled' | 'in_progress' | 'done' | 'failed' | 'cancelled';
 
 export interface ActivityLedgerRecord {
   readonly id: string;

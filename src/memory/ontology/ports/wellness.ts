@@ -78,7 +78,11 @@ export async function ingestAppleHealthV2DailyTotals(
   if (!appleHealthV2Enabled(env)) return { ok: false, reason: 'disabled', persistedToFacts: 0 };
   if (!isValidMemberUserId(userId)) return { ok: false, reason: 'not_member', persistedToFacts: 0 };
   if (opts.minorHeld) return { ok: false, reason: 'minor_held', persistedToFacts: 0 };
-  if (!Array.isArray(rawDays) || rawDays.length === 0 || rawDays.length > APPLE_HEALTH_RETENTION_DAYS) {
+  if (
+    !Array.isArray(rawDays) ||
+    rawDays.length === 0 ||
+    rawDays.length > APPLE_HEALTH_RETENTION_DAYS
+  ) {
     return { ok: false, reason: 'invalid_schema', persistedToFacts: 0 };
   }
 
@@ -101,7 +105,10 @@ export async function ingestAppleHealthV2DailyTotals(
     .slice(0, 10);
   const prunedCount = await store.pruneOlderThan(userId, cutoff);
 
-  log.info({ uid: userId, storedCount: parsedDays.length, prunedCount }, 'Stored Apple Health v2 daily totals');
+  log.info(
+    { uid: userId, storedCount: parsedDays.length, prunedCount },
+    'Stored Apple Health v2 daily totals'
+  );
   return { ok: true, storedDates: parsedDays.map((d) => d.date), prunedCount, persistedToFacts: 0 };
 }
 
@@ -145,8 +152,17 @@ export async function disconnectAppleHealthV2(
 }
 
 export type WellnessSignalsResult =
-  | { readonly ok: true; readonly signals: readonly DerivedWellnessSignal[]; readonly persistedToFacts: 0 }
-  | { readonly ok: false; readonly reason: 'disabled' | 'not_member' | 'minor_held'; readonly signals: readonly []; readonly persistedToFacts: 0 };
+  | {
+      readonly ok: true;
+      readonly signals: readonly DerivedWellnessSignal[];
+      readonly persistedToFacts: 0;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: 'disabled' | 'not_member' | 'minor_held';
+      readonly signals: readonly [];
+      readonly persistedToFacts: 0;
+    };
 
 const meanOf = (nums: readonly number[]): number =>
   nums.reduce((sum, n) => sum + n, 0) / Math.max(1, nums.length);
@@ -156,7 +172,10 @@ const meanOf = (nums: readonly number[]): number =>
  * Produces qualitative trend phrasing without writing any health samples or metrics to `facts`.
  */
 export async function readWellnessSignals(
-  sources: { readonly appleHealth?: AppleHealthDailyStorePort; readonly whoop?: WhoopDailyStorePort },
+  sources: {
+    readonly appleHealth?: AppleHealthDailyStorePort;
+    readonly whoop?: WhoopDailyStorePort;
+  },
   userId: string,
   opts: { readonly minorHeld?: boolean } = {},
   env: Env = process.env
@@ -171,12 +190,24 @@ export async function readWellnessSignals(
     return { ok: false, reason: 'minor_held', signals: [], persistedToFacts: 0 };
   }
 
-  const ahDays = sources.appleHealth ? [...(await sources.appleHealth.listDailyTotals(userId, { maxDays: 14 }))] : [];
-  const whoopDays = sources.whoop ? [...(await sources.whoop.listDailyTotals(userId, { maxDays: 14 }))] : [];
+  const ahDays = sources.appleHealth
+    ? [...(await sources.appleHealth.listDailyTotals(userId, { maxDays: 14 }))]
+    : [];
+  const whoopDays = sources.whoop
+    ? [...(await sources.whoop.listDailyTotals(userId, { maxDays: 14 }))]
+    : [];
 
-  const byDate = new Map<string, { asleep: number | null; rhr: number | null; mindful: number | null; steps: number | null }>();
+  const byDate = new Map<
+    string,
+    { asleep: number | null; rhr: number | null; mindful: number | null; steps: number | null }
+  >();
   for (const d of ahDays) {
-    byDate.set(d.date, { asleep: d.asleepMinutes, rhr: d.restingHeartRateBpm, mindful: d.mindfulMinutes, steps: d.steps });
+    byDate.set(d.date, {
+      asleep: d.asleepMinutes,
+      rhr: d.restingHeartRateBpm,
+      mindful: d.mindfulMinutes,
+      steps: d.steps,
+    });
   }
   for (const w of whoopDays) {
     const prev = byDate.get(w.date);
@@ -190,7 +221,11 @@ export async function readWellnessSignals(
 
   const ordered = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => v);
   const source: DerivedWellnessSignal['source'] =
-    ahDays.length > 0 && whoopDays.length > 0 ? 'combined' : whoopDays.length > 0 ? 'whoop' : 'apple_health';
+    ahDays.length > 0 && whoopDays.length > 0
+      ? 'combined'
+      : whoopDays.length > 0
+        ? 'whoop'
+        : 'apple_health';
 
   const signals: DerivedWellnessSignal[] = [];
   const sleepVals = ordered.map((d) => d.asleep).filter((v): v is number => v !== null);
@@ -199,8 +234,12 @@ export async function readWellnessSignals(
     const recent3 = sleepVals.slice(-3);
     if (recent3.every((v) => v <= baseline - 45)) {
       signals.push({
-        kind: 'sleep_deficit_3d', source, trendWords: 'short sleep three nights',
-        baselineDelta: Math.round(meanOf(recent3) - baseline), windowDays: sleepVals.length, ephemeral: true,
+        kind: 'sleep_deficit_3d',
+        source,
+        trendWords: 'short sleep three nights',
+        baselineDelta: Math.round(meanOf(recent3) - baseline),
+        windowDays: sleepVals.length,
+        ephemeral: true,
       });
     }
   }
@@ -209,8 +248,12 @@ export async function readWellnessSignals(
   const recentMindful = mindfulVals.slice(-3);
   if (recentMindful.length === 3 && recentMindful.every((m) => m >= 5)) {
     signals.push({
-      kind: 'mindful_streak', source: 'apple_health', trendWords: 'steady mindfulness three days running',
-      baselineDelta: Math.round(meanOf(recentMindful)), windowDays: mindfulVals.length, ephemeral: true,
+      kind: 'mindful_streak',
+      source: 'apple_health',
+      trendWords: 'steady mindfulness three days running',
+      baselineDelta: Math.round(meanOf(recentMindful)),
+      windowDays: mindfulVals.length,
+      ephemeral: true,
     });
   }
 
@@ -220,12 +263,19 @@ export async function readWellnessSignals(
     const recent2 = rhrVals.slice(-2);
     if (recent2.every((v) => v >= baseline + 5)) {
       signals.push({
-        kind: 'resting_hr_elevated', source, trendWords: 'resting heart rate running higher than usual',
-        baselineDelta: Math.round(meanOf(recent2) - baseline), windowDays: rhrVals.length, ephemeral: true,
+        kind: 'resting_hr_elevated',
+        source,
+        trendWords: 'resting heart rate running higher than usual',
+        baselineDelta: Math.round(meanOf(recent2) - baseline),
+        windowDays: rhrVals.length,
+        ephemeral: true,
       });
     }
   }
 
-  log.debug({ uid: userId, dayCount: ordered.length, signalCount: signals.length }, 'Computed read-time wellness signals');
+  log.debug(
+    { uid: userId, dayCount: ordered.length, signalCount: signals.length },
+    'Computed read-time wellness signals'
+  );
   return { ok: true, signals, persistedToFacts: 0 };
 }

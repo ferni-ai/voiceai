@@ -20,12 +20,7 @@ import { isErasedOrErasing } from '../../utils/erasing-mark.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
-import type {
-  Activity,
-  ActivityChange,
-  ActivityEvent,
-  ActivityState,
-} from './activity.js';
+import type { Activity, ActivityChange, ActivityEvent, ActivityState } from './activity.js';
 import { applyChange, type Refusal } from './activity-change.js';
 import { toActivity } from './activity-parse.js';
 

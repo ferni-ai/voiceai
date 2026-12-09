@@ -59,7 +59,10 @@ export function clipText(raw: string, max: number = DISPLAY_TEXT_MAX): string {
   return raw.normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-export function toIsoOrFallback(value: Date | string | undefined | null, fallbackIso: string): string {
+export function toIsoOrFallback(
+  value: Date | string | undefined | null,
+  fallbackIso: string
+): string {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
   if (typeof value === 'string' && value.includes('T') && !Number.isNaN(Date.parse(value))) {
     return new Date(value).toISOString();

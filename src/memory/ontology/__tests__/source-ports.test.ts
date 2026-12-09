@@ -8,7 +8,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loggerState = vi.hoisted(() => {
   const calls: Array<{ level: string; args: unknown[] }> = [];
@@ -17,7 +17,12 @@ const loggerState = vi.hoisted(() => {
     vi.fn((...args: unknown[]) => {
       calls.push({ level, args });
     });
-  const spy = { debug: make('debug'), info: make('info'), warn: make('warn'), error: make('error') };
+  const spy = {
+    debug: make('debug'),
+    info: make('info'),
+    warn: make('warn'),
+    error: make('error'),
+  };
   const createLoggerSpy = vi.fn((opts?: { module?: string } | string) => {
     modules.push(typeof opts === 'string' ? opts : (opts?.module ?? 'unknown'));
     return spy;
@@ -53,14 +58,49 @@ const UID = 'u-sam-rivera';
 const ALL_ON = { ONTOLOGY_MAPPERS: 'on' };
 const ALL_OFF = { ONTOLOGY_MAPPERS: 'off' };
 
+const PII_NEEDLES = [
+  'Sam Rivera',
+  'Mia',
+  'Biscuit',
+  'Oncology',
+  'Dr. Patel',
+  '555-234-0142',
+  'mia@example.com',
+  'Corner Cafe',
+  'Eastside Vet',
+  'Vet appointment',
+  'Autumn Park',
+  'Walk Biscuit',
+] as const;
+
+function assertZeroPiiLogged(minCalls: number): void {
+  expect(loggerState.calls.length).toBeGreaterThanOrEqual(minCalls);
+  const dumped = JSON.stringify(loggerState.calls);
+  for (const pii of PII_NEEDLES) {
+    expect(dumped).not.toContain(pii);
+  }
+}
+
 describe('PR 2.4 calendar, contacts, finance & media source-record ports', () => {
   beforeEach(() => {
     loggerState.calls.length = 0;
   });
 
+  afterEach(() => {
+    if (loggerState.calls.length > 0) {
+      assertZeroPiiLogged(1);
+    }
+  });
+
   it('performs zero reads and zero writes when ONTOLOGY_MAPPERS is off', async () => {
-    const calPort: CalendarSourcePort = { provider: 'eventkit', listUpcomingEvents: vi.fn(async () => []) };
-    const contactsPort: ContactsSourcePort = { provider: 'ios_contacts', findContacts: vi.fn(async () => []) };
+    const calPort: CalendarSourcePort = {
+      provider: 'eventkit',
+      listUpcomingEvents: vi.fn(async () => []),
+    };
+    const contactsPort: ContactsSourcePort = {
+      provider: 'ios_contacts',
+      findContacts: vi.fn(async () => []),
+    };
     const plaidPort: PlaidLiveTotalsPort = {
       fetchLiveTotals: vi.fn(async () => ({ outcome: 'not_connected' as const })),
     };
@@ -68,19 +108,42 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
     const gmailPort: GmailMetadataSourcePort = { listMetadataThreads: vi.fn(async () => []) };
 
     expect(
-      await readEphemeralCalendarHyperedges(calPort, UID, { startIso: '2026-10-15T00:00:00Z', endIso: '2026-10-16T00:00:00Z' }, ALL_OFF)
+      await readEphemeralCalendarHyperedges(
+        calPort,
+        UID,
+        { startIso: '2026-10-15T00:00:00Z', endIso: '2026-10-16T00:00:00Z' },
+        ALL_OFF
+      )
     ).toMatchObject({ ok: false, reason: 'disabled', persistedToFacts: 0 });
-    expect(await resolveContactExternalUriLinks(contactsPort, UID, { name: 'Mia' }, {}, ALL_OFF)).toMatchObject({
-      ok: false, reason: 'disabled', persistedToFacts: 0,
+    expect(
+      await resolveContactExternalUriLinks(contactsPort, UID, { name: 'Mia' }, {}, ALL_OFF)
+    ).toMatchObject({
+      ok: false,
+      reason: 'disabled',
+      persistedToFacts: 0,
     });
     expect(
-      await readLiveFinanceTotals(plaidPort, UID, { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: true }, ALL_OFF)
-    ).toMatchObject({ ok: false, reason: 'disabled', persistedToFacts: 0, storedTransactionDocs: 0 });
+      await readLiveFinanceTotals(
+        plaidPort,
+        UID,
+        { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: true },
+        ALL_OFF
+      )
+    ).toMatchObject({
+      ok: false,
+      reason: 'disabled',
+      persistedToFacts: 0,
+      storedTransactionDocs: 0,
+    });
     expect(await readSpotifyMediaSignals(spotifyPort, UID, {}, ALL_OFF)).toMatchObject({
-      ok: false, reason: 'disabled', persistedToFacts: 0,
+      ok: false,
+      reason: 'disabled',
+      persistedToFacts: 0,
     });
     expect(await readGmailErrandCandidates(gmailPort, UID, {}, ALL_OFF)).toMatchObject({
-      ok: false, reason: 'disabled', persistedToFacts: 0,
+      ok: false,
+      reason: 'disabled',
+      persistedToFacts: 0,
     });
 
     expect(calPort.listUpcomingEvents).not.toHaveBeenCalled();
@@ -103,14 +166,30 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
     const port: CalendarSourcePort = {
       provider: 'google_calendar',
       listUpcomingEvents: async () => [
-        { id: 'ev-1', provider: 'google_calendar', title: 'Oncology follow-up with Dr. Patel', startIso: '2026-10-15T14:00:00.000Z', endIso: '2026-10-15T15:00:00.000Z' },
-        { id: 'ev-2', provider: 'google_calendar', title: 'Walk Biscuit in Laurelhurst Park', startIso: '2026-10-15T17:00:00.000Z', endIso: '2026-10-15T17:45:00.000Z' },
+        {
+          id: 'ev-1',
+          provider: 'google_calendar',
+          title: 'Oncology follow-up with Dr. Patel',
+          startIso: '2026-10-15T14:00:00.000Z',
+          endIso: '2026-10-15T15:00:00.000Z',
+        },
+        {
+          id: 'ev-2',
+          provider: 'google_calendar',
+          title: 'Walk Biscuit in Laurelhurst Park',
+          startIso: '2026-10-15T17:00:00.000Z',
+          endIso: '2026-10-15T17:45:00.000Z',
+        },
       ],
     };
     const res = await readEphemeralCalendarHyperedges(
       port,
       UID,
-      { startIso: '2026-10-15T00:00:00.000Z', endIso: '2026-10-16T00:00:00.000Z', now: new Date('2026-10-15T10:00:00.000Z') },
+      {
+        startIso: '2026-10-15T00:00:00.000Z',
+        endIso: '2026-10-16T00:00:00.000Z',
+        now: new Date('2026-10-15T10:00:00.000Z'),
+      },
       ALL_ON
     );
     expect(res.ok).toBe(true);
@@ -122,6 +201,7 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
     expect(res.items[0]?.hyperedge.sensitivity).toBe('private_sensitive');
     expect(res.items[1]?.titleMasked).toBe(false);
     expect(res.items[1]?.renderedTitle).toContain('Walk Biscuit');
+    assertZeroPiiLogged(1);
   });
 
   it('resolves contacts into ExternalUriLink anchors without copying phones or emails to facts', async () => {
@@ -129,12 +209,22 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
       provider: 'ios_contacts',
       findContacts: async () => [
         {
-          contactId: 'ios-mia-1', provider: 'ios_contacts', displayName: 'Mia Rivera',
-          relationshipHint: 'sister', phone: '(555) 234-0142', email: 'mia@example.com',
+          contactId: 'ios-mia-1',
+          provider: 'ios_contacts',
+          displayName: 'Mia Rivera',
+          relationshipHint: 'sister',
+          phone: '(555) 234-0142',
+          email: 'mia@example.com',
         },
       ],
     };
-    const res = await resolveContactExternalUriLinks(port, UID, { name: 'Mia', phone: '555-234-0142' }, {}, ALL_ON);
+    const res = await resolveContactExternalUriLinks(
+      port,
+      UID,
+      { name: 'Mia', phone: '555-234-0142' },
+      {},
+      ALL_ON
+    );
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.persistedToFacts).toBe(0);
@@ -142,6 +232,7 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
     expect(res.links[0]?.hasDialablePhone).toBe(true);
     expect(JSON.stringify(res.links)).not.toContain('234-0142');
     expect(JSON.stringify(res.links)).not.toContain('mia@example.com');
+    assertZeroPiiLogged(1);
   });
 
   it('enforces 0 raw bank transaction docs in Plaid live finance port and checks Spotify/Gmail boundaries', async () => {
@@ -149,42 +240,78 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
       fetchLiveTotals: async () => ({
         outcome: 'data',
         data: {
-          periodStart: '2026-10-01', periodEnd: '2026-10-15', accountCount: 2,
-          categoryTotals: [{ category: 'groceries', totalAmount: 312.45, currency: 'USD', transactionCount: 6 }],
-          totalOutflow: 940.1, totalInflow: 3200, currency: 'USD',
+          periodStart: '2026-10-01',
+          periodEnd: '2026-10-15',
+          accountCount: 2,
+          categoryTotals: [
+            { category: 'groceries', totalAmount: 312.45, currency: 'USD', transactionCount: 6 },
+          ],
+          totalOutflow: 940.1,
+          totalInflow: 3200,
+          currency: 'USD',
         },
       }),
     };
     expect(
-      await readLiveFinanceTotals(cleanPlaid, UID, { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: false }, ALL_ON)
-    ).toMatchObject({ ok: false, reason: 'needs_verification', persistedToFacts: 0, storedTransactionDocs: 0 });
+      await readLiveFinanceTotals(
+        cleanPlaid,
+        UID,
+        { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: false },
+        ALL_ON
+      )
+    ).toMatchObject({
+      ok: false,
+      reason: 'needs_verification',
+      persistedToFacts: 0,
+      storedTransactionDocs: 0,
+    });
     expect(
-      await readLiveFinanceTotals(cleanPlaid, UID, { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: true }, ALL_ON)
+      await readLiveFinanceTotals(
+        cleanPlaid,
+        UID,
+        { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: true },
+        ALL_ON
+      )
     ).toMatchObject({ ok: true, persistedToFacts: 0, storedTransactionDocs: 0 });
 
     const leakyPlaid: PlaidLiveTotalsPort = {
       fetchLiveTotals: async () => ({
         outcome: 'data',
         data: {
-          periodStart: '2026-10-01', periodEnd: '2026-10-15', accountCount: 1,
-          categoryTotals: [], totalOutflow: 50, totalInflow: 0, currency: 'USD',
+          periodStart: '2026-10-01',
+          periodEnd: '2026-10-15',
+          accountCount: 1,
+          categoryTotals: [],
+          totalOutflow: 50,
+          totalInflow: 0,
+          currency: 'USD',
           transactions: [{ id: 'tx-1', merchant: 'Corner Cafe', amount: 50 }],
         } as never,
       }),
     };
     expect(
-      await readLiveFinanceTotals(leakyPlaid, UID, { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: true }, ALL_ON)
+      await readLiveFinanceTotals(
+        leakyPlaid,
+        UID,
+        { startDate: '2026-10-01', endDate: '2026-10-15', verifiedCaller: true },
+        ALL_ON
+      )
     ).toEqual({
-      ok: false, reason: 'raw_transactions_forbidden', summary: null,
-      persistedToFacts: 0, storedTransactionDocs: 0,
+      ok: false,
+      reason: 'raw_transactions_forbidden',
+      summary: null,
+      persistedToFacts: 0,
+      storedTransactionDocs: 0,
     });
 
     const spotifyRes = await readSpotifyMediaSignals(
       {
         readRollingSummary: async () => ({
-          windowDays: 7, topGenres: ['indie folk'],
+          windowDays: 7,
+          topGenres: ['indie folk'],
           topTrackUris: [{ uri: 'spotify:track:abc', label: 'Autumn Park' }],
-          meanValence: 0.72, meanEnergy: 0.45,
+          meanValence: 0.72,
+          meanEnergy: 0.45,
         }),
       },
       UID,
@@ -192,13 +319,21 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
       ALL_ON
     );
     expect(spotifyRes).toMatchObject({
-      ok: true, persistedToFacts: 0, affectSignal: { transient: true, assertedAsMoodFact: false },
+      ok: true,
+      persistedToFacts: 0,
+      affectSignal: { transient: true, assertedAsMoodFact: false },
     });
 
     const gmailOk = await readGmailErrandCandidates(
       {
         listMetadataThreads: async () => [
-          { threadId: 'thr-1', subject: 'Vet appointment for Biscuit', senderDisplay: 'Eastside Vet', receivedAt: '2026-10-14T10:00:00Z', replyOwed: true },
+          {
+            threadId: 'thr-1',
+            subject: 'Vet appointment for Biscuit',
+            senderDisplay: 'Eastside Vet',
+            receivedAt: '2026-10-14T10:00:00Z',
+            replyOwed: true,
+          },
         ],
       },
       UID,
@@ -215,20 +350,27 @@ describe('PR 2.4 calendar, contacts, finance & media source-record ports', () =>
     const gmailRawBody = await readGmailErrandCandidates(
       {
         listMetadataThreads: async () => [
-          { threadId: 'thr-2', subject: 'Hi', senderDisplay: 'Mia', receivedAt: '2026-10-14T10:00:00Z', replyOwed: true, body: 'Full email body' } as never,
+          {
+            threadId: 'thr-2',
+            subject: 'Hi',
+            senderDisplay: 'Mia',
+            receivedAt: '2026-10-14T10:00:00Z',
+            replyOwed: true,
+            body: 'Full email body',
+          } as never,
         ],
       },
       UID,
       {},
       ALL_ON
     );
-    expect(gmailRawBody).toEqual({ ok: false, reason: 'raw_body_forbidden', persistedToFacts: 0, candidates: [] });
-
-    expect(loggerState.calls.length).toBeGreaterThan(0);
-    const dumped = JSON.stringify(loggerState.calls);
-    for (const pii of ['Sam Rivera', 'Mia', 'Biscuit', 'Oncology', '555-234-0142', 'mia@example.com', 'Corner Cafe']) {
-      expect(dumped).not.toContain(pii);
-    }
+    expect(gmailRawBody).toEqual({
+      ok: false,
+      reason: 'raw_body_forbidden',
+      persistedToFacts: 0,
+      candidates: [],
+    });
+    assertZeroPiiLogged(4);
   });
 
   it('enforces static memory-purity across domain/, mapping/, ports/, and use-cases/', () => {

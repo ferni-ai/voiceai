@@ -6,7 +6,7 @@
  * Fictional fixtures only (Sam Rivera, Mia).
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loggerState = vi.hoisted(() => {
   const calls: Array<{ level: string; args: unknown[] }> = [];
@@ -15,7 +15,12 @@ const loggerState = vi.hoisted(() => {
     vi.fn((...args: unknown[]) => {
       calls.push({ level, args });
     });
-  const spy = { debug: make('debug'), info: make('info'), warn: make('warn'), error: make('error') };
+  const spy = {
+    debug: make('debug'),
+    info: make('info'),
+    warn: make('warn'),
+    error: make('error'),
+  };
   const createLoggerSpy = vi.fn((opts?: { module?: string } | string) => {
     modules.push(typeof opts === 'string' ? opts : (opts?.module ?? 'unknown'));
     return spy;
@@ -93,17 +98,45 @@ function createMemoryFirestore() {
   return { db, docs };
 }
 
-function makeDay(date: string, overrides: Partial<AppleHealthDailyTotals> = {}): AppleHealthDailyTotals {
+function makeDay(
+  date: string,
+  overrides: Partial<AppleHealthDailyTotals> = {}
+): AppleHealthDailyTotals {
   return {
-    date, asleepMinutes: 460, inBedMinutes: 495, bedtimeSlot15m: '22:30', wakeSlot15m: '06:30',
-    steps: 8500, workoutCount: 1, workoutMinutes: 35, workoutCoarseTypes: ['walk'],
-    restingHeartRateBpm: 58, mindfulMinutes: 10, ...overrides,
+    date,
+    asleepMinutes: 460,
+    inBedMinutes: 495,
+    bedtimeSlot15m: '22:30',
+    wakeSlot15m: '06:30',
+    steps: 8500,
+    workoutCount: 1,
+    workoutMinutes: 35,
+    workoutCoarseTypes: ['walk'],
+    restingHeartRateBpm: 58,
+    mindfulMinutes: 10,
+    ...overrides,
   };
+}
+
+const WELLNESS_PII = ['Sam Rivera', 'Mia', 'Biscuit', 'Apple Watch Ultra'] as const;
+
+function assertZeroWellnessPiiLogged(minCalls: number): void {
+  expect(loggerState.calls.length).toBeGreaterThanOrEqual(minCalls);
+  const dumped = JSON.stringify(loggerState.calls);
+  for (const pii of WELLNESS_PII) {
+    expect(dumped).not.toContain(pii);
+  }
 }
 
 describe('PR 2.4 Apple Health v2 & Whoop WellnessSignals port', () => {
   beforeEach(() => {
     loggerState.calls.length = 0;
+  });
+
+  afterEach(() => {
+    if (loggerState.calls.length > 0) {
+      assertZeroWellnessPiiLogged(1);
+    }
   });
 
   it('is a zero-read/zero-write no-op when APPLE_HEALTH_V2 and WELLNESS_SIGNALS are off', async () => {
@@ -114,14 +147,24 @@ describe('PR 2.4 Apple Health v2 & Whoop WellnessSignals port', () => {
       countDailyTotals: vi.fn(async () => 0),
       pruneOlderThan: vi.fn(async () => 0),
     };
-    expect(await ingestAppleHealthV2DailyTotals(spyStore, UID, [makeDay('2026-10-15')], {}, ALL_OFF)).toEqual({
-      ok: false, reason: 'disabled', persistedToFacts: 0,
+    expect(
+      await ingestAppleHealthV2DailyTotals(spyStore, UID, [makeDay('2026-10-15')], {}, ALL_OFF)
+    ).toEqual({
+      ok: false,
+      reason: 'disabled',
+      persistedToFacts: 0,
     });
     expect(await disconnectAppleHealthV2(spyStore, UID, ALL_OFF)).toEqual({
-      ok: false, reason: 'disabled', deletedCount: 0, remainingCount: 0,
+      ok: false,
+      reason: 'disabled',
+      deletedCount: 0,
+      remainingCount: 0,
     });
     expect(await readWellnessSignals({ appleHealth: spyStore }, UID, {}, ALL_OFF)).toEqual({
-      ok: false, reason: 'disabled', signals: [], persistedToFacts: 0,
+      ok: false,
+      reason: 'disabled',
+      signals: [],
+      persistedToFacts: 0,
     });
 
     expect(spyStore.writeDailyTotals).not.toHaveBeenCalled();
@@ -138,10 +181,22 @@ describe('PR 2.4 Apple Health v2 & Whoop WellnessSignals port', () => {
     const store = firestoreAppleHealthDailyStore(db);
 
     expect(
-      await ingestAppleHealthV2DailyTotals(store, UID, [{ ...makeDay('2026-10-15'), samples: [{ bpm: 72 }] }], {}, ALL_ON)
+      await ingestAppleHealthV2DailyTotals(
+        store,
+        UID,
+        [{ ...makeDay('2026-10-15'), samples: [{ bpm: 72 }] }],
+        {},
+        ALL_ON
+      )
     ).toEqual({ ok: false, reason: 'raw_samples_forbidden', persistedToFacts: 0 });
     expect(
-      await ingestAppleHealthV2DailyTotals(store, UID, [{ ...makeDay('2026-10-15'), sourceName: 'Apple Watch Ultra' }], {}, ALL_ON)
+      await ingestAppleHealthV2DailyTotals(
+        store,
+        UID,
+        [{ ...makeDay('2026-10-15'), sourceName: 'Apple Watch Ultra' }],
+        {},
+        ALL_ON
+      )
     ).toEqual({ ok: false, reason: 'source_metadata_forbidden', persistedToFacts: 0 });
     expect(docs.size).toBe(0);
 
@@ -154,7 +209,13 @@ describe('PR 2.4 Apple Health v2 & Whoop WellnessSignals port', () => {
       makeDay('2026-10-14', { asleepMinutes: 340, restingHeartRateBpm: 65, mindfulMinutes: 12 }),
       makeDay('2026-10-15', { asleepMinutes: 330, restingHeartRateBpm: 66, mindfulMinutes: 15 }),
     ];
-    const ing = await ingestAppleHealthV2DailyTotals(store, UID, days, { now: new Date('2026-10-15T12:00:00Z') }, ALL_ON);
+    const ing = await ingestAppleHealthV2DailyTotals(
+      store,
+      UID,
+      days,
+      { now: new Date('2026-10-15T12:00:00Z') },
+      ALL_ON
+    );
     expect(ing).toMatchObject({ ok: true, persistedToFacts: 0 });
     await store.writeDailyTotals(OTHER_UID, makeDay('2026-10-15'));
 
@@ -173,15 +234,13 @@ describe('PR 2.4 Apple Health v2 & Whoop WellnessSignals port', () => {
     // Disconnect deletes 100% of apple_health_data/{uid}/daily while sparing OTHER_UID
     const disc = await disconnectAppleHealthV2(store, UID, ALL_ON);
     expect(disc).toEqual({ ok: true, deletedCount: 7, remainingCount: 0 });
-    expect([...docs.keys()].filter((k) => k.startsWith(`apple_health_data/${UID}/daily/`))).toHaveLength(0);
+    expect(
+      [...docs.keys()].filter((k) => k.startsWith(`apple_health_data/${UID}/daily/`))
+    ).toHaveLength(0);
     expect(docs.has(`apple_health_data/${OTHER_UID}/daily/2026-10-15`)).toBe(true);
 
     // Non-vacuous log spy + zero PII leak proof
-    expect(loggerState.calls.length).toBeGreaterThan(0);
-    const dumped = JSON.stringify(loggerState.calls);
-    for (const pii of ['Sam Rivera', 'Mia', 'Apple Watch Ultra']) {
-      expect(dumped).not.toContain(pii);
-    }
+    assertZeroWellnessPiiLogged(4);
   });
 
   it('fails closed with remnants_remaining if disconnect read-back sees leftover daily docs', async () => {
@@ -193,7 +252,10 @@ describe('PR 2.4 Apple Health v2 & Whoop WellnessSignals port', () => {
       pruneOlderThan: async () => 0,
     };
     expect(await disconnectAppleHealthV2(brokenStore, UID, ALL_ON)).toEqual({
-      ok: false, reason: 'remnants_remaining', deletedCount: 1, remainingCount: 2,
+      ok: false,
+      reason: 'remnants_remaining',
+      deletedCount: 1,
+      remainingCount: 2,
     });
   });
 });

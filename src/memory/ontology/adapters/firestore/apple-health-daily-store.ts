@@ -58,7 +58,9 @@ export function firestoreAppleHealthDailyStore(db: Firestore): AppleHealthDailyS
       }
       const checked = parseAppleHealthV2DailyTotals(day);
       if (!checked.ok) {
-        throw new Error(`apple-health-daily-store: refusing invalid daily totals (${checked.reason})`);
+        throw new Error(
+          `apple-health-daily-store: refusing invalid daily totals (${checked.reason})`
+        );
       }
       const ref = appleHealthDailyCollection(db, userId).doc(day.date);
       const payload = cleanForFirestore(checked.day);
@@ -73,7 +75,9 @@ export function firestoreAppleHealthDailyStore(db: Firestore): AppleHealthDailyS
         1,
         Math.min(opts.maxDays ?? APPLE_HEALTH_RETENTION_DAYS, APPLE_HEALTH_RETENTION_DAYS)
       );
-      const snap = await appleHealthDailyCollection(db, userId).limit(cap * 2).get();
+      const snap = await appleHealthDailyCollection(db, userId)
+        .limit(cap * 2)
+        .get();
       const out: AppleHealthDailyTotals[] = [];
       for (const doc of snap.docs) {
         const parsed = parseAppleHealthV2DailyTotals({ date: doc.id, ...(doc.data() as object) });

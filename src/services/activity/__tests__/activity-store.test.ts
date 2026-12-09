@@ -3,7 +3,7 @@
  * Fictional fixtures only (Sam Rivera, Mia, Biscuit, 555-0142).
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loggerState = vi.hoisted(() => {
   const calls: Array<{ level: string; args: unknown[] }> = [];
@@ -12,7 +12,12 @@ const loggerState = vi.hoisted(() => {
     vi.fn((...args: unknown[]) => {
       calls.push({ level, args });
     });
-  const spy = { debug: make('debug'), info: make('info'), warn: make('warn'), error: make('error') };
+  const spy = {
+    debug: make('debug'),
+    info: make('info'),
+    warn: make('warn'),
+    error: make('error'),
+  };
   const createLoggerSpy = vi.fn((opts?: { module?: string } | string) => {
     modules.push(typeof opts === 'string' ? opts : (opts?.module ?? 'unknown'));
     return spy;
@@ -49,7 +54,8 @@ function createMemoryFirestore(seed: Record<string, Record<string, unknown>> = {
       filters: Array<{ field: string; val: unknown }> = [],
       maxLimit = Infinity
     ): Record<string, unknown> => ({
-      where: (field: string, _op: string, val: unknown) => query([...filters, { field, val }], maxLimit),
+      where: (field: string, _op: string, val: unknown) =>
+        query([...filters, { field, val }], maxLimit),
       limit: (n: number) => query(filters, n),
       doc: (id: string) => docRef(`${path}/${id}`),
       get: async () => {
@@ -91,9 +97,32 @@ function createMemoryFirestore(seed: Record<string, Record<string, unknown>> = {
   return { db, docs };
 }
 
+const ACTIVITY_PII = [
+  'Sam Rivera',
+  'Mia',
+  'Biscuit',
+  '555-0142',
+  'See you at 11am',
+  'Confirmed Sunday brunch',
+] as const;
+
+function assertZeroActivityPiiLogged(minCalls: number): void {
+  expect(loggerState.calls.length).toBeGreaterThanOrEqual(minCalls);
+  const serializedLogs = JSON.stringify(loggerState.calls);
+  for (const pii of ACTIVITY_PII) {
+    expect(serializedLogs).not.toContain(pii);
+  }
+}
+
 describe('firestoreActivityStore (#2959)', () => {
   beforeEach(() => {
     loggerState.calls.length = 0;
+  });
+
+  afterEach(() => {
+    if (loggerState.calls.length > 0) {
+      assertZeroActivityPiiLogged(1);
+    }
   });
 
   it('runs full transactional lifecycle, appends ordered events, and deduplicates by idempotency key', async () => {
@@ -179,11 +208,7 @@ describe('firestoreActivityStore (#2959)', () => {
 
     expect(MODULE_LOAD_LOGGER_SNAPSHOT.createLoggerCallCount).toBeGreaterThanOrEqual(1);
     expect(MODULE_LOAD_LOGGER_SNAPSHOT.registeredModules).toContain('activity-store');
-    expect(loggerState.calls.length).toBeGreaterThan(0);
-    const serializedLogs = JSON.stringify(loggerState.calls);
-    expect(serializedLogs).not.toContain('Mia');
-    expect(serializedLogs).not.toContain('555-0142');
-    expect(serializedLogs).not.toContain('See you at 11am');
+    assertZeroActivityPiiLogged(4);
   });
 
   it('refuses non-member ids and users currently erasing without writing', async () => {
@@ -196,7 +221,11 @@ describe('firestoreActivityStore (#2959)', () => {
       op: 'create',
       key: 'k-1',
       source: 'voice',
-      record: { kind: 'reminder', subject: { name: 'Biscuit' }, asked: { at: CREATED_AT, sessionId: 's-1' } },
+      record: {
+        kind: 'reminder',
+        subject: { name: 'Biscuit' },
+        asked: { at: CREATED_AT, sessionId: 's-1' },
+      },
     });
     expect(anon).toEqual({ ok: false, reason: 'not_member' });
 
@@ -204,7 +233,11 @@ describe('firestoreActivityStore (#2959)', () => {
       op: 'create',
       key: 'k-2',
       source: 'voice',
-      record: { kind: 'reminder', subject: { name: 'Biscuit' }, asked: { at: CREATED_AT, sessionId: 's-1' } },
+      record: {
+        kind: 'reminder',
+        subject: { name: 'Biscuit' },
+        asked: { at: CREATED_AT, sessionId: 's-1' },
+      },
     });
     expect(erasing).toEqual({ ok: false, reason: 'erased' });
     expect(docs.size).toBe(1);
@@ -218,5 +251,6 @@ describe('firestoreActivityStore (#2959)', () => {
     const store = firestoreActivityStore(db);
     expect(await store.listByUser(UID)).toEqual([]);
     expect(loggerState.calls.some((c) => c.level === 'warn')).toBe(true);
+    assertZeroActivityPiiLogged(1);
   });
 });
