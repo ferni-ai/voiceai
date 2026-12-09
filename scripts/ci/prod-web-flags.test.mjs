@@ -39,7 +39,17 @@ describe('prod web flags', () => {
     expect(flags.VITE_PROMISES_PANEL).toBe('true'); // `vars.VITE_PROMISES_PANEL || 'true'`
     expect(flags.VITE_VENMO_CHIP_IN).toBe('true');
     expect(flags.VITE_TRY_FIRST).toBe('true'); // `vars.VITE_TRY_FIRST || 'true'`
-    expect(flags.VITE_CALL_WRAP_UP).toBe('');
+    expect(flags.VITE_CALL_WRAP_UP).toBe('true');
+    expect(flags.VITE_CALL_ROOM).toBe('true');
+    expect(flags.VITE_SPEAKER_CUES).toBe('true');
+    expect(flags.VITE_CAPTIONS_V2).toBe('true');
+    expect(flags.VITE_CAPTIONS_BREATH).toBe('true');
+    expect(flags.VITE_CAPTIONS_HEARD).toBe('true');
+    expect(flags.VITE_WEB_AUDIO_START_WATCH).toBe('true');
+    expect(flags.VITE_AGENT_DROP_PROMPT).toBe('true');
+    expect(flags.VITE_CALM_IDLE).toBe('true');
+    expect(flags.VITE_IDLE_LIFE).toBe('true');
+    expect(flags.VITE_APPLE_WEB_SIGNIN).toBe('');
     // The real account never reaches the walk; an unset one stays unset (chip-in stays off)
     expect(flags.VITE_VENMO_HANDLE).toBe(PLACEHOLDERS.VITE_VENMO_HANDLE);
     expect(webFlags(workflow, {}).VITE_VENMO_HANDLE).toBe('');
@@ -133,11 +143,22 @@ describe('prod web flags', () => {
     const walks = ['.github/workflows/menu-e2e.yml', '.github/workflows/signed-in-e2e.yml'].map(
       (file) => [file, readFileSync(file, 'utf8')]
     );
+    const defaultOn = new Set([...motion, ...calmIdle, 'VITE_AGENT_DROP_PROMPT']);
     for (const name of [...motion, ...calmIdle, ...switches]) {
-      expect(build[name], `${WEB_BUILD} Build frontend: ${name}`).toBe(`\${{ vars.${name} }}`);
-      expect(resolve(name, build[name], {}), `${name} default`).toBe('');
+      const expr = defaultOn.has(name)
+        ? `\${{ vars.${name} || 'true' }}`
+        : `\${{ vars.${name} }}`;
+      expect(build[name], `${WEB_BUILD} Build frontend: ${name}`).toBe(expr);
+      expect(resolve(name, build[name], {}), `${name} default`).toBe(
+        defaultOn.has(name) ? 'true' : ''
+      );
+      if (defaultOn.has(name)) {
+        expect(resolve(name, build[name], { [name]: 'false' }), `${name} kill switch`).toBe(
+          'false'
+        );
+      }
       expect(image, `deploy-production.yml build-arg ${name}`).toContain(
-        `--build-arg ${name}="\${{ vars.${name} }}"`
+        `--build-arg ${name}="${expr}"`
       );
       expect(dockerfile, `Dockerfile.ui ARG ${name}`).toMatch(new RegExp(`^ARG ${name}=""$`, 'm'));
       expect(dockerfile, `Dockerfile.ui ENV ${name}`).toContain(`${name}=$${name}`);

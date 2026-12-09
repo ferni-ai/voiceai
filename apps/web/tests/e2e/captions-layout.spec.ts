@@ -62,6 +62,14 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('.ferni-captions.ferni-captions--visible')).toBeVisible();
     await expect(page.locator('.ferni-captions .ferni-moment')).toHaveCount(1);
     await page.waitForTimeout(500); // layout follows the connect transition
+    // With VITE_CAPTIONS_BREATH enabled, staggered word-rise animations
+    // (translateY) temporarily inflate scrollHeight by ~1-6px while in flight.
+    await page.evaluate(async () => {
+      const words = document.querySelectorAll<HTMLElement>('.ferni-captions .ferni-caption-word');
+      await Promise.all(
+        [...words].flatMap((w) => w.getAnimations().map((a) => a.finished.catch(() => {})))
+      );
+    });
 
     const geometry = await page.evaluate(() => {
       const box = (selector: string): Box | null => {

@@ -107,8 +107,9 @@ export async function showPostCallCard(options: PostCallOptions = {}): Promise<v
   };
   document.addEventListener('ferni:connected', onConnected, { once: true });
 
-  // The tracker keeps the last call's session until the next call starts.
-  const session = conversationTracker.getCurrentSession();
+  // The tracker preserves the just-ended session until the next call starts.
+  const session =
+    conversationTracker.getCurrentSession() ?? conversationTracker.getLastEndedSession?.() ?? null;
   const startMs = callStartedAt(session?.startTime);
   const data = await loadAfterCallData(startMs, session?.insights ?? []);
   if (newCallStarted) return;

@@ -24,8 +24,9 @@ export const SPEAKER_CUES_CSS = `
 #coach.cue-user-speaking .speaker-cues__mic-ring { opacity: calc(0.4 + var(--cue-mic-level, 0) * 0.6); }
 @keyframes speakerCuesGlow { 0%, 100% { opacity: 0.7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes speakerCuesBreath { 0%, 100% { opacity: 0.25; transform: scale(0.98); } 50% { opacity: 0.5; transform: scale(1.02); } }
+#coach { position: relative; }
 .speaker-cues__interrupt {
-  position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); z-index: 2;
+  position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 2;
   min-height: 44px; padding: 0 18px; border-radius: 9999px; white-space: nowrap; cursor: pointer;
   border: 1px solid var(--color-border-subtle); background: var(--color-background-elevated);
   color: var(--color-text-primary); font: inherit; font-size: 14px;
