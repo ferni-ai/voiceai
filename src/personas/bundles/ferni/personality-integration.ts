@@ -80,7 +80,7 @@ import {
   getVoiceEmotionAdjustment,
   fromVoiceEmotionResult,
   type VoicePersonalityAdjustment,
-} from './voice-emotion-personality.js';
+} from '../../shared/voice-emotion-personality.js';
 
 // NEW: Memory Callbacks
 import { memoryPersonalityBridge, type MemoryCallback } from '../../shared/memory-personality-bridge.js';
@@ -95,7 +95,7 @@ import {
   applyPaceToExpression,
   fromVoicePaceData,
   type PacePersonalityAdjustment,
-} from './voice-pace-personality.js';
+} from '../../shared/voice-pace-personality.js';
 
 const log = createLogger({ module: 'ferni-personality-integration' });
 
