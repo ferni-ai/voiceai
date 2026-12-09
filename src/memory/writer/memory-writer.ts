@@ -40,6 +40,7 @@ import {
   FACT_VERSION_V1,
   isFactId,
   isSingleValued,
+  isSourceRef,
   isV1Attribute,
   isValidScopeTag,
   normalizeValue,
@@ -78,6 +79,7 @@ export interface FactProposal {
   /** Unique per proposed fact within the source, e.g. `${sessionId}:${n}`. */
   readonly sourceKey: string;
   readonly validFrom?: string | null;
+  readonly validTo?: string | null;
   readonly confidence?: number;
   readonly sensitive?: boolean;
   readonly sourceEpisodeId?: string | null;
@@ -87,6 +89,7 @@ export interface FactProposal {
   readonly provenanceSpan?: ProvenanceSpan;
   readonly scope?: readonly string[];
   readonly derivedFromIds?: readonly string[];
+  readonly sourceRefs?: readonly string[];
   readonly confirmationState?: ConfirmationState;
   readonly errandExpiresAt?: string | null;
   /** AGM action: 'assert' (default: EXP/REV/DUP) or 'retract' (CON without Recovery). */
@@ -316,12 +319,14 @@ async function reconcileV2(
     attribute: p.attribute,
     value,
     validFrom: p.validFrom ?? null,
+    validTo: p.validTo ?? null,
     source: p.source,
     sourceEpisodeId: p.sourceEpisodeId ?? null,
     confidence: p.confidence,
     sensitive: p.sensitive ?? false,
     scope: p.scope ?? [],
     derivedFromIds: p.derivedFromIds ?? [],
+    sourceRefs: p.sourceRefs ?? [],
     span,
     gate,
     now,
@@ -369,6 +374,19 @@ function validateV2Extras(p: FactProposal): boolean {
     return false;
   }
   if (p.targetClaimId !== undefined && !isFactId(p.targetClaimId)) {
+    return false;
+  }
+  if (
+    p.sourceRefs !== undefined &&
+    (!Array.isArray(p.sourceRefs) || p.sourceRefs.length > 32 || !p.sourceRefs.every(isSourceRef))
+  ) {
+    return false;
+  }
+  if (
+    p.validTo !== undefined &&
+    p.validTo !== null &&
+    (typeof p.validTo !== 'string' || !p.validTo.includes('T') || Number.isNaN(Date.parse(p.validTo)))
+  ) {
     return false;
   }
   return true;

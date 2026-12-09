@@ -48,6 +48,12 @@ export function parseTopics(raw: unknown): string[] | null {
   return raw;
 }
 
+/** True when the stored generation field is absent or a valid non-negative safe integer. */
+function isValidGeneration(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return true;
+  return typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0;
+}
+
 /** The stored generation; 0 when absent (written before it was kept) or malformed. */
 function parseGeneration(raw: unknown): number {
   return typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
@@ -74,22 +80,45 @@ export function noteUnstoredForget(userId: string): void {
 async function readState(db: Firestore, userId: string): Promise<ForgottenState> {
   const snap = await forgottenDoc(db, userId).get();
   const data = snap.exists ? snap.data() : undefined;
+  // Fail closed when either topics or generation is corrupt/unreadable.
+  if (!isValidGeneration(data?.generation)) return { topics: null, generation: 0 };
   return { topics: parseTopics(data?.topics), generation: parseGeneration(data?.generation) };
 }
 
-/** The port over `db` (getFirestoreDb()); with no database the topics are unreadable. */
+/** The port over `db` (getFirestoreDb()); with no database or on read error, fails closed. */
 export function firestoreForgottenStore(db: Firestore | null | undefined): ForgottenStore {
   return {
     async readForgotten(userId) {
       if (!db) return { topics: null, generation: 0 };
-      const state = await readOncePerCallStart(
-        sharedKey(userId),
-        () => readState(db, userId),
-        SHARED_READ_MS
-      );
-      noteGeneration(userId, state.generation);
-      // Each reader gets its own list, so none can change another's.
-      return { topics: state.topics && [...state.topics], generation: state.generation };
+      try {
+        const state = await readOncePerCallStart(
+          sharedKey(userId),
+          () => readState(db, userId),
+          SHARED_READ_MS
+        );
+        noteGeneration(userId, state.generation);
+        // Each reader gets its own list, so none can change another's.
+        return { topics: state.topics && [...state.topics], generation: state.generation };
+      } catch (error) {
+        const errorName = error instanceof Error ? error.name : 'unknown';
+        log.warn({ errorName }, 'Forgotten state unreadable; failing closed');
+        return { topics: null, generation: 0 };
+      }
+    },
+    async readGeneration(userId) {
+      if (!db) return null;
+      try {
+        const snap = await forgottenDoc(db, userId).get();
+        const data = snap.exists ? snap.data() : undefined;
+        if (!isValidGeneration(data?.generation)) return null;
+        const generation = parseGeneration(data?.generation);
+        noteGeneration(userId, generation);
+        return generation;
+      } catch (error) {
+        const errorName = error instanceof Error ? error.name : 'unknown';
+        log.warn({ errorName }, 'Persisted forget generation unreadable; failing closed');
+        return null;
+      }
     },
   };
 }
@@ -115,7 +144,8 @@ export async function addForgottenTopic(
     const rawAsked: unknown = doc.exists ? doc.data()?.asked : [];
     const askedList = Array.isArray(rawAsked) ? rawAsked.map(String) : [];
     const nextAsked = asked && !askedList.includes(asked) ? [...askedList, asked] : askedList;
-    const next = parseGeneration(doc.exists ? doc.data()?.generation : undefined) + 1;
+    const next =
+      Math.max(parseGeneration(doc.exists ? doc.data()?.generation : undefined), forgetGenerationSeen(userId)) + 1;
     tx.set(
       ref,
       {
@@ -152,7 +182,8 @@ export async function bumpForgetGeneration(
     const ref = forgottenDoc(db, userId);
     const generation = await db.runTransaction(async (tx) => {
       const doc = await tx.get(ref);
-      const next = parseGeneration(doc.exists ? doc.data()?.generation : undefined) + 1;
+      const next =
+        Math.max(parseGeneration(doc.exists ? doc.data()?.generation : undefined), forgetGenerationSeen(userId)) + 1;
       tx.set(ref, { generation: next }, { merge: true });
       return next;
     });

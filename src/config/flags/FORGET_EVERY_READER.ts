@@ -13,4 +13,6 @@ export const FORGET_EVERY_READER = {
   default: 'off',
   owner: 'memory',
   kind: 'experiment',
+  expires: '2027-03-09',
+  issue: '#2720',
 } as const satisfies FlagSpec;
