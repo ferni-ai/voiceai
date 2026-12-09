@@ -11,6 +11,9 @@
  *       runs `pnpm audit --audit-level=high --json` here and syncs the issue (the daily job)
  *   node --experimental-strip-types scripts/ci/audit-watch.ts --dry-run --from <audit.json>
  *       prints the issue body it would write for a saved report; touches nothing
+ *   node --experimental-strip-types scripts/ci/audit-watch.ts --gate
+ *       Security Scan on every PR (ci.yml): red on any high or critical advisory, and red, naming
+ *       pnpm's reason, when the audit did not run (a registry outage: re-run once it's back)
  *   node --experimental-strip-types scripts/ci/audit-watch.ts --summary-json <file>
  *       writes the critical and high counts to <file> and touches no issue: Security Scan's
  *       Slack alert reads it, so the webhook secret stays in that workflow and this one has none
@@ -48,24 +51,33 @@ interface RawAdvisory {
   findings?: Array<{ version?: string }>;
 }
 
+/** The error for output that isn't an audit report, with pnpm's own reason where it gave one. */
+const didNotRun = (cause: string): Error =>
+  new Error(`dependency audit did not run: ${cause.replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+
 /** Every advisory in a `pnpm audit --json` report, one per advisory id; throws on anything else. */
 function readReport(text: string): Map<string, RawAdvisory> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error('the audit output is not JSON, so the audit did not run');
+    const said = text.trim().split('\n')[0];
+    throw didNotRun(said ? `pnpm audit printed no report (${said})` : 'pnpm audit printed nothing');
   }
   const report = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as {
     advisories?: Record<string, RawAdvisory> | null;
     metadata?: { vulnerabilities?: object };
+    error?: { code?: string; message?: string };
   };
+  // What pnpm prints for a refused connection or an HTTP error from the audit endpoint.
+  if (report.error !== undefined)
+    throw didNotRun([report.error.code, report.error.message].filter(Boolean).join(': '));
   if (
     typeof report.advisories !== 'object' ||
     report.advisories === null ||
     report.metadata?.vulnerabilities === undefined
   )
-    throw new Error('the audit output has no advisories or metadata, so the audit did not run');
+    throw didNotRun('the output has no advisories or metadata');
   const byId = new Map<string, RawAdvisory>();
   for (const [key, a] of Object.entries(report.advisories))
     byId.set(a.github_advisory_id || key, a);
@@ -200,12 +212,13 @@ export interface Deps {
   log: (line: string) => void;
 }
 
+// No --ignore-registry-errors: with it pnpm exits 0 when no audit ran (#4658). Without it a
+// registry error exits 1 with an error object, which readReport names.
 const runAudit: Deps['audit'] = () => {
-  const r = spawnSync(
-    'pnpm',
-    ['audit', '--audit-level=high', '--ignore-registry-errors', '--json'],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  );
+  const r = spawnSync('pnpm', ['audit', '--audit-level=high', '--json'], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (r.error) throw r.error;
   return { status: r.status, stdout: r.stdout };
 };
@@ -226,6 +239,18 @@ function writeSummary(deps: Deps, file: string, text: string): void {
   deps.log(`High-or-above audit: ${JSON.stringify(counts)}`);
 }
 
+/** Gate mode: red on any high or critical advisory, each one named; no issue is read or written. */
+function gate(advisories: Advisory[], log: Deps['log']): void {
+  if (advisories.length === 0) {
+    log('Dependency audit: no high or critical advisories.');
+    return;
+  }
+  const each = advisories.map((a) => `${a.pkg} ${a.severity} ${a.id} (fixed in ${a.fixedIn})`);
+  throw new Error(
+    `dependency audit found ${advisories.length} high or critical: ${each.join('; ')}. Fix it, or list a known one with no fix under auditConfig.ignoreGhsas in pnpm-workspace.yaml, with why.`
+  );
+}
+
 export function run(args: string[], deps: Deps): void {
   const from = flag(args, '--from');
   const summaryFile = flag(args, '--summary-json');
@@ -241,6 +266,10 @@ export function run(args: string[], deps: Deps): void {
     return;
   }
   const advisories = highAdvisories(text);
+  if (args.includes('--gate')) {
+    gate(advisories, deps.log);
+    return;
+  }
   const runUrl = process.env.RUN_URL ?? '';
   const day = new Date().toISOString().slice(0, 10);
   const body = advisories.length ? issueBody(advisories, runUrl, day) : null;
@@ -251,11 +280,19 @@ export function run(args: string[], deps: Deps): void {
   deps.log(`Audit watch: ${advisories.length} high or critical; ${syncIssue(deps.gh, body)}.`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  run(process.argv.slice(2), {
-    audit: runAudit,
-    gh: runGh,
-    readFile: (path) => readFileSync(path, 'utf8'),
-    writeFile: (path, text) => writeFileSync(path, text),
-    log: (line) => console.log(line),
-  });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    run(process.argv.slice(2), {
+      audit: runAudit,
+      gh: runGh,
+      readFile: (path) => readFileSync(path, 'utf8'),
+      writeFile: (path, text) => writeFileSync(path, text),
+      log: (line) => console.log(line),
+    });
+  } catch (error) {
+    // One plain line, as a check annotation in Actions, instead of a stack trace.
+    const why = error instanceof Error ? error.message : String(error);
+    console.error(process.env.GITHUB_ACTIONS ? `::error title=Dependency audit::${why}` : why);
+    process.exit(1);
+  }
+}

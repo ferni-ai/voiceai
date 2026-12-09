@@ -1152,8 +1152,10 @@ jobs:
         if: needs.setup.outputs.code != 'false'
         # Fails on a new high or critical advisory. Known ones with no fix yet are
         # listed (with why) under auditConfig.ignoreGhsas in pnpm-workspace.yaml.
-        # A registry outage passes rather than blocking every PR.
-        run: pnpm audit --audit-level=high --ignore-registry-errors
+        # A registry outage fails too, as "dependency audit did not run: <pnpm's
+        # reason>": re-run this job once the registry is back. Until #4658 the step
+        # passed --ignore-registry-errors, which exits 0 when no audit ran.
+        run: node --experimental-strip-types scripts/ci/audit-watch.ts --gate
 
       # trufflehog is pinned to an immutable commit SHA, not @main: a mutable ref
       # means this job runs whatever is on that branch at run time, and this
