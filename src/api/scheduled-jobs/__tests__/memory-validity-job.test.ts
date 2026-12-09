@@ -327,13 +327,59 @@ describe('scheduled-jobs route /api/jobs/memory-validity', () => {
     expect(res.status).toBe(401);
   });
 
-  it('handleMemoryValidity returns 200 with counts only and zero fact text or full UIDs', async () => {
+  it('handleMemoryValidity returns 200 with counts only and zero fact text or full UIDs (off and on)', async () => {
     vi.stubEnv('MEMORY_VALIDITY', 'off');
-    const { res, mock } = makeRes();
-    await handleMemoryValidity(makeReq('POST', '/api/jobs/memory-validity?dryRun=true'), mock);
-    expect(res.status).toBe(200);
-    const body = JSON.parse(res.body) as Record<string, unknown>;
-    expect(body.status).toBe('off');
-    expect(body.dryRun).toBe(true);
+    const offRes = makeRes();
+    await handleMemoryValidity(
+      makeReq('POST', '/api/jobs/memory-validity?dryRun=true'),
+      offRes.mock
+    );
+    expect(offRes.res.status).toBe(200);
+    const offBody = JSON.parse(offRes.res.body) as Record<string, unknown>;
+    expect(offBody.status).toBe('off');
+    expect(offBody.dryRun).toBe(true);
+
+    // Flag ON with real user + sentinel fact: HTTP body carries counts & 8-char prefix only.
+    vi.stubEnv('MEMORY_VALIDITY', 'on');
+    const sentinel = 'SENTINEL_HTTP_BODY_9E2B4A';
+    const { deps } = makeDeps({
+      [RILEY]: {
+        timeZone: 'Asia/Tokyo',
+        facts: [
+          {
+            id: 'f-http-sentinel',
+            entityName: `Riley ${sentinel}`,
+            factType: 'event',
+            key: `interview_${sentinel}`,
+            value: `Job interview at ${sentinel} Labs`,
+            validAt: '2026-12-01T15:00:00.000Z',
+            invalidAt: '2026-12-02T15:00:00.000Z',
+          },
+        ],
+      },
+    });
+    const onRes = makeRes();
+    await handleMemoryValidity(
+      makeReq('POST', '/api/jobs/memory-validity?dryRun=true'),
+      onRes.mock,
+      async () => deps
+    );
+    expect(onRes.res.status).toBe(200);
+    const onBody = JSON.parse(onRes.res.body) as {
+      status: string;
+      dryRun: boolean;
+      usersUpdated: number;
+      factsTransitioned: number;
+      users: Array<{ user: string; outcome: string; transitioned: number }>;
+    };
+    expect(onBody.status).toBe('ran');
+    expect(onBody.dryRun).toBe(true);
+    expect(onBody.usersUpdated).toBe(1);
+    expect(onBody.factsTransitioned).toBe(1);
+    expect(onBody.users).toEqual([
+      { user: RILEY.slice(0, 8), outcome: 'updated', reason: 'dry-run', transitioned: 1 },
+    ]);
+    expect(onRes.res.body).not.toContain(sentinel);
+    expect(onRes.res.body).not.toContain(RILEY);
   });
 });

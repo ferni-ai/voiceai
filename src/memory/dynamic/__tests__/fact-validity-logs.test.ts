@@ -5,13 +5,16 @@
  *
  * Uses the fictional eval caller (Riley Test) and an invented sentinel string
  * so any accidental log line carrying entity/key/value text is caught.
- * Reads the global mocked safe-logger call arguments directly (setup.ts).
+ *
+ * Vitest clears factory mock.results before each test (`clearMocks: true`),
+ * so every module-level logger created at import time is snapshotted once at
+ * module load and re-included alongside any lazily created loggers.
  */
-import { afterEach, beforeAll, describe, expect, it, vi, type Mock } from 'vitest';
-import { createLogger, getLogger, safeLog } from '../../../utils/safe-logger.js';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { runMemoryValidityJob } from '../../../api/scheduled-jobs/memory-validity-job.js';
 import { warmTemporalParser } from '../../../understanding/temporal/resolve-time.js';
 import { forgetCallerTimeZone, rememberCallerTimeZone } from '../../../utils/caller-time-zone.js';
-import { runMemoryValidityJob } from '../../../api/scheduled-jobs/memory-validity-job.js';
+import { createLogger, getLogger, safeLog } from '../../../utils/safe-logger.js';
 import {
   formatRecall,
   loadRecallSnapshot,
@@ -33,7 +36,7 @@ const MONDAY_TOKYO = Date.parse('2026-12-07T01:00:00Z');
 const TUESDAY_TOKYO = Date.parse('2026-12-08T03:00:00Z');
 const FRIDAY_TOKYO = Date.parse('2026-12-11T03:00:00Z');
 
-type MockLogger = {
+interface MockLogger {
   debug?: Mock;
   info?: Mock;
   warn?: Mock;
@@ -41,14 +44,16 @@ type MockLogger = {
   trace?: Mock;
   fatal?: Mock;
   child?: Mock;
-};
+}
 
 const LOG_METHODS = ['debug', 'info', 'warn', 'error', 'trace', 'fatal'] as const;
 
-/** Collects every mock logger created via safe-logger (top-level or lazy) plus any extra spies. */
-function collectAllLoggers(extras: MockLogger[] = []): MockLogger[] {
+/** File-scope logger used by the positive control to prove module-level spies survive clearMocks. */
+const moduleScopeControlLog = createLogger({ module: 'module-scope-positive-control' });
+
+function collectFromFactories(seed: readonly MockLogger[] = []): MockLogger[] {
   const seen = new Set<MockLogger>();
-  const queue: MockLogger[] = [...extras];
+  const queue: MockLogger[] = [...seed];
   for (const factory of [createLogger, getLogger, safeLog] as unknown as Mock[]) {
     for (const res of factory.mock.results) {
       if (res.type === 'return' && res.value && typeof res.value === 'object') {
@@ -57,10 +62,10 @@ function collectAllLoggers(extras: MockLogger[] = []): MockLogger[] {
     }
   }
   while (queue.length > 0) {
-    const logger = queue.pop()!;
-    if (seen.has(logger)) continue;
+    const logger = queue.pop();
+    if (!logger || seen.has(logger)) continue;
     seen.add(logger);
-    const child = logger.child;
+    const { child } = logger;
     if (child && typeof child === 'function' && 'mock' in child) {
       for (const res of child.mock.results) {
         if (res.type === 'return' && res.value && typeof res.value === 'object') {
@@ -70,6 +75,17 @@ function collectAllLoggers(extras: MockLogger[] = []): MockLogger[] {
     }
   }
   return [...seen];
+}
+
+/**
+ * Snapshotted at module load time (after all module imports, BEFORE Vitest's
+ * per-test `clearMocks` wipes `createLogger.mock.results`).
+ */
+const MODULE_LEVEL_LOGGERS: readonly MockLogger[] = collectFromFactories();
+
+/** Collects every module-level logger plus any lazily created loggers and extra spies. */
+function collectAllLoggers(extras: MockLogger[] = []): MockLogger[] {
+  return collectFromFactories([...MODULE_LEVEL_LOGGERS, ...extras]);
 }
 
 function clearLoggerCalls(extras: MockLogger[] = []): void {
@@ -107,24 +123,33 @@ beforeAll(async () => {
   expect(await warmTemporalParser()).toBe(true);
 });
 
+beforeEach(() => {
+  clearLoggerCalls();
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
   forgetCallerTimeZone('riley-session', 'riley-test');
 });
 
 describe('fact text is never logged on validity, recall, supersession, or transition (#4687)', () => {
-  it('positive control: the logger spy catches a planted call carrying the sentinel', () => {
-    const extraLog: MockLogger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    clearLoggerCalls([extraLog]);
+  it('positive control: catches a planted call on both module-level and inline loggers', () => {
+    expect(MODULE_LEVEL_LOGGERS.length).toBeGreaterThan(0);
 
-    const planted = createLogger({ module: 'positive-control' });
-    planted.info({ leaked: SENTINEL }, 'planted log');
-    const captured = serializedLogCalls([extraLog]);
-    expect(captured.some((line) => line.includes(SENTINEL))).toBe(true);
+    // 1. Module-level logger created at import time (survives Vitest clearMocks).
+    moduleScopeControlLog.info({ leaked: SENTINEL }, 'planted module-level log');
+    expect(serializedLogCalls().some((line) => line.includes(SENTINEL))).toBe(true);
 
-    clearLoggerCalls([extraLog]);
+    // 2. Lazily created logger inside a test.
+    clearLoggerCalls();
+    const planted = createLogger({ module: 'inline-positive-control' });
+    planted.info({ leaked: SENTINEL }, 'planted inline log');
+    expect(serializedLogCalls().some((line) => line.includes(SENTINEL))).toBe(true);
+
+    // 3. Shared getLogger() fallback.
+    clearLoggerCalls();
     getLogger().warn(`leaked ${SENTINEL}`);
-    expect(serializedLogCalls([extraLog]).some((line) => line.includes(SENTINEL))).toBe(true);
+    expect(serializedLogCalls().some((line) => line.includes(SENTINEL))).toBe(true);
   });
 
   it.each(['on', 'off'] as const)(
@@ -147,10 +172,12 @@ describe('fact text is never logged on validity, recall, supersession, or transi
         extractionLog as { debug: Mock }
       );
       expect(payloads.facts).toHaveLength(1);
+      const firstFact = payloads.facts[0];
+      expect(firstFact).toBeDefined();
 
       // 2. Recall path (upcoming + past)
       const storedDoc = {
-        ...payloads.facts[0]!,
+        ...firstFact,
         validAt: '2026-12-09T15:00:00.000Z',
         invalidAt: '2026-12-10T15:00:00.000Z',
       };
@@ -234,8 +261,11 @@ describe('fact text is never logged on validity, recall, supersession, or transi
         { env: { MEMORY_VALIDITY: flag }, now: new Date(FRIDAY_TOKYO) }
       );
 
-      // Verify: NO logger call anywhere contains the sentinel text.
+      // Non-vacuous proof: module-level logger calls (e.g. fact-supersession.ts) were captured.
       const logged = serializedLogCalls([extractionLog]);
+      expect(logged.some((line) => line.includes('Facts superseded'))).toBe(true);
+
+      // Verify: NO logger call anywhere contains the sentinel text.
       const leaks = logged.filter((line) => line.includes(SENTINEL));
       expect(leaks).toEqual([]);
     }
