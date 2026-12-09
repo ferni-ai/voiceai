@@ -1,4 +1,7 @@
 import { t } from '../../i18n/index.js';
+import { normalizeGameType, type GameType } from '../game-type.js';
+
+export { normalizeGameType, type GameType };
 
 export type TicTacToePlayer = 'X' | 'O';
 export type TicTacToeBoard = (TicTacToePlayer | null)[];
@@ -99,20 +102,6 @@ export interface FortuneCookieState {
   phase: 'presenting' | 'reflecting' | 'complete';
 }
 
-export type GameType =
-  | 'tic-tac-toe'
-  | '20-questions'
-  | 'word-association'
-  | 'story-builder'
-  | 'would-you-rather'
-  | 'three-word-day'
-  | 'headline-writer'
-  | 'emoji-story'
-  | 'values-card-sort'
-  | 'one-word-checkin'
-  | 'tiny-win-tracker'
-  | 'fortune-cookie';
-
 export interface GameState {
   gameType: GameType;
   status: 'active' | 'completed' | 'abandoned';
@@ -146,39 +135,6 @@ export const GAME_BOARD_CONFIG = {
   defaultMaxQuestions: 20,
   ticTacToeGridSize: 9,
 };
-
-export function normalizeGameType(type: string): GameType | null {
-  const lowered = type.toLowerCase();
-  const mapping: Record<string, GameType> = {
-    'tic-tac-toe': 'tic-tac-toe',
-    tictactoe: 'tic-tac-toe',
-    '20-questions': '20-questions',
-    'twenty-questions': '20-questions',
-    twentyquestions: '20-questions',
-    'word-association': 'word-association',
-    wordassociation: 'word-association',
-    'story-builder': 'story-builder',
-    storybuilder: 'story-builder',
-    'would-you-rather': 'would-you-rather',
-    wouldyourather: 'would-you-rather',
-    'three-word-day': 'three-word-day',
-    threewordday: 'three-word-day',
-    'headline-writer': 'headline-writer',
-    headlinewriter: 'headline-writer',
-    'emoji-story': 'emoji-story',
-    emojistory: 'emoji-story',
-    'values-card-sort': 'values-card-sort',
-    valuescardsort: 'values-card-sort',
-    'one-word-checkin': 'one-word-checkin',
-    onewordcheckin: 'one-word-checkin',
-    'tiny-win-tracker': 'tiny-win-tracker',
-    tinywintracker: 'tiny-win-tracker',
-    'fortune-cookie': 'fortune-cookie',
-    fortunecookie: 'fortune-cookie',
-  };
-
-  return mapping[lowered] || null;
-}
 
 export function getGameName(gameType: GameType): string {
   const names: Record<GameType, string> = {

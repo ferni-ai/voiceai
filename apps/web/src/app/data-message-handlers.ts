@@ -35,14 +35,11 @@ import { callFollowUpOf, type CallFollowUp } from './call-follow-up.js';
 import { cameoService } from '../services/cameo.service.js';
 import { conversationTracker } from '../services/conversation-tracker.service.js';
 import { delightService } from '../services/delight.service.js';
-import {
-  connectionService,
-  engagementService,
-  handoffService,
-  moodService,
-} from '../services/index.js';
+import { connectionService } from '../services/connection.service.js';
+import { engagementService } from '../services/engagement.service.js';
+import { handoffService } from '../services/handoff.service.js';
+import { moodService } from '../services/mood.service.js';
 import { handleVoiceEventDataMessage } from '../services/voice-events.service.js';
-import { smartPromptTracker } from '../services/roadmap.service.js';
 import { setWrappingUp } from '../state/app.state.js';
 import { handleAgentAckMessage } from './agent-ack-handlers.js';
 import { handleMomentMessage } from './moment-messages.js';
@@ -55,7 +52,6 @@ import { celebrationsUI } from '../ui/celebrations.ui.js';
 import { coachUI } from '../ui/coach.ui.js';
 import { engagementTriggerUI } from '../ui/engagement-trigger.ui.js';
 import { messageUI } from '../ui/message.ui.js';
-import { showSpeakerCheck } from '../ui/speaker-change-indicator.ui.js';
 import { moodUI } from '../ui/mood.ui.js';
 import { presenceUI } from '../ui/presence.ui.js';
 import { soundUI } from '../ui/sound.ui.js';
@@ -273,7 +269,7 @@ export function handleDataMessage(message: DataMessage): void {
   // Handle other message types
   switch (message.type) {
     case 'speaker_changed':
-      showSpeakerCheck(); // "Someone new?" (the agent already gated it)
+      window.dispatchEvent(new CustomEvent('ferni:speaker-changed')); // "Someone new?" (dev-only UI listens)
       break;
 
     case 'status':
@@ -328,9 +324,8 @@ export function handleDataMessage(message: DataMessage): void {
           intensity: microParams.intensity,
         });
 
-        // 🌱 Smart Vote Prompts: Analyze user text for feature recommendations
-        // This tracks mentions of keywords related to upcoming features
-        smartPromptTracker.analyzeText(userText);
+        // Smart Vote Prompts (dev-only: roadmap hidden in prod)
+        if (import.meta.env.DEV) void import('../services/roadmap.service.js').then((m) => m.smartPromptTracker.analyzeText(userText));
 
         // 📔 Journal Capture: Detect meaningful moments for auto-journaling
         // Only runs if user has enabled auto-capture
@@ -3006,4 +3001,9 @@ export function handleBreathingExercise(message: DataMessage): void {
   void import('../ui/breathing-guide-modal.ui.js').then(({ openBreathingGuideModal }) => {
     openBreathingGuideModal({ technique, purpose, pattern });
   });
+}
+
+export function stopNowPlaying(): void {
+  nowPlayingUI.updateState('stopped');
+  nowPlayingUI.hide();
 }

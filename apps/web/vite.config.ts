@@ -3,6 +3,7 @@ import { basename, dirname, resolve } from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import { appleAppSiteAssociationPlugin } from './scripts/apple-app-site-association';
 import { assetLinksPlugin } from './scripts/asset-links';
+import { i18nSplitPlugin } from './scripts/i18n-split-plugin';
 
 // Stub for Firebase when not configured (dev only)
 const firebaseStub = resolve(__dirname, 'src/stubs/firebase-stub.ts');
@@ -35,7 +36,7 @@ export default defineConfig(({ mode }) => {
     define: { __FERNI_APP_VERSION__: JSON.stringify(sha ? `${version}+${sha}` : version) },
     // dist/.well-known/assetlinks.json for the Android app, from ANDROID_CERT_SHA256,
     // and dist/.well-known/apple-app-site-association for the iPhone app.
-    plugins: [assetLinksPlugin(), appleAppSiteAssociationPlugin()],
+    plugins: [assetLinksPlugin(), appleAppSiteAssociationPlugin(), i18nSplitPlugin()],
     resolve: {
       // Allow .js imports to resolve to .ts files (Node-style ESM imports)
       extensions: ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
@@ -59,8 +60,6 @@ export default defineConfig(({ mode }) => {
         'gsap',
         // Node/agent SDK - not for browser; excluding avoids 504 Outdated Optimize Dep
         '@livekit/agents',
-        // LiveKit client - loaded via voice-engine.js UMD; no npm bundle needed
-        'livekit-client',
       ],
       // Pre-bundle these heavy dependencies on server start (not on first request)
       // This significantly speeds up the first page load

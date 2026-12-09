@@ -8,8 +8,7 @@
  *
  * @module ui/lazy-screens
  */
-import { t } from '../i18n/index.js';
-import { ritualsService } from '../services/rituals.service.js';
+import { ensurePanelTranslations, t } from '../i18n/index.js';
 import { messageUI } from './message.ui.js';
 import { toast, toastInfo } from './whisper.ui.js';
 import { startOAuthConnect } from '../services/oauth-connect.service.js';
@@ -19,14 +18,14 @@ import { createLogger } from '../utils/logger.js';
 import { isPatternInsightsOn } from '../config/pattern-insights-flag.js';
 import { isPanelVisible } from '../config/menu-visibility.js';
 import { openWithLoadingShell } from './components/panel-loading-shell.js';
-import { getSanctuaryUI } from './sanctuary.ui.js';
 
 const log = createLogger('LazyScreens');
 
 /** `screenKey` is the i18n key of the screen's name (`lazyScreens.screens.*`). */
 async function loadScreen<T>(screenKey: string, importer: () => Promise<T>): Promise<T | null> {
   try {
-    return await importer();
+    const [mod] = await Promise.all([importer(), ensurePanelTranslations()]);
+    return mod;
   } catch (error) {
     log.error(`Couldn't load ${screenKey}`, error);
     toastInfo(t('lazyScreens.updated', { screen: t(screenKey) }));
@@ -54,6 +53,7 @@ export async function openCalendarSettings(): Promise<void> {
 }
 
 export async function openMusicDashboard(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.music', () => import('./music-dashboard.ui.js'));
   await m?.musicDashboard.show();
 }
@@ -106,12 +106,13 @@ export async function openCreativeYouDashboard(userId: string): Promise<void> {
 export async function openMarketplace(): Promise<void> {
   // Hidden panels open from nowhere: an old localStorage install still renders a
   // roster tile for its marketplace agent, and that tile used to open this anyway.
-  if (!isPanelVisible('marketplace')) return;
+  if (!import.meta.env.DEV || !isPanelVisible('marketplace')) return;
   const m = await loadScreen('lazyScreens.screens.marketplace', () => import('./marketplace.ui.js'));
   await m?.openMarketplace();
 }
 
 export async function openMarketplaceAdmin(session: { id: string; name: string }): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.marketplaceQueue', () => import('./marketplace-admin.ui.js'));
   await m?.openAdminQueue(session);
 }
@@ -148,6 +149,7 @@ export async function showPatternInsights(container: HTMLElement): Promise<void>
 }
 
 export async function openKnowledgeQuiz(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.quiz', () => import('./knowledge-quiz.ui.js'));
   await m?.openKnowledgeQuiz();
 }
@@ -178,11 +180,13 @@ export async function showGroupCoaching(): Promise<void> {
 }
 
 export async function showVibeController(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.vibeController', () => import('./vibe-controller.ui.js'));
   await m?.show();
 }
 
 export async function showSmartHomeSettings(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.smartHomeSettings', () => import('./smart-home-settings.ui.js'));
   await m?.showSmartHomeSettings();
 }
@@ -193,23 +197,33 @@ export async function showSiriShortcuts(): Promise<void> {
 }
 
 export async function showAppleHealthSettings(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.appleHealthSettings', () => import('./apple-health-settings.ui.js'));
   await m?.showAppleHealthSettings();
 }
 
 export async function showOuraSettings(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.ouraSettings', () => import('./oura-settings.ui.js'));
   await m?.showOuraSettings();
 }
 
 export async function showWearableSettings(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.wearableSettings', () => import('./wearable-settings.ui.js'));
   m?.showWearableSettings();
 }
 
 export async function showVideoSettings(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.videoSettings', () => import('./video-settings.ui.js'));
   m?.showVideoSettings();
+}
+
+export async function showVoiceEnrollmentModal(): Promise<void> {
+  if (!import.meta.env.DEV) return;
+  const m = await loadScreen('lazyScreens.screens.personalize', () => import('./voice-enrollment.ui.js'));
+  await m?.showVoiceEnrollmentModal();
 }
 
 export async function showLinkedInSettings(): Promise<void> {
@@ -242,8 +256,11 @@ export async function openSanctuary(): Promise<void> {
   await openWithLoadingShell({
     label: t('menu.items.guidedPractices'),
     readySelector: '.sanctuary-overlay',
-    open: () => getSanctuaryUI().open(),
-    close: () => void getSanctuaryUI().close(),
+    open: async () => {
+      const m = await loadScreen('menu.items.guidedPractices', () => import('./sanctuary.ui.js'));
+      await m?.getSanctuaryUI().open();
+    },
+    close: () => void import('./sanctuary.ui.js').then((m) => m.getSanctuaryUI().close()),
   });
 }
 
@@ -301,6 +318,7 @@ export async function showConversationMemory(): Promise<void> {
 }
 
 export async function showHouseholdManager(): Promise<void> {
+  if (!import.meta.env.DEV) return;
   const m = await loadScreen('lazyScreens.screens.household', () => import('./household-manager.ui.js'));
   if (!m) return;
   initOnce('household', m.initHouseholdManager);
@@ -315,7 +333,11 @@ export async function showLifeContextDashboard(): Promise<void> {
 }
 
 export async function openRitualBuilder(): Promise<void> {
-  const m = await loadScreen('lazyScreens.screens.ritualBuilder', () => import('./ritual-builder.ui.js'));
+  if (!import.meta.env.DEV) return;
+  const [m, { ritualsService }] = await Promise.all([
+    loadScreen('lazyScreens.screens.ritualBuilder', () => import('./ritual-builder.ui.js')),
+    import('../services/rituals.service.js'),
+  ]);
   if (!m) return;
   initOnce('ritual-builder', () => {
     m.initRitualBuilderUI();

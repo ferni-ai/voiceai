@@ -94,7 +94,7 @@ async function main() {
   const { base, timeout } = parseArgs(process.argv);
   const checks = [
     { path: '/', expectText: SIGN_IN_TEXT },
-    { path: '/admin.html', expectText: null },
+    { path: '/admin', expectText: null },
   ];
 
   let browser;

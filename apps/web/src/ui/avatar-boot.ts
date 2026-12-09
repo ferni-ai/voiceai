@@ -10,6 +10,9 @@
 import { initAvatarFeedback } from './avatar-feedback.ui.js';
 import { initCoachUI } from './coach.ui.js';
 import { initExpressiveEyes } from './expressive-eyes.ui.js';
+import { initFerniExpressions } from './ferni-expressions.ui.js';
+import { initNaturalBlink } from './avatar-motion/natural-blink.js';
+import { initPresenceUI } from './presence.ui.js';
 import { initThinkingUI } from './thinking.ui.js';
 
 export interface AvatarBootRunner {
@@ -24,12 +27,24 @@ export interface AvatarBootOptions {
   startTurns: () => boolean;
   /** Adds a listener the caller removes on teardown (app: addTrackedListener). Default: target.addEventListener. */
   listen?: (target: EventTarget, type: string, handler: EventListener) => void;
+  /** Registers a cleanup callback for deferred avatar modules once they load. */
+  onDispose?: (fn: () => void) => void;
 }
 
 interface AvatarBootStep {
   name: string;
   delayMs: number;
   run: (opts: AvatarBootOptions) => void | Promise<void>;
+}
+
+function registerDispose(
+  mod: Record<string, unknown>,
+  exportName: string,
+  onDispose?: (dispose: () => void) => void
+): void {
+  if (!onDispose || !Object.keys(mod).includes(exportName)) return;
+  const fn = mod[exportName];
+  if (typeof fn === 'function') onDispose(fn as () => void);
 }
 
 const STEPS: readonly AvatarBootStep[] = [
@@ -44,7 +59,7 @@ const STEPS: readonly AvatarBootStep[] = [
       // need ferni:turn-gestures.
       const { initTurnGestures } = await import('./avatar-motion/turn-gestures.js');
       initTurnGestures(opts.startTurns());
-      (await import('./avatar-motion/natural-blink.js')).initNaturalBlink(); // off unless ferni:natural-blink
+      initNaturalBlink(); // off unless ferni:natural-blink
     },
   },
   {
@@ -57,8 +72,8 @@ const STEPS: readonly AvatarBootStep[] = [
   {
     name: 'PresenceUI',
     delayMs: 300,
-    run: async () => {
-      (await import('./presence.ui.js')).initPresenceUI();
+    run: () => {
+      initPresenceUI();
     },
   },
   {
@@ -71,8 +86,8 @@ const STEPS: readonly AvatarBootStep[] = [
   {
     name: 'FerniExpressions',
     delayMs: 300,
-    run: async () => {
-      (await import('./ferni-expressions.ui.js')).initFerniExpressions();
+    run: () => {
+      initFerniExpressions();
     },
   },
   {
@@ -85,44 +100,48 @@ const STEPS: readonly AvatarBootStep[] = [
   {
     name: 'LogoExpressions',
     delayMs: 400,
-    run: async () => {
-      const { initLogoExpressions, hookIntoAvatarFeedback } =
-        await import('./logo-expressions.ui.js');
-      initLogoExpressions();
-      hookIntoAvatarFeedback();
+    run: async (opts) => {
+      const mod = await import('./logo-expressions.ui.js');
+      mod.initLogoExpressions();
+      mod.hookIntoAvatarFeedback();
+      registerDispose(mod, 'disposeLogoExpressions', opts.onDispose);
     },
   },
   {
     name: 'AvatarSoul',
     delayMs: 600,
     run: async (opts) => {
-      const { initAvatarSoul, avatarSoul } = await import('./avatar-soul.ui.js');
-      initAvatarSoul();
+      const mod = await import('./avatar-soul.ui.js');
+      mod.initAvatarSoul();
+      registerDispose(mod, 'disposeAvatarSoul', opts.onDispose);
       const listen =
         opts.listen ??
         ((target: EventTarget, type: string, handler: EventListener) =>
           target.addEventListener(type, handler));
       listen(document, 'ferni:conversation-turn', () => {
-        avatarSoul.recordInteraction(0.5);
+        mod.avatarSoul.recordInteraction(0.5);
       });
     },
   },
   {
     name: 'AvatarLamp',
     delayMs: 700,
-    run: async () => {
-      const { initAvatarLamp, avatarLamp } = await import('./avatar-lamp.ui.js');
-      initAvatarLamp();
+    run: async (opts) => {
+      const mod = await import('./avatar-lamp.ui.js');
+      mod.initAvatarLamp();
+      registerDispose(mod, 'disposeAvatarLamp', opts.onDispose);
       if (typeof window !== 'undefined') {
-        (window as unknown as Record<string, unknown>).__avatarLamp = avatarLamp;
+        (window as unknown as Record<string, unknown>).__avatarLamp = mod.avatarLamp;
       }
     },
   },
   {
     name: 'AmbientLife',
     delayMs: 800,
-    run: async () => {
-      (await import('./ambient-life.ui.js')).initAmbientLife();
+    run: async (opts) => {
+      const mod = await import('./ambient-life.ui.js');
+      mod.initAmbientLife();
+      registerDispose(mod, 'disposeAmbientLife', opts.onDispose);
     },
   },
 ];

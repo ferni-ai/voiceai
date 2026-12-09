@@ -52,7 +52,7 @@ class DataExportUI {
   private selectedCategories: Set<string> = new Set();
 
   initialize(): void {
-    if (this.panel) return;
+    if (this.panel?.isConnected) return;
     this.injectStyles();
     this.createPanel();
   }

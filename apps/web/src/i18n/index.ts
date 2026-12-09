@@ -14,6 +14,14 @@
 
 import { createLogger } from '../utils/logger.js';
 import { hasEveryParam, interpolate, type TranslationParams } from './interpolate.js';
+import {
+  LANGUAGE_MAP,
+  LOCALE_CURRENCY,
+  loadCoreTranslationsChunk,
+  loadPanelTranslationsChunks,
+  type LocaleCode,
+  type TranslationsMap,
+} from './locale-loaders.js';
 
 const log = createLogger('I18n');
 
@@ -21,26 +29,13 @@ const log = createLogger('I18n');
 // TYPES
 // ============================================================================
 
-export type SupportedLocale =
-  | 'en-US'
-  | 'en-GB'
-  | 'es'
-  | 'fr'
-  | 'de'
-  | 'ja'
-  | 'ko'
-  | 'zh-Hans'
-  | 'zh-Hant'
-  | 'ar'
-  | 'he';
+export type SupportedLocale = LocaleCode;
 
 export type TextDirection = 'ltr' | 'rtl';
 
 export type { TranslationParams };
 
-interface Translations {
-  [key: string]: string | string[] | Translations;
-}
+type Translations = TranslationsMap;
 
 export interface LocaleInfo {
   code: SupportedLocale;
@@ -112,45 +107,13 @@ const FALLBACK_CHAIN: Record<SupportedLocale, SupportedLocale[]> = {
 
 let currentLocale: SupportedLocale = DEFAULT_LOCALE;
 const loadedTranslations: Map<SupportedLocale, Translations> = new Map();
+const loadedPanelLocales: Set<SupportedLocale> = new Set();
+const panelLoadInFlight: Map<SupportedLocale, Promise<void>> = new Map();
 const localeChangeListeners: Set<(locale: SupportedLocale) => void> = new Set();
 
 // ============================================================================
 // LOCALE DETECTION
 // ============================================================================
-
-/**
- * Language code mapping for browser variations
- */
-const LANGUAGE_MAP: Record<string, SupportedLocale> = {
-  en: 'en-US',
-  'en-us': 'en-US',
-  'en-gb': 'en-GB',
-  'en-au': 'en-GB',
-  es: 'es',
-  'es-es': 'es',
-  'es-mx': 'es',
-  fr: 'fr',
-  'fr-fr': 'fr',
-  'fr-ca': 'fr',
-  de: 'de',
-  'de-de': 'de',
-  'de-at': 'de',
-  ja: 'ja',
-  'ja-jp': 'ja',
-  ko: 'ko',
-  'ko-kr': 'ko',
-  zh: 'zh-Hans',
-  'zh-cn': 'zh-Hans',
-  'zh-hans': 'zh-Hans',
-  'zh-tw': 'zh-Hant',
-  'zh-hk': 'zh-Hant',
-  'zh-hant': 'zh-Hant',
-  ar: 'ar',
-  'ar-sa': 'ar',
-  he: 'he',
-  'he-il': 'he',
-  iw: 'he',
-};
 
 /**
  * Normalize a language code to a supported locale
@@ -225,48 +188,67 @@ export function detectLocale(): SupportedLocale {
 // ============================================================================
 
 /**
- * Load translations for a locale
+ * Load core shell translations for a locale (and its fallback chain).
+ * Lazy panel namespaces are loaded separately via `ensurePanelTranslations()`.
  */
 async function loadTranslations(locale: SupportedLocale): Promise<void> {
-  if (loadedTranslations.has(locale)) {
-    return;
-  }
-
-  try {
-    // Dynamic import for code splitting
-    const module = await import(`./locales/${locale}.json`);
-    loadedTranslations.set(locale, module.default as Translations);
-  } catch (error) {
-    log.warn(`Failed to load translations for ${locale}, using fallback`);
-    // Try fallback chain
-    for (const fallback of FALLBACK_CHAIN[locale] || []) {
-      if (loadedTranslations.has(fallback)) {
-        loadedTranslations.set(locale, loadedTranslations.get(fallback)!);
-        return;
+  if (!loadedTranslations.has(locale)) {
+    try {
+      const core = await loadCoreTranslationsChunk(locale);
+      loadedTranslations.set(locale, { ...core });
+    } catch {
+      log.warn(`Failed to load translations for ${locale}, using fallback`);
+      for (const fallback of FALLBACK_CHAIN[locale] || []) {
+        if (loadedTranslations.has(fallback)) {
+          loadedTranslations.set(locale, { ...loadedTranslations.get(fallback)! });
+          return;
+        }
       }
-    }
-    // Last resort: load en-US
-    if (locale !== 'en-US' && !loadedTranslations.has('en-US')) {
-      try {
-        const enModule = await import('./locales/en-US.json');
-        loadedTranslations.set('en-US', enModule.default as Translations);
-        loadedTranslations.set(locale, enModule.default as Translations);
-      } catch {
-        // Cannot load any translations
-        loadedTranslations.set(locale, {});
+      if (locale !== 'en-US' && !loadedTranslations.has('en-US')) {
+        try {
+          const enCore = await loadCoreTranslationsChunk('en-US');
+          loadedTranslations.set('en-US', { ...enCore });
+          loadedTranslations.set(locale, { ...enCore });
+        } catch {
+          loadedTranslations.set(locale, {});
+        }
       }
     }
   }
-
-  // t() falls back through FALLBACK_CHAIN to en-US, which only works if those
-  // locales are loaded. Loading only the chosen one (e.g. es after a reload)
-  // left every untranslated key on screen as its raw name ("aiLabel.companion"),
-  // which failed the signed-in locale walk on every PR (2026-10-11).
   for (const fallback of FALLBACK_CHAIN[locale] || []) {
     if (!loadedTranslations.has(fallback)) {
       await loadTranslations(fallback);
     }
   }
+}
+
+/**
+ * Load lazy panel translation namespaces for the active locale (and its
+ * fallback chain) and merge them into the in-memory translation tables.
+ */
+export async function ensurePanelTranslations(locale: SupportedLocale = currentLocale): Promise<void> {
+  const chain: SupportedLocale[] = [locale, ...(FALLBACK_CHAIN[locale] || [])];
+  await Promise.all(chain.map((loc) => loadPanelsForLocale(loc)));
+}
+
+function loadPanelsForLocale(locale: SupportedLocale): Promise<void> {
+  if (loadedPanelLocales.has(locale)) return Promise.resolve();
+  const pending = panelLoadInFlight.get(locale);
+  if (pending) return pending;
+  const p = loadPanelTranslationsChunks(locale)
+    .then((panels) => {
+      const existing = loadedTranslations.get(locale) ?? {};
+      loadedTranslations.set(locale, { ...existing, ...panels });
+      loadedPanelLocales.add(locale);
+    })
+    .catch(() => {
+      log.warn(`Failed to load panel translations for ${locale}`);
+    })
+    .finally(() => {
+      panelLoadInFlight.delete(locale);
+    });
+  panelLoadInFlight.set(locale, p);
+  return p;
 }
 
 // ============================================================================
@@ -312,12 +294,13 @@ export function getDirection(): TextDirection {
  */
 export async function setLocale(
   locale: SupportedLocale,
-  options: { reload?: boolean } = {}
+  options: { reload?: boolean; includePanels?: boolean } = {}
 ): Promise<void> {
-  const { reload = true } = options;
+  const { reload = true, includePanels = import.meta.env.MODE === 'test' } = options;
 
-  if (!loadedTranslations.has(locale)) {
-    await loadTranslations(locale);
+  await loadTranslations(locale);
+  if (includePanels) {
+    await ensurePanelTranslations(locale);
   }
 
   const previousLocale = currentLocale;
@@ -493,23 +476,6 @@ function lookupTemplate(key: string): string | undefined {
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(currentLocale, options).format(value);
 }
-
-/**
- * Currency codes by locale
- */
-const LOCALE_CURRENCY: Record<SupportedLocale, string> = {
-  'en-US': 'USD',
-  'en-GB': 'GBP',
-  es: 'EUR',
-  fr: 'EUR',
-  de: 'EUR',
-  ja: 'JPY',
-  ko: 'KRW',
-  'zh-Hans': 'CNY',
-  'zh-Hant': 'TWD',
-  ar: 'SAR',
-  he: 'ILS',
-};
 
 /**
  * Format a currency value according to the current locale

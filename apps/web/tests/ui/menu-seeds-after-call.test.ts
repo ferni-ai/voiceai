@@ -21,7 +21,7 @@ const record = (e: Event) => earned.push(e);
 async function bootAndEndCall(): Promise<string[]> {
   const started: string[] = [];
   const { initSeeds } = await import('../../src/app/seeds-boot.js');
-  initSeeds((name, init) => {
+  await initSeeds((name, init) => {
     started.push(name);
     init();
   });

@@ -75,7 +75,9 @@ const ACTION_HANDLERS: Record<string, ActionHandler> = {
   contacts: (c) => c.onContactsClick?.(),
   gifts: (c) => c.onGiftsClick?.(),
   'whats-growing': () => {
-    void import('../roadmap-panel.ui.js').then((m) => m.showRoadmapPanel());
+    if (import.meta.env.DEV) {
+      void import('../roadmap-panel.ui.js').then((m) => m.showRoadmapPanel());
+    }
   },
   'together-sessions': (c) => c.onTogetherSessionsClick?.(),
   'all-connections': (c) => c.onAllConnectionsClick?.(),
