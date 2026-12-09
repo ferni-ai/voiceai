@@ -12,7 +12,7 @@ import { rosterPreferences, type TeamMemberId } from '../services/roster-prefere
 import { teamUnlockService } from '../services/team-unlock.service.js';
 import { appState } from '../state/app.state.js';
 import type { NormalizedHandoff } from '../types/events.js';
-import type { PersonaConfig, PersonaId, SpeakerId } from '../types/persona.js';
+import type { PersonaConfig, SpeakerId } from '../types/persona.js';
 import { addClass, getElementById, removeClass } from '../utils/dom.js';
 import { createLogger } from '../utils/logger.js';
 import { avatarFeedback } from './avatar-feedback.ui.js';
@@ -93,14 +93,14 @@ export function initTeamUI(): void {
 
     cleanupFunctions.push(
       teamUnlockService.onUnlock((member) => {
-        const memberId = member.id as TeamMemberId;
+        const memberId = member.id;
         if (!rosterPreferences.isMemberVisible(memberId)) {
           rosterPreferences.addMember(memberId);
           void loadDynamicAgents().catch((err) => {
             log.warn('Failed to refresh roster after unlock:', err);
           });
         }
-        celebrateMemberUnlock(member.id as PersonaId);
+        celebrateMemberUnlock(member.id);
       })
     );
 

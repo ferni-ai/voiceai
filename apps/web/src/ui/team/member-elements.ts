@@ -104,7 +104,7 @@ export function attachMarketplaceAgentListeners(
       e.dataTransfer.effectAllowed = 'move';
       element.classList.add('team-member--dragging');
 
-      const avatarEl = element.querySelector('.team-avatar') as HTMLElement | null;
+      const avatarEl = element.querySelector<HTMLElement>('.team-avatar');
       if (avatarEl) {
         const clone = avatarEl.cloneNode(true) as HTMLElement;
         clone.style.cssText = `

@@ -55,7 +55,7 @@ export const CALENDAR_BASE_STYLES = `
       .calendar-view__icon {
         width: 32px;
         height: 32px;
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
       }
 
       .calendar-view__icon svg {
@@ -102,7 +102,7 @@ export const CALENDAR_BASE_STYLES = `
       }
 
       .calendar-view__close:focus-visible {
-        outline: 2px solid var(--color-alex, #5a6b8a);
+        outline: 2px solid var(--color-alex);
         outline-offset: 2px;
       }
 
@@ -147,16 +147,16 @@ export const CALENDAR_BASE_STYLES = `
 
       .calendar-view__tab--active {
         background: var(--color-alex-tint, rgba(90, 107, 138, 0.1));
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
       }
 
       .calendar-view__tab--active:hover {
         background: var(--color-alex-tint, rgba(90, 107, 138, 0.15));
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
       }
 
       .calendar-view__tab:focus-visible {
-        outline: 2px solid var(--color-alex, #5a6b8a);
+        outline: 2px solid var(--color-alex);
         outline-offset: 2px;
       }
 
@@ -187,7 +187,7 @@ export const CALENDAR_BASE_STYLES = `
       .calendar-view__summary-icon {
         width: 24px;
         height: 24px;
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
       }
 
       .calendar-view__summary--clear .calendar-view__summary-icon {

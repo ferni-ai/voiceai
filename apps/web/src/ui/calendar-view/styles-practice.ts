@@ -56,7 +56,7 @@ export const CALENDAR_PRACTICE_STYLES = `
 
       .calendar-view__practice-day--today {
         background: var(--color-jordan-tint, rgba(196, 133, 106, 0.15));
-        border: 2px solid var(--color-jordan, #c4856a);
+        border: 2px solid var(--color-jordan);
       }
 
       .calendar-view__practice-day-name {
@@ -67,7 +67,7 @@ export const CALENDAR_PRACTICE_STYLES = `
       }
 
       .calendar-view__practice-day--today .calendar-view__practice-day-name {
-        color: color-mix(in srgb, var(--color-jordan, #c4856a) 70%, black);
+        color: color-mix(in srgb, var(--color-jordan) 70%, black);
       }
 
       .calendar-view__practice-day-num {
@@ -77,7 +77,7 @@ export const CALENDAR_PRACTICE_STYLES = `
       }
 
       .calendar-view__practice-day--today .calendar-view__practice-day-num {
-        color: color-mix(in srgb, var(--color-jordan, #c4856a) 70%, black);
+        color: color-mix(in srgb, var(--color-jordan) 70%, black);
         font-weight: var(--font-weight-bold, 700);
       }
       [data-theme="midnight"] .calendar-view__practice-day--today .calendar-view__practice-day-name,
@@ -96,11 +96,11 @@ export const CALENDAR_PRACTICE_STYLES = `
       }
 
       .calendar-view__practice-indicator--event {
-        background: var(--color-jordan, #c4856a);
+        background: var(--color-jordan);
       }
 
       .calendar-view__practice-indicator--task {
-        background: var(--color-ferni, #4a6741);
+        background: var(--color-ferni);
       }
 
       .calendar-view__practice-indicator--reminder {
@@ -108,7 +108,7 @@ export const CALENDAR_PRACTICE_STYLES = `
       }
 
       .calendar-view__practice-indicator--habit {
-        background: var(--color-maya, #a67a6a);
+        background: var(--color-maya);
       }
 
       .calendar-view__practice-day-insight {

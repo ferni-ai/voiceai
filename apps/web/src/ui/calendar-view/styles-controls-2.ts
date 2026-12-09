@@ -91,11 +91,11 @@ export const CALENDAR_CONTROL_STYLES_2 = `
 
       .calendar-view__grid-cell--today {
         background: var(--color-alex-tint, rgba(90, 107, 138, 0.15));
-        border: 2px solid var(--color-alex, #5a6b8a);
+        border: 2px solid var(--color-alex);
       }
 
       .calendar-view__grid-cell--today .calendar-view__grid-day {
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
         font-weight: var(--font-weight-bold, 700);
       }
 
@@ -113,7 +113,7 @@ export const CALENDAR_CONTROL_STYLES_2 = `
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: var(--color-alex, #5a6b8a);
+        background: var(--color-alex);
       }
 
       .calendar-view__month-footer {
@@ -126,9 +126,9 @@ export const CALENDAR_CONTROL_STYLES_2 = `
         padding: var(--space-2, 8px) var(--space-4, 16px);
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
         background: transparent;
-        border: 1px solid var(--color-alex, #5a6b8a);
+        border: 1px solid var(--color-alex);
         border-radius: var(--radius-full, 999px);
         cursor: pointer;
         transition: all var(--duration-fast, 150ms) ease;

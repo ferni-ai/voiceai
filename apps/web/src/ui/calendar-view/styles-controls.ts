@@ -41,7 +41,7 @@ export const CALENDAR_CONTROL_STYLES = `
       .calendar-view__disconnected-icon {
         width: 64px;
         height: 64px;
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
         opacity: 0.5;
         margin-bottom: var(--space-4, 16px);
       }
@@ -93,11 +93,11 @@ export const CALENDAR_CONTROL_STYLES = `
 
       .calendar-view__provider-btn:hover {
         background: var(--color-background-tertiary, rgba(44, 37, 32, 0.08));
-        border-color: var(--color-alex, #5a6b8a);
+        border-color: var(--color-alex);
       }
 
       .calendar-view__provider-btn:focus-visible {
-        outline: 2px solid var(--color-alex, #5a6b8a);
+        outline: 2px solid var(--color-alex);
         outline-offset: 2px;
       }
 
@@ -125,7 +125,7 @@ export const CALENDAR_CONTROL_STYLES = `
       }
 
       .calendar-view__settings-link:focus-visible {
-        outline: 2px solid var(--color-alex, #5a6b8a);
+        outline: 2px solid var(--color-alex);
         outline-offset: 2px;
       }
 
@@ -146,7 +146,7 @@ export const CALENDAR_CONTROL_STYLES = `
         width: 32px;
         height: 32px;
         border: 3px solid var(--color-border-subtle, rgba(44, 37, 32, 0.1));
-        border-top-color: var(--color-alex, #5a6b8a);
+        border-top-color: var(--color-alex);
         border-radius: 50%;
         animation: calendar-spin 1s linear infinite;
         margin-bottom: var(--space-3, 12px);
@@ -198,7 +198,7 @@ export const CALENDAR_CONTROL_STYLES = `
       }
 
       .calendar-view__btn--primary {
-        background: var(--color-alex, #5a6b8a);
+        background: var(--color-alex);
         color: white;
       }
 
@@ -216,7 +216,7 @@ export const CALENDAR_CONTROL_STYLES = `
       }
 
       .calendar-view__btn:focus-visible {
-        outline: 2px solid var(--color-alex, #5a6b8a);
+        outline: 2px solid var(--color-alex);
         outline-offset: 2px;
       }
 

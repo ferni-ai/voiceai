@@ -147,7 +147,7 @@ export const SETTINGS_CONTROL_STYLES = `
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.08));
         border-radius: var(--radius-md, 8px);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         transition:
           background ${DURATION.FAST}ms ${EASING.STANDARD},
           color ${DURATION.FAST}ms ${EASING.STANDARD},

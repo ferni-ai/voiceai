@@ -35,8 +35,8 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
       }
 
       .calendar-view__practice-intention-check input[type="checkbox"]:checked {
-        background: var(--color-ferni, #4a6741);
-        border-color: var(--color-ferni, #4a6741);
+        background: var(--color-ferni);
+        border-color: var(--color-ferni);
         position: relative;
       }
 
@@ -73,7 +73,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
         background: var(--color-maya-tint, rgba(166, 122, 106, 0.08));
         border-radius: var(--radius-lg, 12px);
         padding: var(--space-3, 12px);
-        border-left: 3px solid var(--color-maya, #a67a6a);
+        border-left: 3px solid var(--color-maya);
       }
 
       .calendar-view__practice-whisper-persona {

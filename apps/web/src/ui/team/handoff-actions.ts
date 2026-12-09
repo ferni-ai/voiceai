@@ -6,7 +6,6 @@ import {
   getMemberStatus,
   getTeamMember,
   isTeamMemberUnlocked,
-  type TeamMemberId as UnlockTeamMemberId,
 } from '../../services/team-unlock.service.js';
 import { appState } from '../../state/app.state.js';
 import type { PersonaId, SpeakerId } from '../../types/persona.js';
@@ -55,12 +54,11 @@ export function onTeamMemberClick(personaId: PersonaId): void {
     return;
   }
 
-  const isLocked =
-    personaId !== 'ferni' && !isTeamMemberUnlocked(personaId as UnlockTeamMemberId);
+  const isLocked = personaId !== 'ferni' && !isTeamMemberUnlocked(personaId);
   if (isLocked) {
     log.debug('Team member is locked:', personaId);
-    const memberConfig = getTeamMember(personaId as UnlockTeamMemberId);
-    const status = getMemberStatus(personaId as UnlockTeamMemberId);
+    const memberConfig = getTeamMember(personaId);
+    const status = getMemberStatus(personaId);
     showLockedMemberFeedback(personaId, memberConfig, status);
     return;
   }

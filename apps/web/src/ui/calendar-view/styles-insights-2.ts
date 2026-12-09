@@ -59,14 +59,14 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
 
       .calendar-view__chart-bar {
         width: 100%;
-        background: var(--color-alex, #5a6b8a);
+        background: var(--color-alex);
         border-radius: var(--radius-sm, 4px) var(--radius-sm, 4px) 0 0;
         transition: height ${DURATION.SLOW}ms ${EASING.STANDARD};
         opacity: 0.7;
       }
 
       .calendar-view__chart-bar.overloaded {
-        background: var(--color-jordan, #c4856a);
+        background: var(--color-jordan);
       }
 
       .calendar-view__chart-bar-label {
@@ -87,15 +87,15 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
         padding: var(--space-3, 12px);
         background: var(--color-background-secondary, rgba(44, 37, 32, 0.03));
         border-radius: var(--radius-lg, 12px);
-        border-left: 3px solid var(--color-alex, #5a6b8a);
+        border-left: 3px solid var(--color-alex);
       }
 
       .calendar-view__pattern-card.warning {
-        border-left-color: var(--color-jordan, #c4856a);
+        border-left-color: var(--color-jordan);
       }
 
       .calendar-view__pattern-card.critical {
-        border-left-color: var(--color-maya, #a67a6a);
+        border-left-color: var(--color-maya);
       }
 
       .calendar-view__pattern-content {
@@ -122,7 +122,7 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
         padding: var(--space-3, 12px);
         background: var(--color-ferni-tint, rgba(74, 103, 65, 0.08));
         border-radius: var(--radius-lg, 12px);
-        border: 1px solid var(--color-ferni, #4a6741);
+        border: 1px solid var(--color-ferni);
       }
 
       .calendar-view__recovery-info {
@@ -137,7 +137,7 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--color-ferni, #4a6741);
+        background: var(--color-ferni);
         border-radius: var(--radius-full, 9999px);
         color: white;
         flex-shrink: 0;

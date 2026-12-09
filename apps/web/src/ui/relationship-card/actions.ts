@@ -3,7 +3,7 @@ import { apiFetch } from '../../utils/api-helpers.js';
 import { createLogger } from '../../utils/logger.js';
 import { resizePhotoToDataUrl } from '../../utils/photo-resize.js';
 import { openConversationStarters } from '../conversation-starters.ui.js';
-import { openEditPerson, type PersonData } from '../edit-person.ui.js';
+import { openEditPerson } from '../edit-person.ui.js';
 import { openGiftSuggestions } from '../gift-suggestions.ui.js';
 import { openImportantDates } from '../important-dates.ui.js';
 import { openLogMoment } from '../log-moment.ui.js';
@@ -66,7 +66,7 @@ export function handleQuickAction(action: string | null, ctx: RelationshipCardAc
           sensitiveTopics: person.sensitiveTopics,
           preferredChannel: person.preferredChannel,
           bestTimeToReach: person.bestTimeToReach,
-        } as PersonData,
+        },
         onSuccess: () => {
           if (ctx.state.person) {
             void ctx.reload(ctx.state.person.contactId);

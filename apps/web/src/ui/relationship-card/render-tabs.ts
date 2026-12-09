@@ -4,7 +4,6 @@ import {
   daysUntilLabel,
   escapeHtml,
   formatDate,
-  formatDateStr,
   getDayNumber,
   getMonthAbbrev,
   getTimelineIcon,

@@ -13,7 +13,7 @@ export const SETTINGS_CORE_STYLES_2 = `
       }
 
       .settings-menu__section--expanded .settings-menu__section-header h3 {
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .settings-menu__section-chevron {
@@ -37,7 +37,7 @@ export const SETTINGS_CORE_STYLES_2 = `
       .settings-menu__section--expanded .settings-menu__section-chevron {
         transform: rotate(90deg);
         background: var(--persona-tint, rgba(74, 103, 65, 0.12));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .settings-menu__section-header:hover .settings-menu__section-chevron {
@@ -184,7 +184,7 @@ export const SETTINGS_CORE_STYLES_2 = `
 
       .settings-menu__quick-actions .settings-menu__item:hover .settings-menu__icon {
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .settings-menu__quick-actions .settings-menu__label {

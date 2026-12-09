@@ -37,7 +37,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
       .calendar-view__sync-dot {
         width: 8px;
         height: 8px;
-        background: var(--color-alex, #5a6b8a);
+        background: var(--color-alex);
         border-radius: 50%;
         animation: calendar-view-pulse 2s ease-in-out infinite;
       }
@@ -85,7 +85,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
       }
 
       .calendar-view__sync-toggle input[type="checkbox"]:checked {
-        background: var(--color-alex, #5a6b8a);
+        background: var(--color-alex);
       }
 
       .calendar-view__sync-toggle input[type="checkbox"]:checked::after {
@@ -99,9 +99,9 @@ export const CALENDAR_INSIGHTS_STYLES = `
         padding: var(--space-2, 8px) var(--space-3, 12px);
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
         background: transparent;
-        border: 1px solid var(--color-alex, #5a6b8a);
+        border: 1px solid var(--color-alex);
         border-radius: var(--radius-md, 8px);
         cursor: pointer;
         transition: all var(--duration-fast, 150ms) ease;
@@ -166,17 +166,17 @@ export const CALENDAR_INSIGHTS_STYLES = `
       }
 
       .calendar-view__health-score-fill {
-        stroke: var(--color-ferni, #4a6741);
+        stroke: var(--color-ferni);
         stroke-linecap: round;
         transition: stroke-dashoffset ${DURATION.SLOW}ms ${EASING.STANDARD};
       }
 
       .calendar-view__health-score-fill.warning {
-        stroke: var(--color-jordan, #c4856a);
+        stroke: var(--color-jordan);
       }
 
       .calendar-view__health-score-fill.critical {
-        stroke: var(--color-maya, #a67a6a);
+        stroke: var(--color-maya);
       }
 
       .calendar-view__health-score-value {
@@ -230,7 +230,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
         width: 24px;
         height: 24px;
         margin: 0 auto var(--space-2, 8px);
-        color: var(--color-alex, #5a6b8a);
+        color: var(--color-alex);
       }
 
       .calendar-view__metric-icon svg {

@@ -226,7 +226,7 @@ export const GAME_BOARD_STYLES = `
     font-weight: 600;
   }
 
-  .word-chain-item.user {
+  .word-chain-item.player {
     border: 2px solid var(--color-accent-primary);
   }
 

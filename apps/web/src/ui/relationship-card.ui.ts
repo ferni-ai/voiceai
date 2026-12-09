@@ -115,7 +115,7 @@ function bindEvents(): void {
     });
   });
 
-  const avatarInput = cardContainer.querySelector('#rc-avatar-input') as HTMLInputElement | null;
+  const avatarInput = cardContainer.querySelector<HTMLInputElement>('#rc-avatar-input');
   if (avatarInput) {
     avatarInput.addEventListener('change', async () => {
       if (avatarInput.files?.[0] && state.person) {

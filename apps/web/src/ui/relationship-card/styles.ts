@@ -57,7 +57,7 @@ export const REL_CARD_CONTENT_STYLES = `
 
     .rc-timeline-icon.outbound {
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .rc-timeline-icon.inbound {
@@ -115,7 +115,7 @@ export const REL_CARD_CONTENT_STYLES = `
       background: var(--persona-tint, rgba(74, 103, 65, 0.08));
       border-radius: var(--radius-full, 50%);
       font-size: var(--text-xs, 0.75rem);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 500;
     }
 
@@ -155,7 +155,7 @@ export const REL_CARD_CONTENT_STYLES = `
 
     .rc-gift-direction.given {
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .rc-gift-direction.received {
@@ -197,7 +197,7 @@ export const REL_CARD_CONTENT_STYLES = `
       margin-top: var(--space-2, 0.5rem);
     }
 
-    .rc-gift-reaction.loved { color: var(--persona-primary, #4a6741); }
+    .rc-gift-reaction.loved { color: var(--color-accent-text); }
     .rc-gift-reaction.liked { color: var(--alex-primary, #5a6b8a); }
     .rc-gift-reaction.neutral { color: var(--color-text-muted, #a89b8c); }
     .rc-gift-reaction.disliked { color: var(--color-semantic-error, #c44); }
@@ -237,7 +237,7 @@ export const REL_CARD_CONTENT_STYLES = `
     .rc-date-badge {
       font-size: var(--text-xs, 0.75rem);
       font-weight: 600;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       padding: var(--space-0-5, 0.125rem) var(--space-2, 0.5rem);
       border-radius: var(--radius-full, 9999px);

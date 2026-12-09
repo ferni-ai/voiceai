@@ -199,7 +199,7 @@ export const REL_CARD_BASE_STYLES = `
       align-items: center;
     }
 
-    .rc-strength-trend.growing { color: var(--persona-primary, #4a6741); }
+    .rc-strength-trend.growing { color: var(--color-accent-text); }
     .rc-strength-trend.fading { color: var(--color-semantic-error, #c44); }
     .rc-strength-trend.stable { color: var(--color-text-muted, #a89b8c); }
 
@@ -233,7 +233,7 @@ export const REL_CARD_BASE_STYLES = `
 
     .rc-quick-action:hover {
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       background: var(--persona-tint, rgba(74, 103, 65, 0.05));
     }
 

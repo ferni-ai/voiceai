@@ -23,7 +23,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
       font-size: var(--text-xxs, 0.625rem);
       font-weight: 600;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .rc-event-date-day {
@@ -81,7 +81,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
       background: var(--persona-tint, rgba(74, 103, 65, 0.08));
       border-radius: var(--radius-full, 50%);
       font-size: var(--text-sm, 0.875rem);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 500;
     }
 
@@ -141,7 +141,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
 
     .rc-add-btn:hover {
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       background: var(--persona-tint, rgba(74, 103, 65, 0.03));
     }
 

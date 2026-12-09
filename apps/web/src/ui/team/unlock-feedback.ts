@@ -107,19 +107,19 @@ export function updateTeamMemberLockStates(
       : t('teamRoster.talkTo', { name });
     element.setAttribute('aria-label', ariaLabel);
 
-    const progressRing = element.querySelector(
+    const progressRing = element.querySelector<SVGCircleElement>(
       '.team-progress-ring circle:last-child'
-    ) as SVGCircleElement | null;
+    );
     if (progressRing && status) {
       progressRing.setAttribute('stroke-dasharray', `${status.progress * 100}, 100`);
     }
 
-    const mysteryIndicator = element.querySelector('.team-mystery-indicator') as HTMLElement | null;
+    const mysteryIndicator = element.querySelector<HTMLElement>('.team-mystery-indicator');
     if (mysteryIndicator) {
       mysteryIndicator.style.display = isLocked ? '' : 'none';
     }
 
-    const progressHint = element.querySelector('.team-progress-hint') as HTMLElement | null;
+    const progressHint = element.querySelector<HTMLElement>('.team-progress-hint');
     if (progressHint) {
       progressHint.style.display = isLocked ? '' : 'none';
       if (isLocked && status && status.progress > 0) {
@@ -139,7 +139,7 @@ export function celebrateMemberUnlock(personaId: PersonaId): void {
   const element = teamMemberElements.get(personaId);
   if (!element) return;
 
-  const memberConfig = getTeamMember(personaId as UnlockTeamMemberId);
+  const memberConfig = getTeamMember(personaId);
   const name = memberConfig?.displayName || personaId;
 
   log.info('Celebrating unlock:', name);

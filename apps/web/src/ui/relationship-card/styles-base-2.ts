@@ -25,7 +25,7 @@ export const REL_CARD_BASE_STYLES_2 = `
       font-weight: 600;
       letter-spacing: 0.05em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .rc-notices-header svg {
@@ -47,7 +47,7 @@ export const REL_CARD_BASE_STYLES_2 = `
     .rc-notice-icon {
       width: 20px;
       height: 20px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       flex-shrink: 0;
       margin-top: 1px;
     }
@@ -62,7 +62,7 @@ export const REL_CARD_BASE_STYLES_2 = `
     .rc-notice-action {
       font-size: var(--text-xs, 0.75rem);
       font-weight: 600;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       background: none;
       border: none;
       padding: 0;

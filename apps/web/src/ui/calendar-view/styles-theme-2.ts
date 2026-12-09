@@ -59,7 +59,7 @@ export const CALENDAR_THEME_STYLES_2 = `
         width: 32px;
         height: 32px;
         border: 3px solid var(--color-border-subtle, rgba(255,255,255,0.1));
-        border-top-color: var(--color-jordan, #c4856a);
+        border-top-color: var(--color-jordan);
         border-radius: 50%;
         animation: calendar-spin 1s linear infinite;
       }

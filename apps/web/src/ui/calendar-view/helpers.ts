@@ -36,9 +36,9 @@ export function truncate(str: string, maxLength: number): string {
   return str.slice(0, maxLength - 1) + '...';
 }
 
-export function escapeHtml(text: unknown): string {
+export function escapeHtml(text: string): string {
   const div = document.createElement('div');
-  div.textContent = String(text ?? '');
+  div.textContent = text;
   return div.innerHTML.replace(/"/g, '&quot;');
 }
 

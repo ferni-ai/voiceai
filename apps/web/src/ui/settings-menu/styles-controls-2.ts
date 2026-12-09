@@ -163,13 +163,13 @@ export const SETTINGS_CONTROL_STYLES_2 = `
       }
 
       .settings-menu__item--roadmap .settings-menu__icon {
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .settings-menu__roadmap-hint {
         font-family: var(--font-body);
         font-size: var(--text-xs);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         font-weight: var(--font-weight-medium, 500);
       }
 

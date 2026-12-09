@@ -77,7 +77,7 @@ export function attachEventListenersToElement(element: HTMLElement, personaId: P
         e.dataTransfer.effectAllowed = 'move';
         element.classList.add('team-member--dragging');
 
-        const avatarEl = element.querySelector('.team-avatar') as HTMLElement | null;
+        const avatarEl = element.querySelector<HTMLElement>('.team-avatar');
         if (avatarEl) {
           const clone = avatarEl.cloneNode(true) as HTMLElement;
           const gradient = avatarEl.style.getPropertyValue('--persona-gradient');

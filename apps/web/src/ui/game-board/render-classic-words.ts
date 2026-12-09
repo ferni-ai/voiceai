@@ -45,7 +45,7 @@ export function renderWordAssociation(state: WordAssociationState): HTMLElement 
       const wordEl = document.createElement('span');
       wordEl.className = 'word-chain-item';
       if (isCurrent) wordEl.classList.add('current');
-      wordEl.classList.add(isUser ? 'user' : 'ai');
+      wordEl.classList.add(isUser ? 'player' : 'ai');
       wordEl.setAttribute('aria-label', `${word}${isCurrent ? ' (current)' : ''}`);
       wordEl.textContent = word;
       chain.appendChild(wordEl);

@@ -139,7 +139,7 @@ export function attachAddableMemberListener(
   element: HTMLElement,
   member: (typeof TEAM_MEMBERS)[number]
 ): void {
-  const memberId = member.id as TeamMemberId;
+  const memberId = member.id;
 
   const handleAdd = () => {
     log.info('Adding member to roster from home screen:', member.displayName);
