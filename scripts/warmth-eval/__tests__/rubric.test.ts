@@ -211,6 +211,16 @@ describe('report', () => {
     expect(r.ok).toBe(false);
   });
 
+  it('holds the warmth floor at exactly 0.9: 9 of 10 warm passes, 89 of 100 fails', () => {
+    const base = [...rows('a', 9), ...rows('b', 9), ...rows('c', 9)];
+    const at = report([...base, ...rows('d', 9)]);
+    expect(at).toMatchObject({ warmthFloor: 0.9, ok: true });
+    expect(at.groups.d.warm).toBe(0.9);
+    const under = report([...base, ...rows('d', 89, 100)]);
+    expect(under.groups.d.warm).toBe(0.89);
+    expect(under).toMatchObject({ warmthFloorLines: 100, gapPoints: 0, ok: false });
+  });
+
   it('fails when any reply went unjudged, or a group is empty', () => {
     const unjudged = rows('c', 0, 1, false);
     const base = [...rows('a', 9), ...rows('b', 9), ...rows('d', 9)];
