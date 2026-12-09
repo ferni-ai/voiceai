@@ -52,7 +52,7 @@ import { celebrationsUI } from '../ui/celebrations.ui.js';
 import { coachUI } from '../ui/coach.ui.js';
 import { engagementTriggerUI } from '../ui/engagement-trigger.ui.js';
 import { messageUI } from '../ui/message.ui.js';
-import { moodUI } from '../ui/mood.ui.js';
+import { initMoodUI, moodUI } from '../ui/mood.ui.js';
 import { presenceUI } from '../ui/presence.ui.js';
 import { soundUI } from '../ui/sound.ui.js';
 import { waveformUI } from '../ui/waveform.ui.js';
@@ -75,7 +75,7 @@ import { ferniExpressions, type EmotionalExpression } from '../ui/ferni-expressi
 import type { ExpressionId } from '../config/expressions.generated.js';
 import * as luxoExpressions from '../ui/luxo-expressions.ui.js';
 // 🎚️ Music Audio Controller - Real-time ducking
-import { getMusicAudioController } from '../services/music-audio.controller.js';
+import { getMusicAudioController, resetMusicAudioController } from '../services/music-audio.controller.js';
 // 🚀 Ferni EQ - Superhuman emotional intelligence
 import { ferni } from '../ui/better-than-human.ui.js';
 // 🎧 Now Playing UI - music state visualization
@@ -3002,8 +3002,8 @@ export function handleBreathingExercise(message: DataMessage): void {
     openBreathingGuideModal({ technique, purpose, pattern });
   });
 }
-
 export function stopNowPlaying(): void {
   nowPlayingUI.updateState('stopped');
   nowPlayingUI.hide();
 }
+export { getMusicAudioController, initMoodUI, moodUI, resetMusicAudioController };

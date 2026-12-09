@@ -77,7 +77,6 @@ import { delightService } from './services/delight.service.js';
 import { checkAndClaimDemoSession, hasPendingClaim } from './services/demo-claim.service.js';
 import { engagementService } from './services/engagement.service.js';
 import { getAuthToken } from './services/firebase-auth.service.js';
-import { getLocation } from './services/geolocation.service.js';
 import { cancelOneTap, initGoogleOneTap } from './services/google-one-tap.service.js';
 import { handoffService } from './services/handoff.service.js';
 import { prefetchLiveKit } from './services/livekit-loader.js';
@@ -97,14 +96,10 @@ import { initMessageUI, messageUI } from './ui/message.ui.js';
 import { initTeamUI, teamUI } from './ui/team.ui.js';
 import { initRosterPreferences } from './services/roster-preferences.service.js';
 import { initWaveformUI, waveformUI } from './ui/waveform.ui.js';
-import { gesturesUI, initGesturesUI } from './ui/gestures.ui.js';
 import { presenceUI } from './ui/presence.ui.js';
 import { initSoundUI, soundUI } from './ui/sound.ui.js';
-import { initStatsUI, statsUI } from './ui/stats.ui.js';
 import { avatarFeedback } from './ui/avatar-feedback.ui.js';
-import { connectionQualityUI, initConnectionQualityUI } from './ui/connection-quality.ui.js';
 import { greetingUI } from './ui/greeting.ui.js';
-import { initMoodUI, moodUI } from './ui/mood.ui.js';
 import { thinkingUI } from './ui/thinking.ui.js';
 import { initAvatarTurns, trackTurnFallback } from './ui/avatar-motion/turn-driver.js';
 import { initSpeakerCues } from './ui/speaker-cues.ui.js';
@@ -145,8 +140,6 @@ import {
 import { initPushNotifications } from './services/push-notifications.service.js';
 import { watchPushOwnership } from './services/push-preference.js';
 import { LINKEDIN_ENABLED } from './config/linkedin.js';
-import { initServiceHealthUI } from './ui/service-health.ui.js';
-import { growthJourneyService } from './services/growth-journey.service.js';
 import { announceMonthlyGiftPaid } from './services/seed-payment.js';
 import { installSoundDirector, noteCallDropped, type SpeechRoom } from './services/sound-director.js';
 import { toast } from './ui/whisper.ui.js';
@@ -200,15 +193,17 @@ if (import.meta.env.DEV) {
   };
 }
 
-import {
-  getMusicAudioController,
-  resetMusicAudioController,
-} from './services/music-audio.controller.js';
 import type { DataMessage, EngagementTriggerEvent } from './types/events.js';
 
 type DataHandlersModule = typeof import('./app/data-message-handlers.js');
 type PanelMethodsModule = typeof import('./app/panel-methods.js');
+type ConnectionQualityModule = typeof import('./ui/connection-quality.ui.js');
+type StatsModule = typeof import('./ui/stats.ui.js');
+type GesturesModule = typeof import('./ui/gestures.ui.js');
 
+let connectionQualityCache: ConnectionQualityModule | null = null;
+let statsCache: StatsModule | null = null;
+let gesturesCache: GesturesModule | null = null;
 let dataHandlersCache: DataHandlersModule | null = null;
 let dataHandlersPromise: Promise<DataHandlersModule> | null = null;
 function loadDataHandlers(): Promise<DataHandlersModule> {
@@ -525,11 +520,11 @@ class VoiceAIApp {
     presenceUI.setConnected(true);
 
     // Start session stats
-    statsUI.startSession();
-    statsUI.setPersona(persona.name);
+    statsCache?.statsUI.startSession();
+    statsCache?.statsUI.setPersona(persona.name);
 
     // Update gesture system
-    gesturesUI.setCurrentPersona(persona.id);
+    gesturesCache?.gesturesUI.setCurrentPersona(persona.id);
 
     // Quick actions for returning users; the after-call card is now owed when this call ends
     onCallStarted();
@@ -679,7 +674,7 @@ class VoiceAIApp {
     presenceUI.setConnected(false);
     presenceUI.setSpeaking(false);
     presenceUI.setListening(false);
-    connectionQualityUI.hide();
+    connectionQualityCache?.connectionQualityUI.hide();
     transcriptUI.hide();
     onCallEnded(); // face back to neutral, quick actions back, after-call card once per call
 
@@ -689,11 +684,11 @@ class VoiceAIApp {
       .catch((e) => log.debug('Game board cleanup skipped', e));
 
     // End session stats - get duration before ending
-    const sessionStats = statsUI.getStats();
-    const sessionStart = sessionStats.startTime;
+    const sessionStats = statsCache?.statsUI.getStats();
+    const sessionStart = sessionStats?.startTime ?? null;
     const durationMinutes = sessionStart ? Math.round((Date.now() - sessionStart) / 60000) : 0;
 
-    statsUI.endSession();
+    statsCache?.statsUI.endSession();
 
     // 🎉 Dispatch conversation end event for milestones tracking
     window.dispatchEvent(
@@ -802,7 +797,8 @@ class VoiceAIApp {
 
     // 📍 "Better than Human" - Initialize location awareness (non-blocking)
     // Gets best-known location from localStorage/timezone - no permission prompt
-    void getLocation()
+    void import('./services/geolocation.service.js')
+      .then((m) => m.getLocation())
       .then((loc) => {
         if (loc.city) {
           log.debug({ city: loc.city, source: loc.source }, '📍 Location loaded');
@@ -995,11 +991,16 @@ class VoiceAIApp {
       onDispose: (fn) => this.deferredDisposers.push(fn),
     });
     this.deferredInit('ConnectionQualityUI', 100, async () => {
-      initConnectionQualityUI();
+      const cq = await import('./ui/connection-quality.ui.js');
+      connectionQualityCache = cq;
+      cq.initConnectionQualityUI();
+      this.deferredDisposers.push(() => cq.connectionQualityUI.dispose());
       (await import('./ui/tap-to-hear.ui.js')).initTapToHear(); // only shows while the browser blocks call audio
     });
     this.deferredInit('MoodUI', 100, async () => {
-      initMoodUI();
+      const handlers = await loadDataHandlers();
+      handlers.initMoodUI();
+      this.deferredDisposers.push(() => handlers.moodUI.dispose());
     });
     this.deferredInit('LiveKitPrefetch', 1000, async () => {
       prefetchLiveKit();
@@ -1043,7 +1044,10 @@ class VoiceAIApp {
       initBookmarkUI();
     });
     this.deferredInit('StatsUI', 300, async () => {
-      initStatsUI();
+      const m = await import('./ui/stats.ui.js');
+      statsCache = m;
+      m.initStatsUI();
+      this.deferredDisposers.push(() => m.statsUI.dispose());
     });
     this.deferredInit('RippleUI', 300, async () => {
       const { initRippleUI, rippleUI } = await import('./ui/ripple.ui.js');
@@ -1147,7 +1151,9 @@ class VoiceAIApp {
           },
           onPersonaSwipe: (direction) => {
             const persona =
-              direction === 'left' ? gesturesUI.getNextPersona() : gesturesUI.getPreviousPersona();
+              direction === 'left'
+                ? gesturesCache?.gesturesUI.getNextPersona()
+                : gesturesCache?.gesturesUI.getPreviousPersona();
             if (!persona) return; // No other unlocked persona to swipe to
             this.selectPersona(persona);
             soundUI.play('switch');
@@ -1379,7 +1385,8 @@ class VoiceAIApp {
     });
 
     // 🌱 Growth Journey - Celebrate milestones as relationship deepens
-    this.safeInit('GrowthJourney', () => {
+    this.deferredInit('GrowthJourney', 400, async () => {
+      const { growthJourneyService } = await import('./services/growth-journey.service.js');
       growthJourneyService.init();
 
       // Listen for new milestones to celebrate
@@ -1437,7 +1444,10 @@ class VoiceAIApp {
     }
 
     // 🏥 Service Health - internal status pill, admin sessions only
-    this.safeInit('ServiceHealthUI', () => initServiceHealthUI());
+    this.deferredInit('ServiceHealthUI', 500, async () => {
+      const { initServiceHealthUI } = await import('./ui/service-health.ui.js');
+      initServiceHealthUI();
+    });
 
     // 📋 Settings Menu - Central navigation hub (lazy chunk loaded right after first paint)
     this.deferredInit('SettingsMenuUI', 0, async () => {
@@ -1792,8 +1802,11 @@ class VoiceAIApp {
         offline: 'disconnected', // Map 'offline' to 'disconnected'
       };
       const mappedQuality = qualityMap[quality] ?? 'good';
-      connectionQualityUI.setQuality(mappedQuality);
-      connectionQualityUI.show();
+      void import('./ui/connection-quality.ui.js').then((cq) => {
+        connectionQualityCache = cq;
+        cq.connectionQualityUI.setQuality(mappedQuality);
+        cq.connectionQualityUI.show();
+      });
     }) as EventListener);
 
     // 🎊 Dev Panel streak milestone simulation
@@ -1877,45 +1890,37 @@ class VoiceAIApp {
     //   onSelectPersona: (personaId: PersonaId) => { this.selectPersona(personaId); },
     // });
 
-    // Gesture support for mobile with swipe navigation
-    initGesturesUI({
-      onSwipeLeft: () => {
-        const next = gesturesUI.getNextPersona();
-        if (!next) return; // No other unlocked persona to swipe to
-        this.selectPersona(next);
-        soundUI.play('switch');
-      },
-      onSwipeRight: () => {
-        const prev = gesturesUI.getPreviousPersona();
-        if (!prev) return;
-        this.selectPersona(prev);
-        soundUI.play('switch');
-      },
-      onLongPress: (_element) => {
-        // Could show context menu in the future
-      },
-      onPullDown: () => {
-        // Pull-to-refresh: Show feedback and reload data from backend
-        log.debug('Pull-to-refresh triggered');
-        // Show subtle feedback
-        messageUI.show(t('toasts.refreshing'), 'info');
-        // Try to sync with backend
-        void relationshipStageService
-          .loadFromBackend()
-          .then((synced) => {
-            if (synced) {
-              messageUI.show(t('app.syncedWithCloud'), 'success');
-            } else {
-              messageUI.show(t('app.upToDate'), 'success');
-            }
-          })
-          .catch(() => {
-            messageUI.show(t('app.syncFailed'), 'info');
-          });
-      },
-      onMenuClose: () => {
-        void import('./ui/settings-menu.ui.js').then((m) => m.getSettingsMenuUI()?.hide());
-      },
+    // Gesture support for mobile with swipe navigation (deferred off first paint)
+    this.deferredInit('GesturesUI', 200, async () => {
+      const g = await import('./ui/gestures.ui.js');
+      gesturesCache = g;
+      g.initGesturesUI({
+        onSwipeLeft: () => {
+          const next = g.gesturesUI.getNextPersona();
+          if (!next) return; // No other unlocked persona to swipe to
+          this.selectPersona(next);
+          soundUI.play('switch');
+        },
+        onSwipeRight: () => {
+          const prev = g.gesturesUI.getPreviousPersona();
+          if (!prev) return;
+          this.selectPersona(prev);
+          soundUI.play('switch');
+        },
+        onLongPress: (_element) => {},
+        onPullDown: () => {
+          log.debug('Pull-to-refresh triggered');
+          messageUI.show(t('toasts.refreshing'), 'info');
+          void relationshipStageService
+            .loadFromBackend()
+            .then((synced) => messageUI.show(synced ? t('app.syncedWithCloud') : t('app.upToDate'), 'success'))
+            .catch(() => messageUI.show(t('app.syncFailed'), 'info'));
+        },
+        onMenuClose: () => {
+          void import('./ui/settings-menu.ui.js').then((m) => m.getSettingsMenuUI()?.hide());
+        },
+      });
+      this.deferredDisposers.push(() => g.gesturesUI.dispose());
     });
 
     // Marketplace button - opens agent marketplace modal
@@ -1946,8 +1951,8 @@ class VoiceAIApp {
     coachUI.updatePersona(persona);
     waveformUI.setPersona(personaId);
     teamUI.setActive(personaId);
-    gesturesUI.setCurrentPersona(personaId);
-    statsUI.setPersona(persona.name);
+    gesturesCache?.gesturesUI.setCurrentPersona(personaId);
+    statsCache?.statsUI.setPersona(persona.name);
     thinkingUI.setPersona(personaId);
     avatarFeedback.setPersona(personaId);
     void import('./ui/sanctuary.ui.js').then((m) => m.getSanctuaryUI().setPersonaId(personaId));
@@ -2263,7 +2268,7 @@ class VoiceAIApp {
           dispatchThinking(false);
         } else if (state === 'disconnected') {
           presenceUI.setConnected(false);
-          connectionQualityUI.hide();
+          connectionQualityCache?.connectionQualityUI.hide();
           waveformUI.stop();
         }
       },
@@ -2317,7 +2322,7 @@ class VoiceAIApp {
         } else {
           void loadDataHandlers().then((m) => m.handleDataMessage(message));
         }
-        statsUI.incrementMessages();
+        statsCache?.statsUI.incrementMessages();
       },
 
       onAudioTrack: (audioElement, _participantId, mediaStreamTrack) => {
@@ -2333,7 +2338,7 @@ class VoiceAIApp {
         trackTurnFallback('agent-audio');
 
         // 🎚️ Duck music when agent is speaking
-        getMusicAudioController().duckForAgent();
+        dataHandlersCache?.getMusicAudioController().duckForAgent();
 
         // 🚀 Ferni EQ: Dispatch agent speech start
         dispatchAgentSpeechStart();
@@ -2343,7 +2348,7 @@ class VoiceAIApp {
         trackTurnFallback('agent-audio-end'); // avatar + waveform, only under the turn-driver kill switch
 
         // 🎚️ Unduck music when agent stops speaking
-        getMusicAudioController().unduckForAgent();
+        dataHandlersCache?.getMusicAudioController().unduckForAgent();
 
         // 🚀 Ferni EQ: Dispatch agent speech end
         dispatchAgentSpeechEnd();
@@ -2360,6 +2365,7 @@ class VoiceAIApp {
         // 🎚️ Attach ducking control AND start visualization
         void (async () => {
           try {
+            const { getMusicAudioController } = await loadDataHandlers();
             const controller = getMusicAudioController();
             await controller.initialize();
             await controller.attachMusicTrack(audioElement, trackId);
@@ -2399,7 +2405,7 @@ class VoiceAIApp {
         log.info('🎚️ Music track ended', { trackId });
 
         // 🎵 Stop music visualization loop
-        getMusicAudioController().stopVisualization();
+        dataHandlersCache?.getMusicAudioController().stopVisualization();
 
         // Controller handles cleanup automatically via the returned cleanup function
 
@@ -2422,13 +2428,13 @@ class VoiceAIApp {
         trackTurnFallback(isActive ? 'mic-on' : 'mic-off'); // avatar + waveform, under the kill switch only
 
         // 🎚️ Duck/unduck music when user is speaking
-        const controller = getMusicAudioController();
+        const controller = dataHandlersCache?.getMusicAudioController();
         if (isActive) {
-          controller.duckForUser();
+          controller?.duckForUser();
           // 🚀 Ferni EQ: Dispatch user speech start
           dispatchUserSpeechStart();
         } else {
-          controller.unduckForUser();
+          controller?.unduckForUser();
           // 🚀 Ferni EQ: Dispatch user speech end
           dispatchUserSpeechEnd();
         }
@@ -2510,7 +2516,7 @@ class VoiceAIApp {
       if (rollbackTo) {
         log.info('Restoring UI systems to rollback persona:', rollbackTo);
         waveformUI.setPersona(rollbackTo);
-        gesturesUI.setCurrentPersona(rollbackTo);
+        gesturesCache?.gesturesUI.setCurrentPersona(rollbackTo);
         applyPersonaTheme(rollbackTo);
       }
       thinkingUI.hide();
@@ -2552,8 +2558,8 @@ class VoiceAIApp {
 
       // Update all UI systems
       waveformUI.setPersona(newPersona.id);
-      gesturesUI.setCurrentPersona(newPersona.id);
-      statsUI.setPersona(newPersona.name);
+      gesturesCache?.gesturesUI.setCurrentPersona(newPersona.id);
+      statsCache?.statsUI.setPersona(newPersona.name);
       void import('./ui/sanctuary.ui.js').then((m) => m.getSanctuaryUI().setPersonaId(newPersona.id));
 
       if (!this.callOrchestrator.isActive()) {
@@ -2705,7 +2711,7 @@ class VoiceAIApp {
     audioService.dispose();
 
     // 🎚️ Clean up music audio controller
-    resetMusicAudioController();
+    dataHandlersCache?.resetMusicAudioController();
 
     // Disconnect if connected
     void connectionService.disconnect();
@@ -2719,16 +2725,12 @@ class VoiceAIApp {
 
     // Dispose premium UI features
     soundUI.dispose();
-    gesturesUI.dispose();
-    statsUI.dispose();
     presenceUI.dispose();
     import('./ui/command-palette.ui.js')
       .then(({ disposeCommandPalette }) => disposeCommandPalette())
       .catch((error: unknown) => log.debug('Command palette was not loaded', error));
     transcriptUI.dispose();
     thinkingUI.dispose();
-    connectionQualityUI.dispose();
-    moodUI.dispose();
     avatarFeedback.dispose();
 
     // Dispose every deferred module that actually loaded
