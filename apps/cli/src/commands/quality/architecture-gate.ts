@@ -25,7 +25,10 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { CONTEXTS, LAYER_MAP, type Context, type Layer } from './architecture-layers.js';
 import { actionGateBypassGate } from './action-gate-bypass.js';
 import { kernelDuplicateGate } from './kernel-duplicates.js';
+import { kernelHelperDuplicateGate } from './kernel-helper-duplicates.js';
+import { memoryPurityGate } from './memory-purity.js';
 import { basePathOf, diffAgainstBase, listAtBase, readAtBase, resolveBase, type BaseDiff } from './merge-base.js';
+import { zeroPiiLogGate } from './zero-pii-log-guard.js';
 
 export const BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'architecture-baseline.generated.json');
 const RUNTIME_RULES = ['upward', 'core-to-platform', 'context-internal'] as const;
@@ -408,6 +411,9 @@ function main(args: string[]): void {
   const isKernel = (f: string): boolean => placementOf(f)?.layer === 'L2';
   const kernelFailed = kernelDuplicateGate(root, graph.files, isKernel, args, say);
   const bypassFailed = actionGateBypassGate(root, graph.files, args, say);
+  const purityFailed = memoryPurityGate(root, graph.files, args, say);
+  const helperDupFailed = kernelHelperDuplicateGate(root, graph.files, args, say);
+  const piiLogFailed = zeroPiiLogGate(root, graph.files, say);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Architecture gate\n\n${board}\n`);
 
   const base = resolveBase(root);
@@ -438,7 +444,7 @@ function main(args: string[]): void {
     say('\nLayer map: apps/cli/src/commands/quality/architecture-layers.ts (owners review changes to it).');
     process.exit(1);
   }
-  if (kernelFailed || bypassFailed) process.exit(1);
+  if (kernelFailed || bypassFailed || purityFailed || helperDupFailed || piiLogFailed) process.exit(1);
   const updated = args.includes('--update') && scored ? ` ${scored.fixed} fixed edge(s) removed from the scoreboard.` : '';
   say(`\n✅ No architecture violations added${warnings.length > 0 ? ' (warnings above)' : ''}.${updated}`);
 }

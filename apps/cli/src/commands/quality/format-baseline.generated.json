@@ -147,7 +147,6 @@
   "src/api/helpers.ts",
   "src/api/marketplace/billing-routes.ts",
   "src/api/marketplace/helpers.ts",
-  "src/api/middleware/auth.ts",
   "src/api/open-access.ts",
   "src/api/outreach.routes.ts",
   "src/api/routes/__tests__/quiz-locale.test.ts",
