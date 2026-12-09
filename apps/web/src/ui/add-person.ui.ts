@@ -188,7 +188,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
 
@@ -323,7 +323,7 @@ function injectStyles(): void {
     }
 
     .ap-relationship.selected .ap-relationship-icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .ap-relationship-icon svg {
@@ -339,7 +339,7 @@ function injectStyles(): void {
     }
 
     .ap-relationship.selected .ap-relationship-label {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 600;
     }
 
@@ -361,7 +361,7 @@ function injectStyles(): void {
     }
 
     .ap-advanced-toggle:hover {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .ap-advanced-toggle svg {

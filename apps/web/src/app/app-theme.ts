@@ -29,6 +29,16 @@ export function applyPersonaTheme(personaId: SpeakerId): void {
   setThemePersona(isValidPersonaId(personaId) || isLegendId(personaId) ? personaId : 'ferni');
 }
 
+/** True when the element (or an ancestor) accepts text/form input. */
+function isEditableElement(el: Element | null): boolean {
+  if (!el) return false;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return true;
+  if ((el as HTMLElement).isContentEditable) return true;
+  const ce = el.getAttribute('contenteditable');
+  if (ce !== null && ce.toLowerCase() !== 'false') return true;
+  return Boolean(el.closest('[contenteditable]:not([contenteditable="false"])'));
+}
+
 /**
  * `listen` wires the theme toggle (button and T key) and is the app's alone.
  * Without it (the avatar lab) nothing can change the theme saved in localStorage,
@@ -53,11 +63,13 @@ export function initializeTheme(listen?: AddListener): void {
   const toggleBtn = document.getElementById('themeToggle');
   if (toggleBtn && listen) {
     listen(toggleBtn, 'click', () => toggleTheme());
-    // T toggles the theme, unless the user is typing
+    // T toggles the theme, unless a modifier is held or the user is in an editable element
     listen(document, 'keydown', ((e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key !== 't' && e.key !== 'T') return;
-      const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
-      if (!typing) toggleTheme();
+      const target = e.target instanceof Element ? e.target : null;
+      if (isEditableElement(target) || isEditableElement(document.activeElement)) return;
+      toggleTheme();
     }) as EventListener);
   }
 
