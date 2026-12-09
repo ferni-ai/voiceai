@@ -36,9 +36,7 @@
 
 export type {
   // Core evaluation types
-  ResponseEvaluation,
   ResponseEvaluationDimensions,
-  EvaluationContext,
 
   // Fingerprint types
   PersonaVoiceFingerprint,
@@ -54,12 +52,7 @@ export type {
 
   // Experiment types
   EvalExperiment,
-
-  // Config types
-  SamplingConfig,
 } from './types.js';
-
-export { DEFAULT_SAMPLING_CONFIG } from './types.js';
 
 // ============================================================================
 // RESPONSE EVALUATION
@@ -69,7 +62,6 @@ export {
   evaluateResponse,
   evaluateVoiceConsistency,
   evaluateBatch,
-  shouldSampleConversation,
   buildEvaluationPrompt,
   DEFAULT_EVALUATOR_CONFIG,
 } from './response-evaluator.js';

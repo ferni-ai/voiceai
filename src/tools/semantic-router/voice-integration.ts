@@ -16,15 +16,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { createEmbeddingProvider } from './embedding-providers.js';
-import {
-  createSemanticRouter,
-  mightNeedTool,
-  type ConversationTurn,
-  type RouterAction,
-  type SemanticRouter,
-  type SemanticRouterResult,
-  type ToolExecutionResult,
-} from './index.js';
+import { createSemanticRouter, mightNeedTool, type SemanticRouter } from './router.js';
 import { getToolRegistry } from './registry.js';
 
 // Import all tool definitions (with capability filtering)
@@ -45,7 +37,14 @@ import {
   getLocale,
   initializeMultilingualEmbeddings,
 } from './i18n/index.js';
-import type { SemanticToolDefinition, EmbeddingProvider } from './types.js';
+import type {
+  ConversationTurn,
+  EmbeddingProvider,
+  RouterAction,
+  SemanticRouterResult,
+  SemanticToolDefinition,
+  ToolExecutionResult,
+} from './types.js';
 import { errorFields } from '../../utils/error-class.js';
 import { pronounLogFields } from './pronoun-log-fields.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';

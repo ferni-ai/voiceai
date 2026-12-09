@@ -71,18 +71,10 @@ export {
 } from './trust-recording-handler.js';
 
 // Slash command handler
-export {
-  handleSlashCommand,
-  type SlashCommandContext,
-  type SlashCommandResult,
-} from './slash-command-handler.js';
+export { type SlashCommandContext, type SlashCommandResult } from './slash-command-handler.js';
 
 // Celebration events handler
-export {
-  sendCelebrationEvents,
-  type CelebrationContext,
-  type CelebrationConfig,
-} from './celebration-events-handler.js';
+export { type CelebrationContext, type CelebrationConfig } from './celebration-events-handler.js';
 
 // Turn handler (main orchestrator)
 export {
