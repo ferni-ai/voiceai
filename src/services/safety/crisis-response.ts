@@ -150,12 +150,19 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
     },
   ],
 
+  // 911 first: the Eldercare Locator is a referral line whose own pages state no 24/7 (#4910).
   elder_abuse: [
+    {
+      name: '911',
+      description: 'if someone is in danger right now',
+      phone: '911',
+      available: 'For emergencies',
+    },
     {
       name: 'Eldercare Locator',
       description: 'Connect with local services for older adults',
       phone: '1-800-677-1116',
-      available: '24/7',
+      available: 'Call for hours',
     },
     {
       name: 'Adult Protective Services',
@@ -425,13 +432,18 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
 }
 
 /**
- * Format a resource for voice delivery (natural speech)
+ * Format a resource for voice delivery (natural speech). The number goes out as written:
+ * crisis-line-speech.ts makes TTS say 988 as "nine eight eight". A bare number (911) is said
+ * with its condition and no hours: "You can call 911 if someone is in danger right now."
  */
 function formatResourceForVoice(resource: CrisisResource): string {
+  if (resource.phone && resource.phone === resource.name) {
+    return `You can call ${resource.phone} ${resource.description}.`;
+  }
   const parts: string[] = [];
 
   if (resource.phone) {
-    parts.push(`You can call ${resource.name} at ${formatPhoneForVoice(resource.phone)}`);
+    parts.push(`You can call ${resource.name} at ${resource.phone}`);
   } else if (resource.text) {
     parts.push(`You can text them: ${resource.text}`);
   }
@@ -441,23 +453,6 @@ function formatResourceForVoice(resource: CrisisResource): string {
   }
 
   return parts.join('. ') + '.';
-}
-
-/**
- * Format phone number for natural voice reading
- */
-function formatPhoneForVoice(phone: string): string {
-  // Written as 988; crisis-line-speech.ts makes TTS say it as "nine eight eight"
-  if (phone === '988') {
-    return '988';
-  }
-
-  // 1-800 numbers - read naturally
-  if (phone.startsWith('1-800')) {
-    return phone; // Let TTS handle it
-  }
-
-  return phone;
 }
 
 /**
