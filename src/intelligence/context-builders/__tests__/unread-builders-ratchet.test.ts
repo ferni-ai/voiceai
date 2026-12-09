@@ -1,20 +1,16 @@
 /**
  * #4794 ratchet: no new context builder that nothing reads.
  *
- * registerContextBuilder() only puts a builder in a map. Nothing in production
- * reads that map (getRegisteredBuilders, getBuildersByCategory and
- * formatContextForPrompt have no callers). A probe of the real session setup and
- * turn path (2026-12-05) found the on-behalf call prompt (outbound-call-context.ts)
- * in neither, so its purpose, script and voicemail rules never reached a call.
+ * registerContextBuilder() only puts a builder in a map nothing in production reads, so
+ * the on-behalf call prompt (outbound-call-context.ts) never reached a call (2026-12-05).
  *
- * The check is per builder, not per file. A builder is read when another
- * production file uses its build function through an import of its module: the
- * builder object, the function its `build` names, or (DELEGATES) the one function
- * an inline build returns as is, by the name the file imported it as (an alias
- * counts, a same-named local function does not) or as a member of the module
- * (`import * as m`, `import()`). Comments, strings, import and export lines, and
- * tests are not reads. KNOWN_UNREAD holds today's unread builders, each with the
- * issue that will wire or delete it; it only shrinks.
+ * The check is per builder. A builder is read when another production file uses its
+ * build function through an import of its module: the builder object, the function
+ * its `build` names, or (DELEGATES) the one function an inline build returns, by its
+ * imported name (an alias counts, a same-named local does not) or as a module member
+ * (`import * as m`, `import()`). Comments, strings, import/export lines and tests are
+ * not reads. KNOWN_UNREAD holds today's unread builders with the issue that will wire
+ * or delete each; it only shrinks.
  */
 import { dirname } from 'path';
 import { describe, expect, it } from 'vitest';
@@ -80,25 +76,30 @@ const KNOWN_UNREAD: Record<string, { issue: number; why: string }> = {
 
 const tree = productionSources();
 const OUTBOUND = `${DIR}external/outbound-call-context.ts#outboundCallContextBuilder`;
-const RECALL = `${DIR}memory-retrieval-builder.ts#memoryRetrievalBuilder`;
+const RECALL_FILE = `${DIR}memory-retrieval-builder.ts`;
+const RECALL = `${RECALL_FILE}#memoryRetrievalBuilder`;
 const TURN = 'src/agents/voice-agent/turn-handler.ts';
 const RECALL_SPEC = '../../intelligence/context-builders/memory-retrieval-builder.js';
+const IMPORT = `import { buildMemoryRetrievalContext } from '${RECALL_SPEC}';\n`;
+const CALL = 'await buildMemoryRetrievalContext(input);\n';
+const VOICE = dirname(TURN);
 
 function source(path: string): Source {
   const found = tree.find((s) => s.path === path);
   expect(found, path).toBeDefined();
   return found ?? { path, text: '' };
 }
-
 /** The tree with one file's text replaced, or the file added. */
 const withFile = (path: string, text: string): Source[] => [
   ...tree.filter((s) => s.path !== path),
   { path, text },
 ];
 
-/** The turn handler without its memory recall call; its import stays. */
-const withoutRecall = (): string =>
-  source(TURN).text.replace(/\bbuildMemoryRetrievalContext\(/g, 'skipRecall(');
+/** Whether a file reads the recall builder, judged by the scan itself (any name, any reader). */
+const readsRecall = (s: Source): boolean =>
+  s.path !== RECALL_FILE && !unreadBuilders([source(RECALL_FILE), s]).includes(RECALL);
+const withoutRecall = (files = tree): Source[] => files.filter((s) => !readsRecall(s));
+const recallUse = (text: string, n = 'recall-use.ts'): Source => ({ path: `${VOICE}/${n}`, text });
 
 describe('context builders nothing reads (#4794)', () => {
   it('is exactly the pinned list: no new unread builder, and none left listed once read', () => {
@@ -154,13 +155,19 @@ describe('context builders nothing reads (#4794)', () => {
 
   it('reports a builder whose last reader goes, though the import stays', () => {
     expect(unreadBuilders(tree)).not.toContain(RECALL);
-    const text = withoutRecall();
-    expect(text).toContain('memory-retrieval-builder.js');
-    expect(unreadBuilders(withFile(TURN, text))).toContain(RECALL);
+    expect(tree.filter(readsRecall).map((s) => s.path)).toContain(TURN);
+    expect(unreadBuilders([...withoutRecall(), recallUse(IMPORT + CALL)])).not.toContain(RECALL);
+    expect(unreadBuilders([...withoutRecall(), recallUse(IMPORT)])).toContain(RECALL);
+  });
+
+  it('a second reader, by any name, is dropped with the first', () => {
+    const alias = `import { buildMemoryRetrievalContext as recall } from '${RECALL_SPEC}';\n`;
+    const files = [...tree, recallUse(`${alias}await recall(input);\n`, 'recall-second.ts')];
+    expect(unreadBuilders(files.filter((s) => s.path !== TURN))).not.toContain(RECALL);
+    expect(unreadBuilders(withoutRecall(files))).toContain(RECALL);
   });
 
   it('a comment, a string, an import, a re-export or a test is not a read', () => {
-    const notes = 'src/agents/voice-agent/recall-notes.ts';
     const mentions = [
       `import { buildMemoryRetrievalContext } from '${RECALL_SPEC}';`,
       `export { buildMemoryRetrievalContext } from '${RECALL_SPEC}';`,
@@ -168,15 +175,15 @@ describe('context builders nothing reads (#4794)', () => {
       '/* buildMemoryRetrievalContext(input) */',
       "log('buildMemoryRetrievalContext(input) skipped');",
     ].join('\n');
-    const test = {
-      path: 'src/agents/voice-agent/__tests__/recall.test.ts',
-      text: `import { buildMemoryRetrievalContext } from '../${RECALL_SPEC}';\nawait buildMemoryRetrievalContext(input);\n`,
-    };
-    const without = withFile(TURN, withoutRecall());
-    expect(unreadBuilders([...without, { path: notes, text: mentions }, test])).toContain(RECALL);
+    const test = recallUse(
+      `import { buildMemoryRetrievalContext } from '../${RECALL_SPEC}';\n${CALL}`,
+      '__tests__/recall.test.ts'
+    );
+    expect(unreadBuilders([...withoutRecall(), recallUse(mentions), test])).toContain(RECALL);
     // Control: one real call in the same file is a read
-    const called = `${mentions}\nawait buildMemoryRetrievalContext(input);\n`;
-    expect(unreadBuilders([...without, { path: notes, text: called }])).not.toContain(RECALL);
+    expect(unreadBuilders([...withoutRecall(), recallUse(`${mentions}\n${CALL}`)])).not.toContain(
+      RECALL
+    );
   });
 
   // The reader must use the name it imported from the builder's module, or a member of the module
@@ -217,11 +224,7 @@ describe('context builders nothing reads (#4794)', () => {
       `await import('${RECALL_SPEC}').then((m) => m.buildMemoryRetrievalContext(input));\n`,
     ],
   ])('%s: read is %s', (_label, read, text) => {
-    const files = [
-      ...withFile(TURN, withoutRecall()),
-      { path: `${dirname(TURN)}/recall-use.ts`, text },
-    ];
-    expect(unreadBuilders(files).includes(RECALL)).toBe(!read);
+    expect(unreadBuilders([...withoutRecall(), recallUse(text)]).includes(RECALL)).toBe(!read);
   });
 
   it('a production use of the builder or its build function takes it off the list', () => {
