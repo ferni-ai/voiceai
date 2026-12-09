@@ -37,25 +37,18 @@ export interface CrisisResource {
 export interface CrisisResponseContent {
   /** The empathetic opening (validation) */
   validation: string;
-
   /** The offer to stay present */
   presence: string;
-
   /** The warm resource introduction (if applicable) */
   resourceIntro?: string;
-
   /** Primary resource to offer */
   primaryResource?: CrisisResource;
-
   /** Additional resources */
   additionalResources?: CrisisResource[];
-
   /** Follow-up question to keep engaged */
   followUp: string;
-
   /** Full combined response text */
   fullResponse: string;
-
   /** SSML version with appropriate pauses and tone */
   ssml: string;
 }
@@ -198,6 +191,12 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   ],
 
   panic_attack: [
+    {
+      name: 'Crisis Text Line',
+      description: 'Text with a trained crisis counselor',
+      text: 'Text HOME to 741741',
+      available: '24/7',
+    },
     {
       name: 'NAMI Helpline',
       description: 'Mental health support and resources',

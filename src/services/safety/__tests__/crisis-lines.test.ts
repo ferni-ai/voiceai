@@ -36,6 +36,14 @@ describe('crisis lines', () => {
     }
   });
 
+  it('lead a panic attack with a line that answers at any hour, not a weekday-only one', () => {
+    expect(CRISIS_RESOURCES.panic_attack[0]).toMatchObject({
+      name: LINES.CRISIS_TEXT_LINE.name,
+      text: LINES.CRISIS_TEXT_LINE.text,
+    });
+    expect(CRISIS_RESOURCES.panic_attack[0]?.available).toBe('24/7');
+  });
+
   it('give each name and number one line, so a rewrite back to a reference is unambiguous', () => {
     const values = Object.values(LINES).flatMap((l) =>
       [l.name, l.phone, l.text, l.chat].filter((v): v is string => typeof v === 'string')
