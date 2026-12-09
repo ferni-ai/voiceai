@@ -27,7 +27,6 @@ import {
 } from '../../../services/calendar/calendar-bridge.js';
 import {
   validateGoalDescription,
-  validateGoalNotes,
   validateGoalTitle,
   validateTargetValue,
 } from './goal-validation.js';
@@ -382,7 +381,7 @@ export async function createGoal(
   return goal;
 }
 
-export function updateGoalProgress(
+function applyGoalProgress(
   goalId: string,
   progressPercent?: number,
   currentValue?: number,
@@ -410,16 +409,25 @@ export function updateGoalProgress(
 
   goal.updatedAt = new Date();
   goals.set(goalId, goal);
-  void persistGoalRecord(goal);
-
   return goal;
 }
 
-export function addGoalMilestone(
+export function updateGoalProgress(
+  goalId: string,
+  progressPercent?: number,
+  currentValue?: number,
+  status?: GoalStatus
+): Goal | undefined {
+  const goal = applyGoalProgress(goalId, progressPercent, currentValue, status);
+  if (goal) void persistGoalRecord(goal);
+  return goal;
+}
+
+function applyGoalMilestone(
   goalId: string,
   title: string,
   targetDate?: Date
-): GoalMilestone | undefined {
+): { goal: Goal; milestone: GoalMilestone } | undefined {
   const goal = goals.get(goalId);
   if (!goal) return undefined;
 
@@ -433,16 +441,25 @@ export function addGoalMilestone(
   goal.milestones.push(milestone);
   goal.updatedAt = new Date();
   goals.set(goalId, goal);
-  void persistGoalRecord(goal);
-
-  return milestone;
+  return { goal, milestone };
 }
 
-export function addGoalReflection(
+export function addGoalMilestone(
+  goalId: string,
+  title: string,
+  targetDate?: Date
+): GoalMilestone | undefined {
+  const res = applyGoalMilestone(goalId, title, targetDate);
+  if (!res) return undefined;
+  void persistGoalRecord(res.goal);
+  return res.milestone;
+}
+
+function applyGoalReflection(
   goalId: string,
   type: GoalReflection['type'],
   content: string
-): GoalReflection | undefined {
+): { goal: Goal; reflection: GoalReflection } | undefined {
   const goal = goals.get(goalId);
   if (!goal) return undefined;
 
@@ -456,9 +473,18 @@ export function addGoalReflection(
   goal.reflections.push(reflection);
   goal.updatedAt = new Date();
   goals.set(goalId, goal);
-  void persistGoalRecord(goal);
+  return { goal, reflection };
+}
 
-  return reflection;
+export function addGoalReflection(
+  goalId: string,
+  type: GoalReflection['type'],
+  content: string
+): GoalReflection | undefined {
+  const res = applyGoalReflection(goalId, type, content);
+  if (!res) return undefined;
+  void persistGoalRecord(res.goal);
+  return res.reflection;
 }
 
 export function getOrCreatePortfolio(userId: string): LifePortfolio {
@@ -506,7 +532,7 @@ export function getOrCreatePortfolio(userId: string): LifePortfolio {
   return portfolio;
 }
 
-export function updatePortfolioSatisfaction(
+function applyPortfolioSatisfaction(
   userId: string,
   category: GoalCategory,
   satisfaction: number,
@@ -523,6 +549,16 @@ export function updatePortfolioSatisfaction(
     Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10;
 
   portfolios.set(userId, portfolio);
+  return portfolio;
+}
+
+export function updatePortfolioSatisfaction(
+  userId: string,
+  category: GoalCategory,
+  satisfaction: number,
+  focus?: 'maintain' | 'improve' | 'transform'
+): LifePortfolio {
+  const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
   void persistPortfolioRecord(portfolio);
   return portfolio;
 }
@@ -785,7 +821,7 @@ export function createGoalManagementTools() {
         }
 
         const previousProgress = goal.progressPercent;
-        const updated = updateGoalProgress(goal.id, progressPercent, currentValue, status);
+        const updated = applyGoalProgress(goal.id, progressPercent, currentValue, status);
         if (!updated) return `Had trouble updating that goal. Give it another shot?`;
         await persistGoalRecord(updated);
 
@@ -917,10 +953,10 @@ export function createGoalManagementTools() {
         }
 
         const parsedDate = targetDate ? new Date(targetDate) : undefined;
-        const milestone = addGoalMilestone(goal.id, milestoneTitle, parsedDate);
+        const added = applyGoalMilestone(goal.id, milestoneTitle, parsedDate);
 
-        if (!milestone) return `Couldn't add that milestone. Want to try again?`;
-        await persistGoalRecord(goal);
+        if (!added) return `Couldn't add that milestone. Want to try again?`;
+        await persistGoalRecord(added.goal);
 
         let response = `✨ **Milestone Added to "${goal.title}"**\n\n`;
         response += `**New Milestone:** ${milestoneTitle}\n`;
@@ -1005,7 +1041,7 @@ export function createGoalManagementTools() {
       }),
       execute: async ({ category, satisfaction, focus, userId }) => {
         await hydrateUserGoals(userId);
-        const portfolio = updatePortfolioSatisfaction(userId, category, satisfaction, focus);
+        const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
         await persistPortfolioRecord(portfolio);
 
         let response = `📊 **${category.toUpperCase()} Updated**\n\n`;
@@ -1147,9 +1183,9 @@ export function createGoalManagementTools() {
           return `Couldn't find a goal matching "${goalTitle}".`;
         }
 
-        const reflection = addGoalReflection(goal.id, type, content);
-        if (!reflection) return `Couldn't save that reflection. Want to try again?`;
-        await persistGoalRecord(goal);
+        const added = applyGoalReflection(goal.id, type, content);
+        if (!added) return `Couldn't save that reflection. Want to try again?`;
+        await persistGoalRecord(added.goal);
 
         const typeEmoji: Record<string, string> = {
           'check-in': '📝',

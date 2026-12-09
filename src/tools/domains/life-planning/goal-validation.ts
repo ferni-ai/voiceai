@@ -2,7 +2,6 @@ import { sanitizePlainText, parseAmount, isValidAmount } from '../../validation.
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
-const MAX_NOTES_LENGTH = 5000;
 const MAX_TARGET_VALUE = 100_000_000;
 
 export function validateGoalTitle(title: unknown): {
@@ -50,18 +49,4 @@ export function validateTargetValue(value: unknown): {
     };
   }
   return { valid: true, sanitized: parsed };
-}
-
-export function validateGoalNotes(notes: unknown): {
-  valid: boolean;
-  sanitized?: string;
-  error?: string;
-} {
-  if (!notes) {
-    return { valid: true, sanitized: '' };
-  }
-  if (typeof notes !== 'string') {
-    return { valid: false, error: 'Notes must be a string' };
-  }
-  return { valid: true, sanitized: sanitizePlainText(notes, MAX_NOTES_LENGTH) };
 }

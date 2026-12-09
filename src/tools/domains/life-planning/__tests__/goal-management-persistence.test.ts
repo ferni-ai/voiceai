@@ -55,14 +55,22 @@ describe('goal-management durable persistence across restarts', () => {
     expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
 
     const tools1 = firstWorker.createGoalManagementTools();
+
+    mockStore.saveGoal.mockClear();
     await tools1.updateGoalProgress.execute(
       { goalTitle: 'half marathon', progressPercent: 45, userId },
       toolCtx
     );
+    expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
+
+    mockStore.saveGoal.mockClear();
     await tools1.addGoalMilestone.execute(
       { goalTitle: 'half marathon', milestoneTitle: 'Complete 10K training run', userId },
       toolCtx
     );
+    expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
+
+    mockStore.saveGoal.mockClear();
     await tools1.addGoalReflection.execute(
       {
         goalTitle: 'half marathon',
@@ -72,6 +80,7 @@ describe('goal-management durable persistence across restarts', () => {
       },
       toolCtx
     );
+    expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
 
     // Simulate a fresh worker process with empty in-memory caches.
     vi.resetModules();
@@ -107,7 +116,7 @@ describe('goal-management durable persistence across restarts', () => {
       { category: 'health', satisfaction: 8, focus: 'improve', userId },
       toolCtx
     );
-    expect(mockStore.savePortfolio).toHaveBeenCalled();
+    expect(mockStore.savePortfolio).toHaveBeenCalledTimes(1);
 
     vi.resetModules();
     const secondWorker = await import('../goal-management.js');
