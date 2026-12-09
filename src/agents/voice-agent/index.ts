@@ -64,11 +64,7 @@ export {
 } from './tool-tracking-handler.js';
 
 // Trust recording handler
-export {
-  recordTrustSystemsData,
-  type TrustRecordingContext,
-  type TurnResult,
-} from './trust-recording-handler.js';
+export { type TrustRecordingContext, type TurnResult } from './trust-recording-handler.js';
 
 // Slash command handler
 export { type SlashCommandContext, type SlashCommandResult } from './slash-command-handler.js';
