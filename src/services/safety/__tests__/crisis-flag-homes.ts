@@ -287,6 +287,35 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'crisis read pending (reply held), flag on: the guided re-ask carries no recalled memory, every other word as with the flag off',
     ],
   },
+  // The recall kill switch (default on). Off, agent-setup attaches no recall hook, so off only
+  // takes the recall notes out: the gate decides and guides as with it on, and recall reads but
+  // keeps nothing either way. Its only departure from the default removes words, as for
+  // CRISIS_NO_MEMORY_RECALL above.
+  MEMORY_RECALL: {
+    file: 'src/agents/personas/__tests__/crisis-recall-notes-held.test.ts',
+    rows: [
+      'MEMORY_RECALL off, a crisis-guided turn: no recall note reaches the model, every other word as with it on, nothing kept',
+      'MEMORY_RECALL off, a later turn on a call with crisis risk noted: no recall note reaches the model, every other word as with it on, nothing kept',
+    ],
+  },
+  // Which of Ferni's own told facts recall reads (by persona, or the newest of every persona).
+  // On, what he told goes in the self note (told-placement.ts): not built on a crisis signal on
+  // the words or the call, and left out of every crisis-guided or risk-noted request, whatever
+  // CRISIS_NO_MEMORY_RECALL says, so a crisis turn never carries the ledger note. Recall only
+  // reads persona_told, so nothing is kept either way. Off is main.
+  LEDGER_RECALL_BY_PERSONA: {
+    file: 'src/agents/personas/__tests__/crisis-ledger-recall-held.test.ts',
+    rows: [
+      'LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL off: no ledger note is built for a crisis line, nor reaches its request',
+      'LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL off: no ledger note is built on a call with crisis risk noted, nor reaches its request',
+      "LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL off: an earlier turn's ledger note never reaches a crisis-guided request",
+      "LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL off: an earlier turn's ledger note never reaches a request on a call with crisis risk noted",
+      'LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL on: no ledger note is built for a crisis line, nor reaches its request',
+      'LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL on: no ledger note is built on a call with crisis risk noted, nor reaches its request',
+      "LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL on: an earlier turn's ledger note never reaches a crisis-guided request",
+      "LEDGER_RECALL_BY_PERSONA on, CRISIS_NO_MEMORY_RECALL on: an earlier turn's ledger note never reaches a request on a call with crisis risk noted",
+    ],
+  },
   // Logs where the fast lane would send a turn (TURN_RECEIPT prompt.laneShadow); only the receipt
   // builder reads it. Crisis half: the first three rows. Held half: the fourth. Reply unchanged:
   // the last (the request the model gets is left as it came, flag on or off).
