@@ -4,8 +4,11 @@
  * and asserts >= 1 spy hit per logger-bearing module + 0 PII leaks.
  */
 import type { Firestore } from '@google-cloud/firestore';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
-import { FACT_VERSION } from '../../../memory/facts/fact.js';
+import type { KnownStore } from '../known.js';
+import type { ActionStore } from '../actions.js';
 
 interface RecordedLog {
   module: string;
@@ -13,10 +16,13 @@ interface RecordedLog {
   args: unknown[];
 }
 
-const { recordedLogs } = vi.hoisted(() => {
-  const recordedLogs: RecordedLog[] = [];
-  return { recordedLogs };
-});
+const { recordedLogs, routeState } = vi.hoisted(() => ({
+  recordedLogs: [] as RecordedLog[],
+  routeState: {
+    knownStore: null as KnownStore | null,
+    actionStore: null as ActionStore | null,
+  },
+}));
 
 vi.mock('../../../utils/safe-logger.js', () => {
   const makeLogger = (opts?: string | { module?: string }) => {
@@ -51,13 +57,38 @@ vi.mock('../../../memory/retrieval/conversation-index.js', () => ({
 vi.mock('../../../memory/retrieval/semantic-memory-search.js', () => ({
   removeIndexedMemory: vi.fn(async () => undefined),
 }));
+vi.mock('../../../api/routes/known-store.js', () => ({
+  firestoreKnownStore: new Proxy(
+    {},
+    {
+      get: (_target, prop) => {
+        const store = routeState.knownStore;
+        if (!store) throw new Error('routeState.knownStore not initialized');
+        return Reflect.get(store, prop);
+      },
+    }
+  ),
+}));
+vi.mock('../../../api/routes/known-action-store.js', () => ({
+  firestoreActionStore: new Proxy(
+    {},
+    {
+      get: (_target, prop) => {
+        const store = routeState.actionStore;
+        if (!store) throw new Error('routeState.actionStore not initialized');
+        return Reflect.get(store, prop);
+      },
+    }
+  ),
+}));
 
-const { buildCanonicalKnownView } = await import('../canonical.js');
-const { applyCanonicalAction } = await import('../canonical-actions.js');
+const { loadKnownView } = await import('../known.js');
+const { handleKnownRoutes } = await import('../../../api/routes/known.js');
 const { createCanonicalMemoryViewReader } =
   await import('../../../memory/storage/canonical-memory-view-reader.js');
 const { createCanonicalMemoryViewActionStore } =
   await import('../../../memory/storage/canonical-memory-view-actions.js');
+const { createFakeFirestore, seedClaim, UID } = await import('./canonical-firestore-double.js');
 
 const PII_TOKENS = [
   'Sam Rivera',
@@ -67,134 +98,62 @@ const PII_TOKENS = [
   '5550192',
   'sam.rivera@example.com',
   'peanut allergy',
+  'Cedar Ridge',
+  'retract_sentinel_91',
 ];
 
-function createMiniFirestore() {
-  const docs = new Map<string, Record<string, unknown>>();
-  const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-  const makeDocRef = (path: string) => ({
-    path,
-    id: path.split('/').pop()!,
-    collection: (name: string) => makeColRef(`${path}/${name}`),
-    async get() {
-      const data = docs.get(path);
-      return {
-        id: path.split('/').pop()!,
-        ref: makeDocRef(path),
-        exists: data !== undefined,
-        data: () => (data ? clone(data) : undefined),
-      };
-    },
-    async set(data: Record<string, unknown>, opts?: { merge?: boolean }) {
-      const prev = opts?.merge ? (docs.get(path) ?? {}) : {};
-      docs.set(path, { ...prev, ...clone(data) });
-    },
-    async update(patch: Record<string, unknown>) {
-      const prev = docs.get(path) ?? {};
-      docs.set(path, { ...prev, ...clone(patch) });
-    },
-    async delete() {
-      docs.delete(path);
-    },
-  });
-  const makeColRef = (path: string) => ({
-    path,
-    doc: (id: string) => makeDocRef(`${path}/${id}`),
-    limit: () => makeColRef(path),
-    async get() {
-      const prefix = `${path}/`;
-      const matched = [...docs.entries()]
-        .filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
-        .map(([k, v]) => ({
-          id: k.slice(prefix.length),
-          ref: makeDocRef(k),
-          exists: true,
-          data: () => clone(v),
-        }));
-      return { docs: matched, empty: matched.length === 0 };
-    },
-  });
-  return {
-    docs,
-    collection: (name: string) => makeColRef(name),
-    batch: () => {
-      const ops: Array<() => Promise<void>> = [];
-      return {
-        update: (ref: ReturnType<typeof makeDocRef>, patch: Record<string, unknown>) =>
-          void ops.push(() => ref.update(patch)),
-        delete: (ref: ReturnType<typeof makeDocRef>) => void ops.push(() => ref.delete()),
-        commit: async () => {
-          for (const op of ops) await op();
-        },
-      };
-    },
-    runTransaction: async <T>(fn: (tx: unknown) => Promise<T>) =>
-      fn({
-        get: (ref: ReturnType<typeof makeDocRef>) => ref.get(),
-        update: (ref: ReturnType<typeof makeDocRef>, p: Record<string, unknown>) =>
-          void ref.update(p),
-        set: (
-          ref: ReturnType<typeof makeDocRef>,
-          d: Record<string, unknown>,
-          o?: { merge?: boolean }
-        ) => void ref.set(d, o),
-        delete: (ref: ReturnType<typeof makeDocRef>) => void ref.delete(),
-      }),
-  };
-}
+const NOW = new Date('2026-10-15T18:00:00.000Z');
 
 describe('PR 4.2 per-module logger spy privacy invariants', () => {
-  it('records >= 1 log hit per logger-bearing module with zero PII leaks', async () => {
-    const db = createMiniFirestore();
-    const uid = 'uid_privacy_sam_rivera';
-    db.docs.set(`bogle_users/${uid}/facts/c_pii`, {
-      v: FACT_VERSION,
+  it('records >= 1 log hit per logger-bearing module with zero PII leaks across view, routes, and all 4 actions', async () => {
+    const db = createFakeFirestore();
+    const quoteSpan = {
+      speaker: 'caller',
+      personaId: 'ferni',
+      sourceKind: 'voice_turn',
+      sessionId: 's_1',
+      turnId: 't_1',
+      charSpan: null,
+      quoteHash: null,
+      quotePreview: 'Sam Rivera said Mia has a peanut allergy; call 555-0192',
+      externalUri: null,
+      utteredAt: '2026-10-01T12:00:00.000Z',
+      kind: 'evidence',
+    };
+
+    seedClaim(db, 'c_pii_confirm', {
       subjectId: 'person_mia',
       attribute: 'health_note',
       value: 'Sam Rivera noted Mia peanut allergy and Biscuit checkup',
-      validFrom: '2026-10-01T12:00:00.000Z',
-      validTo: null,
-      learnedAt: '2026-10-01T12:00:00.000Z',
-      retiredAt: null,
-      supersededBy: null,
-      sourceEpisodeId: 'ep_1',
-      source: 'deep_extraction',
-      provenance: 'user_said',
-      confidence: 0.9,
       sensitive: true,
-      forgottenAt: null,
-      lastConfirmedAt: '2026-10-01T12:00:00.000Z',
-      provenanceSpan: {
-        speaker: 'caller',
-        personaId: null,
-        sourceKind: 'voice_turn',
-        sessionId: 's_1',
-        turnId: 't_1',
-        charSpan: null,
-        quoteHash: null,
-        quotePreview: 'Sam Rivera said Mia has a peanut allergy; call 555-0192',
-        externalUri: null,
-        utteredAt: '2026-10-01T12:00:00.000Z',
-        kind: 'evidence',
-      },
-      corroborations: [],
-      belief: {
-        mean: 0.9,
-        variance: 0.03,
-        observationCount: 1,
-        calibrationBucket: 'direct_single',
-      },
-      epistemicState: 'asserted',
-      agmLastOp: 'EXP',
-      scope: [],
-      supersedesIds: [],
-      contradictsIds: [],
-      derivedFromIds: [],
-      confirmationState: 'not_required',
-      retractedByUser: false,
-      sourceRefs: [],
+      provenanceSpan: quoteSpan,
     });
-    db.docs.set(`bogle_users/${uid}/ontology_predictions/p_pii`, {
+    seedClaim(db, 'c_pii_correct', {
+      subjectId: 'self',
+      attribute: 'other',
+      value: 'Sam Rivera lives near Cedar Ridge',
+      provenanceSpan: quoteSpan,
+    });
+    seedClaim(db, 'c_pii_retract', {
+      subjectId: 'self',
+      attribute: 'habit',
+      value: 'Sam Rivera walked Biscuit with Mia (retract_sentinel_91)',
+      provenanceSpan: quoteSpan,
+    });
+    seedClaim(db, 'c_pii_retract_dep', {
+      subjectId: 'person_mia',
+      attribute: 'preference',
+      value: 'Mia prefers Cedar Ridge trails with Biscuit',
+      derivedFromIds: ['c_pii_retract'],
+      provenanceSpan: quoteSpan,
+    });
+    seedClaim(db, 'c_pii_forget', {
+      subjectId: 'self',
+      attribute: 'other',
+      value: 'Sam Rivera scheduled Biscuit vet checkup',
+      provenanceSpan: quoteSpan,
+    });
+    db.docs.set(`bogle_users/${UID}/ontology_predictions/p_pii`, {
       kind: 'anticipation',
       horizon: 'short_term',
       summary: 'Follow up with sam.rivera@example.com about Biscuit',
@@ -205,30 +164,107 @@ describe('PR 4.2 per-module logger spy privacy invariants', () => {
     });
 
     const reader = createCanonicalMemoryViewReader(() => db as unknown as Firestore);
-    const actionStore = createCanonicalMemoryViewActionStore(() => db as unknown as Firestore);
-    const claims = await reader.canonicalClaims(uid);
-    const predictions = await reader.canonicalPredictions(uid);
+    const canonicalActions = createCanonicalMemoryViewActionStore(() => db as unknown as Firestore);
+    let failForgotten = false;
 
-    buildCanonicalKnownView(
-      { claims, predictions, forgotten: [] },
-      new Date('2026-10-15T00:00:00.000Z'),
-      false
-    );
+    const knownStore: KnownStore = {
+      facts: async () => [],
+      worldFacts: async () => [],
+      // Trigger MemoryView's unread() warning path with no PII in the error message.
+      mindModel: async () => Promise.reject(new Error('transient mind read failure')),
+      pondering: async () => null,
+      summaryDays: async () => new Map(),
+      forgotten: async () => {
+        if (failForgotten) throw new Error('transient forgotten read failure');
+        return [];
+      },
+      canonicalClaims: reader.canonicalClaims,
+      canonicalPredictions: reader.canonicalPredictions,
+    };
+    const actionStore: ActionStore = {
+      forgetFact: async () => null,
+      correctFact: async () => ({ kind: 'not-found' }),
+      world: {
+        listOpen: async () => [],
+        apply: async () => undefined,
+        get: async () => null,
+        forget: async () => undefined,
+      },
+      updateMind: async () => false,
+      updatePondering: async () => false,
+      forgetTopic: async () => ({ kind: 'forgotten' }),
+      canonical: canonicalActions,
+    };
+    routeState.knownStore = knownStore;
+    routeState.actionStore = actionStore;
 
-    await applyCanonicalAction(
-      uid,
-      { kind: 'claim', id: 'c_pii' },
-      { action: 'confirm' },
-      { store: actionStore, now: new Date('2026-10-15T00:00:00.000Z') }
-    );
-    await applyCanonicalAction(
-      uid,
-      { kind: 'claim', id: 'c_pii' },
-      { action: 'hard_forget' },
-      { store: actionStore, now: new Date('2026-10-15T00:00:00.000Z') }
-    );
+    // 1. Direct loadKnownView with canonical mode on (hits MemoryView, CanonicalMemoryViewReader, CanonicalMemoryView).
+    await loadKnownView(UID, knownStore, {
+      now: NOW,
+      env: { MEMORY_VIEW: 'on', MEMORY_VIEW_CANONICAL: 'on', MEMORY_VIEW_PONDERING: 'off' },
+    });
+
+    // 2. HTTP routes GET /api/memories/known + POST all 4 canonical actions + error path (hits KnownAPI + CanonicalMemoryActions + CanonicalMemoryViewActions).
+    const prevView = process.env.MEMORY_VIEW;
+    const prevCanonical = process.env.MEMORY_VIEW_CANONICAL;
+    process.env.MEMORY_VIEW = 'on';
+    process.env.MEMORY_VIEW_CANONICAL = 'on';
+
+    const server = createServer(async (req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (!(await handleKnownRoutes(req, res, url.pathname, url))) {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, () => {
+        resolve();
+      });
+    });
+
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const headers = { 'content-type': 'application/json', 'x-firebase-uid': UID };
+
+      const getRes = await fetch(`${base}/api/memories/known`, { headers });
+      expect(getRes.status).toBe(200);
+
+      const postAction = async (id: string, body: Record<string, unknown>): Promise<number> => {
+        const res = await fetch(`${base}/api/memories/known/claim/${id}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+        });
+        return res.status;
+      };
+
+      expect(await postAction('c_pii_confirm', { action: 'confirm' })).toBe(200);
+      expect(
+        await postAction('c_pii_correct', {
+          action: 'correct',
+          value: 'Sam Rivera moved near Mia at Cedar Ridge',
+        })
+      ).toBe(200);
+      expect(await postAction('c_pii_retract', { action: 'retract' })).toBe(200);
+      expect(await postAction('c_pii_forget', { action: 'hard_forget' })).toBe(200);
+
+      // Exercise KnownAPI error logging path (503/500 with safe non-PII message).
+      failForgotten = true;
+      const errRes = await fetch(`${base}/api/memories/known`, { headers });
+      expect(errRes.status).toBe(503);
+    } finally {
+      process.env.MEMORY_VIEW = prevView;
+      process.env.MEMORY_VIEW_CANONICAL = prevCanonical;
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+    }
 
     const requiredModules = [
+      'MemoryView',
+      'KnownAPI',
       'CanonicalMemoryView',
       'CanonicalMemoryActions',
       'CanonicalMemoryViewReader',
