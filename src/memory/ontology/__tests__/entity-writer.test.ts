@@ -604,6 +604,7 @@ describe('Clean Architecture memory-purity invariant', () => {
     }
 
     expect(firestoreImporters.sort()).toEqual([
+      'adapters/firestore/apple-health-daily-store.ts',
       'adapters/firestore/entity-store.ts',
       'adapters/firestore/graph-store.ts',
       'adapters/firestore/prediction-store.ts',

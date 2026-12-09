@@ -243,3 +243,5 @@ export {
   ontologyPredictionDoc,
   ontologyPredictionsCollection,
 } from './adapters/firestore/prediction-store.js';
+
+export * from './mappers-and-ports.js';
