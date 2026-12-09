@@ -16,8 +16,7 @@
  * @module @ferni/eq/bridge/humanization-bridge
  */
 
-import { EASING } from '../../config/animation-constants.js';
-import { emotionState } from '../../emotion/emotion-state.js';
+import { DURATION, EASING } from '../../config/animation-constants.js';
 import { avatarMotionAllowed } from '../../ui/avatar-motion/motion-allowed.js';
 import { playNameLift } from '../../ui/avatar-motion/name-lift.js';
 import { ferniExpressions, type EmotionalExpression } from '../../ui/ferni-expressions.ui.js';
@@ -380,7 +379,7 @@ async function handleSomaticPresenceSignal(signal: BetterThanHumanSignal): Promi
             { transform: 'translateY(1px)' },
           ],
           {
-            duration: 800,
+            duration: DURATION.CELEBRATION,
             easing: EASING.GENTLE,
           }
         );
@@ -485,7 +484,7 @@ async function handleAnticipatoryPresenceSignal(signal: BetterThanHumanSignal): 
   }
 
   ferniExpressions.setExpression((config?.expression ?? 'present') as Parameters<typeof ferniExpressions.setExpression>[0], 400);
-  playMicroExpression((config?.microExpression ?? 'recognition') as Parameters<typeof playMicroExpression>[0]);
+  playMicroExpression((config?.microExpression ?? 'recognition'));
 
   // Emit hint showing time awareness
   emitBthUIHint('anticipatory', timeContext, { intensity });

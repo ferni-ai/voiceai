@@ -20,6 +20,7 @@ import { normalizeAgentId } from '../config/personas.js';
 import type { PersonaId } from '../types/persona.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
+import { DURATION } from '../config/animation-constants.js';
 
 const log = createLogger('ThinkingUI');
 
@@ -375,7 +376,7 @@ function stopCuriousTilt(): void {
   ];
   
   const settleAnimation = avatarContainer.animate(settleKeyframes, {
-    duration: 400,
+    duration: DURATION.MODERATE,
     easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
     fill: 'forwards',
   });

@@ -602,7 +602,7 @@ function renderConfigureStep(): string {
         ` : input.type === 'select' ? `
           <select id="input-${input.id}" class="task-select" data-input-id="${input.id}">
             <option value="">${t('taskMode.selectOption')}</option>
-            ${input.optionKeys?.map((optKey, idx) => `
+            ${input.optionKeys?.map((optKey) => `
               <option value="${t(optKey)}" ${taskData.inputs[input.id] === t(optKey) ? 'selected' : ''}>${t(optKey)}</option>
             `).join('')}
           </select>

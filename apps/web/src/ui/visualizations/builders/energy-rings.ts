@@ -97,7 +97,7 @@ function buildRing(overall: number, size: number, stroke: number): SVGElement {
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
   svg.setAttribute('class', 'viz-ring__svg');
   svg.setAttribute('aria-hidden', 'true');
-  setStyles(svg as unknown as HTMLElement, { width: `${size}px`, height: `${size}px` });
+  setStyles(svg, { width: `${size}px`, height: `${size}px` });
 
   const bg = createSvgElement('circle');
   bg.setAttribute('cx', String(center));

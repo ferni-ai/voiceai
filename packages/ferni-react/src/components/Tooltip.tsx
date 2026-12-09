@@ -28,7 +28,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   children,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0 });
+  const [coords, setCoords] = useState({ y: 0, x: 0 });
   const triggerRef = useRef<HTMLElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -87,7 +87,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
         top = viewportHeight - tooltipRect.height - 8;
       }
 
-      setCoords({ top, left });
+      setCoords({ y: top, x: left });
     }
   }, [isVisible, position]);
 
@@ -129,8 +129,8 @@ export const Tooltip: React.FC<TooltipProps> = ({
             role="tooltip"
             style={{
               position: 'fixed',
-              top: coords.top,
-              left: coords.left,
+              top: coords.y,
+              left: coords.x,
               padding: '8px 12px',
               fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
               fontSize: '13px',
@@ -143,9 +143,9 @@ export const Tooltip: React.FC<TooltipProps> = ({
               wordWrap: 'break-word',
               pointerEvents: 'none',
               zIndex: 10000,
-              opacity: coords.top === 0 ? 0 : 1,
-              transform: coords.top === 0 ? 'scale(0.95)' : 'scale(1)',
-              transition: 'opacity 0.15s ease, transform 0.15s ease',
+              opacity: coords.y === 0 ? 0 : 1,
+              transform: coords.y === 0 ? 'scale(0.95)' : 'scale(1)',
+              transition: 'opacity var(--duration-fast) ease, transform var(--duration-fast) ease',
             }}
           >
             {content}

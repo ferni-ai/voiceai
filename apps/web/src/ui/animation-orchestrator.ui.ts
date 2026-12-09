@@ -396,7 +396,7 @@ export function applyButtonAnticipation(button: HTMLElement): () => void {
     button.animate([
       { transform: 'scale(0.95) translateY(2px)' },
     ], {
-      duration: 50,
+      duration: DURATION.MICRO,
       easing: 'ease-in',
       fill: 'forwards',
     });

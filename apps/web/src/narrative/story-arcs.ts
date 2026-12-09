@@ -41,7 +41,7 @@ export interface StoryArcDefinition {
 export const FIRST_LAUNCH_ARC: StoryArcDefinition = {
   id: 'first_launch',
   name: 'First Launch Experience',
-  description: 'Welcome a brand new user to Ferni',
+  description: 'Welcome someone new to Ferni',
   beats: [
     'first_launch',      // Warm welcome
     'connected',         // Connection established
@@ -52,7 +52,7 @@ export const FIRST_LAUNCH_ARC: StoryArcDefinition = {
 export const WELCOME_BACK_ARC: StoryArcDefinition = {
   id: 'welcome_back',
   name: 'Welcome Back',
-  description: 'Greet a returning user',
+  description: 'Greet a returning member',
   beats: [
     'welcome_back',
     'connected',
@@ -105,7 +105,7 @@ export const CONVERSATION_START_ARC: StoryArcDefinition = {
 export const DEEP_CONVERSATION_ARC: StoryArcDefinition = {
   id: 'deep_conversation',
   name: 'Deep Conversation',
-  description: 'User opens up about something meaningful',
+  description: 'Opening up about something meaningful',
   beats: [
     'user_vulnerable',
     'empathy_moment',
@@ -122,7 +122,7 @@ export const DEEP_CONVERSATION_ARC: StoryArcDefinition = {
 export const BREAKTHROUGH_ARC: StoryArcDefinition = {
   id: 'breakthrough',
   name: 'Breakthrough Moment',
-  description: 'User has a realization or breakthrough',
+  description: 'A realization or breakthrough moment',
   beats: [
     'thinking',
     'breakthrough',
@@ -173,7 +173,7 @@ export const STREAK_CELEBRATION_ARC: StoryArcDefinition = {
 export const GOAL_COMPLETION_ARC: StoryArcDefinition = {
   id: 'goal_completion',
   name: 'Goal Completion',
-  description: 'User completes a goal',
+  description: 'Celebrating a completed goal',
   beats: [
     'goal_completed',
     'big_win',
@@ -273,7 +273,7 @@ export const LATE_NIGHT_ARC: StoryArcDefinition = {
 export const BIRTHDAY_ARC: StoryArcDefinition = {
   id: 'birthday',
   name: 'Birthday Celebration',
-  description: 'User birthday celebration',
+  description: 'Birthday celebration',
   beats: [
     'birthday',
     'big_win',
@@ -301,7 +301,7 @@ export const ANNIVERSARY_ARC: StoryArcDefinition = {
 export const FRUSTRATION_SUPPORT_ARC: StoryArcDefinition = {
   id: 'frustration_support',
   name: 'Frustration Support',
-  description: 'Support user through frustration',
+  description: 'Support someone through frustration',
   beats: [
     'user_frustrated',
     'empathy_moment',
@@ -314,7 +314,7 @@ export const FRUSTRATION_SUPPORT_ARC: StoryArcDefinition = {
 export const SADNESS_SUPPORT_ARC: StoryArcDefinition = {
   id: 'sadness_support',
   name: 'Sadness Support',
-  description: 'Support user through sadness',
+  description: 'Support someone through sadness',
   beats: [
     'user_sad',
     'empathy_moment',
@@ -327,7 +327,7 @@ export const SADNESS_SUPPORT_ARC: StoryArcDefinition = {
 export const EXCITEMENT_CELEBRATION_ARC: StoryArcDefinition = {
   id: 'excitement_celebration',
   name: 'Excitement Celebration',
-  description: 'Share in user excitement',
+  description: 'Share in your excitement',
   beats: [
     'user_excited',
     'big_win',

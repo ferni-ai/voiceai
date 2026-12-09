@@ -12,7 +12,7 @@
     "onboarding_reveal": {
       "id": "onboarding_reveal",
       "name": "First Meeting",
-      "description": "First-time user sees Ferni for the first time - our most important moment",
+      "description": "Someone meets Ferni for the first time - our most important moment",
       "trigger": "first_app_open",
       "totalDuration": 4500,
       "interruptible": false,

@@ -73,6 +73,7 @@ function run(install: 'fail' | 'ok' | 'compromise-broken'): {
     'apps/async',
     'apps/intelligence-worker',
     'packages/shared-types',
+    'packages/ferni-react',
   ];
   for (const d of ['', ...apps]) {
     mkdirSync(join(ws, d), { recursive: true });

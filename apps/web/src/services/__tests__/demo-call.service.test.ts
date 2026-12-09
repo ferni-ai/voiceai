@@ -58,7 +58,7 @@ const noMic = async (): Promise<void> => undefined;
 function respond(status: number, body: unknown): typeof fetch {
   return vi.fn(
     async () => new Response(JSON.stringify(body), { status })
-  ) as unknown as typeof fetch;
+  );
 }
 
 afterEach(() => {
@@ -299,7 +299,7 @@ describe('liveKitDemoRoom', () => {
     }).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(((await pending) as DemoCallError).failure).toBe('unavailable');
-    expect(umd.disconnect).toHaveBeenCalled();
+    expect(umd.disconnect.mock.calls.length).toBeGreaterThan(0);
   });
 
   it('starts once Ferni is in the room', async () => {
@@ -310,7 +310,7 @@ describe('liveKitDemoRoom', () => {
       createRoom: () => liveKitDemoRoom(() => umd),
       requestMicrophone: noMic,
     });
-    expect(umd.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(umd.localParticipant.setMicrophoneEnabled.mock.calls).toContainEqual([true]);
     call.end();
   });
 
@@ -323,8 +323,8 @@ describe('liveKitDemoRoom', () => {
       createRoom: () => liveKitDemoRoom(() => umd),
       requestMicrophone: noMic,
     });
-    expect(umd.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
-    expect(umd.disconnect).not.toHaveBeenCalled();
+    expect(umd.localParticipant.setMicrophoneEnabled.mock.calls).toContainEqual([true]);
+    expect(umd.disconnect.mock.calls).toHaveLength(0);
     call.end();
   });
 });

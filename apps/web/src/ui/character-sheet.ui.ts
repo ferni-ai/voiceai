@@ -785,7 +785,7 @@ async function handleEditBackstory(): Promise<void> {
       } as unknown as typeof currentAgent.personality
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.backstoryUpdated'));
     await openCharacterSheet(currentAgent.id);
   } catch (err) {
@@ -810,7 +810,7 @@ async function handleAddQuirk(): Promise<void> {
       } as unknown as typeof currentAgent.behaviors
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.quirkAdded'));
     await openCharacterSheet(currentAgent.id);
   } catch (err) {
@@ -861,7 +861,7 @@ async function handleAddRelationship(): Promise<void> {
       } as unknown as typeof currentAgent.memories
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.relationshipAdded'));
     await openCharacterSheet(currentAgent.id);
   } catch (err) {
@@ -881,7 +881,7 @@ async function handleDeleteQuirk(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       behaviors: { ...currentAgent.behaviors, quirks: updatedQuirks } as unknown as typeof currentAgent.behaviors
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.removed'));
     await openCharacterSheet(currentAgent.id);
   } catch (err) {
@@ -950,7 +950,7 @@ async function handleDeleteRelationship(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, relationships: updatedRelationships } as unknown as typeof currentAgent.memories
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.removed'));
     await openCharacterSheet(currentAgent.id);
   } catch (err) {

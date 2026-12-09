@@ -24,7 +24,6 @@ import { apiGet, apiPost } from '../utils/api.js';
 import { startOAuthConnect } from '../services/oauth-connect.service.js';
 import { showCalendarConflicts } from './calendar-conflicts.ui.js';
 import { showCalendarSelection } from './calendar-selection.ui.js';
-import type { CalendarProvider } from './calendar-selection.ui.js';
 
 // ============================================================================
 // TYPES
@@ -638,15 +637,15 @@ class CalendarSettingsUI {
 
     // Calendar Selection buttons
     this.wrapper?.querySelector('[data-action="select-google"]')?.addEventListener('click', () => {
-      showCalendarSelection('google' as CalendarProvider, () => this.loadStatus());
+      showCalendarSelection('google', () => this.loadStatus());
     });
 
     this.wrapper?.querySelector('[data-action="select-apple"]')?.addEventListener('click', () => {
-      showCalendarSelection('apple' as CalendarProvider, () => this.loadStatus());
+      showCalendarSelection('apple', () => this.loadStatus());
     });
 
     this.wrapper?.querySelector('[data-action="select-outlook"]')?.addEventListener('click', () => {
-      showCalendarSelection('outlook' as CalendarProvider, () => this.loadStatus());
+      showCalendarSelection('outlook', () => this.loadStatus());
     });
 
     // Conflicts button

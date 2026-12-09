@@ -52,13 +52,13 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
     const base: React.CSSProperties = {
       width: sizeConfig.size,
       height: sizeConfig.size,
-      borderRadius: '50%',
+      borderRadius: 'var(--radius-full, 9999px)',
       border: `${sizeConfig.strokeWidth}px solid`,
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       position: 'relative',
-      transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
+      transition: 'border-color var(--duration-slow) ease, box-shadow var(--duration-slow) ease',
     };
 
     switch (state) {
@@ -69,9 +69,9 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
       case 'speaking':
         return { ...base, borderColor: color, boxShadow: `0 0 20px ${color}40` };
       case 'interrupted':
-        return { ...base, borderColor: '#a08054' };
+        return { ...base, borderColor: 'var(--color-status-warning, #a08054)' };
       default:
-        return { ...base, borderColor: 'rgba(44, 37, 32, 0.15)' };
+        return { ...base, borderColor: 'var(--color-border-subtle, rgba(44, 37, 32, 0.15))' };
     }
   }, [state, color, sizeConfig]);
 
@@ -87,7 +87,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
                   width: 3,
                   height: 8 + Math.random() * 8,
                   background: color,
-                  borderRadius: 2,
+                  borderRadius: 'var(--radius-sm, 2px)',
                   animation: `voice-bar ${0.4 + i * 0.1}s ease-in-out infinite alternate`,
                   animationDelay: `${i * 0.1}s`,
                 }}
@@ -110,7 +110,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
                     width: sizeConfig.dotSize,
                     height: sizeConfig.dotSize,
                     background: color,
-                    borderRadius: '50%',
+                    borderRadius: 'var(--radius-full, 9999px)',
                     left: '50%',
                     top: '50%',
                     transform: `translate(-50%, -50%) translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px)`,
@@ -134,7 +134,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
                   width: sizeConfig.size * 0.4,
                   height: sizeConfig.size * 0.4,
                   border: `2px solid ${color}`,
-                  borderRadius: '50%',
+                  borderRadius: 'var(--radius-full, 9999px)',
                   animation: 'voice-speak-ring 1.5s ease-out infinite',
                   animationDelay: `${i * 0.5}s`,
                   opacity: 0,
@@ -146,7 +146,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
                 width: sizeConfig.dotSize * 2,
                 height: sizeConfig.dotSize * 2,
                 background: color,
-                borderRadius: '50%',
+                borderRadius: 'var(--radius-full, 9999px)',
               }}
             />
           </div>
@@ -166,8 +166,8 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
             style={{
               width: sizeConfig.dotSize,
               height: sizeConfig.dotSize,
-              background: '#8A847A',
-              borderRadius: '50%',
+              background: 'var(--color-text-muted, #8A847A)',
+              borderRadius: 'var(--radius-full, 9999px)',
             }}
           />
         );
@@ -181,7 +181,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 8,
+        gap: 'var(--space-2, 8px)',
         ...style,
       }}
     >
@@ -192,7 +192,7 @@ export const VoiceIndicator: React.FC<VoiceIndicatorProps> = ({
           fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
           fontSize: 12,
           fontWeight: 500,
-          color: '#8A847A',
+          color: 'var(--color-text-muted, #8A847A)',
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
         }}

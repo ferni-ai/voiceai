@@ -157,14 +157,25 @@ function generateMicroExpressionData(microExpressions) {
     surprise: 'surprised',
   };
 
+  const microDurationTokens = {
+    50: 'DURATION.MICRO',
+    100: 'DURATION.FASTER',
+    150: 'DURATION.FAST',
+    200: 'DURATION.NORMAL',
+    250: 'DURATION.STANDARD',
+    300: 'DURATION.SLOW',
+  };
+
   const lines = [];
   for (const [id, config] of Object.entries(microExpressions)) {
     const expression = config.expression || microToExpression[id] || 'neutral';
     const returnTo = config.returnTo || 'listening';
+    const rawDuration = config.duration || 100;
+    const durationExpr = microDurationTokens[rawDuration] ?? String(rawDuration);
 
     lines.push(`  '${id}': {`);
     lines.push(`    expression: '${expression}',`);
-    lines.push(`    duration: ${config.duration || 100},`);
+    lines.push(`    duration: ${durationExpr},`);
     lines.push(`    returnTo: '${returnTo}',`);
 
     // Include optional style modifiers
@@ -223,6 +234,8 @@ function generateTypeScript(data) {
  * 92 Luxo-style expressions organized into ${familyIds.length} families.
  * CSS transforms only - no pupils, opaque eyes with shape transforms.
  */
+
+import { DURATION } from './animation-constants.js';
 
 // ============================================================================
 // TYPES
@@ -378,7 +391,7 @@ ${generateFamilyData(data.families || {}, data.expressions)}
  * Get expression configuration by ID.
  * Returns neutral if expression not found.
  */
-export function getExpression(id: ExpressionId | string): ExpressionConfig {
+export function getExpression(id: string): ExpressionConfig {
   return EXPRESSIONS[id as ExpressionId] ?? EXPRESSIONS.neutral;
 }
 
@@ -406,7 +419,7 @@ export function getMicroExpression(id: string): MicroExpressionConfig | null {
 /**
  * Get iOS configuration for an expression.
  */
-export function getIOSConfig(id: ExpressionId | string): IOSExpressionConfig {
+export function getIOSConfig(id: string): IOSExpressionConfig {
   const expr = EXPRESSIONS[id as ExpressionId];
   return expr?.ios ?? EXPRESSIONS.neutral.ios;
 }

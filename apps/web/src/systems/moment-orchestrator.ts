@@ -12,9 +12,11 @@
  * 4. Handoff - When transitioning between personas
  */
 
+import { createLogger } from '../utils/logger.js';
 import { getExpressionPlayer } from './expression-player.js';
 import { getBreathSync } from './breath-sync.js';
-import { DURATION, EASING } from '../config/animation-constants.js';
+import { DURATION } from '../config/animation-constants.js';
+const log = createLogger('MomentOrchestrator');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -23,10 +25,8 @@ import { DURATION, EASING } from '../config/animation-constants.js';
 export interface MomentPhase {
   name: string;
   duration: number;
-
   // What happens during this phase
   actions: PhaseAction[];
-
   // Optional audio cue
   audio?: AudioCue;
 
@@ -85,13 +85,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
    */
   recognition: {
     name: 'recognition',
-    description: 'Ferni recalls something meaningful about the user',
+    description: 'Ferni recalls something meaningful about you',
     canInterrupt: true,
     minTimeSinceLast: 30000, // 30 seconds
     phases: [
       {
         name: 'pause',
-        duration: 200,
+        duration: DURATION.NORMAL,
         actions: [
           { type: 'expression', name: 'recognition' },
           { type: 'css-class', target: '.avatar-container', add: ['moment-active'] },
@@ -109,7 +109,7 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
       },
       {
         name: 'lean',
-        duration: 300,
+        duration: DURATION.SLOW,
         actions: [
           {
             type: 'animate',
@@ -118,13 +118,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { transform: 'translateY(0)' },
               { transform: 'translateY(-4px)' },
             ],
-            options: { duration: 300, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
+            options: { duration: DURATION.SLOW, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
           },
         ],
       },
       {
         name: 'reveal',
-        duration: 400,
+        duration: DURATION.MODERATE,
         actions: [
           { type: 'css-class', target: '.insight-reveal', add: ['visible'] },
           {
@@ -134,7 +134,7 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { opacity: '0', transform: 'translateY(10px)' },
               { opacity: '1', transform: 'translateY(0)' },
             ],
-            options: { duration: 400, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+            options: { duration: DURATION.MODERATE, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
           },
         ],
       },
@@ -165,13 +165,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
    */
   breakthrough: {
     name: 'breakthrough',
-    description: 'User experiences a realization or growth moment',
+    description: 'A realization or growth moment unfolds',
     canInterrupt: true,
     minTimeSinceLast: 60000, // 1 minute
     phases: [
       {
         name: 'build',
-        duration: 400,
+        duration: DURATION.MODERATE,
         actions: [
           { type: 'color-shift', warmth: 0.2, intensity: 0.3 },
           { type: 'css-class', target: '.avatar-container', add: ['moment-breakthrough', 'building'] },
@@ -182,13 +182,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { transform: 'scale(1)', opacity: '0.1' },
               { transform: 'scale(1.3)', opacity: '0.3' },
             ],
-            options: { duration: 400, easing: 'ease-out' },
+            options: { duration: DURATION.MODERATE, easing: 'ease-out' },
           },
         ],
       },
       {
         name: 'burst',
-        duration: 200,
+        duration: DURATION.NORMAL,
         actions: [
           { type: 'expression', name: 'joy' },
           { type: 'color-shift', warmth: 0.6, intensity: 0.8 },
@@ -199,7 +199,7 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { transform: 'scale(1.3)', opacity: '0.3' },
               { transform: 'scale(2)', opacity: '0.6' },
             ],
-            options: { duration: 200, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
+            options: { duration: DURATION.NORMAL, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
           },
           { type: 'css-class', target: '.avatar-container', add: ['burst'], remove: ['building'] },
         ],
@@ -208,7 +208,7 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
       },
       {
         name: 'cascade',
-        duration: 600,
+        duration: DURATION.SLOW * 2,
         actions: [
           { type: 'css-class', target: 'body', add: ['breakthrough-ripple'] },
           {
@@ -218,13 +218,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { transform: 'scale(0)', opacity: '0.5' },
               { transform: 'scale(3)', opacity: '0' },
             ],
-            options: { duration: 600, easing: 'ease-out' },
+            options: { duration: DURATION.SLOW * 2, easing: 'ease-out' },
           },
         ],
       },
       {
         name: 'celebration',
-        duration: 500,
+        duration: DURATION.SLOWEST,
         actions: [
           { type: 'expression', name: 'joy' },
           { type: 'color-shift', warmth: 0.4, intensity: 0.5 },
@@ -237,13 +237,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { transform: 'translateY(-6px) scale(1.015)' },
               { transform: 'translateY(0) scale(1)' },
             ],
-            options: { duration: 500, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
+            options: { duration: DURATION.SLOWEST, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
           },
         ],
       },
       {
         name: 'ground',
-        duration: 300,
+        duration: DURATION.SLOW,
         actions: [
           { type: 'color-shift', warmth: 0.15, intensity: 0.2, depth: 0 },
           { type: 'css-class', target: '.avatar-container', remove: ['moment-breakthrough', 'burst'] },
@@ -255,7 +255,7 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { transform: 'scale(1.5)', opacity: '0.4' },
               { transform: 'scale(1)', opacity: '0.1' },
             ],
-            options: { duration: 300, easing: 'ease-out' },
+            options: { duration: DURATION.SLOW, easing: 'ease-out' },
           },
         ],
       },
@@ -269,12 +269,12 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
    */
   holdingSpace: {
     name: 'holdingSpace',
-    description: 'User shares something vulnerable - create safe space',
+    description: 'Holding safe space for vulnerability',
     canInterrupt: false, // Never interrupt vulnerability
     phases: [
       {
         name: 'soften',
-        duration: 500,
+        duration: DURATION.SLOWEST,
         actions: [
           { type: 'expression', name: 'concern' },
           { type: 'color-shift', warmth: 0.1, intensity: -0.2, depth: 0.3 },
@@ -287,13 +287,13 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { opacity: '1' },
               { opacity: '0.5' },
             ],
-            options: { duration: 500, easing: 'ease-out' },
+            options: { duration: DURATION.SLOWEST, easing: 'ease-out' },
           },
         ],
       },
       {
         name: 'cocoon',
-        duration: 300,
+        duration: DURATION.SLOW,
         actions: [
           { type: 'css-class', target: '.avatar-container', add: ['intimate'] },
           {
@@ -303,7 +303,7 @@ export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
               { opacity: '0' },
               { opacity: '0.3' },
             ],
-            options: { duration: 300, easing: 'ease-out', fill: 'forwards' },
+            options: { duration: DURATION.SLOW, easing: 'ease-out', fill: 'forwards' },
           },
         ],
       },
@@ -421,7 +421,7 @@ class MomentOrchestrator {
   async play(name: string): Promise<boolean> {
     const moment = SIGNATURE_MOMENTS[name];
     if (!moment) {
-      console.warn(`[MomentOrchestrator] Unknown moment: ${name}`);
+      log.warn(`Unknown moment: ${name}`);
       return false;
     }
 
@@ -429,14 +429,14 @@ class MomentOrchestrator {
     const lastTime = this.lastMomentTimes.get(name) ?? 0;
     const now = Date.now();
     if (moment.minTimeSinceLast && now - lastTime < moment.minTimeSinceLast) {
-      console.debug(`[MomentOrchestrator] Moment ${name} on cooldown`);
+      log.debug(`Moment ${name} on cooldown`);
       return false;
     }
 
     // Check if we can interrupt current
     if (this.activeMoment) {
       if (!this.activeMoment.canInterrupt) {
-        console.debug(`[MomentOrchestrator] Cannot interrupt ${this.activeMoment.name}`);
+        log.debug(`Cannot interrupt ${this.activeMoment.name}`);
         return false;
       }
       this.interrupt();
@@ -664,7 +664,7 @@ class MomentOrchestrator {
       try {
         listener(event, moment, phase);
       } catch (e) {
-        console.error('[MomentOrchestrator] Listener error:', e);
+        log.error('Listener error:', e);
       }
     });
   }

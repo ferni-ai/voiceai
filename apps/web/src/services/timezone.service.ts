@@ -130,7 +130,7 @@ async function syncTimezoneToBackend(timezone: string): Promise<boolean> {
   }
 
   try {
-    const response = await apiPost(`${API_BASE}/api/user/timezone`, {
+    const response = await apiPost(API_BASE + '/api/user/timezone', {
       userId,
       timezone,
     });

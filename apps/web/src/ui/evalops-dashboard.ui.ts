@@ -264,7 +264,7 @@ function createDashboardHTML(): string {
           ${ICONS.chart}
           <span>Overview</span>
         </button>
-        <button aria-label="User profile" class="tab-btn ${state.activeTab === 'personas' ? 'active' : ''}" data-tab="personas">
+        <button aria-label="Personas" class="tab-btn ${state.activeTab === 'personas' ? 'active' : ''}" data-tab="personas">
           ${ICONS.user}
           <span>Personas</span>
         </button>
@@ -545,7 +545,7 @@ function renderFlaggedTab(): string {
           </div>
           <div class="flagged-content">
             <div class="content-block">
-              <strong>User:</strong> ${f.userMessage.slice(0, 100)}...
+              <strong>Speaker:</strong> ${f.userMessage.slice(0, 100)}...
             </div>
             <div class="content-block">
               <strong>Response:</strong> ${f.aiResponse.slice(0, 150)}...
@@ -629,7 +629,7 @@ function renderConfigTab(): string {
         <div class="config-checkboxes">
           <label class="checkbox-label">
             <input type="checkbox" checked disabled>
-            <span>User reported issue</span>
+            <span>Member reported issue</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" checked disabled>
@@ -641,7 +641,7 @@ function renderConfigTab(): string {
           </label>
           <label class="checkbox-label">
             <input type="checkbox" checked disabled>
-            <span>New user (first conversation)</span>
+            <span>First-time caller (first conversation)</span>
           </label>
         </div>
       </div>

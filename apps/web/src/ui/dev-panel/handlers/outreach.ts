@@ -212,8 +212,6 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         const pendingRes = await fetch(`/api/outreach/pending?userId=${userId}`);
         const pendingData = (await pendingRes.json()) as { count?: number };
         log.info({ pending: pendingData }, 'Pending outreach');
-        // eslint-disable-next-line no-console
-        console.log('[Pending Outreach]', pendingData);
         setStatus(`${pendingData.count || 0} pending (see console)`);
         break;
       }
@@ -222,8 +220,6 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         const historyRes = await fetch(`/api/outreach/history?userId=${userId}&limit=10`);
         const historyData = (await historyRes.json()) as { count?: number };
         log.info({ history: historyData }, 'Outreach history');
-        // eslint-disable-next-line no-console
-        console.log('[Outreach History]', historyData);
         setStatus(`${historyData.count || 0} in history (see console)`);
         break;
       }
@@ -232,8 +228,6 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         const contextRes = await fetch(`/api/outreach/context?userId=${userId}`);
         const contextData = await contextRes.json();
         log.info({ context: contextData }, 'User context');
-        // eslint-disable-next-line no-console
-        console.log('[User Context]', contextData);
         setStatus('Context loaded (see console)');
         break;
       }
@@ -242,8 +236,6 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         const timingRes = await fetch(`/api/outreach/timing?userId=${userId}`);
         const timingData = await timingRes.json();
         log.info({ timing: timingData }, 'Timing patterns');
-        // eslint-disable-next-line no-console
-        console.log('[Timing Patterns]', timingData);
         setStatus('Timing loaded (see console)');
         break;
       }

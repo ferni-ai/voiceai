@@ -54,7 +54,7 @@ export const Spinner: React.FC<SpinnerProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: '8px',
+        gap: 'var(--space-2, 8px)',
         ...(centered ? { width: '100%', height: '100%' } : {}),
         ...style,
       }}

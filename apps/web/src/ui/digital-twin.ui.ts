@@ -648,7 +648,7 @@ const STYLES = `
   }
 
   /* Feature list */
-  .digital-twin-features {
+  .digital-twin-highlights {
     display: grid;
     gap: var(--space-3, 12px);
     text-align: left;
@@ -1085,7 +1085,7 @@ const STYLES = `
       border-radius: 0;
     }
 
-    .digital-twin-features {
+    .digital-twin-highlights {
       gap: var(--space-2, 8px);
     }
 
@@ -1111,7 +1111,7 @@ function renderOnboarding(): string {
         capture your wisdom, and one day, talk to your past self.
       </p>
 
-      <div class="digital-twin-features">
+      <div class="digital-twin-highlights">
         <div class="digital-twin-feature">
           <div class="digital-twin-feature__icon">${ICONS.voice}</div>
           <div class="digital-twin-feature__text">

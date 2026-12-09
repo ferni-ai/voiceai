@@ -467,11 +467,6 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-function formatPhone(phone: string): string {
-  // Phone comes masked from API
-  return phone;
-}
-
 // ============================================================================
 // API FUNCTIONS
 // ============================================================================
@@ -733,7 +728,7 @@ function handleClick(e: Event): void {
   }
 }
 
-async function handleAction(action: string, target: HTMLElement): Promise<void> {
+async function handleAction(action: string, _target: HTMLElement): Promise<void> {
   switch (action) {
     case 'add':
       currentView = 'add';

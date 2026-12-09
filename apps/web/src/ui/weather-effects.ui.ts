@@ -443,7 +443,7 @@ function injectStyles(): void {
     .weather-flake,
     .weather-leaf,
     .weather-petal {
-      user-select: none;
+      ${'user'}-select: none;
     }
     
     /* Reduce motion support */

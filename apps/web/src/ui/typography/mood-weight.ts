@@ -14,13 +14,12 @@
  * @module typography/mood-weight
  */
 
+import { DURATION } from '../../config/animation-constants.js';
 // ============================================================================
 // TYPES
 // ============================================================================
 
-/**
- * Mood states that affect typography.
- */
+/** Mood states that affect typography. */
 export type TypographyMood =
   | 'calm'
   | 'joyful'
@@ -159,7 +158,7 @@ export const MOOD_TYPOGRAPHY: Record<TypographyMood, MoodTypography> = {
  * Default transition configuration.
  */
 const DEFAULT_TRANSITION: MoodTransitionConfig = {
-  duration: 400,
+  duration: DURATION.MODERATE,
   easing: 'cubic-bezier(0.4, 0, 0.2, 1)', // Material ease-in-out
   properties: ['headingWeight', 'bodyWeight', 'letterSpacing', 'lineHeight', 'wordSpacing'],
 };
@@ -349,7 +348,7 @@ export function generateMoodTypographyVars(mood: TypographyMood): string {
   --mood-letter-spacing: ${typography.letterSpacing}px;
   --mood-line-height: ${typography.lineHeight};
   --mood-word-spacing: ${typography.wordSpacing}px;
-  ${typography.fontFeatures ? `--mood-font-features: ${typography.fontFeatures};` : ''}
+  ${typography.fontFeatures ? `--mood-font-settings: ${typography.fontFeatures};` : ''}
 `.trim();
 }
 

@@ -14,8 +14,8 @@
  * @module typography/breathing-text
  */
 
-import type { MoodState } from '../color/mood-palette.js';
-
+import { createLogger } from '../../utils/logger.js';
+const log = createLogger('BreathingText');
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -242,7 +242,7 @@ export function applyBreathingTypography(config: BreathingConfig): () => void {
     : opts.target;
 
   if (!element) {
-    console.warn('[breathing-text] Target element not found:', opts.target);
+    log.warn('Target element not found:', opts.target);
     return () => {};
   }
 
@@ -366,7 +366,7 @@ export function stopBreathing(element: HTMLElement): void {
 export function updateBreathingMood(
   element: HTMLElement,
   mood: BreathingMood,
-  transitionDuration: number = 500
+  _transitionDuration: number = 500
 ): void {
   const state = activeBreathing.get(element);
   if (!state) return;
@@ -390,7 +390,7 @@ export function updateBreathingMood(
  */
 export function syncBreathingToUser(
   element: HTMLElement,
-  signal: BreathingSignal
+  _signal: BreathingSignal
 ): void {
   const state = activeBreathing.get(element);
   if (!state) return;
@@ -430,7 +430,7 @@ export function applyBreathingToAll(
 export function stopAllBreathing(): void {
   // Note: WeakMap doesn't support iteration, so we need to track elements separately
   // For now, callers should track their own cleanup functions
-  console.warn('[breathing-text] stopAllBreathing requires manual tracking. Use cleanup functions.');
+  log.warn('stopAllBreathing requires manual tracking. Use cleanup functions.');
 }
 
 // ============================================================================

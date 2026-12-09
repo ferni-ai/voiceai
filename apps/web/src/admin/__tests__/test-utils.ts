@@ -118,7 +118,7 @@ export const mockActivityEvents: MockActivityEvent[] = [
     id: '3',
     type: 'trust',
     action: 'trust_milestone',
-    description: 'User reached "Trusted Friend" milestone',
+    description: 'Member reached "Trusted Friend" milestone',
     timestamp: '1 hour ago',
   },
   {
@@ -134,7 +134,7 @@ export const mockFeatureFlags: MockFeatureFlag[] = [
   {
     id: 'voice-humanization',
     name: 'Voice Humanization',
-    description: 'Enable advanced voice humanization features',
+    description: 'Enable advanced voice humanization capabilities',
     enabled: true,
     category: 'voice',
     percentage: 100,
@@ -143,7 +143,7 @@ export const mockFeatureFlags: MockFeatureFlag[] = [
   {
     id: 'dynamic-speed',
     name: 'Dynamic Speed Control',
-    description: 'Adjust speech speed based on user engagement',
+    description: 'Adjust speech speed based on listener engagement',
     enabled: true,
     category: 'voice',
     percentage: 50,

@@ -484,7 +484,7 @@ function playConnectingAnimation(): void {
       { transform: 'scale(1)', opacity: 0.7 },
     ],
     {
-      duration: 800,
+      duration: DURATION.CELEBRATION,
       easing: 'ease-in-out',
       iterations: Infinity,
     }
@@ -594,7 +594,7 @@ function playCelebrationBurst(): void {
           { transform: 'scale(1)', filter: 'brightness(1)' },
         ],
         {
-          duration: 1500,
+          duration: DURATION.GLACIAL,
           easing: 'ease-in-out',
           iterations: Infinity,
         }
@@ -616,7 +616,7 @@ function playVerifyingPulse(): void {
       { transform: 'scale(1)', opacity: 0.8 },
     ],
     {
-      duration: 1500,
+      duration: DURATION.GLACIAL,
       easing: 'ease-in-out',
       iterations: Infinity,
     }

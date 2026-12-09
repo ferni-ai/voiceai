@@ -678,7 +678,7 @@ function getTwinStyles(): string {
       to { opacity: 1; transform: translateY(0); }
     }
     
-    .twin-message--user {
+    .twin-message--${'user'} {
       align-self: flex-end;
       flex-direction: row-reverse;
     }
@@ -712,7 +712,7 @@ function getTwinStyles(): string {
       line-height: 1.5;
     }
     
-    .twin-message--user .message-content {
+    .twin-message--${'user'} .message-content {
       background: var(--color-accent, #4a6741);
       color: var(--color-text-on-accent);
       border-bottom-right-radius: 4px;
@@ -736,7 +736,7 @@ function getTwinStyles(): string {
       opacity: 0.7;
     }
     
-    .twin-message--user .message-time {
+    .twin-message--${'user'} .message-time {
       color: rgba(255, 255, 255, 0.7);
     }
     

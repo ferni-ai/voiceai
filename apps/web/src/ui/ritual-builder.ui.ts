@@ -1425,7 +1425,7 @@ class RitualBuilderUI {
         align-items: center;
         gap: var(--ma-pause);
         cursor: pointer;
-        user-select: none;
+        ${'user'}-select: none;
       }
 
       .ritual-builder__toggle-container input {

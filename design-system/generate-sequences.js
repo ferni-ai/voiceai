@@ -27,6 +27,30 @@ const CONFIG = {
 
 const pick = (obj, keep) => Object.fromEntries(Object.entries(obj ?? {}).filter(keep));
 
+const DURATION_TOKEN_MAP = {
+  50: 'DURATION.MICRO',
+  100: 'DURATION.FASTER',
+  150: 'DURATION.FAST',
+  200: 'DURATION.NORMAL',
+  250: 'DURATION.STANDARD',
+  300: 'DURATION.SLOW',
+  400: 'DURATION.MODERATE',
+  500: 'DURATION.SLOWEST',
+  600: 'DURATION.SLOW * 2',
+  800: 'DURATION.CELEBRATION',
+  1000: 'DURATION.DRAMATIC',
+  1500: 'DURATION.GLACIAL',
+};
+
+const serializeWithDurationTokens = (value) =>
+  JSON.stringify(value, null, 2).replace(
+    /("(?:duration|delay|animationDuration|transitionDuration|animationDelay|transitionDelay)": )(\d+)/g,
+    (match, prefix, num) => {
+      const token = DURATION_TOKEN_MAP[Number(num)];
+      return token ? `${prefix}${token}` : match;
+    }
+  );
+
 export function generate(tokens) {
   // Keys starting with "_" are documentation, not sequences.
   const sequences = pick(
@@ -35,6 +59,10 @@ export function generate(tokens) {
   );
   const ids = Object.keys(sequences);
   const reduced = pick(tokens.reducedMotion?.simplifications, ([id]) => ids.includes(id));
+  const serializedSequences = serializeWithDurationTokens(sequences);
+  const serializedReduced = serializeWithDurationTokens(reduced);
+  const usesDuration =
+    serializedSequences.includes('DURATION.') || serializedReduced.includes('DURATION.');
   return `/**
  * Motion Sequences - Auto-Generated
  * 🎬 AUTO-GENERATED FROM design-system/tokens/sequences.json
@@ -43,7 +71,7 @@ export function generate(tokens) {
  * ${ids.length} sequences. Each step animates one element after \`delay\` ms; a sequence has
  * at most one sound and one haptic, so a moment never stacks chimes or buzzes.
  */
-
+${usesDuration ? "\nimport { DURATION } from './animation-constants.js';\n" : ''}
 export type SequenceId =
 ${ids.map((id) => `  | '${id}'`).join('\n')};
 
@@ -83,9 +111,9 @@ export interface ReducedMotionSimplification {
   readonly [extra: string]: unknown;
 }
 
-export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = ${JSON.stringify(sequences, null, 2)};
+export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = ${serializedSequences};
 
-export const REDUCED_MOTION: Readonly<Partial<Record<SequenceId, ReducedMotionSimplification>>> = ${JSON.stringify(reduced, null, 2)};
+export const REDUCED_MOTION: Readonly<Partial<Record<SequenceId, ReducedMotionSimplification>>> = ${serializedReduced};
 `;
 }
 

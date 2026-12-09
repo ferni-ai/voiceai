@@ -184,7 +184,7 @@ function renderAuthPage(status: AuthStatus, message?: string): void {
       fontSize: '16px',
       fontWeight: '500',
       cursor: 'pointer',
-      transition: 'all 0.2s',
+      transition: 'all var(--duration-normal)',
     }, t('cliAuth.signInWithGoogle'));
 
     btn.addEventListener('mouseenter', () => {

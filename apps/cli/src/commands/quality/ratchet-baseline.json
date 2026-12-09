@@ -1539,25 +1539,25 @@
   "maxChunkKB": 2302.7
  },
  "webEslint": {
-  "@typescript-eslint/no-unused-vars": 86,
-  "@typescript-eslint/no-unnecessary-type-assertion": 135,
-  "@typescript-eslint/unbound-method": 10,
-  "@typescript-eslint/no-redundant-type-constituents": 4,
-  "@typescript-eslint/ban-ts-comment": 1,
-  "@typescript-eslint/no-base-to-string": 16,
-  "prefer-const": 1,
-  "@typescript-eslint/no-explicit-any": 3,
-  "@typescript-eslint/no-unsafe-function-type": 1,
-  "@typescript-eslint/no-unused-expressions": 5,
-  "no-useless-assignment": 18,
-  "preserve-caught-error": 3
+  "@typescript-eslint/no-unused-vars": 0,
+  "@typescript-eslint/no-unnecessary-type-assertion": 0,
+  "@typescript-eslint/unbound-method": 0,
+  "@typescript-eslint/no-redundant-type-constituents": 0,
+  "@typescript-eslint/ban-ts-comment": 0,
+  "@typescript-eslint/no-base-to-string": 0,
+  "prefer-const": 0,
+  "@typescript-eslint/no-explicit-any": 0,
+  "@typescript-eslint/no-unsafe-function-type": 0,
+  "@typescript-eslint/no-unused-expressions": 0,
+  "no-useless-assignment": 0,
+  "preserve-caught-error": 0
  },
  "designEslint": {
-  "@ferni/design-system/no-banned-words": 143,
-  "@ferni/design-system/no-hardcoded-colors": 5156,
-  "@ferni/design-system/no-direct-persona-colors": 812,
-  "@ferni/design-system/no-hardcoded-durations": 334,
-  "@ferni/design-system/no-console-in-ui": 26,
-  "@ferni/design-system/prefer-design-tokens": 136
+  "@ferni/design-system/no-banned-words": 0,
+  "@ferni/design-system/no-hardcoded-colors": 4907,
+  "@ferni/design-system/no-direct-persona-colors": 712,
+  "@ferni/design-system/no-hardcoded-durations": 0,
+  "@ferni/design-system/no-console-in-ui": 0,
+  "@ferni/design-system/prefer-design-tokens": 89
  }
 }
