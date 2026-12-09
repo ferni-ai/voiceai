@@ -115,7 +115,15 @@
     "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
     "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
-    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"]
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"],
+    // #3682 Wave 4 staged ego-graph multi-view PPR retrieval public API (PR 4.1):
+    // consumed by stacked PR 4.2 (shadow/live voice recall wiring). Remove once wired.
+    "src/memory/ontology/retrieval/index.ts": ["exports", "types"],
+    "src/memory/ontology/retrieval/ego-graph-loader.ts": ["exports", "types"],
+    "src/memory/ontology/retrieval/ego-graph-retriever.ts": ["exports", "types"],
+    "src/memory/ontology/retrieval/intent-router.ts": ["exports"],
+    "src/memory/ontology/retrieval/rrf-fusion.ts": ["exports", "types"],
+    "src/memory/ontology/retrieval/speculative-prefetch.ts": ["exports", "types"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],
