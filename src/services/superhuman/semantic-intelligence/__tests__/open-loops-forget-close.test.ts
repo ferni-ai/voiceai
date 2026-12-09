@@ -11,20 +11,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const logCalls = vi.hoisted(() => [] as unknown[][]);
 const storedLoops = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 
-vi.mock('../../../../utils/safe-logger.js', () => ({
-  createLogger: () => ({
+vi.mock('../../../../utils/safe-logger.js', () => {
+  const make = (): Record<string, unknown> => ({
     debug: (...a: unknown[]) => logCalls.push(a),
     info: (...a: unknown[]) => logCalls.push(a),
     warn: (...a: unknown[]) => logCalls.push(a),
     error: (...a: unknown[]) => logCalls.push(a),
-  }),
-  getLogger: () => ({
-    debug: (...a: unknown[]) => logCalls.push(a),
-    info: (...a: unknown[]) => logCalls.push(a),
-    warn: (...a: unknown[]) => logCalls.push(a),
-    error: (...a: unknown[]) => logCalls.push(a),
-  }),
-}));
+    child: () => make(),
+  });
+  return { createLogger: make, getLogger: make };
+});
 
 vi.mock('../../firestore-utils.js', () => ({
   cleanForFirestore: <T>(x: T) => x,
