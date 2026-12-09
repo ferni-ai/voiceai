@@ -603,6 +603,10 @@ describe('Clean Architecture memory-purity invariant', () => {
       }
     }
 
-    expect(firestoreImporters).toEqual(['adapters/firestore/entity-store.ts']);
+    expect(firestoreImporters.sort()).toEqual([
+      'adapters/firestore/entity-store.ts',
+      'adapters/firestore/graph-store.ts',
+      'adapters/firestore/prediction-store.ts',
+    ]);
   });
 });

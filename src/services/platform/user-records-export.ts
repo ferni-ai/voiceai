@@ -52,6 +52,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'custom_agents',
     'decision_points',
     'deep_understanding',
+    'dream_runs',
     'dynamic_entities',
     'dynamic_facts',
     'dynamic_relationships',
@@ -87,6 +88,13 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'music_learning',
     'on_behalf_calls',
     'onboarding_arc',
+    'ontology_concepts',
+    'ontology_edges',
+    'ontology_entities',
+    'ontology_hyperedges',
+    'ontology_predictions',
+    'ontology_snapshots',
+    'ontology_topics',
     'open_loops',
     'outreach_attempts',
     'outreach_history',
@@ -220,6 +228,14 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/activity', // the activity ledger (ACTIVITY_LEDGER)
   'bogle_users/{uid}/facts', // bi-temporal facts (MEMORY_FACTS)
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
+  'bogle_users/{uid}/ontology_entities', // dynamic ontology entities (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_edges', // dynamic ontology edges (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_hyperedges', // dynamic ontology hyperedges (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_topics', // dynamic ontology topics (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_predictions', // dynamic ontology predictions (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_concepts', // dynamic ontology concepts (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_snapshots', // dynamic ontology snapshots (ONTOLOGY_CORE)
+  'bogle_users/{uid}/dream_runs', // consolidation dream runs (ONTOLOGY_CORE)
   'users/{uid}/calendar_events', // What's Ahead
   'users/{uid}/life_automation', // What I Do For You
   'users/{uid}/shared_memories',
