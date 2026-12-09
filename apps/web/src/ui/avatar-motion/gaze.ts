@@ -277,6 +277,7 @@ function glanceOf(event: Event): { point: GazePoint; holdMs: number } | null {
   if (typeof d !== 'object' || d === null) return null;
   const { x, y, holdMs } = d as Record<string, unknown>;
   if (typeof x !== 'number' || typeof y !== 'number' || typeof holdMs !== 'number') return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(holdMs)) return null;
   return { point: { x, y }, holdMs: Math.min(Math.max(holdMs, 0), 2000) };
 }
 
