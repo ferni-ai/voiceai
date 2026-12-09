@@ -31,7 +31,6 @@ const CUT_OFF = [
   'Can you call my dad and tell him',
   'can you text my mom and let her know',
   'When you call my sister, tell her that',
-  'Could you message Priya and say',
   'Call my brother and let him know',
 ];
 
@@ -44,19 +43,34 @@ const LAST_REQUESTS = [
   'Tell him',
   'Call my dad.',
   'If you call my dad, tell him 4 me',
+  // A first-name relay keeps the script: only "my <kin>", him, her or them is a recipient.
+  'Could you message Priya and say',
+  'Can you call Dana and tell her',
 ];
 
-/** Requests for help, not a relay: the lead's probe at 6bb6b4df (2026-12-08) found these released. */
+/**
+ * Requests for help, not a relay: the lead's probe at 6bb6b4df and lane 28's at d4c670ec
+ * (2026-12-08) found these released while any bare word could be the recipient. Each goes red
+ * if that alternative comes back.
+ */
 const HELP_REQUESTS = [
   'police',
   'cops',
   'ambulance',
+  'ambulances',
   'emergency',
   'help',
   'fire',
   'paramedics',
   'doctor',
+  'doctors',
+  'nurse',
+  'nurses',
   'hospital',
+  'officer',
+  'operator',
+  'poison',
+  'dispatch',
   'someone',
   'security',
 ].flatMap((who) => [`Call ${who} and tell them`, `Can you call ${who} and let them know`]);
