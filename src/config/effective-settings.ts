@@ -55,13 +55,28 @@ const SECRET_NAME =
  * pasted key never matches. A name missing here is shown as `<set>`.
  */
 const PRINTABLE: ReadonlyMap<string, RegExp> = new Map([
+  ['AGENT_JOB_EXECUTOR', /^(process|thread)$/],
   ['AGENT_NAME', /^[a-z0-9][a-z0-9-]{0,62}$/],
   ['BUILD_SHA', /^[0-9a-f]{7,40}$/],
+  ['CALL_OPENING_AMD', /^(on|off|true|false|shadow)$/],
+  ['CARTESIA_MODEL', /^[a-z0-9][a-z0-9._-]{0,40}$/],
+  ['CLAUDE_LLM_TASKS', /^[a-z0-9,_-]{1,64}$/],
+  ['FERNI_VOICE_EMOTION', /^[a-z0-9,._-]{1,80}$/],
+  ['FERNI_VOICE_SPEED', /^[a-z0-9._-]{1,24}$/],
   ['GEMINI_MODEL', /^gemini-[a-z0-9.-]{1,40}$/],
   ['GOOGLE_CLOUD_PROJECT', /^[a-z][a-z0-9-]{4,29}$/],
+  ['MEMORY_STORE_TYPE', /^[a-z0-9_-]{1,32}$/],
   ['NODE_ENV', /^(development|production|staging|test)$/],
+  ['OUTPUT_QUEUE_MS', /^\d{1,5}$/],
   ['PERSONA_ID', /^[a-z][a-z-]{0,39}$/],
   ['PORT', /^\d{1,5}$/],
+  ['PROD_EVAL_WRITES', /^[a-z0-9_-]{1,32}$/],
+  ['PROMPT_MODE', /^[a-z0-9_-]{1,32}$/],
+  ['REACTION_SIDETRACK', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_LENGTH', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_OPENING_SOUND', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_TEXTURE', /^[a-z0-9_-]{1,32}$/],
+  ['WORKER_RECYCLE_RSS_MB', /^\d{1,6}$/],
 ]);
 
 /**
@@ -92,11 +107,15 @@ const FLAG_WORDS: ReadonlySet<string> = new Set([
   ...Object.values(FLAG_MANIFEST).map((spec) => spec.default),
 ]);
 
-/** A flag's resolved value: its env value lower-cased, or the manifest default when unset. */
+/** A flag's resolved value: its env value lower-cased, a strict PRINTABLE shape, or `<set>`. */
 export function flagValue(name: FlagName, env: Env): string {
-  const raw = env[name]?.trim().toLowerCase();
+  const raw = env[name]?.trim();
   if (!raw) return FLAG_MANIFEST[name].default;
-  return FLAG_WORDS.has(raw) ? raw : SET;
+  const lower = raw.toLowerCase();
+  if (FLAG_WORDS.has(lower)) return lower;
+  const shape = PRINTABLE.get(name);
+  if (shape && !SECRET_NAME.test(name) && shape.test(raw)) return raw;
+  return SET;
 }
 
 /** A non-flag env value we will print, or a marker. */

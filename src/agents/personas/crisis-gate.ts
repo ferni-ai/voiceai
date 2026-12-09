@@ -47,6 +47,7 @@ import {
 import { withoutCrisisHeldNotes } from '../multi-agent/recall-note.js';
 import {
   afterCheckLoneRead,
+  readersAgree,
   noteConfirmedRisk,
 } from '../../services/safety/crisis-confirmed-risk.js';
 import { secondReadOf } from '../../services/safety/crisis-second-read-turn.js';
@@ -74,6 +75,7 @@ import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-immine
 import {
   checkin,
   guideLineOf,
+  logLoneImminentShadow,
   mainOf,
   shadowGrade,
   withGuidedLine,
@@ -175,9 +177,7 @@ export function startCrisisGate(
   // whole turn; patterns and every other decision keep the latest line, so none can be lower.
   const turnReads = gateTurnReadsOn(env);
 
-  const voice = toGuardVoiceEmotion(
-    (userData as { voiceEmotion?: ProsodyEmotionLike } | undefined)?.voiceEmotion
-  );
+  const voice = gateVoice(userData);
   const found = unread(detectCrisis(latest, voice, { recentMessages: earlier, env }), latest, env);
   // The answer to a grounded release's direct question: not a clear no is a gentle 988 offer,
   // or crisis guidance when the answer carries risk content (crisis-grounded-screen.ts).
@@ -272,11 +272,12 @@ export function startCrisisGate(
         log.info({ action: outcome, source: 'agreement' }, 'CRISIS_GATE');
         return outcome === 'soft' ? { action: 'guide', guidance: SOFT_CRISIS_CHECK } : null;
       }
-      // Reads of this turn that agree on risk are never eased.
+      // Reads of this turn that agree on risk are never eased (every read counts here).
       if (verdicts.filter((v) => v?.risk === 'crisis' || v?.risk === 'imminent').length >= 2) {
         softTransfer = false;
-        noteConfirmedRisk(call, env); // CRISIS_CONFIRMED_CALL_RISK: before any after-check
       }
+      // CRISIS_CONFIRMED_CALL_RISK, before any after-check: same-input runs are one reader.
+      if (readersAgree(verdicts, 'gate')) noteConfirmedRisk(call, env);
       // Every read of the turn is in: a classifier-only crisis gets a fuller second read.
       const adjudicator = startCrisisAdjudicator(callTranscript(chatCtx), {
         pattern,
@@ -305,6 +306,7 @@ export function startCrisisGate(
     );
     const at = { main: mainOf(stronger), reads: allReads, priorRisk, screen, call, voice };
     if (!options.noReply) shadowGrade({ source: 'gate', ...at, detection, verdict, ...said }, env);
+    logLoneImminentShadow({ ...lone, groundedPrior, priorRisk, stronger, turn, reads: allReads });
     return stronger;
   };
   const checkinTurn = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts
@@ -328,6 +330,13 @@ function gateTurnFrom(turn: {
   const { acted, escalating, noted, decision, reask } = turn;
   const logged = gateEscalation(acted, escalating);
   return noted({ decision, escalation: logged, reask, ends: gateEnds(acted, escalating, logged) });
+}
+
+/** The caller's voice reading from the session, if any (detectCrisis, the graded shadow). */
+function gateVoice(userData: unknown): ReturnType<typeof toGuardVoiceEmotion> {
+  return toGuardVoiceEmotion(
+    (userData as { voiceEmotion?: ProsodyEmotionLike } | undefined)?.voiceEmotion
+  );
 }
 
 /** A reply stream that speaks one fixed text. */
