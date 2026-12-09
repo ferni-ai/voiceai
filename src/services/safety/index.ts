@@ -205,7 +205,6 @@ function getFirestoreInstance(): Firestore | null {
 }
 
 const CRISIS_EVENTS_COLLECTION = 'crisis_events';
-const CRISIS_SIGNALS_COLLECTION = 'crisis_signals';
 
 /**
  * Unified safety check result
@@ -383,33 +382,6 @@ export async function recordCrisisEvent(
   }
 }
 
-/**
- * Get user's historical crisis signals for pattern analysis
- */
-export async function getUserCrisisHistory(
-  userId: string
-): Promise<{ signals: CrisisSignal[]; totalCount: number } | null> {
-  const db = getFirestoreInstance();
-  if (!db) return null;
-
-  try {
-    const doc = await db.collection(CRISIS_SIGNALS_COLLECTION).doc(userId).get();
-
-    if (!doc.exists) {
-      return { signals: [], totalCount: 0 };
-    }
-
-    const data = doc.data();
-    return {
-      signals: data?.signals || [],
-      totalCount: data?.totalSignalCount || 0,
-    };
-  } catch (error) {
-    log.error({ error, userId }, 'Failed to get user crisis history');
-    return null;
-  }
-}
-
 // ============================================================================
 // DEFAULT EXPORT
 // ============================================================================
@@ -417,7 +389,6 @@ export async function getUserCrisisHistory(
 export default {
   performSafetyCheck,
   recordCrisisEvent,
-  getUserCrisisHistory,
   detectCrisis,
   generateCrisisResponse,
   determineEscalation,
