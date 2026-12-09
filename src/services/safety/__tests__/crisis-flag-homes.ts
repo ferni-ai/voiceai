@@ -287,6 +287,17 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'crisis read pending (reply held), flag on: the guided re-ask carries no recalled memory, every other word as with the flag off',
     ],
   },
+  // Takes the caller's life lines (world facts: plans, places, people) out of every request in a
+  // crisis moment, the turns CRISIS_NO_MEMORY_RECALL holds memory for. It only removes words:
+  // the guidance and every other note are the flag off's, and nothing is kept. The grid's calls
+  // load no world facts, so no reply there moves.
+  CRISIS_NO_LIFE_LINES: {
+    file: 'src/agents/personas/__tests__/crisis-life-lines.test.ts',
+    rows: [
+      'risk noted earlier in the call: the gated and the guided request carry none',
+      'a held turn whose read escalates: the held and the guided request carry none',
+    ],
+  },
   // Logs where the fast lane would send a turn (TURN_RECEIPT prompt.laneShadow); only the receipt
   // builder reads it. Crisis half: the first three rows. Held half: the fourth. Reply unchanged:
   // the last (the request the model gets is left as it came, flag on or off).
