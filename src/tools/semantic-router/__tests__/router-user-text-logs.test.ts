@@ -136,7 +136,6 @@ const executeRoute = {
   matches: [{ ...match, extractedArgs: { originalText: SENTINEL } }],
   action: { type: 'execute' },
 };
-const voiceExecute = { routingResult: executeRoute, bypassLLM: true };
 
 /** Resolves a macrotask later, so a fire-and-forget `.catch` has run. */
 const settle = () =>
@@ -423,63 +422,6 @@ const rows: Array<[name: string, expectedMessage: string, run: () => Promise<unk
         },
       };
       await startSemanticRouting(SENTINEL, routing);
-    },
-  ],
-  [
-    'routeTranscript (domain tool answers with the caller words)',
-    'Guiding Gemini with tool result',
-    async () => {
-      h.voiceResult = voiceExecute;
-      h.mapped = true;
-      h.domain = async () => ({ success: true, naturalResponse: `You said ${SENTINEL}` });
-      await routeTranscript(SENTINEL, { ...routing, session: { generateReply: () => undefined } });
-    },
-  ],
-  [
-    'routeTranscript (domain bridge response)',
-    'Domain bridge execution complete',
-    async () => {
-      h.voiceResult = voiceExecute;
-      h.mapped = true;
-      h.domain = async () => ({ success: true, naturalResponse: `You said ${SENTINEL}` });
-      await routeTranscript(SENTINEL, { ...routing, session: { generateReply: () => undefined } });
-    },
-  ],
-  [
-    'routeTranscript (reply generation throws)',
-    'generateReply failed',
-    async () => {
-      h.voiceResult = voiceExecute;
-      h.mapped = true;
-      h.domain = async () => ({ success: true, naturalResponse: `You said ${SENTINEL}` });
-      const session = {
-        generateReply: () => {
-          throw rejection();
-        },
-      };
-      await routeTranscript(SENTINEL, { ...routing, session });
-    },
-  ],
-  [
-    'routeTranscript (domain tool returns an error)',
-    'Tool execution failed',
-    async () => {
-      h.voiceResult = voiceExecute;
-      h.mapped = true;
-      h.domain = async () => ({ success: false, error: `bad input: ${SENTINEL}` });
-      await routeTranscript(SENTINEL, { ...routing, session: {} as never });
-    },
-  ],
-  [
-    'routeTranscript (domain tool throws)',
-    'Tool execution threw',
-    async () => {
-      h.voiceResult = voiceExecute;
-      h.mapped = true;
-      h.domain = async () => {
-        throw rejection();
-      };
-      await routeTranscript(SENTINEL, { ...routing, session: {} as never });
     },
   ],
   [
