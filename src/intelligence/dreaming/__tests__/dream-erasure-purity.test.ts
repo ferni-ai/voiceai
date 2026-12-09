@@ -29,14 +29,24 @@ import {
   exportUserRecords,
 } from '../../../services/platform/user-records-export.js';
 import type { OwnedStore } from '../../../services/platform/user-stores.js';
+import { fakeFirestore } from '../../../services/stores/__tests__/fake-firestore.js';
 import {
   DREAM_SCHEMA_VERSION,
   EMPTY_DREAM_COUNTS,
   buildPeriodKey,
   deriveDreamRunId,
+  firestoreDreamRunsStore,
+  runDreamCadence,
   toDreamRunRecord,
 } from '../index.js';
-import { UID_MIA, UID_SAM } from './dream-test-fixtures.js';
+import {
+  FLAG_ON,
+  UID_MIA,
+  UID_SAM,
+  createMicroPort,
+  createSafetyPort,
+  makeClaim,
+} from './dream-test-fixtures.js';
 
 const BOGLE_ONLY_STORE: readonly OwnedStore[] = [{ collection: 'bogle_users', doc: 'uid' }];
 
@@ -187,6 +197,35 @@ describe('dream_runs erasure & export coverage', () => {
     expect(docs.has(`bogle_users/${UID_SAM}/dream_runs/${samRunId}`)).toBe(false);
     expect(docs.has(`bogle_users/${UID_MIA}/dream_runs/${miaRunId}`)).toBe(true);
     expect(await findUserRecordRemnants(db, UID_SAM, BOGLE_ONLY_STORE)).toEqual([]);
+  });
+
+  it('refuses to write dream_runs when bogle_users/{uid} is erasing or deleted before commit', async () => {
+    for (const [label, userDoc] of [
+      ['erasing_flag', { erasing: true }],
+      ['deleted_doc', null],
+    ] as const) {
+      const fake = fakeFirestore();
+      if (userDoc !== null) fake.docs.set(`bogle_users/${UID_SAM}`, userDoc);
+      const runsStore = firestoreDreamRunsStore(fake.db);
+      const safetyPort = createSafetyPort({ isAccountErased: false });
+      const periodKey = `micro:call_race_${label}`;
+      const runId = deriveDreamRunId('micro', UID_SAM, periodKey);
+      const microPort = createMicroPort({
+        callId: `call_race_${label}`,
+        endedAtIso: '2026-12-09T10:00:00.000Z',
+        claims: [makeClaim({ id: 'clm_race' })],
+        hyperedges: [],
+      });
+
+      await runDreamCadence(
+        { runsStore, safetyPort, microPort },
+        { cadence: 'micro', userId: UID_SAM, callId: `call_race_${label}`, periodKey },
+        { env: FLAG_ON, now: () => new Date('2026-12-09T10:03:00.000Z') }
+      );
+
+      expect(fake.docs.has(`bogle_users/${UID_SAM}/dream_runs/${runId}`), label).toBe(false);
+      expect(fake.stats.writes, label).toBe(0);
+    }
   });
 });
 
