@@ -1,7 +1,8 @@
 /**
  * CRISIS_QUIET_FROM_GATE (off by default): a crisis the reply gate handles on a call starts the
  * proactive quiet window, CRISIS_QUIET_DAYS (services/human-transfer/crisis-signals.ts), which the
- * pondered notes, the promise check-ins and the pondered opener read through hadCrisisWithin.
+ * pondered notes, the promise check-ins and the pondered opener read through readRecentCrisis
+ * (services/safety/recent-crisis.ts, its holdsContent read).
  * Before, only the human-transfer detector (logCrisisSignal from buildHumanTransferInjections) fed
  * that window, so most calls that heard the 988/911 script left nothing it could see (#3150).
  *
@@ -12,9 +13,9 @@
  *   (logCrisisSignal, gateCrisisSignals), with the session and caller turn. Once per call per level.
  *   Marked QUIET_ONLY_SOURCE: getCrisisHistory's readers (the crisis follow-up note and the
  *   crisis history's hadRecentCrisis) skip it, so no later turn or call mentions it.
- *   hadCrisisWithin counts it, so for CRISIS_QUIET_DAYS proactive outreach holds back, and so do
+ *   readRecentCrisis's holdsContent read counts it, so for CRISIS_QUIET_DAYS proactive outreach holds back, and so do
  *   later calls' pondered opener, greeting date line, call sheet recentCrisis and remembered-call
- *   card (pondering-opener's hadRecentCrisis). Each only drops content; none adds crisis words.
+ *   card. Each only drops content; none adds crisis words.
  * - A MINOR_CARE-held caller (careHeld, as CRISIS_EVENT_RECORD), or a crisis about someone else:
  *   no crisis record, only a quietUntil time on minor_care_holds (recordQuietHold). So a third
  *   party's crisis never reads as the caller's in the crisis follow-up (getCrisisHistory).

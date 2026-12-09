@@ -48,7 +48,7 @@ forgotten, not unsure, not about a forgotten topic, each fact once), then:
 - **Light topics only** (`src/api/home/light-topic.ts`, the same filter as Home: the union of
   `isSensitiveThread`, `isSensitiveTopic` and a short legal/safety list).
 - The same thing twice shows once.
-- **Nothing at all after a crisis signal in the last 14 days** (`hadRecentCrisis`).
+- **Nothing at all after a crisis signal in the last 14 days** (`readRecentCrisis`, its `holdsContent` read: a history that can't be read counts as one).
 
 A read that fails is a 500, not an empty list.
 

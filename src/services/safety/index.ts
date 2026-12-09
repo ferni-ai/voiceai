@@ -57,6 +57,13 @@ export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
 export { names911, offersCrisisLine, says988 } from './crisis-line-speech.js';
 // What Ferni never dials (911, 988, N11 in any spelling), for callers outside the safety layer.
 export { emergencyDialRefusal } from '../../utils/dialable-number.js';
+// "A crisis lately?": crisis, none or unknown; content gates hold back unless none (#4922).
+export {
+  holdsContentBack,
+  readRecentCrisis,
+  type RecentCrisis,
+  type RecentCrisisMode,
+} from './recent-crisis.js';
 // A turn whose crisis read the provider blocked (CRISIS_CLASSIFIER_BLOCKED_SIGNAL, turn-crisis.ts).
 export { blockedReadGuidance } from './crisis-classifier-blocked.js';
 // A failed crisis read on safety words: the check-in (CRISIS_TIMEOUT_CHECKIN, crisis-gate.ts).

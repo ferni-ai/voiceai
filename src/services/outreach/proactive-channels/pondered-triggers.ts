@@ -30,7 +30,7 @@ import { createHash } from 'node:crypto';
 import { flagOn } from '../../../config/env-flag.js';
 import { cohortFlagsEnabled, resolveCallerFlags } from '../../platform/cohort-flags.js';
 import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
-import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../../human-transfer/crisis-signals.js';
+import { holdsContentBack, readRecentCrisis } from '../../safety/index.js';
 import { lastTalkedAt } from '../outreach-cadence.js';
 import {
   dueNow,
@@ -170,7 +170,9 @@ export async function ponderedTriggers(
   if (!timezone || !(await ponderedNotesOn(userId))) return [];
   const db = getFirestoreDb();
   if (!db) return [];
-  if (await hadCrisisWithin(db, userId, CRISIS_QUIET_DAYS, now)) return [];
+  if (holdsContentBack(await readRecentCrisis(db, userId, { mode: 'holdsContent', now: now }))) {
+    return [];
+  }
   const ref = db.collection('bogle_users').doc(userId);
   const pondering = await ref.collection('predictive_intelligence').doc('pondering').get();
   const log = (await recentOutreach(userId, new Date(now.getTime() - 7 * DAY_MS))).filter(
