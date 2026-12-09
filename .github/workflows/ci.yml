@@ -463,6 +463,16 @@ jobs:
         if: steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --no-frozen-lockfile
 
+      # src/config/flags/index.generated.ts is gitignored; vitest's globalSetup and pnpm's
+      # postinstall write it, and a node_modules cache hit skips the postinstall. `--changed`
+      # reads the import graph before globalSetup runs, so on a shard that had not yet run a
+      # vitest step every file importing FLAG_MANIFEST failed to resolve it (#4870: 563 of 585
+      # files on shards 2-4; shard 1 only passed because its decision-register and ratchet
+      # steps ran vitest first). Write the lists before any vitest step, on every shard.
+      # Pinned by ci-writes-generated-lists-first.test.ts.
+      - name: Write the generated lists
+        run: pnpm gen:lists
+
       # scripts/voice-eval/run.sh is zsh, and the tests that dry-run it skip without zsh.
       # app-name.test.mjs fails instead of skipping when CI is set, so zsh must be here.
       - name: Install zsh (voice-eval run.sh tests)
