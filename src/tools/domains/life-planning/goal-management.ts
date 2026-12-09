@@ -135,13 +135,7 @@ const goals = new Map<string, Goal>();
 const portfolios = new Map<string, LifePortfolio>();
 const hydratedUsers = new Set<string>();
 
-export function clearGoalCacheForTesting(): void {
-  goals.clear();
-  portfolios.clear();
-  hydratedUsers.clear();
-}
-
-export async function hydrateUserGoals(userId: string): Promise<Goal[]> {
+async function hydrateUserGoals(userId: string): Promise<Goal[]> {
   await hydrateUserGoalCache(userId, goals, portfolios, hydratedUsers);
   return getUserGoals(userId);
 }
@@ -1076,7 +1070,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ userId }) => {
-        const userGoals = getUserGoals(userId);
+        const userGoals = await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
         const completed = userGoals.filter((g) => g.status === 'completed');
@@ -1146,7 +1140,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ goalTitle, type, content, userId }) => {
-        const userGoals = getUserGoals(userId);
+        const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
         if (!goal) {
@@ -1155,6 +1149,7 @@ export function createGoalManagementTools() {
 
         const reflection = addGoalReflection(goal.id, type, content);
         if (!reflection) return `Couldn't save that reflection. Want to try again?`;
+        await persistGoalRecord(goal);
 
         const typeEmoji: Record<string, string> = {
           'check-in': '📝',
