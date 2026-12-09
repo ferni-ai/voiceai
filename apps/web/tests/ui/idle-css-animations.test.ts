@@ -230,6 +230,21 @@ describe('avatar glow pulse', () => {
     expect(cancelSpy).toHaveBeenCalledTimes(1);
     document.documentElement.className = '';
   });
+
+  it('handles minimal Animation mocks without pause/play methods without throwing', async () => {
+    const cancelSpy = vi.fn();
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value() {
+        return { cancel: cancelSpy, finished: Promise.resolve(), onfinish: null };
+      },
+    });
+    const { startAvatarGlowPulse } = await import('../../src/ui/avatar-motion/glow-layer.js');
+    const avatar = document.getElementById('coachAvatar')!;
+    const anim = startAvatarGlowPulse(avatar, 4000);
+    anim.cancel();
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('hidden CSS infinite animations', () => {

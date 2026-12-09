@@ -77,9 +77,11 @@ export function isAnimationTargetHidden(target: HTMLElement, intersecting: boole
 
   for (let el: HTMLElement | null = target; el; el = el.parentElement) {
     if (el.hidden || el.hasAttribute('inert')) return true;
-    const style = getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') return true;
-    if (style.opacity !== '' && Number(style.opacity) <= HIDDEN_OPACITY_THRESHOLD) return true;
+    if (typeof getComputedStyle === 'function') {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return true;
+      if (style.opacity !== '' && Number(style.opacity) <= HIDDEN_OPACITY_THRESHOLD) return true;
+    }
   }
   return false;
 }
@@ -93,9 +95,18 @@ export function pauseWhileHidden(target: HTMLElement, animation: Animation): Ani
   const doc = target.ownerDocument;
   installHiddenAnimationGuards(doc);
 
+  if (
+    !animation ||
+    typeof animation.pause !== 'function' ||
+    typeof animation.play !== 'function'
+  ) {
+    return animation;
+  }
+
   const rawPause = animation.pause.bind(animation);
   const rawPlay = animation.play.bind(animation);
-  const rawCancel = animation.cancel.bind(animation);
+  const rawCancel =
+    typeof animation.cancel === 'function' ? animation.cancel.bind(animation) : () => undefined;
 
   let intersecting = true;
   let pausedByCaller = false;
