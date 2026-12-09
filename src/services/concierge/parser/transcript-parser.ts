@@ -10,6 +10,7 @@
 import { createLogger } from '../../../utils/safe-logger.js';
 import { extractCallerName, nameCaptureStrict } from '../../../utils/caller-name.js';
 import type { ConciergeResultData, ConciergeDomain } from '../types.js';
+import { CONFIRMATION_PATTERNS, ORDINAL_PLACES, WAITLIST_PATTERNS } from './booking-patterns.js';
 
 const log = createLogger({ module: 'concierge-parser' });
 
@@ -28,17 +29,6 @@ const PRICE_PATTERNS = [
   /(?:price|rate|cost|charge)(?:\s+is)?[:\s]*\$?(\d+(?:,\d{3})*(?:\.\d{2})?)/gi,
   // "gonna be $X"
   /(?:gonna|going to|will)\s*be\s*\$?(\d+(?:,\d{3})*(?:\.\d{2})?)/gi,
-];
-
-const CONFIRMATION_PATTERNS = [
-  // "confirmation number is ABC123"
-  /confirmation\s*(?:number|code|#)?[:\s]*([A-Z0-9-]{4,20})/gi,
-  // "reference number: ABC123"
-  /reference\s*(?:number|code|#)?[:\s]*([A-Z0-9-]{4,20})/gi,
-  // "booking number ABC123"
-  /booking\s*(?:number|code|#)?[:\s]*([A-Z0-9-]{4,20})/gi,
-  // "your number is ABC123"
-  /your\s*(?:number|id|code)\s*(?:is|:)\s*([A-Z0-9-]{4,20})/gi,
 ];
 
 const AVAILABILITY_PATTERNS = [
@@ -78,15 +68,6 @@ const DISCOUNT_PATTERNS = [
   /(AAA|AARP|senior|military|corporate|member)\s*discount/gi,
   // "special rate", "promotional rate"
   /(special|promotional|reduced)\s*(?:rate|price|offer)/gi,
-];
-
-const WAITLIST_PATTERNS = [
-  // "put you on the waitlist"
-  /(?:put|add)\s+(?:you\s+)?on\s+(?:the\s+)?(?:wait\s*list|waiting\s+list)/gi,
-  // "waitlist position 3"
-  /(?:wait\s*list|waiting\s+list)\s*(?:position|number)?[:\s]*(\d+)/gi,
-  // "third on the list"
-  /(first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s+on\s+(?:the\s+)?(?:list|wait)/gi,
 ];
 
 // ============================================================================
@@ -200,17 +181,9 @@ function extractWaitlist(transcript: string): { waitlist: boolean; position?: nu
       if (posMatch) {
         position = parseInt(posMatch[1], 10);
       } else {
-        // Convert word to number
-        const wordToNum: Record<string, number> = {
-          first: 1,
-          second: 2,
-          third: 3,
-          fourth: 4,
-          fifth: 5,
-        };
         const word = match[1]?.toLowerCase();
-        if (word && wordToNum[word]) {
-          position = wordToNum[word];
+        if (word && ORDINAL_PLACES[word]) {
+          position = ORDINAL_PLACES[word];
         }
       }
 
