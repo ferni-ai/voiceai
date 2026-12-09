@@ -173,7 +173,13 @@ function populateHyperedgeLinks(
       if (weight <= 0) continue;
       addDirected(acc, eNode, hNode, weight);
       addDirected(acc, hNode, eNode, weight * 0.65);
-      addViewMass(acc, hNode, [ve * quality, vc * quality, vt * quality, vs * quality, vq * quality]);
+      addViewMass(acc, hNode, [
+        ve * quality,
+        vc * quality,
+        vt * quality,
+        vs * quality,
+        vq * quality,
+      ]);
       const half = quality * 0.5;
       addViewMass(acc, eNode, [ve * half, vc * half, vt * half, vs * half, vq * half]);
       acc.activeEdgeLinks++;
@@ -266,6 +272,22 @@ export function buildIndexedPprGraph(
 
   populateBinaryEdges(ego, entityIdx, viewWeights, acc);
   populateHyperedgeLinks(ego, entityIdx, hypIdx, matchedCueSet, queryTokens, viewWeights, acc);
-  const teleport = buildTeleportVector(ego, entityIdx, matchedCueSet, queryTokens, seedList, viewWeights);
-  return { nodeCount, entityCount, hypCount, entityIdx, hypIdx, ...acc, teleport, matchedCueHyperedges };
+  const teleport = buildTeleportVector(
+    ego,
+    entityIdx,
+    matchedCueSet,
+    queryTokens,
+    seedList,
+    viewWeights
+  );
+  return {
+    nodeCount,
+    entityCount,
+    hypCount,
+    entityIdx,
+    hypIdx,
+    ...acc,
+    teleport,
+    matchedCueHyperedges,
+  };
 }

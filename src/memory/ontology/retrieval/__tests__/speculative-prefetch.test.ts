@@ -24,7 +24,10 @@ describe('R4 speculative interim-transcript prefetcher (+0ms voice first-token d
       return { query, seq: callCount };
     });
 
-    const prefetcher = createSpeculativePrefetcher(executeFn, { debounceMs: 0, matchThreshold: 0.75 });
+    const prefetcher = createSpeculativePrefetcher(executeFn, {
+      debounceMs: 0,
+      matchThreshold: 0.75,
+    });
 
     // Rapid identical interim transcripts -> deduped
     prefetcher.onInterimTranscript('sess_voice', TEST_UID, 'How is Mia doing with marathon', ON);

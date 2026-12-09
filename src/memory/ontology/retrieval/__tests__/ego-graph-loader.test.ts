@@ -1,44 +1,35 @@
 /**
  * Tests for bounded 2-hop ego-graph loading, bi-temporal `asOf` filtering,
- * forgotten/retracted/low-confidence exclusion, optional Wave-3 `visibilityFilter`,
- * and compiled `ontology_snapshots/ego_v2` single-doc call-start loading.
+ * forgotten/retracted/low-confidence exclusion, and optional Wave-3 `visibilityFilter`
+ * (including direct `isEntityVisible` exclusion on general-domain edges and seeds).
  *
  * Fictional fixtures only (Sam Rivera, Mia, Biscuit, 555-0142, example.com).
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { fakeFirestore } from '../../../../services/stores/__tests__/fake-firestore.js';
 import {
   asEntityId,
-  compileEgoSnapshot,
-  EGO_SNAPSHOT_DOC_ID,
-  EGO_SNAPSHOT_MAX_BYTES,
-  firestoreEgoSnapshotStore,
   loadEgoGraph,
-  toEgoSnapshotV2,
   type OntologyEntityStore,
   type OntologyGraphStore,
   type OntologyPredictionStore,
 } from '../../index.js';
 import {
+  T0_ISO,
+  T1_ISO,
+  T2_ISO,
+  TEST_UID,
   makeEdge,
   makeEntity,
   makeHyperedge,
   makePrediction,
-  T0_ISO,
-  T1_ISO,
-  T2_ISO,
-  T3_ISO,
-  TEST_UID,
 } from './retrieval-test-fixtures.js';
 
-const ON = { EGO_GRAPH_RETRIEVAL: 'on' };
-
 function makeInMemoryStores(seed: {
-  entities?: ReturnType<typeof makeEntity>[];
-  edges?: ReturnType<typeof makeEdge>[];
-  hyperedges?: ReturnType<typeof makeHyperedge>[];
-  predictions?: ReturnType<typeof makePrediction>[];
+  entities?: Array<ReturnType<typeof makeEntity>>;
+  edges?: Array<ReturnType<typeof makeEdge>>;
+  hyperedges?: Array<ReturnType<typeof makeHyperedge>>;
+  predictions?: Array<ReturnType<typeof makePrediction>>;
 }) {
   const entities = seed.entities ?? [];
   const edges = seed.edges ?? [];
@@ -212,83 +203,47 @@ describe('Bounded 2-hop ego-graph loader', () => {
     expect(loaded.hyperedges.map((h) => h.id)).toEqual(['hyp_health']);
     expect(loaded.predictions.map((p) => p.id)).toEqual(['prd_health']);
   });
-});
 
-describe('Compiled ontology_snapshots/ego_v2 single-doc call-start loader', () => {
-  it('compiles bounded <= 100 KB snapshot, persists via 1-doc Firestore adapter, and loads in 1 read', async () => {
-    const fake = fakeFirestore();
-    fake.docs.set(`bogle_users/${TEST_UID}`, { displayName: 'Sam Rivera' });
-    const snapshotStore = firestoreEgoSnapshotStore(fake.db);
-
+  it('enforces isEntityVisible directly even when a denied-domain entity is linked via a general edge or seeded directly', async () => {
     const entities = [
-      makeEntity('ent_sam', 'Sam Rivera', { importance: 0.95 }),
-      makeEntity('ent_mia', 'Mia', { importance: 0.85 }),
-      makeEntity('ent_biscuit', 'Biscuit', { type: 'artifact', importance: 0.8 }),
+      makeEntity('ent_sam', 'Sam Rivera', { domains: ['general'], importance: 0.9 }),
+      makeEntity('ent_budget', 'Emergency Fund', {
+        type: 'goal',
+        domains: ['money'],
+        importance: 0.95,
+      }),
+      makeEntity('ent_sleep', 'Sleep Routine', {
+        type: 'habit_pattern',
+        domains: ['health'],
+        importance: 0.7,
+      }),
     ];
+    // General-domain edge connects Sam -> Emergency Fund (money-domain entity)
     const edges = [
-      makeEdge('edg_1', 'ent_sam', 'ent_mia', 'friend_of', { views: ['entity'] }),
-      makeEdge('edg_2', 'ent_sam', 'ent_biscuit', 'owns', { views: ['entity'] }),
+      makeEdge('edg_general_link', 'ent_sam', 'ent_budget', 'commits_to', {
+        domain: 'general',
+      }),
+      makeEdge('edg_health', 'ent_sam', 'ent_sleep', 'advances', { domain: 'health' }),
     ];
-    const hyperedges = [
-      makeHyperedge(
-        'hyp_vet',
-        'vet_visit',
-        'Biscuit annual vet visit',
-        [
-          { role: 'agent', entityId: asEntityId('ent_sam') },
-          { role: 'beneficiary', entityId: asEntityId('ent_biscuit') },
-        ],
-        { cueTrigger: { kind: 'next_call', fireAt: null, firedAt: null, cancelledAt: null } }
-      ),
-    ];
-    const predictions = [makePrediction('prd_vet', 'Ask how Biscuit did at the vet', ['ent_biscuit'])];
-    const stores = makeInMemoryStores({ entities, edges, hyperedges, predictions });
+    const stores = makeInMemoryStores({ entities, edges });
+    const denyMoney = (item: { domain: string }) => item.domain !== 'money';
 
-    const compiled = await compileEgoSnapshot({ ...stores, snapshotStore }, TEST_UID, {
-      forgetGeneration: 4,
-      persist: true,
-      now: new Date(T2_ISO),
-      env: ON,
-    });
-    expect(compiled.ok).toBe(true);
-    if (!compiled.ok) return;
-    expect(compiled.persisted).toBe(true);
-    expect(compiled.snapshot.id).toBe(EGO_SNAPSHOT_DOC_ID);
-    expect(compiled.snapshot.byteSize).toBeLessThanOrEqual(EGO_SNAPSHOT_MAX_BYTES);
-    expect(fake.docs.has(`bogle_users/${TEST_UID}/ontology_snapshots/ego_v2`)).toBe(true);
-
-    const getSnapshotSpy = vi.fn(snapshotStore.getSnapshot);
-    const loaded = await loadEgoGraph(
-      { snapshotStore: { getSnapshot: getSnapshotSpy, saveSnapshot: snapshotStore.saveSnapshot } },
-      TEST_UID,
-      { seedEntityIds: [asEntityId('ent_sam')], asOf: T2_ISO, minForgetGeneration: 4 }
-    );
-    expect(loaded.source).toBe('snapshot');
-    expect(getSnapshotSpy).toHaveBeenCalledTimes(1);
-    expect(loaded.entities).toHaveLength(3);
-    expect(loaded.edges).toHaveLength(2);
-    expect(loaded.hyperedges).toHaveLength(1);
-    expect(loaded.predictions).toHaveLength(1);
-
-    const fallbackLoaded = await loadEgoGraph({ ...stores, snapshotStore }, TEST_UID, {
-      seedEntityIds: [asEntityId('ent_sam')],
+    // Directly seeded with ent_budget AND reachable via general-domain edge -> ent_budget MUST be excluded
+    const directSeeded = await loadEgoGraph(stores, TEST_UID, {
+      seedEntityIds: [asEntityId('ent_sam'), asEntityId('ent_budget')],
       asOf: T2_ISO,
-      minForgetGeneration: 5,
+      visibilityFilter: denyMoney,
     });
-    expect(fallbackLoaded.source).toBe('live_2hop');
+    expect(directSeeded.entities.map((e) => e.id)).toEqual(['ent_sam', 'ent_sleep']);
+    expect(directSeeded.edges.map((e) => e.id)).toEqual(['edg_health']);
 
-    const tight = await compileEgoSnapshot(stores, TEST_UID, { maxBytes: 2048, now: new Date(T2_ISO), env: ON });
-    expect(tight.ok && tight.snapshot.byteSize <= 2048).toBe(true);
-    expect(toEgoSnapshotV2('wrong_id', {})).toBeNull();
-    expect(toEgoSnapshotV2(EGO_SNAPSHOT_DOC_ID, { unexpected: true })).toBeNull();
-
-    fake.docs.set(`bogle_users/${TEST_UID}`, { erasing: true });
-    expect(
-      await compileEgoSnapshot({ ...stores, snapshotStore }, TEST_UID, {
-        persist: true,
-        now: new Date(T3_ISO),
-        env: ON,
-      })
-    ).toEqual({ ok: false, reason: 'erased' });
+    // Empty seedEntityIds fallback (top-salience entity is ent_budget at 0.95) -> MUST still exclude ent_budget
+    const unseeded = await loadEgoGraph(stores, TEST_UID, {
+      seedEntityIds: [],
+      asOf: T2_ISO,
+      visibilityFilter: denyMoney,
+    });
+    expect(unseeded.entities.map((e) => e.id)).not.toContain(asEntityId('ent_budget'));
+    expect(unseeded.entities.map((e) => e.id)).toContain(asEntityId('ent_sam'));
   });
 });

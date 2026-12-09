@@ -130,7 +130,11 @@ export async function loadEgoGraph(
       };
     }
     const [entities, edges, hyperedges, predictions] = await Promise.all([
-      deps.entityStore.listByUser(userId, { includeForgotten: false, includeMerged: false, limit: 500 }),
+      deps.entityStore.listByUser(userId, {
+        includeForgotten: false,
+        includeMerged: false,
+        limit: 500,
+      }),
       deps.graphStore.listEdges(userId, { includeForgotten: false, limit: 600 }),
       deps.graphStore.listHyperedges(userId, { includeForgotten: false, limit: 300 }),
       deps.predictionStore

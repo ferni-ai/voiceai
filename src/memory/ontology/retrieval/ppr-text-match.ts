@@ -30,7 +30,10 @@ export function fastTextOverlap(queryTokens: readonly string[], text: string): n
   return hits / n;
 }
 
-export function fastEntityOverlap(queryTokens: readonly string[], entity: EgoSnapshotEntity): number {
+export function fastEntityOverlap(
+  queryTokens: readonly string[],
+  entity: EgoSnapshotEntity
+): number {
   const n = queryTokens.length;
   if (n === 0) return 0;
   const nameLower = entity.canonicalName.toLowerCase();
@@ -60,8 +63,7 @@ export function isCueTriggerMatched(
   if (cue.kind === 'next_call') return true;
   if (cue.kind === 'topic_mentioned') {
     return (
-      queryTokens.length === 0 ||
-      fastTextOverlap(queryTokens, `${hyp.trigger} ${hyp.summary}`) > 0
+      queryTokens.length === 0 || fastTextOverlap(queryTokens, `${hyp.trigger} ${hyp.summary}`) > 0
     );
   }
   if (cue.fireAt !== null) {

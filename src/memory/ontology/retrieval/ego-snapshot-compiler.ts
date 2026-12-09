@@ -3,7 +3,7 @@
  *
  * Reads active entities, edges, hyperedges, and predictions through pure ports,
  * enforces hard cardinality bounds (<= 200 nodes, <= 600 edges, <= 200 hyperedges,
- * <= 50 predictions) and the strict <= 100 KB UTF-8 byte budget via deterministic pruning.
+ * <= 50 predictions) and the strict <= 100 KB real UTF-8 byte budget via deterministic pruning.
  *
  * Zero Firestore imports (memory-purity invariant). Zero PII in logs.
  *
@@ -13,13 +13,13 @@
 import { flagOn, type Env } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { isTerminalPredictionStatus, type OntologyPrediction } from '../domain/prediction.js';
-import { ONTOLOGY_SCHEMA_VERSION, type EntityId } from '../domain/primitives.js';
+import type { EntityId } from '../domain/primitives.js';
 import type { EgoSnapshotStore } from '../ports/ego-snapshot-store.js';
 import type { OntologyGraphStore, OntologyPredictionStore } from '../ports/graph-store.js';
 import type { OntologyEntityStore } from '../ports/ontology-store.js';
 import { isValidMemberUserId } from '../use-cases/entity-redirect.js';
+import { pruneSnapshotToByteBudget } from './ego-snapshot-pruner.js';
 import {
-  EGO_SNAPSHOT_DOC_ID,
   EGO_SNAPSHOT_MAX_BYTES,
   EGO_SNAPSHOT_MAX_EDGES,
   EGO_SNAPSHOT_MAX_ENTITIES,
@@ -29,10 +29,6 @@ import {
   projectEntityToSnapshot,
   projectHyperedgeToSnapshot,
   projectPredictionToSnapshot,
-  type EgoSnapshotEdge,
-  type EgoSnapshotEntity,
-  type EgoSnapshotHyperedge,
-  type EgoSnapshotPrediction,
   type EgoSnapshotV2,
 } from './ego-snapshot.js';
 
@@ -60,63 +56,10 @@ export interface CompileEgoSnapshotOptions {
 
 export type CompileEgoSnapshotResult =
   | { readonly ok: true; readonly snapshot: EgoSnapshotV2; readonly persisted: boolean }
-  | { readonly ok: false; readonly reason: 'disabled' | 'not_member' | 'erased' };
-
-function measurePayloadBytes(snapshot: Omit<EgoSnapshotV2, 'id'>): number {
-  return Buffer.byteLength(JSON.stringify(snapshot), 'utf8');
-}
-
-function pruneToByteBudget(
-  userId: string,
-  compiledAt: string,
-  forgetGeneration: number,
-  entitiesIn: EgoSnapshotEntity[],
-  edgesIn: EgoSnapshotEdge[],
-  hyperedgesIn: EgoSnapshotHyperedge[],
-  predictionsIn: EgoSnapshotPrediction[],
-  maxBytes: number
-): EgoSnapshotV2 {
-  let entities = entitiesIn;
-  let edges = edgesIn;
-  let hyperedges = hyperedgesIn;
-  let predictions = predictionsIn;
-
-  const build = (byteSize: number): Omit<EgoSnapshotV2, 'id'> => ({
-    v: ONTOLOGY_SCHEMA_VERSION,
-    userId,
-    compiledAt,
-    forgetGeneration,
-    entities,
-    edges,
-    hyperedges,
-    predictions,
-    byteSize,
-  });
-
-  for (let pass = 0; pass < 16; pass++) {
-    const estimated = measurePayloadBytes(build(maxBytes));
-    if (estimated <= maxBytes) {
-      const exact = measurePayloadBytes(build(estimated));
-      return { id: EGO_SNAPSHOT_DOC_ID, ...build(Math.min(exact, maxBytes)) };
-    }
-    if (hyperedges.length > 10) {
-      hyperedges = hyperedges.slice(0, Math.floor(hyperedges.length * 0.75));
-    } else if (edges.length > 20) {
-      edges = edges.slice(0, Math.floor(edges.length * 0.75));
-    } else if (predictions.length > 5) {
-      predictions = predictions.slice(0, Math.floor(predictions.length * 0.75));
-    } else if (entities.length > 10) {
-      entities = entities.slice(0, Math.floor(entities.length * 0.75));
-      const kept = new Set<EntityId>(entities.map((e) => e.id));
-      edges = edges.filter((e) => kept.has(e.sourceId) && kept.has(e.targetId));
-    } else {
-      break;
-    }
-  }
-
-  const finalSize = Math.min(measurePayloadBytes(build(0)), maxBytes);
-  return { id: EGO_SNAPSHOT_DOC_ID, ...build(finalSize) };
-}
+  | {
+      readonly ok: false;
+      readonly reason: 'disabled' | 'not_member' | 'erased' | 'budget_exceeded';
+    };
 
 /**
  * Compiles a bounded `ontology_snapshots/ego_v2` snapshot from canonical ontology stores.
@@ -131,7 +74,10 @@ export async function compileEgoSnapshot(
   if (!flagOn('EGO_GRAPH_RETRIEVAL', env)) return { ok: false, reason: 'disabled' };
   if (!isValidMemberUserId(userId)) return { ok: false, reason: 'not_member' };
 
-  const maxEntities = Math.min(opts.maxEntities ?? EGO_SNAPSHOT_MAX_ENTITIES, EGO_SNAPSHOT_MAX_ENTITIES);
+  const maxEntities = Math.min(
+    opts.maxEntities ?? EGO_SNAPSHOT_MAX_ENTITIES,
+    EGO_SNAPSHOT_MAX_ENTITIES
+  );
   const maxEdges = Math.min(opts.maxEdges ?? EGO_SNAPSHOT_MAX_EDGES, EGO_SNAPSHOT_MAX_EDGES);
   const maxHyperedges = Math.min(
     opts.maxHyperedges ?? EGO_SNAPSHOT_MAX_HYPEREDGES,
@@ -147,7 +93,11 @@ export async function compileEgoSnapshot(
   const forgetGeneration = Math.max(0, Math.trunc(opts.forgetGeneration ?? 0));
 
   const [rawEntities, rawEdges, rawHyperedges, rawPredictions] = await Promise.all([
-    deps.entityStore.listByUser(userId, { includeForgotten: false, includeMerged: false, limit: 500 }),
+    deps.entityStore.listByUser(userId, {
+      includeForgotten: false,
+      includeMerged: false,
+      limit: 500,
+    }),
     deps.graphStore.listEdges(userId, { includeForgotten: false, limit: 600 }),
     deps.graphStore.listHyperedges(userId, { includeForgotten: false, limit: 300 }),
     deps.predictionStore
@@ -178,7 +128,9 @@ export async function compileEgoSnapshot(
         entityIds.has(edge.sourceId) &&
         entityIds.has(edge.targetId)
     )
-    .sort((a, b) => b.strength * b.belief.mean - a.strength * a.belief.mean || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) => b.strength * b.belief.mean - a.strength * a.belief.mean || a.id.localeCompare(b.id)
+    )
     .slice(0, maxEdges)
     .map(projectEdgeToSnapshot);
 
@@ -216,7 +168,7 @@ export async function compileEgoSnapshot(
     .slice(0, maxPredictions)
     .map(projectPredictionToSnapshot);
 
-  const snapshot = pruneToByteBudget(
+  const snapshot = pruneSnapshotToByteBudget({
     userId,
     compiledAt,
     forgetGeneration,
@@ -224,8 +176,9 @@ export async function compileEgoSnapshot(
     edges,
     hyperedges,
     predictions,
-    maxBytes
-  );
+    maxBytes,
+  });
+  if (!snapshot) return { ok: false, reason: 'budget_exceeded' };
 
   let persisted = false;
   if (opts.persist && deps.snapshotStore) {

@@ -111,7 +111,7 @@ function addRankedList(
         entry.hopDistance = item.hopDistance;
       }
     }
-    if (!entry.sourceContributions[sourceName]) {
+    if (!(sourceName in entry.sourceContributions)) {
       entry.sources.push(sourceName);
       entry.sourceContributions[sourceName] = { rank, rrfScore, rawScore: item.score };
       entry.fusedScore += rrfScore;

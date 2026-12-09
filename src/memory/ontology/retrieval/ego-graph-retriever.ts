@@ -17,21 +17,17 @@
 
 import { flagOn, type Env } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import type { EntityId } from '../domain/primitives.js';
 import { isValidMemberUserId } from '../use-cases/entity-redirect.js';
+import { loadEgoGraph, type EgoGraphLoaderDeps } from './ego-graph-loader.js';
 import {
-  loadEgoGraph,
-  type EgoGraphBounds,
-  type EgoGraphLoaderDeps,
-  type VisibilityFilter,
-} from './ego-graph-loader.js';
-import type { EgoSnapshotHyperedge } from './ego-snapshot.js';
-import {
-  routeRetrievalIntent,
-  type RetrievalView,
-  type RetrievalViewWeights,
-} from './intent-router.js';
-import { scoreMultiViewPpr, type ScoredPrediction } from './multi-view-ppr.js';
+  buildBaseOnlyResult,
+  emptyRetrievalMetrics,
+  type EgoGraphRetrievalInput,
+  type EgoGraphRetrievalMetrics,
+  type EgoGraphRetrievalResult,
+} from './ego-graph-retriever-types.js';
+import { routeRetrievalIntent } from './intent-router.js';
+import { scoreMultiViewPpr } from './multi-view-ppr.js';
 import {
   fuseMultiViewRrf,
   type ExternalRankedCandidate,
@@ -39,59 +35,18 @@ import {
   type RrfFusionOptions,
 } from './rrf-fusion.js';
 
+export type {
+  EgoGraphRetrievalInput,
+  EgoGraphRetrievalMetrics,
+  EgoGraphRetrievalResult,
+} from './ego-graph-retriever-types.js';
+
 const log = createLogger({ module: 'ontology-ego-retriever' });
 
 export const DEFAULT_RETRIEVAL_TIMEOUT_MS = 150;
 
 export function egoGraphRetrievalEnabled(env: Env = process.env): boolean {
   return flagOn('EGO_GRAPH_RETRIEVAL', env);
-}
-
-export interface EgoGraphRetrievalInput {
-  readonly userId: string;
-  readonly query: string;
-  readonly seedEntityIds?: readonly EntityId[];
-  readonly mode?: 'default' | 'cue_prefetch';
-  readonly overrideViewWeights?: Partial<RetrievalViewWeights>;
-  readonly asOf?: Date | string;
-  readonly minConfidence?: number;
-  readonly minForgetGeneration?: number;
-  readonly bounds?: EgoGraphBounds;
-  readonly visibilityFilter?: VisibilityFilter;
-  readonly preferSnapshot?: boolean;
-  readonly denseCandidates?: readonly ExternalRankedCandidate[];
-  readonly lexicalCandidates?: readonly ExternalRankedCandidate[];
-  readonly fusionOptions?: RrfFusionOptions;
-  readonly pprAlpha?: number;
-  readonly pprMaxIterations?: number;
-  readonly timeoutMs?: number;
-  readonly env?: Env;
-}
-
-export interface EgoGraphRetrievalMetrics {
-  readonly source: 'disabled' | 'snapshot' | 'live_2hop' | 'fallback';
-  readonly primaryView: RetrievalView | null;
-  readonly viewWeights: RetrievalViewWeights | null;
-  readonly nodeCount: number;
-  readonly edgeCount: number;
-  readonly hyperedgeCount: number;
-  readonly predictionCount: number;
-  readonly iterations: number;
-  readonly converged: boolean;
-  readonly loadMs: number;
-  readonly pprMs: number;
-  readonly fusionMs: number;
-  readonly totalMs: number;
-}
-
-export interface EgoGraphRetrievalResult {
-  readonly enabled: boolean;
-  readonly fallbackUsed: boolean;
-  readonly fallbackReason?: 'timeout' | 'error' | 'not_member';
-  readonly results: readonly FusedRetrievalItem[];
-  readonly matchedCueHyperedges: readonly EgoSnapshotHyperedge[];
-  readonly activePredictions: readonly ScoredPrediction[];
-  readonly metrics: EgoGraphRetrievalMetrics;
 }
 
 class RetrievalTimeoutError extends Error {
@@ -110,33 +65,6 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
   } finally {
     if (timer !== null) clearTimeout(timer);
   }
-}
-
-function emptyMetrics(
-  source: EgoGraphRetrievalMetrics['source'],
-  totalMs: number
-): EgoGraphRetrievalMetrics {
-  return {
-    source, primaryView: null, viewWeights: null,
-    nodeCount: 0, edgeCount: 0, hyperedgeCount: 0, predictionCount: 0,
-    iterations: 0, converged: false, loadMs: 0, pprMs: 0, fusionMs: 0, totalMs,
-  };
-}
-
-function baseOnlyResult(
-  enabled: boolean,
-  fallbackUsed: boolean,
-  source: EgoGraphRetrievalMetrics['source'],
-  results: readonly FusedRetrievalItem[],
-  totalMs: number,
-  fallbackReason?: EgoGraphRetrievalResult['fallbackReason']
-): EgoGraphRetrievalResult {
-  return {
-    enabled, fallbackUsed,
-    ...(fallbackReason ? { fallbackReason } : {}),
-    results, matchedCueHyperedges: [], activePredictions: [],
-    metrics: emptyMetrics(source, totalMs),
-  };
 }
 
 function fuseBaseOnly(
@@ -253,7 +181,7 @@ async function runEnabledRetrieval(
       matchedCueHyperedges: [],
       activePredictions: [],
       metrics: {
-        ...emptyMetrics('fallback', totalMs),
+        ...emptyRetrievalMetrics('fallback', totalMs),
         primaryView: routed.primaryView,
         viewWeights: routed.weights,
       },
@@ -276,14 +204,23 @@ export async function retrieveWithEgoGraph(
   const lexical = input.lexicalCandidates ?? [];
 
   if (!egoGraphRetrievalEnabled(env)) {
-    return baseOnlyResult(
-      false, false, 'disabled', fuseBaseOnly(dense, lexical, input.fusionOptions), performance.now() - startMs
-    );
+    return buildBaseOnlyResult({
+      enabled: false,
+      fallbackUsed: false,
+      source: 'disabled',
+      results: fuseBaseOnly(dense, lexical, input.fusionOptions),
+      totalMs: performance.now() - startMs,
+    });
   }
   if (!isValidMemberUserId(input.userId)) {
-    return baseOnlyResult(
-      true, true, 'fallback', fuseBaseOnly(dense, lexical, input.fusionOptions), performance.now() - startMs, 'not_member'
-    );
+    return buildBaseOnlyResult({
+      enabled: true,
+      fallbackUsed: true,
+      source: 'fallback',
+      results: fuseBaseOnly(dense, lexical, input.fusionOptions),
+      totalMs: performance.now() - startMs,
+      fallbackReason: 'not_member',
+    });
   }
 
   const timeoutMs =

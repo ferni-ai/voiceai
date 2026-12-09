@@ -36,8 +36,7 @@ export interface SpeculativePrefetchStats {
 }
 
 export type FinalTurnConsumeResult<T> =
-  | { readonly hit: true; readonly result: T; readonly cacheAgeMs: number }
-  | { readonly hit: false };
+  { readonly hit: true; readonly result: T; readonly cacheAgeMs: number } | { readonly hit: false };
 
 export interface SpeculativePrefetcher<T> {
   readonly onInterimTranscript: (
@@ -190,7 +189,8 @@ export function createSpeculativePrefetcher<T>(
     work.inFlightKey = key;
     stats.executed++;
 
-    executeFn(userId, key, controller.signal)
+    Promise.resolve()
+      .then(() => executeFn(userId, key, controller.signal))
       .then((result) => {
         if (controller.signal.aborted || work.generation !== gen) return;
         work.controller = null;

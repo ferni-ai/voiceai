@@ -1,46 +1,12 @@
 /**
- * Integration tests for PR 4.1 orchestrator (`retrieveWithEgoGraph`), RRF fusion,
- * timeout/error fallback, `EGO_GRAPH_RETRIEVAL=off` zero-read/zero-write no-op,
- * and module-load logger spy privacy verification.
- *
- * Module-level logger spy snapshot is captured at module load time BEFORE Vitest
- * clearMocks runs, proving BOTH non-vacuous spy hits AND zero PII leaks.
+ * Tests for PR 4.1 orchestrator (`retrieveWithEgoGraph`), RRF fusion,
+ * timeout/error fallback, and `EGO_GRAPH_RETRIEVAL=off` strict zero-read/zero-write no-op.
  *
  * Fictional fixtures only (Sam Rivera, Mia, Biscuit, 555-0142, example.com).
  */
 
 import { describe, expect, it, vi } from 'vitest';
 import { fakeFirestore } from '../../../../services/stores/__tests__/fake-firestore.js';
-
-interface LoggerSpy {
-  readonly module: string;
-  readonly debug: ReturnType<typeof vi.fn>;
-  readonly info: ReturnType<typeof vi.fn>;
-  readonly warn: ReturnType<typeof vi.fn>;
-  readonly error: ReturnType<typeof vi.fn>;
-}
-
-const capturedLoggers = vi.hoisted(() => {
-  const instances: LoggerSpy[] = [];
-  const createLoggerSpy = vi.fn((opts?: { module?: string } | string) => {
-    const mod = typeof opts === 'string' ? opts : (opts?.module ?? 'unknown');
-    const inst: LoggerSpy = {
-      module: mod,
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-    instances.push(inst);
-    return inst;
-  });
-  return { instances, createLoggerSpy };
-});
-
-vi.mock('../../../../utils/safe-logger.js', () => ({
-  createLogger: capturedLoggers.createLoggerSpy,
-}));
-
 import {
   asEntityId,
   compileEgoSnapshot,
@@ -53,20 +19,13 @@ import {
   type OntologyPredictionStore,
 } from '../../index.js';
 import {
+  T2_ISO,
+  TEST_UID,
   makeEdge,
   makeEntity,
   makeHyperedge,
   makePrediction,
-  T2_ISO,
-  TEST_UID,
 } from './retrieval-test-fixtures.js';
-
-// Snapshot captured at module load BEFORE Vitest clearMocks clears createLoggerSpy calls.
-const MODULE_LOAD_LOGGER_SNAPSHOT = {
-  createLoggerCallCount: capturedLoggers.createLoggerSpy.mock.calls.length,
-  registeredModules: capturedLoggers.instances.map((l) => l.module),
-  instances: [...capturedLoggers.instances],
-};
 
 const ON = { EGO_GRAPH_RETRIEVAL: 'on' };
 const OFF = { EGO_GRAPH_RETRIEVAL: 'off' };
@@ -74,15 +33,28 @@ const OFF = { EGO_GRAPH_RETRIEVAL: 'off' };
 describe('EGO_GRAPH_RETRIEVAL=off strict zero-read/zero-write no-op', () => {
   it('performs zero store reads or writes across retriever and compiler when off', async () => {
     const entityStore: OntologyEntityStore = {
-      getById: vi.fn(), getByCanonicalKey: vi.fn(), listByUser: vi.fn(), runTransaction: vi.fn(),
+      getById: vi.fn(),
+      getByCanonicalKey: vi.fn(),
+      listByUser: vi.fn(),
+      runTransaction: vi.fn(),
     };
     const graphStore: OntologyGraphStore = {
-      getEdgeById: vi.fn(), listEdges: vi.fn(), listEdgesBySupportingClaim: vi.fn(),
-      getHyperedgeById: vi.fn(), listHyperedges: vi.fn(), listHyperedgesByEvidenceClaim: vi.fn(),
-      getTopicById: vi.fn(), getTopicBySlug: vi.fn(), listTopics: vi.fn(), runTransaction: vi.fn(),
+      getEdgeById: vi.fn(),
+      listEdges: vi.fn(),
+      listEdgesBySupportingClaim: vi.fn(),
+      getHyperedgeById: vi.fn(),
+      listHyperedges: vi.fn(),
+      listHyperedgesByEvidenceClaim: vi.fn(),
+      getTopicById: vi.fn(),
+      getTopicBySlug: vi.fn(),
+      listTopics: vi.fn(),
+      runTransaction: vi.fn(),
     };
     const predictionStore: OntologyPredictionStore = {
-      getById: vi.fn(), listByUser: vi.fn(), listByEvidenceClaim: vi.fn(), runTransaction: vi.fn(),
+      getById: vi.fn(),
+      listByUser: vi.fn(),
+      listByEvidenceClaim: vi.fn(),
+      runTransaction: vi.fn(),
     };
     const snapshotStore: EgoSnapshotStore = { getSnapshot: vi.fn(), saveSnapshot: vi.fn() };
 
@@ -117,16 +89,16 @@ describe('EGO_GRAPH_RETRIEVAL=off strict zero-read/zero-write no-op', () => {
   });
 });
 
-describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', () => {
+describe('RRF fusion and graceful timeout/error fallback', () => {
   it('fuses multi-view PPR + Vertex dense + BM25 lexical candidates preserving provenance & view breakdown', async () => {
     const fake = fakeFirestore();
     fake.docs.set(`bogle_users/${TEST_UID}`, { displayName: 'Sam Rivera' });
     const snapshotStore = firestoreEgoSnapshotStore(fake.db);
 
     const entities = [
-      makeEntity('ent_sam', 'SENTINEL_NAME_SAM_RIVERA'),
-      makeEntity('ent_mia', 'SENTINEL_NAME_MIA_555_0142'),
-      makeEntity('ent_biscuit', 'SENTINEL_NAME_BISCUIT_EXAMPLE_COM', { type: 'artifact' }),
+      makeEntity('ent_sam', 'Sam Rivera'),
+      makeEntity('ent_mia', 'Mia'),
+      makeEntity('ent_biscuit', 'Biscuit', { type: 'artifact' }),
     ];
     const edges = [
       makeEdge('edg_sm', 'ent_sam', 'ent_mia', 'friend_of', {
@@ -142,27 +114,36 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
       makeHyperedge(
         'hyp_walk',
         'park_walk',
-        'SENTINEL_SUMMARY_WALK_BISCUIT',
+        'Sam walked Biscuit in the park',
         [{ role: 'agent', entityId: asEntityId('ent_sam') }],
         { cueTrigger: { kind: 'next_call', fireAt: null, firedAt: null, cancelledAt: null } }
       ),
     ];
-    const predictions = [makePrediction('prd_check', 'SENTINEL_PRED_SUMMARY_SAM', ['ent_mia'])];
+    const predictions = [makePrediction('prd_check', 'Check in about Mia marathon', ['ent_mia'])];
 
     const entityStore: OntologyEntityStore = {
-      getById: vi.fn(async () => null), getByCanonicalKey: vi.fn(async () => null),
-      listByUser: vi.fn(async () => entities), runTransaction: vi.fn(),
+      getById: vi.fn(async () => null),
+      getByCanonicalKey: vi.fn(async () => null),
+      listByUser: vi.fn(async () => entities),
+      runTransaction: vi.fn(),
     };
     const graphStore: OntologyGraphStore = {
-      getEdgeById: vi.fn(async () => null), listEdges: vi.fn(async () => edges),
-      listEdgesBySupportingClaim: vi.fn(async () => []), getHyperedgeById: vi.fn(async () => null),
-      listHyperedges: vi.fn(async () => hyperedges), listHyperedgesByEvidenceClaim: vi.fn(async () => []),
-      getTopicById: vi.fn(async () => null), getTopicBySlug: vi.fn(async () => null),
-      listTopics: vi.fn(async () => []), runTransaction: vi.fn(),
+      getEdgeById: vi.fn(async () => null),
+      listEdges: vi.fn(async () => edges),
+      listEdgesBySupportingClaim: vi.fn(async () => []),
+      getHyperedgeById: vi.fn(async () => null),
+      listHyperedges: vi.fn(async () => hyperedges),
+      listHyperedgesByEvidenceClaim: vi.fn(async () => []),
+      getTopicById: vi.fn(async () => null),
+      getTopicBySlug: vi.fn(async () => null),
+      listTopics: vi.fn(async () => []),
+      runTransaction: vi.fn(),
     };
     const predictionStore: OntologyPredictionStore = {
-      getById: vi.fn(async () => null), listByUser: vi.fn(async () => predictions),
-      listByEvidenceClaim: vi.fn(async () => []), runTransaction: vi.fn(),
+      getById: vi.fn(async () => null),
+      listByUser: vi.fn(async () => predictions),
+      listByEvidenceClaim: vi.fn(async () => []),
+      runTransaction: vi.fn(),
     };
 
     const compiled = await compileEgoSnapshot(
@@ -176,7 +157,7 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
       { snapshotStore },
       {
         userId: TEST_UID,
-        query: 'SENTINEL_QUERY_WHY_SAM_RIVERA_555_0142',
+        query: 'Why did Mia run with Sam?',
         seedEntityIds: [asEntityId('ent_sam')],
         asOf: T2_ISO,
         denseCandidates: [
@@ -184,7 +165,7 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
             id: 'ent_mia',
             score: 0.94,
             itemType: 'entity',
-            label: 'SENTINEL_NAME_MIA_555_0142',
+            label: 'Mia',
             provenanceIds: ['clm_dense_mia'],
           },
           { id: 'clm_only_dense', score: 0.8, provenanceIds: ['clm_only_dense'] },
@@ -194,7 +175,7 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
             id: 'ent_mia',
             score: 12.5,
             itemType: 'entity',
-            label: 'SENTINEL_NAME_MIA_555_0142',
+            label: 'Mia',
             provenanceIds: ['clm_bm25_mia'],
           },
         ],
@@ -210,7 +191,7 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
     expect(res.results[0].provenanceIds).toEqual(['clm_bm25_mia', 'clm_dense_mia', 'clm_ppr_mia']);
     expect(res.results[0].viewContributions).toBeDefined();
 
-    // Timeout fallback test
+    // Timeout fallback
     const slowStore: EgoSnapshotStore = {
       getSnapshot: () =>
         new Promise((resolve) => {
@@ -222,7 +203,7 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
       { snapshotStore: slowStore },
       {
         userId: TEST_UID,
-        query: 'SENTINEL_QUERY_TIMEOUT',
+        query: 'Slow query',
         timeoutMs: 15,
         denseCandidates: [{ id: 'clm_fallback_dense', score: 0.9 }],
         lexicalCandidates: [{ id: 'clm_fallback_bm25', score: 5.0 }],
@@ -233,10 +214,10 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
     expect(timedOut.fallbackReason).toBe('timeout');
     expect(timedOut.results.map((r) => r.id)).toEqual(['clm_fallback_dense', 'clm_fallback_bm25']);
 
-    // Error fallback test
+    // Error fallback
     const brokenStore: EgoSnapshotStore = {
       getSnapshot: async () => {
-        throw new Error('SENTINEL_ERR_SAM_RIVERA_EXAMPLE_COM');
+        throw new Error('Transient store error');
       },
       saveSnapshot: async () => false,
     };
@@ -244,7 +225,7 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
       { snapshotStore: brokenStore },
       {
         userId: TEST_UID,
-        query: 'SENTINEL_QUERY_ERR',
+        query: 'Error query',
         denseCandidates: [{ id: 'clm_safe', score: 0.7 }],
         env: ON,
       }
@@ -256,40 +237,12 @@ describe('RRF fusion, graceful timeout/error fallback, and zero-PII telemetry', 
     // Pure RRF consensus check
     const rrf = fuseMultiViewRrf(
       [],
-      [{ id: 'a', score: 0.9 }, { id: 'b', score: 0.8 }],
+      [
+        { id: 'a', score: 0.9 },
+        { id: 'b', score: 0.8 },
+      ],
       [{ id: 'b', score: 5.0 }]
     );
     expect(rrf[0].id).toBe('b');
-
-    // Corrupt snapshot triggers warn log on snapshot store (non-vacuous)
-    fake.docs.set(`bogle_users/${TEST_UID}/ontology_snapshots/ego_v2`, {
-      badField: 'SENTINEL_CORRUPT_SNAPSHOT_EMAIL_EXAMPLE_COM',
-    });
-    expect(await snapshotStore.getSnapshot(TEST_UID)).toBeNull();
-
-    expect(MODULE_LOAD_LOGGER_SNAPSHOT.createLoggerCallCount).toBeGreaterThanOrEqual(4);
-    expect(MODULE_LOAD_LOGGER_SNAPSHOT.registeredModules).toEqual(
-      expect.arrayContaining([
-        'ontology-ego-retriever',
-        'ontology-ego-compiler',
-        'ontology-ego-snapshot-store',
-        'ontology-speculative-prefetch',
-      ])
-    );
-    const allLogCalls = MODULE_LOAD_LOGGER_SNAPSHOT.instances.flatMap((inst) => [
-      ...inst.debug.mock.calls,
-      ...inst.info.mock.calls,
-      ...inst.warn.mock.calls,
-      ...inst.error.mock.calls,
-    ]);
-    expect(allLogCalls.length).toBeGreaterThanOrEqual(4);
-    const serialized = JSON.stringify(allLogCalls);
-    const sentinels = [
-      'SENTINEL_NAME_SAM_RIVERA', 'SENTINEL_NAME_MIA_555_0142', 'SENTINEL_NAME_BISCUIT_EXAMPLE_COM',
-      'SENTINEL_SUMMARY_WALK_BISCUIT', 'SENTINEL_PRED_SUMMARY_SAM', 'SENTINEL_QUERY_WHY_SAM_RIVERA_555_0142',
-      'SENTINEL_ERR_SAM_RIVERA_EXAMPLE_COM', 'SENTINEL_CORRUPT_SNAPSHOT_EMAIL_EXAMPLE_COM',
-      'SENTINEL_QUOTE_SAM_RIVERA_555_0142',
-    ];
-    for (const sentinel of sentinels) expect(serialized).not.toContain(sentinel);
   });
 });

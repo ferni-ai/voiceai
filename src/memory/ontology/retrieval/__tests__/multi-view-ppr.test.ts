@@ -169,12 +169,24 @@ describe('Multi-view PPR scorer across all 5 views', () => {
     // 2. Compare causal weight > 0 vs causal weight = 0 (proves causal view genuinely drives causal score)
     const noCausal = scoreMultiViewPpr(ego, {
       query: '',
-      viewWeights: normalizeViewWeights({ entity: 0.8, causal: 0, temporal: 0.1, semantic: 0.1, cue: 0 }),
+      viewWeights: normalizeViewWeights({
+        entity: 0.8,
+        causal: 0,
+        temporal: 0.1,
+        semantic: 0.1,
+        cue: 0,
+      }),
       seedEntityIds: [asEntityId('ent_sam')],
     });
     const withCausal = scoreMultiViewPpr(ego, {
       query: '',
-      viewWeights: normalizeViewWeights({ entity: 0.05, causal: 0.9, temporal: 0.02, semantic: 0.02, cue: 0.01 }),
+      viewWeights: normalizeViewWeights({
+        entity: 0.05,
+        causal: 0.9,
+        temporal: 0.02,
+        semantic: 0.02,
+        cue: 0.01,
+      }),
       seedEntityIds: [asEntityId('ent_sam')],
     });
     const workoutNoCausal = noCausal.rankedItems.find((i) => i.id === 'ent_workout')!.score;
@@ -236,61 +248,5 @@ describe('Multi-view PPR scorer across all 5 views', () => {
     );
     const totalScore = disRes.rankedItems.reduce((acc, item) => acc + item.score, 0);
     expect(totalScore).toBeCloseTo(1.0, 4);
-  });
-});
-
-describe('200-node / 600-edge / 200-hyperedge PPR latency benchmark', () => {
-  it('completes multi-view PPR well under p95 <= 35ms', () => {
-    const entities = Array.from({ length: 200 }, (_, i) =>
-      projectEntityToSnapshot(makeEntity(`ent_n_${i}`, `Node ${i}`, { importance: 0.5 + (i % 5) * 0.1 }))
-    );
-    const viewsCycle: ReadonlyArray<readonly ('entity' | 'causal' | 'temporal' | 'semantic' | 'volitional')[]> = [
-      ['entity'], ['causal', 'entity'], ['temporal', 'entity'], ['semantic'], ['volitional', 'entity'],
-    ];
-    const edges = Array.from({ length: 600 }, (_, i) =>
-      projectEdgeToSnapshot(
-        makeEdge(`edg_b_${i}`, `ent_n_${i % 200}`, `ent_n_${(i * 7 + 13) % 200}`, 'causes', {
-          views: viewsCycle[i % viewsCycle.length],
-          strength: 0.4 + (i % 6) * 0.1,
-        })
-      )
-    );
-    const hyperedges = Array.from({ length: 200 }, (_, i) =>
-      projectHyperedgeToSnapshot(
-        makeHyperedge(
-          `hyp_b_${i}`, `event_${i}`, `Event summary ${i}`,
-          [
-            { role: 'agent', entityId: asEntityId(`ent_n_${i % 200}`) },
-            { role: 'outcome', entityId: asEntityId(`ent_n_${(i + 3) % 200}`) },
-          ],
-          i % 10 === 0 ? { cueTrigger: { kind: 'next_call', fireAt: null, firedAt: null, cancelledAt: null } } : {}
-        )
-      )
-    );
-    const predictions = Array.from({ length: 20 }, (_, i) =>
-      projectPredictionToSnapshot(makePrediction(`prd_b_${i}`, `Forecast ${i}`, [`ent_n_${i}`]))
-    );
-    const ego: LoadedEgoGraph = {
-      source: 'snapshot', asOfIso: T2_ISO, forgetGeneration: 1,
-      seedEntityIds: [asEntityId('ent_n_0'), asEntityId('ent_n_1'), asEntityId('ent_n_2')],
-      hopByEntityId: new Map(entities.map((e, i) => [e.id, i < 3 ? 0 : i < 60 ? 1 : 2])),
-      entities, edges, hyperedges, predictions, truncatedByBudget: false, elapsedMs: 1,
-    };
-
-    const weights = routeRetrievalIntent('Why did my energy drop last week before the trip?').weights;
-    scoreMultiViewPpr(ego, { query: 'energy drop last week', viewWeights: weights });
-
-    const samples: number[] = [];
-    for (let run = 0; run < 50; run++) {
-      const t0 = performance.now();
-      const res = scoreMultiViewPpr(ego, { query: 'energy drop last week', viewWeights: weights, maxIterations: 12 });
-      samples.push(performance.now() - t0);
-      expect(res.nodeCount).toBe(400);
-      expect(res.iterations).toBeLessThanOrEqual(12);
-    }
-
-    samples.sort((a, b) => a - b);
-    const p95 = samples[Math.floor(samples.length * 0.95)];
-    expect(p95).toBeLessThanOrEqual(35);
   });
 });

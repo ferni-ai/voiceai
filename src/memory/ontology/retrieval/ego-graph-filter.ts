@@ -180,7 +180,9 @@ export function expandTwoHops(
         if (weight > prev) candidates.set(neighbor, weight);
       }
     }
-    const ordered = [...candidates.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const ordered = [...candidates.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+    );
     const added: EntityId[] = [];
     for (const [id] of ordered) {
       if (added.length >= cap || hopByEntityId.size >= bounds.maxNodes) break;
@@ -205,7 +207,9 @@ export function expandTwoHops(
     .filter((e): e is EgoSnapshotEntity => e !== undefined);
   const edges = allEdges
     .filter((edge) => hopByEntityId.has(edge.sourceId) && hopByEntityId.has(edge.targetId))
-    .sort((a, b) => b.strength * b.beliefMean - a.strength * a.beliefMean || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) => b.strength * b.beliefMean - a.strength * a.beliefMean || a.id.localeCompare(b.id)
+    )
     .slice(0, bounds.maxEdges);
   const hyperedges = allHyperedges
     .filter((hyp) => hyp.roles.some((r) => hopByEntityId.has(r.entityId)))
