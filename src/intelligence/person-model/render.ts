@@ -16,7 +16,15 @@
  *
  * @module intelligence/person-model/render
  */
-import { isForgotten, isSensitiveThread } from '../../memory/index.js';
+import {
+  canPersonaReadDomain,
+  classifyFactDomain,
+  getPersonaVisibilityRule,
+  isForgotten,
+  isSensitiveThread,
+  worldSliceFor,
+  type OntologyDomain,
+} from '../../memory/index.js';
 import { daysBetween } from '../world-model/dates/timex.js';
 import { oneLine } from './line-guard.js';
 import { freshness, type Person, type PersonModel, type Provenance } from './types.js';
@@ -39,6 +47,12 @@ export interface RenderOptions {
   forgottenTopics: readonly string[];
   /** A tighter cap than MAX_RENDERED_CHARS (the in-call reader's); never looser. */
   maxChars?: number;
+  /** Active persona ID; when combined with `visibilityEnabled`, enforces W2/W3 filtering. */
+  personaId?: string;
+  /** Enables PERSONA_VISIBILITY domain filtering and zero-read slice attachment. */
+  visibilityEnabled?: boolean;
+  /** Active crisis suppression: fail closed when visibility filtering is enabled. */
+  crisisActive?: boolean;
 }
 
 /** One section: its heading and item lines, in the priority order of the sheet. */
@@ -172,8 +186,37 @@ const assemble = (list: Block[]): string =>
     ? ''
     : [INTRO, ...list.map((b) => [b.heading, ...b.lines].join('\n')), USE_RULE].join('\n\n');
 
+function filterLinesByVisibility(
+  personaId: string,
+  defaultDomain: OntologyDomain,
+  lines: readonly string[]
+): string[] {
+  return lines.filter((line) => {
+    const inferred = classifyFactDomain({ value: line });
+    const domain = inferred !== 'general' ? inferred : defaultDomain;
+    return canPersonaReadDomain(personaId, domain, { includeLimited: false });
+  });
+}
+
+function sliceBlockFor(model: PersonModel, opts: RenderOptions, cap: number): Block | null {
+  if (!opts.personaId || !opts.visibilityEnabled) return null;
+  const slice = worldSliceFor(opts.personaId, model, {
+    enabled: true,
+    crisisActive: opts.crisisActive,
+    forgottenTopics: opts.forgottenTopics,
+    maxChars: Math.min(600, cap),
+  });
+  if (!slice) return null;
+  const [heading, ...lines] = slice.split('\n');
+  return heading && lines.length > 0 ? { heading, lines } : null;
+}
+
 export function renderPersonModel(model: PersonModel, opts: RenderOptions): string {
   const { now, forgottenTopics } = opts;
+  const scoped = Boolean(opts.personaId && opts.visibilityEnabled);
+  if (scoped && (opts.crisisActive || !getPersonaVisibilityRule(opts.personaId ?? ''))) {
+    return '';
+  }
   const cap = Math.min(opts.maxChars ?? MAX_RENDERED_CHARS, MAX_RENDERED_CHARS);
   const gone = (text: string): boolean => isForgotten(text, forgottenTopics);
   const sensitive = (text: string, flagged = false): boolean => flagged || isSensitiveThread(text);
@@ -188,14 +231,19 @@ export function renderPersonModel(model: PersonModel, opts: RenderOptions): stri
       return s && !gone(s) && !sensitive(s) ? s : null;
     },
   };
+  const personaId = opts.personaId ?? '';
+  const gateLines = (domain: OntologyDomain, lines: string[]): string[] =>
+    scoped ? filterLinesByVisibility(personaId, domain, lines) : lines;
   // In priority order: the last one is dropped first when the sheet is too long.
   const blocks: Block[] = [
-    { heading: 'Open now:', lines: openNow(c) },
-    { heading: 'What changed since last time:', lines: changed(c) },
-    { heading: 'People in their life:', lines: people(c) },
-    { heading: 'What you promised them:', lines: promised(c) },
-    { heading: 'Tone:', lines: tone(c) },
+    { heading: 'Open now:', lines: gateLines('work', openNow(c)) },
+    { heading: 'What changed since last time:', lines: gateLines('general', changed(c)) },
+    { heading: 'People in their life:', lines: gateLines('people', people(c)) },
+    { heading: 'What you promised them:', lines: gateLines('general', promised(c)) },
+    { heading: 'Tone:', lines: gateLines('general', tone(c)) },
   ];
+  const worldSlice = sliceBlockFor(model, opts, cap);
+  if (worldSlice) blocks.push(worldSlice);
   // A section with no lines left after every filter is not rendered.
   const sections = blocks
     .map((b) => ({ heading: b.heading, lines: stripContact(b.lines) }))
