@@ -78,22 +78,26 @@ export interface CrisisResponseContext {
 // CRISIS RESOURCES
 // ============================================================================
 
+/** Listed under more than one crisis type: the same object everywhere, never a copy. */
+const LIFELINE_988: CrisisResource = {
+  name: '988 Suicide & Crisis Lifeline',
+  description: 'Free, confidential support 24/7',
+  phone: '988',
+  text: 'Text 988',
+  chat: 'https://988lifeline.org/chat',
+  available: '24/7',
+};
+const CRISIS_TEXT_LINE: CrisisResource = {
+  name: 'Crisis Text Line',
+  description: 'Text with a trained crisis counselor',
+  text: 'Text HOME to 741741',
+  available: '24/7',
+};
+
 export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   suicidal_ideation: [
-    {
-      name: '988 Suicide & Crisis Lifeline',
-      description: 'Free, confidential support 24/7',
-      phone: '988',
-      text: 'Text 988',
-      chat: 'https://988lifeline.org/chat',
-      available: '24/7',
-    },
-    {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
-      available: '24/7',
-    },
+    LIFELINE_988,
+    CRISIS_TEXT_LINE,
     {
       name: 'International Association for Suicide Prevention',
       description: 'Find resources in your country',
@@ -189,12 +193,7 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
       text: 'Text 988',
       available: '24/7',
     },
-    {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
-      available: '24/7',
-    },
+    CRISIS_TEXT_LINE,
   ],
 
   panic_attack: [
@@ -224,14 +223,15 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   ],
 
   eating_disorder_crisis: [
+    LIFELINE_988,
     {
-      name: 'National Eating Disorders Association Helpline',
-      description: 'Support and treatment resources',
-      phone: '1-800-931-2237',
-      text: 'Text NEDA to 741741',
-      available: 'M-Th 11am-9pm, F 11am-5pm ET',
+      name: 'National Alliance for Eating Disorders Helpline',
+      description: 'Licensed eating-disorder therapists: referral and support, not crisis',
+      phone: '1-866-662-1235',
+      available: 'M-F 9am-7pm ET',
       specialization: ['eating disorders', 'anorexia', 'bulimia', 'binge eating'],
     },
+    CRISIS_TEXT_LINE,
   ],
 
   sexual_assault: [
