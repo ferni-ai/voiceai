@@ -20,7 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
 import { SlackNotificationService } from '../slack-notifications.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { checkProviderStatuses, describeProviderIssue } from './provider-status.js';
+import { checkProviderStatuses, describeProviderIssue, healthServices } from './provider-status.js';
 
 const log = createLogger({ module: 'OpsOrchestrator' });
 
@@ -252,7 +252,7 @@ async function checkServiceHealth(): Promise<void> {
   const isDev = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
   const services = isDev
     ? ['firestore'] // Only check Firestore in dev mode (local emulator or cloud)
-    : ['livekit', 'cartesia', 'deepgram', 'gemini', 'firestore'];
+    : [...healthServices(), 'firestore']; // the configured pipeline's providers (provider-status.ts)
   const results: ServiceHealthResult[] = [];
   const unhealthyServices: string[] = [];
 
@@ -301,7 +301,7 @@ async function checkServiceHealth(): Promise<void> {
 
   // Alert on unhealthy services
   if (unhealthyServices.length > 0) {
-    const critical = unhealthyServices.filter((s) => ['livekit', 'gemini', 'cartesia'].includes(s));
+    const critical = unhealthyServices.filter((s) => healthServices().includes(s));
 
     if (critical.length > 0) {
       await sendAlert({

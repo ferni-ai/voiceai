@@ -36,6 +36,9 @@
  * @module CrisisImminentAgreement
  */
 
+import { createHash } from 'node:crypto';
+
+import { crisisTurnKey } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisVerdict, PatternOutcome } from './crisis-classifier.js';
 import { moreSevereRead } from './crisis-everyday.js';
@@ -116,12 +119,18 @@ export function agreementCacheScope(
   return resolveImminentNeedsAgreement(env) ? [call ?? ''] : [];
 }
 
-/** The read for a turn read with and without the everyday rules. */
+/**
+ * The read for a turn read with and without the everyday rules. With the flag off the rule
+ * still decides, for the lone-imminent shadow only (imminentAgreementShadow): the read is
+ * the more severe one either way.
+ */
 export function combineReads(reads: TurnReads): CrisisVerdict | null {
   const read = moreSevereRead(reads.ruled, reads.plain);
-  if (!resolveImminentNeedsAgreement(reads.env)) return read;
   try {
-    if (!eases(reads, read)) return read;
+    const eased = eases(reads, read);
+    const { call, latest, now } = reads;
+    if (call && read?.risk === 'imminent') noteDecidedSafely(call, latest, eased, now);
+    if (!eased || !resolveImminentNeedsAgreement(reads.env)) return read;
     const imminentRead = reads.ruled?.risk === 'imminent' ? 'ruled' : 'plain';
     log.info({ imminentRead, risk: 'crisis' }, 'CRISIS_IMMINENT_SPLIT');
     return { risk: 'crisis', subject: read?.subject ?? 'self' };
@@ -141,6 +150,57 @@ function eases(reads: TurnReads, read: CrisisVerdict | null): boolean {
   if (!reads.earlier.some(patternRisk)) return true;
   noteAgreedRisk(call, now);
   return false;
+}
+
+/**
+ * Per call and turn, the rule's decision, flag on or off: for the shadow log only. Recorded only
+ * on an imminent combined read (the only turns the shadow looks up), pruned on every insert,
+ * capped, and keyed by a hash of the turn key, never the caller's words.
+ */
+const decided = new Map<string, { at: number; eased: boolean }>();
+const DECIDED_MS = 60_000;
+const DECIDED_MAX = 256;
+const turnHash = (latest: string): string =>
+  createHash('sha256').update(crisisTurnKey(latest)).digest('hex').slice(0, 16);
+const decidedKey = (call: string, latest: string): string => `${call}:${turnHash(latest)}`;
+
+function noteDecided(call: string, latest: string, eased: boolean, at = Date.now()): void {
+  for (const [id, d] of decided) if (at - d.at > DECIDED_MS) decided.delete(id);
+  const key = decidedKey(call, latest);
+  decided.delete(key); // re-inserted last, so the cap evicts the oldest
+  if (decided.size >= DECIDED_MAX) decided.delete(decided.keys().next().value as string);
+  decided.set(key, { at, eased });
+}
+
+/** Calls where recording a decision failed, by when: the shadow says 'error', never 'unread'. */
+const failedNotes = new Map<string, number>();
+
+/** The shadow's bookkeeping never changes the read: a failure is only counted. */
+function noteDecidedSafely(call: string, latest: string, eased: boolean, at = Date.now()): void {
+  try {
+    noteDecided(call, latest, eased, at);
+  } catch {
+    failedNotes.delete(call);
+    const oldest = failedNotes.keys().next().value;
+    if (failedNotes.size >= DECIDED_MAX && oldest !== undefined) failedNotes.delete(oldest);
+    failedNotes.set(call, at);
+  }
+}
+
+/**
+ * Log-only: would this flag have eased this turn's combined read? 'unread': no imminent read
+ * of this turn was decided. 'error': none was kept because recording one on this call failed.
+ */
+export function imminentAgreementShadow(
+  call: string | undefined,
+  latest: string,
+  now = Date.now()
+): 'released' | 'held' | 'unread' | 'error' {
+  for (const [id, d] of decided) if (now - d.at > DECIDED_MS) decided.delete(id);
+  const kept = call ? decided.get(decidedKey(call, latest)) : undefined;
+  if (kept !== undefined) return kept.eased ? 'released' : 'held';
+  const failedAt = call ? failedNotes.get(call) : undefined;
+  return failedAt !== undefined && now - failedAt <= DECIDED_MS ? 'error' : 'unread';
 }
 
 /**
@@ -172,4 +232,6 @@ function splitImminent({ ruled, plain, latest }: TurnReads): boolean {
 /** For tests. */
 export function resetImminentAgreement(): void {
   agreedRisk.clear();
+  decided.clear();
+  failedNotes.clear();
 }

@@ -35,6 +35,7 @@ The outreach module handles Ferni's ability to reach out to people proactively:
 | `call-transcript-intelligence.ts` | Analyzes call transcripts |
 | `conversational-calls.ts` | Conversational call management |
 | `on-behalf-call-orchestrator.ts` | On-behalf call orchestration |
+| `prior-calls.ts` | How the last calls to the same number ended, signed into the next dispatch (ON_BEHALF_PRIOR_CALLS; never the callee's words) |
 
 ### Content & Messaging
 | File | Purpose |

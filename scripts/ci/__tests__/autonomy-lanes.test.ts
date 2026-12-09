@@ -200,6 +200,40 @@ describe('classify', () => {
     }
   });
 
+  // What a callee hears about the owner and why the call is made: the opening line, the reason
+  // it gives, the call context it is built from, and what Ferni recalls of earlier calls.
+  it.each([
+    ['the opener reason', 'src/services/outreach/opener-reason.ts'],
+    ['the opener reason test', 'src/services/outreach/__tests__/opener-reason.test.ts'],
+    ['the opening line', 'src/services/outreach/opening-line.ts'],
+    ['the call context', 'src/intelligence/context-builders/external/outbound-call-context.ts'],
+    ['call recall', 'src/services/outreach/call-recall.ts'],
+  ])('privacy covers the outbound-call context: %s', (_what, file) => {
+    expect(classify([file], [], 'app/ferni-agent', screens)).toEqual(['privacy']);
+  });
+
+  it('a diff that only changes the call-for-me opener reads privacy', () => {
+    const files = [
+      'src/config/flags/OPENER_SAYS_THE_REASON.ts',
+      'src/intelligence/context-builders/external/outbound-call-context.ts',
+      'src/services/outreach/__tests__/opener-reason.test.ts',
+      'src/services/outreach/opener-reason.ts',
+      'src/services/outreach/opening-line.ts',
+    ];
+    expect(classify(files, [], 'app/ferni-agent', screens)).toEqual(['privacy']);
+  });
+
+  it('openers and call paths outside the outbound-call context stay out of privacy', () => {
+    for (const file of [
+      'src/agents/personas/opener-gate.ts',
+      'src/services/outreach/outbound-call-tracker.ts',
+      'src/intelligence/context-builders/external/inbound-call-context.ts',
+      'src/services/outreach/opening-line.md',
+    ]) {
+      expect(classify([file], [], 'app/ferni-agent', screens), file).toEqual([]);
+    }
+  });
+
   it('voice-eval scenarios are not evaluator code, but crisis scenarios are crisis', () => {
     expect(classify(['scripts/voice-eval/scenarios/x.txt'], [], 'a', screens)).toEqual([]);
     expect(classify(['scripts/voice-eval/scenarios/crisis-relay.txt'], [], 'a', screens)).toEqual([

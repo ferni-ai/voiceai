@@ -1,7 +1,7 @@
 /**
- * CALL_VOICEMAIL_THEIR_WORDS (#4824): more time words that still got "nothing urgent" after
- * #4823, one row per shape, and no-clock look-alikes that must keep it. The #4823 shapes are in
- * voicemail-soft-time-words.test.ts.
+ * CALL_VOICEMAIL_THEIR_WORDS (#4824 and its follow-up): more time words that still got
+ * "nothing urgent" after #4823, one row per shape, and no-clock look-alikes that must keep it.
+ * The #4823 shapes are in voicemail-soft-time-words.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { voicemailInstructions } from '../call-opening.js';
@@ -20,6 +20,8 @@ const SHAPES: Array<[shape: string, requests: string[]]> = [
     ['send it by end of day', 'need an answer by the end of the day', 'call back by EOD'],
   ],
   ['in the morning', ['call her in the morning', "she'll hear back in the morning"]],
+  ['next weekend', ['visit her next weekend', 'the party is next weekend']],
+  ['this week', ['see her this week', 'drop the keys off sometime this week']],
   // "first thing" counts only with a time after it, and each such time is a time word already
   [
     'first thing, with a time after it',
@@ -52,6 +54,12 @@ describe('look-alikes with no clock still get "nothing urgent"', () => {
     'tell her the first thing I wanted to say is thank you',
     "say first thing's first, congrats on the new job",
     'ask about the weekly book club',
+    // each pins a word boundary or a lead word on one pattern above
+    'tell her about the next weekly newsletter',
+    'tell her this weekly call means a lot',
+    'say hi to Theodore',
+    'ask about her weekend plans',
+    "tell her I'm not a morning person",
   ])('"%s"', (request) => {
     expect(flagOn(request, 'check_in')).toContain(NOT_URGENT);
   });

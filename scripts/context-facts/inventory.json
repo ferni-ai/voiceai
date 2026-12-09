@@ -120,18 +120,6 @@
     "sources": ["clock", "session", "flag"]
   },
   {
-    "name": "packetReminder",
-    "file": "src/agents/personas/context-packet/turn-packet.ts",
-    "kinds": ["date", "memory"],
-    "sources": ["clock", "caller zone", "session"]
-  },
-  {
-    "name": "sendRecall",
-    "file": "src/agents/personas/context-packet/turn-packet.ts",
-    "kinds": ["memory"],
-    "sources": ["session", "flag"]
-  },
-  {
     "name": "friendNotes",
     "file": "src/agents/personas/friend-tease.ts",
     "kinds": ["call-history", "world-facts"],
