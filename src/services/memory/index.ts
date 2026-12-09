@@ -58,25 +58,6 @@ export {
 } from './persistence/indexing-policy.js';
 export { DEFAULT_INDEXING_POLICY } from './persistence/entity-policies.js';
 
-// Knowledge graph
-export {
-  RelationalMemoryEngine,
-  getRelationalMemory,
-  createRelationalMemory,
-  resetRelationalMemory,
-  clearUserData,
-} from './knowledge-graph/index.js';
-export type {
-  InsideJoke,
-  ConversationRitual,
-  CommunicationPreference,
-  TrustMilestone,
-  RelationalMemory,
-  RelationshipStats,
-  IRelationalMemory,
-} from './knowledge-graph/index.js';
-export { RelationalMemoryToken } from './knowledge-graph/index.js';
-
 // ============================================================================
 // LEGACY MODULES (backward compatibility)
 // ============================================================================

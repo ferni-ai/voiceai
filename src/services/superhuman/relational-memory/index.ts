@@ -1,11 +1,13 @@
 /**
- * Relational Memory Module (Re-export Shim)
+ * Relational Memory Module
  *
- * This module has been consolidated into services/memory/knowledge-graph/.
- * This shim preserves backward compatibility for existing importers.
+ * The one relational memory: turn-handler.ts, the superhuman intelligence context
+ * and the DI container import ./engine.js. This index used to re-export a second
+ * copy in services/memory/knowledge-graph/ (its own engine state and its own
+ * RelationalMemoryToken), so its tests checked a copy production never ran. That
+ * copy is gone (#4900).
  *
  * @module @ferni/services/superhuman/relational-memory
- * @deprecated Import from '../../memory/knowledge-graph/index.js' instead
  */
 
 // Types
@@ -17,9 +19,9 @@ export type {
   RelationalMemory,
   RelationshipStats,
   IRelationalMemory,
-} from '../../memory/knowledge-graph/index.js';
+} from './types.js';
 
-export { RelationalMemoryToken } from '../../memory/knowledge-graph/index.js';
+export { RelationalMemoryToken } from './types.js';
 
 // Engine
 export {
@@ -28,4 +30,4 @@ export {
   createRelationalMemory,
   resetRelationalMemory,
   clearUserData,
-} from '../../memory/knowledge-graph/index.js';
+} from './engine.js';
