@@ -568,7 +568,7 @@ const adjustment = getVoiceEmotionAdjustment(voiceContext);
 
 ## ⏱️ Voice Pace → Personality Integration (NEW)
 
-The shared `personas/shared/voice-pace-personality.ts` module adapts expressions based on user's speaking pace.
+The `voice-pace-personality.ts` module adapts expressions based on user's speaking pace.
 
 ### Pace Adjustments
 
@@ -590,7 +590,7 @@ The shared `personas/shared/voice-pace-personality.ts` module adapts expressions
 | `rushed` | Acknowledge rush, minimal expressions |
 
 ```typescript
-import { getPacePersonalityAdjustment, applyPaceToExpression } from '../../shared/voice-pace-personality.js';
+import { getPacePersonalityAdjustment, applyPaceToExpression } from './voice-pace-personality.js';
 
 const adjustment = getPacePersonalityAdjustment({ paceCategory: 'fast', seemsRushed: true });
 // { expressionLength: 'brief', pauseMultiplier: 0.6, acknowledgeRush: true }
