@@ -89,6 +89,23 @@ jobs:
       minBackoffDuration: 30s
       maxBackoffDuration: 60s
 
+  # Memory Validity Transition - runs nightly at 3:15am PT
+  # Marks dated dynamic_facts whose invalidAt has passed as past (MEMORY_VALIDITY, #4664)
+  - name: memory-validity
+    description: Nightly upcoming-to-past fact validity transition
+    schedule: "15 3 * * *"  # 3:15am every day
+    timeZone: America/Los_Angeles
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/memory-validity
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: "true"
+    retryConfig:
+      retryCount: 2
+      minBackoffDuration: 30s
+      maxBackoffDuration: 120s
+
   # Superhuman Memory Maintenance - runs nightly at 3am PT
   # LLM link detection, pattern formation, protection cleanup
   - name: memory-nightly-maintenance

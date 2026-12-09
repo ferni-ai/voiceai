@@ -38,6 +38,7 @@ const stayDoc = {
 };
 
 const TUESDAY = Date.parse('2026-12-08T03:00:00Z'); // Tue noon in Tokyo
+const THURSDAY = Date.parse('2026-12-10T03:00:00Z'); // Thu noon in Tokyo (event window)
 const FRIDAY = Date.parse('2026-12-11T03:00:00Z'); // Fri noon in Tokyo
 const JUNE = Date.parse('2027-06-01T03:00:00Z');
 
@@ -76,6 +77,30 @@ describe('"interview Thursday" stored Monday', () => {
     expect(note).not.toContain('coming up');
   });
 
+  it('Thursday (day of the event): recalled as under way now', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.stubEnv('MEMORY_VALIDITY', 'on');
+    const note = await noteFor([interviewDoc], "I'm nervous about the interview", THURSDAY);
+    expect(note).toContain('Job interview at Larkspur Labs');
+    expect(note).toContain('[under way now]');
+  });
+
+  it('Friday, after the nightly transition job sets validityState=past and pastDateLabel: includes caller-zone day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.stubEnv('MEMORY_VALIDITY', 'on');
+    const transitioned = {
+      ...interviewDoc,
+      validityState: 'past',
+      pastAt: '2026-12-11T03:00:00.000Z',
+      pastDateLabel: 'Thursday (Dec 10)',
+    };
+    const pastNote = await noteFor([transitioned], 'how did the interview go?', FRIDAY);
+    expect(pastNote).toContain('[already happened] (on Thursday (Dec 10))');
+    expect(
+      await noteFor([transitioned], 'anything I should prep for the interview?', FRIDAY)
+    ).toBeNull();
+  });
+
   it('Friday, a turn about now: left out (the same turn on Tuesday recalls it)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.stubEnv('MEMORY_VALIDITY', 'on');
@@ -102,12 +127,17 @@ describe('MEMORY_VALIDITY off', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.stubEnv('MEMORY_VALIDITY', 'off');
     const bare = (d: Record<string, unknown>) => {
-      const { validAt: _v, invalidAt: _i, ...rest } = d;
+      const { validAt: _v, invalidAt: _i, validityState: _s, pastDateLabel: _l, ...rest } = d;
       return rest;
     };
     for (const [doc, turn] of [
       [interviewDoc, 'anything I should prep for the interview?'],
+      [
+        { ...interviewDoc, validityState: 'past', pastDateLabel: 'Thursday (Dec 10)' },
+        'anything I should prep for the interview?',
+      ],
       [stayDoc, 'how is it staying with my sister?'],
+      [{ ...stayDoc, validityState: 'past' }, 'how is it staying with my sister?'],
     ] as const) {
       for (const now of [TUESDAY, FRIDAY, JUNE]) {
         const withFields = await noteFor([doc], turn, now);
