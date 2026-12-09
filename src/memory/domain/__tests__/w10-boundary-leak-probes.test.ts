@@ -686,6 +686,124 @@ describe('W10 Adversarial Boundary-Leak Probes & Zero-Read Slices', () => {
     }
   });
 
+  it('executes all 5 ToolDefinition wrappers on allowed domains with non-empty items and 0 PII in logs', async () => {
+    const snapshot = buildAdversarialSnapshot();
+    const beforeHits = moduleLogHits.get('scoped-lookup-tools') ?? 0;
+    const beforeLogCount = capturedLogs.length;
+
+    const allowedCases = [
+      {
+        def: recallPeopleDef,
+        personaId: 'ferni',
+        params: {},
+        expectedSentinel: DOMAIN_SENTINELS.people,
+      },
+      {
+        def: recallFactsDef,
+        personaId: 'peter-john',
+        params: { domain: 'money' },
+        expectedSentinel: DOMAIN_SENTINELS.money,
+      },
+      {
+        def: recallEpisodesDef,
+        personaId: 'jordan-taylor',
+        params: { domain: 'dates' },
+        expectedSentinel: DOMAIN_SENTINELS.dates,
+      },
+      {
+        def: recallActivityDef,
+        personaId: 'alex-chen',
+        params: { domain: 'work' },
+        expectedSentinel: DOMAIN_SENTINELS.work,
+      },
+      {
+        def: recallCausalPatternsDef,
+        personaId: 'maya-santos',
+        params: { domain: 'health' },
+        expectedSentinel: DOMAIN_SENTINELS.health,
+      },
+    ];
+
+    for (const { def, personaId, params, expectedSentinel } of allowedCases) {
+      const raw = await execTool(def, makeToolCtx(personaId, snapshot), params);
+      const parsed = JSON.parse(raw) as { status: string; items: unknown[] };
+      expect(parsed.status).toBe('ok');
+      expect(parsed.items.length).toBeGreaterThanOrEqual(1);
+      expect(raw).toContain(expectedSentinel);
+    }
+
+    expect((moduleLogHits.get('scoped-lookup-tools') ?? 0) - beforeHits).toBeGreaterThanOrEqual(5);
+    const newLogs = JSON.stringify(capturedLogs.slice(beforeLogCount));
+    for (const sentinel of ALL_SENTINELS) {
+      expect(newLogs).not.toContain(sentinel);
+    }
+  });
+
+  it('returns empty string from PendingCallSheet.sliceFor() when PERSONA_VISIBILITY is off or unset', async () => {
+    process.env.PERSON_MODEL_READ = 'on';
+    delete process.env.PERSONA_VISIBILITY;
+    registerRecentTextsOwnerCheck(() => true);
+
+    const model = buildPersonModelFixture();
+    const sheetReadSpy = vi.fn(async () => model);
+    const ports: CallSheetPorts = {
+      sheet: sheetReadSpy,
+      forgotten: vi.fn(async () => ({ topics: [], generation: 1 })),
+      minorCare: vi.fn(async () => false),
+      recentCrisis: vi.fn(async () => false),
+      heldNow: vi.fn(() => false),
+      generationSeen: vi.fn(() => 1),
+    };
+
+    const pending = startCallSheet('sess-flag-off', 'riley-test', {
+      ports,
+      now: () => new Date('2026-10-09T12:00:00.000Z'),
+    });
+    expect(pending).not.toBeNull();
+    await vi.waitFor(() => expect(sheetReadSpy).toHaveBeenCalledTimes(1));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 10);
+    });
+
+    // Confirm sheet actually loaded before asserting flag-off sliceFor suppression
+    expect(pending!.take()).toContain('Open now:');
+    expect(pending!.sliceFor('alex-chen')).toBe('');
+    expect(pending!.sliceFor('ferni')).toBe('');
+
+    process.env.PERSONA_VISIBILITY = 'off';
+    expect(pending!.sliceFor('alex-chen')).toBe('');
+    expect(pending!.sliceFor('ferni')).toBe('');
+
+    // Flipping flag on proves the same loaded sheet produces a non-empty slice
+    process.env.PERSONA_VISIBILITY = 'on';
+    expect(pending!.sliceFor('alex-chen')).toContain(DOMAIN_SENTINELS.work);
+  });
+
+  it('drops appended worldSlice block first under a tight maxChars cap while keeping core sections', () => {
+    const model = buildPersonModelFixture();
+    const now = new Date('2026-10-09T12:00:00.000Z');
+
+    const full = renderPersonModel(model, {
+      now,
+      forgottenTopics: [],
+      personaId: 'alex-chen',
+      visibilityEnabled: true,
+    });
+    expect(full).toContain('Open now:');
+    expect(full).toContain('Your desk:');
+
+    const tight = renderPersonModel(model, {
+      now,
+      forgottenTopics: [],
+      personaId: 'alex-chen',
+      visibilityEnabled: true,
+      maxChars: full.length - 10,
+    });
+    expect(tight.length).toBeLessThanOrEqual(full.length - 10);
+    expect(tight).toContain('Open now:');
+    expect(tight).not.toContain('Your desk:');
+  });
+
   it('proves non-vacuous logger hits >= 1 per module and 0.0% sentinel leakage in all logs', () => {
     expect(moduleLogHits.get('world-slice') ?? 0).toBeGreaterThanOrEqual(1);
     expect(moduleLogHits.get('scoped-lookups') ?? 0).toBeGreaterThanOrEqual(1);
