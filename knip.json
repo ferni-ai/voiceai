@@ -115,7 +115,17 @@
     "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
     "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
-    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"]
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"],
+    // #3682 Wave 5 staged 3-cadence Dreaming Engine public API (PR 5.1): consumed by
+    // Wave 5 Cloud Scheduler / post-call / MKB evolution wiring PRs. Remove once wired.
+    "src/intelligence/dreaming/index.ts": ["exports", "types"],
+    "src/intelligence/dreaming/domain/dream-types.ts": ["exports", "types"],
+    "src/intelligence/dreaming/ports/dream-ports.ts": ["types"],
+    "src/intelligence/dreaming/dream-gates.ts": ["exports"],
+    "src/intelligence/dreaming/micro-dream.ts": ["exports", "types"],
+    "src/intelligence/dreaming/nightly-dream.ts": ["exports"],
+    "src/intelligence/dreaming/weekly-dream.ts": ["exports"],
+    "src/intelligence/dreaming/adapters/firestore/dream-runs-store.ts": ["exports"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],
