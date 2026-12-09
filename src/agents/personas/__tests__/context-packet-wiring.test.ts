@@ -304,7 +304,7 @@ describe('CONTEXT_PACKET on: recall rides the packet, labelled', () => {
     ).toBe(true);
     expect(block(sent, '## What I remember')).toEqual([
       RECALL_RULE,
-      '- (you said on Oct 10) Sam up late: finishing the investor deck',
+      '- (I noticed on Oct 10) Sam up late: finishing the investor deck',
     ]);
     const { notes, honesty } = packetNotes(sent);
     expect(honesty).toBe(true);
@@ -319,6 +319,38 @@ describe('CONTEXT_PACKET on: recall rides the packet, labelled', () => {
     const sent = lastText(withTurnReminder(chat, session));
     expect(sent).not.toContain('## What I remember');
     expect(sent).toContain('[Director: Stop explaining your math');
+  });
+
+  it('"you said" only for their own words; an extracted fact is what Ferni noticed, however sure', async () => {
+    const { chat, session } = call();
+    const at = '2026-10-10T23:40:00Z';
+    const recall = createMemoryRecall({
+      userId: 'u1',
+      userName: 'Sam',
+      store: {
+        facts: async () => [
+          { entityName: 'user', key: 'asked_to_remember', value: 'deck due Friday', confidence: 1, extractedAt: at, source: 'caller_asserted' },
+          { entityName: 'Sam', key: 'deck_owner', value: 'Pat, not Dana', confidence: 1, extractedAt: at, source: 'user-correction' },
+          { entityName: 'Sam', key: 'deck_mood', value: 'dreading the deck', confidence: 0.95, extractedAt: at, source: 'deep_extraction' },
+        ], // prettier-ignore
+        summaries: async () => [],
+      },
+      ledgerStore: { save: async () => undefined, recent: async () => [] },
+      lifeUpdates: { env: {} },
+      checkIns: async () => [],
+      semantic: false,
+      summaries: false,
+    });
+    await recall.ready;
+    recall.noteFor('what did I say about the deck');
+    const pick = recall.lastPick();
+    if (pick) rememberForPacket(session, pick);
+    vi.stubEnv('CONTEXT_PACKET', 'on');
+
+    const lines = block(lastText(withTurnReminder(chat, session)), '## What I remember');
+    expect(lines).toContain('- (you said on Oct 10) Sam asked to remember: deck due Friday');
+    expect(lines).toContain('- (you said on Oct 10) Sam deck owner: Pat, not Dana');
+    expect(lines).toContain('- (I noticed on Oct 10) Sam deck mood: dreading the deck');
   });
 
   /** A recall with everything it can say: a full ledger, check-ins, his news, people, opener. */
@@ -420,7 +452,7 @@ describe('CONTEXT_PACKET on: recall rides the packet, labelled', () => {
     vi.stubEnv('CONTEXT_PACKET', 'on');
     const sent = lastText(withTurnReminder(chat, session, { shape: false }));
     expect(block(sent, '## What I remember')).toContain(
-      '- (you said) Sam up late: finishing the investor deck'
+      '- (I noticed) Sam up late: finishing the investor deck'
     );
     for (const absent of ["## What I've promised", 'resume', 'gutters', 'ladder'])
       expect(sent).not.toContain(absent);
@@ -450,7 +482,7 @@ describe('CONTEXT_PACKET on: recall rides the packet, labelled', () => {
     expect(rest.split(RECALL_RULE)).toHaveLength(2);
     expect(sent.split(RECALL_RULE)).toHaveLength(1);
     expect(block(sent, '## What I remember')).toEqual([
-      '- (you said) Sam up late: finishing the investor deck',
+      '- (I noticed) Sam up late: finishing the investor deck',
     ]);
   });
 
@@ -528,9 +560,9 @@ describe('turnPacket', () => {
     rememberForPacket(session, pick({ facts: [fact('old one')] }));
     rememberForPacket(session, pick({ facts: [fact('best match'), fact('second match')] }));
     expect(memories(session)).toEqual([
-      '- (you said) Sam note: best match',
-      '- (you said) Sam note: second match',
-      '- (you said) Sam note: old one',
+      '- (I noticed) Sam note: best match',
+      '- (I noticed) Sam note: second match',
+      '- (I noticed) Sam note: old one',
     ]);
   });
 
@@ -541,7 +573,7 @@ describe('turnPacket', () => {
       pick({ facts: [{ ...fact('baker at Rise and Grind'), supersededAt: '2026-10-09' }] })
     );
     expect(memories(session)).toEqual([
-      '- (you said) Sam note: baker at Rise and Grind [no longer true: how things were before]',
+      '- (I noticed) Sam note: baker at Rise and Grind [no longer true: how things were before]',
     ]);
   });
 });

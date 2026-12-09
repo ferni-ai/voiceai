@@ -53,8 +53,8 @@ vi.mock('../../recall/forget-topics-source.js', async (importOriginal) => ({
   topicsWithin: async () => stored.topics,
 }));
 
+import { CALLER_ASSERTED } from '../../domain/fact-source.js';
 import {
-  CALLER_ASSERTED,
   rememberedFactDoc,
   rememberToRecall,
   type FactDocWrite,

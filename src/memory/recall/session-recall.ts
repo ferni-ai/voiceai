@@ -19,6 +19,7 @@ import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
 import { insideJokesEnabled } from './inside-jokes-recall.js';
 import { jokeExpired, lineKey } from '../operations/inside-jokes.js';
 import { STOPWORDS, isForgotten } from '../domain/forgotten.js';
+import { inCallersWords } from '../domain/fact-source.js';
 // The shared forget matcher, re-exported for its existing importers.
 export { forgetTokens, isForgotten, isForgottenPassage, storedTopic } from '../domain/forgotten.js';
 import { MIN_WEIGHTED_OVERLAP, rareWordsEnabled, weighWords } from './rare-words.js';
@@ -48,6 +49,8 @@ export interface RecallFact extends FactValidity {
   temporalContext?: string;
   /** When a newer fact replaced it (fact-supersession.ts): how things were, not how they are. */
   supersededAt?: string;
+  /** Kept in the caller's own words (domain/fact-source.ts), not Ferni's reading of the call. */
+  inTheirWords?: true;
 }
 
 export interface RecallSnapshot {
@@ -418,6 +421,7 @@ export async function loadRecallSnapshot(
           ...(typeof d.factType === 'string' ? { factType: d.factType } : {}),
           ...(typeof d.temporalContext === 'string' ? { temporalContext: d.temporalContext } : {}),
           ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
+          ...(inCallersWords(d.source) ? { inTheirWords: true as const } : {}),
           ...validityFields(d),
         }))
         .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)
