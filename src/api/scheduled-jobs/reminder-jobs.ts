@@ -9,10 +9,25 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
+import {
+  evaluateDueCueTriggers,
+  isPredictiveCompanionEnabled,
+  type CueWakerInput,
+  type CueWakerResult,
+} from '../../intelligence/prediction/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'ReminderJobs' });
+
+/**
+ * Flag-gated R2 cue waker entry for scheduled reminder ticks.
+ * Returns `null` immediately (strict zero-read/zero-write no-op) when PREDICTIVE_COMPANION is off.
+ */
+export function runCueWakerSweepIfEnabled(input: CueWakerInput): CueWakerResult | null {
+  if (!isPredictiveCompanionEnabled(input.env)) return null;
+  return evaluateDueCueTriggers(input);
+}
 
 /**
  * Whether a guard that holds texts is on: SMS_OPT_IN_CONFIRM, or FOCUS_HOLD in

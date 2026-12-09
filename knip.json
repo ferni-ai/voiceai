@@ -115,7 +115,17 @@
     "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
     "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
-    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"]
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"],
+    // #3682 Wave 5 staged predictive forward model & ProactiveDispatchGate public API (PR 5.3):
+    // Moment Radar, closed-loop Brier/Platt calibrator, and gate types consumed by Wave 5 wiring
+    // PRs and eval harnesses. Remove once all Wave 5 callers are wired live.
+    "src/intelligence/prediction/index.ts": ["exports", "types"],
+    "src/intelligence/prediction/moment-radar.ts": ["exports", "types"],
+    "src/intelligence/prediction/outcome-calibrator.ts": ["exports", "types"],
+    "src/intelligence/prediction/proactive-dispatch-gate.ts": ["exports"],
+    "src/intelligence/prediction/cue-waker.ts": ["types"],
+    "src/intelligence/prediction/gate-types.ts": ["types"],
+    "src/intelligence/prediction/types.ts": ["types"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],

@@ -8,11 +8,62 @@
  */
 
 import type { ServerResponse } from 'http';
+import {
+  evaluateProactiveDispatchIfEnabled,
+  isProactiveDispatchGateEnabled,
+  type ProactiveDispatchDecision,
+} from '../../intelligence/prediction/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'OutreachJobs' });
+
+/**
+ * Flag-gated ProactiveDispatchGate evaluation for outreach job profiles.
+ * Returns `null` immediately (strict zero-op) when PROACTIVE_DISPATCH_GATE is off.
+ */
+export function gateOutreachProfile(
+  profile: Record<string, unknown>,
+  nowIso: string = new Date().toISOString(),
+  env: Record<string, string | undefined> = process.env,
+  rawConfidence?: number
+): ProactiveDispatchDecision | null {
+  if (!isProactiveDispatchGateEnabled(env)) return null;
+  const prefs = (profile.preferences ?? {}) as Record<string, unknown>;
+  const timeZone =
+    typeof prefs.timezone === 'string'
+      ? prefs.timezone
+      : typeof profile.timezone === 'string'
+        ? profile.timezone
+        : undefined;
+  return evaluateProactiveDispatchIfEnabled(
+    {
+      channel: 'outreach-jobs',
+      nowIso,
+      timeZone,
+      crisisActive: profile.crisisActive === true || prefs.crisisActive === true,
+      minorHold: profile.minorHold === true || profile.isMinor === true,
+      userOptedOut: prefs.proactiveOutreach === false || prefs.wantsProactiveAdvice === false,
+      focusHold: profile.focusHold === true || prefs.focusHold === true,
+      rawConfidence,
+    },
+    env
+  );
+}
+
+/** Filter profiles through ProactiveDispatchGate when enabled; byte-identical pass-through when off. */
+export function filterProfilesWithDispatchGate<T extends Record<string, unknown>>(
+  profiles: readonly T[],
+  nowIso: string = new Date().toISOString(),
+  env: Record<string, string | undefined> = process.env
+): T[] {
+  if (!isProactiveDispatchGateEnabled(env)) return [...profiles];
+  return profiles.filter((p) => {
+    const decision = gateOutreachProfile(p, nowIso, env);
+    return !decision || decision.decision === 'allow';
+  });
+}
 
 export async function handleDailyOutreach(res: ServerResponse): Promise<void> {
   try {
@@ -25,7 +76,8 @@ export async function handleDailyOutreach(res: ServerResponse): Promise<void> {
       const db = getFirestoreDb();
       if (!db) return [];
       const snapshot = await db.collection('bogle_users').limit(1000).get();
-      return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as UserProfile);
+      const all = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as UserProfile);
+      return filterProfilesWithDispatchGate(all as Array<UserProfile & Record<string, unknown>>);
     };
 
     const result = await runDailyOutreachJob({
@@ -81,6 +133,17 @@ export async function handleEvaluateThinkingOfYou(res: ServerResponse): Promise<
         const result = evaluateLifeRhythmOutreach(doc.id, { enabled: true });
 
         if (result.triggered && result.prediction) {
+          const gateDecision = gateOutreachProfile(
+            doc.data() as Record<string, unknown>,
+            new Date().toISOString(),
+            process.env,
+            typeof result.prediction.confidence === 'number'
+              ? result.prediction.confidence
+              : undefined
+          );
+          if (gateDecision && gateDecision.decision !== 'allow') {
+            continue;
+          }
           await triggerLifeRhythmOutreach(doc.id, result.prediction);
           triggered++;
         }
