@@ -179,6 +179,58 @@ export interface RadarHyperedgeInput {
   readonly forgottenAt: string | null;
 }
 
+export interface RadarFerniPromiseInput {
+  readonly id: string;
+  readonly summary: string;
+  readonly dueAt: string | null;
+  readonly domain: PredictionDomain;
+  readonly sensitivity: PredictionSensitivityTier;
+  readonly entityIds?: readonly string[];
+  readonly evidenceClaimIds: readonly string[];
+  readonly belief: PredictionBelief;
+  readonly fulfilledAt: string | null;
+  readonly forgottenAt: string | null;
+}
+
+export interface RadarGoalProgressInput {
+  readonly id: string;
+  readonly entityId: string;
+  readonly summary: string;
+  readonly domain: PredictionDomain;
+  readonly sensitivity: PredictionSensitivityTier;
+  readonly progress: number;
+  readonly doneCount: number;
+  readonly slippedCount: number;
+  readonly daysSinceProgress: number;
+  readonly evidenceClaimIds: readonly string[];
+  readonly belief: PredictionBelief;
+  readonly forgottenAt: string | null;
+}
+
+export interface RadarTensionSignalInput {
+  readonly id: string;
+  readonly summary: string;
+  readonly entityIds: readonly string[];
+  readonly domain: PredictionDomain;
+  readonly sensitivity: PredictionSensitivityTier;
+  readonly severity: number;
+  readonly evidenceClaimIds: readonly string[];
+  readonly belief: PredictionBelief;
+  readonly forgottenAt: string | null;
+}
+
+export interface RadarStreakSignalInput {
+  readonly id: string;
+  readonly entityId: string;
+  readonly summary: string;
+  readonly domain: PredictionDomain;
+  readonly sensitivity: PredictionSensitivityTier;
+  readonly consecutiveCompletions: number;
+  readonly evidenceClaimIds: readonly string[];
+  readonly belief: PredictionBelief;
+  readonly forgottenAt: string | null;
+}
+
 export type PredictionResolutionOutcome =
   'occurred' | 'averted' | 'missed' | 'dismissed' | 'expired';
 

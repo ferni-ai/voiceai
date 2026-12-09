@@ -11,7 +11,9 @@ import type { ServerResponse } from 'http';
 import {
   evaluateProactiveDispatchIfEnabled,
   isProactiveDispatchGateEnabled,
+  type ProactiveBudgetState,
   type ProactiveDispatchDecision,
+  type ReachWindow,
 } from '../../intelligence/prediction/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -37,6 +39,14 @@ export function gateOutreachProfile(
       : typeof profile.timezone === 'string'
         ? profile.timezone
         : undefined;
+  const reachWindows = Array.isArray(prefs.reachWindows)
+    ? (prefs.reachWindows as readonly ReachWindow[])
+    : Array.isArray(profile.reachWindows)
+      ? (profile.reachWindows as readonly ReachWindow[])
+      : undefined;
+  const budgetCandidate =
+    (profile.outreachBudget as ProactiveBudgetState | undefined) ??
+    (prefs.outreachBudget as ProactiveBudgetState | undefined);
   return evaluateProactiveDispatchIfEnabled(
     {
       channel: 'outreach-jobs',
@@ -44,8 +54,11 @@ export function gateOutreachProfile(
       timeZone,
       crisisActive: profile.crisisActive === true || prefs.crisisActive === true,
       minorHold: profile.minorHold === true || profile.isMinor === true,
+      letThemLead: profile.letThemLead === true || prefs.letThemLead === true,
       userOptedOut: prefs.proactiveOutreach === false || prefs.wantsProactiveAdvice === false,
       focusHold: profile.focusHold === true || prefs.focusHold === true,
+      reachWindows,
+      budget: budgetCandidate,
       rawConfidence,
     },
     env

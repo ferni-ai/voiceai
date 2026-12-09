@@ -9,6 +9,7 @@
 export { isPredictiveCompanionEnabled, isProactiveDispatchGateEnabled } from './flags.js';
 
 export { runMomentRadar, type MomentRadarInput, type MomentRadarResult } from './moment-radar.js';
+export { domainOwnerPersona } from './moment-radar-helpers.js';
 
 export {
   PROBABILITY_MAX,
@@ -72,6 +73,8 @@ export {
   type RadarCueTriggerInput,
   type RadarEdgeInput,
   type RadarEntityInput,
+  type RadarFerniPromiseInput,
+  type RadarGoalProgressInput,
   type RadarHyperedgeInput,
   type RadarIntervention,
   type RadarInterventionChannel,
@@ -81,5 +84,7 @@ export {
   type RadarPredictionOutcome,
   type RadarPredictionRecord,
   type RadarPredictionStatus,
+  type RadarStreakSignalInput,
+  type RadarTensionSignalInput,
   type RadarTerminalStatus,
 } from './types.js';

@@ -29,8 +29,8 @@ import type {
 
 const log = createLogger({ module: 'proactive-dispatch-gate' });
 
-export const DEFAULT_DAILY_CAP = 2;
-export const DEFAULT_WEEKLY_CAP = 6;
+export const DEFAULT_DAILY_CAP = 1;
+export const DEFAULT_WEEKLY_CAP = 3;
 export const DEFAULT_BASE_COOLDOWN_MS = 6 * 3_600_000;
 export const DEFAULT_MAX_COOLDOWN_MS = 14 * 24 * 3_600_000;
 export const DEFAULT_MIN_CALIBRATED_CONFIDENCE = 0.55;
@@ -117,16 +117,24 @@ export function findNextReachWindowStart(
   return Number.isFinite(bestMs) ? new Date(bestMs).toISOString() : null;
 }
 
+function sanitizeCap(cap: number | undefined, fallback: number): number {
+  if (cap === undefined) return fallback;
+  if (!Number.isFinite(cap) || cap < 0) return 0;
+  return Math.floor(cap);
+}
+
 function checkBudget(
   budget: ProactiveBudgetState,
   nowMs: number,
   channel: ProactiveDispatchRequest['channel'],
   calibratedConfidence?: number
 ): ProactiveDispatchDecision | null {
-  if (budget.sentToday >= (budget.dailyCap ?? DEFAULT_DAILY_CAP)) {
+  const dailyCap = sanitizeCap(budget.dailyCap, DEFAULT_DAILY_CAP);
+  const weeklyCap = sanitizeCap(budget.weeklyCap, DEFAULT_WEEKLY_CAP);
+  if (!Number.isFinite(budget.sentToday) || budget.sentToday >= dailyCap) {
     return { decision: 'suppress', reason: 'daily_cap_reached', channel, calibratedConfidence };
   }
-  if (budget.sentThisWeek >= (budget.weeklyCap ?? DEFAULT_WEEKLY_CAP)) {
+  if (!Number.isFinite(budget.sentThisWeek) || budget.sentThisWeek >= weeklyCap) {
     return { decision: 'suppress', reason: 'weekly_cap_reached', channel, calibratedConfidence };
   }
   const backoffMs = computeExponentialBackoffMs(

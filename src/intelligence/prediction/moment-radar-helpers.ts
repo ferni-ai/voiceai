@@ -1,5 +1,6 @@
 /**
- * Pure prediction builder & classification helpers for Moment Radar.
+ * Pure prediction builder, W2 domain-owning persona router, & classification helpers
+ * for Moment Radar.
  *
  * @module intelligence/prediction/moment-radar-helpers
  */
@@ -51,6 +52,21 @@ export const FORWARD_PREDICTION_PREDICATES: ReadonlySet<string> = new Set([
   'owns',
   'habits_with',
 ]);
+
+const DOMAIN_OWNER_PERSONA: Readonly<Record<PredictionDomain, RadarPersonaId>> = {
+  work: 'alex-chen',
+  health: 'maya-santos',
+  practice: 'maya-santos',
+  dates: 'jordan-taylor',
+  money: 'peter-john',
+  people: 'ferni',
+  general: 'ferni',
+};
+
+/** Deterministic W2 domain-to-persona routing (spec §5.2.3). */
+export function domainOwnerPersona(domain: PredictionDomain): RadarPersonaId {
+  return DOMAIN_OWNER_PERSONA[domain];
+}
 
 const SENSITIVITY_RANK: Readonly<Record<PredictionSensitivityTier, number>> = {
   ordinary: 0,

@@ -9,7 +9,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_BASE_COOLDOWN_MS,
+  DEFAULT_DAILY_CAP,
   DEFAULT_MAX_COOLDOWN_MS,
+  DEFAULT_WEEKLY_CAP,
   computeExponentialBackoffMs,
   evaluateDueCueTriggers,
   evaluateProactiveDispatchGate,
@@ -84,7 +86,9 @@ describe('evaluateProactiveDispatchGate', () => {
     expect(allowed.reason).toBe('allowed');
   });
 
-  it('enforces daily/weekly caps and exponential backoff with cap on consecutive dismissals', () => {
+  it('enforces default 1/day and 3/week caps, 0/non-finite caps fail-closed, and exponential backoff', () => {
+    expect(DEFAULT_DAILY_CAP).toBe(1);
+    expect(DEFAULT_WEEKLY_CAP).toBe(3);
     expect(computeExponentialBackoffMs(0, 1000, 100_000)).toBe(0);
     expect(computeExponentialBackoffMs(1, 1000, 100_000)).toBe(2000);
     expect(computeExponentialBackoffMs(2, 1000, 100_000)).toBe(4000);
@@ -93,46 +97,40 @@ describe('evaluateProactiveDispatchGate', () => {
       DEFAULT_MAX_COOLDOWN_MS
     );
 
-    const daily = evaluateProactiveDispatchGate({
-      channel: 'commitment-push',
-      nowIso: DAYTIME_NY,
-      timeZone: 'America/New_York',
-      budget: {
-        sentToday: 2,
-        sentThisWeek: 2,
-        consecutiveDismissals: 0,
-        dailyCap: 2,
-        weeklyCap: 6,
-      },
-    });
-    expect(daily).toMatchObject({ decision: 'suppress', reason: 'daily_cap_reached' });
+    const evalBudget = (
+      budget: Parameters<typeof evaluateProactiveDispatchGate>[0]['budget'],
+      channel: ProactiveChannel = 'outreach-jobs'
+    ) =>
+      evaluateProactiveDispatchGate({
+        channel,
+        nowIso: DAYTIME_NY,
+        timeZone: 'America/New_York',
+        budget,
+      });
 
-    const weekly = evaluateProactiveDispatchGate({
-      channel: 'commitment-push',
-      nowIso: DAYTIME_NY,
-      timeZone: 'America/New_York',
-      budget: {
-        sentToday: 1,
-        sentThisWeek: 6,
-        consecutiveDismissals: 0,
-        dailyCap: 2,
-        weeklyCap: 6,
-      },
-    });
-    expect(weekly).toMatchObject({ decision: 'suppress', reason: 'weekly_cap_reached' });
+    expect(
+      evalBudget({ sentToday: 1, sentThisWeek: 1, consecutiveDismissals: 0 }, 'commitment-push')
+    ).toMatchObject({ decision: 'suppress', reason: 'daily_cap_reached' });
+    expect(
+      evalBudget({ sentToday: 0, sentThisWeek: 3, consecutiveDismissals: 0 }, 'commitment-push')
+    ).toMatchObject({ decision: 'suppress', reason: 'weekly_cap_reached' });
+
+    for (const badCap of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(
+        evalBudget({ sentToday: 0, sentThisWeek: 0, consecutiveDismissals: 0, dailyCap: badCap })
+      ).toMatchObject({ decision: 'suppress', reason: 'daily_cap_reached' });
+      expect(
+        evalBudget({ sentToday: 0, sentThisWeek: 0, consecutiveDismissals: 0, weeklyCap: badCap })
+      ).toMatchObject({ decision: 'suppress', reason: 'weekly_cap_reached' });
+    }
 
     // 2 consecutive dismissals with 6h base -> 24h backoff; last outreach 10h ago -> defer 14h
     const tenHoursAgo = new Date(Date.parse(DAYTIME_NY) - 10 * 3_600_000).toISOString();
-    const backedOff = evaluateProactiveDispatchGate({
-      channel: 'outreach-jobs',
-      nowIso: DAYTIME_NY,
-      timeZone: 'America/New_York',
-      budget: {
-        sentToday: 0,
-        sentThisWeek: 1,
-        consecutiveDismissals: 2,
-        lastOutreachAt: tenHoursAgo,
-      },
+    const backedOff = evalBudget({
+      sentToday: 0,
+      sentThisWeek: 1,
+      consecutiveDismissals: 2,
+      lastOutreachAt: tenHoursAgo,
     });
     expect(backedOff.decision).toBe('defer');
     expect(backedOff.reason).toBe('backoff_active');
@@ -143,18 +141,14 @@ describe('evaluateProactiveDispatchGate', () => {
 
     // 25h after last outreach -> backoff cleared, allowed
     const twentyFiveHoursAgo = new Date(Date.parse(DAYTIME_NY) - 25 * 3_600_000).toISOString();
-    const cleared = evaluateProactiveDispatchGate({
-      channel: 'outreach-jobs',
-      nowIso: DAYTIME_NY,
-      timeZone: 'America/New_York',
-      budget: {
+    expect(
+      evalBudget({
         sentToday: 0,
         sentThisWeek: 1,
         consecutiveDismissals: 2,
         lastOutreachAt: twentyFiveHoursAgo,
-      },
-    });
-    expect(cleared.decision).toBe('allow');
+      }).decision
+    ).toBe('allow');
   });
 
   it('suppresses predictions whose calibrated confidence falls below floor', () => {
@@ -239,23 +233,38 @@ describe('flag-off byte-identical wiring across all 4 channels', () => {
     expect(gateContextSpy).toHaveBeenCalledTimes(1);
     expect(sendSpy).not.toHaveBeenCalled();
 
-    // 3. Outreach jobs hook
+    // 3. Outreach jobs hook (including forwarded budget, letThemLead, and reachWindows)
     const profiles = [
       { id: 'u_sam', preferences: { timezone: 'America/New_York' } },
       { id: 'u_blocked', crisisActive: true, preferences: { timezone: 'America/New_York' } },
+      { id: 'u_ltl', preferences: { timezone: 'America/New_York', letThemLead: true } },
+      {
+        id: 'u_capped',
+        preferences: { timezone: 'America/New_York' },
+        outreachBudget: { sentToday: 1, sentThisWeek: 1, consecutiveDismissals: 0 },
+      },
     ];
     expect(gateOutreachProfile(profiles[1]!, DAYTIME_NY, offEnv)).toBeNull();
-    expect(filterProfilesWithDispatchGate(profiles, DAYTIME_NY, offEnv)).toHaveLength(2);
+    expect(filterProfilesWithDispatchGate(profiles, DAYTIME_NY, offEnv)).toHaveLength(4);
     expect(
       filterProfilesWithDispatchGate(profiles, DAYTIME_NY, { PROACTIVE_DISPATCH_GATE: 'on' }).map(
         (p) => p.id
       )
     ).toEqual(['u_sam']);
 
-    // 4. R2 cue waker hook (reminder-jobs + cue-waker)
+    // 4. R2 cue waker hook (stale date_before skipped, domain persona routed, entity sensitivity enforced)
+    const staleDateBefore = {
+      ...makeCueHyperedge('he_stale_before', 'ordinary'),
+      temporal: {
+        validFrom: '2026-12-01T12:00:00.000Z',
+        validTo: '2026-12-05T12:00:00.000Z',
+        invalidatedAt: null,
+      },
+    };
     const cues = [
       makeCueHyperedge('he_due_ok', 'ordinary'),
       makeCueHyperedge('he_due_let_them_lead', 'let_them_lead'),
+      staleDateBefore,
     ];
 
     expect(
@@ -268,6 +277,8 @@ describe('flag-off byte-identical wiring across all 4 channels', () => {
       env: { PREDICTIVE_COMPANION: 'on' },
     });
     expect(woken.allowed.map((c) => c.hyperedgeId)).toEqual(['he_due_ok']);
+    expect(woken.allowed[0]?.ownerPersonaId).toBe('jordan-taylor');
+    expect(woken.skippedInactiveCount).toBe(1);
     expect(woken.gated).toHaveLength(1);
     expect(woken.gated[0]?.decision).toMatchObject({
       decision: 'suppress',
