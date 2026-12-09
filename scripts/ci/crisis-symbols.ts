@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync } from 'fs';
 import { dirname, join, relative } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import ts from 'typescript';
+import { localBase } from '../../apps/cli/src/commands/quality/merge-base.ts';
 import { importTargets, inPaths, POLICY_PATH, type Policy } from './autonomy-lanes.ts';
 
 /** The policy as written (without the symbols it points at, which this file generates). */
@@ -213,9 +214,16 @@ export interface BaseCommit {
  * The symbols file as committed at the merge base with main: `git merge-base HEAD
  * origin/main`, or HEAD^1 on a pull request's merge commit, where CI fetches only that
  * commit and its base. Undefined when neither is in the clone (a depth-1 checkout).
+ * A local run with QUALITY_BASE (merge-base.ts's localBase) reads that commit only, and
+ * throws when it isn't in the clone rather than fall back to a base nobody asked for.
  */
-export function baseSymbols(root: string): BaseCommit | undefined {
+export function baseSymbols(root: string, env: Env = process.env): BaseCommit | undefined {
   const file = symbolsInRepo();
+  const pinned = localBase(env);
+  if (pinned) {
+    const sha = git(root, ['rev-parse', '--verify', `${pinned}^{commit}`]).trim();
+    return { sha, symbols: JSON.parse(git(root, ['show', `${sha}:${file}`])) as CrisisSymbols };
+  }
   for (const base of [
     ['merge-base', 'HEAD', 'origin/main'],
     ['rev-parse', 'HEAD^1'],
@@ -320,11 +328,11 @@ const headOf = (root: string): string | undefined => {
 export function baseForEvent(
   root: string,
   env: Env = process.env,
-  local: (root: string) => BaseCommit | undefined = baseSymbols
+  local: (root: string, env: Env) => BaseCommit | undefined = baseSymbols
 ): BaseRead {
   const event = env.GITHUB_EVENT_NAME;
   if (event === 'merge_group') return queueBase(root, env);
-  const base = local(root);
+  const base = local(root, env);
   const itself = base !== undefined && base.sha === headOf(root);
   if (base && !itself) return { symbols: base.symbols };
   if (event === 'pull_request') return { failure: `${NO_BASE} (pull_request)` };

@@ -243,6 +243,43 @@ describe('crisis symbols', () => {
       );
     });
 
+    // A verifier pins main with QUALITY_BASE; origin/main moves on under it.
+    describe('QUALITY_BASE', () => {
+      /** A checkout where origin/main moved past the commit a verifier pinned. */
+      const pinnedCheckout = () => {
+        const cwd = repo();
+        run(cwd, 'init', '-q');
+        const pinned = commitSymbols(cwd, ['pinnedName']);
+        const moved = commitSymbols(cwd, ['movedName']);
+        run(cwd, 'update-ref', 'refs/remotes/origin/main', moved);
+        commitSymbols(cwd, ['headName']);
+        return { cwd, pinned, moved };
+      };
+
+      it('unset: the merge base with origin/main, as before', () => {
+        const { cwd, moved } = pinnedCheckout();
+        expect(baseSymbols(cwd, {})?.sha).toBe(moved);
+        expect(baseForEvent(cwd, {}).symbols?.previouslyScreened).toEqual(['movedName']);
+      });
+
+      it('set: that commit, through baseForEvent too', () => {
+        const { cwd, pinned } = pinnedCheckout();
+        expect(baseSymbols(cwd, { QUALITY_BASE: ` ${pinned}\n` })?.sha).toBe(pinned);
+        const read = baseForEvent(cwd, { QUALITY_BASE: pinned });
+        expect(read.symbols?.previouslyScreened).toEqual(['pinnedName']);
+      });
+
+      it('set in GitHub Actions: ignored, so CI keeps its base', () => {
+        const { cwd, pinned, moved } = pinnedCheckout();
+        expect(baseSymbols(cwd, { QUALITY_BASE: pinned, GITHUB_ACTIONS: 'true' })?.sha).toBe(moved);
+      });
+
+      it('set to a commit this clone lacks: throws, never falls back to origin/main', () => {
+        const { cwd } = pinnedCheckout();
+        expect(() => baseSymbols(cwd, { QUALITY_BASE: 'f'.repeat(40) })).toThrow();
+      });
+    });
+
     it('push and the nightly run say they skipped, and stay green', () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       try {

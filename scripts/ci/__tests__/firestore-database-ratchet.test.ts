@@ -10,6 +10,7 @@ import { delimiter, dirname, join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   allowlistAt,
+  allowlistRef,
   countByFile,
   lowered,
   measure,
@@ -103,6 +104,48 @@ export async function parallel() {
 }
 `;
 
+/**
+ * A ratchet run as CI runs it, with a stub git on PATH: the ref is fetched and lists the
+ * allowlist, but `git show` of it fails, naming the `<ref>:<path>` asked for. The run stops
+ * there, so its stderr says which ref the raised-allowlist check read. `base` sets
+ * QUALITY_BASE and GITHUB_ACTIONS; both are cleared first, so the caller's shell can't
+ * decide the row.
+ */
+function ratchetRun(script: string, base: Record<string, string>) {
+  const bin = mkdtempSync(join(tmpdir(), 'fs-db-ratchet-git-'));
+  writeFileSync(
+    join(bin, 'git'),
+    [
+      '#!/bin/sh',
+      'case "$1" in',
+      '  rev-parse) echo 1111111111111111111111111111111111111111 ;;',
+      '  ls-tree) printf \'100644 blob 2222222222222222222222222222222222222222\\t%s\\n\' "$4" ;;',
+      '  *) echo "fatal: stub cannot read $2" >&2; exit 128 ;;',
+      'esac',
+      '',
+    ].join('\n')
+  );
+  chmodSync(join(bin, 'git'), 0o755);
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    CI: '1',
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+  };
+  delete env.QUALITY_BASE;
+  delete env.GITHUB_ACTIONS;
+  try {
+    return spawnSync(process.execPath, ['--import', 'tsx', join(__dirname, '..', script)], {
+      env: { ...env, ...base },
+      encoding: 'utf8',
+      // spawnSync blocks the worker, so vitest's timeout can't stop a hung run.
+      timeout: 60_000,
+      killSignal: 'SIGKILL',
+    });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
 describe('firestore database ratchet', () => {
   it('follows firebase-admin through a held, awaited, returned or Promise.all dynamic import', () => {
     const found = measure(tree({ 'src/intelligence/k/firestore.ts': DYNAMIC_ADMIN }));
@@ -192,30 +235,7 @@ describe('firestore database ratchet', () => {
   });
 
   it("exits 1 in CI when main's allowlist is listed but can't be read", () => {
-    // A stub git: main is fetched and lists the allowlist, but `git show` of it fails.
-    const bin = tree({
-      git: [
-        '#!/bin/sh',
-        'case "$1" in',
-        '  rev-parse) echo 1111111111111111111111111111111111111111 ;;',
-        '  ls-tree) printf \'100644 blob 2222222222222222222222222222222222222222\\t%s\\n\' "$4" ;;',
-        '  *) echo "fatal: stub cannot read $2" >&2; exit 128 ;;',
-        'esac',
-        '',
-      ].join('\n'),
-    });
-    chmodSync(join(bin, 'git'), 0o755);
-    const run = spawnSync(
-      process.execPath,
-      ['--import', 'tsx', join(__dirname, '..', 'firestore-database-ratchet.ts')],
-      {
-        env: { ...process.env, CI: '1', PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` },
-        encoding: 'utf8',
-        // spawnSync blocks the worker, so vitest's timeout can't stop a hung run.
-        timeout: 60_000,
-        killSignal: 'SIGKILL',
-      }
-    );
+    const run = ratchetRun('firestore-database-ratchet.ts', {});
     expect(run.stderr).toContain(
       "❌ Could not read origin/main's allowlist, so the raised-allowlist check cannot run:"
     );
@@ -259,6 +279,34 @@ describe('firestore database ratchet', () => {
     expect(raised({ 'src/a.ts': 4 }, { 'src/a.ts': 5 })).toHaveLength(1);
     expect(raised({ 'src/a.ts': 4 }, { 'src/a.ts': 3 })).toEqual([]);
   });
+});
+
+// The raised-allowlist check reads main's allowlist at this ref.
+describe('allowlist ref', () => {
+  const PINNED = 'c'.repeat(40);
+
+  it('is origin/main when unset, QUALITY_BASE on a local run, origin/main in GitHub Actions', () => {
+    expect(allowlistRef({})).toBe('origin/main');
+    expect(allowlistRef({ QUALITY_BASE: ` ${PINNED}\n` })).toBe(PINNED);
+    expect(allowlistRef({ QUALITY_BASE: PINNED, GITHUB_ACTIONS: 'true' })).toBe('origin/main');
+  });
+
+  it.each([
+    ['firestore-database-ratchet.ts', 'scripts/ci/firestore-database-allowlist.generated.json'],
+    ['crisis-readers-ratchet.ts', 'scripts/ci/crisis-readers-allowlist.generated.json'],
+  ])(
+    '%s reads the allowlist at QUALITY_BASE when set, else at origin/main',
+    (script, list) => {
+      const unset = ratchetRun(script, {});
+      expect(unset.stderr).toContain(`stub cannot read origin/main:${list}`);
+      expect(unset.status).toBe(1);
+      const pinned = ratchetRun(script, { QUALITY_BASE: PINNED });
+      expect(pinned.stderr).toContain(`stub cannot read ${PINNED}:${list}`);
+      expect(pinned.stderr).not.toContain('origin/main');
+      expect(pinned.status).toBe(1);
+    },
+    120_000
+  );
 });
 
 describe('firestore-database codemod', () => {

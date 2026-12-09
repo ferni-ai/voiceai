@@ -29,6 +29,7 @@
 import { execFileSync } from 'child_process';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { dirname, join, relative, sep } from 'path';
+import { localBase } from '../../apps/cli/src/commands/quality/merge-base.js';
 import { fileURLToPath, pathToFileURL } from 'url';
 import {
   SCAN_ROOTS,
@@ -161,6 +162,10 @@ export function allowlistAt(
   }
 }
 
+/** Where the raised-allowlist check reads main's allowlist: QUALITY_BASE on a local run, else origin/main. */
+export const allowlistRef = (env: NodeJS.ProcessEnv = process.env): string =>
+  localBase(env) ?? 'origin/main';
+
 export const total = (a: Allowlist): number => Object.values(a).reduce((s, n) => s + n, 0);
 
 const FIX =
@@ -191,18 +196,19 @@ function main(): void {
     return;
   }
 
+  const ref = allowlistRef();
   let atMain: ReturnType<typeof allowlistAt>;
   try {
-    atMain = allowlistAt(REPO, 'origin/main', relative(REPO, BASELINE).split(sep).join('/'));
+    atMain = allowlistAt(REPO, ref, relative(REPO, BASELINE).split(sep).join('/'));
   } catch (error) {
     console.error(
-      `❌ Could not read origin/main's allowlist, so the raised-allowlist check cannot run: ${String(error)}`
+      `❌ Could not read ${ref}'s allowlist, so the raised-allowlist check cannot run: ${String(error)}`
     );
     process.exit(1);
   }
   if (atMain === 'no-ref' && process.env.CI) {
     console.error(
-      '❌ origin/main is not fetched, so an allowlist raised above main would pass. Fetch it first (the "Fetch main for the ratchets" step in ci.yml).'
+      `❌ ${ref} is not fetched, so an allowlist raised above main would pass. Fetch it first (the "Fetch main for the ratchets" step in ci.yml).`
     );
     process.exit(1);
   }
@@ -211,10 +217,10 @@ function main(): void {
   console.log(
     `Firestore database ratchet: ${violations.length} sites now, allowlist ${total(allow)}` +
       (onMain
-        ? `, origin/main's ${total(onMain)}.`
+        ? `, ${ref}'s ${total(onMain)}.`
         : atMain === 'no-ref'
-          ? ' (origin/main not fetched: the raised-allowlist check did not run).'
-          : ' (origin/main has no allowlist yet: the raised-allowlist check starts once it does).')
+          ? ` (${ref} not fetched: the raised-allowlist check did not run).`
+          : ` (${ref} has no allowlist yet: the raised-allowlist check starts once it does).`)
   );
   if (worse.length > 0) {
     console.error(
