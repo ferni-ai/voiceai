@@ -38,6 +38,7 @@ import { gsap } from '../utils/gsap-setup.js';
 import { DURATION } from '../config/animation-constants.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
+import { isSidekickActingOn, playActedProp, resetActedPropHistory, takeActedPropTurn } from './sidekick-acting/index.js';
 
 const log = createLogger('AvatarSidekicks');
 
@@ -180,7 +181,7 @@ const SIDEKICK_ICONS = {
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   checkCircle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
-  crystalBall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="7"/><path d="M8.21 13.89 7 23l5-3 5 3-1.21-9.12"/></svg>',
+  bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>',
   magic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>',
   layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
   wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>',
@@ -328,8 +329,10 @@ function createContainer(): void {
  */
 export function showSidekick(config: SidekickConfig): void {
   if (!isInitialized) initAvatarSidekicks();
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced && !isSidekickActingOn()) return; // acted props fade in place instead
   if (Date.now() < quietUntil) return;
+  if (!takeActedPropTurn(config.icon)) return;
 
   const {
     icon,
@@ -432,6 +435,7 @@ function quietForArrival(): void {
  * Create and animate a sidekick icon. Callers make sure the stage is empty.
  */
 function mountSidekick(show: PendingShow): void {
+  if (isSidekickActingOn() && container) return mountActedProp(show, container);
   const { icon, slot: position, duration, color, size, animation } = show;
   const slot = position === 'left' ? leftSlot : rightSlot;
   if (!slot) {
@@ -573,6 +577,22 @@ function mountSidekick(show: PendingShow): void {
     rotation: position === 'left' ? -15 : 15,
     duration: toSeconds(DURATION.NORMAL),
     ease: 'power2.in',
+  });
+}
+
+/** sidekickActing on: Ferni acts the prop out against his head (ui/sidekick-acting). */
+function mountActedProp(show: PendingShow, stage: HTMLElement): void {
+  current = playActedProp({
+    icon: show.icon,
+    svg: SIDEKICK_ICONS[show.icon] ?? '',
+    slot: show.slot,
+    durationMs: show.duration,
+    container: stage,
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    onDone: (element) => {
+      if (current?.element === element) current = null;
+      element.remove();
+    },
   });
 }
 
@@ -920,66 +940,6 @@ export function showRecognition(): void {
 }
 
 // ============================================================================
-// CONVENIENCE FUNCTIONS - Communication
-// ============================================================================
-
-/**
- * Show chat bubble for discussion.
- */
-export function showChat(): void {
-  showSidekick({
-    icon: 'chat',
-    position: 'left',
-    duration: 2500,
-    color: 'var(--persona-primary)',
-    animation: 'float',
-  });
-}
-
-/**
- * Show bell for reminders/notifications.
- */
-export function showReminder(): void {
-  showSidekick({
-    icon: 'bell',
-    position: 'right',
-    duration: 2000,
-    color: 'var(--color-semantic-warning, #b8956a)',
-    animation: 'bounce',
-  });
-}
-
-// ============================================================================
-// CONVENIENCE FUNCTIONS - Rest & Calm
-// ============================================================================
-
-/**
- * Show sleep/bedtime icon.
- */
-export function showBedtime(): void {
-  showSidekick({
-    icon: 'moon',
-    position: 'right',
-    duration: 3000,
-    color: 'var(--color-text-muted, #5a6b8a)',
-    animation: 'float',
-  });
-}
-
-/**
- * Show tea for relaxation.
- */
-export function showRelaxation(): void {
-  showSidekick({
-    icon: 'tea',
-    position: 'right',
-    duration: 3000,
-    color: 'var(--persona-secondary)',
-    animation: 'float',
-  });
-}
-
-// ============================================================================
 // CONVENIENCE FUNCTIONS - Focus & Planning
 // ============================================================================
 
@@ -1134,6 +1094,7 @@ function injectStyles(): void {
 
 export function dispose(): void {
   _clearAllTimeouts();
+  resetActedPropHistory();
   clearAllSidekicks();
   removeEventListeners();
   
@@ -1185,7 +1146,9 @@ function setupEventListeners(): void {
 
   // eq/capabilities/anticipation.ts: "I remember!"
   document.addEventListener('ferni:memory-callback', () => {
-    showSidekick({ icon: 'lightbulb', position: 'right', duration: 2000 });
+    // A bookmark, not a lightbulb, once he acts: a bulb reads as "idea" (review 2026-12-05)
+    const acting = isSidekickActingOn();
+    showSidekick({ icon: acting ? 'bookmark' : 'lightbulb', position: 'right', duration: acting ? 2600 : 2000 });
   }, { signal });
 
   // ─────────────────────────────────────────────────────────────────
@@ -1319,14 +1282,6 @@ export const avatarSidekicks = {
   gift: showGift,
   birthday: showBirthday,
   recognition: showRecognition,
-  
-  // Communication
-  chat: showChat,
-  reminder: showReminder,
-  
-  // Rest & Calm
-  bedtime: showBedtime,
-  relaxation: showRelaxation,
   
   // Focus & Planning
   planning: showPlanning,
