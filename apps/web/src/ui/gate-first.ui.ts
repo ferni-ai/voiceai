@@ -28,6 +28,7 @@
 import { DURATION } from '../config/animation-constants.js';
 import { onAuthStateChange } from '../services/firebase-auth.service.js';
 import { createLogger } from '../utils/logger.js';
+import { installHiddenAnimationGuards } from './hidden-animations.js';
 
 const log = createLogger('GateFirst');
 
@@ -78,13 +79,23 @@ export function isGateFirstPainted(): boolean {
   );
 }
 
-/** Resolves once `img` can paint, or after DURATION.SLOW, so a swap never shows an empty circle. */
+/** Max hold waiting for the gate avatar to decode before painting anyway (500ms headroom over 200ms late assets). */
+export const GATE_FIRST_AVATAR_HOLD_MS = DURATION.DELIBERATE;
+
+/** Resolves once `img` can paint, or after GATE_FIRST_AVATAR_HOLD_MS, so a swap never shows an empty circle. */
 function imageReady(img: HTMLImageElement | null): Promise<void> {
-  if (!img || typeof img.decode !== 'function') return Promise.resolve();
-  const decoded = img.decode().catch(() => undefined);
+  if (!img) return Promise.resolve();
+  if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+  const decoded =
+    typeof img.decode === 'function'
+      ? img.decode().catch(() => undefined)
+      : new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+        });
   return Promise.race([
     decoded,
-    new Promise<void>((resolve) => setTimeout(resolve, DURATION.SLOW)),
+    new Promise<void>((resolve) => setTimeout(resolve, GATE_FIRST_AVATAR_HOLD_MS)),
   ]);
 }
 
@@ -102,6 +113,7 @@ export function revealApp(): void {
  * sign-in gate opens next: the copy stays until the gate takes its place.
  */
 export function settleGateFirst(signedIn: boolean, showAppNow: boolean = signedIn): void {
+  installHiddenAnimationGuards();
   rememberSessionHint(signedIn);
   if (!tracking) {
     tracking = true;

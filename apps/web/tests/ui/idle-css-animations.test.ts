@@ -190,4 +190,77 @@ describe('avatar glow pulse', () => {
     expect(glow?.target.parentElement?.id).toBe('coachAvatar');
     presence.dispose();
   });
+
+  it('pauses when hidden, inert, gate-covered, or backgrounded, and resumes when visible', async () => {
+    document.body.innerHTML =
+      '<div id="app"><div id="coach"><div class="avatar-container"><div id="coachAvatar"></div></div></div></div>';
+    const pauseSpy = vi.fn();
+    const playSpy = vi.fn();
+    const cancelSpy = vi.fn();
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value() {
+        return { cancel: cancelSpy, pause: pauseSpy, play: playSpy, finished: Promise.resolve(), onfinish: null };
+      },
+    });
+
+    const { startAvatarGlowPulse } = await import('../../src/ui/avatar-motion/glow-layer.js');
+    const avatar = document.getElementById('coachAvatar')!;
+    const anim = startAvatarGlowPulse(avatar, 4000);
+    expect(pauseSpy).not.toHaveBeenCalled();
+
+    document.documentElement.classList.add('sign-in-gate-up');
+    await Promise.resolve();
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+
+    document.documentElement.classList.remove('sign-in-gate-up');
+    await Promise.resolve();
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    const appEl = document.getElementById('app')!;
+    appEl.setAttribute('inert', '');
+    await Promise.resolve();
+    expect(pauseSpy).toHaveBeenCalledTimes(2);
+
+    appEl.removeAttribute('inert');
+    await Promise.resolve();
+    expect(playSpy).toHaveBeenCalledTimes(2);
+
+    anim.cancel();
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    document.documentElement.className = '';
+  });
+});
+
+describe('hidden CSS infinite animations', () => {
+  it('pauses zenBtnBreath during entrance-controls opacity:0 delay and when inert/hidden/backgrounded', () => {
+    const pausedCss = readFileSync(resolve(__dirname, '../../src/styles/paused-when-hidden.css'), 'utf8');
+    const style = document.createElement('style');
+    style.textContent = pausedCss;
+    document.head.appendChild(style);
+    document.body.className = 'app-loaded';
+    document.body.innerHTML =
+      '<div id="app"><div class="controls-row entrance-controls"><button id="connectBtn" class="btn-primary"></button></div></div>';
+
+    const controls = document.querySelector('.entrance-controls')!;
+    const btn = document.getElementById('connectBtn')!;
+    const appEl = document.getElementById('app')!;
+
+    expect(getComputedStyle(btn).animationPlayState).toBe('paused');
+
+    controls.classList.add('entrance-complete');
+    expect(getComputedStyle(btn).animationPlayState).not.toBe('paused');
+
+    appEl.setAttribute('inert', '');
+    expect(getComputedStyle(btn).animationPlayState).toBe('paused');
+    appEl.removeAttribute('inert');
+
+    document.documentElement.classList.add('page-hidden');
+    expect(getComputedStyle(btn).animationPlayState).toBe('paused');
+
+    document.documentElement.className = '';
+    document.body.className = '';
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+  });
 });
