@@ -202,8 +202,8 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
       name: 'NAMI Helpline',
       description: 'Mental health support and resources',
       phone: '1-800-950-6264',
-      text: 'Text NAMI to 741741',
-      available: 'M-F 10am-10pm ET',
+      text: 'Text NAMI to 62640',
+      available: 'M-F 10am-10pm ET, closed federal holidays',
     },
   ],
 
@@ -219,7 +219,7 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
       name: 'NAMI Helpline',
       description: 'Mental health support and resources',
       phone: '1-800-950-6264',
-      available: 'M-F 10am-10pm ET',
+      available: 'M-F 10am-10pm ET, closed federal holidays',
     },
   ],
 

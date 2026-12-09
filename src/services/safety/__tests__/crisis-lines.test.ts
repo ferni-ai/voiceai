@@ -24,6 +24,16 @@ describe('crisis lines', () => {
     });
     expect(LINES.SUBSTANCE_HELPLINE.phone).toBe('1-800-662-4357');
     expect(LINES.CHILD_ABUSE_HOTLINE.phone).toBe('1-800-422-4453');
+    expect(LINES.MENTAL_HEALTH_HELPLINE.text).toBe('Text NAMI to 62640');
+  });
+
+  it("send NAMI's text route to NAMI, not to Crisis Text Line under NAMI's weekday hours", () => {
+    const nami = entries.filter((r) => r.name === 'NAMI Helpline');
+    expect(nami.length).toBeGreaterThan(1);
+    for (const r of nami) {
+      expect(r.text ?? '').not.toContain('741741');
+      expect(r.available).toContain('closed federal holidays');
+    }
   });
 
   it('give each name and number one line, so a rewrite back to a reference is unambiguous', () => {
