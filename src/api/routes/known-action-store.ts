@@ -8,6 +8,7 @@
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { bumpForgetGeneration, forgetForCaller } from '../../memory/recall/forget.js';
 import { correctRemembered, forgetRemembered } from '../../memory/recall/memory-control.js';
+import { createCanonicalMemoryViewActionStore } from '../../memory/storage/canonical-memory-view-actions.js';
 import { firestoreMemoryControlStore } from '../../memory/storage/memory-control-store.js';
 import { createFirestoreWorldFactStore } from '../../intelligence/world-model/temporal/store.js';
 import type { TemporalFact } from '../../intelligence/world-model/temporal/types.js';
@@ -92,4 +93,5 @@ export const firestoreActionStore: ActionStore = {
   updatePondering: async (userId, change) =>
     changeDoc([userId, 'predictive_intelligence', 'pondering'], change, isPondering),
   forgetTopic: async (userId, topic) => forgetForCaller(userId, topic),
+  canonical: createCanonicalMemoryViewActionStore(),
 };
