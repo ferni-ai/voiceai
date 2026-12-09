@@ -49,9 +49,12 @@ type ConceptEvolutionRefusal =
   | 'pii_detected'
   | 'invalid_label'
   | 'dag_cycle'
+  | 'redirect_cycle'
+  | 'max_hops_exceeded'
   | 'duplicate_concept'
   | 'not_found'
   | 'cannot_merge_core_seed'
+  | 'cannot_merge_split'
   | 'same_concept'
   | 'invalid_split';
 

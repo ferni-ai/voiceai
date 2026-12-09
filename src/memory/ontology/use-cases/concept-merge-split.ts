@@ -55,10 +55,69 @@ function mergeSlots(
   return [...winnerSlots, ...loserSlots.filter((s) => !seen.has(s.name))];
 }
 
+function isSplitConcept(concept: OntologyConcept): boolean {
+  return concept.lifecycle === 'split' || concept.splitIntoConceptIds.length > 0;
+}
+
+function resolveMergeWinner(
+  byId: ReadonlyMap<ConceptId, OntologyConcept>,
+  loser: OntologyConcept,
+  winner: OntologyConcept
+):
+  | { readonly ok: true; readonly winner: OntologyConcept }
+  | {
+      readonly ok: false;
+      readonly reason:
+        'cannot_merge_split' | 'redirect_cycle' | 'max_hops_exceeded' | 'not_found' | 'dag_cycle';
+    } {
+  if (isSplitConcept(loser) || isSplitConcept(winner)) {
+    log.warn(
+      { loserId: loser.id, winnerId: winner.id, reason: 'cannot_merge_split' },
+      'Refused concept merge involving a split concept'
+    );
+    return { ok: false, reason: 'cannot_merge_split' };
+  }
+  const resolved = resolveConceptRedirect(byId, winner.id);
+  let finalWinnerId: ConceptId;
+  switch (resolved.status) {
+    case 'active':
+      finalWinnerId = resolved.conceptId;
+      break;
+    case 'merged':
+      finalWinnerId = resolved.canonicalConceptId;
+      break;
+    case 'split':
+      log.warn(
+        { loserId: loser.id, winnerId: winner.id, reason: 'cannot_merge_split' },
+        'Refused concept merge whose target resolves to a split concept'
+      );
+      return { ok: false, reason: 'cannot_merge_split' };
+    case 'cycle_detected':
+      log.warn(
+        { loserId: loser.id, winnerId: winner.id, reason: 'redirect_cycle' },
+        'Refused concept merge into cyclic redirect target'
+      );
+      return { ok: false, reason: 'redirect_cycle' };
+    case 'max_hops_exceeded':
+      log.warn(
+        { loserId: loser.id, winnerId: winner.id, reason: 'max_hops_exceeded' },
+        'Refused concept merge exceeding redirect hop limit'
+      );
+      return { ok: false, reason: 'max_hops_exceeded' };
+    case 'not_found':
+      return { ok: false, reason: 'not_found' };
+  }
+  if (finalWinnerId === loser.id) return { ok: false, reason: 'dag_cycle' };
+  const finalWinner = byId.get(finalWinnerId);
+  if (!finalWinner) return { ok: false, reason: 'not_found' };
+  if (isSplitConcept(finalWinner)) return { ok: false, reason: 'cannot_merge_split' };
+  return { ok: true, winner: finalWinner };
+}
+
 /**
  * Non-destructive O(1) redirect merge: sets `mergedIntoConceptId` on `loser`,
  * path-compresses any prior redirects pointing at `loser` directly to `finalWinner`,
- * and fails closed if merged relations would create a DAG cycle.
+ * and fails closed if merged relations would create a DAG cycle or target a split/cyclic node.
  */
 export async function mergeConcepts(
   store: OntologyConceptStore,
@@ -76,12 +135,9 @@ export async function mergeConcepts(
   if (!loser || !winner) return { ok: false, reason: 'not_found' };
   if (loser.scope === 'core_seed') return { ok: false, reason: 'cannot_merge_core_seed' };
 
-  const resolvedWinner = resolveConceptRedirect(byId, winnerId);
-  const finalWinnerId =
-    resolvedWinner.status === 'merged' ? resolvedWinner.canonicalConceptId : winner.id;
-  if (finalWinnerId === loser.id) return { ok: false, reason: 'dag_cycle' };
-  const finalWinner = byId.get(finalWinnerId);
-  if (!finalWinner) return { ok: false, reason: 'not_found' };
+  const target = resolveMergeWinner(byId, loser, winner);
+  if (!target.ok) return target;
+  const finalWinner = target.winner;
 
   const nowIso = (opts.at ?? new Date()).toISOString();
   const nextWinner: OntologyConcept = {

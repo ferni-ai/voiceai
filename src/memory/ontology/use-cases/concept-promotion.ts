@@ -46,7 +46,10 @@ export async function promoteGlobalConcept(
   if (!ontologyConceptEvolutionEnabled(opts.env)) return { ok: false, reason: 'disabled' };
   const blocked = opts.blockedPiiTerms ?? [];
 
-  if (candidate.distinctCallers < MIN_GLOBAL_DISTINCT_CALLERS) {
+  if (
+    !Number.isSafeInteger(candidate.distinctCallers) ||
+    candidate.distinctCallers < MIN_GLOBAL_DISTINCT_CALLERS
+  ) {
     log.debug(
       { distinctCallers: candidate.distinctCallers, reason: 'k_anonymity_not_met' },
       'Blocked global concept promotion below k-anonymity threshold'

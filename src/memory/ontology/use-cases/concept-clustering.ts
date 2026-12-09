@@ -54,7 +54,7 @@ const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/;
 const LONG_DIGITS_RE = /\d{4,}/;
 const QUOTE_CHAR_RE = /["'“”‘’]/;
 const PERSONAL_POSSESSIVE_RE =
-  /\b(?:my|our|his|her)\s+(?:sister|brother|mom|mother|dad|father|wife|husband|partner|son|daughter|dog|cat|pet|boss|therapist|doctor|friend)\b/i;
+  /\b(?:my|our|his|her)[\s-]+(?:sister|brother|mom|mother|dad|father|wife|husband|partner|son|daughter|dog|cat|pet|boss|therapist|doctor|friend)\b/i;
 const POSSESSIVE_SLUG_RE =
   /^(?:my|our)-(?:sister|brother|mom|mother|dad|father|wife|husband|partner|son|daughter|dog|cat|pet|boss|friend)(?:-|$)/;
 const FIRST_PERSON_UTTERANCE_RE =

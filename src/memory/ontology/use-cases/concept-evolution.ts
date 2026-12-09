@@ -48,14 +48,20 @@ async function runAutoMergePass(
   let mergedCount = 0;
   const activeGlobal = lattice.filter(
     (c) =>
-      c.scope === 'global_mkb' && c.mergedIntoConceptId === null && c.prototypeEmbedding !== null
+      c.scope === 'global_mkb' &&
+      c.mergedIntoConceptId === null &&
+      c.lifecycle !== 'split' &&
+      c.splitIntoConceptIds.length === 0 &&
+      c.prototypeEmbedding !== null
   );
   const mergedIds = new Set<ConceptId>();
 
   for (let i = 0; i < activeGlobal.length; i++) {
-    const a = activeGlobal[i];
+    let a = activeGlobal[i];
     if (a === undefined || mergedIds.has(a.id) || !a.prototypeEmbedding) continue;
     for (let j = i + 1; j < activeGlobal.length; j++) {
+      const aEmbedding = a.prototypeEmbedding;
+      if (!aEmbedding) break;
       const b = activeGlobal[j];
       if (
         b === undefined ||
@@ -65,7 +71,7 @@ async function runAutoMergePass(
       ) {
         continue;
       }
-      const sim = cosineSimilarity(a.prototypeEmbedding, b.prototypeEmbedding);
+      const sim = cosineSimilarity(aEmbedding, b.prototypeEmbedding);
       const overlap = computeSlotOverlap(a.slots, b.slots);
       if (sim < DEFAULT_MERGE_COSINE_THRESHOLD || overlap < DEFAULT_MERGE_SLOT_OVERLAP) continue;
       const [winner, loser] = a.stats.instanceCount >= b.stats.instanceCount ? [a, b] : [b, a];
@@ -73,10 +79,23 @@ async function runAutoMergePass(
       if (!merged.ok) continue;
       mergedIds.add(loser.id);
       mergedCount += 1;
+      const repointedSet = new Set(merged.repointedIds);
       for (let k = 0; k < lattice.length; k++) {
-        if (lattice[k]?.id === winner.id) lattice[k] = merged.winner;
-        if (lattice[k]?.id === loser.id) lattice[k] = merged.loser;
+        const entry = lattice[k];
+        if (entry === undefined) continue;
+        if (entry.id === winner.id) lattice[k] = merged.winner;
+        else if (entry.id === loser.id) lattice[k] = merged.loser;
+        else if (repointedSet.has(entry.id)) {
+          lattice[k] = {
+            ...entry,
+            mergedIntoConceptId: merged.winner.id,
+            updatedAt: merged.winner.updatedAt,
+          };
+        }
       }
+      if (loser.id === a.id) break;
+      a = merged.winner;
+      activeGlobal[i] = merged.winner;
     }
   }
   return mergedCount;

@@ -124,4 +124,74 @@ describe('toOntologyConcept strict runtime parser & redirect resolution', () => 
       status: 'not_found',
     });
   });
+
+  it('handles split->merged->split cycles, split->split cycles, hop limits, and diamond splits safely', () => {
+    // 1. split -> merged -> split cycle must return cycle_detected (never stack overflow)
+    const splitParent = makeConcept('cnc_sp_parent', {
+      lifecycle: 'split',
+      splitIntoConceptIds: [asConceptId('cnc_sp_child')],
+    });
+    const mergedChild = makeConcept('cnc_sp_child', {
+      lifecycle: 'merged',
+      mergedIntoConceptId: splitParent.id,
+    });
+    const smTable = buildConceptRedirectTable([splitParent, mergedChild]);
+    expect(smTable.get(splitParent.id)).toEqual({ status: 'cycle_detected' });
+    expect(smTable.get(mergedChild.id)).toEqual({ status: 'cycle_detected' });
+
+    // 2. split -> split cycle must return cycle_detected (never stack overflow)
+    const ssA = makeConcept('cnc_ss_a', {
+      lifecycle: 'split',
+      splitIntoConceptIds: [asConceptId('cnc_ss_b')],
+    });
+    const ssB = makeConcept('cnc_ss_b', {
+      lifecycle: 'split',
+      splitIntoConceptIds: [asConceptId('cnc_ss_a')],
+    });
+    const ssTable = buildConceptRedirectTable([ssA, ssB]);
+    expect(ssTable.get(ssA.id)).toEqual({ status: 'cycle_detected' });
+    expect(ssTable.get(ssB.id)).toEqual({ status: 'cycle_detected' });
+
+    // 3. Deep split chain exceeding maxHops must return max_hops_exceeded (never clamp >= 1)
+    const d1 = makeConcept('cnc_d1', {
+      lifecycle: 'split',
+      splitIntoConceptIds: [asConceptId('cnc_d2')],
+    });
+    const d2 = makeConcept('cnc_d2', {
+      lifecycle: 'split',
+      splitIntoConceptIds: [asConceptId('cnc_d3')],
+    });
+    const d3 = makeConcept('cnc_d3', { lifecycle: 'active' });
+    const dById = indexConceptsById([d1, d2, d3]);
+    expect(resolveConceptRedirect(dById, d1.id, 1)).toEqual({ status: 'max_hops_exceeded' });
+    expect(resolveConceptRedirect(dById, d1.id, 2)).toEqual({
+      status: 'split',
+      originalConceptId: d1.id,
+      splitConceptIds: [d3.id],
+      targetIds: [d3.id],
+      hops: 0,
+    });
+
+    // 4. Diamond split (two split children merged into the same canonical leaf) is acyclic & valid
+    const leaf = makeConcept('cnc_diamond_leaf');
+    const left = makeConcept('cnc_diamond_l', {
+      lifecycle: 'merged',
+      mergedIntoConceptId: leaf.id,
+    });
+    const right = makeConcept('cnc_diamond_r', {
+      lifecycle: 'merged',
+      mergedIntoConceptId: leaf.id,
+    });
+    const root = makeConcept('cnc_diamond_root', {
+      lifecycle: 'split',
+      splitIntoConceptIds: [left.id, right.id],
+    });
+    expect(buildConceptRedirectTable([root, left, right, leaf]).get(root.id)).toEqual({
+      status: 'split',
+      originalConceptId: root.id,
+      splitConceptIds: [leaf.id],
+      targetIds: [leaf.id],
+      hops: 0,
+    });
+  });
 });

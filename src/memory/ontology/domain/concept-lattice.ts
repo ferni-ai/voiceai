@@ -87,43 +87,52 @@ export function getConceptDescendants(
   return descendants;
 }
 
-/**
- * Resolves a historical claim's `conceptId` through `mergedIntoConceptId` and
- * `splitIntoConceptIds` without mutating historical records. Path-compressed
- * merges resolve in 1 hop (O(1)); un-compressed chains stay bounded and cycle-safe.
- */
-export function resolveConceptRedirect(
+function resolveRedirectInternal(
   conceptsById: ReadonlyMap<ConceptId, OntologyConcept>,
   conceptId: ConceptId,
-  maxHops = MAX_CONCEPT_REDIRECT_HOPS
+  maxHops: number,
+  seen: ReadonlySet<ConceptId>
 ): ConceptRedirectResolution {
   const initial = conceptsById.get(conceptId);
   if (!initial) return { status: 'not_found' };
+  if (seen.has(initial.id)) return { status: 'cycle_detected' };
 
   let current = initial;
   let hops = 0;
-  const seen = new Set<ConceptId>([current.id]);
+  const pathSeen = new Set<ConceptId>(seen);
+  pathSeen.add(current.id);
 
   while (current.mergedIntoConceptId !== null) {
     const nextId = current.mergedIntoConceptId;
-    if (seen.has(nextId)) return { status: 'cycle_detected' };
+    if (pathSeen.has(nextId)) return { status: 'cycle_detected' };
     hops += 1;
     if (hops > maxHops) return { status: 'max_hops_exceeded' };
     const next = conceptsById.get(nextId);
     if (!next) return { status: 'not_found' };
-    seen.add(next.id);
+    pathSeen.add(next.id);
     current = next;
   }
 
   if (current.splitIntoConceptIds.length > 0) {
-    const activeChildren = current.splitIntoConceptIds.flatMap((childId) => {
-      const childRes = resolveConceptRedirect(conceptsById, childId, Math.max(1, maxHops - hops));
-      return childRes.status === 'active' ||
+    if (hops >= maxHops) return { status: 'max_hops_exceeded' };
+    const remainingHops = maxHops - hops - 1;
+    const activeChildren: ConceptId[] = [];
+    for (const childId of current.splitIntoConceptIds) {
+      if (pathSeen.has(childId)) return { status: 'cycle_detected' };
+      const childRes = resolveRedirectInternal(conceptsById, childId, remainingHops, pathSeen);
+      if (childRes.status === 'cycle_detected' || childRes.status === 'max_hops_exceeded') {
+        return childRes;
+      }
+      if (
+        childRes.status === 'active' ||
         childRes.status === 'merged' ||
         childRes.status === 'split'
-        ? childRes.targetIds
-        : [childId];
-    });
+      ) {
+        activeChildren.push(...childRes.targetIds);
+      } else {
+        activeChildren.push(childId);
+      }
+    }
     const deduped = [...new Set(activeChildren)];
     return {
       status: 'split',
@@ -144,6 +153,20 @@ export function resolveConceptRedirect(
     targetIds: [current.id],
     hops,
   };
+}
+
+/**
+ * Resolves a historical claim's `conceptId` through `mergedIntoConceptId` and
+ * `splitIntoConceptIds` without mutating historical records. Path-compressed
+ * merges resolve in 1 hop (O(1)); un-compressed chains and split graphs stay
+ * bounded and cycle-safe across `merged <-> split` and `split <-> split` edges.
+ */
+export function resolveConceptRedirect(
+  conceptsById: ReadonlyMap<ConceptId, OntologyConcept>,
+  conceptId: ConceptId,
+  maxHops = MAX_CONCEPT_REDIRECT_HOPS
+): ConceptRedirectResolution {
+  return resolveRedirectInternal(conceptsById, conceptId, maxHops, new Set<ConceptId>());
 }
 
 /** Pre-computes an O(1) redirect lookup table for every concept in a lattice snapshot. */

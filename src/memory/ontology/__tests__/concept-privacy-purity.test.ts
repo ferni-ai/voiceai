@@ -1,7 +1,8 @@
 /**
  * Privacy & purity invariant tests for Concept Lattice evolution:
  * - Module-level logger spy snapshot taken at module load time BEFORE Vitest
- *   `clearMocks`, proving BOTH non-vacuous spy hits AND zero PII leaks.
+ *   `clearMocks`, proving per-module non-vacuous spy hits (>= 1 hit on EVERY
+ *   module handle: evolution, promotion, merge-split, store) AND zero PII leaks.
  * - Static `memory-purity` invariant: zero `@google-cloud/firestore`,
  *   `firebase-admin`, or `firestore-utils` imports outside `adapters/`.
  *
@@ -57,6 +58,7 @@ import { CORE_SEED_CONCEPTS } from '../domain/core-seed-concepts.js';
 import { asConceptId } from '../domain/primitives.js';
 import type { ConceptObservation } from '../use-cases/concept-clustering.js';
 import { runWeeklyConceptEvolution } from '../use-cases/concept-evolution.js';
+import { mergeConcepts, splitConcept } from '../use-cases/concept-merge-split.js';
 import { promoteGlobalConcept } from '../use-cases/concept-promotion.js';
 
 // Snapshot taken at module load time BEFORE any beforeEach / Vitest clearMocks runs.
@@ -65,6 +67,8 @@ const MODULE_LOAD_LOGGER_SNAPSHOT: readonly SpyLoggerHandle[] = [...loggerHarnes
 const ON = { ONTOLOGY_CONCEPT_EVOLUTION: 'on' };
 const T1 = new Date('2026-12-09T10:00:00.000Z');
 const T2 = new Date('2026-12-09T11:00:00.000Z');
+const T3 = new Date('2026-12-09T12:00:00.000Z');
+const BLOCKED_PII = ['Sam Rivera', 'Mia', 'Biscuit'];
 
 function makeObservations(label: string, callerCount: number): ConceptObservation[] {
   return Array.from({ length: callerCount }, (_, idx) => ({
@@ -79,20 +83,30 @@ function makeObservations(label: string, callerCount: number): ConceptObservatio
   }));
 }
 
+function handleHits(h: SpyLoggerHandle): number {
+  return (
+    h.debug.mock.calls.length +
+    h.info.mock.calls.length +
+    h.warn.mock.calls.length +
+    h.error.mock.calls.length
+  );
+}
+
 beforeEach(() => {
   loggerHarness.entries.length = 0;
 });
 
-describe('module-level logger spy snapshot (zero PII + non-vacuous hits) & memory-purity', () => {
-  it('captures non-vacuous hits from module-load logger snapshot with zero PII leaked across all paths', async () => {
+describe('module-level logger spy snapshot (zero PII + per-module non-vacuous hits) & memory-purity', () => {
+  it('captures >= 1 hit on EVERY module logger handle with zero PII leaked across all paths', async () => {
+    const requiredModules = [
+      'ontology-concept-evolution',
+      'ontology-concept-promotion',
+      'ontology-concept-merge-split',
+      'ontology-concept-store',
+    ];
     expect(MODULE_LOAD_LOGGER_SNAPSHOT.length).toBeGreaterThanOrEqual(4);
     expect(MODULE_LOAD_LOGGER_SNAPSHOT.map((h) => h.module)).toEqual(
-      expect.arrayContaining([
-        'ontology-concept-evolution',
-        'ontology-concept-promotion',
-        'ontology-concept-merge-split',
-        'ontology-concept-store',
-      ])
+      expect.arrayContaining(requiredModules)
     );
 
     vi.clearAllMocks();
@@ -109,6 +123,7 @@ describe('module-level logger spy snapshot (zero PII + non-vacuous hits) & memor
       'SENTINEL_CORRUPT_CONCEPT',
     ];
 
+    // 1. Promotion rejections (PII + k-anonymity) -> hits ontology-concept-promotion
     await promoteGlobalConcept(
       store,
       CORE_SEED_CONCEPTS,
@@ -125,7 +140,7 @@ describe('module-level logger spy snapshot (zero PII + non-vacuous hits) & memor
         semanticCoherence: 0.95,
         lastObservedAt: T1.toISOString(),
       },
-      { at: T1, env: ON, blockedPiiTerms: ['Sam Rivera', 'Mia', 'Biscuit'] }
+      { at: T1, env: ON, blockedPiiTerms: BLOCKED_PII }
     );
     await promoteGlobalConcept(
       store,
@@ -143,15 +158,80 @@ describe('module-level logger spy snapshot (zero PII + non-vacuous hits) & memor
       },
       { at: T1, env: ON }
     );
+
+    // 2. Weekly evolution -> hits ontology-concept-evolution + promotion
     await runWeeklyConceptEvolution(
       store,
       {
         observations: makeObservations('evening-reading', 10),
         at: T2,
-        blockedPiiTerms: ['Sam Rivera', 'Mia', 'Biscuit'],
+        blockedPiiTerms: BLOCKED_PII,
       },
       ON
     );
+
+    // 3. Explicit mergeConcepts + splitConcept (with PII terms in options) -> hits ontology-concept-merge-split
+    const cA = await promoteGlobalConcept(
+      store,
+      CORE_SEED_CONCEPTS,
+      {
+        label: 'morning-walk-a',
+        domain: 'health',
+        coreEntityType: 'habit_pattern',
+        relations: [],
+        prototypeEmbedding: [0.99, 0.1, 0],
+        instanceCount: 12,
+        distinctCallers: 11,
+        semanticCoherence: 0.92,
+        lastObservedAt: T1.toISOString(),
+      },
+      { at: T1, env: ON, blockedPiiTerms: BLOCKED_PII }
+    );
+    const cB = await promoteGlobalConcept(
+      store,
+      CORE_SEED_CONCEPTS,
+      {
+        label: 'morning-walk-b',
+        domain: 'health',
+        coreEntityType: 'habit_pattern',
+        relations: [],
+        prototypeEmbedding: [0.99, 0.12, 0],
+        instanceCount: 20,
+        distinctCallers: 12,
+        semanticCoherence: 0.93,
+        lastObservedAt: T1.toISOString(),
+      },
+      { at: T1, env: ON, blockedPiiTerms: BLOCKED_PII }
+    );
+    if (!cA.ok || !cB.ok) throw new Error('setup failed');
+
+    const merged = await mergeConcepts(
+      store,
+      [...CORE_SEED_CONCEPTS, cA.concept, cB.concept],
+      cA.concept.id,
+      cB.concept.id,
+      { at: T2, env: ON, blockedPiiTerms: BLOCKED_PII }
+    );
+    expect(merged.ok).toBe(true);
+    if (!merged.ok) throw new Error('merge failed');
+
+    const split = await splitConcept(
+      store,
+      [...CORE_SEED_CONCEPTS, merged.winner, merged.loser],
+      merged.winner.id,
+      [
+        { slug: 'brisk-walk', displayName: 'Brisk Walk', description: 'Fast-paced morning walk.' },
+        {
+          slug: 'nature-stroll',
+          displayName: 'Nature Stroll',
+          description: 'Calm outdoor stroll.',
+        },
+      ],
+      { at: T3, env: ON, blockedPiiTerms: BLOCKED_PII }
+    );
+    expect(split.ok).toBe(true);
+
+    // 4. Corrupt doc read -> hits ontology-concept-store
     fake.docs.set('ontology_mkb/epochs/epoch_1/cnc_corrupt_1', {
       v: 99,
       displayName: 'SENTINEL_CORRUPT_CONCEPT',
@@ -159,17 +239,20 @@ describe('module-level logger spy snapshot (zero PII + non-vacuous hits) & memor
     });
     expect(await store.getGlobalConcept(asConceptId('cnc_corrupt_1'), 1)).toBeNull();
 
-    const snapshotHitCount = MODULE_LOAD_LOGGER_SNAPSHOT.reduce(
-      (sum, h) =>
-        sum +
-        h.debug.mock.calls.length +
-        h.info.mock.calls.length +
-        h.warn.mock.calls.length +
-        h.error.mock.calls.length,
-      0
-    );
-    expect(snapshotHitCount).toBeGreaterThanOrEqual(4);
-    expect(loggerHarness.entries.length).toBe(snapshotHitCount);
+    // Per-module non-vacuous spy hit assertion on EVERY handle in the module-load snapshot!
+    for (const moduleName of requiredModules) {
+      const handle = MODULE_LOAD_LOGGER_SNAPSHOT.find((h) => h.module === moduleName);
+      expect(handle, `missing logger snapshot for ${moduleName}`).toBeDefined();
+      if (handle) {
+        expect(
+          handleHits(handle),
+          `expected >= 1 spy hit for ${moduleName}`
+        ).toBeGreaterThanOrEqual(1);
+      }
+    }
+
+    const totalHits = MODULE_LOAD_LOGGER_SNAPSHOT.reduce((sum, h) => sum + handleHits(h), 0);
+    expect(loggerHarness.entries.length).toBe(totalHits);
 
     const serialized = JSON.stringify(loggerHarness.entries);
     for (const sentinel of SENTINELS) {
