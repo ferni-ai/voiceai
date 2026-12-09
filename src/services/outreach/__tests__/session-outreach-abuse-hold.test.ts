@@ -33,10 +33,17 @@ vi.mock('../trust-outreach-bridge.js', () => ({
   evaluateTrustBasedOutreach: publish.trust,
   handleConcernDetection: publish.concern,
 }));
-vi.mock('../index.js', () => ({
-  recordTimingInteraction: vi.fn(),
+vi.mock('../timing-intelligence.js', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  recordInteraction: vi.fn(),
+}));
+vi.mock('../context-aggregator.js', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   updateEmotionalState: vi.fn(),
-  updateUserContext: publish.context,
+}));
+vi.mock('../decision-engine.js', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  getOutreachDecisionEngine: () => ({ updateUserContext: publish.context }),
 }));
 vi.mock('../../predictive-insights/data-collector.js', () => ({
   onSessionEnd: vi.fn(async () => undefined),
