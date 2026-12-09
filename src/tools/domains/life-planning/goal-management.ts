@@ -21,6 +21,7 @@ import { sanitizePlainText } from '../../validation.js';
 import { getLogger, generateId } from '../../utils/tool-helpers.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { forCaller } from './goal-caller.js';
+import type { ToolContext } from '../../registry/types.js';
 import {
   syncGoalToCalendar,
   removeCalendarSyncedItem,
@@ -711,7 +712,7 @@ export function findEventsNearDate(
 // TOOL DEFINITIONS
 // ============================================================================
 
-export function createGoalManagementTools() {
+export function createGoalManagementTools(built?: Pick<ToolContext, 'userId'>) {
   return {
     // ========== CREATE GOAL ==========
     createGoal: llm.tool({
@@ -745,7 +746,7 @@ export function createGoalManagementTools() {
           .describe('Unit for the target (e.g., "dollars", "books", "miles")'),
         description: z.string().optional().describe('Additional details about the goal'),
       }),
-      execute: forCaller(async (userId, args) => {
+      execute: forCaller(built, async (userId, args) => {
         const { title, category, timeframe, targetDate, targetValue, unit, description } = args;
         const parsedDate = targetDate ? new Date(targetDate) : undefined;
 
@@ -802,7 +803,7 @@ export function createGoalManagementTools() {
           .optional()
           .describe('Current status'),
       }),
-      execute: forCaller(async (userId, { goalTitle, progressPercent, currentValue, status }) => {
+      execute: forCaller(built, async (userId, { goalTitle, progressPercent, currentValue, status }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
@@ -870,7 +871,7 @@ export function createGoalManagementTools() {
           .default('all')
           .describe('Filter by timeframe'),
       }),
-      execute: forCaller(async (userId, { category = 'all', timeframe = 'all' }) => {
+      execute: forCaller(built, async (userId, { category = 'all', timeframe = 'all' }) => {
         let userGoals = await hydrateUserGoals(userId);
 
         if (category !== 'all') {
@@ -932,7 +933,7 @@ export function createGoalManagementTools() {
         milestoneTitle: z.string().describe('Title of the milestone'),
         targetDate: z.string().optional().describe('Target date for the milestone'),
       }),
-      execute: forCaller(async (userId, { goalTitle, milestoneTitle, targetDate }) => {
+      execute: forCaller(built, async (userId, { goalTitle, milestoneTitle, targetDate }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
@@ -964,7 +965,7 @@ export function createGoalManagementTools() {
     getLifePortfolio: llm.tool({
       description: getToolDescription('getLifePortfolio'),
       parameters: z.object({}),
-      execute: forCaller(async (userId) => {
+      execute: forCaller(built, async (userId) => {
         await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
@@ -1024,7 +1025,7 @@ export function createGoalManagementTools() {
           .optional()
           .describe('Focus level: maintain (happy), improve (some work), transform (major change)'),
       }),
-      execute: forCaller(async (userId, { category, satisfaction, focus }) => {
+      execute: forCaller(built, async (userId, { category, satisfaction, focus }) => {
         await hydrateUserGoals(userId);
         const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
         await persistPortfolioRecord(portfolio);
@@ -1088,7 +1089,7 @@ export function createGoalManagementTools() {
     runQuarterlyReview: llm.tool({
       description: getToolDescription('runQuarterlyReview'),
       parameters: z.object({}),
-      execute: forCaller(async (userId) => {
+      execute: forCaller(built, async (userId) => {
         const userGoals = await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
@@ -1157,7 +1158,7 @@ export function createGoalManagementTools() {
           .describe('Type of reflection'),
         content: z.string().describe('Your reflection'),
       }),
-      execute: forCaller(async (userId, { goalTitle, type, content }) => {
+      execute: forCaller(built, async (userId, { goalTitle, type, content }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 

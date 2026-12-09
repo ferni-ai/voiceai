@@ -34,11 +34,13 @@ const withUserData = (userData: Record<string, unknown> | undefined) =>
 const caller = (userId: string) => withUserData({ userId });
 
 type Tools = Record<string, { execute: (args: unknown, opts: never) => Promise<unknown> }>;
-async function freshTools(): Promise<Tools> {
+/** `built` is the ctx the tool registry builds the tools with; absent for a persona's own set. */
+async function freshTools(built?: { userId: string }): Promise<Tools> {
   vi.resetModules();
   const mod = await import('../goal-management.js');
-  return mod.createGoalManagementTools() as unknown as Tools;
+  return mod.createGoalManagementTools(built) as unknown as Tools;
 }
+const NO_RUN = undefined as never;
 
 const ARGS: Record<string, Record<string, unknown>> = {
   createGoal: { title: 'Learn to paint', category: 'fun', timeframe: 'annual' },
@@ -168,5 +170,47 @@ describe('goal tools act only for the caller in the run context (#4921)', () => 
     );
     expect(ana).not.toContain('Run a 10K');
     expect(mockStore.getGoals.mock.calls.map((c) => c[0])).toEqual(['user-ana']);
+  });
+
+  describe('the user is resolved as the registry userId guard resolves it', () => {
+    const savedFor = () => mockStore.saveGoal.mock.calls.map((c) => c[0]);
+
+    it('build ctx only: acts for the build user', async () => {
+      const tools = await freshTools({ userId: 'user-ana' });
+      await tools.createGoal.execute(ARGS.createGoal, NO_RUN);
+      expect(savedFor()).toEqual(['user-ana']);
+      const ana = String(await tools.getGoalsSummary.execute(ARGS.getGoalsSummary, NO_RUN));
+      expect(ana).toContain('Learn to paint');
+    });
+
+    it('run context only, under a shared build ctx: acts for the run user', async () => {
+      const tools = await freshTools({ userId: 'shared' });
+      await tools.createGoal.execute(ARGS.createGoal, caller('user-ana'));
+      expect(savedFor()).toEqual(['user-ana']);
+    });
+
+    it('build ctx and run context agree: acts for that user', async () => {
+      const tools = await freshTools({ userId: 'user-ana' });
+      await tools.createGoal.execute(ARGS.createGoal, caller('user-ana'));
+      expect(savedFor()).toEqual(['user-ana']);
+    });
+
+    it.each(TOOL_NAMES)(
+      'neither names an account: %s refuses, reads nothing and stores nothing',
+      async (name) => {
+        const tools = await freshTools({ userId: 'default' });
+        expect(await tools[name].execute(ARGS[name], NO_RUN)).toBe(REFUSAL);
+        expect(storeCalls()).toBe(0);
+      }
+    );
+
+    it('build ctx and run context name different users: the build user wins, as in the guard', async () => {
+      const { trustedUserId } = await import('../../../registry/user-id-guard.js');
+      expect(trustedUserId({ userId: 'user-ana' }, caller('user-ben'))).toBe('user-ana');
+      const tools = await freshTools({ userId: 'user-ana' });
+      await tools.createGoal.execute(ARGS.createGoal, caller('user-ben'));
+      expect(savedFor()).toEqual(['user-ana']);
+      expect(persistedGoals.has('user-ben')).toBe(false);
+    });
   });
 });
