@@ -16,8 +16,8 @@ import {
   evaluateEpistemicCuriosity,
   scoreKnowledgeGapVoI,
   updateCoachingState,
-  type CuriosityGapCandidate,
 } from '../index.js';
+import { NOW_ISO, TEST_CURIOSITY_CANDIDATES as CANDIDATES } from './test-fixtures.js';
 
 const CST_ON = { COACHING_STATE_TRACKER: 'on' };
 const CURIOSITY_ON = { ACTIVE_CURIOSITY: 'on' };
@@ -27,51 +27,8 @@ const ALL_OFF = {
   ACTIVE_CURIOSITY: 'off',
   ONTOLOGY_CAUSAL_BDI: 'off',
 };
-const NOW = '2026-12-09T15:00:00.000Z';
+const NOW = NOW_ISO;
 const NOW_MS = Date.parse(NOW);
-
-const CANDIDATES: readonly CuriosityGapCandidate[] = [
-  {
-    targetId: 'ent_biscuit_vet',
-    kind: 'stale_or_uncertain_entity',
-    topicSlug: 'pet_care',
-    salience: 0.65,
-    variance: 0.14,
-    missingSlotRatio: 0.4,
-    ambiguityOrDrift: 0.2,
-    lastConfirmedAt: '2026-11-01T10:00:00.000Z',
-    sensitivity: 'ordinary',
-    forgottenAt: null,
-    gentleQuestion: 'How did Biscuit do at the vet follow-up, if you feel like sharing?',
-  },
-  {
-    targetId: 'ent_sleep',
-    kind: 'open_causal_fork',
-    topicSlug: 'sleep',
-    salience: 0.92,
-    variance: 0.24,
-    missingSlotRatio: 0.85,
-    ambiguityOrDrift: 0.9,
-    lastConfirmedAt: '2026-11-10T10:00:00.000Z',
-    sensitivity: 'ordinary',
-    forgottenAt: null,
-    gentleQuestion:
-      'Do the rough nights feel more tied to late work or to something else on your mind?',
-  },
-  {
-    targetId: 'goal_dinner',
-    kind: 'unverified_bdi_drift',
-    topicSlug: 'family_dinners',
-    salience: 0.82,
-    variance: 0.16,
-    missingSlotRatio: 0.5,
-    ambiguityOrDrift: 0.75,
-    lastConfirmedAt: '2026-11-28T10:00:00.000Z',
-    sensitivity: 'ordinary',
-    forgottenAt: null,
-    gentleQuestion: 'What has been getting in the way of dinners with Mia lately?',
-  },
-];
 
 const RECEPTIVE_STATE = {
   receptivity: 0.82,
@@ -285,5 +242,31 @@ describe('Live assembleContextPacket integration (flag-off byte-identical & flag
     });
     expect(pktCrisis.text).toContain('Hold off on coaching');
     expect(pktCrisis.text).not.toContain('rough nights');
+
+    // Carried-forward coachingState.safetySuppressed (even with safety omitted) suppresses curiosity.
+    const carriedSuppressed = updateCoachingState(
+      createInitialCoachingState('sess_sam_live'),
+      { safety: { minorHoldActive: true } },
+      CST_ON
+    );
+    const pktCarried = assembleContextPacket({
+      ...basePacketInput,
+      reasoning: { coachingState: carriedSuppressed, curiosityDecision, env: BOTH_ON },
+    });
+    expect(pktCarried.text).toContain('Hold off on coaching');
+    expect(pktCarried.text).not.toContain('rough nights');
+
+    // CST hint with suppressCuriosity=true (voiceTextMismatch -> reflect_back) suppresses curiosity.
+    const mismatchState = updateCoachingState(
+      createInitialCoachingState('sess_sam_live'),
+      { voiceTextMismatch: { hasMismatch: true, confidence: 0.85 } },
+      CST_ON
+    );
+    const pktMismatch = assembleContextPacket({
+      ...basePacketInput,
+      reasoning: { coachingState: mismatchState, curiosityDecision, env: BOTH_ON },
+    });
+    expect(pktMismatch.text).toContain('heavier than the words');
+    expect(pktMismatch.text).not.toContain('rough nights');
   });
 });

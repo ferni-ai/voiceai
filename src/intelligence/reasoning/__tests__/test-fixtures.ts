@@ -12,9 +12,52 @@ import {
   type OntologyEdge,
   type OntologyHyperedge,
 } from '../../../memory/ontology/index.js';
-import type { CausalEdgeRecord } from '../index.js';
+import type { CausalEdgeRecord, CuriosityGapCandidate } from '../index.js';
 
 export const NOW_ISO = '2026-12-09T15:00:00.000Z';
+
+export const TEST_CURIOSITY_CANDIDATES: readonly CuriosityGapCandidate[] = [
+  {
+    targetId: 'ent_biscuit_vet',
+    kind: 'stale_or_uncertain_entity',
+    topicSlug: 'pet_care',
+    salience: 0.65,
+    variance: 0.14,
+    missingSlotRatio: 0.4,
+    ambiguityOrDrift: 0.2,
+    lastConfirmedAt: '2026-11-01T10:00:00.000Z',
+    sensitivity: 'ordinary',
+    forgottenAt: null,
+    gentleQuestion: 'How did Biscuit do at the vet follow-up, if you feel like sharing?',
+  },
+  {
+    targetId: 'ent_sleep',
+    kind: 'open_causal_fork',
+    topicSlug: 'sleep',
+    salience: 0.92,
+    variance: 0.24,
+    missingSlotRatio: 0.85,
+    ambiguityOrDrift: 0.9,
+    lastConfirmedAt: '2026-11-10T10:00:00.000Z',
+    sensitivity: 'ordinary',
+    forgottenAt: null,
+    gentleQuestion:
+      'Do the rough nights feel more tied to late work or to something else on your mind?',
+  },
+  {
+    targetId: 'goal_dinner',
+    kind: 'unverified_bdi_drift',
+    topicSlug: 'family_dinners',
+    salience: 0.82,
+    variance: 0.16,
+    missingSlotRatio: 0.5,
+    ambiguityOrDrift: 0.75,
+    lastConfirmedAt: '2026-11-28T10:00:00.000Z',
+    sensitivity: 'ordinary',
+    forgottenAt: null,
+    gentleQuestion: 'What has been getting in the way of dinners with Mia lately?',
+  },
+];
 
 export const TEST_BELIEF = {
   mean: 0.9,

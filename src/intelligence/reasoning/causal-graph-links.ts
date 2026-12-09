@@ -129,9 +129,8 @@ function hasCausalOrTemporalView(edge: CausalEdgeRecord): boolean {
   return edge.views.includes('causal') || edge.views.includes('temporal');
 }
 
-/** True iff the edge is active, non-forgotten, non-retracted, non-invalidated, and causal/temporal. */
-export function isActiveCausalEdge(edge: CausalEdgeRecord, nowMs: number): boolean {
-  if (!hasCausalOrTemporalView(edge)) return false;
+/** True iff the edge is non-forgotten, non-superseded, non-retracted, non-invalidated, and not expired. */
+export function isEpistemicallyActiveEdge(edge: CausalEdgeRecord, nowMs: number): boolean {
   if (edge.forgottenAt !== null) return false;
   if (edge.temporal.supersededAt !== null) return false;
   if (edge.retractedAt != null || edge.invalidatedAt != null) return false;
@@ -142,6 +141,11 @@ export function isActiveCausalEdge(edge: CausalEdgeRecord, nowMs: number): boole
     if (!Number.isNaN(validToMs) && validToMs <= nowMs) return false;
   }
   return true;
+}
+
+/** True iff the edge is active, non-forgotten, non-retracted, non-invalidated, and causal/temporal. */
+export function isActiveCausalEdge(edge: CausalEdgeRecord, nowMs: number): boolean {
+  return hasCausalOrTemporalView(edge) && isEpistemicallyActiveEdge(edge, nowMs);
 }
 
 /** True iff the hyperedge is active, non-forgotten, non-cancelled, and non-invalidated. */

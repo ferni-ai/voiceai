@@ -11,6 +11,7 @@
 
 import type { Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { isActiveCausalHyperedge, isEpistemicallyActiveEdge } from './causal-graph-links.js';
 import {
   causalBdiEnabled,
   clamp01,
@@ -152,7 +153,7 @@ function evaluateDesire(desire: BdiDesireRecord, ctx: EvalCtx): BdiDriftInsight 
   }
 
   for (const e of input.edges ?? []) {
-    if (e.forgottenAt !== null || e.temporal.supersededAt !== null) continue;
+    if (!isEpistemicallyActiveEdge(e, nowMs)) continue;
     if (e.targetId !== desire.entityId && e.sourceId !== desire.entityId) continue;
     const eAge = ageDays(e.temporal.lastConfirmedAt, nowMs);
     if (eAge === null || eAge > stalenessMaxDays) continue;
@@ -170,8 +171,7 @@ function evaluateDesire(desire: BdiDesireRecord, ctx: EvalCtx): BdiDriftInsight 
   }
 
   for (const h of input.hyperedges ?? []) {
-    if (h.forgottenAt !== null || h.temporal.supersededAt !== null || h.lifecycle === 'cancelled')
-      continue;
+    if (!isActiveCausalHyperedge(h, nowMs)) continue;
     if (!h.roles.some((r) => r.role === 'affected_goal' && r.entityId === desire.entityId))
       continue;
     const hAge = ageDays(h.temporal.lastConfirmedAt, nowMs);

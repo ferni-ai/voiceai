@@ -11,7 +11,7 @@
  */
 
 import type { Env } from '../../config/env-flag.js';
-import { buildCoachingGuidanceNote, type CoachingState } from './coaching-state-tracker.js';
+import { emitCoachingGuidance, type CoachingState } from './coaching-state-tracker.js';
 import { toCuriosityGuidanceNote, type EpistemicCuriosityDecision } from './epistemic-curiosity.js';
 import type { ReasoningGuidanceNote, ReasoningSafetyContext } from './types.js';
 
@@ -114,11 +114,25 @@ export function buildLiveReasoningGuidanceNotes(
 ): readonly ReasoningGuidanceNote[] {
   if (!input) return [];
   const notes: ReasoningGuidanceNote[] = [];
+  let suppressCuriosity = Boolean(
+    input.safety?.crisisActive ||
+    input.safety?.minorHoldActive ||
+    input.coachingState?.safetySuppressed
+  );
   if (input.coachingState) {
-    const cstNote = buildCoachingGuidanceNote(input.coachingState, input.safety, input.env);
-    if (cstNote) notes.push(cstNote);
+    const hint = emitCoachingGuidance(input.coachingState, input.safety, input.env);
+    if (hint) {
+      if (hint.suppressCuriosity) suppressCuriosity = true;
+      notes.push({
+        id: `cst:${hint.code}`,
+        kind: hint.kind,
+        source: 'coaching-state-tracker.ts',
+        text: hint.noteText,
+        ...(hint.axes ? { axes: hint.axes } : {}),
+      });
+    }
   }
-  if (input.curiosityDecision && !input.safety?.crisisActive && !input.safety?.minorHoldActive) {
+  if (input.curiosityDecision && !suppressCuriosity) {
     const curiosityNote = toCuriosityGuidanceNote(input.curiosityDecision, input.env);
     if (curiosityNote) notes.push(curiosityNote);
   }

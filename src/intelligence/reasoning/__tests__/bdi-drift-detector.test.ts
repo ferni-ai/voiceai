@@ -1,66 +1,22 @@
 /**
  * Unit tests for PR 5.2 BDI Goal-Value-Action Drift Detector.
  *
- * Verifies:
- * - Concrete misalignment detection between stated Desires/Values/Goals and observed Actions
- * - Exact provenance claim IDs, confidence scores, and non-judgmental reflection phrasing
- * - Staleness bounds (stale desires/actions excluded) & Wrosch disengagement detection
- * - Fail-closed suppression (`hold_off`) during crisis, minor hold, sensitive tiers, or high distress
- * - Strict flag-off (`ONTOLOGY_CAUSAL_BDI=off` / default) zero-work no-op
- *
  * Fictional fixtures only (Sam Rivera, Mia, Biscuit, 555-0142, example.com).
  */
 
 import { describe, expect, it } from 'vitest';
+import { asClaimId, asEntityId } from '../../../memory/ontology/index.js';
+import { detectBdiDrift, type BdiActionObservation, type BdiDesireRecord } from '../index.js';
 import {
-  asClaimId,
-  asConceptId,
-  asEdgeId,
-  asEntityId,
-  asHyperedgeId,
-  type OntologyEdge,
-  type OntologyHyperedge,
-} from '../../../memory/ontology/index.js';
-import {
-  detectBdiDrift,
-  type BdiActionObservation,
-  type BdiDesireRecord,
-  type CausalEdgeRecord,
-} from '../index.js';
+  NOW_ISO,
+  TEST_BELIEF,
+  TEST_TEMPORAL,
+  makeTestEdge,
+  makeTestHyperedge,
+} from './test-fixtures.js';
 
 const ON = { ONTOLOGY_CAUSAL_BDI: 'on' };
 const OFF = { ONTOLOGY_CAUSAL_BDI: 'off' };
-const NOW = '2026-12-09T15:00:00.000Z';
-
-const BELIEF = {
-  mean: 0.9,
-  variance: 0.04,
-  observationCount: 4,
-  calibrationBucket: 'direct_confirmed' as const,
-};
-const TEMPORAL = {
-  validFrom: '2026-11-15T00:00:00.000Z',
-  validTo: null,
-  eventDate: '2026-12-05',
-  recordedAt: '2026-12-05T10:00:00.000Z',
-  supersededAt: null,
-  lastConfirmedAt: '2026-12-05T10:00:00.000Z',
-  callerTimeZone: 'America/New_York',
-  temporalCertainty: 'exact' as const,
-};
-const PROVENANCE = {
-  speaker: 'caller' as const,
-  personaId: 'ferni',
-  sourceKind: 'voice_turn' as const,
-  sessionId: 'sess_sam_001',
-  turnId: 'turn_2',
-  utteredAt: '2026-12-05T10:00:00.000Z',
-  charSpan: null,
-  quoteHash: 'sha256_sam_bdi',
-  quotePreview: null,
-  externalUri: null,
-  kind: 'claim' as const,
-};
 
 function makeDesire(id: string, overrides: Partial<BdiDesireRecord> = {}): BdiDesireRecord {
   return {
@@ -68,8 +24,8 @@ function makeDesire(id: string, overrides: Partial<BdiDesireRecord> = {}): BdiDe
     kind: 'goal',
     priority: 0.9,
     claimIds: [`clm_desire_${id}`],
-    belief: BELIEF,
-    temporal: TEMPORAL,
+    belief: TEST_BELIEF,
+    temporal: TEST_TEMPORAL,
     sensitivity: 'ordinary',
     forgottenAt: null,
     ...overrides,
@@ -88,71 +44,34 @@ function makeAction(
     targetDesireEntityId,
     outcome,
     observedAt,
-    belief: BELIEF,
+    belief: TEST_BELIEF,
     forgottenAt: null,
     ...overrides,
   };
 }
 
-function makeConflictEdge(
-  id: string,
-  actionId: string,
-  goalId: string
-): OntologyEdge & CausalEdgeRecord {
-  return {
-    v: 2,
-    id: asEdgeId(id),
-    userId: 'u-sam-rivera',
-    sourceId: asEntityId(actionId),
-    targetId: asEntityId(goalId),
+function makeConflictEdge(id: string, actionId: string, goalId: string, extra = {}) {
+  return makeTestEdge(id, actionId, goalId, {
     predicate: 'conflicts_with',
-    qualifier: null,
     views: ['causal', 'volitional'],
-    temporal: TEMPORAL,
     strength: 0.88,
     valence: -0.7,
-    belief: BELIEF,
-    causalMeta: {
-      mechanism: 'schedule_conflict',
-      lagHours: 2,
-      modifiableByCaller: true,
-      evidenceCount: 2,
-    },
-    supportingClaimIds: [asClaimId('clm_edge_late_sprint')],
-    provenance: PROVENANCE,
-    domain: 'people',
-    sensitivity: 'ordinary',
-    forgottenAt: null,
-  };
+    supportingClaimIds: [asClaimId(`clm_${id}`)],
+    ...extra,
+  });
 }
 
-function makeDriftHyperedge(id: string, actionId: string, goalId: string): OntologyHyperedge {
-  return {
-    v: 2,
-    id: asHyperedgeId(id),
-    userId: 'u-sam-rivera',
-    eventConceptId: asConceptId('cnc_dinner'),
-    trigger: 'late_work',
+function makeDriftHyperedge(id: string, actionId: string, goalId: string, extra = {}) {
+  return makeTestHyperedge(id, actionId, goalId, {
     summary: 'Working past 8pm skipped dinner with Mia',
     roles: [
       { role: 'cause', entityId: asEntityId(actionId) },
       { role: 'affected_goal', entityId: asEntityId(goalId) },
     ],
-    temporal: TEMPORAL,
-    lifecycle: 'happened',
     affect: { primaryEmotion: 'guilt', valence: -0.75, intensity: 0.8 },
-    parentHyperedgeId: null,
-    causalPrevIds: [],
-    causalNextIds: [],
-    evidenceClaimIds: [asClaimId('clm_hyper_missed_dinner')],
-    domain: 'people',
-    topicIds: [],
-    belief: BELIEF,
-    provenance: PROVENANCE,
-    sensitivity: 'ordinary',
-    embedding: null,
-    forgottenAt: null,
-  };
+    evidenceClaimIds: [asClaimId(`clm_${id}`)],
+    ...extra,
+  });
 }
 
 describe('BDI Goal-Value-Action Drift Detector', () => {
@@ -161,14 +80,14 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
     const actions = [
       makeAction('clm_act_1', 'ent_goal_dinner', 'conflicting', '2026-12-07T10:00:00.000Z'),
     ];
-    expect(detectBdiDrift({ desires, actions, nowIso: NOW, env: OFF })).toEqual({
+    expect(detectBdiDrift({ desires, actions, nowIso: NOW_ISO, env: OFF })).toEqual({
       enabled: false,
       insights: [],
       evaluatedDesires: 0,
       skippedStaleCount: 0,
       skippedForgottenCount: 0,
     });
-    expect(detectBdiDrift({ desires, actions, nowIso: NOW, env: {} }).enabled).toBe(false);
+    expect(detectBdiDrift({ desires, actions, nowIso: NOW_ISO, env: {} }).enabled).toBe(false);
   });
 
   it('detects concrete Goal-Value-Action misalignment with exact provenance claim IDs and non-judgmental framing', () => {
@@ -188,7 +107,7 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
       actions,
       edges: [edge],
       hyperedges: [hyperedge],
-      nowIso: NOW,
+      nowIso: NOW_ISO,
       env: ON,
     });
 
@@ -203,8 +122,8 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
     expect(insight.suppressedForSafety).toBe(false);
     expect(insight.provenanceClaimIds).toEqual([
       'clm_desire_ent_goal_dinner',
-      'clm_edge_late_sprint',
-      'clm_hyper_missed_dinner',
+      'clm_edg_conflict',
+      'clm_hyp_conflict',
       'clm_obs_1',
       'clm_obs_2',
     ]);
@@ -214,10 +133,93 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
     expect(insight.framingHint).not.toMatch(/failed|hypocrite|broken|lazy/i);
   });
 
+  it('excludes retracted, invalidated, quarantined, superseded, and expired edges & hyperedges from drift score and provenance', () => {
+    const desire = makeDesire('ent_goal_dinner');
+    const alignedActions = [
+      makeAction('clm_align_1', 'ent_goal_dinner', 'aligned', '2026-12-06T20:00:00.000Z'),
+      makeAction('clm_align_2', 'ent_goal_dinner', 'aligned', '2026-12-08T20:00:00.000Z'),
+    ];
+    const badEdges = [
+      makeConflictEdge('edg_retracted', 'ent_act', 'ent_goal_dinner', {
+        retractedAt: '2026-12-08T00:00:00.000Z',
+      }),
+      makeConflictEdge('edg_invalidated', 'ent_act', 'ent_goal_dinner', {
+        invalidatedAt: '2026-12-08T00:00:00.000Z',
+      }),
+      makeConflictEdge('edg_quarantined', 'ent_act', 'ent_goal_dinner', {
+        epistemicState: 'quarantined',
+      }),
+      makeConflictEdge('edg_superseded_ep', 'ent_act', 'ent_goal_dinner', {
+        epistemicState: 'superseded',
+      }),
+      makeConflictEdge('edg_expired', 'ent_act', 'ent_goal_dinner', {
+        temporal: { ...TEST_TEMPORAL, validTo: '2026-12-05T00:00:00.000Z' },
+      }),
+    ];
+    const badHyperedges = [
+      makeDriftHyperedge('hyp_expired', 'ent_act', 'ent_goal_dinner', {
+        temporal: { ...TEST_TEMPORAL, validTo: '2026-12-05T00:00:00.000Z' },
+      }),
+      makeDriftHyperedge('hyp_cancelled', 'ent_act', 'ent_goal_dinner', { lifecycle: 'cancelled' }),
+      makeDriftHyperedge('hyp_forgotten', 'ent_act', 'ent_goal_dinner', {
+        forgottenAt: '2026-12-08T00:00:00.000Z',
+      }),
+    ];
+
+    // With only aligned actions + excluded edges/hyperedges, zero drift should be emitted.
+    const cleanRes = detectBdiDrift({
+      desires: [desire],
+      actions: alignedActions,
+      edges: badEdges,
+      hyperedges: badHyperedges,
+      nowIso: NOW_ISO,
+      env: ON,
+    });
+    expect(cleanRes.insights).toEqual([]);
+
+    // With one real conflicting action + excluded edges/hyperedges, excluded IDs must never leak or inflate drift.
+    const baseline = detectBdiDrift({
+      desires: [desire],
+      actions: [
+        makeAction(
+          'clm_real_conflict',
+          'ent_goal_dinner',
+          'conflicting',
+          '2026-12-07T20:00:00.000Z'
+        ),
+      ],
+      nowIso: NOW_ISO,
+      env: ON,
+    });
+    const withExcluded = detectBdiDrift({
+      desires: [desire],
+      actions: [
+        makeAction(
+          'clm_real_conflict',
+          'ent_goal_dinner',
+          'conflicting',
+          '2026-12-07T20:00:00.000Z'
+        ),
+      ],
+      edges: badEdges,
+      hyperedges: badHyperedges,
+      nowIso: NOW_ISO,
+      env: ON,
+    });
+    expect(withExcluded.insights).toHaveLength(1);
+    expect(withExcluded.insights[0]!.driftScore).toBe(baseline.insights[0]!.driftScore);
+    expect(withExcluded.insights[0]!.supportingEdgeIds).toEqual([]);
+    expect(withExcluded.insights[0]!.supportingHyperedgeIds).toEqual([]);
+    expect(withExcluded.insights[0]!.provenanceClaimIds).toEqual([
+      'clm_desire_ent_goal_dinner',
+      'clm_real_conflict',
+    ]);
+  });
+
   it('respects staleness bounds, skips forgotten desires, and triggers Wrosch disengagement over >=21d span', () => {
     const staleDesire = makeDesire('ent_goal_old', {
       temporal: {
-        ...TEMPORAL,
+        ...TEST_TEMPORAL,
         recordedAt: '2026-07-01T10:00:00.000Z',
         lastConfirmedAt: '2026-07-01T10:00:00.000Z',
       },
@@ -227,7 +229,7 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
     });
     const longStalled = makeDesire('ent_goal_marathon', {
       temporal: {
-        ...TEMPORAL,
+        ...TEST_TEMPORAL,
         recordedAt: '2026-11-05T10:00:00.000Z',
         lastConfirmedAt: '2026-11-05T10:00:00.000Z',
       },
@@ -242,7 +244,7 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
       desires: [staleDesire, forgottenDesire, longStalled],
       actions,
       stalenessMaxDays: 60,
-      nowIso: NOW,
+      nowIso: NOW_ISO,
       env: ON,
     });
 
@@ -269,13 +271,18 @@ describe('BDI Goal-Value-Action Drift Detector', () => {
       { minorHoldActive: true },
       { distressLevel: 0.85 },
     ]) {
-      const res = detectBdiDrift({ desires: [desire], actions, safety, nowIso: NOW, env: ON });
+      const res = detectBdiDrift({ desires: [desire], actions, safety, nowIso: NOW_ISO, env: ON });
       expect(res.insights).toHaveLength(1);
       expect(res.insights[0]!.posture).toBe('hold_off');
       expect(res.insights[0]!.suppressedForSafety).toBe(true);
     }
 
-    const resTier = detectBdiDrift({ desires: [sensitiveDesire], actions, nowIso: NOW, env: ON });
+    const resTier = detectBdiDrift({
+      desires: [sensitiveDesire],
+      actions,
+      nowIso: NOW_ISO,
+      env: ON,
+    });
     expect(resTier.insights[0]!.posture).toBe('hold_off');
     expect(resTier.insights[0]!.suppressedForSafety).toBe(true);
   });

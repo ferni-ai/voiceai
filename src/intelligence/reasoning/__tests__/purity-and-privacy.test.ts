@@ -122,6 +122,25 @@ describe('PR 5.2 reasoning purity & per-module zero-PII logging', () => {
       calibrationBucket: 'direct_confirmed' as const,
     };
 
+    const hyperedgeWithPii = {
+      id: 'hyp_pii_1',
+      trigger: 'late_work_Sam Rivera',
+      summary:
+        'Sam Rivera missed dinner with Mia and Biscuit walk (555-0142, sam.rivera@example.com) — I feel completely trapped in my job',
+      roles: [
+        { role: 'cause', entityId: 'ent_sleep' },
+        { role: 'outcome', entityId: 'ent_energy' },
+        { role: 'affected_goal', entityId: 'ent_goal_1' },
+      ],
+      temporal,
+      lifecycle: 'happened' as const,
+      affect: { primaryEmotion: 'tired', valence: -0.7, intensity: 0.8 },
+      evidenceClaimIds: ['clm_hyp_1'],
+      belief,
+      sensitivity: 'ordinary' as const,
+      forgottenAt: null,
+    };
+
     simulateCounterfactual({
       sourceEntityId: 'ent_sleep',
       delta: 0.6,
@@ -136,11 +155,19 @@ describe('PR 5.2 reasoning purity & per-module zero-PII logging', () => {
           valence: 0.5,
           belief,
           temporal,
+          causalMeta: {
+            mechanism:
+              'Sam Rivera late work with Mia and Biscuit (555-0142, sam.rivera@example.com)',
+            lagHours: 12,
+            modifiableByCaller: true,
+            evidenceCount: 2,
+          },
           supportingClaimIds: ['clm_1'],
           sensitivity: 'ordinary',
           forgottenAt: null,
         },
       ],
+      hyperedges: [hyperedgeWithPii],
       nowIso: now,
       env,
     });
@@ -179,18 +206,34 @@ describe('PR 5.2 reasoning purity & per-module zero-PII logging', () => {
           valence: -0.8,
           belief,
           temporal,
+          causalMeta: {
+            mechanism: 'Sam Rivera missed dinner with Mia (555-0142, sam.rivera@example.com)',
+            lagHours: 4,
+            modifiableByCaller: true,
+            evidenceCount: 2,
+          },
           supportingClaimIds: ['clm_2'],
           sensitivity: 'ordinary',
           forgottenAt: null,
         },
       ],
+      hyperedges: [hyperedgeWithPii],
       nowIso: now,
       env,
     });
 
     const s1 = updateCoachingState(
       createInitialCoachingState('sess_privacy_01'),
-      { hedging: { elevated: true, confidence: 0.8 }, callerOpenness: 0.7 },
+      {
+        hedging: { elevated: true, confidence: 0.8 },
+        voiceTextMismatch: {
+          hasMismatch: true,
+          confidence: 0.72,
+          type: 'masked_distress_Mia_sam.rivera@example.com',
+        },
+        offeredStrategyId: 'plan_Sam Rivera_Biscuit_555-0142_I feel completely trapped in my job',
+        callerOpenness: 0.7,
+      },
       env
     );
     emitCoachingGuidance(s1, undefined, env);
