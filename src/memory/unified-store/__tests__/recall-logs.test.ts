@@ -23,13 +23,19 @@ vi.mock('../../embeddings.js', () => ({
 
 import { UnifiedMemoryStoreFacade } from '../facade.js';
 
+function createTestStore(): UnifiedMemoryStoreFacade {
+  const store = new UnifiedMemoryStoreFacade({ features: { useVectorSearch: true } as never });
+  const internals = store as unknown as Record<string, unknown>;
+  internals.ensureInitialized = async () => undefined;
+  internals.firestoreAdapter = { search: async () => [] };
+  internals.memoryAdapter = { search: async () => [] };
+  return store;
+}
+
 describe('UnifiedMemoryStoreFacade.recall logs', () => {
   it('carries the error class and the query length, never the query text', async () => {
-    const store = new UnifiedMemoryStoreFacade({ features: { useVectorSearch: true } as never });
-    const internals = store as unknown as Record<string, unknown>;
-    internals.ensureInitialized = async () => undefined;
-    internals.firestoreAdapter = { search: async () => [] };
-    internals.memoryAdapter = { search: async () => [] };
+    logged.length = 0;
+    const store = createTestStore();
 
     await store.recall({ userId: 'u1', query: SENTINEL } as never);
 
@@ -42,5 +48,14 @@ describe('UnifiedMemoryStoreFacade.recall logs', () => {
       expect.objectContaining({ userId: 'u1', queryLength: SENTINEL.length }),
       'Memory recall complete',
     ]);
+  });
+
+  it('skips query embedding when query is blank or whitespace-only', async () => {
+    logged.length = 0;
+    const store = createTestStore();
+
+    await store.recall({ userId: 'u1', query: '   ' } as never);
+
+    expect(logged).not.toContainEqual([expect.anything(), 'Failed to generate query embedding']);
   });
 });

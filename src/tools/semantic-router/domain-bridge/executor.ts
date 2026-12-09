@@ -15,6 +15,7 @@ import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
 import type { ToolMapping } from './types.js';
 import { generateFallbackResponse } from './fallbacks.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
+import { routedFailure } from './routed-failure.js';
 
 const log = createLogger({ module: 'domain-bridge' });
 
@@ -152,6 +153,10 @@ export async function executeDomainTool(
           data: { result },
         };
       }
+
+      // A tool's own { success: false } is a failure in its words (ROUTER_STRUCTURED_FAILURE)
+      const failed = routedFailure(result, domainTool);
+      if (failed) return failed;
 
       // If already a result object, return as-is
       return {

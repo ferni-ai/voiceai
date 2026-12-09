@@ -131,6 +131,7 @@
         "src/agents/personas/persona-growth-after-call.ts",
         "src/agents/personas/persona-growth-recall.ts",
         "src/agents/personas/turn-notes-guarded.ts",
+        "src/agents/personas/context-packet/turn-packet.ts",
         "src/agents/group-conversation/roundtable-turns.ts",
         "src/agents/multi-agent/agent-setup.ts",
         "src/agents/multi-agent/first-turn-defer.ts",
@@ -272,7 +273,7 @@
     },
     "privacy": {
       "paths": ["src/**", "apps/**", "!**/*.md"],
-      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript)"
+      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|opener-reason|opening-line|outbound-call-context)"
     },
     "evaluator": {
       "paths": [

@@ -588,6 +588,11 @@ describe('store allowlist', () => {
       expect(WITHHELD_STORES, sub).toHaveProperty(sub);
   });
 
+  it("withholds a missed call's retry offer, an in-flight queue like deferred_calls (#4547)", () => {
+    expect(WITHHELD_STORES).toHaveProperty('call_retry_offers');
+    expect(WITHHELD_STORES).toHaveProperty('deferred_calls');
+  });
+
   it('never also allowlists a withheld store', () => {
     const exported = Object.values(EXPORTED_STORES).flat();
     expect(exported.filter((s) => s in WITHHELD_STORES)).toEqual([]);

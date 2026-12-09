@@ -1,16 +1,21 @@
 /**
  * #4747: when iTunes can't be reached (timeout, error, open circuit) every music reply says so,
  * and never "couldn't find", which is kept for a search that really found nothing. iTunes is
- * stubbed at fetch; the audio player is a stub that starts unless a row says otherwise. Names
- * are fictional.
+ * stubbed at fetch; the audio player is a stub that starts unless a row says otherwise. Also:
+ * the listening preview wrapper follows only a start that settled, and names the track; music
+ * search never offers an empty list (#4777). Names are fictional.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findTrack, MUSIC_UNREACHABLE, searchItunes } from '../../../../services/itunes.js';
-import { resetAllCircuitBreakers } from '../../../../utils/circuit-breaker.js';
+import { getCircuitBreaker, resetAllCircuitBreakers } from '../../../../utils/circuit-breaker.js';
 import { playAmbientMusic } from '../ambient-play.js';
 import { playMusicUnified, playViaItunes, searchMusic, suggestAndPlayMusic } from '../music.js';
 
-const stub = vi.hoisted(() => ({ starts: true, musicOn: true }));
+const stub = vi.hoisted(() => ({
+  starts: true,
+  musicOn: true,
+  play: undefined as undefined | (() => Promise<boolean>),
+}));
 
 vi.mock('../../../../config/environment.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -20,7 +25,7 @@ vi.mock('../../../../audio/index.js', async (importOriginal) => {
   const player = {
     isInitialized: () => true, waitForInitialization: async () => true, getSessionId: () => 's1',
     getState: () => 'ready', isCurrentlyPlaying: () => false, isPlaying: () => false,
-    getCurrentPlayingTrack: () => null, playFromUrl: async () => stub.starts, crossfadeTo: async () => stub.starts,
+    getCurrentPlayingTrack: () => null, playFromUrl: async () => (stub.play ? stub.play() : stub.starts), crossfadeTo: async () => stub.starts,
     addToQueue: () => undefined,
   }; // prettier-ignore
   return {
@@ -30,7 +35,7 @@ vi.mock('../../../../audio/index.js', async (importOriginal) => {
   };
 });
 
-type Backend = 'timeout' | 'error' | 'http503' | 'empty' | 'nopreview' | 'ok';
+type Backend = 'timeout' | 'error' | 'http503' | 'empty' | 'countonly' | 'nopreview' | 'ok';
 let backend: Backend = 'ok';
 const TRACK = {
   trackId: 1, trackName: 'Cedar Porch', artistName: 'The Quiet Ferns', collectionName: 'Porch Songs',
@@ -42,7 +47,7 @@ async function fakeFetch(url: string): Promise<unknown> {
   if (backend === 'timeout') throw Object.assign(new Error('aborted'), { name: 'TimeoutError' });
   if (backend === 'error') throw new Error('socket hang up');
   const results = { ok: [TRACK], nopreview: [{ ...TRACK, previewUrl: '' }] }[backend as 'ok'] ?? [];
-  const body = { resultCount: results.length, results };
+  const body = { resultCount: backend === 'countonly' ? 3 : results.length, results };
   return {
     ok: backend !== 'http503',
     status: backend === 'http503' ? 503 : 200,
@@ -68,6 +73,8 @@ afterEach(() => {
   backend = 'ok';
   stub.starts = true;
   stub.musicOn = true;
+  stub.play = undefined;
+  vi.restoreAllMocks();
 });
 
 describe('music when iTunes cannot be reached (#4747)', () => {
@@ -99,6 +106,16 @@ describe('music when iTunes cannot be reached (#4747)', () => {
     expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
   }); // prettier-ignore
 
+  it('a breaker that opens between the check and the call reads as unreachable, never not-found', async () => {
+    backend = 'error';
+    for (let i = 0; i < 5; i++) await searchItunes('Slow Tide');
+    vi.spyOn(getCircuitBreaker('itunes-api'), 'canRequest').mockReturnValue(true); // the call itself throws
+    const calls = vi.mocked(fetch).mock.calls.length;
+    expect(await searchItunes('Slow Tide')).toEqual({ resultCount: 0, results: [], unavailable: true });
+    expect(await findTrack('Slow Tide')).toEqual({ found: false, unavailable: true, error: MUSIC_UNREACHABLE });
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+  }); // prettier-ignore
+
   it.each(FAILURES.flatMap((b) => Object.keys(replies).map((tool) => [tool, b] as const)))(
     '%s on a backend %s says music is unreachable',
     async (tool, b) => {
@@ -125,7 +142,7 @@ describe('music when iTunes cannot be reached (#4747)', () => {
 
 describe('"play X by Y" without Spotify: the preview wrapper only follows a preview that started', () => {
   const ask = 'play Harbor Lights by Marigold Static'; // the listening path, not ambient
-  const WRAPPED = /taste of|a preview\.\.\.|30 seconds of|on Spotify/i;
+  const WRAPPED = /taste of|a preview|30 seconds of|on Spotify/i;
   beforeEach(() => vi.stubEnv('MUSIC_HONEST_WHEN_UNLINKED', 'false'));
 
   it('a real empty search gives the not-found line, never a preview', async () => {
@@ -161,9 +178,75 @@ describe('"play X by Y" without Spotify: the preview wrapper only follows a prev
     expect(reply).not.toMatch(WRAPPED);
   });
 
-  it('a preview that started is wrapped, naming the track it started', async () => {
-    for (let i = 0; i < 12; i++) {
-      expect(await playMusicUnified(ask)).toMatch(/taste of Cedar Porch|a preview\.\.\.|30 seconds of Cedar Porch/);
+  it.each([0, 0.4, 0.8])(
+    'a preview that started is wrapped, naming the track (line at %s)',
+    async (r) => {
+      vi.spyOn(Math, 'random').mockReturnValue(r);
+      const reply = await playMusicUnified(ask);
+      expect(reply).toMatch(WRAPPED);
+      expect(reply).toMatch(/Cedar Porch/);
     }
-  }); // prettier-ignore
+  );
+
+  it('a start that fails after a delay is not wrapped as playing', async () => {
+    stub.play = () =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve(false), 30);
+      });
+    const reply = await playMusicUnified(ask);
+    expect(reply).toMatch(/Cedar Porch/);
+    expect(reply).not.toMatch(WRAPPED);
+  });
+
+  it('a start that throws is not wrapped as playing', async () => {
+    stub.play = () => Promise.reject(new Error('mixer closed'));
+    expect(await playMusicUnified(ask)).not.toMatch(WRAPPED);
+  });
+
+  it('onStarted fires once, with the track, only after the start settles', async () => {
+    const seen: [string, boolean][] = [];
+    let settled = false;
+    const startIn30 = (ok: boolean) => () =>
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => {
+          settled = true;
+          resolve(ok);
+        }, 30);
+      });
+    stub.play = startIn30(true);
+    await playViaItunes('Harbor Lights by Marigold Static', undefined, (t) =>
+      seen.push([t, settled])
+    );
+    expect(seen).toEqual([['Cedar Porch', true]]);
+    [settled, stub.play] = [false, startIn30(false)];
+    await playViaItunes('Harbor Lights by Marigold Static', undefined, (t) =>
+      seen.push([t, settled])
+    );
+    expect(seen).toEqual([['Cedar Porch', true]]); // a failed start never reports
+  });
+});
+
+describe('music search never offers an empty list (#4777)', () => {
+  it.each(['countonly', 'nopreview'] as const)(
+    'searchMusic with %s results offers nothing to pick, never an empty list',
+    async (b) => {
+      backend = b;
+      for (const r of [0, 0.3, 0.6, 0.9]) {
+        vi.spyOn(Math, 'random').mockReturnValue(r);
+        const reply = await searchMusic('Velvet Orchard');
+        expect(reply).not.toMatch(/:\n\s*\n/);
+        expect(reply).not.toMatch(/which one|play one|catch your ear|calling to you/i);
+        expect(reply).toMatch(/Velvet Orchard/);
+      }
+    }
+  );
+
+  it('searchMusic with a playable track lists it under an intro', async () => {
+    for (const r of [0, 0.3, 0.6, 0.9]) {
+      vi.spyOn(Math, 'random').mockReturnValue(r);
+      expect(await searchMusic('Velvet Orchard')).toMatch(
+        /:\n1\. "Cedar Porch" by The Quiet Ferns\n/
+      );
+    }
+  });
 });

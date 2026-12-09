@@ -279,7 +279,7 @@ async function playViaItunesWithListeningFallback(query: string): Promise<string
   if (play.track === undefined) return result;
   const fallbackResponses = [
     `Here's a taste of ${play.track}... open Spotify to hear the full thing!`,
-    `Playing a preview... the full song is on Spotify if you open it yourself.`,
+    `Playing a preview of ${play.track}... the full song is on Spotify if you open it yourself.`,
     `Here's 30 seconds of ${play.track}. The full track's on Spotify when you're ready!`,
   ];
   return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
@@ -626,18 +626,18 @@ async function playViaSpotify(query: string): Promise<string> {
 export async function searchMusic(query: string, limit = 5): Promise<string> {
   const results = await searchItunes(query, limit);
   if (results.unavailable) return MUSIC_UNREACHABLE; // a failure, not a not-found (#4747)
-  if (results.resultCount === 0) {
+  const playable = results.results.filter((t) => t.previewUrl).slice(0, 5); // what can be read out
+  if (playable.length === 0) {
+    // Decided on that list, not on resultCount: hits with no preview offer nothing (#4777).
     const noResultsResponses = [
-      `Couldn't find anything matching "${query}". <break time=\"200ms\"/>Try a different search?`,
+      `Couldn't find anything playable for "${query}". <break time=\"200ms\"/>Try a different search?`,
       `Drawing a blank on "${query}". <break time=\"150ms\"/>Maybe try a different spelling or another song?`,
       `No luck with "${query}". <break time=\"200ms\"/>What else you got?`,
     ];
     return noResultsResponses[Math.floor(Math.random() * noResultsResponses.length)];
   }
 
-  const trackList = results.results
-    .filter((t) => t.previewUrl)
-    .slice(0, 5)
+  const trackList = playable
     .map((t, i) => `${i + 1}. "${t.trackName}" by ${t.artistName}`)
     .join('\n');
 
