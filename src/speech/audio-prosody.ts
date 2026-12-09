@@ -19,7 +19,8 @@
  * - ./audio-prosody/analyzer.ts - Main analyzer class
  * - ./audio-prosody/feature-extraction.ts - Audio processing
  * - ./audio-prosody/emotion-mapping.ts - Emotion classification
- * - ./audio-prosody/session-management.ts - Session handling & metrics
+ * - ./audio-prosody/session-management.ts - Session-scoped analyzers
+ * - ./audio-prosody/prosody-metrics.ts - Session-scoped prosody metrics
  */
 
 // Re-export everything from the new module structure
