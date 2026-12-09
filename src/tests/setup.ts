@@ -386,16 +386,7 @@ vi.mock('../services/superhuman/firestore-utils.js', () => ({
     recentDegradations: [],
     lastDegradationAt: null,
   })),
-  getSuperhmanHealth: vi.fn(() => ({
-    dbAvailable: true,
-    initialized: true,
-    initializationError: null,
-    degradationCount: 0,
-    recentDegradations: [],
-    lastDegradationAt: null,
-  })),
   resetFirestoreInstance: vi.fn(),
-  SUPERHUMAN_SERVICES: [],
 }));
 
 // Global test setup
