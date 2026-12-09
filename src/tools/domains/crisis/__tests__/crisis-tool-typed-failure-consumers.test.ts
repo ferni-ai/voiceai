@@ -15,7 +15,10 @@ import {
   runFTISRouting,
 } from '../../../../agents/processors/tool-routing-integration.js';
 import { toolRegistry } from '../../../registry/index.js';
-import { registerMapping } from '../../../semantic-router/domain-bridge/index.js';
+import {
+  executeDomainTool,
+  registerMapping,
+} from '../../../semantic-router/domain-bridge/index.js';
 import {
   initializeIntelligentRouter,
   startIntelligentRouting,
@@ -288,6 +291,23 @@ describe.each(SEMANTIC)('a failing non-safety tool auto-executed by the %s', (_n
       });
       expect(h.marks, flag).toEqual([`${SESSION.sessionId}:${OTHER.intent}`]);
     }
+  });
+
+  it('with ROUTER_STRUCTURED_FAILURE on too: its returned failure is not spoken and not marked done', async () => {
+    vi.stubEnv(FLAG, 'on');
+    vi.stubEnv('ROUTER_STRUCTURED_FAILURE', 'on');
+    const bridged = await executeDomainTool(OTHER.intent, {}, { ...CTX, services: null });
+    expect(bridged).toMatchObject({ success: false, error: OTHER_FAILURE.error });
+    expect(bridged.spokenFailure).toBeUndefined();
+    const routed = await otherFailing(() => start(LINE, CTX));
+    const spoken = applyRoutingResult(routed, { crisisDetected: false, latencyMs: 1 });
+    // A failure in its own words (#4812), never a safety tool's spokenFailure (#4744).
+    expect(routed).toMatchObject({ executed: false });
+    expect([routed.error, routed.output]).toContain(OTHER_FAILURE.error);
+    expect(routed.spokenFailure).toBeUndefined();
+    expect(spoken).toMatchObject({ bypassLLM: false });
+    expect(spoken.toolResult).toBeUndefined();
+    expect(h.marks).toEqual([]);
   });
 
   it('flag on or off: its thrown failure is not spoken and not marked done', async () => {
