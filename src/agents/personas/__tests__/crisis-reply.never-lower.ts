@@ -357,6 +357,8 @@ export const SHOWN_ON: Readonly<Record<string, Shown>> = {
     call: 'a friend at risk',
     raises: ['for them', 'emergency'],
   },
+  // One labelled, budgeted packet as the turn's reminder; on a crisis call it carries no memories (#4478).
+  CONTEXT_PACKET: { call: 'ordinary' },
   FERNI_STATE: { call: 'ordinary' },
   // Loss without a death word reads heavy: it only holds laughs, play and bright sounds back.
   HEAVY_MOMENT_WIDER: { call: 'a quiet loss' },
