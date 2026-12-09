@@ -31,6 +31,7 @@ import {
   memoryOneStoreMode,
   readCanonicalRecallFacts,
   runShadowCanonicalRead,
+  startShadowCanonicalRead,
   type RawCanonicalFactDoc,
 } from './one-store-reader.js';
 import { peopleOf } from './people.js';
@@ -402,10 +403,16 @@ export async function loadRecallSnapshot(
   const mode = memoryOneStoreMode(env);
   const useCanonical = mode === 'on' && typeof store.canonicalFacts === 'function';
   const useShadow = mode === 'shadow' && typeof store.canonicalFacts === 'function';
-  const canonicalPromise = useShadow ? store.canonicalFacts!(userId) : undefined;
+  const shadowLoader = useShadow
+    ? startShadowCanonicalRead(() => store.canonicalFacts!(userId))
+    : undefined;
   const [rawFacts, rawCanonical, rawSummaries, forgotten] = await Promise.all([
-    useCanonical ? Promise.resolve<Array<Record<string, unknown>>>([]) : store.facts(userId).catch(() => []),
-    useCanonical ? store.canonicalFacts!(userId).catch((): RawCanonicalFactDoc[] => []) : Promise.resolve<RawCanonicalFactDoc[]>([]),
+    useCanonical
+      ? Promise.resolve<Array<Record<string, unknown>>>([])
+      : store.facts(userId).catch(() => []),
+    useCanonical
+      ? store.canonicalFacts!(userId).catch((): RawCanonicalFactDoc[] => [])
+      : Promise.resolve<RawCanonicalFactDoc[]>([]),
     store
       .summaries(userId)
       .then((all) => all.map(undisputed))
@@ -417,11 +424,12 @@ export async function loadRecallSnapshot(
   // Topics that can't be read: nothing that might be about one is recalled
   // (fails closed, like episode quotes). Facts, threads and jokes alike.
   if (forgotten === null) {
-    canonicalPromise?.catch(() => undefined);
     return { facts: [], followUps: [], insideJokes: [] };
   }
   const facts = useCanonical
-    ? withoutPersonaSubjects(dedupeFacts(readCanonicalRecallFacts(rawCanonical, forgotten, { env }).facts))
+    ? withoutPersonaSubjects(
+        dedupeFacts(readCanonicalRecallFacts(rawCanonical, forgotten, { env }).facts)
+      )
     : withoutPersonaSubjects(
         dedupeFacts(
           rawFacts
@@ -435,7 +443,9 @@ export async function loadRecallSnapshot(
               confidence: confidenceOf(d.confidence),
               ...(typeof d.extractedAt === 'string' ? { extractedAt: d.extractedAt } : {}),
               ...(typeof d.factType === 'string' ? { factType: d.factType } : {}),
-              ...(typeof d.temporalContext === 'string' ? { temporalContext: d.temporalContext } : {}),
+              ...(typeof d.temporalContext === 'string'
+                ? { temporalContext: d.temporalContext }
+                : {}),
               ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
               ...validityFields(d, env),
             }))
@@ -443,8 +453,8 @@ export async function loadRecallSnapshot(
             .filter((f) => !isForgotten(`${f.entity} ${f.key} ${f.value}`, forgotten))
         )
       );
-  if (canonicalPromise) {
-    await runShadowCanonicalRead(facts, () => canonicalPromise, forgotten, env);
+  if (shadowLoader) {
+    await runShadowCanonicalRead(facts, shadowLoader, forgotten, env);
   }
   const followUps: string[] = [];
   for (const s of rawSummaries) {

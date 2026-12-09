@@ -103,7 +103,8 @@ function asWorldFactShape(id: string, d: Record<string, unknown>): WorldFactShap
   }
   const src = d.source && typeof d.source === 'object' ? (d.source as Record<string, unknown>) : {};
   const sessionId = typeof src.sessionId === 'string' ? src.sessionId : 'backfill';
-  const quote = typeof src.quote === 'string' ? src.quote : typeof d.quote === 'string' ? d.quote : undefined;
+  const quote =
+    typeof src.quote === 'string' ? src.quote : typeof d.quote === 'string' ? d.quote : undefined;
   return {
     id,
     subject: d.subject,
@@ -111,7 +112,12 @@ function asWorldFactShape(id: string, d: Record<string, unknown>): WorldFactShap
     ...(typeof d.relation === 'string' ? { relation: d.relation } : {}),
     attribute: d.attribute,
     value: d.value,
-    validFrom: typeof d.validFrom === 'string' ? d.validFrom : typeof d.validAt === 'string' ? d.validAt : d.observedAt,
+    validFrom:
+      typeof d.validFrom === 'string'
+        ? d.validFrom
+        : typeof d.validAt === 'string'
+          ? d.validAt
+          : d.observedAt,
     validTo: typeof d.validTo === 'string' ? d.validTo : null,
     observedAt: d.observedAt,
     confidence: d.confidence,
@@ -124,10 +130,16 @@ function asWorldFactShape(id: string, d: Record<string, unknown>): WorldFactShap
   };
 }
 
-function withBackfillKey(mapped: MappedFact, collection: 'dynamic_facts' | 'world_facts', id: string): FactProposal | null {
+function withBackfillKey(
+  mapped: MappedFact,
+  collection: 'dynamic_facts' | 'world_facts',
+  id: string
+): FactProposal | null {
   if (mapped.op === 'noop') return null;
   const suffix = mapped.proposal.sourceKey.endsWith(':relation') ? ':relation' : '';
-  const sourceKey = `backfill:${collection}:${id}${suffix}`.replace(/[^\w:.@+-]/g, '_').slice(0, 200);
+  const sourceKey = `backfill:${collection}:${id}${suffix}`
+    .replace(/[^\w:.@+-]/g, '_')
+    .slice(0, 200);
   return { ...mapped.proposal, sourceKey };
 }
 

@@ -41,19 +41,11 @@ export function firestoreFactsBackfillPort(db: Firestore): FactsBackfillPort {
       return topics;
     },
     async listDynamicFacts(userId) {
-      const snap = await db
-        .collection('bogle_users')
-        .doc(userId)
-        .collection('dynamic_facts')
-        .get();
+      const snap = await db.collection('bogle_users').doc(userId).collection('dynamic_facts').get();
       return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
     },
     async listWorldFacts(userId) {
-      const snap = await db
-        .collection('bogle_users')
-        .doc(userId)
-        .collection('world_facts')
-        .get();
+      const snap = await db.collection('bogle_users').doc(userId).collection('world_facts').get();
       return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
     },
     async propose(userId, proposal, env) {

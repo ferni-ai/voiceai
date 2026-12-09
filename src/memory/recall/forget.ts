@@ -60,7 +60,11 @@ import {
   forgetGenerationSeen,
   noteUnstoredForget,
 } from '../adapters/firestore/forgotten-store.js';
-import { EMPTY_CASCADE_COUNTS, runForgetHardDeleteCascade, type ForgetCascadeCounts } from '../adapters/firestore/forget-cascade.js';
+import {
+  deletedCascadeRefs,
+  runForgetHardDeleteCascade,
+  type CascadeHardDeleteFn,
+} from '../adapters/firestore/forget-cascade.js';
 import { closeForgottenFollowUps } from './forget-follow-ups.js';
 import {
   closeForgottenOpenLoops,
@@ -119,8 +123,8 @@ export interface ForgetStore {
   markWorldFacts?: (userId: string, ids: string[], at: string, wrong?: boolean) => Promise<void>;
   /** Clears the profile's last summaries that `about` matches (#2767). */
   clearSummaries?: (userId: string, about: (text: string) => boolean) => Promise<void>;
-  /** Hard-deletes across facts, sourceRefs, summaries, embeddings, open_loops, teammate notes (#2720). */
-  cascadeHardDelete?: (userId: string, about: (text: string) => boolean, deletedRefs: readonly StoredFactRef[]) => Promise<ForgetCascadeCounts>;
+  /** Hard-deletes across facts, sourceRefs, summaries, embeddings, open_loops, notes (#2720). */
+  cascadeHardDelete?: CascadeHardDeleteFn;
 }
 
 /** A world fact as forget and dispute read it (world-model/temporal's TemporalFact, structurally). */
@@ -197,12 +201,7 @@ export async function forgetTopic(
   // left for the next call start. Last, so a failure leaves only this to
   // retry; it throws, and the caller is told the forget didn't go through.
   if (deleteFacts && store.cascadeHardDelete) {
-    const hiddenKeys = new Set(hidden.map((h) => `${h.collection}:${h.id}`));
-    await store.cascadeHardDelete(
-      userId,
-      matchesTopic,
-      marking.filter((m) => !hiddenKeys.has(`${m.collection}:${m.id}`))
-    );
+    await store.cascadeHardDelete(userId, matchesTopic, deletedCascadeRefs(marking, hidden));
   }
   await store.clearSummaries?.(userId, matchesTopic);
   const deleted = marking.length - hidden.length;
@@ -496,10 +495,8 @@ export const firestoreForgetStore: ForgetStore = {
     });
     forgetCallStartReads(userId); // the next call-start read sees the cleared summaries
   },
-  async cascadeHardDelete(userId, about, deletedRefs) {
-    const db = getFirestoreDb();
-    return db ? runForgetHardDeleteCascade(db, userId, about, deletedRefs) : EMPTY_CASCADE_COUNTS;
-  },
+  cascadeHardDelete: (userId, about, deletedRefs) =>
+    runForgetHardDeleteCascade(getFirestoreDb(), userId, about, deletedRefs),
 };
 
 /** The topics recorded in `db` (memory_state/forgotten), parsed as parseTopics does. */

@@ -214,9 +214,13 @@ describe('backfillUserFacts idempotent batched backfill', () => {
     expect(rCorrupt.skippedReason).toBe('forgotten_unreadable');
     expect(rCorrupt.written).toBe(0);
 
-    const rAnon = await backfillUserFacts('anon:guest-1', firestoreFactsBackfillPort(fakeMinor.db), {
-      now: NOW,
-    });
+    const rAnon = await backfillUserFacts(
+      'anon:guest-1',
+      firestoreFactsBackfillPort(fakeMinor.db),
+      {
+        now: NOW,
+      }
+    );
     expect(rAnon.skippedReason).toBe('not_member');
   });
 });

@@ -385,7 +385,9 @@ function validateV2Extras(p: FactProposal): boolean {
   if (
     p.validTo !== undefined &&
     p.validTo !== null &&
-    (typeof p.validTo !== 'string' || !p.validTo.includes('T') || Number.isNaN(Date.parse(p.validTo)))
+    (typeof p.validTo !== 'string' ||
+      !p.validTo.includes('T') ||
+      Number.isNaN(Date.parse(p.validTo)))
   ) {
     return false;
   }

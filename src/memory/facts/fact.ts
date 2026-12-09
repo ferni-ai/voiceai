@@ -125,8 +125,7 @@ const ID = /^[\w:.@+-]{1,200}$/;
 export const isFactId = (x: unknown): x is string => typeof x === 'string' && ID.test(x);
 const SOURCE_REF =
   /^(?:dynamic_facts|world_facts|extracted_facts|summaries|open_loops|teammate_notes):[\w:.@+-]{1,200}$/;
-export const isSourceRef = (x: unknown): x is string =>
-  typeof x === 'string' && SOURCE_REF.test(x);
+export const isSourceRef = (x: unknown): x is string => typeof x === 'string' && SOURCE_REF.test(x);
 const SCOPE_TAG = /^[\w:.-]{1,64}$/;
 export const isValidScopeTag = (x: unknown): x is string =>
   typeof x === 'string' && SCOPE_TAG.test(x);

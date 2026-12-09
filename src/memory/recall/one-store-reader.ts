@@ -222,6 +222,24 @@ function computeShadowParityMetrics(
 }
 
 /**
+ * Eagerly starts a shadow canonical read and attaches an immediate rejection handler so a
+ * fast-rejecting store cannot emit an unhandledRejection while sibling reads are pending.
+ */
+export function startShadowCanonicalRead(
+  load: () => Promise<readonly RawCanonicalFactDoc[]>
+): () => Promise<readonly RawCanonicalFactDoc[]> {
+  const settled = load().then(
+    (docs) => ({ ok: true as const, docs }),
+    (error: unknown) => ({ ok: false as const, error })
+  );
+  return async () => {
+    const res = await settled;
+    if (!res.ok) throw res.error;
+    return res.docs;
+  };
+}
+
+/**
  * Runs canonical recall in shadow mode alongside legacy recall and logs zero-PII parity
  * metrics only. Never throws and never alters the legacy snapshot returned to the caller.
  */

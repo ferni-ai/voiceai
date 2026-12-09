@@ -145,7 +145,10 @@ export async function addForgottenTopic(
     const askedList = Array.isArray(rawAsked) ? rawAsked.map(String) : [];
     const nextAsked = asked && !askedList.includes(asked) ? [...askedList, asked] : askedList;
     const next =
-      Math.max(parseGeneration(doc.exists ? doc.data()?.generation : undefined), forgetGenerationSeen(userId)) + 1;
+      Math.max(
+        parseGeneration(doc.exists ? doc.data()?.generation : undefined),
+        forgetGenerationSeen(userId)
+      ) + 1;
     tx.set(
       ref,
       {
@@ -183,7 +186,10 @@ export async function bumpForgetGeneration(
     const generation = await db.runTransaction(async (tx) => {
       const doc = await tx.get(ref);
       const next =
-        Math.max(parseGeneration(doc.exists ? doc.data()?.generation : undefined), forgetGenerationSeen(userId)) + 1;
+        Math.max(
+          parseGeneration(doc.exists ? doc.data()?.generation : undefined),
+          forgetGenerationSeen(userId)
+        ) + 1;
       tx.set(ref, { generation: next }, { merge: true });
       return next;
     });

@@ -93,7 +93,13 @@ describe('MEMORY_ONE_STORE=off byte-identical parity', () => {
     const canonicalFacts = vi.fn(async () => [makeV2Doc('c1')]);
     const legacyFacts = [
       { entityName: 'User', key: 'city', value: 'Austin', confidence: 0.9, extractedAt: NOW },
-      { entityName: 'Biscuit', key: 'breed', value: 'golden retriever', confidence: 0.85, extractedAt: NOW },
+      {
+        entityName: 'Biscuit',
+        key: 'breed',
+        value: 'golden retriever',
+        confidence: 0.85,
+        extractedAt: NOW,
+      },
     ];
     const summaries = [{ callerProvenance: 1, followUpItems: ['Ask how Biscuit liked the park'] }];
     const baseStore: RecallStore = {
@@ -126,8 +132,20 @@ describe('MEMORY_ONE_STORE=shadow zero-PII parity logging', () => {
     ];
     const store: RecallStore = {
       facts: async () => [
-        { entityName: 'Sam Rivera', key: 'employer', value: 'Larkspur Oncology', confidence: 0.9, extractedAt: NOW },
-        { entityName: 'Biscuit', key: 'breed', value: 'golden retriever', confidence: 0.88, extractedAt: NOW },
+        {
+          entityName: 'Sam Rivera',
+          key: 'employer',
+          value: 'Larkspur Oncology',
+          confidence: 0.9,
+          extractedAt: NOW,
+        },
+        {
+          entityName: 'Biscuit',
+          key: 'breed',
+          value: 'golden retriever',
+          confidence: 0.88,
+          extractedAt: NOW,
+        },
       ],
       canonicalFacts: async () => [
         makeV2Doc('c-emp', {
@@ -147,8 +165,12 @@ describe('MEMORY_ONE_STORE=shadow zero-PII parity logging', () => {
       forgotten: async () => [],
     };
 
-    const legacyBaseline = await loadRecallSnapshot(store, 'u-sam-shadow', 3, { MEMORY_ONE_STORE: 'off' });
-    const shadowSnap = await loadRecallSnapshot(store, 'u-sam-shadow', 3, { MEMORY_ONE_STORE: 'shadow' });
+    const legacyBaseline = await loadRecallSnapshot(store, 'u-sam-shadow', 3, {
+      MEMORY_ONE_STORE: 'off',
+    });
+    const shadowSnap = await loadRecallSnapshot(store, 'u-sam-shadow', 3, {
+      MEMORY_ONE_STORE: 'shadow',
+    });
     expect(shadowSnap).toEqual(legacyBaseline);
 
     const newLogs = logCalls.slice(startIdx);
@@ -182,7 +204,9 @@ describe('MEMORY_ONE_STORE=shadow zero-PII parity logging', () => {
   it('survives canonical store errors in shadow mode without altering legacy recall or leaking PII', async () => {
     const startIdx = logCalls.length;
     const store: RecallStore = {
-      facts: async () => [{ entityName: 'User', key: 'city', value: 'Austin', confidence: 0.9, extractedAt: NOW }],
+      facts: async () => [
+        { entityName: 'User', key: 'city', value: 'Austin', confidence: 0.9, extractedAt: NOW },
+      ],
       canonicalFacts: async () => {
         throw new RangeError('Sam Rivera sensitive-err-sentinel-99');
       },
@@ -210,7 +234,9 @@ describe('MEMORY_ONE_STORE=shadow zero-PII parity logging', () => {
 
 describe('MEMORY_ONE_STORE=on canonical recall filtering', () => {
   it('serves active canonical OntologyClaim + upcast v1 entries and excludes quarantined/retracted/superseded/expired/forgotten', async () => {
-    const legacySpy = vi.fn(async () => [{ entityName: 'User', key: 'city', value: 'LEGACY_ONLY', confidence: 0.9 }]);
+    const legacySpy = vi.fn(async () => [
+      { entityName: 'User', key: 'city', value: 'LEGACY_ONLY', confidence: 0.9 },
+    ]);
     const v1Active: RawCanonicalFactDoc = {
       id: 'v1-pet',
       data: {
@@ -234,14 +260,50 @@ describe('MEMORY_ONE_STORE=on canonical recall filtering', () => {
     };
     const canonicalDocs: RawCanonicalFactDoc[] = [
       makeV2Doc('active-city', { subjectId: 'self', attribute: 'city', value: 'Austin' }),
-      makeV2Doc('future-bounded', { subjectId: 'person:mia', attribute: 'goal', value: 'run spring marathon', validTo: FUTURE }),
+      makeV2Doc('future-bounded', {
+        subjectId: 'person:mia',
+        attribute: 'goal',
+        value: 'run spring marathon',
+        validTo: FUTURE,
+      }),
       v1Active,
-      makeV2Doc('quarantined-1', { subjectId: 'self', attribute: 'employer', value: 'Quarantined Corp', epistemicState: 'quarantined' }),
-      makeV2Doc('retracted-1', { subjectId: 'self', attribute: 'role', value: 'Retracted Role', epistemicState: 'retracted', retractedByUser: true }),
-      makeV2Doc('superseded-1', { subjectId: 'self', attribute: 'city', value: 'Denver', epistemicState: 'superseded', retiredAt: PAST }),
-      makeV2Doc('forgotten-at-1', { subjectId: 'self', attribute: 'goal', value: 'Hidden Goal', forgottenAt: NOW }),
-      makeV2Doc('forgotten-topic-1', { subjectId: 'self', attribute: 'employer', value: 'Larkspur Labs' }),
-      makeV2Doc('expired-1', { subjectId: 'self', attribute: 'goal', value: 'Expired Goal', validTo: PAST }),
+      makeV2Doc('quarantined-1', {
+        subjectId: 'self',
+        attribute: 'employer',
+        value: 'Quarantined Corp',
+        epistemicState: 'quarantined',
+      }),
+      makeV2Doc('retracted-1', {
+        subjectId: 'self',
+        attribute: 'role',
+        value: 'Retracted Role',
+        epistemicState: 'retracted',
+        retractedByUser: true,
+      }),
+      makeV2Doc('superseded-1', {
+        subjectId: 'self',
+        attribute: 'city',
+        value: 'Denver',
+        epistemicState: 'superseded',
+        retiredAt: PAST,
+      }),
+      makeV2Doc('forgotten-at-1', {
+        subjectId: 'self',
+        attribute: 'goal',
+        value: 'Hidden Goal',
+        forgottenAt: NOW,
+      }),
+      makeV2Doc('forgotten-topic-1', {
+        subjectId: 'self',
+        attribute: 'employer',
+        value: 'Larkspur Labs',
+      }),
+      makeV2Doc('expired-1', {
+        subjectId: 'self',
+        attribute: 'goal',
+        value: 'Expired Goal',
+        validTo: PAST,
+      }),
       { id: 'malformed-1', data: { v: 99, junk: true } },
     ];
     const store: RecallStore = {

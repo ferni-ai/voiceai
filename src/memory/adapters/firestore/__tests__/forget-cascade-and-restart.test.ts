@@ -22,18 +22,30 @@ vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => {
   const logger = { ...loggerSpies, child: () => logger };
   return { ...real, createLogger: () => logger };
 });
-vi.mock('../../../retrieval/conversation-index.js', () => ({ removeConversationDocument: async () => undefined }));
-vi.mock('../../../retrieval/semantic-memory-search.js', () => ({ removeIndexedMemory: async () => undefined }));
+vi.mock('../../../retrieval/conversation-index.js', () => ({
+  removeConversationDocument: async () => undefined,
+}));
+vi.mock('../../../retrieval/semantic-memory-search.js', () => ({
+  removeIndexedMemory: async () => undefined,
+}));
 
 type Data = Record<string, unknown>;
 const storeState = vi.hoisted(() => ({ docs: new Map<string, Data>(), failReads: false }));
 
 const nestedValue = (obj: Data, fieldPath: string): unknown =>
-  fieldPath.split('.').reduce<unknown>((acc, key) => (acc && typeof acc === 'object' ? (acc as Data)[key] : undefined), obj);
+  fieldPath
+    .split('.')
+    .reduce<unknown>(
+      (acc, key) => (acc && typeof acc === 'object' ? (acc as Data)[key] : undefined),
+      obj
+    );
 
 function makeFakeDb() {
   const setDoc = (path: string, data: Data, merge = false) =>
-    storeState.docs.set(path, merge ? { ...(storeState.docs.get(path) ?? {}), ...data } : { ...data });
+    storeState.docs.set(
+      path,
+      merge ? { ...(storeState.docs.get(path) ?? {}), ...data } : { ...data }
+    );
   const snap = (path: string) => ({
     id: path.split('/').pop() as string,
     exists: storeState.docs.has(path),
@@ -56,7 +68,8 @@ function makeFakeDb() {
     delete: async () => void storeState.docs.delete(path),
   });
   const queryRef = (path: string, filters: Array<[string, unknown]> = []): Data => ({
-    where: (field: string, _op: string, value: unknown) => queryRef(path, [...filters, [field, value]]),
+    where: (field: string, _op: string, value: unknown) =>
+      queryRef(path, [...filters, [field, value]]),
     limit: () => queryRef(path, filters),
     get: async () => {
       if (storeState.failReads) throw new Error('firestore unavailable');
@@ -68,7 +81,10 @@ function makeFakeDb() {
       return { docs, empty: docs.length === 0, size: docs.length };
     },
   });
-  const colRef = (path: string): Data => ({ ...queryRef(path), doc: (id: string) => docRef(`${path}/${id}`) });
+  const colRef = (path: string): Data => ({
+    ...queryRef(path),
+    doc: (id: string) => docRef(`${path}/${id}`),
+  });
   return {
     collection: (name: string) => colRef(name),
     batch: () => {
@@ -134,7 +150,10 @@ describe('persisted forgetGeneration across simulated process restart', () => {
     expect(storeState.docs.get(`bogle_users/${UID}/memory_state/forgotten`)?.generation).toBe(3);
 
     // Corrupt generation fails closed.
-    storeState.docs.set(`bogle_users/${UID}/memory_state/forgotten`, { topics: ['Larkspur'], generation: 'corrupt' });
+    storeState.docs.set(`bogle_users/${UID}/memory_state/forgotten`, {
+      topics: ['Larkspur'],
+      generation: 'corrupt',
+    });
     vi.resetModules();
     const store3 = (await import('../forgotten-store.js')).firestoreForgottenStore(fakeDb as never);
     expect(await store3.readForgotten(UID)).toEqual({ topics: null, generation: 0 });
@@ -146,6 +165,24 @@ describe('persisted forgetGeneration across simulated process restart', () => {
     const store4 = (await import('../forgotten-store.js')).firestoreForgottenStore(fakeDb as never);
     expect(await store4.readForgotten(UID)).toEqual({ topics: null, generation: 0 });
     expect(await store4.readGeneration?.(UID)).toBeNull();
+  });
+
+  it('cold-restarts monotonically on direct addForgottenTopic and bumpForgetGeneration without any priming read', async () => {
+    storeState.docs.set(`bogle_users/${UID}/memory_state/forgotten`, {
+      topics: ['Larkspur'],
+      generation: 2,
+    });
+    vi.resetModules();
+    const cold = await import('../forgotten-store.js');
+    expect(cold.forgetGenerationSeen(UID)).toBe(0);
+    expect(await cold.addForgottenTopic(fakeDb as never, UID, 'biopsy', 'Mia biopsy')).toBe(3);
+    expect(storeState.docs.get(`bogle_users/${UID}/memory_state/forgotten`)?.generation).toBe(3);
+
+    vi.resetModules();
+    const cold2 = await import('../forgotten-store.js');
+    expect(cold2.forgetGenerationSeen(UID)).toBe(0);
+    expect(await cold2.bumpForgetGeneration(fakeDb as never, UID)).toBe(4);
+    expect(storeState.docs.get(`bogle_users/${UID}/memory_state/forgotten`)?.generation).toBe(4);
   });
 });
 
@@ -190,23 +227,60 @@ describe('hard-delete cascade across all memory stores (#2720)', () => {
       value: 'golden retriever',
       syncedToSpanner: false,
     });
-    storeState.docs.set(`${bogle}/world_facts/wf-linked`, { subject: 'self', attribute: 'location', value: 'Campus annex', validTo: null });
-    storeState.docs.set(`${bogle}/world_facts/wf-match`, { subject: 'self', attribute: 'job', value: 'Larkspur Oncology', validTo: null });
-    storeState.docs.set(`${bogle}/summaries/sum-forget`, { summary: 'Sam weighed the Larkspur Oncology offer from 555-0142' });
+    storeState.docs.set(`${bogle}/world_facts/wf-linked`, {
+      subject: 'self',
+      attribute: 'location',
+      value: 'Campus annex',
+      validTo: null,
+    });
+    storeState.docs.set(`${bogle}/world_facts/wf-match`, {
+      subject: 'self',
+      attribute: 'job',
+      value: 'Larkspur Oncology',
+      validTo: null,
+    });
+    storeState.docs.set(`${bogle}/summaries/sum-forget`, {
+      summary: 'Sam weighed the Larkspur Oncology offer from 555-0142',
+    });
     storeState.docs.set(`${bogle}/summaries/sum-keep`, { summary: 'Sam took Biscuit for a walk' });
-    storeState.docs.set(`${bogle}/open_loops/loop-forget`, { topic: 'Larkspur follow-up', description: 'Call recruiter at Larkspur Oncology' });
-    storeState.docs.set(`${bogle}/open_loops/loop-keep`, { topic: 'Tomatoes', description: 'Water balcony tomatoes' });
-    storeState.docs.set(`${root}/cross_persona_insights/note-cpi-forget`, { content: 'Peter noted Larkspur Oncology compensation' });
-    storeState.docs.set(`${root}/shared_memories/note-shared-forget`, { summary: 'Maya heard about Larkspur Oncology stress' });
-    storeState.docs.set(`${bogle}/teammate_notes/note-tm-forget`, { note: 'Alex drafted email to Larkspur Oncology' });
-    storeState.docs.set(`${root}/cross_persona_insights/note-keep`, { content: 'Biscuit loves peanut butter treats' });
-    storeState.docs.set('vectors/vec-linked', { metadata: { userId: UID, sourceId: 'claim-1' }, text: 'opaque vector' });
-    storeState.docs.set('vectors/vec-text', { metadata: { userId: UID, type: 'summary' }, text: 'Larkspur Oncology discussion' });
-    storeState.docs.set('vectors/vec-keep', { metadata: { userId: UID, sourceId: 'df-keep' }, text: 'Biscuit golden retriever' });
+    storeState.docs.set(`${bogle}/open_loops/loop-forget`, {
+      topic: 'Larkspur follow-up',
+      description: 'Call recruiter at Larkspur Oncology',
+    });
+    storeState.docs.set(`${bogle}/open_loops/loop-keep`, {
+      topic: 'Tomatoes',
+      description: 'Water balcony tomatoes',
+    });
+    storeState.docs.set(`${root}/cross_persona_insights/note-cpi-forget`, {
+      content: 'Peter noted Larkspur Oncology compensation',
+    });
+    storeState.docs.set(`${root}/shared_memories/note-shared-forget`, {
+      summary: 'Maya heard about Larkspur Oncology stress',
+    });
+    storeState.docs.set(`${bogle}/teammate_notes/note-tm-forget`, {
+      note: 'Alex drafted email to Larkspur Oncology',
+    });
+    storeState.docs.set(`${root}/cross_persona_insights/note-keep`, {
+      content: 'Biscuit loves peanut butter treats',
+    });
+    storeState.docs.set('vectors/vec-linked', {
+      metadata: { userId: UID, sourceId: 'claim-1' },
+      text: 'opaque vector',
+    });
+    storeState.docs.set('vectors/vec-text', {
+      metadata: { userId: UID, type: 'summary' },
+      text: 'Larkspur Oncology discussion',
+    });
+    storeState.docs.set('vectors/vec-keep', {
+      metadata: { userId: UID, sourceId: 'df-keep' },
+      text: 'Biscuit golden retriever',
+    });
 
     vi.resetModules();
     const { forgetTopic, firestoreForgetStore } = await import('../../../recall/forget.js');
-    const result = await forgetTopic(UID, 'Larkspur', firestoreForgetStore, new Date(), { FORGET_DELETES: 'on' });
+    const result = await forgetTopic(UID, 'Larkspur', firestoreForgetStore, new Date(), {
+      FORGET_DELETES: 'on',
+    });
     expect(result.kind).toBe('forgotten');
 
     for (const gonePath of [

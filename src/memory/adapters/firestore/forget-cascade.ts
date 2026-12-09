@@ -11,77 +11,29 @@
  */
 import type { DocumentReference, Firestore } from '@google-cloud/firestore';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { factText } from '../../domain/forgotten.js';
+import {
+  collectMatchedFactIds,
+  deletedCascadeRefs,
+  docSearchText,
+  EMPTY_CASCADE_COUNTS,
+  extractSourceRefs,
+  type CascadeFactRef,
+  type CascadeHardDeleteFn,
+  type ForgetCascadeCounts,
+} from './forget-cascade-helpers.js';
 import { bumpForgetGeneration } from './forgotten-store.js';
+
+export {
+  deletedCascadeRefs,
+  type CascadeFactRef,
+  type CascadeHardDeleteFn,
+  type ForgetCascadeCounts,
+};
 
 const log = createLogger({ module: 'forget-cascade' });
 const BATCH_LIMIT = 400;
-const SOURCE_REF_COLLECTIONS = new Set(['dynamic_facts', 'world_facts', 'extracted_facts']);
-
-export interface CascadeFactRef {
-  readonly collection: string;
-  readonly id: string;
-  readonly data: Record<string, unknown>;
-}
-
-export interface ForgetCascadeCounts {
-  readonly facts: number; readonly sourceRefs: number; readonly worldFacts: number;
-  readonly summaries: number; readonly embeddings: number;
-  readonly openLoops: number; readonly teammateNotes: number;
-}
-
-export const EMPTY_CASCADE_COUNTS: ForgetCascadeCounts = {
-  facts: 0, sourceRefs: 0, worldFacts: 0, summaries: 0, embeddings: 0, openLoops: 0, teammateNotes: 0,
-};
 
 type DocEntry = { id: string; data: () => Record<string, unknown>; ref: DocumentReference };
-
-function collectStrings(value: unknown, out: string[], depth = 0): void {
-  if (depth > 3 || value === null || value === undefined) return;
-  if (typeof value === 'string') {
-    if (value.trim()) out.push(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectStrings(item, out, depth + 1);
-    return;
-  }
-  if (typeof value === 'object') {
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === 'embedding' || k === 'vector' || k === 'userId' || k === 'id') continue;
-      collectStrings(v, out, depth + 1);
-    }
-  }
-}
-
-function docSearchText(data: Record<string, unknown>): string {
-  const parts: string[] = [];
-  collectStrings(data, parts, 0);
-  return parts.join(' ');
-}
-
-function claimSearchText(data: Record<string, unknown>): string {
-  const span =
-    data.provenanceSpan && typeof data.provenanceSpan === 'object'
-      ? (data.provenanceSpan as Record<string, unknown>)
-      : {};
-  const quote = typeof span.quotePreview === 'string' ? span.quotePreview : '';
-  return `${factText(data)} ${quote}`.trim();
-}
-
-function extractSourceRefs(data: Record<string, unknown>): Array<{ collection: string; id: string }> {
-  if (!Array.isArray(data.sourceRefs)) return [];
-  const out: Array<{ collection: string; id: string }> = [];
-  for (const raw of data.sourceRefs) {
-    if (typeof raw !== 'string') continue;
-    const idx = raw.indexOf(':');
-    if (idx <= 0) continue;
-    const collection = raw.slice(0, idx);
-    const id = raw.slice(idx + 1);
-    if (SOURCE_REF_COLLECTIONS.has(collection) && id) out.push({ collection, id });
-  }
-  return out;
-}
 
 function refPath(ref: DocumentReference): string {
   if (typeof ref.path === 'string' && ref.path) return ref.path;
@@ -89,7 +41,10 @@ function refPath(ref: DocumentReference): string {
   return typeof fallback === 'string' && fallback ? fallback : ref.id;
 }
 
-async function deleteRefsInBatches(db: Firestore, refs: readonly DocumentReference[]): Promise<void> {
+async function deleteRefsInBatches(
+  db: Firestore,
+  refs: readonly DocumentReference[]
+): Promise<void> {
   const uniqueByPath = new Map<string, DocumentReference>();
   for (const ref of refs) uniqueByPath.set(refPath(ref), ref);
   const all = [...uniqueByPath.values()];
@@ -138,32 +93,6 @@ async function removeVectorIndexCopies(
   } catch {
     // Index modules unavailable in isolated unit tests; Firestore vector docs are still deleted.
   }
-}
-
-function collectMatchedFactIds(
-  canonicalDocs: readonly DocEntry[],
-  about: (text: string) => boolean,
-  alreadyDeletedFactRefs: readonly CascadeFactRef[]
-): Set<string> {
-  const matched = new Set<string>(
-    alreadyDeletedFactRefs.filter((r) => r.collection === 'facts').map((r) => r.id)
-  );
-  for (const doc of canonicalDocs) {
-    if (about(claimSearchText(doc.data()))) matched.add(doc.id);
-  }
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const doc of canonicalDocs) {
-      if (matched.has(doc.id)) continue;
-      const deps = doc.data().derivedFromIds;
-      if (Array.isArray(deps) && deps.some((id) => typeof id === 'string' && matched.has(id))) {
-        matched.add(doc.id);
-        grew = true;
-      }
-    }
-  }
-  return matched;
 }
 
 async function collectMatchingCollection(
@@ -218,17 +147,19 @@ async function collectVectorDeletes(
   return count;
 }
 
-/**
- * Hard-deletes all records matching `about` (plus sourceRefs & derived dependents of
- * `alreadyDeletedFactRefs`) across canonical facts, sourceRefs, world_facts, summaries,
- * vectors/embeddings, open_loops, and teammate notes.
- */
+const sourceRefDocs = (
+  bogleUser: DocumentReference,
+  entries: ReadonlyArray<readonly [string, string]>
+): DocumentReference[] => entries.map(([col, id]) => bogleUser.collection(col).doc(id));
+
+/** Hard-deletes all records matching `about` plus sourceRefs & derived dependents. */
 export async function runForgetHardDeleteCascade(
-  db: Firestore,
+  db: Firestore | null,
   userId: string,
   about: (text: string) => boolean,
   alreadyDeletedFactRefs: readonly CascadeFactRef[] = []
 ): Promise<ForgetCascadeCounts> {
+  if (!db) return EMPTY_CASCADE_COUNTS;
   const bogleUser = db.collection('bogle_users').doc(userId);
   const rootUser = db.collection('users').doc(userId);
   const toDelete: DocumentReference[] = [];
@@ -254,23 +185,39 @@ export async function runForgetHardDeleteCascade(
     deletedSourceIds.add(ref.id);
     for (const sr of extractSourceRefs(ref.data)) sourceRefKeys.add(`${sr.collection}:${sr.id}`);
   }
-  for (const entry of sourceRefKeys) {
-    const idx = entry.indexOf(':');
-    const [col, id] = [entry.slice(0, idx), entry.slice(idx + 1)];
-    toDelete.push(bogleUser.collection(col).doc(id));
+  const parsedSourceRefs = [...sourceRefKeys].map((e): readonly [string, string] => {
+    const idx = e.indexOf(':');
+    return [e.slice(0, idx), e.slice(idx + 1)];
+  });
+  for (const [col, id] of parsedSourceRefs) {
     deletedSourceIds.add(id);
     if (col === 'dynamic_facts') deletedFactIds.add(id);
   }
-  const sourceRefs = sourceRefKeys.size;
+  toDelete.push(...sourceRefDocs(bogleUser, parsedSourceRefs));
+  const sourceRefs = parsedSourceRefs.length;
 
   const worldFacts = await collectMatchingCollection(
-    bogleUser.collection('world_facts'), about, toDelete, deletedSourceIds, undefined, sourceRefKeys, 'world_facts'
+    bogleUser.collection('world_facts'),
+    about,
+    toDelete,
+    deletedSourceIds,
+    undefined,
+    sourceRefKeys,
+    'world_facts'
   );
   const summaries = await collectMatchingCollection(
-    bogleUser.collection('summaries'), about, toDelete, deletedSourceIds, deletedSummaryIds
+    bogleUser.collection('summaries'),
+    about,
+    toDelete,
+    deletedSourceIds,
+    deletedSummaryIds
   );
   const openLoops = await collectMatchingCollection(
-    bogleUser.collection('open_loops'), about, toDelete, deletedSourceIds, deletedOpenLoopIds
+    bogleUser.collection('open_loops'),
+    about,
+    toDelete,
+    deletedSourceIds,
+    deletedOpenLoopIds
   );
   let teammateNotes = 0;
   for (const col of [
@@ -278,20 +225,28 @@ export async function runForgetHardDeleteCascade(
     rootUser.collection('shared_memories'),
     bogleUser.collection('cross_persona_insights'),
     bogleUser.collection('teammate_notes'),
-  ]) {
+  ])
     teammateNotes += await collectMatchingCollection(col, about, toDelete, deletedSourceIds);
-  }
   const embeddings = await collectVectorDeletes(db, userId, about, deletedSourceIds, toDelete);
 
   if (toDelete.length > 0) await deleteRefsInBatches(db, toDelete);
   await removeVectorIndexCopies(userId, [...deletedFactIds], deletedSummaryIds, deletedOpenLoopIds);
 
   const counts: ForgetCascadeCounts = {
-    facts, sourceRefs, worldFacts, summaries, embeddings, openLoops, teammateNotes,
+    facts,
+    sourceRefs,
+    worldFacts,
+    summaries,
+    embeddings,
+    openLoops,
+    teammateNotes,
   };
   if (facts + sourceRefs + worldFacts + summaries + embeddings + openLoops + teammateNotes > 0) {
     await bumpForgetGeneration(db, userId);
   }
-  log.info({ event: 'FORGET_HARD_DELETE_CASCADE', ...counts }, 'Forget hard-delete cascade completed');
+  log.info(
+    { event: 'FORGET_HARD_DELETE_CASCADE', ...counts },
+    'Forget hard-delete cascade completed'
+  );
   return counts;
 }

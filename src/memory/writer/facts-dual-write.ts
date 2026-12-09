@@ -66,7 +66,12 @@ const isoString = (x: unknown): string | undefined => {
 };
 const quoteSpan = (
   quote: unknown,
-  opts: { speaker: 'caller' | 'system_inference'; sessionId: string | null; turnId?: string; at?: Date }
+  opts: {
+    speaker: 'caller' | 'system_inference';
+    sessionId: string | null;
+    turnId?: string;
+    at?: Date;
+  }
 ): ProvenanceSpan | undefined => {
   if (typeof quote !== 'string' || !quote.trim()) return undefined;
   const hasTurn = typeof opts.turnId === 'string' && opts.turnId.trim().length > 0;
