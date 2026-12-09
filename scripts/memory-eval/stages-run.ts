@@ -39,6 +39,8 @@ export interface StageDeps {
   recallNote: (history: MemoryHistory, facts: WrittenFacts, ask: string) => Promise<string | null>;
   /** Characters each baseline's note may hold. */
   budget: number;
+  /** Sees every graded answer (null: no reply), for a runner that scores answers its own way. */
+  onAnswer?: (c: MemoryCase, arm: RecallArm, gold: string, answer: string | null) => void;
 }
 
 /** A parsed case file (longmem-lib parseCaseFile). */
@@ -151,6 +153,7 @@ export async function runStages(
     keyword: [],
     full: [],
   };
+  let hookFailures = 0;
   for (const file of files) {
     const days = new RunDays(file.runDate);
     for (const history of file.histories) {
@@ -158,10 +161,21 @@ export async function runStages(
       runs.push({ history, written: [...facts.values()].map(toEval) });
       for (const c of file.cases.filter((x) => x.history === history.id)) {
         const replies = await answerArms(history, facts, c, days, deps);
-        for (const arm of ARMS) answers[arm].push({ gold: c.gold(days), answer: replies[arm] });
+        const gold = c.gold(days);
+        for (const arm of ARMS) {
+          answers[arm].push({ gold, answer: replies[arm] });
+          try {
+            deps.onAnswer?.(c, arm, gold, replies[arm]);
+          } catch (error) {
+            // Counted, not fatal: one bad hook call must not lose the run's answers.
+            hookFailures += 1;
+            console.error(`onAnswer threw on ${c.history} (${arm}): ${String(error)}`);
+          }
+        }
       }
     }
   }
+  if (hookFailures) console.error(`${hookFailures} onAnswer calls threw; the run went on`);
   return [
     { stage: 'extraction', ...scoreExtraction(runs) },
     // Off unless a supersession step was given, so an off run's stale facts are read as such.

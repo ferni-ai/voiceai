@@ -317,3 +317,47 @@ jobs:
         run: pnpm vitest run src/speech/fft-analyzer/__tests__/native-fft-e2e.test.ts --reporter=verbose
         env:
           NODE_ENV: test
+
+  # ============================================================================
+  # PUBLISH (main only): the bindings every checkout fetches at install
+  # ============================================================================
+  # scripts/ci/native-bindings.ts `ensure` (postinstall, and CI's unit and integration
+  # jobs) downloads `<name>.<source hash>.<platform>.node` from the native-bindings
+  # release, so a fresh worktree needs no Rust build (#4649). Only bindings that built on
+  # both platforms and loaded in `verify` are published; a hash nobody published falls
+  # back to a local build. The job token writes release assets and nothing else.
+  publish:
+    if: ${{ vars.OPTIONAL_CI != 'off' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    name: Publish bindings for this source hash
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download the built bindings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: rust-{perf,audio}-*
+          path: built/
+          merge-multiple: true
+
+      - name: Upload them under this source hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p staged
+          node --experimental-strip-types scripts/ci/native-bindings.ts stage staged built/*.node
+          gh release view native-bindings >/dev/null 2>&1 ||
+            gh release create native-bindings --prerelease --title "Native bindings" \
+              --notes "Prebuilt napi bindings by source hash, fetched by scripts/ci/native-bindings.ts. Written by rust-native.yml."
+          gh release upload native-bindings staged/* --clobber

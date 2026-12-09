@@ -14,6 +14,7 @@
  */
 
 import { WORLD_FACTS_RULE } from '../../../intelligence/world-model/temporal/in-call.js';
+import { formatInZone } from '../../../utils/time-zone.js';
 import { rankGuidance, type DroppedNote, type GuidanceNote } from './guidance-ranker.js';
 
 const HEADINGS = {
@@ -149,15 +150,21 @@ export function formatDate(iso: string | undefined, now: number, timeZone = 'UTC
   if (!iso) return null;
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
+  // Once per remembered fact on every turn: formatters kept per zone and option set
+  // (formatInZone), where toLocale*String with options built three new ones each call. A `now`
+  // outside the Date range (NaN, 1e20) wrote "Invalid Date" for its year, never equal, so it stays
+  // "not this year" instead of throwing.
+  const year = { year: 'numeric' } as const;
   const sameYear =
-    new Date(t).toLocaleString('en-US', { year: 'numeric', timeZone }) ===
-    new Date(now).toLocaleString('en-US', { year: 'numeric', timeZone });
-  return new Date(t).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
+    !Number.isNaN(new Date(now).getTime()) &&
+    formatInZone(new Date(t), timeZone, year) === formatInZone(new Date(now), timeZone, year);
+  return formatInZone(
+    new Date(t),
     timeZone,
-  });
+    sameYear
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' }
+  );
 }
 
 /** "(you told me/Maya on Oct 10)" when who heard it is known, else "(you said on Oct 10)". */

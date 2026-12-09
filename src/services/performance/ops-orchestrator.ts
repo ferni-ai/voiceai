@@ -20,9 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
 import { SlackNotificationService } from '../slack-notifications.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-
-// AbortController is a built-in global in Node.js 16+
-declare const AbortController: typeof globalThis.AbortController;
+import { checkProviderStatuses, describeProviderIssue, healthServices } from './provider-status.js';
 
 const log = createLogger({ module: 'OpsOrchestrator' });
 
@@ -254,7 +252,7 @@ async function checkServiceHealth(): Promise<void> {
   const isDev = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
   const services = isDev
     ? ['firestore'] // Only check Firestore in dev mode (local emulator or cloud)
-    : ['livekit', 'cartesia', 'deepgram', 'gemini', 'firestore'];
+    : [...healthServices(), 'firestore']; // the configured pipeline's providers (provider-status.ts)
   const results: ServiceHealthResult[] = [];
   const unhealthyServices: string[] = [];
 
@@ -303,7 +301,7 @@ async function checkServiceHealth(): Promise<void> {
 
   // Alert on unhealthy services
   if (unhealthyServices.length > 0) {
-    const critical = unhealthyServices.filter((s) => ['livekit', 'gemini', 'cartesia'].includes(s));
+    const critical = unhealthyServices.filter((s) => healthServices().includes(s));
 
     if (critical.length > 0) {
       await sendAlert({
@@ -494,57 +492,11 @@ async function checkCircuits(): Promise<void> {
 // EXTERNAL SERVICE STATUS
 // ============================================================================
 
-interface ExternalStatus {
-  service: string;
-  status: 'operational' | 'degraded' | 'down' | 'unknown';
-  checkedAt: Date;
-}
-
 async function checkExternalStatus(): Promise<void> {
   state.lastExternalCheck = new Date();
 
-  // Check status pages of critical providers
-  const statusPages: Array<{ name: string; url: string }> = [
-    { name: 'LiveKit', url: 'https://status.livekit.io/api/v2/status.json' },
-    { name: 'Deepgram', url: 'https://status.deepgram.com/api/v2/status.json' },
-    { name: 'OpenAI', url: 'https://status.openai.com/api/v2/status.json' },
-  ];
-
-  const results: ExternalStatus[] = [];
-
-  for (const { name, url } of statusPages) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = (await response.json()) as { status?: { indicator?: string } };
-        const indicator = data?.status?.indicator || 'unknown';
-
-        results.push({
-          service: name,
-          status:
-            indicator === 'none'
-              ? 'operational'
-              : indicator === 'minor'
-                ? 'degraded'
-                : indicator === 'major' || indicator === 'critical'
-                  ? 'down'
-                  : 'unknown',
-          checkedAt: new Date(),
-        });
-      }
-    } catch {
-      results.push({
-        service: name,
-        status: 'unknown',
-        checkedAt: new Date(),
-      });
-    }
-  }
+  // The feeds come from the configured voice pipeline (provider-status.ts), not a fixed list.
+  const results = await checkProviderStatuses();
 
   // Alert on degraded/down services
   const issues = results.filter((r) => r.status === 'degraded' || r.status === 'down');
@@ -552,7 +504,7 @@ async function checkExternalStatus(): Promise<void> {
     await sendAlert({
       severity: issues.some((i) => i.status === 'down') ? 'critical' : 'warning',
       title: 'External Services Degraded',
-      message: `Provider issues: ${issues.map((i) => `${i.service} (${i.status})`).join(', ')}`,
+      message: `Provider issues: ${issues.map(describeProviderIssue).join(', ')}`,
       details: { statuses: results },
     });
   }
