@@ -41,6 +41,7 @@ import { watchBlocked } from './crisis-classifier-blocked.js';
 import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
 import { markReader, readerKey } from './crisis-one-reader.js';
 import { secondReadRun } from './crisis-classifier-v3.js';
+import { crisisShapeLabel } from './crisis-shape-label.js';
 import { resetSecondReadTurns, type SecondReadPath } from './crisis-second-read-turn.js';
 import { noteTurnRead } from './crisis-turn-read-arrival.js';
 import { stripSSML } from '../../utils/text-utils.js';
@@ -419,8 +420,7 @@ export function startCrisisClassifier(
   // CRISIS_CLASSIFIER_RUN_PER_CALL (#4005): runs shared within one call only, never with no call
   // id, a failed run never reused, and a run joined only while it has time left to answer.
   const on = perCallReads(env);
-  // Key on what the model sees: the turn pipeline's history ends with the
-  // latest message and the chat context's does not, which made them miss.
+  // Key on what the model sees: the pipeline's history ends with the latest line, the chat's not.
   const normalized = normalizeInput(input);
   const prompt = crisisClassifierPrompt(env);
   // CRISIS_CLASSIFIER_SECOND_READ: v3 may fill a read that found nothing (crisis-classifier-v3.ts).
@@ -473,6 +473,7 @@ export function startCrisisClassifier(
         agree: classifier === options.pattern,
         latencyMs: Date.now() - startedAt,
         noVerdict: v === null,
+        shape: crisisShapeLabel(normalized.latest), // a fixed label only, never the words (#4850)
         ...(plain ? { everydayBackstop: true } : {}),
         ...(on ? { shared: false } : {}),
       },
