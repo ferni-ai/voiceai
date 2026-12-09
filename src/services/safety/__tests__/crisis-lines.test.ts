@@ -36,12 +36,9 @@ describe('crisis lines', () => {
     }
   });
 
-  it('lead a panic attack with a line that answers at any hour, not a weekday-only one', () => {
-    expect(CRISIS_RESOURCES.panic_attack[0]).toMatchObject({
-      name: LINES.CRISIS_TEXT_LINE.name,
-      text: LINES.CRISIS_TEXT_LINE.text,
-    });
-    expect(CRISIS_RESOURCES.panic_attack[0]?.available).toBe('24/7');
+  it('lead a panic attack with the 24/7 988 line, not a weekday-only one', () => {
+    const first = CRISIS_RESOURCES.panic_attack[0];
+    expect(first).toMatchObject({ name: LINES.LIFELINE_988.name, phone: '988', available: '24/7' });
   });
 
   it('give each name and number one line, so a rewrite back to a reference is unambiguous', () => {

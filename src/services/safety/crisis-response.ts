@@ -192,9 +192,10 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
 
   panic_attack: [
     {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
+      name: '988 Suicide & Crisis Lifeline',
+      description: 'Mental health crisis support',
+      phone: '988',
+      text: 'Text 988',
       available: '24/7',
     },
     {
