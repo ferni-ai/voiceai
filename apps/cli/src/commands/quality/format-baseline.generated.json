@@ -298,7 +298,6 @@
   "src/personas/__tests__/legends-parity.test.ts",
   "src/personas/__tests__/no-real-person-ferni-friends.test.ts",
   "src/personas/__tests__/no-real-person-nayan-patel.test.ts",
-  "src/personas/__tests__/persona-canon-facts.test.ts",
   "src/personas/agent-directory.ts",
   "src/personas/bundles/alex-chen/content/prompts/_assembly.json",
   "src/personas/bundles/alex-chen/content/stories/_story-graph.json",
