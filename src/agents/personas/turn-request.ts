@@ -43,10 +43,7 @@ import { isFirstCall } from './first-call-rapport.js';
 import { accountMayKeepName, lastAgentLine, statedName } from './name-correction.js';
 import { priorCallsOf } from './personal-beats.js';
 import { turnRequestFor } from './turn-call-report.js';
-import {
-  worldFactLinesFor,
-  worldFactsNoteFor,
-} from '../../intelligence/world-model/temporal/in-call-load.js';
+import { worldFactsFor } from './crisis-world-facts.js';
 import { internalsIntentFor } from './internals-intent.js';
 import { pushesInternals, type InternalsTurn } from './no-invented-internals.js';
 import { getDeliberator } from './deliberation.js';
@@ -271,7 +268,7 @@ function buildTurnReminder(
     // note above cancels it; none with crisis guidance or when they answered Ferni's question.
     !crisis && !answering ? safe.repairNoteFor(chatCtx, session, process.env, plain) : '',
   ].filter(Boolean);
-  const reminder = reminderText(session, words, turnNotes);
+  const reminder = reminderText(session, words, turnNotes, held);
   // What this request carries, for its TURN_RECEIPT (turn-receipt.ts): sizes and counts only.
   safe.noteReminder(session, {
     reminder,
@@ -287,9 +284,8 @@ function buildTurnReminder(
  * The notes as one reminder, after the world facts (WORLD_FACTS_IN_CALL=on); with CONTEXT_PACKET=on
  * the packet carries the same notes. A dropped identity note: the unverified reminder instead.
  */
-function reminderText(session: object, words: string, turnNotes: string[]): string {
-  // Where their life stands (in-call-load.ts); nothing when off. About the caller, so a failure
-  // counts as a dropped identity note.
+function reminderText(session: object, words: string, turnNotes: string[], held: boolean): string {
+  // Where their life stands; off or held+CRISIS_NO_MEMORY_RECALL=on (#4646) omits them.
   const caller = callerOf(session);
   const lifeAt = {
     now: Date.now(),
@@ -300,7 +296,7 @@ function reminderText(session: object, words: string, turnNotes: string[]): stri
   const packet = contextPacketEnabled();
   const facts = attempt(
     'worldFacts',
-    () => (packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)]),
+    () => worldFactsFor(caller, lifeAt, { packet, held }),
     [] as string[],
     IDENTITY
   );

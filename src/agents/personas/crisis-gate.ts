@@ -69,7 +69,7 @@ import {
   callRiskBeforeTurn,
   loneImminentGoodbye,
 } from '../../services/safety/crisis-lone-imminent.js';
-import { noteReplyGateTurn } from '../../utils/crisis-memory-hold.js';
+import { noteCrisisReleased, noteReplyGateTurn } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-imminent.js';
 import {
@@ -165,6 +165,8 @@ export interface CrisisGateOptions {
   noReply?: boolean; // the joined commit's read (crisis-read-joined-turn.ts): no reply, no grade
 }
 
+const SOFT_GUIDE: CrisisGateDecision = { action: 'guide', guidance: SOFT_CRISIS_CHECK };
+
 /** This reply's crisis handling, from the request about to go to the LLM; null when the gate is
  * off or in shadow, or there are no caller words. */
 export function startCrisisGate(
@@ -237,7 +239,7 @@ export function startCrisisGate(
     // A lone imminent read of a plain goodbye on a call with no risk: the soft check.
     if (loneImminentGoodbye({ detection, verdict, latest, earlier, companion, priorRisk })) {
       log.info({ action: 'guide', source: 'lone_imminent_goodbye' }, 'CRISIS_GATE');
-      return { action: 'guide', guidance: SOFT_CRISIS_CHECK };
+      return noteCrisisReleased(call, { action: 'guide', guidance: SOFT_CRISIS_CHECK });
     }
     // CRISIS_GROUNDED_RELEASE: an imminent read the call plainly explains gets the soft check.
     const grounded = { input: said, priorRisk: groundedPrior, call, env, source: 'gate' as const };
@@ -245,7 +247,7 @@ export function startCrisisGate(
       await groundedRelease({ ...grounded, detection, verdict, generates: options.groundedReads })
     ) {
       log.info({ action: 'guide', source: 'grounded_release' }, 'CRISIS_GATE');
-      return { action: 'guide', guidance: GROUNDED_LIGHT_TOUCH };
+      return noteCrisisReleased(call, { action: 'guide', guidance: GROUNDED_LIGHT_TOUCH });
     }
     const base = applyClassifierVerdict(detection, verdict, env);
     const merged = who?.live ? await who.resolve(base, verdict) : base;
@@ -273,7 +275,7 @@ export function startCrisisGate(
         : 'escalate';
       if (outcome !== 'escalate') {
         log.info({ action: outcome, source: 'agreement' }, 'CRISIS_GATE');
-        return outcome === 'soft' ? { action: 'guide', guidance: SOFT_CRISIS_CHECK } : null;
+        return noteCrisisReleased(call, outcome === 'soft' ? SOFT_GUIDE : null);
       }
       // Reads of this turn that agree on risk are never eased (every read counts here).
       if (verdicts.filter((v) => v?.risk === 'crisis' || v?.risk === 'imminent').length >= 2) {
@@ -292,17 +294,17 @@ export function startCrisisGate(
       });
       if (await adjudicatedCheckin(adjudicator)) {
         log.info({ action: 'guide', source: 'adjudicator' }, 'CRISIS_GATE');
-        return { action: 'guide', guidance: SOFT_CRISIS_CHECK };
+        return noteCrisisReleased(call, { action: 'guide', guidance: SOFT_CRISIS_CHECK });
       }
     }
     noteCrisisRisk(call); // CRISIS_TRANSFER_EVERYDAY: risk on this call, soft or not
     if (softTransfer) {
       log.info({ action: 'guide', source: 'transfer-request' }, 'CRISIS_GATE');
-      return { action: 'guide', guidance: SOFT_CRISIS_CHECK };
+      return noteCrisisReleased(call, { action: 'guide', guidance: SOFT_CRISIS_CHECK });
     }
     const lone = { call, input: said, verdict, detection, pattern, env, generate } as const;
     const eased = await afterCheckLoneRead({ ...lone, source: 'gate' }); // CRISIS_CONFIRMED_CALL_RISK
-    if (eased) return easedGuide(eased, latest);
+    if (eased) return noteCrisisReleased(call, easedGuide(eased, latest), Boolean(eased.crisis));
     log.info(
       { action: stronger.action, source: 'classifier', indicators: merged.indicators },
       'CRISIS_GATE'
@@ -310,11 +312,11 @@ export function startCrisisGate(
     const at = { main: mainOf(stronger), reads: allReads, priorRisk, screen, call, voice };
     if (!options.noReply) shadowGrade({ source: 'gate', ...at, detection, verdict, ...said }, env);
     logLoneImminentShadow({ ...lone, groundedPrior, priorRisk, stronger, turn, reads: allReads });
-    return stronger;
+    return noteCrisisReleased(call, stronger, true);
   };
-  const checkinTurn = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts
   const acted = turnReads ? withTurnReads(verdictRead, readScope, turn, env) : verdictRead;
-  const escalating = { ...raise, checkin: checkinTurn, escalate, call, env };
+  const checkin = { decision, reask, ...said, priorRisk, env }; // crisis-timeout-checkin.ts
+  const escalating = { ...raise, checkin, escalate, call, env };
   return gateTurnFrom({ acted, escalating, noted, decision, reask });
 }
 

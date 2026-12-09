@@ -34,6 +34,10 @@ export const CRISIS_READ_WAIT = { startMs: 5000, settleMs: 10_000 };
 
 /** sessionId -> when it was held. Oldest first. */
 const held = new Map<string, number>();
+/** Sessions where crisis risk was confirmed (monotonic: never downgraded). */
+const confirmed = new Set<string>();
+/** Sessions where a lone unconfirmed crisis read was eased or released by the gate. */
+const released = new Set<string>();
 /** sessionId -> the turns a crisis read started for (crisisTurnKey). */
 const seen = new Map<string, string[]>();
 /** A caller turn the pusher named: its name, and the words its final segments gave it so far. */
@@ -82,6 +86,71 @@ export function holdForCrisis(sessionId: string | undefined): void {
 /** A crisis read on this call has held its memory. */
 export function crisisMemoryHeld(sessionId: string | undefined): boolean {
   return !!sessionId && live(held.get(sessionId));
+}
+
+function trimSet(set: Set<string>): void {
+  for (const id of set) {
+    if (set.size <= MAX_SESSIONS) return;
+    if (!live(held.get(id))) set.delete(id);
+  }
+}
+
+/**
+ * Mark crisis risk on this session as confirmed (pattern match, agreeing readers, stood
+ * escalation, or unsettled-read timeout). Monotonic: once confirmed, never downgraded.
+ */
+export function markCrisisConfirmed(sessionId: string | undefined): void {
+  if (!sessionId) return;
+  released.delete(sessionId);
+  confirmed.add(sessionId);
+  trimSet(confirmed);
+}
+
+/**
+ * Record that a lone unconfirmed crisis read on this session was eased or released by the
+ * gate. Ignored if risk was already confirmed on the call.
+ */
+function noteCrisisEasedOrReleased(sessionId: string | undefined): void {
+  if (!sessionId || confirmed.has(sessionId)) return;
+  released.add(sessionId);
+  trimSet(released);
+}
+
+/** Record a released or confirmed outcome on `sessionId` and return `result`. */
+export function noteCrisisReleased<T>(
+  sessionId: string | undefined,
+  result: T,
+  isConfirmed = false
+): T {
+  if (isConfirmed) markCrisisConfirmed(sessionId);
+  else noteCrisisEasedOrReleased(sessionId);
+  return result;
+}
+
+/**
+ * Whether post-call memory tasks are held due to crisis risk on this call.
+ *
+ * With CRISIS_POST_CALL_CONFIRM=off (default): identical to crisisMemoryHeld(sessionId).
+ * With CRISIS_POST_CALL_CONFIRM=on: a lone unconfirmed false-988 read that the gate eased
+ * or released does not discard post-call tasks; confirmed crisis risk or any held session
+ * without an explicit ease/release stays fail-closed (true). Live-call crisis replies and
+ * live memoryHeld() remain untouched.
+ */
+export function postCallCrisisHeld(
+  sessionId: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  if (!crisisMemoryHeld(sessionId)) return false;
+  if (!flagOn('CRISIS_POST_CALL_CONFIRM', env)) return true;
+  if (!sessionId || confirmed.has(sessionId)) return true;
+  if (released.has(sessionId)) {
+    log.info(
+      { sessionId, held: false, confirmed: false, released: true },
+      'CRISIS_POST_CALL_RELEASED'
+    );
+    return false;
+  }
+  return true;
 }
 
 /** The sessions a crisis read holds now: a copy (write-hold.ts, for writes naming no session). */
@@ -214,7 +283,10 @@ export async function crisisReadsDone(sessionId: string, settleMs: number): Prom
   const done = await Promise.race([running.then(() => true), late]).finally(() =>
     clearTimeout(timer)
   );
-  if (!done) holdForCrisis(sessionId); // a read that never settled counts as risk
+  if (!done) {
+    holdForCrisis(sessionId); // a read that never settled counts as risk
+    markCrisisConfirmed(sessionId);
+  }
   return done || unread(sessionId, 'crisis reads did not settle');
 }
 
@@ -279,6 +351,8 @@ function unread(sessionId: string, why: string): false {
 /** Tests only. */
 export function resetCrisisMemoryHold(): void {
   held.clear();
+  confirmed.clear();
+  released.clear();
   seen.clear();
   callerTurns.clear();
   gateReads.clear();
