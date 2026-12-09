@@ -5,9 +5,9 @@
 
 import {
   resolveCrisisClassifierMode,
+  withPassiveShapesFloor,
   type CrisisVerdict,
-} from '../../services/safety/crisis-classifier.js';
-import { withPassiveShapesFloor } from '../../services/safety/index.js';
+} from '../../services/safety/index.js';
 import { applyClassifierVerdict, type CrisisDetectionResult } from '../safety/crisis-guard.js';
 
 type GateEnv = Record<string, string | undefined>;

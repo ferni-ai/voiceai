@@ -68,6 +68,7 @@ export { nextTurnRead } from './crisis-turn-read-arrival.js';
 export { guideLineOf, withGuidedLine, type GuideLine } from './crisis-guided-line-floor.js';
 // A voice turn the patterns answer with the 988 script still asks it (crisis-script-imminent.ts).
 export {
+  resolveCrisisClassifierMode,
   resolveCrisisClassifierTimeoutMs,
   startCrisisClassifier,
   type CrisisClassifierInput,
