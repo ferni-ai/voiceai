@@ -461,7 +461,6 @@
   "src/services/superhuman/habit-optimization-engine.ts",
   "src/services/superhuman/semantic-intelligence/integration.ts",
   "src/services/superhuman/validation/benchmark-runner.ts",
-  "src/services/team-engagement/evolution-stories.ts",
   "src/services/trust-systems/__tests__/parse-trust-profile.test.ts",
   "src/services/trust-systems/boundary-memory.ts",
   "src/services/trust-systems/first-time-vulnerability.ts",
