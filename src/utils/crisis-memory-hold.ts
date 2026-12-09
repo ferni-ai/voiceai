@@ -131,10 +131,10 @@ export function noteCrisisReleased<T>(
  * Whether post-call memory tasks are held due to crisis risk on this call.
  *
  * With CRISIS_POST_CALL_CONFIRM=off (default): identical to crisisMemoryHeld(sessionId).
- * With CRISIS_POST_CALL_CONFIRM=on: a lone unconfirmed false-988 read that the gate eased
- * or released does not discard post-call tasks; confirmed crisis risk or any held session
- * without an explicit ease/release stays fail-closed (true). Live-call crisis replies and
- * live memoryHeld() remain untouched.
+ * With CRISIS_POST_CALL_CONFIRM=on: a lone unconfirmed false-positive crisis read that the
+ * gate eased or released does not discard post-call tasks; confirmed crisis risk or any held
+ * session without an explicit ease/release stays fail-closed (true). Live-call crisis replies
+ * and live memoryHeld() remain untouched.
  */
 export function postCallCrisisHeld(
   sessionId: string | undefined,
