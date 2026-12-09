@@ -154,7 +154,7 @@ describe('persona-visibility (W2): flag-off parity and module-load logger privac
 
   it('never logs sensitive fact values across write-time stamping and visibility filtering', async () => {
     logCalls.length = 0;
-    const secretMoney = '$14,200 Visa balance at example.com';
+    const secretMoney = '$14,200 Visa balance SENTINEL_VISA';
     const secretHealth = 'A1C 6.8 medication Lexapro 20mg';
     const queryStub = () => ({
       where: () => queryStub(),
@@ -180,7 +180,7 @@ describe('persona-visibility (W2): flag-off parity and module-load logger privac
         }),
     } as unknown as Firestore;
 
-    await proposeFact(
+    const res = await proposeFact(
       db,
       'sam-rivera-uid',
       {
@@ -194,6 +194,7 @@ describe('persona-visibility (W2): flag-off parity and module-load logger privac
       },
       { MEMORY_FACTS: 'on', FACT_DOMAIN: 'on' }
     );
+    expect(res.ok).toBe(true);
     filterFactsForPersona(
       'alex-chen',
       [
@@ -203,9 +204,10 @@ describe('persona-visibility (W2): flag-off parity and module-load logger privac
       { PERSONA_VISIBILITY: 'on' }
     );
 
+    expect(logCalls.length).toBeGreaterThan(0);
     const allLogs = JSON.stringify(logCalls);
     expect(allLogs).not.toContain('$14,200');
-    expect(allLogs).not.toContain('example.com');
+    expect(allLogs).not.toContain('SENTINEL_VISA');
     expect(allLogs).not.toContain('A1C 6.8');
     expect(allLogs).not.toContain('Lexapro');
   });
