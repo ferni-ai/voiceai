@@ -495,14 +495,14 @@ describe('Crisis Hotline Verification', () => {
     '1-800-273-8255': {
       name: 'Old National Suicide Prevention Lifeline number',
       verified: '2026-12-09',
-      source: 'https://988lifeline.org/current-events/the-lifeline-and-988/',
+      source: 'https://988lifeline.org/faq/about-us/faq-does-1-800-273-talk-8255-still-work/',
       notes: 'Kept in service by the 988 Lifeline; veterans dial 988 then press 1',
     },
     '1-800-950-6264': {
       name: 'NAMI Helpline',
       verified: '2026-12-09',
       source: 'https://www.nami.org/support-education/nami-helpline/',
-      notes: 'Mon-Fri, 10am-10pm ET; text "helpline" to 62640',
+      notes: 'Mon-Fri, 10am-10pm ET (closed federal holidays); text "NAMI" to 62640',
     },
   };
 
