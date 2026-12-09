@@ -13,6 +13,10 @@
  * @module agents/personas/context-packet/context-packet
  */
 
+import {
+  buildLiveReasoningGuidanceNotes,
+  type LiveReasoningGuidanceInput,
+} from '../../../intelligence/reasoning/index.js';
 import { WORLD_FACTS_RULE } from '../../../intelligence/world-model/temporal/in-call.js';
 import { formatInZone } from '../../../utils/time-zone.js';
 import { rankGuidance, type DroppedNote, type GuidanceNote } from './guidance-ranker.js';
@@ -100,6 +104,8 @@ export interface PacketInput {
   life?: readonly string[];
   commitments?: Commitment[];
   guidance?: GuidanceNote[];
+  /** Optional flag-gated live coaching state & curiosity hook (zero-op when flags are off). */
+  reasoning?: LiveReasoningGuidanceInput;
   /**
    * This turn's notes in the order they were given, after the ranked guidance:
    * never reordered, capped or dropped, since they carry their own ordering
@@ -248,7 +254,12 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
 
   const caller = input.caller ?? {};
   const at = input.rightNow ?? {};
-  const ranked = rankGuidance(input.guidance ?? []);
+  const reasoningNotes = input.reasoning ? buildLiveReasoningGuidanceNotes(input.reasoning) : [];
+  const ranked = rankGuidance(
+    reasoningNotes.length > 0
+      ? [...(input.guidance ?? []), ...reasoningNotes]
+      : (input.guidance ?? [])
+  );
   const { team } = input;
   const teamLines = [team?.note ?? []].flat().filter(Boolean);
   if (teamLines.length > 0 && !team?.relevant)
