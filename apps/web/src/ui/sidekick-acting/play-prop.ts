@@ -163,8 +163,8 @@ function injectStyles(): void {
 .sidekick-prop__disc {
   position: absolute; inset: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: var(--color-natural-paper-cream, #fbfaf7); color: var(--persona-primary);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--persona-primary) 30%, transparent);
+  background: var(--color-natural-paper-cream); color: var(--persona-primary);
+  box-shadow: var(--shadow-sm);
 }
 .sidekick-prop--right { left: 78%; }
 .sidekick-prop--left { right: 78%; }
@@ -175,12 +175,12 @@ function injectStyles(): void {
 .sidekick-prop svg { width: 18px; height: 18px; position: relative; }
 .sidekick-prop__halo {
   position: absolute; inset: -6px; border-radius: 50%; opacity: 0;
-  background: radial-gradient(circle, var(--color-semantic-warning, #b8956a) 0%, transparent 70%);
+  background: radial-gradient(circle, var(--color-semantic-warning) 0%, transparent 70%);
 }
 .sidekick-prop__word {
   position: absolute; top: 50%; translate: 0 -50%; white-space: nowrap;
   font: 600 11px/1 var(--font-sans, system-ui); color: var(--persona-primary);
-  background: var(--color-natural-paper-cream, #fbfaf7); padding: 3px 7px; border-radius: 999px;
+  background: var(--color-natural-paper-cream); padding: 3px 7px; border-radius: 999px;
 }
 `;
   document.head.appendChild(style);
