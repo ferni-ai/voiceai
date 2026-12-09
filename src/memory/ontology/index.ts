@@ -75,7 +75,6 @@ export {
   buildEntitySearchTokens,
   entityRejectionReason,
   foldUnicodeKey,
-  foldedUnicodeTokens,
   isCoreEntityType,
   isValidEntityName,
   normalizeEntityAliases,

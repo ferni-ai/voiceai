@@ -64,7 +64,7 @@ export function foldUnicodeKey(input: string): string {
 const UNICODE_TOKEN_RE = /[\p{L}\p{M}\p{N}]+/gu;
 
 /** Unicode-safe folded tokens (Latin diacritics & Arabic harakat folded; Cyrillic/Arabic/CJK kept). */
-export function foldedUnicodeTokens(input: string): string[] {
+function foldedUnicodeTokens(input: string): string[] {
   return foldUnicodeKey(input).match(UNICODE_TOKEN_RE) ?? [];
 }
 
