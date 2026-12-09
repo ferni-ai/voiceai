@@ -33,7 +33,6 @@ import {
   startCrisisAdjudicator,
 } from '../../services/safety/crisis-adjudicator.js';
 import {
-  resolveCrisisClassifierMode,
   startCrisisClassifier,
   turnVerdicts,
   type CrisisGenerateFn,
@@ -76,15 +75,10 @@ import {
   checkin,
   guideLineOf,
   mainOf,
-  withPassiveShapesFloor,
   shadowGrade,
   withGuidedLine,
 } from '../../services/safety/index.js';
-import {
-  applyClassifierVerdict,
-  detectCrisis,
-  type CrisisDetectionResult,
-} from '../safety/crisis-guard.js';
+import { detectCrisis, type CrisisDetectionResult } from '../safety/crisis-guard.js';
 import {
   resolveCrisisGuardMode,
   toGuardVoiceEmotion,
@@ -104,6 +98,7 @@ import {
   type GuideDecision,
 } from './crisis-gate-decision.js';
 import { gateEnds, gateEscalation } from './crisis-gate-failure.js';
+import { unread, withVerdict } from './crisis-gate-verdict.js';
 import { holdFor } from './crisis-gate-hold.js';
 import { callerWords, callTranscript, crisisScriptFor, sessionScope } from './crisis-gate-words.js';
 import { gateTurnReadsOn, withTurnReads } from './crisis-gate-turn-reads.js';
@@ -164,20 +159,6 @@ export interface CrisisGateOptions {
   readAfter?: () => Promise<boolean> | null;
   noReply?: boolean; // the joined commit's read (crisis-read-joined-turn.ts): no reply, no grade
 }
-
-type GateEnv = Record<string, string | undefined>;
-/** The classifier's verdict merged; with none (timed out or failed), CRISIS_PASSIVE_SHAPES_FLOOR's
- * read stands in for it (crisis-passive-shapes.ts). Any verdict, "none" included, is used as is. */
-const withVerdict = (
-  d: CrisisDetectionResult,
-  latest: string,
-  env: GateEnv,
-  v: CrisisVerdict | null
-): CrisisDetectionResult =>
-  v ? applyClassifierVerdict(d, v, env) : withPassiveShapesFloor(latest, d, env);
-/** No live read this turn (classifier off, or in shadow, whose read never decides): as above. */
-const unread = (d: CrisisDetectionResult, latest: string, env: GateEnv): CrisisDetectionResult =>
-  resolveCrisisClassifierMode(env) === 'live' ? d : withVerdict(d, latest, env, null);
 
 /** This reply's crisis handling, from the request about to go to the LLM; null when the gate is
  * off or in shadow, or there are no caller words. */
