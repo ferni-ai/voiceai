@@ -6,12 +6,13 @@
  * @module memory/facts/fact
  */
 import { isContactValueAllowed, toE164 } from '../domain/contact-data.js';
+import { isOntologyDomain, type OntologyDomain } from '../ontology/domain/ids.js';
 
 export const FACT_VERSION = 1;
 
 // prettier-ignore
 const FACT_ATTRIBUTES = ['phone', 'email_present', 'city', 'employer', 'role', 'relation', 'birthday',
-  'pet', 'health_note', 'preference', 'goal', 'other'] as const;
+  'pet', 'health_note', 'money_note', 'preference', 'goal', 'other'] as const;
 export type FactAttribute = (typeof FACT_ATTRIBUTES)[number];
 
 // prettier-ignore
@@ -48,6 +49,8 @@ export interface Fact {
   readonly provenance: StoredProvenance;
   readonly confidence: number; readonly sensitive: boolean;
   readonly forgottenAt: string | null; readonly lastConfirmedAt: string;
+  /** Optional 7-domain stamp (W1); omitted when FACT_DOMAIN is off. */
+  readonly domain?: OntologyDomain;
 }
 
 /** The value as stored, or null if it may not be stored for this attribute. */
@@ -70,7 +73,7 @@ const time = (x: unknown): boolean =>
 const orNull = (x: unknown, ok: (v: unknown) => boolean): boolean => x === null || ok(x);
 const KEYS = (
   'v subjectId attribute value validFrom validTo learnedAt retiredAt supersededBy ' +
-  'sourceEpisodeId source provenance confidence sensitive forgottenAt lastConfirmedAt'
+  'sourceEpisodeId source provenance confidence sensitive forgottenAt lastConfirmedAt domain'
 ).split(' ');
 
 /** A stored document as a fact, or null for any shape this build didn't write. */
@@ -101,7 +104,8 @@ export function toFact(id: string, data: unknown): Fact | null {
     o.confidence <= 1 &&
     typeof o.sensitive === 'boolean' &&
     orNull(o.forgottenAt, time) &&
-    time(o.lastConfirmedAt);
+    time(o.lastConfirmedAt) &&
+    (o.domain === undefined || isOntologyDomain(o.domain));
   return ok
     ? {
         ...(o as Omit<Fact, 'id'>),

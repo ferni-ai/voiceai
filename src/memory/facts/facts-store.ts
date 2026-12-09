@@ -6,9 +6,11 @@
  */
 import type { DocumentReference, Firestore, Query } from '@google-cloud/firestore';
 import { memoryFactsEnabled } from '../../config/memory-facts-flag.js';
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { resolveRecordDomain } from '../domain/fact-domain.js';
+import { filterVisibleRecords, type VisibleFilterResult } from '../domain/persona-visibility.js';
 import { factText, isForgotten } from '../domain/forgotten.js';
 import { firestoreForgottenStore } from '../adapters/firestore/forgotten-store.js';
 import { toFact, type Fact, type FactAttribute } from './fact.js';
@@ -118,4 +120,19 @@ export async function listFactHistory(
   env: Env = process.env
 ): Promise<Fact[]> {
   return (await read(db, uid, env, () => true, subjectId, attribute)).reverse();
+}
+
+/**
+ * Applies W2 persona visibility filtering to read facts when PERSONA_VISIBILITY is on.
+ * Flag off: returns facts unchanged (byte-identical no-op).
+ */
+export function filterFactsForPersona(
+  personaId: string,
+  facts: readonly Fact[],
+  env: Env = process.env
+): VisibleFilterResult<Fact> {
+  if (!flagOn('PERSONA_VISIBILITY', env)) {
+    return { visible: facts, withheldDomains: [], withheldCount: 0 };
+  }
+  return filterVisibleRecords(personaId, facts, { resolveDomain: resolveRecordDomain });
 }

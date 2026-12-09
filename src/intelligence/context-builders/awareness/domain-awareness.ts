@@ -853,7 +853,7 @@ const NAYAN_DOMAIN_FLUENCIES: DomainFluency[] = [
 function getPersonaDomainFluencies(personaId: string): DomainFluency[] {
   switch (personaId.toLowerCase()) {
     case 'maya':
-    case CANONICAL_IDS.BUDGETER:
+    case CANONICAL_IDS.HABITS_COACH:
       return MAYA_DOMAIN_FLUENCIES;
     case 'peter':
     case CANONICAL_IDS.RESEARCHER:

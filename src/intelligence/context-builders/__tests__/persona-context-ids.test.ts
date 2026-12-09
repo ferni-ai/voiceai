@@ -59,7 +59,8 @@ describe('persona memory by canonical persona id', () => {
   it('maps the canonical ids to their own memories', () => {
     expect(normalizePersonaId(CANONICAL_IDS.SAGE)).toBe('nayan');
     expect(normalizePersonaId(CANONICAL_IDS.JOHN_BOGLE)).toBe('bogle');
-    expect(normalizePersonaId(CANONICAL_IDS.BUDGETER)).toBe('maya');
+    expect(normalizePersonaId(CANONICAL_IDS.HABITS_COACH)).toBe('maya');
+    expect(normalizePersonaId(CANONICAL_IDS.BUDGETER)).toBe('peter');
     expect(normalizePersonaId(CANONICAL_IDS.COMMUNICATOR)).toBe('alex');
   });
 });
