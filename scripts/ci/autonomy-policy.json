@@ -133,6 +133,7 @@
         "src/agents/personas/persona-growth-after-call.ts",
         "src/agents/personas/persona-growth-recall.ts",
         "src/agents/personas/turn-notes-guarded.ts",
+        "src/agents/personas/context-packet/turn-packet.ts",
         "src/agents/group-conversation/roundtable-turns.ts",
         "src/agents/multi-agent/agent-setup.ts",
         "src/agents/multi-agent/first-turn-defer.ts",
