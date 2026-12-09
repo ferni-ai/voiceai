@@ -51,8 +51,14 @@ const intersects = (a: Box, b: Box): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 async function setupRoutes(page: Page, reportedPayloads: unknown[]): Promise<void> {
+  // Inject mock LiveKit via addInitScript so the spec works both before WS5
+  // (UMD script tag) and after WS5 deletes public/voice-engine.js (dynamic
+  // import('livekit-client') reuses window.LiveKit when already defined).
+  await page.addInitScript(MOCK_LIVEKIT_SCRIPT);
+  // Pre-WS5 index.html still requests /voice-engine.js; stub it empty so the
+  // real UMD bundle does not overwrite window.LiveKit (no-op once WS5 removes it).
   await page.route('**/voice-engine.js', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/javascript', body: MOCK_LIVEKIT_SCRIPT })
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' })
   );
 
   await page.route(/\/token(\?|$)/, (route) =>

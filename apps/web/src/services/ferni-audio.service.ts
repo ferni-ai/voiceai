@@ -7,6 +7,7 @@
  * @module @ferni/audio
  */
 
+import { DURATION } from '../config/animation-constants.js';
 import { createLogger } from '../utils/logger.js';
 import {
   isBrandSoundAllowed,
@@ -91,11 +92,11 @@ const SOUND_DEFINITIONS: Record<string, SoundDefinition> = {
   'system.thinking': { file: 'ambient/forest-loop.mp3', duration: 3000, volume: -24, preload: false, loop: true, category: 'system' },
   
   // Celebration - synthesized pentatonic chimes (brand-sound-synth.ts)
-  'celebration.small': { file: '', synth: 'celebration.small', duration: 450, volume: -6, preload: false, category: 'celebration' },
-  'celebration.big': { file: '', synth: 'celebration.big', duration: 800, volume: -3, preload: false, category: 'celebration' },
-  'celebration.milestone': { file: '', synth: 'celebration.milestone', duration: 1000, volume: -3, preload: false, category: 'celebration' },
-  'celebration.streak': { file: '', synth: 'celebration.streak', duration: 550, volume: -6, preload: false, category: 'celebration' },
-  'celebration.teamUnlock': { file: '', synth: 'celebration.teamUnlock', duration: 900, volume: -3, preload: false, category: 'celebration' },
+  'celebration.small': { file: '', synth: 'celebration.small', duration: DURATION.MODERATE, volume: -6, preload: false, category: 'celebration' },
+  'celebration.big': { file: '', synth: 'celebration.big', duration: DURATION.CELEBRATION, volume: -3, preload: false, category: 'celebration' },
+  'celebration.milestone': { file: '', synth: 'celebration.milestone', duration: DURATION.DRAMATIC, volume: -3, preload: false, category: 'celebration' },
+  'celebration.streak': { file: '', synth: 'celebration.streak', duration: DURATION.SLOWEST, volume: -6, preload: false, category: 'celebration' },
+  'celebration.teamUnlock': { file: '', synth: 'celebration.teamUnlock', duration: DURATION.EXPRESSION_HEAVY, volume: -3, preload: false, category: 'celebration' },
   
   // Notification - use connect sound
   'notification.gentle': { file: 'connect.mp3', duration: 500, volume: -12, preload: true, category: 'notification' },
@@ -105,10 +106,10 @@ const SOUND_DEFINITIONS: Record<string, SoundDefinition> = {
   'error.graceful': { file: 'disconnect.mp3', duration: 500, volume: -12, preload: true, category: 'error' },
   
   // UI - synthesized soft tactile tones (brand-sound-synth.ts)
-  'ui.buttonPress': { file: '', synth: 'ui.buttonPress', duration: 60, volume: -14, preload: false, category: 'ui' },
-  'ui.toggleOn': { file: '', synth: 'ui.toggleOn', duration: 120, volume: -12, preload: false, category: 'ui' },
-  'ui.toggleOff': { file: '', synth: 'ui.toggleOff', duration: 120, volume: -12, preload: false, category: 'ui' },
-  'ui.messageSent': { file: '', synth: 'ui.messageSent', duration: 150, volume: -12, preload: false, category: 'ui' },
+  'ui.buttonPress': { file: '', synth: 'ui.buttonPress', duration: DURATION.MICRO, volume: -14, preload: false, category: 'ui' },
+  'ui.toggleOn': { file: '', synth: 'ui.toggleOn', duration: DURATION.FASTER, volume: -12, preload: false, category: 'ui' },
+  'ui.toggleOff': { file: '', synth: 'ui.toggleOff', duration: DURATION.FASTER, volume: -12, preload: false, category: 'ui' },
+  'ui.messageSent': { file: '', synth: 'ui.messageSent', duration: DURATION.FAST, volume: -12, preload: false, category: 'ui' },
   
   // Handoff - use existing handoff sounds
   'handoff.toFerni': { file: 'handoff-to-ferni.mp3', duration: 800, volume: -6, preload: false, category: 'handoff' },
