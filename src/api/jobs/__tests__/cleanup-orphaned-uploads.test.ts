@@ -17,7 +17,7 @@ vi.mock('@google-cloud/storage', () => ({
   }),
 }));
 
-const { cleanupOrphanedUploads, handleCleanupOrphanedUploads, isUploadActive } =
+const { cleanupOrphanedUploads, handleCleanupOrphanedUploads } =
   await import('../cleanup-orphaned-uploads.js');
 
 const NOW_MS = Date.parse('2026-12-10T12:00:00.000Z');
@@ -271,6 +271,8 @@ describe('cleanup-orphaned-uploads', () => {
     });
 
     it('does not treat partial filename suffix as a match', async () => {
+      const partialSuffixOrphan = makeGcsFile('voice-samples/u1/a1/sample.webm', OLD_TIME);
+      const referencedFile = makeGcsFile('voice-samples/u1/a1/my-sample.webm', OLD_TIME);
       const { db } = makeFakeFirestore({
         docs: {
           'bogle_users/u1/custom_agents/a1': {
@@ -281,11 +283,21 @@ describe('cleanup-orphaned-uploads', () => {
         },
       });
 
-      const active = await isUploadActive(
+      const result = await cleanupOrphanedUploads({
+        storage: makeFakeStorage({ 'voice-samples/': [partialSuffixOrphan, referencedFile] }),
         db,
-        `gs://${BUCKET_NAME}/voice-samples/u1/a1/sample.webm`
-      );
-      expect(active).toBe(false);
+        bucketName: BUCKET_NAME,
+        now: () => NOW_MS,
+      });
+
+      expect(partialSuffixOrphan.delete).toHaveBeenCalledTimes(1);
+      expect(referencedFile.delete).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        checked: 2,
+        deleted: 1,
+        errors: 0,
+        orphanedFiles: ['voice-samples/u1/a1/sample.webm'],
+      });
     });
   });
 

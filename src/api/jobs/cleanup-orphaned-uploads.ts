@@ -23,14 +23,14 @@ const MAX_FILES_PER_RUN = 100;
 
 const VOICE_SAMPLE_PATH_REGEX = /(?:^|\/)(voice-samples\/([^/]+)\/([^/]+)\/(.+))$/;
 
-export interface CleanupResult {
+interface CleanupResult {
   checked: number;
   deleted: number;
   errors: number;
   orphanedFiles: string[];
 }
 
-export interface CleanupOrphanedUploadsOptions {
+interface CleanupOrphanedUploadsOptions {
   storage?: Storage;
   db?: Firestore;
   bucketName?: string;
@@ -198,25 +198,6 @@ async function fetchAgentReferenceDoc(
   }
 
   return { exists: true, data };
-}
-
-/**
- * Check if a voice upload is associated with an active custom agent in `bogle_users`.
- * Throws if querying Firestore fails so callers fail closed and abort deletion.
- */
-export async function isUploadActive(db: Firestore, gcsUri: string): Promise<boolean> {
-  const parsed = parseVoiceSamplePath(gcsUri);
-  if (!parsed) {
-    return false;
-  }
-
-  const agentRecord = await fetchAgentReferenceDoc(db, parsed.userId, parsed.agentId);
-  if (!agentRecord.exists) {
-    return false;
-  }
-
-  const references = getAgentVoiceReferences(agentRecord.data);
-  return references.some((ref) => matchesVoiceReference(ref, parsed.filePath, gcsUri));
 }
 
 function parseCreatedTimeMs(metadata: FileMetadata): number | null {
