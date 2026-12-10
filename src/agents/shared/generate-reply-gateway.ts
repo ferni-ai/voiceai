@@ -17,6 +17,7 @@
 
 import { voice } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 // E2E Latency tracking - diagnose OpenAI vs TTS vs our code
 import {
   markLLMRequestSent,
@@ -653,7 +654,7 @@ export async function generateReply(
         // Attach catch handler to prevent unhandled rejection when our timeout wins the race
         handle.waitForPlayout().catch((err: Error) => {
           log.debug(
-            { error: err.message, context },
+            { ...errorFields(err), context },
             '🔇 [GATEWAY] Swallowed dangling playout rejection'
           );
         });
@@ -682,7 +683,7 @@ export async function generateReply(
     // Attach catch handler to replyPromise too
     replyPromise.catch((err: Error) => {
       log.debug(
-        { error: err.message, context },
+        { ...errorFields(err), context },
         '🔇 [GATEWAY] Swallowed dangling generateReply rejection'
       );
     });
@@ -789,7 +790,7 @@ export async function generateReply(
     // These occur when the old agent's operations try to run after handoff completes
     if (errorDetails.errorType === 'session_draining') {
       log.debug(
-        { sessionId, context, error: errorMessage, latencyMs },
+        { sessionId, context, ...errorFields(error), latencyMs },
         '🔄 [GATEWAY] Session draining (post-handoff) - skipping gracefully'
       );
       // Reset failure count for this session - it's not a real failure
@@ -841,19 +842,13 @@ export async function generateReply(
     const logData = {
       sessionId,
       context,
-      error: errorMessage,
+      ...errorFields(error),
       ...errorDetails,
       consecutiveFailures: state.consecutiveFailures,
       latencyMs,
       priority,
-      stackPreview:
-        priority === 'low'
-          ? undefined
-          : error instanceof Error
-            ? error.stack?.slice(0, 500)
-            : undefined,
     };
-    const logMessage = `${priority === 'low' ? '⏭️' : '🚨'} [GATEWAY] Gemini ${priority === 'low' ? 'low-priority skip' : 'error'}: ${errorDetails.errorType} - ${errorMessage.slice(0, 100)}`;
+    const logMessage = `${priority === 'low' ? '⏭️' : '🚨'} [GATEWAY] Gemini ${priority === 'low' ? 'low-priority skip' : 'error'}: ${errorDetails.errorType}`;
 
     // FIX: Use debug level for low-priority failures (backchannels) - they're optional
     if (priority === 'low') {
@@ -890,7 +885,7 @@ export async function generateReply(
           }
         })
         .catch((err) => {
-          log.error({ error: String(err) }, 'Proactive reconnection failed');
+          log.error(errorFields(err), 'Proactive reconnection failed');
         });
     }
 
@@ -909,7 +904,7 @@ export async function generateReply(
 
       // Fire-and-forget graceful exit (don't block return)
       triggerGracefulExit(sessionId).catch((err) => {
-        log.error({ error: String(err) }, 'Graceful exit failed');
+        log.error(errorFields(err), 'Graceful exit failed');
       });
 
       return {
@@ -924,7 +919,7 @@ export async function generateReply(
     if (state.circuitBreakerOpenedAt !== undefined && state.consecutiveFailures >= 3) {
       state.circuitBreakerOpenedAt = Date.now(); // Restart the timer
       log.warn(
-        { sessionId, context, error: errorMessage, latencyMs },
+        { sessionId, context, ...errorFields(error), latencyMs },
         '⚡ [GATEWAY] Half-open test call failed - circuit breaker re-OPEN'
       );
     } else {
@@ -932,7 +927,7 @@ export async function generateReply(
         {
           sessionId,
           context,
-          error: errorMessage,
+          ...errorFields(error),
           consecutiveFailures: state.consecutiveFailures,
           latencyMs,
         },
