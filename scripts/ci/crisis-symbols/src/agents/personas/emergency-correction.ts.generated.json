@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "emergencyCheck",
-    "emergencyCorrection"
-  ],
-  "screened": [
-    "emergencyCheck",
-    "emergencyCorrection"
-  ],
-  "previouslyScreened": [
-    "emergencyCheck",
-    "emergencyCorrection"
-  ]
+  "exported": ["emergencyCheck", "emergencyCorrection"],
+  "screened": ["emergencyCheck", "emergencyCorrection"],
+  "previouslyScreened": ["emergencyCheck", "emergencyCorrection"]
 }

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "handleOutreachWebhookRoutes"
-  ],
-  "screened": [
-    "handleOutreachWebhookRoutes"
-  ],
-  "previouslyScreened": [
-    "handleOutreachWebhookRoutes"
-  ]
+  "exported": ["handleOutreachWebhookRoutes"],
+  "screened": ["handleOutreachWebhookRoutes"],
+  "previouslyScreened": ["handleOutreachWebhookRoutes"]
 }

@@ -4,7 +4,7 @@
  * so it runs in the unit suite, not the CI check.
  */
 import { execFileSync } from 'child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,7 +23,15 @@ import {
   symbolsPath,
   type BaseRead,
 } from '../crisis-symbols.js';
-import { inTwoFiles, readSymbolsDir, RETIRED, unionOf } from '../crisis-symbols-store.js';
+import { format, resolveConfig } from 'prettier';
+import {
+  fileFor,
+  inTwoFiles,
+  readSymbolsDir,
+  RETIRED,
+  symbolsText,
+  unionOf,
+} from '../crisis-symbols-store.js';
 
 const ROOT = join(__dirname, '../../..');
 const PERSONA = 'src/personas/bundles/x/content.ts';
@@ -59,6 +67,36 @@ describe('crisis symbols', () => {
     expect(committedFiles.size).toBeGreaterThan(300);
     expect(derived).toEqual(crisisSymbols(ROOT, committed.previouslyScreened));
   }, 120_000);
+
+  it('every committed file is exactly what prettier writes', async () => {
+    // The format gate checks these files like any other; main's single file was clean.
+    // On failure: node --experimental-strip-types scripts/ci/crisis-symbols.ts --write
+    const owners = [...committedFiles.keys()];
+    const clean = await Promise.all(
+      owners.map(async (owner) => {
+        const path = fileFor(symbolsPath(), owner);
+        const text = readFileSync(path, 'utf8');
+        const options = await resolveConfig(path);
+        return (await format(text, { ...options, filepath: path })) === text;
+      })
+    );
+    expect(owners.filter((_, i) => !clean[i])).toEqual([]);
+  });
+
+  it('the generator writes a short list on one line and a long one a name per line', async () => {
+    const path = fileFor(symbolsPath(), 'src/not-a-module.ts');
+    const long = Array.from({ length: 12 }, (_, i) => `someLongCrisisName${i}`);
+    const text = await symbolsText(path, {
+      exported: ['alphaName'],
+      screened: long,
+      previouslyScreened: [],
+    });
+    expect(text).toContain('"exported": ["alphaName"],');
+    expect(text).toContain('"screened": [\n    "someLongCrisisName0",\n');
+    expect(text).toContain('"previouslyScreened": []\n');
+    const options = await resolveConfig(path);
+    expect(await format(text, { ...options, filepath: path })).toBe(text);
+  });
 
   it('only crisis modules under src/ are scanned, not crisis-path tooling', () => {
     // scripts/ci/crisis-symbols.ts and scripts/voice-eval/release-check.mjs are crisis

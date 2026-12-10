@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "meansLookback"
-  ],
-  "screened": [
-    "meansLookback"
-  ],
-  "previouslyScreened": [
-    "meansLookback"
-  ]
+  "exported": ["meansLookback"],
+  "screened": ["meansLookback"],
+  "previouslyScreened": ["meansLookback"]
 }

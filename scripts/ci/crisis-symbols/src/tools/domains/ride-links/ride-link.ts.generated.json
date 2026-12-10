@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "openRideLink"
-  ],
-  "screened": [
-    "openRideLink"
-  ],
-  "previouslyScreened": [
-    "openRideLink"
-  ]
+  "exported": ["openRideLink"],
+  "screened": ["openRideLink"],
+  "previouslyScreened": ["openRideLink"]
 }

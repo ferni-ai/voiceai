@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "SAFETY_WORDING"
-  ],
-  "screened": [
-    "SAFETY_WORDING"
-  ],
-  "previouslyScreened": [
-    "SAFETY_WORDING"
-  ]
+  "exported": ["SAFETY_WORDING"],
+  "screened": ["SAFETY_WORDING"],
+  "previouslyScreened": ["SAFETY_WORDING"]
 }

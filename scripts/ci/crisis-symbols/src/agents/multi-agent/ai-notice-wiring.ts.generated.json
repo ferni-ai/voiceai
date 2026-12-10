@@ -1,20 +1,5 @@
 {
-  "exported": [
-    "NOTICE_BEAT_MS",
-    "NoticeSession",
-    "WiringDeps",
-    "installAiNotice"
-  ],
-  "screened": [
-    "NOTICE_BEAT_MS",
-    "NoticeSession",
-    "WiringDeps",
-    "installAiNotice"
-  ],
-  "previouslyScreened": [
-    "NOTICE_BEAT_MS",
-    "NoticeSession",
-    "WiringDeps",
-    "installAiNotice"
-  ]
+  "exported": ["NOTICE_BEAT_MS", "NoticeSession", "WiringDeps", "installAiNotice"],
+  "screened": ["NOTICE_BEAT_MS", "NoticeSession", "WiringDeps", "installAiNotice"],
+  "previouslyScreened": ["NOTICE_BEAT_MS", "NoticeSession", "WiringDeps", "installAiNotice"]
 }

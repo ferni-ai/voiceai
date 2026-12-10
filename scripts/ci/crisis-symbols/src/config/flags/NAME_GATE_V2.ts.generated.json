@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "NAME_GATE_V2"
-  ],
-  "screened": [
-    "NAME_GATE_V2"
-  ],
-  "previouslyScreened": [
-    "NAME_GATE_V2"
-  ]
+  "exported": ["NAME_GATE_V2"],
+  "screened": ["NAME_GATE_V2"],
+  "previouslyScreened": ["NAME_GATE_V2"]
 }

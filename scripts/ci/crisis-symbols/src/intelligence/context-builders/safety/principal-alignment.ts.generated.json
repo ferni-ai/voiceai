@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "checkResponsePrincipalAlignment"
-  ],
-  "screened": [
-    "checkResponsePrincipalAlignment"
-  ],
-  "previouslyScreened": [
-    "checkResponsePrincipalAlignment"
-  ]
+  "exported": ["checkResponsePrincipalAlignment"],
+  "screened": ["checkResponsePrincipalAlignment"],
+  "previouslyScreened": ["checkResponsePrincipalAlignment"]
 }

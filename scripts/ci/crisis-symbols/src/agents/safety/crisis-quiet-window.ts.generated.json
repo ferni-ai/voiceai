@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "QuietDecision",
-    "quietAfterCrisis"
-  ],
-  "screened": [
-    "QuietDecision",
-    "quietAfterCrisis"
-  ],
-  "previouslyScreened": [
-    "QuietDecision",
-    "quietAfterCrisis"
-  ]
+  "exported": ["QuietDecision", "quietAfterCrisis"],
+  "screened": ["QuietDecision", "quietAfterCrisis"],
+  "previouslyScreened": ["QuietDecision", "quietAfterCrisis"]
 }

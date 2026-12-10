@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_HOLD_FOLLOWS_REPLY"
-  ],
-  "screened": [
-    "CRISIS_HOLD_FOLLOWS_REPLY"
-  ],
-  "previouslyScreened": [
-    "CRISIS_HOLD_FOLLOWS_REPLY"
-  ]
+  "exported": ["CRISIS_HOLD_FOLLOWS_REPLY"],
+  "screened": ["CRISIS_HOLD_FOLLOWS_REPLY"],
+  "previouslyScreened": ["CRISIS_HOLD_FOLLOWS_REPLY"]
 }

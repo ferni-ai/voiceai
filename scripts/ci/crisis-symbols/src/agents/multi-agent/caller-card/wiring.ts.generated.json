@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "CardServices",
-    "callerCardPorts"
-  ],
-  "screened": [
-    "CardServices",
-    "callerCardPorts"
-  ],
-  "previouslyScreened": [
-    "CardServices",
-    "callerCardPorts"
-  ]
+  "exported": ["CardServices", "callerCardPorts"],
+  "screened": ["CardServices", "callerCardPorts"],
+  "previouslyScreened": ["CardServices", "callerCardPorts"]
 }

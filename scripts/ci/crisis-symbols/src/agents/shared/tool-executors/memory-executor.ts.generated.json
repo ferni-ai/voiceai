@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "memoryExecutor"
-  ],
-  "screened": [
-    "memoryExecutor"
-  ],
-  "previouslyScreened": [
-    "memoryExecutor"
-  ]
+  "exported": ["memoryExecutor"],
+  "screened": ["memoryExecutor"],
+  "previouslyScreened": ["memoryExecutor"]
 }

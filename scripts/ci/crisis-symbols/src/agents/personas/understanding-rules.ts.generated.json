@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "rulesRead"
-  ],
-  "screened": [
-    "rulesRead"
-  ],
-  "previouslyScreened": [
-    "rulesRead"
-  ]
+  "exported": ["rulesRead"],
+  "screened": ["rulesRead"],
+  "previouslyScreened": ["rulesRead"]
 }

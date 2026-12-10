@@ -7,14 +7,6 @@
     "toolsForTurn",
     "withTurnReminder"
   ],
-  "screened": [
-    "TurnToolsState",
-    "toolsForTurn",
-    "withTurnReminder"
-  ],
-  "previouslyScreened": [
-    "TurnToolsState",
-    "toolsForTurn",
-    "withTurnReminder"
-  ]
+  "screened": ["TurnToolsState", "toolsForTurn", "withTurnReminder"],
+  "previouslyScreened": ["TurnToolsState", "toolsForTurn", "withTurnReminder"]
 }

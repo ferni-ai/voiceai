@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "attachSlowTurnSoundToCall",
-    "musicPlaying"
-  ],
-  "screened": [
-    "attachSlowTurnSoundToCall",
-    "musicPlaying"
-  ],
-  "previouslyScreened": [
-    "attachSlowTurnSoundToCall",
-    "musicPlaying"
-  ]
+  "exported": ["attachSlowTurnSoundToCall", "musicPlaying"],
+  "screened": ["attachSlowTurnSoundToCall", "musicPlaying"],
+  "previouslyScreened": ["attachSlowTurnSoundToCall", "musicPlaying"]
 }

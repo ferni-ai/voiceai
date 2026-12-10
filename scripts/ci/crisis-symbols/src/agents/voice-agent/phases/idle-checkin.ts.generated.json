@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "IdleCheckInCall",
-    "idleCheckInFor"
-  ],
-  "screened": [
-    "IdleCheckInCall",
-    "idleCheckInFor"
-  ],
-  "previouslyScreened": [
-    "IdleCheckInCall",
-    "idleCheckInFor"
-  ]
+  "exported": ["IdleCheckInCall", "idleCheckInFor"],
+  "screened": ["IdleCheckInCall", "idleCheckInFor"],
+  "previouslyScreened": ["IdleCheckInCall", "idleCheckInFor"]
 }

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "createUserInputTranscribedHandler"
-  ],
-  "screened": [
-    "createUserInputTranscribedHandler"
-  ],
-  "previouslyScreened": [
-    "createUserInputTranscribedHandler"
-  ]
+  "exported": ["createUserInputTranscribedHandler"],
+  "screened": ["createUserInputTranscribedHandler"],
+  "previouslyScreened": ["createUserInputTranscribedHandler"]
 }

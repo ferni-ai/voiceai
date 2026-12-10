@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "escalationFailsClosed",
-    "gateEnds",
-    "gateEscalation"
-  ],
-  "screened": [
-    "escalationFailsClosed",
-    "gateEnds",
-    "gateEscalation"
-  ],
-  "previouslyScreened": [
-    "escalationFailsClosed",
-    "gateEnds",
-    "gateEscalation"
-  ]
+  "exported": ["escalationFailsClosed", "gateEnds", "gateEscalation"],
+  "screened": ["escalationFailsClosed", "gateEnds", "gateEscalation"],
+  "previouslyScreened": ["escalationFailsClosed", "gateEnds", "gateEscalation"]
 }

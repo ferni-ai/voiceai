@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "handleJournalTwinResponse"
-  ],
-  "screened": [
-    "handleJournalTwinResponse"
-  ],
-  "previouslyScreened": [
-    "handleJournalTwinResponse"
-  ]
+  "exported": ["handleJournalTwinResponse"],
+  "screened": ["handleJournalTwinResponse"],
+  "previouslyScreened": ["handleJournalTwinResponse"]
 }

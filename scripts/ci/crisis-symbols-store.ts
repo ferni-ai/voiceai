@@ -52,14 +52,30 @@ export function readSymbolsDir(dir: string): SymbolFiles {
   return sorted(files);
 }
 
+/**
+ * One file's text as prettier writes it with the repo's config, so the committed files stay
+ * prettier-clean: prettier keeps a short list on one line, which `JSON.stringify` can't match.
+ */
+export async function symbolsText(path: string, names: CrisisSymbols): Promise<string> {
+  const prettier = await import('prettier');
+  const options = await prettier.resolveConfig(path);
+  return prettier.format(JSON.stringify(names, null, 2), { ...options, filepath: path });
+}
+
 /** Rewrites `dir` to hold exactly `files`: stale files go, so a removed owner can't linger. */
-export function writeSymbolsDir(dir: string, files: SymbolFiles): void {
+export async function writeSymbolsDir(dir: string, files: SymbolFiles): Promise<void> {
   const keep = new Set([...files.keys()].map((owner) => fileFor(dir, owner)));
   mkdirSync(dir, { recursive: true });
   for (const path of filesUnder(dir)) if (!keep.has(path)) rmSync(path);
-  for (const [owner, names] of files) {
-    mkdirSync(dirname(fileFor(dir, owner)), { recursive: true });
-    writeFileSync(fileFor(dir, owner), `${JSON.stringify(names, null, 2)}\n`);
+  const texts = await Promise.all(
+    [...files].map(async ([owner, names]) => {
+      const path = fileFor(dir, owner);
+      return [path, await symbolsText(path, names)] as const;
+    })
+  );
+  for (const [path, text] of texts) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
   }
 }
 

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_MEANS_NOMINATE"
-  ],
-  "screened": [
-    "CRISIS_MEANS_NOMINATE"
-  ],
-  "previouslyScreened": [
-    "CRISIS_MEANS_NOMINATE"
-  ]
+  "exported": ["CRISIS_MEANS_NOMINATE"],
+  "screened": ["CRISIS_MEANS_NOMINATE"],
+  "previouslyScreened": ["CRISIS_MEANS_NOMINATE"]
 }

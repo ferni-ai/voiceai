@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "noteCallReportReached",
-    "turnRequestFor",
-    "withoutReport"
-  ],
-  "screened": [
-    "noteCallReportReached",
-    "turnRequestFor",
-    "withoutReport"
-  ],
-  "previouslyScreened": [
-    "noteCallReportReached",
-    "turnRequestFor",
-    "withoutReport"
-  ]
+  "exported": ["noteCallReportReached", "turnRequestFor", "withoutReport"],
+  "screened": ["noteCallReportReached", "turnRequestFor", "withoutReport"],
+  "previouslyScreened": ["noteCallReportReached", "turnRequestFor", "withoutReport"]
 }

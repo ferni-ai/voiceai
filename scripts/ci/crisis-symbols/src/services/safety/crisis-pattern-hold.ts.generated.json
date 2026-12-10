@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "holdOnCrisisPattern"
-  ],
-  "screened": [
-    "holdOnCrisisPattern"
-  ],
-  "previouslyScreened": [
-    "holdOnCrisisPattern"
-  ]
+  "exported": ["holdOnCrisisPattern"],
+  "screened": ["holdOnCrisisPattern"],
+  "previouslyScreened": ["holdOnCrisisPattern"]
 }

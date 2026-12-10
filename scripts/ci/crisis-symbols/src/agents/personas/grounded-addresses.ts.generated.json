@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "HouseFactsWho",
-    "groundedAddresses",
-    "houseAddresses"
-  ],
-  "screened": [
-    "HouseFactsWho",
-    "groundedAddresses",
-    "houseAddresses"
-  ],
-  "previouslyScreened": [
-    "HouseFactsWho",
-    "groundedAddresses",
-    "houseAddresses"
-  ]
+  "exported": ["HouseFactsWho", "groundedAddresses", "houseAddresses"],
+  "screened": ["HouseFactsWho", "groundedAddresses", "houseAddresses"],
+  "previouslyScreened": ["HouseFactsWho", "groundedAddresses", "houseAddresses"]
 }

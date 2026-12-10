@@ -1,7 +1,5 @@
 {
-  "exported": [
-    "processTurn"
-  ],
+  "exported": ["processTurn"],
   "screened": [],
   "previouslyScreened": []
 }

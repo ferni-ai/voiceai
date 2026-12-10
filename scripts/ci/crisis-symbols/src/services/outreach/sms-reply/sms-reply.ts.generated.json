@@ -1,20 +1,5 @@
 {
-  "exported": [
-    "RoutedText",
-    "SmsReplyAsk",
-    "SmsReplySent",
-    "smsMemberReply"
-  ],
-  "screened": [
-    "RoutedText",
-    "SmsReplyAsk",
-    "SmsReplySent",
-    "smsMemberReply"
-  ],
-  "previouslyScreened": [
-    "RoutedText",
-    "SmsReplyAsk",
-    "SmsReplySent",
-    "smsMemberReply"
-  ]
+  "exported": ["RoutedText", "SmsReplyAsk", "SmsReplySent", "smsMemberReply"],
+  "screened": ["RoutedText", "SmsReplyAsk", "SmsReplySent", "smsMemberReply"],
+  "previouslyScreened": ["RoutedText", "SmsReplyAsk", "SmsReplySent", "smsMemberReply"]
 }

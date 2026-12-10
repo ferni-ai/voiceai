@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "ScriptRead",
-    "scriptRead",
-    "scriptReply"
-  ],
-  "screened": [
-    "ScriptRead",
-    "scriptRead",
-    "scriptReply"
-  ],
-  "previouslyScreened": [
-    "ScriptRead",
-    "scriptRead",
-    "scriptReply"
-  ]
+  "exported": ["ScriptRead", "scriptRead", "scriptReply"],
+  "screened": ["ScriptRead", "scriptRead", "scriptReply"],
+  "previouslyScreened": ["ScriptRead", "scriptRead", "scriptReply"]
 }

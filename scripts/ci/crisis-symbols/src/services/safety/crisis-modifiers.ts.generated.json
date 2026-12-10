@@ -1,15 +1,5 @@
 {
-  "exported": [
-    "ExplicitModifier",
-    "explicitModifier",
-    "normalize"
-  ],
-  "screened": [
-    "ExplicitModifier",
-    "explicitModifier"
-  ],
-  "previouslyScreened": [
-    "ExplicitModifier",
-    "explicitModifier"
-  ]
+  "exported": ["ExplicitModifier", "explicitModifier", "normalize"],
+  "screened": ["ExplicitModifier", "explicitModifier"],
+  "previouslyScreened": ["ExplicitModifier", "explicitModifier"]
 }

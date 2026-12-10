@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_CLASSIFIER_RUN_PER_CALL"
-  ],
-  "screened": [
-    "CRISIS_CLASSIFIER_RUN_PER_CALL"
-  ],
-  "previouslyScreened": [
-    "CRISIS_CLASSIFIER_RUN_PER_CALL"
-  ]
+  "exported": ["CRISIS_CLASSIFIER_RUN_PER_CALL"],
+  "screened": ["CRISIS_CLASSIFIER_RUN_PER_CALL"],
+  "previouslyScreened": ["CRISIS_CLASSIFIER_RUN_PER_CALL"]
 }

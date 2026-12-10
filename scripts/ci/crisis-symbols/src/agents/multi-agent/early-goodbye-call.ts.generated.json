@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "earlyGoodbyeCall",
-    "startEarlyGoodbye"
-  ],
-  "screened": [
-    "earlyGoodbyeCall",
-    "startEarlyGoodbye"
-  ],
-  "previouslyScreened": [
-    "earlyGoodbyeCall",
-    "startEarlyGoodbye"
-  ]
+  "exported": ["earlyGoodbyeCall", "startEarlyGoodbye"],
+  "screened": ["earlyGoodbyeCall", "startEarlyGoodbye"],
+  "previouslyScreened": ["earlyGoodbyeCall", "startEarlyGoodbye"]
 }

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_CLASSIFIER_BLOCKED_SIGNAL"
-  ],
-  "screened": [
-    "CRISIS_CLASSIFIER_BLOCKED_SIGNAL"
-  ],
-  "previouslyScreened": [
-    "CRISIS_CLASSIFIER_BLOCKED_SIGNAL"
-  ]
+  "exported": ["CRISIS_CLASSIFIER_BLOCKED_SIGNAL"],
+  "screened": ["CRISIS_CLASSIFIER_BLOCKED_SIGNAL"],
+  "previouslyScreened": ["CRISIS_CLASSIFIER_BLOCKED_SIGNAL"]
 }

@@ -1,9 +1,5 @@
 {
-  "exported": [
-    "definitions",
-    "domain",
-    "getToolDefinitions"
-  ],
+  "exported": ["definitions", "domain", "getToolDefinitions"],
   "screened": [],
   "previouslyScreened": []
 }

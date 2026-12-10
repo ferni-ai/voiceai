@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "excludeCrisisText",
-    "isCrisisText"
-  ],
-  "screened": [
-    "excludeCrisisText",
-    "isCrisisText"
-  ],
-  "previouslyScreened": [
-    "excludeCrisisText",
-    "isCrisisText"
-  ]
+  "exported": ["excludeCrisisText", "isCrisisText"],
+  "screened": ["excludeCrisisText", "isCrisisText"],
+  "previouslyScreened": ["excludeCrisisText", "isCrisisText"]
 }

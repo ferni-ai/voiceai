@@ -1,16 +1,6 @@
 {
-  "exported": [
-    "SessionInitContext",
-    "SessionInitResult",
-    "UserDataInit",
-    "initializeSession"
-  ],
-  "screened": [
-    "SessionInitContext",
-    "SessionInitResult",
-    "UserDataInit",
-    "initializeSession"
-  ],
+  "exported": ["SessionInitContext", "SessionInitResult", "UserDataInit", "initializeSession"],
+  "screened": ["SessionInitContext", "SessionInitResult", "UserDataInit", "initializeSession"],
   "previouslyScreened": [
     "SessionInitContext",
     "SessionInitResult",

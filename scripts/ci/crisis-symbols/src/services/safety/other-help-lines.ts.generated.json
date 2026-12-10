@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "OTHER_HELP_LINES",
-    "OtherHelpLine"
-  ],
-  "screened": [
-    "OTHER_HELP_LINES",
-    "OtherHelpLine"
-  ],
-  "previouslyScreened": [
-    "OTHER_HELP_LINES",
-    "OtherHelpLine"
-  ]
+  "exported": ["OTHER_HELP_LINES", "OtherHelpLine"],
+  "screened": ["OTHER_HELP_LINES", "OtherHelpLine"],
+  "previouslyScreened": ["OTHER_HELP_LINES", "OtherHelpLine"]
 }

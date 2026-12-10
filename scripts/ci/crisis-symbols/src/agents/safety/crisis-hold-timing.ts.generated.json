@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "noteCrisisHold"
-  ],
-  "screened": [
-    "noteCrisisHold"
-  ],
-  "previouslyScreened": [
-    "noteCrisisHold"
-  ]
+  "exported": ["noteCrisisHold"],
+  "screened": ["noteCrisisHold"],
+  "previouslyScreened": ["noteCrisisHold"]
 }

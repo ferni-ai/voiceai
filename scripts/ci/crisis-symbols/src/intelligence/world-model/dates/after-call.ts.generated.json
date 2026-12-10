@@ -1,18 +1,6 @@
 {
-  "exported": [
-    "DATES_TASK",
-    "DatesCall",
-    "DatesDeps",
-    "datesFromCall",
-    "extractDatesAfterCall"
-  ],
-  "screened": [
-    "DATES_TASK",
-    "DatesCall",
-    "DatesDeps",
-    "datesFromCall",
-    "extractDatesAfterCall"
-  ],
+  "exported": ["DATES_TASK", "DatesCall", "DatesDeps", "datesFromCall", "extractDatesAfterCall"],
+  "screened": ["DATES_TASK", "DatesCall", "DatesDeps", "datesFromCall", "extractDatesAfterCall"],
   "previouslyScreened": [
     "DATES_TASK",
     "DatesCall",

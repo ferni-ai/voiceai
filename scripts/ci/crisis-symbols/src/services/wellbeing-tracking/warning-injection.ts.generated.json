@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "WARNING_PRIORITY",
-    "renderWarningInjection",
-    "selectWarningsToShow"
-  ],
-  "screened": [
-    "WARNING_PRIORITY",
-    "renderWarningInjection",
-    "selectWarningsToShow"
-  ],
-  "previouslyScreened": [
-    "WARNING_PRIORITY",
-    "renderWarningInjection",
-    "selectWarningsToShow"
-  ]
+  "exported": ["WARNING_PRIORITY", "renderWarningInjection", "selectWarningsToShow"],
+  "screened": ["WARNING_PRIORITY", "renderWarningInjection", "selectWarningsToShow"],
+  "previouslyScreened": ["WARNING_PRIORITY", "renderWarningInjection", "selectWarningsToShow"]
 }

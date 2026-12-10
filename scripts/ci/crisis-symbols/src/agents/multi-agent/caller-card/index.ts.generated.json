@@ -1,12 +1,5 @@
 {
-  "exported": [
-    "callerCardText",
-    "whoYoureTalkingTo"
-  ],
-  "screened": [
-    "callerCardText"
-  ],
-  "previouslyScreened": [
-    "callerCardText"
-  ]
+  "exported": ["callerCardText", "whoYoureTalkingTo"],
+  "screened": ["callerCardText"],
+  "previouslyScreened": ["callerCardText"]
 }

@@ -8,12 +8,7 @@
     "getAllStats",
     "timestampsToDates"
   ],
-  "screened": [
-    "LoadOptions",
-    "PersistenceStore",
-    "createPersistenceStore",
-    "flushAllStores"
-  ],
+  "screened": ["LoadOptions", "PersistenceStore", "createPersistenceStore", "flushAllStores"],
   "previouslyScreened": [
     "LoadOptions",
     "PersistenceStore",

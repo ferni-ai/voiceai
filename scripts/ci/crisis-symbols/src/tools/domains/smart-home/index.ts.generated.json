@@ -1,9 +1,5 @@
 {
-  "exported": [
-    "activateScene",
-    "controlDevice",
-    "getAllDevices"
-  ],
+  "exported": ["activateScene", "controlDevice", "getAllDevices"],
   "screened": [],
   "previouslyScreened": []
 }

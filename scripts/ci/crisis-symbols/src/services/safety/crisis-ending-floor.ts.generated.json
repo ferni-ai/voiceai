@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "endingFloor"
-  ],
-  "screened": [
-    "endingFloor"
-  ],
-  "previouslyScreened": [
-    "endingFloor"
-  ]
+  "exported": ["endingFloor"],
+  "screened": ["endingFloor"],
+  "previouslyScreened": ["endingFloor"]
 }

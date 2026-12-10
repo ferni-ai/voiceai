@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "OpenerAsk",
-    "hadRecentCrisis",
-    "ponderingForOpener"
-  ],
-  "screened": [
-    "OpenerAsk",
-    "hadRecentCrisis",
-    "ponderingForOpener"
-  ],
-  "previouslyScreened": [
-    "OpenerAsk",
-    "hadRecentCrisis",
-    "ponderingForOpener"
-  ]
+  "exported": ["OpenerAsk", "hadRecentCrisis", "ponderingForOpener"],
+  "screened": ["OpenerAsk", "hadRecentCrisis", "ponderingForOpener"],
+  "previouslyScreened": ["OpenerAsk", "hadRecentCrisis", "ponderingForOpener"]
 }

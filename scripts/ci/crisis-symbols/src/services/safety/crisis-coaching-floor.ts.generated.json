@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "CoachingFloorRead",
-    "coachingFloorRead"
-  ],
-  "screened": [
-    "CoachingFloorRead",
-    "coachingFloorRead"
-  ],
-  "previouslyScreened": [
-    "CoachingFloorRead",
-    "coachingFloorRead"
-  ]
+  "exported": ["CoachingFloorRead", "coachingFloorRead"],
+  "screened": ["CoachingFloorRead", "coachingFloorRead"],
+  "previouslyScreened": ["CoachingFloorRead", "coachingFloorRead"]
 }

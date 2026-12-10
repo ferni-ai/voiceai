@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "farewellRisk",
-    "hasGoodbyeClause",
-    "stripWarmSymbols"
-  ],
-  "screened": [
-    "farewellRisk",
-    "hasGoodbyeClause",
-    "stripWarmSymbols"
-  ],
-  "previouslyScreened": [
-    "farewellRisk",
-    "hasGoodbyeClause",
-    "stripWarmSymbols"
-  ]
+  "exported": ["farewellRisk", "hasGoodbyeClause", "stripWarmSymbols"],
+  "screened": ["farewellRisk", "hasGoodbyeClause", "stripWarmSymbols"],
+  "previouslyScreened": ["farewellRisk", "hasGoodbyeClause", "stripWarmSymbols"]
 }

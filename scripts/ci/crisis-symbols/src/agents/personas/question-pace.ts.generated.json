@@ -1,18 +1,5 @@
 {
-  "exported": [
-    "QUESTION_PACE_LINE",
-    "endsOnQuestion",
-    "questionPaceNote",
-    "questionPaceOn"
-  ],
-  "screened": [
-    "QUESTION_PACE_LINE",
-    "questionPaceNote",
-    "questionPaceOn"
-  ],
-  "previouslyScreened": [
-    "QUESTION_PACE_LINE",
-    "questionPaceNote",
-    "questionPaceOn"
-  ]
+  "exported": ["QUESTION_PACE_LINE", "endsOnQuestion", "questionPaceNote", "questionPaceOn"],
+  "screened": ["QUESTION_PACE_LINE", "questionPaceNote", "questionPaceOn"],
+  "previouslyScreened": ["QUESTION_PACE_LINE", "questionPaceNote", "questionPaceOn"]
 }

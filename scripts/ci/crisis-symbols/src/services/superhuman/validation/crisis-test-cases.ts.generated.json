@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_TEST_CASES"
-  ],
-  "screened": [
-    "CRISIS_TEST_CASES"
-  ],
-  "previouslyScreened": [
-    "CRISIS_TEST_CASES"
-  ]
+  "exported": ["CRISIS_TEST_CASES"],
+  "screened": ["CRISIS_TEST_CASES"],
+  "previouslyScreened": ["CRISIS_TEST_CASES"]
 }

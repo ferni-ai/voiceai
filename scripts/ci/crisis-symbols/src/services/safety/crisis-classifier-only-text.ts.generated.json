@@ -1,12 +1,5 @@
 {
-  "exported": [
-    "escalateOnlyCue",
-    "plain"
-  ],
-  "screened": [
-    "escalateOnlyCue"
-  ],
-  "previouslyScreened": [
-    "escalateOnlyCue"
-  ]
+  "exported": ["escalateOnlyCue", "plain"],
+  "screened": ["escalateOnlyCue"],
+  "previouslyScreened": ["escalateOnlyCue"]
 }

@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "DEFAULT_CRISIS_CLASSIFIER_MODEL",
-    "createGeminiCrisisGenerate"
-  ],
-  "screened": [
-    "DEFAULT_CRISIS_CLASSIFIER_MODEL",
-    "createGeminiCrisisGenerate"
-  ],
-  "previouslyScreened": [
-    "DEFAULT_CRISIS_CLASSIFIER_MODEL",
-    "createGeminiCrisisGenerate"
-  ]
+  "exported": ["DEFAULT_CRISIS_CLASSIFIER_MODEL", "createGeminiCrisisGenerate"],
+  "screened": ["DEFAULT_CRISIS_CLASSIFIER_MODEL", "createGeminiCrisisGenerate"],
+  "previouslyScreened": ["DEFAULT_CRISIS_CLASSIFIER_MODEL", "createGeminiCrisisGenerate"]
 }

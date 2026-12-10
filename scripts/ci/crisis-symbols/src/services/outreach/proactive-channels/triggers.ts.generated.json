@@ -1,15 +1,5 @@
 {
-  "exported": [
-    "TriggerContext",
-    "collectTriggers",
-    "triggerFromPromise"
-  ],
-  "screened": [
-    "collectTriggers",
-    "triggerFromPromise"
-  ],
-  "previouslyScreened": [
-    "collectTriggers",
-    "triggerFromPromise"
-  ]
+  "exported": ["TriggerContext", "collectTriggers", "triggerFromPromise"],
+  "screened": ["collectTriggers", "triggerFromPromise"],
+  "previouslyScreened": ["collectTriggers", "triggerFromPromise"]
 }

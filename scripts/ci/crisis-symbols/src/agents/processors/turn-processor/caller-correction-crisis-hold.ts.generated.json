@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "heldCallerCorrection"
-  ],
-  "screened": [
-    "heldCallerCorrection"
-  ],
-  "previouslyScreened": [
-    "heldCallerCorrection"
-  ]
+  "exported": ["heldCallerCorrection"],
+  "screened": ["heldCallerCorrection"],
+  "previouslyScreened": ["heldCallerCorrection"]
 }

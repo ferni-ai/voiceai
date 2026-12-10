@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "RouterCrisisChecks",
-    "routerCrisisChecks",
-    "turnSettledToolCheck"
-  ],
-  "screened": [
-    "RouterCrisisChecks",
-    "routerCrisisChecks",
-    "turnSettledToolCheck"
-  ],
-  "previouslyScreened": [
-    "RouterCrisisChecks",
-    "routerCrisisChecks",
-    "turnSettledToolCheck"
-  ]
+  "exported": ["RouterCrisisChecks", "routerCrisisChecks", "turnSettledToolCheck"],
+  "screened": ["RouterCrisisChecks", "routerCrisisChecks", "turnSettledToolCheck"],
+  "previouslyScreened": ["RouterCrisisChecks", "routerCrisisChecks", "turnSettledToolCheck"]
 }

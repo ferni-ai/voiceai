@@ -8,10 +8,6 @@
     "startSessionCleanup",
     "stopSessionCleanup"
   ],
-  "screened": [
-    "createSessionServices"
-  ],
-  "previouslyScreened": [
-    "createSessionServices"
-  ]
+  "screened": ["createSessionServices"],
+  "previouslyScreened": ["createSessionServices"]
 }

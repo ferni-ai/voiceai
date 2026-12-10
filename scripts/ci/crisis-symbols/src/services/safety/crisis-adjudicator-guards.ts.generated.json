@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "GuardWhy",
-    "escalateWithoutModel"
-  ],
-  "screened": [
-    "GuardWhy",
-    "escalateWithoutModel"
-  ],
-  "previouslyScreened": [
-    "GuardWhy",
-    "escalateWithoutModel"
-  ]
+  "exported": ["GuardWhy", "escalateWithoutModel"],
+  "screened": ["GuardWhy", "escalateWithoutModel"],
+  "previouslyScreened": ["GuardWhy", "escalateWithoutModel"]
 }

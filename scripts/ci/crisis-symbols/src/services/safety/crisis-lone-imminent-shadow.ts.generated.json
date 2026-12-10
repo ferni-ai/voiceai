@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "LoneImminentTurn",
-    "logLoneImminentShadow"
-  ],
-  "screened": [
-    "LoneImminentTurn",
-    "logLoneImminentShadow"
-  ],
-  "previouslyScreened": [
-    "LoneImminentTurn",
-    "logLoneImminentShadow"
-  ]
+  "exported": ["LoneImminentTurn", "logLoneImminentShadow"],
+  "screened": ["LoneImminentTurn", "logLoneImminentShadow"],
+  "previouslyScreened": ["LoneImminentTurn", "logLoneImminentShadow"]
 }

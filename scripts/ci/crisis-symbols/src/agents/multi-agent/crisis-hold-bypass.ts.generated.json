@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "holdBypassedFor"
-  ],
-  "screened": [
-    "holdBypassedFor"
-  ],
-  "previouslyScreened": [
-    "holdBypassedFor"
-  ]
+  "exported": ["holdBypassedFor"],
+  "screened": ["holdBypassedFor"],
+  "previouslyScreened": ["holdBypassedFor"]
 }

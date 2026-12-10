@@ -8,20 +8,6 @@
     "freshDay",
     "keyOf"
   ],
-  "screened": [
-    "BriefRef",
-    "DayRefs",
-    "FreshDay",
-    "FreshnessReads",
-    "freshDay",
-    "keyOf"
-  ],
-  "previouslyScreened": [
-    "BriefRef",
-    "DayRefs",
-    "FreshDay",
-    "FreshnessReads",
-    "freshDay",
-    "keyOf"
-  ]
+  "screened": ["BriefRef", "DayRefs", "FreshDay", "FreshnessReads", "freshDay", "keyOf"],
+  "previouslyScreened": ["BriefRef", "DayRefs", "FreshDay", "FreshnessReads", "freshDay", "keyOf"]
 }

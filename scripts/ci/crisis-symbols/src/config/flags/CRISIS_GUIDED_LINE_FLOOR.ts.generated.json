@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_GUIDED_LINE_FLOOR"
-  ],
-  "screened": [
-    "CRISIS_GUIDED_LINE_FLOOR"
-  ],
-  "previouslyScreened": [
-    "CRISIS_GUIDED_LINE_FLOOR"
-  ]
+  "exported": ["CRISIS_GUIDED_LINE_FLOOR"],
+  "screened": ["CRISIS_GUIDED_LINE_FLOOR"],
+  "previouslyScreened": ["CRISIS_GUIDED_LINE_FLOOR"]
 }

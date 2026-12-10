@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "holdFor",
-    "holdUntilCleared"
-  ],
-  "screened": [
-    "holdFor",
-    "holdUntilCleared"
-  ],
-  "previouslyScreened": [
-    "holdFor",
-    "holdUntilCleared"
-  ]
+  "exported": ["holdFor", "holdUntilCleared"],
+  "screened": ["holdFor", "holdUntilCleared"],
+  "previouslyScreened": ["holdFor", "holdUntilCleared"]
 }

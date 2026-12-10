@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "LaneCall",
-    "LaneShadow",
-    "laneFields"
-  ],
-  "screened": [
-    "LaneCall",
-    "LaneShadow",
-    "laneFields"
-  ],
-  "previouslyScreened": [
-    "LaneCall",
-    "LaneShadow",
-    "laneFields"
-  ]
+  "exported": ["LaneCall", "LaneShadow", "laneFields"],
+  "screened": ["LaneCall", "LaneShadow", "laneFields"],
+  "previouslyScreened": ["LaneCall", "LaneShadow", "laneFields"]
 }

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "NAME_FALLING_SPLIT"
-  ],
-  "screened": [
-    "NAME_FALLING_SPLIT"
-  ],
-  "previouslyScreened": [
-    "NAME_FALLING_SPLIT"
-  ]
+  "exported": ["NAME_FALLING_SPLIT"],
+  "screened": ["NAME_FALLING_SPLIT"],
+  "previouslyScreened": ["NAME_FALLING_SPLIT"]
 }

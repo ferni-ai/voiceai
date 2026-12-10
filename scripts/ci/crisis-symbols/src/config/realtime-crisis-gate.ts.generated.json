@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "realtimeCrisisGateOrFail"
-  ],
-  "screened": [
-    "realtimeCrisisGateOrFail"
-  ],
-  "previouslyScreened": [
-    "realtimeCrisisGateOrFail"
-  ]
+  "exported": ["realtimeCrisisGateOrFail"],
+  "screened": ["realtimeCrisisGateOrFail"],
+  "previouslyScreened": ["realtimeCrisisGateOrFail"]
 }

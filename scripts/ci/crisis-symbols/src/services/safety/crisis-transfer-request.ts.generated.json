@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "isTransferRequestOnly",
-    "transferRequestIsEveryday"
-  ],
-  "screened": [
-    "isTransferRequestOnly",
-    "transferRequestIsEveryday"
-  ],
-  "previouslyScreened": [
-    "isTransferRequestOnly",
-    "transferRequestIsEveryday"
-  ]
+  "exported": ["isTransferRequestOnly", "transferRequestIsEveryday"],
+  "screened": ["isTransferRequestOnly", "transferRequestIsEveryday"],
+  "previouslyScreened": ["isTransferRequestOnly", "transferRequestIsEveryday"]
 }

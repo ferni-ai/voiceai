@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "handleAppleHealthRoutes"
-  ],
-  "screened": [
-    "handleAppleHealthRoutes"
-  ],
-  "previouslyScreened": [
-    "handleAppleHealthRoutes"
-  ]
+  "exported": ["handleAppleHealthRoutes"],
+  "screened": ["handleAppleHealthRoutes"],
+  "previouslyScreened": ["handleAppleHealthRoutes"]
 }

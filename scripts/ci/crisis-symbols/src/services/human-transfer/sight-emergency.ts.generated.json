@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "SENSE_LOSS_MEDICAL"
-  ],
-  "screened": [
-    "SENSE_LOSS_MEDICAL"
-  ],
-  "previouslyScreened": [
-    "SENSE_LOSS_MEDICAL"
-  ]
+  "exported": ["SENSE_LOSS_MEDICAL"],
+  "screened": ["SENSE_LOSS_MEDICAL"],
+  "previouslyScreened": ["SENSE_LOSS_MEDICAL"]
 }

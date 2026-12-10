@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_SELF_HARM_911_LINE"
-  ],
-  "screened": [
-    "CRISIS_SELF_HARM_911_LINE"
-  ],
-  "previouslyScreened": [
-    "CRISIS_SELF_HARM_911_LINE"
-  ]
+  "exported": ["CRISIS_SELF_HARM_911_LINE"],
+  "screened": ["CRISIS_SELF_HARM_911_LINE"],
+  "previouslyScreened": ["CRISIS_SELF_HARM_911_LINE"]
 }

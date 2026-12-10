@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "createBookingPrefsStore"
-  ],
-  "screened": [
-    "createBookingPrefsStore"
-  ],
-  "previouslyScreened": [
-    "createBookingPrefsStore"
-  ]
+  "exported": ["createBookingPrefsStore"],
+  "screened": ["createBookingPrefsStore"],
+  "previouslyScreened": ["createBookingPrefsStore"]
 }

@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "insightMayAsk",
-    "keepInsight"
-  ],
-  "screened": [
-    "insightMayAsk",
-    "keepInsight"
-  ],
-  "previouslyScreened": [
-    "insightMayAsk",
-    "keepInsight"
-  ]
+  "exported": ["insightMayAsk", "keepInsight"],
+  "screened": ["insightMayAsk", "keepInsight"],
+  "previouslyScreened": ["insightMayAsk", "keepInsight"]
 }

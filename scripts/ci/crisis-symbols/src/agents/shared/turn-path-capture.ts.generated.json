@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "noteTurnPathAttached",
-    "transcriptCaptureSkipped"
-  ],
-  "screened": [
-    "noteTurnPathAttached",
-    "transcriptCaptureSkipped"
-  ],
-  "previouslyScreened": [
-    "noteTurnPathAttached",
-    "transcriptCaptureSkipped"
-  ]
+  "exported": ["noteTurnPathAttached", "transcriptCaptureSkipped"],
+  "screened": ["noteTurnPathAttached", "transcriptCaptureSkipped"],
+  "previouslyScreened": ["noteTurnPathAttached", "transcriptCaptureSkipped"]
 }

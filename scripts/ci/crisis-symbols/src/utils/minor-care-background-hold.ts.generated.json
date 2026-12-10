@@ -1,17 +1,5 @@
 {
-  "exported": [
-    "BackgroundHoldReader",
-    "backgroundHeld",
-    "setBackgroundHoldReader"
-  ],
-  "screened": [
-    "BackgroundHoldReader",
-    "backgroundHeld",
-    "setBackgroundHoldReader"
-  ],
-  "previouslyScreened": [
-    "BackgroundHoldReader",
-    "backgroundHeld",
-    "setBackgroundHoldReader"
-  ]
+  "exported": ["BackgroundHoldReader", "backgroundHeld", "setBackgroundHoldReader"],
+  "screened": ["BackgroundHoldReader", "backgroundHeld", "setBackgroundHoldReader"],
+  "previouslyScreened": ["BackgroundHoldReader", "backgroundHeld", "setBackgroundHoldReader"]
 }

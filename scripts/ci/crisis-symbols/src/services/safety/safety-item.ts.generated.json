@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "isSafetyItem"
-  ],
-  "screened": [
-    "isSafetyItem"
-  ],
-  "previouslyScreened": [
-    "isSafetyItem"
-  ]
+  "exported": ["isSafetyItem"],
+  "screened": ["isSafetyItem"],
+  "previouslyScreened": ["isSafetyItem"]
 }

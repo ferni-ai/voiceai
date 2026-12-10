@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_DIAL_HOLD"
-  ],
-  "screened": [
-    "CRISIS_DIAL_HOLD"
-  ],
-  "previouslyScreened": [
-    "CRISIS_DIAL_HOLD"
-  ]
+  "exported": ["CRISIS_DIAL_HOLD"],
+  "screened": ["CRISIS_DIAL_HOLD"],
+  "previouslyScreened": ["CRISIS_DIAL_HOLD"]
 }

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "SEXUAL_TOPIC_BOUNDARY"
-  ],
-  "screened": [
-    "SEXUAL_TOPIC_BOUNDARY"
-  ],
-  "previouslyScreened": [
-    "SEXUAL_TOPIC_BOUNDARY"
-  ]
+  "exported": ["SEXUAL_TOPIC_BOUNDARY"],
+  "screened": ["SEXUAL_TOPIC_BOUNDARY"],
+  "previouslyScreened": ["SEXUAL_TOPIC_BOUNDARY"]
 }

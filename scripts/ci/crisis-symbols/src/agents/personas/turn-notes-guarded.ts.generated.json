@@ -36,14 +36,6 @@
     "withLiveData",
     "worldNowNote"
   ],
-  "screened": [
-    "aliasNoteFor",
-    "minorCareNote",
-    "teamStatusNote"
-  ],
-  "previouslyScreened": [
-    "aliasNoteFor",
-    "minorCareNote",
-    "teamStatusNote"
-  ]
+  "screened": ["aliasNoteFor", "minorCareNote", "teamStatusNote"],
+  "previouslyScreened": ["aliasNoteFor", "minorCareNote", "teamStatusNote"]
 }

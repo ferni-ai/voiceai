@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_QUIET_FROM_GATE"
-  ],
-  "screened": [
-    "CRISIS_QUIET_FROM_GATE"
-  ],
-  "previouslyScreened": [
-    "CRISIS_QUIET_FROM_GATE"
-  ]
+  "exported": ["CRISIS_QUIET_FROM_GATE"],
+  "screened": ["CRISIS_QUIET_FROM_GATE"],
+  "previouslyScreened": ["CRISIS_QUIET_FROM_GATE"]
 }

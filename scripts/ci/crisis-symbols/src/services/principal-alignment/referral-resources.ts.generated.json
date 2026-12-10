@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "referralResources"
-  ],
-  "screened": [
-    "referralResources"
-  ],
-  "previouslyScreened": [
-    "referralResources"
-  ]
+  "exported": ["referralResources"],
+  "screened": ["referralResources"],
+  "previouslyScreened": ["referralResources"]
 }

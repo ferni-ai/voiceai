@@ -416,7 +416,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
   const files = crisisSymbolFiles(root, previous);
   const symbols = unionOf(files);
-  if (process.argv.includes('--write')) writeSymbolsDir(symbolsPath(), files);
+  if (process.argv.includes('--write')) await writeSymbolsDir(symbolsPath(), files);
   console.log(`${symbols.exported.length} exported, ${symbols.screened.length} screened`);
   const dropped = droppedFromScreen(symbols, rawPolicy().lanes.crisis.unscreened);
   if (dropped.length)

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "heldFromBackgroundJobs"
-  ],
-  "screened": [
-    "heldFromBackgroundJobs"
-  ],
-  "previouslyScreened": [
-    "heldFromBackgroundJobs"
-  ]
+  "exported": ["heldFromBackgroundJobs"],
+  "screened": ["heldFromBackgroundJobs"],
+  "previouslyScreened": ["heldFromBackgroundJobs"]
 }

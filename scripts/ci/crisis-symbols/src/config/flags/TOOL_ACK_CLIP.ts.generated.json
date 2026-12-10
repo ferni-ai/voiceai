@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "TOOL_ACK_CLIP"
-  ],
-  "screened": [
-    "TOOL_ACK_CLIP"
-  ],
-  "previouslyScreened": [
-    "TOOL_ACK_CLIP"
-  ]
+  "exported": ["TOOL_ACK_CLIP"],
+  "screened": ["TOOL_ACK_CLIP"],
+  "previouslyScreened": ["TOOL_ACK_CLIP"]
 }

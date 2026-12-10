@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "FirestorePersonalityRepository",
-    "getFirestorePersonalityRepository"
-  ],
-  "screened": [
-    "FirestorePersonalityRepository",
-    "getFirestorePersonalityRepository"
-  ],
-  "previouslyScreened": [
-    "FirestorePersonalityRepository",
-    "getFirestorePersonalityRepository"
-  ]
+  "exported": ["FirestorePersonalityRepository", "getFirestorePersonalityRepository"],
+  "screened": ["FirestorePersonalityRepository", "getFirestorePersonalityRepository"],
+  "previouslyScreened": ["FirestorePersonalityRepository", "getFirestorePersonalityRepository"]
 }

@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "dialHeld"
-  ],
-  "screened": [
-    "dialHeld"
-  ],
-  "previouslyScreened": [
-    "dialHeld"
-  ]
+  "exported": ["dialHeld"],
+  "screened": ["dialHeld"],
+  "previouslyScreened": ["dialHeld"]
 }

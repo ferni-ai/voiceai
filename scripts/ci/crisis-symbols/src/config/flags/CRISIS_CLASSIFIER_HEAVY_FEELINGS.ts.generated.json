@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_CLASSIFIER_HEAVY_FEELINGS"
-  ],
-  "screened": [
-    "CRISIS_CLASSIFIER_HEAVY_FEELINGS"
-  ],
-  "previouslyScreened": [
-    "CRISIS_CLASSIFIER_HEAVY_FEELINGS"
-  ]
+  "exported": ["CRISIS_CLASSIFIER_HEAVY_FEELINGS"],
+  "screened": ["CRISIS_CLASSIFIER_HEAVY_FEELINGS"],
+  "previouslyScreened": ["CRISIS_CLASSIFIER_HEAVY_FEELINGS"]
 }

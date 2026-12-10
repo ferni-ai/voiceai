@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "CRISIS_TIMEOUT_CHECKIN"
-  ],
-  "screened": [
-    "CRISIS_TIMEOUT_CHECKIN"
-  ],
-  "previouslyScreened": [
-    "CRISIS_TIMEOUT_CHECKIN"
-  ]
+  "exported": ["CRISIS_TIMEOUT_CHECKIN"],
+  "screened": ["CRISIS_TIMEOUT_CHECKIN"],
+  "previouslyScreened": ["CRISIS_TIMEOUT_CHECKIN"]
 }

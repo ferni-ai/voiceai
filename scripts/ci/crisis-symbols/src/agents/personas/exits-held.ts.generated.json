@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "exitsHeld"
-  ],
-  "screened": [
-    "exitsHeld"
-  ],
-  "previouslyScreened": [
-    "exitsHeld"
-  ]
+  "exported": ["exitsHeld"],
+  "screened": ["exitsHeld"],
+  "previouslyScreened": ["exitsHeld"]
 }

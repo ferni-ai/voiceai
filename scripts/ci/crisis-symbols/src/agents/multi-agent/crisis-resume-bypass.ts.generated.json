@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "installCrisisCallProbe"
-  ],
-  "screened": [
-    "installCrisisCallProbe"
-  ],
-  "previouslyScreened": [
-    "installCrisisCallProbe"
-  ]
+  "exported": ["installCrisisCallProbe"],
+  "screened": ["installCrisisCallProbe"],
+  "previouslyScreened": ["installCrisisCallProbe"]
 }

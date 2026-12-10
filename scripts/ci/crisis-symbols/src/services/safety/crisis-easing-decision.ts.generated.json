@@ -1,14 +1,5 @@
 {
-  "exported": [
-    "EasingWhy",
-    "easingWhy"
-  ],
-  "screened": [
-    "EasingWhy",
-    "easingWhy"
-  ],
-  "previouslyScreened": [
-    "EasingWhy",
-    "easingWhy"
-  ]
+  "exported": ["EasingWhy", "easingWhy"],
+  "screened": ["EasingWhy", "easingWhy"],
+  "previouslyScreened": ["EasingWhy", "easingWhy"]
 }

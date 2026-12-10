@@ -1,15 +1,5 @@
 {
-  "exported": [
-    "AudioProcessorContext",
-    "VoiceEmotionResult",
-    "processAudioStream"
-  ],
-  "screened": [
-    "AudioProcessorContext",
-    "processAudioStream"
-  ],
-  "previouslyScreened": [
-    "AudioProcessorContext",
-    "processAudioStream"
-  ]
+  "exported": ["AudioProcessorContext", "VoiceEmotionResult", "processAudioStream"],
+  "screened": ["AudioProcessorContext", "processAudioStream"],
+  "previouslyScreened": ["AudioProcessorContext", "processAudioStream"]
 }

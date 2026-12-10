@@ -1,11 +1,5 @@
 {
-  "exported": [
-    "handleWellbeingRoutes"
-  ],
-  "screened": [
-    "handleWellbeingRoutes"
-  ],
-  "previouslyScreened": [
-    "handleWellbeingRoutes"
-  ]
+  "exported": ["handleWellbeingRoutes"],
+  "screened": ["handleWellbeingRoutes"],
+  "previouslyScreened": ["handleWellbeingRoutes"]
 }

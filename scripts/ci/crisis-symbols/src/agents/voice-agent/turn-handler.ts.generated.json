@@ -1,15 +1,5 @@
 {
-  "exported": [
-    "TurnHandlerContext",
-    "cleanupPersonalityState",
-    "handleUserTurn"
-  ],
-  "screened": [
-    "TurnHandlerContext",
-    "handleUserTurn"
-  ],
-  "previouslyScreened": [
-    "TurnHandlerContext",
-    "handleUserTurn"
-  ]
+  "exported": ["TurnHandlerContext", "cleanupPersonalityState", "handleUserTurn"],
+  "screened": ["TurnHandlerContext", "handleUserTurn"],
+  "previouslyScreened": ["TurnHandlerContext", "handleUserTurn"]
 }

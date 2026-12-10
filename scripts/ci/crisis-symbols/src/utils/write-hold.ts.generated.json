@@ -1,20 +1,5 @@
 {
-  "exported": [
-    "WriteHold",
-    "WriteKind",
-    "noteSessionEnded",
-    "writeHold"
-  ],
-  "screened": [
-    "WriteHold",
-    "WriteKind",
-    "noteSessionEnded",
-    "writeHold"
-  ],
-  "previouslyScreened": [
-    "WriteHold",
-    "WriteKind",
-    "noteSessionEnded",
-    "writeHold"
-  ]
+  "exported": ["WriteHold", "WriteKind", "noteSessionEnded", "writeHold"],
+  "screened": ["WriteHold", "WriteKind", "noteSessionEnded", "writeHold"],
+  "previouslyScreened": ["WriteHold", "WriteKind", "noteSessionEnded", "writeHold"]
 }
