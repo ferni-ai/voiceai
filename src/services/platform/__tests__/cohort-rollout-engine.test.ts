@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlagName } from '../../../config/flag-manifest.js';
+import * as firestoreUtils from '../../../utils/firestore-utils.js';
 
 vi.unmock('../../../utils/safe-logger.js');
 import {
@@ -257,12 +258,89 @@ describe('cohort-rollout-engine', () => {
     expect(captured[0]['ferni.rollout.killed']).toBe('false');
   });
 
-  it('constructs a Firestore remote config store adapter cleanly', () => {
+  it('round-trips flag configs and global kill switch through safeSet and handles invalid/missing/null db', async () => {
+    const docs = new Map<string, Record<string, unknown>>();
+    const fakeDb = {
+      collection: (name: string) => ({
+        doc: (id: string) => {
+          const path = `${name}/${id}`;
+          return {
+            path,
+            async get(): Promise<{
+              exists: boolean;
+              data: () => Record<string, unknown> | undefined;
+            }> {
+              const value = docs.get(path);
+              return { exists: value !== undefined, data: () => value };
+            },
+            async set(data: Record<string, unknown>): Promise<void> {
+              docs.set(path, { ...data });
+            },
+          };
+        },
+      }),
+    };
+    const dbSpy = vi.spyOn(firestoreUtils, 'getFirestoreDb').mockReturnValue(fakeDb as never);
     const firestoreStore = createFirestoreRolloutConfigStore('cohort_rollout_configs_test');
-    expect(typeof firestoreStore.getFlagConfig).toBe('function');
-    expect(typeof firestoreStore.setFlagConfig).toBe('function');
-    expect(typeof firestoreStore.isGlobalKillSwitchActive).toBe('function');
-    expect(typeof firestoreStore.setGlobalKillSwitch).toBe('function');
+
+    expect(await firestoreStore.getFlagConfig(TEST_FLAG)).toBeNull();
+    expect(await firestoreStore.isGlobalKillSwitchActive()).toBe(false);
+
+    const written: FlagRolloutConfig = {
+      flagName: TEST_FLAG,
+      ring: '25%',
+      killed: false,
+      ownerUserIds: ['owner-mia'],
+      updatedAtMs: 5_000,
+      version: 3,
+    };
+    await firestoreStore.setFlagConfig(written);
+    expect(docs.get(`cohort_rollout_configs_test/${TEST_FLAG}`)).toEqual({
+      ...written,
+      reason: '',
+    });
+    expect(await firestoreStore.getFlagConfig(TEST_FLAG)).toEqual({
+      ...written,
+      reason: '',
+    });
+
+    docs.set(`cohort_rollout_configs_test/${SECOND_FLAG}`, { ring: 'invalid-ring', killed: false });
+    expect(await firestoreStore.getFlagConfig(SECOND_FLAG)).toBeNull();
+
+    await firestoreStore.setGlobalKillSwitch(true, 'slo_emergency', 9_001);
+    expect(docs.get('cohort_rollout_configs_test/__global_kill_switch__')).toEqual({
+      active: true,
+      reason: 'slo_emergency',
+      updatedAtMs: 9_001,
+    });
+    expect(await firestoreStore.isGlobalKillSwitchActive()).toBe(true);
+
+    await firestoreStore.setGlobalKillSwitch(false, 'recovered', 9_002);
+    expect(docs.get('cohort_rollout_configs_test/__global_kill_switch__')).toEqual({
+      active: false,
+      reason: 'recovered',
+      updatedAtMs: 9_002,
+    });
+    expect(await firestoreStore.isGlobalKillSwitchActive()).toBe(false);
+
+    dbSpy.mockReturnValue(null);
+    await expect(firestoreStore.getFlagConfig(TEST_FLAG)).rejects.toThrow('firestore_unavailable');
+    await expect(firestoreStore.setFlagConfig(written)).rejects.toThrow('firestore_unavailable');
+    await expect(firestoreStore.isGlobalKillSwitchActive()).rejects.toThrow(
+      'firestore_unavailable'
+    );
+    await expect(firestoreStore.setGlobalKillSwitch(true, 'down', 9_003)).rejects.toThrow(
+      'firestore_unavailable'
+    );
+
+    const failClosedResult = await createCohortRolloutEngine(firestoreStore).evaluateFlag(
+      'owner-mia',
+      TEST_FLAG,
+      { COHORT_ROLLOUT_ENGINE: 'on', [TEST_FLAG]: 'on' }
+    );
+    expect(failClosedResult.enabled).toBe(false);
+    expect(failClosedResult.source).toBe('kill_switch');
+    expect(failClosedResult.reason).toBe('store_error_fail_closed');
   });
 
   it('logs structured events with >= 1 real log call and zero leaked PII tokens', async () => {
