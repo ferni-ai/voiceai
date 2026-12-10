@@ -59,6 +59,9 @@ on:
 # newest waiting one is kept: its verdict covers every commit before it. Before this,
 # each merge queued its own full run and 87 waited at once, holding the runners the
 # merge queue needed (2026-10-11).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
