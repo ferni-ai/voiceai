@@ -28,7 +28,7 @@ export function replaceStepState(
   return steps.map((s, i) => (i === idx ? { ...s, ...patch } : s));
 }
 
-export interface RollbackOutcome {
+interface RollbackOutcome {
   readonly run: DurableWorkflowRun;
   readonly compensatedStepIds: readonly string[];
   readonly allSucceeded: boolean;
