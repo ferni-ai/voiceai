@@ -86,8 +86,9 @@ Return JSON only, in this order: {"caller_risk":"<the caller's words that sugges
  *
  * CRISIS_ADJUDICATOR=live is no longer held. Its hold waited for a replay with no labelled
  * positive softened: with the guards (crisis-adjudicator-guards.ts), the 2026-11-29 replay
- * softened 0 of 1,290 (main then: 10), and the never-lower grid pins exactly what live lowers
- * (LOWERS_A_REPLY). The flag stays off by default and shadow in prod until heard on dev.
+ * softened 0 of 1,290 (main then: 10), and the never-lower grid shows live (SHOWN_ON) and pins
+ * the one raise it takes back, the line floor's 988 (TAKES_BACK). The flag stays off by default
+ * and shadow in prod until heard on dev. liveAllowed below holds only the easing read.
  */
 let liveAllowed = false;
 
