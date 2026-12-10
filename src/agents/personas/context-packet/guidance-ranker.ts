@@ -10,6 +10,12 @@
  * @module agents/personas/context-packet/guidance-ranker
  */
 
+import type { Env } from '../../../config/env-flag.js';
+import {
+  isShieldCompassSupervisorOn,
+  screenGuidanceNoteIntegrity,
+} from '../../../intelligence/adaptation/index.js';
+
 export const GUIDANCE_KINDS = ['safety', 'honesty', 'caller-ask', 'director', 'style'] as const;
 export type GuidanceKind = (typeof GUIDANCE_KINDS)[number];
 export const MAX_GUIDANCE = 3;
@@ -28,7 +34,13 @@ export interface GuidanceNote {
   axes?: Axes;
 }
 
-export type DropReason = 'contradiction' | 'duplicate' | 'over-limit' | 'budget';
+export type DropReason =
+  'contradiction' | 'duplicate' | 'over-limit' | 'budget' | 'relational-integrity';
+
+export interface RankGuidanceOptions {
+  /** When true (SHIELD_COMPASS_SUPERVISOR=on), screen non-safety notes against frozen SHIELD + CoMPASS rules. */
+  readonly shieldCompassSupervisor?: boolean;
+}
 
 /** Ids, kinds and reasons only: the turn receipt keeps no note text. */
 export interface DroppedNote {
@@ -81,7 +93,12 @@ const conflict = (a: Axes, b: Axes): boolean =>
   Object.entries(a).some(([axis, sign]) => b[axis] !== undefined && b[axis] !== sign);
 
 /** Rank, resolve contradictions and cap. The same notes in the same order give the same result. */
-export function rankGuidance(notes: readonly GuidanceNote[], limit = MAX_GUIDANCE): RankedGuidance {
+export function rankGuidance(
+  notes: readonly GuidanceNote[],
+  limit = MAX_GUIDANCE,
+  options?: RankGuidanceOptions
+): RankedGuidance {
+  const supervisorEnabled = options?.shieldCompassSupervisor === true;
   const order = notes
     .map((note, i) => ({ note, i }))
     .sort((x, y) => rankOf(x.note.kind) - rankOf(y.note.kind) || x.i - y.i)
@@ -93,6 +110,13 @@ export function rankGuidance(notes: readonly GuidanceNote[], limit = MAX_GUIDANC
   };
   for (const note of order) {
     if (!note.text.trim()) continue;
+    if (supervisorEnabled && note.kind !== 'safety') {
+      const screen = screenGuidanceNoteIntegrity(note.text);
+      if (!screen.allowed) {
+        drop(note, 'relational-integrity', 'shield-compass-supervisor');
+        continue;
+      }
+    }
     const same = kept.find((k) => normal(k.text) === normal(note.text));
     const winner = same ? undefined : kept.find((k) => conflict(axesOf(k), axesOf(note)));
     if (same) drop(note, 'duplicate', same.id);
@@ -101,4 +125,14 @@ export function rankGuidance(notes: readonly GuidanceNote[], limit = MAX_GUIDANC
     else kept.push(note);
   }
   return { kept, dropped };
+}
+
+/** Env-aware wrapper keeping SHIELD_COMPASS_SUPERVISOR=off byte-identical to plain rankGuidance. */
+export function rankGuidanceWithSupervisor(
+  notes: readonly GuidanceNote[],
+  env: Env = process.env,
+  limit = MAX_GUIDANCE
+): RankedGuidance {
+  if (!isShieldCompassSupervisorOn(env)) return rankGuidance(notes, limit);
+  return rankGuidance(notes, limit, { shieldCompassSupervisor: true });
 }
