@@ -40,6 +40,12 @@ const log = createLogger({ module: 'erase-user-record' });
 
 export { USER_RECORDS_COLLECTION };
 
+/**
+ * Subcollections under bogle_users/{uid} explicitly registered for phase-0 erasure
+ * and zero-remnant verification (kept alongside recursive root deletion).
+ */
+export const ERASED_USER_SUBCOLLECTIONS = ['style_profile'] as const;
+
 /** gRPC NOT_FOUND: an update of a document that doesn't exist */
 const NOT_FOUND = 5;
 
@@ -139,9 +145,32 @@ export async function eraseUserRecord(
   linked.forEach(assertErasableUserId);
   // BQ_ERASURE: their BigQuery rows go in a later batch, after the streaming buffer (bq-erasure.ts)
   if (flagOn('BQ_ERASURE')) await queueBqErasure(db, [userId, ...linked]);
+  const hasUserRecords = stores.some(
+    (store) => storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`
+  );
   // The records this erasure deletes are marked before anything goes
-  if (stores.some((store) => storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`))
-    await markErasing(db, [userId, ...linked], options.signIns);
+  if (hasUserRecords) await markErasing(db, [userId, ...linked], options.signIns);
+  const subcollectionJobs = (uid: string): Job[] => {
+    if (!hasUserRecords) return [];
+    return ERASED_USER_SUBCOLLECTIONS.map((sub) => ({
+      label:
+        uid === userId
+          ? `${USER_RECORDS_COLLECTION}/{uid}/${sub}`
+          : `${USER_RECORDS_COLLECTION}/{uid}/${sub} (linked phone profile)`,
+      erase: async () => {
+        const ref = db.collection(USER_RECORDS_COLLECTION).doc(uid);
+        if (typeof ref.collection === 'function') {
+          await db.recursiveDelete(ref.collection(sub));
+        }
+      },
+      remains: async () => {
+        const ref = db.collection(USER_RECORDS_COLLECTION).doc(uid);
+        if (typeof ref.collection !== 'function') return false;
+        const snap = await ref.collection(sub).limit(1).get();
+        return !snap.empty;
+      },
+    }));
+  };
   const uidJobs = (uid: string, tier: number): Job[] =>
     stores
       .filter((store) => (KEY_TIER.get(storeLabel(store)) ?? 0) === tier)
@@ -161,7 +190,10 @@ export async function eraseUserRecord(
           }))
       : [];
   await runPhase(
-    [...keyedJobs(0), ...[userId, ...linked].flatMap((uid) => uidJobs(uid, 0))],
+    [
+      ...keyedJobs(0),
+      ...[userId, ...linked].flatMap((uid) => [...subcollectionJobs(uid), ...uidJobs(uid, 0)]),
+    ],
     userId
   );
   for (const tier of [1, 2]) {

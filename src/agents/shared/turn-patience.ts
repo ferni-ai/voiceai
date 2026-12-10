@@ -18,6 +18,13 @@
  */
 
 import { InferenceRunner, inference } from '@livekit/agents';
+import { flagOn } from '../../config/env-flag.js';
+import {
+  sanitizeEndpointingPolicy,
+  type EndpointingPolicy,
+  type PauseHoldPolicy,
+} from '../../intelligence/adaptation/index.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'turn-patience' });
@@ -147,4 +154,82 @@ export function turnDetectionInUse(session: unknown): string {
   const model = (activity._resolvedTurnDetection as { model?: unknown } | undefined)?.model;
   if (typeof model === 'string') return model;
   return activity.turnDetectionMode ?? 'default';
+}
+
+export function isPerCallerEndpointingOn(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return flagOn('PER_CALLER_ENDPOINTING', env);
+}
+
+export interface CallerEndpointingOverrides {
+  readonly endThreshold: number;
+  readonly pauseHold: PauseHoldPolicy;
+  readonly personalized: boolean;
+}
+
+/**
+ * Resolves per-caller endpointing patience (`endThreshold`, `pauseHold`).
+ * Byte-identical to the global defaults whenever PER_CALLER_ENDPOINTING is off
+ * or no learned policy exists.
+ */
+export function resolveCallerEndpointing(
+  baseEndThreshold: number,
+  basePauseHold: PauseHoldPolicy,
+  learnedPolicy: EndpointingPolicy | null | undefined,
+  env: Record<string, string | undefined> = process.env
+): CallerEndpointingOverrides {
+  if (!isPerCallerEndpointingOn(env) || !learnedPolicy) {
+    return {
+      endThreshold: baseEndThreshold,
+      pauseHold: basePauseHold,
+      personalized: false,
+    };
+  }
+  const clean = sanitizeEndpointingPolicy(learnedPolicy);
+  log.info(
+    {
+      endThreshold: clean.endThreshold,
+      pauseSilenceMs: clean.pauseHold.silenceMs,
+      converged: clean.converged,
+    },
+    'Applied per-caller endpointing policy'
+  );
+  return {
+    endThreshold: clean.endThreshold,
+    pauseHold: clean.pauseHold,
+    personalized: true,
+  };
+}
+
+/**
+ * Loads the caller's learned endpointing policy from `bogle_users/{uid}/style_profile/endpointing`.
+ * Returns `null` immediately without reading Firestore when PER_CALLER_ENDPOINTING is off.
+ */
+export async function loadCallerEndpointingPolicy(
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+  firestore?: FirebaseFirestore.Firestore | null
+): Promise<EndpointingPolicy | null> {
+  if (!isPerCallerEndpointingOn(env) || !userId) return null;
+  const db = firestore ?? getFirestoreDb();
+  if (!db) return null;
+  try {
+    const col = db.collection('bogle_users').doc(userId).collection('style_profile');
+    const endpointSnap = await col.doc('endpointing').get();
+    if (endpointSnap.exists) {
+      return sanitizeEndpointingPolicy(endpointSnap.data());
+    }
+    const currentSnap = await col.doc('current').get();
+    if (currentSnap.exists) {
+      const data = currentSnap.data() as Record<string, unknown> | undefined;
+      if (data && typeof data.endpointing === 'object' && data.endpointing !== null) {
+        return sanitizeEndpointingPolicy(data.endpointing);
+      }
+    }
+    return null;
+  } catch (error: unknown) {
+    log.warn({ error: String(error) }, 'Per-caller endpointing policy unreadable; using global');
+    return null;
+  }
 }
