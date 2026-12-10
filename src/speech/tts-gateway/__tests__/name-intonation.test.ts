@@ -14,10 +14,10 @@ describe('fallingVocative', () => {
     ['Hey Seth! Good to hear you.', 'Hey Seth. Good to hear you.'],
     [
       'Morning, Seth, did you tackle that mail yet?',
-      'Hey Seth. Morning. Did you tackle that mail yet?',
+      'Hey Seth. Morning, did you tackle that mail yet?',
     ],
-    ['Morning, Seth. Did you finally tackle it?', 'Hey Seth. Morning. Did you finally tackle it?'],
-    ['Good evening, Sam, how was the shift?', 'Hey Sam. Good evening. How was the shift?'],
+    ['Morning, Seth. Did you finally tackle it?', 'Hey Seth. Morning, did you finally tackle it?'],
+    ['Good evening, Sam, how was the shift?', 'Hey Sam. Good evening, how was the shift?'],
     ['<emotion value="calm"/>Hey Seth, rough day?', '<emotion value="calm"/>Hey Seth. Rough day?'],
   ])('ends the opening name on its own sentence: %s', (input, expected) => {
     expect(fallingVocative(input, false)).toBe(expected);
@@ -64,7 +64,7 @@ describe('fallingVocative with NAME_FALLING_SPLIT', () => {
     ['Ah, hey Seth, good to hear you.', 'Hey Seth. Good to hear you.'],
     ["Well, hi Seth, what's new?", "Hi Seth. What's new?"],
     ["Okay hey Seth, what's up?", "Hey Seth. What's up?"],
-    ['Oh, morning Seth, sleep okay?', 'Hey Seth. Morning. Sleep okay?'],
+    ['Oh, morning Seth, sleep okay?', 'Hey Seth. Morning, sleep okay?'],
   ])('drops the reaction word before a hello with the name: %s', (input, expected) => {
     expect(fallingVocative(input, false, split)).toBe(expected);
     expect(fallingVocative(input, false)).toBe(input);
@@ -202,12 +202,9 @@ describe('NAME_FALLING_INTONATION on the continuation path', () => {
     expect(await pushesFor(["Hey Seth, how's it going?"])).toEqual(["Hey Seth, how's it going? "]);
   });
 
-  it('on: the name ends its own Cartesia piece', async () => {
+  it('on: the opening name falls on a period while staying in one Cartesia push', async () => {
     vi.stubEnv('NAME_FALLING_INTONATION', 'on');
-    expect(await pushesFor(["Hey Seth, how's it going?"])).toEqual([
-      'Hey Seth. ',
-      "How's it going? ",
-    ]);
+    expect(await pushesFor(["Hey Seth, how's it going?"])).toEqual(["Hey Seth. How's it going? "]);
   });
 
   it('on: a streamed "Morning, Seth, ..." never sends the name before it is decided', async () => {
@@ -219,7 +216,7 @@ describe('NAME_FALLING_INTONATION on the continuation path', () => {
       'did you ',
       'tackle that mail yet?',
     ]);
-    expect(pushes).toEqual(['Hey Seth. ', 'Morning. ', 'Did you tackle that mail yet? ']);
+    expect(pushes).toEqual(['Hey Seth. Morning, did you tackle that mail yet? ']);
   });
 
   it('on: a reply that does not open on a greeting is pushed exactly as with the flag off', async () => {
