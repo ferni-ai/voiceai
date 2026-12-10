@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { flagOn } from '../../config/env-flag.js';
 import type { FlagName } from '../../config/flag-manifest.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { safeSet } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 export type RolloutRing = 'off' | 'owner' | '5%' | '25%' | '100%';
@@ -154,20 +155,22 @@ export function createFirestoreRolloutConfigStore(
       return snap.exists ? parseFlagConfigDoc(flagName, snap.data()) : null;
     },
     async setFlagConfig(config: FlagRolloutConfig): Promise<void> {
-      await requireDb()
-        .collection(collectionName)
-        .doc(config.flagName)
-        .set({ ...config, ownerUserIds: [...config.ownerUserIds], reason: config.reason ?? '' });
+      await safeSet(requireDb().collection(collectionName).doc(config.flagName), {
+        ...config,
+        ownerUserIds: [...config.ownerUserIds],
+        reason: config.reason ?? '',
+      });
     },
     async isGlobalKillSwitchActive(): Promise<boolean> {
       const snap = await requireDb().collection(collectionName).doc(GLOBAL_KILL_DOC).get();
       return snap.exists && snap.data()?.active === true;
     },
     async setGlobalKillSwitch(active: boolean, reason: string, updatedAtMs: number): Promise<void> {
-      await requireDb()
-        .collection(collectionName)
-        .doc(GLOBAL_KILL_DOC)
-        .set({ active, reason, updatedAtMs });
+      await safeSet(requireDb().collection(collectionName).doc(GLOBAL_KILL_DOC), {
+        active,
+        reason,
+        updatedAtMs,
+      });
     },
   };
 }
