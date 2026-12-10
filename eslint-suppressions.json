@@ -520,9 +520,14 @@
       "count": 11
     }
   },
+  "src/personas/meaningful-silence-lines.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 9
+    }
+  },
   "src/personas/meaningful-silence.ts": {
     "ferni/no-spoken-ellipsis": {
-      "count": 20
+      "count": 11
     },
     "no-useless-assignment": {
       "count": 1
