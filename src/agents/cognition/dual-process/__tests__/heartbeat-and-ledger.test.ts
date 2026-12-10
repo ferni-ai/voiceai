@@ -225,10 +225,10 @@ describe('Read-only guard, Heartbeat Thinker & TurnPreparationLedger', () => {
     await started;
 
     session.emit('crisis_gate_decision', { action: 'replace' });
+    expect(abortedSpy).toHaveBeenCalledTimes(1);
     await tickPromise;
     await heartbeat.settleInFlight();
 
-    expect(abortedSpy).toHaveBeenCalledTimes(1);
     expect(handle!.getLedgerStats().aborted).toBeGreaterThanOrEqual(1);
     expect(handle!.getLedgerStats().activeSlots).toBe(0);
 
