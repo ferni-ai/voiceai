@@ -176,9 +176,7 @@ export function formatLedger(
   return [
     `[WHAT YOU'VE TOLD ${who.toUpperCase()} ABOUT YOUR OWN LIFE ON EARLIER CALLS]`,
     ...lines,
-    opts.bridge
-      ? BRIDGE_FOOTER
-      : THREAD_FOOTER,
+    opts.bridge ? BRIDGE_FOOTER : THREAD_FOOTER,
   ].join('\n');
 }
 
@@ -215,7 +213,10 @@ export function biographyCore(personaId: string): Promise<string> {
     bio = (async () => {
       const { getBundleSearchPaths } = await import('../../personas/bundles/loader.js');
       for (const root of getBundleSearchPaths()) {
-        const text = await readFile(join(root, personaId, 'identity', 'biography-core.md'), 'utf8').catch(() => '');
+        const text = await readFile(
+          join(root, personaId, 'identity', 'biography-core.md'),
+          'utf8'
+        ).catch(() => '');
         if (text) return text;
       }
       log.warn({ personaId }, 'No biography-core.md found; the biography check is skipped');
@@ -278,7 +279,11 @@ export async function supersededFacts(
   return candidates.filter((_, i) => picked.has(i + 1));
 }
 
-async function askModel(systemInstruction: string, input: string, temperature = 0.2): Promise<string> {
+async function askModel(
+  systemInstruction: string,
+  input: string,
+  temperature = 0.2
+): Promise<string> {
   const { getGenerativeModel } = await import('../../config/generative-model.js');
   const model = await getGenerativeModel({
     model: process.env.LIFE_LEDGER_MODEL || 'gemini-3.5-flash-lite',
@@ -324,14 +329,24 @@ function quotedConflicts(reply: string, biography: string): Set<number> {
   const conflicting = new Set<number>();
   for (const line of reply.split('\n')) {
     const m = line.match(/^\D*(\d+)\s*[|:-]\s*["“]?(.+?)["”]?\s*$/);
-    const quote = m?.[2].toLowerCase().replace(/\s+/g, ' ').replace(/[."”]+$/, '');
-    if (m && quote && quote.split(' ').length >= 2 && bio.includes(quote)) conflicting.add(Number(m[1]));
+    const quote = m?.[2]
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/[."”]+$/, '');
+    if (m && quote && quote.split(' ').length >= 2 && bio.includes(quote))
+      conflicting.add(Number(m[1]));
   }
   return conflicting;
 }
 
-const defaultExtractor: FactExtractor = async (name, lines, pronouns = getPersonaPronouns(name)) => {
-  const prompt = selfMemoryEnabled() ? SELF_MEMORY_PROMPT(name, pronouns) : EXTRACT_PROMPT(name, pronouns);
+const defaultExtractor: FactExtractor = async (
+  name,
+  lines,
+  pronouns = getPersonaPronouns(name)
+) => {
+  const prompt = selfMemoryEnabled()
+    ? SELF_MEMORY_PROMPT(name, pronouns)
+    : EXTRACT_PROMPT(name, pronouns);
   const text = await askModel(prompt, lines.map((l) => `- ${l}`).join('\n'));
   return !text || /^none\b/i.test(text) ? [] : text.split('\n');
 };
@@ -412,10 +427,19 @@ export function createLedgerRecorder(
               )
             : grounded;
           const own = strict
-            ? await consistentWithBiography(name, mine, await canonText(personaId, deps.env), deps.ask, pronouns)
+            ? await consistentWithBiography(
+                name,
+                mine,
+                await canonText(personaId, deps.env),
+                deps.ask,
+                pronouns
+              )
             : mine;
           if (strict) {
-            log.info({ personaId, extracted: raw.length, kept: own.length }, 'LIFE_LEDGER_SELF_MEMORY');
+            log.info(
+              { personaId, extracted: raw.length, kept: own.length },
+              'LIFE_LEDGER_SELF_MEMORY'
+            );
           }
           const facts = own.map((fact) => ({ personaId, fact, saidAt }));
           if (facts.length === 0) continue;
