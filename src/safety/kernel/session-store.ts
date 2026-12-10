@@ -73,15 +73,17 @@ async function readFromRedis(
   }
 }
 
-async function writeToRedis(ctx: StoreContext, state: CrisisSessionState): Promise<void> {
-  if (!ctx.redis) return;
+async function writeToRedis(ctx: StoreContext, state: CrisisSessionState): Promise<boolean> {
+  if (!ctx.redis) return false;
   try {
     await ctx.redis.set(sessionKey(state.sessionId), JSON.stringify(state), ctx.ttlSeconds);
     if (state.userId && ctx.redis.sadd) {
       await ctx.redis.sadd(userIndexKey(state.userId), state.sessionId);
     }
+    return true;
   } catch (err) {
     ctx.logger.warn(errorFields(err), 'Crisis session Redis write failed');
+    return false;
   }
 }
 
@@ -107,7 +109,8 @@ async function saveWithPorts(
   if (existing !== null && validated.seq < existing.seq) {
     return Object.freeze({ stored: false, conflict: true, currentSeq: existing.seq });
   }
-  await writeToRedis(ctx, validated);
+  const wroteRedis = await writeToRedis(ctx, validated);
+  if (!wroteRedis) throw new Error('Crisis session store write failed');
   return Object.freeze({ stored: true, conflict: false, currentSeq: validated.seq });
 }
 
