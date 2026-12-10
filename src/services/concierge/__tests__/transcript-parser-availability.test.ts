@@ -23,6 +23,12 @@ describe('concierge availability: the same answer on every parse', () => {
     expect([1, 2, 3].map(() => available(NO, 'hotel'))).toEqual([false, false, false]);
   });
 
+  it('a "no rooms" line weighs the same on every parse', () => {
+    // One positive hit ("can help") against the last negative pattern only: a tie, so unavailable.
+    const TIE = 'We can help, but there are no rooms that week.';
+    expect([1, 2, 3].map(() => available(TIE, 'hotel'))).toEqual([false, false, false]);
+  });
+
   it('a shorter yes after a long one is still available', () => {
     expect(available(`${'Let me check the calendar for you. '.repeat(6)}${YES}`, 'hotel')).toBe(
       true

@@ -50,7 +50,7 @@ const AVAILABILITY_PATTERNS = [
   // Negative
   /(?:unfortunately|sorry)[,.]?\s+(?:we\s+)?(?:don't|do\s+not|are\s+fully)/i,
   /(?:all\s+)?(?:booked|full|sold\s+out)/i,
-  /no\s+(?:availability|rooms?|openings?)/gi,
+  /no\s+(?:availability|rooms?|openings?)/i,
 ];
 
 const TIME_PATTERNS = [

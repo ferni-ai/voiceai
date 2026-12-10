@@ -96,7 +96,7 @@ const BUILDUP_INDICATORS = [
   /\b(and then|and so|which led to|because of that|that's when)\b/i,
   /\b(the thing is|the point is|what I'm trying to say|what I mean is)\b/i,
   /\b(but here's the thing|the real issue|the bigger picture)\b/i,
-  /\b(leading up to|getting to|building to)\b/gi,
+  /\b(leading up to|getting to|building to)\b/i,
 ];
 
 /** Phrases that indicate reaching a climax/point */
@@ -104,27 +104,27 @@ const CLIMAX_INDICATORS = [
   /\b(and that's when|that's why|so basically|the bottom line|ultimately)\b/i,
   /\b(I realized|it hit me|I finally understood|I knew)\b/i,
   /\b(the truth is|honestly|I have to admit|I need to tell you)\b/i,
-  /\b(the real reason|what I'm really saying|what I actually mean)\b/gi,
+  /\b(the real reason|what I'm really saying|what I actually mean)\b/i,
 ];
 
 /** Phrases that indicate digression */
 const DIGRESSION_INDICATORS = [
   /\b(anyway|but that's another story|I'm getting off track|where was I)\b/i,
   /\b(speaking of|that reminds me|oh and also|by the way)\b/i,
-  /\b(sorry, tangent|I'm rambling|back to what I was saying)\b/gi,
+  /\b(sorry, tangent|I'm rambling|back to what I was saying)\b/i,
 ];
 
 /** Phrases that indicate circularity */
 const CIRCULAR_INDICATORS = [
   /\b(like I said|as I mentioned|I keep coming back to|again)\b/i,
-  /\b(I know I said this but|I can't stop thinking about)\b/gi,
+  /\b(I know I said this but|I can't stop thinking about)\b/i,
 ];
 
 /** Phrases that suggest exploration/discovery */
 const EXPLORATORY_INDICATORS = [
   /\b(I wonder|maybe it's|could it be|I'm not sure but)\b/i,
   /\b(now that I think about it|I'm just realizing|huh)\b/i,
-  /\b(let me think|I haven't thought about|it's interesting)\b/gi,
+  /\b(let me think|I haven't thought about|it's interesting)\b/i,
 ];
 
 // ============================================================================
