@@ -10,7 +10,7 @@
 import { createLogger } from '../../../utils/safe-logger.js';
 import { extractCallerName, nameCaptureStrict } from '../../../utils/caller-name.js';
 import type { ConciergeResultData, ConciergeDomain } from '../types.js';
-import { CONFIRMATION_PATTERNS, ORDINAL_PLACES, WAITLIST_PATTERNS } from './booking-patterns.js';
+import { CONFIRMATION_PATTERNS, WAITLIST_PATTERNS } from './booking-patterns.js';
 
 const log = createLogger({ module: 'concierge-parser' });
 
@@ -176,16 +176,10 @@ function extractWaitlist(transcript: string): { waitlist: boolean; position?: nu
     if (match) {
       let position: number | undefined;
 
-      // Try to extract position number
+      // A place is read from digits only; a spelled ordinal gives none (#4977).
       const posMatch = match[0].match(/(\d+)/);
       if (posMatch) {
         position = parseInt(posMatch[1], 10);
-      } else {
-        // Only an anchored spelled place ("you're third on the list") names a position.
-        const word = match.groups?.place?.toLowerCase();
-        if (word && ORDINAL_PLACES[word]) {
-          position = ORDINAL_PLACES[word];
-        }
       }
 
       return { waitlist: true, position };

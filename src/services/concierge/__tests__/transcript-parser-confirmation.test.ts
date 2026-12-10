@@ -1,7 +1,8 @@
 /**
  * A concierge call's confirmation code and waitlist place are read back to the caller. The
  * patterns were /g and read with match(), which drops capture groups, so no code was ever
- * extracted and a spelled-out waitlist place was lost. All replies here are fictional.
+ * extracted. A waitlist place is read from digits only; a spelled ordinal marks a waitlist but
+ * never a place (#4977). All replies here are fictional.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -62,16 +63,6 @@ describe('concierge waitlist place', () => {
     'tenth',
   ];
 
-  it.each(ORDINALS.map((w, i) => [w, i + 1] as const))(
-    '"%s on the list" is place %i',
-    (word, place) => {
-      expect(waitlist(`We're full, but I can put you ${word} on the list.`)).toEqual({
-        waitlist: true,
-        position: place,
-      });
-    }
-  );
-
   it('reads digit places', () => {
     expect(waitlist("You're 2nd on the list.").position).toBe(2);
     expect(waitlist("You're waitlist position 4.").position).toBe(4);
@@ -82,65 +73,73 @@ describe('concierge waitlist place', () => {
     expect(waitlist('Got it, table A12 on the list.')).toEqual({ waitlist: true, position: 12 });
   });
 
-  // A spelled place counts only after a place anchor ("you're", "you'd be", "put you"), so a
-  // filler or a line about someone else never reads as the caller's place. Main gives no place
-  // for any of these.
+  // Any whole-word spelled ordinal, first through tenth, before "on the list", "on the
+  // waitlist", "on the waiting list" or "in line" marks a waitlist on its own, with no place.
+  it.each(
+    ORDINALS.flatMap((w) => [
+      `We're full, but I can put you ${w} on the list.`,
+      `${w[0].toUpperCase()}${w.slice(1)} on the waiting list, last I checked.`,
+      `Looks like ${w} in line.`,
+    ])
+  )('spelled ordinal marks a waitlist with no place: %s', (reply) => {
+    expect(waitlist(reply)).toEqual({ waitlist: true, position: undefined });
+  });
+
+  // How a host might say a place to the caller: still a waitlist, never a spelled place.
+  it.each([
+    "You're third on the list.",
+    'You’re second on the waitlist.',
+    "You'd be the fourth on the list.",
+    'You are tenth on the list.',
+    "You're seventh in line.",
+    "I've put you ninth on the waitlist.",
+    "Okay, you'll be sixth on the list.",
+    'I can get you third on the list.',
+    'That puts you fifth on the waitlist.',
+    'The system has you down as second on the list.',
+    'We can fit you in fourth on the waitlist.',
+    "I'll slot you in sixth on the list.",
+    'Let me pencil you in eighth on the list.',
+    'I can squeeze you in ninth on the waitlist.',
+    "I've added you seventh on the list.",
+    "We've moved you up to second on the list.",
+    'I can bump you up to first on the list.',
+    'That makes you third on the list.',
+    "You're now fourth in line.",
+    "You're currently tenth on the waitlist.",
+    "You're still second on the list.",
+    'We have you down as third on the list.',
+    "I've got you second on the list.",
+  ])('waitlist with no spelled place: %s', (reply) => {
+    expect(waitlist(reply)).toEqual({ waitlist: true, position: undefined });
+  });
+
+  it('never reads a place from a spelled ordinal', () => {
+    const replies = ORDINALS.flatMap((w) => [
+      `You're ${w} on the list.`,
+      `I can get you ${w} on the waitlist.`,
+      `We have you down as ${w} on the waiting list.`,
+      `You'd be the ${w} in line.`,
+      `${w} on the list`,
+    ]);
+    expect(replies.map((r) => waitlist(r).position).filter((p) => p !== undefined)).toEqual([]);
+  });
+
   it.each([
     'Hold on, one second on the list here, let me look.',
-    'Sorry, it froze for a millisecond on the list screen.',
     'First of all, first on the list is the Patel party.',
     'The third on the waitlist just cancelled, so it moves quickly.',
     'At the third ring on the list we pick up, usually.',
+    "I'll get you a menu, third table on the left.",
+    'Let me get you the host, first on the list is the Patel party.',
+    'I can fit you at the bar, but second on the list is ahead of you.',
+    'We moved you to a booth, so the third on the list moves up.',
   ])('no place from a filler or another party: %s', (reply) => {
     expect(waitlist(reply).position).toBeUndefined();
   });
 
   it('reads spelled ordinals as whole words only', () => {
     expect(waitlist('Sorry, it froze for a millisecond on the list screen.').waitlist).toBe(false);
-  });
-
-  it.each([
-    ["You're third on the list.", 3],
-    ['You’re second on the waitlist.', 2],
-    ["You'd be the fourth on the list.", 4],
-    ['You are tenth on the list.', 10],
-    ["You're seventh in line.", 7],
-    ["I've put you ninth on the waitlist.", 9],
-    ["Okay, you'll be sixth on the list.", 6],
-  ])('anchored place: %s -> %i', (reply, place) => {
-    expect(waitlist(reply)).toEqual({ waitlist: true, position: place });
-  });
-
-  // The other ways a host tells the caller their place: a verb that places "you", or "you're"
-  // with "now" / "currently" / "still".
-  it.each([
-    ['I can get you third on the list.', 3],
-    ['That puts you fifth on the waitlist.', 5],
-    ['The system has you down as second on the list.', 2],
-    ['We can fit you in fourth on the waitlist.', 4],
-    ["I'll slot you in sixth on the list.", 6],
-    ['Let me pencil you in eighth on the list.', 8],
-    ['I can squeeze you in ninth on the waitlist.', 9],
-    ["I've added you seventh on the list.", 7],
-    ["We've moved you up to second on the list.", 2],
-    ['I can bump you up to first on the list.', 1],
-    ['That makes you third on the list.', 3],
-    ["You're now fourth in line.", 4],
-    ["You're currently tenth on the waitlist.", 10],
-    ["You're still second on the list.", 2],
-    ['We have you down as third on the list.', 3],
-    ["I've got you second on the list.", 2],
-  ])('place said to the caller: %s -> %i', (reply, place) => {
-    expect(waitlist(reply)).toEqual({ waitlist: true, position: place });
-  });
-
-  it.each([
-    "I'll get you a menu, third table on the left.",
-    'Let me get you the host, first on the list is the Patel party.',
-    'I can fit you at the bar, but second on the list is ahead of you.',
-    'We moved you to a booth, so the third on the list moves up.',
-  ])('no place when the verb places "you" somewhere else: %s', (reply) => {
-    expect(waitlist(reply).position).toBeUndefined();
   });
 
   it('no waitlist in a plain no', () => {
