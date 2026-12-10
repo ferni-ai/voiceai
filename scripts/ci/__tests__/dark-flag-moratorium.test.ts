@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Spec } from '../../flags/legacy-parse.js';
 import {
   DARK_EXPERIMENT_CAP,
@@ -8,6 +12,16 @@ import {
   runMoratoriumCheck,
   summarizeManifest,
 } from '../dark-flag-moratorium.js';
+
+let tempRepoRoot: string | undefined;
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  if (tempRepoRoot) {
+    rmSync(tempRepoRoot, { recursive: true, force: true });
+    tempRepoRoot = undefined;
+  }
+});
 
 describe('dark-flag-moratorium', () => {
   it('blocks net-new experiment flags when dark_experiments > 50', () => {
@@ -107,7 +121,7 @@ describe('dark-flag-moratorium', () => {
     expect(summary.expiredNames).toEqual(['EXP_DARK_EXPIRED', 'EXP_ON_BACKFILL']);
   });
 
-  it('parses flag file specs and passes on this branch against origin/main', () => {
+  it('parses flag file specs and passes on this branch against HEAD', () => {
     const parsed = parseRegistrySpecs(
       new Map([
         [
@@ -125,9 +139,70 @@ describe('dark-flag-moratorium', () => {
     );
     expect(parsed.get('COHORT_ROLLOUT_ENGINE')?.kind).toBe('kill-switch');
 
-    const repoVerdict = runMoratoriumCheck({ baseRef: 'origin/main', today: '2026-12-10' });
+    const repoVerdict = runMoratoriumCheck({ baseRef: 'HEAD', today: '2026-12-10' });
     expect(repoVerdict.ok).toBe(true);
     expect(repoVerdict.netNewExperiments).toBe(0);
     expect(repoVerdict.darkExperiments).toBeGreaterThan(0);
+  });
+
+  it('resolves base via resolveBase(repoRoot) and blocks a net-new experiment over cap', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dark-flag-moratorium-'));
+    tempRepoRoot = root;
+    const git = (...args: string[]): string =>
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      }).trim();
+    const write = (relPath: string, text: string): void => {
+      const fullPath = join(root, relPath);
+      mkdirSync(dirname(fullPath), { recursive: true });
+      writeFileSync(fullPath, text);
+    };
+
+    const baseEntries = Array.from(
+      { length: DARK_EXPERIMENT_CAP + 1 },
+      (_, idx) => `  DARK_EXP_${idx}: { default: 'off', owner: 'platform', kind: 'experiment' },`
+    ).join('\n');
+    write('src/config/flag-manifest-blocks.ts', `export const FLAGS = {\n${baseEntries}\n};\n`);
+    write('src/config/flag-lifecycle-backfill.ts', 'export const BACKFILL = {};\n');
+    write(
+      'src/config/flags/BASE_SWITCH.ts',
+      [
+        "import type { FlagSpec } from '../flag-spec.js';",
+        'export const BASE_SWITCH = {',
+        "  default: 'off',",
+        "  owner: 'platform',",
+        "  kind: 'kill-switch',",
+        '} as const satisfies FlagSpec;',
+      ].join('\n')
+    );
+
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    const baseSha = git('rev-parse', 'HEAD');
+
+    write(
+      'src/config/flags/NET_NEW_EXPERIMENT.ts',
+      [
+        "import type { FlagSpec } from '../flag-spec.js';",
+        'export const NET_NEW_EXPERIMENT = {',
+        "  default: 'off',",
+        "  owner: 'platform',",
+        "  kind: 'experiment',",
+        "  expires: '2027-06-01',",
+        '} as const satisfies FlagSpec;',
+      ].join('\n')
+    );
+
+    vi.stubEnv('GITHUB_ACTIONS', '');
+    vi.stubEnv('GITHUB_EVENT_PATH', '');
+    vi.stubEnv('QUALITY_BASE', baseSha);
+
+    const verdict = runMoratoriumCheck({ repoRoot: root, today: '2026-12-10' });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.netNewExperiments).toBe(1);
+    expect(verdict.addedExperiments).toEqual(['NET_NEW_EXPERIMENT']);
+    expect(verdict.darkExperiments).toBe(DARK_EXPERIMENT_CAP + 2);
   });
 });

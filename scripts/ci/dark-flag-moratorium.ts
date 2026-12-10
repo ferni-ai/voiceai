@@ -169,7 +169,7 @@ export function runMoratoriumCheck(opts: {
 }): MoratoriumVerdict {
   const repoRoot = opts.repoRoot ?? process.cwd();
   const today = opts.today ?? process.env.FLAG_EXPIRY_TODAY ?? isoDay(new Date());
-  const baseRef = opts.baseRef ?? resolveBase(undefined, repoRoot);
+  const baseRef = opts.baseRef ?? resolveBase(repoRoot);
 
   const headSpecs = parseRegistrySpecs(readWorktreeRegistry(repoRoot));
   const baseSpecs = parseRegistrySpecs(readBaseRegistry(baseRef, repoRoot));
