@@ -9,6 +9,7 @@
  * @module speech/tts-gateway/director/types
  */
 
+import type { PlayfulGateSnapshot } from '../../../utils/playful-gate.js';
 import type { SSMLProsodyConfig } from '../types.js';
 
 /** The gate: off (untouched path), shadow (plan + log only), live (applied). */
@@ -32,7 +33,7 @@ export type Lever =
 export type LeverModes = Readonly<Record<Lever, DirectorMode>>;
 
 /** Human pause buckets (spec §4.1), in milliseconds. */
-export type PauseKind = 'clause' | 'thought' | 'preReveal';
+export type PauseKind = 'clause' | 'thought' | 'preReveal' | 'comedicBeat';
 
 /**
  * Where a Stage 2 event sits in the segment's audio. Word indices count words
@@ -83,6 +84,10 @@ export interface TurnContext {
   laughGate?: LaughGate; // on a reply to the caller (reply-caller-turn.ts)
   /** The caller's name as the session has it (NAME_FALLING_SPLIT, name-intonation.ts). */
   userName?: string;
+  /** Fail-closed playfulness gate snapshot (utils/playful-gate.ts). */
+  playfulGate?: PlayfulGateSnapshot | null;
+  /** Explicit verified intent micro-register tag (EXPRESSIVE_REGISTERS=on). */
+  verifiedEmotionIntent?: string;
 }
 
 /** The Director's only output: one per LLM reply. */

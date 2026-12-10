@@ -37,6 +37,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { toSonicEmotion } from '../../sonic-emotions.js';
 import {
   fitsWords,
+  isExpressiveMicroRegister,
   toStableEmotion,
   type EmotionDecision,
   type StableEmotion,
@@ -150,7 +151,13 @@ export function personaTone(
   decision: EmotionDecision,
   valence: Valence
 ): EmotionDecision {
-  if (!delivery) return decision;
+  if (
+    !delivery ||
+    decision.source === 'micro_register' ||
+    isExpressiveMicroRegister(decision.emotion)
+  ) {
+    return decision;
+  }
   const emotion = personaEmotion(delivery, decision.emotion, valence);
   return emotion === decision.emotion
     ? decision
