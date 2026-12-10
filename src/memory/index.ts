@@ -873,30 +873,9 @@ export interface MemorySystemResult {
   usePersistentVectors: boolean;
 }
 
-// ============================================================================
-// REHYDRATION - DEPRECATED
-// ============================================================================
-//
-// ⚠️ THIS FUNCTION IS DEPRECATED AND SHOULD NOT BE USED
-//
-// Historical context (Dec 2024):
-// - This function was designed for in-memory VectorStore in development
-// - In production, we use FirestoreVectorStore which is PERSISTENT
-// - Embeddings are stored directly in Firestore's `vectors` collection
-// - They survive restarts - NO REHYDRATION NEEDED
-//
-// Why it was removed:
-// 1. UNNECESSARY: FirestoreVectorStore already persists embeddings
-// 2. DOESN'T SCALE: O(users × summaries) queries at startup
-// 3. BLOCKS STARTUP: Prevented workers from accepting calls
-// 4. CAUSED OUTAGE: Dec 2024 startup hang incident
-//
-// If you need embeddings for a specific user, load them on-demand:
-// - User connects → Load their embeddings into session cache
-// - NOT: Startup → Load ALL users' embeddings
-//
+// REHYDRATION - DEPRECATED (Dec 2024): FirestoreVectorStore is persistent;
+// embeddings load on-demand per session, never on startup.
 // See: docs/architecture/MEMORY-MANAGEMENT.md
-// ============================================================================
 
 /**
  * @deprecated DO NOT USE - FirestoreVectorStore is persistent, no rehydration needed.
@@ -1286,3 +1265,5 @@ export { peopleOf } from './recall/people.js';
 export { isSensitiveThread } from './recall/sensitive.js';
 export * from './recall/opener-claim.js'; // and the call's proactive budget (PROACTIVE_BUDGET)
 export { couldBePerson, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
+export { canPersonaReadDomain, classifyFactDomain, getPersonaVisibilityRule, recallActivity, recallCausalPatterns, recallEpisodes, recallFacts, recallPeople, worldSliceFor } from './domain/index.js'; // prettier-ignore
+export type { OntologyDomain, ScopedLookupContext, ScopedLookupResult, ScopedMemorySnapshot } from './domain/index.js'; // prettier-ignore

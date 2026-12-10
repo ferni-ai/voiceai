@@ -21,7 +21,8 @@
  * @module agents/multi-agent/call-sheet
  */
 import { flagOn } from '../../../config/env-flag.js';
-import { renderPersonModel } from '../../../intelligence/person-model/index.js';
+import { renderPersonModel, type PersonModel } from '../../../intelligence/person-model/index.js';
+import { worldSliceFor } from '../../../memory/domain/index.js';
 import { isMemberIdentity } from '../../../services/identity/member-identity.js';
 import { isUnverifiedUserId } from '../../../services/identity/unverified-user-id.js';
 import { createLogger } from '../../../utils/safe-logger.js';
@@ -59,11 +60,18 @@ type Skip =
   | 'empty'
   | 'late'
   | 'failed';
-type Loaded = { text: string; generation: number } | { skip: Skip };
+type Loaded =
+  | { text: string; generation: number; sheet: PersonModel; forgottenTopics: readonly string[] }
+  | { skip: Skip };
 
 export interface PendingCallSheet {
   /** The block for the model instructions, or '' (not settled, skipped, or a hold since). */
   take(): string;
+  /**
+   * Zero-read handoff slice (`<= 600` chars) for `personaId` over the already-loaded
+   * in-memory sheet (W3). Gated on `PERSONA_VISIBILITY`; 0 Firestore reads on handoff.
+   */
+  sliceFor(personaId: string): string;
 }
 
 export interface CallSheetOptions {
@@ -96,7 +104,9 @@ async function load(userId: string, ports: CallSheetPorts, now: () => Date): Pro
     forgottenTopics: forgotten.topics,
     maxChars: MAX_SHEET_CHARS,
   });
-  return text ? { text, generation: sheet.forgetGeneration } : { skip: 'empty' };
+  return text
+    ? { text, generation: sheet.forgetGeneration, sheet, forgottenTopics: forgotten.topics }
+    : { skip: 'empty' };
 }
 
 /** Never rejects: a throw is 'failed', past the budget is 'late'. */
@@ -116,6 +126,9 @@ function bounded(work: Promise<Loaded>): Promise<Loaded> {
 const skipped = (reason: Skip): PendingCallSheet => ({
   take() {
     log.info({ event: 'PERSON_MODEL_READ', outcome: reason }, 'PERSON_MODEL_READ');
+    return '';
+  },
+  sliceFor() {
     return '';
   },
 });
@@ -158,6 +171,17 @@ export function startCallSheet(
       const facts = { outcome: reason, ms: settled ? settledMs : Date.now() - started };
       log.info({ event: 'PERSON_MODEL_READ', ...facts, chars: text.length }, 'PERSON_MODEL_READ');
       return text ? callSheetBlock(text) : '';
+    },
+    sliceFor(personaId: string) {
+      if (!flagOn('PERSONA_VISIBILITY')) return '';
+      const outcome = settled;
+      if (!outcome || !('sheet' in outcome)) return '';
+      if (ports.heldNow(sessionId)) return '';
+      if (ports.generationSeen(id) > outcome.generation) return '';
+      return worldSliceFor(personaId, outcome.sheet, {
+        enabled: true,
+        forgottenTopics: outcome.forgottenTopics,
+      });
     },
   };
 }

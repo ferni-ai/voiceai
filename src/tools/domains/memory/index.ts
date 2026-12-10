@@ -38,6 +38,16 @@ import {
 // Keep legacy tools that aren't unified yet
 import { getRelationshipSummaryDef, updateMemoryDef, forgetMemoryDef } from './tools.js';
 
+// Wave 3 persona-scoped on-demand lookup tools (gated on PERSONA_VISIBILITY)
+import {
+  recallPeopleDef,
+  recallFactsDef,
+  recallEpisodesDef,
+  recallActivityDef,
+  recallCausalPatternsDef,
+  SCOPED_LOOKUP_TOOL_DEFS,
+} from './scoped-lookup-tools.js';
+
 // ============================================================================
 // DOMAIN TOOLS
 // ============================================================================
@@ -53,6 +63,8 @@ const memoryTools: ToolDefinition[] = [
   // Better-Than-Human proactive tools
   surfaceRelevantMemoryDef,
   predictUserNeedDef,
+  // Wave 3 persona-scoped lookup tools
+  ...SCOPED_LOOKUP_TOOL_DEFS,
 ];
 
 // ============================================================================
@@ -76,6 +88,13 @@ export {
   // Better-Than-Human proactive tools
   surfaceRelevantMemoryDef,
   predictUserNeedDef,
+  // Wave 3 persona-scoped lookup tools
+  recallPeopleDef,
+  recallFactsDef,
+  recallEpisodesDef,
+  recallActivityDef,
+  recallCausalPatternsDef,
+  SCOPED_LOOKUP_TOOL_DEFS,
 };
 
 // Re-export persona-specific memory tools
