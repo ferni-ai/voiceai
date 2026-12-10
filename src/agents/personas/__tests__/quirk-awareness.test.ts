@@ -53,6 +53,7 @@ const { withTurnReminder } = await import('../turn-request.js');
 const { quirkEvents, recordQuirk, takeQuirks } =
   await import('../../../services/session/quirk-log.js');
 const { ASK_WINDOW_MS, quirkTurnNote } = await import('../quirk-note.js');
+const { InsideJokeLedger } = await import('../../../intelligence/quirks/index.js');
 const { rememberQuirks } = await import('../../integrations/quirk-memory-register.js');
 const { drainAfterCallTasks, runAfterCallTasks } =
   await import('../../../services/session/after-call-tasks.js');
@@ -459,6 +460,159 @@ describe('ambient room winks in quirkTurnNote (PR Q2.4)', () => {
         'Yeah, tough week.',
         { now: now + 1200, turnIndex: 11, gate: soloGate, mood: 'grief' },
         envOn
+      )
+    ).toBe('');
+  });
+});
+
+describe('INSIDE_JOKE_CALLBACKS in quirk-note.ts', () => {
+  const T0 = 1_770_000_000_000;
+  const HOUR_MS = 60 * 60 * 1_000;
+  const SOLO_GATE = {
+    state: 'none',
+    suppressPlayfulSounds: false,
+    suppressCelebrations: false,
+    heavyCallSticky: false,
+    sessionPlayfulness: 'lively' as const,
+    audienceScope: 'solo_verified_owner',
+    minorHeld: false,
+  };
+
+  function makeChat(replyAt: number): llm.ChatContext {
+    const chat = llm.ChatContext.empty();
+    chat.addMessage({ role: 'assistant', content: 'Sounds good.', createdAt: replyAt });
+    return chat;
+  }
+
+  function makeSeededLedger() {
+    const ledger = new InsideJokeLedger();
+    ledger.captureInsideJoke({
+      id: 'joke-toast',
+      cue: 'the legendary burnt-sourdough toaster incident',
+      topicTags: ['breakfast'],
+      originAtMs: T0,
+      laughVerified: true,
+      gate: SOLO_GATE,
+    });
+    ledger.capturePreferenceQuirk({
+      id: 'wink-cilantro',
+      cue: 'anti-cilantro on taco night',
+      topicTags: ['cilantro'],
+      originAtMs: T0,
+      gate: SOLO_GATE,
+    });
+    return ledger;
+  }
+
+  it('produces byte-for-bit identical output when INSIDE_JOKE_CALLBACKS is off or unset', () => {
+    const sessionId = 'ij-parity';
+    const replyAt = T0 + 80 * HOUR_MS;
+    recordQuirk(sessionId, { kind: 'snore', source: 'clip', reason: 'quiet line' });
+    const chat = makeChat(replyAt - 10_000);
+    const ledger = makeSeededLedger();
+
+    const baseline = quirkTurnNote(
+      sessionId,
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt },
+      { QUIRK_AWARENESS: 'on' }
+    );
+    const withCallbackOff = quirkTurnNote(
+      sessionId,
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'on', INSIDE_JOKE_CALLBACKS: 'off' }
+    );
+    const withCallbackUnset = quirkTurnNote(
+      sessionId,
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'on' }
+    );
+    expect(withCallbackOff).toBe(baseline);
+    expect(withCallbackUnset).toBe(baseline);
+
+    const offEmpty = quirkTurnNote(
+      'ij-empty',
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'off', INSIDE_JOKE_CALLBACKS: 'off' }
+    );
+    expect(offEmpty).toBe('');
+  });
+
+  it('appends at most 1 concise hint when INSIDE_JOKE_CALLBACKS=on and gate passes', () => {
+    const now = T0 + 80 * HOUR_MS;
+    const ledger = makeSeededLedger();
+    const note = quirkTurnNote(
+      'ij-on',
+      makeChat(now - 5_000),
+      'Making street tacos without cilantro tonight.',
+      { now, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'on', INSIDE_JOKE_CALLBACKS: 'on' }
+    );
+    expect(note).toContain('Optional petty-detail wink');
+    expect(note).toContain('anti-cilantro on taco night');
+    expect(note.split('\n')).toHaveLength(1);
+  });
+
+  it('blocks callbacks on non-solo audience, minorHeld, crisis/suppression states, or careful turn', () => {
+    const now = T0 + 80 * HOUR_MS;
+    const ledger = makeSeededLedger();
+    const env = { QUIRK_AWARENESS: 'on', INSIDE_JOKE_CALLBACKS: 'on' };
+    const chat = makeChat(now - 5_000);
+
+    const blockedGates = [
+      undefined,
+      null,
+      { ...SOLO_GATE, audienceScope: 'guest_present' },
+      { ...SOLO_GATE, audienceScope: 'group' },
+      { ...SOLO_GATE, audienceScope: 'unknown' },
+      { ...SOLO_GATE, audienceScope: undefined },
+      { ...SOLO_GATE, minorHeld: true },
+      { ...SOLO_GATE, state: 'watch' },
+      { ...SOLO_GATE, state: 'elevated' },
+      { ...SOLO_GATE, state: 'acute' },
+      { ...SOLO_GATE, state: 'post_crisis_deescalation' },
+      { ...SOLO_GATE, suppressPlayfulSounds: true },
+      { ...SOLO_GATE, suppressCelebrations: true },
+      { ...SOLO_GATE, heavyCallSticky: true },
+      { ...SOLO_GATE, sessionPlayfulness: 'quiet' as const },
+    ];
+
+    for (const gate of blockedGates) {
+      expect(
+        quirkTurnNote(
+          'ij-blocked',
+          chat,
+          'cilantro breakfast',
+          { now, callback: { gate, callIndex: 10, ledger } },
+          env
+        )
+      ).toBe('');
+    }
+
+    expect(
+      quirkTurnNote(
+        'ij-careful',
+        chat,
+        'cilantro breakfast',
+        { now, careful: true, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+        env
+      )
+    ).toBe('');
+
+    expect(
+      quirkTurnNote(
+        'ij-serious',
+        chat,
+        'Serious mode today — also cilantro tacos.',
+        { now, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+        env
       )
     ).toBe('');
   });
