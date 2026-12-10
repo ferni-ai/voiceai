@@ -176,6 +176,8 @@ describe('handleQuickDismissSms', () => {
     );
 
     const snoozeCases: Array<[string, number, string]> = [
+      ['snooze 0h', HOUR_MS, "Snoozed. I'll circle back later today."],
+      ['snooze 0d', HOUR_MS, "Snoozed. I'll circle back later today."],
       ['later', 4 * HOUR_MS, "Snoozed. I'll circle back later today."],
       ['snooze', DAY_MS, "Snoozed. I'll circle back tomorrow."],
       ['tomorrow', DAY_MS, "Snoozed. I'll circle back tomorrow."],
