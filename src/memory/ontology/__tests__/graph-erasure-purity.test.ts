@@ -196,6 +196,7 @@ describe('Static Clean Architecture memory-purity check', () => {
     }
 
     expect(importers.sort()).toEqual([
+      'adapters/firestore/ego-snapshot-store.ts',
       'adapters/firestore/entity-store.ts',
       'adapters/firestore/graph-store.ts',
       'adapters/firestore/prediction-store.ts',
