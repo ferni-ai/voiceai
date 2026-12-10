@@ -19,6 +19,7 @@
 import { createHash } from 'crypto';
 import type { CollectionReference, Firestore } from '@google-cloud/firestore';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { safeSet } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'BriefItemLedger' });
@@ -182,7 +183,7 @@ function createBriefItemLedgerStore(db: Firestore): BriefItemLedgerStore {
             lastSurfacedAt: nowIso,
             version,
           };
-          await mine(userId).doc(docId).set(payload);
+          await safeSet(mine(userId).doc(docId), payload);
         })
       );
     },
@@ -193,7 +194,7 @@ function createBriefItemLedgerStore(db: Firestore): BriefItemLedgerStore {
       const uniqueIds = [...new Set(refs.map((r) => briefLedgerDocId(r)))];
       await Promise.all(
         uniqueIds.map(async (docId) =>
-          mine(userId).doc(docId).set({ retiredAt: nowIso }, { merge: true })
+          safeSet(mine(userId).doc(docId), { retiredAt: nowIso }, { merge: true })
         )
       );
     },
@@ -208,8 +209,8 @@ export function firestoreBriefItemLedgerStore(
 
 interface CadenceRefs {
   readonly reminders: readonly unknown[];
-  readonly tasks: readonly ({ store: string; ref: string; version?: string } | undefined)[];
-  readonly commitments: readonly ({ store: string; ref: string; version?: string } | undefined)[];
+  readonly tasks: ReadonlyArray<{ store: string; ref: string; version?: string } | undefined>;
+  readonly commitments: ReadonlyArray<{ store: string; ref: string; version?: string } | undefined>;
 }
 
 interface CadenceResult<T> {

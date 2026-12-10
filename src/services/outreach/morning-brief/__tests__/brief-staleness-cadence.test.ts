@@ -12,7 +12,10 @@ import { firestoreBriefItemLedgerStore } from '../../../stores/brief-item-ledger
 import { composeMorningBrief } from '../compose.js';
 
 vi.mock('../../../calendar/calendar-service.js', () => ({ getEventsForDay: async () => [] }));
-vi.mock('../../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => null }));
+vi.mock('../../../../utils/firestore-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getFirestoreDb: () => null,
+}));
 vi.mock('../../../../memory/recall/forget.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   forgottenTopicsOrNull: async () => [],
