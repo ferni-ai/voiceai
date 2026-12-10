@@ -218,7 +218,7 @@ function memoryHeld(session: object, words: string): boolean {
  * out of the same turns, with the packet or without it (turn-request.ts reminderText). Its own
  * switch, so it goes on only on its own yes.
  */
-export function lifeLinesHeld(session: object, words: string): boolean {
+export function worldFactsHeld(session: object, words: string): boolean {
   return flagOn('CRISIS_NO_LIFE_LINES') && crisisMoment(session, words);
 }
 

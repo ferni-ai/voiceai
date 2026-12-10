@@ -35,7 +35,7 @@ import {
 import { agentWordsIn } from '../../tools/handoff/team-by-need-note.js';
 import { lastAgentWordsIn } from '../../tools/handoff/chief-of-staff-note.js';
 import { isAnswerTurn } from './answer-turn.js';
-import { lifeLinesHeld, packetReminder } from './context-packet/turn-packet.js';
+import { worldFactsHeld, packetReminder } from './context-packet/turn-packet.js';
 import { retrievedTools, withPinnedTools, withSameTurnTools } from './turn-request-tools.js';
 import { getDirector } from './director-notes.js';
 import { exitsHeld } from './exits-held.js';
@@ -289,7 +289,7 @@ function buildTurnReminder(
  */
 function reminderText(session: object, words: string, turnNotes: string[]): string {
   // Where their life stands (in-call-load.ts); nothing when off, or in a crisis moment
-  // (lifeLinesHeld). About the caller, so a failure counts as a dropped identity note.
+  // (worldFactsHeld). About the caller, so a failure counts as a dropped identity note.
   const caller = callerOf(session);
   const lifeAt = {
     now: Date.now(),
@@ -300,7 +300,7 @@ function reminderText(session: object, words: string, turnNotes: string[]): stri
   const packet = contextPacketEnabled();
   const life = () =>
     packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)];
-  const facts = lifeLinesHeld(session, words) ? [] : attempt('worldFacts', life, [], IDENTITY);
+  const facts = worldFactsHeld(session, words) ? [] : attempt('worldFacts', life, [], IDENTITY);
   // A dropped identity, owner or privacy note: until it can be built, the speaker is unverified,
   // and gets only SAFE notes: no world facts or packet memories (turn-note-guard.ts, #3091).
   const unverified = unverifiedReminder(turnNotes);
