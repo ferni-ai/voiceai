@@ -183,6 +183,20 @@ describe('more ways to say a job or a home', () => {
     'Ferni truly grew up in Kansas',
     'Ferni basically grew up in Tulsa',
     'Ferni currently lives in Boise',
+    'Ferni currently works at Corvadyne',
+    'Ferni works at lumora.io',
+    'Ferni works for the Brightwater Group',
+    'Ferni works at Halvorsen Inc.',
+    'Ferni is at Halvorsen Inc. these days',
+    'Ferni is now at Brightwater Labs',
+    'Ferni is at Corvadyne as a buyer',
+    'Ferni works in the health care industry',
+    'Ferni works in the renewable energy sector',
+    'Ferni works in commercial real estate',
+    'Ferni works in data analytics, mostly for hospitals',
+    'Ferni now lives in Boise',
+    'Ferni technically grew up in Tulsa',
+    'Ferni is at his new job downtown',
   ])('catches: %s', (fact) => {
     expect(notInBiography(fact, BIO)).toBe(true);
   });
@@ -197,6 +211,15 @@ describe('more ways to say a job or a home', () => {
     'Ferni now works on his garden',
     'Ferni still works hard on Sundays',
     'Ferni honestly lived in Japan for years',
+    'Ferni honestly grew up in Wyoming',
+    'Ferni now works as a life coach',
+    'Ferni currently lives in Wyoming',
+    'Ferni is at the bank right now',
+    'Ferni is at Lake Tahoe this week',
+    'Ferni is at Corvadyne for a meeting',
+    'Ferni works at home most days',
+    'Ferni barely works on weekends',
+    'Ferni works in real time with his team',
   ])('keeps: %s', (fact) => {
     expect(notInBiography(fact, BIO)).toBe(false);
   });

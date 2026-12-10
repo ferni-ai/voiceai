@@ -96,21 +96,28 @@ const BIO_ROLE = (role: string): RegExp => new RegExp(`\\b(?:my|our)${ROLE_AFTER
  */
 const ADVERB =
   '(?:just|recently|finally|now|still|actually|originally|really|also|(?!(?:nearly|hardly|barely|rarely|scarcely|supposedly|allegedly|reportedly)\\b)[a-z]+ly)\\s+';
-/** "Ferni works as a nurse", "now works nights", "is employed by Acme": present, and his. */
+/**
+ * "Ferni works as a nurse", "now works nights", "is employed by Acme", "is at Acme Labs": present,
+ * and his.
+ */
 const WORKS = new RegExp(
-  `^\\S+\\s+(?:${ADVERB})?(?:(?:works|is working|has been working|started working)\\s+(as|at|for|in|nights|night shifts|shifts|full-time|part-time)|is employed\\s+(as|at|by|for|in))\\b\\s*(.*)`,
+  `^\\S+\\s+(?:${ADVERB})?(?:(?:works|is working|has been working|started working)\\s+(as|at|for|in|nights|night shifts|shifts|full-time|part-time)|is employed\\s+(as|at|by|for|in)|is\\s+(?:${ADVERB})?(at))\\b\\s*(.*)`,
   'i'
 );
 /**
  * With no job title, "works at/for/in" is a job only by its object: a workplace ("at the bank"), a
- * named employer ("at Acme", "for iQuill", "at the Halvorsen Group") or a field ("in finance",
- * "in public health"). Not "for hours on his garden", "in the garden", "in clay" or "in pairs".
+ * named employer ("at Acme", "for iQuill", "at lumora.io", "at the Halvorsen Group") or a field
+ * ("in finance", "in public health", "in the health care industry"). Not "for hours on his
+ * garden", "in the garden", "in clay" or "in pairs". "Is at" is a job only at a company ("is at
+ * Acme Labs") or with a title: not "is at the bank" or "is at Lake Tahoe".
  */
 const WORKPLACE =
-  /^(?:an?|the)\s+(?:[\w-]+\s+)?(?:hospital|clinic|bank|office|firm|store|shop|school|restaurant|cafe|factory|warehouse|company|startup|hotel|lab|agency|industry|sector|department)\b/i;
-const EMPLOYER = /^(?:the\s+)?(?:[A-Z0-9]|[a-z]+[A-Z])/;
+  /^(?:an?|the)\s+(?:[\w-]+\s+){0,2}(?:hospital|clinic|bank|office|firm|store|shop|school|restaurant|cafe|factory|warehouse|company|startup|hotel|lab|agency|industry|sector|department)\b/i;
+const EMPLOYER = /^(?:the\s+)?(?:[A-Z0-9]|[a-z]+[A-Z]|[a-z][\w-]*\.(?:com|io|ai|co|app|net|org)\b)/;
+const COMPANY =
+  /^(?:the\s+)?(?:[A-Z0-9]|[a-z]+[A-Z])[\w&.-]*(?:\s+[A-Z][\w&.-]*)*\s+(?:Inc|Group|Corp|Corporation|LLC|Ltd|Labs|Co|Company|Partners|Systems|Technologies)\b/;
 const FIELD_WORD =
-  'care|estate|services?|support|resources|engineering|development|health|education|relations|policy|sales|marketing|management|design|research|sciences?|administration|accounting|logistics|finance|banking|insurance|consulting|retail|hospitality|media|journalism|publishing|construction|manufacturing|nursing|medicine|tech|technology|security|operations|analytics|safety|planning|government|aviation|energy|law';
+  'care|real|estate|services?|support|resources|engineering|development|health|education|relations|policy|sales|marketing|management|design|research|sciences?|administration|accounting|logistics|finance|banking|insurance|consulting|retail|hospitality|media|journalism|publishing|construction|manufacturing|nursing|medicine|tech|technology|security|operations|analytics|safety|planning|government|aviation|energy|law';
 const FIELD = new RegExp(
   `^(?!(?:an?|the|his|my|our|their|her|clay|wood|watercolou?rs?|oils?|acrylics?|pastels?|charcoal|ink|bursts|batches|silence|pairs|teams|groups)\\b)[a-z][\\w-]*(?:\\s+(?:${FIELD_WORD})){0,2}(?=[,.;]|\\s+(?:at|for|in|on|now|these|since|and|but|so|as|downtown|remotely|from|with)\\b|$)`
 );
@@ -118,18 +125,19 @@ const NEW_JOB = /\b(?:his|a) (?:job interview|new job)\b/i;
 const TOLD = /\b(?:told|tells?|telling) [A-Z][\w-]*(?:\s+[A-Z][\w-]*)? about\b/g;
 const OCCUPATION =
   /\bas an?\s+([a-z][\w -]*?)(?=[,.;]|\s+(?:at|in|for|on|with|and|who|since)\b|$)/i;
-/** "works nights" is a job; "works at/by/for/in" is one only by a title or its object. */
+/** "works nights" is a job; "works at/by/for/in" or "is at" is one only by a title or its object. */
 function worksAsJob(fact: string, works: RegExpExecArray): boolean {
+  const object = works[4] ?? '';
+  if (works[3] !== undefined) return OCCUPATION.test(fact) || COMPANY.test(object);
   const how = (works[1] ?? works[2] ?? '').toLowerCase();
   if (!['at', 'by', 'for', 'in'].includes(how)) return true;
-  const object = works[3] ?? '';
   const field = how === 'in' && FIELD.test(object);
   return OCCUPATION.test(fact) || WORKPLACE.test(object) || EMPLOYER.test(object) || field;
 }
 /** A job that is his: "Ferni is nervous about his job interview", not "helped his friend to a new job". */
 function hisJob(fact: string, subjectLength: number): boolean {
   const works = WORKS.exec(fact);
-  if (works) return worksAsJob(fact, works);
+  if (works && worksAsJob(fact, works)) return true;
   const job = NEW_JOB.exec(fact);
   // "told Maya about his new job": whom he told is not whose job it is.
   const before = job ? fact.slice(subjectLength, job.index).replace(TOLD, ' ') : '';
