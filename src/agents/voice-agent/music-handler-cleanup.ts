@@ -4,8 +4,13 @@
  * @module voice-agent/music-handler-cleanup
  */
 
-import { resetDJController, type DJController } from '../../audio/dj-controller.js';
-import { resetDJTimingEngine } from '../../audio/dj-timing-engine.js';
+import {
+  getSessionDJController,
+  hasSessionDJController,
+  resetSessionDJController,
+  type DJController,
+} from '../../audio/dj-controller.js';
+import { resetSessionDJTimingEngine } from '../../audio/dj-timing-engine.js';
 import { clearMusicFeedbackRecorder } from '../../audio/music-feedback-manager.js';
 import {
   isMusicPlayerOwnedBy,
@@ -30,11 +35,20 @@ export function createMusicHandlerCleanup(
     log.info({ sessionId }, 'Cleaning up Music Handler');
     clearMusicContext(sessionId);
 
-    // The player, DJ controller and timing engine are shared by the process.
-    // If the next call already took them over, leave them alone (see
-    // resetMusicPlayer).
+    const isSessionController =
+      hasSessionDJController(sessionId) && getSessionDJController(sessionId) === djController;
+
+    // Always dispose this session's keyed DJ controller and timing engine without touching other sessions.
+    resetSessionDJController(sessionId);
+    resetSessionDJTimingEngine(sessionId);
+
+    // The player (and any legacy non-session controller) may be shared by the process.
+    // If the next call already took ownership, leave shared resources alone (see resetMusicPlayer).
     if (!isMusicPlayerOwnedBy(sessionId)) {
-      log.info({ sessionId }, '🎵 Music now belongs to a newer session - skipping shared reset');
+      if (isSessionController) {
+        djController.removeAllListeners();
+      }
+      log.info({ sessionId }, '🎵 Music player now belongs to a newer session - skipping shared reset');
       return;
     }
 
@@ -51,8 +65,6 @@ export function createMusicHandlerCleanup(
     musicPlayer.setOnTrackEndedCallback(() => {});
 
     clearMusicFeedbackRecorder();
-    resetDJController();
-    resetDJTimingEngine();
     resetMusicPlayer(sessionId).catch((err) =>
       log.warn({ error: String(err) }, 'Music player reset failed during cleanup')
     );

@@ -51,7 +51,8 @@ import {
 } from './orchestrator.js';
 import { createPersonaAgentFactory } from './persona-agent-factory.js';
 import { checkHandoffUnlocked } from '../../tools/handoff/handoff-unlock-check.js';
-import { setCurrentAgent } from '../../tools/handoff/state.js';
+import { setCurrentAgent as setUnifiedCurrentAgent } from '../../handoff/unified-state.js';
+import { getSessionState, setCurrentAgentSession } from '../../tools/handoff/index.js';
 import type { AgentId } from '../../services/agent-bus.js';
 
 const log = getLogger();
@@ -139,15 +140,17 @@ export async function initializeMultiAgentSession(
     .then(({ prewarmTTSGateway }) => prewarmTTSGateway())
     .catch((error: unknown) => log.debug({ error: String(error) }, 'TTS prewarm skipped'));
 
-  // Get conversation manager (required for full handlers including music)
+  // Get session-scoped conversation manager (required for full handlers including music)
   let conversationManager:
     import('../../services/conversation-manager.js').ConversationManager | undefined;
   if (enableFullHandlers) {
     try {
-      const { getConversationManager } = await import('../../services/conversation-manager.js');
-      conversationManager = getConversationManager();
+      const { getSessionConversationManager } = await import(
+        '../../services/conversation-manager.js'
+      );
+      conversationManager = getSessionConversationManager(sessionId);
       conversationManager.setPersonaId(initialPersonaId);
-      log.debug({ sessionId }, '🎭 Conversation manager initialized');
+      log.debug({ sessionId }, '🎭 Session conversation manager initialized');
     } catch (err) {
       // 🐛 FIX: Upgrade to error level - this breaks music and other critical handlers!
       log.error(
@@ -196,6 +199,12 @@ export async function initializeMultiAgentSession(
     cleanup: async () => {
       log.info({ sessionId }, '🎭 Cleaning up multi-agent session');
       await orchestrator.shutdown();
+      if (enableFullHandlers) {
+        const { resetSessionConversationManager } = await import(
+          '../../services/conversation-manager.js'
+        );
+        resetSessionConversationManager(sessionId);
+      }
     },
   };
 }
@@ -250,9 +259,13 @@ export async function handleHandoffFromDataChannel(
     onAgentReady,
   });
 
-  // The LLM's handoff tools read the current agent from here: without this, after a tap to
-  // Maya her own handoff back to Ferni was refused as "Already with Ferni"
-  if (result.success) setCurrentAgent(target as AgentId);
+  // Update session-scoped handoff state so the LLM's handoff tools know the active persona
+  // without mutating process-global state across concurrent calls.
+  if (result.success) {
+    const sid = String(services.sessionId);
+    setUnifiedCurrentAgent(sid, target);
+    setCurrentAgentSession(getSessionState(sid), target as AgentId);
+  }
   return {
     success: result.success,
     error: result.error,

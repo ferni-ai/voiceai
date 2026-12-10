@@ -138,30 +138,7 @@ const VALID_TRANSITIONS: Record<DJState, Set<DJState>> = {
   changing: new Set(['playing', 'ducking', 'stopped', 'idle']),
 };
 
-// ============================================================================
-// DJ CONTROLLER CLASS
-// ============================================================================
-
-/**
- * DJ Controller - The single source of truth for all music/DJ state
- *
- * Usage:
- * ```typescript
- * const controller = getDJController();
- * controller.initialize({ personaId: 'ferni', sessionId: 'abc123' });
- *
- * // Issue commands
- * controller.dispatch({ type: 'PLAY_TRACK', track: myTrack });
- * controller.dispatch({ type: 'AGENT_SPEAKING_START' });
- *
- * // Subscribe to events
- * controller.on('state_changed', (event) => { ... });
- * controller.on('should_speak_intro', (event) => { ... });
- *
- * // Query state
- * if (controller.isMusicActive()) { ... }
- * ```
- */
+// DJ Controller class — single source of truth for music/DJ state per session.
 export class DJController extends EventEmitter {
   private _state: DJControllerState;
   private config: DJControllerConfig | null = null;
@@ -698,16 +675,36 @@ export class DJController extends EventEmitter {
   }
 }
 
-// ============================================================================
-// SINGLETON MANAGEMENT
-// ============================================================================
-
+// Session-scoped DJController registry (preferred) + deprecated process-global fallback.
+const sessionControllers = new Map<string, DJController>();
 let djControllerInstance: DJController | null = null;
 
-/**
- * Get the singleton DJ Controller instance
- */
-export function getDJController(): DJController {
+export function getSessionDJController(sessionId: string): DJController {
+  let controller = sessionControllers.get(sessionId);
+  if (!controller) {
+    controller = new DJController();
+    sessionControllers.set(sessionId, controller);
+    log.info({ sessionId }, 'Session DJ Controller created');
+  }
+  return controller;
+}
+
+export function hasSessionDJController(sessionId: string): boolean {
+  return sessionControllers.has(sessionId);
+}
+
+export function resetSessionDJController(sessionId: string): void {
+  const controller = sessionControllers.get(sessionId);
+  if (controller) {
+    controller.reset();
+    controller.removeAllListeners();
+    sessionControllers.delete(sessionId);
+    log.info({ sessionId }, 'Session DJ Controller reset');
+  }
+}
+
+export function getDJController(sessionId?: string): DJController {
+  if (sessionId) return getSessionDJController(sessionId);
   if (!djControllerInstance) {
     djControllerInstance = new DJController();
     log.info('DJ Controller singleton created');
@@ -715,10 +712,11 @@ export function getDJController(): DJController {
   return djControllerInstance;
 }
 
-/**
- * Reset the singleton (for testing or session cleanup)
- */
-export function resetDJController(): void {
+export function resetDJController(sessionId?: string): void {
+  if (sessionId) {
+    resetSessionDJController(sessionId);
+    return;
+  }
   if (djControllerInstance) {
     djControllerInstance.reset();
     djControllerInstance.removeAllListeners();
@@ -727,9 +725,7 @@ export function resetDJController(): void {
   }
 }
 
-/**
- * Check if controller is initialized
- */
-export function isDJControllerInitialized(): boolean {
+export function isDJControllerInitialized(sessionId?: string): boolean {
+  if (sessionId) return sessionControllers.get(sessionId)?.getState().isInitialized ?? false;
   return djControllerInstance?.getState().isInitialized ?? false;
 }
