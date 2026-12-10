@@ -14,7 +14,7 @@ export { quirksAllowed, type PlayfulGateSnapshot };
 
 export type PlayfulnessLevel = 'quiet' | 'subtle' | 'lively' | 'unfiltered';
 
-export const DEFAULT_PLAYFULNESS_LEVEL: PlayfulnessLevel = 'subtle';
+const DEFAULT_PLAYFULNESS_LEVEL: PlayfulnessLevel = 'subtle';
 
 export interface QuirkGateOptions {
   /** Require verified solo owner scope (`'solo_verified_owner'`). */
