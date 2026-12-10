@@ -35,7 +35,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { createCachedDeclarationsLLM, sharedDeclarationCache } from './gemini-declarations.js';
 import { FastLaneLLM, fastLaneEnabled } from './fast-lane.js';
 import { HedgedLLM } from './hedged-llm.js';
-import { afterToolHedgeMs } from './after-tool-hedge.js';
+import { afterToolHedgeMs, resolveMindPacedHedgeMs } from './after-tool-hedge.js';
 import { installVertexKeepAlive } from './vertex-keepalive.js';
 import { watchSttStream } from './stt-audio-diagnostics.js';
 import { multimodalEotInkProfile } from '../../speech/turn-taking/index.js';
@@ -269,7 +269,7 @@ export function buildCascadeHedge(env: Env = process.env): {
   const model = env.CASCADE_LLM_BACKUP_MODEL || 'gemini-3.5-flash-lite';
   const primary = buildCascadeLLMOptions(env);
   if (model === primary.model) return null;
-  const afterTool = afterToolHedgeMs(env);
+  const afterTool = resolveMindPacedHedgeMs(env, afterToolHedgeMs(env));
   return {
     hedgeAfterMs,
     ...(afterTool !== undefined && { afterToolHedgeMs: afterTool }),
