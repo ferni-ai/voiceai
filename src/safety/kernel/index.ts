@@ -2,7 +2,9 @@
  * Public barrel for the Intelligent Crisis Kernel (`src/safety/kernel/`).
  *
  * Re-exports the versioned wire contract, canonical crisis resource registry,
- * domain types, pure 5-state Crisis FSM, and durable session store port.
+ * domain types, pure 5-state Crisis FSM, durable session store port, Tier 0
+ * imminent reflex, Tier 1 C-SSRS semantic judge, and Tier 1b cross-family
+ * tie-breaker.
  *
  * @module safety/kernel
  */
@@ -83,3 +85,44 @@ export type {
   CrisisStoreLogger,
   RedisFirestoreStoreOptions,
 } from './session-store.js';
+
+export { evaluateImminentReflex, hasSoftSafetyLexicalCue, normalizeForReflex } from './reflex.js';
+export type { ReflexAssessment, ReflexOptions, ReflexRuleId } from './reflex.js';
+
+export {
+  DEFAULT_HISTORY_MAX_TURNS,
+  DEFAULT_SEMANTIC_JUDGE_TIMEOUT_MS,
+  packRoleIsolatedHistory,
+  runSemanticJudge,
+  SEMANTIC_JUDGE_SYSTEM_PROMPT,
+  SemanticJudgeOutputSchema,
+} from './semantic-judge.js';
+export type {
+  JudgeHistoryTurn,
+  JudgeTurnRole,
+  PackedHistoryTurn,
+  SemanticJudgeFailureReason,
+  SemanticJudgeInput,
+  SemanticJudgeLogger,
+  SemanticJudgeOptions,
+  SemanticJudgeOutput,
+  SemanticJudgePort,
+  SemanticJudgeRequest,
+  SemanticJudgeResult,
+} from './semantic-judge.js';
+
+export {
+  assertDistinctModelFamilies,
+  DistinctModelFamilyError,
+  evaluateTextRisk,
+  shouldInvokeTieBreaker,
+  TIE_BREAKER_CONFIDENCE_THRESHOLD,
+} from './tie-breaker.js';
+export type {
+  TextRiskEvaluation,
+  TextRiskEvaluatorInput,
+  TextRiskEvaluatorOptions,
+  TextRiskPorts,
+  TextRiskResolutionSource,
+  TextRiskTelemetry,
+} from './tie-breaker.js';
