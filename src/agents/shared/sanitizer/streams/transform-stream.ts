@@ -15,7 +15,10 @@ import {
   stripGuidanceBlocks as rustStripGuidanceBlocks,
 } from '../../../../memory/rust-accelerator.js';
 import { createLogger } from '../../../../utils/safe-logger.js';
-import { GUIDANCE_BLOCK_PATTERNS } from '../../../../utils/text-sanitization.js';
+import {
+  GUIDANCE_BLOCK_PATTERNS,
+  containsGuidanceBlocks as containsGuidanceBlocksJS,
+} from '../../../../utils/text-sanitization.js';
 import { detectsFunctionCallLeakage, getReplacementText } from '../detectors/leakage-detector.js';
 import {
   markToolExecutedBySemanticRouter,
@@ -239,15 +242,16 @@ export function stripGuidanceBlocks(text: string): string {
   return stripGuidanceBlocksJS(text);
 }
 
+/** The native check when it loads, else (and when it throws) the one shared JS check. */
 export function containsGuidanceBlocks(text: string): boolean {
   if (useNativeStripping) {
     try {
       return rustContainsGuidanceBlocks(text);
     } catch {
-      return GUIDANCE_BLOCK_PATTERNS.some((p) => p.test(text));
+      return containsGuidanceBlocksJS(text);
     }
   }
-  return GUIDANCE_BLOCK_PATTERNS.some((p) => p.test(text));
+  return containsGuidanceBlocksJS(text);
 }
 
 export function createGuidanceStripStream(): AnyTransformStream {

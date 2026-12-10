@@ -102,11 +102,20 @@ export function stripInstructionBlocks(text: string): string {
 }
 
 /**
+ * True when any pattern matches the text. The strip lists are /g for replace, and `.test` on a
+ * /g pattern resumes from the previous match's lastIndex, so a repeated check of the same text
+ * alternated true/false. `search` ignores lastIndex and puts it back, so every call agrees.
+ */
+export function matchesAnyPattern(patterns: readonly RegExp[], text: string): boolean {
+  return patterns.some((p) => text.search(p) !== -1);
+}
+
+/**
  * Check if text contains instruction blocks that should be stripped.
  */
 export function containsInstructionBlocks(text: string): boolean {
   if (!text) return false;
-  return INSTRUCTION_BLOCK_STRIP_PATTERNS.some((pattern) => pattern.test(text));
+  return matchesAnyPattern(INSTRUCTION_BLOCK_STRIP_PATTERNS, text);
 }
 
 // ============================================================================
@@ -130,5 +139,5 @@ export function stripGuidanceBlocks(text: string): string {
  */
 export function containsGuidanceBlocks(text: string): boolean {
   if (!text) return false;
-  return GUIDANCE_BLOCK_PATTERNS.some((p) => p.test(text));
+  return matchesAnyPattern(GUIDANCE_BLOCK_PATTERNS, text);
 }
