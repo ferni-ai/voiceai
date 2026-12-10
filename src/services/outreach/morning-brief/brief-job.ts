@@ -28,6 +28,11 @@ import { composeMorningBriefSegments, joinSegments, type MorningBriefInput } fro
 import { storedTextForOwner } from '../../../tools/domains/proactive/outreach/index.js';
 import { compileOutreachMessage, isOutreachVoiceCompilerOn } from '../outreach-voice-compiler.js';
 import { freshDay, type DayRefs, type DropReason, type FreshnessReads } from './freshness.js';
+import {
+  applyBriefItemCadence,
+  type BriefItemLedgerStore,
+  type CadenceDropReason,
+} from '../../stores/brief-item-ledger.js';
 
 const log = createLogger({ module: 'MorningBrief' });
 
@@ -38,8 +43,13 @@ export const MORNING_BRIEF_LATEST_HOUR = 12;
 export const MORNING_BRIEF_GAP_MS = 20 * 60 * 60 * 1000;
 const ALEX = 'alex-chen';
 
+type BriefDropReason = DropReason | CadenceDropReason | 'task-stale';
+
 /** `refs` says where each item came from, for the freshness gate; without it nothing is dropped. */
-export type DayItems = Omit<MorningBriefInput, 'timeZone' | 'name'> & { refs?: DayRefs };
+export type DayItems = Omit<MorningBriefInput, 'timeZone' | 'name'> & {
+  refs?: DayRefs;
+  dropped?: Partial<Record<BriefDropReason, number>>;
+};
 
 export interface MorningBriefDeps {
   env: Env;
@@ -57,6 +67,8 @@ export interface MorningBriefDeps {
   claims: BriefingClaimStore | null;
   /** MORNING_BRIEF_FRESHNESS (default on): drops todos already dealt with (freshness.ts). */
   freshness?: FreshnessReads;
+  /** Per-item surfacing ledger enforcing 48h -> 96h backoff and max-3-mentions cap. */
+  ledger?: BriefItemLedgerStore;
   sendText: (t: GuardedText) => Promise<TextOutcome>;
   sendPush: (
     userId: string,
@@ -73,8 +85,8 @@ export interface MorningBriefReport {
   pushedInstead: Record<string, number>;
   /** Items in the briefs written, by section; counts only. */
   segments: { events: number; due: number; open: number };
-  /** Items the freshness gate left out, by why; counts only. */
-  dropped: Partial<Record<DropReason, number>>;
+  /** Items the freshness, staleness, and cadence gates left out, by why; counts only. */
+  dropped: Partial<Record<BriefDropReason, number>>;
 }
 
 export function morningBriefUsers(env: Env): string[] {
@@ -179,6 +191,62 @@ function logBriefRun(report: MorningBriefReport, composed: number, env: Env): vo
   );
 }
 
+/** Runs freshness + per-item cadence gates and stamps any newly retired items. */
+async function prepareBriefDay(
+  userId: string,
+  read: DayItems,
+  deps: Pick<MorningBriefDeps, 'env' | 'freshness' | 'ledger'>,
+  now: Date
+) {
+  const fresh =
+    deps.freshness && flagOn('MORNING_BRIEF_FRESHNESS', deps.env)
+      ? await freshDay(userId, read, deps.freshness, now)
+      : { day: read, dropped: {}, spent: [] };
+  const cadence = deps.ledger
+    ? await applyBriefItemCadence(userId, fresh.day, deps.ledger, now)
+    : {
+        day: fresh.day,
+        dropped: {},
+        surfacedRefs: [],
+        retireRefs: [],
+        hasFinalCheck: false,
+      };
+  if (cadence.retireRefs.length > 0 && deps.ledger) {
+    await deps.ledger.markRetired(userId, cadence.retireRefs, now).catch((e: unknown) => {
+      log.warn(
+        { count: cadence.retireRefs.length, error: String(e) },
+        'Morning brief retire stamp failed'
+      );
+    });
+  }
+  const allDrops: Array<Partial<Record<BriefDropReason, number>> | undefined> = [
+    read.dropped,
+    fresh.dropped,
+    cadence.dropped,
+  ];
+  const spend = () =>
+    deps.freshness?.consume(userId, fresh.spent).catch((e: unknown) => {
+      log.warn({ error: String(e) }, 'Morning brief mentions not spent');
+    });
+  const recordSurfaced = () =>
+    cadence.surfacedRefs.length > 0
+      ? deps.ledger?.recordSurfaced(userId, cadence.surfacedRefs, now).catch((e: unknown) => {
+          log.warn(
+            { count: cadence.surfacedRefs.length, error: String(e) },
+            'Morning brief ledger write failed'
+          );
+        })
+      : undefined;
+  return {
+    day: cadence.day,
+    hasFinalCheck: cadence.hasFinalCheck,
+    spentCount: fresh.spent.length,
+    allDrops,
+    spend,
+    recordSurfaced,
+  };
+}
+
 /** One pass over the recipients. Returns who they are, so the push brief can skip them. */
 export async function runMorningBriefs(
   deps: MorningBriefDeps,
@@ -239,23 +307,30 @@ export async function runMorningBriefs(
       claimed = dateKey;
 
       const read = await deps.readDay(userId, user, zone, now);
-      const fresh =
-        deps.freshness && flagOn('MORNING_BRIEF_FRESHNESS', deps.env)
-          ? await freshDay(userId, read, deps.freshness, now)
-          : { day: read, dropped: {}, spent: [] };
-      const { day } = fresh;
-      for (const [why, n] of Object.entries(fresh.dropped)) count(report.dropped, why, n);
-      // Mentions behind what was left out are spent once this morning's brief is settled.
-      const spend = () =>
-        deps.freshness?.consume(userId, fresh.spent).catch((e: unknown) => {
-          log.warn({ error: String(e) }, 'Morning brief mentions not spent');
-        });
+      const prepared = await prepareBriefDay(userId, read, deps, now);
+      let userDrops = 0;
+      for (const drops of prepared.allDrops) {
+        for (const [why, n] of Object.entries(drops ?? {})) {
+          if (!n) continue;
+          userDrops += n;
+          count(report.dropped, why, n);
+        }
+      }
+      const { day } = prepared;
       const userName = firstName(user);
-      const rawBody = briefToSend({ ...day, timeZone: zone, name: userName }, userId, deps.env);
+      const rawBody = briefToSend(
+        {
+          ...day,
+          ...(prepared.hasFinalCheck ? { finalCheck: true } : {}),
+          timeZone: zone,
+          name: userName,
+        },
+        userId,
+        deps.env
+      );
       if (!rawBody) {
-        // Everything left was already dealt with: no text today, never an empty one.
-        if (Object.keys(fresh.dropped).length) await spend();
-        await release(Object.keys(fresh.dropped).length ? 'all-stale' : 'nothing-today');
+        if (prepared.spentCount > 0) await prepared.spend();
+        await release(userDrops > 0 ? 'all-stale' : 'nothing-today');
         continue;
       }
       const compilerOn = isOutreachVoiceCompilerOn(deps.env);
@@ -278,10 +353,12 @@ export async function runMorningBriefs(
         kind: 'morning-brief',
         refId: `morning-brief:${dateKey}`,
         minGapMs: MORNING_BRIEF_GAP_MS,
+        personaId: ALEX,
       });
       if (text.sent) {
         report.sent++;
-        await spend();
+        await prepared.spend();
+        await prepared.recordSurfaced();
         continue;
       }
       // Already texted this morning (a lost claim): a push now would be a second
@@ -310,7 +387,8 @@ export async function runMorningBriefs(
         continue;
       }
       report.sent++;
-      await spend();
+      await prepared.spend();
+      await prepared.recordSurfaced();
       count(report.pushedInstead, text.reason);
     } catch (error) {
       log.error({ userId, error: String(error) }, 'Morning brief failed');
