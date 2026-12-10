@@ -463,6 +463,16 @@ jobs:
         if: steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --no-frozen-lockfile
 
+      # src/config/flags/index.generated.ts is gitignored; vitest's globalSetup and pnpm's
+      # postinstall write it, and a node_modules cache hit skips the postinstall. `--changed`
+      # reads the import graph before globalSetup runs, so on a shard that had not yet run a
+      # vitest step every file importing FLAG_MANIFEST failed to resolve it (#4870: 563 of 585
+      # files on shards 2-4; shard 1 only passed because its decision-register and ratchet
+      # steps ran vitest first). Write the lists before any vitest step, on every shard.
+      # Pinned by ci-writes-generated-lists-first.test.ts.
+      - name: Write the generated lists
+        run: pnpm gen:lists
+
       # scripts/voice-eval/run.sh is zsh, and the tests that dry-run it skip without zsh.
       # app-name.test.mjs fails instead of skipping when CI is set, so zsh must be here.
       - name: Install zsh (voice-eval run.sh tests)
@@ -535,35 +545,26 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      # Build the two bindings a passing dev machine actually has:
-      #   apps/rust-perf/ferni-perf.darwin-arm64.node
-      #   apps/rust-audio/ferni-audio.darwin-arm64.node
-      # @ferni/sonata is the third napi package in the workspace but has NO local
-      # binding either, and the suite passes without it — so it is tolerated and is
-      # deliberately not built here. rust-native.yml also notes sonata needs
-      # pre-built pocket-voice cdylibs, which is a separate problem.
+      # The release asset for the crates' source hash (rust-native.yml publishes one on
+      # every push to main that changes a crate; only CI fetches, FERNI_FETCH_NATIVE=1),
+      # else a debug build with the toolchain above. Either way only the .node lands: napi's index.js and index.d.ts never
+      # overwrite the tracked ones (scripts/ci/native-bindings.ts, #4649).
+      # @ferni/sonata, the third napi package, has no binding anywhere and the suite
+      # passes without it (it needs pre-built pocket-voice cdylibs), so it isn't here.
       #
       # The binding statically links pyke's prebuilt libonnxruntime.a, which needs
       # glibc >= 2.38 (__isoc23_strtol & co). On an Ubuntu 22.04 runner (glibc 2.35)
       # it builds fine but every dlopen fails, and ~65 native tests fail in 1 ms
       # (run 37171889352). All runners are Ubuntu 24.04 (glibc 2.39), the same as
-      # production, so this builds exactly what ships. The check below turns any
-      # future mismatch into one clear failure with the real dlopen error.
-      - name: Build @ferni/perf native binding
-        working-directory: apps/rust-perf
-        run: |
-          pnpm install
-          pnpm exec napi build --platform
+      # production. The check turns any mismatch into one clear failure with the real
+      # dlopen error, and fails if install changed a tracked file under apps/rust-*.
+      - name: Native bindings (release asset, else build)
+        run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
+        env:
+          FERNI_FETCH_NATIVE: '1'
 
-      # Fail here with the real dlopen error instead of 65 tests failing in 1 ms.
-      - name: Check @ferni/perf loads
-        run: node -e "require('./apps/rust-perf')"
-
-      - name: Build @ferni/audio native binding
-        working-directory: apps/rust-audio
-        run: |
-          pnpm install
-          pnpm exec napi build --platform
+      - name: Check native bindings load and no tracked file changed
+        run: node --experimental-strip-types scripts/ci/native-bindings.ts check
 
       # A pull request runs only the tests whose imports reach a changed file, without
       # coverage: the full coverage run was 19 of CI's ~47 runner-minutes per PR push
@@ -580,6 +581,11 @@ jobs:
           # vitest shards the files --changed selected, so the four shards of a big
           # affected set are disjoint and together run all of it.
           if [ "$AFFECTED_SHARDED" = true ]; then args+=("--shard=$SHARD/4"); fi
+          # The run's JSON report, read by the "Unit tests ran" step. Naming a reporter
+          # replaces the defaults, so default and github-actions are named too.
+          # vitest-file-progress logs each file's start and end, and every 5 min the files
+          # still running, so a shard stopped at its time limit names the file it was in.
+          args+=(--reporter=default --reporter=github-actions --reporter=json --reporter=./scripts/ci/vitest-file-progress.ts "--outputFile.json=$RUNNER_TEMP/unit-report.json")
           pnpm exec vitest run "${args[@]}"
         env:
           NODE_ENV: test
@@ -588,12 +594,25 @@ jobs:
 
       # No `--`: pnpm passes it through and vitest ignores every flag after it, so the
       # old `-- --reporter=verbose` here never took effect (the default reporter ran).
+      # The reporters are named as in the affected run above (JSON report for "Unit tests ran",
+      # file progress for a shard stopped at its time limit).
       - name: Run unit tests with coverage
         id: full-unit
         if: env.FULL_SUITE == 'true'
-        run: pnpm test:unit:coverage --shard=${{ matrix.shard }}/4
+        run: pnpm test:unit:coverage --shard=${{ matrix.shard }}/4 --reporter=default --reporter=github-actions --reporter=json --reporter=./scripts/ci/vitest-file-progress.ts "--outputFile.json=$RUNNER_TEMP/unit-report.json"
         env:
           NODE_ENV: test
+
+      # vitest passes a run that selected nothing (#4550). A full run and each shard of a
+      # big affected set always select tests, so an empty one fails. A small affected set
+      # can be empty by design: a change no unit test imports.
+      - name: Unit tests ran
+        if: env.FULL_SUITE == 'true' || env.AFFECTED_SHARDED == 'true'
+        run: node scripts/ci/assert-tests-ran.mjs "$RUNNER_TEMP/unit-report.json"
+
+      - name: Unit tests ran (an empty affected set is allowed)
+        if: env.FULL_SUITE != 'true' && env.AFFECTED_SHARDED != 'true'
+        run: node scripts/ci/assert-tests-ran.mjs "$RUNNER_TEMP/unit-report.json" --allow-empty "no unit test imports a file this pull request changed (vitest --changed HEAD^1)"
 
       # Each shard uploads its part under the one `unit` flag and Codecov merges the
       # uploads for a commit. vitest.config.unit.ts sets no coverage thresholds, so
@@ -668,6 +687,15 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
+      # Every other step skips on a pull request, and the check still turns green in
+      # seconds: verifiers read that as a pass (#4550). Say so on the check instead.
+      - name: Not run on pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          msg="Not run on pull requests: the merge queue runs the integration suite. Related Integration Tests and Deploy & CI Config Tests are the PR-side checks."
+          echo "::notice title=Integration Tests::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Checkout
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
         uses: actions/checkout@v7
@@ -723,37 +751,24 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      - name: Build @ferni/perf native binding
+      # memory-persistence and speech-modules (the audio-prosody analyzer, no JS
+      # fallback) need both bindings; same steps as Unit Tests.
+      - name: Native bindings (release asset, else build)
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
-        working-directory: apps/rust-perf
-        run: |
-          pnpm install
-          pnpm exec napi build --platform
+        run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
+        env:
+          FERNI_FETCH_NATIVE: '1'
 
-      - name: Check @ferni/perf loads
+      - name: Check native bindings load and no tracked file changed
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
-        run: node -e "require('./apps/rust-perf')"
-
-      # speech-modules runs the audio-prosody analyzer, which needs this binding
-      # (no JS fallback). The repo only has the darwin-arm64 build, so on Linux
-      # it failed with "Cannot find module '@ferni/audio-linux-x64-gnu'".
-      - name: Build @ferni/audio native binding
-        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
-        working-directory: apps/rust-audio
-        run: |
-          pnpm install
-          pnpm exec napi build --platform
-
-      - name: Check @ferni/audio loads
-        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
-        run: node -e "require('./apps/rust-audio')"
+        run: node --experimental-strip-types scripts/ci/native-bindings.ts check
 
       # Blocking. It ran with continue-on-error, so 13 tests could fail on every
       # run of main and the job still showed green.
       - name: Run integration tests
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
         # No `--`: pnpm would pass it through and vitest ignores every flag after it.
-        run: pnpm test:integration --shard=${{ matrix.shard }}/3 --reporter=verbose
+        run: pnpm test:integration --shard=${{ matrix.shard }}/3 --reporter=verbose --reporter=json "--outputFile.json=$RUNNER_TEMP/integration-report.json"
         env:
           NODE_ENV: test
           # No GOOGLE_API_KEY: the secret is invalid ("API key not valid"), so the
@@ -766,6 +781,11 @@ jobs:
           # the project id alone (Vertex embeddings, firebase-admin) fails here, so
           # the tests choose their fakes explicitly instead of relying on the env.
           GOOGLE_CLOUD_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+
+      # Each shard of the whole suite selects tests, so an empty one fails (#4550).
+      - name: Integration tests ran
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+        run: node scripts/ci/assert-tests-ran.mjs "$RUNNER_TEMP/integration-report.json"
 
       - name: Check coverage threshold
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
@@ -876,11 +896,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      - name: Build native bindings
+      - name: Native bindings (release asset, else build)
         if: steps.changed.outputs.count != '0'
-        run: |
-          (cd apps/rust-perf && pnpm install && pnpm exec napi build --platform)
-          (cd apps/rust-audio && pnpm install && pnpm exec napi build --platform)
+        run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
+        env:
+          FERNI_FETCH_NATIVE: '1'
+
+      - name: Check native bindings load and no tracked file changed
+        if: steps.changed.outputs.count != '0'
+        run: node --experimental-strip-types scripts/ci/native-bindings.ts check
 
       - name: Run integration tests related to the change
         if: steps.changed.outputs.count != '0'
@@ -888,7 +912,7 @@ jobs:
         # word-split, since a file name comes from the PR.
         run: |
           mapfile -t files < "$RUNNER_TEMP/changed-src.txt"
-          pnpm exec vitest related --run --config vitest.config.integration.ts --passWithNoTests --reporter=verbose "${files[@]}"
+          pnpm exec vitest related --run --config vitest.config.integration.ts --passWithNoTests --reporter=verbose --reporter=json "--outputFile.json=$RUNNER_TEMP/related-report.json" "${files[@]}"
         env:
           NODE_ENV: test
           # Same env as Integration Tests (no GOOGLE_API_KEY, see there).
@@ -897,6 +921,12 @@ jobs:
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           GOOGLE_CLOUD_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+
+      # Most changed src files have no integration test importing them, so an empty
+      # run is allowed, and the check says it ran nothing (#4550).
+      - name: Related integration tests ran
+        if: steps.changed.outputs.count != '0'
+        run: node scripts/ci/assert-tests-ran.mjs "$RUNNER_TEMP/related-report.json" --allow-empty "no integration test imports a src file this pull request changed (vitest related)"
 
   # ============================================================================
   # DEPLOY & CI CONFIG TESTS (pull requests that change files those tests read)
@@ -946,9 +976,14 @@ jobs:
 
       # No `--` (see Integration Tests).
       - name: Run src/tests/deploy and src/tests/ci
-        run: pnpm exec vitest run --config vitest.config.integration.ts src/tests/deploy/ src/tests/ci/ --reporter=verbose
+        run: pnpm exec vitest run --config vitest.config.integration.ts src/tests/deploy/ src/tests/ci/ --reporter=verbose --reporter=json "--outputFile.json=$RUNNER_TEMP/deploy-report.json"
         env:
           NODE_ENV: test
+
+      # Both directories must run: a config include or exclude that drops one leaves the
+      # run green without it (#4550).
+      - name: Deploy and CI config tests ran
+        run: node scripts/ci/assert-tests-ran.mjs "$RUNNER_TEMP/deploy-report.json" --expect src/tests/deploy/ src/tests/ci/
 
   # ============================================================================
   # AGI FEATURE TESTS

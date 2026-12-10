@@ -43,6 +43,7 @@ const SHADOW_CAPABLE: ReadonlySet<string> = new Set([
   'CRISIS_EVENT_RECORD',
   'CRISIS_QUIET_FROM_GATE',
   'CRISIS_SCRIPT_IMMINENT_READ',
+  'REFINE_FACTS_CALLER_BACKED',
   'SMS_CRISIS_SCREEN',
   'SOUND_CONDUCTOR',
 ]);
@@ -72,7 +73,9 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   CRISIS_GRADED_RESPONSE: OFF_SHADOW, // crisis-graded-shadow.ts; live runs as shadow
   CRISIS_IMMINENT_NEEDS_AGREEMENT: ON_OFF, // crisis-imminent-agreement.ts
   CRISIS_MEANS_IN_HAND: SHADOW_LIVE, // crisis-means-in-hand.ts, default shadow
+  CRISIS_MEANS_NOMINATE: Object.freeze<FlagValue[]>(['off', 'live']), // crisis-means-nominate.ts, live or off
   CRISIS_READ_JOINED_TURN: ON_OFF, // crisis-read-joined-turn.ts, === 'on'
+  CRISIS_UNFINISHED_RELAY: ON_OFF, // crisis-unfinished-relay.ts, trimmed lower case === 'on'
   EARLY_WARNING_STT_FORMS: WITH_SHADOW, // phrase-match.ts, resolveShadowMode
   EARLY_WARNING_WORD_BOUNDARY: ON_OFF, // phrase-match.ts
   FAST_LANE_SHADOW: Object.freeze<FlagValue[]>(['off', 'decision', 'sample']), // turn-receipt-lane.ts

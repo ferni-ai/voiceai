@@ -1,0 +1,404 @@
+[
+  {
+    "name": "initConversationSession",
+    "file": "src/agents/integrations/conversation-session-integration.ts",
+    "kinds": ["call-history", "memory", "relationship"],
+    "sources": ["session", "store", "flag"]
+  },
+  {
+    "name": "quickSetupVoiceHumanization",
+    "file": "src/agents/integrations/voice-humanization-integration.ts",
+    "kinds": ["time-of-day", "relationship"],
+    "sources": ["clock", "session"]
+  },
+  {
+    "name": "startCallSheet",
+    "file": "src/agents/multi-agent/call-sheet/index.ts",
+    "kinds": ["day-count"],
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "withAlwaysOnTools",
+    "file": "src/agents/multi-agent/everyday-basics.ts",
+    "kinds": ["world-facts"],
+    "sources": ["store", "flag"]
+  },
+  {
+    "name": "callerHistory",
+    "file": "src/agents/multi-agent/greeting-direction.ts",
+    "kinds": ["call-history"],
+    "sources": ["clock", "caller zone"]
+  },
+  {
+    "name": "installLiveCallBehaviors",
+    "file": "src/agents/multi-agent/live-call-behaviors.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store", "flag"]
+  },
+  {
+    "name": "createMemoryRecall",
+    "file": "src/agents/multi-agent/memory-recall-hook.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "session", "store", "flag"]
+  },
+  {
+    "name": "memoryRecallMode",
+    "file": "src/agents/multi-agent/memory-recall-hook.ts",
+    "kinds": ["memory"],
+    "sources": ["flag"]
+  },
+  {
+    "name": "attachMindNote",
+    "file": "src/agents/multi-agent/mind-note-hook.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store"]
+  },
+  {
+    "name": "memoryFreeNotesText",
+    "file": "src/agents/multi-agent/pushed-notes.ts",
+    "kinds": ["memory"],
+    "sources": []
+  },
+  {
+    "name": "safetyOnlyNote",
+    "file": "src/agents/multi-agent/pushed-notes.ts",
+    "kinds": ["memory"],
+    "sources": []
+  },
+  {
+    "name": "turnNotesOf",
+    "file": "src/agents/multi-agent/pushed-notes.ts",
+    "kinds": ["memory"],
+    "sources": []
+  },
+  {
+    "name": "recentTextsBlock",
+    "file": "src/agents/multi-agent/recent-texts-awareness.ts",
+    "kinds": ["time-of-day"],
+    "sources": ["clock", "caller zone", "session", "store", "flag"]
+  },
+  {
+    "name": "lastTalkedAbout",
+    "file": "src/agents/multi-agent/teammate-relationship.ts",
+    "kinds": ["memory"],
+    "sources": ["clock"]
+  },
+  {
+    "name": "teammateRelationship",
+    "file": "src/agents/multi-agent/teammate-relationship.ts",
+    "kinds": ["relationship"],
+    "sources": []
+  },
+  {
+    "name": "installDirectorNotes",
+    "file": "src/agents/multi-agent/turn-observers.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "session", "store", "flag"]
+  },
+  {
+    "name": "lastCallAwareness",
+    "file": "src/agents/multi-agent/welcome-back.ts",
+    "kinds": ["day-count", "call-history", "memory"],
+    "sources": ["clock", "flag"]
+  },
+  {
+    "name": "callerMove",
+    "file": "src/agents/personas/caller-move.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock"]
+  },
+  {
+    "name": "callerSetsDepthNote",
+    "file": "src/agents/personas/caller-sets-depth.ts",
+    "kinds": ["world-facts"],
+    "sources": ["flag"]
+  },
+  {
+    "name": "commitmentInviteNote",
+    "file": "src/agents/personas/commitment-invite.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
+    "name": "friendNotes",
+    "file": "src/agents/personas/friend-tease.ts",
+    "kinds": ["call-history", "world-facts"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
+    "name": "happyExitNote",
+    "file": "src/agents/personas/happy-exits.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
+    "name": "nameCorrectionNote",
+    "file": "src/agents/personas/name-correction.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "session", "store", "flag"]
+  },
+  {
+    "name": "tuneTurnNote",
+    "file": "src/agents/personas/named-tune-note.ts",
+    "kinds": ["call-history", "memory"],
+    "sources": ["clock", "session", "store", "flag"]
+  },
+  {
+    "name": "personaVoiceNote",
+    "file": "src/agents/personas/persona-voice.ts",
+    "kinds": ["world-facts", "memory"],
+    "sources": ["flag"]
+  },
+  {
+    "name": "beatNote",
+    "file": "src/agents/personas/personal-beats.ts",
+    "kinds": ["call-history"],
+    "sources": ["flag"]
+  },
+  {
+    "name": "priorCallsOf",
+    "file": "src/agents/personas/personal-beats.ts",
+    "kinds": ["call-history"],
+    "sources": ["session"]
+  },
+  {
+    "name": "porchLightNote",
+    "file": "src/agents/personas/porch-light.ts",
+    "kinds": ["call-history"],
+    "sources": ["clock", "caller zone", "session", "flag"]
+  },
+  {
+    "name": "loadModelBaseInstructions",
+    "file": "src/agents/personas/prompt-loader.ts",
+    "kinds": ["world-facts"],
+    "sources": ["store", "flag"]
+  },
+  {
+    "name": "ferniStateStays",
+    "file": "src/agents/personas/self-share-stays.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
+    "name": "attunementNote",
+    "file": "src/agents/personas/turn-attunement.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
+    "name": "supportHeld",
+    "file": "src/agents/personas/turn-candor.ts",
+    "kinds": ["world-facts"],
+    "sources": ["session"]
+  },
+  {
+    "name": "regexSignals",
+    "file": "src/agents/personas/turn-extras.ts",
+    "kinds": ["world-facts"],
+    "sources": []
+  },
+  {
+    "name": "guardedTurn",
+    "file": "src/agents/personas/turn-note-guard.ts",
+    "kinds": ["memory"],
+    "sources": ["session"]
+  },
+  {
+    "name": "unverifiedReminder",
+    "file": "src/agents/personas/turn-note-guard.ts",
+    "kinds": ["memory"],
+    "sources": []
+  },
+  {
+    "name": "turnStyleReminderEnabled",
+    "file": "src/agents/personas/turn-style.ts",
+    "kinds": ["world-facts"],
+    "sources": ["flag"]
+  },
+  {
+    "name": "withTurnStyleReminder",
+    "file": "src/agents/personas/turn-style.ts",
+    "kinds": ["world-facts"],
+    "sources": []
+  },
+  {
+    "name": "newsNote",
+    "file": "src/agents/personas/turn-toward-bids.ts",
+    "kinds": ["world-facts"],
+    "sources": ["session", "flag"]
+  },
+  {
+    "name": "buildBoundaryCheckInjections",
+    "file": "src/agents/processors/injection-builders/better-than-human-builders.ts",
+    "kinds": ["memory"],
+    "sources": ["store"]
+  },
+  {
+    "name": "buildHealthAwarenessInjections",
+    "file": "src/agents/processors/injection-builders/better-than-human-builders.ts",
+    "kinds": ["world-facts"],
+    "sources": ["store"]
+  },
+  {
+    "name": "buildVisualMemoryInjections",
+    "file": "src/agents/processors/injection-builders/better-than-human-builders.ts",
+    "kinds": ["memory"],
+    "sources": ["store"]
+  },
+  {
+    "name": "buildHumanLevelInjections",
+    "file": "src/agents/processors/injection-builders/conversation-builders.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store"]
+  },
+  {
+    "name": "buildDeepHumanInjections",
+    "file": "src/agents/processors/injection-builders/deep-human-builders.ts",
+    "kinds": ["call-history", "relationship"],
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "buildToolHistoryInjection",
+    "file": "src/agents/processors/injection-builders/intelligence-builders.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "store"]
+  },
+  {
+    "name": "buildTrustSystemsInjections",
+    "file": "src/agents/processors/injection-builders/trust-builders.ts",
+    "kinds": ["memory", "relationship"],
+    "sources": ["clock", "store"]
+  },
+  {
+    "name": "startLiveSuperhumanReads",
+    "file": "src/agents/processors/live-superhuman-reads.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "filterBuildersByTopic",
+    "file": "src/agents/processors/topic-builder-filter.ts",
+    "kinds": ["memory"],
+    "sources": []
+  },
+  {
+    "name": "startNameLift",
+    "file": "src/agents/realtime/name-lift.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "flag"]
+  },
+  {
+    "name": "initializeFrontendPublisher",
+    "file": "src/agents/realtime/session-publishers.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store", "flag"]
+  },
+  {
+    "name": "generateReply",
+    "file": "src/agents/shared/generate-reply-gateway.ts",
+    "kinds": ["call-history"],
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "localClockContext",
+    "file": "src/agents/shared/local-clock.ts",
+    "kinds": ["time-of-day", "date"],
+    "sources": ["clock", "caller zone"]
+  },
+  {
+    "name": "onlyPhoneSafeTools",
+    "file": "src/agents/shared/phone-safe-tools.ts",
+    "kinds": ["upcoming-dates", "world-facts"],
+    "sources": []
+  },
+  {
+    "name": "timeContext",
+    "file": "src/agents/shared/time-context.ts",
+    "kinds": ["time-of-day", "date"],
+    "sources": ["clock", "caller zone"]
+  },
+  {
+    "name": "WORLD_NOW_RULE",
+    "file": "src/agents/shared/world-now.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock"]
+  },
+  {
+    "name": "worldNowNote",
+    "file": "src/agents/shared/world-now.ts",
+    "kinds": ["time-of-day", "date", "world-facts"],
+    "sources": ["clock", "caller zone", "session", "flag"]
+  },
+  {
+    "name": "setupMusicHandler",
+    "file": "src/agents/voice-agent/music-handler.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store", "flag"]
+  },
+  {
+    "name": "setupToolTrackingHandler",
+    "file": "src/agents/voice-agent/tool-tracking-handler.ts",
+    "kinds": ["world-facts"],
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "capToolsToLimit",
+    "file": "src/config/tool-config.ts",
+    "kinds": ["world-facts", "memory", "relationship"],
+    "sources": ["store", "flag"]
+  },
+  {
+    "name": "getMaxTools",
+    "file": "src/config/tool-config.ts",
+    "kinds": ["world-facts", "memory", "relationship"],
+    "sources": ["store", "flag"]
+  },
+  {
+    "name": "getBetterThanHuman",
+    "file": "src/conversation/superhuman/orchestrator/registry.ts",
+    "kinds": ["call-history"],
+    "sources": ["session"]
+  },
+  {
+    "name": "buildReferralPromptInjection",
+    "file": "src/intelligence/context-builders/engagement/referral-prompt.ts",
+    "kinds": ["day-count", "relationship"],
+    "sources": ["clock"]
+  },
+  {
+    "name": "getMemoryInjection",
+    "file": "src/intelligence/memory-intelligence/turn-processor-integration.ts",
+    "kinds": ["memory", "relationship"],
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "worldFactLinesFor",
+    "file": "src/intelligence/world-model/temporal/in-call-load.ts",
+    "kinds": ["world-facts"],
+    "sources": []
+  },
+  {
+    "name": "worldFactsNoteFor",
+    "file": "src/intelligence/world-model/temporal/in-call-load.ts",
+    "kinds": ["world-facts"],
+    "sources": []
+  },
+  {
+    "name": "modelConfig",
+    "file": "src/services/platform/model-config.ts",
+    "kinds": ["world-facts", "memory", "relationship"],
+    "sources": ["clock"]
+  },
+  {
+    "name": "cleanupSpeechSession",
+    "file": "src/speech/session-mgmt/session-cleanup.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "session"]
+  },
+  {
+    "name": "getToolsForAgent",
+    "file": "src/tools/orchestrator/voice-agent-integration.ts",
+    "kinds": ["memory"],
+    "sources": ["clock", "session", "store"]
+  }
+]

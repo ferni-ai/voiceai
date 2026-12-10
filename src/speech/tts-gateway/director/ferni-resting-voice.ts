@@ -56,11 +56,14 @@ function warnOnce(name: string, value: string, using: string): void {
   log.warn({ name, value, using }, 'Ferni voice override not usable as given');
 }
 
+const UNSET_SENTINELS: ReadonlySet<string> = new Set(['off', 'none', 'default']);
+
 /** FERNI_VOICE_EMOTION as a Sonic 3 emotion, or undefined (unset or not one Sonic 3 accepts). */
 export function ferniRestingEmotion(env: Env = process.env): string | undefined {
   const raw = env.FERNI_VOICE_EMOTION?.trim();
   if (!raw) return undefined;
   const name = raw.toLowerCase();
+  if (UNSET_SENTINELS.has(name)) return undefined;
   if (SONIC3_EMOTIONS.has(name)) return name;
   warnOnce('FERNI_VOICE_EMOTION', raw, "the Director's tones");
   return undefined;
@@ -70,6 +73,7 @@ export function ferniRestingEmotion(env: Env = process.env): string | undefined 
 export function ferniRestingSpeed(env: Env = process.env): number | undefined {
   const raw = env.FERNI_VOICE_SPEED?.trim();
   if (!raw) return undefined;
+  if (UNSET_SENTINELS.has(raw.toLowerCase())) return undefined;
   const speed = Number(raw);
   if (!Number.isFinite(speed)) {
     warnOnce('FERNI_VOICE_SPEED', raw, 'resting pace 1');

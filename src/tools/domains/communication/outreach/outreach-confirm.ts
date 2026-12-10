@@ -26,6 +26,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { flagOn } from '../../../../config/env-flag.js';
+import { agentAudible } from '../../../../utils/playing-through.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import { isSyntheticUserId } from '../../../../utils/synthetic-user.js';
 import { liveSessionIdOf } from '../../../registry/live-session.js';
@@ -258,7 +259,7 @@ export function outreachConfirmListeners(
     onTranscript: (event: unknown) => {
       const e = event as { transcript?: string; isFinal?: boolean };
       if (!e.isFinal || !e.transcript?.trim()) return;
-      const agentSpeaking = session.agentState === 'speaking';
+      const agentSpeaking = agentAudible(session); // incl. a reply playing through a held pause
       record(session, { kind: 'caller', text: e.transcript, agentSpeaking });
       if (serverConfirmOn()) settleThenSend(serverGate, session, logFor(session));
     },
