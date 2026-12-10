@@ -17,15 +17,41 @@ export async function handleCleanupOldTasks(res: ServerResponse): Promise<void> 
   try {
     log.info('Cleaning up old tasks (Cloud Scheduler)');
 
-    const { getBackgroundTaskService } = await import('../../services/scheduling/background-tasks.js');
+    const { getBackgroundTaskService } =
+      await import('../../services/scheduling/background-tasks.js');
     const taskService = getBackgroundTaskService();
 
     const cleaned = taskService.cleanupOldTasks(7 * 24 * 60 * 60 * 1000);
+
+    let zombieSweep: Record<string, unknown> | undefined;
+    try {
+      const [{ runZombieTaskSweep }, { firestoreZombieTaskSweepStore }] = await Promise.all([
+        import('../../tasks/scheduled/index.js'),
+        import('../../services/stores/zombie-task-sweep-store.js'),
+      ]);
+      const report = await runZombieTaskSweep({
+        store: firestoreZombieTaskSweepStore(),
+        dryRun: false,
+      });
+      zombieSweep = {
+        usersScanned: report.usersScanned,
+        usersUpdated: report.usersUpdated,
+        tasksArchived: report.tasksArchived,
+        archivedOverdue: report.archivedOverdue,
+        archivedUntouched: report.archivedUntouched,
+        errorCount: report.errorCount,
+        ...(report.skippedReason ? { skippedReason: report.skippedReason } : {}),
+      };
+    } catch (sweepError) {
+      log.warn({ error: String(sweepError) }, 'Zombie task sweep failed inside cleanup-old-tasks');
+      zombieSweep = { error: true };
+    }
 
     sendJson(res, 200, {
       success: true,
       job: 'cleanup-old-tasks',
       cleaned,
+      zombieSweep,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
@@ -95,11 +121,11 @@ export async function handleRollupPersonaMetrics(res: ServerResponse): Promise<v
       try {
         const metrics = analytics.getPersonaMetrics(personaId);
         if (metrics) {
-          const totalFeatureUsage = Object.values(metrics.featureUsage || {}).reduce(
+          const totalFeatureUsage = Object.values(metrics.featureUsage).reduce(
             (sum, count) => sum + count,
             0
           );
-          const correlations = metrics.engagementCorrelations || [];
+          const correlations = metrics.engagementCorrelations;
           const avgCorrelation =
             correlations.length > 0
               ? correlations.reduce((sum, c) => sum + c.correlationScore, 0) / correlations.length

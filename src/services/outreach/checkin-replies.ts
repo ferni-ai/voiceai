@@ -45,6 +45,46 @@ export type TextKind =
   | 'proactive'
   | 'coach-media';
 
+type CheckinItemStore = 'tasks' | 'follow_ups' | 'commitments' | 'reminders';
+
+/** Non-PII pointer to an item surfaced in a text (ids only — never titles or user text). */
+export interface CheckinItemRef {
+  readonly store: CheckinItemStore;
+  readonly ref: string;
+}
+
+export interface PendingQuickAction {
+  readonly action: 'done' | 'drop' | 'snooze';
+  readonly snoozeMs?: number;
+  readonly promptedAt: string;
+}
+
+const VALID_ITEM_STORES: ReadonlySet<string> = new Set([
+  'tasks',
+  'follow_ups',
+  'commitments',
+  'reminders',
+]);
+
+/** Strips any extra fields so feature_checkins never persists titles or user text in itemRefs. */
+export function sanitizeItemRefs(
+  refs: readonly CheckinItemRef[] | undefined
+): CheckinItemRef[] | undefined {
+  if (!refs || refs.length === 0) return undefined;
+  const clean: CheckinItemRef[] = [];
+  const seen = new Set<string>();
+  for (const item of refs) {
+    if (!VALID_ITEM_STORES.has(item.store)) continue;
+    const ref = typeof item.ref === 'string' ? item.ref.trim() : '';
+    if (!ref || ref.length > 128) continue;
+    const key = `${item.store}:${ref}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push({ store: item.store, ref });
+  }
+  return clean.length > 0 ? clean : undefined;
+}
+
 export interface CheckinRecord {
   userId: string;
   sessionId: string;
@@ -59,6 +99,12 @@ export interface CheckinRecord {
   kind?: TextKind;
   /** What the text was about (a session id, a follow-up id). */
   refId?: string;
+  /** Sending persona id (e.g. 'alex-chen', 'ferni'), used to voice quick-dismiss replies. */
+  personaId?: string;
+  /** Non-PII item pointers surfaced in this text (store + id only, never titles/text). */
+  itemRefs?: readonly CheckinItemRef[];
+  /** Pending disambiguation state when a multi-item brief got an unindexed reply. */
+  pendingQuickAction?: PendingQuickAction | null;
 }
 
 export interface StoredCheckin extends CheckinRecord {

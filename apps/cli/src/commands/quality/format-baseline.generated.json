@@ -160,7 +160,6 @@
   "src/api/routes/synced-items.ts",
   "src/api/sanctuary-routes.ts",
   "src/api/scheduled-jobs/__tests__/scheduler-auth.test.ts",
-  "src/api/scheduled-jobs/background-task-jobs.ts",
   "src/api/scheduled-jobs/brand-jobs.ts",
   "src/api/scheduled-jobs/content-automation-jobs.ts",
   "src/api/scheduled-jobs/scheduler-auth.ts",
