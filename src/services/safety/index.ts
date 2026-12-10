@@ -97,6 +97,7 @@ export { crisisGuidedTurn, markCrisisTurn, unmarkCrisisTurn } from './crisis-tur
 // A caller under 18 telling of sexual harm (MINOR_ABUSE_DISCLOSURE, turn-crisis.ts, turn-handler.ts).
 export {
   minorAbuseGuidance,
+  minorHarmScript,
   withMinorAbuseDisclosure,
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
