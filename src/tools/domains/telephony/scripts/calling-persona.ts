@@ -19,7 +19,7 @@ import {
   type CanonicalPersonaId,
 } from '../../../../personas/index.js';
 
-const { COACH: FERNI, RESEARCHER, COMMUNICATOR, BUDGETER, PLANNER, SAGE } = CANONICAL_IDS;
+const { COACH: FERNI, RESEARCHER, COMMUNICATOR, HABITS_COACH, PLANNER, SAGE } = CANONICAL_IDS;
 
 /**
  * The personas that may place a call: the Ferni team. A custom agent, a
@@ -30,7 +30,7 @@ const CALLERS: readonly CanonicalPersonaId[] = [
   FERNI,
   RESEARCHER,
   COMMUNICATOR,
-  BUDGETER,
+  HABITS_COACH,
   PLANNER,
   SAGE,
 ];

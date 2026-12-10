@@ -73,6 +73,8 @@ describe('Persona ID System', () => {
       expect(toCanonical('peter-john')).toBe('peter-john');
       expect(toCanonical('peter')).toBe('peter-john');
       expect(toCanonical('researcher')).toBe('peter-john');
+      expect(toCanonical('budget')).toBe('peter-john');
+      expect(toCanonical('budgeter')).toBe('peter-john');
     });
 
     it('should resolve Alex Chen aliases', () => {
@@ -86,7 +88,7 @@ describe('Persona ID System', () => {
       expect(toCanonical('maya-santos')).toBe('maya-santos');
       expect(toCanonical('maya')).toBe('maya-santos');
       expect(toCanonical('spend-save')).toBe('maya-santos');
-      expect(toCanonical('budget')).toBe('maya-santos');
+      expect(toCanonical('habits-coach')).toBe('maya-santos');
     });
 
     it('should resolve Jordan Taylor aliases', () => {

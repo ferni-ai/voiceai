@@ -64,10 +64,10 @@ function normalizePersonaId(id: string | undefined): NormalizedPersonaId | null 
   if ([CANONICAL_IDS.SAGE, 'nayan'].includes(lower)) return 'nayan';
 
   // Peter aliases
-  if ([CANONICAL_IDS.RESEARCHER, 'peter'].includes(lower)) return 'peter';
+  if ([CANONICAL_IDS.RESEARCHER, 'peter', 'budgeting'].includes(lower)) return 'peter';
 
   // Maya aliases
-  if (['maya', 'spend-save', CANONICAL_IDS.BUDGETER, 'budgeting'].includes(lower)) return 'maya';
+  if (['maya', 'spend-save', CANONICAL_IDS.HABITS_COACH].includes(lower)) return 'maya';
 
   // Jordan aliases
   if (['jordan', 'event-planner', CANONICAL_IDS.PLANNER, 'lifes-firsts'].includes(lower))

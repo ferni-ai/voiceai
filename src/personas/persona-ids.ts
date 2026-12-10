@@ -49,8 +49,9 @@ const log = getLogger();
 export const CANONICAL_IDS = {
   COACH: 'ferni',
   RESEARCHER: 'peter-john',
+  BUDGETER: 'peter-john',
   COMMUNICATOR: 'alex-chen',
-  BUDGETER: 'maya-santos',
+  HABITS_COACH: 'maya-santos',
   PLANNER: 'jordan-taylor',
   SAGE: 'nayan-patel',
   // Standalone personas (not part of Ferni team)
@@ -74,7 +75,9 @@ export type CanonicalPersonaId = (typeof CANONICAL_IDS)[keyof typeof CANONICAL_I
 /**
  * All canonical IDs as an array (for validation)
  */
-export const ALL_CANONICAL_IDS: readonly CanonicalPersonaId[] = Object.values(CANONICAL_IDS);
+export const ALL_CANONICAL_IDS: readonly CanonicalPersonaId[] = [
+  ...new Set(Object.values(CANONICAL_IDS)),
+];
 
 export type FrontendPersonaId = CanonicalPersonaId;
 
@@ -131,7 +134,7 @@ export const ALIAS_TO_CANONICAL: Record<string, CanonicalPersonaId> = {
   'life-coach': 'ferni',
   jackie: 'ferni', // Legacy alias
 
-  // Peter John (Researcher)
+  // Peter John (Researcher & Money/Budgeting)
   'peter-john': 'peter-john',
   peter: 'peter-john',
   'peter john': 'peter-john',
@@ -141,6 +144,11 @@ export const ALIAS_TO_CANONICAL: Record<string, CanonicalPersonaId> = {
   'the-quant': 'peter-john', // bundle manifest aliases
   'pattern-finder': 'peter-john',
   'insights-guy': 'peter-john',
+  budget: 'peter-john',
+  budgeter: 'peter-john',
+  budgeting: 'peter-john',
+  'debt-counselor': 'peter-john',
+  debt: 'peter-john',
 
   // Alex Chen (Communicator)
   'alex-chen': 'alex-chen',
@@ -164,14 +172,11 @@ export const ALIAS_TO_CANONICAL: Record<string, CanonicalPersonaId> = {
   'spend-save': 'maya-santos',
   spend: 'maya-santos',
   save: 'maya-santos',
-  budget: 'maya-santos',
   'habits-coach': 'maya-santos',
   habits: 'maya-santos',
   routines: 'maya-santos',
   wellness: 'maya-santos',
   'self-care': 'maya-santos',
-  'debt-counselor': 'maya-santos',
-  debt: 'maya-santos',
 
   // Jordan Taylor (Planner)
   'jordan-taylor': 'jordan-taylor',

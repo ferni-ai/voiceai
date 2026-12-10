@@ -22,7 +22,7 @@
 import { createHash } from 'crypto';
 import type { Firestore, Transaction } from '@google-cloud/firestore';
 import { memoryFactsEnabled } from '../../config/memory-facts-flag.js';
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   FACT_VERSION,
   isFactId,
@@ -40,6 +40,7 @@ import { recordFactRefused } from '../operations/memory-extraction-telemetry.js'
 import { isErasedOrErasing } from '../../utils/erasing-mark.js';
 // prettier-ignore
 import { factDoc, factsQuery, getCurrentFacts, isCurrent, memberFacts, parseFacts } from '../facts/facts-store.js';
+import { isOntologyDomain, stampRecordDomain, type OntologyDomain } from '../domain/fact-domain.js';
 import { factText, isForgotten } from '../domain/forgotten.js';
 import { firestoreForgottenStore } from '../adapters/firestore/forgotten-store.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -61,6 +62,7 @@ export interface FactProposal {
   readonly sensitive?: boolean;
   readonly sourceEpisodeId?: string | null;
   readonly at?: Date;
+  readonly domain?: OntologyDomain;
 }
 
 // prettier-ignore
@@ -118,7 +120,8 @@ async function reconcile(
   tx: Transaction,
   uid: string,
   p: FactProposal,
-  value: string
+  value: string,
+  stampDomain: boolean
 ): Promise<ProposeResult> {
   const id = createHash('sha256')
     .update(`${p.source}\u0000${p.sourceKey}`)
@@ -148,13 +151,16 @@ async function reconcile(
   const validFrom = p.validFrom ?? null;
   const provenance = p.provenance === 'user_said' ? 'user_said' : 'inferred';
   // prettier-ignore
-  const fact: Fact = {
+  const baseFact: Fact = {
     v: FACT_VERSION, id, subjectId: p.subjectId, attribute: p.attribute, value, validFrom,
     validTo: null, learnedAt: now, retiredAt: null, supersededBy: null,
     sourceEpisodeId: p.sourceEpisodeId ?? null, source: p.source, provenance,
     confidence: p.confidence ?? 0.8,
     sensitive: p.sensitive ?? false, forgottenAt: null, lastConfirmedAt: now,
   };
+  const fact: Fact = stampDomain
+    ? stampRecordDomain(p.domain ? { ...baseFact, domain: p.domain } : baseFact, true)
+    : baseFact;
   if (isSingleValued(p.attribute) && validFrom !== null) {
     const late = lateInsert(facts, current, fact, validFrom, now);
     const history = { ok: true, op: 'history', duplicate: false } as const;
@@ -198,7 +204,8 @@ export async function proposeFact(
   if (
     !value ||
     !isFactId(p.sourceKey) ||
-    !(p.at === undefined || (p.at instanceof Date && !Number.isNaN(p.at.getTime())))
+    !(p.at === undefined || (p.at instanceof Date && !Number.isNaN(p.at.getTime()))) ||
+    !(p.domain === undefined || isOntologyDomain(p.domain))
   ) {
     return { ok: false, reason: 'invalid' };
   }
@@ -219,7 +226,8 @@ export async function proposeFact(
     log.info({ uid, source: p.source, outcome: 'forgotten' }, 'Proposed');
     return { ok: false, reason: 'forgotten' };
   }
-  const result = await db.runTransaction((tx) => reconcile(db, tx, uid, p, value));
+  const stampDomain = flagOn('FACT_DOMAIN', env);
+  const result = await db.runTransaction((tx) => reconcile(db, tx, uid, p, value, stampDomain));
   if (!result.ok && result.reason === 'erased') recordFactRefused('erased', p.source);
   log.info({ uid, source: p.source, outcome: result.ok ? result.op : result.reason }, 'Proposed');
   return result;

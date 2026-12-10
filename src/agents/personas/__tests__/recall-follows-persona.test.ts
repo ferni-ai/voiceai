@@ -15,7 +15,7 @@ import {
 } from '../life-ledger.js';
 import { loadLifeUpdates, type LifeUpdate, type LifeUpdateStore } from '../life-updates.js';
 
-const MAYA = CANONICAL_IDS.BUDGETER;
+const MAYA = CANONICAL_IDS.HABITS_COACH;
 const PETER = CANONICAL_IDS.RESEARCHER;
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();

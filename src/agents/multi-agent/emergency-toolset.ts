@@ -23,7 +23,7 @@ const log = createLogger({ module: 'EmergencyToolset' });
 /** Ferni first (the coordinator), then the team. */
 const TEAM_IDS = [
   CANONICAL_IDS.COACH,
-  CANONICAL_IDS.BUDGETER,
+  CANONICAL_IDS.HABITS_COACH,
   CANONICAL_IDS.RESEARCHER,
   CANONICAL_IDS.PLANNER,
   CANONICAL_IDS.COMMUNICATOR,
