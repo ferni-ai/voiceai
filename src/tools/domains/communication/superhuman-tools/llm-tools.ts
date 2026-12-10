@@ -10,7 +10,7 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../../utils/safe-logger.js';
-import { nameShape } from '../../../../utils/log-name-shape.js';
+import { nameShape } from '../../../../utils/privacy/name-shape.js';
 import { getToolDescription } from '../../../utils/tool-descriptions.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../../registry/types.js';
 

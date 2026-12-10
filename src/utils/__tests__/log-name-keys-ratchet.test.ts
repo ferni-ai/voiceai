@@ -156,15 +156,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'contactName: conflict.contactName',
     'contactName: contactName',
   ],
-  'src/tools/domains/communication/superhuman-tools/llm-tools.ts': [
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-  ],
   'src/tools/domains/communication/superhuman-tools/reception-predictor.ts': [
     'contactName: contactName',
   ],
