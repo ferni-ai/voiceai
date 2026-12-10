@@ -23,7 +23,8 @@ import { withFallingVocative } from './name-intonation.js';
 import { sendReplyTone } from './reply-tone-signal.js';
 import type { ReplyStream } from './providers/cartesia-reply-stream.js';
 import type { SSMLProsodyConfig } from './types.js';
-import { ReplyWordTimings } from './word-timings.js';
+import { ReplyWordTimings, type WordTimingObserver } from './word-timings.js';
+import { getSessionBoundaryLedger, taste2BoundaryTruncationOn } from '../turn-taking/index.js';
 import { flagOn } from '../../config/env-flag.js';
 
 // Big emotions widened the voice's pitch range (8.7 to 10.9 st) and swung it
@@ -162,6 +163,25 @@ export interface ContinuationOptions {
   wordTimings?: boolean;
 }
 
+function taste2SessionHook(sessionId: string | undefined):
+  | {
+      append: (text: string) => void;
+      observer: WordTimingObserver;
+    }
+  | undefined {
+  if (!taste2BoundaryTruncationOn()) return undefined;
+  const ledger = getSessionBoundaryLedger(sessionId);
+  if (!ledger) return undefined;
+  const replyId = `reply-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    append: (text) => ledger.appendText(replyId, text, sessionId),
+    observer: {
+      onWordTimings: (entries) => ledger.recordWordTimings(replyId, entries),
+      onPlaybackMs: (emittedMs) => ledger.advancePlayback(replyId, emittedMs),
+    },
+  };
+}
+
 export function createContinuationTTS(opts: ContinuationOptions): NodeReadableStream<AudioFrame> {
   const { textStream, reply, sanitize, openingTags, emotion, toFrames, onFirstAudio, onError } =
     opts;
@@ -186,6 +206,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
   const cancelAll = (): void => {
     for (const r of replies) r.cancel();
   };
+  const taste2 = taste2SessionHook(opts.sessionId);
 
   /** Cut the LLM text into sentences and push them as they complete. */
   const feed = async (): Promise<void> => {
@@ -240,6 +261,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       first = false;
       state = next;
       // Pieces are joined verbatim, so keep a space between sentences.
+      taste2?.append(text);
       current.push(`${pause}${tags}${text} `);
       if (!pushed) {
         pushed = true;
@@ -327,7 +349,10 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     async start(controller) {
       const feeding = feed();
       let heardAudio = false;
-      const timings = new ReplyWordTimings(opts.wordTimings ?? flagOn('TTS_ALIGNED_TRANSCRIPT'));
+      const timings = new ReplyWordTimings(
+        opts.wordTimings ?? (flagOn('TTS_ALIGNED_TRANSCRIPT') || taste2 !== undefined),
+        taste2?.observer
+      );
       try {
         for (let i = 0; !stopped; i++) {
           while (i >= replies.length && !feedDone) {

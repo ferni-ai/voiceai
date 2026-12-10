@@ -36,6 +36,11 @@ import { flagOn, type Env } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { toSonicEmotion } from '../../sonic-emotions.js';
 import {
+  getPersonaPlexProfile,
+  listPersonaPlexProfiles,
+  type PersonaPlexProfile,
+} from '../../voice-profiles/persona-plex-profiles.js';
+import {
   fitsWords,
   toStableEmotion,
   type EmotionDecision,
@@ -170,9 +175,25 @@ function readManifestVoice(personaId: string): unknown {
   return undefined;
 }
 
+function deliveryFromPersonaPlex(profile: PersonaPlexProfile): PersonaDelivery {
+  return {
+    personaId: profile.personaId,
+    base: round2(clamp(profile.restingSpeed, SPEED_LIMITS)),
+    band: [
+      round2(clamp(profile.speedBand[0], SPEED_LIMITS)),
+      round2(clamp(profile.speedBand[1], SPEED_LIMITS)),
+    ],
+    volume: round2(clamp(profile.restingVolume, VOLUME_LIMITS)),
+    emotions: new Set<StableEmotion>(profile.allowedEmotions),
+    defaultEmotion: profile.defaultEmotion,
+    dropped: [],
+  };
+}
+
 /**
  * The delivery for a persona (canonical bundle id), cached; undefined for
  * Ferni (the reference), an unknown persona, or an unreadable manifest.
+ * Falls back to the typed PersonaPlex profile if the manifest file is absent.
  */
 export function personaDelivery(personaId: string | undefined): PersonaDelivery | undefined {
   if (!personaId || personaId === 'ferni' || !SAFE_ID.test(personaId)) return undefined;
@@ -180,7 +201,14 @@ export function personaDelivery(personaId: string | undefined): PersonaDelivery 
   let delivery: PersonaDelivery | undefined;
   try {
     const voice = readManifestVoice(personaId);
-    delivery = voice ? deliveryFromManifest(personaId, voice) : undefined;
+    if (voice) {
+      delivery = deliveryFromManifest(personaId, voice);
+    } else {
+      const plex =
+        getPersonaPlexProfile(personaId) ??
+        listPersonaPlexProfiles().find((p) => p.personaId === personaId);
+      delivery = plex ? deliveryFromPersonaPlex(plex) : undefined;
+    }
     if (delivery) {
       log.info(
         {
