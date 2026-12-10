@@ -82,6 +82,35 @@ describe('concierge waitlist place', () => {
     expect(waitlist('Got it, table A12 on the list.')).toEqual({ waitlist: true, position: 12 });
   });
 
+  // A spelled place counts only after a place anchor ("you're", "you'd be", "put you"), so a
+  // filler or a line about someone else never reads as the caller's place. Main gives no place
+  // for any of these.
+  it.each([
+    'Hold on, one second on the list here, let me look.',
+    'Sorry, it froze for a millisecond on the list screen.',
+    'First of all, first on the list is the Patel party.',
+    'The third on the waitlist just cancelled, so it moves quickly.',
+    'At the third ring on the list we pick up, usually.',
+  ])('no place from a filler or another party: %s', (reply) => {
+    expect(waitlist(reply).position).toBeUndefined();
+  });
+
+  it('reads spelled ordinals as whole words only', () => {
+    expect(waitlist('Sorry, it froze for a millisecond on the list screen.').waitlist).toBe(false);
+  });
+
+  it.each([
+    ["You're third on the list.", 3],
+    ['You’re second on the waitlist.', 2],
+    ["You'd be the fourth on the list.", 4],
+    ['You are tenth on the list.', 10],
+    ["You're seventh in line.", 7],
+    ["I've put you ninth on the waitlist.", 9],
+    ["Okay, you'll be sixth on the list.", 6],
+  ])('anchored place: %s -> %i', (reply, place) => {
+    expect(waitlist(reply)).toEqual({ waitlist: true, position: place });
+  });
+
   it('no waitlist in a plain no', () => {
     expect(waitlist("Sorry, we're fully booked.").waitlist).toBe(false);
   });

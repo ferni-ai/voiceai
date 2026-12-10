@@ -181,7 +181,8 @@ function extractWaitlist(transcript: string): { waitlist: boolean; position?: nu
       if (posMatch) {
         position = parseInt(posMatch[1], 10);
       } else {
-        const word = match[1]?.toLowerCase();
+        // Only an anchored spelled place ("you're third on the list") names a position.
+        const word = match.groups?.place?.toLowerCase();
         if (word && ORDINAL_PLACES[word]) {
           position = ORDINAL_PLACES[word];
         }

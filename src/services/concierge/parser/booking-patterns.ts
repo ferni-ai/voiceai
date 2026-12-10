@@ -36,14 +36,26 @@ export const ORDINAL_PLACES: Record<string, number> = {
   tenth: 10,
 };
 
+/**
+ * What makes a spelled ordinal the caller's place: said to them ("you're", "you'd be", "put you").
+ * Without it a filler ("one second on the list") or a line about another party ("first on the
+ * list is the Patel party") would read as a place.
+ */
+const PLACE_ANCHOR = String.raw`\byou(?:['’]?re|\s+are|['’]d\s+be|\s+would\s+be|['’]ll\s+be|\s+will\s+be)|\b(?:put|have|got)\s+you(?:\s+down)?(?:\s+as)?`;
+const LIST = String.raw`on\s+(?:the\s+)?(?:wait\s*list|waiting\s+list|list|wait)|in\s+line`;
+
 export const WAITLIST_PATTERNS = [
   // "put you on the waitlist"
   /(?:put|add)\s+(?:you\s+)?on\s+(?:the\s+)?(?:wait\s*list|waiting\s+list)/i,
   // "waitlist position 3"
   /(?:wait\s*list|waiting\s+list)\s*(?:position|number)?[:\s]*(\d+)/i,
-  // "third on the list"
+  // "you're third on the list", "you'd be the fourth in line": the only pattern whose spelled
+  // ordinal becomes a place (the `place` group).
   new RegExp(
-    String.raw`(${Object.keys(ORDINAL_PLACES).join('|')}|\d+(?:st|nd|rd|th)?)\s+on\s+(?:the\s+)?(?:list|wait)`,
+    String.raw`(?:${PLACE_ANCHOR})\s+(?:the\s+)?(?<place>${Object.keys(ORDINAL_PLACES).join('|')})\b\s+(?:${LIST})`,
     'i'
   ),
+  // "2nd on the list", "table A12 on the list": a digit place, as main reads it. The spelled words
+  // keep main's waitlist reading (whole words only) but give no place here.
+  /(\b(?:first|second|third|fourth|fifth)|\d+(?:st|nd|rd|th)?)\s+on\s+(?:the\s+)?(?:list|wait)/i,
 ];
