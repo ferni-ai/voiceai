@@ -25,7 +25,7 @@ const tools = await import('../../tools/validation.js');
 const { sanitizePlainText } = await import('../validation.js');
 
 /** Over the cap, with characters to clean before it: where the two orders differ. */
-const LONG = 'a'.repeat(9998) + '<\x00>' + 'bcd';
+const LONG = `${'a'.repeat(9998)}<\x00>bcd`;
 
 describe('one sanitizePlainText', () => {
   it('the tools path is the utils function', () => {
@@ -35,7 +35,7 @@ describe('one sanitizePlainText', () => {
   it.each([
     ['tags and a bell', '  Hi <b>Sam</b>\x07!  ', 'Hi bSam/b!'],
     ['newline and tab kept', 'line1\nline2\tx\x0B', 'line1\nline2\tx'],
-    ['cut after cleaning', LONG, 'a'.repeat(9998) + 'bc'],
+    ['cut after cleaning', LONG, `${'a'.repeat(9998)}bc`],
     ['cleaned after trimming', '\x00\x00  x', '  x'],
   ])('an email body and subject come out as on main: %s', async (_name, input, expected) => {
     sent.length = 0;
@@ -47,7 +47,7 @@ describe('one sanitizePlainText', () => {
 
   it.each([
     ['tags kept, bell removed', '  Hi <b>Sam</b>\x07!  ', undefined, 'Hi <b>Sam</b>!'],
-    ['cut before cleaning', 'a'.repeat(999) + '\x00bc', undefined, 'a'.repeat(999)],
+    ['cut before cleaning', `${'a'.repeat(999)}\x00bc`, undefined, 'a'.repeat(999)],
     ['a number is the cap', '<abc>de', 5, '<abc>'],
     ['cleaned after trimming', '\x00\x00  x', undefined, '  x'],
   ])('tool defaults are as on main: %s', (_name, input, cap, expected) => {
