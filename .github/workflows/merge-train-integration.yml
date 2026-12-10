@@ -1,0 +1,98 @@
+name: Merge-Train Wave Integration Check
+
+# Ephemeral pre-merge integration synthesizer for Wave S0 / PR S0.3.
+# Sequentially merges a release-train wave's ready batch (or explicit CSV of branches)
+# inside an isolated temporary worktree, runs combined semantic verification gates
+# (typecheck, quality:arch, flags:dump uniqueness/determinism, firestore index drift,
+# autonomy-lane rollup, optional affected Vitest suites), and bisects any failing
+# branch or offending branch pair without modifying the checkout or remote refs.
+on:
+  workflow_dispatch:
+    inputs:
+      wave_id:
+        description: 'Release-train wave ID from scripts/release/release-train-manifest.json'
+        type: string
+        required: false
+        default: ''
+      branches_csv:
+        description: 'Comma-separated branches to synthesize (takes precedence over wave_id)'
+        type: string
+        required: false
+        default: ''
+      run_unit_tests:
+        description: 'Run affected Vitest unit suites inside the ephemeral merged tree'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-train-integration-${{ inputs.wave_id || inputs.branches_csv || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  wave-integration:
+    name: Combined Wave Pre-Merge Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch origin branches for merge-train synthesis
+        run: git fetch --no-tags --prune origin
+
+      - name: Run ephemeral wave integration check
+        env:
+          WAVE_ID: ${{ inputs.wave_id }}
+          BRANCHES_CSV: ${{ inputs.branches_csv }}
+          RUN_UNIT_TESTS: ${{ inputs.run_unit_tests }}
+        run: |
+          set -euo pipefail
+          args=(--remote origin)
+          if [ -n "$BRANCHES_CSV" ]; then
+            args+=(--branches "$BRANCHES_CSV")
+          elif [ -n "$WAVE_ID" ]; then
+            args+=(--wave "$WAVE_ID")
+          else
+            echo "::error::Provide either wave_id or branches_csv input."
+            exit 2
+          fi
+          if [ "$RUN_UNIT_TESTS" = "true" ]; then
+            args+=(--run-unit-tests)
+          fi
+
+          report_file="$(mktemp)"
+          trap 'rm -f "$report_file"' EXIT
+
+          set +e
+          pnpm release:wave-check "${args[@]}" | tee "$report_file"
+          status="${PIPESTATUS[0]}"
+          set -e
+
+          {
+            echo "### Merge-Train Wave Integration Check"
+            echo ""
+            echo '```text'
+            cat "$report_file"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$status"
