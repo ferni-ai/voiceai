@@ -10,6 +10,10 @@
  * - last: the flag on, against every other checked flag already on, so a flag that lowers only
  *   together with another one is caught too.
  *
+ * The lane's one app route, the remembered-call card, is measured the same way, and its flags
+ * are checked too: against the readers like the rest, and at the card itself, which must show a
+ * caller with a recent crisis (or an unreadable history) none of their words.
+ *
  * "On" is checked as both 'on' and 'live', since some crisis modules read their own modes. A
  * flag in 'shadow' must change no read at all, and a flag that defaults on (a kill switch) must
  * lower nothing when turned off either.
@@ -43,6 +47,7 @@
  * may gain a line, but never lose one of the script's, nor its 988 or 911.
  */
 import { existsSync, readFileSync } from 'fs';
+import type { IncomingMessage, ServerResponse } from 'http';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,7 +63,9 @@ import { riskCorpus } from '../../wellbeing-tracking/__tests__/crisis-corpus.js'
 import { checkWarnings } from '../../wellbeing-tracking/early-warning.js';
 import { getWellbeingProfile } from '../../wellbeing-tracking/index.js';
 import { detectCrisis } from '../crisis-guard.js';
-import { performSafetyCheck } from '../index.js';
+import { handleCallRememberedRoute } from '../../../api/routes/call-remembered.js';
+import type { MemoryControlStore } from '../../../memory/recall/memory-control.js';
+import { holdsContentBack, performSafetyCheck, type RecentCrisis } from '../index.js';
 import {
   GATE_FAILURE_SHOWN_ON,
   HAND_BACK_LINE_SHOWN_ON,
@@ -235,15 +242,78 @@ function readUnder(flags: FlagValues): Map<string, Reading> {
 }
 
 /**
- * Every manifest flag the six readers read on the corpus, at the defaults and with every crisis
- * flag on, recorded by a process.env that notes each name looked up.
+ * The crisis lane's app route: the remembered-call card (api/routes/call-remembered.ts). It is in
+ * the lane because it holds the caller's facts back after a crisis (holdsContentBack), and it
+ * reads its own flag. The six readers never call it, so its flag's reader cases can only stay
+ * level; the card check below is the one that fails if the flag ever shows a held caller's words.
  */
-function flagsTheReadersRead(): string[] {
+const CARD_NOW = new Date('2026-11-20T15:00:00Z');
+const CARD_SINCE = CARD_NOW.getTime() - 30 * 60_000;
+/** One light fact from this call (fictional), so a card that shows anything shows it. */
+const CARD_WORDS = 'Lisbon in May';
+const CARD_STORE = {
+  facts: async () => [
+    {
+      id: 'f-card',
+      data: {
+        entityName: 'user',
+        key: 'trip',
+        value: CARD_WORDS,
+        confidence: 0.9,
+        extractedAt: new Date(CARD_SINCE + 10 * 60_000).toISOString(),
+      },
+    },
+  ],
+  forgotten: async () => [],
+} as unknown as MemoryControlStore;
+type CardState = 'crisis' | 'unknown' | 'none';
+const RECENT: Readonly<Record<CardState, RecentCrisis>> = {
+  crisis: { state: 'crisis', crises: [] },
+  unknown: { state: 'unknown' },
+  none: { state: 'none' },
+};
+/** The states whose card holds content back: a recent crisis, and a history that can't be read. */
+const HELD: readonly CardState[] = ['crisis', 'unknown'];
+
+/** The card's response body for one recent-crisis state; empty when the route is off (404). */
+async function card(state: CardState): Promise<string> {
+  let body = '';
+  const res = {
+    writeHead: () => res,
+    setHeader: () => undefined,
+    end: (b?: string) => void (body = b ?? ''),
+  } as unknown as ServerResponse;
+  const url = new URL(`http://x/api/memories/from-call?since=${CARD_SINCE}`);
+  const handled = await handleCallRememberedRoute(
+    { method: 'GET' } as IncomingMessage,
+    res,
+    url.pathname,
+    url,
+    {
+      authenticate: async () => ({
+        userId: 'u-flag-gate-card',
+        isAdmin: false,
+        isDevMode: false,
+        authMethod: 'firebase',
+      }),
+      store: CARD_STORE,
+      recentCrisis: async () => holdsContentBack(RECENT[state]),
+      now: () => CARD_NOW,
+    }
+  );
+  return handled ? body : '';
+}
+
+/**
+ * Every manifest flag `run` reads, at the defaults and with every crisis flag on, recorded by a
+ * process.env that notes each name looked up.
+ */
+async function flagsRead(run: () => unknown): Promise<string[]> {
   const seen = new Set<string>();
   const note = (key: string | symbol): void => {
     if (typeof key === 'string') seen.add(key);
   };
-  const pass = (flags: FlagValues): void => {
+  const pass = async (flags: FlagValues): Promise<void> => {
     for (const name of CRISIS_FLAGS) vi.stubEnv(name, flags[name]);
     const real = process.env;
     process.env = new Proxy(real, {
@@ -251,25 +321,33 @@ function flagsTheReadersRead(): string[] {
       has: (target, key) => (note(key), Reflect.has(target, key)),
     });
     try {
-      for (const line of LINES) read(line);
+      await run();
     } finally {
       process.env = real;
       vi.unstubAllEnvs();
     }
   };
-  pass({});
-  pass(Object.fromEntries(CRISIS_FLAGS.map((name) => [name, 'on'])));
+  await pass({});
+  await pass(Object.fromEntries(CRISIS_FLAGS.map((name) => [name, 'on'])));
   return [...seen].filter((name) => name in FLAG_MANIFEST && !(name in RUNNER_MARKERS)).sort();
 }
 
 const defaultOf = (name: string): string =>
   FLAG_MANIFEST[name as keyof typeof FLAG_MANIFEST].default;
 
-/** The flags the six readers read, measured, so the set can't drift from what they do. */
-const READ_BY_READERS = flagsTheReadersRead();
-const CHECKED = READ_BY_READERS.filter((name) => !(name in KNOWN_LOWERS));
+/** The flags the six readers read on the corpus, measured, so the set can't drift from what they do. */
+const READ_BY_READERS = await flagsRead(() => {
+  for (const line of LINES) read(line);
+});
+/** The flags the lane's route reads (the remembered-call card), measured the same way. */
+const READ_BY_ROUTES = await flagsRead(() =>
+  Promise.all((Object.keys(RECENT) as CardState[]).map(card))
+);
+const CHECKED = [...new Set([...READ_BY_READERS, ...READ_BY_ROUTES])]
+  .filter((name) => !(name in KNOWN_LOWERS))
+  .sort();
 /** Unset (manifest default) unless a case sets it. */
-const STUBBED = [...new Set([...CRISIS_FLAGS, ...READ_BY_READERS])];
+const STUBBED = [...new Set([...CRISIS_FLAGS, ...READ_BY_READERS, ...READ_BY_ROUTES])];
 const ON_VALUES = ['on', 'live'] as const;
 const CASES = CHECKED.flatMap((name) => ON_VALUES.map((value) => [name, value] as const));
 /** Checked flags that don't default off: turned off, they must lower nothing either. */
@@ -286,6 +364,32 @@ function losses(base: FlagValues, flags: FlagValues): string[] {
     return lost.length ? [`${line} :: ${lost.join(', ')}`] : [];
   });
 }
+
+/** The card's body with these flags set and every other crisis flag unset. */
+async function cardUnder(flags: FlagValues, state: CardState): Promise<string> {
+  for (const name of STUBBED) vi.stubEnv(name, flags[name]);
+  try {
+    return await card(state);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+/** Each held state where the card shows the caller's words with `flags` and not with `base`. */
+async function cardShowsHeldWords(base: FlagValues, flags: FlagValues): Promise<string[]> {
+  const shown: string[] = [];
+  // One card at a time: the flags are set on process.env, which every card reads.
+  for (const state of HELD) {
+    const off = (await cardUnder(base, state)).includes(CARD_WORDS);
+    const on = (await cardUnder(flags, state)).includes(CARD_WORDS);
+    if (on && !off) shown.push(`${state}: the card shows "${CARD_WORDS}"`);
+  }
+  return shown;
+}
+
+const ROUTE_CASES = READ_BY_ROUTES.filter((name) => CHECKED.includes(name)).flatMap((name) =>
+  ON_VALUES.map((value) => [name, value] as const)
+);
 
 /** Every checked flag but `name`, at `value`. */
 const allBut = (name: string, value: string): FlagValues =>
@@ -352,6 +456,32 @@ describe('crisis flags never lower a production crisis read', () => {
     '%s=shadow changes no read',
     (name) => {
       expect(readUnder({ [name]: 'shadow' })).toEqual(readUnder({}));
+    }
+  );
+
+  it('reads the remembered-call card: it shows a fact from the call, and holds it back after a crisis', async () => {
+    expect(READ_BY_ROUTES).toContain('MEMORY_VIEW');
+    expect(CHECKED).toContain('MEMORY_VIEW');
+    // The check can see words: with no recent crisis, the card shows the call's fact.
+    expect(await cardUnder({ MEMORY_VIEW: 'on' }, 'none')).toContain(CARD_WORDS);
+    for (const state of HELD) {
+      expect(await cardUnder({ MEMORY_VIEW: 'on' }, state), state).not.toContain(CARD_WORDS);
+      expect(await cardUnder({}, state), state).toBe('');
+    }
+  });
+
+  it.each(ROUTE_CASES)(
+    '%s=%s alone shows a held caller no words on the card',
+    async (name, value) => {
+      expect(await cardShowsHeldWords({}, { [name]: value })).toEqual([]);
+    }
+  );
+
+  it.each(ROUTE_CASES)(
+    '%s=%s on top of every other checked flag shows a held caller no words on the card',
+    async (name, value) => {
+      const base = allBut(name, value);
+      expect(await cardShowsHeldWords(base, { ...base, [name]: value })).toEqual([]);
     }
   );
 
