@@ -1,4 +1,5 @@
 import FerniDesign
+import FerniKit
 import FerniVoice
 import XCTest
 @testable import Ferni
@@ -76,5 +77,48 @@ final class CallCueTests: XCTestCase {
         XCTAssertEqual(onFeedback.playMemoryCallback(), .suppressed)
         XCTAssertEqual(onFeedback.playGroundingBreath(explicitOptIn: true), .suppressed)
         XCTAssertEqual(onRecorder.played, [.warmthSwell, .earnedWinPop])
+    }
+
+    @MainActor
+    func testEmotionalHapticsNeverPlayDuringCrisis() {
+        let expectedEmotional: [HapticCue] = [.warmthSwell, .earnedWinPop, .groundingBreath, .whisperTick]
+        XCTAssertEqual(HapticCue.emotionalCases.count, expectedEmotional.count)
+        XCTAssertEqual(Set(HapticCue.emotionalCases), Set(expectedEmotional))
+
+        for cue in HapticCue.emotionalCases {
+            XCTAssertFalse(
+                AvatarEffect.haptic(cue).playsDuringCrisis,
+                "\(cue) must stay silent during crisis"
+            )
+        }
+
+        // Also verify CallFeedback.play(.haptic(cue)) stays silent once CrisisMarker is active.
+        final class RecordingHaptics: HapticPlaying {
+            var played: [HapticCue] = []
+            func play(_ cue: HapticCue) { played.append(cue) }
+        }
+
+        CrisisMarker.reset()
+        defer { CrisisMarker.reset() }
+
+        let recorder = RecordingHaptics()
+        var now = Duration.zero
+        let feedback = CallFeedback(
+            haptics: recorder,
+            announce: { _ in },
+            sound: { _ in },
+            now: { now },
+            emotionalHapticsEnabled: true,
+            reduceMotion: { false },
+            supportsHaptics: true
+        )
+        feedback.newCall()
+        CrisisMarker.mark()
+
+        for cue in HapticCue.emotionalCases {
+            now += .seconds(60)
+            feedback.play(.haptic(cue))
+        }
+        XCTAssertEqual(recorder.played, [], "No emotional haptic may fire through AvatarEffect after CrisisMarker.mark()")
     }
 }
