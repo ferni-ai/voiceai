@@ -265,6 +265,23 @@ function taste2SessionHook(sessionId: string | undefined):
   };
 }
 
+async function readWithTimeout(
+  pending: Promise<{ done: boolean; value?: string }>,
+  remainingMs: number
+): Promise<{ done: boolean; value?: string } | typeof WAIT_EXPIRED> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      pending,
+      new Promise<typeof WAIT_EXPIRED>((resolve) => {
+        timer = setTimeout(() => resolve(WAIT_EXPIRED), Math.max(0, remainingMs));
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createContinuationTTS(opts: ContinuationOptions): NodeReadableStream<AudioFrame> {
   const { textStream, reply, sanitize, openingTags, emotion, toFrames, onFirstAudio, onError } =
     opts;
@@ -277,6 +294,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     onText: (at) => (textIn ??= at),
     holdMs: opts.firstChunkWaitMs ?? FIRST_CHUNK_WAIT_MS,
   }).getReader();
+  let cancelledByConsumer = false;
   let stopped = false;
   // Contexts in play order; the feed writes to the last one.
   const replies: ReplyStream[] = [reply];
@@ -291,6 +309,13 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     for (const r of replies) r.cancel();
   };
   const taste2 = taste2SessionHook(opts.sessionId);
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    cancelAll();
+    notifyAudio();
+    void reader.cancel().catch(() => undefined);
+  };
 
   /** Cut the LLM text into sentences and push them as they complete. */
   const feed = async (): Promise<void> => {
@@ -308,6 +333,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     const breakMs = opts.sentenceBreakMs ?? sentenceBreakMs();
     let afterSentence = false;
     const push = (raw: string): void => {
+      if (stopped) return;
       const { text, prosody } = sanitize(raw);
       if (!text) return;
       const next: VoiceState = {
@@ -364,22 +390,11 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     try {
       while (!stopped) {
         pending ??= reader.read();
-        let next: { done: boolean; value?: string } | typeof WAIT_EXPIRED;
-        if (first && buffer && firstTextAt !== undefined && !waitExpired) {
-          // The first words are written but no clause break yet: wait a moment
-          // for one, then send at a word boundary rather than hold them.
-          const wait = firstTextAt + waitMs - Date.now();
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          next = await Promise.race([
-            pending,
-            new Promise<typeof WAIT_EXPIRED>((resolve) => {
-              timer = setTimeout(() => resolve(WAIT_EXPIRED), Math.max(0, wait));
-            }),
-          ]);
-          clearTimeout(timer);
-        } else {
-          next = await pending;
-        }
+        const next =
+          first && buffer && firstTextAt !== undefined && !waitExpired
+            ? await readWithTimeout(pending, firstTextAt + waitMs - Date.now())
+            : await pending;
+        if (stopped) break;
         if (next === WAIT_EXPIRED) {
           const end =
             findFirstWordEnd(buffer, MIN_FIRST_CHUNK) ??
@@ -410,6 +425,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
         }
         let end: number | null;
         while (
+          !stopped &&
           (end = first
             ? findFirstChunkEnd(buffer, MIN_FIRST_CHUNK)
             : findChunkEnd(buffer, MIN_CHUNK)) !== null
@@ -422,11 +438,12 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       if (buffer && !stopped) push(buffer);
       // A reply that ran to its end: its last words were its first sentence. A cut one has none.
       if (heardText && !stopped) sentence.end();
-      current.end();
+      if (!stopped) current.end();
     } catch (error) {
-      onError(error, 'text');
+      if (!stopped) onError(error, 'text');
       cancelAll();
     } finally {
+      pending?.catch(() => undefined);
       feedDone = true;
       notifyAudio();
       try {
@@ -447,12 +464,12 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       );
       try {
         for (let i = 0; !stopped; i++) {
-          while (i >= replies.length && !feedDone) {
+          while (i >= replies.length && !feedDone && !stopped) {
             await new Promise<void>((resolve) => {
               wakeAudio = resolve;
             });
           }
-          if (i >= replies.length) break;
+          if (stopped || i >= replies.length) break;
           timings.startContext();
           for await (const pcm of i === 0 && trimLead
             ? trimLeadingSilence(replies[i], 24000, timings.onTrimmed(onFirstAudio.trimmed))
@@ -473,22 +490,24 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
         for (const f of timings.tail(heardAudio && !stopped, toFrames)) controller.enqueue(f);
       } catch (error) {
         onError(error, 'audio');
-      }
-      await feeding;
-      if (!stopped) {
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
+        stop();
+      } finally {
+        if (!feedDone || stopped) stop();
+        await feeding;
+        if (stopped) cancelAll();
+        if (!cancelledByConsumer) {
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
+          }
         }
       }
     },
     cancel() {
       // The listener stopped playback (the user interrupted): stop both sides.
-      stopped = true;
-      cancelAll();
-      notifyAudio();
-      void reader.cancel().catch(() => undefined);
+      cancelledByConsumer = true;
+      stop();
     },
   }) as NodeReadableStream<AudioFrame>;
 }

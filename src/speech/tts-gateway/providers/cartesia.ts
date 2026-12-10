@@ -31,7 +31,7 @@ const log = createLogger({ module: 'CartesiaTTSProvider' });
 const BYTES_API = `${CARTESIA_API_URL.replace(/\/$/, '')}/tts/bytes`;
 const WORDS_PER_MINUTE = 150;
 const WS_OPEN_TIMEOUT_MS = 5_000;
-const WS_STREAM_TIMEOUT_MS = 30_000;
+export const WS_STREAM_TIMEOUT_MS = 30_000;
 
 function buildWebsocketUrl(apiKey: string): string {
   const base = CARTESIA_API_URL.replace(/^http/i, 'ws').replace(/\/$/, '');
@@ -154,7 +154,8 @@ export class CartesiaTTSProvider implements ITTSProvider {
     text: string,
     voiceId: string,
     prosody?: SSMLProsodyConfig,
-    language: TTSLanguage = 'en'
+    language: TTSLanguage = 'en',
+    signal?: AbortSignal
   ): AsyncIterable<ArrayBuffer> {
     const apiKey = process.env.CARTESIA_API_KEY;
     if (!apiKey) {
@@ -162,15 +163,25 @@ export class CartesiaTTSProvider implements ITTSProvider {
     }
 
     const plainText = stripForCartesia(text);
-    if (!plainText) {
+    if (!plainText || signal?.aborted) {
       return;
     }
 
     const contextId = randomUUID();
     const queue: ArrayBuffer[] = [];
     let resolveWait: (() => void) | null = null;
+    let waitTimer: ReturnType<typeof setTimeout> | null = null;
     let streamDone = false;
     let streamError: Error | null = null;
+    let aborted = false;
+    let lastActivity = Date.now();
+
+    const clearWaitTimer = (): void => {
+      if (waitTimer !== null) {
+        clearTimeout(waitTimer);
+        waitTimer = null;
+      }
+    };
 
     const wake = (): void => {
       if (resolveWait) {
@@ -179,6 +190,26 @@ export class CartesiaTTSProvider implements ITTSProvider {
         resolve();
       }
     };
+
+    const waitForEvent = (ms: number): Promise<boolean> =>
+      new Promise<boolean>((resolve) => {
+        const finish = (hadEvent: boolean): void => {
+          clearWaitTimer();
+          if (resolveWait === onWake) {
+            resolveWait = null;
+          }
+          resolve(hadEvent);
+        };
+        const onWake = (): void => finish(true);
+        resolveWait = onWake;
+        waitTimer = setTimeout(() => finish(false), ms);
+      });
+
+    const onAbort = (): void => {
+      aborted = true;
+      wake();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
       await this.socket.send(
@@ -199,6 +230,7 @@ export class CartesiaTTSProvider implements ITTSProvider {
         },
         {
           onChunk: (pcm) => {
+            lastActivity = Date.now();
             queue.push(pcm);
             wake();
           },
@@ -214,23 +246,26 @@ export class CartesiaTTSProvider implements ITTSProvider {
         }
       );
 
-      const deadline = Date.now() + WS_STREAM_TIMEOUT_MS;
+      lastActivity = Math.max(lastActivity, Date.now());
 
-      while (!streamDone || queue.length > 0) {
+      while (true) {
+        if (aborted) return;
         if (streamError) {
           throw streamError;
         }
-        if (Date.now() > deadline) {
-          throw new Error(`Cartesia WebSocket stream timed out after ${WS_STREAM_TIMEOUT_MS}ms`);
-        }
-        if (queue.length === 0) {
-          if (streamDone) break;
-          await new Promise<void>((resolve) => {
-            resolveWait = resolve;
-          });
+        if (queue.length > 0) {
+          yield queue.shift()!;
           continue;
         }
-        yield queue.shift()!;
+        if (streamDone) break;
+        const remaining = lastActivity + WS_STREAM_TIMEOUT_MS - Date.now();
+        if (remaining <= 0) {
+          throw new Error(`Cartesia WebSocket stream timed out after ${WS_STREAM_TIMEOUT_MS}ms`);
+        }
+        const hadEvent = await waitForEvent(remaining);
+        if (!hadEvent && queue.length === 0 && !streamDone && !streamError && !aborted) {
+          throw new Error(`Cartesia WebSocket stream timed out after ${WS_STREAM_TIMEOUT_MS}ms`);
+        }
       }
 
       log.debug(
@@ -238,6 +273,9 @@ export class CartesiaTTSProvider implements ITTSProvider {
         'Cartesia WebSocket streaming TTS complete'
       );
     } finally {
+      clearWaitTimer();
+      resolveWait = null;
+      signal?.removeEventListener('abort', onAbort);
       // Stopped early (interrupted, timed out, failed): stop Cartesia generating
       // for this context but keep the shared socket for the next chunk.
       if (streamDone) this.socket.release(contextId);
