@@ -23,19 +23,12 @@ const YAWN_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1_000;
 const MIN_CUE_CONFIDENCE = 0.65;
 const MAX_PET_NAME_LENGTH = 32;
 
-const YAWN_MORNING_START_HOUR = 5;
-const YAWN_MORNING_END_HOUR = 9;
-const YAWN_NIGHT_START_HOUR = 22;
-const YAWN_NIGHT_END_HOUR = 2;
+const YAWN_HOURS = { morningStart: 5, morningEnd: 9, nightStart: 22, nightEnd: 2 } as const;
 
 type AmbientRoomCueKind =
   'dog_bark' | 'steady_rain' | 'doorbell' | 'espresso_kettle' | 'caller_yawn';
 
-/**
- * Pure structural gate input matching `PlayfulGateSnapshot` without importing
- * higher-layer orchestration or safety modules. Missing or non-`'none'` state
- * fails closed.
- */
+/** Pure structural gate input matching `PlayfulGateSnapshot` (fails closed). */
 interface AmbientRoomGateSnapshot {
   readonly state?: string;
   readonly suppressPlayfulSounds?: boolean;
@@ -106,9 +99,9 @@ function isYawnHourAllowed(localHour: number | undefined): boolean {
   if (typeof localHour !== 'number' || !Number.isFinite(localHour)) return false;
   if (localHour < 0 || localHour >= 24) return false;
   return (
-    (localHour >= YAWN_MORNING_START_HOUR && localHour < YAWN_MORNING_END_HOUR) ||
-    localHour >= YAWN_NIGHT_START_HOUR ||
-    localHour < YAWN_NIGHT_END_HOUR
+    (localHour >= YAWN_HOURS.morningStart && localHour < YAWN_HOURS.morningEnd) ||
+    localHour >= YAWN_HOURS.nightStart ||
+    localHour < YAWN_HOURS.nightEnd
   );
 }
 
@@ -117,7 +110,7 @@ function sanitizePetName(
   audienceScope: string | undefined
 ): string | null {
   if (!raw) return null;
-  if (audienceScope !== undefined && audienceScope !== 'solo_verified_owner') return null;
+  if (audienceScope !== 'solo_verified_owner') return null;
   const cleaned = raw
     .replace(/[\r\n\t[\]{}<>`"]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -127,15 +120,13 @@ function sanitizePetName(
   return cleaned;
 }
 
-function buildPromptLine(cue: AmbientRoomCueInput, audienceScope: string | undefined): string {
-  switch (cue.kind) {
-    case 'dog_bark': {
-      const pet = sanitizePetName(cue.petName, audienceScope);
+function buildPromptLine(kind: AmbientRoomCueKind, pet: string | null): string {
+  switch (kind) {
+    case 'dog_bark':
       if (pet) {
         return `Ambient room cue (this turn only): you faintly heard a dog bark in the background (their dog is ${pet}). If it fits naturally, one warm, brief wink—like saying hi to ${pet}—then carry on.`;
       }
       return 'Ambient room cue (this turn only): you faintly heard a dog bark in the background. If it fits naturally, one warm, brief wink about their furry friend—then carry on.';
-    }
     case 'steady_rain':
       return "Ambient room cue (this turn only): you hear steady rain in the background. If it fits naturally, one cozy one-liner—like asking if it's pouring there—then carry on.";
     case 'doorbell':
@@ -147,13 +138,18 @@ function buildPromptLine(cue: AmbientRoomCueInput, audienceScope: string | undef
   }
 }
 
+interface PendingRoomHint {
+  readonly hint: AmbientRoomHint;
+  readonly petName: string | null;
+}
+
 /**
  * Instance-scoped, 100% ephemeral single-turn buffer for ambient room winks.
  * Holds at most one transient hint in RAM, never persists audio or scene tags,
  * and logs zero PII (never logs pet names, utterances, or prompt text).
  */
 export class AmbientRoomWinkBuffer {
-  private pending: AmbientRoomHint | null = null;
+  private pending: PendingRoomHint | null = null;
   private currentTurn = 0;
   private lastYawnAt: number | null = null;
 
@@ -214,16 +210,18 @@ export class AmbientRoomWinkBuffer {
     this.currentTurn = Math.max(this.currentTurn, turn);
 
     const isDoorbell = cue.kind === 'doorbell';
+    const petName =
+      cue.kind === 'dog_bark' ? sanitizePetName(cue.petName, options.gate?.audienceScope) : null;
     const hint: AmbientRoomHint = {
       kind: cue.kind,
-      promptLine: buildPromptLine(cue, options.gate?.audienceScope),
+      promptLine: buildPromptLine(cue.kind, petName),
       createdAt: now,
       turn,
       isDoorbellHold: isDoorbell,
       holdMs: isDoorbell ? DOORBELL_HOLD_MS : 0,
     };
 
-    this.pending = hint;
+    this.pending = { hint, petName };
     log.info({ cueKind: cue.kind, hasHold: isDoorbell, turn }, 'AMBIENT_ROOM_WINK_QUEUED');
     return hint;
   }
@@ -244,10 +242,11 @@ export class AmbientRoomWinkBuffer {
       return null;
     }
 
-    const hint = this.pending;
+    const entry = this.pending;
     this.pending = null;
-    if (!hint) return null;
+    if (!entry) return null;
 
+    const { hint, petName } = entry;
     const now = options.now ?? Date.now();
     if (
       !Number.isFinite(now) ||
@@ -263,15 +262,20 @@ export class AmbientRoomWinkBuffer {
       return null;
     }
 
-    log.info({ cueKind: hint.kind, turn: hint.turn }, 'AMBIENT_ROOM_WINK_CONSUMED');
-    return hint;
+    const resolvedHint: AmbientRoomHint =
+      hint.kind === 'dog_bark' && petName && options.gate?.audienceScope !== 'solo_verified_owner'
+        ? { ...hint, promptLine: buildPromptLine('dog_bark', null) }
+        : hint;
+
+    log.info({ cueKind: resolvedHint.kind, turn: resolvedHint.turn }, 'AMBIENT_ROOM_WINK_CONSUMED');
+    return resolvedHint;
   }
 
   /** Advance the turn cursor, expiring any unconsumed hint from earlier turns. */
   advanceTurn(nextTurn?: number): void {
     const target = nextTurn !== undefined ? nextTurn : this.currentTurn + 1;
     this.currentTurn = Math.max(this.currentTurn, target);
-    if (this.pending && this.pending.turn < this.currentTurn) {
+    if (this.pending && this.pending.hint.turn < this.currentTurn) {
       this.pending = null;
     }
   }

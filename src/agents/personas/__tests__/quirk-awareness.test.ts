@@ -319,32 +319,48 @@ describe('ambient room winks in quirkTurnNote (PR Q2.4)', () => {
     const now = Date.now();
     const envOn = { QUIRK_AWARENESS: 'on', AMBIENT_ROOM_WINKS: 'on' };
 
+    const soloGate = { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' };
     tracker.recordRoomCue(
       { kind: 'dog_bark', petName: 'MochiSecretPet' },
-      {
-        gate: { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' },
-        env: envOn,
-        turn: 2,
-        now,
-      }
+      { gate: soloGate, env: envOn, turn: 2, now }
     );
 
     const first = quirkTurnNote(
       'room-note-sess',
       llm.ChatContext.empty(),
       'Oh sorry, hang on.',
-      { now: now + 500, turnIndex: 2, gate: BASELINE_GATE },
+      { now: now + 500, turnIndex: 2, gate: soloGate },
       envOn
     );
     expect(first).toContain('[Ambient room cue (this turn only):');
     expect(first).toContain('MochiSecretPet');
 
-    // Second turn gets nothing (single-turn expiry)
+    // Scope downgrade on consume turn drops pet name to generic dog-bark line
+    tracker.recordRoomCue(
+      { kind: 'dog_bark', petName: 'MochiSecretPet' },
+      { gate: soloGate, env: envOn, turn: 3, now: now + 1000 }
+    );
+    const downgraded = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'Someone walked in.',
+      {
+        now: now + 1200,
+        turnIndex: 3,
+        gate: { ...BASELINE_GATE, audienceScope: 'multi_speaker' },
+      },
+      envOn
+    );
+    expect(downgraded).toContain('[Ambient room cue (this turn only):');
+    expect(downgraded).not.toContain('MochiSecretPet');
+    expect(downgraded).toContain('furry friend');
+
+    // Next turn gets nothing (single-turn expiry)
     const second = quirkTurnNote(
       'room-note-sess',
       llm.ChatContext.empty(),
       'Okay, where were we?',
-      { now: now + 1500, turnIndex: 3, gate: BASELINE_GATE },
+      { now: now + 1500, turnIndex: 4, gate: soloGate },
       envOn
     );
     expect(second).toBe('');
@@ -399,6 +415,49 @@ describe('ambient room winks in quirkTurnNote (PR Q2.4)', () => {
         llm.ChatContext.empty(),
         'It is pouring.',
         { now: now + 3100, turnIndex: 3, gate: { ...BASELINE_GATE, state: 'watch' } },
+        envOn
+      )
+    ).toBe('');
+  });
+
+  it('suppresses ambient room cues and clears pending hints when caller is upset despite baseline gate', () => {
+    const tracker = getEnvironmentTracker('room-note-sess');
+    const hold = new DoorbellHoldController();
+    const now = Date.now();
+    const envOn = { QUIRK_AWARENESS: 'on', AMBIENT_ROOM_WINKS: 'on' };
+    const soloGate = { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' };
+
+    tracker.recordRoomCue({ kind: 'steady_rain' }, { gate: soloGate, env: envOn, turn: 10, now });
+    const suppressedCareful = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'I just need a minute.',
+      { now: now + 200, turnIndex: 10, gate: soloGate, careful: true, doorbellHold: hold },
+      envOn
+    );
+    expect(suppressedCareful).toBe('');
+    // Pending hint was cleared, so a subsequent non-upset turn on the same index gets nothing
+    expect(
+      quirkTurnNote(
+        'room-note-sess',
+        llm.ChatContext.empty(),
+        'Okay, better now.',
+        { now: now + 400, turnIndex: 10, gate: soloGate },
+        envOn
+      )
+    ).toBe('');
+
+    // Heavy mood also suppresses even when effectiveGate is baseline
+    tracker.recordRoomCue(
+      { kind: 'espresso_kettle' },
+      { gate: soloGate, env: envOn, turn: 11, now: now + 1000 }
+    );
+    expect(
+      quirkTurnNote(
+        'room-note-sess',
+        llm.ChatContext.empty(),
+        'Yeah, tough week.',
+        { now: now + 1200, turnIndex: 11, gate: soloGate, mood: 'grief' },
         envOn
       )
     ).toBe('');

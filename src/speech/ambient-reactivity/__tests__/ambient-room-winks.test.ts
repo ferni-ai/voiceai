@@ -74,23 +74,19 @@ describe('AmbientRoomWinkBuffer', () => {
 
   it('handles dog_bark with pet name on solo verified owner and drops pet name otherwise', () => {
     const buf = new AmbientRoomWinkBuffer();
+    const soloGate = { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' };
     const withName = buf.recordCue(
       { kind: 'dog_bark', petName: 'Biscuit' },
-      {
-        gate: { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' },
-        env: ENV_ON,
-        turn: 3,
-        now: 1000,
-      }
+      { gate: soloGate, env: ENV_ON, turn: 3, now: 1000 }
     );
     expect(withName?.kind).toBe('dog_bark');
     expect(withName?.promptLine).toContain('Biscuit');
     expect(withName?.isDoorbellHold).toBe(false);
 
-    const consumed = buf.consumeHint({ gate: BASELINE_GATE, env: ENV_ON, turn: 3, now: 2000 });
+    const consumed = buf.consumeHint({ gate: soloGate, env: ENV_ON, turn: 3, now: 2000 });
     expect(consumed?.promptLine).toContain('Biscuit');
     // Single-consume: second consume on same turn returns null
-    expect(buf.consumeHint({ gate: BASELINE_GATE, env: ENV_ON, turn: 3, now: 2100 })).toBeNull();
+    expect(buf.consumeHint({ gate: soloGate, env: ENV_ON, turn: 3, now: 2100 })).toBeNull();
 
     // Non-solo audience scope omits the pet name (no cross-party leak)
     const guestRoom = buf.recordCue(
@@ -104,6 +100,50 @@ describe('AmbientRoomWinkBuffer', () => {
     );
     expect(guestRoom?.promptLine).not.toContain('Biscuit');
     expect(guestRoom?.promptLine).toContain('dog bark');
+
+    // Missing/undefined audience scope fails closed and omits pet name
+    const unknownScope = buf.recordCue(
+      { kind: 'dog_bark', petName: 'Biscuit' },
+      { gate: BASELINE_GATE, env: ENV_ON, turn: 5, now: 4000 }
+    );
+    expect(unknownScope?.promptLine).not.toContain('Biscuit');
+    expect(unknownScope?.promptLine).toContain('dog bark');
+    expect(unknownScope?.promptLine).toContain('furry friend');
+  });
+
+  it('drops pet name on consumeHint when audienceScope downgrades after recordCue (TOCTOU)', () => {
+    const buf = new AmbientRoomWinkBuffer();
+    const soloGate = { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' };
+
+    // Downgrade solo_verified_owner -> multi_speaker
+    buf.recordCue(
+      { kind: 'dog_bark', petName: 'Biscuit' },
+      { gate: soloGate, env: ENV_ON, turn: 10, now: 10_000 }
+    );
+    const downgradedMulti = buf.consumeHint({
+      gate: { ...BASELINE_GATE, audienceScope: 'multi_speaker' },
+      env: ENV_ON,
+      turn: 10,
+      now: 10_500,
+    });
+    expect(downgradedMulti?.kind).toBe('dog_bark');
+    expect(downgradedMulti?.promptLine).not.toContain('Biscuit');
+    expect(downgradedMulti?.promptLine).toContain('furry friend');
+
+    // Downgrade solo_verified_owner -> undefined
+    buf.recordCue(
+      { kind: 'dog_bark', petName: 'Biscuit' },
+      { gate: soloGate, env: ENV_ON, turn: 11, now: 11_000 }
+    );
+    const downgradedUndefined = buf.consumeHint({
+      gate: BASELINE_GATE,
+      env: ENV_ON,
+      turn: 11,
+      now: 11_500,
+    });
+    expect(downgradedUndefined?.kind).toBe('dog_bark');
+    expect(downgradedUndefined?.promptLine).not.toContain('Biscuit');
+    expect(downgradedUndefined?.promptLine).toContain('furry friend');
   });
 
   it('handles steady_rain, doorbell (25s hold), and espresso_kettle cues', () => {
