@@ -1,29 +1,6 @@
 /**
- * Safe Logger Utility
- *
- * Provides a safe wrapper around @livekit/agents log() that doesn't throw
- * if the logger hasn't been initialized yet.
- *
- * PROBLEM:
- *   The LiveKit agents SDK requires `initializeLogger()` to be called before
- *   using `log()`. During tool initialization and testing, this may not have
- *   happened yet, causing crashes.
- *
- * SOLUTION:
- *   Use `safeLog()` instead of `log()` from @livekit/agents. It falls back
- *   to console logging if the LiveKit logger isn't available.
- *
- * USAGE:
- *   // Instead of:
- *   import { log } from '@livekit/agents';
- *   const getLogger = () => log();
- *
- *   // Use:
- *   import { safeLog } from '../utils/safe-logger.js';
- *   const getLogger = () => safeLog();
- *
- *   // Or simply:
- *   import { getLogger } from '../utils/safe-logger.js';
+ * Safe Logger Utility — Pino stderr sink wrapper around `@livekit/agents` `log()`.
+ * Safe to call before `initializeLogger()` (tool registration, tests, scripts).
  *
  * @module utils/safe-logger
  */
@@ -32,6 +9,7 @@ import type { log } from '@livekit/agents';
 import pino from 'pino';
 
 import { redactLogDestination, redactPinoLogger } from './log-redaction.js';
+import { activeTraceLogFields, mergeTraceLogFields } from './logger-trace-context.js';
 import { redactErrorValue } from './error-text.js';
 import { redactLogValues } from './redacted-log-values.js';
 import { isFullLoggingEnabled } from './reply-for-log.js';
@@ -171,7 +149,7 @@ function sanitizeForLog(value: unknown, depth = 0, seen = new WeakSet<object>())
  * All nested objects are depth-limited and circular-safe.
  */
 function processBindings(bindings: Record<string, unknown>): Record<string, unknown> {
-  if (!bindings || typeof bindings !== 'object') {
+  if (typeof bindings !== 'object') {
     return bindings;
   }
 
@@ -244,6 +222,8 @@ function appLogger(): pino.Logger {
     pino(
       {
         level: process.env.LOG_LEVEL || 'info',
+        mixin: activeTraceLogFields,
+        mixinMergeStrategy: mergeTraceLogFields,
         serializers: { error: redactErrorValue, err: redactErrorValue },
         // The whole line, bindings and message included: a consented clone's voice id never leaves
         hooks: { streamWrite: redactLogValues },
@@ -320,10 +300,10 @@ export function droppedLogLines(): number {
  * flight, so this waits (up to waitMs) for it to land or fail: a closed reader's EPIPE turns off
  * pino's exit flushSync, which else retries the dead pipe forever (#3320). No 'error' listener.
  */
-export function flushLogs(waitMs = 1_000, dest: FlushedDest | null = appDest): Promise<void> {
+export async function flushLogs(waitMs = 1_000, dest: FlushedDest | null = appDest): Promise<void> {
   const sink = appSink;
-  if (!sink) return Promise.resolve();
-  return new Promise((resolve) => {
+  if (!sink) return;
+  await new Promise<void>((resolve) => {
     sink.flush((error) => {
       if (error) process.stderr.write(`log flush failed: ${String(error)}\n`);
       if (!dest || dest._writing === false) return void resolve();
@@ -404,7 +384,12 @@ function wrapLoggerWithErrorSerialization(pinoLogger: ReturnType<typeof log>): F
         }
       }
       // If first arg is an object (bindings), process it for error serialization
-      if (args.length > 0 && args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])) {
+      if (
+        args.length > 0 &&
+        args[0] !== null &&
+        typeof args[0] === 'object' &&
+        !Array.isArray(args[0])
+      ) {
         const processedBindings = processBindings(args[0] as Record<string, unknown>);
         return pinoLogger[method](processedBindings, ...(args.slice(1) as [string, ...unknown[]]));
       }

@@ -64,6 +64,11 @@ export const BQ_TABLES = {
     connect_ms: I, dispatch_ms: I, greeting_ms: I, turn1_g2g_ms: I, barge_in_stop_ms: I,
     rms_dbfs: F, clipping_ratio: F, teardown_ok: B,
   },
+  voice_trace_spans: {
+    event_ts: T, env: S, user_hash: S, session_hash: S, trace_id: R, span_id: R,
+    parent_span_id: S, turn: I, stage: R, platform: S, persona: S, model: S,
+    duration_ms: I, glass_to_glass_ms: I, status: S, error_code: S, sampled_reason: S,
+  },
 } as const satisfies Record<string, Record<string, Col>>;
 
 export type BqTable = keyof typeof BQ_TABLES;
