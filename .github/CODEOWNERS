@@ -88,6 +88,7 @@
 /src/agents/personas/honest-line.ts @sethdford
 /src/agents/personas/late-words.ts @sethdford
 /src/agents/personas/laugh-ledger.ts @sethdford
+/src/agents/personas/ledger-caller-names.ts @sethdford
 /src/agents/personas/ledger-recall-query.ts @sethdford
 /src/agents/personas/listen-offer.ts @sethdford
 /src/agents/personas/phrase-loops.ts @sethdford

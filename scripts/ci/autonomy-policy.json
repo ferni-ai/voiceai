@@ -44,6 +44,7 @@
         "src/agents/personas/honest-line.ts",
         "src/agents/personas/late-words.ts",
         "src/agents/personas/laugh-ledger.ts",
+        "src/agents/personas/ledger-caller-names.ts",
         "src/agents/personas/ledger-recall-query.ts",
         "src/agents/personas/listen-offer.ts",
         "src/agents/personas/phrase-loops.ts",
