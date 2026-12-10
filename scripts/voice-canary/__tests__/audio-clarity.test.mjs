@@ -1,4 +1,6 @@
 // Unit tests for objective PCM clarity analyzer and deterministic canary fixtures.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -8,6 +10,7 @@ import {
   FIXTURE_SAMPLE_RATE,
   FIXTURE_SPECS,
   MAX_FIXTURE_BYTES,
+  sha256Hex,
   synthesizeUtterance,
   verifyFixtureManifest,
 } from '../fixtures/generate-fixtures.mjs';
@@ -64,6 +67,35 @@ describe('voice-canary fixtures & manifest', () => {
       expect(metrics.clippingRatio).toBe(0);
       expect(metrics.voicedRatio).toBeGreaterThanOrEqual(targets.minVoicedRatio);
       expect(metrics.dcOffset).toBeLessThan(0.01);
+    }
+  });
+
+  it('rejects a corrupted SHA-256 checksum in verifyFixtureManifest()', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'canary-manifest-bad-sha-'));
+    try {
+      const turn1Buf = Buffer.alloc(100);
+      const bargeBuf = Buffer.alloc(100);
+      writeFileSync(join(dir, 'turn1-ping.pcm'), turn1Buf);
+      writeFileSync(join(dir, 'barge-in-interrupt.pcm'), bargeBuf);
+      writeFileSync(
+        join(dir, 'manifest.json'),
+        JSON.stringify({
+          fixtures: [
+            { file: 'turn1-ping.pcm', role: 'turn1', bytes: 100, sha256: 'deadbeef' },
+            {
+              file: 'barge-in-interrupt.pcm',
+              role: 'barge_in',
+              bytes: 100,
+              sha256: sha256Hex(bargeBuf),
+            },
+          ],
+        })
+      );
+      const verified = verifyFixtureManifest(dir);
+      expect(verified.ok).toBe(false);
+      expect(verified.errors).toContain('FIXTURE_CHECKSUM_MISMATCH:turn1-ping.pcm');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

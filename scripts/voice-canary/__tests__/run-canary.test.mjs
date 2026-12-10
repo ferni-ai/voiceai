@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { EXIT_CODES, loadCanaryTargets, runVoiceCanary } from '../run-canary.mjs';
+import { sha256Hex } from '../fixtures/generate-fixtures.mjs';
 
 function makeVoiceFrame(amplitude = 9000, freqHz = 220, sampleRate = 24000) {
   const n = (sampleRate * 20) / 1000; // 480 samples (20 ms)
@@ -317,15 +318,32 @@ describe('runVoiceCanary state machine', () => {
   it('returns exitCode=2 FIXTURE_INTEGRITY_ERROR when manifest checksum is corrupted', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'canary-bad-fixture-'));
     try {
-      writeFileSync(join(dir, 'turn1-ping.pcm'), Buffer.alloc(100));
+      const turn1Buf = Buffer.alloc(100);
+      const bargeBuf = Buffer.alloc(100);
+      writeFileSync(join(dir, 'turn1-ping.pcm'), turn1Buf);
+      writeFileSync(join(dir, 'barge-in-interrupt.pcm'), bargeBuf);
       writeFileSync(
         join(dir, 'manifest.json'),
         JSON.stringify({
-          fixtures: [{ file: 'turn1-ping.pcm', role: 'turn1', bytes: 100, sha256: 'deadbeef' }],
+          fixtures: [
+            { file: 'turn1-ping.pcm', role: 'turn1', bytes: 100, sha256: 'deadbeef' },
+            {
+              file: 'barge-in-interrupt.pcm',
+              role: 'barge_in',
+              bytes: 100,
+              sha256: sha256Hex(bargeBuf),
+            },
+          ],
         })
       );
       const h = createVirtualClockHarness();
-      const report = await runVoiceCanary({ env: 'dev', fixturesDir: dir, transport: h.transport });
+      const report = await runVoiceCanary({
+        env: 'dev',
+        fixturesDir: dir,
+        clock: h.clock,
+        sleep: h.sleep,
+        transport: h.transport,
+      });
       expect(report.exitCode).toBe(EXIT_CODES.INFRA_ERROR);
       expect(report.infraErrorCode).toBe('FIXTURE_INTEGRITY_ERROR');
     } finally {
