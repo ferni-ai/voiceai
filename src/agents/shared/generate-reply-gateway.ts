@@ -425,7 +425,7 @@ export async function generateReply(
       await new Promise((resolve) => setTimeout(resolve, 500));
     } catch (interruptErr) {
       log.debug(
-        { error: String(interruptErr) },
+        errorFields(interruptErr),
         'Active response interrupt failed (non-critical, continuing anyway)'
       );
     }
@@ -481,7 +481,7 @@ export async function generateReply(
       await new Promise((resolve) => setTimeout(resolve, INTERRUPT_GRACE_PERIOD_MS));
     } catch (interruptErr) {
       log.debug(
-        { error: String(interruptErr) },
+        errorFields(interruptErr),
         'Low-priority interrupt failed (non-critical, continuing anyway)'
       );
     }
@@ -615,7 +615,7 @@ export async function generateReply(
             '🛑 [GATEWAY] Session interrupted on timeout (no speech started)'
           );
         } catch (interruptErr) {
-          log.debug({ error: String(interruptErr) }, 'Session interrupt failed (non-critical)');
+          log.debug(errorFields(interruptErr), 'Session interrupt failed (non-critical)');
         }
         reject(new Error(`Gateway timeout (${effectiveTimeoutMs}ms)`));
       }, effectiveTimeoutMs);
@@ -1081,7 +1081,7 @@ export async function prewarmSession(
             log.debug({ sessionId }, '🛑 [GATEWAY] Prewarm handle interrupted on timeout');
           } catch (interruptErr) {
             log.debug(
-              { error: String(interruptErr) },
+              errorFields(interruptErr),
               '🔇 [GATEWAY] Prewarm interrupt failed (non-critical)'
             );
           }
@@ -1107,7 +1107,7 @@ export async function prewarmSession(
 
     // Attach catch handler to prevent unhandled rejection
     prewarmPromise.catch((err: Error) => {
-      log.debug({ error: err.message }, '🔇 [GATEWAY] Swallowed prewarm rejection');
+      log.debug(errorFields(err), '🔇 [GATEWAY] Swallowed prewarm rejection');
     });
 
     await Promise.race([prewarmPromise, timeoutPromise]);
@@ -1147,11 +1147,11 @@ export async function prewarmSession(
       // Timeout is expected when connection is slow - mark session ready for lazy connection
       markSessionReady(sessionId);
       log.info(
-        { sessionId, durationMs: Date.now() - startTime, error: errorMsg },
+        { sessionId, durationMs: Date.now() - startTime, ...errorFields(error) },
         '⚠️ [GATEWAY] Prewarm timeout - session marked ready for lazy connection'
       );
     } else {
-      log.warn({ sessionId, error: errorMsg }, '⚠️ [GATEWAY] Prewarm failed');
+      log.warn({ sessionId, ...errorFields(error) }, '⚠️ [GATEWAY] Prewarm failed');
     }
     return false;
   }
@@ -1179,6 +1179,6 @@ export function prewarmSessionAsync(session: voice.AgentSession, sessionId: stri
       }
     })
     .catch((err) => {
-      log.debug({ error: String(err) }, '🔇 [GATEWAY] Async prewarm error');
+      log.debug(errorFields(err), '🔇 [GATEWAY] Async prewarm error');
     });
 }

@@ -31,8 +31,9 @@ vi.mock('../gateway/reconnection.js', async (importOriginal) => ({
   triggerGracefulExit: () => Promise.reject(new Error(`exit failed for ${SENTINEL}`)),
 }));
 
-const { generateReply, markSessionReady, resetSessionState } =
+const { generateReply, markSessionReady, prewarmSession, prewarmSessionAsync, resetSessionState } =
   await import('../generate-reply-gateway.js');
+const { PREWARM_TIMEOUT_MS } = await import('../../../config/timeouts.js');
 
 const SESSION = 'gateway-logs-session';
 
@@ -132,5 +133,112 @@ describe('generateReply failure logs', () => {
     expect(exit).toHaveLength(1);
     for (const line of [...reconnect, ...exit]) expect(line).toMatchObject({ error: 'Error' });
     expect(JSON.stringify(h.logged)).not.toContain(SENTINEL);
+  });
+});
+
+/** A session whose replies play out (or never do), and whose interrupt throws with caller words. */
+function interruptingSession(playout: () => Promise<void> = () => Promise.resolve()) {
+  return {
+    generateReply: vi.fn(() => ({ waitForPlayout: playout })),
+    interrupt: vi.fn(() => {
+      throw new Error(`interrupt refused while saying ${SENTINEL}`);
+    }),
+    say: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+  };
+}
+
+const reply = (session: unknown, options: Record<string, unknown>) =>
+  generateReply(session as never, SESSION, { instructions: 'Say hello', ...options } as never);
+
+const tick = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+/** The named line was logged, carries the error class, and no logged field holds the caller words. */
+function expectClassOnly(message: string) {
+  const lines = linesFor((m) => m === message);
+  expect(lines.length).toBeGreaterThanOrEqual(1);
+  for (const line of lines) expect(line).toMatchObject({ error: 'Error' });
+  expect(JSON.stringify(h.logged)).not.toContain(SENTINEL);
+}
+
+describe('interrupt failure logs', () => {
+  it('a failed interrupt of an active response logs the error class only', async () => {
+    const session = interruptingSession();
+    // A reply that does not wait for playout keeps the response marked active.
+    await reply(session, { context: 'first', priority: 'high', waitForPlayout: false });
+    await reply(session, { context: 'second', priority: 'high' });
+    expectClassOnly('Active response interrupt failed (non-critical, continuing anyway)');
+  });
+
+  it('a failed interrupt of a low-priority response logs the error class only', async () => {
+    const session = interruptingSession();
+    // The low-priority reply is still in flight when the high-priority one starts.
+    const low = reply(session, { context: 'backchannel', priority: 'low', waitForPlayout: false });
+    const high = reply(session, { context: 'answer', priority: 'high' });
+    await Promise.all([low, high]);
+    expectClassOnly('Low-priority interrupt failed (non-critical, continuing anyway)');
+  });
+
+  it('a failed interrupt on a reply timeout logs the error class only', async () => {
+    const session = interruptingSession(() => new Promise<void>(() => {}));
+    const out = await reply(session, { context: 'slow', priority: 'high', timeoutMs: 20 });
+    expect(out.success).toBe(false);
+    expectClassOnly('Session interrupt failed (non-critical)');
+  });
+});
+
+describe('prewarm failure logs', () => {
+  beforeEach(() => {
+    vi.stubEnv('SKIP_PREWARM_GENERATEREPLY', 'false');
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    return () => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    };
+  });
+
+  it('a failed interrupt on the prewarm timeout logs the error class only', async () => {
+    vi.useFakeTimers();
+    const session = interruptingSession(() => new Promise<void>(() => {}));
+    const done = prewarmSession(session as never, SESSION);
+    await vi.advanceTimersByTimeAsync(PREWARM_TIMEOUT_MS);
+    expect(await done).toBe(false);
+    expectClassOnly('🔇 [GATEWAY] Prewarm interrupt failed (non-critical)');
+    expectClassOnly('⚠️ [GATEWAY] Prewarm timeout - session marked ready for lazy connection');
+  });
+
+  it('a prewarm that times out with caller words logs the error class only', async () => {
+    const session = interruptingSession(() =>
+      Promise.reject(new Error(`timeout while greeting ${SENTINEL}`))
+    );
+    expect(await prewarmSession(session as never, SESSION)).toBe(false);
+    await tick();
+    expectClassOnly('🔇 [GATEWAY] Swallowed prewarm rejection');
+    expectClassOnly('⚠️ [GATEWAY] Prewarm timeout - session marked ready for lazy connection');
+  });
+
+  it('a prewarm that fails with caller words logs the error class only', async () => {
+    const session = interruptingSession(() =>
+      Promise.reject(new Error(`socket closed while greeting ${SENTINEL}`))
+    );
+    expect(await prewarmSession(session as never, SESSION)).toBe(false);
+    await tick();
+    expectClassOnly('🔇 [GATEWAY] Swallowed prewarm rejection');
+    expectClassOnly('⚠️ [GATEWAY] Prewarm failed');
+  });
+
+  it('an async prewarm that throws logs the error class only', async () => {
+    // The debug write before the prewarm's try is the one statement whose throw rejects it.
+    vi.mocked(process.stderr.write).mockImplementationOnce(() => {
+      throw new Error(`stderr closed mid-call with ${SENTINEL}`);
+    });
+    prewarmSessionAsync(interruptingSession() as never, SESSION);
+    await tick();
+    expectClassOnly('🔇 [GATEWAY] Async prewarm error');
   });
 });
