@@ -31,6 +31,13 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import {
+  gradeMitiSession,
+  isMitiFidelityGateOn,
+  isMitiNonAdherentNote,
+  type MitiSessionReport,
+  type MitiTurn,
+} from '../../intelligence/coaching/index.js';
 import { toCanonical } from '../../personas/persona-ids.js';
 import { getPersonaPronouns, type PersonaPronouns } from '../../personas/persona-pronouns.js';
 import { getPersonaDisplayName } from '../../personas/voice-registry.js';
@@ -42,6 +49,10 @@ import { scriptedNote } from './director-scene.js';
 
 export function directorDirects(env: Env = process.env): boolean {
   return flagOn('DIRECTOR_DIRECTS', env);
+}
+
+export function mitiFidelityGate(env: Env = process.env): boolean {
+  return isMitiFidelityGateOn(env);
 }
 
 /** The persona being directed: the name the speaker labels use, pronouns, and who they are. */
@@ -98,8 +109,12 @@ const whoTheyAre = (c: Cast): string =>
     : '';
 
 /** The director's instructions with DIRECTOR_DIRECTS on, for the persona on the call. */
-export function directsSystem(c: Cast, opts: { tools?: boolean } = {}): string {
+export function directsSystem(
+  c: Cast,
+  opts: { tools?: boolean; mitiGate?: boolean; env?: Env } = {}
+): string {
   const { name, p } = c;
+  const mitiOn = opts.mitiGate ?? isMitiFidelityGateOn(opts.env);
   return [
     `You direct ${name} on a live, unscripted phone call with someone ${p.subject} ${cares(c)} about. ${name} improvises every word, in character. Between ${p.possessive} turns you give ${p.object} at most two private notes of direction for ${p.possessive} next reply, the way a great theatre or film director talks to an actor: about the scene and the person in it, never about the delivery.`,
     whoTheyAre(c),
@@ -115,6 +130,11 @@ Give each note with its reason in under 20 words. Write the note itself, without
     `${name} reads your notes only after the caller has spoken again, and what they say next comes first: direct the person and the scene, not a reply to one earlier line.`,
     `A friend, not a therapist: never direct ${p.object} to acknowledge, validate, support or ask about feelings. Pauses, short answers and unanswered questions are normal; never push on them. Don't pin a hidden motive or mood on the caller. When they ask something, the next reply answers it.`,
     `Each line of the call is labelled with who said it. Never tell ${name} to say who ${p.subject} is or to correct who the caller thinks they are talking to. ${teamNote(name)}`,
+    ...(mitiOn
+      ? [
+          `MITI 4.2.1 fidelity: favor deep reflections of unspoken meaning and ambivalence over strings of questions (aim for R:Q >= 2.2 and >= 75% complex reflections), and never direct ${p.object} to give unsolicited advice or push a fix when the caller did not ask.`,
+        ]
+      : []),
     ...(opts.tools
       ? [
           `${name} has tools (music, timers, reminders, weather, calls and more). The tool calls on this call are listed after the transcript: one that is running or done is real. Never claim ${name} can't do something or lacks a tool; you can't see the full set.`,
@@ -269,21 +289,38 @@ export { scriptedNote };
 export interface DirectsFilter {
   directs?: boolean;
   names?: readonly string[];
+  mitiGate?: boolean;
+  env?: Env;
 }
 
 /**
  * With `directs` on, a note the guard drops: it polices delivery, pins an
  * unsaid feeling or motive on the caller, scripts a line or reads as a line of
- * the call by one of `names`. Off, nothing is.
+ * the call by one of `names`. With MITI_FIDELITY_GATE on, also drops notes that
+ * direct unsolicited advice or MI-non-adherent persuasion. Off, nothing is.
  */
 export function misdirects(note: string, callerSaid: string, opts: DirectsFilter = {}): boolean {
   if (!opts.directs) return false;
+  const mitiOn = opts.mitiGate ?? isMitiFidelityGateOn(opts.env);
   return (
     policesDelivery(note) ||
     readsMind(note) ||
     scriptedNote(note, callerSaid) ||
-    transcriptNote(note, opts.names ?? [])
+    transcriptNote(note, opts.names ?? []) ||
+    (mitiOn && isMitiNonAdherentNote(note, callerSaid))
   );
+}
+
+/**
+ * Automated MITI 4.2.1 fidelity check for director-supervised coaching turns.
+ * Returns null when MITI_FIDELITY_GATE is off (byte-identical flag-off parity).
+ */
+export function evaluateDirectorMitiFidelity(
+  turns: readonly MitiTurn[],
+  env: Env = process.env
+): MitiSessionReport | null {
+  if (!isMitiFidelityGateOn(env)) return null;
+  return gradeMitiSession(turns, env);
 }
 
 /** The director's request for the persona on the call, as DIRECTOR_DIRECTS frames it. */
