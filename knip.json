@@ -115,7 +115,17 @@
     "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
     "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
-    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"]
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"],
+    // #3682 Wave 5 staged superintelligence reasoning public API (PR 5.2): causal reasoner,
+    // BDI drift detector, CST, and epistemic curiosity exports consumed by Wave 5/6 callers.
+    // Remove these entries once all live reasoning callers are wired.
+    "src/intelligence/reasoning/index.ts": ["exports", "types"],
+    "src/intelligence/reasoning/types.ts": ["exports", "types"],
+    "src/intelligence/reasoning/causal-graph-links.ts": ["exports", "types"],
+    "src/intelligence/reasoning/causal-reasoner.ts": ["exports", "types"],
+    "src/intelligence/reasoning/bdi-drift-detector.ts": ["exports", "types"],
+    "src/intelligence/reasoning/coaching-state-tracker.ts": ["exports", "types"],
+    "src/intelligence/reasoning/epistemic-curiosity.ts": ["exports", "types"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],
