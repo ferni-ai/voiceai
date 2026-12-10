@@ -73,6 +73,7 @@ src/conversation/superhuman/
 │   └── index.ts                # Re-exports
 ├── content-loader.ts           # Load behavior configs
 ├── analytics.ts                # Usage tracking
+├── analytics-types.ts          # Capability list + event types
 ├── analytics-persistence.ts    # Persist analytics
 │
 │  # Relationship Memory
