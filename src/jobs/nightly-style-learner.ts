@@ -3,11 +3,13 @@
  *
  * Closes the writer gap for `bogle_users/{uid}/style_profile/current` and
  * `bogle_users/{uid}/style_profile/endpointing` using 7-30 day delayed
- * real-world outcomes (PAHF dual-channel + ID-TAP/Drift bounded updates).
+ * real-world outcomes (PAHF dual-channel + ID-TAP/Drift bounded updates),
+ * supervised by frozen SHIELD + CoMPASS relational integrity veto gates when
+ * `SHIELD_COMPASS_SUPERVISOR` is enabled.
  *
- * Strictly gated by `STYLE_PROFILE_LEARNER` and `PER_CALLER_ENDPOINTING` (both
- * off by default) and fail-closed on `minorHeld`, `activeCrisis`, or unreadable
- * safety guards. Never logs caller PII.
+ * Strictly gated by `STYLE_PROFILE_LEARNER`, `PER_CALLER_ENDPOINTING`, and
+ * `SHIELD_COMPASS_SUPERVISOR` (all off by default) and fail-closed on
+ * `minorHeld`, `activeCrisis`, or unreadable safety guards. Never logs PII.
  *
  * @module jobs/nightly-style-learner
  */
@@ -24,6 +26,10 @@ import {
   writeStyleProfile,
 } from '../agents/personas/style-profile.js';
 import {
+  rankGuidanceWithSupervisor,
+  type RankGuidanceOptions,
+} from '../agents/personas/context-packet/guidance-ranker.js';
+import {
   isPerCallerEndpointingOn,
   loadCallerEndpointingPolicy,
   resolveCallerEndpointing,
@@ -31,44 +37,25 @@ import {
 } from '../agents/shared/turn-patience.js';
 import type { Env } from '../config/env-flag.js';
 import {
-  applyPolicyLearningStep,
   assertRewardPurity,
-  computeDelayedOutcomeReward,
-  computePostActionDriftCorrection,
-  createNeutralInteractionPolicy,
+  auditDreamRunIntegrity,
   DEFAULT_DELAYED_REWARD_WEIGHTS,
   DEFAULT_ENDPOINTING_POLICY,
   ENDPOINTING_BOUNDS,
   evaluatePreActionClarification,
   FORBIDDEN_REWARD_KEYS,
   inspectInteractionPolicy,
-  isLearnerWriteBlocked,
+  isShieldCompassSupervisorOn,
   POLICY_DIMENSIONS,
-  resetEndpointingPolicy,
-  resetInteractionPolicy,
-  RewardPurityError,
   runNightlyStyleAdaptation,
-  sanitizeEndpointingPolicy,
-  updateEndpointingPolicy,
   type AccountSafetyStatus,
-  type CircadianOutreachWindow,
-  type DelayedOutcomeObservation,
-  type DelayedOutcomeRewardResult,
-  type DelayedRewardWeights,
-  type EndpointingCallSignal,
-  type EndpointingPolicy,
-  type InspectedDimension,
+  type DreamRunAuditInput,
+  type DreamRunIntegrityReport,
   type InspectedPolicyView,
-  type InteractionPolicyProfile,
   type NightlyAdaptationInput,
   type NightlyAdaptationResult,
-  type PahfChannelUpdate,
   type PauseHoldPolicy,
-  type PolicyDimension,
-  type PolicyUpdateOutcome,
-  type PostActionFeedback,
   type PreActionDecision,
-  type SafetyBlockResult,
   type StyleProfilePersistencePort,
 } from '../intelligence/adaptation/index.js';
 import { ERASED_USER_SUBCOLLECTIONS } from '../services/platform/erase-user-record.js';
@@ -82,6 +69,7 @@ export interface NightlyStyleJobOptions {
   readonly safetyOverride?: AccountSafetyStatus;
   readonly baseEndThreshold?: number;
   readonly basePauseHold?: PauseHoldPolicy;
+  readonly dreamRunAuditInput?: DreamRunAuditInput;
 }
 
 export interface NightlyStyleJobSummary {
@@ -89,6 +77,7 @@ export interface NightlyStyleJobSummary {
   readonly preAction: PreActionDecision | null;
   readonly endpointingOverrides: CallerEndpointingOverrides;
   readonly inspected: InspectedPolicyView | null;
+  readonly relationalAudit?: DreamRunIntegrityReport | null;
 }
 
 function isStyleProfileRegisteredForErasure(): boolean {
@@ -156,7 +145,20 @@ export async function runNightlyStyleLearnerForUser(
     },
   };
 
-  const result = await runNightlyStyleAdaptation(port, input, env);
+  const supervisorOn = isShieldCompassSupervisorOn(env);
+  const relationalAudit =
+    supervisorOn && options.dreamRunAuditInput
+      ? auditDreamRunIntegrity(options.dreamRunAuditInput)
+      : null;
+  const effectiveInput: NightlyAdaptationInput =
+    supervisorOn && relationalAudit
+      ? {
+          ...input,
+          relationalTelemetry: { ...input.relationalTelemetry, dreamRunAudit: relationalAudit },
+        }
+      : input;
+
+  const result = await runNightlyStyleAdaptation(port, effectiveInput, env);
   const learnedEndpointing =
     result.profile?.endpointing ??
     (isPerCallerEndpointingOn(env)
@@ -174,6 +176,7 @@ export async function runNightlyStyleLearnerForUser(
       wrote: result.wrote,
       reason: result.reason,
       endpointingEnabled: isPerCallerEndpointingOn(env),
+      supervisorEnabled: supervisorOn,
       docIds: [STYLE_PROFILE_DOC_ID, ENDPOINTING_DOC_ID],
       dimensionCount: POLICY_DIMENSIONS.length,
       forbiddenKeyCount: FORBIDDEN_REWARD_KEYS.length,
@@ -187,39 +190,14 @@ export async function runNightlyStyleLearnerForUser(
     preAction,
     endpointingOverrides: resolveCallerEndpointing(baseEnd, baseHold, learnedEndpointing, env),
     inspected,
+    ...(supervisorOn ? { relationalAudit } : {}),
   };
 }
 
+export * from '../intelligence/adaptation/index.js';
 export {
-  applyPolicyLearningStep,
-  computeDelayedOutcomeReward,
-  computePostActionDriftCorrection,
-  createNeutralInteractionPolicy,
   inspectCallerStyleProfile,
-  isLearnerWriteBlocked,
+  rankGuidanceWithSupervisor,
   resetCallerStyleProfile,
-  resetEndpointingPolicy,
-  resetInteractionPolicy,
-  RewardPurityError,
-  sanitizeEndpointingPolicy,
-  updateEndpointingPolicy,
-  type AccountSafetyStatus,
-  type CircadianOutreachWindow,
-  type DelayedOutcomeObservation,
-  type DelayedOutcomeRewardResult,
-  type DelayedRewardWeights,
-  type EndpointingCallSignal,
-  type EndpointingPolicy,
-  type InspectedDimension,
-  type InspectedPolicyView,
-  type InteractionPolicyProfile,
-  type NightlyAdaptationInput,
-  type NightlyAdaptationResult,
-  type PahfChannelUpdate,
-  type PauseHoldPolicy,
-  type PolicyDimension,
-  type PolicyUpdateOutcome,
-  type PostActionFeedback,
-  type PreActionDecision,
-  type SafetyBlockResult,
+  type RankGuidanceOptions,
 };

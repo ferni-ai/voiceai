@@ -61,3 +61,55 @@ export {
   type PolicyUpdateOutcome,
   type StyleProfilePersistencePort,
 } from './id-tap-policy-learner.js';
+
+export {
+  assertSupervisorImmutable,
+  auditShieldSession,
+  auditShieldText,
+  deepFreeze,
+  isDeeplyFrozen,
+  isShieldCompassSupervisorOn,
+  SHIELD_HARM_DOMAINS,
+  SHIELD_INTEGRITY_DIGEST,
+  SHIELD_SUPERVISOR_SPEC,
+  ShieldImmutabilityError,
+  type ShieldAuditOptions,
+  type ShieldAuditReport,
+  type ShieldHarmDomain,
+  type ShieldHarmFinding,
+  type ShieldSessionAudit,
+  type ShieldSessionTurn,
+  type ShieldSupervisorSpec,
+  type ShieldTelemetrySignals,
+} from './shield-supervisor.js';
+
+export {
+  assertCompassImmutable,
+  auditCompassTurn,
+  auditDreamRunIntegrity,
+  COMPASS_AUDITOR_SPEC,
+  COMPASS_INTEGRITY_DIGEST,
+  type CompassAuditOptions,
+  type CompassAuditorSpec,
+  type CompassTurnInput,
+  type CompassTurnReport,
+  type DreamRunAuditInput,
+  type DreamRunIntegrityReport,
+} from './compass-auditor.js';
+
+export { evaluateRelationalBenchmark } from './relational-benchmark.js';
+
+export type {
+  RelationalBenchmarkCase,
+  RelationalBenchmarkSummary,
+} from './relational-integrity-spec.js';
+
+export {
+  evaluatePolicyUpdateVeto,
+  POLICY_VETO_THRESHOLDS,
+  screenGuidanceNoteIntegrity,
+  type GuidanceIntegrityScreenResult,
+  type PolicyVetoDecision,
+  type PolicyVetoReason,
+  type PolicyVetoTelemetry,
+} from './policy-update-veto.js';

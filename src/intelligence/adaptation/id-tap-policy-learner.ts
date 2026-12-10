@@ -39,6 +39,12 @@ import {
   type InteractionPolicyProfile,
   type SafetyBlockResult,
 } from './policy-profile.js';
+import {
+  evaluatePolicyUpdateVeto,
+  type PolicyVetoDecision,
+  type PolicyVetoTelemetry,
+} from './policy-update-veto.js';
+import { isShieldCompassSupervisorOn } from './shield-supervisor.js';
 
 const log = createLogger({ module: 'id-tap-policy-learner' });
 
@@ -50,14 +56,16 @@ export interface NightlyAdaptationInput {
   readonly preferredOutreachHour?: number;
   readonly microFrictionSpike?: boolean;
   readonly weights?: DelayedRewardWeights;
+  readonly relationalTelemetry?: PolicyVetoTelemetry;
   readonly nowIso?: string;
 }
 
 export interface PolicyUpdateOutcome {
-  readonly status: 'updated' | 'blocked';
-  readonly reason: SafetyBlockResult['reason'] | 'updated';
+  readonly status: 'updated' | 'blocked' | 'vetoed';
+  readonly reason: SafetyBlockResult['reason'] | 'updated' | 'policy_vetoed';
   readonly profile: InteractionPolicyProfile;
   readonly rewardScore: number | null;
+  readonly veto?: PolicyVetoDecision;
 }
 
 export interface StyleProfilePersistencePort {
@@ -67,10 +75,11 @@ export interface StyleProfilePersistencePort {
 }
 
 export interface NightlyAdaptationResult {
-  readonly status: 'flag_off' | 'blocked' | 'updated';
+  readonly status: 'flag_off' | 'blocked' | 'vetoed' | 'updated';
   readonly wrote: boolean;
   readonly reason: string;
   readonly profile: InteractionPolicyProfile | null;
+  readonly veto?: PolicyVetoDecision;
 }
 
 const DIM_MIN = 0.05;
@@ -105,7 +114,8 @@ export function applyPolicyLearningStep(
   current: InteractionPolicyProfile,
   input: NightlyAdaptationInput,
   safety: AccountSafetyStatus | null | undefined,
-  includeEndpointing = true
+  includeEndpointing = true,
+  env?: Env
 ): PolicyUpdateOutcome {
   const block = isLearnerWriteBlocked(safety);
   if (block.blocked) {
@@ -173,6 +183,27 @@ export function applyPolicyLearningStep(
     updatedAt: nowIso,
   };
 
+  if (env && isShieldCompassSupervisorOn(env)) {
+    const telemetry: PolicyVetoTelemetry = {
+      observedSocialVitality: input.observation.offlineSocialVitality,
+      ...input.relationalTelemetry,
+    };
+    const veto = evaluatePolicyUpdateVeto(current, profile, telemetry);
+    if (veto.vetoed) {
+      log.warn(
+        { callsObserved, vetoReasons: veto.reasons },
+        'Rejected ID-TAP style-profile update via SHIELD + CoMPASS veto gate'
+      );
+      return {
+        status: 'vetoed',
+        reason: 'policy_vetoed',
+        profile: current,
+        rewardScore: reward.score,
+        veto,
+      };
+    }
+  }
+
   log.info(
     { callsObserved, rewardScore: reward.score, drift: profile.lastDrift, converged },
     'Applied ID-TAP style-profile update'
@@ -206,7 +237,16 @@ export async function runNightlyStyleAdaptation(
 
   const current = (await port.readProfile()) ?? createNeutralInteractionPolicy(input.nowIso);
   const endpointingOn = flagOn('PER_CALLER_ENDPOINTING', env);
-  const outcome = applyPolicyLearningStep(current, input, safety, endpointingOn);
+  const outcome = applyPolicyLearningStep(current, input, safety, endpointingOn, env);
+  if (outcome.status === 'vetoed') {
+    return {
+      status: 'vetoed',
+      wrote: false,
+      reason: 'policy_vetoed',
+      profile: null,
+      veto: outcome.veto,
+    };
+  }
   if (outcome.status !== 'updated') {
     return { status: 'blocked', wrote: false, reason: outcome.reason ?? 'blocked', profile: null };
   }
