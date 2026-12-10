@@ -14,10 +14,25 @@
  *
  * @module agents/personas/style-profile
  */
+import { flagOn } from '../../config/env-flag.js';
+import {
+  createNeutralInteractionPolicy,
+  inspectInteractionPolicy,
+  isLearnerWriteBlocked,
+  resetInteractionPolicy,
+  type AccountSafetyStatus,
+  type InspectedPolicyView,
+  type InteractionPolicyProfile,
+} from '../../intelligence/adaptation/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { safeSet } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'style-profile' });
+
+export const STYLE_PROFILE_SUBCOLLECTION = 'style_profile';
+export const STYLE_PROFILE_DOC_ID = 'current';
+export const ENDPOINTING_DOC_ID = 'endpointing';
 
 export interface StyleProfile {
   /** Above 1 favours fuller replies, below 1 shorter ones. */
@@ -120,4 +135,223 @@ export function getStyleProfile(
     });
   perSession.set(session, { loading });
   return NEUTRAL_STYLE;
+}
+
+export function isStyleProfileLearnerOn(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return flagOn('STYLE_PROFILE_LEARNER', env);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function isFutureIso(value: unknown, nowMs: number): boolean {
+  if (typeof value !== 'string' || !value) return false;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && parsed > nowMs;
+}
+
+/**
+ * Reads caller minor-hold and active-crisis state fail-closed.
+ * Any unreadable Firestore handle or error returns `guardReadable: false`.
+ */
+export async function readCallerSafetyStatus(
+  userId: string,
+  firestore?: FirebaseFirestore.Firestore | null,
+  nowMs = Date.now()
+): Promise<AccountSafetyStatus> {
+  const db = firestore ?? getFirestoreDb();
+  if (!db || !userId) {
+    return { minorHeld: false, activeCrisis: false, guardReadable: false };
+  }
+  try {
+    const [holdSnap, userSnap] = await Promise.all([
+      db.collection('minor_care_holds').doc(userId).get(),
+      db.collection('bogle_users').doc(userId).get(),
+    ]);
+    const holdData = holdSnap.exists ? asRecord(holdSnap.data()) : {};
+    const userData = userSnap.exists ? asRecord(userSnap.data()) : {};
+    const safetyHold = asRecord(userData.safetyHold);
+
+    const minorHeld =
+      (holdSnap.exists &&
+        (holdData.active === true ||
+          isFutureIso(holdData.heldUntil, nowMs) ||
+          holdData.heldUntil === '1')) ||
+      userData.minorHeld === true ||
+      userData.isMinorHeld === true;
+
+    const activeCrisis =
+      userData.activeCrisis === true ||
+      userData.crisisActive === true ||
+      userData.crisisStatus === 'active' ||
+      safetyHold.active === true;
+
+    return { minorHeld, activeCrisis, guardReadable: true };
+  } catch (error: unknown) {
+    log.warn({ error: String(error) }, 'Safety status unreadable; failing closed');
+    return { minorHeld: false, activeCrisis: false, guardReadable: false };
+  }
+}
+
+export interface StyleProfileWriteOptions {
+  readonly firestore?: FirebaseFirestore.Firestore | null;
+  readonly env?: Record<string, string | undefined>;
+  readonly safety?: AccountSafetyStatus;
+  readonly writeEndpointing?: boolean;
+}
+
+export interface StyleProfileWriteResult {
+  readonly wrote: boolean;
+  readonly reason: string;
+}
+
+/**
+ * Closes the writer gap for `bogle_users/{uid}/style_profile/current`.
+ * No-ops when STYLE_PROFILE_LEARNER is off and fails closed on minorHeld/crisis/unreadable guards.
+ */
+export async function writeStyleProfile(
+  userId: string,
+  profile: InteractionPolicyProfile,
+  options: StyleProfileWriteOptions = {}
+): Promise<StyleProfileWriteResult> {
+  const env = options.env ?? process.env;
+  if (!isStyleProfileLearnerOn(env)) {
+    return { wrote: false, reason: 'flag_off' };
+  }
+  const db = options.firestore ?? getFirestoreDb();
+  if (!db || !userId) {
+    return { wrote: false, reason: 'firestore_unavailable' };
+  }
+  const safety = options.safety ?? (await readCallerSafetyStatus(userId, db));
+  const block = isLearnerWriteBlocked(safety);
+  if (block.blocked) {
+    log.warn({ reason: block.reason }, 'Refused style_profile write (fail-closed)');
+    return { wrote: false, reason: block.reason ?? 'blocked' };
+  }
+
+  const col = db.collection('bogle_users').doc(userId).collection(STYLE_PROFILE_SUBCOLLECTION);
+  await safeSet(col.doc(STYLE_PROFILE_DOC_ID), { ...profile }, { merge: true });
+  if (options.writeEndpointing) {
+    await safeSet(col.doc(ENDPOINTING_DOC_ID), { ...profile.endpointing }, { merge: true });
+  }
+  log.info(
+    {
+      callsObserved: profile.callsObserved,
+      converged: profile.converged,
+      writeEndpointing: Boolean(options.writeEndpointing),
+    },
+    'Persisted learned style_profile'
+  );
+  return { wrote: true, reason: 'updated' };
+}
+
+/** Reads and parses the stored InteractionPolicyProfile (returns null if missing or legacy). */
+export async function readInteractionPolicyProfile(
+  userId: string,
+  firestore?: FirebaseFirestore.Firestore | null
+): Promise<InteractionPolicyProfile | null> {
+  const db = firestore ?? getFirestoreDb();
+  if (!db || !userId) return null;
+  const snap = await db
+    .collection('bogle_users')
+    .doc(userId)
+    .collection(STYLE_PROFILE_SUBCOLLECTION)
+    .doc(STYLE_PROFILE_DOC_ID)
+    .get();
+  if (!snap.exists) return null;
+  const raw = asRecord(snap.data());
+  if (raw.v !== 2 || typeof raw.dimensions !== 'object' || raw.dimensions === null) return null;
+  const base = createNeutralInteractionPolicy();
+  const dims = asRecord(raw.dimensions);
+  const unc = asRecord(raw.uncertainty);
+  const circ = asRecord(raw.circadianOutreachWindow);
+  return {
+    ...base,
+    ...toStyleProfile(raw),
+    dimensions: {
+      directness:
+        typeof dims.directness === 'number' ? dims.directness : base.dimensions.directness,
+      challenge_tolerance:
+        typeof dims.challenge_tolerance === 'number'
+          ? dims.challenge_tolerance
+          : base.dimensions.challenge_tolerance,
+      utterance_brevity:
+        typeof dims.utterance_brevity === 'number'
+          ? dims.utterance_brevity
+          : base.dimensions.utterance_brevity,
+      socratic_vs_directive:
+        typeof dims.socratic_vs_directive === 'number'
+          ? dims.socratic_vs_directive
+          : base.dimensions.socratic_vs_directive,
+      humor_density:
+        typeof dims.humor_density === 'number' ? dims.humor_density : base.dimensions.humor_density,
+    },
+    uncertainty: {
+      directness: typeof unc.directness === 'number' ? unc.directness : base.uncertainty.directness,
+      challenge_tolerance:
+        typeof unc.challenge_tolerance === 'number'
+          ? unc.challenge_tolerance
+          : base.uncertainty.challenge_tolerance,
+      utterance_brevity:
+        typeof unc.utterance_brevity === 'number'
+          ? unc.utterance_brevity
+          : base.uncertainty.utterance_brevity,
+      socratic_vs_directive:
+        typeof unc.socratic_vs_directive === 'number'
+          ? unc.socratic_vs_directive
+          : base.uncertainty.socratic_vs_directive,
+      humor_density:
+        typeof unc.humor_density === 'number' ? unc.humor_density : base.uncertainty.humor_density,
+    },
+    circadianOutreachWindow: {
+      startHour:
+        typeof circ.startHour === 'number'
+          ? circ.startHour
+          : base.circadianOutreachWindow.startHour,
+      endHour:
+        typeof circ.endHour === 'number' ? circ.endHour : base.circadianOutreachWindow.endHour,
+      confidence:
+        typeof circ.confidence === 'number'
+          ? circ.confidence
+          : base.circadianOutreachWindow.confidence,
+    },
+    endpointing:
+      typeof raw.endpointing === 'object' && raw.endpointing !== null
+        ? { ...base.endpointing, ...asRecord(raw.endpointing) }
+        : base.endpointing,
+    callsObserved: typeof raw.callsObserved === 'number' ? raw.callsObserved : 0,
+    lastRewardScore: typeof raw.lastRewardScore === 'number' ? raw.lastRewardScore : 0,
+    lastDrift: typeof raw.lastDrift === 'number' ? raw.lastDrift : 0,
+    converged: raw.converged === true,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : base.updatedAt,
+  };
+}
+
+/** 100% caller-inspectable view of their learned style profile. */
+export async function inspectCallerStyleProfile(
+  userId: string,
+  firestore?: FirebaseFirestore.Firestore | null
+): Promise<InspectedPolicyView> {
+  const existing = await readInteractionPolicyProfile(userId, firestore);
+  return inspectInteractionPolicy(existing ?? createNeutralInteractionPolicy());
+}
+
+/** Instant caller-triggered reset back to neutral style and endpointing defaults. */
+export async function resetCallerStyleProfile(
+  userId: string,
+  firestore?: FirebaseFirestore.Firestore | null,
+  nowIso = new Date().toISOString()
+): Promise<InteractionPolicyProfile> {
+  const reset = resetInteractionPolicy(nowIso);
+  const db = firestore ?? getFirestoreDb();
+  if (db && userId) {
+    const col = db.collection('bogle_users').doc(userId).collection(STYLE_PROFILE_SUBCOLLECTION);
+    await safeSet(col.doc(STYLE_PROFILE_DOC_ID), { ...reset });
+    await safeSet(col.doc(ENDPOINTING_DOC_ID), { ...reset.endpointing });
+    log.info({ reset: true }, 'Reset persisted caller style_profile to neutral');
+  }
+  return reset;
 }
