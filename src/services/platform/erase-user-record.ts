@@ -20,6 +20,8 @@ import { ensureFirebaseAdmin } from '../identity/firebase-auth.js';
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueBqErasure } from '../analytics/bq-erasure.js';
+import { clearDurableAppointmentsCache } from '../stores/appointments-store.js';
+import { clearDurableProjectsCache } from '../stores/projects-store.js';
 import { KEYED_STORES, type KeyedStore } from './erase-other-keys.js';
 import {
   gatherErasureKeys,
@@ -151,6 +153,8 @@ export async function eraseUserRecord(
   // Outreach held in memory goes before and after the sweep, refused from then on (a live session)
   const { eraseUserOutreachData } = await import('../outreach/outreach-intelligence.js');
   await eraseUserOutreachData(userId);
+  clearDurableAppointmentsCache(userId);
+  clearDurableProjectsCache(userId);
   const db = firestore ?? defaultDb();
   // Gathered first: the sweep erases the records the keys are read from
   const keys = keyed.length > 0 ? await gatherKeys(db, userId, keyed) : null;

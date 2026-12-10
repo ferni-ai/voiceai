@@ -148,7 +148,12 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
     'feature_checkins', // texts sent to the person, with their replies
     'local_calendar_events', // the calendar kept when no provider is linked (local-calendar-store.ts)
     'intelligence_queue', // queued turn events holding the person's words (INTELLIGENCE_QUEUE)
-    'relationship_memories' // {uid}_{persona}: shared moments and inside jokes, older agent
+    'relationship_memories', // {uid}_{persona}: shared moments and inside jokes, older agent
+    'durable_workflow_runs', // durable workflow state (execution/firestore-execution-store.ts)
+    'saga_undo_records', // durable compensating undo stack (execution/firestore-execution-store.ts)
+    'resource_frontiers', // per-resource locking leases (execution/firestore-execution-store.ts)
+    'scheduled_appointments', // durable appointments store (services/stores/appointments-store.ts)
+    'user_projects' // durable user projects store (services/stores/projects-store.ts)
   ),
   ...byField('userId', 'answer_cards'), // answer cards (/a/:id), deleted by deleteAnswerCardsForUser
   ...byField('ownerId', 'share_links', 'share_invites', 'voice_households'),
