@@ -77,6 +77,11 @@ describe('concierge waitlist place', () => {
     expect(waitlist("You're waitlist position 4.").position).toBe(4);
   });
 
+  it('reads a digit place that follows letters, as before', () => {
+    // Main reads "table A12 on the list" as place 12; the move keeps that.
+    expect(waitlist('Got it, table A12 on the list.')).toEqual({ waitlist: true, position: 12 });
+  });
+
   it('no waitlist in a plain no', () => {
     expect(waitlist("Sorry, we're fully booked.").waitlist).toBe(false);
   });

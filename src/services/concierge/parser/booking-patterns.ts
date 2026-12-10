@@ -43,7 +43,7 @@ export const WAITLIST_PATTERNS = [
   /(?:wait\s*list|waiting\s+list)\s*(?:position|number)?[:\s]*(\d+)/i,
   // "third on the list"
   new RegExp(
-    String.raw`\b(${Object.keys(ORDINAL_PLACES).join('|')}|\d+(?:st|nd|rd|th)?)\s+on\s+(?:the\s+)?(?:list|wait)`,
+    String.raw`(${Object.keys(ORDINAL_PLACES).join('|')}|\d+(?:st|nd|rd|th)?)\s+on\s+(?:the\s+)?(?:list|wait)`,
     'i'
   ),
 ];
