@@ -25,12 +25,15 @@
  *
  * @module memory/dynamic/fact-sweep
  */
+import { rememberCallerTimeZone, userTimeZone } from '../../utils/caller-time-zone.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { callMomentLine } from '../operations/call-moment.js';
+import { dualWriteFacts, mapDynamicFacts, type DualWriteDeps } from '../writer/facts-dual-write.js';
 import type { ExtractedFact } from './deep-extraction-worker.js';
 import { buildExtractionFirestoreWritePayloads, factDocId } from './extraction-firestore-docs.js';
 import { isValidFact } from './extraction-vector-docs.js';
 import { FACT_SUBJECT_RULE, type CallLine } from './fact-subject.js';
+import { extractionValidity, type ValidityReader } from './fact-validity.js';
 
 const log = createLogger({ module: 'fact-sweep' });
 
@@ -143,6 +146,8 @@ export interface StoredFactRow {
   entityName: string;
   key: string;
   value: string;
+  /** True when the stored fact is marked forgottenAt (kept in dedupe set, never shown in prompts). */
+  forgotten?: boolean;
 }
 
 export interface SweepStore {
@@ -153,58 +158,200 @@ export interface SweepStore {
     userId: string,
     docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
   ) => Promise<number>;
+  /** Optional: writes each new fact document and returns the ids actually created (for dual-write parity). */
+  addCreated?: (
+    userId: string,
+    docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
+  ) => Promise<string[]>;
+  /** Optional: returns the Firestore client for dual-write parity. */
+  getDb?: DualWriteDeps['getDb'];
 }
 
 export type SweepLLM = (prompt: string) => Promise<string | null>;
+export type ForgottenCheck = (text: string) => boolean;
+
+export interface SweepCallInput {
+  userId: string;
+  sessionId: string;
+  startedAt: Date;
+  lines: readonly string[];
+  timeZone?: string;
+}
+
+export interface SweepCallDeps {
+  llm: SweepLLM;
+  store: SweepStore;
+  now?: Date;
+  bothSides?: readonly CallLine[];
+  /**
+   * What the caller asked Ferni to forget. Returning null or throwing fails
+   * closed: nothing is read from the LLM or written. Absent: nothing is forgotten (unit tests).
+   */
+  forgotten?: () => Promise<ForgottenCheck | null>;
+  /** Validity reader (MEMORY_VALIDITY); omitted computes extractionValidity, null disables. */
+  validity?: ValidityReader | null;
+  /** Optional env for dual-write parity checks. */
+  env?: Record<string, string | undefined>;
+  /** Optional dual-write runner (defaults to dualWriteFacts). */
+  dualWrite?: typeof dualWriteFacts;
+  /** Optional Firestore getter for dualWriteFacts (defaults to store.getDb). */
+  getDb?: DualWriteDeps['getDb'];
+  /** Optional proposeFact override for dualWriteFacts (tests). */
+  propose?: DualWriteDeps['propose'];
+}
+
+/** Fails closed if the predicate throws while checking a fact. */
+function isFactForgotten(
+  check: ForgottenCheck,
+  fact: { entityName: unknown; key: unknown; value: unknown; temporalContext?: unknown }
+): boolean {
+  try {
+    const base = `${String(fact.entityName ?? '')} ${String(fact.key ?? '')} ${String(fact.value ?? '')}`;
+    const hasTemporal =
+      typeof fact.temporalContext === 'string' && fact.temporalContext.trim().length > 0;
+    const text = hasTemporal ? `${base} ${String(fact.temporalContext)}` : base;
+    return check(text);
+  } catch {
+    return true;
+  }
+}
+
+async function resolveForgottenFilter(
+  userId: string,
+  loader?: () => Promise<ForgottenCheck | null>
+): Promise<ForgottenCheck | null> {
+  if (!loader) return () => false;
+  try {
+    const resolved = await loader();
+    if (!resolved) {
+      log.warn({ userId: userId.slice(0, 8) }, 'Fact sweep skipped: forgotten topics unreadable');
+      return null;
+    }
+    return resolved;
+  } catch (error) {
+    log.warn(
+      { userId: userId.slice(0, 8), error: error instanceof Error ? error.name : 'unknown' },
+      'Fact sweep skipped: forgotten filter failed'
+    );
+    return null;
+  }
+}
+
+async function resolveSweepValidity(
+  call: Pick<SweepCallInput, 'userId' | 'sessionId' | 'startedAt' | 'timeZone'>,
+  override?: ValidityReader | null
+): Promise<ValidityReader | undefined> {
+  if (override !== undefined) return override ?? undefined;
+  if (call.timeZone && !userTimeZone({ sessionId: call.sessionId, userId: call.userId })) {
+    rememberCallerTimeZone(call.timeZone, call.sessionId);
+  }
+  return extractionValidity(call.userId, {
+    sessionId: call.sessionId,
+    timestamp: call.startedAt,
+  });
+}
+
+async function persistSweepDocs(
+  call: Pick<SweepCallInput, 'userId' | 'sessionId'>,
+  docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>,
+  deps: Pick<SweepCallDeps, 'store' | 'dualWrite' | 'getDb' | 'env' | 'propose'>
+): Promise<number> {
+  if (docs.length === 0) return 0;
+  let createdCount: number;
+  let createdDocs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>;
+  if (deps.store.addCreated) {
+    const createdIds = new Set(await deps.store.addCreated(call.userId, docs));
+    createdCount = createdIds.size;
+    createdDocs = docs.filter((d) => createdIds.has(d.id));
+  } else {
+    createdCount = await deps.store.add(call.userId, docs);
+    createdDocs = createdCount > 0 ? docs : [];
+  }
+  if (createdDocs.length > 0) {
+    const runDualWrite = deps.dualWrite ?? dualWriteFacts;
+    const toFacts = (): ReturnType<typeof mapDynamicFacts> =>
+      mapDynamicFacts(
+        createdDocs.map((d): [Record<string, unknown>, string] => [d.data, d.id]),
+        call.sessionId,
+        []
+      );
+    await runDualWrite(call.userId, 'dynamic_facts', toFacts, {
+      getDb: deps.getDb ?? deps.store.getDb ?? (() => null),
+      ...(deps.env ? { env: deps.env } : {}),
+      ...(deps.propose ? { propose: deps.propose } : {}),
+    });
+  }
+  return createdCount;
+}
 
 /**
  * Reads the call's caller lines in windows and stores the facts not already
  * known. Returns how many were added. Windows run one after another, each
  * seeing the facts the earlier ones found.
  */
-export async function sweepCall(
-  call: {
-    userId: string;
-    sessionId: string;
-    startedAt: Date;
-    lines: readonly string[];
-    timeZone?: string;
-  },
-  /** bothSides (FACT_SUBJECT_GUARD on): the whole call, both speakers in order. */
-  deps: { llm: SweepLLM; store: SweepStore; now?: Date; bothSides?: readonly CallLine[] }
-): Promise<number> {
+export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Promise<number> {
   const { store, bothSides } = deps;
   const windows = sweepWindows(call.lines);
   if (windows.length === 0) return 0;
+
+  const isForgottenText = await resolveForgottenFilter(call.userId, deps.forgotten);
+  if (!isForgottenText) return 0;
+
+  const validity = await resolveSweepValidity(call, deps.validity);
   const stored = await store.facts(call.userId);
   const seen = new Set(stored.map((f) => factDocId(f.entityName, f.key, f.value)));
-  const known = stored.slice(0, MAX_KNOWN).map((f) => `${f.entityName} | ${f.key} = ${f.value}`);
+  const known = stored
+    .filter((f) => !f.forgotten && !isFactForgotten(isForgottenText, f))
+    .slice(0, MAX_KNOWN)
+    .map((f) => `${f.entityName} | ${f.key} = ${f.value}`);
   const moment = callMomentLine(call.startedAt, call.timeZone);
   const at = (deps.now ?? new Date()).toISOString();
   let added = 0;
+  let droppedForgotten = 0;
+
   for (const window of windows) {
     const tagged = bothSides ? windowCall(window, bothSides) : undefined;
     // One window at a time, so each sees what the earlier ones found.
     // eslint-disable-next-line no-await-in-loop
     const found = parseSweep(await deps.llm(sweepPrompt(window, known, moment, tagged)));
+    const allowedFound = found.filter((f) => {
+      if (isFactForgotten(isForgottenText, f)) {
+        droppedForgotten++;
+        return false;
+      }
+      return true;
+    });
     const { facts } = buildExtractionFirestoreWritePayloads(
       call.userId,
-      { entities: [], facts: found, relationships: [] },
-      { sessionId: call.sessionId, turnNumber: window.start, writer: 'sweep' },
+      { entities: [], facts: allowedFound, relationships: [] },
+      {
+        sessionId: call.sessionId,
+        turnNumber: window.start,
+        writer: 'sweep',
+        ...(validity ? { validity } : {}),
+      },
       at,
       log
     );
     const docs = facts
-      .map((data) => ({
-        id: factDocId(String(data.entityName), String(data.key), String(data.value)),
-        data: { ...data, source: 'call_sweep' } as Record<string, unknown>,
-      }))
+      .map((data) => {
+        const docData: Record<string, unknown> = { ...data, source: 'call_sweep' };
+        return {
+          id: factDocId(String(data.entityName), String(data.key), String(data.value)),
+          data: docData,
+        };
+      })
       .filter((d) => !seen.has(d.id));
     for (const d of docs) seen.add(d.id);
-    // Later windows see what earlier ones found.
-    known.push(...found.map((f) => `${f.entityName} | ${f.key} = ${f.value}`));
+    known.push(...allowedFound.map((f) => `${f.entityName} | ${f.key} = ${f.value}`));
     // eslint-disable-next-line no-await-in-loop
-    if (docs.length > 0) added += await store.add(call.userId, docs);
+    added += await persistSweepDocs(call, docs, deps);
+  }
+  if (droppedForgotten > 0) {
+    log.info(
+      { userId: call.userId.slice(0, 8), droppedForgotten },
+      'Fact sweep dropped forgotten facts'
+    );
   }
   if (added > 0)
     log.info({ userId: call.userId.slice(0, 8), added, windows: windows.length }, 'Call swept');

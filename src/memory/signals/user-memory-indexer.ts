@@ -162,18 +162,21 @@ export async function indexUserMemories(
   }
 
   try {
-    // 1. Index conversation summaries
-    const summariesSnapshot = await readCallSummaries(db, userId, { limit: maxSummaries });
+    // 1. Index conversation summaries (include forgotten so stale vectors are purged below)
+    const summariesSnapshot = await readCallSummaries(db, userId, { limit: maxSummaries, includeForgotten: true });
 
     for (const doc of summariesSnapshot.docs) {
       const summary = doc.data();
       const text = summary.summary || summary.text || summary.content;
-
+      if (summary.forgottenAt != null) {
+        await dropForgotten(doc.id, result);
+        continue;
+      }
       if (!text || typeof text !== 'string' || text.length < 10) {
         result.skipped++;
         continue;
       }
-      if (summary.forgottenAt != null || isForgotten(text, forgotten)) {
+      if (isForgotten(text, forgotten)) {
         await dropForgotten(doc.id, result);
         continue;
       }
