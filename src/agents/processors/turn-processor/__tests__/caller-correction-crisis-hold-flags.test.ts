@@ -484,10 +484,19 @@ describe('CRISIS_ADJUDICATOR=live with the tests-only switch', () => {
   });
 });
 
-describe('CRISIS_ADJUDICATOR=live without the switch', () => {
-  it('A3 runs as shadow: a checkin changes nothing, held', async () => {
+describe('CRISIS_ADJUDICATOR=live without the switch (live is no longer held)', () => {
+  it('A3 runs live: a checkin is the soft check, held, nothing written', async () => {
     vi.stubEnv('CRISIS_ADJUDICATOR', 'live');
     h.adjudicator = 'checkin';
+    const turn = await oneTurn(ORDINARY, 'crisis');
+    expect(turn.crisis?.softCheck).toBe(true);
+    expect(turn.writes).toBe(0);
+    expectReads({ classifier: 1, adjudicator: 1 });
+  });
+
+  it('A3 runs live: an escalate keeps the crisis reading', async () => {
+    vi.stubEnv('CRISIS_ADJUDICATOR', 'live');
+    h.adjudicator = 'escalate';
     const turn = await oneTurn(ORDINARY, 'crisis');
     expect(turn.crisis).toMatchObject({ isCrisis: true });
     expect(turn.crisis?.softCheck).toBeUndefined();
