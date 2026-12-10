@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "isTransferRequestOnly",
+    "transferRequestIsEveryday"
+  ],
+  "screened": [
+    "isTransferRequestOnly",
+    "transferRequestIsEveryday"
+  ],
+  "previouslyScreened": [
+    "isTransferRequestOnly",
+    "transferRequestIsEveryday"
+  ]
+}

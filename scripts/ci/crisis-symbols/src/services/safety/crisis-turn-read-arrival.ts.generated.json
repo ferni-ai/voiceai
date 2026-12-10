@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "nextTurnRead",
+    "noteTurnRead"
+  ],
+  "screened": [
+    "nextTurnRead",
+    "noteTurnRead"
+  ],
+  "previouslyScreened": [
+    "nextTurnRead",
+    "noteTurnRead"
+  ]
+}

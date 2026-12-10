@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "HEARD_IN_A_TRANSFER",
+    "aliasesInTransfer"
+  ],
+  "screened": [
+    "HEARD_IN_A_TRANSFER",
+    "aliasesInTransfer"
+  ],
+  "previouslyScreened": [
+    "HEARD_IN_A_TRANSFER",
+    "aliasesInTransfer"
+  ]
+}

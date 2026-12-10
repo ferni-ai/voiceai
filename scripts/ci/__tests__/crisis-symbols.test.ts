@@ -4,7 +4,7 @@
  * so it runs in the unit suite, not the CI check.
  */
 import { execFileSync } from 'child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,21 +13,25 @@ import {
   baseForEvent,
   baseSymbols,
   builtInNames,
+  crisisSymbolFiles,
   crisisSymbols,
   droppedFromScreen,
+  LEGACY_SYMBOLS,
   lostFromHistory,
   ownDeclarations,
   symbolsInRepo,
   symbolsPath,
   type BaseRead,
-  type CrisisSymbols,
 } from '../crisis-symbols.js';
+import { inTwoFiles, readSymbolsDir, RETIRED, unionOf } from '../crisis-symbols-store.js';
 
 const ROOT = join(__dirname, '../../..');
 const PERSONA = 'src/personas/bundles/x/content.ts';
-const committed = JSON.parse(readFileSync(symbolsPath(), 'utf8')) as CrisisSymbols;
+const committedFiles = readSymbolsDir(symbolsPath());
+const committed = unionOf(committedFiles);
 // Derived once, at collection: it parses every source file (about 2 s).
-const derived = crisisSymbols(ROOT, committed.previouslyScreened);
+const derivedFiles = crisisSymbolFiles(ROOT, committedFiles);
+const derived = unionOf(derivedFiles);
 
 describe('crisis symbols', () => {
   it("crisisSymbols matches the crisis modules' exports", () => {
@@ -37,6 +41,24 @@ describe('crisis symbols', () => {
     expect(committed).toEqual(derived);
     expect(loadPolicy().lanes.crisis.symbols).toEqual(derived.screened);
   });
+
+  it("each file holds exactly its owning module's names, and no name is in two files", () => {
+    // The union above can't see a name moved between files; one file per owner is what
+    // keeps two PRs adding exports to different modules off each other's lines.
+    // On failure: node --experimental-strip-types scripts/ci/crisis-symbols.ts --write
+    expect(committedFiles).toEqual(derivedFiles);
+    expect(inTwoFiles(committedFiles)).toEqual([]);
+    // Every file is a crisis module's own, or the retired names'.
+    const modules = new Set(
+      execFileSync('git', ['ls-files', 'src'], { cwd: ROOT, encoding: 'utf8' }).split('\n')
+    );
+    const strays = [...committedFiles].filter(
+      ([owner, names]) => owner !== RETIRED && !modules.has(owner) && names.exported.length > 0
+    );
+    expect(strays.map(([owner]) => owner)).toEqual([]);
+    expect(committedFiles.size).toBeGreaterThan(300);
+    expect(derived).toEqual(crisisSymbols(ROOT, committed.previouslyScreened));
+  }, 120_000);
 
   it('only crisis modules under src/ are scanned, not crisis-path tooling', () => {
     // scripts/ci/crisis-symbols.ts and scripts/voice-eval/release-check.mjs are crisis
@@ -132,9 +154,11 @@ describe('crisis symbols', () => {
         encoding: 'utf8',
         stdio: 'pipe',
       }).trim();
-    /** Commit a symbols file whose history is `names`; returns the commit. */
-    const commitSymbols = (cwd: string, names: string[]): string => {
-      const file = join(cwd, symbolsInRepo());
+    /** Commit a symbols folder whose history is `names` (or the old single file); returns the commit. */
+    const commitSymbols = (cwd: string, names: string[], legacy = false): string => {
+      const file = legacy
+        ? join(cwd, LEGACY_SYMBOLS)
+        : join(cwd, symbolsInRepo(), `${RETIRED}.generated.json`);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({ ...committed, previouslyScreened: names }));
       run(cwd, 'add', '-A');
@@ -173,6 +197,39 @@ describe('crisis symbols', () => {
       const read = baseForEvent(checkout, queue({ merge_group: { base_sha: sha } }), none);
       expect(read.failure).toBeUndefined();
       expect(read.symbols?.previouslyScreened).toEqual(['alphaName']);
+    });
+
+    it('a base from before the split is read from its single file, and still catches a drop', () => {
+      const upstream = repo();
+      run(upstream, 'init', '-q');
+      const sha = commitSymbols(upstream, ['alphaName', 'betaName'], true);
+      const checkout = repo();
+      run(checkout, 'init', '-q');
+      run(checkout, 'remote', 'add', 'origin', `file://${upstream}`);
+      const read = baseForEvent(checkout, queue({ merge_group: { base_sha: sha } }), none);
+      expect(read.failure).toBeUndefined();
+      expect(read.symbols?.previouslyScreened).toEqual(['alphaName', 'betaName']);
+      const dropped = { ...committed, previouslyScreened: ['alphaName'] };
+      expect(read.symbols && lostFromHistory(dropped, read.symbols)).toEqual(['betaName']);
+    });
+
+    it('a base with the folder reads every file in it, not one', () => {
+      const checkout = repo();
+      run(checkout, 'init', '-q');
+      const dir = join(checkout, symbolsInRepo());
+      for (const [owner, name] of [
+        ['src/a.ts', 'alphaName'],
+        ['src/b/c.ts', 'gammaName'],
+      ]) {
+        mkdirSync(dirname(join(dir, owner)), { recursive: true });
+        const names = { exported: [name], screened: [name], previouslyScreened: [name] };
+        writeFileSync(join(dir, `${owner}.generated.json`), JSON.stringify(names));
+      }
+      run(checkout, 'add', '-A');
+      run(checkout, 'commit', '-q', '--no-gpg-sign', '-m', 'two files');
+      const sha = run(checkout, 'rev-parse', 'HEAD');
+      const read = baseForEvent(checkout, queue({ merge_group: { base_sha: sha } }), none);
+      expect(read.symbols?.previouslyScreened).toEqual(['alphaName', 'gammaName']);
     });
 
     it('merge_group is red when the fetch fails, naming the sha and the fetch', () => {

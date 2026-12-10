@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "openerAsked",
+    "threadInBudget"
+  ],
+  "screened": [
+    "openerAsked",
+    "threadInBudget"
+  ],
+  "previouslyScreened": [
+    "openerAsked",
+    "threadInBudget"
+  ]
+}

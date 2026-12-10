@@ -1,0 +1,18 @@
+{
+  "exported": [
+    "callTranscript",
+    "callerWords",
+    "crisisScriptFor",
+    "sessionScope"
+  ],
+  "screened": [
+    "callTranscript",
+    "crisisScriptFor",
+    "sessionScope"
+  ],
+  "previouslyScreened": [
+    "callTranscript",
+    "crisisScriptFor",
+    "sessionScope"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "exported": [
+    "SAFETY_WHOLE_WORD_SITES"
+  ],
+  "screened": [
+    "SAFETY_WHOLE_WORD_SITES"
+  ],
+  "previouslyScreened": [
+    "SAFETY_WHOLE_WORD_SITES"
+  ]
+}

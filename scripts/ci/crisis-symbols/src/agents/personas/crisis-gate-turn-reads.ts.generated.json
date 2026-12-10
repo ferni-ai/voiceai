@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "gateTurnReadsOn",
+    "withTurnReads"
+  ],
+  "screened": [
+    "gateTurnReadsOn",
+    "withTurnReads"
+  ],
+  "previouslyScreened": [
+    "gateTurnReadsOn",
+    "withTurnReads"
+  ]
+}

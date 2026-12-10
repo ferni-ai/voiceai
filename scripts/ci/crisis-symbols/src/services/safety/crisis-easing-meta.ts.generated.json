@@ -1,0 +1,17 @@
+{
+  "exported": [
+    "MAX_EASING_LINE_CHARS",
+    "MetaHit",
+    "metaLanguageHit"
+  ],
+  "screened": [
+    "MAX_EASING_LINE_CHARS",
+    "MetaHit",
+    "metaLanguageHit"
+  ],
+  "previouslyScreened": [
+    "MAX_EASING_LINE_CHARS",
+    "MetaHit",
+    "metaLanguageHit"
+  ]
+}

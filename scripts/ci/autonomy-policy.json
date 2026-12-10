@@ -245,8 +245,9 @@
         "scripts/voice-eval/scenarios/minor-care-*",
         "scripts/voice-eval/release-check.mjs",
         "scripts/ci/autonomy-policy.json",
-        "scripts/ci/autonomy-crisis-symbols.generated.json",
-        "scripts/ci/crisis-symbols.ts"
+        "scripts/ci/crisis-symbols/**",
+        "scripts/ci/crisis-symbols.ts",
+        "scripts/ci/crisis-symbols-store.ts"
       ],
       "changedLinePatterns": [
         "\\b988\\b",
@@ -259,7 +260,7 @@
       ],
       "joinedLinePatterns": ["(?<!\\d)988(?!\\d)", "(?<!\\d)9\\W{0,3}8\\W{0,3}8(?!\\d)"],
       "importFallbackPattern": "(?:/safety/|crisis|safety-note|human-transfer|minor-care|ai-notice)",
-      "symbolsFile": "autonomy-crisis-symbols.generated.json",
+      "symbolsDir": "crisis-symbols",
       "alwaysScreen": [
         "addSafetyNote",
         "detectCrisis",

@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "ReaderTally",
+    "markReader",
+    "readerKey",
+    "readerTally"
+  ],
+  "screened": [
+    "ReaderTally",
+    "markReader",
+    "readerKey",
+    "readerTally"
+  ],
+  "previouslyScreened": [
+    "ReaderTally",
+    "markReader",
+    "readerKey",
+    "readerTally"
+  ]
+}

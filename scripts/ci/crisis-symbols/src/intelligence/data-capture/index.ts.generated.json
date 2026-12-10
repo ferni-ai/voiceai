@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "captureDataBetterThanHuman",
+    "processDataCapture"
+  ],
+  "screened": [
+    "captureDataBetterThanHuman",
+    "processDataCapture"
+  ],
+  "previouslyScreened": [
+    "captureDataBetterThanHuman",
+    "processDataCapture"
+  ]
+}

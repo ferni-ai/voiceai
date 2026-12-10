@@ -1,0 +1,17 @@
+{
+  "exported": [
+    "CRISIS_HEAVY_FEELINGS_RULES",
+    "hasHeavyRiskShape",
+    "resolveCrisisHeavyFeelings"
+  ],
+  "screened": [
+    "CRISIS_HEAVY_FEELINGS_RULES",
+    "hasHeavyRiskShape",
+    "resolveCrisisHeavyFeelings"
+  ],
+  "previouslyScreened": [
+    "CRISIS_HEAVY_FEELINGS_RULES",
+    "hasHeavyRiskShape",
+    "resolveCrisisHeavyFeelings"
+  ]
+}

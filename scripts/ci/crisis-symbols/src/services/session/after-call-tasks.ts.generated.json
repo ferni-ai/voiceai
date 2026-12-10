@@ -1,0 +1,38 @@
+{
+  "exported": [
+    "AfterCallContext",
+    "AfterCallTask",
+    "AfterCallTurn",
+    "clearAfterCallTasks",
+    "drainAfterCallTasks",
+    "pendingAfterCallTasks",
+    "registerAfterCallTask",
+    "registeredAfterCallTasks",
+    "runAfterCall",
+    "runAfterCallTasks"
+  ],
+  "screened": [
+    "AfterCallContext",
+    "AfterCallTask",
+    "AfterCallTurn",
+    "clearAfterCallTasks",
+    "drainAfterCallTasks",
+    "pendingAfterCallTasks",
+    "registerAfterCallTask",
+    "registeredAfterCallTasks",
+    "runAfterCall",
+    "runAfterCallTasks"
+  ],
+  "previouslyScreened": [
+    "AfterCallContext",
+    "AfterCallTask",
+    "AfterCallTurn",
+    "clearAfterCallTasks",
+    "drainAfterCallTasks",
+    "pendingAfterCallTasks",
+    "registerAfterCallTask",
+    "registeredAfterCallTasks",
+    "runAfterCall",
+    "runAfterCallTasks"
+  ]
+}

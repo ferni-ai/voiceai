@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "BEREAVED_GUIDANCE",
+    "WHO_BEREAVED",
+    "WHO_SELF_AND_OTHER",
+    "whoGuidance"
+  ],
+  "screened": [
+    "BEREAVED_GUIDANCE",
+    "WHO_BEREAVED",
+    "WHO_SELF_AND_OTHER",
+    "whoGuidance"
+  ],
+  "previouslyScreened": [
+    "BEREAVED_GUIDANCE",
+    "WHO_BEREAVED",
+    "WHO_SELF_AND_OTHER",
+    "whoGuidance"
+  ]
+}

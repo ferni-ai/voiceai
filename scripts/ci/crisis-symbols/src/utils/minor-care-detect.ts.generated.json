@@ -1,0 +1,17 @@
+{
+  "exported": [
+    "askedAboutAge",
+    "lastFerniLine",
+    "statesUnder18"
+  ],
+  "screened": [
+    "askedAboutAge",
+    "lastFerniLine",
+    "statesUnder18"
+  ],
+  "previouslyScreened": [
+    "askedAboutAge",
+    "lastFerniLine",
+    "statesUnder18"
+  ]
+}

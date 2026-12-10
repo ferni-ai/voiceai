@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "SessionInitContext",
+    "SessionInitResult",
+    "UserDataInit",
+    "initializeSession"
+  ],
+  "screened": [
+    "SessionInitContext",
+    "SessionInitResult",
+    "UserDataInit",
+    "initializeSession"
+  ],
+  "previouslyScreened": [
+    "SessionInitContext",
+    "SessionInitResult",
+    "UserDataInit",
+    "initializeSession"
+  ]
+}

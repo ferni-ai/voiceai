@@ -1,0 +1,14 @@
+{
+  "exported": [
+    "SmsReplyReads",
+    "defaultSmsReplyReads"
+  ],
+  "screened": [
+    "SmsReplyReads",
+    "defaultSmsReplyReads"
+  ],
+  "previouslyScreened": [
+    "SmsReplyReads",
+    "defaultSmsReplyReads"
+  ]
+}
