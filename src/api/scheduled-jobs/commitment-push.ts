@@ -19,6 +19,11 @@ import {
 import { shownRows, singleWriterFor } from '../../services/superhuman/commitment-single-writer.js';
 import { commitmentsShown } from '../../services/superhuman/commitment-forget.js';
 import { proactiveUserIds } from '../../services/outreach/proactive-channels/proactive-tick.js';
+import {
+  evaluateProactiveDispatchIfEnabled,
+  isProactiveDispatchGateEnabled,
+  type ProactiveDispatchRequest,
+} from '../../intelligence/prediction/index.js';
 import { storedTextForOwner } from '../../tools/domains/proactive/outreach/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -90,6 +95,11 @@ export interface PushDeps {
   scan?: (now: number) => Promise<DueCommitment[]>;
   send: (userId: string, message: string, commitmentId: string) => Promise<boolean>;
   store?: CommitmentStore;
+  env?: Record<string, string | undefined>;
+  gateContext?: (
+    userId: string,
+    commitment: OpenCommitment
+  ) => Promise<Partial<ProactiveDispatchRequest>> | Partial<ProactiveDispatchRequest>;
 }
 
 /** Push one follow-up per caller whose commitment is due. Returns how many were sent. */
@@ -105,11 +115,30 @@ export async function sendCommitmentPushes(
   });
   // Proactive check-ins (PROACTIVE_CHANNELS) ask these users themselves.
   const proactive = new Set(due.length > 0 ? await proactiveUserIds() : []);
+  const gateEnabled = isProactiveDispatchGateEnabled(deps.env);
   let sent = 0;
   for (const { userId, commitment } of due) {
     if (proactive.has(userId)) continue;
     // Inside the try: one person's row that can't be read or screened skips only them.
     try {
+      if (gateEnabled) {
+        const extra = deps.gateContext ? await deps.gateContext(userId, commitment) : undefined;
+        const decision = evaluateProactiveDispatchIfEnabled(
+          {
+            channel: 'commitment-push',
+            nowIso: new Date(now).toISOString(),
+            ...extra,
+          },
+          deps.env
+        );
+        if (decision && decision.decision !== 'allow') {
+          log.info(
+            { userId: userId.slice(0, 8), decision: decision.decision, reason: decision.reason },
+            'Commitment push gated'
+          );
+          continue;
+        }
+      }
       const message = pushMessage(commitment);
       if (!storedTextForOwner([message], { site: 'commitment-push', userId })) continue;
       if (!(await deps.send(userId, message, commitment.id))) continue;

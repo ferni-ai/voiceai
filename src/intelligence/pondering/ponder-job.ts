@@ -70,10 +70,30 @@ function instantOf(x: unknown): Date | undefined {
 
 export type SkipReason = 'no-record' | 'opted-out' | 'inactive';
 
+interface PonderGateCandidate {
+  readonly uid: string;
+  readonly now: Date;
+  readonly timeZone: string;
+  readonly crisisActive?: boolean;
+  readonly minorHold?: boolean;
+  readonly focusHold?: boolean;
+}
+
+export type PonderDispatchGate = (
+  candidate: PonderGateCandidate
+) =>
+  | Promise<{ readonly decision: 'allow' | 'defer' | 'suppress'; readonly reason: string } | null>
+  | { readonly decision: 'allow' | 'defer' | 'suppress'; readonly reason: string }
+  | null;
+
 interface Candidate {
   entry: DueEntry;
   recent: RecentCalls;
   avoid: string[];
+  timeZone: string;
+  crisisActive: boolean;
+  minorHold: boolean;
+  focusHold: boolean;
 }
 
 /** What the job needs to know about one cohort member, or why they are skipped. */
@@ -98,8 +118,9 @@ async function candidate(
     user.collection('memory_state').doc('forgotten').get(),
   ]);
   const p = pondered.exists ? (pondered.data() ?? {}) : {};
-  const zone = [prefs.timezone, data.timezone].find((z) => typeof z === 'string') as
-    string | undefined;
+  const zone =
+    ([prefs.timezone, data.timezone].find((z) => typeof z === 'string') as string | undefined) ??
+    DEFAULT_ZONE;
   const entry: DueEntry = {
     uid,
     lastCallEnd,
@@ -107,7 +128,7 @@ async function candidate(
     dueAt: ponderDueAt({
       lastCallEnd,
       recentCallEnds: recent.callEnds,
-      timeZone: zone ?? DEFAULT_ZONE,
+      timeZone: zone,
       uid,
     }),
   };
@@ -116,7 +137,15 @@ async function candidate(
     ...strings(prefs.topicsToAvoid),
     ...strings(data.avoidTopics),
   ];
-  return { entry, recent, avoid };
+  return {
+    entry,
+    recent,
+    avoid,
+    timeZone: zone,
+    crisisActive: data.crisisActive === true || prefs.crisisActive === true,
+    minorHold: data.minorHold === true || data.isMinor === true,
+    focusHold: data.focusHold === true || prefs.focusHold === true,
+  };
 }
 
 function bounded(llm: PonderLlm, ms: number): PonderLlm {
@@ -146,6 +175,8 @@ export interface PonderJobOptions {
   budgetMs?: number;
   /** Who has PONDERING on through their own cohort flags; injected by the job route. */
   holders?: () => Promise<string[]>;
+  /** Optional unified ProactiveDispatchGate hook; omitted when PROACTIVE_DISPATCH_GATE is off. */
+  dispatchGate?: PonderDispatchGate;
 }
 
 export interface PonderJobResult {
@@ -207,19 +238,35 @@ interface PassOptions {
   dryRun: boolean;
   /** No caller is started after this (epoch ms). */
   deadline: number;
+  dispatchGate?: PonderDispatchGate;
 }
 
 async function ponderDue(
   { db, now, result }: Poll,
   due: readonly DueEntry[],
   ready: ReadonlyMap<string, Candidate>,
-  { llm, envFor, dryRun, deadline }: PassOptions
+  { llm, envFor, dryRun, deadline, dispatchGate }: PassOptions
 ): Promise<void> {
   // One model call at a time, so the poll's cost and duration stay bounded.
   for (const { uid } of due) {
     const c = ready.get(uid);
     if (!c || Date.now() > deadline) break;
     try {
+      if (dispatchGate) {
+        // eslint-disable-next-line no-await-in-loop
+        const gated = await dispatchGate({
+          uid,
+          now,
+          timeZone: c.timeZone,
+          crisisActive: c.crisisActive,
+          minorHold: c.minorHold,
+          focusHold: c.focusHold,
+        });
+        if (gated && gated.decision !== 'allow') {
+          result.results.push({ uid, status: `gated:${gated.reason}` });
+          continue;
+        }
+      }
       // eslint-disable-next-line no-await-in-loop
       const out = await ponderUser(db, uid, llm, {
         now,
@@ -249,6 +296,7 @@ export async function runPonderingJob(
     perUserTimeoutMs = PER_USER_TIMEOUT_MS,
     budgetMs = POLL_BUDGET_MS,
     holders,
+    dispatchGate,
   }: PonderJobOptions = {}
 ): Promise<PonderJobResult> {
   const result = emptyResult();
@@ -269,6 +317,12 @@ export async function runPonderingJob(
   const think = bounded(llm, perUserTimeoutMs);
   const deadline = started + budgetMs;
   const envFor = (uid: string): typeof env => (own.has(uid) ? { ...env, PONDERING: 'on' } : env);
-  await ponderDue({ db, now, result }, due, ready, { llm: think, envFor, dryRun, deadline });
+  await ponderDue({ db, now, result }, due, ready, {
+    llm: think,
+    envFor,
+    dryRun,
+    deadline,
+    dispatchGate,
+  });
   return result;
 }

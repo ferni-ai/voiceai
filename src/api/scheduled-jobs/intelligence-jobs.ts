@@ -12,7 +12,15 @@ import { logJobRun, type JobRunCounts } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { readCallSummaries } from '../../memory/storage/call-summaries.js';
 import { sendJson } from './helpers.js';
-import type { PonderJobResult } from '../../intelligence/pondering/ponder-job.js';
+import type {
+  PonderDispatchGate,
+  PonderJobResult,
+} from '../../intelligence/pondering/ponder-job.js';
+import {
+  evaluateProactiveDispatchGate,
+  isProactiveDispatchGateEnabled,
+  type ReachWindow,
+} from '../../intelligence/prediction/index.js';
 
 const log = createLogger({ module: 'IntelligenceJobs' });
 
@@ -282,6 +290,27 @@ function ponderingRunCounts(stats: Omit<PonderJobResult, 'results'>): JobRunCoun
 }
 
 /**
+ * Build the flag-gated ProactiveDispatchGate hook for pondering.
+ * Returns `undefined` when PROACTIVE_DISPATCH_GATE is off (strict zero-op).
+ */
+export function buildPonderingDispatchGate(
+  env: Record<string, string | undefined> = process.env,
+  reachWindows: readonly ReachWindow[] = [{ startHour: 0, endHour: 24 }]
+): PonderDispatchGate | undefined {
+  if (!isProactiveDispatchGateEnabled(env)) return undefined;
+  return (candidate) =>
+    evaluateProactiveDispatchGate({
+      channel: 'pondering',
+      nowIso: candidate.now.toISOString(),
+      timeZone: candidate.timeZone,
+      crisisActive: candidate.crisisActive,
+      minorHold: candidate.minorHold,
+      focusHold: candidate.focusHold,
+      reachWindows,
+    });
+}
+
+/**
  * Nightly pondering (intelligence/pondering/ponder-job.ts): hourly poll that
  * ponders the cohort's callers whose night slot has come. Off unless
  * PONDERING=on, here or in the person's own cohort flags.
@@ -299,6 +328,7 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
       callLLM(prompt, { maxTokens: 1500, temperature: 0.4 });
     const { results: _results, ...stats } = await runPonderingJob(db, llm, {
       holders: () => usersWithFlag('PONDERING'),
+      dispatchGate: buildPonderingDispatchGate(),
     });
     const durationMs = Date.now() - startTime;
     log.info({ ...stats, durationMs }, 'Pondering poll completed');
