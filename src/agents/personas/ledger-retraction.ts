@@ -11,7 +11,7 @@
  */
 
 import { consistentWithBiography, lifeFactsOnly, notTheCallers } from './life-ledger.js';
-import { notInBiography, ownFactsEnabled } from './self-memory-own.js';
+import { notInBiography, ownFactsEnabled, withoutHisPeople } from './self-memory-own.js';
 
 export interface StoredFact {
   id: string;
@@ -36,13 +36,20 @@ export async function planRetractions(
   own = ownFactsEnabled()
 ): Promise<Retraction[]> {
   const out: Retraction[] = [];
-  const life = new Set(lifeFactsOnly(facts.map((f) => f.fact), own));
-  const mine = new Set(notTheCallers([...life], callerNames, personaName, own ? biography : ''));
+  const life = new Set(
+    lifeFactsOnly(
+      facts.map((f) => f.fact),
+      own
+    )
+  );
+  const names = own ? withoutHisPeople(callerNames, biography) : callerNames;
+  const mine = new Set(notTheCallers([...life], names, personaName));
   const left: StoredFact[] = [];
   for (const f of facts) {
     if (!life.has(f.fact)) out.push({ ...f, reason: 'not-his-life' });
     else if (!mine.has(f.fact)) out.push({ ...f, reason: 'callers' });
-    else if (own && notInBiography(f.fact, biography, personaName)) out.push({ ...f, reason: 'not-in-biography' });
+    else if (own && notInBiography(f.fact, biography, personaName))
+      out.push({ ...f, reason: 'not-in-biography' });
     else left.push(f);
   }
   for (let i = 0; i < left.length; i += CHUNK) {

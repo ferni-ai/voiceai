@@ -12,7 +12,7 @@ import {
   type LedgerFact,
   type LedgerStore,
 } from '../life-ledger.js';
-import { notInBiography, ownFactsEnabled } from '../self-memory-own.js';
+import { notInBiography, ownFactsEnabled, withoutHisPeople } from '../self-memory-own.js';
 
 /** Shaped like his biography-core.md: his people, his job, his homes. */
 const BIO =
@@ -78,7 +78,7 @@ describe('lifeFactsOnly with the own-facts rules', () => {
   });
 });
 
-describe('notTheCallers with the biography', () => {
+describe('withoutHisPeople: caller names his biography gives his own people', () => {
   const facts = [
     "Ferni's mentor Tanaka-san hiked the ridge trail with him on Sundays",
     "Ferni's team includes Maya and Peter",
@@ -91,7 +91,9 @@ describe('notTheCallers with the biography', () => {
   });
 
   it('keeps names his biography gives his people, still drops the caller pet, when on', () => {
-    expect(notTheCallers(facts, callers, 'Ferni', BIO)).toEqual(facts.slice(0, 2));
+    expect(notTheCallers(facts, withoutHisPeople(callers, BIO), 'Ferni')).toEqual(
+      facts.slice(0, 2)
+    );
   });
 });
 
@@ -161,20 +163,59 @@ describe('a job by its object, and a home after an adverb or "who"', () => {
   });
 });
 
+describe('more ways to say a job or a home', () => {
+  it.each([
+    'Ferni now works at Corvadyne',
+    'Ferni still works for Corvadyne',
+    'Ferni works at iQuill',
+    'Ferni works at 9Lantern',
+    'Ferni works at the Halvorsen Group',
+    'Ferni is employed at Corvadyne',
+    'Ferni is employed by Corvadyne',
+    'Ferni started working at Corvadyne',
+    'Ferni has been working at Corvadyne since spring',
+    'Ferni works in software engineering',
+    'Ferni works in public health',
+    'Ferni works in higher education now',
+    'Ferni works in insurance but wants out',
+    'Ferni now works in logistics',
+    'Ferni honestly grew up in Montana',
+    'Ferni truly grew up in Kansas',
+    'Ferni basically grew up in Tulsa',
+    'Ferni currently lives in Boise',
+  ])('catches: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(true);
+  });
+
+  it.each([
+    'Ferni nearly moved to Chicago',
+    'Ferni almost moved to Chicago',
+    'Ferni works in short bursts',
+    'Ferni works in small batches',
+    'Ferni works in pairs with his team',
+    'Ferni works for the love of it',
+    'Ferni now works on his garden',
+    'Ferni still works hard on Sundays',
+    'Ferni honestly lived in Japan for years',
+  ])('keeps: %s', (fact) => {
+    expect(notInBiography(fact, BIO)).toBe(false);
+  });
+});
+
 describe('a caller name that is only a word in his biography', () => {
   const SUMMER = `${BIO} Back home, every Summer felt endless.`;
 
   it('stays a caller name: lowercase in the biography, or never given as a person', () => {
-    expect(
-      notTheCallers(['Ferni went hiking with Peace on Saturday'], ['Peace'], 'Ferni', BIO)
-    ).toEqual([]);
-    expect(notTheCallers(['Ferni met Summer for coffee'], ['Summer'], 'Ferni', SUMMER)).toEqual([]);
+    const fact = 'Ferni went hiking with Peace on Saturday';
+    expect(notTheCallers([fact], withoutHisPeople(['Peace'], BIO), 'Ferni')).toEqual([]);
+    const summer = 'Ferni met Summer for coffee';
+    expect(notTheCallers([summer], withoutHisPeople(['Summer'], SUMMER), 'Ferni')).toEqual([]);
   });
 
   it('stays a caller name when the biography only opens a sentence with it', () => {
     const bio = `${BIO} Patience is what my mentor taught.`;
     const fact = 'Ferni talked with Patience about the trip';
-    expect(notTheCallers([fact], ['Patience'], 'Ferni', bio)).toEqual([]);
+    expect(notTheCallers([fact], withoutHisPeople(['Patience'], bio), 'Ferni')).toEqual([]);
   });
 
   it('a fact about that caller friend is dropped as the caller’s and never reaches the model', async () => {
@@ -231,6 +272,23 @@ describe('planRetractions with the own-facts rules', () => {
   it('flag on: his own facts stay and every nameless leak goes, as not-in-biography', async () => {
     vi.stubEnv('SELF_MEMORY_OWN_FACTS', 'on');
     expect(await reasons()).toEqual(NAMELESS_LEAKS.map((f) => `not-in-biography: ${f}`));
+  });
+
+  it('gives each of the four reasons, the rules before the model', async () => {
+    const facts = [
+      STILL_DROPPED[0],
+      'Ferni has a dog named Biscuit',
+      NAMELESS_LEAKS[0],
+      'Ferni is an only child',
+    ].map((fact, i) => ({ id: String(i), fact }));
+    const ask = async () => '1 | Third of seven siblings.';
+    const out = await planRetractions(facts, ['Biscuit'], BIO, 'Ferni', ask, true);
+    expect(out.map((r) => r.reason)).toEqual([
+      'not-his-life',
+      'callers',
+      'not-in-biography',
+      'biography',
+    ]);
   });
 
   it('a leak the rule drops never reaches the biography model', async () => {

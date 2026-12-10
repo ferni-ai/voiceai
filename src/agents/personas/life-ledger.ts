@@ -356,13 +356,11 @@ export const firestoreCallerNames: CallerNames = async (userId) => {
 const COMMON_NOUN =
   /^(?:(?:my |the |their )?(?:mom|mother|dad|father|parents?|brother|sister|sibling|son|daughter|kids?|child|baby|wife|husband|partner|spouse|boyfriend|girlfriend|friend|best friend|roommate|neighbou?r|boss|manager|coworker|colleague|team|grandma|grandpa|grandmother|grandfather|aunt|uncle|cousin|family|dog|cat|puppy|kitten|pet|bird|fish|doctor|teacher|therapist)|she|he|they|her|him|them|it|we|you|i)$/i;
 
-/** With `biography` (SELF_MEMORY_OWN_FACTS), a name it gives one of his own people isn't the caller's. */
-export function notTheCallers(facts: string[], callerNames: string[], personaName: string, biography = ''): string[] {
+export function notTheCallers(facts: string[], callerNames: string[], personaName: string): string[] {
   const own = personaName.toLowerCase().slice(0, 4);
   const names = callerNames.filter(
     (n) =>
       /^[A-Z]/.test(n) &&
-      !ownRules.inBiography(n, biography) &&
       !COMMON_NOUN.test(n) &&
       !/^(user|speaker|me)$/i.test(n) &&
       !n.toLowerCase().startsWith(own)
@@ -462,13 +460,13 @@ export function createLedgerRecorder(
           const strict = selfMemoryEnabled(deps.env);
           const extra = strict && ownRules.ownFactsEnabled(deps.env); // SELF_MEMORY_OWN_FACTS
           const life = (strict ? lifeFactsOnly(raw, extra) : raw).filter((f) => !aboutToLeave(f));
-          const grounded = groundedFacts(life, said);
-          const bio = strict ? await canonText(personaId, deps.env) : '';
-          const names = strict ? await (deps.callerNames ?? firestoreCallerNames)(userId).catch(() => []) : [];
-          const mine = strict ? notTheCallers(grounded, names, name, extra ? bio : '') : grounded;
-          const kept = extra ? mine.filter((f) => !ownRules.notInBiography(f, bio, name)) : mine;
-          const own = strict ? await consistentWithBiography(name, kept, bio, deps.ask, pronouns) : kept;
+          let own = groundedFacts(life, said);
           if (strict) {
+            const bio = await canonText(personaId, deps.env);
+            const names = await (deps.callerNames ?? firestoreCallerNames)(userId).catch(() => []);
+            own = notTheCallers(own, extra ? ownRules.withoutHisPeople(names, bio) : names, name);
+            if (extra) own = own.filter((f) => !ownRules.notInBiography(f, bio, name));
+            own = await consistentWithBiography(name, own, bio, deps.ask, pronouns);
             log.info({ personaId, extracted: raw.length, kept: own.length }, 'LIFE_LEDGER_SELF_MEMORY');
           }
           const facts = own.map((fact) => ({ personaId, fact, saidAt }));

@@ -54,11 +54,16 @@ const named = (words: string, text: string): boolean =>
  * same case, not a sentence's first word, in a sentence that names a person ("my team: Maya").
  * A word the biography only uses otherwise ("made peace with my dad") is still the caller's.
  */
-export function inBiography(name: string, biography: string): boolean {
+function inBiography(name: string, biography: string): boolean {
   const asName = new RegExp(`\\S.*\\b${escape(name)}\\b`);
   return biography
     .split(/[.!?\n]+/)
     .some((s) => ROLE_WORD.test(s) && asName.test(s.replace(/^[^A-Za-z]+/, '')));
+}
+
+/** The caller names left once the ones his biography gives his own people are taken out. */
+export function withoutHisPeople(callerNames: string[], biography: string): string[] {
+  return callerNames.filter((n) => !inBiography(n, biography));
 }
 
 /** Roles the biography has to name before a fact may give him one. */
@@ -85,39 +90,56 @@ const OWNS_ROLE = (subject: string, role: string): RegExp =>
   new RegExp(`^${subject}'s${ROLE_AFTER(role)}`, 'i');
 const BIO_ROLE = (role: string): RegExp => new RegExp(`\\b(?:my|our)${ROLE_AFTER(role)}`, 'i');
 
-/** "Ferni works as a nurse", "works nights": present, and his. */
-const WORKS =
-  /^\S+\s+(?:\w+ly\s+)?(?:works|is working) (as|at|for|in|nights|night shifts|shifts|full-time|part-time)\b/i;
+/**
+ * A sentence adverb before the verb: "Ferni now works", "Ferni honestly grew up in". Not one that
+ * says it didn't happen: "nearly moved to", "hardly works".
+ */
+const ADVERB =
+  '(?:just|recently|finally|now|still|actually|originally|really|also|(?!(?:nearly|hardly|barely|rarely|scarcely|supposedly|allegedly|reportedly)\\b)[a-z]+ly)\\s+';
+/** "Ferni works as a nurse", "now works nights", "is employed by Acme": present, and his. */
+const WORKS = new RegExp(
+  `^\\S+\\s+(?:${ADVERB})?(?:(?:works|is working|has been working|started working)\\s+(as|at|for|in|nights|night shifts|shifts|full-time|part-time)|is employed\\s+(as|at|by|for|in))\\b\\s*(.*)`,
+  'i'
+);
 /**
  * With no job title, "works at/for/in" is a job only by its object: a workplace ("at the bank"), a
- * named employer ("at Acme", "for Acme") or a field ("in finance"). Not "for hours on his
- * garden", "in the garden" or "in clay".
+ * named employer ("at Acme", "for iQuill", "at the Halvorsen Group") or a field ("in finance",
+ * "in public health"). Not "for hours on his garden", "in the garden", "in clay" or "in pairs".
  */
 const WORKPLACE =
-  /\bwork(?:s|ing) (?:at|for|in) (?:an?|the)\s+(?:[\w-]+\s+)?(?:hospital|clinic|bank|office|firm|store|shop|school|restaurant|cafe|factory|warehouse|company|startup|hotel|lab|agency|industry|sector|department)\b/i;
-const EMPLOYER = /\bwork(?:s|ing) (?:at|for|in) [A-Z]/;
-const FIELD =
-  /\bwork(?:s|ing) in (?!(?:an?|the|his|my|our|their|her|clay|wood|watercolou?rs?|oils?|acrylics?|pastels?|charcoal|ink|bursts|batches|silence)\b)[a-z][\w-]*(?:\s+(?:care|estate|services?|support|resources))?(?=[,.;]|\s+(?:at|for|in|on|now|these|since|and|downtown|remotely|from|with)\b|$)/;
+  /^(?:an?|the)\s+(?:[\w-]+\s+)?(?:hospital|clinic|bank|office|firm|store|shop|school|restaurant|cafe|factory|warehouse|company|startup|hotel|lab|agency|industry|sector|department)\b/i;
+const EMPLOYER = /^(?:the\s+)?(?:[A-Z0-9]|[a-z]+[A-Z])/;
+const FIELD_WORD =
+  'care|estate|services?|support|resources|engineering|development|health|education|relations|policy|sales|marketing|management|design|research|sciences?|administration|accounting|logistics|finance|banking|insurance|consulting|retail|hospitality|media|journalism|publishing|construction|manufacturing|nursing|medicine|tech|technology|security|operations|analytics|safety|planning|government|aviation|energy|law';
+const FIELD = new RegExp(
+  `^(?!(?:an?|the|his|my|our|their|her|clay|wood|watercolou?rs?|oils?|acrylics?|pastels?|charcoal|ink|bursts|batches|silence|pairs|teams|groups)\\b)[a-z][\\w-]*(?:\\s+(?:${FIELD_WORD})){0,2}(?=[,.;]|\\s+(?:at|for|in|on|now|these|since|and|but|so|as|downtown|remotely|from|with)\\b|$)`
+);
 const NEW_JOB = /\b(?:his|a) (?:job interview|new job)\b/i;
 const TOLD = /\b(?:told|tells?|telling) [A-Z][\w-]*(?:\s+[A-Z][\w-]*)? about\b/g;
 const OCCUPATION =
   /\bas an?\s+([a-z][\w -]*?)(?=[,.;]|\s+(?:at|in|for|on|with|and|who|since)\b|$)/i;
+/** "works nights" is a job; "works at/by/for/in" is one only by a title or its object. */
+function worksAsJob(fact: string, works: RegExpExecArray): boolean {
+  const how = (works[1] ?? works[2] ?? '').toLowerCase();
+  if (!['at', 'by', 'for', 'in'].includes(how)) return true;
+  const object = works[3] ?? '';
+  const field = how === 'in' && FIELD.test(object);
+  return OCCUPATION.test(fact) || WORKPLACE.test(object) || EMPLOYER.test(object) || field;
+}
 /** A job that is his: "Ferni is nervous about his job interview", not "helped his friend to a new job". */
 function hisJob(fact: string, subjectLength: number): boolean {
-  const works = fact.match(WORKS)?.[1]?.toLowerCase();
-  if (works && !['at', 'for', 'in'].includes(works)) return true;
-  if (works) return [OCCUPATION, WORKPLACE, EMPLOYER, FIELD].some((re) => re.test(fact));
+  const works = WORKS.exec(fact);
+  if (works) return worksAsJob(fact, works);
   const job = NEW_JOB.exec(fact);
   // "told Maya about his new job": whom he told is not whose job it is.
   const before = job ? fact.slice(subjectLength, job.index).replace(TOLD, ' ') : '';
   return job !== null && !SOMEONE_ELSE.test(before) && !/\b[A-Z][a-z]/.test(before);
 }
 /**
- * "Ferni grew up in Ohio", "Ferni actually moved to Phoenix", "Ferni, who grew up in Ohio, ...":
+ * "Ferni grew up in Ohio", "Ferni honestly grew up in Ohio", "Ferni, who grew up in Ohio, ...":
  * the verb follows him, so not "lived in Japan", "never moved to", or a home in what someone else
  * said.
  */
-const ADVERB = '(?:just|recently|finally|now|still|actually|originally|really|also)\\s+';
 const HOME = (subject: string): RegExp =>
   new RegExp(
     `^${subject}(?:,\\s*who)?\\s+(?:${ADVERB})?(?:grew up in|was (?:${ADVERB})?born in|is (?:${ADVERB})?from|comes from|lives in|is living in|moved to)\\s+((?:[A-Z][\\w-]*\\s?)+)`
