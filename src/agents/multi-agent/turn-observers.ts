@@ -305,6 +305,11 @@ export async function installDirectorNotes(input: DirectorNotesInput): Promise<v
   const sceneSpeakers = seesScene ? await speakerLog(session, cleanupFunctions) : null;
   // The deliberator reads the call at the same moment the director does.
   await installDeliberation(input, sceneSpeakers);
+  (await import('../cognition/whisper-bus/index.js')).installSilentWhisperBus({
+    session,
+    sessionId,
+    cleanupFunctions,
+  });
   const { directorNotesEnabled, Director, setDirector, linesFromChat } =
     await import('../personas/director-notes.js');
   const { toldThisCallEnabled } = await import('../personas/told-this-call.js');
