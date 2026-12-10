@@ -42,13 +42,11 @@ vi.mock('../../delivery/sms-delivery.js', async (importOriginal) => ({
     return { success: true, messageSid: 'SM1' };
   }),
 }));
-// Every name the code path imports from llm-utils; the two callers are reached by dynamic
-// imports (session, memory) and return '' when callLLM gives null, as the real ones do.
-vi.mock('../../../llm-utils.js', () => ({
-  callLLM: vi.fn(async () => null),
-  createEmotionLLMCaller: () => async () => '',
-  createSummarizationLLMCaller: () => async () => '',
-}));
+// No model here: session and memory, reached by dynamic imports, ask one on the side and take
+// their fallback (the callers give '' on a null answer, as the real ones do).
+vi.mock('../../../llm-utils.js', async () =>
+  (await import('../../../../tests/helpers/no-model.js')).llmUtilsWithNoModel()
+);
 vi.mock('livekit-server-sdk', () => ({
   RoomServiceClient: class {
     async createRoom() {}
