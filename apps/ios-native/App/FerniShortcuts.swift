@@ -13,5 +13,14 @@ struct FerniShortcuts: AppShortcutsProvider {
             shortTitle: "Talk",
             systemImageName: "waveform"
         )
+        AppShortcut(
+            intent: ActionButtonVoiceMemoIntent(),
+            phrases: [
+                "Record a memo with \(.applicationName)",
+                "Save a voice note to \(.applicationName)",
+            ],
+            shortTitle: "Voice Memo",
+            systemImageName: "mic.badge.plus"
+        )
     }
 }

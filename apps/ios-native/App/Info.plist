@@ -48,16 +48,32 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>FerniAPIBaseURL</key>
 	<string>$(FERNI_API_BASE_URL)</string>
+	<key>FerniLiveKitVision</key>
+	<string>$(LIVEKIT_VISION_TRACK)</string>
 	<key>FerniLocalDuck</key>
 	<string>$(IOS_LOCAL_DUCK)</string>
+	<key>FerniSensorPack</key>
+	<string>$(IOS_SENSOR_PACK)</string>
 	<key>GIDClientID</key>
 	<string>1031920444452-rgi4043g7hddgf4lqhargcl2j6cuc8tr.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Ferni checks today's schedule only during an active call and never stores your calendar.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Ferni looks only when you hold push-to-show during a call, with zero photo or video storage.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Ferni matches people you mention using private on-device hashes, never uploading your address book.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Ferni uses Face ID to keep what Ferni remembers just for you.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Ferni reads only your rolling 35-day daily totals when you turn on Health summaries, never raw biometric samples.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Ferni uses named-place geofences you choose (home, work, gym) for gentle arrival check-ins, never raw coordinates.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ferni uses named places you pick (home, work, gym) to know when you arrive, without sharing raw coordinates.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ferni listens only while you're talking together, so you can talk out loud.</string>
 	<key>NSSupportsLiveActivities</key>
