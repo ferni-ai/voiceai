@@ -16,6 +16,7 @@ integrations/
 ├── index.ts              # Re-exports
 ├── types.ts              # Shared types
 ├── integration-hub.ts    # Central registry and API client
+├── integration-configs.ts # INTEGRATIONS: config per integration
 ├── oauth-manager.ts      # OAuth2 flows
 └── rate-limiter.ts       # Rate limiting
 ```
@@ -108,7 +109,7 @@ OAUTH_REDIRECT_BASE_URI=https://app.ferni.ai
 
 ## Adding New Integrations
 
-1. Add config to `INTEGRATIONS` in `integration-hub.ts`
+1. Add config to `INTEGRATIONS` in `integration-configs.ts`
 2. Add OAuth config to `OAUTH_CONFIGS` in `oauth-manager.ts` (if OAuth)
 3. Set environment variables
 4. Test the full flow
