@@ -150,6 +150,8 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   proactive_outreach_log: SCHEDULING,
   item_mentions:
     'a derived ledger of when a todo was mentioned (store, ref, time; no text); without it dev only lists an item once more',
+  life_outcomes:
+    'consent-gated prod life-outcome and cohort-attribution ledger (LIFE_OUTCOME_LEDGER): stays in prod',
   family_checkin_schedules: SCHEDULING,
   meeting_followup_tasks: SCHEDULING,
   family_checkin_calls: `${OTHERS}: family members' phones`,
