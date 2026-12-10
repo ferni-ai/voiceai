@@ -37,11 +37,19 @@ export const ORDINAL_PLACES: Record<string, number> = {
 };
 
 /**
- * What makes a spelled ordinal the caller's place: said to them ("you're", "you'd be", "put you").
- * Without it a filler ("one second on the list") or a line about another party ("first on the
- * list is the Patel party") would read as a place.
+ * What makes a spelled ordinal the caller's place: the host says it to them. A host does that in
+ * two ways, and the ordinal must follow right after:
+ * - "you" as the subject: "you're", "you are", "you'd be", "you'll be" (and "would" / "will").
+ * - a verb that places "you" on the list: get, put, have, fit, slot, pencil, squeeze, add, move,
+ *   bump, make ("we have you down as", "pencil you in", "bump you up to", "that makes you").
+ * Either may add "now", "currently" or "still". Without an anchor, a filler ("one second on the
+ * list") or a line about another party ("first on the list is the Patel party") would read as a
+ * place. A placing verb with something else after "you" ("get you a menu") is not an anchor.
  */
-const PLACE_ANCHOR = String.raw`\byou(?:['’]?re|\s+are|['’]d\s+be|\s+would\s+be|['’]ll\s+be|\s+will\s+be)|\b(?:put|have|got)\s+you(?:\s+down)?(?:\s+as)?`;
+const YOU_ARE = String.raw`you(?:['’]?re|\s+are|['’]d\s+be|\s+would\s+be|['’]ll\s+be|\s+will\s+be)`;
+const PLACING_VERB = String.raw`(?:get|gets|got|put|puts|have|has|had|fit|fits|slot|slots|slotted|pencil|pencils|penciled|pencilled|squeeze|squeezes|squeezed|add|adds|added|move|moves|moved|bump|bumps|bumped|make|makes|made)`;
+const VERB_YOU = String.raw`${PLACING_VERB}\s+you(?:\s+(?:down|in|up))?(?:\s+(?:as|at|to))?`;
+const PLACE_ANCHOR = String.raw`\b(?:${YOU_ARE}|${VERB_YOU})(?:\s+(?:now|currently|still))?`;
 const LIST = String.raw`on\s+(?:the\s+)?(?:wait\s*list|waiting\s+list|list|wait)|in\s+line`;
 
 export const WAITLIST_PATTERNS = [

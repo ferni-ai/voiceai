@@ -111,6 +111,38 @@ describe('concierge waitlist place', () => {
     expect(waitlist(reply)).toEqual({ waitlist: true, position: place });
   });
 
+  // The other ways a host tells the caller their place: a verb that places "you", or "you're"
+  // with "now" / "currently" / "still".
+  it.each([
+    ['I can get you third on the list.', 3],
+    ['That puts you fifth on the waitlist.', 5],
+    ['The system has you down as second on the list.', 2],
+    ['We can fit you in fourth on the waitlist.', 4],
+    ["I'll slot you in sixth on the list.", 6],
+    ['Let me pencil you in eighth on the list.', 8],
+    ['I can squeeze you in ninth on the waitlist.', 9],
+    ["I've added you seventh on the list.", 7],
+    ["We've moved you up to second on the list.", 2],
+    ['I can bump you up to first on the list.', 1],
+    ['That makes you third on the list.', 3],
+    ["You're now fourth in line.", 4],
+    ["You're currently tenth on the waitlist.", 10],
+    ["You're still second on the list.", 2],
+    ['We have you down as third on the list.', 3],
+    ["I've got you second on the list.", 2],
+  ])('place said to the caller: %s -> %i', (reply, place) => {
+    expect(waitlist(reply)).toEqual({ waitlist: true, position: place });
+  });
+
+  it.each([
+    "I'll get you a menu, third table on the left.",
+    'Let me get you the host, first on the list is the Patel party.',
+    'I can fit you at the bar, but second on the list is ahead of you.',
+    'We moved you to a booth, so the third on the list moves up.',
+  ])('no place when the verb places "you" somewhere else: %s', (reply) => {
+    expect(waitlist(reply).position).toBeUndefined();
+  });
+
   it('no waitlist in a plain no', () => {
     expect(waitlist("Sorry, we're fully booked.").waitlist).toBe(false);
   });
