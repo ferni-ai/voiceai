@@ -133,6 +133,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'trust_moments',
     'trust_profiles',
     'utility_preferences',
+    'vocal_baseline',
     'voice_sessions',
     'wellbeing_profile',
     'wellbeing_snapshots',
@@ -223,6 +224,7 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/facts', // bi-temporal facts (MEMORY_FACTS)
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
   'bogle_users/{uid}/life_outcomes', // 30/90/365-day life-outcome ledger (LIFE_OUTCOME_LEDGER)
+  'bogle_users/{uid}/vocal_baseline', // 30-day rolling vocal baseline (VOCAL_BIOMARKER_SIDECAR)
   'users/{uid}/calendar_events', // What's Ahead
   'users/{uid}/life_automation', // What I Do For You
   'users/{uid}/shared_memories',

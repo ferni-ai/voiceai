@@ -150,8 +150,10 @@ export async function eraseUserRecord(
   assertErasableUserId(userId);
   // Outreach held in memory goes before and after the sweep, refused from then on (a live session)
   const { eraseUserOutreachData } = await import('../outreach/outreach-intelligence.js');
+  const { eraseVocalBaselineForUser } = await import('../stores/vocal-baseline-store.js');
   await eraseUserOutreachData(userId);
   const db = firestore ?? defaultDb();
+  await eraseVocalBaselineForUser(userId, db);
   // Gathered first: the sweep erases the records the keys are read from
   const keys = keyed.length > 0 ? await gatherKeys(db, userId, keyed) : null;
   const linked = keys?.linkedUserIds ?? [];
@@ -200,6 +202,7 @@ export async function eraseUserRecord(
   for (const tier of [1, 2]) {
     await runPhase([...keyedJobs(tier), ...uidJobs(userId, tier)], userId);
   }
+  await Promise.all([userId, ...linked].map((uid) => eraseVocalBaselineForUser(uid, db)));
   await eraseUserOutreachData(userId);
 }
 
