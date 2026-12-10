@@ -15,6 +15,7 @@
 
 import { WORLD_FACTS_RULE } from '../../../intelligence/world-model/temporal/in-call.js';
 import { formatInZone } from '../../../utils/time-zone.js';
+import { ontologyPacketLines, type OntologyTurnSignals } from '../ontology-signals.js';
 import { rankGuidance, type DroppedNote, type GuidanceNote } from './guidance-ranker.js';
 
 const HEADINGS = {
@@ -98,6 +99,8 @@ export interface PacketInput {
   memoryRule?: string;
   /** Their life now, each line one dated, labelled fact (world-model/temporal/in-call.ts). */
   life?: readonly string[];
+  /** ONTOLOGY_COMPOUNDING_WIRES=on: ego_v2 causal, BDI drift, and curiosity signals. */
+  ontologySignals?: OntologyTurnSignals;
   commitments?: Commitment[];
   guidance?: GuidanceNote[];
   /**
@@ -279,7 +282,9 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
     what_i_remember: withRule(input.memoryRule, facts(input.memories, 'what_i_remember')),
     your_life: withRule(
       WORLD_FACTS_RULE,
-      (input.life ?? []).map((text) => ({ text: bullet(text) }))
+      [...(input.life ?? []), ...ontologyPacketLines(input.ontologySignals)].map((text) => ({
+        text: bullet(text),
+      }))
     ),
     what_ive_promised: withRule(PROMISE_RULE, (input.commitments ?? []).map(promise)),
     this_turn: ranked.kept.map((n) => ({ text: bullet(n.text), id: n.id })),

@@ -45,6 +45,7 @@ import { hardNews } from './turn-candor.js';
 import { callerVenting } from './turn-extras.js';
 import { callerMove } from './turn-shape.js';
 import type { Understanding } from './turn-understanding.js';
+import { formatOntologyDeliberationBlock, type OntologyTurnSignals } from './ontology-signals.js';
 
 const log = createLogger({ module: 'Deliberation' });
 
@@ -168,7 +169,8 @@ export function buildDeliberationPrompt(
   userName?: string,
   mind = '',
   /** DIRECTOR_SEES_SCENE or DIRECTOR_DIRECTS on: the persona speaking; each of their lines is labelled with who said it. */
-  speaking?: string
+  speaking?: string,
+  ontologySignals?: OntologyTurnSignals
 ): string {
   const who = userName || 'Them';
   const assistant = (l: Line): string => (speaking ? (l.by ?? speaking) : 'Ferni');
@@ -182,7 +184,8 @@ export function buildDeliberationPrompt(
   const how = mind.trim()
     ? `How they tend to be, from earlier calls:\n${mind.trim().slice(0, 600)}\n\n`
     : '';
-  return `${known}${how}The call so far (most recent last):\n${call}\n\nYour one thought, or none:`;
+  const ontology = formatOntologyDeliberationBlock(ontologySignals);
+  return `${known}${how}${ontology}The call so far (most recent last):\n${call}\n\nYour one thought, or none:`;
 }
 
 /** The caller's last turn: their lines just before Ferni's latest reply. */
@@ -235,7 +238,8 @@ export class Deliberator {
     memory = '',
     mind = '',
     /** DIRECTOR_SEES_SCENE or DIRECTOR_DIRECTS on: the persona on the call, whose thoughts these are. */
-    personaId?: string
+    personaId?: string,
+    ontologySignals?: OntologyTurnSignals
   ): Promise<void> {
     this.turn++;
     if (this.offered) {
@@ -272,12 +276,12 @@ export class Deliberator {
         // (director-directs.ts). The anticipate arm keeps its own instructions.
         if (directorDirects() && this.opts.mode !== 'anticipate') {
           const own = await castFromSheet(personaId);
-          const prompt = this.promptFor(lines, memory, mind, own.name);
+          const prompt = this.promptFor(lines, memory, mind, own.name, ontologySignals);
           return { system: directsDeliberationSystem(own), prompt };
         }
         return {
           system: this.systemFor(cast),
-          prompt: this.promptFor(lines, memory, mind, cast?.name),
+          prompt: this.promptFor(lines, memory, mind, cast?.name, ontologySignals),
         };
       },
       personaId,
@@ -286,9 +290,22 @@ export class Deliberator {
   }
 
   /** How they tend to be (theory of mind) only informs the anticipate arm. */
-  private promptFor(lines: Line[], memory: string, mind: string, speaking?: string): string {
+  private promptFor(
+    lines: Line[],
+    memory: string,
+    mind: string,
+    speaking?: string,
+    ontologySignals?: OntologyTurnSignals
+  ): string {
     const how = this.opts.mode === 'anticipate' ? mind : '';
-    return buildDeliberationPrompt(lines, memory, this.opts.userName, how, speaking);
+    return buildDeliberationPrompt(
+      lines,
+      memory,
+      this.opts.userName,
+      how,
+      speaking,
+      ontologySignals
+    );
   }
 
   /** Ferni's prompt as prod sends it, or (DIRECTOR_SEES_SCENE=on) one framed for `cast`. */

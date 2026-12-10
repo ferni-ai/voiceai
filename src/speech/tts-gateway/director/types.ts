@@ -11,6 +11,7 @@
 
 import type { PlayfulGateSnapshot } from '../../../utils/playful-gate.js';
 import type { SSMLProsodyConfig } from '../types.js';
+import type { OntologyAffectSignal } from './ontology-affect.js';
 
 /** The gate: off (untouched path), shadow (plan + log only), live (applied). */
 export type DirectorMode = 'off' | 'shadow' | 'live';
@@ -79,6 +80,8 @@ export interface TurnContext {
   /** userRequest was read from this reply's own chat context (agents/shared/reply-caller-turn.ts). */
   callerTurnFresh?: boolean;
   userEmotion?: { primary?: string };
+  /** ONTOLOGY_COMPOUNDING_WIRES=on: active affect/sensitivity/risk signal (ontology-affect.ts). */
+  ontologyAffect?: OntologyAffectSignal;
   /** Rapport 0-1, for the laughter rules; their default when absent. */
   comfortLevel?: number;
   laughGate?: LaughGate; // on a reply to the caller (reply-caller-turn.ts)

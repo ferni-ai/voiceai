@@ -45,6 +45,7 @@ import {
   type OpeningDecision,
 } from './nonverbal.js';
 import { replyNormalizer } from './normalize.js';
+import { applyOntologySoftening, type OntologyVoiceDirective } from './ontology-affect.js';
 import { decideSpeed } from './pacing.js';
 import { personaTone, type PersonaDelivery } from './persona-delivery.js';
 import { respondToProsody, type ProsodyResponse } from './prosody-response.js';
@@ -94,6 +95,7 @@ export interface EngineContext {
   callerProsody?: CallerProsody;
   ferniNudge?: number;
   attune?: { userEmotion?: string };
+  ontologyDirective?: OntologyVoiceDirective;
   persona?: PersonaDelivery;
   lift?: EmotionLift;
   lateNight?: Shift;
@@ -156,7 +158,7 @@ export class DirectorEngine {
   private readonly spokenPhrases: PhraseAssembler;
   private opened = false;
   private replySpeed = 1;
-  private replyVolume = 1;
+  replyVolume = 1;
   private pendingTags = '';
   private segmentsSinceBreath = Infinity;
   private spokenSighChecked = false;
@@ -338,6 +340,15 @@ export class DirectorEngine {
     ({ speed: this.speed, volume: this.replyVolume } = this.delivery);
     this.directorEmotion = this.emotion.emotion;
     this.emotion = personaTone(this.ctx.persona, this.emotion, this.replyValence);
+    ({
+      speed: this.speed,
+      volume: this.replyVolume,
+      emotion: this.emotion,
+    } = applyOntologySoftening(this.ctx.ontologyDirective, {
+      speed: this.speed,
+      volume: this.replyVolume,
+      emotion: this.emotion,
+    }));
     this.replySpeed = this.live('pacing') && pace.supported ? this.speed : 1;
     this.planKeyPhrase(pace.supported);
     if (this.ctx.modes.nonverbal !== 'off') {
@@ -362,11 +373,12 @@ export class DirectorEngine {
     return this.attunement?.emotion ?? (answerVoice ? this.prosody.emotion : undefined);
   }
 
-  /** VOICE_ATTUNE: how this reply answers the caller's mood (attune.ts), else undefined. */
   private attune(answerVoice: boolean, valence = this.replyValence): Attunement | undefined {
     if (!this.ctx.attune) return undefined;
     return decideAttune({
-      state: callerState(this.ctx.attune.userEmotion, answerVoice ? this.prosody : undefined),
+      state:
+        this.ctx.ontologyDirective?.callerStateOverride ??
+        callerState(this.ctx.attune.userEmotion, answerVoice ? this.prosody : undefined),
       voice: this.ctx.callerProsody,
       valence,
       previous: { speed: this.ctx.carry.speed, volume: this.ctx.carry.volume },
@@ -408,9 +420,13 @@ export class DirectorEngine {
     );
   }
 
-  /** Ask the laughter rules once, on the reply's first phrase. */
   private withLaughter(text: string): string {
-    if (this.laughterAsked || this.ctx.modes.laughter === 'off') return text;
+    if (
+      this.laughterAsked ||
+      this.ctx.modes.laughter === 'off' ||
+      this.ctx.ontologyDirective?.suppressLaughter
+    )
+      return text;
     this.laughterAsked = true;
     this.laughter = decideReplyLaughter({
       ...this.ctx.laughter,

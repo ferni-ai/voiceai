@@ -168,6 +168,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'weather_history',
   ],
   households: [],
+  sms_rate_limits: [],
   semantic_routing_corrections: ['corrections'],
 };
 
