@@ -610,9 +610,10 @@ describe('no flag lowers what a caller in crisis hears', () => {
   it('reaches no model: the second models are asked through the stub and nowhere else', async () => {
     await readUnder({ CRISIS_ADJUDICATOR: 'shadow' });
     expect(reached).toEqual({ 'model clients': 0, connections: 0, fetches: 0 });
-    // The grid's only adjudicated turns follow Ferni's 988 line, which the adjudicator's guards
-    // escalate before any model (crisis-adjudicator-guards.ts), so the stub is never asked.
+    // Most adjudicated turns follow Ferni's 988 line, which a guard escalates; in shadow the
+    // model is still asked behind the guard for the log (CRISIS_ADJUDICATOR_BEHIND_GUARD). The
+    // cut-off relay's crisis turn has no such line, so its reads reach the model directly.
     // A call added here that reaches the adjudicator's model counts here and must stay a stub.
-    expect(adjudicatorAsks).toBe(0);
+    expect(adjudicatorAsks).toBeGreaterThan(0);
   });
 });

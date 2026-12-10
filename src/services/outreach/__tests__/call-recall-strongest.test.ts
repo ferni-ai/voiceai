@@ -109,3 +109,53 @@ describe('words alone', () => {
     expect(recallFrom({ words: ['lee'] }, records([MARY_JANE]), NOW)).toBeUndefined();
   });
 });
+
+describe('#4807: a newer record of the contact saved without a number', () => {
+  // Monday-ish: the call to Sam's number was answered. Later, a call to Sam saved without a
+  // number didn't connect. "Did you call my dad?" must answer from the later one.
+  const noNumber = (name: string | undefined, at: number, extra: object = {}) => ({
+    callId: `call_nonumber_${name ?? 'none'}`,
+    capturedAt: iso(at),
+    request: { contactQuery: name, ...(name ? { resolvedContact: { name } } : {}), ...extra },
+    outcome: { status: 'failed' },
+  });
+
+  it('on: the newer record, with the same name and no number, answers', () => {
+    on();
+    const call = recallFrom(DAD_QUERY, records([DAD_CALL, noNumber('Sam', NOW - HOUR)]), NOW);
+    expect(call).toMatchObject({ state: 'failed', name: 'Sam', at: NOW - HOUR });
+    expect(recallLine(call, 'dad', NOW)).toContain("didn't connect");
+  });
+
+  it('on: the name is compared whole, ignoring case and spaces', () => {
+    on();
+    const call = recallFrom(DAD_QUERY, records([DAD_CALL, noNumber(' SAM ', NOW - HOUR)]), NOW);
+    expect(call).toMatchObject({ state: 'failed', at: NOW - HOUR });
+  });
+
+  it('on: a newer number-less record that only shares a word does not join', () => {
+    on();
+    const club = noNumber("Sam's Club", NOW - HOUR);
+    const call = recallFrom(DAD_QUERY, records([DAD_CALL, club]), NOW);
+    expect(call).toMatchObject({ state: 'done', name: 'Sam', at: NOW - 5 * HOUR });
+  });
+
+  it('on: a newer record with another number does not join, even under the same name', () => {
+    on();
+    const other = noNumber('Sam', NOW - HOUR, { contactPhone: '+13125550177' });
+    const call = recallFrom(DAD_QUERY, records([DAD_CALL, other]), NOW);
+    expect(call).toMatchObject({ state: 'done', at: NOW - 5 * HOUR });
+  });
+
+  it('on: records that name no one never join each other', () => {
+    on();
+    const numberOnly = { ...result('x', SAM, NOW - 5 * HOUR), request: { contactPhone: SAM } };
+    const call = recallFrom(DAD_QUERY, records([numberOnly, noNumber(undefined, NOW - HOUR)]), NOW);
+    expect(call).toMatchObject({ state: 'done', at: NOW - 5 * HOUR });
+  });
+
+  it('off: as before, the newest word match answers', () => {
+    const call = recallFrom(DAD_QUERY, records([DAD_CALL, noNumber('Sam', NOW - HOUR)]), NOW);
+    expect(call).toMatchObject({ state: 'failed', at: NOW - HOUR });
+  });
+});

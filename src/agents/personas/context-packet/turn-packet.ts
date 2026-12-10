@@ -25,6 +25,10 @@ import {
 } from '../../multi-agent/recall-note.js';
 import { sendGrowth } from '../persona-growth-note.js';
 import { forgottenCheckNow } from '../../../memory/recall/forget-every-reader.js';
+import { crisisRiskNoted, scoreCrisisLanguage } from '../../../services/safety/index.js';
+import { errorFields } from '../../../utils/error-class.js';
+import { crisisNoMemoryRecallOn } from '../../processors/turn-processor/crisis-memory-recall.js';
+import { sessionScope } from '../crisis-gate-words.js';
 
 import { forgottenInProcess } from '../../../memory/recall/forget.js';
 import {
@@ -184,8 +188,30 @@ function localTime(now: number, timeZone: string | undefined): string | undefine
   }
 }
 
+/**
+ * CRISIS_NO_MEMORY_RECALL (#4478): the caller's remembered facts, and the rule on how to use
+ * them, stay out of the packet on a call with crisis risk noted or crisis words in this turn.
+ * Risk noted, not a read in flight: the reply gate starts this turn's read before the request
+ * is built, and every request with crisis guidance is built after its risk is noted
+ * (crisis-call-risk.ts crisisRiskNoted). Fails closed: no call id, or a check that throws.
+ */
+function memoryHeld(session: object, words: string): boolean {
+  if (!crisisNoMemoryRecallOn()) return false;
+  try {
+    const sessionId = sessionScope((session as { userData?: unknown }).userData);
+    return !sessionId || crisisRiskNoted(sessionId) || scoreCrisisLanguage(words).isCrisis;
+  } catch (error) {
+    log.warn(errorFields(error), 'Packet crisis check failed; holding remembered facts'); // never the words
+    return true;
+  }
+}
+
 export function turnPacket(session: object, p: TurnParts): ContextPacket {
-  const call = calls.get(session);
+  const held = memoryHeld(session, p.words);
+  const kept = calls.get(session);
+  const call = held ? undefined : kept;
+  if (held && kept?.facts.length)
+    log.info({ held: kept.facts.length }, 'CRISIS_PACKET_MEMORY_HELD');
   const persona = getDisplayName(p.personaId ?? 'ferni');
   // Topics they asked us to forget (forget.ts) are never said back, even from a pick made earlier.
   const userId = (session as { userData?: { userId?: string } }).userData?.userId;
