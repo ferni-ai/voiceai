@@ -351,6 +351,11 @@ describe('Stripe webhook cold-start durability & idempotency (AD-02)', () => {
     };
     await expect(handlePaymentSucceeded(tipIntent)).rejects.toThrow('Tip not found');
     expect(state.docs.get('processed_stripe_webhooks/pi_webhook_retry_1')?.status).toBe('failed');
+    const failedMonetization = state.profiles.get(userId)?.monetization as
+      { tipCount?: number; totalTipsCents?: number; recordedPaymentIds?: string[] } | undefined;
+    expect(failedMonetization?.tipCount ?? 0).toBe(0);
+    expect(failedMonetization?.totalTipsCents ?? 0).toBe(0);
+    expect(failedMonetization?.recordedPaymentIds ?? []).not.toContain('pi_webhook_retry_1');
 
     state.docs.set(`bogle_users/${userId}/monetization_tips/data`, {
       tips: [
@@ -368,9 +373,12 @@ describe('Stripe webhook cold-start durability & idempotency (AD-02)', () => {
     expect(state.docs.get('processed_stripe_webhooks/pi_webhook_retry_1')?.status).toBe(
       'completed'
     );
-    expect(state.profiles.get(userId)?.monetization).toMatchObject({
+    const retriedMonetization = state.profiles.get(userId)?.monetization as
+      { tipCount?: number; totalTipsCents?: number; recordedPaymentIds?: string[] } | undefined;
+    expect(retriedMonetization).toMatchObject({
       tipCount: 1,
       totalTipsCents: 300,
     });
+    expect(retriedMonetization?.recordedPaymentIds).toContain('pi_webhook_retry_1');
   });
 });
