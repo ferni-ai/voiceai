@@ -393,6 +393,7 @@
     "rollout:rollback": "npx tsx apps/cli/src/commands/deploy/rollout.ts rollback",
     "rollout:list": "npx tsx apps/cli/src/commands/deploy/rollout.ts list",
     "rollout:presets": "npx tsx apps/cli/src/commands/deploy/rollout.ts presets",
+    "release:conflict-map": "tsx scripts/release/conflict-map.ts",
     "flags:gen": "pnpm gen:lists",
     "flags:new": "npx tsx scripts/flags/new-flag.ts",
     "flags:expiry": "npx tsx scripts/flags/expiry.ts",
