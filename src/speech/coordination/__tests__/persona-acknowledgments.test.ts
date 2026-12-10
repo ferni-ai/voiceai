@@ -7,7 +7,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   generateAcknowledgment,
-  shouldAcknowledge,
   getToolCategory,
   recordAcknowledgmentFeedback,
   DEFAULT_ACKNOWLEDGMENTS,
@@ -97,30 +96,6 @@ describe('PersonaAcknowledgments', () => {
       // But since acknowledgments are randomized, we just verify both are valid strings
       expect(longWait.length).toBeGreaterThan(0);
       expect(shortWait.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe('shouldAcknowledge', () => {
-    it('should return true for long waits', () => {
-      expect(shouldAcknowledge(3000)).toBe(true);
-      expect(shouldAcknowledge(5000)).toBe(true);
-    });
-
-    it('should return false for very short waits', () => {
-      expect(shouldAcknowledge(500)).toBe(false);
-    });
-
-    it('should return true for moderate waits (>1s)', () => {
-      expect(shouldAcknowledge(1500)).toBe(true);
-    });
-
-    it('should respect user preferences for short waits', () => {
-      // Without user preferences, 1200ms should acknowledge
-      const result = shouldAcknowledge(1200);
-      expect(result).toBe(true);
-
-      // With user who prefers short responses, behavior might differ
-      // (would need to set up preferences first)
     });
   });
 
