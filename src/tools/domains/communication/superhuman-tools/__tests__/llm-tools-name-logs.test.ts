@@ -6,9 +6,12 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({
-  calls: [] as { module: unknown; level: string; fields: unknown }[],
-}));
+interface LogCall {
+  module: unknown;
+  level: string;
+  fields: unknown;
+}
+const h = vi.hoisted(() => ({ calls: [] as LogCall[] }));
 
 vi.mock('../../../../../utils/safe-logger.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../../../utils/safe-logger.js')>();
@@ -87,7 +90,9 @@ const { createSuperhumanCommunicationTools } = await import('../llm-tools.js');
 const NAME = 'Quillon Marsh';
 const USER = 'riley-test-01';
 
-type Exec = { execute: (args: object, opts: object) => Promise<string> };
+interface Exec {
+  execute: (args: object, opts: object) => Promise<string>;
+}
 
 async function run(toolId: string, args: object): Promise<void> {
   const tools = createSuperhumanCommunicationTools() as unknown as Record<string, Exec>;

@@ -10,11 +10,10 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../../utils/safe-logger.js';
-import { nameLogFields } from '../../../../utils/name-log-fields.js';
+import { nameShape } from '../../../../utils/log-name-shape.js';
 import { getToolDescription } from '../../../utils/tool-descriptions.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../../registry/types.js';
 
-// Import superhuman capabilities
 import { communicationArchaeology } from './communication-archaeology.js';
 import { relationshipTemperature } from './relationship-temperature.js';
 import { unsaidWordsDetector } from './unsaid-words-detector.js';
@@ -48,10 +47,7 @@ export function createSuperhumanCommunicationTools() {
         topic: z.string().optional().describe('Optional topic to filter by'),
       }),
       execute: async ({ userId, contactName, topic }) => {
-        log.debug(
-          { userId, ...nameLogFields(contactName), topic },
-          'Recalling conversation history'
-        );
+        log.debug({ userId, ...nameShape(contactName), topic }, 'Recalling conversation history');
 
         const history = await communicationArchaeology.getHistory(userId, contactName, {
           limit: 5,
@@ -103,7 +99,7 @@ export function createSuperhumanCommunicationTools() {
         contactName: z.string().describe('Name of the person to check'),
       }),
       execute: async ({ userId, contactName }) => {
-        log.debug({ userId, ...nameLogFields(contactName) }, 'Checking relationship temperature');
+        log.debug({ userId, ...nameShape(contactName) }, 'Checking relationship temperature');
 
         const temp = await relationshipTemperature.get(userId, contactName);
 
@@ -185,7 +181,7 @@ export function createSuperhumanCommunicationTools() {
         contactName: z.string().describe("Who they're sending it to"),
       }),
       execute: async ({ userId, message, contactName }) => {
-        log.debug({ userId, ...nameLogFields(contactName) }, 'Predicting message reception');
+        log.debug({ userId, ...nameShape(contactName) }, 'Predicting message reception');
 
         const prediction = await receptionPredictor.predict(userId, message, contactName);
 
@@ -231,7 +227,7 @@ export function createSuperhumanCommunicationTools() {
         whatFor: z.string().optional().describe("What they're apologizing for"),
       }),
       execute: async ({ userId, contactName, whatFor }) => {
-        log.debug({ userId, ...nameLogFields(contactName) }, 'Getting apology advice');
+        log.debug({ userId, ...nameShape(contactName) }, 'Getting apology advice');
 
         const recommendation = await apologyEffectiveness.getRecommendation(userId, contactName);
 
@@ -332,7 +328,7 @@ export function createSuperhumanCommunicationTools() {
         contactName: z.string().describe('Who they followed up with'),
       }),
       execute: async ({ userId, contactName }) => {
-        log.debug({ userId, ...nameLogFields(contactName) }, 'Marking communication done');
+        log.debug({ userId, ...nameShape(contactName) }, 'Marking communication done');
 
         const debts = await communicationDebt.getForContact(userId, contactName);
 
@@ -363,10 +359,7 @@ export function createSuperhumanCommunicationTools() {
         otherPersonName: z.string().describe('Name of the other person involved'),
       }),
       execute: async ({ userId, theirStory, otherPersonName }) => {
-        log.debug(
-          { userId, ...nameLogFields(otherPersonName) },
-          'Generating third-party perspective'
-        );
+        log.debug({ userId, ...nameShape(otherPersonName) }, 'Generating third-party perspective');
 
         const perspective = thirdPartyPerspective.generate(theirStory, otherPersonName);
 
@@ -410,7 +403,7 @@ export function createSuperhumanCommunicationTools() {
         contactName: z.string().optional().describe('Who they want to message'),
       }),
       execute: async ({ userId, situation, contactName }) => {
-        log.debug({ userId, ...nameLogFields(contactName) }, 'Getting send timing advice');
+        log.debug({ userId, ...nameShape(contactName) }, 'Getting send timing advice');
 
         const recommendation = await strategicSilence.getRecommendation(
           userId,
@@ -454,7 +447,7 @@ export function createSuperhumanCommunicationTools() {
           .describe('How many hours to hold (default 24)'),
       }),
       execute: async ({ userId, message, contactName, holdHours }) => {
-        log.debug({ userId, ...nameLogFields(contactName), holdHours }, 'Holding message');
+        log.debug({ userId, ...nameShape(contactName), holdHours }, 'Holding message');
 
         const held = strategicSilence.holdMessage(userId, contactName, message, holdHours || 24);
 
@@ -492,7 +485,7 @@ Sometimes the best messages are the ones we don't send. 💭`;
         aboutPerson: z.string().optional().describe('Who the complaint is about'),
       }),
       execute: async ({ userId, complaint, aboutPerson }) => {
-        log.debug({ userId, ...nameLogFields(aboutPerson) }, 'Translating unspoken need');
+        log.debug({ userId, ...nameShape(aboutPerson) }, 'Translating unspoken need');
 
         const translation = unspokenNeeds.translate(complaint, aboutPerson);
 
