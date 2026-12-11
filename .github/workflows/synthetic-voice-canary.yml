@@ -1,0 +1,146 @@
+name: Synthetic Voice Canary
+
+# 24/7 real-audio-in -> real-audio-out synthetic voice canary (Wave S3 / PR S3.2).
+# Runs every 15 minutes against ferni-dev and every 30 minutes against ferni-prod,
+# gated off until repo variable SYNTHETIC_VOICE_CANARY == 'on'.
+# Streams zero-PII results to BigQuery ferni_events.canary_probe_runs, optionally
+# exports Cloud Monitoring gauges when CANARY_METRICS_EXPORT == 'on', and escalates
+# via opsAlert structured error logs + Slack on 2 consecutive failures (or 1 hard
+# CONNECT_FAILED / SILENT_OUTPUT failure on prod).
+
+on:
+  schedule:
+    # Every 15 minutes against ferni-dev
+    - cron: '*/15 * * * *'
+    # Every 30 minutes against ferni-prod
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Target environment to probe (dev, prod, or both)'
+        required: false
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
+          - both
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  resolve-targets:
+    if: github.event_name == 'workflow_dispatch' || vars.SYNTHETIC_VOICE_CANARY == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_targets: ${{ steps.plan.outputs.has_targets }}
+    steps:
+      - name: Resolve canary targets
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          DISPATCH_TARGET: ${{ inputs.target_env || 'dev' }}
+        run: |
+          DEV_OBJ='{"env":"dev","agent_name":"voice-agent-dev","livekit_url":"wss://dev-8sm1ba0z.livekit.cloud"}'
+          PROD_OBJ='{"env":"prod","agent_name":"voice-agent","livekit_url":"wss://test-rvg91u1z.livekit.cloud"}'
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            case "$DISPATCH_TARGET" in
+              dev)  MATRIX="{\"include\":[$DEV_OBJ]}" ;;
+              prod) MATRIX="{\"include\":[$PROD_OBJ]}" ;;
+              both) MATRIX="{\"include\":[$DEV_OBJ,$PROD_OBJ]}" ;;
+              *)    echo "Unsupported target_env" >&2; exit 1 ;;
+            esac
+          elif [ "$SCHEDULE_CRON" = "*/30 * * * *" ]; then
+            MATRIX="{\"include\":[$PROD_OBJ]}"
+          else
+            MATRIX="{\"include\":[$DEV_OBJ]}"
+          fi
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "has_targets=true" >> "$GITHUB_OUTPUT"
+
+  canary:
+    needs: resolve-targets
+    if: needs.resolve-targets.outputs.has_targets == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: synthetic-voice-canary-${{ matrix.env }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.resolve-targets.outputs.matrix) }}
+    env:
+      CANARY_ENV: ${{ matrix.env }}
+      AGENT_NAME: ${{ matrix.agent_name }}
+      LIVEKIT_URL: ${{ matrix.livekit_url }}
+      LIVEKIT_API_KEY: ${{ matrix.env == 'prod' && secrets.LIVEKIT_PROD_API_KEY || secrets.LIVEKIT_DEV_API_KEY }}
+      LIVEKIT_API_SECRET: ${{ matrix.env == 'prod' && secrets.LIVEKIT_PROD_API_SECRET || secrets.LIVEKIT_DEV_API_SECRET }}
+      CANARY_METRICS_EXPORT: ${{ vars.CANARY_METRICS_EXPORT || 'off' }}
+      GOOGLE_CLOUD_PROJECT: johnb-2025
+      AGENT_VERSION: ${{ github.sha }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Authenticate to Google Cloud via OIDC
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER || 'projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-canary' }}
+          service_account: ${{ vars.GCP_CANARY_SERVICE_ACCOUNT || 'ferni-ci-canary@johnb-2025.iam.gserviceaccount.com' }}
+
+      - name: Run synthetic voice canary probe
+        id: probe
+        run: |
+          REPORT_PATH="$RUNNER_TEMP/canary-report-${CANARY_ENV}.json"
+          set +e
+          node scripts/voice-canary/run-canary.mjs --env "$CANARY_ENV" > "$REPORT_PATH"
+          PROBE_EXIT=$?
+          set -e
+          echo "report_path=$REPORT_PATH" >> "$GITHUB_OUTPUT"
+          echo "probe_exit=$PROBE_EXIT" >> "$GITHUB_OUTPUT"
+
+      - name: Stream probe result to BigQuery, Cloud Monitoring, and escalation sink
+        id: sink
+        env:
+          REPORT_PATH: ${{ steps.probe.outputs.report_path }}
+        run: |
+          set +e
+          node scripts/voice-canary/canary-bq-sink.mjs --report "$REPORT_PATH"
+          SINK_EXIT=$?
+          set -e
+          echo "sink_exit=$SINK_EXIT" >> "$GITHUB_OUTPUT"
+
+      - name: Enforce probe and sink exit status
+        env:
+          PROBE_EXIT: ${{ steps.probe.outputs.probe_exit }}
+          SINK_EXIT: ${{ steps.sink.outputs.sink_exit }}
+        run: |
+          if [ "$SINK_EXIT" -ne 0 ]; then
+            echo "Canary BQ sink failed with exit code $SINK_EXIT" >&2
+            exit "$SINK_EXIT"
+          fi
+          if [ "$PROBE_EXIT" -ne 0 ]; then
+            echo "Synthetic voice canary probe failed with exit code $PROBE_EXIT" >&2
+            exit "$PROBE_EXIT"
+          fi
