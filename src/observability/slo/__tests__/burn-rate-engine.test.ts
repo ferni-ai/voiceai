@@ -2,13 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.unmock('../../../utils/safe-logger.js');
 
-import {
-  computeBurnRate,
-  computeRemainingBudgetPercent,
-  evaluateAllSlos,
-  evaluateSloBurn,
-  isSloBurnAlertsEnabled,
-} from '../burn-rate-engine.js';
+import { evaluateAllSlos, evaluateSloBurn, isSloBurnAlertsEnabled } from '../burn-rate-engine.js';
+import { computeRemainingBudgetPercent } from '../burn-rate-math.js';
 import { loadDefaultSloCatalog } from '../slo-catalog.js';
 
 import type {
@@ -17,7 +12,6 @@ import type {
   SloBurnBreach,
   SloBurnEvaluation,
   SloWindowSamples,
-  SuppressionReason,
   WindowRuleEvaluation,
   WindowSample,
 } from '../burn-rate-engine.js';
@@ -224,7 +218,9 @@ describe('burn-rate-engine', () => {
     );
     expect(fastRule?.shortExceeded).toBe(true);
     expect(fastRule?.longExceeded).toBe(true);
-    expect(fastRule?.suppressedReason).toBe('insufficient_volume' satisfies SuppressionReason);
+    expect(fastRule?.suppressedReason).toBe(
+      'insufficient_volume' satisfies NonNullable<WindowRuleEvaluation['suppressedReason']>
+    );
 
     // Synthetic canary has bypassMinEventsGuard: true — 1 failing probe in both windows MUST page
     const canarySlo = getSlo('synthetic_canary_health');
@@ -245,7 +241,6 @@ describe('burn-rate-engine', () => {
   it('handles zero denominator, remaining budget clamping, and NaN/negative/invalid input rejection', () => {
     const slo = getSlo('voice_call_completion');
     const zeroSample: WindowSample = { totalEvents: 0, badEvents: 0 };
-    expect(computeBurnRate(zeroSample, slo.errorBudget)).toBe(0);
 
     const zeroEval = evaluateSloBurn(
       slo,
@@ -255,6 +250,7 @@ describe('burn-rate-engine', () => {
     );
     expect(zeroEval.breaches).toEqual([]);
     expect(zeroEval.remainingBudgetPercent).toBe(100);
+    expect(zeroEval.rules.find((r) => r.ruleId === 'fast_burn')?.shortBurnRate).toBe(0);
     expect(zeroEval.rules.find((r) => r.ruleId === 'fast_burn')?.suppressedReason).toBe(
       'zero_denominator'
     );
@@ -268,19 +264,36 @@ describe('burn-rate-engine', () => {
     );
     expect(computeRemainingBudgetPercent(slo, {})).toBe(100);
 
-    // NaN / Infinity / negative / fractional / badEvents > totalEvents rejected
-    expect(() => computeBurnRate({ totalEvents: Number.NaN, badEvents: 0 }, 0.01)).toThrow(
-      RangeError
-    );
-    expect(() => computeBurnRate({ totalEvents: 100, badEvents: Number.NaN }, 0.01)).toThrow(
-      RangeError
-    );
-    expect(() => computeBurnRate({ totalEvents: -1, badEvents: 0 }, 0.01)).toThrow(RangeError);
-    expect(() => computeBurnRate({ totalEvents: 10, badEvents: -1 }, 0.01)).toThrow(RangeError);
-    expect(() => computeBurnRate({ totalEvents: 10, badEvents: 11 }, 0.01)).toThrow(RangeError);
-    expect(() => computeBurnRate({ totalEvents: 10.5, badEvents: 1 }, 0.01)).toThrow(RangeError);
-    expect(() => computeBurnRate({ totalEvents: 10, badEvents: 1 }, 0)).toThrow(RangeError);
-    expect(() => computeBurnRate({ totalEvents: 10, badEvents: 1 }, 1)).toThrow(RangeError);
+    // NaN / Infinity / negative / fractional / badEvents > totalEvents / bad errorBudget rejected
+    const invalidSamples: WindowSample[] = [
+      { totalEvents: Number.NaN, badEvents: 0 },
+      { totalEvents: 100, badEvents: Number.NaN },
+      { totalEvents: -1, badEvents: 0 },
+      { totalEvents: 10, badEvents: -1 },
+      { totalEvents: 10, badEvents: 11 },
+      { totalEvents: 10.5, badEvents: 1 },
+    ];
+    for (const bad of invalidSamples) {
+      expect(() =>
+        evaluateSloBurn(slo, catalog.burnWindows, { '5m': bad, '1h': bad }, ENABLED_OPTS)
+      ).toThrow(RangeError);
+    }
+    expect(() =>
+      evaluateSloBurn(
+        { ...slo, errorBudget: 0 },
+        catalog.burnWindows,
+        { '5m': { totalEvents: 10, badEvents: 1 }, '1h': { totalEvents: 10, badEvents: 1 } },
+        ENABLED_OPTS
+      )
+    ).toThrow(RangeError);
+    expect(() =>
+      evaluateSloBurn(
+        { ...slo, errorBudget: 1 },
+        catalog.burnWindows,
+        { '5m': { totalEvents: 10, badEvents: 1 }, '1h': { totalEvents: 10, badEvents: 1 } },
+        ENABLED_OPTS
+      )
+    ).toThrow(RangeError);
     expect(() =>
       evaluateSloBurn(
         slo,
