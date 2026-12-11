@@ -281,6 +281,7 @@
     "quality:decisions": "npx tsx apps/cli/src/commands/quality/decision-gate.ts",
     "quality:dups": "npx tsx apps/cli/src/commands/quality/semantic-duplicates.ts",
     "quality:mock-paths": "npx tsx apps/cli/src/commands/quality/mock-paths.ts",
+    "quality:raw-error-logs": "npx tsx apps/cli/src/commands/quality/raw-error-logs.ts",
     "quality:format": "npx tsx apps/cli/src/commands/quality/format-ratchet.ts",
     "quality:baseline-shrink": "npx tsx apps/cli/src/commands/quality/baseline-shrink.ts",
     "docs:map": "npx tsx apps/cli/src/commands/quality/docs-map.ts",
