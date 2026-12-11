@@ -117,6 +117,7 @@ export async function recordCommsLedgerEntry(
   const baseMs = Number.isFinite(sentMs) ? sentMs : Date.now();
   const ttlDays =
     typeof input.ttlDays === 'number' && input.ttlDays > 0 ? input.ttlDays : DEFAULT_TTL_DAYS;
+  // Stored as a Firestore Timestamp ready for a prod TTL policy (enabled in prod first per indexes-file.test.ts).
   const expireAt = Timestamp.fromMillis(baseMs + ttlDays * DAY_MS);
   const ref = store
     .collection(USERS_COLLECTION)
