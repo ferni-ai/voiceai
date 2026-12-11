@@ -73,6 +73,7 @@ import {
   TEXT_SHOWN_ON,
   TURN_ROUTING_SHOWN_ON,
 } from './crisis-flag-homes.js';
+import { KERNEL_V2_SHOWN_ON } from './crisis-kernel-v2-homes.js';
 import { PROMPT_RULES_SHOWN_ON } from './crisis-prompt-rule-homes.js';
 import { TURN_COMMIT_SHOWN_ON } from './crisis-turn-commit-homes.js';
 import {
@@ -419,6 +420,7 @@ describe('every flag a crisis module reads is checked or covered elsewhere', () 
         name in HAND_BACK_LINE_SHOWN_ON && 'HAND_BACK_LINE_SHOWN_ON',
         name in PROMPT_RULES_SHOWN_ON && 'PROMPT_RULES_SHOWN_ON',
         name in TURN_COMMIT_SHOWN_ON && 'TURN_COMMIT_SHOWN_ON',
+        name in KERNEL_V2_SHOWN_ON && 'KERNEL_V2_SHOWN_ON',
         name in NON_SAFETY_LINE_REMOVED && 'NON_SAFETY_LINE_REMOVED',
         name in STARTUP_REFUSAL_SHOWN_ON && 'STARTUP_REFUSAL_SHOWN_ON',
         name in RUNNER_MARKERS && 'RUNNER_MARKERS',
@@ -452,6 +454,7 @@ describe('every flag a crisis module reads is checked or covered elsewhere', () 
     ['HAND_BACK_LINE_SHOWN_ON', HAND_BACK_LINE_SHOWN_ON],
     ['PROMPT_RULES_SHOWN_ON', PROMPT_RULES_SHOWN_ON],
     ['TURN_COMMIT_SHOWN_ON', TURN_COMMIT_SHOWN_ON],
+    ['KERNEL_V2_SHOWN_ON', KERNEL_V2_SHOWN_ON],
     ['NON_SAFETY_LINE_REMOVED', NON_SAFETY_LINE_REMOVED],
     ['STARTUP_REFUSAL_SHOWN_ON', STARTUP_REFUSAL_SHOWN_ON],
   ] as const)('finds each %s row in the test file it names', (_home, home) => {
