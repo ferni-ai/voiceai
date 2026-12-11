@@ -24,7 +24,7 @@ describe('HELLO_BACK_HOLD', () => {
     vi.stubEnv('HELLO_BACK_HOLD', 'on');
     for (const said of ["Hey Ferni, it's me again.", "Hey Ferni, it's me.", 'Hi.']) {
       const { text, turn } = styleFor(call(said), {}, true);
-      expect(text, said).toContain(HELLO_BACK_LINE);
+      expect(text, said).toBe(HELLO_BACK_LINE);
       expect(turn?.move, said).toBe('ack');
     }
   });

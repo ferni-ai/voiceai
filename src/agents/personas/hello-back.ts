@@ -11,8 +11,10 @@
  *
  * HELLO_BACK_HOLD=on: when the caller's words are only a hello or who it is
  * (caller-greeting.ts onlyGreets) after a Ferni line that ended on a question,
- * the turn is shaped as an acknowledgement and one line says the question is
- * still open. "Good, thanks!" or "Not much, just got home" answer it, so they
+ * the turn is shaped as an acknowledgement and its whole style reminder is one
+ * line saying the question is still open. With the shape's lines kept beside it
+ * (a question allowance, stances), 1 dev call in 9 still answered "It's going
+ * well" (2026-12-11), so a hello gets nothing else. "Good, thanks!" or "Not much, just got home" answer it, so they
  * are left alone. Off, nothing changes.
  *
  * @module agents/personas/hello-back
@@ -29,7 +31,7 @@ export function helloBackHoldOn(env: Env = process.env): boolean {
 
 /** No example reply: the model repeats examples word for word. */
 export const HELLO_BACK_LINE =
-  'They have only said hello, so your question is still open and theirs to answer. Greet them back in a few words and leave the question with them, or ask it again lightly. Never answer it yourself, and never speak as if you were them.';
+  'THIS REPLY: they have only said hello, so the question you just asked them is still open, and nobody has asked you anything. Greet them back in a few words, then leave your question with them or ask it again lightly. Never answer it yourself, never say how your own day is going, and never speak as if you were them.';
 
 interface Item {
   type?: string;

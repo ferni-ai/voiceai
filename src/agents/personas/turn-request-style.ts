@@ -79,14 +79,16 @@ export function styleFor(
     {
       move: turn.move,
       shape: turn.shape,
-      extras: [...turn.extras, ...(burst ? ['vocal_burst'] : []), ...(hello ? ['hello_back'] : [])],
+      extras: hello ? ['hello_back'] : burst ? [...turn.extras, 'vocal_burst'] : turn.extras,
       source,
       understood,
       answering,
     },
     'TURN_SHAPE'
   );
-  const text = [turn.reminder, burst, hello ? HELLO_BACK_LINE : ''].filter(Boolean).join(' ');
+  // A hello gets only the hold: the shape's question allowance and stance lines invited talk
+  // (dev 2026-12-11: 1 in 9 still answered "It's going well" with them on).
+  const text = hello ? HELLO_BACK_LINE : burst ? `${turn.reminder} ${burst}` : turn.reminder;
   return { text, turn };
 }
 
