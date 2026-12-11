@@ -26,7 +26,7 @@ import {
 
 const log = getLogger();
 
-export const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024; // 1 MiB
+const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024; // 1 MiB
 const MAX_VALIDATION_TOKEN_LENGTH = 1024;
 // Reject ASCII control chars and angle brackets to prevent reflection/header abuse
 // while preserving valid Microsoft Graph tokens (spaces, colons, base64, UUIDs).

@@ -351,9 +351,9 @@ describe('Calendar webhook authentication & hardening (AD-09)', () => {
     });
 
     it('returns 413 when streaming Outlook payload exceeds 1 MiB without buffering unbounded memory', async () => {
-      const { handleCalendarWebhookRoutes, MAX_WEBHOOK_BODY_BYTES } =
+      const { handleCalendarWebhookRoutes } =
         await import('../../../../api/calendar-webhook-routes.js');
-      expect(MAX_WEBHOOK_BODY_BYTES).toBe(1024 * 1024);
+      const oneMiB = 1024 * 1024;
 
       const chunk = Buffer.alloc(300 * 1024, 'a');
       let chunksEmitted = 0;
@@ -376,15 +376,17 @@ describe('Calendar webhook authentication & hardening (AD-09)', () => {
       await handleCalendarWebhookRoutes(req, res, '/webhooks/calendar/outlook');
 
       expect(res._status).toBe(413);
+      expect(JSON.parse(res._body)).toEqual({ error: 'Payload Too Large', maxBytes: oneMiB });
       expect(chunksEmitted).toBeLessThan(10);
     });
 
     it('returns 413 immediately when declared Content-Length exceeds 1 MiB', async () => {
-      const { handleCalendarWebhookRoutes, MAX_WEBHOOK_BODY_BYTES } =
+      const { handleCalendarWebhookRoutes } =
         await import('../../../../api/calendar-webhook-routes.js');
+      const oneMiB = 1024 * 1024;
       const req = makeRequest({
         url: '/webhooks/calendar/outlook',
-        headers: { 'content-length': String(MAX_WEBHOOK_BODY_BYTES + 1) },
+        headers: { 'content-length': String(oneMiB + 1) },
         chunks: ['{}'],
       });
       const res = makeResponse();
@@ -392,6 +394,7 @@ describe('Calendar webhook authentication & hardening (AD-09)', () => {
       await handleCalendarWebhookRoutes(req, res, '/webhooks/calendar/outlook');
 
       expect(res._status).toBe(413);
+      expect(JSON.parse(res._body)).toEqual({ error: 'Payload Too Large', maxBytes: oneMiB });
     });
 
     it('returns 401 on spoofed Outlook webhook and 202 on valid Outlook webhook', async () => {
