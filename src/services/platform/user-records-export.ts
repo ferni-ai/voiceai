@@ -74,6 +74,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'implicit_preferences',
     'journal',
     'learnings',
+    // 30/90/365-day consent-gated life-outcome ledger (LIFE_OUTCOME_LEDGER)
+    'life_outcomes',
     'memories',
     'memory_capsules',
     'memory_highlights',
@@ -220,6 +222,7 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/activity', // the activity ledger (ACTIVITY_LEDGER)
   'bogle_users/{uid}/facts', // bi-temporal facts (MEMORY_FACTS)
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
+  'bogle_users/{uid}/life_outcomes', // 30/90/365-day life-outcome ledger (LIFE_OUTCOME_LEDGER)
   'users/{uid}/calendar_events', // What's Ahead
   'users/{uid}/life_automation', // What I Do For You
   'users/{uid}/shared_memories',
