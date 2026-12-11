@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "CRISIS_RESOURCES",
+    "CrisisResourceEntry",
+    "CrisisResourceId",
+    "ResourceRegion",
+    "SPOKEN_DIGIT_FORMS"
+  ],
+  "screened": [
+    "CRISIS_RESOURCES",
+    "CrisisResourceEntry",
+    "CrisisResourceId",
+    "ResourceRegion",
+    "SPOKEN_DIGIT_FORMS"
+  ],
+  "previouslyScreened": [
+    "CRISIS_RESOURCES",
+    "CrisisResourceEntry",
+    "CrisisResourceId",
+    "ResourceRegion",
+    "SPOKEN_DIGIT_FORMS"
+  ]
+}
