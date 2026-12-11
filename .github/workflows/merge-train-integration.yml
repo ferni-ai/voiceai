@@ -82,10 +82,11 @@ jobs:
           report_file="$(mktemp)"
           trap 'rm -f "$report_file"' EXIT
 
-          set +e
-          pnpm release:wave-check "${args[@]}" | tee "$report_file"
-          status="${PIPESTATUS[0]}"
-          set -e
+          if pnpm release:wave-check "${args[@]}" | tee "$report_file"; then
+            status=0
+          else
+            status=$?
+          fi
 
           {
             echo "### Merge-Train Wave Integration Check"
