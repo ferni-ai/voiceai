@@ -101,6 +101,9 @@ jobs:
       headers:
         Content-Type: application/json
         X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/memory-validity
     retryConfig:
       retryCount: 2
       minBackoffDuration: 30s
