@@ -145,9 +145,8 @@ export async function initializeMultiAgentSession(
     import('../../services/conversation-manager.js').ConversationManager | undefined;
   if (enableFullHandlers) {
     try {
-      const { getSessionConversationManager } = await import(
-        '../../services/conversation-manager.js'
-      );
+      const { getSessionConversationManager } =
+        await import('../../services/conversation-manager.js');
       conversationManager = getSessionConversationManager(sessionId);
       conversationManager.setPersonaId(initialPersonaId);
       log.debug({ sessionId }, '🎭 Session conversation manager initialized');
@@ -200,9 +199,8 @@ export async function initializeMultiAgentSession(
       log.info({ sessionId }, '🎭 Cleaning up multi-agent session');
       await orchestrator.shutdown();
       if (enableFullHandlers) {
-        const { resetSessionConversationManager } = await import(
-          '../../services/conversation-manager.js'
-        );
+        const { resetSessionConversationManager } =
+          await import('../../services/conversation-manager.js');
         resetSessionConversationManager(sessionId);
       }
     },

@@ -38,7 +38,7 @@ import {
 import { cleanupSpeechSession } from '../../speech/session-cleanup.js';
 // 🌊 Naturalness Engine - voice pattern persistence
 import { persistNaturalnessData } from '../../speech/naturalness/index.js';
-import { resetSessionConversationManager } from '../../services/social/index.js';
+import { resetSessionConversationManager } from '../../services/conversation-manager.js';
 import { handoffEvents, removeSessionState } from '../../tools/handoff/index.js';
 // 🎭 Unified conversation session cleanup - loaded dynamically to avoid startup timeout
 // import { cleanupConversationSession } from '../integrations/conversation-session-integration.js';

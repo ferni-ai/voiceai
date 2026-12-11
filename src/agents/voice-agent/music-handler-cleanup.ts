@@ -48,7 +48,10 @@ export function createMusicHandlerCleanup(
       if (isSessionController) {
         djController.removeAllListeners();
       }
-      log.info({ sessionId }, '🎵 Music player now belongs to a newer session - skipping shared reset');
+      log.info(
+        { sessionId },
+        '🎵 Music player now belongs to a newer session - skipping shared reset'
+      );
       return;
     }
 

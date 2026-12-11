@@ -5,11 +5,7 @@ import {
   hasSessionDJController,
   resetSessionDJController,
 } from '../../../audio/dj-controller.js';
-import {
-  getSessionDJTimingEngine,
-  hasSessionDJTimingEngine,
-  resetSessionDJTimingEngine,
-} from '../../../audio/dj-timing-engine.js';
+import { getDJTimingEngine, resetSessionDJTimingEngine } from '../../../audio/dj-timing-engine.js';
 import type { MusicTrack } from '../../../audio/music-player.js';
 import type { EmotionResult } from '../../../intelligence/detectors/emotion.js';
 import type { TopicWeight } from '../../../speech/speech-context.js';
@@ -204,12 +200,12 @@ describe('DJController & DJTimingEngine per-session isolation (VT-02, VT-05)', (
   it('isolates DJTimingEngine timers across concurrent sessions and cleans up per session', () => {
     vi.useFakeTimers();
 
-    const engineA = getSessionDJTimingEngine('session-a');
-    const engineB = getSessionDJTimingEngine('session-b');
+    const engineA = getDJTimingEngine('session-a');
+    const engineB = getDJTimingEngine('session-b');
 
     expect(engineA).not.toBe(engineB);
-    expect(hasSessionDJTimingEngine('session-a')).toBe(true);
-    expect(hasSessionDJTimingEngine('session-b')).toBe(true);
+    expect(getDJTimingEngine('session-a')).toBe(engineA);
+    expect(getDJTimingEngine('session-b')).toBe(engineB);
 
     engineA.initialize({ personaId: 'ferni', sessionId: 'session-a' });
     engineB.initialize({ personaId: 'maya-santos', sessionId: 'session-b' });
@@ -226,14 +222,17 @@ describe('DJController & DJTimingEngine per-session isolation (VT-02, VT-05)', (
 
     // Resetting session A cancels only session A's timers and listeners
     resetSessionDJTimingEngine('session-a');
-    expect(hasSessionDJTimingEngine('session-a')).toBe(false);
-    expect(hasSessionDJTimingEngine('session-b')).toBe(true);
     expect(engineA.getDiagnostics().timerCount).toBe(0);
     expect(engineB.getDiagnostics().timerCount).toBe(1);
+    expect(getDJTimingEngine('session-b')).toBe(engineB);
 
     // Advancing timers fires callback only for session B, never session A
     vi.advanceTimersByTime(6_000);
     expect(callbackA).not.toHaveBeenCalled();
     expect(callbackB).toHaveBeenCalledTimes(1);
+
+    // Re-acquiring session A yields a fresh engine instance
+    const freshEngineA = getDJTimingEngine('session-a');
+    expect(freshEngineA).not.toBe(engineA);
   });
 });

@@ -35,7 +35,9 @@ vi.mock('../participant-wait.js', () => ({
 
 vi.mock('../sip-caller.js', () => ({ noteCallerJoined: vi.fn() }));
 vi.mock('../caller-recognition.js', () => ({ callerChecks: {} }));
-vi.mock('../handler-frontend-publisher.js', () => ({ setupFrontendPublisher: vi.fn(async () => {}) }));
+vi.mock('../handler-frontend-publisher.js', () => ({
+  setupFrontendPublisher: vi.fn(async () => {}),
+}));
 vi.mock('../user-input-transcribed.js', () => ({
   createUserInputTranscribedHandler: vi.fn(() => vi.fn()),
 }));

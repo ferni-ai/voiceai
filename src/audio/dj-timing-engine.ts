@@ -450,7 +450,7 @@ export class DJTimingEngine extends EventEmitter {
 const sessionTimingEngines = new Map<string, DJTimingEngine>();
 let timingEngineInstance: DJTimingEngine | null = null;
 
-export function getSessionDJTimingEngine(sessionId: string): DJTimingEngine {
+function getSessionDJTimingEngine(sessionId: string): DJTimingEngine {
   let engine = sessionTimingEngines.get(sessionId);
   if (!engine) {
     engine = new DJTimingEngine();
@@ -458,10 +458,6 @@ export function getSessionDJTimingEngine(sessionId: string): DJTimingEngine {
     log.info({ sessionId }, 'Session DJ Timing Engine created');
   }
   return engine;
-}
-
-export function hasSessionDJTimingEngine(sessionId: string): boolean {
-  return sessionTimingEngines.has(sessionId);
 }
 
 export function resetSessionDJTimingEngine(sessionId: string): void {
