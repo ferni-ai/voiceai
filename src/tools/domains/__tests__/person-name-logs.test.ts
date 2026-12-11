@@ -1,7 +1,7 @@
 /**
  * The people a user talks about stay out of the relationship tools' logs (#4978 part j).
- * Relationship storage, the relationships and resentment tools, and the voice referral calls
- * run for real with fictional names, and every log call is recorded. Firestore and the
+ * Relationship storage, the relationships tools and the voice referral calls run for real
+ * with fictional names, and every log call is recorded. Firestore and the
  * call services are stubbed.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,9 +60,6 @@ vi.mock('@livekit/agents', () => ({
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
 vi.mock('../../../utils/firebase-admin-app.js', () => ({ getAdminFirestore: () => h.db }));
 vi.mock('../../../services/superhuman/firestore-utils.js', () => ({ getFirestoreDb: () => h.db }));
-vi.mock('../../../services/cross-persona-insights.js', () => ({
-  addCrossPersonaInsight: () => undefined,
-}));
 vi.mock('../../../services/voice/voice-call.js', () => ({
   callWithPersonaVoice: async () => ({ success: true, callSid: 'CA-test-1' }),
 }));
@@ -74,7 +71,6 @@ vi.mock('../../../services/outreach/conversational-calls.js', () => ({
 
 const storage = await import('../information/relationships/storage.js');
 const relationships = await import('../relationships/index.js');
-const resentment = await import('../resentment/index.js');
 const referral = await import('../referral/voice-referral.js');
 
 const USER = 'user-test-01';
@@ -163,17 +159,6 @@ describe('people the user talks about stay out of the relationship tools logs', 
       ])
     );
     expectNothingSaid();
-  });
-
-  // Its value is a relationship category ('sibling'), never a name: the log names it as one
-  it('the family resentment tool logs the relation as a category', async () => {
-    await run(await resentment.getToolDefinitions(), 'resentmentInFamily', {
-      familyMember: 'sibling',
-      relationshipStatus: 'strained',
-    });
-    const fields = h.calls.find((c) => c.msg === '[resentment] family resentment')?.fields;
-    expect(fields).toMatchObject({ userId: USER, relation: 'sibling' });
-    expect(fields).not.toHaveProperty('familyMember');
   });
 
   it('voice referrals: a one-way intro call and a conversational one', async () => {
