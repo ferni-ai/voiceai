@@ -6,9 +6,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  COUPLED_SERVER_FLAGS,
   PLACEHOLDERS,
   SERVER_ENV,
   WEB_BUILD,
+  alignWithServerFlags,
   diffTable,
   resolve,
   serverFlags,
@@ -210,5 +212,22 @@ describe('prod web flags', () => {
     expect(flags.MEMORY_VIEW).toBe('on');
     expect(Object.values(flags).every((v) => v === 'on' || v === 'off')).toBe(true);
     expect(flags).not.toHaveProperty('ALLOWED_ORIGINS');
+  });
+
+  it('aligns coupled web flags off when their backing server flag is off', () => {
+    expect(COUPLED_SERVER_FLAGS.VITE_PROMISES_PANEL).toBe('PROMISES_PANEL');
+    const alignedOff = webFlags(
+      workflow,
+      { VITE_PROMISES_PANEL: 'true', VITE_MEMORY_VIEW: 'true' },
+      { PROMISES_PANEL: 'off', MEMORY_VIEW: 'on' }
+    );
+    expect(alignedOff.VITE_PROMISES_PANEL).toBe('');
+    expect(alignedOff.VITE_MEMORY_VIEW).toBe('true');
+
+    const alignedOn = alignWithServerFlags(
+      { VITE_PROMISES_PANEL: 'true', VITE_MEMORY_VIEW: 'true' },
+      { PROMISES_PANEL: 'on', MEMORY_VIEW: 'on' }
+    );
+    expect(alignedOn.VITE_PROMISES_PANEL).toBe('true');
   });
 });

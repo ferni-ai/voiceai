@@ -9,6 +9,12 @@ on:
     - cron: '0 8 * * *'
   workflow_dispatch:
 
+permissions: {}
+
+concurrency:
+  group: cost-alerts
+  cancel-in-progress: false
+
 env:
   # Daily cost thresholds in USD; the COST_ALERT_USD and COST_CRITICAL_USD repo
   # variables override them.
@@ -19,6 +25,7 @@ jobs:
   check-costs:
     name: Check Cloud Costs
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Authenticate to Google Cloud

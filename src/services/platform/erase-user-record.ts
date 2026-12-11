@@ -55,6 +55,18 @@ export function assertErasableUserId(userId: string): void {
   }
 }
 
+/**
+ * Privacy-sensitive subcollections under bogle_users/{uid} explicitly verified empty
+ * alongside the recursive delete of bogle_users/{uid} (e.g. LIFE_OUTCOME_LEDGER).
+ */
+const VERIFIED_USER_SUBCOLLECTIONS = ['life_outcomes'] as const;
+
+async function hasVerifiedSubcollectionRemnant(db: Db, userId: string): Promise<boolean> {
+  const cols = await db.collection(USER_RECORDS_COLLECTION).doc(userId).listCollections();
+  const present = new Set(cols.map((col) => col.id));
+  return VERIFIED_USER_SUBCOLLECTIONS.some((sub) => present.has(sub));
+}
+
 /** The stores that still hold something for the user (labels from storeLabel); empty means erased */
 export async function findUserRecordRemnants(
   db: Db,
@@ -63,7 +75,14 @@ export async function findUserRecordRemnants(
 ): Promise<string[]> {
   // A store that can't be read can't be shown to be empty
   const left = await Promise.all(
-    stores.map((store) => holdsUser(db, store, userId).catch(() => true))
+    stores.map(async (store) => {
+      const held = await holdsUser(db, store, userId).catch(() => true);
+      if (held) return true;
+      if (storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`) {
+        return hasVerifiedSubcollectionRemnant(db, userId).catch(() => true);
+      }
+      return false;
+    })
   );
   return stores.filter((_, i) => left[i]).map(storeLabel);
 }
@@ -148,7 +167,14 @@ export async function eraseUserRecord(
       .map((store) => ({
         label: uid === userId ? storeLabel(store) : `${storeLabel(store)} (linked phone profile)`,
         erase: async () => eraseStore(db, store, uid),
-        remains: async () => holdsUser(db, store, uid).catch(() => true),
+        remains: async () => {
+          const held = await holdsUser(db, store, uid).catch(() => true);
+          if (held) return true;
+          if (storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`) {
+            return hasVerifiedSubcollectionRemnant(db, uid).catch(() => true);
+          }
+          return false;
+        },
       }));
   const keyedJobs = (tier: number): Job[] =>
     keys

@@ -19,6 +19,7 @@ import type { UserProfile, VoiceSketch } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { anonymousSessionId } from './anonymous-session-id.js';
 import { phoneFromSignedDispatch } from './dispatch-phone.js';
+import { formatPhoneForDisplay, isValidPhoneNumber, normalizePhoneNumber } from './phone-number.js';
 import { signedClaim, trustedDeviceId } from './signed-dispatch-identity.js';
 import {
   authenticateNaturally,
@@ -57,68 +58,8 @@ function getStore(): MemoryStore {
   return getDefaultStore();
 }
 
-// ============================================================================
-// PHONE NUMBER UTILITIES
-// ============================================================================
-
-/**
- * Normalize phone number to E.164 format for consistent lookup
- * Examples:
- *   +1 (555) 123-4567 → +15551234567
- *   555-123-4567 → +15551234567 (assumes US)
- *   +44 20 7946 0958 → +442079460958
- */
-export function normalizePhoneNumber(phone: string, defaultCountry = 'US'): string {
-  // Remove all non-digit characters except leading +
-  let normalized = phone.replace(/[^\d+]/g, '');
-
-  // If starts with +, it's already international
-  if (normalized.startsWith('+')) {
-    return normalized;
-  }
-
-  // Handle US numbers (default)
-  if (defaultCountry === 'US') {
-    // Remove leading 1 if present
-    if (normalized.length === 11 && normalized.startsWith('1')) {
-      normalized = normalized.substring(1);
-    }
-
-    // Add US country code
-    if (normalized.length === 10) {
-      return `+1${normalized}`;
-    }
-  }
-
-  // For other formats, just add + prefix if missing
-  return normalized.startsWith('+') ? normalized : `+${normalized}`;
-}
-
-/**
- * Validate phone number format
- */
-export function isValidPhoneNumber(phone: string): boolean {
-  const normalized = normalizePhoneNumber(phone);
-  // E.164 format: + followed by 7-15 digits
-  return /^\+\d{7,15}$/.test(normalized);
-}
-
-/**
- * Format phone number for display
- */
-export function formatPhoneForDisplay(phone: string): string {
-  const normalized = normalizePhoneNumber(phone);
-
-  // US format
-  if (normalized.startsWith('+1') && normalized.length === 12) {
-    const area = normalized.substring(2, 5);
-    const prefix = normalized.substring(5, 8);
-    const line = normalized.substring(8, 12);
-    return `(${area}) ${prefix}-${line}`;
-  }
-
-  return normalized;
-}
+// Phone helpers live in ./phone-number.ts; re-exported here for existing importers.
+export { formatPhoneForDisplay, isValidPhoneNumber, normalizePhoneNumber };
 
 // ============================================================================
 // USER IDENTIFICATION

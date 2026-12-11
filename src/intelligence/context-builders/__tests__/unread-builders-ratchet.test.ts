@@ -13,10 +13,11 @@
  * or delete each; it only shrinks.
  */
 import { dirname } from 'path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   buildersIn,
   DELEGATES,
+  parsedFiles,
   productionSources,
   REGISTRY,
   type Source,
@@ -83,6 +84,22 @@ const RECALL_SPEC = '../../intelligence/context-builders/memory-retrieval-builde
 const IMPORT = `import { buildMemoryRetrievalContext } from '${RECALL_SPEC}';\n`;
 const CALL = 'await buildMemoryRetrievalContext(input);\n';
 const VOICE = dirname(TURN);
+
+/**
+ * Files the cold pass may parse. It parses builder files and the files whose relative imports
+ * resolve to one: 91 of 5,762 on 2026-12-10. It used to parse every file twice, which took
+ * 20 s in a CI shard (1.8 s locally) and timed out (#4804 follow-up).
+ */
+const PARSE_BUDGET = 200;
+let coldParses = 0;
+
+// The cold pass runs once here; the rows reuse its per-file cache. About 0.3 s locally, and
+// CI shards ran this file ~12x slower, so the hook gets 30 s.
+beforeAll(() => {
+  const before = parsedFiles();
+  unreadBuilders(tree);
+  coldParses = parsedFiles() - before;
+}, 30_000);
 
 function source(path: string): Source {
   const found = tree.find((s) => s.path === path);
@@ -256,5 +273,12 @@ describe('context builders nothing reads (#4794)', () => {
     expect(unreadBuilders(withFile(path, '// getRegisteredBuilders().map(run);\n'))).toEqual(
       Object.keys(KNOWN_UNREAD).sort()
     );
+  });
+});
+
+describe('the scan stays cheap (#4804 follow-up)', () => {
+  it('the cold pass parses only builder files and the files that may import one', () => {
+    expect(coldParses).toBeGreaterThan(0);
+    expect(coldParses).toBeLessThanOrEqual(PARSE_BUDGET);
   });
 });

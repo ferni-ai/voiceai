@@ -639,3 +639,31 @@ describe('Help shape Ferni consent (call-capture-consent.ts)', () => {
     expect(out['call_capture_consent/{uid}']).toMatchObject(mine);
   });
 });
+
+describe('life outcome ledger (LIFE_OUTCOME_LEDGER)', () => {
+  it('exports bogle_users/{uid}/life_outcomes and leaves other owners out', async () => {
+    const entry = {
+      entryId: 'sleep_hrv_90d_2026-12-10',
+      domain: 'sleep_hrv',
+      horizonDays: 90,
+      source: 'oura',
+      baselineValue: 45,
+      currentValue: 52,
+      delta: 7,
+      sampleDays: 88,
+      recordedAt: '2026-12-10T12:00:00.000Z',
+      schemaVersion: 1,
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({
+        'bogle_users/u-1/life_outcomes/sleep_hrv_90d_2026-12-10': entry,
+        'bogle_users/u-2/life_outcomes/sleep_hrv_90d_2026-12-10': { ...entry, delta: 99 },
+      })
+    );
+    expect(out['bogle_users/{uid}/life_outcomes']).toEqual([
+      { id: 'sleep_hrv_90d_2026-12-10', ...entry },
+    ]);
+  });
+});

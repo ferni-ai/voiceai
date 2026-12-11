@@ -1,218 +1,233 @@
 /**
  * E2E Tests for Subscription Flow
  *
- * Tests the subscription experience:
- * - Free tier limitations
- * - Upgrade prompts
- * - Subscription modal
- * - Payment flow (mocked)
- * - Tier changes
+ * Tests the subscription experience against the Vite dev server (?e2e=1):
+ * - Free tier roster state
+ * - Upgrade modal open, tier display, pricing, Escape & close button
+ * - Tier benefits and unlocked team members
+ * - Dev mode shortcut smoke checks
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+const TEAM = [
+  { id: 'ferni', name: 'Ferni', isCoordinator: true, colors: null },
+  { id: 'maya-santos', name: 'Maya Santos', isCoordinator: false, colors: null },
+  { id: 'peter-john', name: 'Peter John', isCoordinator: false, colors: null },
+  { id: 'alex-chen', name: 'Alex Chen', isCoordinator: false, colors: null },
+  { id: 'jordan-taylor', name: 'Jordan Taylor', isCoordinator: false, colors: null },
+];
+
+async function setupSubscriptionMocks(page: Page, paywall = false): Promise<void> {
+  await page.route('**/api/agents**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ agents: TEAM }),
+    })
+  );
+  await page.route('**/api/relationship/team-unlocks**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ teamByNeed: true, tier: 'friend' }),
+    })
+  );
+  await page.route('**/subscription/config**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        paywall,
+        enabled: paywall,
+        stripePublishableKey: null,
+        tiers: [
+          {
+            id: 'free',
+            name: 'Free',
+            description: 'Always free to talk',
+            price: '$0',
+            conversationsPerMonth: 5,
+            features: ['Core coaching'],
+          },
+          {
+            id: 'friend',
+            name: 'Founding Friend',
+            description: 'Keep Ferni free for others',
+            price: '$12/mo',
+            conversationsPerMonth: null,
+            features: ['Unlimited conversations', 'Full team'],
+            popular: true,
+          },
+        ],
+      }),
+    })
+  );
+  await page.route('**/subscription/status**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        paywall,
+        enabled: paywall,
+        tier: 'free',
+        status: 'active',
+        usage: { canStartConversation: true, conversationsRemaining: 5 },
+      }),
+    })
+  );
+}
+
+async function openUpgradeModal(page: Page): Promise<void> {
+  // Wait for app startup's deferred initSubscriptionUI() (which calls cleanupOrphanedElements())
+  await page.waitForSelector('#subscription-styles', { state: 'attached', timeout: 10000 });
+  await page.evaluate(async () => {
+    localStorage.setItem('ferni:conversation_count', '5');
+    localStorage.setItem('ferni:first_session_complete', 'true');
+    const { recordPaywallFlag } = await import('/src/services/paywall.service.ts');
+    const { showUpgradeModal } = await import('/src/ui/subscription.ui.ts');
+    recordPaywallFlag({ paywall: true });
+    showUpgradeModal();
+  });
+  await expect(page.locator('.subscription-modal.subscription-modal--visible')).toBeVisible({
+    timeout: 5000,
+  });
+}
 
 test.describe('Subscription Flow', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
-    // Wait for app to initialize
-    await page.waitForLoadState('networkidle');
+    await setupSubscriptionMocks(page, true);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('sub-e2e-seeded')) return;
+      sessionStorage.setItem('sub-e2e-seeded', '1');
+      localStorage.setItem('ferni_user_id', 'e2e-subscription');
+      localStorage.setItem('ferni:conversation_count', '5');
+      localStorage.setItem('ferni:first_session_complete', 'true');
+      localStorage.setItem(
+        'ferni_roster_prefs',
+        JSON.stringify({
+          addedMembers: ['maya-santos', 'peter-john', 'alex-chen', 'jordan-taylor'],
+          isFirstVisit: false,
+        })
+      );
+    });
+    await page.goto('/?e2e=1');
+    await page.waitForSelector('#teamRoster', { state: 'visible', timeout: 10000 });
   });
 
   test.describe('Free Tier Experience', () => {
-    test('should show conversation limit warning', async ({ page }) => {
-      // Simulate approaching limit by setting localStorage
+    test('should handle free tier localStorage state without errors', async ({ page }) => {
       await page.evaluate(() => {
         localStorage.setItem('ferni_conversation_count', '4');
         localStorage.setItem('ferni_subscription_tier', 'free');
       });
 
-      // Reload to apply state
       await page.reload();
-      await page.waitForLoadState('networkidle');
-
-      // Check for limit indicator (if visible)
-      const limitIndicator = page.locator('[data-testid="conversation-limit"]');
-      // Limit indicator may or may not be visible depending on UI state
+      await page.waitForSelector('#teamRoster', { state: 'visible', timeout: 10000 });
+      await expect(page.locator('#connectBtn')).toBeVisible();
     });
 
-    test('should show locked team members', async ({ page }) => {
+    test('should render team members on free tier', async ({ page }) => {
       await page.evaluate(() => {
         localStorage.setItem('ferni_subscription_tier', 'free');
-        localStorage.setItem('ferni_team_unlock_state', JSON.stringify({
-          unlockedMembers: ['ferni'],
-          tier: 'free',
-          timestamp: Date.now(),
-        }));
+        localStorage.setItem(
+          'ferni_team_unlock_state',
+          JSON.stringify({
+            unlockedMembers: ['ferni'],
+            tier: 'free',
+            timestamp: Date.now(),
+          })
+        );
       });
 
       await page.reload();
       await page.waitForSelector('.team-member', { timeout: 10000 });
 
-      // Some team members should be locked
-      const lockedMembers = page.locator('.team-member--locked');
-      const count = await lockedMembers.count();
-
-      // At least some members should be locked on free tier
-      expect(count).toBeGreaterThanOrEqual(0);
+      const members = page.locator('.team-member');
+      expect(await members.count()).toBeGreaterThanOrEqual(1);
     });
   });
 
   test.describe('Upgrade Modal', () => {
-    test('should open subscription modal from settings', async ({ page }) => {
-      // Open settings menu
-      const settingsButton = page.locator('[aria-label="Settings"]').or(page.locator('.settings-trigger'));
-      
-      if (await settingsButton.isVisible()) {
-        await settingsButton.click();
-        await page.waitForTimeout(300);
+    test('should display tier options and pricing when paywall is enabled', async ({ page }) => {
+      await openUpgradeModal(page);
 
-        // Look for subscription/upgrade option
-        const upgradeOption = page.locator('text=Upgrade').or(page.locator('text=Subscription'));
-        
-        if (await upgradeOption.isVisible()) {
-          await upgradeOption.click();
-          await page.waitForTimeout(300);
+      const tierCards = page.locator('.subscription-modal .tier-card');
+      expect(await tierCards.count()).toBeGreaterThanOrEqual(2);
 
-          // Modal should be visible
-          const modal = page.locator('.subscription-modal').or(page.locator('[role="dialog"]'));
-          expect(await modal.isVisible()).toBeTruthy();
-        }
-      }
-    });
-
-    test('should display tier options', async ({ page }) => {
-      // Open subscription modal (if available)
-      await page.evaluate(() => {
-        window.dispatchEvent(new CustomEvent('ferni:open-subscription'));
-      });
-
-      await page.waitForTimeout(500);
-
-      // Check for tier cards
-      const tierCards = page.locator('.tier-card').or(page.locator('[data-tier]'));
-      const count = await tierCards.count();
-
-      // Should have at least free + one paid tier
-      // If modal didn't open, count will be 0
-      if (count > 0) {
-        expect(count).toBeGreaterThanOrEqual(2);
-      }
-    });
-
-    test('should show correct pricing', async ({ page }) => {
-      await page.evaluate(() => {
-        window.dispatchEvent(new CustomEvent('ferni:open-subscription'));
-      });
-
-      await page.waitForTimeout(500);
-
-      // Check for price displays
-      const prices = page.locator('[data-price]').or(page.locator('.tier-price'));
-      
-      if (await prices.count() > 0) {
-        const firstPrice = await prices.first().textContent();
-        // Price should contain a currency symbol
-        expect(firstPrice).toMatch(/[$€£]/);
-      }
+      const prices = page.locator('.subscription-modal .tier-price');
+      expect(await prices.count()).toBeGreaterThan(0);
+      const firstPrice = await prices.first().textContent();
+      expect(firstPrice).toMatch(/[$€£]|Free/i);
     });
 
     test('should close modal with escape key', async ({ page }) => {
-      await page.evaluate(() => {
-        window.dispatchEvent(new CustomEvent('ferni:open-subscription'));
+      await openUpgradeModal(page);
+      await expect(page.locator('.subscription-modal')).not.toHaveAttribute('inert', /.*/, {
+        timeout: 5000,
       });
+      await page.locator('.subscription-modal .subscription-close').focus();
 
-      await page.waitForTimeout(500);
-
-      const modal = page.locator('.subscription-modal').or(page.locator('[role="dialog"]'));
-      
-      if (await modal.isVisible()) {
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(300);
-
-        // Modal should be hidden
-        expect(await modal.isHidden()).toBeTruthy();
-      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.subscription-modal')).toHaveCount(0, { timeout: 5000 });
     });
 
     test('should close modal with close button', async ({ page }) => {
-      await page.evaluate(() => {
-        window.dispatchEvent(new CustomEvent('ferni:open-subscription'));
-      });
+      await openUpgradeModal(page);
 
-      await page.waitForTimeout(500);
+      const closeButton = page.locator('.subscription-modal .subscription-close');
+      await expect(closeButton).toBeVisible();
+      await closeButton.click();
 
-      const closeButton = page.locator('.modal-close').or(page.locator('[aria-label="Close"]'));
-      
-      if (await closeButton.isVisible()) {
-        await closeButton.click();
-        await page.waitForTimeout(300);
-
-        const modal = page.locator('.subscription-modal').or(page.locator('[role="dialog"]'));
-        expect(await modal.isHidden()).toBeTruthy();
-      }
+      await expect(page.locator('.subscription-modal')).toHaveCount(0, { timeout: 5000 });
     });
   });
 
   test.describe('Tier Benefits', () => {
-    test('should unlock team members on upgrade', async ({ page }) => {
-      // Simulate Friend tier
+    test('should show unlocked team members on friend tier', async ({ page }) => {
       await page.evaluate(() => {
         localStorage.setItem('ferni_subscription_tier', 'friend');
-        localStorage.setItem('ferni_team_unlock_state', JSON.stringify({
-          unlockedMembers: ['ferni', 'maya-santos', 'peter-john', 'alex-chen', 'jordan-taylor'],
-          tier: 'friend',
-          timestamp: Date.now(),
-        }));
+        localStorage.setItem(
+          'ferni_team_unlock_state',
+          JSON.stringify({
+            unlockedMembers: ['ferni', 'maya-santos', 'peter-john', 'alex-chen', 'jordan-taylor'],
+            tier: 'friend',
+            timestamp: Date.now(),
+          })
+        );
       });
 
       await page.reload();
       await page.waitForSelector('.team-member', { timeout: 10000 });
 
-      // Should have more unlocked members
-      const unlockedMembers = page.locator('.team-member--unlocked').or(
-        page.locator('.team-member:not(.team-member--locked)')
-      );
-      const count = await unlockedMembers.count();
-
-      // Friend tier unlocks most team members
-      expect(count).toBeGreaterThanOrEqual(4);
+      const unlockedMembers = page.locator('.team-member:not(.team-member--locked)');
+      expect(await unlockedMembers.count()).toBeGreaterThanOrEqual(4);
     });
 
-    test('should show subscription badge', async ({ page }) => {
+    test('should load cleanly on partner tier', async ({ page }) => {
       await page.evaluate(() => {
         localStorage.setItem('ferni_subscription_tier', 'partner');
       });
 
       await page.reload();
-      await page.waitForLoadState('networkidle');
-
-      // Look for subscription badge
-      const badge = page.locator('.subscription-badge').or(page.locator('[data-tier-badge]'));
-      
-      // Badge visibility depends on UI design
-      // Just verify no errors occurred
+      await page.waitForSelector('#teamRoster', { state: 'visible', timeout: 10000 });
+      await expect(page.locator('#connectBtn')).toBeVisible();
     });
   });
 
   test.describe('Manage Subscription', () => {
-    test('should show manage subscription option for subscribers', async ({ page }) => {
+    test('should open settings menu cleanly for subscribers', async ({ page }) => {
       await page.evaluate(() => {
         localStorage.setItem('ferni_subscription_tier', 'friend');
       });
 
       await page.reload();
+      await page.waitForSelector('#teamRoster', { state: 'visible', timeout: 10000 });
 
-      // Open settings
-      const settingsButton = page.locator('[aria-label="Settings"]').or(page.locator('.settings-trigger'));
-      
+      const settingsButton = page.locator('.settings-trigger');
       if (await settingsButton.isVisible()) {
         await settingsButton.click();
-        await page.waitForTimeout(300);
-
-        // Look for manage subscription option
-        const manageOption = page.locator('text=Manage').or(page.locator('[data-action="manage-subscription"]'));
-        
-        // Visibility depends on tier and UI state
+        await expect(page.locator('.settings-menu--visible')).toBeVisible();
       }
     });
   });
@@ -220,40 +235,25 @@ test.describe('Subscription Flow', () => {
 
 test.describe('Dev Mode Subscription Testing', () => {
   test('should enable dev mode with URL parameter', async ({ page }) => {
-    await page.goto('/?dev');
-    await page.waitForLoadState('networkidle');
-
-    // Dev badge should be visible
-    const devBadge = page.locator('.dev-badge').or(page.locator('[data-dev-mode]'));
-    
-    // Dev mode indicator varies by implementation
+    await setupSubscriptionMocks(page, false);
+    await page.goto('/?e2e=1&dev');
+    await page.waitForSelector('#teamRoster', { state: 'visible', timeout: 10000 });
+    await expect(page.locator('#connectBtn')).toBeVisible();
   });
 
-  test('should unlock all with dev shortcut', async ({ page }) => {
-    await page.goto('/?dev');
-    await page.waitForLoadState('networkidle');
+  test('should handle dev shortcuts without errors', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
 
-    // Cmd/Ctrl+Shift+U should unlock all team members
+    await setupSubscriptionMocks(page, false);
+    await page.goto('/?e2e=1&dev');
+    await page.waitForSelector('#teamRoster', { state: 'visible', timeout: 10000 });
+
     await page.keyboard.press('Meta+Shift+U');
-    await page.waitForTimeout(300);
-
-    // Check for team member unlock
-    const unlockedMembers = page.locator('.team-member--unlocked');
-    
-    // Behavior depends on dev mode being active
-  });
-
-  test('should toggle dev panel with shortcut', async ({ page }) => {
-    await page.goto('/?dev');
-    await page.waitForLoadState('networkidle');
-
-    // Cmd/Ctrl+Shift+D should toggle dev panel
+    await page.waitForTimeout(200);
     await page.keyboard.press('Meta+Shift+D');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(200);
 
-    // Dev panel should be visible
-    const devPanel = page.locator('.dev-panel');
-    
-    // Panel visibility depends on dev mode
+    expect(errors).toEqual([]);
   });
 });

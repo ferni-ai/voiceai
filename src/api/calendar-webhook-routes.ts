@@ -13,6 +13,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '../utils/safe-logger.js';
+import { BodyTooLargeError } from './bounded-body.js';
 import {
   handleWebhookNotification as handleGoogleNotification,
   type WebhookNotification,
@@ -24,6 +25,13 @@ import {
 } from '../services/calendar/webhooks/outlook-webhook.js';
 
 const log = getLogger();
+
+const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024; // 1 MiB
+const MAX_VALIDATION_TOKEN_LENGTH = 1024;
+// Reject ASCII control chars and angle brackets to prevent reflection/header abuse
+// while preserving valid Microsoft Graph tokens (spaces, colons, base64, UUIDs).
+// eslint-disable-next-line no-control-regex
+const UNSAFE_VALIDATION_TOKEN_RE = /[\x00-\x1f\x7f<>]/;
 
 // ============================================================================
 // HELPERS
@@ -39,6 +47,67 @@ function sendError(res: ServerResponse, status = 400): void {
   res.end();
 }
 
+function sendPayloadTooLarge(res: ServerResponse): void {
+  res.writeHead(413, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'Payload Too Large', maxBytes: MAX_WEBHOOK_BODY_BYTES }));
+}
+
+function hasOversizedContentLength(req: IncomingMessage, maxBytes: number): boolean {
+  const declared = Number(req.headers?.['content-length']);
+  return Number.isFinite(declared) && declared > maxBytes;
+}
+
+async function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<string> {
+  if (hasOversizedContentLength(req, maxBytes)) {
+    throw new BodyTooLargeError(maxBytes);
+  }
+
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+
+    const cleanup = (): void => {
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      req.removeListener('error', onError);
+      req.removeListener('close', onClose);
+    };
+
+    const onData = (chunk: Buffer | string): void => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      totalBytes += buf.byteLength;
+      if (totalBytes > maxBytes) {
+        cleanup();
+        req.pause();
+        chunks.length = 0;
+        reject(new BodyTooLargeError(maxBytes));
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = (): void => {
+      cleanup();
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    };
+
+    const onError = (error: Error): void => {
+      cleanup();
+      reject(error);
+    };
+
+    const onClose = (): void => {
+      cleanup();
+      reject(new Error('Request closed before body ended'));
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('close', onClose);
+  });
+}
+
 // ============================================================================
 // GOOGLE WEBHOOK HANDLER
 // ============================================================================
@@ -48,6 +117,12 @@ function sendError(res: ServerResponse, status = 400): void {
  * Google sends specific headers with notification info
  */
 async function handleGoogleWebhook(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (hasOversizedContentLength(req, MAX_WEBHOOK_BODY_BYTES)) {
+    log.warn('Google webhook rejected: Content-Length exceeds 1 MiB cap');
+    sendPayloadTooLarge(res);
+    return;
+  }
+
   // Extract Google notification headers
   const channelId = req.headers['x-goog-channel-id'] as string;
   const resourceId = req.headers['x-goog-resource-id'] as string;
@@ -60,6 +135,12 @@ async function handleGoogleWebhook(req: IncomingMessage, res: ServerResponse): P
   if (!channelId || !resourceId || !resourceState) {
     log.warn('Google webhook missing required headers');
     sendError(res, 400);
+    return;
+  }
+
+  if (!channelToken) {
+    log.warn({ channelId }, 'Google webhook missing channel token');
+    sendError(res, 401);
     return;
   }
 
@@ -79,12 +160,18 @@ async function handleGoogleWebhook(req: IncomingMessage, res: ServerResponse): P
 
     if (result.success) {
       log.debug({ channelId, resourceState }, 'Google webhook processed');
-    } else {
-      log.warn({ channelId, resourceState }, 'Google webhook processing failed');
+      sendOk(res);
+      return;
     }
 
-    // Always return 200 to acknowledge receipt (even on failure)
-    // Google will retry on non-200, which we want to avoid for known channels
+    if (result.reason === 'unauthorized') {
+      log.warn({ channelId, resourceState }, 'Google webhook rejected: invalid credentials');
+      sendError(res, 401);
+      return;
+    }
+
+    log.warn({ channelId, resourceState }, 'Google webhook processing failed');
+    // Acknowledge unknown channels / transient errors to avoid retry storms
     sendOk(res);
   } catch (error) {
     log.error({ error: String(error), channelId }, 'Error processing Google webhook');
@@ -101,22 +188,43 @@ async function handleGoogleWebhook(req: IncomingMessage, res: ServerResponse): P
  * Microsoft uses JSON body with validation token for subscription verification
  */
 async function handleOutlookWebhook(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  // Collect body
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(chunk);
-  }
-  const body = Buffer.concat(chunks).toString('utf8');
-
-  // Check for validation token in query string (subscription verification)
-  const url = new URL(req.url || '/', `http://${req.headers.host}`);
+  // Check for validation token in query string (subscription verification) before buffering body
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const validationToken = url.searchParams.get('validationToken');
 
-  if (validationToken) {
-    // Microsoft subscription validation - echo back the token
+  if (validationToken !== null) {
+    if (
+      validationToken.length === 0 ||
+      validationToken.length > MAX_VALIDATION_TOKEN_LENGTH ||
+      UNSAFE_VALIDATION_TOKEN_RE.test(validationToken)
+    ) {
+      log.warn('Outlook webhook validation request rejected: invalid validationToken');
+      sendError(res, 400);
+      return;
+    }
+
+    // Microsoft subscription validation - echo back the token safely as plain text
     log.debug('Outlook webhook validation request');
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
     res.end(getValidationResponse(validationToken));
+    return;
+  }
+
+  let body: string;
+  try {
+    body = await readBoundedBody(req, MAX_WEBHOOK_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      log.warn({ maxBytes: MAX_WEBHOOK_BODY_BYTES }, 'Outlook webhook payload exceeded 1 MiB cap');
+      sendPayloadTooLarge(res);
+      return;
+    }
+    log.warn({ error: String(error) }, 'Failed to read Outlook webhook body');
+    sendError(res, 400);
     return;
   }
 
@@ -134,13 +242,19 @@ async function handleOutlookWebhook(req: IncomingMessage, res: ServerResponse): 
   try {
     const result = await handleOutlookNotification(payload);
 
+    if (!result.success && result.unauthorized && (result.synced ?? 0) === 0) {
+      log.warn('Outlook webhook rejected: missing or invalid clientState');
+      sendError(res, 401);
+      return;
+    }
+
     if (result.success) {
       log.debug({ synced: result.synced }, 'Outlook webhook processed');
     } else {
       log.warn('Outlook webhook processing failed');
     }
 
-    // Always return 202 Accepted for notifications
+    // Return 202 Accepted for accepted notifications
     res.writeHead(202);
     res.end();
   } catch (error) {

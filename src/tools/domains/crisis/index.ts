@@ -136,7 +136,7 @@ export const CRISIS_RESOURCES: Record<string, CrisisResource> = {
   'financial-crisis': {
     primary: {
       name: '211',
-      contact: 'Call 211 or text your zip code to 898211',
+      contact: 'Call 211',
       available: '24/7',
       description: 'Connect to local services for housing, food, utilities, and more',
     },
@@ -662,15 +662,13 @@ const findSafeResourcesDef: ToolDefinition = {
 
         if (urgency === 'immediate') {
           response += `**Immediate Help:**\n\n`;
-          response += `📞 **Call 211** - This connects you to local services immediately\n`;
-          response += `   Or text your ZIP code to 898211\n\n`;
+          response += `📞 **Call 211** - This connects you to local services immediately\n\n`;
         }
 
         switch (needType) {
           case 'shelter':
             response += `**Emergency Shelter Resources:**\n\n`;
-            response += `📞 **211** - Call for local shelter information\n`;
-            response += `📱 Text your ZIP to 898211\n\n`;
+            response += `📞 **211** - Call for local shelter information\n\n`;
             response += `Many shelters fill up quickly. 211 can tell you which have space right now.\n`;
             break;
 
@@ -911,8 +909,7 @@ const findFinancialAssistanceDef: ToolDefinition = {
 
         let response = `**Emergency Financial Assistance**\n\n`;
 
-        response += `📞 **Call 211** - Your first call for local assistance\n`;
-        response += `   Text your ZIP code to 898211\n\n`;
+        response += `📞 **Call 211** - Your first call for local assistance\n\n`;
         response += `211 connects you to local programs for:\n`;
         response += `- Rent assistance\n`;
         response += `- Utility bill help\n`;

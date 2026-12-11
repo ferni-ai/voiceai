@@ -136,21 +136,34 @@ export function sanitizePhoneForLog(phone: string): string {
 // TEXT SANITIZATION
 // ============================================================================
 
-/**
- * Sanitize plain text input
- * Removes potentially dangerous characters while preserving readability
- */
-export function sanitizePlainText(text: string): string {
-  if (!text || typeof text !== 'string') return '';
+/** How sanitizePlainText cleans text. The defaults are the tools' (#4900). */
+interface PlainTextOptions {
+  /** Longest result kept. Default 1000. */
+  maxLength?: number;
+  /** Also drop `<` and `>`. Default false. */
+  stripAngleBrackets?: boolean;
+  /** Cut to maxLength after removing characters, not before. Default false. */
+  capAfterStrip?: boolean;
+}
 
-  return (
-    text
-      .trim()
-      // eslint-disable-next-line no-control-regex -- Intentionally matching control characters for sanitization
-      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '') // Remove control characters
-      .replace(/[<>]/g, '') // Remove angle brackets (prevent HTML injection)
-      .slice(0, 10000)
-  ); // Reasonable max length
+/**
+ * Plain text with control characters removed (newlines and tabs kept), trimmed and
+ * length-capped. A number is the maxLength, as the tools pass it.
+ */
+export function sanitizePlainText(text: string, limit: number | PlainTextOptions = {}): string {
+  if (!text || typeof text !== 'string') return '';
+  const {
+    maxLength = 1000,
+    stripAngleBrackets = false,
+    capAfterStrip = false,
+  } = typeof limit === 'number' ? { maxLength: limit } : limit;
+  const strip = (s: string): string => {
+    // eslint-disable-next-line no-control-regex -- removing control characters is the point
+    const kept = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+    return stripAngleBrackets ? kept.replace(/[<>]/g, '') : kept;
+  };
+  const trimmed = text.trim();
+  return capAfterStrip ? strip(trimmed).slice(0, maxLength) : strip(trimmed.slice(0, maxLength));
 }
 
 /**
@@ -160,30 +173,4 @@ export function sanitizePlainText(text: string): string {
 export function sanitizeForSql(text: string): string {
   if (!text || typeof text !== 'string') return '';
   return text.replace(/'/g, "''").replace(/\\/g, '\\\\');
-}
-
-// ============================================================================
-// STOCK SYMBOL VALIDATION
-// ============================================================================
-
-/**
- * Validate stock ticker symbol
- */
-export function isValidStockSymbol(symbol: string): boolean {
-  if (!symbol || typeof symbol !== 'string') return false;
-
-  // Standard US stock symbol: 1-5 uppercase letters
-  // May include dots for special classes (e.g., BRK.A)
-  const symbolRegex = /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/;
-
-  return symbolRegex.test(symbol.toUpperCase());
-}
-
-/**
- * Normalize stock symbol to uppercase
- */
-export function normalizeStockSymbol(symbol: string): string | null {
-  if (!symbol) return null;
-  const normalized = symbol.toUpperCase().trim();
-  return isValidStockSymbol(normalized) ? normalized : null;
 }

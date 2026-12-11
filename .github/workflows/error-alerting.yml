@@ -17,6 +17,12 @@ on:
     - cron: '*/15 * * * *'
   workflow_dispatch:
 
+permissions: {}
+
+concurrency:
+  group: error-rate-monitor
+  cancel-in-progress: false
+
 env:
   GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   ERROR_THRESHOLD: 10  # Alert if more than 10 errors in 15 min
@@ -28,6 +34,7 @@ jobs:
   check-errors:
     name: Check Error Rates
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Authenticate to Google Cloud

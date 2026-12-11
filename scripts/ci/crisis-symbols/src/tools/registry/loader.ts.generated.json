@@ -1,0 +1,50 @@
+{
+  "exported": [
+    "ESSENTIAL_DOMAINS",
+    "HIGH_PRIORITY_DOMAINS",
+    "InitializeToolRegistryOptions",
+    "autoRegisterAllDomains",
+    "convertLegacyTools",
+    "createDomainExport",
+    "getLoadedDomains",
+    "initializeToolRegistry",
+    "isDomainLoaded",
+    "loadToolDomain",
+    "loadToolDomainLazy",
+    "loadToolDomainsLazy",
+    "registerDomainLoader",
+    "registerLegacyTools"
+  ],
+  "screened": [
+    "ESSENTIAL_DOMAINS",
+    "HIGH_PRIORITY_DOMAINS",
+    "InitializeToolRegistryOptions",
+    "autoRegisterAllDomains",
+    "convertLegacyTools",
+    "createDomainExport",
+    "getLoadedDomains",
+    "initializeToolRegistry",
+    "isDomainLoaded",
+    "loadToolDomain",
+    "loadToolDomainLazy",
+    "loadToolDomainsLazy",
+    "registerDomainLoader",
+    "registerLegacyTools"
+  ],
+  "previouslyScreened": [
+    "ESSENTIAL_DOMAINS",
+    "HIGH_PRIORITY_DOMAINS",
+    "InitializeToolRegistryOptions",
+    "autoRegisterAllDomains",
+    "convertLegacyTools",
+    "createDomainExport",
+    "getLoadedDomains",
+    "initializeToolRegistry",
+    "isDomainLoaded",
+    "loadToolDomain",
+    "loadToolDomainLazy",
+    "loadToolDomainsLazy",
+    "registerDomainLoader",
+    "registerLegacyTools"
+  ]
+}
