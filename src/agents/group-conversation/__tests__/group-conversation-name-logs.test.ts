@@ -2,7 +2,7 @@
  * Group conversations log participant ids, never a participant's name (#4978 part g). The real
  * participant registry, turn-taking engine and conference call manager run with a fictional
  * name, and every log call is recorded. The Twilio answer URL carries the name too, so the
- * dial log leaves it out.
+ * dial log leaves it out. One row makes the consent lookup throw, so its error line is logged.
  */
 import type { Room } from '@livekit/rtc-node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   calls: [] as Array<{ level: string; fields: unknown; msg?: string }>,
   create: vi.fn(async (_opts: unknown) => ({ sid: 'CA_test_1' })),
+  refusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
 }));
 
 vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
@@ -33,7 +34,7 @@ vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
 vi.mock('twilio', () => ({ default: () => ({ calls: { create: h.create } }) }));
 // Consent and holds have their own tests; here the call may ring.
 vi.mock('../../../services/messaging/consent-reach.js', () => ({
-  thirdPartyRefusal: async () => null,
+  thirdPartyRefusal: (...args: unknown[]) => h.refusal(...args),
 }));
 vi.mock('../../../services/communication-service.js', () => ({
   directSendHeld: async () => false,
@@ -58,6 +59,7 @@ function expectNoName(): void {
 beforeEach(() => {
   h.calls.length = 0;
   h.create.mockClear();
+  h.refusal.mockClear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -144,6 +146,29 @@ describe('group conversation logs carry no participant name', () => {
     expect(await conference.addParticipant(GUEST)).toMatchObject({
       success: false,
     });
+    expectNoName();
+  });
+
+  it('a consent lookup that throws logs the error, never the name', async () => {
+    h.refusal.mockRejectedValueOnce(new Error('consent store unavailable'));
+    const conference = new ConferenceCallManager({
+      room: { name: 'room-1' } as unknown as Room,
+      sessionId: 'session-1',
+      userId: 'riley-test-01',
+      webhookBaseUrl: 'https://hooks.example.test',
+      twilio: { accountSid: 'AC_test', authToken: 'test-token', phoneNumber: '+18015550100' },
+      manager: { removeParticipant: vi.fn() } as unknown as Manager,
+    });
+    expect(await conference.addParticipant(GUEST)).toMatchObject({
+      success: false,
+      error: 'Failed to initiate call',
+    });
+    expect(h.create).not.toHaveBeenCalled();
+    // The error line fired (a missing line fails here, not silently below).
+    const failed = h.calls.find((c) => c.msg === '📞 Failed to add participant');
+    expect(failed?.fields).toEqual(
+      expect.objectContaining({ error: expect.stringContaining('consent store unavailable') })
+    );
     expectNoName();
   });
 });
