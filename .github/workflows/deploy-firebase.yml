@@ -390,6 +390,24 @@ jobs:
           VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE }}
           VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
           VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
+          # Product switches (each off by default when unset, so prod stays unchanged until opted in).
+          VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
+          VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
+          VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}
+          VITE_JOURNAL_CAPTURE: ${{ vars.VITE_JOURNAL_CAPTURE }}
+          VITE_LEGACY_SHARING: ${{ vars.VITE_LEGACY_SHARING }}
+          VITE_MEMORY_CONTROL: ${{ vars.VITE_MEMORY_CONTROL }}
+          VITE_OVERLAY_HOST: ${{ vars.VITE_OVERLAY_HOST }}
+          VITE_PATTERN_INSIGHTS: ${{ vars.VITE_PATTERN_INSIGHTS }}
+          VITE_PERSONALIZE_EXTRAS: ${{ vars.VITE_PERSONALIZE_EXTRAS }}
+          VITE_PORCH_LIGHT: ${{ vars.VITE_PORCH_LIGHT }}
+          VITE_REACH_OUT_ACTIONS: ${{ vars.VITE_REACH_OUT_ACTIONS }}
+          VITE_ROSTER_STABLE: ${{ vars.VITE_ROSTER_STABLE }}
+          VITE_SANCTUARY_CHAT: ${{ vars.VITE_SANCTUARY_CHAT }}
+          VITE_SEEDS: ${{ vars.VITE_SEEDS }}
+          VITE_SPEAKER_CUES: ${{ vars.VITE_SPEAKER_CUES }}
+          VITE_VOICE_CLONE_CREATION: ${{ vars.VITE_VOICE_CLONE_CREATION }}
+          VITE_WAITLIST_SCREEN: ${{ vars.VITE_WAITLIST_SCREEN }}
           # Android app links (apps/web/scripts/asset-links.ts): the signing
           # SHA-256 fingerprint(s), comma separated. Unset serves [] as before.
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
