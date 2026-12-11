@@ -23,6 +23,7 @@ import { getGracefulErrorResponse } from '../../intelligence/conversation-qualit
 import type { BundleRuntimeEngine } from '../../personas/bundles/index.js';
 import type { PersonaConfig } from '../../personas/types.js';
 import { diag } from '../../services/diagnostic-logger.js';
+import { errorFields, errorFrames } from '../../utils/error-class.js';
 import { disclosureGuidance, SOFT_CRISIS_CHECK } from '../../services/safety/index.js';
 import { buildCrisisGuidance } from '../safety/crisis-guard.js';
 import type { SessionServices } from '../../services/index.js';
@@ -504,7 +505,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         }, primingConfig);
         diag.state('🏥 Session health: Context refresh applied (conversation priming)');
       } catch (err) {
-        diag.warn('Session health refresh failed', { error: String(err) });
+        diag.warn('Session health refresh failed', errorFields(err));
       }
     };
 
@@ -797,7 +798,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
             : undefined,
           detectedTopics: [], // Will be populated from analysis
         }).catch((err) => {
-          diag.debug('Unified intelligence failed (non-fatal)', { error: String(err) });
+          diag.debug('Unified intelligence failed (non-fatal)', errorFields(err));
           return null;
         })
       : Promise.resolve(null);
@@ -824,7 +825,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
           userProfile: services.userProfile || undefined,
           surfacedMemoryIds: getSurfacedMemoryIds(services.sessionId),
         } as unknown as MemoryRetrievalBuilderInput).catch((err) => {
-          diag.debug('Memory retrieval failed (non-fatal)', { error: String(err) });
+          diag.debug('Memory retrieval failed (non-fatal)', errorFields(err));
           return null;
         })
       : Promise.resolve(null);
@@ -935,7 +936,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         topic: result.analysis?.currentTopic,
         distressLevel: result.emotional?.distressLevel,
       }).catch((e) => {
-        diag.debug('Speculative TTS failed (non-critical)', { error: String(e) });
+        diag.debug('Speculative TTS failed (non-critical)', errorFields(e));
       });
     }
 
@@ -955,7 +956,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         },
         sendDataMessage
       ).catch((e) => {
-        diag.debug('Emotion dispatch failed (non-critical)', { error: String(e) });
+        diag.debug('Emotion dispatch failed (non-critical)', errorFields(e));
       });
 
       // ================================================================
@@ -970,7 +971,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         },
         sendDataMessage
       ).catch((e) => {
-        diag.debug('Expression dispatch failed (non-critical)', { error: String(e) });
+        diag.debug('Expression dispatch failed (non-critical)', errorFields(e));
       });
 
       // ================================================================
@@ -1140,7 +1141,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         },
         sendDataMessage
       ).catch((e) => {
-        diag.debug('Holistic dispatch failed (non-critical)', { error: String(e) });
+        diag.debug('Holistic dispatch failed (non-critical)', errorFields(e));
       });
     }
 
@@ -1425,9 +1426,7 @@ ${result.crisis.suggestedResponse}`
             });
           }
         } catch (memoryErr) {
-          diag.debug('🧠 FTIS V2: Memory retrieval failed (non-fatal)', {
-            error: String(memoryErr),
-          });
+          diag.debug('🧠 FTIS V2: Memory retrieval failed (non-fatal)', errorFields(memoryErr));
         }
 
         const instructions = buildToolResponseInstructions({
@@ -1462,7 +1461,7 @@ ${result.crisis.suggestedResponse}`
         if (!replyResult.success) {
           diag.warn('🎯 DIRECT TOOL: generateReply failed, fallback was used', {
             toolId: toolResult.toolId,
-            error: replyResult.error,
+            // no error text: safeGenerateReply logs that failure's class itself
             usedFallback: replyResult.usedFallback,
           });
         }
@@ -1470,7 +1469,7 @@ ${result.crisis.suggestedResponse}`
         // Fallback: speak directly if generateReply completely fails
         diag.warn('🎯 DIRECT TOOL: generateReply threw, using coordinatedSay fallback', {
           toolId: toolResult.toolId,
-          error: String(replyError),
+          ...errorFields(replyError),
         });
 
         if (toolResult.speakableResponse) {
@@ -1562,7 +1561,7 @@ ${result.crisis.suggestedResponse}`
       }
     } catch (naturalnessError) {
       // Non-critical - continue without naturalness adjustments
-      diag.debug('Naturalness engine error (non-critical)', { error: String(naturalnessError) });
+      diag.debug('Naturalness engine error (non-critical)', errorFields(naturalnessError));
     }
 
     // ================================================================
@@ -1640,9 +1639,7 @@ ${result.crisis.suggestedResponse}`
             }
           }
         } catch (biomarkerError) {
-          diag.debug('Voice biomarker analysis failed (non-critical)', {
-            error: String(biomarkerError),
-          });
+          diag.debug('Voice biomarker analysis failed (non-critical)', errorFields(biomarkerError));
         }
       }, 'bth-v4-voice-biomarkers');
     }
@@ -1700,7 +1697,7 @@ ${result.crisis.suggestedResponse}`
       }
     } catch (feedbackError) {
       // Non-critical - continue without feedback context
-      diag.debug('Feedback context error (non-critical)', { error: String(feedbackError) });
+      diag.debug('Feedback context error (non-critical)', errorFields(feedbackError));
     }
 
     // ================================================================
@@ -1732,7 +1729,7 @@ ${result.crisis.suggestedResponse}`
           avatarHint: 'attentive',
         }).catch((e) => {
           diag.debug('Trust signal send failed (non-critical)', {
-            error: String(e),
+            ...errorFields(e),
             type: 'emotional_mismatch',
           });
         });
@@ -1745,7 +1742,7 @@ ${result.crisis.suggestedResponse}`
           avatarHint: 'thoughtful',
         }).catch((e) => {
           diag.debug('Trust signal send failed (non-critical)', {
-            error: String(e),
+            ...errorFields(e),
             type: 'growth_reflection',
           });
         });
@@ -1758,7 +1755,7 @@ ${result.crisis.suggestedResponse}`
           avatarHint: 'joyful',
         }).catch((e) => {
           diag.debug('Trust signal send failed (non-critical)', {
-            error: String(e),
+            ...errorFields(e),
             type: 'celebration',
           });
         });
@@ -1772,9 +1769,7 @@ ${result.crisis.suggestedResponse}`
           'proactive_outreach',
           buildProactiveOutreachPayload(proactiveOutreach, persona)
         ).catch((e) => {
-          diag.debug('Proactive outreach send failed (non-critical)', {
-            error: String(e),
-          });
+          diag.debug('Proactive outreach send failed (non-critical)', errorFields(e));
         });
 
         diag.info('💭 Proactive outreach sent to frontend', {
@@ -2132,12 +2127,12 @@ Just respond naturally to what the user said.`,
         }
       } catch (calendarErr) {
         logger.debug(
-          { error: String(calendarErr) },
+          errorFields(calendarErr),
           '📅 Calendar ambient check failed (non-fatal)'
         );
       }
     } catch (extHookErr) {
-      logger.warn({ error: String(extHookErr) }, 'Extensibility hook failed (non-fatal)');
+      logger.warn(errorFields(extHookErr), 'Extensibility hook failed (non-fatal)');
     }
 
     // ================================================================
@@ -2705,8 +2700,8 @@ IMPORTANT:
       'Turn processed successfully'
     );
   } catch (error) {
-    const stack = error instanceof Error ? error.stack : undefined; // code frames, no user text
-    logger.error({ error: String(error), stack }, 'Turn processing failed');
+    // Frames only: a stack's first line is the message, which can quote the caller.
+    logger.error({ ...errorFields(error), stack: errorFrames(error) }, 'Turn processing failed');
 
     // ================================================================
     // DEAD AIR FIX: Graceful error recovery
@@ -2722,7 +2717,7 @@ IMPORTANT:
           recoverable: gracefulError.recoverable,
         });
       } catch (sayError) {
-        logger.error({ error: String(sayError) }, 'Failed to speak error recovery');
+        logger.error(errorFields(sayError), 'Failed to speak error recovery');
       }
     }
   }
