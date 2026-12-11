@@ -80,11 +80,7 @@ import {
   shadowGrade,
   withGuidedLine,
 } from '../../services/safety/index.js';
-import {
-  applyClassifierVerdict,
-  detectCrisis,
-  type CrisisDetectionResult,
-} from '../safety/crisis-guard.js';
+import { detectCrisis, type CrisisDetectionResult } from '../safety/crisis-guard.js';
 import {
   resolveCrisisGuardMode,
   toGuardVoiceEmotion,
@@ -104,6 +100,7 @@ import {
   type GuideDecision,
 } from './crisis-gate-decision.js';
 import { gateEnds, gateEscalation } from './crisis-gate-failure.js';
+import { unread, withVerdict } from './crisis-gate-verdict.js';
 import { holdFor } from './crisis-gate-hold.js';
 import { callerWords, callTranscript, crisisScriptFor, sessionScope } from './crisis-gate-words.js';
 import { gateTurnReadsOn, withTurnReads } from './crisis-gate-turn-reads.js';
@@ -181,7 +178,7 @@ export function startCrisisGate(
   const turnReads = gateTurnReadsOn(env);
 
   const voice = gateVoice(userData);
-  const found = detectCrisis(latest, voice, { recentMessages: earlier, env });
+  const found = unread(detectCrisis(latest, voice, { recentMessages: earlier, env }), latest, env);
   // The answer to a grounded release's direct question: not a clear no is a gentle 988 offer,
   // or crisis guidance when the answer carries risk content (crisis-grounded-screen.ts).
   const screen = screenAnswer(sessionScope(userData), { latest, companion, ferni });
@@ -247,7 +244,7 @@ export function startCrisisGate(
       log.info({ action: 'guide', source: 'grounded_release' }, 'CRISIS_GATE');
       return { action: 'guide', guidance: GROUNDED_LIGHT_TOUCH };
     }
-    const base = applyClassifierVerdict(detection, verdict, env);
+    const base = withVerdict(detection, latest, env, verdict);
     const merged = who?.live ? await who.resolve(base, verdict) : base;
     const rerouted = !!who?.live && merged.subject !== detection.subject; // whom it is for changed
     const stronger = raisedTo(raise, merged, rerouted);
