@@ -264,6 +264,9 @@ export async function installTurnListeners(
   const intent = (await import('../personas/internals-intent.js')).installInternalsIntent(input);
   const { installDualProcessCognition } = await import('../cognition/dual-process/runtime.js');
   const dualProcess = installDualProcessCognition(input);
+  const { installNonBlockingToolsAndBridge } =
+    await import('../cognition/dual-process/non-blocking-wiring.js');
+  installNonBlockingToolsAndBridge(input);
   if (!retrieval && !understanding && !intent && !dualProcess) return null;
   return {
     onTranscript(transcript, isFinal) {
