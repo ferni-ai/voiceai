@@ -67,18 +67,6 @@ const PENDING_4592: Calls = {
  * contact's name may log it as the contact's identity. Pending #4596.
  */
 const PENDING_THIRD_PARTY: Calls = {
-  'src/agents/group-conversation/conference-call-manager.ts': [
-    'name: participant.name',
-    'name: participant.name',
-  ],
-  'src/agents/group-conversation/participant-registry.ts': [
-    'name: participant.name',
-    'name: participant.name',
-  ],
-  'src/agents/group-conversation/turn-taking.ts': [
-    'name: participant.name',
-    'name: participant.name',
-  ],
   'src/agents/shared/tool-executors/communication-executor.ts': [
     'contactName: contactName',
     'contactName: contactName',
