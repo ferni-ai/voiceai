@@ -386,6 +386,7 @@
     "backup:restore": "pnpm ferni backup restore",
     "canary": "pnpm ferni canary",
     "canary:status": "pnpm ferni canary status",
+    "canary:voice": "node scripts/voice-canary/run-canary.mjs",
     "rollout": "npx tsx apps/cli/src/commands/deploy/rollout.ts",
     "rollout:start": "npx tsx apps/cli/src/commands/deploy/rollout.ts start",
     "rollout:status": "npx tsx apps/cli/src/commands/deploy/rollout.ts status",
