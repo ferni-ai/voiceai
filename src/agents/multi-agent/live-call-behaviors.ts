@@ -69,6 +69,7 @@ import { attachCallTimeline } from '../shared/call-timeline-session.js';
 import { attachCutReplyHistory } from '../shared/cut-reply-history.js';
 import { addRecallNote, type RecallAgent } from './recall-note.js';
 import { installLateWriteResultPort } from './late-write-result.js';
+import { installTurnTakingExperiments, overlapArbiterForSession } from './turn-taking-wiring.js';
 
 const log = getLogger();
 
@@ -89,7 +90,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   const { session, sessionEventHandlers, cleanupFunctions, sessionId, userId } = input;
   // CALL_TIMELINE: the whole call in order, sounds and cut replies too (call-timeline.ts)
   cleanupFunctions.push(attachCallTimeline(session as never, { sessionId, userId }));
-  // CUT_REPLY_IN_HISTORY: a cut reply stays in the chat, marked (cut-reply-history.ts, #2422)
+  // CUT_REPLY_IN_HISTORY / TASTE2_BOUNDARY_TRUNCATION: cut reply & exact playback boundary
   cleanupFunctions.push(attachCutReplyHistory(session as never, { sessionId }));
   const sessionWithEvents = input.sessionWithEvents as {
     on: (event: string, handler: Handler) => void;
@@ -137,6 +138,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         logSelfVoiceShadow(session, 'fastpath'); // SELF_VOICE_GATE=shadow: was it Ferni's echo?
       },
       softPause,
+      classifyOverlap: overlapArbiterForSession(sessionId),
       unlabel,
     });
     if (softPause) onBargeInVerdict(input, bargeIn.onOverlapDecision);
@@ -265,6 +267,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
       )
     );
   }
+  installTurnTakingExperiments(input, unlabel);
   // One backchannel list for the patched LiveKit and the barge-in fast path.
   installBackchannelHook();
   // Whether this call has crisis risk on record, for BACKCHANNEL_CRISIS_GUARD in the patched

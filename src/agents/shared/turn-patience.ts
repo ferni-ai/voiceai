@@ -18,6 +18,7 @@
  */
 
 import { InferenceRunner, inference } from '@livekit/agents';
+import { livekitEotV11On } from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'turn-patience' });
@@ -37,7 +38,10 @@ export function endpointingDelays(env: Record<string, string | undefined> = proc
 } {
   const min = readMs(env.CASCADE_MIN_ENDPOINTING_MS, DEFAULT_MIN_ENDPOINTING_MS, 100, 2000);
   const max = readMs(env.CASCADE_MAX_ENDPOINTING_MS, DEFAULT_MAX_ENDPOINTING_MS, 300, 6000);
-  const cap = turnDetectorMode(env) !== 'off' ? DETECTOR_MAX_ENDPOINTING_MS : Infinity;
+  const cap =
+    turnDetectorMode(env) !== 'off' || livekitEotV11On(env)
+      ? DETECTOR_MAX_ENDPOINTING_MS
+      : Infinity;
   return { minEndpointingDelay: min, maxEndpointingDelay: Math.max(Math.min(max, cap), min) };
 }
 
