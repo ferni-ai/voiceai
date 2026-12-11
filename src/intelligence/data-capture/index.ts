@@ -17,6 +17,7 @@
  * @module intelligence/data-capture
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { runBackground } from '../../utils/background-task.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';
@@ -337,11 +338,8 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
         '🧠 Captured to unified entity store'
       );
     }
-  } catch (entityErr) {
-    log.warn(
-      { error: String(entityErr) },
-      'Entity store capture failed (non-fatal, continuing to legacy)'
-    );
+  } catch (err) {
+    log.warn(errorFields(err), 'Entity store capture failed (non-fatal, continuing to legacy)');
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -435,7 +433,7 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
       '📇 Also synced to contact_relationships for telephony'
     );
   } catch (syncErr) {
-    log.warn({ error: String(syncErr) }, 'Failed to sync contact to relationships (non-fatal)');
+    log.warn(errorFields(syncErr), 'Failed to sync contact to relationships (non-fatal)');
   }
 }
 

@@ -2,7 +2,7 @@
  * The people a user talks about, and the user's own name, stay out of the logs (#4978 part i).
  * Data capture, the relational network, nicknames and story continuity run for real with a
  * fictional name, and every log call is recorded. Storage is stubbed. Each failing store write
- * logs its error line, never the name.
+ * logs its error line with the error's class only: never its message, which can quote the name.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -177,22 +177,25 @@ describe('people the user talks about stay out of the logs', () => {
 
 describe('a failing store write logs its error, never the name', () => {
   it('data capture: the entity store write fails', async () => {
-    h.capture.mockRejectedValueOnce(new Error('entity store unavailable'));
+    // The store's error quotes the person it choked on; the log keeps only the error's class.
+    h.capture.mockRejectedValueOnce(new TypeError('no entity for Odalys Fenwick'));
     await captureContact();
     // The transcript, name and all, reached the store write that failed
     expect(JSON.stringify(h.capture.mock.calls)).toMatch(/odalys/i);
     expect(fieldsOf('Entity store capture failed (non-fatal, continuing to legacy)')).toEqual({
-      error: expect.stringContaining('entity store unavailable'),
+      error: 'TypeError',
+      status: undefined,
     });
     expectNothingSaid();
   });
 
   it('data capture: the telephony contact sync fails', async () => {
-    h.upsert.mockRejectedValueOnce(new Error('contact store unavailable'));
+    h.upsert.mockRejectedValueOnce(new RangeError('duplicate contact Odalys Fenwick'));
     await captureContact();
     expect(h.upsert).toHaveBeenCalled();
     expect(fieldsOf('Failed to sync contact to relationships (non-fatal)')).toEqual({
-      error: expect.stringContaining('contact store unavailable'),
+      error: 'RangeError',
+      status: undefined,
     });
     expectNothingSaid();
   });
