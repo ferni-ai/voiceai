@@ -13,6 +13,14 @@
 import { EventEmitter } from 'events';
 
 import { getLogger } from '../../utils/safe-logger.js';
+import {
+  executeErrandThroughDurableRunner,
+  getSharedDurableWorkflowRunner,
+  isDurableWorkflowEngineEnabled,
+  isSagaCompensatingRollbackEnabled,
+  type DurableWorkflowRunner,
+} from '../../execution/index.js';
+import type { Errand, Signal, StepContext } from '../errands/index.js';
 
 import type { BackgroundData, BackgroundTask, Workflow, WorkflowStep } from './background-types.js';
 import type { TaskQueueService } from './task-queue.js';
@@ -25,7 +33,8 @@ export class WorkflowEngine extends EventEmitter {
   constructor(
     private getUserData: (userId: string) => Promise<BackgroundData>,
     private markDirty: (userId: string) => void,
-    private taskQueue: TaskQueueService
+    private taskQueue: TaskQueueService,
+    private durableRunner?: DurableWorkflowRunner
   ) {
     super();
   }
@@ -94,6 +103,11 @@ export class WorkflowEngine extends EventEmitter {
   async runWorkflow(allData: Map<string, BackgroundData>, workflowId: string): Promise<void> {
     const workflow = this.getWorkflowFromData(allData, workflowId);
     if (!workflow) throw new Error(`Workflow not found: ${workflowId}`);
+
+    if (isDurableWorkflowEngineEnabled() && workflow.steps.length > 0) {
+      await this.runWorkflowDurably(workflow);
+      return;
+    }
 
     workflow.status = 'running';
     workflow.updatedAt = new Date();
@@ -224,6 +238,113 @@ export class WorkflowEngine extends EventEmitter {
   // ============================================================================
   // PRIVATE HELPERS
   // ============================================================================
+
+  private async runWorkflowDurably(workflow: Workflow): Promise<void> {
+    const runner = this.durableRunner ?? getSharedDurableWorkflowRunner();
+    const maybeErrand = workflow.context.errand as Errand | undefined;
+    const maybeSignal = workflow.context.errandSignal as Signal | undefined;
+    const maybeStepCtx = workflow.context.errandStepContext as StepContext | undefined;
+    if (maybeErrand && maybeSignal && maybeStepCtx) {
+      const errandOutcome = await executeErrandThroughDurableRunner({
+        runner,
+        errand: maybeErrand,
+        signal: maybeSignal,
+        stepContext: maybeStepCtx,
+        dispatchEffect: async (effects) => ({ ok: true, data: { dispatched: effects.length } }),
+      });
+      workflow.status = errandOutcome.ok
+        ? errandOutcome.reasonCode === 'WAITING'
+          ? 'paused'
+          : 'completed'
+        : 'failed';
+      workflow.updatedAt = new Date();
+      this.markDirty(workflow.userId);
+      this.emit('workflow_completed', workflow);
+      return;
+    }
+
+    const definitionId = `wf_${workflow.id}`;
+    runner.workflowStore.registerDefinition({
+      definitionId,
+      version: 1,
+      name: workflow.name,
+      vetted: true,
+      steps: workflow.steps.map((s) => ({
+        id: s.id,
+        name: s.name,
+        actionKind: s.taskType,
+        mutating: true,
+      })),
+    });
+
+    workflow.status = 'running';
+    workflow.updatedAt = new Date();
+    this.emit('workflow_started', workflow);
+
+    const handlers = Object.fromEntries(
+      workflow.steps.map((step, idx) => [
+        step.id,
+        {
+          execute: async () => {
+            if (step.condition && !this.evaluateCondition(step.condition, workflow.context)) {
+              step.status = 'completed';
+              step.result = { skipped: true, reason: 'condition not met' };
+              return { ok: true, data: { skipped: true } };
+            }
+            const task = await this.taskQueue.createTask({
+              userId: workflow.userId,
+              type: step.taskType,
+              description: step.name,
+              parameters: { ...step.parameters, workflowContext: workflow.context },
+              priority: 'high',
+              createdBy: workflow.handledBy ?? workflow.createdBy,
+              workflowId: workflow.id,
+            });
+            step.status = 'running';
+            const result = await this.executeWorkflowTask(task);
+            step.status = 'completed';
+            step.result = result;
+            workflow.context[`step_${idx}_result`] = result;
+            workflow.currentStepIndex = idx + 1;
+            workflow.updatedAt = new Date();
+            this.markDirty(workflow.userId);
+            return { ok: true, data: { completed: true } };
+          },
+          compensate: async () => {
+            step.status = 'pending';
+            return { rolledBackStepId: step.id };
+          },
+        },
+      ])
+    );
+
+    const outcome = await runner.startRun({
+      userId: workflow.userId,
+      definitionId,
+      definitionVersion: 1,
+      personaId: workflow.handledBy ?? workflow.createdBy ?? 'ferni',
+      runId: workflow.id,
+      initialContext: workflow.context,
+      handlers,
+      enableCompensation: isSagaCompensatingRollbackEnabled(),
+    });
+
+    if (outcome.ok) {
+      workflow.status = outcome.reasonCode === 'WAITING' ? 'paused' : 'completed';
+      if (workflow.status === 'completed') workflow.completedAt = new Date();
+    } else {
+      workflow.status = 'failed';
+      const failedStep = workflow.steps.find((s) => s.id === outcome.failedStepId);
+      if (failedStep) {
+        failedStep.status = 'failed';
+        failedStep.error = outcome.reasonCode;
+      }
+    }
+
+    workflow.updatedAt = new Date();
+    this.markDirty(workflow.userId);
+    this.emit('workflow_completed', workflow);
+  }
 
   private async executeWorkflowTask(task: BackgroundTask): Promise<unknown> {
     return this.taskQueue.executeTask(task);

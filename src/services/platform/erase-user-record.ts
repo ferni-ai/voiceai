@@ -20,6 +20,8 @@ import { ensureFirebaseAdmin } from '../identity/firebase-auth.js';
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueBqErasure } from '../analytics/bq-erasure.js';
+import { clearDurableAppointmentsCache } from '../stores/appointments-store.js';
+import { clearDurableProjectsCache } from '../stores/projects-store.js';
 import { KEYED_STORES, type KeyedStore } from './erase-other-keys.js';
 import {
   gatherErasureKeys,
@@ -153,6 +155,8 @@ export async function eraseUserRecord(
   const { eraseUserOutreachData } = await import('../outreach/outreach-intelligence.js');
   const { eraseVocalBaselineForUser } = await import('../stores/vocal-baseline-store.js');
   await eraseUserOutreachData(userId);
+  clearDurableAppointmentsCache(userId);
+  clearDurableProjectsCache(userId);
   const db = firestore ?? defaultDb();
   await eraseVocalBaselineForUser(userId, null);
   // Gathered first: the sweep erases the records the keys are read from

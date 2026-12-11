@@ -191,6 +191,7 @@ export const WITHHELD_STORES: Readonly<Record<string, string>> = {
   call_result_watchdogs: 'in-flight watch: a placed call waits here until it reports, then goes',
   // #4547
   call_retry_offers: 'in-flight retry offer: deleted once used or after 7 days',
+  resource_frontiers: 'transient per-resource locking lease for active workflow execution',
   system: 'pipeline bookkeeping (when memory maintenance last ran)',
 };
 
@@ -234,6 +235,10 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'user_seeds/{uid}',
   'engagement_profiles/{uid}',
   'contact_relationships',
+  'durable_workflow_runs',
+  'saga_undo_records',
+  'scheduled_appointments',
+  'user_projects',
 ];
 
 /**

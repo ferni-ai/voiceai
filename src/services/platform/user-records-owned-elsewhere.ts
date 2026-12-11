@@ -142,4 +142,9 @@ export const OWNED_ELSEWHERE: ReadonlyArray<
       'expiresAt',
     ],
   },
+  // Durable workflows, compensating undo stack, appointments, and projects (PR 10.2)
+  { collection: 'durable_workflow_runs', field: 'userId' },
+  { collection: 'saga_undo_records', field: 'userId' },
+  { collection: 'scheduled_appointments', field: 'userId' },
+  { collection: 'user_projects', field: 'userId' },
 ];
