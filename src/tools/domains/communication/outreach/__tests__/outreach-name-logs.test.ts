@@ -4,7 +4,8 @@
  *
  * Through the raw reachOut tool (the confirm is not under test) and the real message crafting, with
  * a fictional contact. The conversation call is a stand-in that throws, so the run, the crafted
- * message and the failure are all logged. Mocked: the logger (it records), contacts, the LLM (it
+ * message and the failure are all logged; a second row makes the contact lookup throw, so its
+ * warning is logged. Mocked: the logger (it records), contacts, the LLM (it
  * writes the contact's first name into the message, as a real one would), the remembered-topics
  * read, the consent check (not under test) and the call.
  */
@@ -51,6 +52,8 @@ vi.mock('../../../../../services/outreach/conversational-calls.js', () => ({
 }));
 
 const { createUnifiedOutreachTool } = await import('../unified-outreach.js');
+const { searchContacts } =
+  await import('../../../../../services/contacts/contact-relationship-service.js');
 
 beforeEach(() => {
   h.lines.length = 0;
@@ -85,6 +88,30 @@ describe('reachOut: no contact name in its logs (#4978)', () => {
     );
     expect(fieldsOf(h.lines, 'Outreach failed')).toEqual(
       expect.objectContaining({ channel: 'conversation', contactId: 'contact-7' })
+    );
+    expect(linesNaming(h.lines, [h.first, h.last])).toEqual([]);
+  });
+
+  it('a contact lookup that throws logs the error, never the name the caller asked for', async () => {
+    vi.mocked(searchContacts).mockRejectedValueOnce(new Error('contacts store unavailable'));
+    const tool = createUnifiedOutreachTool({
+      userId: 'owner-1',
+      agentId: 'ferni',
+      agentDisplayName: 'Ferni',
+    });
+    const out = await tool.execute(
+      {
+        contact: `${h.first} ${h.last}`,
+        purpose: 'say happy birthday',
+        preferredChannel: 'conversation',
+      },
+      { toolCallId: 'r2' }
+    );
+
+    // The lookup failed and the input is no phone or email, so the run stops at "not found".
+    expect(String(out)).toContain('in your contacts');
+    expect(fieldsOf(h.lines, 'Contact lookup failed')).toEqual(
+      expect.objectContaining({ error: expect.stringContaining('contacts store unavailable') })
     );
     expect(linesNaming(h.lines, [h.first, h.last])).toEqual([]);
   });
