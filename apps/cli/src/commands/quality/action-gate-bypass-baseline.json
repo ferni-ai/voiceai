@@ -1,0 +1,212 @@
+{
+  "totalBypasses": 77,
+  "files": {
+    "src/agents/group-conversation/conference-call-manager.ts": [
+      "pkg:twilio"
+    ],
+    "src/agents/shared/tool-executors/calendar-executor.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/agents/shared/tool-executors/communication-executor.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts",
+      "url:twilio-messages"
+    ],
+    "src/agents/shared/tool-executors/legacy-fallback-executor.ts": [
+      "mod:src/services/calendar/calendar-service.ts",
+      "url:twilio-messages"
+    ],
+    "src/agents/shared/tool-executors/productivity-time-bridge.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/agents/shared/tool-executors/scheduling-executor.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/agents/shared/tool-executors/telephony-executor.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/agents/voice-agent/session-init-handler.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/api/admin-routes.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/api/automation-routes.ts": [
+      "mod:src/services/automation/calendar-on-behalf.ts"
+    ],
+    "src/api/calendar-routes/schedule-handlers.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/api/custom-agent-features.routes.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/api/review-queue.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/api/routes/marketplace-admin.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/api/scheduled-jobs/maintenance-jobs.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/api/waitlist-routes.ts": [
+      "mod:src/services/email-transport/index.ts"
+    ],
+    "src/services/automation/calendar-on-behalf.ts": [
+      "mod:src/services/calendar/calendar-service.ts"
+    ],
+    "src/services/background-agents/executors/followup-executor.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/services/background-agents/unified-result-capture.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/services/calendar/calendar-bridge.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent",
+      "sym:src/services/calendar/calendar-service.ts#deleteEvent",
+      "sym:src/services/calendar/calendar-service.ts#updateEvent"
+    ],
+    "src/services/calendar/event-confirmation.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/services/calendar/index.ts": [
+      "mod:src/services/calendar/calendar-service.ts"
+    ],
+    "src/services/calendar/meeting-followup-automation.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/services/calendar/recovery-protection.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/services/communication-service.ts": [
+      "mod:src/services/email-transport/index.ts",
+      "url:twilio-messages"
+    ],
+    "src/services/concierge/notification/result-notifier.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/services/contacts/voice-message-service.ts": [
+      "pkg:twilio"
+    ],
+    "src/services/deployment/shutdown.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/services/di/setup.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/services/engagement/engagement-notification-service.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/services/family/family-checkin-caller.ts": [
+      "call:createSipParticipant"
+    ],
+    "src/services/gmail/index.ts": [
+      "mod:src/services/gmail/gmail-service.ts"
+    ],
+    "src/services/index.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/services/milestones/milestone-calendar-sync.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/services/outreach-admin.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
+    ],
+    "src/services/outreach/call-result-capture.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/services/outreach/conversational-calls.ts": [
+      "pkg:twilio"
+    ],
+    "src/services/outreach/delivery/delivery-tracker.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts",
+      "mod:src/services/outreach/delivery/sms-delivery.ts",
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/services/outreach/index.ts": [
+      "mod:src/services/outreach/sip-bridge.ts"
+    ],
+    "src/services/outreach/on-behalf-call-orchestrator.ts": [
+      "call:createSipParticipant"
+    ],
+    "src/services/outreach/proactive-channels/self-call.ts": [
+      "call:createSipParticipant"
+    ],
+    "src/services/outreach/scheduled-outreach-executor.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/services/outreach/unified-delivery.ts": [
+      "mod:src/services/email-transport/index.ts",
+      "pkg:twilio"
+    ],
+    "src/services/outreach/urgent-alert.ts": [
+      "mod:src/services/outreach/delivery/sms-delivery.ts"
+    ],
+    "src/services/outreach/user-contact.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/services/outreach/webhooks/twilio-webhooks.ts": [
+      "mod:src/services/outreach/delivery/sms-delivery.ts",
+      "mod:src/services/outreach/sip-bridge.ts",
+      "pkg:twilio"
+    ],
+    "src/services/scheduling/reminder-scheduler.ts": [
+      "url:twilio-messages"
+    ],
+    "src/services/self-healing/circuit-alerting.ts": [
+      "mod:src/services/email-transport/index.ts"
+    ],
+    "src/services/superhuman/commitment-calendar-integration.ts": [
+      "sym:src/services/calendar/calendar-service.ts#createEvent"
+    ],
+    "src/services/trust-and-identity/human-first-2fa.ts": [
+      "mod:src/services/twilio-sms.ts"
+    ],
+    "src/services/trust-systems/notification-delivery.ts": [
+      "url:twilio-messages"
+    ],
+    "src/tools/domains/communication/communication-tools.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder",
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/tools/domains/communication/outreach/batch-outreach.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/tools/domains/communication/outreach/multi-outreach.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/tools/domains/communication/outreach/outreach-email.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts"
+    ],
+    "src/tools/domains/family/leave-message-tool.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/tools/domains/proactive/outreach/agent-to-user.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/tools/domains/proactive/outreach/service.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/tools/domains/productivity/commitments.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/tools/domains/productivity/reminders.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder",
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/tools/domains/scheduling/index.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
+    ],
+    "src/tools/domains/simple-utilities/advanced-reminders.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ],
+    "src/tools/domains/simple-utilities/quick-capture-reminder.ts": [
+      "mod:src/services/scheduling/reminder-scheduler.ts"
+    ],
+    "src/tools/domains/simple-utilities/sms-reading-tools.ts": [
+      "pkg:twilio"
+    ],
+    "src/tools/scheduling/appointments-tools.ts": [
+      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
+    ]
+  }
+}
