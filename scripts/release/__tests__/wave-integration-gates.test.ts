@@ -36,7 +36,11 @@ function makeTempDir(prefix: string): string {
 }
 
 function writeTestPolicy(dir: string): string {
-  writeFile(dir, 'symbols.json', JSON.stringify({ exported: [], screened: [] }));
+  writeFile(
+    dir,
+    'crisis-symbols/src/protected-zone/rule.ts.generated.json',
+    JSON.stringify({ exported: [], screened: [], previouslyScreened: [] })
+  );
   const policy = {
     version: 1,
     lanes: {
@@ -45,7 +49,7 @@ function writeTestPolicy(dir: string): string {
         changedLinePatterns: [],
         joinedLinePatterns: [],
         importFallbackPattern: '(?!)',
-        symbolsFile: 'symbols.json',
+        symbolsDir: 'crisis-symbols',
         alwaysScreen: [],
         unscreened: [],
       },
