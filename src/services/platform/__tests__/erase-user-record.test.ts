@@ -394,4 +394,15 @@ describe('eraseUserRecord and outreach held in memory', () => {
     expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual([]);
     expect([...docs.keys()]).toEqual(['bogle_users/u-2/life_outcomes/sleep_hrv_30d_2026-12-10']);
   });
+
+  it('erases bogle_users/{uid}/comms_ledger recursively without touching other users', async () => {
+    const { db, docs } = fakeFirestore({
+      'bogle_users/u-1': {},
+      'bogle_users/u-1/comms_ledger/c1': { channel: 'sms', outcome: 'sent', proactive: true },
+      'bogle_users/u-2/comms_ledger/c2': { channel: 'push', outcome: 'sent', proactive: true },
+    });
+    await eraseUserRecord('u-1', db, STORES, []);
+    expect(docs.has('bogle_users/u-1/comms_ledger/c1')).toBe(false);
+    expect(docs.has('bogle_users/u-2/comms_ledger/c2')).toBe(true);
+  });
 });

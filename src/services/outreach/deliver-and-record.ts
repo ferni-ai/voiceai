@@ -13,6 +13,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import type { OutreachAttemptEntity } from '../data-layer/types.js';
+import { governProactiveSend, recordGovernedSend } from '../messaging/comms-governor-runtime.js';
 import { deliverOutreach, type DeliverOutreachOptions } from './delivery/index.js';
 import { outreachHistory } from './outreach-history.js';
 import { isSavedQuietNow } from './quiet-hours.js';
@@ -46,6 +47,23 @@ export async function deliverAndRecord(send: OrchestratedSend): Promise<boolean>
     log.info({ userId: send.userId, channel: send.channel }, 'Outreach skipped: quiet hours');
     return false;
   }
+  if (!urgent) {
+    const decision = await governProactiveSend({
+      userId: send.userId,
+      channel: send.channel,
+      priority: 'proactive',
+      kind: send.reason,
+      topic: send.reason,
+      itemId: send.outreachId,
+    });
+    if (decision.action !== 'allow') {
+      log.info(
+        { userId: send.userId, channel: send.channel, reason: decision.reason },
+        'Outreach held by comms governor'
+      );
+      return false;
+    }
+  }
   let delivered = false;
   try {
     const result = await deliverOutreach({
@@ -77,6 +95,16 @@ export async function deliverAndRecord(send: OrchestratedSend): Promise<boolean>
     personaId: send.personaId,
     message: send.message,
     status: delivered ? 'delivered' : 'failed',
+  });
+  await recordGovernedSend({
+    userId: send.userId,
+    channel: send.channel,
+    outcome: delivered ? 'delivered' : 'failed',
+    proactive: !urgent,
+    kind: send.reason,
+    topic: send.reason,
+    itemId: send.outreachId,
+    personaId: send.personaId,
   });
   return delivered;
 }
