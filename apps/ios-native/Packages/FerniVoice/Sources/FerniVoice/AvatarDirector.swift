@@ -56,7 +56,8 @@ extension AvatarEffect {
         case .haptic(let cue):
             switch cue {
             case .error, .reconnected: true
-            case .presence, .firstWord, .handoff, .goodbye, .touch: false
+            case .presence, .firstWord, .handoff, .goodbye, .touch,
+                 .warmthSwell, .earnedWinPop, .groundingBreath, .whisperTick: false
             }
         }
     }

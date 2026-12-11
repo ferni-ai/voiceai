@@ -30,6 +30,11 @@ const OUTSIDE_READERS: Readonly<Record<string, { file: string; needle: string }>
     file: 'apps/web/src/config/audio-start-watch-flag.ts',
     needle: "import.meta.env.VITE_WEB_AUDIO_START_WATCH === 'true'",
   },
+  // The iOS app reads it as FerniEmotionalHaptics from Info.plist (EmotionalHapticsFlag).
+  IOS_EMOTIONAL_HAPTICS: {
+    file: 'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Haptics.swift',
+    needle: 'public static let infoKey = "FerniEmotionalHaptics"',
+  },
 };
 const BASELINE = join(__dirname, 'flag-readers.baseline.json');
 
