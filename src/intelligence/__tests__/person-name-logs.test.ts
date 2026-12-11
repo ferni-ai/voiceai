@@ -1,7 +1,8 @@
 /**
  * The people a user talks about, and the user's own name, stay out of the logs (#4978 part i).
  * Data capture, the relational network, nicknames and story continuity run for real with a
- * fictional name, and every log call is recorded. Storage is stubbed.
+ * fictional name, and every log call is recorded. Storage is stubbed. Each failing store write
+ * logs its error line, never the name.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +10,8 @@ const h = vi.hoisted(() => ({
   calls: [] as Array<{ level: string; fields: Record<string, unknown>; msg?: string }>,
   background: [] as Array<Promise<unknown>>,
   findContact: vi.fn(async (): Promise<{ id: string } | null> => null),
+  capture: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
+  upsert: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
 }));
 
 vi.mock('../../utils/safe-logger.js', async (importOriginal) => {
@@ -42,7 +45,7 @@ vi.mock('../../utils/minor-care.js', async (importOriginal) => ({
 }));
 vi.mock('../../memory/entity-store/integration.js', () => ({
   isEntityStoreReady: () => true,
-  capturePersonEntity: async () => undefined,
+  capturePersonEntity: (...args: unknown[]) => h.capture(...args),
 }));
 vi.mock('../../services/contacts.js', () => ({
   findContact: h.findContact,
@@ -50,7 +53,7 @@ vi.mock('../../services/contacts.js', () => ({
   updateContact: () => undefined,
 }));
 vi.mock('../../services/contacts/contact-relationship-service.js', () => ({
-  upsertContact: async () => undefined,
+  upsertContact: (...args: unknown[]) => h.upsert(...args),
 }));
 
 const { processDataCapture } = await import('../data-capture/index.js');
@@ -75,7 +78,24 @@ beforeEach(() => {
   h.calls.length = 0;
   h.background.length = 0;
   h.findContact.mockClear();
+  h.capture.mockReset().mockResolvedValue(undefined);
+  h.upsert.mockReset().mockResolvedValue(undefined);
 });
+
+/** The error line's fields; undefined when it never fired, which fails the toEqual. */
+function fieldsOf(msg: string): unknown {
+  return h.calls.find((c) => c.msg === msg)?.fields;
+}
+
+/** Capture a contact by name and number, every background write awaited. */
+async function captureContact(): Promise<void> {
+  await processDataCapture({
+    userId: USER,
+    sessionId: 'session-1',
+    transcript: "Save my sister Odalys Fenwick's number, it's 801-555-0142",
+  });
+  await Promise.all(h.background);
+}
 
 describe('people the user talks about stay out of the logs', () => {
   // Capture names the person by the relationship word ("Sister"), so these logs never held a
@@ -151,6 +171,29 @@ describe('people the user talks about stay out of the logs', () => {
         'Storyline updated',
       ])
     );
+    expectNothingSaid();
+  });
+});
+
+describe('a failing store write logs its error, never the name', () => {
+  it('data capture: the entity store write fails', async () => {
+    h.capture.mockRejectedValueOnce(new Error('entity store unavailable'));
+    await captureContact();
+    // The transcript, name and all, reached the store write that failed
+    expect(JSON.stringify(h.capture.mock.calls)).toMatch(/odalys/i);
+    expect(fieldsOf('Entity store capture failed (non-fatal, continuing to legacy)')).toEqual({
+      error: expect.stringContaining('entity store unavailable'),
+    });
+    expectNothingSaid();
+  });
+
+  it('data capture: the telephony contact sync fails', async () => {
+    h.upsert.mockRejectedValueOnce(new Error('contact store unavailable'));
+    await captureContact();
+    expect(h.upsert).toHaveBeenCalled();
+    expect(fieldsOf('Failed to sync contact to relationships (non-fatal)')).toEqual({
+      error: expect.stringContaining('contact store unavailable'),
+    });
     expectNothingSaid();
   });
 });
