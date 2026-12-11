@@ -200,14 +200,14 @@ export function createProviderStagingDispatcher(options: {
       const p = option.payload;
       switch (option.adapter) {
         case 'google_calendar':
-          return googleCalendar.createEvent(
+          return googleCalendar.writeEvent(
             buildCalendarInput(userId, option, safety, option.actionId),
             token
           );
         case 'gmail_send':
           return gmail.sendEmail(buildEmailInput(userId, option, safety, option.actionId), token);
         case 'outlook_calendar':
-          return outlook.createEvent(
+          return outlook.writeEvent(
             buildCalendarInput(userId, option, safety, option.actionId),
             token
           );

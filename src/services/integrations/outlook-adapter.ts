@@ -123,7 +123,7 @@ export class OutlookWriteAdapter {
     });
   }
 
-  async createEvent(
+  async writeEvent(
     input: OutlookEventInput,
     token?: ConfirmationToken
   ): Promise<ProviderWriteResult<{ readonly externalId: string }>> {

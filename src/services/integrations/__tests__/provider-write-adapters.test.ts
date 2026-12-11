@@ -61,7 +61,7 @@ describe('ActionGate-Verified Provider Write Adapters', () => {
       transport,
       env: { CALENDAR_WRITE_TO_PROVIDER: 'off' },
     });
-    expect((await offAdapter.createEvent(input)).reasonCode).toBe('FLAG_DISABLED');
+    expect((await offAdapter.writeEvent(input)).reasonCode).toBe('FLAG_DISABLED');
     expect(transport.createEvent).not.toHaveBeenCalled();
 
     const onAdapter = new GoogleCalendarWriteAdapter({
@@ -69,11 +69,11 @@ describe('ActionGate-Verified Provider Write Adapters', () => {
       transport,
       env: { CALENDAR_WRITE_TO_PROVIDER: 'on' },
     });
-    expect((await onAdapter.createEvent(input)).reasonCode).toBe('NEEDS_CONFIRMATION');
+    expect((await onAdapter.writeEvent(input)).reasonCode).toBe('NEEDS_CONFIRMATION');
     expect(transport.createEvent).not.toHaveBeenCalled();
 
     const prop = onAdapter.proposeCreateEvent(input);
-    const created = await onAdapter.createEvent(
+    const created = await onAdapter.writeEvent(
       { ...input, actionId: prop.actionId },
       confirm(gate, prop, input.userId)
     );
@@ -150,9 +150,9 @@ describe('ActionGate-Verified Provider Write Adapters', () => {
       endIso: '2026-12-13T10:30:00.000Z',
       safety: SAFETY,
     };
-    expect((await outlook.createEvent(oInput)).reasonCode).toBe('NEEDS_CONFIRMATION');
+    expect((await outlook.writeEvent(oInput)).reasonCode).toBe('NEEDS_CONFIRMATION');
     const oProp = outlook.proposeCreateEvent(oInput);
-    const oRes = await outlook.createEvent(
+    const oRes = await outlook.writeEvent(
       { ...oInput, actionId: oProp.actionId },
       confirm(gate, oProp, oInput.userId)
     );

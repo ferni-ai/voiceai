@@ -264,7 +264,7 @@ describe('Staged action API routes & zero-PII logger spy across all 9 new module
       method: 'app_tap',
       safety: SAFETY,
     }).token;
-    await adapters.outlook.createEvent({ ...outInput, actionId: outProp.actionId }, outToken);
+    await adapters.outlook.writeEvent({ ...outInput, actionId: outProp.actionId }, outToken);
 
     await adapters.reminder.deliverReminder({
       userId: 'user-nova-01',

@@ -139,7 +139,7 @@ export class GoogleCalendarWriteAdapter {
     });
   }
 
-  async createEvent(
+  async writeEvent(
     input: GoogleCalendarEventInput,
     token?: ConfirmationToken
   ): Promise<ProviderWriteResult<{ readonly externalId: string }>> {
