@@ -7,10 +7,16 @@
  */
 
 import { getCallerProsodyTracker } from './caller-prosody.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { isExperimentalEnabled } from '../../config/feature-flags.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { AudioFrame } from '@livekit/rtc-node';
-import type { ProsodyFeatures, VoiceEmotionResult, AudioBuffer } from './types.js';
+import type {
+  ParalinguisticEvent,
+  ProsodyFeatures,
+  VoiceEmotionResult,
+  AudioBuffer,
+} from './types.js';
 import { convertToFloat32, mergeBuffers, extractProsodyFeatures } from './feature-extraction.js';
 // Native Rust audio utilities (zero-allocation when available)
 import {
@@ -39,10 +45,116 @@ const log = createLogger({ module: 'AudioProsodyAnalyzer' });
 // ============================================================================
 
 /**
- * The voice-quality values the native path writes on every reading: Rust does not
- * measure jitter, shimmer or breathiness yet, so these are fixed, not measured.
+ * The voice-quality values the native path writes on every reading when
+ * RUST_PARALINGUISTIC_DSP is off: fixed defaults, not measured.
  */
 export const NATIVE_VOICE_QUALITY = { jitter: 0.02, shimmer: 0.03, breathiness: 0.1 } as const;
+
+/** RUST_PARALINGUISTIC_DSP (config/flags/RUST_PARALINGUISTIC_DSP.ts). */
+export function rustParalinguisticDspOn(env: Env = process.env): boolean {
+  return flagOn('RUST_PARALINGUISTIC_DSP', env);
+}
+
+function finiteOr(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function classifyMeasuredVoiceQuality(
+  jitter: number,
+  shimmer: number,
+  breathiness: number,
+  f0TremorDepth: number
+): 'clear' | 'breathy' | 'strained' | 'trembling' {
+  if (f0TremorDepth >= 0.04 || jitter >= 0.04) return 'trembling';
+  if (breathiness >= 0.45) return 'breathy';
+  if (shimmer >= 0.12 || jitter >= 0.02) return 'strained';
+  return 'clear';
+}
+
+/**
+ * Pure mapper from Rust NativeFullProsodyFeatures to JS ProsodyFeatures.
+ * Flag-off stays byte-identical to main (`...NATIVE_VOICE_QUALITY`).
+ * Flag-on uses measured Rust acoustic voice quality and paralinguistic events.
+ */
+function mapNativeFeaturesToProsody(
+  native: NativeFullProsodyFeatures,
+  env: Env = process.env
+): ProsodyFeatures {
+  const varianceToRangeRatio =
+    native.pitchRange > 0 ? native.pitchVariance / native.pitchRange : 0;
+  let pitchContour: 'rising' | 'falling' | 'flat' | 'dynamic' = 'flat';
+  if (varianceToRangeRatio > 0.3) {
+    pitchContour = 'dynamic';
+  } else if (native.pitchVariance < 5) {
+    pitchContour = 'flat';
+  }
+
+  const durationMinutes = native.durationMs / 60000;
+  const pauseFrequency = durationMinutes > 0 ? native.pauseCount / durationMinutes : 0;
+  const nonSpeakingMs = native.durationMs * (1 - native.speakingRatio);
+  const pauseDuration = native.pauseCount > 0 ? nonSpeakingMs / native.pauseCount : 0;
+
+  const base = {
+    pitchMean: native.pitchMean,
+    pitchVariance: native.pitchVariance,
+    pitchRange: native.pitchRange,
+    pitchContour,
+    energyMean: native.energyMean,
+    energyVariance: native.energyVariance,
+    energyPeaks: Math.round(native.pauseCount / 2),
+    speechRate: native.speechRate,
+    pauseDuration,
+    pauseFrequency,
+  };
+
+  if (!rustParalinguisticDspOn(env)) {
+    return {
+      ...base,
+      ...NATIVE_VOICE_QUALITY,
+      utteranceDuration: native.durationMs,
+      speakingRatio: native.speakingRatio,
+    };
+  }
+
+  const hasMeasured =
+    typeof native.jitter === 'number' ||
+    typeof native.shimmer === 'number' ||
+    typeof native.breathiness === 'number' ||
+    typeof native.hnrDb === 'number';
+  const jitter = finiteOr(native.jitter, NATIVE_VOICE_QUALITY.jitter);
+  const shimmer = finiteOr(native.shimmer, NATIVE_VOICE_QUALITY.shimmer);
+  const breathiness = finiteOr(native.breathiness, NATIVE_VOICE_QUALITY.breathiness);
+  const hnrDb = finiteOr(native.hnrDb, 15);
+  const f0TremorHz = finiteOr(native.f0TremorHz, 0);
+  const f0TremorDepth = finiteOr(native.f0TremorDepth, 0);
+  const spectralTiltDb = finiteOr(native.spectralTiltDb, 0);
+  const paralinguisticEvents: readonly ParalinguisticEvent[] = Array.isArray(
+    native.paralinguisticEvents
+  )
+    ? native.paralinguisticEvents.map((e) => ({
+        kind: e.kind,
+        confidence: e.confidence,
+        timestampMs: e.timestampMs,
+        durationMs: e.durationMs,
+      }))
+    : [];
+
+  return {
+    ...base,
+    jitter,
+    shimmer,
+    breathiness,
+    voiceQuality: classifyMeasuredVoiceQuality(jitter, shimmer, breathiness, f0TremorDepth),
+    hnrDb,
+    f0TremorHz,
+    f0TremorDepth,
+    spectralTiltDb,
+    paralinguisticEvents,
+    measuredVoiceQuality: hasMeasured,
+    utteranceDuration: native.durationMs,
+    speakingRatio: native.speakingRatio,
+  };
+}
 
 /**
  * Analyzes voice prosody for emotion detection
@@ -300,53 +412,14 @@ export class AudioProsodyAnalyzer {
 
   /**
    * Map native Rust prosody features to JS ProsodyFeatures interface.
-   * Rust provides core features; we compute defaults for voice quality metrics.
+   * Uses real Rust paralinguistic DSP when RUST_PARALINGUISTIC_DSP=on,
+   * otherwise preserves byte-identical NATIVE_VOICE_QUALITY defaults.
    */
-  private mapNativeToJsFeatures(native: NativeFullProsodyFeatures): ProsodyFeatures {
-    // Determine pitch contour from variance/range ratio
-    const varianceToRangeRatio =
-      native.pitchRange > 0 ? native.pitchVariance / native.pitchRange : 0;
-    let pitchContour: 'rising' | 'falling' | 'flat' | 'dynamic' = 'flat';
-    if (varianceToRangeRatio > 0.3) {
-      pitchContour = 'dynamic';
-    } else if (native.pitchVariance < 5) {
-      pitchContour = 'flat';
-    }
-
-    // Calculate pause frequency from pause count and duration
-    const durationMinutes = native.durationMs / 60000;
-    const pauseFrequency = durationMinutes > 0 ? native.pauseCount / durationMinutes : 0;
-
-    // Estimate average pause duration (rough heuristic from speaking ratio)
-    // If speaking 80% of time with 10 pauses over 60s, avg pause = (60s * 0.2) / 10 = 1.2s
-    const nonSpeakingMs = native.durationMs * (1 - native.speakingRatio);
-    const pauseDuration = native.pauseCount > 0 ? nonSpeakingMs / native.pauseCount : 0;
-
-    return {
-      // Core pitch features (directly from Rust)
-      pitchMean: native.pitchMean,
-      pitchVariance: native.pitchVariance,
-      pitchRange: native.pitchRange,
-      pitchContour,
-
-      // Energy features (directly from Rust)
-      energyMean: native.energyMean,
-      energyVariance: native.energyVariance,
-      energyPeaks: Math.round(native.pauseCount / 2), // Approximate energy peaks from pauses
-
-      // Rhythm features
-      speechRate: native.speechRate,
-      pauseDuration,
-      pauseFrequency,
-
-      // Voice quality (defaults - Rust doesn't compute these yet)
-      // These require more sophisticated DSP that could be added to Rust later
-      ...NATIVE_VOICE_QUALITY,
-
-      // Timing
-      utteranceDuration: native.durationMs,
-      speakingRatio: native.speakingRatio,
-    };
+  mapNativeToJsFeatures(
+    native: NativeFullProsodyFeatures,
+    env: Env = process.env
+  ): ProsodyFeatures {
+    return mapNativeFeaturesToProsody(native, env);
   }
 }
 

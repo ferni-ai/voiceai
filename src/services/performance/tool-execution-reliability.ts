@@ -16,6 +16,7 @@
  * @module agents/shared/tool-execution-reliability
  */
 
+import { errorFields, errorSummary } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 // Note: This file was moved from agents/shared/ to services/performance/
@@ -141,8 +142,7 @@ class ToolCircuitBreaker {
 
       case 'open':
         // Check if enough time has passed to try again
-        const elapsed = Date.now() - (circuit.openedAt || 0);
-        if (elapsed >= this.config.resetTimeoutMs) {
+        if (Date.now() - (circuit.openedAt ?? 0) >= this.config.resetTimeoutMs) {
           circuit.state = 'half-open';
           circuit.successes = 0;
           log.info({ toolName }, '⚡ Circuit breaker transitioning to half-open');
@@ -464,7 +464,7 @@ export async function executeWithReliability<T>(
         metrics.retryCount++;
         const delay = calculateRetryDelay(attempt, retryConfig);
         log.debug(
-          { toolName, attempt: attempt + 1, maxAttempts, delayMs: delay, error: String(error) },
+          { toolName, attempt: attempt + 1, maxAttempts, delayMs: delay, ...errorFields(error) },
           '🔄 Retrying tool execution'
         );
         await sleep(delay);
@@ -482,7 +482,7 @@ export async function executeWithReliability<T>(
   };
 
   if (useCircuitBreaker) {
-    cb.recordFailure(normalizedTool, String(lastError));
+    cb.recordFailure(normalizedTool, errorSummary(lastError));
   }
 
   // P0-#4 UTO Fix: Check if failure was due to timeout
@@ -491,7 +491,7 @@ export async function executeWithReliability<T>(
     ? `⏱️ Tool execution timed out after ${timeoutMs}ms`
     : '❌ Tool execution failed after retries';
 
-  log.warn({ toolName, retries, error: String(lastError), isTimeout, timeoutMs }, logMessage);
+  log.warn({ toolName, retries, ...errorFields(lastError), isTimeout, timeoutMs }, logMessage);
 
   // Return fallback if provided
   if (options.fallbackValue !== undefined) {

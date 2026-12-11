@@ -22,8 +22,10 @@ import {
   NOTABLE_QUIRKS,
   quirkAwarenessEnabled,
   quirkEvents,
+  recordQuirkOutcome,
   type QuirkEvent,
   type QuirkKind,
+  type QuirkOutcome,
 } from '../../services/session/quirk-log.js';
 import { flagOn } from '../../config/env-flag.js';
 import { callIsGrave } from '../integrations/presence-heavy.js';
@@ -81,10 +83,12 @@ interface Candidate {
  * or brought up by the caller within ASK_WINDOW_MS. Marks the ones that landed.
  */
 function candidatesFor(
+  sessionId: string | undefined,
   events: QuirkEvent[],
   since: number,
   words: string,
-  now: number
+  now: number,
+  env: Env
 ): Candidate[] {
   const laughed = callerLaughed(words);
   const out: Candidate[] = [];
@@ -93,8 +97,15 @@ function candidatesFor(
     // A snore waiting on its punchline outlives his check-in reply until the caller speaks
     const fresh = e.at > since || !!e.ownIt;
     const asked = MENTIONS[e.kind].test(words);
-    if (asked) e.landed = 'mentioned';
-    else if (fresh && laughed && e.kind !== 'laugh' && !e.landed) e.landed = 'laughed';
+    if (asked) {
+      e.landed = 'mentioned';
+      const outcome: QuirkOutcome = 'mentioned';
+      recordQuirkOutcome(sessionId, e.kind, outcome, env);
+    } else if (fresh && laughed && e.kind !== 'laugh' && !e.landed) {
+      e.landed = 'laughed';
+      const outcome: QuirkOutcome = 'laughed';
+      recordQuirkOutcome(sessionId, e.kind, outcome, env);
+    }
     if (fresh || asked) out.push({ e, asked });
   }
   return out;
@@ -195,7 +206,7 @@ export function quirkTurnNote(
   if (!quirkAwarenessEnabled(env)) return '';
   const events = quirkEvents(sessionId);
   const now = turn.now ?? Date.now();
-  const candidates = candidatesFor(events, lastReplyAt(chatCtx), words, now);
+  const candidates = candidatesFor(sessionId, events, lastReplyAt(chatCtx), words, now, env);
   // The snore's punchline is for the caller's next turn only, used or not. A reply Ferni
   // starts himself (a check-in, no caller words) leaves it for when they speak.
   const spoke = words.trim() !== '';

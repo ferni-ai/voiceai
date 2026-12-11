@@ -756,7 +756,7 @@ class GroupCoachingUI {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--persona-primary, var(--color-accent-primary, #3D5A45));
+        color: var(--color-accent-text);
       }
 
       .group-coaching__session-icon svg {
@@ -845,7 +845,7 @@ class GroupCoachingUI {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--persona-primary, var(--color-accent-primary, #3D5A45));
+        color: var(--color-accent-text);
       }
 
       .group-coaching__type-icon svg {
@@ -892,7 +892,7 @@ class GroupCoachingUI {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--persona-primary, var(--color-accent-primary, #3D5A45));
+        color: var(--color-accent-text);
       }
 
       .group-coaching__session-icon-lg svg {

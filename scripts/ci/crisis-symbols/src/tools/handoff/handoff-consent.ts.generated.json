@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "HandoffConsent",
+    "handoffAskFirstEnabled",
+    "handoffConsent",
+    "historyOf",
+    "holdUnaskedHandoff"
+  ],
+  "screened": [
+    "HandoffConsent",
+    "handoffAskFirstEnabled",
+    "handoffConsent",
+    "historyOf",
+    "holdUnaskedHandoff"
+  ],
+  "previouslyScreened": [
+    "HandoffConsent",
+    "handoffAskFirstEnabled",
+    "handoffConsent",
+    "historyOf",
+    "holdUnaskedHandoff"
+  ]
+}

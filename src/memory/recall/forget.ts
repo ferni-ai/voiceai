@@ -61,6 +61,12 @@ import {
   noteUnstoredForget,
 } from '../adapters/firestore/forgotten-store.js';
 import { closeForgottenFollowUps } from './forget-follow-ups.js';
+import {
+  closeForgottenOpenLoops,
+  setForgetOpenLoopsPort,
+  type ForgetOpenLoopsPort,
+} from './forget-open-loops.js';
+export { setForgetOpenLoopsPort, type ForgetOpenLoopsPort };
 import { forgetRelated, relatedNumbers, relatedPhrases } from './forget-related.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { forgetCallStartReads } from '../../utils/call-start-reads.js';
@@ -171,8 +177,12 @@ export async function forgetTopic(
   const generation = await store.addTopic(userId, tokens, topic.trim());
   noteForgotten(userId, tokens);
   if (typeof generation !== 'number') noteUnstoredForget(userId);
-  // Open follow-ups about it close too (best effort; the delivery job checks again).
+  const { aboutForgotten } = await import('./forget-every-reader.js'); // it imports this module
+  const matchesTopic = (text: string): boolean =>
+    isForgotten(text, [tokens]) || aboutForgotten(text, [tokens]);
+  // Open follow-ups and open loops about it close too (best effort; readers check again).
   await closeForgottenFollowUps(userId, (text) => isForgotten(text, [tokens]), now);
+  await closeForgottenOpenLoops(userId, matchesTopic, now);
   const marking = [...matched, ...earlier];
   const deleteFacts = flagOn('FORGET_DELETES', env) ? store.deleteFacts : undefined;
   // Facts that can't be deleted yet are marked, so recall still leaves them out.
@@ -183,11 +193,7 @@ export async function forgetTopic(
   // What either matcher reads as the topic, so nothing a save would clear is
   // left for the next call start. Last, so a failure leaves only this to
   // retry; it throws, and the caller is told the forget didn't go through.
-  const { aboutForgotten } = await import('./forget-every-reader.js'); // it imports this module
-  await store.clearSummaries?.(
-    userId,
-    (text) => isForgotten(text, [tokens]) || aboutForgotten(text, [tokens])
-  );
+  await store.clearSummaries?.(userId, matchesTopic);
   const deleted = marking.length - hidden.length;
   log.info(
     { userId: userId.slice(0, 8), marked: matched.length, deleted, world: worldIds.length },

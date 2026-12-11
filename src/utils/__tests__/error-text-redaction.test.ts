@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.unmock('../safe-logger.js'); // the real logger and its sink, not setup.ts's stub
 import { createLogger, getLogger } from '../safe-logger.js';
-import { cutAtQuote, errorText, redactErrorValue, REDACTED } from '../error-text.js';
+import { cutAtQuote, errorFrames, REDACTED } from '../error-class.js';
+import { errorText, redactErrorValue } from '../error-text.js';
 
 function capture(): () => string {
   const out: string[] = [];
@@ -87,5 +88,14 @@ describe('the safe logger and the text an error quotes', () => {
       expect(cutAtQuote(`a ${q}${S}`)).toBe(`a ${REDACTED}`);
     expect(cutAtQuote('x'.repeat(500)).length).toBeLessThanOrEqual(121);
     expect(errorText(new Error(`bad "${S}"`))).toBe(`Error: bad ${REDACTED}`);
+  });
+
+  it('errorFrames keeps only the frames: an unquoted message line never reaches it', () => {
+    const e = new Error(`could not save the note ${S} wrote`); // no quote, so cutting cannot help
+    const frames = errorFrames(e) ?? '';
+    expect(frames).toMatch(/^\s+at /);
+    expect(frames.split('\n').every((l) => /^\s+at /.test(l))).toBe(true);
+    expect(frames).not.toContain(S);
+    expect(errorFrames(`a string error ${S}`)).toBeUndefined();
   });
 });

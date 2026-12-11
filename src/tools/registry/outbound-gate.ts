@@ -19,6 +19,7 @@
  */
 
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
+import { bridgeOutboundToolCheck } from '../../services/actions/index.js';
 import {
   isOutreachConfirmOn,
   testAccountReply,
@@ -222,6 +223,8 @@ export function outboundDispatchRefusal(
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;
+  const bridged = bridgeOutboundToolCheck({ toolId: fn, userId: userId ?? '', args });
+  if (bridged.delegated) return bridged.refusal;
   if (!isOutreachConfirmOn()) return null;
   return 'Nothing was sent: I can only call, text or email someone after the caller says yes on a live call.';
 }

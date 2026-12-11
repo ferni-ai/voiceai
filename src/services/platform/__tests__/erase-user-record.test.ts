@@ -382,4 +382,16 @@ describe('eraseUserRecord and outreach held in memory', () => {
     expect(raw.recursiveDelete).not.toHaveBeenCalled();
     expect(docs.has('bogle_users/u-1/dynamic_facts/f1')).toBe(true);
   });
+
+  it('erases bogle_users/{uid}/life_outcomes and leaves other owners untouched', async () => {
+    const stores = ERASED_STORES.filter((s) => s.collection === 'bogle_users');
+    const { db, docs } = fakeFirestore({
+      'bogle_users/u-1/life_outcomes/sleep_hrv_30d_2026-12-10': { domain: 'sleep_hrv', delta: 4.2 },
+      'bogle_users/u-2/life_outcomes/sleep_hrv_30d_2026-12-10': { domain: 'sleep_hrv', delta: 1.1 },
+    });
+    expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual(['bogle_users/{uid}']);
+    await eraseUserRecord('u-1', db, stores, []);
+    expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual([]);
+    expect([...docs.keys()]).toEqual(['bogle_users/u-2/life_outcomes/sleep_hrv_30d_2026-12-10']);
+  });
 });

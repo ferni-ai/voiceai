@@ -34,6 +34,32 @@ interface ImportMetaEnv {
   readonly VITE_WEB_AUDIO_START_WATCH?: string;
   /** "true" sends the agent this call's start moments (config/client-timing-send-flag.ts). */
   readonly VITE_CLIENT_TIMING_SEND?: string;
+  /** "true" enables custom agent creation/management UI (config/custom-agents-ui-flag.ts). */
+  readonly VITE_CUSTOM_AGENTS_UI?: string;
+  /** "true" enables journal moment capture (config/journal-capture-flag.ts). */
+  readonly VITE_JOURNAL_CAPTURE?: string;
+  /** "true" enables legacy sharing invites (config/legacy-sharing-flag.ts). */
+  readonly VITE_LEGACY_SHARING?: string;
+  /** "true" enables memory control panel (ui/memory/remembered.ts). */
+  readonly VITE_MEMORY_CONTROL?: string;
+  /** "true" enables unified overlay host (ui/overlay/overlay-flag.ts). */
+  readonly VITE_OVERLAY_HOST?: string;
+  /** "true" enables pattern insights panel (config/pattern-insights-flag.ts). */
+  readonly VITE_PATTERN_INSIGHTS?: string;
+  /** "true" enables extra personalization items (config/personalize-extras-flag.ts). */
+  readonly VITE_PERSONALIZE_EXTRAS?: string;
+  /** "true" enables late-night porch light glow (ui/porch-light.ui.ts). */
+  readonly VITE_PORCH_LIGHT?: string;
+  /** "true" keeps teammates in stable roster slots (ui/roster-order.ts). */
+  readonly VITE_ROSTER_STABLE?: string;
+  /** "true" enables sanctuary chat step (config/sanctuary-chat-flag.ts). */
+  readonly VITE_SANCTUARY_CHAT?: string;
+  /** "true" enables live speaker cues & Tap-to-Interrupt (ui/speaker-cues.ui.ts). */
+  readonly VITE_SPEAKER_CUES?: string;
+  /** "true" enables voice clone creation (config/voice-clone-flag.ts). */
+  readonly VITE_VOICE_CLONE_CREATION?: string;
+  /** "true" enables waitlist waiting screen (ui/waiting-screen.ui.ts). */
+  readonly VITE_WAITLIST_SCREEN?: string;
 }
 
 interface ImportMeta {

@@ -245,7 +245,7 @@ function injectStyles(): void {
       flex-shrink: 0;
       width: 24px;
       height: 24px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .feedback-insights-panel__insight-text {
@@ -256,7 +256,7 @@ function injectStyles(): void {
     }
 
     .feedback-insights-panel__insight-text strong {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 600;
     }
 
