@@ -205,13 +205,13 @@ export async function setupCallTypeContexts(
     process.stderr.write(
       `[voice-agent-entry] 📞 INBOUND CALL DETECTED - setting up caller context\n`
     );
+    // No digit at all is no number to mask: the line says 'unknown', as before the one mask
     process.stderr.write(
       `[voice-agent-entry] 📞 Caller context: ${JSON.stringify({
         callSid: metadata.callSid,
-        callerPhone: maskPhone(
-          typeof metadata.callerPhone === 'string' ? metadata.callerPhone : undefined,
-          2
-        ),
+        callerPhone: /\d/.test(String(metadata.callerPhone ?? ''))
+          ? maskPhone(String(metadata.callerPhone), 2)
+          : 'unknown',
         isKnownCaller: metadata.isKnownCaller,
         isSponsored: !!metadata.sponsoredIdentityId,
       })}\n`

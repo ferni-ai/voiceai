@@ -21,6 +21,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { dispatchSigningSecret, signDispatch } from '../on-behalf-dispatch.js';
 import type { OutreachOutcome } from './outreach-log.js';
 import type { ProactiveTrigger } from './types.js';
+import { maskPhone } from '../../../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'ProactiveSelfCall' });
 
@@ -179,7 +180,7 @@ export async function placeSelfCall(
       return 'no_answer';
     }
     log.info(
-      { userId, callId, kind: trigger.kind, tail: phone.slice(-2) },
+      { userId, callId, kind: trigger.kind, tail: maskPhone(phone, 2) },
       'Proactive call answered'
     );
     return 'answered';

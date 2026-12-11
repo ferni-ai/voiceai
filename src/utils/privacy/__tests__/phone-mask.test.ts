@@ -3,7 +3,7 @@
  * files that each had their own mask now call it, so a number reads the same in every
  * log, screen and prompt.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { maskPhone } from '../phone-mask.js';
@@ -84,5 +84,68 @@ describe('every former phone mask is maskPhone', () => {
       expect(source).toMatch(
         /import \{ maskPhone \} from '[./]+\/(?:utils\/)?privacy\/phone-mask\.js';/
       );
+  });
+});
+
+/** Test files, and any path named like an eval set, are never read. */
+const NOT_SCANNED =
+  /(^|\/)(__tests__|tests)\/|\.(test|spec)\.[mc]?tsx?$|fixtures|heldout|held-out|blind|sealed|corpus/;
+/** `***` (or more stars) beside the last N characters of a value. */
+const STAR_TAIL = /\*{2,}[^\n]{0,40}\.slice\(-\w+\)|\.slice\(-\w+\)[^\n]{0,20}\*{2,}/g;
+/** The last N characters of a value named like a phone number, digits only or not. */
+const PHONE_TAIL =
+  /(?:\w*(?:[Pp]hone|[Ee]164|[Dd]igits|[Nn]umber|[Dd]ialed|[Mm]sisdn)\w*|\w*(?:From|To)\b|(?<![.\w])(?:from|to)\b)(?:\([^()\n]*\))?\??(?:\.replace\(\/\\D\/g, ''\))?\.slice\(-[1-9]\)/g;
+const OWN_MASK_ALL = new RegExp(OWN_MASK.source, 'gi');
+
+/** The only files the scan may hit, how often, and why each hit is not a second mask. */
+const ALLOWED: Record<string, readonly [hits: number, why: string]> = {
+  'src/utils/privacy/phone-mask.ts': [3, 'the one mask'],
+  'src/utils/log-object-redaction.ts': [
+    1,
+    'maskPhoneValue finds numbers in a value; maskPhone masks',
+  ],
+  'src/services/outreach/checkin-replies.ts': [
+    1,
+    'last4: the phoneLast4 field, also returned to callers and stored; folding it is its own change',
+  ],
+  'src/tools/domains/telephony/contact-pick-v2.ts': [2, 'spoken: "number ending 4567"'],
+  'src/tools/domains/communication/outreach/consent-readback.ts': [1, 'spoken read-back'],
+  'src/tools/domains/communication/outreach/consent-window.ts': [1, 'the judge hears last four'],
+  'src/utils/dialable-number.ts': [1, 'reads a short code such as 911; not a mask'],
+  'src/services/trust-and-identity/human-first-2fa.ts': [
+    1,
+    'a log tail in a file over the 500-line size cap: an import would grow it',
+  ],
+  'src/services/trust-and-identity/voice-agent-integration.ts': [
+    1,
+    'a log tail in a file over the 500-line size cap: an import would grow it',
+  ],
+  'src/tools/domains/referral/voice-referral.ts': [
+    2,
+    'log tails in a file over the 500-line size cap',
+  ],
+};
+
+function scannedFiles(): string[] {
+  return (readdirSync('src', { recursive: true }) as string[])
+    .map((f) => `src/${f.split('\\').join('/')}`)
+    .filter((f) => /\.[mc]?tsx?$/.test(f) && !NOT_SCANNED.test(f));
+}
+
+function maskHits(source: string): number {
+  return [STAR_TAIL, PHONE_TAIL, OWN_MASK_ALL].reduce(
+    (n, re) => n + [...source.matchAll(re)].length,
+    0
+  );
+}
+
+describe('no file under src/ has its own phone mask', () => {
+  it('only the allowed files hit the scan, each as often as allowed', () => {
+    const files = scannedFiles();
+    expect(files.length).toBeGreaterThan(1000); // the walk really reached src/
+    const found = Object.fromEntries(
+      files.map((f) => [f, maskHits(readFileSync(f, 'utf8'))] as const).filter(([, n]) => n > 0)
+    );
+    expect(found).toEqual(Object.fromEntries(Object.entries(ALLOWED).map(([f, [n]]) => [f, n])));
   });
 });

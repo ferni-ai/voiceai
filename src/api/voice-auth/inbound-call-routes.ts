@@ -107,8 +107,9 @@ async function handleInboundCallWebhook(req: IncomingMessage, res: ServerRespons
   log.info(
     {
       callSid: CallSid,
-      from: maskPhone(From, 2),
-      to: maskPhone(To, 2),
+      // null when Twilio sent no number (a withheld caller ID), as before the one mask
+      from: /\d/.test(From) ? maskPhone(From, 2) : null,
+      to: /\d/.test(To) ? maskPhone(To, 2) : null,
       verstat: StirVerstat,
     },
     '📞 Inbound call received'

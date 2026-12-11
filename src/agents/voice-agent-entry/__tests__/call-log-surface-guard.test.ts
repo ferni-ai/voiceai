@@ -148,7 +148,7 @@ const EXEMPT: Exemptions = {
     [
       'metadata-parser.ts',
       '',
-      "JSON.stringify({\n        callSid: metadata.callSid,\n        callerPhone: maskPhone(\n          typeof metadata.callerPhone === 'string' ? metadata.callerPhone : undefined,\n          2\n        ),\n        isKnownCaller: metadata.isKnownCaller,\n        isSponsored: !!metadata.sponsoredIdentityId,\n      })",
+      "JSON.stringify({\n        callSid: metadata.callSid,\n        callerPhone: /\\d/.test(String(metadata.callerPhone ?? ''))\n          ? maskPhone(String(metadata.callerPhone), 2)\n          : 'unknown',\n        isKnownCaller: metadata.isKnownCaller,\n        isSponsored: !!metadata.sponsoredIdentityId,\n      })",
     ], // inbound: a call id and a masked number (inbound-call-trust.test.ts)
     ['metadata-parser.ts', '', 'roomNameForContext'], // the LiveKit room name
     ['session-creator.ts', '', "missingCritical.join(', ')"], // tool names
