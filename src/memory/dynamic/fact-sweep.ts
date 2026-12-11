@@ -27,7 +27,9 @@
  */
 import { rememberCallerTimeZone, userTimeZone } from '../../utils/caller-time-zone.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { factText } from '../domain/forgotten.js';
 import { callMomentLine } from '../operations/call-moment.js';
+import type { ForgottenCheck } from '../recall/forget-every-reader.js';
 import { dualWriteFacts, mapDynamicFacts, type DualWriteDeps } from '../writer/facts-dual-write.js';
 import type { ExtractedFact } from './deep-extraction-worker.js';
 import { buildExtractionFirestoreWritePayloads, factDocId } from './extraction-firestore-docs.js';
@@ -167,8 +169,7 @@ export interface SweepStore {
   getDb?: DualWriteDeps['getDb'];
 }
 
-export type SweepLLM = (prompt: string) => Promise<string | null>;
-export type ForgottenCheck = (text: string) => boolean;
+type SweepLLM = (prompt: string) => Promise<string | null>;
 
 export interface SweepCallInput {
   userId: string;
@@ -200,23 +201,34 @@ export interface SweepCallDeps {
   propose?: DualWriteDeps['propose'];
 }
 
+function sweepFactText(fact: {
+  entityName: unknown;
+  key: unknown;
+  value: unknown;
+  temporalContext?: unknown;
+}): string {
+  const base = factText({
+    entityName: String(fact.entityName ?? ''),
+    key: String(fact.key ?? ''),
+    value: String(fact.value ?? ''),
+  });
+  const temporal = typeof fact.temporalContext === 'string' ? fact.temporalContext.trim() : '';
+  return temporal ? `${base} ${temporal}` : base;
+}
+
 /** Fails closed if the predicate throws while checking a fact. */
-function isFactForgotten(
+function factMatchesBlockedTopic(
   check: ForgottenCheck,
   fact: { entityName: unknown; key: unknown; value: unknown; temporalContext?: unknown }
 ): boolean {
   try {
-    const base = `${String(fact.entityName ?? '')} ${String(fact.key ?? '')} ${String(fact.value ?? '')}`;
-    const hasTemporal =
-      typeof fact.temporalContext === 'string' && fact.temporalContext.trim().length > 0;
-    const text = hasTemporal ? `${base} ${String(fact.temporalContext)}` : base;
-    return check(text);
+    return check(sweepFactText(fact));
   } catch {
     return true;
   }
 }
 
-async function resolveForgottenFilter(
+async function loadBlockedTopicCheck(
   userId: string,
   loader?: () => Promise<ForgottenCheck | null>
 ): Promise<ForgottenCheck | null> {
@@ -294,14 +306,14 @@ export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Prom
   const windows = sweepWindows(call.lines);
   if (windows.length === 0) return 0;
 
-  const isForgottenText = await resolveForgottenFilter(call.userId, deps.forgotten);
-  if (!isForgottenText) return 0;
+  const blockedTopic = await loadBlockedTopicCheck(call.userId, deps.forgotten);
+  if (!blockedTopic) return 0;
 
   const validity = await resolveSweepValidity(call, deps.validity);
   const stored = await store.facts(call.userId);
   const seen = new Set(stored.map((f) => factDocId(f.entityName, f.key, f.value)));
   const known = stored
-    .filter((f) => !f.forgotten && !isFactForgotten(isForgottenText, f))
+    .filter((f) => !f.forgotten && !factMatchesBlockedTopic(blockedTopic, f))
     .slice(0, MAX_KNOWN)
     .map((f) => `${f.entityName} | ${f.key} = ${f.value}`);
   const moment = callMomentLine(call.startedAt, call.timeZone);
@@ -315,7 +327,7 @@ export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Prom
     // eslint-disable-next-line no-await-in-loop
     const found = parseSweep(await deps.llm(sweepPrompt(window, known, moment, tagged)));
     const allowedFound = found.filter((f) => {
-      if (isFactForgotten(isForgottenText, f)) {
+      if (factMatchesBlockedTopic(blockedTopic, f)) {
         droppedForgotten++;
         return false;
       }

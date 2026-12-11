@@ -124,6 +124,61 @@ async function dropForgotten(id: string, result: IndexingResult): Promise<void> 
 // Track last indexed time per user for needsReindex check
 const indexingStatus = new Map<string, { lastIndexed: Date; totalIndexed: number }>();
 
+async function indexConversationSummaries(
+  db: NonNullable<ReturnType<typeof getFirestore>>,
+  userId: string,
+  forgotten: readonly string[],
+  maxSummaries: number,
+  result: IndexingResult
+): Promise<void> {
+  // Include forgotten so stale vectors are purged below
+  const summariesSnapshot = await readCallSummaries(db, userId, {
+    limit: maxSummaries,
+    includeForgotten: true,
+  });
+
+  for (const doc of summariesSnapshot.docs) {
+    const summary: Record<string, unknown> = doc.data();
+    if (summary['forgottenAt'] != null) {
+      // eslint-disable-next-line no-await-in-loop
+      await dropForgotten(doc.id, result);
+      continue;
+    }
+    const text =
+      (typeof summary['summary'] === 'string' && summary['summary']) ||
+      (typeof summary['text'] === 'string' && summary['text']) ||
+      (typeof summary['content'] === 'string' && summary['content']) ||
+      '';
+    if (text.length < 10) {
+      result.skipped++;
+      continue;
+    }
+    if (isForgotten(text, forgotten)) {
+      // eslint-disable-next-line no-await-in-loop
+      await dropForgotten(doc.id, result);
+      continue;
+    }
+
+    const topics = Array.isArray(summary['topics'])
+      ? summary['topics'].filter((t): t is string => typeof t === 'string')
+      : [];
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await indexConversationSummary(userId, {
+        id: doc.id,
+        text,
+        topics,
+        timestamp: toSafeDate(summary['timestamp']),
+      });
+      result.indexed++;
+      result.categories['summaries'] = (result.categories['summaries'] || 0) + 1;
+    } catch (error) {
+      log.debug({ error: String(error), docId: doc.id }, 'Failed to index summary');
+      result.errors++;
+    }
+  }
+}
+
 /**
  * Index user memories for semantic search.
  *
@@ -162,39 +217,8 @@ export async function indexUserMemories(
   }
 
   try {
-    // 1. Index conversation summaries (include forgotten so stale vectors are purged below)
-    const summariesSnapshot = await readCallSummaries(db, userId, { limit: maxSummaries, includeForgotten: true });
-
-    for (const doc of summariesSnapshot.docs) {
-      const summary = doc.data();
-      const text = summary.summary || summary.text || summary.content;
-      if (summary.forgottenAt != null) {
-        await dropForgotten(doc.id, result);
-        continue;
-      }
-      if (!text || typeof text !== 'string' || text.length < 10) {
-        result.skipped++;
-        continue;
-      }
-      if (isForgotten(text, forgotten)) {
-        await dropForgotten(doc.id, result);
-        continue;
-      }
-
-      try {
-        await indexConversationSummary(userId, {
-          id: doc.id,
-          text,
-          topics: summary.topics || [],
-          timestamp: toSafeDate(summary.timestamp),
-        });
-        result.indexed++;
-        result.categories['summaries'] = (result.categories['summaries'] || 0) + 1;
-      } catch (error) {
-        log.debug({ error: String(error), docId: doc.id }, 'Failed to index summary');
-        result.errors++;
-      }
-    }
+    // 1. Index conversation summaries
+    await indexConversationSummaries(db, userId, forgotten, maxSummaries, result);
 
     // 2. Index dynamic facts
     const factsSnapshot = await db

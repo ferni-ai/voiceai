@@ -15,13 +15,10 @@
 import { deepRemoveUndefined, getFirestoreDb } from '../../utils/firestore-utils.js';
 import { emitInfraEvent } from '../../utils/infra-events.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { credentialInText } from '../credential-shapes.js';
-import { isForgottenPassage } from '../domain/forgotten.js';
 import { extractHumanSignals } from '../human-signal-extractor.js';
 import { persistHumanSignals } from '../human-signal-persistence.js';
-import { forgottenTopicsOrNull } from '../recall/forget.js';
 import { endProactiveCall } from '../recall/proactive-budget.js';
-import { credentialCategory } from '../spoken-credential.js';
+import { bridgeCrossPersonaEntities, type BridgeCrossPersonaDeps } from './cross-persona-bridge.js';
 import {
   cleanupSession,
   getEmotionalTrajectory,
@@ -136,7 +133,9 @@ function calculateEntityImportance(entity: EntityFrequency, turns: TurnMemory[])
 
 type Valence = 'positive' | 'negative' | 'neutral';
 
-function summarizeValences(valences: readonly Valence[]): 'positive' | 'negative' | 'neutral' | 'volatile' {
+function summarizeValences(
+  valences: readonly Valence[]
+): 'positive' | 'negative' | 'neutral' | 'volatile' {
   let positiveCount = 0;
   let negativeCount = 0;
   let shifts = 0;
@@ -154,8 +153,23 @@ function summarizeValences(valences: readonly Valence[]): 'positive' | 'negative
   return 'neutral';
 }
 
-const POSITIVE_EMOTIONS = new Set(['happy', 'excited', 'grateful', 'relieved', 'hopeful', 'positive']);
-const NEGATIVE_EMOTIONS = new Set(['sad', 'angry', 'anxious', 'stressed', 'frustrated', 'negative', 'fear']);
+const POSITIVE_EMOTIONS = new Set([
+  'happy',
+  'excited',
+  'grateful',
+  'relieved',
+  'hopeful',
+  'positive',
+]);
+const NEGATIVE_EMOTIONS = new Set([
+  'sad',
+  'angry',
+  'anxious',
+  'stressed',
+  'frustrated',
+  'negative',
+  'fear',
+]);
 
 function calculateOverallEmotionalShift(
   trajectory: Array<Array<{ emotion: string; intensity: string }>>
@@ -181,7 +195,9 @@ function calculateVoiceTrajectoryShift(
 ): 'positive' | 'negative' | 'neutral' | 'volatile' {
   if (voiceTrajectory.length < 2) return 'neutral';
   return summarizeValences(
-    voiceTrajectory.map((s) => (s.valence > 0.2 ? 'positive' : s.valence < -0.2 ? 'negative' : 'neutral'))
+    voiceTrajectory.map((s) =>
+      s.valence > 0.2 ? 'positive' : s.valence < -0.2 ? 'negative' : 'neutral'
+    )
   );
 }
 
@@ -494,7 +510,13 @@ async function extractAndPersistHumanSignals(sessionId: string, userId: string):
     if (signalCount > 0) {
       const persistResult = await persistHumanSignals(userId, signals, { sessionId });
       log.info(
-        { sessionId, userId, signalCount, persisted: persistResult.persisted, success: persistResult.success },
+        {
+          sessionId,
+          userId,
+          signalCount,
+          persisted: persistResult.persisted,
+          success: persistResult.success,
+        },
         '💾 [BTH] Human signals extracted and persisted'
       );
     } else {
@@ -504,149 +526,6 @@ async function extractAndPersistHumanSignals(sessionId: string, userId: string):
     log.error(
       { sessionId, userId, error: String(humanSignalErr) },
       '❌ [BTH] Failed to extract/persist human signals'
-    );
-  }
-}
-
-export type ForgottenFilter = (text: string) => boolean;
-
-export interface BridgeCrossPersonaDeps {
-  /**
-   * Returns a predicate matching forgotten text, or null when unreadable.
-   * Returning null or throwing fails closed: nothing is bridged.
-   */
-  forgottenFilter?: (userId: string) => Promise<ForgottenFilter | null>;
-}
-
-/**
- * True when free text contains a spoken credential (SSN, card number,
- * password, PIN, access code, API key, security answer, etc.).
- */
-export function containsSpokenCredential(text: string, key = 'context'): boolean {
-  if (!text.trim()) return false;
-  return credentialCategory(key, text) !== null || credentialInText(text) !== null;
-}
-
-async function defaultForgottenFilter(userId: string): Promise<ForgottenFilter | null> {
-  const topics = await forgottenTopicsOrNull(userId);
-  return topics === null ? null : (text: string) => isForgottenPassage(text, topics);
-}
-
-/** Fail closed if a forgotten-topic predicate throws on an entity. */
-function matchesForgottenSafe(
-  check: ForgottenFilter,
-  name: string,
-  contexts: readonly string[],
-  content: string
-): boolean {
-  try {
-    return check(name) || contexts.some((c) => check(c)) || check(content);
-  } catch {
-    return true;
-  }
-}
-
-/**
- * Bridge frequent STM entities into shared cross-persona memory.
- * MUST run before cleanupSession — needs getSTMBuffer / getFrequentEntities.
- * Fails closed if forgotten topics cannot be read or the filter throws, and
- * blocks spoken credentials (SSN, cards, passwords, PINs, codes, keys).
- */
-export async function bridgeCrossPersonaEntities(
-  sessionId: string,
-  userId: string,
-  deps?: BridgeCrossPersonaDeps
-): Promise<void> {
-  try {
-    const frequentEntities = getFrequentEntities(sessionId, 10);
-    const candidates = frequentEntities.filter((e) => e.mentionCount >= 2);
-    if (candidates.length === 0) return;
-
-    let isForgottenText: ForgottenFilter | null;
-    try {
-      const loadFilter = deps?.forgottenFilter ?? defaultForgottenFilter;
-      isForgottenText = await loadFilter(userId);
-    } catch (error) {
-      log.warn(
-        { sessionId, userId: userId.slice(0, 8), error: error instanceof Error ? error.name : 'unknown' },
-        'Cross-persona bridge skipped: forgotten filter failed'
-      );
-      return;
-    }
-    if (!isForgottenText) {
-      log.warn(
-        { sessionId, userId: userId.slice(0, 8) },
-        'Cross-persona bridge skipped: forgotten topics unreadable'
-      );
-      return;
-    }
-
-    const { storeMemory, PERSONA_MEMORY_INTERESTS } =
-      await import('../cross-persona/shared-memory-api.js');
-    const buffer = getSTMBuffer(sessionId, userId);
-    const personaId = (buffer?.turns[0]?.personaId || 'ferni') as
-      | 'ferni'
-      | 'peter'
-      | 'maya'
-      | 'jordan'
-      | 'alex'
-      | 'nayan';
-
-    let sharedCount = 0;
-    let droppedForgotten = 0;
-    let droppedCredentials = 0;
-    for (const entity of candidates) {
-      const contexts = entity.contexts.slice(0, 2);
-      const content = `${entity.name} (${entity.type}): mentioned ${entity.mentionCount}x. ${contexts.join('; ')}`;
-      if (matchesForgottenSafe(isForgottenText, entity.name, contexts, content)) {
-        droppedForgotten++;
-        continue;
-      }
-      if (
-        containsSpokenCredential(entity.name) ||
-        contexts.some((c) => containsSpokenCredential(c, entity.name)) ||
-        containsSpokenCredential(content, entity.name)
-      ) {
-        droppedCredentials++;
-        continue;
-      }
-      const category = entity.type === 'person' ? ('entity' as const) : ('fact' as const);
-      const relevantPersonas = Object.entries(PERSONA_MEMORY_INTERESTS)
-        .filter(([, interests]) => interests.includes(category))
-        .map(([id]) => id) as (typeof personaId)[];
-
-      await storeMemory({
-        userId,
-        content,
-        category,
-        capturedBy: personaId,
-        emotionalWeight: Math.min(entity.mentionCount / 10, 1),
-        confidence: 0.8,
-        relevantToPersonas: relevantPersonas,
-      });
-      sharedCount++;
-    }
-
-    if (droppedForgotten > 0 || droppedCredentials > 0) {
-      log.info(
-        { sessionId, userId: userId.slice(0, 8), droppedForgotten, droppedCredentials },
-        'Cross-persona bridge filtered sensitive entities'
-      );
-    }
-    if (sharedCount > 0) {
-      log.info(
-        { sessionId, userId: userId.slice(0, 8), sharedCount, personaId },
-        'Bridged promoted entities to shared memory'
-      );
-    }
-  } catch (crossPersonaErr) {
-    log.warn(
-      {
-        sessionId,
-        userId: userId.slice(0, 8),
-        error: crossPersonaErr instanceof Error ? crossPersonaErr.name : 'unknown',
-      },
-      'Cross-persona memory bridge failed (non-critical)'
     );
   }
 }
@@ -668,4 +547,10 @@ export async function onSessionEnd(
   log.info({ sessionId, userId: userId.slice(0, 8), ...result }, 'onSessionEnd COMPLETE');
 }
 
-export type { PromotedEmotionalArc, PromotedEntity, PromotedTopicPattern, PromotionConfig, PromotionResult };
+export type {
+  PromotedEmotionalArc,
+  PromotedEntity,
+  PromotedTopicPattern,
+  PromotionConfig,
+  PromotionResult,
+};

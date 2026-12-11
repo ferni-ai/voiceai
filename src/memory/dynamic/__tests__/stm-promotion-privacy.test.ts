@@ -54,11 +54,8 @@ vi.mock('../../human-signal-persistence.js', () => ({
 
 import { cleanupSession, recordTurn } from '../stm-buffer.js';
 import type { FastCaptureResult } from '../fast-capture.js';
-import {
-  bridgeCrossPersonaEntities,
-  containsSpokenCredential,
-  onSessionEnd,
-} from '../stm-promotion.js';
+import { bridgeCrossPersonaEntities } from '../cross-persona-bridge.js';
+import { onSessionEnd } from '../stm-promotion.js';
 import { isForgottenPassage } from '../../domain/forgotten.js';
 
 function capture(
@@ -88,19 +85,57 @@ function capture(
 const SESSION = 'stm-privacy-session';
 const USER = 'user-privacy-1234567890';
 
-describe('containsSpokenCredential (IM-10)', () => {
-  it('blocks SSNs, credit cards, passwords, PINs, access codes, and API keys', () => {
-    expect(containsSpokenCredential('my SSN is 123-45-6789')).toBe(true);
-    expect(containsSpokenCredential('card number 4111-1111-1111-1111')).toBe(true);
-    expect(containsSpokenCredential('my wifi password is sunshine42')).toBe(true);
-    expect(containsSpokenCredential('my PIN is 4821')).toBe(true);
-    expect(containsSpokenCredential('the door code is 4821')).toBe(true);
-    expect(containsSpokenCredential('token sk-proj-abc123456789')).toBe(true);
+describe('spoken credential blocking in bridgeCrossPersonaEntities (IM-10)', () => {
+  beforeEach(() => {
+    storedMemories.length = 0;
+    logRecords.length = 0;
+    cleanupSession(SESSION);
   });
 
-  it('allows ordinary non-credential entity contexts', () => {
-    expect(containsSpokenCredential('Mom lives in Seattle and loves gardening')).toBe(false);
-    expect(containsSpokenCredential('Hiking trip planned for October 15')).toBe(false);
+  afterEach(() => {
+    cleanupSession(SESSION);
+  });
+
+  it('blocks SSNs, credit cards, passwords, PINs, access codes, and API keys', async () => {
+    const secrets: Array<[string, string]> = [
+      ['TaxForm', 'my SSN is 123-45-6789'],
+      ['BankCard', 'card number 4111-1111-1111-1111'],
+      ['Wifi', 'my wifi password is sunshine42'],
+      ['DebitPin', 'my PIN is 4821'],
+      ['FrontDoor', 'the door code is 4821'],
+      ['ApiToken', 'token sk-proj-abc123456789'],
+    ];
+    let turnNum = 1;
+    for (const [name, context] of secrets) {
+      recordTurn(SESSION, USER, capture([{ name, type: 'thing', context }]), context, turnNum++);
+      recordTurn(SESSION, USER, capture([{ name, type: 'thing', context }]), context, turnNum++);
+    }
+
+    await bridgeCrossPersonaEntities(SESSION, USER, {
+      forgottenFilter: async () => () => false,
+    });
+
+    expect(storedMemories).toEqual([]);
+  });
+
+  it('allows ordinary non-credential entity contexts', async () => {
+    const safe: Array<[string, 'person' | 'thing', string]> = [
+      ['Mom', 'person', 'Mom lives in Seattle and loves gardening'],
+      ['Hiking', 'thing', 'Hiking trip planned for October 15'],
+    ];
+    let turnNum = 1;
+    for (const [name, type, context] of safe) {
+      recordTurn(SESSION, USER, capture([{ name, type, context }]), context, turnNum++);
+      recordTurn(SESSION, USER, capture([{ name, type, context }]), context, turnNum++);
+    }
+
+    await bridgeCrossPersonaEntities(SESSION, USER, {
+      forgottenFilter: async () => () => false,
+    });
+
+    expect(storedMemories).toHaveLength(2);
+    expect(storedMemories.map((m) => String(m.content)).join(' ')).toContain('Seattle');
+    expect(storedMemories.map((m) => String(m.content)).join(' ')).toContain('October 15');
   });
 });
 
