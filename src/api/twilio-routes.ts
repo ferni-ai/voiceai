@@ -467,7 +467,7 @@ export function registerPendingCall(
   }
 ): void {
   pendingCalls.set(callSid, info);
-  log.debug({ callSid, recipientName: info.recipientName }, 'Registered pending call');
+  log.debug({ callSid }, 'Registered pending call');
 }
 
 // ============================================================================
