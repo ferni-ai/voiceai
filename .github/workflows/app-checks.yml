@@ -4,11 +4,16 @@ name: App checks
 # coverage plan, docs/plans/2026-11-16-ci-coverage.md, PR 4). One job per app,
 # each run only when its own folder (or this file) changed:
 #
-#   marketing      JSON content parses; scripts typecheck (no package.json, nothing to build)
-#   swift          apps/shared tests + apps/macos-menubar build (the menubar's one consumer)
-#   marketplace    apps/marketplace-agents/registry.json has what the server reads
-#   shared-types   packages/shared-types typecheck
-#   ml-training    ruff's correctness rules (syntax errors, undefined names)
+#   marketing             JSON content parses; scripts typecheck (no package.json, nothing to build)
+#   swift                 apps/shared tests + apps/macos-menubar build (the menubar's one consumer)
+#   marketplace           apps/marketplace-agents/registry.json has what the server reads
+#   shared-types          packages/shared-types typecheck
+#   ml-training           ruff's correctness rules (syntax errors, undefined names)
+#   developers-portal     Eleventy build + node:test link/spec checks
+#   marketplace-portal    Eleventy build + node:test link/content checks
+#   design-system-portal  Eleventy build + node:test structure/sidebar checks
+#   figma-plugin          TypeScript typecheck + esbuild bundle + artifact tests
+#   vscode-extension      TypeScript typecheck + esbuild bundle + artifact tests
 #
 # Not a required check, and no merge_group trigger: a required check that a path
 # filter skips stays "expected" and blocks the PR. A push to main that touches
@@ -24,6 +29,11 @@ on:
       - 'scripts/ci/marketplace-registry.ts'
       - 'packages/shared-types/**'
       - 'apps/ml-training/**'
+      - 'apps/website/developers-portal/**'
+      - 'apps/website/marketplace-portal/**'
+      - 'apps/website/design-system-portal/**'
+      - 'apps/figma-plugin/**'
+      - 'apps/vscode-extension/**'
       - '.github/workflows/app-checks.yml'
   push:
     branches: [main]
@@ -36,6 +46,11 @@ on:
       - 'scripts/ci/marketplace-registry.ts'
       - 'packages/shared-types/**'
       - 'apps/ml-training/**'
+      - 'apps/website/developers-portal/**'
+      - 'apps/website/marketplace-portal/**'
+      - 'apps/website/design-system-portal/**'
+      - 'apps/figma-plugin/**'
+      - 'apps/vscode-extension/**'
       - '.github/workflows/app-checks.yml'
   workflow_dispatch:
 
@@ -60,6 +75,11 @@ jobs:
       marketplace: ${{ steps.marketplace.outputs.matched }}
       shared-types: ${{ steps.shared-types.outputs.matched }}
       ml-training: ${{ steps.ml-training.outputs.matched }}
+      developers-portal: ${{ steps.developers-portal.outputs.matched }}
+      marketplace-portal: ${{ steps.marketplace-portal.outputs.matched }}
+      design-system-portal: ${{ steps.design-system-portal.outputs.matched }}
+      figma-plugin: ${{ steps.figma-plugin.outputs.matched }}
+      vscode-extension: ${{ steps.vscode-extension.outputs.matched }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,6 +104,26 @@ jobs:
         uses: ./.github/actions/pr-changes
         with:
           include: '^(apps/ml-training/|\.github/workflows/app-checks\.yml$)'
+      - id: developers-portal
+        uses: ./.github/actions/pr-changes
+        with:
+          include: '^(apps/website/developers-portal/|\.github/workflows/app-checks\.yml$)'
+      - id: marketplace-portal
+        uses: ./.github/actions/pr-changes
+        with:
+          include: '^(apps/website/marketplace-portal/|\.github/workflows/app-checks\.yml$)'
+      - id: design-system-portal
+        uses: ./.github/actions/pr-changes
+        with:
+          include: '^(apps/website/design-system-portal/|\.github/workflows/app-checks\.yml$)'
+      - id: figma-plugin
+        uses: ./.github/actions/pr-changes
+        with:
+          include: '^(apps/figma-plugin/|\.github/workflows/app-checks\.yml$)'
+      - id: vscode-extension
+        uses: ./.github/actions/pr-changes
+        with:
+          include: '^(apps/vscode-extension/|\.github/workflows/app-checks\.yml$)'
 
   marketing:
     name: Marketing scripts and content
@@ -222,3 +262,124 @@ jobs:
       # install for a job that must never train.
       - name: Ruff
         run: pipx run "ruff==$RUFF_VERSION" check --isolated --select E9,F63,F7,F82 apps/ml-training
+
+  developers-portal:
+    name: Developers portal build and test
+    needs: changes
+    if: needs.changes.outputs.developers-portal == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: apps/website/developers-portal
+        run: npm ci --no-audit --no-fund
+      - name: Build portal
+        working-directory: apps/website/developers-portal
+        run: npm run build
+      - name: Test portal
+        working-directory: apps/website/developers-portal
+        run: npm test
+
+  marketplace-portal:
+    name: Marketplace portal build and test
+    needs: changes
+    if: needs.changes.outputs.marketplace-portal == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: apps/website/marketplace-portal
+        run: npm ci --no-audit --no-fund
+      - name: Build portal
+        working-directory: apps/website/marketplace-portal
+        run: npm run build
+      - name: Test portal
+        working-directory: apps/website/marketplace-portal
+        run: npm test
+
+  design-system-portal:
+    name: Design system portal build and test
+    needs: changes
+    if: needs.changes.outputs.design-system-portal == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: apps/website/design-system-portal
+        run: npm ci --no-audit --no-fund
+      - name: Build portal
+        working-directory: apps/website/design-system-portal
+        run: npm run build
+      - name: Test portal
+        working-directory: apps/website/design-system-portal
+        run: npm test
+
+  figma-plugin:
+    name: Figma plugin typecheck, build, and test
+    needs: changes
+    if: needs.changes.outputs.figma-plugin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: apps/figma-plugin
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        working-directory: apps/figma-plugin
+        run: npm run typecheck
+      - name: Build plugin
+        working-directory: apps/figma-plugin
+        run: npm run build
+      - name: Test plugin
+        working-directory: apps/figma-plugin
+        run: npm test
+
+  vscode-extension:
+    name: VS Code extension typecheck, build, and test
+    needs: changes
+    if: needs.changes.outputs.vscode-extension == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: apps/vscode-extension
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        working-directory: apps/vscode-extension
+        run: npm run typecheck
+      - name: Build extension
+        working-directory: apps/vscode-extension
+        run: npm run build
+      - name: Test extension
+        working-directory: apps/vscode-extension
+        run: npm test
