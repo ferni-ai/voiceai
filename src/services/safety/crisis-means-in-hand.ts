@@ -21,6 +21,11 @@
 import { meansLookback } from './crisis-means-lookback.js';
 import { type MeansNominateMode, resolveMeansNominateMode } from './crisis-means-nominate.js';
 import { explicitModifier } from './crisis-modifiers.js';
+import {
+  type SpanishMeansHit,
+  spanishMeansOn,
+  spanishMeansRead,
+} from './crisis-means-in-hand-es.js';
 
 export type MeansInHandMode = 'off' | 'shadow' | 'live';
 /**
@@ -449,7 +454,12 @@ export function meansInHandRead(
   softened: ReadonlyArray<readonly [number, number]>,
   forms: MeansForms,
   endingOutside: (spans: ReadonlyArray<readonly [number, number]>) => boolean
-): { tag: 'suicidal' | 'self_harm'; form: MeansFormName; nominate: boolean } | null {
+):
+  | { tag: 'suicidal' | 'self_harm'; form: MeansFormName; nominate: boolean }
+  | SpanishMeansHit
+  | null {
+  // CRISIS_ES_MEANS_IN_HAND (#4315): read before the mode gate, so the crisis census sees the flag.
+  const spanish = spanishMeansOn();
   if (forms === 'none') return null;
   const free = freeOf(text, softened);
   const read = (form: MeansForm) => {
@@ -486,6 +496,8 @@ export function meansInHandRead(
     : [];
   if (had.length > 0 && endingOutside(had))
     return { tag: 'suicidal', form: 'ending_beside_means', nominate: false };
+  const es = spanish ? spanishMeansRead(text, free, said) : null;
+  if (es) return es;
   for (const form of forms === 'live' ? [] : FORMS) {
     const hit = NOMINATE_FORMS.has(form.name) ? read(form) : null;
     if (hit) return hit;
