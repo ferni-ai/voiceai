@@ -44,7 +44,7 @@ const NOT_A_READER = [
   /\.(test|spec|d)\.ts$/,
   /\.generated\.ts$/,
   /^config\/flags\//,
-  /^config\/(flag-manifest|flag-manifest-entries|flag-manifest-blocks|flag-lifecycle-backfill|env-classification)\.ts$/,
+  /^config\/(flag-manifest|flag-manifest-entries|flag-manifest-blocks|flag-lifecycle-backfill|flag-graduation-manifest|env-classification)\.ts$/,
 ];
 
 interface SourceFile {
@@ -102,6 +102,11 @@ describe('flagsWithoutReader', () => {
     ['a generated file', 'config/env-read-names.generated.ts', NAME],
     ['its flag file', `config/flags/${NAME}.ts`, `export const ${NAME} = {}`],
     ['the manifest', 'config/flag-manifest.ts', `${NAME}: { default: 'off' }`],
+    [
+      'the graduation manifest',
+      'config/flag-graduation-manifest.ts',
+      `retire('${NAME}', 'Zero live callers')`,
+    ],
     [
       'an SDK patch context line (SDK code we did not add)',
       'patches/sdk.patch',
