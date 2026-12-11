@@ -123,7 +123,7 @@ export function detectAdvice(responseText: string): AdviceDetectionResult {
     const match = responseText.match(pattern);
     if (match) {
       // Extract the sentence containing the advice
-      const adviceText = extractAdviceSentence(responseText, match.index || 0);
+      const adviceText = extractAdviceSentence(responseText, match.index ?? 0);
 
       return {
         containsAdvice: true,

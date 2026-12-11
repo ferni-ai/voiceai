@@ -14,7 +14,7 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import { recordAgentAdvice } from './integration.js';
-import { detectAdvice, type AdviceDetectionResult } from './advice-patterns.js';
+import { detectAdvice } from './advice-patterns.js';
 import { isMemberIdentity } from '../../identity/member-identity.js';
 
 const log = createLogger({ module: 'advice-detector' });
