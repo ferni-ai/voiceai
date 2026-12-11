@@ -6,14 +6,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { maskPhone, PHONE_MASK_KEEP } from '../phone-mask.js';
+import { maskPhone } from '../phone-mask.js';
 
 // Fictional numbers (555 exchange).
 const NUMBERS = ['+15551234567', '(555) 123-4589', '555.010.7788', '+44 20 7946 0958'];
 
 describe('maskPhone', () => {
   it('keeps the last four digits by default', () => {
-    expect(PHONE_MASK_KEEP).toBe(4);
     expect(maskPhone('+15551234567')).toBe('***4567');
     expect(maskPhone('(555) 123-4589')).toBe('***4589');
     expect(maskPhone('+44 20 7946 0958')).toBe('***0958');

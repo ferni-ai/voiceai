@@ -23,7 +23,6 @@ import {
   getUserAppointments,
 } from './appointment-core.js';
 import type { AppointmentType, AppointmentStatus, ScheduledAppointment } from './types.js';
-
 import { getToolDescription } from '../utils/tool-descriptions.js';
 import { maskPhone } from '../../utils/privacy/phone-mask.js';
 

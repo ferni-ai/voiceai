@@ -11,7 +11,7 @@
  */
 
 /** Digits shown by default: the last four, the usual "ending in" rule. */
-export const PHONE_MASK_KEEP = 4;
+const PHONE_MASK_KEEP = 4;
 
 /**
  * `***` plus the last `keep` digits of `phone`. Input with no more than `keep` digits
