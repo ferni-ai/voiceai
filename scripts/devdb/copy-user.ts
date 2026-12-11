@@ -238,8 +238,8 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads
-  conversations corrections correlations counterfactual_patterns counterfactuals crisis_signals
-  cross_persona_insights cyclical_patterns decision_points decision_scores
+  conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
+  crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
   decisions deep_understanding detected_milestones detected_patterns dreams dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
   emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data
@@ -281,7 +281,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   silence_patterns silence_records social_events social_graph spontaneous_sharing
   style_profile summaries superhuman superhuman_alerts superhuman_cache superhuman_predictive
   superhuman_profiles surfaced_content surfacing_events system tasks team team_engagement
-  team_insights temporal_snapshots tendency_signals timers timing_intelligence
+  team_insights teammate_notes temporal_snapshots tendency_signals timers timing_intelligence
   topic_patterns transition_signals trust trust_moments trust_profiles trust_signals turns
   unified_memories unsaid_topics unspoken_needs utility_preferences
   value_conflicts values vocal_baseline voice_biomarkers voice_contexts voice_memos

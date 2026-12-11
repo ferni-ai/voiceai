@@ -61,6 +61,7 @@ function buildDupTransition(
     epistemicState: nextState,
     agmLastOp: 'DUP',
     scope: unique([...same.scope, ...scope]),
+    sourceRefs: unique([...same.sourceRefs, ...(input.sourceRefs ?? [])]).slice(0, 32),
     confirmationState:
       input.gate.confirmationState === 'confirmed_by_caller'
         ? 'confirmed_by_caller'
@@ -232,7 +233,7 @@ export function computeAgmAssert(input: AgmAssertInput): AgmTransition {
     }));
 
   const baseClaim = makeClaimRecord(input, {
-    validTo: null,
+    validTo: input.validTo ?? null,
     provenance: storedProvenance,
     belief: incomingBelief,
     epistemicState: isDirectEvidence ? 'asserted' : 'hypothesized',
