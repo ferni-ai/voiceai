@@ -28,48 +28,75 @@ export interface TranslationsMap {
 type ChunkMod = { default: unknown };
 
 const CORE_LOADERS: Record<LocaleCode, () => Promise<ChunkMod>> = {
-  'en-US': () => import('./locales/en-US.core.json'),
-  'en-GB': () => import('./locales/en-GB.core.json'),
-  es: () => import('./locales/es.core.json'),
-  fr: () => import('./locales/fr.core.json'),
-  de: () => import('./locales/de.core.json'),
-  ja: () => import('./locales/ja.core.json'),
-  ko: () => import('./locales/ko.core.json'),
-  'zh-Hans': () => import('./locales/zh-Hans.core.json'),
-  'zh-Hant': () => import('./locales/zh-Hant.core.json'),
-  ar: () => import('./locales/ar.core.json'),
-  he: () => import('./locales/he.core.json'),
+  'en-US': () => import('./locales/en-US.json?part=core'),
+  'en-GB': () => import('./locales/en-GB.json?part=core'),
+  es: () => import('./locales/es.json?part=core'),
+  fr: () => import('./locales/fr.json?part=core'),
+  de: () => import('./locales/de.json?part=core'),
+  ja: () => import('./locales/ja.json?part=core'),
+  ko: () => import('./locales/ko.json?part=core'),
+  'zh-Hans': () => import('./locales/zh-Hans.json?part=core'),
+  'zh-Hant': () => import('./locales/zh-Hant.json?part=core'),
+  ar: () => import('./locales/ar.json?part=core'),
+  he: () => import('./locales/he.json?part=core'),
 };
 
 const PANEL_LOADERS: Record<LocaleCode, () => Promise<[ChunkMod, ChunkMod]>> = {
   'en-US': () =>
-    Promise.all([import('./locales/en-US.panels-1.json'), import('./locales/en-US.panels-2.json')]),
+    Promise.all([
+      import('./locales/en-US.json?part=panels-1'),
+      import('./locales/en-US.json?part=panels-2'),
+    ]),
   'en-GB': () =>
-    Promise.all([import('./locales/en-GB.panels-1.json'), import('./locales/en-GB.panels-2.json')]),
+    Promise.all([
+      import('./locales/en-GB.json?part=panels-1'),
+      import('./locales/en-GB.json?part=panels-2'),
+    ]),
   es: () =>
-    Promise.all([import('./locales/es.panels-1.json'), import('./locales/es.panels-2.json')]),
+    Promise.all([
+      import('./locales/es.json?part=panels-1'),
+      import('./locales/es.json?part=panels-2'),
+    ]),
   fr: () =>
-    Promise.all([import('./locales/fr.panels-1.json'), import('./locales/fr.panels-2.json')]),
+    Promise.all([
+      import('./locales/fr.json?part=panels-1'),
+      import('./locales/fr.json?part=panels-2'),
+    ]),
   de: () =>
-    Promise.all([import('./locales/de.panels-1.json'), import('./locales/de.panels-2.json')]),
+    Promise.all([
+      import('./locales/de.json?part=panels-1'),
+      import('./locales/de.json?part=panels-2'),
+    ]),
   ja: () =>
-    Promise.all([import('./locales/ja.panels-1.json'), import('./locales/ja.panels-2.json')]),
+    Promise.all([
+      import('./locales/ja.json?part=panels-1'),
+      import('./locales/ja.json?part=panels-2'),
+    ]),
   ko: () =>
-    Promise.all([import('./locales/ko.panels-1.json'), import('./locales/ko.panels-2.json')]),
+    Promise.all([
+      import('./locales/ko.json?part=panels-1'),
+      import('./locales/ko.json?part=panels-2'),
+    ]),
   'zh-Hans': () =>
     Promise.all([
-      import('./locales/zh-Hans.panels-1.json'),
-      import('./locales/zh-Hans.panels-2.json'),
+      import('./locales/zh-Hans.json?part=panels-1'),
+      import('./locales/zh-Hans.json?part=panels-2'),
     ]),
   'zh-Hant': () =>
     Promise.all([
-      import('./locales/zh-Hant.panels-1.json'),
-      import('./locales/zh-Hant.panels-2.json'),
+      import('./locales/zh-Hant.json?part=panels-1'),
+      import('./locales/zh-Hant.json?part=panels-2'),
     ]),
   ar: () =>
-    Promise.all([import('./locales/ar.panels-1.json'), import('./locales/ar.panels-2.json')]),
+    Promise.all([
+      import('./locales/ar.json?part=panels-1'),
+      import('./locales/ar.json?part=panels-2'),
+    ]),
   he: () =>
-    Promise.all([import('./locales/he.panels-1.json'), import('./locales/he.panels-2.json')]),
+    Promise.all([
+      import('./locales/he.json?part=panels-1'),
+      import('./locales/he.json?part=panels-2'),
+    ]),
 };
 
 export async function loadCoreTranslationsChunk(locale: LocaleCode): Promise<TranslationsMap> {

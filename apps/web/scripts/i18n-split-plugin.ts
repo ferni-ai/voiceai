@@ -17,6 +17,7 @@ import type { Plugin } from 'vite';
 import { CORE_I18N_NAMESPACES } from '../src/i18n/core-namespaces.ts';
 
 const LOCALES_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../src/i18n/locales');
+const QUERY_RE = /(?:^|\/)locales\/([a-zA-Z0-9-]+)\.json\?part=(core|panels-1|panels-2)$/;
 const SPLIT_RE = /(?:^|\/)locales\/([a-zA-Z0-9-]+)\.(core|panels-1|panels-2)\.json$/;
 
 type SplitPart = 'core' | 'panels-1' | 'panels-2';
@@ -49,7 +50,7 @@ export function i18nSplitPlugin(): Plugin {
     name: 'ferni-i18n-split',
     enforce: 'pre',
     resolveId(source) {
-      const match = source.match(SPLIT_RE);
+      const match = source.match(QUERY_RE) ?? source.match(SPLIT_RE);
       if (!match) return null;
       const [, locale, part] = match;
       return resolve(LOCALES_DIR, `${locale}.${part}.json`);

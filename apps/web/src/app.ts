@@ -915,7 +915,9 @@ class VoiceAIApp {
    */
   private deferredInit(name: string, delayMs: number, initFn: () => Promise<void>): void {
     const run = (): void => {
-      initFn().catch((error) => log.error(`Failed to initialize ${name} (deferred):`, error));
+      ensurePanelTranslations()
+        .then(() => initFn())
+        .catch((error) => log.error(`Failed to initialize ${name} (deferred):`, error));
     };
     if (!holdUntilFirstCall(name, run)) setTimeout(run, delayMs);
   }
@@ -1004,9 +1006,6 @@ class VoiceAIApp {
     });
     this.deferredInit('LiveKitPrefetch', 1000, async () => {
       prefetchLiveKit();
-    });
-    this.deferredInit('I18nPanelsPrefetch', 1500, async () => {
-      void ensurePanelTranslations();
     });
 
     // Premium features - load after 300ms (nice to have)
@@ -1291,9 +1290,15 @@ class VoiceAIApp {
     });
     this.safeInit('EngagementTriggerUI', () =>
       initEngagementTriggerUI({
-        onEngagementClick: () => void import('./ui/insights-view.ui.js').then((m) => m.getInsightsView().toggle()),
+        onEngagementClick: () =>
+          void Promise.all([import('./ui/insights-view.ui.js'), ensurePanelTranslations()]).then(
+            ([m]) => m.getInsightsView().toggle()
+          ),
         onPredictionsClick: () => isPanelEventVisible('ferni:open-predictions') && this.openPredictionsPanel(),
-        onInsightsClick: () => void import('./app/ferni-eq-boot.js').then((m) => m.toggleTeamInsights()),
+        onInsightsClick: () =>
+          void Promise.all([import('./app/ferni-eq-boot.js'), ensurePanelTranslations()]).then(
+            ([m]) => m.toggleTeamInsights()
+          ),
       })
     );
 
@@ -1564,14 +1569,19 @@ class VoiceAIApp {
 
     // 🔔 Push Notifications
     this.safeInit('NotificationSettingsUI', async () => {
-      const { initNotificationSettingsUI } = await import('./ui/notification-settings.ui.js');
+      const [{ initNotificationSettingsUI }] = await Promise.all([
+        import('./ui/notification-settings.ui.js'),
+        ensurePanelTranslations(),
+      ]);
       await initNotificationSettingsUI();
     });
     this.safeInit('PushNotifications', () => void initPushNotifications().then(watchPushOwnership));
 
     // 📬 Listen for push notification navigation events
     this.addTrackedListener(window, 'ferni:open-engagement', () => {
-      void import('./ui/insights-view.ui.js').then((m) => m.getInsightsView().show());
+      void Promise.all([import('./ui/insights-view.ui.js'), ensurePanelTranslations()]).then(
+        ([m]) => m.getInsightsView().show()
+      );
     });
     // Panels menu-visibility can hide: each listener asks it first, so a hidden panel opens from no path
     bindPanelOpeners((name, listener) => this.addTrackedListener(window, name, listener), {
@@ -1603,14 +1613,16 @@ class VoiceAIApp {
       void openChronicle();
     });
     this.addTrackedListener(window, 'ferni:open-year-with-ferni', () => {
-      import('./ui/your-year-with-ferni.ui.js')
-        .then(({ openYourYearWithFerni }) => openYourYearWithFerni())
+      Promise.all([import('./ui/your-year-with-ferni.ui.js'), ensurePanelTranslations()])
+        .then(([{ openYourYearWithFerni }]) => openYourYearWithFerni())
         .catch((err) => {
           log.error({ error: String(err) }, 'Failed to open Your Year with Ferni');
         });
     });
     this.addTrackedListener(window, 'ferni:open-settings', () => {
-      void import('./ui/settings-menu.ui.js').then((m) => m.getSettingsMenuUI().show());
+      void Promise.all([import('./ui/settings-menu.ui.js'), ensurePanelTranslations()]).then(
+        ([m]) => m.getSettingsMenuUI().show()
+      );
     });
     this.addTrackedListener(window, 'ferni:open-practices', () => {
       void openSanctuary();

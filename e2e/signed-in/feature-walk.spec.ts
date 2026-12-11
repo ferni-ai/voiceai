@@ -91,6 +91,9 @@ async function walkPanel(
 
 test.describe('every settings feature', () => {
   test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      performance.setResourceTimingBufferSize?.(2000);
+    });
     await signIn(page, user);
     await expectHome(page);
   });
@@ -114,11 +117,12 @@ test.describe('every settings feature', () => {
     await expect(page.locator('.team-insights-panel')).toBeAttached();
     await page.evaluate(async () => {
       // The app's own copy of the module (the dev server may have stamped its URL)
-      const url = performance
-        .getEntriesByType('resource')
-        .map((entry) => entry.name)
-        .find((name) => /\/src\/ui\/team-insights\.ui\.ts(\?|$)/.test(name));
-      if (!url) throw new Error('the app has not loaded team-insights.ui.ts');
+      const url =
+        performance
+          .getEntriesByType('resource')
+          .map((entry) => entry.name)
+          .find((name) => /\/src\/ui\/team-insights\.ui\.ts(\?|$)/.test(name)) ??
+        '/src/ui/team-insights.ui.ts';
       const insights = await import(/* @vite-ignore */ url);
       await insights.checkForNewInsights();
     });

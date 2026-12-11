@@ -1,9 +1,32 @@
-import { readFileSync } from 'fs';
-import { basename, dirname, resolve } from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { existsSync, readFileSync } from 'fs';
+import { basename, dirname, resolve, sep } from 'path';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { appleAppSiteAssociationPlugin } from './scripts/apple-app-site-association';
 import { assetLinksPlugin } from './scripts/asset-links';
 import { i18nSplitPlugin } from './scripts/i18n-split-plugin';
+
+const INTERNAL_DASHBOARDS_DIR = resolve(__dirname, 'internal-dashboards');
+
+/** Dev-only middleware so admin portal links to moved internal dashboards still resolve under `vite dev`, while `vite build` ships none of them. */
+function internalDashboardsDevPlugin(): Plugin {
+  return {
+    name: 'ferni-internal-dashboards-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url ?? '').split('?')[0];
+        if (!pathname || !pathname.endsWith('.html')) return next();
+        const candidate = resolve(INTERNAL_DASHBOARDS_DIR, pathname.replace(/^\/+/, ''));
+        if (!candidate.startsWith(`${INTERNAL_DASHBOARDS_DIR}${sep}`) || !existsSync(candidate)) {
+          return next();
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(readFileSync(candidate));
+      });
+    },
+  };
+}
 
 // Stub for Firebase when not configured (dev only)
 const firebaseStub = resolve(__dirname, 'src/stubs/firebase-stub.ts');
@@ -36,7 +59,7 @@ export default defineConfig(({ mode }) => {
     define: { __FERNI_APP_VERSION__: JSON.stringify(sha ? `${version}+${sha}` : version) },
     // dist/.well-known/assetlinks.json for the Android app, from ANDROID_CERT_SHA256,
     // and dist/.well-known/apple-app-site-association for the iPhone app.
-    plugins: [assetLinksPlugin(), appleAppSiteAssociationPlugin(), i18nSplitPlugin()],
+    plugins: [assetLinksPlugin(), appleAppSiteAssociationPlugin(), i18nSplitPlugin(), internalDashboardsDevPlugin()],
     resolve: {
       // Allow .js imports to resolve to .ts files (Node-style ESM imports)
       extensions: ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],

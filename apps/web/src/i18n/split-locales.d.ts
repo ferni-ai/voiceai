@@ -1,14 +1,14 @@
-declare module './locales/*.core.json' {
+declare module './locales/*.json?part=core' {
   const value: Record<string, unknown>;
   export default value;
 }
 
-declare module './locales/*.panels-1.json' {
+declare module './locales/*.json?part=panels-1' {
   const value: Record<string, unknown>;
   export default value;
 }
 
-declare module './locales/*.panels-2.json' {
+declare module './locales/*.json?part=panels-2' {
   const value: Record<string, unknown>;
   export default value;
 }
