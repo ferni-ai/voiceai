@@ -25,6 +25,7 @@ import {
   logCredentialDrops,
   spokenCredentialFilterOn,
 } from '../spoken-credential.js';
+import { USER_CORRECTION } from '../domain/fact-source.js';
 import { confidenceOf, isForgotten } from './session-recall.js';
 
 export interface RememberedFact {
@@ -96,7 +97,7 @@ function shown(id: string, d: Record<string, unknown>): RememberedFact {
     detail: key ? `${key}: ${text(d.value)}` : text(d.value),
     ...(typeof d.extractedAt === 'string' && { learnedAt: d.extractedAt }),
     ...(typeof d.supersededAt === 'string' && { earlier: true }),
-    ...(d.source === 'user-correction' && { fromYou: true }),
+    ...(d.source === USER_CORRECTION && { fromYou: true }),
   };
 }
 
@@ -227,7 +228,7 @@ export async function correctRemembered(
     ...(typeof old.factType === 'string' && { factType: old.factType }),
     confidence: 1,
     extractedAt: at,
-    source: 'user-correction',
+    source: USER_CORRECTION,
     corrects: id,
     // written as extraction writes it; the graph sync that read it has been removed
     syncedToSpanner: false,

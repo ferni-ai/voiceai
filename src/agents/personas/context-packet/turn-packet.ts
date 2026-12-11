@@ -44,6 +44,7 @@ import {
   type ContextPacket,
   type KnownFact,
   type PacketAccounting,
+  type Source,
 } from './context-packet.js';
 
 const log = createLogger({ module: 'ContextPacket' });
@@ -74,6 +75,17 @@ const opaque = (kind: string, key: string): string =>
 /** Facts the extractor was unsure of are labelled unconfirmed (recall drops those under 0.4). */
 const CONFIRMED_FROM = 0.6;
 
+/**
+ * "(you said)" only for what the caller gave in their own words (asked Ferni
+ * to remember, or corrected). The extractor also keeps what was "strongly
+ * implied" and rewords what was said, so its facts are what Ferni noticed:
+ * labelled "you said", the model quoted inferences back as the caller's words.
+ */
+function sourceOf(f: RecallFact): Source {
+  if (f.inTheirWords) return 'caller-said';
+  return f.confidence >= CONFIRMED_FROM ? 'noticed' : 'unconfirmed';
+}
+
 function factFromRecall(f: RecallFact, userName?: string): KnownFact {
   const subject = SELF.test(f.entity) ? userName || 'they' : f.entity;
   // Like formatRecall: a replaced fact still shows, marked as how things were.
@@ -81,7 +93,7 @@ function factFromRecall(f: RecallFact, userName?: string): KnownFact {
   return {
     id: opaque('fact', factId(f)),
     text: `${subject} ${f.key.replace(/_/g, ' ')}: ${f.value}${was}`,
-    source: f.confidence >= CONFIRMED_FROM ? 'caller-said' : 'unconfirmed',
+    source: sourceOf(f),
     at: f.extractedAt,
   };
 }
