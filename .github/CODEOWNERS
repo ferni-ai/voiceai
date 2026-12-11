@@ -282,6 +282,8 @@
 /src/tools/domains/ride-links/ride-link.ts @sethdford
 /src/tools/domains/telephony/owner-contact.ts @sethdford
 /src/tools/handoff/transfer-aliases.ts @sethdford
+/src/agents/model-provider/async-write-toolset.ts @sethdford
+/src/tools/execution/async-write-port.ts @sethdford
 /src/utils/phrase-match.ts @sethdford
 /src/utils/write-hold.ts @sethdford
 /scripts/crisis-eval/** @sethdford

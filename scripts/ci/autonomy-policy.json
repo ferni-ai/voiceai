@@ -236,6 +236,8 @@
         "src/tools/domains/ride-links/ride-link.ts",
         "src/tools/domains/telephony/owner-contact.ts",
         "src/tools/handoff/transfer-aliases.ts",
+        "src/agents/model-provider/async-write-toolset.ts",
+        "src/tools/execution/async-write-port.ts",
         "src/utils/phrase-match.ts",
         "src/utils/write-hold.ts",
         "scripts/crisis-eval/**",
