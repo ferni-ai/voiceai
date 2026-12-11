@@ -92,6 +92,7 @@ describe('sendDueFollowUpTexts', () => {
       kind: 'follow-up',
       refId: 'f1',
       minGapMs: FOLLOW_UP_GAP_MS,
+      itemRefs: [{ store: 'follow_ups', ref: 'f1' }],
     });
     expect(report.sent).toBe(1);
     expect(saved[0]).toMatchObject({ status: 'surfaced', surfaced: [{ via: 'text' }] });
