@@ -247,6 +247,37 @@ async function prepareBriefDay(
   };
 }
 
+function tallyPreparedDrops(
+  allDrops: ReadonlyArray<Record<string, number> | undefined>,
+  into: Record<string, number>
+): number {
+  let total = 0;
+  for (const drops of allDrops) {
+    for (const [why, n] of Object.entries(drops ?? {})) {
+      if (!n) continue;
+      total += n;
+      into[why] = (into[why] ?? 0) + n;
+    }
+  }
+  return total;
+}
+
+function compileBriefCopy(
+  rawBody: string,
+  userName: string | undefined,
+  channel: 'sms' | 'push',
+  compilerOn: boolean
+): string {
+  if (!compilerOn) return rawBody;
+  return compileOutreachMessage({
+    personaId: ALEX,
+    channel,
+    surface: 'morning-brief',
+    draft: rawBody,
+    userName,
+  }).text;
+}
+
 /** One pass over the recipients. Returns who they are, so the push brief can skip them. */
 export async function runMorningBriefs(
   deps: MorningBriefDeps,
@@ -308,14 +339,7 @@ export async function runMorningBriefs(
 
       const read = await deps.readDay(userId, user, zone, now);
       const prepared = await prepareBriefDay(userId, read, deps, now);
-      let userDrops = 0;
-      for (const drops of prepared.allDrops) {
-        for (const [why, n] of Object.entries(drops ?? {})) {
-          if (!n) continue;
-          userDrops += n;
-          count(report.dropped, why, n);
-        }
-      }
+      const userDrops = tallyPreparedDrops(prepared.allDrops, report.dropped);
       const { day } = prepared;
       const userName = firstName(user);
       const rawBody = briefToSend(
@@ -334,15 +358,7 @@ export async function runMorningBriefs(
         continue;
       }
       const compilerOn = isOutreachVoiceCompilerOn(deps.env);
-      const body = compilerOn
-        ? compileOutreachMessage({
-            personaId: ALEX,
-            channel: 'sms',
-            surface: 'morning-brief',
-            draft: rawBody,
-            userName,
-          }).text
-        : rawBody;
+      const body = compileBriefCopy(rawBody, userName, 'sms', compilerOn);
       composed++;
       report.segments.events += day.events.length;
       report.segments.due += day.reminders.length;
@@ -367,15 +383,7 @@ export async function runMorningBriefs(
         skip('recently-sent');
         continue;
       }
-      const pushBody = compilerOn
-        ? compileOutreachMessage({
-            personaId: ALEX,
-            channel: 'push',
-            surface: 'morning-brief',
-            draft: rawBody,
-            userName,
-          }).text
-        : body;
+      const pushBody = compileBriefCopy(rawBody, userName, 'push', compilerOn);
       const pushed = await deps.sendPush(userId, {
         title: 'Morning from Alex',
         body: pushBody,
