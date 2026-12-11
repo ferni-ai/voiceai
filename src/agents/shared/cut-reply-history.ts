@@ -112,6 +112,23 @@ function committedReply(items: readonly llm.ChatItem[]): llm.ChatMessage | undef
   return replies.length > 0 ? replies[replies.length - 1] : undefined;
 }
 
+function createAssistantHistoryMessage(opts: {
+  id?: string;
+  content: string;
+  createdAt: number;
+  interrupted?: boolean;
+  extra: Record<string, unknown>;
+}): llm.ChatMessage {
+  return llm.ChatMessage.create({
+    ...(opts.id ? { id: opts.id } : {}),
+    role: 'assistant',
+    content: opts.content,
+    ...(opts.interrupted !== undefined ? { interrupted: opts.interrupted } : {}),
+    createdAt: opts.createdAt,
+    extra: opts.extra,
+  });
+}
+
 function truncateCanonicalHistory(
   session: CutSession,
   committed: llm.ChatMessage | undefined,
@@ -125,9 +142,8 @@ function truncateCanonicalHistory(
     const copied = agent.chatCtx.copy();
     const items = [...copied.items];
     const extra = { ...(committed?.extra ?? {}), [PROVENANCE_SPAN_EXTRA]: span };
-    const replacement = llm.ChatMessage.create({
-      ...(committed ? { id: committed.id } : {}),
-      role: 'assistant',
+    const replacement = createAssistantHistoryMessage({
+      id: committed?.id,
       content: result.deliveredText,
       interrupted: true,
       createdAt: committed ? committed.createdAt : createdAt,
@@ -180,7 +196,7 @@ function onSpeechDone(
     // Where LiveKit would have put it: at the reply's start, or right after the heard part.
     const at = committed ? committed.createdAt + 1 : createdAt;
     const extra = { [CUT_REPLY_EXTRA]: true };
-    ctx.insert(llm.ChatMessage.create({ role: 'assistant', content, createdAt: at, extra }));
+    ctx.insert(createAssistantHistoryMessage({ content, createdAt: at, extra }));
     void agent.updateChatCtx(ctx).catch((error: unknown) => {
       log.warn({ sessionId, error: String(error) }, 'cut reply not added to the chat');
     });
