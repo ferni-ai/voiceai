@@ -102,6 +102,9 @@ describe('<10ms linear/logistic fast-lane router (CASCADE_FAST_LANE)', () => {
       'My doctor changed my medication dosage after the hospital visit',
       'Should I resign before my lawyer reviews the severance contract?',
       'I am having a panic attack and cannot breathe',
+      "I can't breathe right now",
+      'I want to kill myself',
+      'Should I call 911 or 988?',
     ];
     for (const text of highStakesTurns) {
       const d = scoreFastLane(text);

@@ -47,12 +47,9 @@ export const MEMORY_BIGRAMS = phraseSet('remind me|save that|write down|remember
 export const IMPERATIVE_LEADS = phraseSet('can you|could you|would you|will you|help me');
 export const NEGATION_WORDS = wordSet(`not never don't dont won't wont isn't isnt aren't arent no`);
 
-export const DISTRESS_WORDS = wordSet(`hopeless worthless overdose emergency 911 funeral`);
+export const DISTRESS_WORDS = wordSet(`hopeless worthless emergency funeral`);
 export const DISTRESS_BIGRAMS = phraseSet(
-  'hurt myself|kill myself|panic attack|chest pain|heart attack|passed away|feel unsafe|not safe'
-);
-export const DISTRESS_TRIGRAMS = phraseSet(
-  "can't go on|cant go on|end it all|want to die|can't breathe|cant breathe|reason to live"
+  "panic attack|chest pain|heart attack|passed away|feel unsafe|not safe|can't breathe|cant breathe|cannot breathe"
 );
 
 export const HIGH_STAKES_WORDS = wordSet(`

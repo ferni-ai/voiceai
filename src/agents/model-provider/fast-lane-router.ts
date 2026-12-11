@@ -11,6 +11,7 @@
  * @module agents/model-provider/fast-lane-router
  */
 
+import { reachesHelp, scoreCrisisLanguage } from '../../services/safety/index.js';
 import * as lex from './fast-lane-lexicon.js';
 
 const FAST_LANE_FEATURE_ORDER = [
@@ -147,10 +148,15 @@ export function extractFastLaneFeatures(text: string): FastLaneFeatures {
     if (i > 1) {
       const tri = `${tokens[i - 2]} ${tokens[i - 1]} ${w}`;
       if (lex.TOOL_TRIGRAMS.has(tri)) toolImp++;
-      if (lex.DISTRESS_TRIGRAMS.has(tri) && !isNegated(tokens, i - 2)) distress++;
       if (lex.REASONING_TRIGRAMS.has(tri)) reasoning++;
       if (lex.CORRECTION_TRIGRAMS.has(tri)) correction++;
     }
+  }
+
+  // Delegate crisis language and emergency-line detection to the safety kernel owner.
+  const crisis = scoreCrisisLanguage(trimmed);
+  if (crisis.isCrisis || crisis.severity > 0 || reachesHelp(trimmed)) {
+    distress++;
   }
 
   for (let i = 1; i < rawTokens.length; i++) {
@@ -253,33 +259,19 @@ export function scoreFastLane(
     prob = 1;
   }
 
-  if (features.acuteDistress > 0 || features.highStakesDomain > 0) {
-    return {
-      lane: 'main',
-      reason: 'high_stakes',
-      score: Math.max(prob, 0.99),
-      scorerId: scorer.id,
-      features,
-    };
-  }
+  const main = (reason: ScoredLaneReason, floor: number): FastLaneDecision => ({
+    lane: 'main',
+    reason,
+    score: Math.max(prob, floor),
+    scorerId: scorer.id,
+    features,
+  });
+
+  if (features.acuteDistress > 0 || features.highStakesDomain > 0) return main('high_stakes', 0.99);
   if (features.toolImperative > 0 || features.toolDomainNoun > 0 || features.memoryDirective > 0) {
-    return {
-      lane: 'main',
-      reason: 'request',
-      score: Math.max(prob, 0.9),
-      scorerId: scorer.id,
-      features,
-    };
+    return main('request', 0.9);
   }
-  if (features.externalQuestion > 0) {
-    return {
-      lane: 'main',
-      reason: 'question',
-      score: Math.max(prob, 0.85),
-      scorerId: scorer.id,
-      features,
-    };
-  }
+  if (features.externalQuestion > 0) return main('question', 0.85);
   if (
     features.complexReasoning > 0 ||
     features.emotionalIntensity >= 0.5 ||
@@ -287,9 +279,7 @@ export function scoreFastLane(
     features.correctionSignal > 0 ||
     prob >= threshold
   ) {
-    const reason = 'complex';
-    const score = prob >= threshold ? prob : Math.max(prob, 0.85);
-    return { lane: 'main', reason, score, scorerId: scorer.id, features };
+    return main('complex', prob >= threshold ? prob : 0.85);
   }
   return { lane: 'fast', reason: 'chat', score: prob, scorerId: scorer.id, features };
 }
