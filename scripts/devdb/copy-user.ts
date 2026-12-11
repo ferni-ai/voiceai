@@ -77,7 +77,12 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'message_drafts[userId]': `${QUEUE}; drafts name their recipients`,
   'delivery_orders[userId]': QUEUE,
   'tracked_appointments[userId]': `${QUEUE} (appointment follow-ups)`,
+  'scheduled_appointments[userId]': `${QUEUE}; holds businesses' phones, forPerson, and booking call state`,
   'intelligence_queue[userId]': QUEUE,
+  'durable_workflow_runs[userId]': `${QUEUE} (durable workflow execution runs)`,
+  'saga_undo_records[userId]': `${QUEUE} (saga compensating rollback records)`,
+  'resource_frontiers[userId]':
+    "the prod workflow runner's per-resource locking leases: run state, not the person's",
   'holder_verification_sends/{uid}': 'a send-rate counter: throttles dev verification texts',
   'call_capture_consent/{uid}': "consent to keep the person's prod calls, never a dev call's",
   'outreach_profiles/{uid}': SCHEDULING,
@@ -104,6 +109,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'consent[grants.{uid}]': `${OTHERS}: a contact's own consent record`,
   'consent[asks.{uid}]': `${OTHERS}: a contact's own consent record`,
   'guest_invites[uid]': `${OTHERS}: invites to a guest, keyed to her phone`,
+  'user_projects[userId]': `${OTHERS}: project tasks may carry collaborator assignedTo names`,
 };
 
 /**
