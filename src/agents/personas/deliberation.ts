@@ -270,41 +270,21 @@ export class Deliberator {
       return;
     const callerText = lastCallerTurn(lines);
     if (this.stats.runs >= MAX_RUNS || !carriesWeight(callerText, understanding)) return;
+    const how = this.opts.mode === 'anticipate' ? mind : '';
+    const promptFor = (speaking?: string): string =>
+      buildDeliberationPrompt(lines, memory, this.opts.userName, how, speaking, ontologySignals);
     return this.deliberate(
       async (cast) => {
         // DIRECTOR_DIRECTS=on: the persona's own thought, framed from its sheet
         // (director-directs.ts). The anticipate arm keeps its own instructions.
         if (directorDirects() && this.opts.mode !== 'anticipate') {
           const own = await castFromSheet(personaId);
-          const prompt = this.promptFor(lines, memory, mind, own.name, ontologySignals);
-          return { system: directsDeliberationSystem(own), prompt };
+          return { system: directsDeliberationSystem(own), prompt: promptFor(own.name) };
         }
-        return {
-          system: this.systemFor(cast),
-          prompt: this.promptFor(lines, memory, mind, cast?.name, ontologySignals),
-        };
+        return { system: this.systemFor(cast), prompt: promptFor(cast?.name) };
       },
       personaId,
       callerText
-    );
-  }
-
-  /** How they tend to be (theory of mind) only informs the anticipate arm. */
-  private promptFor(
-    lines: Line[],
-    memory: string,
-    mind: string,
-    speaking?: string,
-    ontologySignals?: OntologyTurnSignals
-  ): string {
-    const how = this.opts.mode === 'anticipate' ? mind : '';
-    return buildDeliberationPrompt(
-      lines,
-      memory,
-      this.opts.userName,
-      how,
-      speaking,
-      ontologySignals
     );
   }
 
