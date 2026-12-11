@@ -45,7 +45,7 @@ const assessRelationshipHealthDef: ToolDefinition = {
       }),
       execute: async ({ personName, relationshipType, specificConcern }) => {
         getLogger().info(
-          { agentId: ctx.agentId, personName, relationshipType },
+          { agentId: ctx.agentId, relationshipType },
           'Assessing relationship health'
         );
 
@@ -116,10 +116,7 @@ const suggestConnectionActionDef: ToolDefinition = {
           .describe('How much effort/energy available'),
       }),
       execute: async ({ personName, context, effortLevel = 'meaningful-effort' }) => {
-        getLogger().info(
-          { agentId: ctx.agentId, personName, effortLevel },
-          'Suggesting connection actions'
-        );
+        getLogger().info({ agentId: ctx.agentId, effortLevel }, 'Suggesting connection actions');
 
         const suggestions: Record<string, string[]> = {
           'small-gesture': [
@@ -183,7 +180,7 @@ const navigateConflictDef: ToolDefinition = {
         whatYouWant: z.string().optional().describe('What outcome you hope for'),
       }),
       execute: async ({ personName, situation, yourFeeling, whatYouWant }) => {
-        getLogger().info({ agentId: ctx.agentId, personName }, 'Navigating conflict');
+        getLogger().info({ agentId: ctx.agentId }, 'Navigating conflict');
 
         let response = `Conflict is hard, especially with someone who matters to you. Let me help you think this through.\n\n`;
 
@@ -224,10 +221,7 @@ const prepareForDifficultConversationDef: ToolDefinition = {
         fear: z.string().optional().describe('What you are afraid might happen'),
       }),
       execute: async ({ personName, topic, whatYouNeedToSay, fear }) => {
-        getLogger().info(
-          { agentId: ctx.agentId, personName, topic },
-          'Preparing for difficult conversation'
-        );
+        getLogger().info({ agentId: ctx.agentId }, 'Preparing for difficult conversation');
 
         let response = `Difficult conversations take courage. The fact that you're preparing shows you care about doing this well.\n\n`;
 
@@ -335,10 +329,7 @@ const deepenFriendshipDef: ToolDefinition = {
         barrier: z.string().optional().describe('What seems to keep it surface-level'),
       }),
       execute: async ({ personName, currentLevel, barrier }) => {
-        getLogger().info(
-          { agentId: ctx.agentId, personName, currentLevel },
-          'Deepening friendship'
-        );
+        getLogger().info({ agentId: ctx.agentId, currentLevel }, 'Deepening friendship');
 
         let response = `Deepening your friendship with ${personName}.\n\n`;
         response += `Current level: ${currentLevel}\n`;
