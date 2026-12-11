@@ -18,6 +18,8 @@
  * secret). An unkeyed hash or a partial mask of an address (`hashEmail(` in waitlist-routes,
  * `maskEmail(` in notification-delivery) can be undone by dictionary, so it is read as the value
  * itself; a keyed one is reviewed on a list.
+ * Masks are matched by name, not by definition: `maskPhone(` has local copies that keep the first
+ * four characters and the last two. #5105 makes one phone mask that the rest import.
  */
 import {
   CALL,

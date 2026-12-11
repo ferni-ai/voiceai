@@ -5,8 +5,8 @@
  * keyed hash instead.
  *
  * The name-key ratchet (log-name-keys-ratchet.test.ts) reads names and not contact details; this
- * one reads logger calls with the same reader (log-guard.ts), over every production file, and
- * shares its file walk and list check (log-ratchet-lists.ts).
+ * one reads logger calls with the same reader (log-guard.ts), over every production file (the
+ * source walk in tests/helpers/clock-readers.ts), and shares its list check (log-ratchet-lists.ts).
  *
  * REVIEWED lists the calls that may stay, with the reason. PENDING_5097 lists the calls #5097
  * fixes, each by what it logs. A new call fails, and so does a listed call that is gone (remove
@@ -14,17 +14,11 @@
  * ratchet landed, so a new call cannot be listed instead of fixed.
  */
 import { readFileSync } from 'fs';
-import { join, relative } from 'path';
+import { join } from 'path';
 import { describe, expect, it } from 'vitest';
+import { sourceFiles } from '../../tests/helpers/clock-readers.js';
 import { contactLogsIn } from './log-contact-shapes.js';
-import {
-  type Calls,
-  countOf,
-  type Found,
-  listed,
-  productionFiles,
-  unreviewed,
-} from './log-ratchet-lists.js';
+import { type Calls, countOf, type Found, listed, unreviewed } from './log-ratchet-lists.js';
 
 const ROOT = join(__dirname, '..', '..', '..');
 
@@ -172,9 +166,9 @@ describe('contact-details ratchet (#5097)', () => {
 
   it('no production log call carries a phone number or an email address unless a list says why', () => {
     const found: Record<string, Found[]> = {};
-    for (const file of productionFiles(join(ROOT, 'src'))) {
-      const calls = contactLogsIn(readFileSync(file, 'utf8'));
-      if (calls.length) found[relative(ROOT, file)] = calls;
+    for (const file of sourceFiles(ROOT)) {
+      const calls = contactLogsIn(readFileSync(join(ROOT, file), 'utf8'));
+      if (calls.length) found[file] = calls;
     }
     expect(unreviewed(found, listed([REVIEWED, PENDING_5097]))).toEqual([]);
   });

@@ -1,16 +1,12 @@
 /**
- * The file walk and list check a log ratchet needs, shared so each ratchet keeps only its shapes
- * and its lists. A ratchet reads every production file, finds the calls of its shape, and fails
- * on a call no list covers and on a listed call that is gone, so its lists only shrink.
+ * The list check a log ratchet needs, shared so each ratchet keeps only its shapes and its lists.
+ * A ratchet reads every production file (the walk is `sourceFiles` in
+ * src/tests/helpers/clock-readers.ts), finds the calls of its shape, and fails on a call no list
+ * covers and on a listed call that is gone, so its lists only shrink.
  *
- * The text, name-key and tool-arg ratchets still carry their own copies; moving them here is
- * #5099.
+ * The text, name-key and tool-arg ratchets still carry their own copies of the walk and the
+ * check; moving them onto these is #5099.
  */
-import { readdirSync } from 'fs';
-import { join } from 'path';
-
-const SKIP_DIR = /^(__tests__|__mocks__|node_modules|tests|cli)$/;
-const SKIP_FILE = /\.(test|spec)\.ts$|\.d\.ts$/;
 
 /** File -> what each of its listed calls logs, as written (`email: body.email`). */
 export type Calls = Record<string, string[]>;
@@ -19,18 +15,6 @@ export type Calls = Record<string, string[]>;
 export interface Found {
   line: number;
   what: string;
-}
-
-/** Every production `.ts` file under `dir`: no tests, mocks, declarations or CLI code. */
-export function productionFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (!SKIP_DIR.test(entry.name)) productionFiles(join(dir, entry.name), out);
-    } else if (entry.name.endsWith('.ts') && !SKIP_FILE.test(entry.name)) {
-      out.push(join(dir, entry.name));
-    }
-  }
-  return out;
 }
 
 /** The lists as one: every call that may still be logged, per file. */
