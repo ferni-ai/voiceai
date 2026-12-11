@@ -89,6 +89,8 @@ const nextUser = () => `sam-rivera-team-${++seq}`;
 
 describe('teammate notes forget isolation (#3995)', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-15T12:00:00.000Z'));
     state.topics = [];
     state.inProcess = [];
     state.logCalls.length = 0;
@@ -96,6 +98,7 @@ describe('teammate notes forget isolation (#3995)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
