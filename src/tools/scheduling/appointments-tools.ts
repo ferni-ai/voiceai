@@ -9,7 +9,7 @@
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
 import { z } from 'zod';
-import { validatePhone, sanitizePhoneForLog } from '../validation.js';
+import { validatePhone } from '../validation.js';
 import { parseNaturalTime, createReminder } from '../../services/scheduling/reminder-scheduler.js';
 import { runContextTimeZone } from '../../utils/caller-time-zone.js';
 import { formatStoredLocalTime } from '../../utils/time-zone.js';
@@ -25,6 +25,7 @@ import {
 import type { AppointmentType, AppointmentStatus, ScheduledAppointment } from './types.js';
 
 import { getToolDescription } from '../utils/tool-descriptions.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 export function createAppointmentTools() {
   return {
@@ -379,7 +380,7 @@ export function createAppointmentTools() {
 
         getLogger().info(
           {
-            phone: sanitizePhoneForLog(validation.sanitized as string),
+            phone: maskPhone(validation.sanitized as string),
             business: businessName,
             purpose,
           },

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as tools from '../../tools/validation.js';
 import * as utils from '../validation.js';
 
-const SHARED = ['isValidEmail', 'isValidPhone', 'normalizePhone', 'sanitizePhoneForLog'] as const;
+const SHARED = ['isValidEmail', 'isValidPhone', 'normalizePhone'] as const;
 
 describe('validation: one implementation behind both import paths', () => {
   it.each(SHARED)('%s is the same function through tools/ and utils/', (name) => {
