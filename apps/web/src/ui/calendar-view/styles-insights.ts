@@ -3,13 +3,13 @@ import { DURATION, EASING } from '../../config/animation-constants.js';
 export const CALENDAR_INSIGHTS_STYLES = `
       .calendar-view__footer {
         padding: var(--space-3, 12px) var(--space-5, 20px);
-        border-top: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.05));
+        border-top: 1px solid var(--color-border-subtle);
         text-align: center;
       }
 
       .calendar-view__footer-hint {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin: 0;
       }
 
@@ -18,12 +18,12 @@ export const CALENDAR_INSIGHTS_STYLES = `
         align-items: center;
         justify-content: space-between;
         padding: var(--space-3, 12px) var(--space-5, 20px);
-        background: var(--color-background-secondary, #f5f1eb);
-        border-top: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.05));
+        background: var(--color-background-secondary);
+        border-top: 1px solid var(--color-border-subtle);
       }
 
       .calendar-view__sync-status--connected {
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.08));
+        background: var(--color-alex-tint);
       }
 
       .calendar-view__sync-info {
@@ -31,7 +31,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
         align-items: center;
         gap: var(--space-2, 8px);
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-secondary, #5c524a);
+        color: var(--color-text-secondary);
       }
 
       .calendar-view__sync-dot {
@@ -39,7 +39,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
         height: 8px;
         background: var(--color-alex);
         border-radius: 50%;
-        animation: calendar-view-pulse 2s ease-in-out infinite;
+        animation: calendar-view-pulse var(--duration-epic) ease-in-out infinite;
       }
 
       @keyframes calendar-view-pulse {
@@ -48,7 +48,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
       }
 
       .calendar-view__sync-hint {
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
       }
 
       .calendar-view__sync-toggle {
@@ -56,7 +56,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
         align-items: center;
         gap: var(--space-2, 8px);
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-secondary, #5c524a);
+        color: var(--color-text-secondary);
         cursor: pointer;
       }
 
@@ -64,11 +64,11 @@ export const CALENDAR_INSIGHTS_STYLES = `
         width: 36px;
         height: 20px;
         appearance: none;
-        background: var(--color-background-tertiary, #e5e0d9);
+        background: var(--color-background-tertiary);
         border-radius: var(--radius-full, 999px);
         position: relative;
         cursor: pointer;
-        transition: background var(--duration-fast, 150ms) ease;
+        transition: background var(--duration-fast) ease;
       }
 
       .calendar-view__sync-toggle input[type="checkbox"]::after {
@@ -80,8 +80,8 @@ export const CALENDAR_INSIGHTS_STYLES = `
         height: 16px;
         background: white;
         border-radius: 50%;
-        box-shadow: var(--shadow-xs, 0 1px 3px rgba(0, 0, 0, 0.15));
-        transition: transform var(--duration-fast, 150ms) ease;
+        box-shadow: var(--shadow-xs);
+        transition: transform var(--duration-fast) ease;
       }
 
       .calendar-view__sync-toggle input[type="checkbox"]:checked {
@@ -104,11 +104,11 @@ export const CALENDAR_INSIGHTS_STYLES = `
         border: 1px solid var(--color-alex);
         border-radius: var(--radius-md, 8px);
         cursor: pointer;
-        transition: all var(--duration-fast, 150ms) ease;
+        transition: all var(--duration-fast) ease;
       }
 
       .calendar-view__sync-btn:hover {
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.1));
+        background: var(--color-alex-tint);
       }
 
       .calendar-view__sync-btn svg {
@@ -133,7 +133,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
 
       .calendar-view__insights-loading p {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
       }
 
       .calendar-view__health-score {
@@ -141,7 +141,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
         align-items: center;
         gap: var(--space-4, 16px);
         padding: var(--space-4, 16px);
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.08));
+        background: var(--color-alex-tint);
         border-radius: var(--radius-lg, 12px);
       }
 
@@ -162,7 +162,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
       }
 
       .calendar-view__health-score-bg {
-        stroke: var(--color-border-subtle, rgba(44, 37, 32, 0.1));
+        stroke: var(--color-border-subtle);
       }
 
       .calendar-view__health-score-fill {
@@ -187,7 +187,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
         justify-content: center;
         font-size: var(--text-xl, 1.25rem);
         font-weight: var(--font-weight-bold, 700);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__health-score-details {
@@ -197,13 +197,13 @@ export const CALENDAR_INSIGHTS_STYLES = `
       .calendar-view__health-score-label {
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin-bottom: var(--space-1, 4px);
       }
 
       .calendar-view__health-score-insight {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         line-height: 1.5;
       }
 
@@ -221,7 +221,7 @@ export const CALENDAR_INSIGHTS_STYLES = `
 
       .calendar-view__metric-card {
         padding: var(--space-3, 12px);
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.03));
+        background: var(--color-background-secondary);
         border-radius: var(--radius-lg, 12px);
         text-align: center;
       }
@@ -241,6 +241,6 @@ export const CALENDAR_INSIGHTS_STYLES = `
       .calendar-view__metric-value {
         font-size: var(--text-lg, 1.125rem);
         font-weight: var(--font-weight-bold, 700);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         margin-bottom: var(--space-1, 4px);
       }`;

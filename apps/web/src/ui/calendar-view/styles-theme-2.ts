@@ -52,22 +52,22 @@ export const CALENDAR_THEME_STYLES_2 = `
         flex-direction: column;
         align-items: center;
         gap: var(--space-md, 1rem);
-        color: var(--color-text-secondary, #9ca3af);
+        color: var(--color-text-secondary);
       }
 
       .calendar-view__practice-loading-spinner {
         width: 32px;
         height: 32px;
-        border: 3px solid var(--color-border-subtle, rgba(255,255,255,0.1));
+        border: 3px solid var(--color-border-subtle);
         border-top-color: var(--color-jordan);
         border-radius: 50%;
-        animation: calendar-spin 1s linear infinite;
+        animation: calendar-spin var(--duration-entrance) linear infinite;
       }
 
       .calendar-view__practice-insights {
         margin-top: var(--space-lg, 1.5rem);
         padding-top: var(--space-lg, 1.5rem);
-        border-top: 1px solid var(--color-border-subtle, rgba(255,255,255,0.1));
+        border-top: 1px solid var(--color-border-subtle);
       }
 
       @media (prefers-reduced-motion: reduce) {

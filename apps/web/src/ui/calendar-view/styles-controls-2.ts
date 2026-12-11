@@ -7,16 +7,16 @@ export const CALENDAR_CONTROL_STYLES_2 = `
         height: 36px;
         padding: 0;
         background: transparent;
-        border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.1));
+        border: 1px solid var(--color-border-subtle);
         border-radius: var(--radius-md, 8px);
-        color: var(--color-text-secondary, #a89b8c);
+        color: var(--color-text-secondary);
         cursor: pointer;
-        transition: all var(--duration-fast, 150ms) ease;
+        transition: all var(--duration-fast) ease;
       }
 
       .calendar-view__month-btn:hover {
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.05));
-        border-color: var(--color-border-medium, rgba(44, 37, 32, 0.2));
+        background: var(--color-background-secondary);
+        border-color: var(--color-border-medium);
       }
 
       .calendar-view__month-btn svg {
@@ -34,12 +34,12 @@ export const CALENDAR_CONTROL_STYLES_2 = `
       .calendar-view__month-name {
         font-size: var(--text-lg, 1.125rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__month-year {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
       }
 
       .calendar-view__grid-header {
@@ -47,13 +47,13 @@ export const CALENDAR_CONTROL_STYLES_2 = `
         grid-template-columns: repeat(7, 1fr);
         gap: 2px;
         padding: var(--space-2, 8px) 0;
-        border-bottom: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.05));
+        border-bottom: 1px solid var(--color-border-subtle);
       }
 
       .calendar-view__grid-header-cell {
         font-size: var(--text-xs, 0.75rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-align: center;
         text-transform: uppercase;
         padding: var(--space-1, 4px);
@@ -74,14 +74,14 @@ export const CALENDAR_CONTROL_STYLES_2 = `
         justify-content: center;
         gap: 4px;
         padding: var(--space-1, 4px);
-        background: var(--color-background-primary, #fffdfb);
+        background: var(--color-background-primary);
         border-radius: var(--radius-sm, 4px);
         cursor: pointer;
-        transition: all var(--duration-fast, 150ms) ease;
+        transition: all var(--duration-fast) ease;
       }
 
       .calendar-view__grid-cell:hover:not(.calendar-view__grid-cell--empty) {
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.05));
+        background: var(--color-background-secondary);
       }
 
       .calendar-view__grid-cell--empty {
@@ -90,7 +90,7 @@ export const CALENDAR_CONTROL_STYLES_2 = `
       }
 
       .calendar-view__grid-cell--today {
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.15));
+        background: var(--color-alex-tint);
         border: 2px solid var(--color-alex);
       }
 
@@ -105,7 +105,7 @@ export const CALENDAR_CONTROL_STYLES_2 = `
 
       .calendar-view__grid-day {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         line-height: 1;
       }
 
@@ -131,10 +131,10 @@ export const CALENDAR_CONTROL_STYLES_2 = `
         border: 1px solid var(--color-alex);
         border-radius: var(--radius-full, 999px);
         cursor: pointer;
-        transition: all var(--duration-fast, 150ms) ease;
+        transition: all var(--duration-fast) ease;
       }
 
       .calendar-view__today-btn:hover {
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.1));
+        background: var(--color-alex-tint);
       }
   `;

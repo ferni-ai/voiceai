@@ -35,7 +35,8 @@ export function createEnergyTransfer(
     height: 16px;
     border-radius: 50%;
     background: radial-gradient(circle, ${color} 0%, transparent 70%);
-    box-shadow: 0 0 20px ${glow}, 0 0 40px ${glow}, 0 0 60px ${glow};
+    --color-accent-glow: ${glow};
+    box-shadow: var(--shadow-glow);
     pointer-events: none;
     z-index: var(--z-modal);
     transform: translate(-50%, -50%);

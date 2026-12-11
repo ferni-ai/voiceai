@@ -13,7 +13,7 @@ export const CALENDAR_CONTROL_STYLES = `
       .calendar-view__empty-icon {
         width: 48px;
         height: 48px;
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         opacity: 0.5;
         margin-bottom: var(--space-3, 12px);
       }
@@ -25,7 +25,7 @@ export const CALENDAR_CONTROL_STYLES = `
 
       .calendar-view__empty p {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin: 0;
       }
 
@@ -55,13 +55,13 @@ export const CALENDAR_CONTROL_STYLES = `
         font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: var(--text-lg, 1.125rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         margin: 0 0 var(--space-2, 8px);
       }
 
       .calendar-view__disconnected p {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin: 0 0 var(--space-5, 20px);
         max-width: min(280px, 100%);
       }
@@ -80,19 +80,19 @@ export const CALENDAR_CONTROL_STYLES = `
         align-items: center;
         gap: var(--space-3, 12px);
         padding: var(--space-3, 12px) var(--space-4, 16px);
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.05));
-        border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.08));
+        background: var(--color-background-secondary);
+        border: 1px solid var(--color-border-subtle);
         border-radius: var(--radius-lg, 12px);
         font-family: var(--font-body);
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         cursor: pointer;
         transition: all ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
       .calendar-view__provider-btn:hover {
-        background: var(--color-background-tertiary, rgba(44, 37, 32, 0.08));
+        background: var(--color-background-tertiary);
         border-color: var(--color-alex);
       }
 
@@ -115,13 +115,13 @@ export const CALENDAR_CONTROL_STYLES = `
         border: none;
         font-family: var(--font-body);
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         cursor: pointer;
         transition: color ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
       .calendar-view__settings-link:hover {
-        color: var(--color-text-secondary, #a89b8c);
+        color: var(--color-text-secondary);
       }
 
       .calendar-view__settings-link:focus-visible {
@@ -145,10 +145,10 @@ export const CALENDAR_CONTROL_STYLES = `
       .calendar-view__spinner {
         width: 32px;
         height: 32px;
-        border: 3px solid var(--color-border-subtle, rgba(44, 37, 32, 0.1));
+        border: 3px solid var(--color-border-subtle);
         border-top-color: var(--color-alex);
         border-radius: 50%;
-        animation: calendar-spin 1s linear infinite;
+        animation: calendar-spin var(--duration-entrance) linear infinite;
         margin-bottom: var(--space-3, 12px);
       }
 
@@ -158,7 +158,7 @@ export const CALENDAR_CONTROL_STYLES = `
 
       .calendar-view__loading p {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin: 0;
       }
 
@@ -173,7 +173,7 @@ export const CALENDAR_CONTROL_STYLES = `
 
       .calendar-view__error p {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin: 0 0 var(--space-4, 16px);
       }
 
@@ -203,16 +203,16 @@ export const CALENDAR_CONTROL_STYLES = `
       }
 
       .calendar-view__btn--primary:hover {
-        background: var(--color-alex-dark, #4a5a73);
+        background: var(--color-alex-secondary);
       }
 
       .calendar-view__btn--secondary {
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.05));
-        color: var(--color-text-primary, #2c2520);
+        background: var(--color-background-secondary);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__btn--secondary:hover {
-        background: var(--color-background-tertiary, rgba(44, 37, 32, 0.1));
+        background: var(--color-background-tertiary);
       }
 
       .calendar-view__btn:focus-visible {

@@ -62,7 +62,7 @@ export function createMarketplaceAgentElement(
     ?.marketplace;
   const gradient =
     marketplaceInfo?.colors?.gradient ||
-    'linear-gradient(135deg, var(--color-natural-stone, #7a6f63), var(--color-natural-wood, #9a8f82))';
+    'linear-gradient(135deg, var(--color-natural-stone), var(--color-natural-wood))';
 
   element.innerHTML = `
     <div class="team-avatar-container">
@@ -113,7 +113,7 @@ export function attachMarketplaceAgentListeners(
           width: 48px;
           height: 48px;
           border-radius: 50%;
-          background: ${avatarEl.style.getPropertyValue('--persona-gradient') || 'linear-gradient(135deg, var(--color-natural-stone, #7a6f63), var(--color-natural-wood, #9a8f82))'};
+          background: ${avatarEl.style.getPropertyValue('--persona-gradient') || 'linear-gradient(135deg, var(--color-natural-stone), var(--color-natural-wood))'};
           display: flex;
           align-items: center;
           justify-content: center;
@@ -169,7 +169,7 @@ export function createTeamMemberElement(agent: ApiAgent): HTMLElement {
   const colors = agent.colors || getPersonaColorConfig(agent.id);
   const gradient =
     colors?.gradient ||
-    `linear-gradient(135deg, ${colors?.secondary || 'var(--persona-secondary, #3d5a35)'}, ${colors?.primary || 'var(--persona-primary, #4a6741)'})`;
+    `linear-gradient(135deg, ${colors?.secondary || 'var(--persona-secondary)'}, ${colors?.primary || 'var(--persona-primary)'})`;
 
   const displayName = getFirstName(agent.name);
   const mysteryIndicator = isLocked
@@ -188,8 +188,8 @@ export function createTeamMemberElement(agent: ApiAgent): HTMLElement {
     isLocked && memberStatus.progress > 0
       ? `
     <svg class="team-progress-ring" viewBox="0 0 36 36">
-      <circle cx="18" cy="18" r="16" fill="none" stroke="var(--color-border-subtle, rgba(255,255,255,0.1))" stroke-width="2"/>
-      <circle cx="18" cy="18" r="16" fill="none" stroke="var(--persona-primary, #4a6741)" stroke-width="2"
+      <circle cx="18" cy="18" r="16" fill="none" stroke="var(--color-border-subtle)" stroke-width="2"/>
+      <circle cx="18" cy="18" r="16" fill="none" stroke="var(--persona-primary)" stroke-width="2"
         stroke-dasharray="${memberStatus.progress * 100}, 100"
         stroke-linecap="round"
         transform="rotate(-90 18 18)"/>

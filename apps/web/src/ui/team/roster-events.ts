@@ -87,7 +87,7 @@ export function attachEventListenersToElement(element: HTMLElement, personaId: P
             width: 48px;
             height: 48px;
             border-radius: 50%;
-            background: ${gradient || 'linear-gradient(135deg, var(--persona-secondary, #3d5a35), var(--persona-primary, #4a6741))'};
+            background: ${gradient || 'linear-gradient(135deg, var(--persona-secondary), var(--persona-primary))'};
             display: flex;
             align-items: center;
             justify-content: center;

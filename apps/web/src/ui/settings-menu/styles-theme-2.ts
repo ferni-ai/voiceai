@@ -73,7 +73,7 @@ export const SETTINGS_THEME_STYLES_2 = `
       @media (prefers-reduced-motion: reduce) {
         .settings-menu__backdrop,
         .settings-menu__card {
-          transition: none !important;
+          transition: none;
         }
 
         .settings-menu--visible .settings-menu__card {

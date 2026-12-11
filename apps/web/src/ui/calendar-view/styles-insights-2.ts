@@ -3,7 +3,7 @@ import { DURATION, EASING } from '../../config/animation-constants.js';
 export const CALENDAR_INSIGHTS_STYLES_2 = `
       .calendar-view__metric-label {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-transform: uppercase;
         letter-spacing: 0.03em;
       }
@@ -18,19 +18,19 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
       }
 
       .calendar-view__metric-trend.negative {
-        color: var(--color-maya-text, #8a6153);
+        color: var(--color-maya-text);
       }
 
       .calendar-view__weekly-chart {
         padding: var(--space-3, 12px);
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.03));
+        background: var(--color-background-secondary);
         border-radius: var(--radius-lg, 12px);
       }
 
       .calendar-view__weekly-chart-title {
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-secondary, #a89b8c);
+        color: var(--color-text-secondary);
         margin-bottom: var(--space-3, 12px);
       }
 
@@ -71,7 +71,7 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
 
       .calendar-view__chart-bar-label {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin-top: var(--space-1, 4px);
       }
 
@@ -85,7 +85,7 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
         display: flex;
         gap: var(--space-3, 12px);
         padding: var(--space-3, 12px);
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.03));
+        background: var(--color-background-secondary);
         border-radius: var(--radius-lg, 12px);
         border-left: 3px solid var(--color-alex);
       }
@@ -105,13 +105,13 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
       .calendar-view__pattern-title {
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         margin-bottom: var(--space-1, 4px);
       }
 
       .calendar-view__pattern-description {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-secondary, #a89b8c);
+        color: var(--color-text-secondary);
         line-height: 1.4;
       }
 
@@ -120,7 +120,7 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
         align-items: center;
         gap: var(--space-3, 12px);
         padding: var(--space-3, 12px);
-        background: var(--color-ferni-tint, rgba(74, 103, 65, 0.08));
+        background: var(--color-ferni-tint);
         border-radius: var(--radius-lg, 12px);
         border: 1px solid var(--color-ferni);
       }
@@ -151,13 +151,13 @@ export const CALENDAR_INSIGHTS_STYLES_2 = `
       .calendar-view__recovery-text h4 {
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         margin: 0 0 var(--space-1, 4px);
       }
 
       .calendar-view__recovery-text p {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         margin: 0;
       }
   `;

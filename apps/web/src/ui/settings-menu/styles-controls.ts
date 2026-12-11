@@ -4,19 +4,19 @@ export const SETTINGS_CONTROL_STYLES = `
       .settings-menu__badge {
         padding: 3px 10px;
         background: linear-gradient(135deg,
-          var(--persona-primary, #4a6741) 0%,
-          var(--persona-secondary, #3d5a35) 100%
+          var(--persona-primary) 0%,
+          var(--persona-secondary) 100%
         );
         color: white;
         font-family: var(--font-body, Inter, sans-serif);
-        font-size: 9px;
+        font-size: var(--text-2xs);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.08em;
         border-radius: var(--radius-full, 9999px);
         margin-left: auto;
-        box-shadow: var(--shadow-sm, 0 2px 4px rgba(74, 103, 65, 0.25));
-        animation: badgePulse 2s ease-in-out infinite;
+        box-shadow: var(--shadow-sm);
+        animation: badgePulse var(--duration-epic) ease-in-out infinite;
       }
 
       @keyframes badgePulse {
@@ -54,14 +54,14 @@ export const SETTINGS_CONTROL_STYLES = `
         position: absolute;
         inset: 0;
         border-radius: inherit;
-        background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.06)), transparent);
+        background: linear-gradient(135deg, var(--persona-tint), transparent);
         opacity: 0;
         transition: opacity ${DURATION.NORMAL}ms ${EASING.STANDARD};
         pointer-events: none;
       }
 
       .settings-menu__item:hover {
-        background: var(--color-background-secondary, #f5f2ed);
+        background: var(--color-background-secondary);
         transform: translateX(2px);
       }
 
@@ -70,20 +70,20 @@ export const SETTINGS_CONTROL_STYLES = `
       }
 
       .settings-menu__item:active {
-        background: var(--color-background-tertiary, #ebe6df);
+        background: var(--color-background-tertiary);
         transform: scale(0.98) translateX(0);
       }
 
       .settings-menu__item:focus-visible {
-        outline: none;
-        box-shadow: inset 0 0 0 2px var(--persona-primary, #4a6741);
+        outline: 2px solid var(--persona-primary);
+        outline-offset: -2px;
       }
 
-      .settings-menu__section--pinned {
+      .settings-menu__section.settings-menu__section--pinned {
         background: linear-gradient(135deg, var(--persona-tint), transparent);
         border-radius: var(--radius-lg);
         margin: 0 var(--space-2) var(--space-2);
-        padding: var(--space-2) var(--space-2) !important;
+        padding: var(--space-2);
       }
 
       .settings-menu__section-header--static {
@@ -145,7 +145,7 @@ export const SETTINGS_CONTROL_STYLES = `
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--persona-tint, rgba(74, 103, 65, 0.08));
+        background: var(--persona-tint);
         border-radius: var(--radius-md, 8px);
         color: var(--color-accent-text);
         transition:
@@ -160,7 +160,7 @@ export const SETTINGS_CONTROL_STYLES = `
       }
 
       .settings-menu__item:hover .settings-menu__icon {
-        background: var(--persona-primary, #4a6741);
+        background: var(--persona-primary);
         color: white;
         transform: scale(1.05);
       }
@@ -171,20 +171,20 @@ export const SETTINGS_CONTROL_STYLES = `
 
       .settings-menu__label {
         font-family: var(--font-body, Inter, sans-serif);
-        font-size: 14px;
+        font-size: var(--text-sm);
         font-weight: 500;
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         flex: 1;
         letter-spacing: -0.005em;
         transition: color ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
       .settings-menu__item:hover .settings-menu__label {
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .settings-menu__item--reach-me {
-        background: var(--color-background-secondary, #f5f2ed);
+        background: var(--color-background-secondary);
       }
 
       .settings-menu__text {
@@ -197,22 +197,22 @@ export const SETTINGS_CONTROL_STYLES = `
 
       .settings-menu__hint {
         font-family: var(--font-body, Inter, sans-serif);
-        font-size: 12px;
+        font-size: var(--text-xs);
         line-height: 1.35;
-        color: var(--color-text-secondary, #6b5d52);
+        color: var(--color-text-secondary);
       }
 
       .settings-menu__item--active {
-        background: var(--color-background-secondary, #f5f2ed);
+        background: var(--color-background-secondary);
       }
 
       .settings-menu__item--active .settings-menu__icon {
-        color: var(--color-accent-primary, #2d5a3d);
+        color: var(--color-accent-primary);
       }
 
       .settings-menu__item--active .settings-menu__label::after {
         content: ' ✓';
-        color: var(--color-accent-primary, #2d5a3d);
+        color: var(--color-accent-primary);
         font-weight: var(--font-weight-semibold, 600);
       }
 
@@ -229,7 +229,7 @@ export const SETTINGS_CONTROL_STYLES = `
         display: block;
         width: 40px;
         height: 24px;
-        background: var(--color-border-subtle, rgba(44, 37, 32, 0.2));
+        background: var(--color-border-subtle);
         border-radius: 12px;
         position: relative;
         transition: background ${DURATION.FAST}ms ${EASING.STANDARD};

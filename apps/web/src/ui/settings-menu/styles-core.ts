@@ -11,25 +11,25 @@ export const SETTINGS_CORE_STYLES = `
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--color-background-elevated, #fffdfb);
-        border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.1));
+        background: var(--color-background-elevated);
+        border: 1px solid var(--color-border-subtle);
         border-radius: var(--radius-full, 9999px);
-        color: var(--color-text-secondary, #5c544a);
+        color: var(--color-text-secondary);
         cursor: pointer;
-        box-shadow: var(--shadow-md, 0 4px 12px rgba(44, 37, 32, 0.1));
+        box-shadow: var(--shadow-md);
         transition: all ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
       .settings-trigger:hover {
-        background: var(--color-background-secondary, #f5f2ed);
-        color: var(--color-text-primary, #2c2520);
+        background: var(--color-background-secondary);
+        color: var(--color-text-primary);
         transform: scale(1.05);
       }
 
       .settings-trigger--active {
-        background: var(--color-accent-primary, #2d5a3d);
+        background: var(--color-accent-primary);
         color: var(--color-text-on-accent);
-        border-color: var(--color-accent-primary, #2d5a3d);
+        border-color: var(--color-accent-primary);
       }
 
       .settings-trigger svg {
@@ -69,8 +69,8 @@ export const SETTINGS_CORE_STYLES = `
         bottom: 0;
         width: var(--panel-width, 360px);
         max-width: var(--panel-max-width, 85vw);
-        background: var(--color-background-elevated, #fffdfb);
-        box-shadow: var(--shadow-2xl, -8px 0 32px rgba(44, 37, 32, 0.15));
+        background: var(--color-background-elevated);
+        box-shadow: var(--shadow-2xl);
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -89,10 +89,10 @@ export const SETTINGS_CORE_STYLES = `
         justify-content: space-between;
         padding: var(--space-5, 20px) var(--space-6, 24px);
         background: linear-gradient(180deg,
-          var(--color-background-elevated, #fffdfb) 0%,
-          var(--color-background-primary, #f5f1e8) 100%
+          var(--color-background-elevated) 0%,
+          var(--color-background-primary) 100%
         );
-        border-bottom: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.05));
+        border-bottom: 1px solid var(--color-border-subtle);
         flex-shrink: 0;
         position: relative;
         overflow: hidden;
@@ -107,7 +107,7 @@ export const SETTINGS_CORE_STYLES = `
         height: 3px;
         background: linear-gradient(90deg,
           transparent 0%,
-          var(--persona-primary, #4a6741) 50%,
+          var(--persona-primary) 50%,
           transparent 100%
         );
         opacity: 0.6;
@@ -121,7 +121,7 @@ export const SETTINGS_CORE_STYLES = `
 
       .settings-menu__header-eyebrow {
         font-family: var(--font-body, Inter, sans-serif);
-        font-size: 11px;
+        font-size: var(--text-xs);
         font-weight: 500;
         text-transform: uppercase;
         letter-spacing: 0.08em;
@@ -132,7 +132,7 @@ export const SETTINGS_CORE_STYLES = `
         font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: var(--text-lg, 1.125rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         margin: 0;
         letter-spacing: -0.01em;
       }
@@ -144,24 +144,24 @@ export const SETTINGS_CORE_STYLES = `
         width: 38px;
         height: 38px;
         padding: 0;
-        background: var(--color-background-secondary, #f5f2ed);
-        border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.06));
+        background: var(--color-background-secondary);
+        border: 1px solid var(--color-border-subtle);
         border-radius: var(--radius-full, 9999px);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         cursor: pointer;
         transition:
           background ${DURATION.FAST}ms ${EASING.STANDARD},
           color ${DURATION.FAST}ms ${EASING.STANDARD},
           transform ${DURATION.FAST}ms ${EASING.SPRING},
           box-shadow ${DURATION.FAST}ms ${EASING.STANDARD};
-        box-shadow: var(--shadow-xs, 0 1px 3px rgba(44, 37, 32, 0.04));
+        box-shadow: var(--shadow-xs);
       }
 
       .settings-menu__close:hover {
-        background: var(--color-background-tertiary, #ebe6df);
-        color: var(--color-text-primary, #2c2520);
+        background: var(--color-background-tertiary);
+        color: var(--color-text-primary);
         transform: scale(1.08);
-        box-shadow: var(--shadow-sm, 0 2px 8px rgba(44, 37, 32, 0.08));
+        box-shadow: var(--shadow-sm);
       }
 
       .settings-menu__close:active {
@@ -170,7 +170,7 @@ export const SETTINGS_CORE_STYLES = `
       }
 
       .settings-menu__close:focus-visible {
-        outline: 2px solid var(--persona-primary, #4a6741);
+        outline: 2px solid var(--persona-primary);
         outline-offset: 2px;
       }
 
@@ -214,7 +214,7 @@ export const SETTINGS_CORE_STYLES = `
         left: var(--space-3, 12px);
         right: var(--space-3, 12px);
         height: 1px;
-        background: var(--color-border-subtle, rgba(44, 37, 32, 0.05));
+        background: var(--color-border-subtle);
         opacity: 0;
         transition: opacity ${DURATION.FAST}ms ${EASING.STANDARD};
       }
@@ -224,7 +224,7 @@ export const SETTINGS_CORE_STYLES = `
       }
 
       .settings-menu__section-header:hover {
-        background: var(--color-background-secondary, rgba(0, 0, 0, 0.02));
+        background: var(--color-background-secondary);
       }
 
       .settings-menu__section-header:active {
@@ -232,6 +232,6 @@ export const SETTINGS_CORE_STYLES = `
       }
 
       .settings-menu__section-header:focus-visible {
-        outline: none;
-        box-shadow: inset 0 0 0 2px var(--persona-primary, #4a6741);
+        outline: 2px solid var(--persona-primary);
+        outline-offset: -2px;
       }`;

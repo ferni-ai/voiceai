@@ -113,7 +113,7 @@ export const GAME_BOARD_STYLES = `
 
   .ttt-cell.winning {
     background: var(--color-semantic-success-bg);
-    animation: pulse 0.6s ease-in-out;
+    animation: pulse var(--timing-slow) ease-in-out;
   }
 
   .ttt-turn-indicator {

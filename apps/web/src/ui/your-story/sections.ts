@@ -107,7 +107,7 @@ function buildCareSection(): HTMLElement {
 
   const loading = el('div', 'your-story__care-loading');
   loading.innerHTML = `
-      <div style="text-align: center; padding: var(--viz-space-breath, 1rem); color: var(--color-text-muted, #9a8f85);">
+      <div style="text-align: center; padding: var(--viz-space-breath, 1rem); color: var(--color-text-muted);">
         <p>${t('yourStory.care.loading')}</p>
       </div>
     `;

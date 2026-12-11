@@ -25,7 +25,7 @@ export const REL_CARD_BASE_STYLES = `
     .relationship-card-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(44, 37, 32, 0.75);
+      background: var(--color-utility-backdrop);
     }
 
     .relationship-card {
@@ -33,10 +33,10 @@ export const REL_CARD_BASE_STYLES = `
       width: 94%;
       max-width: clamp(476px, 90vw, 680px);
       max-height: 90vh;
-      background: var(--color-bg-elevated, #FFFDFB);
-      border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.08));
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border-subtle);
       border-radius: var(--radius-xl, 20px);
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+      box-shadow: var(--shadow-lg);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -57,10 +57,10 @@ export const REL_CARD_BASE_STYLES = `
       padding: var(--space-6, 1.5rem);
       background: linear-gradient(
         135deg,
-        var(--persona-tint, rgba(74, 103, 65, 0.08)) 0%,
+        var(--persona-tint) 0%,
         transparent 60%
       );
-      border-bottom: 1px solid var(--color-border, rgba(44, 37, 32, 0.08));
+      border-bottom: 1px solid var(--color-border);
     }
 
     .rc-close {
@@ -76,17 +76,17 @@ export const REL_CARD_BASE_STYLES = `
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       transition: background ${DURATION.FAST}ms, color ${DURATION.FAST}ms;
     }
 
     .rc-close:hover {
-      background: var(--color-bg-tertiary, rgba(44, 37, 32, 0.06));
-      color: var(--color-text-primary, #2C2520);
+      background: var(--color-bg-tertiary);
+      color: var(--color-text-primary);
     }
 
     .rc-close:focus-visible {
-      outline: 2px solid var(--persona-primary, #4a6741);
+      outline: 2px solid var(--persona-primary);
       outline-offset: 2px;
     }
 
@@ -103,8 +103,8 @@ export const REL_CARD_BASE_STYLES = `
       border-radius: var(--radius-full, 50%);
       background: linear-gradient(
         135deg,
-        var(--persona-primary, #4a6741),
-        var(--persona-secondary, #3d5a35)
+        var(--persona-primary),
+        var(--persona-secondary)
       );
       color: white;
       display: flex;
@@ -127,7 +127,7 @@ export const REL_CARD_BASE_STYLES = `
     .rc-avatar-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(0, 0, 0, 0.5);
+      background: var(--color-utility-backdrop-light);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -153,14 +153,14 @@ export const REL_CARD_BASE_STYLES = `
       font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
       font-size: var(--text-2xl, 1.5rem);
       font-weight: 700;
-      color: var(--color-text-primary, #2C2520);
+      color: var(--color-text-primary);
       margin: 0 0 var(--space-1, 0.25rem);
       line-height: 1.2;
     }
 
     .rc-relationship-type {
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-secondary, #5a4a42);
+      color: var(--color-text-secondary);
       text-transform: capitalize;
       margin-bottom: var(--space-3, 0.75rem);
     }
@@ -175,7 +175,7 @@ export const REL_CARD_BASE_STYLES = `
       flex: 1;
       max-width: min(140px, 100%);
       height: 6px;
-      background: var(--color-border, rgba(44, 37, 32, 0.12));
+      background: var(--color-border);
       border-radius: var(--radius-full, 50%);
       overflow: hidden;
     }
@@ -188,7 +188,7 @@ export const REL_CARD_BASE_STYLES = `
 
     .rc-strength-label {
       font-size: var(--text-xs, 0.75rem);
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       display: flex;
       align-items: center;
       gap: var(--space-1, 0.25rem);
@@ -200,12 +200,12 @@ export const REL_CARD_BASE_STYLES = `
     }
 
     .rc-strength-trend.growing { color: var(--color-accent-text); }
-    .rc-strength-trend.fading { color: var(--color-semantic-error, #c44); }
-    .rc-strength-trend.stable { color: var(--color-text-muted, #a89b8c); }
+    .rc-strength-trend.fading { color: var(--color-semantic-error); }
+    .rc-strength-trend.stable { color: var(--color-text-muted); }
 
     .rc-last-contact {
       font-size: var(--text-xs, 0.75rem);
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       margin-top: var(--space-2, 0.5rem);
     }
 
@@ -221,10 +221,10 @@ export const REL_CARD_BASE_STYLES = `
       justify-content: center;
       gap: var(--space-1-5, 0.375rem);
       padding: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
-      border: 1px solid var(--color-border, rgba(44, 37, 32, 0.15));
+      border: 1px solid var(--color-border);
       border-radius: var(--radius-lg, 1rem);
-      background: var(--color-background-elevated, #FFFDFB);
-      color: var(--color-text-secondary, #5a4a42);
+      background: var(--color-background-elevated);
+      color: var(--color-text-secondary);
       font-size: var(--text-xs, 0.75rem);
       font-weight: 500;
       cursor: pointer;
@@ -232,12 +232,12 @@ export const REL_CARD_BASE_STYLES = `
     }
 
     .rc-quick-action:hover {
-      border-color: var(--persona-primary, #4a6741);
+      border-color: var(--persona-primary);
       color: var(--color-accent-text);
-      background: var(--persona-tint, rgba(74, 103, 65, 0.05));
+      background: var(--persona-tint);
     }
 
     .rc-quick-action:focus-visible {
-      outline: 2px solid var(--persona-primary, #4a6741);
+      outline: 2px solid var(--persona-primary);
       outline-offset: 2px;
     }`;

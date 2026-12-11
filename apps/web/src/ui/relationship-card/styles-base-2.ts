@@ -12,8 +12,8 @@ export const REL_CARD_BASE_STYLES_2 = `
 
     .rc-notices {
       padding: var(--space-4, 1rem) var(--space-6, 1.5rem);
-      background: var(--persona-tint, rgba(74, 103, 65, 0.04));
-      border-bottom: 1px solid var(--color-border, rgba(44, 37, 32, 0.06));
+      background: var(--persona-tint);
+      border-bottom: 1px solid var(--color-border);
     }
 
     .rc-notices-header {
@@ -41,7 +41,7 @@ export const REL_CARD_BASE_STYLES_2 = `
     }
 
     .rc-notice + .rc-notice {
-      border-top: 1px solid var(--color-border, rgba(44, 37, 32, 0.06));
+      border-top: 1px solid var(--color-border);
     }
 
     .rc-notice-icon {
@@ -55,7 +55,7 @@ export const REL_CARD_BASE_STYLES_2 = `
     .rc-notice-content {
       flex: 1;
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-secondary, #5a4a42);
+      color: var(--color-text-secondary);
       line-height: 1.5;
     }
 
@@ -72,7 +72,7 @@ export const REL_CARD_BASE_STYLES_2 = `
     }
 
     .rc-notice-action:hover {
-      color: var(--persona-secondary, #3d5a35);
+      color: var(--persona-secondary);
     }
 
     /* =========================================================================
@@ -83,8 +83,8 @@ export const REL_CARD_BASE_STYLES_2 = `
       display: flex;
       gap: var(--space-1, 0.25rem);
       padding: var(--space-3, 0.75rem) var(--space-6, 1.5rem);
-      border-bottom: 1px solid var(--color-border, rgba(44, 37, 32, 0.08));
-      background: var(--color-background-elevated, #FFFDFB);
+      border-bottom: 1px solid var(--color-border);
+      background: var(--color-background-elevated);
     }
 
     .rc-tab {
@@ -94,7 +94,7 @@ export const REL_CARD_BASE_STYLES_2 = `
       border-radius: var(--radius-lg, 1rem);
       font-size: var(--text-sm, 0.875rem);
       font-weight: 500;
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       cursor: pointer;
       transition: all ${DURATION.FAST}ms;
       display: flex;
@@ -108,17 +108,17 @@ export const REL_CARD_BASE_STYLES_2 = `
     }
 
     .rc-tab:hover {
-      background: var(--color-bg-tertiary, rgba(44, 37, 32, 0.04));
-      color: var(--color-text-secondary, #5a4a42);
+      background: var(--color-bg-tertiary);
+      color: var(--color-text-secondary);
     }
 
     .rc-tab.active {
-      background: var(--persona-primary, #4a6741);
+      background: var(--persona-primary);
       color: white;
     }
 
     .rc-tab:focus-visible {
-      outline: 2px solid var(--persona-primary, #4a6741);
+      outline: 2px solid var(--persona-primary);
       outline-offset: 2px;
     }
   `;

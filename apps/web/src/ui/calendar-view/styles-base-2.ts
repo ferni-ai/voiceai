@@ -12,13 +12,13 @@ export const CALENDAR_BASE_STYLES_2 = `
         font-family: var(--font-body);
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__event-end {
         font-family: var(--font-body);
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
       }
 
       .calendar-view__event-details {
@@ -29,7 +29,7 @@ export const CALENDAR_BASE_STYLES_2 = `
         font-family: var(--font-body);
         font-size: var(--text-sm, 0.875rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
         margin: 0 0 var(--space-1, 4px);
       }
 
@@ -45,7 +45,7 @@ export const CALENDAR_BASE_STYLES_2 = `
         align-items: center;
         gap: 4px;
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
       }
 
       .calendar-view__event-duration svg,
@@ -61,14 +61,14 @@ export const CALENDAR_BASE_STYLES_2 = `
       }
 
       .calendar-view__day {
-        background: var(--color-background-secondary, rgba(44, 37, 32, 0.03));
+        background: var(--color-background-secondary);
         border-radius: var(--radius-md, 8px);
         padding: var(--space-2, 8px);
         min-height: 100px;
       }
 
       .calendar-view__day--today {
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.1));
+        background: var(--color-alex-tint);
         border: 1px solid var(--color-alex);
       }
 
@@ -90,14 +90,14 @@ export const CALENDAR_BASE_STYLES_2 = `
       .calendar-view__day-name {
         font-size: var(--text-xs, 0.75rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-transform: uppercase;
       }
 
       .calendar-view__day-num {
         font-size: var(--text-lg, 1.125rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__day--today .calendar-view__day-num {
@@ -112,7 +112,7 @@ export const CALENDAR_BASE_STYLES_2 = `
 
       .calendar-view__day-empty {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-align: center;
       }
 
@@ -120,20 +120,20 @@ export const CALENDAR_BASE_STYLES_2 = `
         display: flex;
         flex-direction: column;
         padding: 2px 4px;
-        background: var(--color-alex-tint, rgba(90, 107, 138, 0.2));
+        background: var(--color-alex-tint);
         border-radius: 4px;
         overflow: hidden;
       }
 
       .calendar-view__mini-time {
-        font-size: 9px;
+        font-size: var(--text-2xs);
         font-weight: var(--font-weight-medium, 500);
         color: var(--color-alex);
       }
 
       .calendar-view__mini-title {
-        font-size: 10px;
-        color: var(--color-text-primary, #2c2520);
+        font-size: var(--text-2xs);
+        color: var(--color-text-primary);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -141,7 +141,7 @@ export const CALENDAR_BASE_STYLES_2 = `
 
       .calendar-view__day-more {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-align: center;
         margin-top: 2px;
       }

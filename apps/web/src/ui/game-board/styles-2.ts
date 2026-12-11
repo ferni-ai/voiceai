@@ -169,13 +169,13 @@ export const GAME_BOARD_STYLES_2 = `
   }
 
   .game-connection-banner--error {
-    background: var(--color-semantic-error-bg, rgba(239, 68, 68, 0.1));
+    background: var(--color-semantic-error-tint);
     color: var(--color-semantic-error);
     border: 1px solid var(--color-semantic-error);
   }
 
   .game-connection-banner--warning {
-    background: var(--color-semantic-warning-bg, rgba(245, 158, 11, 0.1));
+    background: var(--color-semantic-warning-bg);
     color: var(--color-semantic-warning);
     border: 1px solid var(--color-semantic-warning);
   }

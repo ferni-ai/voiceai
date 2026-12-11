@@ -25,10 +25,10 @@ export const YOUR_STORY_RESPONSIVE_STYLES = `
 
         .your-story__stats { gap: 0.5rem; }
         .your-story__stat { padding: 0.5rem; }
-        .your-story__stat-value { font-size: 1.25rem; }
-        .your-story__stat-label { font-size: 0.625rem; }
+        .your-story__stat-value { font-size: var(--text-xl); }
+        .your-story__stat-label { font-size: var(--text-2xs); }
         .your-story__viz-row { grid-template-columns: 1fr; gap: 0.8125rem; }
-        .your-story__section-title { font-size: 1rem; }
+        .your-story__section-title { font-size: var(--text-base); }
         .your-story__sections { gap: 1.3125rem; }
         .your-story__section { padding: 0.8125rem; border-radius: var(--radius-lg, 0.75rem); }
         .your-story__section:hover { transform: none; }
@@ -83,22 +83,22 @@ export const YOUR_STORY_RESPONSIVE_STYLES = `
         .your-story__stats,
         .your-story__stage,
         .your-story__milestones {
-          animation: none !important;
-          transition: opacity 150ms linear !important;
-          transform: none !important;
+          animation: none;
+          transition: opacity var(--duration-fast) linear;
+          transform: none;
         }
 
-        .your-story__stage-bar::after { animation: none !important; display: none; }
+        .your-story__stage-bar::after { animation: none; display: none; }
         .your-story__stage-bar::before { box-shadow: none; }
         .your-story__stage:hover { transform: none; }
         .your-story__stat svg,
         .your-story__milestone svg,
-        .your-story__close svg { transition: none !important; }
+        .your-story__close svg { transition: none; }
         .your-story--visible .your-story__card { transform: none; }
-        .your-story__loading-spinner { animation: your-story-spin 1.5s linear infinite; }
+        .your-story__loading-spinner { animation: your-story-spin var(--duration-glacial) linear infinite; }
         .your-story__compact-viz:hover { transform: none; }
         .your-story__milestone:hover { transform: none; }
-        .your-story__stage-bar { transition: width 200ms linear; }
+        .your-story__stage-bar { transition: width var(--duration-normal) linear; }
 
         .your-story__skeleton-line,
         .your-story__skeleton-stat,
@@ -107,96 +107,96 @@ export const YOUR_STORY_RESPONSIVE_STYLES = `
         .your-story__skeleton-line::after,
         .your-story__skeleton-stat::after,
         .your-story__skeleton-viz-card::after {
-          animation: none !important;
+          animation: none;
         }
       }
 
       @media (prefers-color-scheme: dark) {
         .your-story__card {
-          background: rgba(44, 37, 32, 0.85);
-          border-color: rgba(255, 255, 255, 0.06);
+          background: var(--color-background-overlay);
+          border-color: var(--color-border-subtle);
         }
 
         .your-story__card::before {
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, transparent 100%);
+          background: linear-gradient(180deg, var(--color-glass-ultra-thin-background) 0%, transparent 100%);
         }
 
         .your-story__section {
           background: linear-gradient(
             145deg,
-            rgba(44, 37, 32, 0.6) 0%,
-            rgba(55, 47, 42, 0.5) 100%
+            var(--color-background-secondary) 0%,
+            var(--color-background-tertiary) 100%
           );
-          border-color: rgba(255, 255, 255, 0.06);
-          box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.15));
+          border-color: var(--color-border-subtle);
+          box-shadow: var(--shadow-md);
         }
 
         .your-story__section:hover {
-          box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.2));
+          box-shadow: var(--shadow-lg);
         }
 
         .your-story__section:nth-child(1) {
           background: linear-gradient(
             145deg,
-            rgba(61, 90, 69, 0.08) 0%,
-            rgba(44, 37, 32, 0.6) 40%,
-            rgba(55, 47, 42, 0.5) 100%
+            var(--color-ferni-tint) 0%,
+            var(--color-background-secondary) 40%,
+            var(--color-background-tertiary) 100%
           );
         }
 
         .your-story__section:nth-child(2) {
           background: linear-gradient(
             145deg,
-            rgba(184, 149, 106, 0.08) 0%,
-            rgba(44, 37, 32, 0.6) 40%,
-            rgba(55, 47, 42, 0.5) 100%
+            var(--color-nayan-tint) 0%,
+            var(--color-background-secondary) 40%,
+            var(--color-background-tertiary) 100%
           );
         }
 
         .your-story__section:nth-child(3) {
           background: linear-gradient(
             145deg,
-            rgba(58, 107, 115, 0.08) 0%,
-            rgba(44, 37, 32, 0.6) 40%,
-            rgba(55, 47, 42, 0.5) 100%
+            var(--color-peter-tint) 0%,
+            var(--color-background-secondary) 40%,
+            var(--color-background-tertiary) 100%
           );
         }
 
         .your-story__stat {
-          background: rgba(255, 255, 255, 0.04);
-          border-color: rgba(255, 255, 255, 0.08);
+          background: var(--color-tonal-surface1-background);
+          border-color: var(--color-border-subtle);
         }
 
-        .your-story__stat:hover { background: rgba(255, 255, 255, 0.06); }
+        .your-story__stat:hover { background: var(--color-tonal-surface2-background); }
 
         .your-story__compact-viz {
-          background: rgba(44, 37, 32, 0.5);
-          border-color: rgba(255, 255, 255, 0.06);
+          background: var(--color-background-secondary);
+          border-color: var(--color-border-subtle);
         }
 
         .your-story__compact-viz:hover {
-          box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.3));
+          box-shadow: var(--shadow-lg);
         }
 
         .your-story__stage {
           background: linear-gradient(
             135deg,
-            rgba(44, 37, 32, 0.7) 0%,
-            rgba(55, 47, 42, 0.6) 100%
+            var(--color-background-secondary) 0%,
+            var(--color-background-tertiary) 100%
           );
-          border-color: rgba(255, 255, 255, 0.06);
-          box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.2));
+          border-color: var(--color-border-subtle);
+          box-shadow: var(--shadow-sm);
         }
 
         .your-story__stage:hover {
-          box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, 0.25));
+          box-shadow: var(--shadow-md);
         }
 
-        .your-story__stage-progress { background: rgba(255, 255, 255, 0.1); }
+        .your-story__stage-progress { background: var(--color-tonal-surface3-background); }
 
         .your-story__stage-bar::before {
-          border-color: rgba(44, 37, 32, 0.9);
-          box-shadow: var(--shadow-glow, 0 0 8px rgba(61, 90, 69, 0.5));
+          border-color: var(--color-background-primary);
+          box-shadow: var(--shadow-glow);
         }
       }
   `;

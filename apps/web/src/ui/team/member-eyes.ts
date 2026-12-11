@@ -33,10 +33,10 @@ export function createAvatarEyesSVG(): SVGSVGElement {
 
   const stop1 = document.createElementNS(SVG_NS, 'stop');
   stop1.setAttribute('offset', '0%');
-  stop1.setAttribute('stop-color', 'var(--color-avatar-eye-light, #ffffff)');
+  stop1.setAttribute('stop-color', 'var(--color-natural-paper-cream)');
   const stop2 = document.createElementNS(SVG_NS, 'stop');
   stop2.setAttribute('offset', '100%');
-  stop2.setAttribute('stop-color', 'var(--color-avatar-eye-shade, #f0f0f0)');
+  stop2.setAttribute('stop-color', 'var(--color-natural-paper)');
 
   gradient.appendChild(stop1);
   gradient.appendChild(stop2);
@@ -106,7 +106,7 @@ export function createAddableTeamMemberElement(
   const colors = agent?.colors || getPersonaColorConfig(member.id);
   const gradient =
     colors?.gradient ||
-    `linear-gradient(135deg, ${colors?.secondary || 'var(--persona-secondary, #3d5a35)'}, ${colors?.primary || 'var(--persona-primary, #4a6741)'})`;
+    `linear-gradient(135deg, ${colors?.secondary || 'var(--persona-secondary)'}, ${colors?.primary || 'var(--persona-primary)'})`;
 
   const displayName = member.displayName;
   const initials = member.displayName

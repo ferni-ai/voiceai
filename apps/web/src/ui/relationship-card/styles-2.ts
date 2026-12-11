@@ -3,14 +3,14 @@ import { DURATION } from '../../config/animation-constants.js';
 export const REL_CARD_CONTENT_STYLES_2 = `
     .rc-empty-inline {
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       padding: var(--space-2, 0.5rem) 0;
     }
 
     .rc-event-date {
       width: 48px;
       height: 48px;
-      background: var(--persona-tint, rgba(74, 103, 65, 0.08));
+      background: var(--persona-tint);
       border-radius: var(--radius-md, 0.5rem);
       display: flex;
       flex-direction: column;
@@ -29,7 +29,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
     .rc-event-date-day {
       font-size: var(--text-lg, 1.125rem);
       font-weight: 700;
-      color: var(--color-text-primary, #2C2520);
+      color: var(--color-text-primary);
       line-height: 1;
     }
 
@@ -41,12 +41,12 @@ export const REL_CARD_CONTENT_STYLES_2 = `
     .rc-event-title {
       font-weight: 500;
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-primary, #2C2520);
+      color: var(--color-text-primary);
     }
 
     .rc-event-meta {
       font-size: var(--text-xs, 0.75rem);
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       margin-top: var(--space-0-5, 0.125rem);
     }
 
@@ -57,7 +57,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
     .rc-notes-label {
       font-size: var(--text-xs, 0.75rem);
       font-weight: 600;
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       margin-bottom: var(--space-2, 0.5rem);
       display: flex;
       align-items: center;
@@ -66,7 +66,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
 
     .rc-notes-content {
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-secondary, #5a4a42);
+      color: var(--color-text-secondary);
       line-height: 1.6;
     }
 
@@ -78,7 +78,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
 
     .rc-interest-tag {
       padding: var(--space-1-5, 0.375rem) var(--space-3, 0.75rem);
-      background: var(--persona-tint, rgba(74, 103, 65, 0.08));
+      background: var(--persona-tint);
       border-radius: var(--radius-full, 50%);
       font-size: var(--text-sm, 0.875rem);
       color: var(--color-accent-text);
@@ -87,17 +87,17 @@ export const REL_CARD_CONTENT_STYLES_2 = `
 
     .rc-sensitive-tag {
       padding: var(--space-1-5, 0.375rem) var(--space-3, 0.75rem);
-      background: rgba(204, 68, 68, 0.08);
+      background: var(--color-semantic-error-tint);
       border-radius: var(--radius-full, 50%);
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-semantic-error, #c44);
+      color: var(--color-semantic-error);
       font-weight: 500;
     }
 
     .rc-empty {
       text-align: center;
       padding: var(--space-10, 2.5rem) var(--space-6, 1.5rem);
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
     }
 
     .rc-empty-icon {
@@ -110,7 +110,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
     .rc-empty-title {
       font-size: var(--text-base, 1rem);
       font-weight: 500;
-      color: var(--color-text-secondary, #5a4a42);
+      color: var(--color-text-secondary);
       margin-bottom: var(--space-2, 0.5rem);
     }
 
@@ -129,10 +129,10 @@ export const REL_CARD_CONTENT_STYLES_2 = `
       width: 100%;
       padding: var(--space-3, 0.75rem);
       margin-top: var(--space-4, 1rem);
-      border: 2px dashed var(--color-border, rgba(44, 37, 32, 0.15));
+      border: 2px dashed var(--color-border);
       border-radius: var(--radius-lg, 1rem);
       background: transparent;
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       font-size: var(--text-sm, 0.875rem);
       font-weight: 500;
       cursor: pointer;
@@ -140,13 +140,13 @@ export const REL_CARD_CONTENT_STYLES_2 = `
     }
 
     .rc-add-btn:hover {
-      border-color: var(--persona-primary, #4a6741);
+      border-color: var(--persona-primary);
       color: var(--color-accent-text);
-      background: var(--persona-tint, rgba(74, 103, 65, 0.03));
+      background: var(--persona-tint);
     }
 
     .rc-add-btn:focus-visible {
-      outline: 2px solid var(--persona-primary, #4a6741);
+      outline: 2px solid var(--persona-primary);
       outline-offset: 2px;
     }
 
@@ -158,7 +158,7 @@ export const REL_CARD_CONTENT_STYLES_2 = `
     .rc-loading {
       text-align: center;
       padding: var(--space-10, 2.5rem);
-      color: var(--color-text-muted, #a89b8c);
+      color: var(--color-text-muted);
       font-size: var(--text-sm, 0.875rem);
     }
 

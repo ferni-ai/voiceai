@@ -9,12 +9,12 @@ export const SETTINGS_CONTROL_STYLES_2 = `
         height: 20px;
         background: white;
         border-radius: 50%;
-        box-shadow: var(--shadow-xs, 0 1px 3px rgba(0, 0, 0, 0.2));
+        box-shadow: var(--shadow-xs);
         transition: transform ${DURATION.FAST}ms ${EASING.SPRING};
       }
 
       .settings-menu__item--toggle-on .settings-menu__toggle-track {
-        background: var(--color-accent-primary, #2d5a3d);
+        background: var(--color-accent-primary);
       }
 
       .settings-menu__item--toggle-on .settings-menu__toggle-thumb {
@@ -39,7 +39,7 @@ export const SETTINGS_CONTROL_STYLES_2 = `
       }
 
       .settings-menu__language-tag {
-        font-size: 0.6875rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         letter-spacing: 0.06em;
         color: var(--color-text-secondary);
@@ -107,7 +107,7 @@ export const SETTINGS_CONTROL_STYLES_2 = `
 
       .settings-menu__language-option:hover,
       .settings-menu__language-option--active {
-        background: var(--color-background-secondary, #f5f2ed);
+        background: var(--color-background-secondary);
       }
 
       .settings-menu__language-option--active .settings-menu__language-name {
@@ -116,7 +116,7 @@ export const SETTINGS_CONTROL_STYLES_2 = `
 
       .settings-menu__language-check {
         margin-left: auto;
-        color: var(--color-accent-primary, #2d5a3d);
+        color: var(--color-accent-primary);
         font-weight: var(--font-weight-semibold, 600);
       }
 
@@ -136,8 +136,8 @@ export const SETTINGS_CONTROL_STYLES_2 = `
       }
 
       .settings-menu__item--roadmap {
-        background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.06)), transparent);
-        border: 1px dashed var(--persona-primary, #4a6741);
+        background: linear-gradient(135deg, var(--persona-tint), transparent);
+        border: 1px dashed var(--persona-primary);
         border-radius: var(--radius-md, 8px);
         cursor: pointer;
         position: relative;
@@ -148,13 +148,13 @@ export const SETTINGS_CONTROL_STYLES_2 = `
         content: '';
         position: absolute;
         inset: 0;
-        background: linear-gradient(135deg, transparent, var(--persona-tint, rgba(74, 103, 65, 0.03)));
+        background: linear-gradient(135deg, transparent, var(--persona-tint));
         opacity: 0;
         transition: opacity ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
       .settings-menu__item--roadmap:hover {
-        background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.1)), transparent);
+        background: linear-gradient(135deg, var(--persona-tint), transparent);
         border-style: solid;
       }
 
@@ -175,9 +175,9 @@ export const SETTINGS_CONTROL_STYLES_2 = `
 
       .settings-menu__roadmap-badge {
         padding: 2px 8px;
-        background: linear-gradient(135deg, var(--persona-primary, #4a6741), var(--persona-secondary, #3d5a35));
+        background: linear-gradient(135deg, var(--persona-primary), var(--persona-secondary));
         color: white;
-        font-size: 0.6rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.05em;

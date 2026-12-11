@@ -225,7 +225,7 @@ export function renderPracticeView(input: PracticeViewRenderInput): string {
   return `
     <div class="calendar-view__practice">
       <div class="calendar-view__practice-persona">
-        <div class="calendar-view__practice-persona-dot" style="background: var(--color-jordan, #c4856a)"></div>
+        <div class="calendar-view__practice-persona-dot" style="background: var(--color-jordan)"></div>
         <span class="calendar-view__practice-persona-name">${t('calendarView.jordanOrchestrates')}</span>
       </div>
       ${renderWeekStrip(weekDays)}
@@ -236,7 +236,7 @@ export function renderPracticeView(input: PracticeViewRenderInput): string {
           mayaNotices
             ? `<div class="calendar-view__practice-whisper">
                 <div class="calendar-view__practice-whisper-persona">
-                  <div class="calendar-view__practice-persona-dot" style="background: var(--color-maya, #a67a6a)"></div>
+                  <div class="calendar-view__practice-persona-dot" style="background: var(--color-maya)"></div>
                   <span>${t('calendarView.mayaNotices')}</span>
                 </div>
                 <p class="calendar-view__practice-whisper-text">"${escapeHtml(mayaNotices)}"</p>

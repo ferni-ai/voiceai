@@ -4,7 +4,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
       .calendar-view__practice-insight-persona {
         font-size: var(--text-2xs, 0.6875rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-transform: uppercase;
         letter-spacing: 0.05em;
         margin-right: 4px;
@@ -26,7 +26,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
         width: 18px;
         height: 18px;
         border-radius: var(--radius-sm, 4px);
-        border: 2px solid var(--color-border-medium, rgba(44, 37, 32, 0.2));
+        border: 2px solid var(--color-border-medium);
         background: transparent;
         cursor: pointer;
         transition: all ${DURATION.FAST}ms ${EASING.STANDARD};
@@ -47,7 +47,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
         left: 50%;
         transform: translate(-50%, -50%);
         color: white;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: bold;
       }
 
@@ -60,17 +60,17 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
 
       .calendar-view__practice-intention-text {
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__practice-intention-insight {
         font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-secondary, #a89b8c);
+        color: var(--color-text-secondary);
         font-style: italic;
       }
 
       .calendar-view__practice-whisper {
-        background: var(--color-maya-tint, rgba(166, 122, 106, 0.08));
+        background: var(--color-maya-tint);
         border-radius: var(--radius-lg, 12px);
         padding: var(--space-3, 12px);
         border-left: 3px solid var(--color-maya);
@@ -86,7 +86,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
       .calendar-view__practice-whisper-persona span {
         font-size: var(--text-xs, 0.75rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-maya-text, #8a6153);
+        color: var(--color-maya-text);
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }
@@ -94,7 +94,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
       .calendar-view__practice-whisper-text {
         margin: 0;
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-secondary, #a89b8c);
+        color: var(--color-text-secondary);
         font-style: italic;
         line-height: 1.5;
       }
@@ -103,7 +103,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
         display: flex;
         justify-content: space-around;
         padding: var(--space-3, 12px) 0;
-        border-top: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.05));
+        border-top: 1px solid var(--color-border-subtle);
         margin-top: var(--space-2, 8px);
       }
 
@@ -117,12 +117,12 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
       .calendar-view__practice-stat-value {
         font-size: var(--text-lg, 1.125rem);
         font-weight: var(--font-weight-bold, 700);
-        color: var(--color-text-primary, #2c2520);
+        color: var(--color-text-primary);
       }
 
       .calendar-view__practice-stat-label {
         font-size: var(--text-2xs, 0.6875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         text-transform: lowercase;
       }
 
@@ -134,7 +134,7 @@ export const CALENDAR_PRACTICE_STYLES_2 = `
       .calendar-view__practice-stats-empty-copy {
         margin: 0;
         font-size: var(--text-sm, 0.875rem);
-        color: var(--color-text-muted, #756a5e);
+        color: var(--color-text-muted);
         line-height: 1.5;
         max-width: 28rem;
       }
