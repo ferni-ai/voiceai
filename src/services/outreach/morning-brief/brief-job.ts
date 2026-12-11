@@ -222,6 +222,23 @@ async function recordBriefSend(
   });
 }
 
+function compileBriefCopy(
+  rawBody: string,
+  channel: 'sms' | 'push',
+  userName: ReturnType<typeof firstName>,
+  compilerOn: boolean
+): string {
+  return compilerOn
+    ? compileOutreachMessage({
+        personaId: ALEX,
+        channel,
+        surface: 'morning-brief',
+        draft: rawBody,
+        userName,
+      }).text
+    : rawBody;
+}
+
 /** One pass over the recipients. Returns who they are, so the push brief can skip them. */
 export async function runMorningBriefs(
   deps: MorningBriefDeps,
@@ -302,15 +319,7 @@ export async function runMorningBriefs(
         continue;
       }
       const compilerOn = isOutreachVoiceCompilerOn(deps.env);
-      const body = compilerOn
-        ? compileOutreachMessage({
-            personaId: ALEX,
-            channel: 'sms',
-            surface: 'morning-brief',
-            draft: rawBody,
-            userName,
-          }).text
-        : rawBody;
+      const body = compileBriefCopy(rawBody, 'sms', userName, compilerOn);
       composed++;
       report.segments.events += day.events.length;
       report.segments.due += day.reminders.length;
@@ -339,15 +348,7 @@ export async function runMorningBriefs(
         skip('recently-sent');
         continue;
       }
-      const pushBody = compilerOn
-        ? compileOutreachMessage({
-            personaId: ALEX,
-            channel: 'push',
-            surface: 'morning-brief',
-            draft: rawBody,
-            userName,
-          }).text
-        : body;
+      const pushBody = compileBriefCopy(rawBody, 'push', userName, compilerOn);
       const pushed = await deps.sendPush(userId, {
         title: 'Morning from Alex',
         body: pushBody,
