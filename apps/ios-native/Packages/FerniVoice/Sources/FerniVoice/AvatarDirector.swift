@@ -9,6 +9,16 @@ public enum AvatarPose: Equatable, Sendable {
     case reconnecting, error, departing
 }
 
+/// Call-level crisis tier mirroring `CrisisStateEventV1.state`.
+/// Any non-`.none` state hard-blocks corner-guest reactions and musical sway.
+public enum CallCrisisState: String, Equatable, Sendable, CaseIterable {
+    case none
+    case watch
+    case elevated
+    case acute
+    case postCrisisDeescalation = "post_crisis_deescalation"
+}
+
 /// Everything about a call the avatar reacts to (ios-motion-spec §6.1).
 public enum CallEvent: Equatable, Sendable {
     /// A call to `personaID` (the teammate the person chose).
@@ -16,6 +26,8 @@ public enum CallEvent: Equatable, Sendable {
     case agentJoined
     case agentState(AgentSignals.AgentActivity)
     case expression(AvatarExpression, hold: Duration?)
+    case guestMicroReact(GuestReaction)
+    case musicBpm(Double?)
     case handoffStarted(to: String)
     case handoffCompleted(to: String, name: String)
     case handoffFailed
@@ -61,8 +73,29 @@ public struct AvatarDirector: Equatable, Sendable {
     enum Turn: Equatable, Sendable { case idle, listening, thinking, speaking }
     enum Connection: Equatable, Sendable { case none, arriving, reconnecting, error, departing }
 
-    public var reduceMotion = false
+    public var reduceMotion = false {
+        didSet { enforcePlayfulGate() }
+    }
+    /// Feature gate mirroring `ALIVE_GUEST_REACTIONS` (default off).
+    public var aliveGuestReactionsEnabled = false {
+        didSet { enforcePlayfulGate() }
+    }
+    public var crisisState: CallCrisisState = .none {
+        didSet { enforcePlayfulGate() }
+    }
+    public var suppressPlayfulSounds = false {
+        didSet { enforcePlayfulGate() }
+    }
+    public var suppressCelebrations = false {
+        didSet { enforcePlayfulGate() }
+    }
+    public var isUserSpeaking = false {
+        didSet { enforcePlayfulGate() }
+    }
     public private(set) var personaID = "ferni"
+    public private(set) var guestReaction: GuestReaction?
+    public private(set) var guestReactionSequence = 0
+    private var rawMusicBpm: Double?
     private(set) var turn = Turn.idle
     private var pendingTurn: (turn: Turn, at: Instant)?
     private var connection = Connection.none
@@ -113,6 +146,23 @@ public struct AvatarDirector: Equatable, Sendable {
 
     public var isSpeaking: Bool { pose == .speaking }
 
+    /// True only when ALIVE_GUEST_REACTIONS is on and all crisis, suppression,
+    /// motion, and caller-speech gates permit playful visual reactions.
+    public var allowsGuestReactions: Bool {
+        aliveGuestReactionsEnabled
+            && crisisState == .none
+            && !suppressPlayfulSounds
+            && !suppressCelebrations
+            && !reduceMotion
+            && !isUserSpeaking
+    }
+
+    /// Validated track BPM (`50...180`) for resting idle sway, or `nil` when
+    /// flag-off, invalid, speaking, or suppressed.
+    public var musicBpm: Double? {
+        allowsGuestReactions ? rawMusicBpm : nil
+    }
+
     /// When `tick` next has something to do, if anything.
     public var nextDeadline: Instant? {
         [pendingTurn?.at, expressionOverride?.until, reconnectingShowsAt, departingUntil]
@@ -123,7 +173,11 @@ public struct AvatarDirector: Equatable, Sendable {
         var effects = tick(now: now)
         switch event {
         case .connectTapped(let chosen):
-            self = AvatarDirector(reduceMotion: reduceMotion, personaID: chosen)
+            self = AvatarDirector(
+                reduceMotion: reduceMotion,
+                personaID: chosen,
+                aliveGuestReactionsEnabled: aliveGuestReactionsEnabled
+            )
             connection = .arriving
         case .agentJoined:
             if connection == .arriving { connection = .none }
@@ -138,6 +192,17 @@ public struct AvatarDirector: Equatable, Sendable {
             effects += setTurn(Self.turn(for: activity), now: now)
         case .expression(let face, let hold):
             expressionOverride = (face, now + (hold ?? Self.defaultHold))
+        case .guestMicroReact(let reaction):
+            guard allowsGuestReactions else { break }
+            guestReaction = reaction
+            guestReactionSequence += 1
+        case .musicBpm(let bpm):
+            guard aliveGuestReactionsEnabled, crisisState == .none,
+                  !suppressPlayfulSounds, !suppressCelebrations, !reduceMotion else {
+                rawMusicBpm = nil
+                break
+            }
+            rawMusicBpm = AliveRig.normalizedBpm(bpm)
         case .handoffStarted(let to):
             handoffTo = to
         case .handoffCompleted(let to, let name):
@@ -169,9 +234,61 @@ public struct AvatarDirector: Equatable, Sendable {
             turn = .idle
             pendingTurn = nil
             handoffTo = nil
+            rawMusicBpm = nil
+            guestReaction = nil
             if wasInCall { effects += [.haptic(.goodbye), .earcon(.goodbye)] }
         }
         return effects
+    }
+
+    /// Consumes `guest_micro_react` and `music_bpm` side-events from the data channel.
+    public mutating func consumeSideEvent(_ json: [String: Any], now: Instant) -> [AvatarEffect] {
+        guard aliveGuestReactionsEnabled, let type = json["type"] as? String else { return [] }
+        switch type {
+        case "guest_micro_react":
+            let raw = (json["reaction"] ?? json["kind"]) as? String
+            guard let reaction = raw.flatMap(GuestReaction.parse) else { return [] }
+            return send(.guestMicroReact(reaction), now: now)
+        case "music_bpm":
+            return send(.musicBpm(Self.parseBpmValue(json["bpm"])), now: now)
+        default:
+            return []
+        }
+    }
+
+    /// Consumes `music_bpm` and `guest_micro_react` participant attributes.
+    public mutating func consumeAttributes(_ attributes: [String: String], now: Instant) -> [AvatarEffect] {
+        guard aliveGuestReactionsEnabled else { return [] }
+        var effects: [AvatarEffect] = []
+        if let rawBpm = attributes["music_bpm"] ?? attributes["ferni.music_bpm"] {
+            effects += send(.musicBpm(Double(rawBpm)), now: now)
+        }
+        if let rawReact = attributes["guest_micro_react"] ?? attributes["ferni.guest_micro_react"],
+           let reaction = GuestReaction.parse(rawReact) {
+            effects += send(.guestMicroReact(reaction), now: now)
+        }
+        return effects
+    }
+
+    private mutating func enforcePlayfulGate() {
+        let hardBlocked = !aliveGuestReactionsEnabled
+            || crisisState != .none
+            || suppressPlayfulSounds
+            || suppressCelebrations
+            || reduceMotion
+        if hardBlocked {
+            rawMusicBpm = nil
+            guestReaction = nil
+        } else if isUserSpeaking {
+            guestReaction = nil
+        }
+    }
+
+    private static func parseBpmValue(_ raw: Any?) -> Double? {
+        if let n = raw as? Double { return n }
+        if let n = raw as? NSNumber { return n.doubleValue }
+        if let s = raw as? String { return Double(s) }
+        return nil
     }
 
     /// Applies whatever came due by `now`: a settled turn, an expired
@@ -222,13 +339,16 @@ public struct AvatarDirector: Equatable, Sendable {
         }
     }
 
-    private init(reduceMotion: Bool, personaID: String) {
+    private init(reduceMotion: Bool, personaID: String, aliveGuestReactionsEnabled: Bool) {
         self.reduceMotion = reduceMotion
         self.personaID = personaID
+        self.aliveGuestReactionsEnabled = aliveGuestReactionsEnabled
     }
 
     public static func == (lhs: AvatarDirector, rhs: AvatarDirector) -> Bool {
         lhs.pose == rhs.pose && lhs.expression == rhs.expression && lhs.personaID == rhs.personaID
-            && lhs.nextDeadline == rhs.nextDeadline
+            && lhs.nextDeadline == rhs.nextDeadline && lhs.musicBpm == rhs.musicBpm
+            && lhs.guestReaction == rhs.guestReaction
+            && lhs.guestReactionSequence == rhs.guestReactionSequence
     }
 }
