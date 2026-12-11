@@ -75,7 +75,7 @@ export class SmsSender {
       return { success: false, error: 'Target has no phone number' };
     }
 
-    log.info({ targetName: target.name, phone: target.phone, domain }, 'Sending SMS');
+    log.info({ targetName: target.name, domain }, 'Sending SMS');
 
     // Generate message content
     const message = customMessage || this.generateMessage(target, domain, type, requirements);
@@ -231,7 +231,7 @@ export class SmsSender {
     return { messageSid: message.sid };
     */
 
-    log.info({ to, bodyLength: body.length }, 'Would send SMS via Twilio');
+    log.info({ bodyLength: body.length }, 'Would send SMS via Twilio');
     return { messageSid: `sim_${Date.now()}` };
   }
 
@@ -243,7 +243,7 @@ export class SmsSender {
       setTimeout(resolve, 300);
     });
 
-    log.info({ to: target.phone, messageLength: message.length }, 'Simulated SMS sent');
+    log.info({ messageLength: message.length }, 'Simulated SMS sent');
 
     const result: ConciergeResult = {
       id: `result_${Date.now()}`,
@@ -265,17 +265,14 @@ export class SmsSender {
   /**
    * Handle incoming SMS responses
    */
-  async handleIncomingResponse(from: string, body: string, requestId: string): Promise<void> {
-    log.info({ from, bodyLength: body.length, requestId }, 'Received SMS response');
+  async handleIncomingResponse(_from: string, body: string, requestId: string): Promise<void> {
+    log.info({ bodyLength: body.length, requestId }, 'Received SMS response');
 
     // This would:
     // 1. Match the phone number to an active request
     // 2. Parse the response for relevant data
     // 3. Update the result in the tracker
     // 4. Notify the user
-
-    // For now, just log
-    log.info({ from, body }, 'SMS response received');
   }
 }
 
