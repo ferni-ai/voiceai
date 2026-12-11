@@ -25,7 +25,7 @@ import {
   type AmbientRoomHint,
 } from '../../speech/ambient-reactivity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { quirksAllowed, type PlayfulGateSnapshot } from '../integrations/quirk-gate.js';
+import { quirksAllowed, type PlayfulGateSnapshot } from '../../utils/playful-gate.js';
 
 const log = createLogger({ module: 'turn-patience' });
 

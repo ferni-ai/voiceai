@@ -42,6 +42,7 @@ import {
   quirksAllowed,
   type PlayfulGateSnapshot,
   type PlayfulnessLevel,
+  type QuirkGateOptions,
 } from '../integrations/quirk-gate.js';
 import { toolHumEnabled } from '../integrations/tool-hum.js';
 import { DoorbellHoldController } from '../shared/turn-patience.js';
@@ -237,7 +238,8 @@ function ambientRoomNote(
     : turn.gate;
   const callerSpoke = words.trim() !== '';
   const tracker = sessionId ? peekEnvironmentTracker(sessionId) : undefined;
-  if (!quirksAllowed(effectiveGate) || upset(sessionId, words, turn)) {
+  const gateOptions: QuirkGateOptions = { minPlayfulness: 'subtle' };
+  if (!quirksAllowed(effectiveGate, gateOptions) || upset(sessionId, words, turn)) {
     tracker?.clearRoomHint();
     DoorbellHoldController.syncFromTurn(turn.doorbellHold, {
       hint: null,
