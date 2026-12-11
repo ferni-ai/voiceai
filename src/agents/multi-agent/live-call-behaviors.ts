@@ -18,6 +18,7 @@ import { installForgetFollowUpsPort } from '../../services/outreach/forget-follo
 import { installToolErrorPort } from './tool-error-adapter.js';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import {
   createBargeInJudge,
   registerBargeInJudge,
@@ -111,7 +112,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         const src = await fs.readFile(file, 'utf8');
         log.info({ patched: src.includes('PREEMPTIVE_DECISION') }, 'LK_PATCH_CHECK');
       })
-      .catch((error: unknown) => log.warn({ error: String(error) }, 'LK_PATCH_CHECK failed'));
+      .catch((error: unknown) => log.warn(errorFields(error), 'LK_PATCH_CHECK failed'));
   }
 
   const unlabel = (t: string): string => stripTurnLabel(session, t); // GROUP_CALL turn labels
@@ -127,7 +128,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
           session.interrupt();
           return true;
         } catch (error) {
-          log.warn({ sessionId, error: String(error) }, 'barge-in fast path: interrupt failed');
+          log.warn({ sessionId, ...errorFields(error) }, 'barge-in fast path: interrupt failed');
           return false;
         }
       },
@@ -198,12 +199,12 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
             try {
               session.clearUserTurn();
             } catch (error) {
-              log.debug({ sessionId, error: String(error) }, 'turn keeper: clearUserTurn failed');
+              log.debug({ sessionId, ...errorFields(error) }, 'turn keeper: clearUserTurn failed');
             }
           }
           session.generateReply(userInput ? { userInput } : undefined);
         } catch (error) {
-          log.warn({ sessionId, error: String(error) }, 'turn keeper: generateReply failed');
+          log.warn({ sessionId, ...errorFields(error) }, 'turn keeper: generateReply failed');
         }
       },
       log: (fields) => log.info({ sessionId, ...fields }, 'TURN_KEEPER_RECOVERED'),
@@ -324,7 +325,7 @@ function confirmNote(session: { currentAgent: unknown }, sessionId: string) {
     try {
       addRecallNote(session.currentAgent as RecallAgent, text);
     } catch (error) {
-      log.warn({ sessionId, error: String(error) }, 'OUTREACH_SERVER_CONFIRM: note not added');
+      log.warn({ sessionId, ...errorFields(error) }, 'OUTREACH_SERVER_CONFIRM: note not added');
     }
   };
 }
