@@ -16,6 +16,10 @@ env:
   GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_REGION: us-central1
 
+permissions:
+  contents: read
+  deployments: write
+
 concurrency:
   group: staging-cleanup-${{ github.event.pull_request.number || 'sweep' }}
   cancel-in-progress: false
@@ -27,6 +31,9 @@ jobs:
     # runner runs PR code with docker (root) access. See ci.yml.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      deployments: write
     steps:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -45,6 +52,42 @@ jobs:
         run: |
           gcloud run services delete "$SERVICE_NAME" --region="$GCP_REGION" --quiet \
             && echo "Deleted $SERVICE_NAME" || echo "$SERVICE_NAME not found"
+
+      - name: Delete this PR's GitHub Environment
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.CI_BOT_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          SAFE_BRANCH=$(printf '%s' "$HEAD_REF" | tr '/' '-' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]//g' | cut -c1-20)
+          if [ -z "$SAFE_BRANCH" ]; then
+            echo "Empty sanitized branch name; skipping environment deletion"
+            exit 0
+          fi
+          ENV_NAME="staging-$SAFE_BRANCH"
+          HTTP_STATUS=$(curl -sS -o /tmp/env-delete.out -w '%{http_code}' -X DELETE \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$REPO/environments/$ENV_NAME")
+          case "$HTTP_STATUS" in
+            204)
+              echo "Deleted GitHub Environment $ENV_NAME"
+              ;;
+            404)
+              echo "GitHub Environment $ENV_NAME not found (already deleted)"
+              ;;
+            403)
+              echo "::warning::Cannot delete GitHub Environment $ENV_NAME (HTTP 403 — token lacks administration:write; prune with scripts/ci/prune-staging-environments.mjs)"
+              cat /tmp/env-delete.out || true
+              ;;
+            *)
+              echo "::error::Failed to delete GitHub Environment $ENV_NAME (HTTP $HTTP_STATUS)"
+              cat /tmp/env-delete.out || true
+              exit 1
+              ;;
+          esac
 
       - name: Delete previews older than 3 days
         if: github.event_name != 'pull_request'
