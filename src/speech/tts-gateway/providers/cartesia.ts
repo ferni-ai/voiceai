@@ -12,7 +12,8 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { flagOn } from '../../../config/env-flag.js';
+import { flagOn, type Env } from '../../../config/env-flag.js';
+import { buildOutboundTraceHeaders } from '../../../observability/tracing/outbound-trace-headers.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
   CARTESIA_MODEL,
@@ -84,6 +85,24 @@ export function prosodyTags(prosody?: SSMLProsodyConfig): string {
   return tags.join('');
 }
 
+/** REST headers for Cartesia TTS with W3C traceparent when VOICE_DISTRIBUTED_TRACING=on. */
+function buildCartesiaRestHeaders(apiKey: string, env: Env = process.env): Record<string, string> {
+  return (
+    buildOutboundTraceHeaders(
+      {
+        'Cartesia-Version': CARTESIA_API_VERSION,
+        'X-API-Key': apiKey,
+        'Content-Type': 'application/json',
+      },
+      env
+    ) ?? {
+      'Cartesia-Version': CARTESIA_API_VERSION,
+      'X-API-Key': apiKey,
+      'Content-Type': 'application/json',
+    }
+  );
+}
+
 export class CartesiaTTSProvider implements ITTSProvider {
   readonly name = 'cartesia';
   // TTS_SOCKET_WARM=on: ping the shared socket and reopen it when it drops (cartesia-socket.ts).
@@ -125,11 +144,7 @@ export class CartesiaTTSProvider implements ITTSProvider {
 
     const response = await fetch(BYTES_API, {
       method: 'POST',
-      headers: {
-        'Cartesia-Version': CARTESIA_API_VERSION,
-        'X-API-Key': apiKey,
-        'Content-Type': 'application/json',
-      },
+      headers: buildCartesiaRestHeaders(apiKey),
       body: JSON.stringify(body),
     });
 

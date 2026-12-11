@@ -28,6 +28,7 @@ import * as cartesia from '@livekit/agents-plugin-cartesia';
 import * as google from '@livekit/agents-plugin-google';
 import { geminiBillingLabels, labelLlmChat } from '../../config/gemini-billing-labels.js';
 import { geminiLocation, vertexBaseUrl } from '../../config/vertex-endpoint.js';
+import { withTraceparentHttpOptions } from '../../observability/tracing/outbound-trace-headers.js';
 import { rejectsMinimalThinking } from '../../config/thinking-defaults.js';
 import { listedNow } from '../../config/seth-teammate.js';
 import { ALL_CANONICAL_IDS, DISPLAY_NAMES } from '../../personas/persona-ids.js';
@@ -349,15 +350,12 @@ export class CartesiaCascadeProvider implements ModelProvider {
   hasNativeFunctionCalling(): boolean {
     return true;
   }
-
   needsJsonWorkaround(): boolean {
     return false;
   }
-
   hasBuiltInTurnDetection(): boolean {
     return false;
   }
-
   getPromptModules(): PromptModuleConfig {
     return {
       includeFunctionCallingBase: false,
@@ -369,7 +367,6 @@ export class CartesiaCascadeProvider implements ModelProvider {
       modelInstructionsInAgentPrompt: true,
     };
   }
-
   getTokenLimit(): number {
     return 32768;
   }
@@ -407,8 +404,11 @@ export class CartesiaCascadeProvider implements ModelProvider {
     // Every cascade model is on Vertex (vertexai: true), which takes billing labels.
     const labels = geminiBillingLabels();
     const gemini = (o: CascadeLLMOptions): google.LLM => {
-      // Each model's host follows its own location (a backup may be elsewhere): vertex-endpoint.ts.
-      const pinned = { ...o, httpOptions: { baseUrl: vertexBaseUrl(o.location) } };
+      // Each model's host follows its own location; propagate W3C traceparent when tracing is on.
+      const pinned = {
+        ...o,
+        httpOptions: withTraceparentHttpOptions({ baseUrl: vertexBaseUrl(o.location) }),
+      };
       return labelLlmChat(
         declarations ? createCachedDeclarationsLLM(pinned, declarations) : new google.LLM(pinned),
         labels
