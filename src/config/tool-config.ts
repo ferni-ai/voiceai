@@ -1,20 +1,5 @@
 /**
- * Centralized Tool Configuration
- *
- * Single source of truth for all tool-related configuration.
- * Eliminates scattered hardcoded limits across the codebase.
- *
- * ## Configuration Options
- *
- * - `maxTools`: Maximum tools to send to LLM (0 = unlimited, semantic router filters)
- * - `useMetaTool`: Use single executeTool instead of 100+ declarations
- * - `metaToolCatalogInPrompt`: Include tool catalog in system prompt
- *
- * ## Environment Variables
- *
- * - `TOOL_LIMIT`: Max tools to send to LLM (default: 0 = unlimited)
- * - `USE_META_TOOL`: Enable meta-tool pattern (default: false)
- * - `META_TOOL_CATALOG_IN_PROMPT`: Include catalog in prompt (default: true)
+ * Centralized tool configuration (`TOOL_LIMIT`, `USE_META_TOOL`, `META_TOOL_CATALOG_IN_PROMPT`).
  *
  * @module config/tool-config
  */
@@ -36,29 +21,11 @@ import { isVoiceTicTacToeTool } from './voice-tictactoe.js';
 const log = createLogger({ module: 'ToolConfig' });
 
 export interface ToolConfiguration {
-  /**
-   * Maximum tools to send to LLM per turn.
-   * - 0 = unlimited (semantic router filters, recommended with meta-tool)
-   * - 18-50 = typical range for direct tool registration
-   * - Higher values can overwhelm Gemini's function calling
-   */
+  /** Maximum tools to send to LLM per turn (0 = unlimited; 18-50 typical for direct registration). */
   maxTools: number;
-
-  /**
-   * Use the Meta-Tool pattern instead of registering 100+ tools.
-   * When enabled:
-   * - Only ONE tool (`executeTool`) is registered with the LLM
-   * - Tool catalog is included in the system prompt
-   * - LLM makes a binary decision: "Should I use a tool?"
-   * - If yes, specifies which tool via `executeTool(toolName, args)`
-   */
+  /** Use single `executeTool` meta-tool pattern instead of registering 100+ tools. */
   useMetaTool: boolean;
-
-  /**
-   * Include the tool catalog in the system prompt.
-   * Only relevant when `useMetaTool` is true.
-   * When true, the system prompt includes available tool names and descriptions.
-   */
+  /** Include tool catalog in system prompt when `useMetaTool` is true. */
   metaToolCatalogInPrompt: boolean;
 
   /**
@@ -385,6 +352,14 @@ export const APPEND_ONLY_EVICT_BLOCK = 32;
 /** On every persona while CALL_JOURNAL is on (agents/multi-agent/call-journal-tools.ts). */
 export const CALL_JOURNAL_TOOLS: readonly string[] = ['journal', 'addGratitude'];
 const callJournalToolsOn = (): boolean => flagOn('CALL_JOURNAL') && flagOn('JOURNAL_ONE_STORE');
+
+/** Strict minimal allowlist of tools permitted inside an outbound callee session (mandate-contract.ts). */
+export const OUTBOUND_CALLEE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
+  'endCall',
+  'sendDtmfTone',
+  'requestOwnerEscalation',
+  'pauseForHold',
+]);
 
 /** Check if a tool is in the essential tools list. */
 export function isEssentialTool(toolName: string): boolean {

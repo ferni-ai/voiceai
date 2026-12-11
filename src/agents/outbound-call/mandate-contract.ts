@@ -11,6 +11,7 @@
  */
 
 import type { Env } from '../../config/env-flag.js';
+import { OUTBOUND_CALLEE_ALLOWED_TOOLS } from '../../config/tool-config.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isTelephonyV2IvrHoldEnabled } from './dtmf-ivr-navigator.js';
 
@@ -160,14 +161,6 @@ export function evaluateNegotiationProposal(
   };
 }
 
-/** Strict minimal allowlist of tools permitted inside an outbound callee session. */
-const CALLEE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
-  'endCall',
-  'sendDtmfTone',
-  'requestOwnerEscalation',
-  'pauseForHold',
-]);
-
 const OWNER_CAPABILITY_DENY_RE =
   /(?:recall|memory|remember|calendar|gmail|email|outlook|sms|sendtext|reachout|callonbehalf|outreach|contact|payment|transfermoney|webhook|note|reminder)/i;
 
@@ -192,7 +185,7 @@ interface CalleeStripResult<T> {
 }
 
 function isCalleeSafeTool(toolName: string): boolean {
-  if (!CALLEE_ALLOWED_TOOLS.has(toolName)) return false;
+  if (!OUTBOUND_CALLEE_ALLOWED_TOOLS.has(toolName)) return false;
   return !OWNER_CAPABILITY_DENY_RE.test(toolName);
 }
 
