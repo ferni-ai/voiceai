@@ -440,26 +440,38 @@ export class DJTimingEngine extends EventEmitter {
     };
   }
 
-  // ==========================================================================
-  // EVENT EMISSION
-  // ==========================================================================
-
   private emitEvent(event: TimingEvent): void {
     this.emit(event.type, event);
     this.emit('*', event); // Wildcard for logging/debugging
   }
 }
 
-// ============================================================================
-// SINGLETON MANAGEMENT
-// ============================================================================
-
+// Session-scoped DJTimingEngine registry (preferred) + deprecated process-global fallback.
+const sessionTimingEngines = new Map<string, DJTimingEngine>();
 let timingEngineInstance: DJTimingEngine | null = null;
 
-/**
- * Get the singleton timing engine instance
- */
-export function getDJTimingEngine(): DJTimingEngine {
+function getSessionDJTimingEngine(sessionId: string): DJTimingEngine {
+  let engine = sessionTimingEngines.get(sessionId);
+  if (!engine) {
+    engine = new DJTimingEngine();
+    sessionTimingEngines.set(sessionId, engine);
+    log.info({ sessionId }, 'Session DJ Timing Engine created');
+  }
+  return engine;
+}
+
+export function resetSessionDJTimingEngine(sessionId: string): void {
+  const engine = sessionTimingEngines.get(sessionId);
+  if (engine) {
+    engine.reset();
+    engine.removeAllListeners();
+    sessionTimingEngines.delete(sessionId);
+    log.info({ sessionId }, 'Session DJ Timing Engine reset');
+  }
+}
+
+export function getDJTimingEngine(sessionId?: string): DJTimingEngine {
+  if (sessionId) return getSessionDJTimingEngine(sessionId);
   if (!timingEngineInstance) {
     timingEngineInstance = new DJTimingEngine();
     log.info('DJ Timing Engine singleton created');
@@ -467,10 +479,11 @@ export function getDJTimingEngine(): DJTimingEngine {
   return timingEngineInstance;
 }
 
-/**
- * Reset the singleton (for testing or session cleanup)
- */
-export function resetDJTimingEngine(): void {
+export function resetDJTimingEngine(sessionId?: string): void {
+  if (sessionId) {
+    resetSessionDJTimingEngine(sessionId);
+    return;
+  }
   if (timingEngineInstance) {
     timingEngineInstance.reset();
     timingEngineInstance.removeAllListeners();
