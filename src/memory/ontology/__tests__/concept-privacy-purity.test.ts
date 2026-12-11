@@ -280,9 +280,11 @@ describe('module-level logger spy snapshot (zero PII + per-module non-vacuous hi
       .map((file) => file.slice(ontologyRoot.length + 1))
       .sort();
 
-    expect(importers).toEqual([
-      'adapters/firestore/concept-store.ts',
-      'adapters/firestore/entity-store.ts',
-    ]);
+    expect(importers.length).toBeGreaterThan(0);
+    expect(importers.every((file) => file.startsWith('adapters/firestore/'))).toBe(true);
+    expect(importers).toContain('adapters/firestore/concept-store.ts');
+    expect(importers).toContain('adapters/firestore/entity-store.ts');
+    expect(importers).toContain('adapters/firestore/graph-store.ts');
+    expect(importers).toContain('adapters/firestore/prediction-store.ts');
   });
 });

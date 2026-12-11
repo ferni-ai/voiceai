@@ -123,7 +123,15 @@
     "src/observability/tracing/pipeline-span-stitcher.ts": ["exports", "types"],
     "src/observability/tracing/span-attributes.ts": ["exports"],
     "src/observability/tracing/voice-span-recorder.ts": ["exports", "types"],
-    "src/observability/tracing/voice-trace-context.ts": ["exports", "types"]
+    "src/observability/tracing/voice-trace-context.ts": ["exports", "types"],
+    // #3682 Wave 2 staged ontology graph/prediction public API (PR 2.2): consumed by stacked
+    // Wave 2 wiring PRs. Remove these entries once Wave 2 live callers are wired.
+    "src/memory/ontology/domain/hyperedge.ts": ["exports", "types"],
+    "src/memory/ontology/domain/prediction.ts": ["exports", "types"],
+    "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
+    "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
+    "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],
