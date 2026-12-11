@@ -461,6 +461,28 @@ describe('other people stay in prod', () => {
   });
 });
 
+describe('crisis records and teammate notes stay in prod', () => {
+  it.each(['crisis_events', 'teammate_notes'])(
+    '%s is not copied, under either record or any document',
+    async (name) => {
+      expect(COPIED_SUBCOLLECTIONS.has(name)).toBe(false);
+      expect(excludedSubcollection(name)).toBe(true);
+      const docs = await copyInto({
+        [`bogle_users/${REAL}`]: { name: 'me' },
+        [`bogle_users/${REAL}/memories/m1`]: { text: 'a made-up memory' },
+        [`bogle_users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`bogle_users/${REAL}/memories/m1/${name}/x`]: { note: 'a made-up entry' },
+      });
+      // the memory is the control: the copy ran, and only these two were left behind
+      expect([...docs.keys()].sort()).toEqual([
+        `bogle_users/${REAL}`,
+        `bogle_users/${REAL}/memories/m1`,
+      ]);
+    }
+  );
+});
+
 describe('a store found by an owner field', () => {
   it('copies its documents and subcollections, but no credential-named subcollection', async () => {
     const docs = await copyInto({
