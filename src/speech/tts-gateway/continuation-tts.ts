@@ -30,6 +30,16 @@ import type { ReplyStream } from './providers/cartesia-reply-stream.js';
 import type { SSMLProsodyConfig } from './types.js';
 import { ReplyWordTimings, type WordTimingObserver } from './word-timings.js';
 import { getSessionBoundaryLedger, taste2BoundaryTruncationOn } from '../turn-taking/index.js';
+import {
+  createMidThoughtPivotTracker,
+  evaluateMidThoughtPivot,
+  isMidThoughtGateOpen,
+  midThoughtPivotsEnabled,
+  type AhaMicroLiftCue,
+  type MidThoughtInsight,
+  type MidThoughtPivotOptions,
+  type MidThoughtPivotTracker,
+} from './mid-thought-pivot.js';
 import { flagOn } from '../../config/env-flag.js';
 
 // Big emotions widened the voice's pitch range (8.7 to 10.9 st) and swung it
@@ -166,6 +176,74 @@ export interface ContinuationOptions {
   onError(error: unknown, phase: 'text' | 'audio'): void;
   /** Put the reply stream's word timings on the frames (default: TTS_ALIGNED_TRANSCRIPT). */
   wordTimings?: boolean;
+  /** Optional mid-thought self-interrupt hook (gated behind MID_THOUGHT_PIVOTS=off). */
+  midThoughtPivot?: MidThoughtPivotOptions;
+}
+
+interface ReplyPivotState {
+  readonly opts: MidThoughtPivotOptions;
+  readonly tracker: MidThoughtPivotTracker;
+  readonly clock: () => number;
+  push1StartedAt: number | null;
+  push2Flushed: boolean;
+  push2FlushedAt: number | null;
+  evaluated: boolean;
+}
+
+function createReplyPivotState(opts: MidThoughtPivotOptions | undefined): ReplyPivotState | null {
+  if (!opts || !midThoughtPivotsEnabled(opts.env)) return null;
+  const initialGate = typeof opts.gate === 'function' ? opts.gate() : opts.gate;
+  if (typeof opts.gate !== 'function' && !isMidThoughtGateOpen(initialGate)) return null;
+  return {
+    opts,
+    tracker: opts.tracker ?? createMidThoughtPivotTracker(),
+    clock: opts.now ?? Date.now,
+    push1StartedAt: null,
+    push2Flushed: false,
+    push2FlushedAt: null,
+    evaluated: false,
+  };
+}
+
+function applyMidThoughtPivot(
+  pivot: ReplyPivotState,
+  current: ReplyStream,
+  state: VoiceState
+): { state: VoiceState; afterSentence: boolean } | null {
+  if (pivot.evaluated || pivot.push1StartedAt === null) return null;
+  pivot.evaluated = true;
+  const gate = typeof pivot.opts.gate === 'function' ? pivot.opts.gate() : pivot.opts.gate;
+  const insight: MidThoughtInsight | null | undefined = pivot.opts.getInsight();
+  const decision = evaluateMidThoughtPivot({
+    insight,
+    gate,
+    push1StartedAt: pivot.push1StartedAt,
+    push2Flushed: pivot.push2Flushed,
+    push2FlushedAt: pivot.push2FlushedAt,
+    turnIndex: pivot.opts.turnIndex,
+    tracker: pivot.tracker,
+    budgetCheck: pivot.opts.budgetCheck,
+    isProVoiceClone: pivot.opts.isProVoiceClone,
+    voiceId: pivot.opts.voiceId,
+    env: pivot.opts.env,
+  });
+  if (!decision.approved) return null;
+  const cue: AhaMicroLiftCue = decision.visualCue;
+  pivot.opts.onVisualCue?.(cue);
+  current.push(`${decision.ttsText} `);
+  return {
+    state: decision.speedRatio !== null ? { ...state, speed: decision.speedRatio } : state,
+    afterSentence: ENDS_SENTENCE.test(decision.plainText),
+  };
+}
+
+function markPivotPush(pivot: ReplyPivotState, isFirstPush: boolean): void {
+  if (isFirstPush) {
+    if (pivot.push1StartedAt === null) pivot.push1StartedAt = pivot.clock();
+  } else if (!pivot.push2Flushed) {
+    pivot.push2Flushed = true;
+    pivot.push2FlushedAt = pivot.clock();
+  }
 }
 
 function taste2SessionHook(sessionId: string | undefined):
@@ -191,6 +269,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
   const { textStream, reply, sanitize, openingTags, emotion, toFrames, onFirstAudio, onError } =
     opts;
   const trimLead = opts.trimLeadSilence ?? leadSilenceTrimEnabled();
+  const pivot = createReplyPivotState(opts.midThoughtPivot);
   // NAME_FALLING_INTONATION: an opening "Hey Seth, ..." becomes "Hey Seth." on its own piece.
   // NAME_FALLING_SPLIT: a held opening keeps the first-piece wait running from the LLM's text.
   let textIn: number | undefined;
@@ -244,6 +323,8 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
             : undefined) ??
           state.emotion,
       };
+      const pivoted = !first && pivot ? applyMidThoughtPivot(pivot, current, state) : null;
+      if (pivoted) ({ state, afterSentence } = pivoted);
       const shiftsEmotion =
         !first &&
         opts.openReply !== undefined &&
@@ -268,6 +349,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       // Pieces are joined verbatim, so keep a space between sentences.
       taste2?.append(text);
       current.push(`${pause}${tags}${text} `);
+      if (pivot) markPivotPush(pivot, !pushed);
       if (!pushed) {
         pushed = true;
         opts.onStage?.('push');
