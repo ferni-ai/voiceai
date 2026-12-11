@@ -22,8 +22,9 @@ import { FLAG_MANIFEST, type FlagName } from '../../flag-manifest.js';
 import type { FlagSpec } from '../../flag-spec.js';
 import * as FLAG_FILES from '../../flags/index.generated.js';
 
-/** Every word some flag reader acts on (reports, defer, decision, sample: one reader each). */
-type FlagValue = 'on' | 'off' | 'shadow' | 'live' | 'defer' | 'reports' | 'decision' | 'sample';
+/** Every word some flag reader acts on (reports, defer, decision, sample, canary: one reader each). */
+type FlagValue =
+  'on' | 'off' | 'shadow' | 'live' | 'canary' | 'defer' | 'reports' | 'decision' | 'sample';
 
 export interface SwitchableFlag {
   readonly name: string;
@@ -72,6 +73,7 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   CRISIS_CONFIRMED_CALL_RISK: WITH_SHADOW, // crisis-confirmed-risk.ts
   CRISIS_GRADED_RESPONSE: OFF_SHADOW, // crisis-graded-shadow.ts; live runs as shadow
   CRISIS_IMMINENT_NEEDS_AGREEMENT: ON_OFF, // crisis-imminent-agreement.ts
+  CRISIS_KERNEL_V2: Object.freeze<FlagValue[]>(['off', 'shadow', 'canary', 'live']), // safety/kernel/kernel.ts
   CRISIS_MEANS_IN_HAND: SHADOW_LIVE, // crisis-means-in-hand.ts, default shadow
   CRISIS_MEANS_NOMINATE: Object.freeze<FlagValue[]>(['off', 'live']), // crisis-means-nominate.ts, live or off
   CRISIS_READ_JOINED_TURN: ON_OFF, // crisis-read-joined-turn.ts, === 'on'

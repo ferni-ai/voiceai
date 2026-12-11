@@ -3,8 +3,9 @@
  *
  * Re-exports the versioned wire contract, canonical crisis resource registry,
  * domain types, pure 5-state Crisis FSM, durable session store port, Tier 0
- * imminent reflex, Tier 1 C-SSRS semantic judge, and Tier 1b cross-family
- * tie-breaker.
+ * imminent reflex, Tier 1 C-SSRS semantic judge, Tier 1b cross-family
+ * tie-breaker, Tier 2 multi-modal acoustic fusion, unified clinical response
+ * modulator, and single public `createCrisisKernel` facade.
  *
  * @module safety/kernel
  */
@@ -126,3 +127,36 @@ export type {
   TextRiskResolutionSource,
   TextRiskTelemetry,
 } from './tie-breaker.js';
+
+export {
+  fuseAcousticEvidence,
+  MAX_AMPLIFY_LOG_ODDS,
+  MAX_DAMPEN_LOG_ODDS,
+  MIN_ACOUSTIC_CONFIDENCE,
+} from './multimodal-fusion.js';
+export type {
+  AcousticBiomarkerFrame,
+  AcousticFusionAction,
+  AcousticFusionResult,
+  AcousticFusionTelemetry,
+} from './multimodal-fusion.js';
+
+export { compileClinicalModulation } from '../response/modulator.js';
+export type {
+  ClinicalModulation,
+  ModulationMode,
+  ModulationOptions,
+  ModulatorAssessmentInput,
+  ResponseDirectiveAction,
+} from '../response/modulator.js';
+
+export { createCrisisKernel, CRISIS_KERNEL_MODES, resolveCrisisKernelMode } from './kernel.js';
+export type {
+  CrisisKernel,
+  CrisisKernelAssessment,
+  CrisisKernelDeps,
+  CrisisKernelLogger,
+  CrisisKernelMode,
+  CrisisKernelTelemetry,
+  TurnContext,
+} from './kernel.js';

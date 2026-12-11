@@ -249,6 +249,51 @@ describe('createRedisFirestoreCrisisSessionStore', () => {
     await expect(store.eraseUserCrisisSessions('../other')).rejects.toThrow(/Invalid userId/);
     await expect(store.get('bad/session')).rejects.toThrow(/Invalid sessionId/);
   });
+
+  it('throws explicitly when both Firestore and Redis writes fail (Verifier A CK-1 fix)', async () => {
+    const CANARY = 'CANARY_DUAL_STORE_FAILURE_SECRET_99112';
+    const { logger, entries } = makeLoggerSpy();
+    const failingRedis: CrisisRedisPort = {
+      get: vi.fn(async () => null),
+      set: vi.fn(async () => {
+        throw new Error(`Redis down: ${CANARY}`);
+      }),
+      del: vi.fn(async () => undefined),
+    };
+    const failingFirestore: CrisisFirestorePort = {
+      getSession: vi.fn(async () => null),
+      saveSession: vi.fn(async () => {
+        throw new Error(`Firestore down: ${CANARY}`);
+      }),
+      deleteSession: vi.fn(async () => undefined),
+      listUserSessions: vi.fn(async () => []),
+      deleteUserSessions: vi.fn(async () => 0),
+    };
+
+    const dualFailStore = createRedisFirestoreCrisisSessionStore({
+      redis: failingRedis,
+      firestore: failingFirestore,
+      logger,
+    });
+    const state = sampleElevatedState('sess-dual-fail', 'user-dual-fail');
+    await expect(dualFailStore.save(state)).rejects.toThrow('Crisis session store write failed');
+
+    // Redis-only store with failing Redis must also throw explicitly
+    const redisOnlyFailStore = createRedisFirestoreCrisisSessionStore({
+      redis: failingRedis,
+      logger,
+    });
+    await expect(redisOnlyFailStore.save(state)).rejects.toThrow(
+      'Crisis session store write failed'
+    );
+
+    // No-port store must also throw explicitly rather than silently succeeding
+    const noPortStore = createRedisFirestoreCrisisSessionStore({ logger });
+    await expect(noPortStore.save(state)).rejects.toThrow('Crisis session store write failed');
+
+    // Zero PII canary leakage in logged entries
+    expect(JSON.stringify(entries)).not.toContain(CANARY);
+  });
 });
 
 describe('createInMemoryCrisisSessionStore', () => {

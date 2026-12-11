@@ -19,6 +19,7 @@ import { resolveCrisisSecondRead } from '../../../services/safety/crisis-classif
 import { resolveGradedResponseMode } from '../../../services/safety/crisis-graded-shadow.js';
 import { resolveMeansInHandMode } from '../../../services/safety/crisis-means-in-hand.js';
 import { resolveWhoMode } from '../../../services/safety/crisis-who.js';
+import { resolveCrisisKernelMode } from '../../../safety/kernel/kernel.js';
 import {
   resolveEarlyWarningSttForms,
   resolveEarlyWarningWordBoundary,
@@ -334,6 +335,7 @@ describe('resolvedValue against the real readers', () => {
     ['CALL_TELEMETRY', callTelemetryMode],
     ['CRISIS_CLASSIFIER_SECOND_READ', resolveCrisisSecondRead],
     ['CRISIS_GRADED_RESPONSE', resolveGradedResponseMode],
+    ['CRISIS_KERNEL_V2', resolveCrisisKernelMode],
     ['EARLY_WARNING_STT_FORMS', resolveEarlyWarningSttForms],
     ['EARLY_WARNING_WORD_BOUNDARY', (env) => onOff(resolveEarlyWarningWordBoundary(env))],
     ['PREEMPT_STABLE_CONTEXT', preemptStableMode],
