@@ -75,8 +75,8 @@ extension CallKitPushKitBridge: CXProviderDelegate {
         let uuid = action.callUUID
         Task { @MainActor in
             self.onCallAnswered?(uuid)
-            action.fulfill()
         }
+        action.fulfill()
     }
 
     nonisolated public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
