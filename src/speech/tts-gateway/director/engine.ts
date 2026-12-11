@@ -78,6 +78,8 @@ export const STAGE2_TEMPO_MAX = 1.15;
 const BREATH_MIN_WORDS = 10;
 const BREATH_FULL_WORDS = 18;
 
+type LeadTag = { tags: string; prosody: SSMLProsodyConfig };
+
 export interface EngineContext {
   modes: LeverModes;
   voiceId: string;
@@ -163,7 +165,7 @@ export class DirectorEngine {
   private segmentsSinceBreath = Infinity;
   private spokenSighChecked = false;
   private readonly normalize = replyNormalizer();
-  private stashedLead: { tags: string; prosody: SSMLProsodyConfig } | undefined;
+  private stashedLead: LeadTag | undefined;
   private readonly replyTurn: number;
 
   constructor(private readonly ctx: EngineContext) {
@@ -228,10 +230,7 @@ export class DirectorEngine {
     return strip ? stripSpokenSigh(body) : body;
   }
 
-  private withStashedLead(parsed: { tags: string; prosody: SSMLProsodyConfig }): {
-    tags: string;
-    prosody: SSMLProsodyConfig;
-  } {
+  private withStashedLead(parsed: LeadTag): LeadTag {
     const stash = this.stashedLead;
     this.stashedLead = undefined;
     if (!stash) return parsed;
@@ -274,9 +273,7 @@ export class DirectorEngine {
     if (this.live('nonverbal') && this.opening.opening) plan.opening = this.opening.opening;
     const beat = gateComedicBeatPlan(this.comedicBeat, this.ctx.playfulGate, this.ctx.env);
     if (beat) plan.comedicBeat = beat;
-    return plan.tempo === undefined && plan.opening === undefined && plan.comedicBeat === undefined
-      ? undefined
-      : plan;
+    return Object.keys(plan).length > 0 ? plan : undefined;
   }
 
   nonverbalCarry(): NonverbalCarry {
@@ -340,15 +337,12 @@ export class DirectorEngine {
     ({ speed: this.speed, volume: this.replyVolume } = this.delivery);
     this.directorEmotion = this.emotion.emotion;
     this.emotion = personaTone(this.ctx.persona, this.emotion, this.replyValence);
-    ({
+    const soft = applyOntologySoftening(this.ctx.ontologyDirective, {
       speed: this.speed,
       volume: this.replyVolume,
       emotion: this.emotion,
-    } = applyOntologySoftening(this.ctx.ontologyDirective, {
-      speed: this.speed,
-      volume: this.replyVolume,
-      emotion: this.emotion,
-    }));
+    });
+    ({ speed: this.speed, volume: this.replyVolume, emotion: this.emotion } = soft);
     this.replySpeed = this.live('pacing') && pace.supported ? this.speed : 1;
     this.planKeyPhrase(pace.supported);
     if (this.ctx.modes.nonverbal !== 'off') {
@@ -421,12 +415,8 @@ export class DirectorEngine {
   }
 
   private withLaughter(text: string): string {
-    if (
-      this.laughterAsked ||
-      this.ctx.modes.laughter === 'off' ||
-      this.ctx.ontologyDirective?.suppressLaughter
-    )
-      return text;
+    if (this.laughterAsked || this.ctx.modes.laughter === 'off') return text;
+    if (this.ctx.ontologyDirective?.suppressLaughter) return text;
     this.laughterAsked = true;
     this.laughter = decideReplyLaughter({
       ...this.ctx.laughter,
@@ -479,15 +469,16 @@ export class DirectorEngine {
       }
       events.push(...planPauses(rendered.text));
       if (!this.comedicBeat) {
+        const { personaId, playfulGate, env } = this.ctx;
         const beat = planComedicBeat(
           rendered.text,
           {
-            personaId: this.ctx.personaId,
+            personaId,
             valence: this.replyValence,
-            playfulGate: this.ctx.playfulGate,
+            playfulGate,
             cadence: this.comedicCadence,
             turnNumber: this.replyTurn,
-            env: this.ctx.env,
+            env,
           },
           events
         );
