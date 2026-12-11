@@ -31,9 +31,9 @@ vi.mock('../../../../memory/recall/forget-topics-source.js', async (importOrigin
       h.checkBreaks ? Promise.reject(new Error('forget read broke')) : real.topicsWithin(...args),
   };
 });
-vi.mock('../../../human-transfer/crisis-signals.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../human-transfer/crisis-signals.js')>()),
-  hadCrisisWithin: async () => false,
+vi.mock('../../../safety/recent-crisis.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../safety/recent-crisis.js')>()),
+  readRecentCrisis: async () => ({ state: 'none' }),
 }));
 vi.mock('../../../platform/cohort-flags.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../platform/cohort-flags.js')>()),
