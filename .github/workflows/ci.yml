@@ -1488,6 +1488,12 @@ jobs:
           cd apps/web
           pnpm lint:tokens
 
+      # Blocking: WCAG 2.1 AA text-color accessibility check (zero --persona-primary /
+      # hardcoded #4a6741/#3d5a35 text colors in src/ui and src/components).
+      - name: A11y contrast color check (strict)
+        working-directory: apps/web
+        run: pnpm lint:a11y:strict
+
       # Blocking: no UI audit errors (an <img> with no alt, an empty .catch(() => {})).
       # MAX_UI_AUDIT_ERRORS in apps/web/scripts/audit-ui.js is 0, the count on main; a scan
       # that can't read a directory or finds no files fails too. Each rule has a flagged and a
