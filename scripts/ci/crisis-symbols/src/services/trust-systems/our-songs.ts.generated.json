@@ -1,0 +1,51 @@
+{
+  "exported": [
+    "EmotionDuringMoment",
+    "MomentType",
+    "OurSongsProfile",
+    "RecordSongMomentParams",
+    "SharedSongMemory",
+    "SongCallback",
+    "checkForOurSong",
+    "clearOurSongsUser",
+    "detectSignificantMoment",
+    "getAllOurSongs",
+    "getOurSongsProfileForPersistence",
+    "getOurSongsStats",
+    "getProactiveRememberWhen",
+    "loadOurSongsProfile",
+    "recordOurSong"
+  ],
+  "screened": [
+    "EmotionDuringMoment",
+    "OurSongsProfile",
+    "RecordSongMomentParams",
+    "SharedSongMemory",
+    "SongCallback",
+    "checkForOurSong",
+    "clearOurSongsUser",
+    "detectSignificantMoment",
+    "getAllOurSongs",
+    "getOurSongsProfileForPersistence",
+    "getOurSongsStats",
+    "getProactiveRememberWhen",
+    "loadOurSongsProfile",
+    "recordOurSong"
+  ],
+  "previouslyScreened": [
+    "EmotionDuringMoment",
+    "OurSongsProfile",
+    "RecordSongMomentParams",
+    "SharedSongMemory",
+    "SongCallback",
+    "checkForOurSong",
+    "clearOurSongsUser",
+    "detectSignificantMoment",
+    "getAllOurSongs",
+    "getOurSongsProfileForPersistence",
+    "getOurSongsStats",
+    "getProactiveRememberWhen",
+    "loadOurSongsProfile",
+    "recordOurSong"
+  ]
+}

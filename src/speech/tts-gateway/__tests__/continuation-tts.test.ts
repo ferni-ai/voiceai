@@ -28,7 +28,11 @@ class FakeReply implements ReplyStream {
   }
   async *[Symbol.asyncIterator]() {
     for (const n of this.audio) yield new ArrayBuffer(n);
-    if (this.holdOpen) await new Promise<void>((r) => (this.release = r));
+    if (this.holdOpen) {
+      await new Promise<void>((r) => {
+        this.release = r;
+      });
+    }
   }
 }
 
@@ -188,7 +192,9 @@ describe('createContinuationTTS', () => {
     const slow = new ReadableStream<string>({
       async start(c) {
         c.enqueue('Honestly I think that the keyb');
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise<void>((r) => {
+          setTimeout(r, 120);
+        });
         pushedBeforeRest = reply.pushes.join('');
         c.enqueue('oard is gone for good. ');
         c.close();
@@ -217,7 +223,9 @@ describe('createContinuationTTS', () => {
     const slow = new ReadableStream<string>({
       async start(c) {
         c.enqueue('Yeah, la');
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise<void>((r) => {
+          setTimeout(r, 120);
+        });
         pushedBeforeRest = reply.pushes.join('');
         c.enqueue('ter tonight works. ');
         c.close();
@@ -542,5 +550,85 @@ describe('leading silence (CASCADE_TRIM_LEAD_SILENCE)', () => {
     expect(off).toEqual({ first: 24 * 154 * 2, trimmedMs: undefined });
     expect(on.trimmedMs).toBe(100);
     expect(on.first).toBe(24 * (154 - 100) * 2);
+  });
+});
+
+describe('opening vocative delivery (single push & bounded grace wait)', () => {
+  it.each([
+    'Hey Seth. How did the running go this week?',
+    'Hey Seth, how did the running go this week?',
+    'Good morning, Seth. How are you doing today?',
+  ])('sends %s in one Cartesia push and one context', async (line) => {
+    const reply = new FakeReply([4]);
+    let opened = 0;
+    const { stream } = run([line], reply, undefined, () => {
+      opened++;
+      return new FakeReply([4]);
+    });
+    await drain(stream as unknown as ReadableStream<AudioFrame>);
+    expect(opened).toBe(0);
+    expect(reply.pushes).toEqual([`${line} `]);
+  });
+
+  it('still flushes a single-sentence vocative reply on stream end', async () => {
+    const reply = new FakeReply([4]);
+    const { stream } = run(['Hey Seth.'], reply);
+    await drain(stream as unknown as ReadableStream<AudioFrame>);
+    expect(reply.pushes).toEqual(['Hey Seth. ']);
+  });
+
+  it('gives a bare opening vocative a bounded grace wait so the next clause joins it', async () => {
+    const reply = new FakeReply([4]);
+    const slow = new ReadableStream<string>({
+      async start(c) {
+        c.enqueue('Hey Seth, ');
+        await new Promise<void>((r) => {
+          setTimeout(r, 30);
+        });
+        c.enqueue('how did the run go? ');
+        c.close();
+      },
+    });
+    const stream = createContinuationTTS({
+      textStream: slow,
+      reply,
+      sanitize: (chunk) => ({ text: chunk.trim(), prosody: {} }),
+      openingTags: () => '',
+      toFrames: (pcm) => [{ bytes: pcm.byteLength } as unknown as AudioFrame],
+      onFirstAudio: () => undefined,
+      onError: () => undefined,
+      firstChunkWaitMs: 20,
+    });
+    await drain(stream as unknown as ReadableStream<AudioFrame>);
+    expect(reply.pushes).toEqual(['Hey Seth, how did the run go? ']);
+  });
+
+  it('still flushes a stalled bare opening vocative once its grace window expires', async () => {
+    const reply = new FakeReply([4]);
+    let pushedDuringStall = '';
+    const slow = new ReadableStream<string>({
+      async start(c) {
+        c.enqueue('Hey Seth, ');
+        await new Promise<void>((r) => {
+          setTimeout(r, 100);
+        });
+        pushedDuringStall = reply.pushes.join('');
+        c.enqueue('how are you? ');
+        c.close();
+      },
+    });
+    const stream = createContinuationTTS({
+      textStream: slow,
+      reply,
+      sanitize: (chunk) => ({ text: chunk.trim(), prosody: {} }),
+      openingTags: () => '',
+      toFrames: (pcm) => [{ bytes: pcm.byteLength } as unknown as AudioFrame],
+      onFirstAudio: () => undefined,
+      onError: () => undefined,
+      firstChunkWaitMs: 20,
+    });
+    await drain(stream as unknown as ReadableStream<AudioFrame>);
+    expect(pushedDuringStall).toBe('Hey Seth, ');
+    expect(reply.pushes.join('')).toBe('Hey Seth, how are you? ');
   });
 });

@@ -15,6 +15,7 @@
 
 import { resetLaughterSession } from '../../adaptive-ssml/contextual-laughter.js';
 import { forgetCallerTurns } from '../../adaptive-ssml/heavy-moment.js';
+import type { ComedicBeatCadence } from './pauses.js';
 
 export interface CarryOver {
   emotion?: string;
@@ -27,11 +28,13 @@ export interface CarryOver {
 }
 
 const DEFAULT: CarryOver = { speed: 1 };
+const DEFAULT_COMEDIC_CADENCE: ComedicBeatCadence = { beatsUsed: 0, turnsSeen: 0 };
 
 const keyOf = (sessionId: string, personaId = ''): string => `${sessionId}\u0000${personaId}`;
 
 export class DirectorSessions {
   private readonly states = new Map<string, CarryOver>();
+  private readonly comedicBeats = new Map<string, ComedicBeatCadence>();
 
   constructor(private readonly maxSessions = 1000) {}
 
@@ -60,6 +63,26 @@ export class DirectorSessions {
     }
   }
 
+  /** Per-call comedic beat cadence state (survives persona handoffs within a call). */
+  getComedicBeatCadence(sessionId: string): ComedicBeatCadence {
+    const state = this.comedicBeats.get(sessionId);
+    if (!state) return { ...DEFAULT_COMEDIC_CADENCE };
+    this.comedicBeats.delete(sessionId);
+    this.comedicBeats.set(sessionId, state);
+    return { ...state };
+  }
+
+  /** Record updated comedic beat cadence for a call (bounded LRU). */
+  updateComedicBeatCadence(sessionId: string, cadence: ComedicBeatCadence): void {
+    this.comedicBeats.delete(sessionId);
+    this.comedicBeats.set(sessionId, { ...cadence });
+    while (this.comedicBeats.size > this.maxSessions) {
+      const oldest = this.comedicBeats.keys().next().value;
+      if (oldest === undefined) break;
+      this.comedicBeats.delete(oldest);
+    }
+  }
+
   /**
    * Forget every persona's carry-over for a session (call when it ends),
    * including the laughter rules' per-session history (laughter.ts).
@@ -67,6 +90,7 @@ export class DirectorSessions {
   clear(sessionId: string): void {
     resetLaughterSession(sessionId);
     forgetCallerTurns(sessionId);
+    this.comedicBeats.delete(sessionId);
     const prefix = keyOf(sessionId);
     for (const key of [...this.states.keys()]) {
       if (key.startsWith(prefix)) this.states.delete(key);

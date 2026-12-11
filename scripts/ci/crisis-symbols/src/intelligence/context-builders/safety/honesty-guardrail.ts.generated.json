@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "HonestyContext",
+    "buildHonestyContext",
+    "getHonestyInjection",
+    "getSessionActionSummary"
+  ],
+  "screened": [
+    "HonestyContext",
+    "buildHonestyContext",
+    "getHonestyInjection",
+    "getSessionActionSummary"
+  ],
+  "previouslyScreened": [
+    "HonestyContext",
+    "buildHonestyContext",
+    "getHonestyInjection",
+    "getSessionActionSummary"
+  ]
+}

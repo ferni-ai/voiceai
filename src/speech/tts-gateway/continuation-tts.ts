@@ -16,14 +16,20 @@ import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { ReadableStream } from 'node:stream/web';
 
-import { findChunkEnd, findFirstChunkEnd, findFirstWordEnd } from './chunk-boundary.js';
+import {
+  findChunkEnd,
+  findFirstChunkEnd,
+  findFirstWordEnd,
+  isShortVocativeOpening,
+} from './chunk-boundary.js';
 import { leadSilenceTrimEnabled, trimLeadingSilence } from './lead-silence.js';
 import { decideEmotion, STABLE_EMOTIONS } from './director/emotion.js';
 import { withFallingVocative } from './name-intonation.js';
 import { sendReplyTone } from './reply-tone-signal.js';
 import type { ReplyStream } from './providers/cartesia-reply-stream.js';
 import type { SSMLProsodyConfig } from './types.js';
-import { ReplyWordTimings } from './word-timings.js';
+import { ReplyWordTimings, type WordTimingObserver } from './word-timings.js';
+import { getSessionBoundaryLedger, taste2BoundaryTruncationOn } from '../turn-taking/index.js';
 import { flagOn } from '../../config/env-flag.js';
 
 // Big emotions widened the voice's pitch range (8.7 to 10.9 st) and swung it
@@ -162,6 +168,25 @@ export interface ContinuationOptions {
   wordTimings?: boolean;
 }
 
+function taste2SessionHook(sessionId: string | undefined):
+  | {
+      append: (text: string) => void;
+      observer: WordTimingObserver;
+    }
+  | undefined {
+  if (!taste2BoundaryTruncationOn()) return undefined;
+  const ledger = getSessionBoundaryLedger(sessionId);
+  if (!ledger) return undefined;
+  const replyId = `reply-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    append: (text) => ledger.appendText(replyId, text, sessionId),
+    observer: {
+      onWordTimings: (entries) => ledger.recordWordTimings(replyId, entries),
+      onPlaybackMs: (emittedMs) => ledger.advancePlayback(replyId, emittedMs),
+    },
+  };
+}
+
 export function createContinuationTTS(opts: ContinuationOptions): NodeReadableStream<AudioFrame> {
   const { textStream, reply, sanitize, openingTags, emotion, toFrames, onFirstAudio, onError } =
     opts;
@@ -186,6 +211,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
   const cancelAll = (): void => {
     for (const r of replies) r.cancel();
   };
+  const taste2 = taste2SessionHook(opts.sessionId);
 
   /** Cut the LLM text into sentences and push them as they complete. */
   const feed = async (): Promise<void> => {
@@ -240,6 +266,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       first = false;
       state = next;
       // Pieces are joined verbatim, so keep a space between sentences.
+      taste2?.append(text);
       current.push(`${pause}${tags}${text} `);
       if (!pushed) {
         pushed = true;
@@ -251,6 +278,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     let pending: Promise<{ done: boolean; value?: string }> | undefined;
     let firstTextAt: number | undefined;
     let waitExpired = false;
+    let vocativeGraceUsed = false;
     try {
       while (!stopped) {
         pending ??= reader.read();
@@ -258,14 +286,12 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
         if (first && buffer && firstTextAt !== undefined && !waitExpired) {
           // The first words are written but no clause break yet: wait a moment
           // for one, then send at a word boundary rather than hold them.
+          const wait = firstTextAt + waitMs - Date.now();
           let timer: ReturnType<typeof setTimeout> | undefined;
           next = await Promise.race([
             pending,
             new Promise<typeof WAIT_EXPIRED>((resolve) => {
-              timer = setTimeout(
-                () => resolve(WAIT_EXPIRED),
-                Math.max(0, waitMs - (Date.now() - firstTextAt!))
-              );
+              timer = setTimeout(() => resolve(WAIT_EXPIRED), Math.max(0, wait));
             }),
           ]);
           clearTimeout(timer);
@@ -273,10 +299,16 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
           next = await pending;
         }
         if (next === WAIT_EXPIRED) {
-          waitExpired = true;
           const end =
             findFirstWordEnd(buffer, MIN_FIRST_CHUNK) ??
             findFirstWordEnd(buffer, MIN_EXPIRED_FIRST_CHUNK);
+          // Give a bare opening vocative ("Hey Seth, ") one bounded grace wait so the next word joins it.
+          if (end !== null && !vocativeGraceUsed && isShortVocativeOpening(buffer.slice(0, end))) {
+            vocativeGraceUsed = true;
+            firstTextAt = Date.now() - Math.max(0, waitMs - Math.min(100, waitMs));
+            continue;
+          }
+          waitExpired = true;
           if (end !== null) {
             push(buffer.slice(0, end));
             buffer = buffer.slice(end);
@@ -327,7 +359,10 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     async start(controller) {
       const feeding = feed();
       let heardAudio = false;
-      const timings = new ReplyWordTimings(opts.wordTimings ?? flagOn('TTS_ALIGNED_TRANSCRIPT'));
+      const timings = new ReplyWordTimings(
+        opts.wordTimings ?? (flagOn('TTS_ALIGNED_TRANSCRIPT') || taste2 !== undefined),
+        taste2?.observer
+      );
       try {
         for (let i = 0; !stopped; i++) {
           while (i >= replies.length && !feedDone) {

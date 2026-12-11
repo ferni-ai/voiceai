@@ -2348,7 +2348,7 @@ class RoadmapPanelUI {
         background: var(--color-accent-glow, rgba(61, 90, 69, 0.08));
         border-radius: var(--radius-full, 9999px);
         flex-shrink: 0;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .roadmap-recommendation__badge svg {

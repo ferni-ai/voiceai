@@ -1,20 +1,24 @@
 name: Deploy Firebase Hosting
 
-# Auto-deploy frontend to Firebase Hosting when pushed to main
-# Deploys to BOTH sites: ferni-prod AND johnb-app (app.ferni.ai)
+# Auto-deploy frontend and landing page to Firebase Hosting from main
+# - App sites: ferni-prod (ferni-prod.web.app) AND johnb-app (app.ferni.ai -> site johnb-2025)
+# - Landing site: ferni-landing (ferni.ai)
 #
 # Deployment Strategy:
-# 1. Build frontend
-# 2. Deploy to Firebase (atomic - instant switch)
-# 3. Run health checks on deployed site (HTTP status + browser smoke test)
-# 4. If unhealthy, auto-rollback to previous version
-#
-# NOTE: Deploys on ALL pushes to main (not just frontend changes) because:
-# - Backend persona changes affect the app experience
-# - System prompt changes need fresh frontend for consistency
-# - Ensures frontend and backend stay in sync
+# 1. Gate: verify commit is on main, detect changed paths (app vs landing), check deploy
+#    freeze (scripts/ci/deploy-freeze.sh gate), and require merge-queue verdict or push CI pass
+# 2. Build (before any cloud credentials load)
+# 3. Guard: run scripts/ci/deploy-forward-guard.sh + re-check deploy freeze
+# 4. Record live versions via firebase hosting:channel:list (GOOGLE_APPLICATION_CREDENTIALS)
+# 5. Upload to Firebase Hosting with 3x exponential retry
+# 6. Run HTTP health check + browser smoke test (cached Playwright Chromium)
+# 7. On failure, roll back via firebase hosting:clone "<site>@$VERSION" <site>:live
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -27,31 +31,288 @@ on:
           - landing
           - both
         default: 'app'
+      sha:
+        description: "Commit on main to deploy (full SHA; empty = main's head)"
+        type: string
+        default: ''
+      skip_tests:
+        description: 'Skip CI pass check (emergency deploy only)'
+        type: boolean
+        default: false
+      allow_older:
+        description: 'Roll back on purpose: skip the forward-only check and deploy freeze (needs a reason)'
+        type: boolean
+        default: false
+      reason:
+        description: 'Why (required with allow_older; shown in the run summary)'
+        type: string
+        default: ''
 
-# One deploy at a time. Merges minutes apart each start a deploy, and without
-# a group they ran in parallel, so whichever finished last decided what served
-# production, even an older commit (2026-10-02: four at once). A queued run
-# waits; GitHub keeps only the newest pending one, so main's head wins.
-# cancel-in-progress stays off so a rollout is never cut off midway.
+# Per-run workflow concurrency keeps no-op pushes from cancelling pending deploys;
+# deploy-app and deploy-landing each serialize in their own job-level group below
+# with cancel-in-progress: false so a rollout is never cut off midway.
 concurrency:
-  group: deploy-firebase
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'dispatch' || github.run_id }}
   cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
 
 env:
   NODE_VERSION: '22'
+  GCP_REGION: us-central1
+  FIREBASE_TOOLS_VERSION: '15.10.0'
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
 
 jobs:
   # ============================================================================
-  # DEPLOY APP (ferni-prod + johnb-app)
+  # GATE: commit-on-main, path change detection, deploy freeze, CI / queue verdict
+  # ============================================================================
+  # Runs outside deploy concurrency groups and with zero cloud credentials, so
+  # non-web pushes or frozen/untested runs stop cleanly without displacing a
+  # pending deploy.
+  gate:
+    name: Gate & Change Detection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      deploy_app: ${{ steps.decide.outputs.deploy_app }}
+      deploy_landing: ${{ steps.decide.outputs.deploy_landing }}
+      queue_tested: ${{ steps.queue_verdict.outputs.tested }}
+      queue_run_id: ${{ steps.queue_verdict.outputs.run-id }}
+
+    steps:
+      # Runs before checkout and before any repo scripts: an unmerged commit's
+      # own code must never execute in this workflow.
+      - name: Commit is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ env.DEPLOY_SHA }}
+          SKIP_TESTS: ${{ inputs.skip_tests }}
+          CUSTOM_SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $SHA"; exit 1; }
+          if [ "$SKIP_TESTS" = "true" ] && [ -n "$CUSTOM_SHA" ]; then
+            echo "::error::skip_tests can't be combined with a custom sha"; exit 1
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$SHA" --jq .status) ||
+            { echo "::error::Could not compare $SHA with main"; exit 1; }
+          case "$status" in
+            identical|behind) echo "✅ $SHA is on main ($status)" ;;
+            *) echo "::error::$SHA is not on main ($status)"; exit 1 ;;
+          esac
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Detect changed paths
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ inputs.target }}
+          BEFORE_SHA: ${{ github.event.before }}
+          SHA: ${{ env.DEPLOY_SHA }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            app=false
+            landing=false
+            case "$TARGET" in
+              app) app=true ;;
+              landing) landing=true ;;
+              both) app=true; landing=true ;;
+              *)
+                echo "::error::Invalid deploy target: $TARGET"
+                exit 1 ;;
+            esac
+            echo "app=$app" >> "$GITHUB_OUTPUT"
+            echo "landing=$landing" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch target=$TARGET -> app=$app landing=$landing"
+            exit 0
+          fi
+
+          APP_PATTERN='^(apps/web/|design-system/|packages/shared-types/|src/config/flags/|scripts/smoke-frontend\.mjs$|\.github/workflows/deploy-firebase\.yml$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$)'
+          LANDING_PATTERN='^(apps/website/ferni-website/|design-system/tokens/|design-system/build\.js$|\.github/workflows/deploy-firebase\.yml$)'
+
+          files=""
+          fail_open=false
+          if [ "$EVENT" = "push" ] && [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            if json=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$SHA" 2>/dev/null); then
+              count=$(jq -r '.files | length' <<<"$json")
+              if [ "$count" -ge 300 ]; then
+                echo "Compare returned $count files (API cap); failing open to deploy both targets."
+                fail_open=true
+              else
+                files=$(jq -r '.files[] | .filename, (.previous_filename // empty)' <<<"$json")
+              fi
+            else
+              echo "Compare API failed for $BEFORE_SHA...$SHA; falling back to local diff-tree."
+              files=$(git diff-tree --root --no-commit-id --name-only -r -m "$SHA" 2>/dev/null) || fail_open=true
+            fi
+          else
+            files=$(git diff-tree --root --no-commit-id --name-only -r -m "$SHA" 2>/dev/null) || fail_open=true
+          fi
+
+          if [ "$fail_open" = "true" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "landing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          app=false
+          landing=false
+          if grep -Eq "$APP_PATTERN" <<<"$files"; then app=true; fi
+          if grep -Eq "$LANDING_PATTERN" <<<"$files"; then landing=true; fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "landing=$landing" >> "$GITHUB_OUTPUT"
+          echo "Changed paths verdict for $SHA -> app=$app landing=$landing"
+
+      - name: Check deploy freeze
+        id: freeze
+        if: steps.changes.outputs.app == 'true' || steps.changes.outputs.landing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_OLDER: ${{ inputs.allow_older == true }}
+        run: |
+          rc=0
+          reason=$(bash scripts/ci/deploy-freeze.sh gate) || rc=$?
+          case "$rc" in
+            0)
+              echo "allowed=true" >> "$GITHUB_OUTPUT" ;;
+            3)
+              echo "allowed=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Not deploying Firebase Hosting: frozen ($reason)"
+              echo "### 🧊 Firebase Hosting skipped: deploys frozen ($reason)" >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::error::Could not read deploy freeze state; failing closed."
+              exit 1 ;;
+          esac
+
+      # Fast path on push: reuse a passing unscoped merge-queue CI verdict
+      # (same mechanism as deploy-production.yml). If not queue-tested, this push
+      # exits cleanly and the workflow_run trigger deploys once push CI passes.
+      - name: Did the merge queue already test this tree?
+        id: queue
+        if: github.event_name == 'push' && steps.freeze.outputs.allowed == 'true'
+        uses: ./.github/actions/queue-tested
+
+      - name: Does that run count as full CI?
+        id: queue_verdict
+        if: github.event_name == 'push' && steps.freeze.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ env.DEPLOY_SHA }}
+          QUEUE_TESTED: ${{ steps.queue.outputs.tested }}
+          QUEUE_RUN_ID: ${{ steps.queue.outputs.run-id }}
+        run: bash scripts/ci/queue-fast-path.sh
+
+      - name: Require CI to pass on this commit
+        if: github.event_name == 'workflow_dispatch' && !inputs.skip_tests && steps.freeze.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ env.DEPLOY_SHA }}
+        run: |
+          if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=20" \
+            --jq '.workflow_runs[] | select(.event == "push" and .head_branch == "main") | "\(.status) \(.conclusion // "-") \(.event) \(.html_url)"'); then
+            echo "❌ Could not read CI runs for $SHA. Not deploying."
+            exit 1
+          fi
+          echo "$runs"
+          if grep -q '^completed success ' <<<"$runs"; then
+            echo "✅ CI passed on $SHA"
+            exit 0
+          fi
+          echo "❌ No successful CI run for a push to main on $SHA. Not deploying."
+          echo "Wait for CI to pass (that deploys it), or rerun with skip_tests=true for an emergency."
+          exit 1
+
+      - name: Skip duplicate workflow_run deploy if push fast path succeeded
+        id: dedupe
+        if: github.event_name == 'workflow_run' && steps.freeze.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ env.DEPLOY_SHA }}
+        run: |
+          if prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-firebase.yml/runs?head_sha=$SHA&event=push&status=success&per_page=10" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length' 2>/dev/null) && [ "${prior:-0}" -gt 0 ]; then
+            echo "already_deployed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Commit $SHA was already deployed by the push fast path; skipping duplicate workflow_run deploy."
+          else
+            echo "already_deployed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compute gate decision
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          APP_CHANGED: ${{ steps.changes.outputs.app }}
+          LANDING_CHANGED: ${{ steps.changes.outputs.landing }}
+          FREEZE_ALLOWED: ${{ steps.freeze.outputs.allowed }}
+          QUEUE_TESTED: ${{ steps.queue_verdict.outputs.tested }}
+          ALREADY_DEPLOYED: ${{ steps.dedupe.outputs.already_deployed }}
+        run: |
+          can_deploy=false
+          if [ "$FREEZE_ALLOWED" = "true" ]; then
+            case "$EVENT" in
+              push)
+                [ "$QUEUE_TESTED" = "true" ] && can_deploy=true ;;
+              workflow_run)
+                [ "$ALREADY_DEPLOYED" != "true" ] && can_deploy=true ;;
+              workflow_dispatch)
+                can_deploy=true ;;
+            esac
+          fi
+
+          deploy_app=false
+          deploy_landing=false
+          if [ "$can_deploy" = "true" ]; then
+            [ "$APP_CHANGED" = "true" ] && deploy_app=true
+            [ "$LANDING_CHANGED" = "true" ] && deploy_landing=true
+          fi
+
+          echo "deploy_app=$deploy_app" >> "$GITHUB_OUTPUT"
+          echo "deploy_landing=$deploy_landing" >> "$GITHUB_OUTPUT"
+          echo "Gate decision -> deploy_app=$deploy_app deploy_landing=$deploy_landing"
+
+  # ============================================================================
+  # DEPLOY APP (ferni-prod + johnb-app / app.ferni.ai)
   # ============================================================================
   deploy-app:
     name: Deploy App
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' || inputs.target == 'app' || inputs.target == 'both' }}
+    runs-on: ubuntu-24.04
+    needs: gate
+    if: needs.gate.result == 'success' && needs.gate.outputs.deploy_app == 'true'
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-firebase-app
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
 
       - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
@@ -129,34 +390,168 @@ jobs:
           VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE }}
           VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
           VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
+          # Product switches (each off by default when unset, so prod stays unchanged until opted in).
+          VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
+          VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
+          VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}
+          VITE_JOURNAL_CAPTURE: ${{ vars.VITE_JOURNAL_CAPTURE }}
+          VITE_LEGACY_SHARING: ${{ vars.VITE_LEGACY_SHARING }}
+          VITE_MEMORY_CONTROL: ${{ vars.VITE_MEMORY_CONTROL }}
+          VITE_OVERLAY_HOST: ${{ vars.VITE_OVERLAY_HOST }}
+          VITE_PATTERN_INSIGHTS: ${{ vars.VITE_PATTERN_INSIGHTS }}
+          VITE_PERSONALIZE_EXTRAS: ${{ vars.VITE_PERSONALIZE_EXTRAS }}
+          VITE_PORCH_LIGHT: ${{ vars.VITE_PORCH_LIGHT }}
+          VITE_REACH_OUT_ACTIONS: ${{ vars.VITE_REACH_OUT_ACTIONS }}
+          VITE_ROSTER_STABLE: ${{ vars.VITE_ROSTER_STABLE }}
+          VITE_SANCTUARY_CHAT: ${{ vars.VITE_SANCTUARY_CHAT }}
+          VITE_SEEDS: ${{ vars.VITE_SEEDS }}
+          VITE_SPEAKER_CUES: ${{ vars.VITE_SPEAKER_CUES }}
+          VITE_VOICE_CLONE_CREATION: ${{ vars.VITE_VOICE_CLONE_CREATION }}
+          VITE_WAITLIST_SCREEN: ${{ vars.VITE_WAITLIST_SCREEN }}
           # Android app links (apps/web/scripts/asset-links.ts): the signing
           # SHA-256 fingerprint(s), comma separated. Unset serves [] as before.
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
 
+      # Authenticate only after dependency installation and frontend build complete.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Forward-only guard
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_OLDER: ${{ inputs.allow_older == true }}
+          ALLOW_IDENTICAL: 'true'
+          REASON: ${{ inputs.reason }}
+          QUEUE_TESTED: ${{ needs.gate.outputs.queue_tested }}
+          QUEUE_RUN_ID: ${{ needs.gate.outputs.queue_run_id }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/ci/deploy-forward-guard.sh
+
+      - name: Re-check deploy freeze
+        if: steps.guard.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_OLDER: ${{ inputs.allow_older == true }}
+        run: |
+          rc=0
+          reason=$(bash scripts/ci/deploy-freeze.sh gate) || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "::error::frozen: $reason. A rollback started while this deploy ran; aborting upload."
+            echo "### 🧊 frozen: $reason (Firebase Hosting upload aborted)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          [ "$rc" = 0 ] || { echo "::error::Could not read deploy freeze state; aborting upload."; exit 1; }
+
+      # Remember which versions are live before uploading, so a failed health
+      # check or browser smoke test can restore them via firebase hosting:clone.
+      - name: Record live versions (ferni-prod and johnb-app)
+        id: before
+        if: steps.guard.outputs.deploy == 'true'
+        working-directory: apps/web
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}" --no-audit --no-fund
+          key="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          chmod 600 "$key"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+
+          resolve_site() {
+            local target=$1
+            jq -r --arg proj "$FIREBASE_PROJECT_ID" --arg target "$target" \
+              '.targets[$proj].hosting[$target][0] // $target' .firebaserc 2>/dev/null || echo "$target"
+          }
+
+          lookup_live_version() {
+            local site=$1
+            firebase hosting:channel:list --site "$site" \
+              --project "$FIREBASE_PROJECT_ID" --json 2>/dev/null \
+              | jq -r '.result.channels[]? | select(.name | endswith("/channels/live")) | (.release.version.name // "") | split("/") | last' \
+              2>/dev/null || true
+          }
+
+          ferni_prod_site=$(resolve_site ferni-prod)
+          johnb_app_site=$(resolve_site johnb-app)
+
+          ferni_prod_version=$(lookup_live_version "$ferni_prod_site")
+          if [ -z "$ferni_prod_version" ] || [ "$ferni_prod_version" = "null" ]; then
+            echo "::warning::Could not read the live version of ferni-prod (site: $ferni_prod_site)"
+            ferni_prod_version=""
+          else
+            echo "Live before deploy: ${ferni_prod_site}@${ferni_prod_version}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+          johnb_app_version=$(lookup_live_version "$johnb_app_site")
+          if [ -z "$johnb_app_version" ] || [ "$johnb_app_version" = "null" ]; then
+            echo "::warning::Could not read the live version of johnb-app (site: $johnb_app_site)"
+            johnb_app_version=""
+          else
+            echo "Live before deploy: ${johnb_app_site}@${johnb_app_version}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+          {
+            echo "ferni_prod_site=$ferni_prod_site"
+            echo "ferni_prod_version=$ferni_prod_version"
+            echo "johnb_app_site=$johnb_app_site"
+            echo "johnb_app_version=$johnb_app_version"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Deploy to Firebase (ferni-prod)
         id: deploy-ferni
-        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0, the commit v0 points to
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
-          channelId: live
-          target: ferni-prod
-          entryPoint: ./apps/web
+        if: steps.guard.outputs.deploy == 'true'
+        working-directory: apps/web
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          delay=5
+          for attempt in 1 2 3; do
+            echo "Deploying hosting:ferni-prod (attempt ${attempt}/3)..."
+            if firebase deploy --only hosting:ferni-prod --project "$FIREBASE_PROJECT_ID" --non-interactive; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Firebase Hosting deploy (ferni-prod) failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::Deploy attempt ${attempt} failed; retrying in ${delay}s..."
+            sleep "$delay"
+            delay=$((delay * 2))
+          done
 
       - name: Deploy to Firebase (johnb-app / app.ferni.ai)
         id: deploy-app
-        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0, the commit v0 points to
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
-          channelId: live
-          target: johnb-app
-          entryPoint: ./apps/web
+        if: steps.guard.outputs.deploy == 'true'
+        working-directory: apps/web
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          delay=5
+          for attempt in 1 2 3; do
+            echo "Deploying hosting:johnb-app (attempt ${attempt}/3)..."
+            if firebase deploy --only hosting:johnb-app --project "$FIREBASE_PROJECT_ID" --non-interactive; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Firebase Hosting deploy (johnb-app) failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::Deploy attempt ${attempt} failed; retrying in ${delay}s..."
+            sleep "$delay"
+            delay=$((delay * 2))
+          done
 
       - name: Health check deployed sites
         id: health
+        if: steps.guard.outputs.deploy == 'true'
         run: |
           echo "Waiting 10s for deployment propagation..."
           sleep 10
@@ -165,12 +560,12 @@ jobs:
 
           # Check ferni-prod
           echo "Checking https://ferni-prod.web.app..."
-          for i in {1..3}; do
+          for i in 1 2 3; do
             if curl -sf "https://ferni-prod.web.app" > /dev/null 2>&1; then
               echo "✅ ferni-prod is healthy"
               break
             fi
-            if [ $i -eq 3 ]; then
+            if [ "$i" -eq 3 ]; then
               echo "❌ ferni-prod health check failed"
               HEALTHY=false
             fi
@@ -179,28 +574,47 @@ jobs:
 
           # Check app.ferni.ai
           echo "Checking https://app.ferni.ai..."
-          for i in {1..3}; do
+          for i in 1 2 3; do
             if curl -sf "https://app.ferni.ai" > /dev/null 2>&1; then
               echo "✅ app.ferni.ai is healthy"
               break
             fi
-            if [ $i -eq 3 ]; then
+            if [ "$i" -eq 3 ]; then
               echo "❌ app.ferni.ai health check failed"
               HEALTHY=false
             fi
             sleep 5
           done
 
-          echo "healthy=$HEALTHY" >> $GITHUB_OUTPUT
+          echo "healthy=$HEALTHY" >> "$GITHUB_OUTPUT"
 
       # curl only proves the HTML was served. On 2026-10-04 app.ferni.ai returned
       # 200 while its JS crashed at module evaluation, so also load each site in
       # a real browser and fail on uncaught errors or a missing sign-in gate.
+      - name: Cache Playwright chromium
+        id: playwright-cache
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-chromium-${{ runner.os }}-
+
       - name: Install Playwright chromium
-        run: pnpm playwright install --with-deps --only-shell chromium
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true'
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" = "true" ]; then
+            pnpm playwright install-deps chromium
+          else
+            pnpm playwright install --with-deps --only-shell chromium
+          fi
 
       - name: Browser smoke test deployed sites
         id: smoke
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true'
         # Let the rollback step below run when this fails
         continue-on-error: true
         run: |
@@ -209,58 +623,75 @@ jobs:
           node scripts/smoke-frontend.mjs https://app.ferni.ai || rc=1
           exit $rc
 
+      # Restore the previously recorded live versions via hosting:clone (same-site,
+      # so nothing is copied and no new channel or auth domain is created).
       - name: Rollback on health check failure
-        if: steps.health.outputs.healthy == 'false' || steps.smoke.outcome == 'failure'
-        run: |
-          echo "⚠️ Health check failed - initiating rollback"
-
-          # Install Firebase CLI
-          npm install -g firebase-tools
-
-          # Rollback to previous version
-          cd apps/web
-          firebase hosting:rollback --site ferni-prod --confirm || echo "Rollback ferni-prod failed"
-          firebase hosting:rollback --site johnb-app --confirm || echo "Rollback johnb-app failed"
-
-          echo "🔄 Rollback initiated - check Firebase console for status"
-          exit 1
+        if: always() && steps.guard.outputs.deploy == 'true' && (steps.health.outputs.healthy == 'false' || steps.smoke.outcome == 'failure' || (steps.deploy-ferni.outcome == 'success' && steps.deploy-app.outcome == 'failure'))
+        working-directory: apps/web
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FERNI_PROD_SITE: ${{ steps.before.outputs.ferni_prod_site }}
+          FERNI_PROD_VERSION: ${{ steps.before.outputs.ferni_prod_version }}
+          JOHNB_APP_SITE: ${{ steps.before.outputs.johnb_app_site }}
+          JOHNB_APP_VERSION: ${{ steps.before.outputs.johnb_app_version }}
+        run: |
+          echo "⚠️ Health check or deploy failed - initiating Firebase Hosting rollback"
+
+          rollback_site() {
+            local label=$1 site=$2 version=$3
+            if [ -z "$site" ] || [ -z "$version" ] || [ "$version" = "null" ]; then
+              echo "::warning::No previous live version recorded for ${label} (${site:-unknown}); skipping rollback"
+              return 0
+            fi
+            firebase hosting:clone "${site}@${version}" "${site}:live"
+            echo "Rolled ${label} back to ${site}@${version}" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+
+          rollback_site "ferni-prod" "$FERNI_PROD_SITE" "$FERNI_PROD_VERSION" || echo "::error::Rollback of ferni-prod failed"
+          rollback_site "johnb-app" "$JOHNB_APP_SITE" "$JOHNB_APP_VERSION" || echo "::error::Rollback of johnb-app failed"
+          exit 1
 
       - name: Deployment summary
-        if: steps.health.outputs.healthy == 'true' && steps.smoke.outcome == 'success'
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true' && steps.smoke.outcome == 'success'
         run: |
-          echo "## 🚀 Firebase Hosting Deployed (Healthy)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Site | URL | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|------|-----|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| ferni-prod | https://ferni-prod.web.app | ✅ Healthy |" >> $GITHUB_STEP_SUMMARY
-          echo "| johnb-app | https://app.ferni.ai | ✅ Healthy |" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## 🚀 Firebase Hosting Deployed (Healthy)"
+            echo ""
+            echo "| Site | URL | Status |"
+            echo "|------|-----|--------|"
+            echo "| ferni-prod | https://ferni-prod.web.app | ✅ Healthy |"
+            echo "| johnb-app | https://app.ferni.ai | ✅ Healthy |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================================
-  # DEPLOY LANDING PAGE
+  # DEPLOY LANDING PAGE (ferni-landing / ferni.ai)
   # ============================================================================
   deploy-landing:
     name: Deploy Landing
-    runs-on: ubuntu-latest
-    # Every push to main, like the app, plus a manual landing or both
-    # dispatch. A push-only "did the site change" check would miss site
-    # merges whose queued run the concurrency group replaced with a newer one.
-    if: ${{ github.event_name == 'push' || inputs.target == 'landing' || inputs.target == 'both' }}
+    runs-on: ubuntu-24.04
+    needs: gate
+    if: needs.gate.result == 'success' && needs.gate.outputs.deploy_landing == 'true'
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-firebase-landing
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
 
       - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
         with:
           frozen-lockfile: 'false'
 
-      # The site lives in apps/website/ferni-website (its old promo folder is gone),
-      # the folder `ferni deploy landing` builds. It is not a pnpm workspace package
-      # and has its own package-lock.json, so npm installs it. build:prod is the
-      # production build (minified) that `ferni deploy landing` runs.
+      # The site lives in apps/website/ferni-website (not a pnpm workspace package;
+      # has its own package-lock.json, so npm ci installs it).
       - name: Install landing dependencies
         working-directory: apps/website/ferni-website
         run: npm ci --no-audit --no-fund
@@ -269,71 +700,173 @@ jobs:
         working-directory: apps/website/ferni-website
         run: npm run build:prod
 
+      - name: Cache Playwright chromium
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-chromium-${{ runner.os }}-
+
       - name: Install Playwright chromium
-        run: pnpm playwright install --with-deps --only-shell chromium
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" = "true" ]; then
+            pnpm playwright install-deps chromium
+          else
+            pnpm playwright install --with-deps --only-shell chromium
+          fi
 
       # Fails the deploy if dark mode leaves any text under 3:1 again.
       - name: Check light and dark mode on the built site
         run: pnpm playwright test -c apps/website/ferni-website/playwright.config.ts
 
+      # Authenticate only after dependency installation, build, and Playwright checks pass.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Forward-only guard
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_OLDER: ${{ inputs.allow_older == true }}
+          ALLOW_IDENTICAL: 'true'
+          REASON: ${{ inputs.reason }}
+          QUEUE_TESTED: ${{ needs.gate.outputs.queue_tested }}
+          QUEUE_RUN_ID: ${{ needs.gate.outputs.queue_run_id }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/ci/deploy-forward-guard.sh
+
+      - name: Re-check deploy freeze
+        if: steps.guard.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ALLOW_OLDER: ${{ inputs.allow_older == true }}
+        run: |
+          rc=0
+          reason=$(bash scripts/ci/deploy-freeze.sh gate) || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "::error::frozen: $reason. A rollback started while this deploy ran; aborting upload."
+            echo "### 🧊 frozen: $reason (Firebase Hosting upload aborted)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          [ "$rc" = 0 ] || { echo "::error::Could not read deploy freeze state; aborting upload."; exit 1; }
+
+      - name: Record live version (ferni-landing)
+        id: before
+        if: steps.guard.outputs.deploy == 'true'
+        working-directory: apps/website/ferni-website
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}" --no-audit --no-fund
+          key="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          chmod 600 "$key"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$key" >> "$GITHUB_ENV"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+
+          version=$(firebase hosting:channel:list --site ferni-landing \
+            --project "$FIREBASE_PROJECT_ID" --json 2>/dev/null \
+            | jq -r '.result.channels[]? | select(.name | endswith("/channels/live")) | (.release.version.name // "") | split("/") | last' \
+            2>/dev/null || true)
+          if [ -z "$version" ] || [ "$version" = "null" ]; then
+            echo "::warning::Could not read the live version of ferni-landing"
+            version=""
+          else
+            echo "Live before deploy: ferni-landing@${version}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Deploy landing to Firebase
         id: deploy-landing
-        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0, the commit v0 points to
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
-          channelId: live
-          target: ferni-landing
-          entryPoint: ./apps/website/ferni-website
+        if: steps.guard.outputs.deploy == 'true'
+        working-directory: apps/website/ferni-website
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          delay=5
+          for attempt in 1 2 3; do
+            echo "Deploying hosting:ferni-landing (attempt ${attempt}/3)..."
+            if firebase deploy --only hosting:ferni-landing --project "$FIREBASE_PROJECT_ID" --non-interactive; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Firebase Hosting deploy (ferni-landing) failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::Deploy attempt ${attempt} failed; retrying in ${delay}s..."
+            sleep "$delay"
+            delay=$((delay * 2))
+          done
 
       - name: Health check landing page
         id: health
+        if: steps.guard.outputs.deploy == 'true'
         run: |
           echo "Waiting 10s for deployment propagation..."
           sleep 10
 
           echo "Checking https://ferni.ai..."
-          for i in {1..3}; do
+          for i in 1 2 3; do
             if curl -sf "https://ferni.ai" > /dev/null 2>&1; then
               echo "✅ ferni.ai is healthy"
-              echo "healthy=true" >> $GITHUB_OUTPUT
+              echo "healthy=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "Attempt $i failed, retrying..."
             sleep 5
           done
 
-          echo "healthy=false" >> $GITHUB_OUTPUT
+          echo "healthy=false" >> "$GITHUB_OUTPUT"
           echo "❌ ferni.ai health check failed"
 
+      # Restore the previously recorded live versions via hosting:clone (same-site,
+      # so nothing is copied and no new channel or auth domain is created).
       - name: Rollback on health check failure
-        if: steps.health.outputs.healthy == 'false'
-        run: |
-          echo "⚠️ Health check failed - initiating rollback"
-          npm install -g firebase-tools
-          cd apps/website/ferni-website
-          firebase hosting:rollback --site ferni-landing --confirm || echo "Rollback failed"
-          exit 1
+        if: always() && steps.guard.outputs.deploy == 'true' && steps.deploy-landing.outcome == 'success' && steps.health.outputs.healthy == 'false'
+        working-directory: apps/website/ferni-website
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          VERSION: ${{ steps.before.outputs.version }}
+        run: |
+          echo "⚠️ Health check failed - initiating Firebase Hosting rollback"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
+            echo "::warning::No previous live version recorded for ferni-landing; skipping rollback"
+            exit 1
+          fi
+          firebase hosting:clone "ferni-landing@${VERSION}" ferni-landing:live
+          echo "Rolled ferni.ai back to ferni-landing@${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Deployment summary
-        if: steps.health.outputs.healthy == 'true'
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true'
         run: |
-          echo "## 🌐 Landing Page Deployed (Healthy)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Site | URL | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|------|-----|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Landing | https://ferni.ai | ✅ Healthy |" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## 🌐 Landing Page Deployed (Healthy)"
+            echo ""
+            echo "| Site | URL | Status |"
+            echo "|------|-----|--------|"
+            echo "| Landing | https://ferni.ai | ✅ Healthy |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================================
   # NOTIFY ON FAILURE
   # ============================================================================
   notify-failure:
     name: Notify Failure
-    runs-on: ubuntu-latest
-    needs: [deploy-app, deploy-landing]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    needs: [gate, deploy-app, deploy-landing]
     if: failure()
     steps:
       - name: Send Slack notification
@@ -344,6 +877,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          [ -n "$SLACK_WEBHOOK_URL" ] || exit 0
           jq -n --arg msg "$COMMIT_MSG" --arg url "$RUN_URL" \
             '{text: ("❌ Firebase deploy failed or rolled back: " + $msg + "\n\n🔗 <" + $url + "|View logs>")}' \
             | curl -fsS -X POST "$SLACK_WEBHOOK_URL" \

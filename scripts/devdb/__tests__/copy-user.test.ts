@@ -555,4 +555,24 @@ describe('round 3: the search index, check-in texts, tool-call args', () => {
     });
     expect([...docs.keys()]).toEqual([]);
   });
+
+  it('keeps consent-gated life_outcomes in prod', async () => {
+    expect(COPIED_SUBCOLLECTIONS.has('life_outcomes')).toBe(false);
+    expect(excludedSubcollection('life_outcomes')).toBe(true);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`bogle_users/${REAL}/life_outcomes/sleep_hrv_30d_2026-12-10`]: {
+        domain: 'sleep_hrv',
+        horizonDays: 30,
+        source: 'oura',
+        baselineValue: 50,
+        currentValue: 58,
+        delta: 8,
+        sampleDays: 30,
+        recordedAt: '2026-12-10T00:00:00.000Z',
+        schemaVersion: 1,
+      },
+    });
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
+  });
 });

@@ -20,18 +20,30 @@ export async function handleTTLCleanup(res: ServerResponse): Promise<void> {
 
     const { runTTLCleanup } = await import('../../services/data-hygiene/ttl-cleanup.js');
     const result = await runTTLCleanup();
+    const succeeded = result.success && result.totalErrors === 0;
 
-    log.info(
-      {
-        totalDeleted: result.totalDeleted,
-        totalErrors: result.totalErrors,
-        collectionsProcessed: result.stats.length,
-      },
-      'TTL cleanup completed'
-    );
+    if (succeeded) {
+      log.info(
+        {
+          totalDeleted: result.totalDeleted,
+          totalErrors: result.totalErrors,
+          collectionsProcessed: result.stats.length,
+        },
+        'TTL cleanup completed'
+      );
+    } else {
+      log.error(
+        {
+          totalDeleted: result.totalDeleted,
+          totalErrors: result.totalErrors,
+          collectionsProcessed: result.stats.length,
+        },
+        'TTL cleanup completed with errors'
+      );
+    }
 
-    sendJson(res, 200, {
-      success: result.success,
+    sendJson(res, succeeded ? 200 : 500, {
+      success: succeeded,
       job: 'ttl-cleanup',
       stats: {
         totalDeleted: result.totalDeleted,

@@ -38,6 +38,7 @@ import { HedgedLLM } from './hedged-llm.js';
 import { afterToolHedgeMs } from './after-tool-hedge.js';
 import { installVertexKeepAlive } from './vertex-keepalive.js';
 import { watchSttStream } from './stt-audio-diagnostics.js';
+import { multimodalEotInkProfile } from '../../speech/turn-taking/index.js';
 import type {
   AgentSessionTurnDetection,
   LLMModelConfig,
@@ -336,7 +337,7 @@ export function buildCascadeSTTOptions(
     model: env.CASCADE_STT_MODEL || 'ink-2',
     language: env.CASCADE_STT_LANGUAGE || 'en',
     ...(env.CASCADE_STT_BASE_URL && { baseUrl: env.CASCADE_STT_BASE_URL }),
-    turnDetection: inkTurnProfile(env),
+    turnDetection: multimodalEotInkProfile(inkTurnProfile(env), caller, env),
     ...(caller.phone && phoneAudioMode(env) && { sampleRate: 8000 }),
   };
 }

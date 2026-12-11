@@ -31,6 +31,15 @@
 
 import { llm } from '@livekit/agents';
 
+import type { Env } from '../../config/env-flag.js';
+import {
+  devilsAdvocateEnabled,
+  type PlayfulFrictionDecision,
+  type PlayfulFrictionInput,
+  type PlayfulFrictionSession,
+} from './playful-friction.js';
+
+// prettier-ignore
 export const TURN_STYLE_REMINDER =
   'Keep it short, like a friend on a call: often one sentence, sometimes just a few words ("Again? That cat."), never more than three sentences unless they asked you to explain, plan or tell a story. No paragraph breaks. ' +
   'Start with the substance, not a stock reaction word like Oh, Ugh, Yeah or Hmm. Usually end on a thought, a reaction or an offer rather than a question, and never ask more than one. ' +
@@ -42,21 +51,36 @@ export function turnStyleReminderEnabled(
   return env.TURN_STYLE_REMINDER !== 'off';
 }
 
+interface TurnStyleFrictionOpts {
+  readonly session: PlayfulFrictionSession;
+  readonly input: Omit<PlayfulFrictionInput, 'utterance'>;
+  readonly env?: Env;
+  readonly onDecision?: (decision: PlayfulFrictionDecision) => void;
+}
+
 /** A copy of `chatCtx` whose latest user message ends with the reminder. The input is not changed. */
 export function withTurnStyleReminder(
   chatCtx: llm.ChatContext,
-  reminder: string = TURN_STYLE_REMINDER
+  reminder: string = TURN_STYLE_REMINDER,
+  friction?: TurnStyleFrictionOpts
 ): llm.ChatContext {
   const ctx = chatCtx.copy();
   const items = [...ctx.items];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (item.type !== 'message' || item.role !== 'user') continue;
+    let combined = reminder;
+    if (friction && devilsAdvocateEnabled(friction.env)) {
+      const utterance = item.content.filter((c): c is string => typeof c === 'string').join(' ');
+      const decision = friction.session.evaluate({ ...friction.input, utterance }, friction.env);
+      friction.onDecision?.(decision);
+      if (decision.note) combined = `${reminder} ${decision.note}`;
+    }
     // copy() shares message objects with the original; replace, never mutate.
     items[i] = llm.ChatMessage.create({
       id: item.id,
       role: 'user',
-      content: [...item.content, `\n\n(${reminder})`],
+      content: [...item.content, `\n\n(${combined})`],
       createdAt: item.createdAt,
       transcriptConfidence: item.transcriptConfidence,
     });

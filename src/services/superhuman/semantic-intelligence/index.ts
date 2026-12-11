@@ -251,7 +251,7 @@ export {
   type OpenLoopType,
   type OpenLoopStatus,
 } from './open-loops.js';
-
+export { installForgetOpenLoopsPort } from './forget-open-loops-adapter.js';
 // Ferni Commitments - track Ferni's promises
 export {
   ferniCommitments,

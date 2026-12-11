@@ -39,6 +39,20 @@
 html.gate-first #app,
 html.gate-first #app *,
 html.sign-in-gate-up #app,
-html.sign-in-gate-up #app * {
+html.sign-in-gate-up #app *,
+/* Connect button and roster shimmer stay paused while entrance rules hold opacity: 0 */
+body.app-loaded #app .entrance-controls:not(.entrance-complete) .btn-primary,
+body.app-loaded #app .entrance-roster:not(.entrance-complete) .team-avatar-ring,
+/* Any inert or hidden subtree inside #app (e.g. under a modal/dialog) or a backgrounded tab */
+#app[inert],
+#app[inert] *,
+#app [inert],
+#app [inert] *,
+#app[hidden],
+#app[hidden] *,
+#app [hidden],
+#app [hidden] *,
+html.page-hidden #app,
+html.page-hidden #app * {
   animation-play-state: paused;
 }

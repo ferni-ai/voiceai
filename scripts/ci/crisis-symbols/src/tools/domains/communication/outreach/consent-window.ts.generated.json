@@ -1,0 +1,32 @@
+{
+  "exported": [
+    "ConfirmState",
+    "asksAgain",
+    "classifyFerniTurn",
+    "ferniTurn",
+    "foreclosesReopen",
+    "judgeWindow",
+    "reopenable",
+    "windowState"
+  ],
+  "screened": [
+    "ConfirmState",
+    "asksAgain",
+    "classifyFerniTurn",
+    "ferniTurn",
+    "foreclosesReopen",
+    "judgeWindow",
+    "reopenable",
+    "windowState"
+  ],
+  "previouslyScreened": [
+    "ConfirmState",
+    "asksAgain",
+    "classifyFerniTurn",
+    "ferniTurn",
+    "foreclosesReopen",
+    "judgeWindow",
+    "reopenable",
+    "windowState"
+  ]
+}

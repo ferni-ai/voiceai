@@ -15,6 +15,7 @@ import '../../utils/log-redaction-install.js'; // mask phone numbers in all logs
 import '../../personas/roster/index.js'; // and consented clones' voice ids
 import { createServer, type IncomingMessage, type ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import { getContextService, type ContextRequest, type SearchRequest } from './index.js';
 
 const log = createLogger({ module: 'ContextServer' });
@@ -47,7 +48,7 @@ async function handleBuildContext(body: string): Promise<{ status: number; data:
 
     return { status: 200, data: context };
   } catch (error) {
-    log.error({ error: String(error) }, 'Context build failed');
+    log.error(errorFields(error), 'Context build failed');
     return { status: 500, data: { error: 'Context build failed' } };
   }
 }
@@ -68,7 +69,7 @@ async function handleSearch(body: string): Promise<{ status: number; data: unkno
 
     return { status: 200, data: results };
   } catch (error) {
-    log.error({ error: String(error) }, 'Search failed');
+    log.error(errorFields(error), 'Search failed');
     return { status: 500, data: { error: 'Search failed' } };
   }
 }
@@ -136,7 +137,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       result = { status: 404, data: { error: 'Not found' } };
     }
   } catch (error) {
-    log.error({ error: String(error), url, method }, 'Request handler error');
+    log.error({ ...errorFields(error), url, method }, 'Request handler error');
     result = { status: 500, data: { error: 'Internal server error' } };
   }
 
@@ -155,7 +156,7 @@ async function main(): Promise<void> {
 
   const server = createServer((req, res) => {
     handleRequest(req, res).catch((error) => {
-      log.error({ error: String(error) }, 'Unhandled request error');
+      log.error(errorFields(error), 'Unhandled request error');
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Internal server error' }));
     });
@@ -179,6 +180,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  log.error({ error: String(error) }, 'Fatal error');
+  log.error(errorFields(error), 'Fatal error');
   process.exit(1);
 });

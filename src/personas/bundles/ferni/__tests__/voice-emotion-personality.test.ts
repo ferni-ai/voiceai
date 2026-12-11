@@ -9,7 +9,7 @@ import {
   shouldAvoidThemeForVoice,
   fromVoiceEmotionResult,
   type VoiceEmotionContext,
-} from '../voice-emotion-personality.js';
+} from '../../../shared/voice-emotion-personality.js';
 
 describe('voice-emotion-personality', () => {
   describe('getVoiceEmotionAdjustment', () => {

@@ -1,6 +1,22 @@
 import Foundation
 import simd
 
+/// Silent comedic micro-reactions for the teammate waiting in the corner.
+public enum GuestReaction: String, Equatable, Sendable, CaseIterable {
+    case perk
+    case deadpanBlink
+    case miniCheer
+
+    public static func parse(_ raw: String) -> GuestReaction? {
+        switch raw {
+        case "perk": return .perk
+        case "deadpanBlink", "deadpan_blink": return .deadpanBlink
+        case "miniCheer", "mini_cheer": return .miniCheer
+        default: return nil
+        }
+    }
+}
+
 /// Ferni's body over time: the alive prototype's frame loop, including the
 /// touch, tears, firefly and particles (drawn by the view's overlay), minus
 /// WebAudio (the app plays the cues). Every frame it
@@ -22,6 +38,14 @@ public final class AliveRig {
     public var dark = false
     /// Reading along (the consent sheet): eyes down, slow blinks.
     public var reading = false
+    /// Feature gate mirroring ALIVE_GUEST_REACTIONS (off by default for strict parity).
+    public var guestReactionsEnabled = false
+    /// True while the caller is actively speaking (damps musical sway and drops guest reactions).
+    public var isUserSpeaking = false
+    /// True when crisis, playful-sound, or celebration suppression is active.
+    public var isSuppressed = false
+    /// Optional track tempo in BPM (`50...180`) for subtle resting BPM/2 idle sway.
+    public var musicBpm: Double?
 
     // MARK: State
 
@@ -29,6 +53,26 @@ public final class AliveRig {
     public private(set) var guestPersona: WindowPersona?
     /// Cues for the app (sound, haptics) since the last frame.
     public private(set) var cues: [KeyedCue] = []
+    /// Target envelope for BPM/2 musical sway (`1` when active, snaps to `0` on speech/suppression).
+    public private(set) var musicSwayTarget: Double = 0
+    /// Current smoothly damped musical sway envelope (`0...1`, damps to `0` within 120 ms).
+    public private(set) var musicSwayLevel: Double = 0
+    /// Current squash offset contributed by musical sway (capped at `±0.015`).
+    public private(set) var musicSwaySquash: Double = 0
+    /// Current roll offset (radians) contributed by musical sway (capped at `±0.03`).
+    public private(set) var musicSwayRoll: Double = 0
+
+    nonisolated public static let minMusicBpm: Double = 50
+    nonisolated public static let maxMusicBpm: Double = 180
+    nonisolated public static let maxMusicSwaySquash: Double = 0.015
+    nonisolated public static let maxMusicSwayRoll: Double = 0.03
+    nonisolated public static let musicSwayDampSeconds: Double = 0.12
+
+    /// Validates track BPM into `50...180`, ignoring non-finite or out-of-range values.
+    nonisolated public static func normalizedBpm(_ bpm: Double?) -> Double? {
+        guard let bpm, bpm.isFinite, bpm >= minMusicBpm, bpm <= maxMusicBpm else { return nil }
+        return bpm
+    }
 
     enum Ch: Int, CaseIterable {
         case squash, scale, posY, roll, pitch, yaw, gx, gy, topL, topR, botL, botR, archL, archR,
@@ -47,16 +91,20 @@ public final class AliveRig {
     private var overlay: (id: String, until: Double)?
     private var keyed: (moment: KeyedMoment, start: Double, fired: Int)?
     private var handoff: Handoff?
+    private var guestReaction: (kind: GuestReaction, start: Double, end: Double)?
+    private var musicPhase = 0.0
     private var bodyFrom: SIMD3<Float>, bodyTo: SIMD3<Float>, glowFrom: SIMD3<Float>, glowTo: SIMD3<Float>, colourT = 1.0
 
     struct Guest {
         var x = RigSpring(2.9, k: 90, d: 12), y = RigSpring(-0.45, k: 90, d: 12), s = RigSpring(0.46, k: 120, d: 14)
         var sq = RigSpring(1, k: 170, d: 9), gx = RigSpring(-0.6, k: 500, d: 40), gy = RigSpring(0, k: 500, d: 40)
         var arch = RigSpring(0, k: 300, d: 30)
+        var blink = RigSpring(0, k: 420, d: 34)
+        var roll = RigSpring(0, k: 140, d: 14)
         var blinkAt = -1.0, nextBlink = 0.0
         var leaving: Double?
         mutating func step(_ dt: Double) {
-            for kp in [\Guest.x, \.y, \.s, \.sq, \.gx, \.gy, \.arch] { self[keyPath: kp].step(dt) }
+            for kp in [\Guest.x, \.y, \.s, \.sq, \.gx, \.gy, \.arch, \.blink, \.roll] { self[keyPath: kp].step(dt) }
         }
     }
 
@@ -99,6 +147,7 @@ public final class AliveRig {
     /// takes the call while the one before waits small in the corner.
     public func handOff(to: WindowPersona) {
         guard to != persona, handoff == nil else { return }
+        guestReaction = nil
         let fromCorner = guestPersona == to
         if !fromCorner {
             guestPersona = to
@@ -110,9 +159,44 @@ public final class AliveRig {
         flash("intrigued", seconds: 0.1)
     }
 
+    /// Triggers a silent comedic reaction on the corner teammate. Clean no-op
+    /// when ALIVE_GUEST_REACTIONS is off, no guest is present, a handoff is active,
+    /// or the rig is suppressed / caller is speaking / Reduce Motion is enabled.
+    @discardableResult
+    public func reactGuest(_ reaction: GuestReaction) -> Bool {
+        guard guestReactionsEnabled, guestPersona != nil, handoff == nil,
+              !isUserSpeaking, !isSuppressed, !reduceMotion, !still else { return false }
+        let m = motion
+        switch reaction {
+        case .perk:
+            g.sq.v += 2.2 * m
+            g.sq.t = 1 + 0.08 * m
+            g.arch.t = 0.25 * m
+            g.blink.t = 0
+            g.roll.t = 0.14 * m
+            guestReaction = (.perk, time, time + 0.55)
+        case .deadpanBlink:
+            g.sq.t = 1 - 0.03 * m
+            g.arch.t = 0
+            g.blink.t = 1
+            g.roll.t = -0.08 * m
+            guestReaction = (.deadpanBlink, time, time + 0.42)
+        case .miniCheer:
+            g.sq.v += 2.8 * m
+            g.roll.v += 1.2 * m
+            g.sq.t = 1 + 0.10 * m
+            g.arch.t = 0.75 * m
+            g.blink.t = 0
+            g.roll.t = 0.18 * m
+            guestReaction = (.miniCheer, time, time + 0.65)
+        }
+        return true
+    }
+
     /// The teammate in the corner steps out (the call ended).
     public func dismissGuest() {
         guard guestPersona != nil, handoff == nil else { return }
+        guestReaction = nil
         g.x.t = -2.8
         g.leaving = time + 0.7
     }
@@ -279,7 +363,9 @@ public final class AliveRig {
         }
 
         let breathing = still ? 0 : breath(face) * m
-        self[.squash].t = face.squash + breathing + env * 0.04 * m
+        stepMusicSway(dt, m: m)
+        self[.squash].t = face.squash + breathing + env * 0.04 * m + musicSwaySquash
+        if musicSwayRoll != 0 { self[.roll].t += musicSwayRoll }
         self[.posY].t = face.posY + (still ? 0 : sin(now * 1.05) * 0.03 * m) + env * 0.02 * m
         // Connecting: he leans in, his light rising, eyes up for whoever is coming.
         self[.glow].t = face.glow + env * 0.45 + (activity == .arriving ? 0.3 * m : 0)
@@ -402,16 +488,86 @@ public final class AliveRig {
         handoff = h
     }
 
+    private func stepMusicSway(_ dt: Double, m: Double) {
+        guard guestReactionsEnabled else {
+            musicSwayTarget = 0
+            musicSwayLevel = 0
+            musicSwaySquash = 0
+            musicSwayRoll = 0
+            return
+        }
+        let bpm = Self.normalizedBpm(musicBpm)
+        let resting = activity == .idle || activity == .listening
+        let active = bpm != nil && resting && !isUserSpeaking && !isSuppressed && !reduceMotion && !still
+        musicSwayTarget = active ? 1 : 0
+        if let bpm, active {
+            musicPhase = (musicPhase + dt * 2 * .pi * (bpm / 120.0)).truncatingRemainder(dividingBy: 2 * .pi)
+        }
+        let step = dt / Self.musicSwayDampSeconds
+        if musicSwayTarget > musicSwayLevel {
+            musicSwayLevel = min(musicSwayTarget, musicSwayLevel + step)
+        } else {
+            musicSwayLevel = max(musicSwayTarget, musicSwayLevel - step)
+        }
+        if musicSwayLevel <= 0 {
+            musicSwaySquash = 0
+            musicSwayRoll = 0
+            return
+        }
+        musicSwaySquash = clamp(sin(musicPhase) * Self.maxMusicSwaySquash * musicSwayLevel * m,
+                                -Self.maxMusicSwaySquash, Self.maxMusicSwaySquash)
+        musicSwayRoll = clamp(cos(musicPhase) * Self.maxMusicSwayRoll * musicSwayLevel * m,
+                              -Self.maxMusicSwayRoll, Self.maxMusicSwayRoll)
+    }
+
     private func stepGuest(_ dt: Double, m: Double) {
-        guard guestPersona != nil else { return }
+        guard guestPersona != nil else {
+            guestReaction = nil
+            return
+        }
+        if guestReactionsEnabled {
+            if isUserSpeaking || isSuppressed || reduceMotion || still || handoff != nil {
+                if guestReaction != nil {
+                    guestReaction = nil
+                    g.arch.t = 0; g.blink.t = 0; g.roll.t = 0
+                }
+            } else if let r = guestReaction {
+                if time >= r.end {
+                    guestReaction = nil
+                    g.arch.t = 0; g.blink.t = 0; g.roll.t = 0
+                } else {
+                    let elapsed = time - r.start
+                    switch r.kind {
+                    case .perk:
+                        g.sq.t = 1 + 0.08 * m
+                        g.arch.t = 0.25 * m
+                        g.blink.t = 0
+                        g.roll.t = 0.14 * m
+                    case .deadpanBlink:
+                        g.sq.t = 1 - 0.03 * m
+                        g.arch.t = 0
+                        g.blink.t = elapsed < 0.24 ? 1 : 0
+                        g.roll.t = (elapsed < 0.24 ? -0.08 : -0.04) * m
+                    case .miniCheer:
+                        g.sq.t = 1 + 0.10 * m
+                        g.arch.t = 0.75 * m
+                        g.blink.t = 0
+                        g.roll.t = 0.18 * m * sin(elapsed * 2 * .pi / 0.32)
+                    }
+                }
+            }
+        } else if guestReaction != nil {
+            guestReaction = nil
+            g.arch.t = 0; g.blink.t = 0; g.roll.t = 0
+        }
         let steps = Int((dt / (1.0 / 240)).rounded(.up))
         for _ in 0..<steps { g.step(dt / Double(max(steps, 1))) }
         let mainX = self[.stageX].x + self[.posX].x * 0.35, mainY = self[.stageY].x + self[.posY].x
         g.gx.t = clamp((mainX - g.x.x) * 0.35, -0.8, 0.8)      // the teammate watches whoever is talking
         g.gy.t = clamp((mainY - g.y.x) * 0.3, -0.5, 0.5)
-        if handoff == nil { g.sq.t = 1 + sin(time * 2 * .pi / 4.4 + 1.3) * 0.008 * m }
+        if handoff == nil, guestReaction == nil { g.sq.t = 1 + sin(time * 2 * .pi / 4.4 + 1.3) * 0.008 * m }
         if time > g.nextBlink { g.blinkAt = time; g.nextBlink = time + rng.range(2.8, 6.5) }
-        if let leaving = g.leaving, time >= leaving { guestPersona = nil; g = Guest() }
+        if let leaving = g.leaving, time >= leaving { guestPersona = nil; guestReaction = nil; g = Guest() }
     }
 
     // MARK: Blinks and keyed moments
@@ -484,10 +640,12 @@ public final class AliveRig {
                        lid(self[.botL].x + blink * 0.15 + env * 0.2), lid(self[.botR].x + blink * 0.15 + env * 0.2))
         u.poke = SIMD4(SIMD3<Float>(pokeDir), Float(clamp(self[.poke].x, -0.6, 0.6)))
         if let guest = guestPersona {
+            let autoBlink = clamp(1 - abs(time - g.blinkAt - 0.075) / 0.075, 0, 1)
+            let guestBlink = guestReactionsEnabled ? clamp(max(autoBlink, g.blink.x), 0, 1) : autoBlink
+            let guestRoll = guestReactionsEnabled ? Float(clamp(g.roll.x, -0.35, 0.35)) : 0
             u.guest = SIMD4(Float(g.x.x), Float(g.y.x), Float(g.s.x), 1)
-            u.guestEye = SIMD4(Float(g.gx.x), Float(g.gy.x), Float(clamp(1 - abs(time - g.blinkAt - 0.075) / 0.075, 0, 1)),
-                               Float(clamp(g.sq.x, 0.6, 1.5)))
-            u.guestCol = SIMD4(Self.colours(guest).body, 0)
+            u.guestEye = SIMD4(Float(g.gx.x), Float(g.gy.x), Float(guestBlink), Float(clamp(g.sq.x, 0.6, 1.5)))
+            u.guestCol = SIMD4(Self.colours(guest).body, guestRoll)
         }
         return u
     }

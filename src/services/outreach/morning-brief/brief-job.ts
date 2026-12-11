@@ -26,6 +26,7 @@ import { timezoneOf } from '../proactive-channels/proactive-tick.js';
 import { isUserQuiet, quietEndsAt, savedQuietHours, type QuietHoursUser } from '../quiet-hours.js';
 import { composeMorningBriefSegments, joinSegments, type MorningBriefInput } from './compose.js';
 import { storedTextForOwner } from '../../../tools/domains/proactive/outreach/index.js';
+import { compileOutreachMessage, isOutreachVoiceCompilerOn } from '../outreach-voice-compiler.js';
 import { freshDay, type DayRefs, type DropReason, type FreshnessReads } from './freshness.js';
 
 const log = createLogger({ module: 'MorningBrief' });
@@ -249,13 +250,24 @@ export async function runMorningBriefs(
         deps.freshness?.consume(userId, fresh.spent).catch((e: unknown) => {
           log.warn({ error: String(e) }, 'Morning brief mentions not spent');
         });
-      const body = briefToSend({ ...day, timeZone: zone, name: firstName(user) }, userId, deps.env);
-      if (!body) {
+      const userName = firstName(user);
+      const rawBody = briefToSend({ ...day, timeZone: zone, name: userName }, userId, deps.env);
+      if (!rawBody) {
         // Everything left was already dealt with: no text today, never an empty one.
         if (Object.keys(fresh.dropped).length) await spend();
         await release(Object.keys(fresh.dropped).length ? 'all-stale' : 'nothing-today');
         continue;
       }
+      const compilerOn = isOutreachVoiceCompilerOn(deps.env);
+      const body = compilerOn
+        ? compileOutreachMessage({
+            personaId: ALEX,
+            channel: 'sms',
+            surface: 'morning-brief',
+            draft: rawBody,
+            userName,
+          }).text
+        : rawBody;
       composed++;
       report.segments.events += day.events.length;
       report.segments.due += day.reminders.length;
@@ -278,9 +290,18 @@ export async function runMorningBriefs(
         skip('recently-sent');
         continue;
       }
+      const pushBody = compilerOn
+        ? compileOutreachMessage({
+            personaId: ALEX,
+            channel: 'push',
+            surface: 'morning-brief',
+            draft: rawBody,
+            userName,
+          }).text
+        : body;
       const pushed = await deps.sendPush(userId, {
         title: 'Morning from Alex',
-        body,
+        body: pushBody,
         personaId: ALEX,
         data: { action: 'morning_brief' },
       });

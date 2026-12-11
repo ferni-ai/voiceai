@@ -22,6 +22,9 @@ env:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -32,6 +35,7 @@ jobs:
     name: Lighthouse Audit
     # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # The repo's default token is read-only; the "Comment on PR" step needs write.
     permissions:
       contents: read
@@ -208,6 +212,7 @@ jobs:
     if: ${{ vars.OPTIONAL_CI != 'off' }}
     name: Axe Accessibility Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout

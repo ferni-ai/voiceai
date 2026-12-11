@@ -37,6 +37,8 @@ export const PR_ONLY_CANCEL = "${{ github.event_name == 'pull_request' }}";
 
 /** Workflows allowed a different block, and why. */
 export const ALLOWED = {
+  'blog-approval.yml':
+    'never cancels: an approval run arms auto-merge and must finish; non-blog-approved labels get their own run_id group',
   'pr-flow.yml': 'runs only on pull_request, so cancel-in-progress: true is already PR-only',
   'staging-cleanup.yml':
     'never cancels: a cleanup cut short leaves a PR preview running; grouped per PR',
@@ -48,6 +50,8 @@ export const ALLOWED = {
 
 /** Workflows allowed a job that skips on a label event, and why. */
 export const LABEL_SKIP_ALLOWED = {
+  'blog-approval.yml':
+    'arms auto-merge only on the blog-approved label for in-repo blog/draft-* PRs; not a required check, so a skipped run stands in for no verdict',
   'staging.yml':
     'preview deploy runs only for the preview label; a deploy, not a gate, so a skipped run stands in for no verdict',
 };

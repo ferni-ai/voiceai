@@ -59,6 +59,15 @@ export function lastTextOf(entries: OutreachLogEntry[]): string | undefined {
   return [...entries].filter((e) => e.text).sort((a, b) => b.at.localeCompare(a.at))[0]?.text;
 }
 
+/** Up to the last N sent texts, oldest to newest, for opener-variation checks. */
+export function recentTextsOf(entries: OutreachLogEntry[], limit = 5): string[] {
+  return [...entries]
+    .filter((e): e is OutreachLogEntry & { text: string } => Boolean(e.text))
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .slice(-limit)
+    .map((e) => e.text);
+}
+
 function logOf(userId: string): FirebaseFirestore.CollectionReference {
   const db = getFirestoreDb();
   if (!db) throw new Error('Firestore not available');
