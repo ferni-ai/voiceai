@@ -114,6 +114,7 @@ describe('measure + regressions', () => {
     const dir = tree({
       'src/agents/new-reader.ts': READER,
       'src/services/safety/kernel-reader.ts': READER,
+      'src/safety/resources/registry.ts': READER,
       'src/agents/__tests__/reader.test.ts': READER,
       'src/agents/clean.ts': CLEAN,
     });
