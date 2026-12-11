@@ -94,7 +94,6 @@
   "src/agents/shared/tool-executors/productivity-time-bridge.ts",
   "src/agents/shared/tool-executors/settings-executor.ts",
   "src/agents/shared/vad-semantic-endpointer.ts",
-  "src/agents/shared/warm-greeting.ts",
   "src/agents/voice-agent-entry/__tests__/participant-wait.test.ts",
   "src/agents/voice-agent-entry/__tests__/run-until-call-ends.sdk.test.ts",
   "src/agents/voice-agent-entry/__tests__/sip-caller.test.ts",

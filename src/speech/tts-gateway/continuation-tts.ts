@@ -16,7 +16,12 @@ import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { ReadableStream } from 'node:stream/web';
 
-import { findChunkEnd, findFirstChunkEnd, findFirstWordEnd } from './chunk-boundary.js';
+import {
+  findChunkEnd,
+  findFirstChunkEnd,
+  findFirstWordEnd,
+  isShortVocativeOpening,
+} from './chunk-boundary.js';
 import { leadSilenceTrimEnabled, trimLeadingSilence } from './lead-silence.js';
 import { decideEmotion, STABLE_EMOTIONS } from './director/emotion.js';
 import { withFallingVocative } from './name-intonation.js';
@@ -251,6 +256,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     let pending: Promise<{ done: boolean; value?: string }> | undefined;
     let firstTextAt: number | undefined;
     let waitExpired = false;
+    let vocativeGraceUsed = false;
     try {
       while (!stopped) {
         pending ??= reader.read();
@@ -258,14 +264,12 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
         if (first && buffer && firstTextAt !== undefined && !waitExpired) {
           // The first words are written but no clause break yet: wait a moment
           // for one, then send at a word boundary rather than hold them.
+          const wait = firstTextAt + waitMs - Date.now();
           let timer: ReturnType<typeof setTimeout> | undefined;
           next = await Promise.race([
             pending,
             new Promise<typeof WAIT_EXPIRED>((resolve) => {
-              timer = setTimeout(
-                () => resolve(WAIT_EXPIRED),
-                Math.max(0, waitMs - (Date.now() - firstTextAt!))
-              );
+              timer = setTimeout(() => resolve(WAIT_EXPIRED), Math.max(0, wait));
             }),
           ]);
           clearTimeout(timer);
@@ -273,10 +277,16 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
           next = await pending;
         }
         if (next === WAIT_EXPIRED) {
-          waitExpired = true;
           const end =
             findFirstWordEnd(buffer, MIN_FIRST_CHUNK) ??
             findFirstWordEnd(buffer, MIN_EXPIRED_FIRST_CHUNK);
+          // Give a bare opening vocative ("Hey Seth, ") one bounded grace wait so the next word joins it.
+          if (end !== null && !vocativeGraceUsed && isShortVocativeOpening(buffer.slice(0, end))) {
+            vocativeGraceUsed = true;
+            firstTextAt = Date.now() - Math.max(0, waitMs - Math.min(100, waitMs));
+            continue;
+          }
+          waitExpired = true;
           if (end !== null) {
             push(buffer.slice(0, end));
             buffer = buffer.slice(end);
