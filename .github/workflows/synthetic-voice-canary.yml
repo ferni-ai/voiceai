@@ -30,6 +30,10 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: synthetic-voice-canary-dispatch-${{ github.event.schedule || inputs.target_env || 'dev' }}
+  cancel-in-progress: false
+
 jobs:
   resolve-targets:
     if: github.event_name == 'workflow_dispatch' || vars.SYNTHETIC_VOICE_CANARY == 'on'
