@@ -129,6 +129,8 @@ describe('firestore index drift', () => {
           'superhuman_cache.expiresAt',
           'tool_executions.expiresAt',
         ].map(groupOverride),
+        // the comms ledger's 30-day expiry (comms-ledger.ts), not deployed yet
+        'field override comms_ledger.expireAt [TTL policy] indexes=[ASCENDING/COLLECTION, DESCENDING/COLLECTION]',
         'field override memory_vectors.text indexes=[none (exempt)]',
         'field override unified_memories.content indexes=[none (exempt)]',
         'field override vectors.text indexes=[none (exempt)]',
