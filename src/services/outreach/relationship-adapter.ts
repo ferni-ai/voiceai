@@ -375,7 +375,7 @@ export function addNickname(userId: string, nickname: string): void {
     profile.memory.nicknames.push(nickname);
     relationshipStore.set(userId, profile);
 
-    log.debug({ userId, nickname }, 'Added nickname');
+    log.debug({ userId, nicknames: profile.memory.nicknames.length }, 'Added nickname');
   }
 }
 

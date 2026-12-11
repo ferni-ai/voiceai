@@ -101,7 +101,7 @@ export function recordMention(
   if (!person) {
     person = createPerson(name);
     graph.people.set(person.id, person);
-    log.debug({ userId, name }, 'New person added to social graph');
+    log.debug({ userId, personId: person.id }, 'New person added to social graph');
   }
 
   // Update person
@@ -574,7 +574,7 @@ export function addImportantDate(
   person.importantDates.push({ date, type, label });
   person.updatedAt = new Date();
 
-  log.info({ userId, personName, date, type }, 'Important date added');
+  log.info({ userId, personId: person.id, type }, 'Important date added');
   return true;
 }
 

@@ -138,7 +138,6 @@ const PENDING_3215B: Record<string, string[]> = {
     'commitment: commitment.summary',
     'summary: commitment.summary',
   ],
-  'src/services/superhuman/relationship-network.ts': ['personName: newPerson.name'],
   'src/services/superhuman/semantic-intelligence/relationship-graph.ts': ['person: person.name'],
   'src/tools/domains/communication/outreach/multi-outreach.ts': [
     'contact: contact.name',

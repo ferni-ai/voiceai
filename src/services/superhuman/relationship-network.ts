@@ -473,10 +473,7 @@ export async function recordMention(
   };
 
   await savePerson(newPerson);
-  log.info(
-    { userId, personName: newPerson.name, type: newPerson.type },
-    '👤 New person in network'
-  );
+  log.info({ userId, personId: newPerson.id, type: newPerson.type }, '👤 New person in network');
   return newPerson;
 }
 
@@ -664,7 +661,7 @@ export async function checkAndTriggerReconnectionOutreach(userId: string): Promi
         if (result) {
           triggeredCount++;
           log.info(
-            { userId, personName: opportunity.personName },
+            { userId, personId: opportunity.personId },
             '🎭 Triggered group outreach for reconnection'
           );
         }
