@@ -86,31 +86,9 @@ const PENDING_THIRD_PARTY: Calls = {
   ],
   'src/api/twilio-routes.ts': ['recipientName: info.recipientName'],
   'src/api/v1/integrations/handler.ts': ['personName: personName'],
-  'src/intelligence/context-builders/family/family-wellbeing-context.ts': [
-    'familyMemberName: schedule.familyMemberName',
-  ],
-  'src/intelligence/context-builders/family/special-dates-awareness.ts': [
-    'contactName: specialDate.contactName',
-  ],
   'src/services/contacts/personalized-outreach.ts': [
     'contactName: context.contact.name',
     'contactName: msg.contactName',
-  ],
-  'src/services/family/family-checkin-caller.ts': [
-    'familyMember: schedule.familyMemberName',
-    'familyMember: schedule.familyMemberName',
-    'familyMember: schedule.familyMemberName',
-    'familyMember: schedule.familyMemberName',
-  ],
-  'src/services/family/family-checkin-summary.ts': [
-    'familyMemberName: familyMemberName',
-    'familyMemberName: familyMemberName',
-  ],
-  'src/services/family/family-context-sharing.ts': ['fromName: params.fromName'],
-  'src/services/family/family-messages.ts': ['fromName: data.fromName'],
-  'src/services/family/proactive-family-checkin.ts': [
-    'familyMemberName: input.familyMemberName',
-    'familyMemberName: schedule.familyMemberName',
   ],
   'src/services/outreach/relationship-adapter.ts': ['nickname: nickname'],
   'src/services/predictive-insights/relationship-health.ts': ['personName: personName'],

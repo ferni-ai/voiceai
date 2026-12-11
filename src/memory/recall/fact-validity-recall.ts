@@ -19,6 +19,10 @@ import { memoryValidityOn } from '../dynamic/fact-validity.js';
 export interface FactValidity {
   validAt?: string;
   invalidAt?: string;
+  /** Set by the nightly validity job once the fact's window has ended. */
+  validityState?: string;
+  /** Caller-calendar date label written by the nightly job (e.g. "Thursday (Dec 3)"). */
+  pastDateLabel?: string;
 }
 
 /** Words that ask about how things were, as whole words. */
@@ -35,11 +39,14 @@ export function validityFields(doc: Record<string, unknown>, env: Env = process.
   return {
     ...(typeof doc.validAt === 'string' && { validAt: doc.validAt }),
     ...(typeof doc.invalidAt === 'string' && { invalidAt: doc.invalidAt }),
+    ...(typeof doc.validityState === 'string' && { validityState: doc.validityState }),
+    ...(typeof doc.pastDateLabel === 'string' && { pastDateLabel: doc.pastDateLabel }),
   };
 }
 
-/** True when the fact's invalidAt has passed. */
+/** True when the fact's invalidAt has passed or the nightly job marked it past. */
 export function isClosed(fact: FactValidity, now: number): boolean {
+  if (fact.validityState === 'past') return true;
   const end = fact.invalidAt ? Date.parse(fact.invalidAt) : NaN;
   return Number.isFinite(end) && end <= now;
 }
@@ -52,13 +59,21 @@ const MARKS: Record<EventState, string> = {
 
 /**
  * Where a dated fact stands at `now`, for the recall note: an event (both
- * fields) is coming up, under way or already happened; a fact with only an
- * end that has passed is no longer true. Nothing else is marked.
+ * fields) is coming up, under way or already happened (with the caller-zone
+ * date label when the nightly job recorded it); a fact with only an end that
+ * has passed is no longer true. Nothing else is marked.
  */
 export function validityMark(fact: FactValidity, now: number): string {
   const [start, end] = [Date.parse(fact.validAt ?? ''), Date.parse(fact.invalidAt ?? '')];
   if (Number.isFinite(start) && Number.isFinite(end) && start < end) {
-    return MARKS[eventState({ start, endExclusive: end }, now)];
+    const state =
+      fact.validityState === 'past' ? 'past' : eventState({ start, endExclusive: end }, now);
+    if (state === 'past' && fact.pastDateLabel) {
+      return `${MARKS.past} (on ${fact.pastDateLabel})`;
+    }
+    return MARKS[state];
   }
-  return Number.isFinite(end) && end <= now ? ' [no longer true]' : '';
+  return (Number.isFinite(end) && end <= now) || fact.validityState === 'past'
+    ? ' [no longer true]'
+    : '';
 }

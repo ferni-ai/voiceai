@@ -313,6 +313,36 @@ depth and this check is the guarantee.
 | Runner | ubuntu-latest |
 | Duration | ~3 min |
 
+### app-checks.yml
+
+**Purpose:** Path-filtered PR and push checks for secondary portals, extensions, Swift macOS packages, and tooling packages (`marketing`, `swift`, `marketplace`, `shared-types`, `ml-training`, `developers-portal`, `marketplace-portal`, `design-system-portal`, `figma-plugin`, `vscode-extension`).
+
+| Property | Value |
+|----------|-------|
+| Trigger | Push to main / PR touching each app's folder, manual |
+| Runner | `ubuntu-latest` (`macos-26` for `swift`) |
+| Duration | ~2–5 min per changed app |
+
+### build-apps.yml
+
+**Purpose:** Native iOS build, simulator unit tests (`scripts/ci-test.sh`), gating iPhone XCUITest accessibility/UI audit (`scripts/ui-audit.sh gate`), reported iPad accessibility audit (`audit-ipad`), archive self-tests, and unsigned Release archives on tags/manual runs.
+
+| Property | Value |
+|----------|-------|
+| Trigger | Push/PR touching `apps/ios-native/**`, `v*` tags, manual (skipped in merge queue) |
+| Runner | `macos-26` |
+| Duration | ~20–45 min |
+
+### android-twa.yml
+
+**Purpose:** Builds the Android Trusted Web Activity AAB/universal APK and verifies its signing certificate SHA-256 against `vars.ANDROID_CERT_SHA256`, matching `/.well-known/assetlinks.json` emitted by `apps/web/scripts/asset-links.ts` and deployed by `deploy-firebase.yml`.
+
+| Property | Value |
+|----------|-------|
+| Trigger | Push/PR touching `apps/android-twa/**`, manual |
+| Runner | `ubuntu-latest` |
+| Duration | ~5 min |
+
 Token drift has no workflow of its own: `pnpm tokens:drift` runs in ci.yml's
 Frontend Quality job (required, PRs, merge queue and nightly).
 

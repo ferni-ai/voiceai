@@ -70,13 +70,7 @@ export async function analyzeCheckinCall(
   sponsorName: string,
   relationship: string
 ): Promise<CallAnalysis> {
-  log.debug(
-    {
-      familyMemberName,
-      messageCount: transcript.length,
-    },
-    'Analyzing check-in call'
-  );
+  log.debug({ messageCount: transcript.length }, 'Analyzing check-in call');
 
   try {
     // Try LLM-based analysis first
@@ -90,7 +84,6 @@ export async function analyzeCheckinCall(
     if (llmAnalysis) {
       log.info(
         {
-          familyMemberName,
           mood: llmAnalysis.mood,
           topicCount: llmAnalysis.topics.length,
           concernCount: llmAnalysis.concerns.length,

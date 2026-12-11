@@ -18,6 +18,7 @@ export type {
   EmotionalDimensions,
   EnergyAnalysis,
   MetricsState,
+  ParalinguisticEventKind,
   PauseAnalysis,
   PitchAnalysis,
   ProsodyFeatures,
@@ -31,7 +32,14 @@ export type {
 // MAIN ANALYZER
 // ============================================================================
 
-export { AudioProsodyAnalyzer, default, NATIVE_VOICE_QUALITY } from './analyzer.js';
+export {
+  AudioProsodyAnalyzer,
+  default,
+  NATIVE_VOICE_QUALITY,
+  rustParalinguisticDspOn,
+} from './analyzer.js';
+
+export { getCallerProsodyTracker, registerCallerProsodyCleanup } from './caller-prosody.js';
 
 // ============================================================================
 // SESSION MANAGEMENT

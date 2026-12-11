@@ -32,7 +32,7 @@ export interface WindowSample {
 
 export type SloWindowSamples = Readonly<Partial<Record<WindowKey, WindowSample>>>;
 
-export type SuppressionReason = 'zero_denominator' | 'insufficient_volume' | 'missing_window';
+type SuppressionReason = 'zero_denominator' | 'insufficient_volume' | 'missing_window';
 
 export interface WindowRuleEvaluation {
   readonly ruleId: BurnRuleId;
@@ -95,7 +95,7 @@ export function validateSamples(samples: SloWindowSamples, sloId: SloId): void {
  * Computes error-budget burn rate for a single measurement window.
  * Returns `0` when `totalEvents === 0` (zero-denominator safe).
  */
-export function computeBurnRate(sample: WindowSample, errorBudget: number): number {
+function computeBurnRate(sample: WindowSample, errorBudget: number): number {
   assertValidSample(sample, 'sample');
   if (!Number.isFinite(errorBudget) || errorBudget <= 0 || errorBudget >= 1) {
     throw new RangeError('errorBudget must be a finite number strictly between 0 and 1');

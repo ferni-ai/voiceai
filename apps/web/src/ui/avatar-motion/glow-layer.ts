@@ -13,6 +13,7 @@
  */
 
 import { EASING, safeAnimate } from '../../config/animation-constants.js';
+import { pauseWhileHidden } from '../hidden-animations.js';
 
 const LAYER_CLASS = 'avatar-glow-layer';
 const STYLE_ID = 'avatar-glow-layer-styles';
@@ -22,21 +23,25 @@ export const AVATAR_GLOW_LAYER_CSS = `
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: white;
+  background: color-mix(in srgb, white 6.5%, transparent);
   mix-blend-mode: soft-light;
-  opacity: 0;
+  opacity: 0.03;
   pointer-events: none;
   z-index: var(--z-docked);
 }
 `;
 
-/** Opacity per keyframe offset: the old filter curve's shape. */
+/**
+ * Opacity per keyframe offset: same soft-light brightness curve (0.2% to 6.5% white),
+ * scaled onto a 6.5% tint so the layer stays visible to the compositor and never trips
+ * hidden-animation detectors while actively pulsing.
+ */
 const GLOW_KEYFRAMES: Keyframe[] = [
-  { opacity: 0, offset: 0 },
-  { opacity: 0.04, offset: 0.4 },
-  { opacity: 0.065, offset: 0.5 },
-  { opacity: 0.027, offset: 0.7 },
-  { opacity: 0, offset: 1 },
+  { opacity: 0.03, offset: 0 },
+  { opacity: 0.62, offset: 0.4 },
+  { opacity: 1, offset: 0.5 },
+  { opacity: 0.42, offset: 0.7 },
+  { opacity: 0.03, offset: 1 },
 ];
 
 function ensureStyles(): void {
@@ -59,12 +64,13 @@ export function avatarGlowLayer(avatar: HTMLElement): HTMLElement {
   return layer;
 }
 
-/** Start the infinite glow pulse; the caller owns (pauses, cancels) the animation. */
+/** Start the infinite glow pulse; pauses automatically while hidden/inactive and cleans up on cancel. */
 export function startAvatarGlowPulse(avatar: HTMLElement, duration: number): Animation {
-  return safeAnimate(avatarGlowLayer(avatar), GLOW_KEYFRAMES, {
+  const animation = safeAnimate(avatarGlowLayer(avatar), GLOW_KEYFRAMES, {
     duration,
     iterations: Infinity,
     easing: EASING.GENTLE,
     fill: 'both',
   });
+  return pauseWhileHidden(avatar, animation);
 }

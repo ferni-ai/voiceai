@@ -100,7 +100,21 @@
     "src/utils/cognitive-metrics.ts": ["exports"],
     // The one owner-keyed write-hold check, built before its caller: only its tests call
     // writeHold until the held-write guard does. Remove this entry in that PR.
-    "src/utils/write-hold.ts": ["exports", "types"]
+    "src/utils/write-hold.ts": ["exports", "types"],
+    // #3682 Wave 2 staged ontology core public API (PR 2.1 + PR 2.3): shared IDs/primitives,
+    // entity hygiene, concept lattice, and evolution surface consumed by stacked Wave 2/3/4
+    // wiring PRs. Remove these entries once Wave 2/3 live callers are wired.
+    "src/memory/ontology/index.ts": ["exports", "types"],
+    "src/memory/ontology/domain/ids.ts": ["exports", "types"],
+    "src/memory/ontology/domain/primitives.ts": ["exports", "types"],
+    "src/memory/ontology/domain/entity-hygiene.ts": ["exports", "types"],
+    "src/memory/ontology/domain/concept-schema.ts": ["exports"],
+    "src/memory/ontology/domain/concept-lattice.ts": ["exports"],
+    "src/memory/ontology/domain/core-seed-concepts.ts": ["exports"],
+    "src/memory/ontology/use-cases/entity-writer.ts": ["exports", "types"],
+    "src/memory/ontology/use-cases/concept-promotion.ts": ["exports"],
+    "src/memory/ontology/use-cases/concept-merge-split.ts": ["exports"],
+    "src/memory/ontology/adapters/firestore/entity-store.ts": ["exports"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],

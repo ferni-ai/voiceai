@@ -20,10 +20,32 @@ import {
   ACTION_TYPES,
   type ActionPreview,
 } from '../services/automation/trust-level-system.js';
+import { bridgeTrustLevelCheck, isUnifiedActionGateEnabled } from '../services/actions/index.js';
 
 const log = createLogger({ module: 'ActionRoutes' });
 
 const ACTIONS_PREFIX = '/api/actions';
+
+function maybeGateActionCheck(
+  res: ServerResponse,
+  userId: string,
+  actionType: string,
+  preview: ActionPreview
+): boolean {
+  if (!isUnifiedActionGateEnabled()) return false;
+  const gateCheck = bridgeTrustLevelCheck({ userId, actionType, payload: { ...preview } });
+  if (!gateCheck.delegated || (!gateCheck.blocked && !gateCheck.requiresApproval)) return false;
+  sendJsonResponse(res, gateCheck.blocked ? 403 : 200, {
+    allowed: false,
+    requiresApproval: !gateCheck.blocked,
+    blocked: gateCheck.blocked,
+    reasonCode: gateCheck.reasonCode,
+    tier: gateCheck.tier,
+    actionId: gateCheck.actionId,
+    actionHash: gateCheck.actionHash,
+  });
+  return true;
+}
 
 /**
  * Check if a pathname is an action route
@@ -173,6 +195,8 @@ export async function handleActionRoutes(
         });
         return true;
       }
+
+      if (maybeGateActionCheck(res, userId, actionType, preview)) return true;
 
       const result = await checkActionPermission(userId, actionType, preview);
 

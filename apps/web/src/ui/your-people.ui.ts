@@ -18,8 +18,6 @@ import { openRelationshipCard } from './relationship-card.ui.js';
 import { openAddPerson } from './add-person.ui.js';
 import { openRelationshipInsights } from './relationship-insights.ui.js';
 import { openImportContacts } from './import-contacts.ui.js';
-import { shouldUseDemoData } from '../utils/environment.js';
-import { getAllMockContacts, MOCK_NUDGES } from '../data/mock-contacts.ts';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { parseNudgesResponse, type Nudge } from './your-people-nudges.js';
@@ -1163,27 +1161,15 @@ async function loadPeopleData(): Promise<void> {
   state.error = null;
   render();
 
-  const useMockData = shouldUseDemoData();
-
   try {
     // Load contacts
     const contactsRes = await settleWithin(apiFetch('/api/contacts'));
     if (contactsRes.ok) {
       const contactsData = await contactsRes.json();
       const contacts = Array.isArray(contactsData) ? contactsData : (contactsData.contacts || []);
-      // If API returned empty and we're in dev mode, use mock data
-      if (contacts.length === 0 && useMockData) {
-        state.people = getAllMockContacts();
-        log.debug('Using mock contact data (API returned empty)');
-      } else {
-        state.people = contacts;
-      }
-    } else if (useMockData) {
-      // API failed, use mock data in dev
-      state.people = getAllMockContacts();
-      log.debug('Using mock contact data (API unavailable)');
+      state.people = contacts;
     } else {
-      // Production: set error state
+      state.people = [];
       state.error = t('yourPeople.loadError');
     }
 
@@ -1191,21 +1177,14 @@ async function loadPeopleData(): Promise<void> {
     const nudgesRes = await settleWithin(apiFetch('/api/contacts/nudges'));
     if (nudgesRes.ok) {
       state.nudges = parseNudgesResponse(await nudgesRes.json());
-    } else if (useMockData) {
-      state.nudges = parseNudgesResponse(MOCK_NUDGES);
-      log.debug('Using mock nudge data');
+    } else {
+      state.nudges = [];
     }
   } catch (error) {
     log.error('Failed to load people data:', error);
-    // Use mock data in dev mode when API fails
-    if (useMockData) {
-      state.people = getAllMockContacts();
-      state.nudges = parseNudgesResponse(MOCK_NUDGES);
-      log.debug('Using mock data due to API error');
-    } else {
-      // Production: set error state
-      state.error = t('yourPeople.loadErrorRetry');
-    }
+    state.people = [];
+    state.nudges = [];
+    state.error = t('yourPeople.loadErrorRetry');
   } finally {
     state.isLoading = false;
     render();
