@@ -10,10 +10,42 @@
  *   (safe-logger.ts processBindings and its pino serializers): only name,
  *   message, code, stack and cause, each cut and capped; nothing else an
  *   error object carries.
+ * - With LOG_ERROR_CLASS_ONLY=true it writes redactErrorField instead: no text
+ *   from the error at all, since a message with no quote in it still passes the
+ *   cut whole ("no contact named <a person>"). Text comes back only on a local
+ *   run that opts in (errorTextAllowed).
  *
  * @module utils/error-text
  */
-import { STACK_MAX, cutAtQuote, errorClass, stackFrames } from './error-class.js';
+import {
+  STACK_MAX,
+  cutAtQuote,
+  errorClass,
+  errorStatus,
+  isCodeShaped,
+  stackFrames,
+} from './error-class.js';
+import { type Env, flagOn } from '../config/env-flag.js';
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Whether a log may keep an error's cut message. Yes while LOG_ERROR_CLASS_ONLY is off
+ * (today's logs). Once it is on, only on a local run that asks: LOG_ERROR_TEXT_LOCAL on and
+ * LIVEKIT_URL unset or a localhost host. A deployed agent, an unreadable URL or a missing
+ * opt-in keeps the class only.
+ */
+export function errorTextAllowed(env: Env = process.env): boolean {
+  if (!flagOn('LOG_ERROR_CLASS_ONLY', env)) return true;
+  if (!flagOn('LOG_ERROR_TEXT_LOCAL', env)) return false;
+  const url = env.LIVEKIT_URL;
+  if (url === undefined || url === '') return true;
+  try {
+    return LOCAL_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
 
 /** An error's class and cut message: never the input it choked on. */
 export function errorText(error: unknown): string {
@@ -28,6 +60,7 @@ function cutStack(stack: string, name: string, message: string): string {
 
 /** An err/error log field: its name, cut message, code, frames and cause; nothing else. */
 export function redactErrorValue(value: unknown, depth = 0): unknown {
+  if (!errorTextAllowed()) return redactErrorField(value, depth);
   if (typeof value === 'string') return cutAtQuote(value);
   if (!value || typeof value !== 'object') return value;
   const source = value as Record<string, unknown>;
@@ -40,5 +73,46 @@ export function redactErrorValue(value: unknown, depth = 0): unknown {
   if (typeof source.stack === 'string') out.stack = cutStack(source.stack, name, message);
   if (source.cause !== undefined && depth < 3)
     out.cause = redactErrorValue(source.cause, depth + 1);
+  return out;
+}
+
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$.]{0,59}$/;
+const TYPEOF_NAMES = new Set(['undefined', 'object', 'boolean', 'number', 'bigint', 'string']);
+
+/** A string under an error key: a class name (errorFields) or a code as is, else its length. */
+function classOnlyString(text: string): string {
+  const isClass =
+    IDENTIFIER.test(text) && (/(Error|Exception)$/.test(text) || TYPEOF_NAMES.has(text));
+  return isClass || isCodeShaped(text) ? text : `[${text.length} chars]`;
+}
+
+/**
+ * An err/error log field with no text from the error: an identifier-shaped name (else
+ * 'Error'), a code-shaped code, a numeric status, stack frames, the message's length, and
+ * its cause and AggregateError errors the same way. Safe to apply twice.
+ */
+export function redactErrorField(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return classOnlyString(value);
+  if (!value || typeof value !== 'object') return value;
+  const source = value as Record<string, unknown>;
+  const rawName = typeof source.name === 'string' ? source.name : errorClass(value);
+  const out: Record<string, unknown> = { name: IDENTIFIER.test(rawName) ? rawName : 'Error' };
+  const message = typeof source.message === 'string' ? source.message : undefined;
+  const msgLen = message?.length ?? source.msgLen;
+  if (typeof msgLen === 'number') out.msgLen = msgLen;
+  if (isCodeShaped(source.code)) out.code = source.code;
+  const status = errorStatus(value);
+  if (status !== undefined) out.status = status;
+  if (typeof source.stack === 'string') {
+    // Skip the header, the message's lines included: one of them can look like a frame.
+    const body = source.stack
+      .split('\n')
+      .slice(message === undefined ? 0 : message.split('\n').length);
+    out.stack = stackFrames(body.join('\n')).join('\n').slice(0, STACK_MAX);
+  }
+  if (depth < 3 && source.cause !== undefined)
+    out.cause = redactErrorField(source.cause, depth + 1);
+  if (depth < 3 && Array.isArray(source.errors))
+    out.errors = source.errors.slice(0, 5).map((e: unknown) => redactErrorField(e, depth + 1));
   return out;
 }
