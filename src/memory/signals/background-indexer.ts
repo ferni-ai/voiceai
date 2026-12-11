@@ -13,6 +13,7 @@
 import { createHash } from 'crypto';
 import { getLogger } from '../../utils/safe-logger.js';
 import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { sharedFirestore } from '../../utils/shared-firestore.js';
 import type { FirestoreVectorStore } from '../firestore-vector-store.js';
 import type { VectorStore } from '../vector-store.js';
 
@@ -95,9 +96,7 @@ async function getBundleContentHash(bundlePath: string): Promise<string> {
 async function loadIndexStatus(): Promise<void> {
   try {
     const { getGCPProjectId, getFirestoreDatabase } = await import('../../config/environment.js');
-    const { Firestore } = await import('@google-cloud/firestore');
-
-    const db = new Firestore({
+    const db = sharedFirestore({
       projectId: getGCPProjectId(),
       databaseId: getFirestoreDatabase(),
     });
@@ -130,9 +129,7 @@ async function saveIndexStatus(bundleId: string, status: IndexingStatus): Promis
   if (bundleId.startsWith('_') || bundleId.startsWith('.')) return;
   try {
     const { getGCPProjectId, getFirestoreDatabase } = await import('../../config/environment.js');
-    const { Firestore } = await import('@google-cloud/firestore');
-
-    const db = new Firestore({
+    const db = sharedFirestore({
       projectId: getGCPProjectId(),
       databaseId: getFirestoreDatabase(),
     });
