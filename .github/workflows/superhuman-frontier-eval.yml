@@ -7,16 +7,9 @@ name: Superhuman Frontier Eval Gate (S1-S5)
 #   S4 Behavioral Outcomes (MITI 4.2.1 + N-of-1 MRT + AACT)
 #   S5 Voice Security (AudioAgentSecurity + AudioHijack + ASVspoof 5 + Ferni Vault TEE)
 on:
+  # No `paths:` here: a merge-queue / required check that never starts blocks the PR forever.
   pull_request:
     branches: [main]
-    paths:
-      - 'src/security/**'
-      - 'src/services/actions/**'
-      - 'src/config/flags/CADV_AUDIO_FIREWALL.ts'
-      - 'src/config/flags/SASV_ACTION_GATE.ts'
-      - 'src/config/flags/FERNI_VAULT_OPENPCC_TEE.ts'
-      - 'scripts/superhuman-eval/**'
-      - '.github/workflows/superhuman-frontier-eval.yml'
   merge_group:
     types: [checks_requested]
     branches: [main]
