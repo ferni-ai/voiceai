@@ -248,7 +248,8 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   conversation_plans conversation_scores conversation_summaries conversation_threads
   conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
   crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
-  decisions deep_understanding detected_milestones detected_patterns dreams dynamic_entities
+  decisions deep_understanding detected_milestones detected_patterns dream_runs dreams
+  dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
   emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data
   energy_interactions energy_readings engagement_events enough_statements entities
@@ -271,7 +272,9 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   memory_state memory_systems meta milestone_detector milestones mind_model moments
   monetization_fund_contributions monetization_journey monetization_tips
   monetization_value_capture mood_calendar moods motivational_interviewing move_outcomes
-  music_learning narrative network notes notifications nudge_engine onboarding_arc ontology_concepts ontology_entities open_loops
+  music_learning narrative network notes notifications nudge_engine onboarding_arc
+  ontology_concepts ontology_edges ontology_entities ontology_hyperedges ontology_predictions
+  ontology_snapshots ontology_topics open_loops
   paradoxes pattern_mirror pattern_occurrences pattern_predictions patterns persona_affinities
   persona_bonds persona_interactions persona_life_updates persona_told person_model personal_dates
   personality_profiles personality_resonance pets planning_coordination portfolio
