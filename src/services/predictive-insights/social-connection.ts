@@ -376,7 +376,8 @@ export function recordPersonMention(
   person.avgDaysBetweenMentions = undefined;
 
   log.debug(
-    { userId, personName, mentionCount: person.mentions.length },
+    // No person id either: it is the lowered name
+    { userId, mentionCount: person.mentions.length },
     'Recorded person mention'
   );
 }

@@ -387,7 +387,8 @@ export function recordRelationshipMention(
     relationship.mentions = relationship.mentions.slice(-MAX_MENTIONS);
   }
 
-  log.debug({ userId, personName, sentiment }, 'Recorded relationship mention');
+  // No relationship id either: it is the lowered name
+  log.debug({ userId, sentiment }, 'Recorded relationship mention');
 }
 
 /**

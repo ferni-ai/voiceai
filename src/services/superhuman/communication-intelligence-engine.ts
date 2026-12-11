@@ -980,7 +980,7 @@ export async function recordCommunicationOutcome(
       profile.relationships[relationshipKey].communicationHistory.slice(-20);
 
     await saveCommunicationProfile(profile);
-    log.debug({ userId, personName }, 'Communication outcome recorded');
+    log.debug({ userId }, 'Communication outcome recorded');
   } catch (error) {
     log.warn({ error: String(error), userId }, 'Failed to record communication outcome');
   }
