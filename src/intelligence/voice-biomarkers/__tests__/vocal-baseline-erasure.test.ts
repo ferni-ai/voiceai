@@ -59,7 +59,11 @@ import {
   createFirestoreVocalBaselinePort,
   saveVocalBaseline,
 } from '../../../services/stores/vocal-baseline-store.js';
-import { eraseUserRecord } from '../../../services/platform/erase-user-record.js';
+import {
+  eraseUserRecord,
+  findUserRecordRemnants,
+} from '../../../services/platform/erase-user-record.js';
+import { ERASED_STORES } from '../../../services/platform/user-stores.js';
 import {
   EXPORTED_STORES,
   KNOWN_USER_STORES,
@@ -95,7 +99,14 @@ function makeInMemoryFirestore() {
     delete: async () => {
       docs.delete(path);
     },
-    listCollections: async () => [],
+    listCollections: async () =>
+      [
+        ...new Set(
+          [...docs.keys()]
+            .filter((k) => k.startsWith(`${path}/`))
+            .map((k) => k.slice(path.length + 1).split('/')[0])
+        ),
+      ].map((id) => ({ id })),
     collection: (sub: string) => colRef(`${path}/${sub}`),
   });
   const colRef = (prefix: string) => ({
@@ -165,12 +176,17 @@ describe('30-day vocal_baseline persistence, GDPR erasure, export & zero-PII log
     const loaded = await port.load(FICTIONAL_UID);
     expect(loaded?.pitchSt).toBeCloseTo(snap.pitchSt, 5);
     expect(loaded?.windowDays).toBe(30);
+
+    const deleted = await port.erase(FICTIONAL_UID);
+    expect(deleted).toBe(1);
+    expect(docs.has(path)).toBe(false);
   });
 
   it('GDPR eraseUserRecord leaves 0 vocal_baseline docs and evicts in-memory cache + sidecars', async () => {
     const { db, docs } = makeInMemoryFirestore();
     const env = { VOCAL_BIOMARKER_SIDECAR: 'on' };
     const snap = updateRollingBaseline(null, baseObs(1_700_000_000_000))!;
+    const userRecordStore = [{ collection: 'bogle_users', doc: 'uid' as const }];
 
     await saveVocalBaseline(FICTIONAL_UID, snap, db);
     cacheVocalBaseline(FICTIONAL_UID, snap);
@@ -180,15 +196,20 @@ describe('30-day vocal_baseline persistence, GDPR erasure, export & zero-PII log
       FICTIONAL_UID,
       env
     );
+    expect(ERASED_STORES).toContainEqual(userRecordStore[0]);
+    expect(await findUserRecordRemnants(db, FICTIONAL_UID, userRecordStore)).toEqual([
+      'bogle_users/{uid}',
+    ]);
     expect(getCachedVocalBaseline(FICTIONAL_UID)).toBeDefined();
     expect(getVocalBiomarkerSidecar('sess-sam-1', FICTIONAL_UID).getBaseline()).not.toBeNull();
 
-    await eraseUserRecord(FICTIONAL_UID, db, [], []);
+    await eraseUserRecord(FICTIONAL_UID, db, userRecordStore, []);
 
     const remainingDocs = [...docs.keys()].filter((k) =>
       k.startsWith(`bogle_users/${FICTIONAL_UID}/vocal_baseline/`)
     );
     expect(remainingDocs).toHaveLength(0);
+    expect(await findUserRecordRemnants(db, FICTIONAL_UID, userRecordStore)).toEqual([]);
     expect(getCachedVocalBaseline(FICTIONAL_UID)).toBeUndefined();
     expect(isVocalBaselineErased(FICTIONAL_UID)).toBe(true);
   });
@@ -245,7 +266,7 @@ describe('30-day vocal_baseline persistence, GDPR erasure, export & zero-PII log
       { BACKGROUND_VOICE_EMOTION: 'on', VOCAL_BIOMARKER_SIDECAR: 'on' },
       { sessionId: 'sess-sam-1', nowMs: 12_000 }
     );
-    await eraseUserRecord(FICTIONAL_UID, db, [], []);
+    await eraseUserRecord(FICTIONAL_UID, db, [{ collection: 'bogle_users', doc: 'uid' }], []);
 
     for (const moduleName of [
       'VocalBaseline',

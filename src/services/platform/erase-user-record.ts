@@ -148,16 +148,18 @@ export async function eraseUserRecord(
   options: EraseOptions = {}
 ): Promise<void> {
   assertErasableUserId(userId);
-  // Outreach held in memory goes before and after the sweep, refused from then on (a live session)
+  // Outreach and vocal baselines held in memory go before and after the sweep, refused from then on (a live session).
+  // Persisted bogle_users/{uid}/vocal_baseline/* documents are erased recursively with bogle_users/{uid} in ERASED_STORES.
   const { eraseUserOutreachData } = await import('../outreach/outreach-intelligence.js');
   const { eraseVocalBaselineForUser } = await import('../stores/vocal-baseline-store.js');
   await eraseUserOutreachData(userId);
   const db = firestore ?? defaultDb();
-  await eraseVocalBaselineForUser(userId, db);
+  await eraseVocalBaselineForUser(userId, null);
   // Gathered first: the sweep erases the records the keys are read from
   const keys = keyed.length > 0 ? await gatherKeys(db, userId, keyed) : null;
   const linked = keys?.linkedUserIds ?? [];
   linked.forEach(assertErasableUserId);
+  await Promise.all(linked.map(async (uid) => eraseVocalBaselineForUser(uid, null)));
   // BQ_ERASURE: their BigQuery rows go in a later batch, after the streaming buffer (bq-erasure.ts)
   if (flagOn('BQ_ERASURE')) await queueBqErasure(db, [userId, ...linked]);
   // The records this erasure deletes are marked before anything goes
@@ -202,7 +204,7 @@ export async function eraseUserRecord(
   for (const tier of [1, 2]) {
     await runPhase([...keyedJobs(tier), ...uidJobs(userId, tier)], userId);
   }
-  await Promise.all([userId, ...linked].map((uid) => eraseVocalBaselineForUser(uid, db)));
+  await Promise.all([userId, ...linked].map(async (uid) => eraseVocalBaselineForUser(uid, null)));
   await eraseUserOutreachData(userId);
 }
 
