@@ -2126,10 +2126,7 @@ Just respond naturally to what the user said.`,
           }
         }
       } catch (calendarErr) {
-        logger.debug(
-          errorFields(calendarErr),
-          '📅 Calendar ambient check failed (non-fatal)'
-        );
+        logger.debug(errorFields(calendarErr), '📅 Calendar ambient check failed (non-fatal)');
       }
     } catch (extHookErr) {
       logger.warn(errorFields(extHookErr), 'Extensibility hook failed (non-fatal)');
