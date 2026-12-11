@@ -7,12 +7,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolContext, ToolDefinition } from '../../registry/types.js';
 
-type FakeDoc = {
+interface FakeDoc {
   collection: (name: string) => FakeCollection;
   get: () => Promise<{ exists: boolean; id: string; data: () => Record<string, unknown> }>;
   set: (data: Record<string, unknown>) => Promise<void>;
-};
-type FakeCollection = { doc: (id: string) => FakeDoc };
+}
+interface FakeCollection {
+  doc: (id: string) => FakeDoc;
+}
 
 const h = vi.hoisted(() => {
   const docs = new Map<string, Record<string, unknown>>();
@@ -77,7 +79,18 @@ const referral = await import('../referral/voice-referral.js');
 
 const USER = 'user-test-01';
 const NAME = 'Odalys Fenwick';
-const CTX = { userId: USER, agentId: 'ferni', agentDisplayName: 'Ferni' } as ToolContext;
+const CTX: ToolContext = {
+  userId: USER,
+  agentId: 'ferni',
+  agentDisplayName: 'Ferni',
+  services: {
+    has: () => false,
+    get: () => {
+      throw new Error('no services in this test');
+    },
+    getOptional: () => undefined,
+  },
+};
 
 function msgs(): Array<string | undefined> {
   return h.calls.map((c) => c.msg);
