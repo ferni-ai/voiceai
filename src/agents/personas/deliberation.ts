@@ -17,6 +17,14 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import {
+  runDeliberatorV2Pass,
+  type ReadOnlyContextLookup,
+} from '../cognition/dual-process/deliberator-v2.js';
+import {
+  formatEnvelopeForClauseBoundary,
+  type System2InsightEnvelope,
+} from '../cognition/dual-process/insight-envelope.js';
+import {
   anticipateSystem,
   ANTICIPATE_SYSTEM,
   anticipationLog,
@@ -193,10 +201,12 @@ export class Deliberator {
   /** Exchanges completed (caller turn plus Ferni's reply). */
   private turn = 0;
   private thought: { t: Thought; readyAt: number } | null = null;
+  private envelope: { e: System2InsightEnvelope; readyAt: number } | null = null;
   private offered: { said: string; line: string; note: string } | null = null;
   private lastOfferedTurn = -Infinity;
   private heldUntil = -1;
   private running = false;
+  private activeController: AbortController | null = null;
   // prettier-ignore
   private readonly stats = { runs: 0, none: 0, failed: 0, offered: 0, expired: 0, echoed: 0, landsBadly: 0, promptTokens: 0, outputTokens: 0, thoughtTokens: 0 };
 
@@ -208,6 +218,9 @@ export class Deliberator {
       timeoutMs?: number;
       /** anticipate: draft two, simulate this caller's reaction to each, keep the better (deliberation-anticipate.ts). */
       mode?: DeliberationMode;
+      /** DELIBERATOR_V2_ASYNC=on: async System-2 worker with read-only lookups & <=120-token envelopes. */
+      v2Async?: boolean;
+      readOnlyLookups?: readonly ReadOnlyContextLookup[];
     }
   ) {}
 
@@ -240,22 +253,36 @@ export class Deliberator {
       );
       this.thought = null;
     }
-    const ready = this.turn - this.lastOfferedTurn >= SPACING_TURNS - 1;
-    if (this.running || this.thought || !ready || this.turn <= this.heldUntil) return;
-    if (this.stats.runs >= MAX_RUNS || !carriesWeight(lastCallerTurn(lines), understanding)) return;
-    return this.deliberate(async (cast) => {
-      // DIRECTOR_DIRECTS=on: the persona's own thought, framed from its sheet
-      // (director-directs.ts). The anticipate arm keeps its own instructions.
-      if (directorDirects() && this.opts.mode !== 'anticipate') {
-        const own = await castFromSheet(personaId);
-        const prompt = this.promptFor(lines, memory, mind, own.name);
-        return { system: directsDeliberationSystem(own), prompt };
-      }
-      return {
-        system: this.systemFor(cast),
-        prompt: this.promptFor(lines, memory, mind, cast?.name),
-      };
-    }, personaId);
+    if (this.envelope && this.turn - this.envelope.readyAt >= this.envelope.e.expiresAfterTurns) {
+      this.stats.expired++;
+      log.info(
+        { sessionId: this.opts.sessionId, kind: this.envelope.e.kind },
+        'DELIBERATION_EXPIRED'
+      );
+      this.envelope = null;
+    }
+    const ready = this.opts.v2Async ? true : this.turn - this.lastOfferedTurn >= SPACING_TURNS - 1;
+    if (this.running || this.thought || this.envelope || !ready || this.turn <= this.heldUntil)
+      return;
+    const callerText = lastCallerTurn(lines);
+    if (this.stats.runs >= MAX_RUNS || !carriesWeight(callerText, understanding)) return;
+    return this.deliberate(
+      async (cast) => {
+        // DIRECTOR_DIRECTS=on: the persona's own thought, framed from its sheet
+        // (director-directs.ts). The anticipate arm keeps its own instructions.
+        if (directorDirects() && this.opts.mode !== 'anticipate') {
+          const own = await castFromSheet(personaId);
+          const prompt = this.promptFor(lines, memory, mind, own.name);
+          return { system: directsDeliberationSystem(own), prompt };
+        }
+        return {
+          system: this.systemFor(cast),
+          prompt: this.promptFor(lines, memory, mind, cast?.name),
+        };
+      },
+      personaId,
+      callerText
+    );
   }
 
   /** How they tend to be (theory of mind) only informs the anticipate arm. */
@@ -281,13 +308,15 @@ export class Deliberator {
 
   private async deliberate(
     request: (cast?: Cast) => Promise<{ system: string; prompt: string }>,
-    personaId?: string
+    personaId?: string,
+    turnText = ''
   ): Promise<void> {
     this.running = true;
     this.stats.runs++;
     const startedTurn = this.turn;
     const started = Date.now();
     const controller = new globalThis.AbortController();
+    this.activeController = controller;
     const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 15_000);
     try {
       const aborted = new Promise<never>((_, reject) => {
@@ -297,6 +326,31 @@ export class Deliberator {
       // DIRECTOR_SEES_SCENE=on: framed for the persona on the call (director-cast.ts).
       const framed = personaId !== undefined && directorSeesScene();
       const { system, prompt } = await request(framed ? await castFor(personaId) : undefined);
+      if (this.opts.v2Async) {
+        const result = await Promise.race([
+          runDeliberatorV2Pass({
+            sessionId: this.opts.sessionId,
+            turn: this.turn,
+            turnText,
+            system,
+            prompt,
+            lookups: this.opts.readOnlyLookups ?? [],
+            think: this.opts.think,
+            parse: (raw) => this.read(raw).t,
+            signal: controller.signal,
+          }),
+          aborted,
+        ]);
+        this.stats.promptTokens += result.usage?.promptTokenCount ?? 0;
+        this.stats.outputTokens += result.usage?.candidatesTokenCount ?? 0;
+        this.stats.thoughtTokens += result.usage?.thoughtsTokenCount ?? 0;
+        if (!result.envelope || controller.signal.aborted || this.turn <= this.heldUntil) {
+          this.stats.none++;
+        } else {
+          this.envelope = { e: result.envelope, readyAt: this.turn };
+        }
+        return;
+      }
       const { text, usage } = await Promise.race([
         this.opts.think(system, prompt, controller.signal),
         aborted,
@@ -325,15 +379,23 @@ export class Deliberator {
       log.warn({ sessionId: this.opts.sessionId, error: String(error) }, 'deliberation failed');
     } finally {
       clearTimeout(timer);
+      if (this.activeController === controller) this.activeController = null;
       this.running = false;
     }
   }
 
-  /** A crisis decision on this turn: drop any thought and stop thinking for a few turns. */
+  /** A crisis decision on this turn: abort in-flight work, drop any thought, and hold. */
   hold(): void {
+    this.activeController?.abort();
     this.thought = null;
+    this.envelope = null;
     this.offered = null;
     this.heldUntil = this.turn + CRISIS_HOLD_TURNS;
+  }
+
+  /** Returns the pending System-2 insight envelope (v2 async mode) without consuming it. */
+  peekEnvelope(): System2InsightEnvelope | null {
+    return this.envelope && this.turn > this.heldUntil ? this.envelope.e : null;
   }
 
   /**
@@ -346,6 +408,20 @@ export class Deliberator {
     const s = said.trim();
     if (this.offered && (s === this.offered.said || s.startsWith(this.offered.said)))
       return this.offered.line;
+    if (this.opts.v2Async && this.envelope) {
+      if (held || this.turn <= this.heldUntil) return '';
+      const { e } = this.envelope;
+      const line = formatEnvelopeForClauseBoundary(e);
+      this.offered = { said: s, line, note: e.text };
+      this.envelope = null;
+      this.lastOfferedTurn = this.turn;
+      this.stats.offered++;
+      log.info(
+        { sessionId: this.opts.sessionId, kind: e.kind, tokens: e.tokenCount, v2Async: true },
+        'DELIBERATION_OFFERED'
+      );
+      return line;
+    }
     if (!this.thought || held || this.turn <= this.heldUntil) return '';
     if (this.turn - this.lastOfferedTurn < SPACING_TURNS) return '';
     const { t } = this.thought;
