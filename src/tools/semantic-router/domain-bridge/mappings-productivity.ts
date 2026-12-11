@@ -8,72 +8,14 @@
  * @module tools/semantic-router/domain-bridge/mappings-productivity
  */
 
+import {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from '../../../services/safety/index.js';
 import type { ToolMapping } from './types.js';
-
-const enumSet = (csv: string): ReadonlySet<string> => new Set(csv.split(','));
-const CRISIS_TYPES = enumSet(
-  'suicide-self-harm,mental-health,domestic-violence,sexual-assault,substance-abuse,child-abuse,financial-crisis,general-distress,veteran-crisis,lgbtq-crisis'
-);
-const CRISIS_TYPE_ALIASES: Record<string, string> = {
-  'suicidal-thoughts': 'suicide-self-harm',
-  'self-harm': 'suicide-self-harm',
-  'substance-crisis': 'substance-abuse',
-  'general-crisis': 'general-distress',
-};
-const CRISIS_URGENCIES = enumSet('immediate,soon,ongoing');
-const SAFETY_PLAN_CONTEXTS = enumSet('mental-health,domestic-safety,self-harm-prevention,general');
-const SAFETY_PLAN_STEPS = enumSet(
-  'overview,warning-signs,coping-strategies,support-people,professional-contacts,safe-environment'
-);
-const GROUNDING_TECHNIQUES = enumSet(
-  '5-4-3-2-1,breathing-4-7-8,box-breathing,body-scan,safe-place'
-);
-const GROUNDING_INTENSITIES = enumSet('mild,moderate,severe');
-const ANXIETY_SYMPTOMS = enumSet(
-  'racing-heart,difficulty-breathing,feeling-unreal,fear-of-dying,cant-think,shaking,chest-tightness,feeling-trapped'
-);
-const ANXIETY_DURATIONS = enumSet('just-started,ongoing,recurring');
-const SAFE_RESOURCE_NEEDS = enumSet(
-  'shelter,food,domestic-violence-shelter,mental-health-services,addiction-treatment,general'
-);
-const SAFE_RESOURCE_URGENCIES = enumSet('immediate,soon,planning');
-
-function normalizeCrisisType(raw: unknown): string {
-  if (typeof raw !== 'string') return 'general-distress';
-  const key = raw.trim().toLowerCase();
-  return CRISIS_TYPES.has(key) ? key : (CRISIS_TYPE_ALIASES[key] ?? 'general-distress');
-}
-
-function normalizeCrisisUrgency(raw: unknown): string {
-  if (typeof raw !== 'string') return 'immediate';
-  const key = raw.trim().toLowerCase();
-  if (CRISIS_URGENCIES.has(key)) return key;
-  return key === 'moderate' ? 'soon' : 'immediate';
-}
-
-function normalizeSafeResourceNeed(raw: unknown): string {
-  if (typeof raw !== 'string') return 'mental-health-services';
-  const key = raw.trim().toLowerCase();
-  if (SAFE_RESOURCE_NEEDS.has(key)) return key;
-  if (key.includes('shelter') || key.includes('housing')) return 'shelter';
-  if (key.includes('food')) return 'food';
-  if (key.includes('domestic') || key.includes('dv') || key.includes('abuse'))
-    return 'domestic-violence-shelter';
-  if (key.includes('addict') || key.includes('substance') || key.includes('alcohol'))
-    return 'addiction-treatment';
-  return 'mental-health-services';
-}
-
-function pickEnum(raw: unknown, allowed: ReadonlySet<string>, fallback: string): string {
-  return typeof raw === 'string' && allowed.has(raw) ? raw : fallback;
-}
-
-function crisisResourceArgs(args: Record<string, unknown>): Record<string, unknown> {
-  return {
-    crisisType: normalizeCrisisType(args.crisisType ?? args.type ?? args.situation),
-    urgency: normalizeCrisisUrgency(args.urgency ?? args.urgencyLevel),
-  };
-}
 
 export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // ==========================================================================
@@ -269,44 +211,29 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // ==========================================================================
   // 🆘 CRISIS & SAFETY (6 tools)
   // ==========================================================================
-  crisis_detect: { domainToolId: 'provideCrisisResources', transformArgs: crisisResourceArgs },
-  crisis_resources: { domainToolId: 'provideCrisisResources', transformArgs: crisisResourceArgs },
+  crisis_detect: {
+    domainToolId: 'provideCrisisResources',
+    transformArgs: normalizeCrisisResourceArgs,
+  },
+  crisis_resources: {
+    domainToolId: 'provideCrisisResources',
+    transformArgs: normalizeCrisisResourceArgs,
+  },
   crisis_safety_plan: {
     domainToolId: 'createSafetyPlan',
-    transformArgs: (args) => ({
-      context: pickEnum(args.context, SAFETY_PLAN_CONTEXTS, 'general'),
-      step: pickEnum(args.step, SAFETY_PLAN_STEPS, 'overview'),
-    }),
+    transformArgs: normalizeSafetyPlanArgs,
   },
   crisis_grounding: {
     domainToolId: 'guideGroundingExercise',
-    transformArgs: (args) => ({
-      technique: pickEnum(args.technique, GROUNDING_TECHNIQUES, '5-4-3-2-1'),
-      intensity: pickEnum(args.intensity, GROUNDING_INTENSITIES, 'moderate'),
-    }),
+    transformArgs: normalizeGroundingArgs,
   },
   crisis_check_in: {
     domainToolId: 'deEscalateAnxiety',
-    transformArgs: (args) => {
-      const symptoms = Array.isArray(args.symptoms)
-        ? args.symptoms.filter((s): s is string => typeof s === 'string' && ANXIETY_SYMPTOMS.has(s))
-        : undefined;
-      const duration =
-        typeof args.duration === 'string' && ANXIETY_DURATIONS.has(args.duration)
-          ? args.duration
-          : undefined;
-      return {
-        ...(symptoms && symptoms.length > 0 ? { symptoms } : {}),
-        ...(duration ? { duration } : {}),
-      };
-    },
+    transformArgs: normalizeDeEscalateAnxietyArgs,
   },
   crisis_professional: {
     domainToolId: 'findSafeResources',
-    transformArgs: (args) => ({
-      needType: normalizeSafeResourceNeed(args.needType ?? args.need),
-      urgency: pickEnum(args.urgency, SAFE_RESOURCE_URGENCIES, 'soon'),
-    }),
+    transformArgs: normalizeSafeResourceArgs,
   },
 
   // ==========================================================================

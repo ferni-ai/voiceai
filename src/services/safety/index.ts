@@ -125,6 +125,13 @@ export type {
 export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
+export {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from './crisis-tool-args.js';
 // Someone hurting the caller (ABUSE_DISCLOSURE_PATTERNS, turn-crisis.ts and turn-handler.ts).
 export {
   abuseCallRisk,

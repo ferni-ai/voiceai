@@ -1,0 +1,9 @@
+{
+  "exported": ["FALLBACK_RESPONSES", "generateFallbackResponse", "getCrisisFallbackResponse"],
+  "screened": ["FALLBACK_RESPONSES", "generateFallbackResponse", "getCrisisFallbackResponse"],
+  "previouslyScreened": [
+    "FALLBACK_RESPONSES",
+    "generateFallbackResponse",
+    "getCrisisFallbackResponse"
+  ]
+}

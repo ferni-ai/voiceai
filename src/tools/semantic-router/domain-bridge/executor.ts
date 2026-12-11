@@ -75,7 +75,7 @@ function missingDomainToolResult(
   if (isCrisis) {
     log.error(
       { semanticToolId, domainToolId },
-      'Crisis domain tool not found in registry - returning failure with 988 guidance'
+      'Crisis domain tool not found in registry - returning failure with crisis fallback guidance'
     );
     return crisisFailureResult(
       semanticToolId,
@@ -135,7 +135,7 @@ function formatExecutionResult(
     if (isCrisis && result.trim().length === 0) {
       log.error(
         { semanticToolId, domainToolId },
-        'Crisis domain tool returned empty response - returning failure with 988 guidance'
+        'Crisis domain tool returned empty response - returning failure with crisis fallback guidance'
       );
       return crisisFailureResult(
         semanticToolId,

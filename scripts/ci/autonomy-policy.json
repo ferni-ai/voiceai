@@ -115,6 +115,7 @@
         "src/tools/handoff/locked-teammates.ts",
         "src/tools/registry/loader.ts",
         "src/tools/semantic-router/domain-bridge/fallbacks.ts",
+        "src/tools/semantic-router/domain-bridge/mappings-productivity.ts",
         "src/tools/semantic-router/tool-definitions/index.ts",
         "src/utils/safety-whole-word.ts",
         "src/utils/dialable-number.ts",
