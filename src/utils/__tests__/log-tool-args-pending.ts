@@ -191,7 +191,6 @@ export const PENDING_4619: Record<string, string[]> = {
     'deadline',
   ],
   'src/tools/domains/reflection-games/index.ts': ['topic'],
-  'src/tools/domains/relationships/index.ts': ['topic'],
   'src/tools/domains/research/insights-analysis.ts': [
     'behavior',
     'context',

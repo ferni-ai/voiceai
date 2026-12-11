@@ -209,7 +209,7 @@ export async function saveRelationship(
         })
       );
 
-      log.info({ userId, relationshipId: id, name: relationship.name }, 'Saved relationship');
+      log.info({ userId, relationshipId: id }, 'Saved relationship');
     } catch (error) {
       failedSave(userId, error); // RELATIONSHIP_WRITES_TRUTHFUL
     }
@@ -292,7 +292,7 @@ export async function addGiftRecord(
       ...relationship,
       giftHistory: [...(relationship.giftHistory || []), newGift],
     });
-    log.info({ userId, relationshipId, gift: gift.gift }, 'Added gift record');
+    log.info({ userId, relationshipId }, 'Added gift record');
   }
 }
 
@@ -316,7 +316,7 @@ export async function addImportantDate(
       ...relationship,
       importantDates: [...(relationship.importantDates || []), newDate],
     });
-    log.info({ userId, relationshipId, description: date.description }, 'Added important date');
+    log.info({ userId, relationshipId, type: date.type }, 'Added important date');
   }
 }
 

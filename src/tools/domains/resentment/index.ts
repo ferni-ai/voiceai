@@ -389,7 +389,10 @@ const resentmentInFamilyDef: ToolDefinition = {
       execute: async ({ familyMember, specificResentment, relationshipStatus }) => {
         const userId = ctx.userId;
 
-        log.debug({ userId, familyMember, relationshipStatus }, '[resentment] family resentment');
+        log.debug(
+          { userId, relation: familyMember, relationshipStatus },
+          '[resentment] family resentment'
+        );
 
         const parentalContent =
           familyMember === 'parent'

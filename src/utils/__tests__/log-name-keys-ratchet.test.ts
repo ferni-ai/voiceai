@@ -179,23 +179,7 @@ const PENDING_THIRD_PARTY: Calls = {
     'contactName: contactName',
     'contactName: held.contactName',
   ],
-  'src/tools/domains/information/relationships/storage.ts': ['name: relationship.name'],
   'src/tools/domains/proactive/index.ts': ['contactName: contactName'],
-  'src/tools/domains/referral/voice-referral.ts': [
-    'recipientName: recipientName',
-    'recipientName: recipientName',
-    'recipientName: params.recipientName',
-    'recipientName: recipientName',
-    'recipientName: recipientName',
-  ],
-  'src/tools/domains/relationships/index.ts': [
-    'personName: personName',
-    'personName: personName',
-    'personName: personName',
-    'personName: personName',
-    'personName: personName',
-  ],
-  'src/tools/domains/resentment/index.ts': ['familyMember: familyMember'],
   'src/tools/domains/scheduling/index.ts': [
     'contactName: params.contactName',
     'contactName: params.contactName',

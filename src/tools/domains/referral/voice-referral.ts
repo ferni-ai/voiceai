@@ -142,10 +142,7 @@ export async function makeVoiceReferralCall(params: {
     supportSituation,
   } = params;
 
-  log.info(
-    { referrerId, referrerName, recipientName, phone: recipientPhone.slice(-4) },
-    '📞 Initiating voice referral call'
-  );
+  log.info({ referrerId, phone: recipientPhone.slice(-4) }, '📞 Initiating voice referral call');
 
   // Generate the message based on context
   let message: string;
@@ -187,10 +184,7 @@ export async function makeVoiceReferralCall(params: {
         callSid: result.callSid,
       });
 
-      log.info(
-        { referrerId, recipientName, callSid: result.callSid },
-        '✅ Voice referral call initiated'
-      );
+      log.info({ referrerId, callSid: result.callSid }, '✅ Voice referral call initiated');
 
       return { success: true, callSid: result.callSid };
     } else {
@@ -259,7 +253,6 @@ async function trackVoiceReferral(params: {
         {
           referralId,
           referrerId: params.referrerId,
-          recipientName: params.recipientName,
           callSid: params.callSid,
         },
         '📞 Voice referral tracked (Firestore + cache)'
@@ -522,7 +515,7 @@ export async function makeConversationalReferralCall(params: {
   }
 
   log.info(
-    { referrerId, referrerName, recipientName, phone: recipientPhone.slice(-4) },
+    { referrerId, phone: recipientPhone.slice(-4) },
     '📞 Initiating CONVERSATIONAL referral call (two-way!)'
   );
 
@@ -574,10 +567,7 @@ export async function makeConversationalReferralCall(params: {
       callSid: call.twilioCallSid,
     });
 
-    log.info(
-      { referrerId, recipientName, callId: call.id },
-      '✅ Conversational referral call initiated'
-    );
+    log.info({ referrerId, callId: call.id }, '✅ Conversational referral call initiated');
 
     return { success: true, callId: call.id };
   } catch (error) {

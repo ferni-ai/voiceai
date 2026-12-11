@@ -45,7 +45,7 @@ const assessRelationshipHealthDef: ToolDefinition = {
       }),
       execute: async ({ personName, relationshipType, specificConcern }) => {
         getLogger().info(
-          { agentId: ctx.agentId, personName, relationshipType },
+          { agentId: ctx.agentId, relationshipType },
           'Assessing relationship health'
         );
 
@@ -117,7 +117,7 @@ const suggestConnectionActionDef: ToolDefinition = {
       }),
       execute: async ({ personName, context, effortLevel = 'meaningful-effort' }) => {
         getLogger().info(
-          { agentId: ctx.agentId, personName, effortLevel },
+          { agentId: ctx.agentId, effortLevel },
           'Suggesting connection actions'
         );
 
@@ -183,7 +183,7 @@ const navigateConflictDef: ToolDefinition = {
         whatYouWant: z.string().optional().describe('What outcome you hope for'),
       }),
       execute: async ({ personName, situation, yourFeeling, whatYouWant }) => {
-        getLogger().info({ agentId: ctx.agentId, personName }, 'Navigating conflict');
+        getLogger().info({ agentId: ctx.agentId }, 'Navigating conflict');
 
         let response = `Conflict is hard, especially with someone who matters to you. Let me help you think this through.\n\n`;
 
@@ -225,7 +225,7 @@ const prepareForDifficultConversationDef: ToolDefinition = {
       }),
       execute: async ({ personName, topic, whatYouNeedToSay, fear }) => {
         getLogger().info(
-          { agentId: ctx.agentId, personName, topic },
+          { agentId: ctx.agentId },
           'Preparing for difficult conversation'
         );
 
@@ -336,7 +336,7 @@ const deepenFriendshipDef: ToolDefinition = {
       }),
       execute: async ({ personName, currentLevel, barrier }) => {
         getLogger().info(
-          { agentId: ctx.agentId, personName, currentLevel },
+          { agentId: ctx.agentId, currentLevel },
           'Deepening friendship'
         );
 
