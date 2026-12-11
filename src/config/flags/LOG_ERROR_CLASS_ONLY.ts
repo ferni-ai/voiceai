@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// on: every err/error log field and every logged Error keeps its class, a code-shaped code, a numeric status, stack frames and the message's length, never text from the error (error-text.ts redactErrorField). Off: the message cut at its first quote, as before.
+// on: every err/error log field and every logged Error (in a field, or first: log.error(err, 'msg')) keeps its class, a code-shaped code, a numeric status, stack frames and the message's length, never text from the error (error-text.ts redactErrorField). Off: the message cut at its first quote, as before.
 export const LOG_ERROR_CLASS_ONLY = {
   default: 'off',
   owner: 'platform',

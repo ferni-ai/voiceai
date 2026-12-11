@@ -45,12 +45,23 @@ describe('when an error may keep its text', () => {
     ['a local URL without the opt-in', { ...flag, LIVEKIT_URL: 'ws://localhost:7880' }, false],
     ['the opt-in on a deployed agent', { ...optIn, LIVEKIT_URL: 'wss://x.livekit.cloud' }, false],
     ['the opt-in with an unreadable URL', { ...optIn, LIVEKIT_URL: 'not a url' }, false],
-    ['the opt-in with no URL', optIn, true],
+    ['the opt-in with no URL: counts as deployed', optIn, false],
+    ['the opt-in with an empty URL: counts as deployed', { ...optIn, LIVEKIT_URL: '' }, false],
     ['the opt-in on localhost', { ...optIn, LIVEKIT_URL: 'ws://localhost:7880' }, true],
     ['the opt-in on 127.0.0.1', { ...optIn, LIVEKIT_URL: 'ws://127.0.0.1:7880' }, true],
     ['the opt-in on [::1]', { ...optIn, LIVEKIT_URL: 'ws://[::1]:7880' }, true],
   ])('%s', (_label, env, allowed) => {
     expect(errorTextAllowed(env)).toBe(allowed);
+  });
+
+  it('an env whose LIVEKIT_URL getter throws: counts as deployed', () => {
+    const env = Object.defineProperty({ ...optIn }, 'LIVEKIT_URL', {
+      enumerable: true,
+      get: () => {
+        throw new Error('unreadable');
+      },
+    });
+    expect(errorTextAllowed(env)).toBe(false);
   });
 
   it('reads the live env on every call, so the flag needs no restart', () => {
@@ -59,7 +70,7 @@ describe('when an error may keep its text', () => {
     classOnly();
     expect(redactErrorValue(error)).not.toHaveProperty('message');
     vi.stubEnv('LOG_ERROR_TEXT_LOCAL', 'true');
-    vi.stubEnv('LIVEKIT_URL', '');
+    vi.stubEnv('LIVEKIT_URL', 'ws://localhost:7880');
     expect(redactErrorValue(error)).toMatchObject({ message: SAID });
   });
 });
@@ -114,6 +125,31 @@ describe('the real safe logger, class only', () => {
     const out = logEverywhere(() => new Error(`lookup failed\n    at Odalys Fenwick (home)`));
     expect(out).not.toMatch(NAME);
     expect(out).toMatch(/"stack":"\s+at /);
+  });
+});
+
+describe('the real safe logger, an Error logged first: log.error(err, msg)', () => {
+  // own fields ride along with an Error: a lookup error that keeps the name it looked for
+  const make = () => Object.assign(new TypeError('lookup failed'), { wanted: SAID });
+  function logFirst(): string {
+    const all = capture();
+    const child = createLogger({ module: 'class-only-test' }).child({ op: 'lookup' });
+    for (const log of [createLogger({ module: 'class-only-test' }), child, getLogger()]) {
+      log.error(make(), 'lookup failed');
+    }
+    return all();
+  }
+
+  it('the control: with the flag off its own field reaches the log, as today', () => {
+    expect(logFirst()).toMatch(NAME);
+  });
+
+  it('with the flag on no line carries the name, and the class stays', () => {
+    classOnly();
+    const out = logFirst();
+    expect(out.split('\n').filter((l) => l.includes('lookup failed'))).toHaveLength(3);
+    expect(out).not.toMatch(NAME);
+    expect(out).toContain('"name":"TypeError"');
   });
 });
 

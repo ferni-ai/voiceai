@@ -32,19 +32,27 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /**
  * Whether a log may keep an error's cut message. Yes while LOG_ERROR_CLASS_ONLY is off
  * (today's logs). Once it is on, only on a local run that asks: LOG_ERROR_TEXT_LOCAL on and
- * LIVEKIT_URL unset or a localhost host. A deployed agent, an unreadable URL or a missing
- * opt-in keeps the class only.
+ * LIVEKIT_URL naming a local host. Fails closed: an unset, empty or unreadable URL counts as a
+ * deployed agent, and so does an env that throws when read.
  */
 export function errorTextAllowed(env: Env = process.env): boolean {
-  if (!flagOn('LOG_ERROR_CLASS_ONLY', env)) return true;
-  if (!flagOn('LOG_ERROR_TEXT_LOCAL', env)) return false;
-  const url = env.LIVEKIT_URL;
-  if (url === undefined || url === '') return true;
   try {
-    return LOCAL_HOSTS.has(new URL(url).hostname);
+    if (!flagOn('LOG_ERROR_CLASS_ONLY', env)) return true;
+    if (!flagOn('LOG_ERROR_TEXT_LOCAL', env)) return false;
+    const url = env.LIVEKIT_URL;
+    return typeof url === 'string' && url !== '' && LOCAL_HOSTS.has(new URL(url).hostname);
   } catch {
     return false;
   }
+}
+
+/**
+ * What a log call's first argument binds. log.error(err, 'msg') hands the safe logger an Error as
+ * its bindings, which processBindings spreads, own fields and all, past the err/error redaction.
+ * While errors are class only it binds { err } instead; otherwise it is unchanged.
+ */
+export function asLogBindings(first: unknown): unknown {
+  return first instanceof Error && !errorTextAllowed() ? { err: first } : first;
 }
 
 /** An error's class and cut message: never the input it choked on. */
