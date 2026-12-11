@@ -13,9 +13,21 @@
  * @module agents/personas/context-packet/context-packet
  */
 
+import type { Env } from '../../../config/env-flag.js';
+import { isForgotten } from '../../../memory/index.js';
 import { WORLD_FACTS_RULE } from '../../../intelligence/world-model/temporal/in-call.js';
 import { formatInZone } from '../../../utils/time-zone.js';
 import { rankGuidance, type DroppedNote, type GuidanceNote } from './guidance-ranker.js';
+import {
+  PACKET_HEADER_V2,
+  PRESENT_BEATS_MEMORY_RULE,
+  filterRecallableFactsV2,
+  isContextPacketV2On,
+  knownFactFromCanonicalClaim,
+  provenanceLabelV2,
+  type CanonicalClaimLike,
+  type FactProvenanceV2,
+} from './context-packet-v2.js';
 
 const HEADINGS = {
   who_i_am: '## Who I am',
@@ -65,6 +77,8 @@ export interface KnownFact {
   learnedBy?: string;
   /** Replaced by a newer fact: never shown. */
   superseded?: boolean;
+  /** Optional ContextPacket v2 turn-span provenance & epistemic metadata (CONTEXT_PACKET_V2=on). */
+  v2?: FactProvenanceV2;
 }
 
 export interface Commitment {
@@ -92,6 +106,10 @@ export interface PacketInput {
   };
   /** Most relevant first: the budget keeps the head. */
   memories?: KnownFact[];
+  /** Canonical v2 OntologyClaim items (merged into memories when CONTEXT_PACKET_V2=on). */
+  claims?: readonly CanonicalClaimLike[];
+  /** Forgotten topics enforced in v2 packet assembly (CONTEXT_PACKET_V2=on). */
+  forgottenTopics?: readonly string[];
   /** Keep every memory: the caller budgeted them already (turn-packet.ts, recall's per-turn limit). */
   memoriesWhole?: boolean;
   /** The rule for using memories, verbatim from recall (session-recall.ts RECALL_RULE); none when the chat note carries it. */
@@ -114,9 +132,12 @@ export interface PacketInput {
   /** For dates: now, and the caller's IANA timezone (UTC when unknown). */
   now: number;
   timeZone?: string;
+  /** Optional env override for CONTEXT_PACKET_V2 flag evaluation. */
+  env?: Env;
 }
 
-export type LineDropReason = 'budget' | 'superseded' | 'irrelevant';
+export type LineDropReason =
+  'budget' | 'superseded' | 'irrelevant' | 'forgotten' | 'retracted' | 'quarantined';
 
 export interface SectionAccount {
   name: SectionName;
@@ -129,7 +150,7 @@ export interface SectionAccount {
 
 /** What the packet carried, by section. Counts, ids and reasons only. */
 export interface PacketAccounting {
-  version: 1;
+  version: 1 | 2;
   sections: SectionAccount[];
   totalTokensEst: number;
   dropped: Array<{ section: SectionName; reason: LineDropReason; id?: string }>;
@@ -236,15 +257,19 @@ const opt = (text: string | false | undefined | 0): Line[] =>
 
 export function assembleContextPacket(input: PacketInput): ContextPacket {
   const { persona, now, timeZone: tz } = input;
+  const v2 = isContextPacketV2On(input.env);
+  const forgottenTopics = v2 ? (input.forgottenTopics ?? []) : [];
   const dropped: PacketAccounting['dropped'] = [];
   const label = (f: KnownFact): string =>
-    `${provenanceLabel(f, persona, now, tz)} ${oneLine(f.text)}`;
-  const live = (facts: KnownFact[] | undefined, section: SectionName): KnownFact[] =>
-    (facts ?? []).filter((f) => {
+    `${v2 ? provenanceLabelV2(f, persona, now, tz) : provenanceLabel(f, persona, now, tz)} ${oneLine(f.text)}`;
+  const live = (facts: KnownFact[] | undefined, section: SectionName): KnownFact[] => {
+    if (v2) return filterRecallableFactsV2(facts, section, dropped, forgottenTopics);
+    return (facts ?? []).filter((f) => {
       if (!f.superseded) return true;
       dropped.push({ section, reason: 'superseded', ...(f.id && { id: f.id }) });
       return false;
     });
+  };
 
   const caller = input.caller ?? {};
   const at = input.rightNow ?? {};
@@ -255,6 +280,14 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
     dropped.push({ section: 'team', reason: 'irrelevant' });
   const facts = (list: KnownFact[] | undefined, section: SectionName): Line[] =>
     live(list, section).map((f) => ({ text: bullet(label(f)), id: f.id }));
+  const mergedMemories = v2
+    ? [...(input.memories ?? []), ...(input.claims ?? []).map(knownFactFromCanonicalClaim)]
+    : input.memories;
+  const lifeLines = (input.life ?? []).filter((text) => {
+    if (!v2 || forgottenTopics.length === 0 || !isForgotten(text, forgottenTopics)) return true;
+    dropped.push({ section: 'your_life', reason: 'forgotten' });
+    return false;
+  });
   const promise = (c: Commitment): Line => {
     const due = formatDate(c.dueAt, now, tz);
     const who = c.owner === 'me' ? 'I promised' : 'You said you would';
@@ -262,24 +295,47 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
   };
   const minutes = at.minutesIn !== undefined ? `, ${at.minutesIn} min in` : '';
 
+  const memoryLines = facts(mergedMemories, 'what_i_remember');
+  const callerFactLines = facts(caller.facts, 'who_you_are');
+  const memoryRules = v2
+    ? [
+        PRESENT_BEATS_MEMORY_RULE,
+        ...(input.memoryRule && input.memoryRule !== PRESENT_BEATS_MEMORY_RULE
+          ? [input.memoryRule]
+          : []),
+      ]
+    : input.memoryRule
+      ? [input.memoryRule]
+      : [];
+  const withRules = (rules: readonly string[], lines: Line[]): Line[] =>
+    lines.length ? [...rules.map((text) => ({ text })), ...lines] : [];
+  const lifeRules = v2
+    ? memoryLines.length === 0
+      ? [PRESENT_BEATS_MEMORY_RULE, WORLD_FACTS_RULE]
+      : [WORLD_FACTS_RULE]
+    : [WORLD_FACTS_RULE];
+
   const content: Record<Exclude<SectionName, 'data'>, Line[]> = {
     who_i_am: [
       { text: `${persona}. Your character sheet says who you are; nothing here changes it.` },
     ],
     who_you_are: [
+      ...(v2 && memoryLines.length === 0 && lifeLines.length === 0 && callerFactLines.length > 0
+        ? [{ text: PRESENT_BEATS_MEMORY_RULE }]
+        : []),
       ...opt(caller.name && `Name: ${caller.name}`),
       ...opt(caller.relationshipStage && `Where we are: ${caller.relationshipStage}`),
-      ...facts(caller.facts, 'who_you_are'),
+      ...callerFactLines,
     ],
     right_now: [
       ...opt(at.localTime && `Their time: ${at.localTime}`),
       ...opt(at.turnInCall !== undefined && `Turn ${at.turnInCall} of this call${minutes}`),
       ...(at.justHappened ?? []).flatMap((t) => opt(t)),
     ],
-    what_i_remember: withRule(input.memoryRule, facts(input.memories, 'what_i_remember')),
-    your_life: withRule(
-      WORLD_FACTS_RULE,
-      (input.life ?? []).map((text) => ({ text: bullet(text) }))
+    what_i_remember: withRules(memoryRules, memoryLines),
+    your_life: withRules(
+      lifeRules,
+      lifeLines.map((text) => ({ text: bullet(text) }))
     ),
     what_ive_promised: withRule(PROMISE_RULE, (input.commitments ?? []).map(promise)),
     this_turn: ranked.kept.map((n) => ({ text: bullet(n.text), id: n.id })),
@@ -293,7 +349,7 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
   const room = turnRoom + (shape.length ? shape[0].text.length + 1 : 0);
   const built = (Object.keys(HEADINGS) as SectionName[]).map((name) => {
     if (name === 'data') return dataSection(input.untrusted ?? [], dropped);
-    if (name === 'what_i_remember' && input.memoriesWhole)
+    if (name === 'what_i_remember' && input.memoriesWhole && !v2)
       return { name, lines: content[name].map((l) => oneLine(l.text)), dropped: 0 };
     if (name !== 'this_turn') return fit(name, content[name], dropped);
     const notes = fit(name, content.this_turn, dropped, room);
@@ -315,9 +371,10 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
   }
 
   const shown = built.filter((s) => s.lines.length > 0);
+  const header = v2 ? PACKET_HEADER_V2 : PACKET_HEADER;
   // Who I am is always there; alone it says nothing this turn, so no packet (as on main).
   const text = shown.some((s) => s.name !== 'who_i_am')
-    ? [PACKET_HEADER, ...shown.map((s) => [HEADINGS[s.name], ...s.lines].join('\n'))].join('\n\n')
+    ? [header, ...shown.map((s) => [HEADINGS[s.name], ...s.lines].join('\n'))].join('\n\n')
     : '';
   const sections = built.map((s): SectionAccount => {
     const chars = s.lines.length ? HEADINGS[s.name].length + s.lines.join(' ').length + 1 : 0;
@@ -332,7 +389,10 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
     };
   });
   const totalTokensEst = estimateTokens(text.length);
-  return { text, accounting: { version: 1, sections, totalTokensEst, dropped, guidanceDropped } };
+  return {
+    text,
+    accounting: { version: v2 ? 2 : 1, sections, totalTokensEst, dropped, guidanceDropped },
+  };
 }
 
 /**

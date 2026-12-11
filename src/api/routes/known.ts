@@ -12,6 +12,7 @@
  * MEMORY_VIEW=on.
  */
 import type { IncomingMessage, ServerResponse } from 'http';
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { API_ERRORS } from '../error-messages.js';
 import { parseBody, requireUserId, sendError, sendJSON } from '../helpers.js';
@@ -42,8 +43,21 @@ export async function handleKnownRoutes(
   return act(req, res, parsedUrl, kind, id);
 }
 
-const KINDS: ReadonlySet<string> = new Set(['fact', 'world', 'pattern', 'sensitivity', 'ponder']);
-const ACTIONS: ReadonlySet<string> = new Set(['forget', 'wrong', 'correct']);
+const LEGACY_KINDS: ReadonlySet<string> = new Set([
+  'fact',
+  'world',
+  'pattern',
+  'sensitivity',
+  'ponder',
+]);
+const CANONICAL_KINDS: ReadonlySet<string> = new Set([...LEGACY_KINDS, 'claim', 'prediction']);
+const LEGACY_ACTIONS: ReadonlySet<string> = new Set(['forget', 'wrong', 'correct']);
+const CANONICAL_ACTIONS: ReadonlySet<string> = new Set([
+  ...LEGACY_ACTIONS,
+  'confirm',
+  'retract',
+  'hard_forget',
+]);
 /** Ids never need decoding; a raw check also refuses malformed escapes. */
 const ITEM_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
@@ -56,16 +70,25 @@ async function act(
 ): Promise<boolean> {
   const userId = requireUserId(req, res, parsedUrl);
   if (!userId) return true;
+  const canonical = flagOn('MEMORY_VIEW_CANONICAL');
+  const kinds = canonical ? CANONICAL_KINDS : LEGACY_KINDS;
+  const actions = canonical ? CANONICAL_ACTIONS : LEGACY_ACTIONS;
   const hidden = kind === 'ponder' && !isMemoryViewPonderingOn();
-  if (!KINDS.has(kind) || hidden || !ITEM_ID.test(id)) {
+  if (!kinds.has(kind) || hidden || !ITEM_ID.test(id)) {
     sendError(res, API_ERRORS.MEMORY_NOT_FOUND, 404);
     return true;
   }
   try {
     const body = await parseBody<{ action?: unknown; value?: unknown }>(req);
     const action = typeof body?.action === 'string' ? body.action : '';
-    if (!ACTIONS.has(action)) {
-      sendError(res, 'action must be forget, wrong or correct', 400);
+    if (!actions.has(action)) {
+      sendError(
+        res,
+        canonical
+          ? 'action must be confirm, correct, retract, hard_forget, forget or wrong'
+          : 'action must be forget, wrong or correct',
+        400
+      );
       return true;
     }
     const result = await applyKnownAction(

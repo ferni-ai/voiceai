@@ -27,6 +27,12 @@ import { createLogger } from '../../utils/safe-logger.js';
 import type { TemporalFact } from '../world-model/temporal/types.js';
 import type { MindModel, Pattern } from '../theory-of-mind/types.js';
 import type { Pondering } from '../pondering/index.js';
+import {
+  buildCanonicalKnownView,
+  type CanonicalClaimRecord,
+  type CanonicalPredictionRecord,
+  type KnownProvenanceMetadata,
+} from './canonical.js';
 
 const log = createLogger({ module: 'MemoryView' });
 
@@ -40,8 +46,13 @@ export function isMemoryViewPonderingOn(env: Env = process.env): boolean {
   return isMemoryViewOn(env) && flagOn('MEMORY_VIEW_PONDERING', env);
 }
 
+function isMemoryViewCanonicalOn(env: Env = process.env): boolean {
+  return isMemoryViewOn(env) && flagOn('MEMORY_VIEW_CANONICAL', env);
+}
+
 /** Which store an item lives in, so an action reaches the right one. */
-export type KnownKind = 'fact' | 'world' | 'pattern' | 'sensitivity' | 'ponder';
+export type KnownKind =
+  'fact' | 'world' | 'pattern' | 'sensitivity' | 'ponder' | 'claim' | 'prediction';
 
 export interface KnownItem {
   /** Unique within its kind; [A-Za-z0-9_-] only, safe in a path. */
@@ -65,6 +76,8 @@ export interface KnownItem {
   earlier?: boolean;
   /** The caller corrected this one themselves. */
   fromYou?: boolean;
+  /** Exact canonical provenance metadata when MEMORY_VIEW_CANONICAL=on. */
+  provenance?: KnownProvenanceMetadata;
 }
 
 export interface KnownView {
@@ -75,6 +88,8 @@ export interface KnownView {
   readsYou: KnownItem[];
   /** Absent when the pondering section is off. */
   thinkingAbout?: KnownItem[];
+  /** Canonical typed predictions when MEMORY_VIEW_CANONICAL=on. */
+  predictions?: KnownItem[];
 }
 
 /** The pondering document; dismissed: calls the caller put an item from down (actions.ts). */
@@ -101,6 +116,10 @@ export interface KnownStore {
   summaryDays: (userId: string, ids: string[]) => Promise<Map<string, string>>;
   /** Topics the caller asked Ferni to forget (memory/recall/forget.ts). Throws if unreadable. */
   forgotten: (userId: string) => Promise<string[] | null>;
+  /** Canonical v2 OntologyClaim records (MEMORY_VIEW_CANONICAL=on). */
+  canonicalClaims?: (userId: string) => Promise<CanonicalClaimRecord[]>;
+  /** Canonical typed prediction items (MEMORY_VIEW_CANONICAL=on). */
+  canonicalPredictions?: (userId: string) => Promise<CanonicalPredictionRecord[]>;
 }
 
 const PREFERENCE =
@@ -285,8 +304,41 @@ export async function loadKnownView(
   { now = new Date(), env = process.env }: { now?: Date; env?: Env } = {}
 ): Promise<KnownView> {
   const withPondering = isMemoryViewPonderingOn(env);
+  const canonical = isMemoryViewCanonicalOn(env);
   // Read first and alone: if it fails, nothing else is read or returned.
   const forgotten = await readForgotten(store, userId);
+
+  if (canonical && store.canonicalClaims) {
+    const [claims, predictions, mind, pondering] = await Promise.all([
+      store.canonicalClaims(userId),
+      store.canonicalPredictions
+        ? store.canonicalPredictions(userId).catch(unread('canonical predictions', []))
+        : Promise.resolve([]),
+      store.mindModel(userId).catch(unread('mind model', null)),
+      withPondering
+        ? store.pondering(userId).catch(unread('pondering', null))
+        : Promise.resolve(null),
+    ]);
+    const bases = [...(pondering?.followUps ?? []), ...(pondering?.thinkingOf ?? [])].map(
+      (i) => i.basis
+    );
+    const summaryDays = bases.length
+      ? await store
+          .summaryDays(userId, [...new Set(bases)])
+          .catch(unread('summary days', new Map<string, string>()))
+      : new Map<string, string>();
+    const kept = (text: string): boolean => !isForgotten(text, forgotten);
+    const extraReadsYou = readings(mind, kept);
+    const thinkingAbout = withPondering
+      ? thoughts({ facts: [], world: [], mind, pondering, summaryDays, forgotten }, kept)
+      : undefined;
+    return buildCanonicalKnownView(
+      { claims, predictions, extraReadsYou, thinkingAbout, forgotten },
+      now,
+      withPondering
+    );
+  }
+
   const [facts, world, mind, pondering] = await Promise.all([
     store.facts(userId),
     store.worldFacts(userId).catch(unread('world facts', [])),

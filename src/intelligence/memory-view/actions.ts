@@ -27,11 +27,16 @@ import type { WorldFactStore } from '../world-model/temporal/store.js';
 import type { TemporalFact } from '../world-model/temporal/types.js';
 import { sensitivityKey, type MindModel } from '../theory-of-mind/types.js';
 import { hashId, type KnownKind, type StoredPondering } from './known.js';
+import {
+  applyCanonicalAction,
+  type CanonicalAction,
+  type CanonicalActionStore,
+} from './canonical-actions.js';
 
-export type KnownAction = 'forget' | 'wrong' | 'correct';
+export type KnownAction = 'forget' | 'wrong' | 'correct' | 'confirm' | 'retract' | 'hard_forget';
 
 export type ActionResult =
-  | { kind: 'done'; replacedBy?: string }
+  | { kind: 'done'; replacedBy?: string; forgetGeneration?: number }
   | { kind: 'not-found' }
   | { kind: 'invalid'; reason: string }
   /** The correction was a code or password (memory-control.ts): the fact is forgotten, nothing kept. */
@@ -53,6 +58,8 @@ export interface ActionStore {
   ) => Promise<boolean>;
   /** forget.ts forgetTopic: records the topic unless it is too broad. Never throws. */
   forgetTopic: (userId: string, topic: string) => Promise<{ kind: string }>;
+  /** Canonical claim & prediction actions (MEMORY_VIEW_CANONICAL=on). */
+  canonical?: CanonicalActionStore;
 }
 
 /** A correction is a short fact, not an essay (as memory-control.ts caps a fact's). */
@@ -192,6 +199,13 @@ function ponderChange(id: string): (p: StoredPondering) => StoredPondering | nul
   };
 }
 
+const CANONICAL_ACTIONS: ReadonlySet<string> = new Set([
+  'confirm',
+  'correct',
+  'retract',
+  'hard_forget',
+]);
+
 /** Apply one action to one item of the caller's. */
 export async function applyKnownAction(
   userId: string,
@@ -200,6 +214,32 @@ export async function applyKnownAction(
   { store, now = new Date() }: { store: ActionStore; now?: Date }
 ): Promise<ActionResult> {
   const { kind, id } = item;
+  if (kind === 'claim' || kind === 'prediction') {
+    if (!store.canonical) return NOT_FOUND;
+    const mapped: CanonicalAction | null = CANONICAL_ACTIONS.has(request.action)
+      ? (request.action as CanonicalAction)
+      : request.action === 'forget'
+        ? 'hard_forget'
+        : request.action === 'wrong'
+          ? 'retract'
+          : null;
+    if (!mapped) {
+      return { kind: 'invalid', reason: 'action must be confirm, correct, retract or hard_forget' };
+    }
+    return applyCanonicalAction(
+      userId,
+      { kind, id },
+      { action: mapped, value: request.value },
+      { store: store.canonical, now }
+    );
+  }
+  if (
+    request.action === 'confirm' ||
+    request.action === 'retract' ||
+    request.action === 'hard_forget'
+  ) {
+    return { kind: 'invalid', reason: 'action not supported for legacy memory item' };
+  }
   const r: ActionRequest = { userId, id, ...request, at: now.toISOString() };
   if (r.action === 'correct' && kind !== 'fact' && kind !== 'world') {
     return { kind: 'invalid', reason: 'this can be forgotten, not corrected' };
