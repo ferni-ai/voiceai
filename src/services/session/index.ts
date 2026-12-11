@@ -161,4 +161,3 @@ export * from './state-persistence.js';
 // ============================================================================
 
 export * from './summarization.js';
-export { trackAfterCallWork } from './after-call-tasks.js';

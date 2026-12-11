@@ -21,7 +21,7 @@ import {
   recordAgentResponse,
 } from '../../conversation/advanced-humanization-integration.js';
 import type { SessionServices } from '../../services/index.js';
-import { trackAfterCallWork } from '../../services/session/index.js';
+import { trackAfterCallWork } from '../../services/session/after-call-tasks.js';
 import { detectAdvice } from '../../services/superhuman/semantic-intelligence/advice-detector.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';

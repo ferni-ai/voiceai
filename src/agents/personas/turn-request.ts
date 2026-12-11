@@ -43,7 +43,11 @@ import { isFirstCall } from './first-call-rapport.js';
 import { accountMayKeepName, lastAgentLine, statedName } from './name-correction.js';
 import { priorCallsOf } from './personal-beats.js';
 import { turnRequestFor } from './turn-call-report.js';
-import { worldFactsFor } from './crisis-world-facts.js';
+import {
+  worldFactLinesFor,
+  worldFactsNoteFor,
+} from '../../intelligence/world-model/temporal/in-call-load.js';
+import { withoutHeldWorldFacts } from './crisis-world-facts.js';
 import { internalsIntentFor } from './internals-intent.js';
 import { pushesInternals, type InternalsTurn } from './no-invented-internals.js';
 import { getDeliberator } from './deliberation.js';
@@ -294,12 +298,9 @@ function reminderText(session: object, words: string, turnNotes: string[], held:
     words,
   };
   const packet = contextPacketEnabled();
-  const facts = attempt(
-    'worldFacts',
-    () => worldFactsFor(caller, lifeAt, { packet, held }),
-    [] as string[],
-    IDENTITY
-  );
+  const world = (): string[] =>
+    packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)];
+  const facts = attempt('worldFacts', () => withoutHeldWorldFacts(world(), held), [], IDENTITY);
   // A dropped identity, owner or privacy note: until it can be built, the speaker is unverified,
   // and gets only SAFE notes: no world facts or packet memories (turn-note-guard.ts, #3091).
   const unverified = unverifiedReminder(turnNotes);
