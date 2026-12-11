@@ -72,6 +72,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'humanization',
     'humor_history',
     'implicit_preferences',
+    'ios_health_w7_summaries',
     'journal',
     'learnings',
     // 30/90/365-day consent-gated life-outcome ledger (LIFE_OUTCOME_LEDGER)

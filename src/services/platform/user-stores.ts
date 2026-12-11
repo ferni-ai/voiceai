@@ -86,6 +86,7 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
   ...byId(
     'apple_health_status',
     'apple_health_data',
+    'ios_sensor_sync_state',
     'outreach_profiles',
     'outreach_context',
     'outreach_history',

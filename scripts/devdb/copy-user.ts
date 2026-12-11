@@ -62,6 +62,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'voice_profile_index/{uid}': 'voiceprint index, an authenticator',
   'apple_calendar_tokens/{uid}': CREDENTIAL,
   'apple_health_tokens/{uid}': CREDENTIAL,
+  'ios_sensor_sync_state/{uid}': DEVICE,
   'ecobee_tokens/{uid}': CREDENTIAL,
   'ecobee_pending_auth/{uid}': CREDENTIAL,
   'eight_sleep_tokens/{uid}': CREDENTIAL,
@@ -252,7 +253,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   habit_dna habits handoff_preferences health_metrics health_summaries human_memory
   human_signals humanization humor_history ideas identity_statements implementation_intentions
   implicit_preferences important_dates info_preferences inside_jokes insight_tasks insights
-  insights_cache intentionDays intents investment_theses items journal key_moments
+  insights_cache intentionDays intents investment_theses ios_health_w7_summaries items journal key_moments
   keystone_observations knowledge_graph knowledge_state learned_expressions learnings
   legacy_statements life_automation life_chapters life_coaching life_coaching_analytics
   life_events life_simulations life_synthesis life_theses life_trajectories
