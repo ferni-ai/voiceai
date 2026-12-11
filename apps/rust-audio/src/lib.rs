@@ -46,6 +46,7 @@ mod buffer_pool;
 mod feature_extraction;
 mod fft;
 mod nonverbal;
+mod paralinguistic_events;
 mod post_tts;
 mod post_tts_processor;
 mod pre_stt;
@@ -69,6 +70,7 @@ use std::sync::Mutex;
 use wide::f32x8;
 
 use audio_processor::{AudioProcessor, AudioProcessorConfig, PitchTrend, ProcessorStats, ProsodyResult, FullProsodyFeatures};
+use paralinguistic_events::ParalinguisticEvent;
 
 // ============================================================================
 // LIBRARY INFO
@@ -98,6 +100,30 @@ pub fn get_library_info() -> LibraryInfo {
 // PROSODY RESULT (NAPI-compatible)
 // ============================================================================
 
+/// Streaming paralinguistic vocal event exposed over NAPI.
+#[napi(object)]
+pub struct NativeParalinguisticEvent {
+    /// "sigh" | "voice_crack_or_sob" | "genuine_laugh" | "nervous_laugh"
+    pub kind: String,
+    /// Confidence score (0..1)
+    pub confidence: f64,
+    /// Timestamp when detected (ms)
+    pub timestamp_ms: f64,
+    /// Event duration (ms)
+    pub duration_ms: f64,
+}
+
+impl From<ParalinguisticEvent> for NativeParalinguisticEvent {
+    fn from(ev: ParalinguisticEvent) -> Self {
+        Self {
+            kind: ev.kind.as_str().to_string(),
+            confidence: ev.confidence as f64,
+            timestamp_ms: ev.timestamp_ms as f64,
+            duration_ms: ev.duration_ms as f64,
+        }
+    }
+}
+
 /// Prosody analysis result from a single frame
 #[napi(object)]
 pub struct NativeProsodyResult {
@@ -121,6 +147,22 @@ pub struct NativeProsodyResult {
     pub pitch_trend: String,
     /// Timestamp of analysis (ms)
     pub timestamp_ms: f64,
+    /// Local cycle-to-cycle pitch perturbation (0..1)
+    pub jitter: f64,
+    /// Local cycle-to-cycle amplitude perturbation (0..1)
+    pub shimmer: f64,
+    /// Harmonics-to-Noise Ratio in dB
+    pub hnr_db: f64,
+    /// Dominant F0 tremor frequency in 3-8 Hz band (Hz)
+    pub f0_tremor_hz: f64,
+    /// Normalized F0 tremor modulation depth (0..1)
+    pub f0_tremor_depth: f64,
+    /// Acoustic breathiness (0..1)
+    pub breathiness: f64,
+    /// Spectral tilt in dB
+    pub spectral_tilt_db: f64,
+    /// Paralinguistic event emitted on this frame, if any
+    pub paralinguistic_event: Option<NativeParalinguisticEvent>,
 }
 
 impl From<ProsodyResult> for NativeProsodyResult {
@@ -140,6 +182,14 @@ impl From<ProsodyResult> for NativeProsodyResult {
                 PitchTrend::Stable => "stable".to_string(),
             },
             timestamp_ms: r.timestamp_ms as f64,
+            jitter: r.jitter as f64,
+            shimmer: r.shimmer as f64,
+            hnr_db: r.hnr_db as f64,
+            f0_tremor_hz: r.f0_tremor_hz as f64,
+            f0_tremor_depth: r.f0_tremor_depth as f64,
+            breathiness: r.breathiness as f64,
+            spectral_tilt_db: r.spectral_tilt_db as f64,
+            paralinguistic_event: r.paralinguistic_event.map(Into::into),
         }
     }
 }
@@ -165,6 +215,22 @@ pub struct NativeFullProsodyFeatures {
     pub speaking_ratio: f64,
     /// Number of pauses detected
     pub pause_count: u32,
+    /// Mean local jitter across voiced frames (0..1)
+    pub jitter: f64,
+    /// Mean local shimmer across voiced frames (0..1)
+    pub shimmer: f64,
+    /// Mean Harmonics-to-Noise Ratio (dB)
+    pub hnr_db: f64,
+    /// Dominant F0 tremor frequency (Hz)
+    pub f0_tremor_hz: f64,
+    /// Mean F0 tremor modulation depth (0..1)
+    pub f0_tremor_depth: f64,
+    /// Mean acoustic breathiness (0..1)
+    pub breathiness: f64,
+    /// Mean spectral tilt (dB)
+    pub spectral_tilt_db: f64,
+    /// Streaming paralinguistic events detected during the utterance
+    pub paralinguistic_events: Vec<NativeParalinguisticEvent>,
 }
 
 impl From<FullProsodyFeatures> for NativeFullProsodyFeatures {
@@ -179,8 +245,34 @@ impl From<FullProsodyFeatures> for NativeFullProsodyFeatures {
             duration_ms: f.duration_ms as f64,
             speaking_ratio: f.speaking_ratio as f64,
             pause_count: f.pause_count,
+            jitter: f.jitter as f64,
+            shimmer: f.shimmer as f64,
+            hnr_db: f.hnr_db as f64,
+            f0_tremor_hz: f.f0_tremor_hz as f64,
+            f0_tremor_depth: f.f0_tremor_depth as f64,
+            breathiness: f.breathiness as f64,
+            spectral_tilt_db: f.spectral_tilt_db as f64,
+            paralinguistic_events: f.paralinguistic_events.into_iter().map(Into::into).collect(),
         }
     }
+}
+
+/// Analyze a contiguous mono Float32 PCM buffer in 20 ms frames and return full prosody + voice quality + paralinguistic events.
+#[napi]
+pub fn analyze_paralinguistic_pcm(samples: Float32Array, sample_rate: u32) -> NativeFullProsodyFeatures {
+    let slice = samples.as_ref();
+    let sr = sample_rate.max(8000);
+    let mut processor = AudioProcessor::new(AudioProcessorConfig {
+        sample_rate: sr,
+        ..Default::default()
+    });
+    let frame_len = (sr / 50).max(160) as usize;
+    let mut ts_ms = 0u64;
+    for chunk in slice.chunks(frame_len) {
+        ts_ms += (chunk.len() as u64 * 1000) / sr as u64;
+        processor.process_frame_f32(chunk, ts_ms);
+    }
+    processor.get_full_features().into()
 }
 
 /// Processor statistics

@@ -283,7 +283,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   team_insights temporal_snapshots tendency_signals timers timing_intelligence
   topic_patterns transition_signals trust trust_moments trust_profiles trust_signals turns
   unified_memories unsaid_topics unspoken_needs utility_preferences
-  value_conflicts values voice_biomarkers voice_contexts voice_memos
+  value_conflicts values vocal_baseline voice_biomarkers voice_contexts voice_memos
   voice_prosody voice_sessions vulnerability_deposits vulnerability_tracking wellbeing
   wellbeing_profile wellbeing_snapshots wins wisdom_incubation wisdom_patterns world_facts
 `
