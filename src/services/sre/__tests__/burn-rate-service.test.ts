@@ -254,35 +254,11 @@ describe('burn-rate-service', () => {
   });
 
   it('returns all 7 voice pipeline hops for trace waterfall and fails loud on query error', async () => {
-    const runBqQuery = vi.fn<BqQueryRunner>(async () => [
-      [
-        '420',
-        '18',
-        '32',
-        '55',
-        '9',
-        '16',
-        '24',
-        '110',
-        '210',
-        '340',
-        '140',
-        '260',
-        '410',
-        '240',
-        '480',
-        '710',
-        '120',
-        '230',
-        '340',
-        '22',
-        '41',
-        '68',
-        '680',
-        '1280',
-        '1940',
-      ],
-    ]);
+    const waterfallRow =
+      '420,18,32,55,9,16,24,110,210,340,140,260,410,240,480,710,120,230,340,22,41,68,680,1280,1940'.split(
+        ','
+      );
+    const runBqQuery = vi.fn<BqQueryRunner>(async () => [waterfallRow]);
 
     const ok = await getTraceWaterfall({
       windowMinutes: 60,
@@ -324,7 +300,9 @@ describe('burn-rate-service', () => {
       stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
       return true;
     });
-    const escalate = vi.fn(() => true);
+    const escalate = vi.fn<
+      (key: string, summary: string, details?: Record<string, unknown>, now?: number) => boolean
+    >(() => true);
 
     try {
       const report = await evaluateFleetSloBurn({
@@ -346,6 +324,32 @@ describe('burn-rate-service', () => {
         },
       });
 
+      const allowedDetailKeys = new Set(
+        'sloId sliType ruleId severity shortWindow longWindow shortBurnRate longBurnRate remainingBudgetPercent source status reason'.split(
+          ' '
+        )
+      );
+      const allowedReportKeys =
+        'breaches catalogVersion enabled escalations evaluatedAtIso highestSeverity slos status unavailableSlos'.split(
+          ' '
+        );
+      const allowedSliKeys =
+        'breaches errorBudget evaluatedAtIso highestSeverity reason remainingBudgetPercent rules sliType sloId source status target title'.split(
+          ' '
+        );
+
+      expect(Object.keys(report).sort()).toEqual(allowedReportKeys);
+      for (const entry of report.slos) {
+        expect(Object.keys(entry).sort()).toEqual(allowedSliKeys);
+      }
+      expect(escalate.mock.calls.length).toBeGreaterThanOrEqual(2);
+      for (const [, , details] of escalate.mock.calls) {
+        expect(details).toBeDefined();
+        for (const key of Object.keys(details ?? {})) {
+          expect(allowedDetailKeys.has(key)).toBe(true);
+        }
+      }
+
       const serializedReport = JSON.stringify(report);
       const serializedEscalations = JSON.stringify(escalate.mock.calls);
       const serializedLogs = stderrChunks.join('\n');
@@ -353,10 +357,12 @@ describe('burn-rate-service', () => {
       expect(serializedLogs.length).toBeGreaterThan(0);
       expect(serializedLogs).toContain('sre-burn-rate-service');
 
-      for (const token of piiTokens) {
-        expect(serializedReport).not.toContain(token);
-        expect(serializedEscalations).not.toContain(token);
-        expect(serializedLogs).not.toContain(token);
+      for (const payload of [serializedReport, serializedEscalations, serializedLogs]) {
+        expect(payload).not.toMatch(/@/);
+        expect(payload).not.toMatch(/\+\d{10,15}/);
+        for (const token of piiTokens) {
+          expect(payload).not.toContain(token);
+        }
       }
     } finally {
       writeSpy.mockRestore();

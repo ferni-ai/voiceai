@@ -1,16 +1,9 @@
 #!/usr/bin/env npx tsx
-/**
- * 5-minute SRE SLO burn-rate evaluator CLI (scheduled by `.github/workflows/slo-burn-monitor.yml`).
- *
- * Exit codes: 0 ok/disabled, 1 breached, 2 data_unavailable. Strictly zero PII.
- */
+/** 5-minute SRE SLO burn-rate evaluator CLI (0 ok/disabled, 1 breached, 2 data_unavailable). */
 import { writeFileSync } from 'node:fs';
 
 // eslint-disable-next-line no-restricted-imports -- CLI script outside src/
-import {
-  evaluateFleetSloBurn,
-  type SloBurnReport,
-} from '../../src/services/sre/burn-rate-service.js';
+import { evaluateFleetSloBurn } from '../../src/services/sre/burn-rate-service.js';
 
 interface CliArgs {
   readonly deployEnv: 'prod' | 'dev';
@@ -27,29 +20,16 @@ function parseCliArgs(argv: readonly string[]): CliArgs {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--dry-run') {
-      dryRun = true;
-    } else if (arg === '--env') {
+    if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--project') projectId = argv[++i];
+    else if (arg === '--json-out') jsonOut = argv[++i];
+    else if (arg === '--env') {
       const next = argv[++i];
-      if (next !== 'prod' && next !== 'dev') {
-        throw new Error(`Invalid --env value: ${String(next)} (expected prod|dev)`);
-      }
+      if (next !== 'prod' && next !== 'dev') throw new Error(`Invalid --env: ${String(next)}`);
       deployEnv = next;
-    } else if (arg === '--project') {
-      projectId = argv[++i];
-    } else if (arg === '--json-out') {
-      jsonOut = argv[++i];
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
+    } else throw new Error(`Unknown argument: ${arg}`);
   }
   return { deployEnv, projectId, jsonOut, dryRun };
-}
-
-function exitCodeFor(report: SloBurnReport): number {
-  if (report.status === 'breached') return 1;
-  if (report.status === 'data_unavailable') return 2;
-  return 0;
 }
 
 async function main(): Promise<void> {
@@ -60,13 +40,12 @@ async function main(): Promise<void> {
     notify: !args.dryRun,
   });
 
-  if (args.jsonOut) {
-    writeFileSync(args.jsonOut, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  }
+  if (args.jsonOut) writeFileSync(args.jsonOut, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   process.stdout.write(
     `status=${report.status} enabled=${report.enabled} slos=${report.slos.length} breaches=${report.breaches.length} unavailable=${report.unavailableSlos.length}\n`
   );
-  process.exitCode = exitCodeFor(report);
+  process.exitCode =
+    report.status === 'breached' ? 1 : report.status === 'data_unavailable' ? 2 : 0;
 }
 
 void main().catch((error: unknown) => {
