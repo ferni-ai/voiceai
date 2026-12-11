@@ -31,7 +31,7 @@ const log = createLogger({ module: 'CartesiaTTSProvider' });
 const BYTES_API = `${CARTESIA_API_URL.replace(/\/$/, '')}/tts/bytes`;
 const WORDS_PER_MINUTE = 150;
 const WS_OPEN_TIMEOUT_MS = 5_000;
-export const WS_STREAM_TIMEOUT_MS = 30_000;
+const WS_STREAM_TIMEOUT_MS = 30_000;
 
 function buildWebsocketUrl(apiKey: string): string {
   const base = CARTESIA_API_URL.replace(/^http/i, 'ws').replace(/\/$/, '');

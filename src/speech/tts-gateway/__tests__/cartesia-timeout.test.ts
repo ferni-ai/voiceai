@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CartesiaTTSProvider, WS_STREAM_TIMEOUT_MS } from '../providers/cartesia.js';
+import { CartesiaTTSProvider } from '../providers/cartesia.js';
 import type { ContextHandler } from '../providers/cartesia-socket.js';
+
+const STREAM_TIMEOUT_MS = 30_000;
 
 interface RecordedSend {
   contextId: string;
@@ -62,11 +64,11 @@ describe('CartesiaTTSProvider.synthesizeStreaming timeout & lifecycle (VT-04)', 
     expect(socket.sends).toHaveLength(1);
     const { contextId } = socket.sends[0];
 
-    await vi.advanceTimersByTimeAsync(WS_STREAM_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(STREAM_TIMEOUT_MS);
 
     const err = await caught;
     expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).toContain(`timed out after ${WS_STREAM_TIMEOUT_MS}ms`);
+    expect((err as Error).message).toContain(`timed out after ${STREAM_TIMEOUT_MS}ms`);
     expect(socket.cancelled).toEqual([contextId]);
     expect(socket.released).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
@@ -87,7 +89,7 @@ describe('CartesiaTTSProvider.synthesizeStreaming timeout & lifecycle (VT-04)', 
     handler.onChunk(new ArrayBuffer(64));
 
     // Advance less than the inactivity deadline: still healthy, no spurious timeout.
-    await vi.advanceTimersByTimeAsync(WS_STREAM_TIMEOUT_MS - 1_000);
+    await vi.advanceTimersByTimeAsync(STREAM_TIMEOUT_MS - 1_000);
     expect(received).toEqual([64]);
     expect(socket.cancelled).toEqual([]);
 
@@ -96,7 +98,7 @@ describe('CartesiaTTSProvider.synthesizeStreaming timeout & lifecycle (VT-04)', 
 
     const err = await caught;
     expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).toContain(`timed out after ${WS_STREAM_TIMEOUT_MS}ms`);
+    expect((err as Error).message).toContain(`timed out after ${STREAM_TIMEOUT_MS}ms`);
     expect(socket.cancelled).toEqual([contextId]);
     expect(vi.getTimerCount()).toBe(0);
   });
