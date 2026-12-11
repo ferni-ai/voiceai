@@ -9,15 +9,15 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
 import { sendJSON } from '../helpers.js';
 
-export const CAPABILITIES_PATH = '/api/capabilities';
+const CAPABILITIES_PATH = '/api/capabilities';
 
-export interface ServerCapabilities {
+interface ServerCapabilities {
   promisesPanel: boolean;
   memoryView: boolean;
 }
 
 /** Current server-side capabilities derived from env on/off flags. */
-export function serverCapabilities(): ServerCapabilities {
+function serverCapabilities(): ServerCapabilities {
   return {
     promisesPanel: flagOn('PROMISES_PANEL'),
     memoryView: flagOn('MEMORY_VIEW'),
