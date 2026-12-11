@@ -276,6 +276,36 @@ describe('context builders nothing reads (#4794)', () => {
   });
 });
 
+describe('which importer reads, and how a folder module is imported (#4804 follow-up)', () => {
+  it('every importer is checked: one that never calls the builder does not hide one that does', () => {
+    const importsOnly = recallUse(IMPORT, 'recall-import-only.ts');
+    const alias = `import { buildMemoryRetrievalContext as recall } from '${RECALL_SPEC}';\n`;
+    const reader = recallUse(`${alias}await recall(input);\n`, 'recall-reader.ts');
+    // Both readers present: the tree's own and this one
+    expect(unreadBuilders([...tree, reader])).not.toContain(RECALL);
+    // The non-calling importer comes first; the reader after it still counts
+    expect(unreadBuilders([importsOnly, ...withoutRecall(), reader])).not.toContain(RECALL);
+    // Control: the importer alone reads nothing
+    expect(unreadBuilders([importsOnly, ...withoutRecall()])).toContain(RECALL);
+  });
+
+  it('a builder in a folder index.ts is read through the folder or its index', () => {
+    const builder = {
+      path: `${DIR}folder-probe/index.ts`,
+      text: "export const buildFolderProbe = async () => '';\nregisterContextBuilder({ name: 'folder-probe', build: buildFolderProbe });\n",
+    };
+    const key = `${builder.path}#folder-probe`;
+    const spec = '../../intelligence/context-builders/folder-probe';
+    const reader = (from: string): Source => ({
+      path: 'src/agents/multi-agent/folder-reader.ts',
+      text: `import { buildFolderProbe } from '${from}';\nawait buildFolderProbe();\n`,
+    });
+    expect(unreadBuilders([...tree, builder])).toContain(key);
+    expect(unreadBuilders([...tree, builder, reader(spec)])).not.toContain(key);
+    expect(unreadBuilders([...tree, builder, reader(`${spec}/index.js`)])).not.toContain(key);
+  });
+});
+
 describe('the scan stays cheap (#4804 follow-up)', () => {
   it('the cold pass parses only builder files and the files that may import one', () => {
     expect(coldParses).toBeGreaterThan(0);
