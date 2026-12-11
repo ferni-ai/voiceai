@@ -1,27 +1,52 @@
 /**
  * Pino trace-context binding for voice calls and turns.
  *
- * Reads the active W3C trace context from AsyncLocalStorage (`getActiveVoiceTrace`)
- * when `VOICE_DISTRIBUTED_TRACING=on` and returns zero-PII correlation fields
- * (`traceId`, `spanId`, and GCP Cloud Logging `'logging.googleapis.com/trace'` when
- * a valid GCP project ID is configured). Returns a shared empty sentinel with zero
- * allocations and byte-identical log output when the flag is off or outside a trace.
+ * Reads the active W3C trace context from a registered provider (wired on load by
+ * `observability/tracing/voice-trace-context`) when `VOICE_DISTRIBUTED_TRACING=on`
+ * and returns zero-PII correlation fields (`traceId`, `spanId`, and GCP Cloud Logging
+ * `'logging.googleapis.com/trace'` when a valid GCP project ID is configured). Returns
+ * a shared empty sentinel with zero allocations and byte-identical log output when no
+ * provider is registered, the flag is off, or outside a trace.
+ *
+ * Kept dependency-free so `safe-logger` never pulls `config/flag-manifest` or
+ * higher-layer modules into leaf callers' import graphs.
  *
  * @module utils/logger-trace-context
  */
-import {
-  getActiveVoiceTrace,
-  isValidSpanId,
-  isValidTraceId,
-} from '../observability/tracing/voice-trace-context.js';
+
+interface ActiveTraceLogSnapshot {
+  readonly traceId: string;
+  readonly spanId: string;
+}
+
+type TraceLogProvider = () => ActiveTraceLogSnapshot | null;
 
 const GCP_TRACE_FIELD = 'logging.googleapis.com/trace';
 const GCP_PROJECT_ID_PATTERN = /^[a-z][a-z0-9-]{2,62}$/;
+const TRACE_ID_HEX = /^[0-9a-f]{32}$/;
+const SPAN_ID_HEX = /^[0-9a-f]{16}$/;
+const ALL_ZERO_TRACE_ID = '00000000000000000000000000000000';
+const ALL_ZERO_SPAN_ID = '0000000000000000';
 const EMPTY_TRACE_FIELDS: Record<string, unknown> = Object.freeze({});
+
+let traceLogProvider: TraceLogProvider | null = null;
+
+/**
+ * Registers the active voice trace snapshot provider used by `activeTraceLogFields`.
+ * Called by `observability/tracing/voice-trace-context` on module load so `safe-logger`
+ * stays decoupled from the tracing and flag-manifest import graphs.
+ */
+export function registerLoggerTraceProvider(provider: TraceLogProvider | null): void {
+  traceLogProvider = provider;
+}
 
 function resolveGcpProjectId(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const raw = (env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT || env.GCP_PROJECT_ID || '').trim();
   return GCP_PROJECT_ID_PATTERN.test(raw) ? raw : undefined;
+}
+
+function isValidHexId(value: string, pattern: RegExp, allZero: string): boolean {
+  return pattern.test(value) && value !== allZero;
 }
 
 /**
@@ -29,19 +54,25 @@ function resolveGcpProjectId(env: NodeJS.ProcessEnv = process.env): string | und
  * inside a trace context, or the shared empty sentinel otherwise.
  */
 export function activeTraceLogFields(): Record<string, unknown> {
-  const ctx = getActiveVoiceTrace();
-  if (ctx.noop) return EMPTY_TRACE_FIELDS;
-  const spanId = ctx.turnSpanId ?? ctx.rootSpanId;
-  if (!isValidTraceId(ctx.callTraceId) || !isValidSpanId(spanId)) return EMPTY_TRACE_FIELDS;
+  if (traceLogProvider === null) return EMPTY_TRACE_FIELDS;
+  const snapshot = traceLogProvider();
+  if (snapshot === null) return EMPTY_TRACE_FIELDS;
+  const { traceId, spanId } = snapshot;
+  if (
+    !isValidHexId(traceId, TRACE_ID_HEX, ALL_ZERO_TRACE_ID) ||
+    !isValidHexId(spanId, SPAN_ID_HEX, ALL_ZERO_SPAN_ID)
+  ) {
+    return EMPTY_TRACE_FIELDS;
+  }
   const projectId = resolveGcpProjectId();
   if (projectId !== undefined) {
     return {
-      traceId: ctx.callTraceId,
+      traceId,
       spanId,
-      [GCP_TRACE_FIELD]: `projects/${projectId}/traces/${ctx.callTraceId}`,
+      [GCP_TRACE_FIELD]: `projects/${projectId}/traces/${traceId}`,
     };
   }
-  return { traceId: ctx.callTraceId, spanId };
+  return { traceId, spanId };
 }
 
 /**

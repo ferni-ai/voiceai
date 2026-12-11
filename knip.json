@@ -115,10 +115,10 @@
     "src/memory/ontology/use-cases/concept-promotion.ts": ["exports"],
     "src/memory/ontology/use-cases/concept-merge-split.ts": ["exports"],
     "src/memory/ontology/adapters/firestore/entity-store.ts": ["exports"],
-    // Wave S2 PR S2.4 binds safe-logger to getActiveVoiceTrace() from PR S2.1 before
-    // PR S2.2/S2.3 wire the remaining voice-trace-context exports into the voice pipeline.
+    // Wave S2 PR S2.4 registers voice-trace-context into safe-logger via a dependency-free
+    // callback before PR S2.2/S2.3 wire voice-trace-context into production entry points.
     // Remove this entry once PR S2.2/S2.3 land.
-    "src/observability/tracing/voice-trace-context.ts": ["exports", "types"]
+    "src/utils/logger-trace-context.ts": ["exports"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],
