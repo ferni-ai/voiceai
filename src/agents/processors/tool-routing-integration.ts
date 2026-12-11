@@ -15,6 +15,7 @@
 
 import { isFtisEnabled } from '../../config/tool-config.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { ftisTurnResult } from './ftis-turn-result.js';
 import {
   autoExecuteHeld,
   type AutoExecuteGate,
@@ -214,15 +215,7 @@ export async function runFTISRouting(
 
       return {
         attempted: true,
-        bypassLLM: execResult.bypassLLM,
-        toolResult: execResult.success
-          ? {
-              toolId: execResult.toolId,
-              output: execResult.naturalResponse,
-              success: true,
-              speakableResponse: execResult.naturalResponse,
-            }
-          : undefined,
+        ...ftisTurnResult(execResult),
         classification: {
           superCategory: topPrediction.domain,
           fineCategory: normalizedMetaTool,
@@ -231,7 +224,6 @@ export async function runFTISRouting(
           latencyMs: v7Result.latencyMs,
         },
         processingTimeMs: Date.now() - startTime,
-        error: execResult.success ? undefined : execResult.error,
       };
     }
 
