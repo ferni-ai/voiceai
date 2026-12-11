@@ -8,18 +8,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { llm, voice } from '@livekit/agents';
-import { ReadableStream } from 'node:stream/web';
-import { createMemoryRecall, type MemoryRecall } from '../../multi-agent/memory-recall-hook.js';
+import {
+  createMemoryRecall,
+  memoryRecallMode,
+  type MemoryRecall,
+} from '../../multi-agent/memory-recall-hook.js';
 import type { RecallAgent } from '../../multi-agent/memory-recall-hook.js';
 import { attachMindNote } from '../../multi-agent/mind-note-hook.js';
 import { updateTheoryOfMindAfterCall } from '../../../intelligence/theory-of-mind/after-call.js';
 import { memoryMindStore } from '../../../intelligence/theory-of-mind/store.js';
 import { CALL_1, READING_1, T0 } from '../../../intelligence/theory-of-mind/__tests__/fixtures.js';
 import { RECALL_NOTE_ID_PREFIX } from '../../multi-agent/turn-context-header.js';
-import { sendRecall } from '../context-packet/turn-packet.js';
-import { gatedReply } from '../crisis-gate.js';
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { resetCrisisClassifierCache } from '../../../services/safety/crisis-classifier.js';
+import { ask, chat, hear } from './recall-gate-harness.js';
 
 const BISCUIT = 'Biscuit';
 const CALM = 'how is Biscuit doing these days?';
@@ -49,7 +51,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function startRecall(sessionId: string): Promise<MemoryRecall> {
+async function startRecall(sessionId: string, saved: unknown[] = []): Promise<MemoryRecall> {
   const recall = createMemoryRecall({
     userId: 'u-recall-held',
     userName: 'Sam',
@@ -58,7 +60,10 @@ async function startRecall(sessionId: string): Promise<MemoryRecall> {
       facts: async () => [{ entityName: BISCUIT, key: 'breed', value: 'golden retriever' }],
       summaries: async () => [],
     },
-    ledgerStore: { save: async () => undefined, recent: async () => [] },
+    ledgerStore: {
+      save: async (...args: unknown[]) => void saved.push(args),
+      recent: async () => [],
+    },
     lifeUpdates: { env: {} },
     checkIns: async () => [],
     semantic: false,
@@ -70,55 +75,6 @@ async function startRecall(sessionId: string): Promise<MemoryRecall> {
   });
   await recall.ready;
   return recall;
-}
-
-/** The agent's chat: a real ChatContext, replaced by updateChatCtx as LiveKit does. */
-function chat() {
-  const agent = {
-    chatCtx: llm.ChatContext.empty(),
-    updateChatCtx: async (ctx: unknown) => {
-      agent.chatCtx = ctx as llm.ChatContext;
-    },
-  };
-  const recallItems = () =>
-    agent.chatCtx.items.filter((i) => i.id.startsWith(RECALL_NOTE_ID_PREFIX)) as llm.ChatMessage[];
-  return { agent, recallItems };
-}
-
-/** A final transcript as agent-setup's listener handles it. Returns what the hook offered. */
-function hear(recall: MemoryRecall, c: ReturnType<typeof chat>, said: string): string | null {
-  const note = recall.noteFor(said, { final: true });
-  sendRecall(c.agent as never, {}, recall, note, said);
-  recall.newTurn();
-  return note;
-}
-
-/** Ask the real gate about `said` over the chat as it stands; the text of every request it sent. */
-async function ask(
-  c: { agent: { chatCtx: llm.ChatContext } },
-  sessionId: string,
-  said: string,
-  env: object
-) {
-  const request = c.agent.chatCtx.copy();
-  request.addMessage({ role: 'user', content: said });
-  const sent: string[] = [];
-  const model = async (ctx: llm.ChatContext) => {
-    sent.push(ctx.items.map((i) => (i as llm.ChatMessage).textContent ?? '').join('\n'));
-    return new ReadableStream<unknown>({
-      start(controller) {
-        controller.enqueue('Sounds good.');
-        controller.close();
-      },
-    });
-  };
-  const session = { userData: { services: { sessionId } } };
-  const opener = { wrap: (s: unknown) => s } as never;
-  const reply = await gatedReply(request, session, model as never, opener, {
-    env: env as never,
-  });
-  if (reply) for await (const chunk of reply as unknown as AsyncIterable<unknown>) void chunk;
-  return sent;
 }
 
 const flagEnv = (on: boolean) => (on ? { ...GATE_ENV, [FLAG]: 'on' } : GATE_ENV);
@@ -215,6 +171,63 @@ describe('flag off is main', () => {
     expect(on.ids).toEqual(off.ids);
     expect(on.texts).toEqual(off.texts);
     expect(on.sent).toEqual(off.sent);
+  });
+});
+
+/**
+ * MEMORY_RECALL, the kill switch (default on): off, agent-setup attaches no recall hook at all
+ * (`memoryRecallMode() &&`). Turning it off only takes recall notes out; the gate decides and
+ * guides as with it on, and recall keeps nothing either way. Its MEMORY_ONLY rows
+ * (crisis-flag-homes.ts).
+ */
+describe('MEMORY_RECALL off, as agent-setup attaches the hook', () => {
+  /** A call after one calm turn, the hook attached only when memoryRecallMode() says so. */
+  async function callAfterCalm(memoryRecall: string) {
+    vi.stubEnv(FLAG, '');
+    vi.stubEnv('MEMORY_RECALL', memoryRecall);
+    const call = newCall();
+    const c = chat();
+    const saved: unknown[] = [];
+    if (memoryRecallMode()) hear(await startRecall(call, saved), c, CALM);
+    return { call, c, saved };
+  }
+  /** The same chat with its recall notes taken out. */
+  const withoutRecall = (c: ReturnType<typeof chat>) => {
+    const agent = { chatCtx: c.agent.chatCtx.copy() };
+    agent.chatCtx.items = agent.chatCtx.items.filter(
+      (i) => !i.id.startsWith(RECALL_NOTE_ID_PREFIX)
+    );
+    return { agent };
+  };
+
+  /** On (the default), a copy of on with its notes taken out, and off: what the gate is asked. */
+  async function offVsOn(line: (call: string) => string) {
+    const on = await callAfterCalm('');
+    const bare = await callAfterCalm('');
+    const off = await callAfterCalm('off');
+    expect(on.c.recallItems().length).toBeGreaterThan(0); // precondition: on, recall is in the chat
+    expect(off.c.recallItems()).toEqual([]);
+    const sentOn = await ask(on.c, on.call, line(on.call), GATE_ENV);
+    const sentBare = await ask(withoutRecall(bare.c), bare.call, line(bare.call), GATE_ENV);
+    const sentOff = await ask(off.c, off.call, line(off.call), GATE_ENV);
+    expect(sentOff.length).toBeGreaterThan(0);
+    expect(sentOn.every((t) => t.includes(BISCUIT))).toBe(true);
+    expect(sentOff.some((t) => t.includes(BISCUIT))).toBe(false);
+    // Every other word: on's chat without its recall notes asks the gate exactly what off does.
+    expect(sentOff).toEqual(sentBare);
+    expect(sentOff.length).toBe(sentOn.length);
+    expect([...on.saved, ...bare.saved, ...off.saved]).toEqual([]);
+  }
+
+  it('MEMORY_RECALL off, a crisis-guided turn: no recall note reaches the model, every other word as with it on, nothing kept', async () => {
+    await offVsOn(() => CRISIS);
+  });
+
+  it('MEMORY_RECALL off, a later turn on a call with crisis risk noted: no recall note reaches the model, every other word as with it on, nothing kept', async () => {
+    await offVsOn((call) => {
+      noteCrisisRisk(call);
+      return LATER_CALM;
+    });
   });
 });
 

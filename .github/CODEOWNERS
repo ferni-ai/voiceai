@@ -75,7 +75,9 @@
 /src/agents/multi-agent/early-goodbye-call.ts @sethdford
 /src/agents/multi-agent/family-table.ts @sethdford
 /src/agents/multi-agent/handoff-failed-say-so.ts @sethdford
+/src/agents/multi-agent/memory-recall-hook.ts @sethdford
 /src/agents/multi-agent/recall-note.ts @sethdford
+/src/agents/multi-agent/told-placement.ts @sethdford
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
 /src/agents/personas/action-claims.ts @sethdford
@@ -86,6 +88,8 @@
 /src/agents/personas/honest-line.ts @sethdford
 /src/agents/personas/late-words.ts @sethdford
 /src/agents/personas/laugh-ledger.ts @sethdford
+/src/agents/personas/ledger-caller-names.ts @sethdford
+/src/agents/personas/ledger-recall-query.ts @sethdford
 /src/agents/personas/listen-offer.ts @sethdford
 /src/agents/personas/phrase-loops.ts @sethdford
 /src/agents/personas/question-pace.ts @sethdford

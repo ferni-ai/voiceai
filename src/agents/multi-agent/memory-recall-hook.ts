@@ -72,6 +72,7 @@ import {
 import { loadRepairRecall, type RepairStore } from '../personas/friend-repair.js';
 import { growthRecallFor, withGrowth } from '../personas/persona-growth-recall.js';
 import { selfNoteSlot, type SelfNote } from './recall-note.js';
+import { placeTold, toldApart } from './told-placement.js';
 import { checkInsWithCalls } from '../../services/outreach/call-status.js';
 import {
   coachFollowThroughMode,
@@ -247,7 +248,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let allTold: LedgerFact[] = [];
   let canon: Record<string, string> = {};
   let selfNoteGiven = false;
-  const selfSlot = selfNoteSlot(deps.sessionId, selfRecall); // held on a crisis signal
+  const apart = toldApart(); // LEDGER_RECALL_BY_PERSONA: what he told goes in the held self note
+  const selfSlot = selfNoteSlot(deps.sessionId, selfRecall || apart); // held on a crisis signal
   const ledger = loadLedger(
     deps.userId,
     personaId,
@@ -421,7 +423,9 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
         selfRecall && !selfNoteGiven && !selfSlot.held()
           ? selfRecallNote(text, allTold, canon, { name: personaDisplayName(personaId) })
           : null;
-      if (selfSlot.set(self)) selfNoteGiven = true; // sent apart from the note (takeSelfNote)
+      const toldNow = { self, told, extraTold, text, bridge, userName: deps.userName };
+      const placed = placeTold(apart, selfSlot.held(), toldNow); // told-placement.ts
+      if (selfSlot.set(placed.self)) selfNoteGiven = true; // sent apart from the note (takeSelfNote)
       const [summary, episode] = [summaryRecall?.take(text) ?? null, episodes?.take() ?? null];
       const loopsNow = loops?.note() ?? null;
       // The same note with or without the facts: CONTEXT_PACKET labels those in the packet.
@@ -435,21 +439,19 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           opener,
           summary,
           people,
-          told,
+          placed.told,
           followUpsOffered ? null : repairs.note(),
-          extraTold.length > 0
-            ? quietLedger(formatLedger(extraTold, deps.userName, Date.now(), { bridge }), text)
-            : null,
+          placed.later,
           episode,
         ]
           .filter(Boolean)
           .join('\n\n') || null;
       const note = noteWith(facts);
-      if (!note && !self) return null;
+      if (!note && !placed.self) return null;
       lastPick = { facts, userName: deps.userName, rest: noteWith([]) };
       followUpsOffered = true;
       if (insideJokes.length > 0) jokeOffered = true;
-      if (told) toldOffered = true;
+      if (told && !placed.held) toldOffered = true;
       threadsLeft = threadsLeft.filter((t) => !threadsNow.includes(t));
       if (checkIn) checkInOffered = true;
       if (opener) followThrough.raised(threadsNow);
@@ -470,7 +472,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           followUps: followUps.length,
           semantic: semantic.size,
           extras: extras.length,
-          self: self !== null,
+          self: placed.self !== null,
           // Which lines came along (ids are in dates-recall's 'Date raised'), never words.
           dates: dateNow ? 1 : 0,
         },

@@ -173,6 +173,13 @@ const NOT_LIVE_2026_11_29 = [
   'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
 ];
 
+/** Life ledger recall by persona (ledger-recall-query.ts): LEDGER_RECALL_BY_PERSONA stays off until it is live. */
+const NOT_LIVE_LEDGER_RECALL = [
+  'composite persona_told (COLLECTION): personaId ASCENDING, saidAt DESCENDING',
+];
+
+const NOT_LIVE = [...NOT_LIVE_2026_11_29, ...NOT_LIVE_LEDGER_RECALL];
+
 /**
  * Per database: composites the file declares that are not live yet. Creating them is the
  * owner's step (gcloud, docs/runbooks/firestore-indexes.md). Once an index is READY, refresh
@@ -180,12 +187,12 @@ const NOT_LIVE_2026_11_29 = [
  * reads one of these must not be turned on in that database until the entry is gone.
  */
 export const PENDING_INDEXES: Record<string, PendingIndexes> = {
-  '(default)': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE_2026_11_29 },
+  '(default)': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE },
   // The 2026-11-29 dev fixture has activity, bth_production_events and waitlist live.
   'ferni-dev': {
     owner: 'sethford',
     tracking: '#4609',
-    indexes: NOT_LIVE_2026_11_29.filter(
+    indexes: NOT_LIVE.filter(
       (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
     ),
   },
