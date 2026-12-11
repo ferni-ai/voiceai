@@ -9,18 +9,10 @@
 import type { ScreenName } from '../services/app-context-tracking.service.js';
 import { t } from '../i18n/index.js';
 import { isDemoDataEnabled } from '../services/engagement-demo-data.js';
-import {
-  type AnalyticsDashboardData,
-  getAnalyticsDashboardUI,
-} from '../ui/analytics-dashboard.ui.js';
-import { type CognitiveInsightsData, getCognitiveInsightsUI } from '../ui/cognitive-insights.ui.js';
-import {
-  type ConversationHistoryData,
-  getConversationHistoryUI,
-} from '../ui/conversation-history.ui.js';
-import { getDataExportUI } from '../ui/data-export.ui.js';
+import type { AnalyticsDashboardData } from '../ui/analytics-dashboard.ui.js';
+import type { CognitiveInsightsData } from '../ui/cognitive-insights.ui.js';
+import type { ConversationHistoryData } from '../ui/conversation-history.ui.js';
 import { openDataExport } from '../ui/data-export-status.js';
-import { getPredictionTrackerUI } from '../ui/prediction-tracker.ui.js';
 import {
   toPredictionTrackerData,
   type PredictionsResponse,
@@ -30,6 +22,17 @@ import { memoryControlEnabled, showRemembered } from '../ui/memory/remembered.js
 import { toast } from '../ui/whisper.ui.js';
 import { apiDelete, apiGet } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
+
+const initializedPanels = new Set<string>();
+function initExportOnce(mod: Record<string, unknown>, key: string, exportName: string): void {
+  if (initializedPanels.has(key)) return;
+  if (!Object.keys(mod).includes(exportName)) return;
+  const fn = mod[exportName];
+  if (typeof fn === 'function') {
+    (fn as () => void)();
+    initializedPanels.add(key);
+  }
+}
 
 // 🧠 Better Than Human: Track screen view for Voice ↔ App Sync
 async function trackScreen(screen: ScreenName): Promise<void> {
@@ -53,11 +56,14 @@ const log = createLogger('PanelMethods');
  */
 export async function showConversationHistory(): Promise<void> {
   void trackScreen('journal');
-  getConversationHistoryUI().showLoading();
+  const mod = await import('../ui/conversation-history.ui.js');
+  initExportOnce(mod, 'conversation-history', 'initConversationHistoryUI');
+  const historyUI = mod.getConversationHistoryUI();
+  historyUI.showLoading();
 
   const response = await apiGet<ConversationHistoryData>('/api/conversations');
   if (response.ok && response.data) {
-    getConversationHistoryUI().show(response.data);
+    historyUI.show(response.data);
     return;
   }
   log.debug(
@@ -114,31 +120,25 @@ export async function showConversationHistory(): Promise<void> {
       favoritePersona: 'ferni',
       insightCount: 5,
     };
-    getConversationHistoryUI().show(demoData);
+    historyUI.show(demoData);
     return;
   }
 
   // Show error state with retry when fetch fails and demo data is disabled
-  getConversationHistoryUI().showError(() => void showConversationHistory());
+  historyUI.showError(() => void showConversationHistory());
 }
 
-// ============================================================================
-// ANALYTICS DASHBOARD
-// ============================================================================
-
-/**
- * Show analytics dashboard.
- * Shows loading state, fetches real data from API, falls back to demo data in development.
- */
 export async function showAnalyticsDashboard(): Promise<void> {
   void trackScreen('insights');
-  // Show loading state immediately
-  getAnalyticsDashboardUI().showLoading();
+  const mod = await import('../ui/analytics-dashboard.ui.js');
+  initExportOnce(mod, 'analytics-dashboard', 'initAnalyticsDashboardUI');
+  const analyticsUI = mod.getAnalyticsDashboardUI();
+  analyticsUI.showLoading();
 
   // No userId param: the server takes identity from the auth token only.
   const response = await apiGet<AnalyticsDashboardData>('/api/analytics/user');
   if (response.ok && response.data) {
-    getAnalyticsDashboardUI().show(response.data);
+    analyticsUI.show(response.data);
     return;
   }
   log.debug({ status: response.status, error: response.error }, 'Analytics fetch failed');
@@ -184,12 +184,12 @@ export async function showAnalyticsDashboard(): Promise<void> {
         'Try predictions in new categories',
       ],
     };
-    getAnalyticsDashboardUI().show(demoData);
+    analyticsUI.show(demoData);
     return;
   }
 
   // Show empty state (real user with no data yet)
-  getAnalyticsDashboardUI().show({
+  analyticsUI.show({
     totalDays: 0,
     totalRituals: 0,
     currentLongestStreak: 0,
@@ -228,17 +228,16 @@ export async function deleteMemory(memoryId: string): Promise<void> {
 export async function showCognitiveInsights(): Promise<void> {
   if (memoryControlEnabled()) return showRemembered();
   void trackScreen('cognitive-insights');
-  getCognitiveInsightsUI().setCallbacks({
-    onDeleteMemory: async (memoryId: string) => {
-      await deleteMemory(memoryId);
-    },
-  });
-  getCognitiveInsightsUI().showLoading();
+  const mod = await import('../ui/cognitive-insights.ui.js');
+  initExportOnce(mod, 'cognitive-insights', 'initCognitiveInsightsUI');
+  const cognitiveUI = mod.getCognitiveInsightsUI();
+  cognitiveUI.setCallbacks({ onDeleteMemory: async (memoryId: string) => { await deleteMemory(memoryId); } });
+  cognitiveUI.showLoading();
 
   const response = await apiGet<Partial<CognitiveInsightsData>>('/api/cognitive/memories');
   if (response.ok && response.data) {
     const data = response.data;
-    getCognitiveInsightsUI().show({
+    cognitiveUI.show({
       memories: data.memories ?? [],
       patterns: data.patterns ?? [],
       totalInteractions: data.totalInteractions ?? 0,
@@ -247,15 +246,11 @@ export async function showCognitiveInsights(): Promise<void> {
   }
   log.debug({ status: response.status, error: response.error }, 'Cognitive memories fetch failed');
 
-  // Fall back to demo data if enabled
   if (isDemoDataEnabled()) {
-    const demoData = getDemoCognitiveData();
-    getCognitiveInsightsUI().show(demoData);
+    cognitiveUI.show(getDemoCognitiveData());
     return;
   }
-
-  // Show error state with retry when fetch fails and demo data is disabled
-  getCognitiveInsightsUI().showError(() => void showCognitiveInsights());
+  cognitiveUI.showError(() => void showCognitiveInsights());
 }
 
 /**
@@ -473,24 +468,21 @@ export async function showPredictionTracker(): Promise<void> {
     toast.info(t('app.noPredictionsYet'));
     return;
   }
-  getPredictionTrackerUI().show(data);
+  if (import.meta.env.DEV) {
+    const mod = await import('../ui/prediction-tracker.ui.js');
+    initExportOnce(mod, 'prediction-tracker', 'initPredictionTrackerUI');
+    mod.getPredictionTrackerUI().show(data);
+  }
 }
 
-// ============================================================================
-// DATA EXPORT
-// ============================================================================
-
-/**
- * Show data export panel: opens at once, then the backend's categories (or why they're missing).
- */
 export async function showDataExport(): Promise<void> {
   void trackScreen('settings');
-  const ui = getDataExportUI();
+  const mod = await import('../ui/data-export.ui.js');
+  initExportOnce(mod, 'data-export', 'initDataExportUI');
+  const ui = mod.getDataExportUI();
   await openDataExport(ui, async () => {
     const rights = await import('./data-rights-callbacks.js').catch(() => null);
     if (!rights) return null; // the panel says it couldn't load, with a retry
-    // Set before the categories (and their delete buttons) show: each request
-    // only reports success after the server confirms it.
     ui.setCallbacks(rights.dataRightsCallbacks());
     return rights.loadCategories();
   });

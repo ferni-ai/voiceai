@@ -16,8 +16,6 @@
  * - HTML: Network-first
  */
 
-// v4: v3 served /design-system/tokens.css cache-first from 2025-12, so returning users kept
-// stale design tokens. Bumping the name makes activate() delete those caches.
 const CACHE_VERSION = 'v4';
 const STATIC_CACHE = `ferni-static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `ferni-dynamic-${CACHE_VERSION}`;
@@ -31,7 +29,6 @@ const PRECACHE_ASSETS = [
   '/design-system/tokens.css',
   '/design-system/components.css',
   '/design-system/app-components.css',
-  '/voice-engine.js',
   '/icons/favicon-32x32.png',
   '/icons/android-chrome-192x192.png',
   '/manifest.json',

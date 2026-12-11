@@ -178,9 +178,9 @@ export const BASELINE: Readonly<Record<string, readonly string[]>> = {
     'src/ui/voice-journal/entries.ts -> src/ui/voice-journal/calendar.ts',
     'src/ui/voice-journal/save.ts -> src/ui/voice-journal/recording.ts',
     // Engagement service and view import each other (also via demo-data). Fix: emit events; ui/ subscribes.
-    'src/services/engagement.service.ts -> src/ui/engagement.ui.ts',
-    'src/services/engagement.service.ts -> src/ui/engagement.ui.ts -> src/services/engagement-demo-data.ts',
-    'src/ui/engagement.ui.ts -> src/services/engagement-demo-data.ts',
+    'src/services/engagement-demo-data.ts -> src/services/engagement.service.ts -> src/ui/engagement.ui.ts',
+    'src/services/engagement-demo-data.ts -> src/ui/engagement.ui.ts',
+    'src/ui/engagement.ui.ts -> src/services/engagement.service.ts',
     // Ferni Care views import each other. Fix: extract shared state to a peer module.
     'src/ui/ferni-care/routine-builder.ui.ts -> src/ui/ferni-care/dashboard.ui.ts -> src/ui/ferni-care/ideas-gallery.ui.ts',
   ],

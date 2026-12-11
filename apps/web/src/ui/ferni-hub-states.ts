@@ -6,6 +6,7 @@
 import { t } from '../i18n/index.js';
 import { createLogger } from '../utils/logger.js';
 import { SECTION_ICONS } from './icons/hub-icons.js';
+import { showSignInGate } from './sign-in-gate.ui.js';
 
 const log = createLogger('FerniHubStates');
 
@@ -74,8 +75,7 @@ export function bindHubProblem(
       retry();
       return;
     }
-    void import('./sign-in-gate.ui.js')
-      .then(({ showSignInGate }) => showSignInGate())
+    void showSignInGate()
       .then(retry)
       .catch((error: unknown) => log.warn('Sign-in from the hub failed', { error: String(error) }));
   });

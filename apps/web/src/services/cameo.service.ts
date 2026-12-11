@@ -23,6 +23,7 @@
 import { CAMEO_SOUNDS, getCameoPersonaColors } from '../config/cameo-config.js';
 import type { DataMessage } from '../types/events.js';
 import { createLogger } from '../utils/logger.js';
+import { handoffService } from './handoff.service.js';
 import { audioService, type SoundEffect } from './audio.service.js';
 import {
   rosterPreferences,
@@ -297,7 +298,6 @@ class CameoService {
 
     // FIX BUG: Mutex check - don't start cameo during active handoff
     // This prevents voice state corruption from overlapping transitions
-    const { handoffService } = await import('./handoff.service.js');
     if (handoffService.isTransitioning) {
       log.warn('🎬 Cameo blocked - handoff in progress', {
         personaId,

@@ -41,13 +41,13 @@ describe('Dev Panel (DP1, DP3)', () => {
 
 describe('static dashboards (ST1, ST2)', () => {
   it('the cognitive dashboard has no random demo mode', () => {
-    const page = source('public/cognitive-dashboard.html');
+    const page = source('internal-dashboards/cognitive-dashboard.html');
     expect(page).not.toContain('Math.random');
     expect(page).not.toMatch(/demo/i);
   });
 
   it('the tools dashboard shows the error instead of sample data', () => {
-    const page = source('public/tools-dashboard.html');
+    const page = source('internal-dashboards/tools-dashboard.html');
     expect(page).not.toContain('getMockData');
     expect(page).not.toContain('Sample Data');
     expect(page).toContain('showUnavailable(indicator, `HTTP ${response.status}`)');

@@ -3,7 +3,6 @@ import { isVenmoChipInEnabled } from '../../config/venmo-chip-in.js';
 import { t } from '../../i18n/index.js';
 import { timeOfDayGreeting } from '../../i18n/time-of-day.js';
 import { isPaywallOn } from '../../services/paywall.service.js';
-import { roadmapService } from '../../services/roadmap.service.js';
 import { renderMenuSwitch } from '../components/menu-switch.js';
 import { memoryControlEnabled } from '../memory/remembered.js';
 import { soundUI } from '../sound.ui.js';
@@ -14,6 +13,14 @@ import { renderPinnedItems } from './render-pinned.js';
 
 export { renderLanguageSelector };
 
+const ROADMAP_MENU_ACTIONS = new Set([
+  'video-call-settings',
+  'together-sessions',
+  'video-settings',
+  'group-coaching',
+  'custom-persona',
+]);
+
 function renderMenuItem(
   pinnedItems: Set<string>,
   action: string,
@@ -21,7 +28,7 @@ function renderMenuItem(
   label: string,
   extraClasses = ''
 ): string {
-  if (!isMenuActionVisible(action) || roadmapService.isRoadmapFeature(action)) {
+  if (!isMenuActionVisible(action) || ROADMAP_MENU_ACTIONS.has(action)) {
     return '';
   }
 

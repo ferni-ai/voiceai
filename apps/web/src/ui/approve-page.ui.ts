@@ -10,7 +10,7 @@
  * @module ApprovePage
  */
 
-import { initI18n, t } from '../i18n/index.js';
+import { ensurePanelTranslations, initI18n, t } from '../i18n/index.js';
 import { initializeAuth } from '../services/auth-init.service.js';
 import { signOut } from '../services/firebase-auth.service.js';
 import { apiGet, apiPost } from '../utils/api.js';
@@ -213,6 +213,7 @@ export async function showPendingAction(root: HTMLElement, id: string): Promise<
 export async function initApprovePage(id: string): Promise<void> {
   if (refuseFraming()) return;
   await initI18n();
+  await ensurePanelTranslations();
   const auth = await initializeAuth();
   if (!auth.isAuthenticated) await showSignInGate();
   const root = document.createElement('main');

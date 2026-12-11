@@ -2,122 +2,124 @@ import { test, expect } from '@playwright/test';
 
 /**
  * Onboarding Flow E2E Tests
- * 
- * Tests the first-time user experience
+ *
+ * Tests the live first-time user experience (sign-in welcome gate on `/`)
+ * and the in-app guided onboarding tour (`onboarding.ui.ts`).
  */
 
-test.describe('Onboarding Flow', () => {
+test.describe('First-Time Welcome Gate', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/onboarding/onboarding.html');
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
-    // Wait for page to fully load
-    await page.waitForLoadState('networkidle');
+    await page.addInitScript(() => {
+      localStorage.clear();
+    });
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
   });
 
   test('displays welcome screen on first visit', async ({ page }) => {
-    await expect(page.getByRole('button', { name: /get started/i })).toBeVisible();
-  });
+    const heading = page.getByRole('heading', { name: /welcome to ferni/i });
+    await expect(heading).toBeVisible({ timeout: 15000 });
 
-  test('can enter name after clicking Get Started', async ({ page }) => {
-    // Click Get Started
-    await page.getByRole('button', { name: /get started/i }).click();
-    
-    // Wait for transition and name input to appear
-    await page.waitForTimeout(500);
-    const nameInput = page.getByRole('textbox', { name: /your name/i });
-    await expect(nameInput).toBeVisible();
-    
-    // Enter name
-    await nameInput.fill('Test User');
-    await expect(nameInput).toHaveValue('Test User');
-  });
-
-  test('can select primary interest', async ({ page }) => {
-    // Navigate to interest step
-    await page.getByRole('button', { name: /get started/i }).click();
-    await page.waitForTimeout(400);
-    
-    await page.getByRole('textbox', { name: /your name/i }).fill('Test');
-    
-    // Find and click the visible Continue button
-    const continueButtons = page.getByRole('button', { name: /continue/i });
-    await continueButtons.first().click();
-    await page.waitForTimeout(400);
-    
-    // Should see interest options (radio buttons)
-    const radios = page.locator('input[type="radio"]');
-    const count = await radios.count();
-    expect(count).toBeGreaterThanOrEqual(3);
-  });
-
-  test('can select persona', async ({ page }) => {
-    // Navigate through to persona step
-    await page.getByRole('button', { name: /get started/i }).click();
-    await page.waitForTimeout(500);
-    
-    await page.getByRole('textbox', { name: /your name/i }).fill('Test');
-    await page.locator('[data-step="2"] button:has-text("Continue")').click();
-    await page.waitForTimeout(500);
-    
-    // Select interest by clicking the option card label
-    await page.locator('.option-card').first().click();
-    await page.locator('[data-step="3"] button:has-text("Continue")').click();
-    await page.waitForTimeout(500);
-    
-    // Should see persona selection heading
-    await expect(page.getByRole('heading', { name: /choose your guide/i })).toBeVisible();
-  });
-
-  test('completes full onboarding flow', async ({ page }) => {
-    // Step 1: Welcome
-    await page.getByRole('button', { name: /get started/i }).click();
-    await page.waitForTimeout(500);
-    
-    // Step 2: Name
-    await page.getByRole('textbox', { name: /your name/i }).fill('Test User');
-    await page.locator('[data-step="2"] button:has-text("Continue")').click();
-    await page.waitForTimeout(500);
-    
-    // Step 3: Interest - click option card
-    await page.locator('.option-card').first().click();
-    await page.locator('[data-step="3"] button:has-text("Continue")').click();
-    await page.waitForTimeout(500);
-    
-    // Step 4: Persona - click persona card
-    await page.locator('.persona-card').first().click();
-    await page.locator('[data-step="4"] button:has-text("Continue")').click();
-    await page.waitForTimeout(500);
-    
-    // Step 5: Complete
-    await expect(page.getByRole('button', { name: /start talking/i })).toBeVisible();
+    const googleButton = page.locator(
+      '.sign-in-gate-overlay button:visible:not([disabled]), #gateFirst button:visible'
+    );
+    await expect(googleButton.first()).toBeVisible({ timeout: 15000 });
   });
 
   test('is keyboard accessible', async ({ page }) => {
-    // Get Started button should be focusable
-    await page.keyboard.press('Tab');
-    const focused = page.locator(':focus');
-    await expect(focused).toBeVisible();
-    
-    // Should be able to activate with Enter
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
-    
-    // Name input should now be visible
-    await expect(page.getByRole('textbox', { name: /your name/i })).toBeVisible();
+    const primaryButton = page
+      .locator('.sign-in-gate-overlay button:visible:not([disabled])')
+      .first();
+    await expect(primaryButton).toBeVisible({ timeout: 15000 });
+
+    await primaryButton.focus();
+    await expect(primaryButton).toBeFocused();
   });
 
   test('works on mobile viewport', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.reload();
-    await page.waitForLoadState('networkidle');
-    
-    // Page should still be usable
-    await expect(page.getByRole('button', { name: /get started/i })).toBeVisible();
-    
-    // Button should be visible and clickable
-    await page.getByRole('button', { name: /get started/i }).click();
-    await page.waitForTimeout(500);
-    await expect(page.getByRole('textbox', { name: /your name/i })).toBeVisible();
+    await page.waitForLoadState('domcontentloaded');
+
+    const heading = page.getByRole('heading', { name: /welcome to ferni/i });
+    await expect(heading).toBeVisible({ timeout: 15000 });
+
+    const primaryButton = page
+      .locator('.sign-in-gate-overlay button:visible:not([disabled])')
+      .first();
+    await expect(primaryButton).toBeVisible({ timeout: 15000 });
+
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+  });
+});
+
+test.describe('In-App Guided Onboarding Tour', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.removeItem('ferni:onboarding:complete');
+    });
+    await page.goto('/?e2e=1');
+    await page.waitForLoadState('domcontentloaded');
+
+    const trigger = page.locator('.settings-trigger');
+    const signInGate = page.locator('.sign-in-gate-overlay.visible');
+    await Promise.race([
+      trigger.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {}),
+      signInGate.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {}),
+    ]);
+
+    test.skip(
+      !(await trigger.isVisible()),
+      'Production build disables ?e2e=1 dev bypass; guided tour requires signed-in session'
+    );
+  });
+
+  test('steps through and completes the guided onboarding tour', async ({ page }) => {
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('ferni:start-tour'));
+    });
+
+    const overlay = page.locator('.onboarding--visible');
+    await expect(overlay).toBeVisible({ timeout: 10000 });
+
+    // Should render all 4 tour progress dots
+    const dots = overlay.locator('.onboarding__dot');
+    await expect(dots).toHaveCount(4);
+
+    // Step 1 -> 2 -> 3 -> 4 -> Complete
+    for (let step = 0; step < 3; step++) {
+      await overlay.locator('[data-action="next"]').click();
+      await expect(dots.nth(step + 1)).toHaveClass(/onboarding__dot--active/);
+    }
+
+    // Back button works before completing
+    await overlay.locator('[data-action="prev"]').click();
+    await expect(dots.nth(2)).toHaveClass(/onboarding__dot--active/);
+
+    // Advance to final step and finish
+    await overlay.locator('[data-action="next"]').click();
+    await overlay.locator('[data-action="next"]').click();
+
+    await expect(overlay).toBeHidden();
+    const completed = await page.evaluate(() => localStorage.getItem('ferni:onboarding:complete'));
+    expect(completed).toBe('true');
+  });
+
+  test('can skip the guided tour with Escape or Skip button', async ({ page }) => {
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('ferni:start-tour'));
+    });
+
+    const overlay = page.locator('.onboarding--visible');
+    await expect(overlay).toBeVisible({ timeout: 10000 });
+
+    await overlay.locator('[data-action="skip"]').click();
+    await expect(overlay).toBeHidden();
+
+    const completed = await page.evaluate(() => localStorage.getItem('ferni:onboarding:complete'));
+    expect(completed).toBe('true');
   });
 });
