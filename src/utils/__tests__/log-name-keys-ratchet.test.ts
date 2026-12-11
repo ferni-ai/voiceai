@@ -72,8 +72,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'contactName: contactName',
     'contactName: contactName',
   ],
-  'src/api/twilio-routes.ts': ['recipientName: info.recipientName'],
-  'src/api/v1/integrations/handler.ts': ['personName: personName'],
   'src/conversation/superhuman/nicknames.ts': ['nickname: nickname'],
   'src/conversation/superhuman/story-continuity.ts': ['name: person.name'],
   'src/intelligence/data-capture/index.ts': [
