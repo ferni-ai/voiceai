@@ -128,9 +128,12 @@ export class FirestoreExecutionStore implements DurableExecutionPersistence {
   constructor(private readonly db: Firestore) {}
 
   async saveRun(run: DurableWorkflowRun, expectedEpoch?: number): Promise<boolean> {
+    // Only waiting runs keep wakeAt so the single-field wakeAt index contains strictly waiting runs.
+    const storedRun: DurableWorkflowRun =
+      run.status === 'waiting' ? run : { ...run, wakeAt: undefined };
     const ref = this.db.collection(DURABLE_WORKFLOW_RUNS_COLLECTION).doc(run.runId);
     if (expectedEpoch === undefined) {
-      await safeSet(ref, run);
+      await safeSet(ref, storedRun);
       log.debug({ runId: run.runId, epoch: run.epoch, status: run.status }, 'Saved durable run');
       return true;
     }
@@ -144,7 +147,7 @@ export class FirestoreExecutionStore implements DurableExecutionPersistence {
         );
         return false;
       }
-      tx.set(ref, cleanForFirestore(run));
+      tx.set(ref, cleanForFirestore(storedRun));
       return true;
     });
   }
@@ -170,13 +173,16 @@ export class FirestoreExecutionStore implements DurableExecutionPersistence {
   async listDueRuns(nowIso: string, limit: number): Promise<DurableWorkflowRun[]> {
     const snap = await this.db
       .collection(DURABLE_WORKFLOW_RUNS_COLLECTION)
-      .where('status', '==', 'waiting')
       .where('wakeAt', '<=', nowIso)
+      .orderBy('wakeAt', 'asc')
       .limit(limit)
       .get();
     return snap.docs
       .map((d) => parseWorkflowRun(d.data()))
-      .filter((r): r is DurableWorkflowRun => r !== null);
+      .filter(
+        (r): r is DurableWorkflowRun =>
+          r !== null && r.status === 'waiting' && r.wakeAt !== undefined && r.wakeAt <= nowIso
+      );
   }
 
   async acquireFrontier(params: {
