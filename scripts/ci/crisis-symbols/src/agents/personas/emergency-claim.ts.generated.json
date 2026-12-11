@@ -1,0 +1,41 @@
+{
+  "exported": [
+    "ANECDOTE",
+    "CLAUSE_CONDITION",
+    "CONDITION",
+    "CRISIS_TALK",
+    "EMERGENCY_CALLED",
+    "EMERGENCY_CLAUSES",
+    "EMERGENCY_LINE",
+    "HELP_COMING",
+    "OFFER_OR_NOT",
+    "crisisInPlay",
+    "helpAlreadyCalled"
+  ],
+  "screened": [
+    "ANECDOTE",
+    "CLAUSE_CONDITION",
+    "CONDITION",
+    "CRISIS_TALK",
+    "EMERGENCY_CALLED",
+    "EMERGENCY_CLAUSES",
+    "EMERGENCY_LINE",
+    "HELP_COMING",
+    "OFFER_OR_NOT",
+    "crisisInPlay",
+    "helpAlreadyCalled"
+  ],
+  "previouslyScreened": [
+    "ANECDOTE",
+    "CLAUSE_CONDITION",
+    "CONDITION",
+    "CRISIS_TALK",
+    "EMERGENCY_CALLED",
+    "EMERGENCY_CLAUSES",
+    "EMERGENCY_LINE",
+    "HELP_COMING",
+    "OFFER_OR_NOT",
+    "crisisInPlay",
+    "helpAlreadyCalled"
+  ]
+}

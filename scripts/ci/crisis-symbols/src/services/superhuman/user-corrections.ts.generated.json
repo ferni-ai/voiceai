@@ -1,0 +1,44 @@
+{
+  "exported": [
+    "CorrectionPattern",
+    "UserCorrection",
+    "autoRecordCorrection",
+    "buildCorrectionContext",
+    "categorizeCorrection",
+    "contradictPreference",
+    "detectCorrection",
+    "getCorrectionPatterns",
+    "getCorrections",
+    "getImplicitPreferences",
+    "recordCorrection",
+    "recordImplicitPreference",
+    "searchCorrections",
+    "userCorrections"
+  ],
+  "screened": [
+    "CorrectionPattern",
+    "autoRecordCorrection",
+    "buildCorrectionContext",
+    "categorizeCorrection",
+    "contradictPreference",
+    "detectCorrection",
+    "getCorrectionPatterns",
+    "getImplicitPreferences",
+    "recordImplicitPreference",
+    "searchCorrections",
+    "userCorrections"
+  ],
+  "previouslyScreened": [
+    "CorrectionPattern",
+    "autoRecordCorrection",
+    "buildCorrectionContext",
+    "categorizeCorrection",
+    "contradictPreference",
+    "detectCorrection",
+    "getCorrectionPatterns",
+    "getImplicitPreferences",
+    "recordImplicitPreference",
+    "searchCorrections",
+    "userCorrections"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "exported": [
+    "AgentAdviceContext",
+    "TurnSemanticData",
+    "detectAdviceOutcome",
+    "detectCognitivePatterns",
+    "detectEmotionalCatalyst",
+    "extractDomainSignals",
+    "extractKeyConcepts",
+    "extractLinguisticMarkers",
+    "processSemanticIntelligence",
+    "recordAdviceOutcome",
+    "recordAgentAdvice",
+    "trackFerniCommitments",
+    "warmupSemanticIntelligence"
+  ],
+  "screened": [
+    "AgentAdviceContext",
+    "TurnSemanticData",
+    "detectAdviceOutcome",
+    "detectCognitivePatterns",
+    "detectEmotionalCatalyst",
+    "extractDomainSignals",
+    "extractKeyConcepts",
+    "extractLinguisticMarkers",
+    "recordAgentAdvice",
+    "trackFerniCommitments",
+    "warmupSemanticIntelligence"
+  ],
+  "previouslyScreened": [
+    "AgentAdviceContext",
+    "TurnSemanticData",
+    "detectAdviceOutcome",
+    "detectCognitivePatterns",
+    "detectEmotionalCatalyst",
+    "extractDomainSignals",
+    "extractKeyConcepts",
+    "extractLinguisticMarkers",
+    "recordAgentAdvice",
+    "trackFerniCommitments",
+    "warmupSemanticIntelligence"
+  ]
+}
