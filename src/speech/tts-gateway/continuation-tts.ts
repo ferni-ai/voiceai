@@ -28,18 +28,19 @@ import { withFallingVocative } from './name-intonation.js';
 import { sendReplyTone } from './reply-tone-signal.js';
 import type { ReplyStream } from './providers/cartesia-reply-stream.js';
 import type { SSMLProsodyConfig } from './types.js';
-import { ReplyWordTimings, type WordTimingObserver } from './word-timings.js';
-import { getSessionBoundaryLedger, taste2BoundaryTruncationOn } from '../turn-taking/index.js';
+import { ReplyWordTimings } from './word-timings.js';
+import type { MidThoughtPivotOptions } from './mid-thought-pivot.js';
 import {
-  createMidThoughtPivotTracker,
-  evaluateMidThoughtPivot,
-  isMidThoughtGateOpen,
-  midThoughtPivotsEnabled,
-  type AhaMicroLiftCue,
-  type MidThoughtInsight,
-  type MidThoughtPivotOptions,
-  type MidThoughtPivotTracker,
-} from './mid-thought-pivot.js';
+  ENDS_SENTENCE,
+  WAIT_EXPIRED,
+  applyMidThoughtPivot,
+  createReplyPivotState,
+  firstSentenceWatch,
+  markPivotPush,
+  readWithTimeout,
+  taste2SessionHook,
+  type VoiceState,
+} from './continuation-helpers.js';
 import { flagOn } from '../../config/env-flag.js';
 
 // Big emotions widened the voice's pitch range (8.7 to 10.9 st) and swung it
@@ -60,14 +61,6 @@ const MIN_EXPIRED_FIRST_CHUNK = 4;
  * starts arriving, before it goes out cut at a word boundary instead.
  */
 export const FIRST_CHUNK_WAIT_MS = 150;
-const WAIT_EXPIRED = Symbol('wait-expired');
-
-/** The voice settings in force on the Cartesia context. */
-interface VoiceState {
-  speed: number;
-  volume: number;
-  emotion?: string;
-}
 
 /**
  * Tags that move the context from `from` to `to`. Inline tags persist on a
@@ -90,28 +83,6 @@ export function voiceStateTags(from: VoiceState, to: VoiceState): string {
 const MIN_CHUNK = 15;
 
 /**
- * The reply's first full sentence (the 'sentence' stage): `onSentence` runs once, when the text
- * added so far first holds an end with a space after it, or at end() of a reply that ran out
- * without one. A reply cut before either never calls it.
- */
-function firstSentenceWatch(onSentence: () => void): { add(value: string): void; end(): void } {
-  let text: string | null = '';
-  const mark = (): void => {
-    text = null;
-    onSentence();
-  };
-  return {
-    add: (value) => {
-      if (text === null) return;
-      text += value;
-      if (SENTENCE_THEN_SPACE.test(text)) mark();
-    },
-    end: () => {
-      if (text !== null) mark();
-    },
-  };
-}
-/**
  * A beat of silence between sentences, written by code between pieces that end
  * a sentence. Off by default: Cartesia splits the generation at every <break>
  * (sonic-3 SSML docs), and with one after each sentence a dev call heard the
@@ -126,10 +97,6 @@ export function sentenceBreakMs(env: Record<string, string | undefined> = proces
     ? Math.min(Math.round(ms), 2000)
     : DEFAULT_SENTENCE_BREAK_MS;
 }
-// A full stop, ! or ?; not an ellipsis ("my window... reminds me" runs on).
-const ENDS_SENTENCE = /(?:[!?]|(?<!\.)\.)["'”’)\]]*$/;
-// The same end with a space after it: the sentence is over ("3.5" and "..." are not).
-const SENTENCE_THEN_SPACE = /(?:[!?]|(?<!\.)\.(?!\.))["'”’)\]]*\s/;
 
 export interface ContinuationOptions {
   textStream: NodeReadableStream<string>;
@@ -178,108 +145,6 @@ export interface ContinuationOptions {
   wordTimings?: boolean;
   /** Optional mid-thought self-interrupt hook (gated behind MID_THOUGHT_PIVOTS=off). */
   midThoughtPivot?: MidThoughtPivotOptions;
-}
-
-interface ReplyPivotState {
-  readonly opts: MidThoughtPivotOptions;
-  readonly tracker: MidThoughtPivotTracker;
-  readonly clock: () => number;
-  push1StartedAt: number | null;
-  push2Flushed: boolean;
-  push2FlushedAt: number | null;
-  evaluated: boolean;
-}
-
-function createReplyPivotState(opts: MidThoughtPivotOptions | undefined): ReplyPivotState | null {
-  if (!opts || !midThoughtPivotsEnabled(opts.env)) return null;
-  const initialGate = typeof opts.gate === 'function' ? opts.gate() : opts.gate;
-  if (typeof opts.gate !== 'function' && !isMidThoughtGateOpen(initialGate)) return null;
-  return {
-    opts,
-    tracker: opts.tracker ?? createMidThoughtPivotTracker(),
-    clock: opts.now ?? Date.now,
-    push1StartedAt: null,
-    push2Flushed: false,
-    push2FlushedAt: null,
-    evaluated: false,
-  };
-}
-
-function applyMidThoughtPivot(
-  pivot: ReplyPivotState,
-  current: ReplyStream,
-  state: VoiceState
-): { state: VoiceState; afterSentence: boolean } | null {
-  if (pivot.evaluated || pivot.push1StartedAt === null) return null;
-  pivot.evaluated = true;
-  const gate = typeof pivot.opts.gate === 'function' ? pivot.opts.gate() : pivot.opts.gate;
-  const insight: MidThoughtInsight | null | undefined = pivot.opts.getInsight();
-  const decision = evaluateMidThoughtPivot({
-    insight,
-    gate,
-    push1StartedAt: pivot.push1StartedAt,
-    push2Flushed: pivot.push2Flushed,
-    push2FlushedAt: pivot.push2FlushedAt,
-    turnIndex: pivot.opts.turnIndex,
-    tracker: pivot.tracker,
-    budgetCheck: pivot.opts.budgetCheck,
-    isProVoiceClone: pivot.opts.isProVoiceClone,
-    voiceId: pivot.opts.voiceId,
-    env: pivot.opts.env,
-  });
-  if (!decision.approved) return null;
-  const cue: AhaMicroLiftCue = decision.visualCue;
-  pivot.opts.onVisualCue?.(cue);
-  current.push(`${decision.ttsText} `);
-  return {
-    state: decision.speedRatio !== null ? { ...state, speed: decision.speedRatio } : state,
-    afterSentence: ENDS_SENTENCE.test(decision.plainText),
-  };
-}
-
-function markPivotPush(pivot: ReplyPivotState, isFirstPush: boolean): void {
-  if (isFirstPush) {
-    if (pivot.push1StartedAt === null) pivot.push1StartedAt = pivot.clock();
-  } else if (!pivot.push2Flushed) {
-    pivot.push2Flushed = true;
-    pivot.push2FlushedAt = pivot.clock();
-  }
-}
-
-function taste2SessionHook(sessionId: string | undefined):
-  | {
-      append: (text: string) => void;
-      observer: WordTimingObserver;
-    }
-  | undefined {
-  if (!taste2BoundaryTruncationOn()) return undefined;
-  const ledger = getSessionBoundaryLedger(sessionId);
-  if (!ledger) return undefined;
-  const replyId = `reply-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  return {
-    append: (text) => ledger.appendText(replyId, text, sessionId),
-    observer: {
-      onWordTimings: (entries) => ledger.recordWordTimings(replyId, entries),
-      onPlaybackMs: (emittedMs) => ledger.advancePlayback(replyId, emittedMs),
-    },
-  };
-}
-
-async function readWithTimeout(
-  pending: Promise<{ done: boolean; value?: string }>,
-  remainingMs: number
-): Promise<{ done: boolean; value?: string } | typeof WAIT_EXPIRED> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      pending,
-      new Promise<typeof WAIT_EXPIRED>((resolve) => {
-        timer = setTimeout(() => resolve(WAIT_EXPIRED), Math.max(0, remainingMs));
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export function createContinuationTTS(opts: ContinuationOptions): NodeReadableStream<AudioFrame> {
