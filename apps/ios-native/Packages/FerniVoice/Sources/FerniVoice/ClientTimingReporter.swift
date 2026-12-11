@@ -49,6 +49,7 @@ public final class ClientTimingReporter {
     private var micReleaseNanos: UInt64?
     private var turnAgentTrackNanos: UInt64?
     private var pendingTraceId: String?
+    private var pendingSendTask: Task<Void, Never>?
 
     public init(
         enabled: Bool = false,
@@ -61,7 +62,7 @@ public final class ClientTimingReporter {
     }
 
     public func attach(room: any VoiceRoom) { if enabled { self.room = room } }
-    public func detach() { room = nil }
+    public func detach() { room = nil; pendingSendTask = nil }
 
     public func recordTap() {
         guard enabled else { return }
@@ -166,7 +167,11 @@ public final class ClientTimingReporter {
 
     private func publish(_ data: Data, topic: String) {
         guard let room else { return }
-        Task { try? await room.send(data, topic: topic) }
+        let previous = pendingSendTask
+        pendingSendTask = Task {
+            await previous?.value
+            try? await room.send(data, topic: topic)
+        }
     }
 
     private static func deltaMs(from start: UInt64, to end: UInt64) -> Int {

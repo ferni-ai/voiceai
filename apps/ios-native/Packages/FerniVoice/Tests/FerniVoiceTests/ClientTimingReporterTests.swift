@@ -1,6 +1,7 @@
 import FerniDesign
 import FerniKit
 import Foundation
+import os
 import XCTest
 @testable import FerniVoice
 
@@ -15,7 +16,8 @@ final class ClientTimingReporterTests: XCTestCase {
 
         let events: AsyncStream<RoomEvent>
         private let continuation: AsyncStream<RoomEvent>.Continuation
-        private(set) var sentMessages: [SentMessage] = []
+        private let sentLock = OSAllocatedUnfairLock(initialState: [SentMessage]())
+        var sentMessages: [SentMessage] { sentLock.withLock { $0 } }
 
         init() {
             (events, continuation) = AsyncStream.makeStream(of: RoomEvent.self)
@@ -26,9 +28,11 @@ final class ClientTimingReporterTests: XCTestCase {
         }
 
         func setMicrophone(enabled: Bool) async throws {}
-        func send(_ data: Data) async throws { sentMessages.append(SentMessage(topic: "", data: data)) }
+        func send(_ data: Data) async throws {
+            sentLock.withLock { $0.append(SentMessage(topic: "", data: data)) }
+        }
         func send(_ data: Data, topic: String) async throws {
-            sentMessages.append(SentMessage(topic: topic, data: data))
+            sentLock.withLock { $0.append(SentMessage(topic: topic, data: data)) }
         }
         func disconnect() async { continuation.finish() }
         func emit(_ event: RoomEvent) { continuation.yield(event) }

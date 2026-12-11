@@ -359,6 +359,27 @@ describe('GlassToGlassCorrelator', () => {
     for (const canary of piiCanaries) {
       expect(allLogOutput).not.toContain(canary);
     }
+    expect(allLogOutput).not.toMatch(/[\w.+-]+@[\w.-]+/);
     expect(loggerSpy.info).toHaveBeenCalledOnce();
+
+    // Strict allowlist on logged object keys & recorded spans (rejects arbitrary injected PII fields)
+    const allowedLogKeys = new Set([
+      'turnSeq',
+      'traceId',
+      'platform',
+      'client_uplink_est_ms',
+      'rust_dsp_ms',
+      'vad_eot_ms',
+      'stt_ms',
+      'llm_ttft_ms',
+      'tts_ttfb_ms',
+      'client_playout_ms',
+      'glass_to_glass_ms',
+      'jitterBufferMs',
+      'audioUnderrunCount',
+    ]);
+    const loggedObj = loggerSpy.info.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(Object.keys(loggedObj).every((k) => allowedLogKeys.has(k))).toBe(true);
+    expect(JSON.stringify(recorder.getSpans())).not.toMatch(/[\w.+-]+@[\w.-]+/);
   });
 });
