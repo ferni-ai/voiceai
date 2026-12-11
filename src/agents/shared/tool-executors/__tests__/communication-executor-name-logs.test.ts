@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ calls: [] as { level: string; fields: unknown }[] }));
+const h = vi.hoisted(() => ({ calls: [] as Array<{ level: string; fields: unknown }> }));
 
 vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../../utils/safe-logger.js')>();

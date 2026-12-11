@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
-  const calls: { level: string; fields: unknown }[] = [];
+  const calls: Array<{ level: string; fields: unknown }> = [];
   const docs = new Map<string, Record<string, unknown>>();
   const ref = (c: string, id: string) => ({
     id,
