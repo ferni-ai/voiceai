@@ -25,6 +25,7 @@ import {
 } from '../../multi-agent/recall-note.js';
 import { sendGrowth } from '../persona-growth-note.js';
 import { forgottenCheckNow } from '../../../memory/recall/forget-every-reader.js';
+import { flagOn } from '../../../config/env-flag.js';
 import { crisisRiskNoted, scoreCrisisLanguage } from '../../../services/safety/index.js';
 import { errorFields } from '../../../utils/error-class.js';
 import { crisisNoMemoryRecallOn } from '../../processors/turn-processor/crisis-memory-recall.js';
@@ -189,21 +190,36 @@ function localTime(now: number, timeZone: string | undefined): string | undefine
 }
 
 /**
- * CRISIS_NO_MEMORY_RECALL (#4478): the caller's remembered facts, and the rule on how to use
- * them, stay out of the packet on a call with crisis risk noted or crisis words in this turn.
- * Risk noted, not a read in flight: the reply gate starts this turn's read before the request
- * is built, and every request with crisis guidance is built after its risk is noted
+ * A crisis moment for what the call remembers: crisis risk noted on the call, or crisis words in
+ * this turn. Risk noted, not a read in flight: the reply gate starts this turn's read before the
+ * request is built, and every request with crisis guidance is built after its risk is noted
  * (crisis-call-risk.ts crisisRiskNoted). Fails closed: no call id, or a check that throws.
  */
-function memoryHeld(session: object, words: string): boolean {
-  if (!crisisNoMemoryRecallOn()) return false;
+function crisisMoment(session: object, words: string): boolean {
   try {
     const sessionId = sessionScope((session as { userData?: unknown }).userData);
     return !sessionId || crisisRiskNoted(sessionId) || scoreCrisisLanguage(words).isCrisis;
   } catch (error) {
-    log.warn(errorFields(error), 'Packet crisis check failed; holding remembered facts'); // never the words
+    log.warn(errorFields(error), 'Packet crisis check failed; holding what the call remembers'); // never the words
     return true;
   }
+}
+
+/**
+ * CRISIS_NO_MEMORY_RECALL (#4478): the caller's remembered facts, and the rule on how to use
+ * them, stay out of the packet in a crisis moment (crisisMoment).
+ */
+function memoryHeld(session: object, words: string): boolean {
+  return crisisNoMemoryRecallOn() && crisisMoment(session, words);
+}
+
+/**
+ * CRISIS_NO_LIFE_LINES (#4894): the caller's life lines (world-model/temporal/in-call.ts) stay
+ * out of the same turns, with the packet or without it (turn-request.ts reminderText). Its own
+ * switch, so it goes on only on its own yes.
+ */
+export function worldFactsHeld(session: object, words: string): boolean {
+  return flagOn('CRISIS_NO_LIFE_LINES') && crisisMoment(session, words);
 }
 
 export function turnPacket(session: object, p: TurnParts): ContextPacket {
