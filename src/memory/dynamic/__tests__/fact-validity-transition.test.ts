@@ -10,11 +10,16 @@
  *   corrected facts are never touched (idempotent).
  */
 import { describe, expect, it } from 'vitest';
-import {
-  formatPastDateLabel,
-  planPastTransitions,
-  type ValidityFactRecord,
-} from '../fact-validity-transition.js';
+import { planPastTransitions, type ValidityFactRecord } from '../fact-validity-transition.js';
+
+function pastDateLabelFor(validAt: string, timeZone: string | undefined): string | undefined {
+  const [transition] = planPastTransitions(
+    [{ id: 'f-label', factType: 'event', validAt, invalidAt: '2026-12-31T00:00:00.000Z' }],
+    new Date('2027-01-01T00:00:00.000Z'),
+    timeZone
+  );
+  return transition?.pastDateLabel;
+}
 
 /** "Interview Thursday", told Monday Dec 7 2026 in Asia/Tokyo. */
 const interviewEvent: ValidityFactRecord = {
@@ -37,28 +42,24 @@ const undatedFact: ValidityFactRecord = {
   factType: 'attribute',
 };
 
-describe('formatPastDateLabel (caller zone only, never server/UTC)', () => {
+describe('pastDateLabel formatting (caller zone only, never server/UTC)', () => {
   it('formats Thursday Dec 10 in Tokyo even though validAt is Dec 9 in UTC', () => {
-    expect(formatPastDateLabel('2026-12-09T15:00:00.000Z', 'Asia/Tokyo')).toBe('Thursday (Dec 10)');
+    expect(pastDateLabelFor('2026-12-09T15:00:00.000Z', 'Asia/Tokyo')).toBe('Thursday (Dec 10)');
     // Contrast: in UTC the same instant is Wednesday Dec 9 — proves caller zone is used.
-    expect(formatPastDateLabel('2026-12-09T15:00:00.000Z', 'UTC')).toBe('Wednesday (Dec 9)');
+    expect(pastDateLabelFor('2026-12-09T15:00:00.000Z', 'UTC')).toBe('Wednesday (Dec 9)');
   });
 
   it('returns undefined when no valid caller time zone is given (never server default)', () => {
-    expect(formatPastDateLabel('2026-12-09T15:00:00.000Z', undefined)).toBeUndefined();
-    expect(formatPastDateLabel('2026-12-09T15:00:00.000Z', '')).toBeUndefined();
-    expect(formatPastDateLabel('2026-12-09T15:00:00.000Z', 'Not/A_Zone')).toBeUndefined();
+    expect(pastDateLabelFor('2026-12-09T15:00:00.000Z', undefined)).toBeUndefined();
+    expect(pastDateLabelFor('2026-12-09T15:00:00.000Z', '')).toBeUndefined();
+    expect(pastDateLabelFor('2026-12-09T15:00:00.000Z', 'Not/A_Zone')).toBeUndefined();
   });
 
   it('handles DST fall-back and spring-forward boundaries in America/New_York', () => {
     // Monday Nov 2 2026 00:00 EST = 05:00Z
-    expect(formatPastDateLabel('2026-11-02T05:00:00.000Z', 'America/New_York')).toBe(
-      'Monday (Nov 2)'
-    );
+    expect(pastDateLabelFor('2026-11-02T05:00:00.000Z', 'America/New_York')).toBe('Monday (Nov 2)');
     // Monday Mar 9 2026 00:00 EDT = 04:00Z
-    expect(formatPastDateLabel('2026-03-09T04:00:00.000Z', 'America/New_York')).toBe(
-      'Monday (Mar 9)'
-    );
+    expect(pastDateLabelFor('2026-03-09T04:00:00.000Z', 'America/New_York')).toBe('Monday (Mar 9)');
   });
 });
 

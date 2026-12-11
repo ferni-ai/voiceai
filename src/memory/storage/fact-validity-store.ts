@@ -12,8 +12,8 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import type { PastTransition, ValidityFactRecord } from '../dynamic/fact-validity-transition.js';
 
 /** Under Firestore's 500-op per-batch ceiling. */
-export const FACT_VALIDITY_BATCH_LIMIT = 400;
-export const FACT_VALIDITY_MAX_FACTS_PER_USER = 500;
+const FACT_VALIDITY_BATCH_LIMIT = 400;
+const FACT_VALIDITY_MAX_FACTS_PER_USER = 500;
 
 export interface ValidityUserProfile {
   exists: boolean;

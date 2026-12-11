@@ -6,10 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { PastTransition } from '../../dynamic/fact-validity-transition.js';
-import {
-  createFirestoreFactValidityStore,
-  FACT_VALIDITY_BATCH_LIMIT,
-} from '../fact-validity-store.js';
+import { createFirestoreFactValidityStore } from '../fact-validity-store.js';
 
 interface RecordedUpdate {
   path: string;
@@ -176,7 +173,8 @@ describe('createFirestoreFactValidityStore', () => {
     const store = createFirestoreFactValidityStore(fake.db);
 
     const transitions: PastTransition[] = [];
-    const total = FACT_VALIDITY_BATCH_LIMIT + 25;
+    const batchLimit = 400;
+    const total = batchLimit + 25;
     for (let i = 0; i < total; i += 1) {
       transitions.push({
         id: `fact-${i}`,
@@ -189,7 +187,7 @@ describe('createFirestoreFactValidityStore', () => {
     await store.markPast('u1', transitions);
 
     expect(fake.deletes).toEqual([]);
-    expect(fake.batchSizes).toEqual([FACT_VALIDITY_BATCH_LIMIT, 25]);
+    expect(fake.batchSizes).toEqual([batchLimit, 25]);
     expect(fake.updates).toHaveLength(total);
     expect(fake.updates[0]).toStrictEqual({
       path: 'bogle_users/u1/dynamic_facts/fact-0',

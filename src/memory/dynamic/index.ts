@@ -134,7 +134,6 @@ export { factSubjectGuardOn, type CallLine } from './fact-subject.js';
 // MEMORY_VALIDITY: dated facts get validAt / invalidAt and nightly past transition (#4664)
 export { memoryValidityOn } from './fact-validity.js';
 export {
-  formatPastDateLabel,
   planPastTransitions,
   type PastTransition,
   type ValidityFactRecord,

@@ -53,10 +53,7 @@ const MONTH_DAY_OPTS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numer
  * calendar. Returns undefined when no valid caller time zone is known or the
  * timestamp is invalid — never falls back to the server zone or UTC.
  */
-export function formatPastDateLabel(
-  validAtIso: string,
-  timeZone: string | undefined
-): string | undefined {
+function formatPastDateLabel(validAtIso: string, timeZone: string | undefined): string | undefined {
   if (!isValidTimeZone(timeZone)) return undefined;
   const ms = Date.parse(validAtIso);
   if (!Number.isFinite(ms)) return undefined;
