@@ -85,10 +85,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'personName: person.name',
     'personName: mentionedPerson.name',
   ],
-  'src/services/contacts/personalized-outreach.ts': [
-    'contactName: context.contact.name',
-    'contactName: msg.contactName',
-  ],
   'src/services/outreach/relationship-adapter.ts': ['nickname: nickname'],
   'src/services/predictive-insights/relationship-health.ts': ['personName: personName'],
   'src/services/predictive-insights/social-connection.ts': ['personName: personName'],
@@ -97,13 +93,6 @@ const PENDING_THIRD_PARTY: Calls = {
   'src/services/superhuman/relationship-network.ts': [
     'personName: newPerson.name',
     'personName: opportunity.personName',
-  ],
-  'src/services/voice/outbound-call-templates.ts': ['recipientName: context.recipientName'],
-  'src/tools/domains/communication/index.ts': ['recipientName: recipientName'],
-  'src/tools/domains/communication/outreach/message-crafting.ts': ['contactName: contactName'],
-  'src/tools/domains/communication/outreach/unified-outreach.ts': [
-    'contactName: contact.name',
-    'contactName: contact.name',
   ],
   'src/tools/domains/communication/superhuman-tools/apology-effectiveness.ts': [
     'contactName: record.contactName',
@@ -146,7 +135,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'contactName: held.contactName',
   ],
   'src/tools/domains/information/relationships/storage.ts': ['name: relationship.name'],
-  'src/tools/domains/proactive/index.ts': ['contactName: contactName'],
   'src/tools/domains/referral/voice-referral.ts': [
     'recipientName: recipientName',
     'recipientName: recipientName',
@@ -162,10 +150,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'personName: personName',
   ],
   'src/tools/domains/resentment/index.ts': ['familyMember: familyMember'],
-  'src/tools/domains/scheduling/index.ts': [
-    'contactName: params.contactName',
-    'contactName: params.contactName',
-  ],
 };
 
 /**
