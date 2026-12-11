@@ -4,6 +4,8 @@
  * runFamilyCheckinJob runs for real over one due schedule with a fictional name: dialled through
  * LiveKit SIP, through Twilio, and with no way to dial.
  */
+import type { ServerResponse } from 'http';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
@@ -17,15 +19,15 @@ const h = vi.hoisted(() => {
     phoneNumber: '8015550100',
     maxDurationMinutes: 10,
   };
-  return { calls: [] as Array<{ level: string; fields: unknown }>, name, schedule };
+  return { calls: [] as Array<{ level: string; fields: unknown; msg?: string }>, name, schedule };
 });
 
 vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
   const record =
     (level: string) =>
-    (fields: unknown): void => {
-      h.calls.push({ level, fields });
+    (fields: unknown, msg?: string): void => {
+      h.calls.push({ level, fields, msg });
     };
   const logger = {
     trace: record('trace'),
@@ -44,6 +46,11 @@ vi.mock('../family-call-consent.js', () => ({
   familyCallBlockReason: async () => null,
 }));
 vi.mock('../checkin-call-hours.js', () => ({ deferredOutsideCallHours: async () => false }));
+// The scheduled job's own stores; the consent gate above already lets the call go ahead.
+vi.mock('../../stores/family-call-consent-store.js', () => ({
+  createFamilyConsentStore: () => ({}),
+}));
+vi.mock('../../outreach/call-retry.js', () => ({ isCallOptedOut: async () => false }));
 vi.mock('../checkin-schedule-advance.js', () => ({ advanceScheduleAfterDial: async () => {} }));
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => {} }));
 vi.mock('livekit-server-sdk', () => ({
@@ -77,6 +84,7 @@ vi.mock('../../../intelligence/context-builders/family/family-wellbeing-context.
 }));
 
 const { runFamilyCheckinJob } = await import('../family-checkin-caller.js');
+const { handleFamilyCheckinCalls } = await import('../../../api/scheduled-jobs/outreach-jobs.js');
 
 const NAME = h.name;
 
@@ -149,6 +157,21 @@ describe('family check-in job: no family member name in its logs (#4978)', () =>
     expect(result.callsFailed).toBe(1);
     expect(result.errors).toEqual(['sched-1: Outbound calling not configured']);
     logged({ scheduleId: 'sched-1', error: 'Outbound calling not configured' });
+    expectNoName();
+  });
+
+  it('the scheduled job logs the whole result, and it names the failed schedule by id', async () => {
+    const res = { writeHead: vi.fn(), end: vi.fn() };
+    await handleFamilyCheckinCalls(res as unknown as ServerResponse);
+
+    expect(res.writeHead).toHaveBeenCalledWith(200, expect.anything());
+    const done = h.calls.find((c) => c.msg === 'Family check-in calls job completed');
+    expect(done?.fields).toEqual(
+      expect.objectContaining({
+        callsFailed: 1,
+        errors: ['sched-1: Outbound calling not configured'],
+      })
+    );
     expectNoName();
   });
 });
