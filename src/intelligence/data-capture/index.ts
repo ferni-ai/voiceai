@@ -333,7 +333,7 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
         }
       );
       log.info(
-        { userId: context.userId, name: contact.name || contact.relationship },
+        { userId: context.userId, relationship: contact.relationship },
         '🧠 Captured to unified entity store'
       );
     }
@@ -366,7 +366,7 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
           : undefined,
       });
       log.info(
-        { userId: context.userId, name: contact.name },
+        { userId: context.userId, contactId: existing.id },
         '📇 Updated existing contact via data capture'
       );
       return;
@@ -384,7 +384,7 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
   log.info(
     {
       userId: context.userId,
-      name: contact.name,
+      contactId: newContact.id,
       relationship: contact.relationship,
       hasPhone: !!contact.phone,
       hasEmail: !!contact.email,
@@ -431,7 +431,7 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
     });
 
     log.info(
-      { userId: context.userId, name: contact.name, relationship: contact.relationship },
+      { userId: context.userId, contactId: newContact.id, relationship: contact.relationship },
       '📇 Also synced to contact_relationships for telephony'
     );
   } catch (syncErr) {
