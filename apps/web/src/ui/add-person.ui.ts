@@ -16,8 +16,6 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiFetch } from '../utils/api-helpers.js';
-import { shouldUseDemoData } from '../utils/environment.js';
-import { addMockContact } from '../data/mock-contacts.js';
 import { t } from '../i18n/index.js';
 import { closeOnEscape } from '../utils/accessibility.js';
 
@@ -703,28 +701,6 @@ async function handleSave(): Promise<void> {
       
       closeAddPerson();
     } else {
-      // In dev mode, fall back to mock data
-      if (shouldUseDemoData()) {
-        log.debug('API failed, using mock data fallback');
-        const mockContact = addMockContact({
-          name: data.name,
-          relationship: data.relationship,
-          email: data.email,
-          phone: data.phone,
-          birthday: data.birthday,
-          howWeMet: data.howWeMet,
-          notes: data.notes,
-        });
-        toast.success(t('addPerson.addedMock', { name: data.name }));
-        
-        if (callbacks.onSuccess) {
-          callbacks.onSuccess({ ...data, id: mockContact.id });
-        }
-        
-        closeAddPerson();
-        return;
-      }
-      
       const error = await response.json().catch(() => ({ error: 'Unknown error' }));
       toast.error(error.error || t('addPerson.couldNotAdd'));
       state.isSubmitting = false;
@@ -732,38 +708,6 @@ async function handleSave(): Promise<void> {
     }
   } catch (error) {
     log.error('Failed to add person:', error);
-
-    // In dev mode, fall back to mock data even on exception
-    if (shouldUseDemoData()) {
-      log.debug('API exception, using mock data fallback');
-      const fallbackData: AddPersonData = {
-        name: state.name.trim(),
-        relationship: state.relationship,
-        email: state.email.trim() || undefined,
-        phone: state.phone.trim() || undefined,
-        birthday: state.birthday || undefined,
-        howWeMet: state.howWeMet.trim() || undefined,
-        notes: state.notes.trim() || undefined,
-      };
-      const mockContact = addMockContact({
-        name: fallbackData.name,
-        relationship: fallbackData.relationship,
-        email: fallbackData.email,
-        phone: fallbackData.phone,
-        birthday: fallbackData.birthday,
-        howWeMet: fallbackData.howWeMet,
-        notes: fallbackData.notes,
-      });
-      toast.success(t('addPerson.addedMock', { name: fallbackData.name }));
-
-      if (callbacks.onSuccess) {
-        callbacks.onSuccess({ ...fallbackData, id: mockContact.id });
-      }
-
-      closeAddPerson();
-      return;
-    }
-    
     toast.error(t('addPerson.couldNotAdd'));
     state.isSubmitting = false;
     render();

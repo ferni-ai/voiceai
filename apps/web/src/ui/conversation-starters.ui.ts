@@ -11,8 +11,6 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiFetch } from '../utils/api-helpers.js';
-import { shouldUseDemoData } from '../utils/environment.js';
-import { getMockConversationStarters } from '../data/mock-contacts.js';
 import { getLocale, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { closeOnEscape } from '../utils/accessibility.js';
@@ -741,30 +739,6 @@ async function generateStarters(): Promise<void> {
     }
   } catch (error) {
     log.error('Failed to generate conversation starters:', error);
-    
-    // In dev mode, fall back to mock starters
-    if (shouldUseDemoData()) {
-      const mockStarters = getMockConversationStarters(state.contactId);
-      state.starters = mockStarters.map(s => ({
-        id: s.id,
-        topic: s.topic,
-        opener: s.opener,
-        context: s.context || '',
-        tone: 'casual' as const,
-      }));
-      state.hasGenerated = true;
-      state.isLoading = false;
-      
-      if (state.starters.length > 0) {
-        state.selectedStarter = state.starters[0] ?? null;
-      }
-      
-      render();
-      log.debug('Using mock conversation starters');
-      toast.success(tp('toasts.conversationIdeasReadyDemo', state.starters.length));
-      return;
-    }
-    
     state.error = t('conversationStarters.generateError');
     state.isLoading = false;
     render();

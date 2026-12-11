@@ -11,8 +11,6 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiFetch } from '../utils/api-helpers.js';
-import { shouldUseDemoData } from '../utils/environment.js';
-import { getMockGiftSuggestions } from '../data/mock-contacts.js';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { closeOnEscape } from '../utils/accessibility.js';
@@ -839,26 +837,6 @@ async function generateSuggestions(): Promise<void> {
     }
   } catch (error) {
     log.error('Failed to generate gift suggestions:', error);
-    
-    // In dev mode, fall back to mock suggestions
-    if (shouldUseDemoData()) {
-      const mockSuggestions = getMockGiftSuggestions(state.contactId);
-      state.suggestions = mockSuggestions.map(s => ({
-        id: s.id,
-        name: s.item,
-        description: s.reason,
-        priceRange: s.priceRange,
-        reasoning: s.reason,
-        category: t('gifts.categoryGeneral'),
-      }));
-      state.hasGenerated = true;
-      state.isLoading = false;
-      render();
-      log.debug('Using mock gift suggestions');
-      toast.success(tp('toasts.giftIdeasFoundDemo', state.suggestions.length));
-      return;
-    }
-    
     state.error = t('gifts.generateError');
     state.isLoading = false;
     render();
