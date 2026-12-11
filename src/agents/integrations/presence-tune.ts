@@ -29,7 +29,12 @@ import {
   quirksAllowed,
   type PlayfulGateSnapshot,
   type PlayfulnessLevel,
+  type QuirkGateOptions,
 } from './quirk-gate.js';
+
+const PRESENCE_QUIRK_GATE_OPTIONS: QuirkGateOptions = {
+  minPlayfulness: 'subtle',
+};
 
 const log = createLogger({ module: 'PresenceTune' });
 
@@ -173,7 +178,9 @@ function selectMotifWithPort(
 ): SignaturePresenceResult {
   const { personaId, snapshot, getTake, lastUserUtterance, env = process.env } = req;
   if (!personaSignatureQuirksEnabled(env)) return NO_RESULT('disabled');
-  if (!quirksAllowed(effectiveGateSnapshot(snapshot, lastUserUtterance))) {
+  if (
+    !quirksAllowed(effectiveGateSnapshot(snapshot, lastUserUtterance), PRESENCE_QUIRK_GATE_OPTIONS)
+  ) {
     return NO_RESULT('gate_blocked');
   }
   if (personaId !== 'ferni') return NO_RESULT('persona_mismatch');
@@ -222,7 +229,9 @@ function selectTextureWithPort(
     env = process.env,
   } = req;
   if (!personaSignatureQuirksEnabled(env)) return NO_RESULT('disabled');
-  if (!quirksAllowed(effectiveGateSnapshot(snapshot, lastUserUtterance))) {
+  if (
+    !quirksAllowed(effectiveGateSnapshot(snapshot, lastUserUtterance), PRESENCE_QUIRK_GATE_OPTIONS)
+  ) {
     return NO_RESULT('gate_blocked');
   }
 
