@@ -5,6 +5,7 @@
  * @module services/actions/action-policy
  */
 
+import { isMemberIdentity } from '../identity/member-identity.js';
 import { getTierPolicy, type ActionChannel, type ActionTier } from './action-tiers.js';
 
 export type ActorKind = 'owner' | 'callee' | 'unverified' | 'guest' | 'system';
@@ -98,7 +99,7 @@ export function evaluateSafetyBlocks(
     return { blocked: false, actorKind };
   }
 
-  if (!userId || userId.trim().length === 0 || userId.startsWith('anon:')) {
+  if (!isMemberIdentity(userId)) {
     return { blocked: true, reasonCode: 'BLOCKED_NO_OWNER', actorKind };
   }
   if (safety.erasing === true) {
