@@ -64,31 +64,94 @@ describe('worker identity uniqueness (replacing bare process.pid)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('generates distinct workerIds even with identical hostname and PID 1', () => {
-    const ids = new Set(
-      Array.from({ length: 50 }, () => conn.createWorkerId({ hostname: 'lk-pod', pid: 1 }))
-    );
-    expect(ids.size).toBe(50);
-    for (const id of ids) {
-      expect(id).toMatch(/^lk-pod-1-[a-f0-9]{12}$/);
-      expect(id).not.toBe('1');
-    }
-  });
+  async function requestAvailability(jobId: string): Promise<{
+    available: boolean;
+    participantIdentity: string;
+    participantMetadata: string;
+  }> {
+    const socketIndex = sockets.length;
+    void conn.connectToLiveKit();
+    const ws = await vi.waitFor(() => {
+      const s = sockets[socketIndex];
+      if (!s) throw new Error('socket not created');
+      return s;
+    });
+    ws.emit('open');
 
-  it('assigns distinct participant identities across replica inits sharing process.pid', () => {
+    const mark = ws.sent.length;
+    ws.emit(
+      'message',
+      Buffer.from(
+        new ServerMessage({
+          message: {
+            case: 'availability',
+            value: { job: new Job({ id: jobId, room: { name: 'room-1' } }) },
+          },
+        }).toBinary()
+      )
+    );
+
+    return vi.waitFor(() => {
+      const msg = ws.sent
+        .slice(mark)
+        .map((buf) => {
+          const m = new WorkerMessage();
+          m.fromBinary(buf);
+          return m.message;
+        })
+        .find((m) => m.case === 'availability');
+      if (!msg) throw new Error('no availability response yet');
+      return msg.value as {
+        available: boolean;
+        participantIdentity: string;
+        participantMetadata: string;
+      };
+    });
+  }
+
+  it('generates distinct workerIds even with identical hostname and shared PID', () => {
+    vi.stubEnv('HOSTNAME', 'lk-pod');
     const base = {
       url: 'wss://test.livekit.cloud',
       apiKey: 'devkey',
       apiSecret: 'devsecret-devsecret-devsecret-00',
       agentName: 'voice-agent',
     };
+    const ids = new Set(
+      Array.from({ length: 50 }, () => {
+        conn.initLiveKitConnection(base, () => undefined);
+        return conn.getWorkerInstanceId();
+      })
+    );
+    expect(ids.size).toBe(50);
+    const pattern = new RegExp(`^lk-pod-${process.pid}-[a-f0-9]{12}$`);
+    for (const id of ids) {
+      expect(id).toMatch(pattern);
+      expect(id).not.toBe(String(process.pid));
+    }
+
+    vi.stubEnv('HOSTNAME', 'lk.pod/01');
+    conn.initLiveKitConnection(base, () => undefined);
+    expect(conn.getWorkerInstanceId()).toMatch(
+      new RegExp(`^lk-pod-01-${process.pid}-[a-f0-9]{12}$`)
+    );
+  });
+
+  it('assigns distinct participant identities across replica inits sharing process.pid', async () => {
+    const base = {
+      url: 'http://localhost:7880',
+      apiKey: 'devkey',
+      apiSecret: 'devsecret-devsecret-devsecret-00',
+      agentName: 'voice-agent',
+    };
     conn.initLiveKitConnection(base, () => undefined);
     const idA = conn.getWorkerInstanceId();
-    const participantA = conn.getAgentParticipantIdentity();
+    const participantA = (await requestAvailability('J-replica-a')).participantIdentity;
+    conn.closeConnection();
 
     conn.initLiveKitConnection(base, () => undefined);
     const idB = conn.getWorkerInstanceId();
-    const participantB = conn.getAgentParticipantIdentity();
+    const participantB = (await requestAvailability('J-replica-b')).participantIdentity;
 
     expect(idA).not.toBe(idB);
     expect(participantA).not.toBe(participantB);
@@ -109,48 +172,10 @@ describe('worker identity uniqueness (replacing bare process.pid)', () => {
       () => undefined
     );
     const expectedWorkerId = conn.getWorkerInstanceId();
-    const expectedIdentity = conn.getAgentParticipantIdentity();
-
-    void conn.connectToLiveKit();
-    const ws = await vi.waitFor(() => {
-      const s = sockets[0];
-      if (!s) throw new Error('socket not created');
-      return s;
-    });
-    ws.emit('open');
-
-    const mark = ws.sent.length;
-    ws.emit(
-      'message',
-      Buffer.from(
-        new ServerMessage({
-          message: {
-            case: 'availability',
-            value: { job: new Job({ id: 'J-id-test', room: { name: 'room-1' } }) },
-          },
-        }).toBinary()
-      )
-    );
-
-    const response = await vi.waitFor(() => {
-      const msg = ws.sent
-        .slice(mark)
-        .map((buf) => {
-          const m = new WorkerMessage();
-          m.fromBinary(buf);
-          return m.message;
-        })
-        .find((m) => m.case === 'availability');
-      if (!msg) throw new Error('no availability response yet');
-      return msg.value as {
-        available: boolean;
-        participantIdentity: string;
-        participantMetadata: string;
-      };
-    });
+    const response = await requestAvailability('J-id-test');
 
     expect(response.available).toBe(true);
-    expect(response.participantIdentity).toBe(expectedIdentity);
+    expect(response.participantIdentity).toBe(`voice-agent-${expectedWorkerId}`);
     expect(response.participantIdentity).not.toBe(`voice-agent-${process.pid}`);
     expect(JSON.parse(response.participantMetadata)).toEqual({
       singleProcess: true,
@@ -443,20 +468,90 @@ describe('cleanupStaleWorkers — explicit CLEANUP_STALE_WORKERS=true', () => {
     );
   });
 
-  it('isLocalProcessAlive treats ESRCH as dead and EPERM / running PID as alive', () => {
-    expect(conn.isLocalProcessAlive(process.pid)).toBe(true);
-    expect(conn.isLocalProcessAlive(0)).toBe(false);
-    expect(conn.isLocalProcessAlive(-5)).toBe(false);
+  it('default local-process check treats ESRCH as dead and EPERM, running PIDs, or invalid PIDs as alive', async () => {
+    const runningPid = process.pid;
+    const otherCurrentPid = runningPid + 1;
+    const roomService = makeRoomService([
+      {
+        name: 'room-os-probe',
+        participants: [
+          {
+            identity: 'voice-agent-dev-host-running',
+            state: ParticipantInfo_State.ACTIVE,
+            metadata: JSON.stringify({
+              hostname: 'dev-host',
+              pid: runningPid,
+              workerId: 'dev-host-running',
+            }),
+          },
+          {
+            identity: 'voice-agent-dev-host-esrch',
+            state: ParticipantInfo_State.ACTIVE,
+            metadata: JSON.stringify({
+              hostname: 'dev-host',
+              pid: 999999,
+              workerId: 'dev-host-esrch',
+            }),
+          },
+          {
+            identity: 'voice-agent-dev-host-eperm',
+            state: ParticipantInfo_State.ACTIVE,
+            metadata: JSON.stringify({
+              hostname: 'dev-host',
+              pid: 1,
+              workerId: 'dev-host-eperm',
+            }),
+          },
+          {
+            identity: 'voice-agent-dev-host-zero-pid',
+            state: ParticipantInfo_State.ACTIVE,
+            metadata: JSON.stringify({
+              hostname: 'dev-host',
+              pid: 0,
+              workerId: 'dev-host-zero-pid',
+            }),
+          },
+          {
+            identity: 'voice-agent-dev-host-neg-pid',
+            state: ParticipantInfo_State.ACTIVE,
+            metadata: JSON.stringify({
+              hostname: 'dev-host',
+              pid: -5,
+              workerId: 'dev-host-neg-pid',
+            }),
+          },
+        ],
+      },
+    ]);
 
-    const killSpy = vi.spyOn(process, 'kill');
-    killSpy.mockImplementationOnce(() => {
-      throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+    const realKill = process.kill.bind(process);
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === 999999) {
+        throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+      }
+      if (pid === 1) {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+      }
+      return realKill(pid, signal);
     });
-    expect(conn.isLocalProcessAlive(999999)).toBe(false);
 
-    killSpy.mockImplementationOnce(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+    await conn.cleanupStaleWorkers({
+      env: { CLEANUP_STALE_WORKERS: 'true' },
+      hostname: 'dev-host',
+      pid: otherCurrentPid,
+      roomService,
     });
-    expect(conn.isLocalProcessAlive(1)).toBe(true);
+
+    expect(killSpy).toHaveBeenCalledWith(runningPid, 0);
+    expect(killSpy).toHaveBeenCalledWith(999999, 0);
+    expect(killSpy).toHaveBeenCalledWith(1, 0);
+    expect(killSpy).not.toHaveBeenCalledWith(0, expect.anything());
+    expect(killSpy).not.toHaveBeenCalledWith(-5, expect.anything());
+
+    expect(roomService.removeParticipant).toHaveBeenCalledTimes(1);
+    expect(roomService.removeParticipant).toHaveBeenCalledWith(
+      'room-os-probe',
+      'voice-agent-dev-host-esrch'
+    );
   });
 });

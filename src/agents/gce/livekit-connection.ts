@@ -107,15 +107,10 @@ function sanitizeIdSegment(value: string): string {
 }
 
 /** Generates a unique per-process worker ID (hostname + PID + UUID suffix) so PID-1 containers never collide. */
-export function createWorkerId(options?: {
-  hostname?: string;
-  pid?: number;
-  suffix?: string;
-}): string {
-  const host = sanitizeIdSegment(options?.hostname ?? resolveHostname());
-  const pid = options?.pid ?? process.pid;
-  const suffix = sanitizeIdSegment(options?.suffix ?? randomUUID().replace(/-/g, '').slice(0, 12));
-  return `${host}-${pid}-${suffix}`;
+function createWorkerId(hostname: string): string {
+  const host = sanitizeIdSegment(hostname);
+  const suffix = randomUUID().replace(/-/g, '').slice(0, 12);
+  return `${host}-${process.pid}-${suffix}`;
 }
 
 /** Opt-in check for single-host stale worker cleanup (default: disabled for multi-replica safety). */
@@ -127,8 +122,7 @@ export function isStaleWorkerCleanupEnabled(
 }
 
 /** Returns false only when the OS confirms ESRCH (no such local process); fails safe to true. */
-export function isLocalProcessAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+function isLocalProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -138,7 +132,7 @@ export function isLocalProcessAlive(pid: number): boolean {
 }
 
 let _workerHostname = resolveHostname();
-let _workerInstanceId = createWorkerId({ hostname: _workerHostname });
+let _workerInstanceId = createWorkerId(_workerHostname);
 
 /** Unique per-process worker ID used in LiveKit participant identities and metadata. */
 export function getWorkerInstanceId(): string {
@@ -146,7 +140,7 @@ export function getWorkerInstanceId(): string {
 }
 
 /** Full LiveKit participant identity for this worker instance. */
-export function getAgentParticipantIdentity(): string {
+function getAgentParticipantIdentity(): string {
   return `${_config?.agentName || 'voice-agent'}-${_workerInstanceId}`;
 }
 
@@ -686,5 +680,5 @@ export function initLiveKitConnection(config: LiveKitConfig, log: LogFn): void {
   _log = log;
   isShuttingDown = false;
   _workerHostname = resolveHostname();
-  _workerInstanceId = config.workerId || createWorkerId({ hostname: _workerHostname });
+  _workerInstanceId = config.workerId || createWorkerId(_workerHostname);
 }
