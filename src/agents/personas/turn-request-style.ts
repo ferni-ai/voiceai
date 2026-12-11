@@ -73,22 +73,28 @@ export function styleFor(
     ? { ...(sized ?? regexSignals(said, callerMove(said))), exitsHeld }
     : sized;
   const { turn, burst } = shapeFor(session, said, asked, shaped, plain);
+  // A hello gets only the hold: the shape's question allowance and stance lines invited talk
+  // (dev 2026-12-11: 1 in 9 still answered "It's going well" with them on). On a call with
+  // crisis risk or hard news the shape's care lines stay, with the hold after them.
+  const hold = hello && !troubled?.crisisRisk && !troubled?.heavy && !troubled?.trouble;
   // At the moment the reply is asked for: what live mode would have had (shadow too).
   const understood = understandingStatusFor(session, said);
   log.info(
     {
       move: turn.move,
       shape: turn.shape,
-      extras: hello ? ['hello_back'] : burst ? [...turn.extras, 'vocal_burst'] : turn.extras,
+      extras: hold
+        ? ['hello_back']
+        : [...turn.extras, ...(burst ? ['vocal_burst'] : []), ...(hello ? ['hello_back'] : [])],
       source,
       understood,
       answering,
     },
     'TURN_SHAPE'
   );
-  // A hello gets only the hold: the shape's question allowance and stance lines invited talk
-  // (dev 2026-12-11: 1 in 9 still answered "It's going well" with them on).
-  const text = hello ? HELLO_BACK_LINE : burst ? `${turn.reminder} ${burst}` : turn.reminder;
+  const text = hold
+    ? HELLO_BACK_LINE
+    : [turn.reminder, burst, hello ? HELLO_BACK_LINE : ''].filter(Boolean).join(' ');
   return { text, turn };
 }
 

@@ -1,5 +1,6 @@
 import { llm } from '@livekit/agents';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { HELLO_BACK_LINE, helloAfterQuestion } from '../hello-back.js';
 import { styleFor } from '../turn-request-style.js';
 
@@ -14,6 +15,7 @@ function call(said: string, opener = OPENER): llm.ChatContext {
 }
 
 beforeEach(() => {
+  resetCrisisCallRisk();
   vi.stubEnv('TURN_SHAPE', 'model');
   vi.stubEnv('SCRIPT_FREE_REMINDER', '');
 });
@@ -27,6 +29,15 @@ describe('HELLO_BACK_HOLD', () => {
       expect(text, said).toBe(HELLO_BACK_LINE);
       expect(turn?.move, said).toBe('ack');
     }
+  });
+
+  it('on, a call with crisis risk: the shape keeps its care lines, the hold goes after them', () => {
+    vi.stubEnv('HELLO_BACK_HOLD', 'on');
+    noteCrisisRisk('risk-call');
+    const session = { userData: { services: { sessionId: 'risk-call' } } };
+    const { text } = styleFor(call("Hey Ferni, it's me again."), session, true);
+    expect(text).not.toBe(HELLO_BACK_LINE);
+    expect(text.endsWith(HELLO_BACK_LINE)).toBe(true);
   });
 
   it('off: the same hello is shaped as before, with no line', () => {
