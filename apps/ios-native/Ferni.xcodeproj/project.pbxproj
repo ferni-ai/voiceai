@@ -13,6 +13,7 @@
 		124CC2F5CBCF36E657BE6075 /* StoreScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE06F525671F6FD0FBC7779D /* StoreScreenshotTests.swift */; };
 		13E295A0E158B401D107C1D5 /* ConsentSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC34062567D316808D0D03C /* ConsentSheetTests.swift */; };
 		1982B1CBB32C74D8DB23DA40 /* CallCueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD3D9DDFE0E010B045913FF /* CallCueTests.swift */; };
+		1E5D2D385B1F4846A46B7D70 /* PushTagFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16DC12513C246C8F5E7CD98F /* PushTagFilter.swift */; };
 		1EED7714DC0D3C8377299659 /* FerniHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F090A53D7F69DB1A6CD82A19 /* FerniHomeWidget.swift */; };
 		1F28866ECB7A823762E0A1AC /* HelpShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBCDC6DB88741D7B10F71E73 /* HelpShortcutTests.swift */; };
 		225590E855D547E5CCB89A22 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 5AAD766659AF507110F4A375 /* GoogleSignIn */; };
@@ -31,6 +32,7 @@
 		49961E1E4E6B791C493108B4 /* TalkButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A996E21805AFB3D97DF21F /* TalkButtonTests.swift */; };
 		4A50AB47CB1B846447DE63F9 /* handoff-to-maya.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = E92328610DDCDCDEFA3438D6 /* handoff-to-maya.mp3 */; };
 		4E1D8F2D04D189C0702BF65C /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F50B2CC9B38F03C94B7E3D /* RootView.swift */; };
+		530D2ABDB30F9793095C3168 /* FerniNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EA8AFC08D6F67B27B88547DC /* FerniNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		58CE92EB04A747ACB439AC52 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = CEFE4784BAD14645AE3B2DF0 /* AppIcon.icon */; };
 		5E58C2614D2E1C7FBDC20DC1 /* DeepLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565F1332B57CB1EE0A6D05BB /* DeepLinkTests.swift */; };
 		61BEA8F1B053CC170C3118CF /* TeamSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7634ABC1059A12DE12D714D /* TeamSpotlight.swift */; };
@@ -54,6 +56,7 @@
 		8D8B15C91C23C5637658B6B5 /* HelpLinksUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4B225A0C8DC9AE55E5C172 /* HelpLinksUITests.swift */; };
 		9B5B3E0DC766449E9764FA0D /* handoff-to-jordan.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 649C35992ED39D62D2F8714A /* handoff-to-jordan.mp3 */; };
 		9D3C3C27AA79ECED1768D30E /* EndCallIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69DFC6F3A44810EED3131D80 /* EndCallIntent.swift */; };
+		9D5E73B987424B8FB208F803 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB0DCBCFB760F9A48F5E931 /* NotificationService.swift */; };
 		9F244EF18E695FB66A1F961B /* WatchRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE2FE78E70E6B38E7C790922 /* WatchRemote.swift */; };
 		A147E4479AD5FD4E8470C646 /* TalkOnPhoneIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AA352150CE2DBF9E6254A20 /* TalkOnPhoneIntent.swift */; };
 		A3E0C696746EFF27ED2B6C27 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2FB03578887200033CDD5B /* DeepLink.swift */; };
@@ -126,6 +129,13 @@
 			remoteGlobalIDString = 8EAD711030B44B12A5B3B4A6;
 			remoteInfo = Ferni;
 		};
+		AE78BB4C764641098C9003A1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C9F53AFBC64A6F886252B128 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0B1471D34045210A2BB3458C;
+			remoteInfo = FerniNotificationService;
+		};
 		E57C12D52461CFC0DF738D2A /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C9F53AFBC64A6F886252B128 /* Project object */;
@@ -154,6 +164,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				2FD49FFFD4A0F9F9441CB534 /* FerniLive.appex in Embed Foundation Extensions */,
+				530D2ABDB30F9793095C3168 /* FerniNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -181,6 +192,7 @@
 		12AD4DC924A1BFC0A91BA221 /* FerniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FerniKit; path = Packages/FerniKit; sourceTree = SOURCE_ROOT; };
 		148438D4C1E42EF27B5A09AC /* FerniSceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FerniSceneDelegate.swift; sourceTree = "<group>"; };
 		15418FA6D6693B28961C02AC /* handoff-to-ferni.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "handoff-to-ferni.mp3"; sourceTree = "<group>"; };
+		16DC12513C246C8F5E7CD98F /* PushTagFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushTagFilter.swift; sourceTree = "<group>"; };
 		175D63C93899C628033FCCA8 /* CrashReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporting.swift; sourceTree = "<group>"; };
 		1AA352150CE2DBF9E6254A20 /* TalkOnPhoneIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkOnPhoneIntent.swift; sourceTree = "<group>"; };
 		226B4915E8A70F4DAB1B6B4A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -214,6 +226,7 @@
 		655A6BDFEE3CE0F40FDD86B9 /* MuteCallIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuteCallIntent.swift; sourceTree = "<group>"; };
 		69DFC6F3A44810EED3131D80 /* EndCallIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndCallIntent.swift; sourceTree = "<group>"; };
 		6C2FB03578887200033CDD5B /* DeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLink.swift; sourceTree = "<group>"; };
+		6DB0DCBCFB760F9A48F5E931 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		6DB1FD5E9768FDDD7A8B82CB /* FerniWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FerniWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6F39A0EA10A8F4060522D7F3 /* CrashPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashPolicyTests.swift; sourceTree = "<group>"; };
 		749C4BE21AABA935E4EDE266 /* CrisisCallSoundsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrisisCallSoundsTests.swift; sourceTree = "<group>"; };
@@ -251,6 +264,7 @@
 		E1A0BAF754F74FF65D6ADCFC /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		E38AE2D3636CD0597F71BC9B /* BackgroundModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundModeTests.swift; sourceTree = "<group>"; };
 		E92328610DDCDCDEFA3438D6 /* handoff-to-maya.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "handoff-to-maya.mp3"; sourceTree = "<group>"; };
+		EA8AFC08D6F67B27B88547DC /* FerniNotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FerniNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F0356DF8A0D911077889805D /* Ferni.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Ferni.entitlements; sourceTree = "<group>"; };
 		F090A53D7F69DB1A6CD82A19 /* FerniHomeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FerniHomeWidget.swift; sourceTree = "<group>"; };
 		F11E986D6A235319241904D1 /* Ferni.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Ferni.xcconfig; sourceTree = "<group>"; };
@@ -299,7 +313,9 @@
 				A744F1ADE1586BD6791C2E97 /* App */,
 				487C9788B8573873296BCA3B /* AppTests */,
 				C93F9C9FA6CC6EC958398A54 /* Config */,
+				F1620CCEF97A67BF2B3619F6 /* FerniKit */,
 				6A32A9AAC20492F70D570A83 /* LiveActivity */,
+				601AFB524433907FAD0683DA /* NotificationServiceExtension */,
 				D3CCABA022D534AFFC80F128 /* Packages */,
 				5BF76EE8FB744EC863817746 /* Shared */,
 				97F52AB02C7F54F5AE97D189 /* UITests */,
@@ -361,6 +377,14 @@
 				BCECCB59D014D61AE3AD2BFD /* TalkIntent.swift */,
 			);
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		601AFB524433907FAD0683DA /* NotificationServiceExtension */ = {
+			isa = PBXGroup;
+			children = (
+				6DB0DCBCFB760F9A48F5E931 /* NotificationService.swift */,
+			);
+			path = NotificationServiceExtension;
 			sourceTree = "<group>";
 		};
 		6A32A9AAC20492F70D570A83 /* LiveActivity */ = {
@@ -474,6 +498,7 @@
 				ADAF04ADD5C0DB140C9F7769 /* Ferni.app */,
 				BE26440C63996901B649797F /* FerniAppTests.xctest */,
 				FE8F191561C68141BA565BFB /* FerniLive.appex */,
+				EA8AFC08D6F67B27B88547DC /* FerniNotificationService.appex */,
 				4838DCCE1D8223A8914D4F7D /* FerniUITests.xctest */,
 				3BE4238DB6F5DAD2E6F74A33 /* FerniWatch.app */,
 				6DB1FD5E9768FDDD7A8B82CB /* FerniWatchWidgets.appex */,
@@ -481,9 +506,35 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		F1620CCEF97A67BF2B3619F6 /* FerniKit */ = {
+			isa = PBXGroup;
+			children = (
+				16DC12513C246C8F5E7CD98F /* PushTagFilter.swift */,
+			);
+			name = FerniKit;
+			path = Packages/FerniKit/Sources/FerniKit;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		0B1471D34045210A2BB3458C /* FerniNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 78643675BCCADE4C56FCA942 /* Build configuration list for PBXNativeTarget "FerniNotificationService" */;
+			buildPhases = (
+				2BBD528502B63C0521A5656E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FerniNotificationService;
+			packageProductDependencies = (
+			);
+			productName = FerniNotificationService;
+			productReference = EA8AFC08D6F67B27B88547DC /* FerniNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		33445E50E330A89D3CD886B2 /* FerniWatchWidgets */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E25E93FEA6B9907E23F741CF /* Build configuration list for PBXNativeTarget "FerniWatchWidgets" */;
@@ -556,6 +607,7 @@
 			dependencies = (
 				DC43E4E63CF8DE7115DA98AB /* PBXTargetDependency */,
 				00B4A027A6CA35BC511594DD /* PBXTargetDependency */,
+				2074632BAFFD9AA6EE60EA8B /* PBXTargetDependency */,
 			);
 			name = Ferni;
 			packageProductDependencies = (
@@ -616,6 +668,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2710;
 				TargetAttributes = {
+					0B1471D34045210A2BB3458C = {
+						DevelopmentTeam = XT8W26YE9U;
+						ProvisioningStyle = Automatic;
+					};
 					33445E50E330A89D3CD886B2 = {
 						DevelopmentTeam = XT8W26YE9U;
 						ProvisioningStyle = Automatic;
@@ -669,6 +725,7 @@
 				434D91902D51D8F0BAB70042 /* FerniAppTests */,
 				B8A9B82D1B7E4E7372D76A2C /* FerniUITests */,
 				AB5A0BA3E60C89B72A6FF745 /* FerniLive */,
+				0B1471D34045210A2BB3458C /* FerniNotificationService */,
 				336BC7746AB79ECDD8092E9C /* FerniWatch */,
 				33445E50E330A89D3CD886B2 /* FerniWatchWidgets */,
 			);
@@ -706,6 +763,15 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2BBD528502B63C0521A5656E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9D5E73B987424B8FB208F803 /* NotificationService.swift in Sources */,
+				1E5D2D385B1F4846A46B7D70 /* PushTagFilter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3A0C74204984C2B1DCE5DE49 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -820,6 +886,11 @@
 			target = AB5A0BA3E60C89B72A6FF745 /* FerniLive */;
 			targetProxy = 6F58B9F534F70C5F7414CA8D /* PBXContainerItemProxy */;
 		};
+		2074632BAFFD9AA6EE60EA8B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0B1471D34045210A2BB3458C /* FerniNotificationService */;
+			targetProxy = AE78BB4C764641098C9003A1 /* PBXContainerItemProxy */;
+		};
 		57BB7A16E72F9BEC1F4B510C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 8EAD711030B44B12A5B3B4A6 /* Ferni */;
@@ -897,6 +968,24 @@
 			};
 			name = Release;
 		};
+		4C2F174FA5899D60F4452A48 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationServiceExtension/FerniNotificationService.entitlements;
+				INFOPLIST_FILE = NotificationServiceExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sethdford.ferni.notification-service";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		4F73465CA24722073F829920 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -972,6 +1061,24 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		5A0A678790C8E656A37D76F4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationServiceExtension/FerniNotificationService.entitlements;
+				INFOPLIST_FILE = NotificationServiceExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sethdford.ferni.notification-service";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -1186,6 +1293,15 @@
 			buildConfigurations = (
 				8A842AE1F9518D4260055E5A /* Debug */,
 				532CB2B928167EA5BC7EE5D4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		78643675BCCADE4C56FCA942 /* Build configuration list for PBXNativeTarget "FerniNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4C2F174FA5899D60F4452A48 /* Debug */,
+				5A0A678790C8E656A37D76F4 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

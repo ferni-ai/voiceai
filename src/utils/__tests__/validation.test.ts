@@ -17,8 +17,6 @@ import {
   sanitizePhoneForLog,
   sanitizePlainText,
   sanitizeForSql,
-  isValidStockSymbol,
-  normalizeStockSymbol,
 } from '../validation.js';
 
 describe('Email Validation', () => {
@@ -177,14 +175,16 @@ describe('Text Sanitization', () => {
       expect(sanitizePlainText('test\x1Fvalue')).toBe('testvalue');
     });
 
-    it('should remove angle brackets', () => {
-      expect(sanitizePlainText('<script>alert(1)</script>')).toBe('scriptalert(1)/script');
-      expect(sanitizePlainText('Hello <b>World</b>')).toBe('Hello bWorld/b');
+    it('should remove angle brackets when asked (the email and SMS setting)', () => {
+      const comms = { stripAngleBrackets: true };
+      expect(sanitizePlainText('<script>alert(1)</script>', comms)).toBe('scriptalert(1)/script');
+      expect(sanitizePlainText('Hello <b>World</b>', comms)).toBe('Hello bWorld/b');
     });
 
-    it('should truncate long text', () => {
+    it('should truncate long text at maxLength (1000 by default)', () => {
       const longText = 'a'.repeat(20000);
-      expect(sanitizePlainText(longText).length).toBe(10000);
+      expect(sanitizePlainText(longText).length).toBe(1000);
+      expect(sanitizePlainText(longText, { maxLength: 10000 }).length).toBe(10000);
     });
 
     it('should handle empty input', () => {
@@ -207,54 +207,6 @@ describe('Text Sanitization', () => {
     it('should handle empty input', () => {
       expect(sanitizeForSql('')).toBe('');
       expect(sanitizeForSql(null as unknown as string)).toBe('');
-    });
-  });
-});
-
-describe('Stock Symbol Validation', () => {
-  describe('isValidStockSymbol', () => {
-    it('should validate standard symbols', () => {
-      expect(isValidStockSymbol('AAPL')).toBe(true);
-      expect(isValidStockSymbol('MSFT')).toBe(true);
-      expect(isValidStockSymbol('A')).toBe(true);
-      expect(isValidStockSymbol('META')).toBe(true);
-    });
-
-    it('should validate symbols with class designation', () => {
-      expect(isValidStockSymbol('BRK.A')).toBe(true);
-      expect(isValidStockSymbol('BRK.B')).toBe(true);
-    });
-
-    it('should validate lowercase (case-insensitive)', () => {
-      expect(isValidStockSymbol('aapl')).toBe(true);
-    });
-
-    it('should reject invalid symbols', () => {
-      expect(isValidStockSymbol('')).toBe(false);
-      expect(isValidStockSymbol('TOOLONG')).toBe(false);
-      expect(isValidStockSymbol('123')).toBe(false);
-      expect(isValidStockSymbol('AA.BBB')).toBe(false); // Too long class
-    });
-
-    it('should handle non-string input', () => {
-      expect(isValidStockSymbol(null as unknown as string)).toBe(false);
-      expect(isValidStockSymbol(undefined as unknown as string)).toBe(false);
-    });
-  });
-
-  describe('normalizeStockSymbol', () => {
-    it('should convert to uppercase', () => {
-      expect(normalizeStockSymbol('aapl')).toBe('AAPL');
-      expect(normalizeStockSymbol('msft')).toBe('MSFT');
-    });
-
-    it('should trim whitespace', () => {
-      expect(normalizeStockSymbol('  AAPL  ')).toBe('AAPL');
-    });
-
-    it('should return null for invalid symbols', () => {
-      expect(normalizeStockSymbol('')).toBe(null);
-      expect(normalizeStockSymbol('INVALID!')).toBe(null);
     });
   });
 });

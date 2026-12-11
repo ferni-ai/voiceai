@@ -7,6 +7,7 @@
  * @module api/landing-optimization-handler
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import {
@@ -20,6 +21,7 @@ import {
 } from '../services/landing-intelligence/optimization-agent.js';
 import { getAdminFirestore } from '../utils/firebase-admin-app.js';
 import { parseBody } from './helpers.js';
+import { verifySchedulerRequest } from './scheduled-jobs/scheduler-auth.js';
 import {
   createWebExperiment,
   startWebExperiment,
@@ -31,6 +33,38 @@ const log = createLogger({ module: 'LandingOptimizationHandler' });
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Authorize a scheduled landing-optimization job.
+ * Accepts either an authenticated admin operator (`X-Admin-Key`) or a verified
+ * Cloud Scheduler OIDC bearer token. Never trusts spoofable `X-CloudScheduler`.
+ */
+async function authorizeScheduledJob(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  isAdmin: boolean
+): Promise<boolean> {
+  if (isAdmin) {
+    return true;
+  }
+
+  const auth = await verifySchedulerRequest(req, pathname);
+  if (!auth.ok) {
+    log.warn({ pathname, reason: auth.reason }, 'Landing optimization job request refused');
+    sendError(res, 'Unauthorized', 401);
+    return false;
+  }
+
+  return true;
+}
 
 // parseBody imported from './helpers.js'
 
@@ -80,14 +114,18 @@ export async function handleLandingOptimizationRoutes(
 
   // Admin auth check with proper security
   // SECURITY: Never accepts 'dev-mode' in production
-  const adminKey = req.headers['x-admin-key'] as string | undefined;
+  const adminKey = req.headers['x-admin-key'];
   const configuredAdminKey = process.env.ADMIN_KEY;
   const isDev = process.env.NODE_ENV === 'development';
 
   // Primary check: valid ADMIN_KEY from environment
   // Dev mode bypass - ONLY works in development environment
   const isAdmin =
-    (configuredAdminKey && adminKey === configuredAdminKey) || (isDev && adminKey === 'dev-mode');
+    typeof adminKey === 'string' &&
+    ((typeof configuredAdminKey === 'string' &&
+      configuredAdminKey.length > 0 &&
+      safeEqual(adminKey, configuredAdminKey)) ||
+      (isDev && adminKey === 'dev-mode'));
 
   try {
     // ============================================================================
@@ -348,10 +386,7 @@ export async function handleLandingOptimizationRoutes(
 
     // Daily check
     if (pathname === '/api/landing/optimization/jobs/daily' && method === 'POST') {
-      // Verify Cloud Scheduler header or admin key
-      const schedulerHeader = req.headers['x-cloudscheduler'];
-      if (!schedulerHeader && !isAdmin) {
-        sendError(res, 'Unauthorized', 401);
+      if (!(await authorizeScheduledJob(req, res, pathname, isAdmin))) {
         return true;
       }
 
@@ -362,9 +397,7 @@ export async function handleLandingOptimizationRoutes(
 
     // Weekly report
     if (pathname === '/api/landing/optimization/jobs/weekly' && method === 'POST') {
-      const schedulerHeader = req.headers['x-cloudscheduler'];
-      if (!schedulerHeader && !isAdmin) {
-        sendError(res, 'Unauthorized', 401);
+      if (!(await authorizeScheduledJob(req, res, pathname, isAdmin))) {
         return true;
       }
 
