@@ -41,6 +41,7 @@ import {
 } from './agent-audio.js';
 import { AUDIO_PLAY_BLOCKED_EVENT } from './audio-play-blocked.js';
 import { timeAudioStart, type AudioStartMoments } from './audio-start-timing.js';
+import { isTurnTimingRoom, watchTurnClientTiming } from './client-timing.js';
 
 const log = createLogger('AudioStartWatch');
 
@@ -128,7 +129,9 @@ export function watchCallAudio(
 ): () => void {
   const stopTiming = timeAudioStart(room, undefined, onTimed);
   const stopWatch = isAudioStartWatchOn() ? watchAudioStart(room, deps) : () => undefined;
+  const stopTurnTiming = isTurnTimingRoom(room) ? watchTurnClientTiming(room) : () => undefined;
   return () => {
+    stopTurnTiming();
     stopWatch();
     stopTiming();
   };

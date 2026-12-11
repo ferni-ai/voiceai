@@ -30,6 +30,7 @@ import {
 } from '../../speech/tts-gateway/first-audio-observer.js';
 
 import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
+import { GlassToGlassCorrelator } from './glass-to-glass-correlator.js';
 
 export interface EouMetric {
   type: 'eou_metrics';
@@ -325,7 +326,7 @@ export function createTurnMetricsHandler(
   let turnSeq = 0;
   const emitRecord = (record: TurnMetricsRecord): void => {
     turnSeq += 1;
-    pipelineSpanStitcher.stitchTurnSpans({
+    const spans = pipelineSpanStitcher.stitchTurnSpans({
       sessionId,
       turnSeq,
       durations: {
@@ -338,6 +339,18 @@ export function createTurnMetricsHandler(
       cachedTokenCount: record.promptCachedTokens,
       isInterrupted: record.interrupted,
     });
+    if (spans.length > 0) {
+      GlassToGlassCorrelator.shared.recordServerTurnFromSpans(sessionId, turnSeq, spans);
+    } else {
+      GlassToGlassCorrelator.shared.recordServerTurn({
+        sessionId,
+        turnSeq,
+        vadEotMs: record.eouDelayMs,
+        sttMs: record.transcriptionDelayMs,
+        llmTtftMs: record.llmTtftMs,
+        ttsTtfbMs: record.ttsTtfbMs ?? undefined,
+      });
+    }
     emit({ sessionId, ...record });
   };
   const unregister = registerSessionSink(sessionId, (sample) => {

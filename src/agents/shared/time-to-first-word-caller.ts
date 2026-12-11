@@ -11,22 +11,36 @@ export interface CallerBinding {
   bindCaller: (sessionId: string, participant: ParticipantLike) => void;
 }
 
-/** One watch per room, present only while TTFW_METRIC is on and the call is measured. */
-const bindings = new WeakMap<object, CallerBinding>();
+/** Watch bindings per room, present only while a call timing watcher is active. */
+const bindings = new WeakMap<object, Set<CallerBinding>>();
 
 export function registerTtfwRoom(room: object, binding: CallerBinding): void {
-  bindings.set(room, binding);
+  let set = bindings.get(room);
+  if (!set) {
+    set = new Set();
+    bindings.set(room, set);
+  }
+  set.add(binding);
 }
 
-export function unregisterTtfwRoom(room: object): void {
-  bindings.delete(room);
+export function unregisterTtfwRoom(room: object, binding?: CallerBinding): void {
+  if (!binding) {
+    bindings.delete(room);
+    return;
+  }
+  const set = bindings.get(room);
+  if (!set) return;
+  set.delete(binding);
+  if (set.size === 0) bindings.delete(room);
 }
 
-/** The entry noted the caller: bind this room's watch to the session (no-op when not watching). */
+/** The entry noted the caller: bind active room watches to the session (no-op when not watching). */
 export function noteTtfwCaller(
   room: object,
   sessionId: string,
   participant: ParticipantLike
 ): void {
-  bindings.get(room)?.bindCaller(sessionId, participant);
+  const set = bindings.get(room);
+  if (!set) return;
+  for (const binding of set) binding.bindCaller(sessionId, participant);
 }
