@@ -133,6 +133,88 @@ describe('GDPR erasure, export registration, and zero-PII logger audit', () => {
     expect(docs.has('bogle_users/uid-mia/style_profile/endpointing')).toBe(true);
   });
 
+  it('fails closed in phase 0 when style_profile remnants survive or cannot be verified', async () => {
+    const stores: OwnedStore[] = [{ collection: 'bogle_users', doc: 'uid' }];
+
+    const surviving = createErasableFirestore({
+      'bogle_users/uid-stuck': { displayName: 'Sam Rivera' },
+      'bogle_users/uid-stuck/style_profile/current': { v: 2 },
+    });
+    const stuckDb = {
+      ...surviving.db,
+      recursiveDelete: async () => undefined,
+    } as unknown as FirebaseFirestore.Firestore;
+    await expect(eraseUserRecord('uid-stuck', stuckDb, stores, [])).rejects.toThrow(
+      'bogle_users/{uid}/style_profile'
+    );
+
+    const unreadable = createErasableFirestore({
+      'bogle_users/uid-unreadable': { displayName: 'Sam Rivera' },
+      'bogle_users/uid-unreadable/style_profile/current': { v: 2 },
+    });
+    const baseCollection = unreadable.db.collection.bind(unreadable.db);
+    const unreadableDb = {
+      ...unreadable.db,
+      collection: (name: string) => {
+        const col = baseCollection(name);
+        return {
+          ...col,
+          doc: (id: string) => {
+            const docRef = col.doc(id);
+            return {
+              ...docRef,
+              collection: (sub: string) => ({
+                path: `${name}/${id}/${sub}`,
+                doc: (subId: string) => docRef.collection(sub).doc(subId),
+                limit: () => ({
+                  get: async () => {
+                    throw new Error('permission denied on bogle_users/uid-unreadable');
+                  },
+                }),
+              }),
+            };
+          },
+        };
+      },
+    } as unknown as FirebaseFirestore.Firestore;
+    await expect(eraseUserRecord('uid-unreadable', unreadableDb, stores, [])).rejects.toThrow(
+      'User record not fully erased: bogle_users/{uid}/style_profile'
+    );
+  });
+
+  it('erases style_profile via tier-2 root deletion when doc().collection() lacks path or limit', async () => {
+    const docs = new Map<string, Record<string, unknown>>([
+      ['bogle_users/uid-minimal', { displayName: 'Sam Rivera' }],
+      ['bogle_users/uid-minimal/style_profile/current', { v: 2 }],
+    ]);
+    const under = (prefix: string) => [...docs.keys()].filter((p) => p.startsWith(`${prefix}/`));
+    const makeDoc = (path: string): Record<string, unknown> => ({
+      path,
+      get: async () => ({ exists: docs.has(path) }),
+      update: async (data: Record<string, unknown>) => {
+        if (!docs.has(path)) throw Object.assign(new Error('5 NOT_FOUND'), { code: 5 });
+        docs.set(path, { ...docs.get(path), ...data });
+      },
+      collection: (sub: string) => ({ doc: (id: string) => makeDoc(`${path}/${sub}/${id}`) }),
+      listCollections: async () =>
+        [...new Set(under(path).map((p) => p.slice(path.length + 1).split('/')[0]))].map((id) => ({
+          id,
+        })),
+    });
+    const db = {
+      collection: (name: string) => ({ doc: (id: string) => makeDoc(`${name}/${id}`) }),
+      recursiveDelete: async (ref: { path: string }) => {
+        if (typeof ref.path !== 'string') throw new TypeError('ref.path missing');
+        for (const p of [ref.path, ...under(ref.path)]) docs.delete(p);
+      },
+    } as unknown as FirebaseFirestore.Firestore;
+
+    const stores: OwnedStore[] = [{ collection: 'bogle_users', doc: 'uid' }];
+    await eraseUserRecord('uid-minimal', db, stores, []);
+    expect([...docs.keys()]).toEqual([]);
+    expect(await findUserRecordRemnants(db, 'uid-minimal', stores)).toEqual([]);
+  });
+
   it('records >= 1 log hit per adaptation logger module with zero caller PII tokens', async () => {
     loggedByModule.clear();
 

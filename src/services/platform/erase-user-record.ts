@@ -138,6 +138,24 @@ async function runPhase(jobs: readonly Job[], userId: string): Promise<void> {
 }
 
 /**
+ * Resolves a subcollection reference under `bogle_users/{uid}` when the
+ * Firestore handle implements a full CollectionReference (`path` + `limit`).
+ * Minimal test fakes that only stub root `doc()`/`listCollections()` fall
+ * through to tier-2 recursive deletion of `bogle_users/{uid}`.
+ */
+function subcollectionRef(
+  db: Db,
+  uid: string,
+  sub: string
+): FirebaseFirestore.CollectionReference | null {
+  const ref = db.collection(USER_RECORDS_COLLECTION).doc(uid);
+  if (typeof ref.collection !== 'function') return null;
+  const subRef = ref.collection(sub);
+  if (typeof subRef?.path !== 'string' || typeof subRef.limit !== 'function') return null;
+  return subRef;
+}
+
+/**
  * Delete every store kept for the user, by uid (user-stores.ts, for the uid and every
  * phone profile that is the same person) and by their other keys (erase-other-keys.ts),
  * then check that nothing is left. Throws when Firestore or Firebase Auth is
@@ -181,16 +199,18 @@ export async function eraseUserRecord(
           ? `${USER_RECORDS_COLLECTION}/{uid}/${sub}`
           : `${USER_RECORDS_COLLECTION}/{uid}/${sub} (linked phone profile)`,
       erase: async () => {
-        const ref = db.collection(USER_RECORDS_COLLECTION).doc(uid);
-        if (typeof ref.collection === 'function') {
-          await db.recursiveDelete(ref.collection(sub));
-        }
+        const subRef = subcollectionRef(db, uid, sub);
+        if (subRef) await db.recursiveDelete(subRef);
       },
       remains: async () => {
-        const ref = db.collection(USER_RECORDS_COLLECTION).doc(uid);
-        if (typeof ref.collection !== 'function') return false;
-        const snap = await ref.collection(sub).limit(1).get();
-        return !snap.empty;
+        try {
+          const subRef = subcollectionRef(db, uid, sub);
+          if (!subRef) return false;
+          const snap = await subRef.limit(1).get();
+          return !snap.empty;
+        } catch {
+          return true;
+        }
       },
     }));
   };
