@@ -20,7 +20,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { anonymousSessionId } from './anonymous-session-id.js';
 import { phoneFromSignedDispatch } from './dispatch-phone.js';
 import { formatPhoneForDisplay, isValidPhoneNumber, normalizePhoneNumber } from './phone-number.js';
-import { signedClaim, trustedDeviceId } from './signed-dispatch-identity.js';
+import { signedClaim, trustedDeviceId, trustedFirebaseUid } from './signed-dispatch-identity.js';
 import {
   authenticateNaturally,
   generateContextForLLM,
@@ -297,9 +297,9 @@ export async function identifyFromMetadata(
     };
   }
 
-  // Priority 2: Firebase UID, verified by /token (primary identifier for web users)
-  const firebaseUid = metadata.firebase_uid || metadata.firebaseUid;
-  if (firebaseUid && typeof firebaseUid === 'string') {
+  // Priority 2: Firebase UID (verified by /token; #1212 requires signed dispatch when flag is on)
+  const firebaseUid = trustedFirebaseUid(metadata);
+  if (firebaseUid) {
     const store = getStore();
     const profile = await store.getProfile(firebaseUid);
 

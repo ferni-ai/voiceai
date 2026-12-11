@@ -91,6 +91,7 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
     'outreach_profiles',
     'outreach_context',
     'outreach_history',
+    'sms_rate_limits', // SMS_RATE_LIMIT_FIRESTORE durable rate-limit doc (sms-reply-store.ts)
     'analytics_users',
     'story_journeys',
     'user_gardens',
