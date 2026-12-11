@@ -66,6 +66,7 @@
     "ops:scheduler-drift": "tsx scripts/ops/scheduler-drift.ts",
     "typecheck:memory-eval": "tsx src/config/generated-lists.ts && NODE_OPTIONS='--max-old-space-size=8192' tsc -p tsconfig.scripts.json",
     "eval:memory": "tsx scripts/memory-eval/stages.ts",
+    "eval:memory:superhuman-gate": "tsx scripts/memory-eval/superhuman-release-gate.ts --self-check",
     "validate": "npx tsx apps/cli/src/commands/validate/validate.ts",
     "validate:voices": "npx tsx apps/cli/src/commands/validate/validate.ts voices",
     "validate:humanization": "npx tsx apps/cli/src/commands/validate/validate.ts humanization",
