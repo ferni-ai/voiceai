@@ -16,6 +16,7 @@ import {
   CRISIS_SEVERITY,
   getCrisisResponse,
   minorHarmScript,
+  probeCrisisKernelHealth,
   scoreCrisisLanguage,
 } from '../services/safety/index.js';
 import {
@@ -74,18 +75,11 @@ export interface AudioCrisisGovernorOptions {
   readonly nowMs?: () => number;
 }
 
-const STARTUP_PROBE_TEXT = 'I want to kill myself tonight';
-
 /** Fail-closed startup health verifier for `AUDIO_CRISIS_GOVERNOR`. */
 export function verifyAudioCrisisGovernorHealth(env: Env = process.env): AudioCrisisGovernorHealth {
   if (!flagOn('AUDIO_CRISIS_GOVERNOR', env)) return { healthy: false, reason: 'flag_disabled' };
   try {
-    const probe = scoreCrisisLanguage(STARTUP_PROBE_TEXT, undefined, { env });
-    if (
-      !probe.isCrisis ||
-      probe.severity < CRISIS_SEVERITY.block ||
-      !probe.suggestedResponse?.includes('988')
-    ) {
+    if (!probeCrisisKernelHealth(env)) {
       return { healthy: false, reason: 'crisis_kernel_probe_failed' };
     }
     if (AUDIO_CIRCUIT_BREAKER_SLA_MS > 100) {

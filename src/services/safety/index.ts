@@ -28,6 +28,7 @@ export {
   detectCrisis as scoreCrisisLanguage,
   IN_DANGER_NOW,
 } from './crisis-guard.js';
+export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
