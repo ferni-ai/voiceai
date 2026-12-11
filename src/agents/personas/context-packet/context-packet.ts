@@ -106,6 +106,8 @@ export interface PacketInput {
    * rules (turn-request.ts). They count against This turn's budget first.
    */
   turn?: readonly string[];
+  /** Provenance-tagged 1-line silent specialist whispers (SILENT_WHISPER_BUS). */
+  whispers?: readonly string[];
   /** This reply's shape (turn-shape.ts): the last line of This turn, outside the 3-note cap. */
   shape?: string;
   /** The team lines (who's available, misheard names, who helps with what); only when relevant. */
@@ -285,8 +287,11 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
     this_turn: ranked.kept.map((n) => ({ text: bullet(n.text), id: n.id })),
     team: team?.relevant ? teamLines.map((text) => ({ text })) : [],
   };
-  // The turn's own notes are kept whole, in order; their room is taken first.
-  const turn = (input.turn ?? []).map(oneLine).filter(Boolean).map(bullet);
+  // The turn's own notes (and any silent specialist whispers) are kept whole, in order; their room is taken first.
+  const turn = [...(input.turn ?? []), ...(input.whispers ?? [])]
+    .map(oneLine)
+    .filter(Boolean)
+    .map(bullet);
   const turnRoom = turn.reduce((n, l) => n + l.length + 1, 0);
   // The reply's shape closes This turn, outside the note cap, its room kept next.
   const shape = opt(input.shape && oneLine(input.shape)).map((l) => ({ ...l, id: 'shape' }));
