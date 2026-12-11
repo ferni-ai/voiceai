@@ -1670,7 +1670,6 @@
     "getUnreferencedMoments",
     "getUnreferencedMomentsAsync",
     "getUserAttachmentProfile",
-    "getUserCrisisHistory",
     "getUserEvents",
     "getUserFundData",
     "getUserJourney",

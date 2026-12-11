@@ -58,7 +58,6 @@ const INVENTORY: Record<string, string> = {
   'scripts/devdb/copy-user.ts':
     'COPIER prod -> dev, same uid and path, fields as stored: adds no expireAt',
   'src/services/human-transfer/crisis-signals.ts': 'READ crisisLevelSignalsSince',
-  'src/services/safety/index.ts': 'READ getUserCrisisHistory (top-level crisis_signals/{uid})',
   'src/services/platform/user-stores.ts': 'LIST of stores account erase deletes and export reads',
   'scripts/migrations/purge-synthetic-data.ts':
     'READ + DELETE synthetic owners (its .add is a Set)',
