@@ -478,7 +478,7 @@ export const FORGET_READERS: readonly ForgetReader[] = [
   {
     id: 'outbound.briefTasks',
     file: 'src/services/outreach/morning-brief/default-deps.ts',
-    site: 'kept(openTaskItems(user))',
+    site: 'kept(taskPartition.items)',
     reaches: 'outbound',
     check: 'flag',
     probe: PROBE_OUTBOUND,

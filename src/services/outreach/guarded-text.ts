@@ -97,10 +97,10 @@ export interface GuardedText {
   readonly userId: string;
   readonly body: string;
   readonly kind: TextKind;
-  /** What it is about (a session id, a follow-up id), stored with the record. */
   readonly refId: string;
   /** No second text of this kind to this person or phone within this many ms. */
   readonly minGapMs: number;
+  readonly personaId?: string; // SMS metadata persona; defaults to 'ferni' when omitted
   /** The owner asked for it in the call just now: an unreadable consent record doesn't hold it (text-consent.ts). */
   readonly askedNow?: boolean;
   readonly personSet?: boolean; // a reminder they set: a pause doesn't hold it (outreach-pause.ts)
@@ -288,7 +288,7 @@ export async function sendGuardedText(
   const result = await lockedSend(deps, t.minGapMs, record, {
     to: phone,
     body: t.body,
-    personaId: 'ferni',
+    personaId: t.personaId ?? 'ferni',
     userId: storedId,
     outreachId: `${t.kind}_${t.refId}`,
     ...(t.askedNow && { askedNow: true }),

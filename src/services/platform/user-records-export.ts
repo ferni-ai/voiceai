@@ -39,6 +39,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'behavioral_intelligence',
     // how the owner likes things booked, per kind of place (booking-prefs-store.ts)
     'booking_prefs',
+    // per-item morning brief surfacing counts & timestamps (brief-item-ledger.ts; hashed ref IDs only, zero PII)
+    'brief_item_ledger',
     // legacy: no writer since memory v2 C5a; old docs are still exported
     'bth_signals',
     'coaching_intelligence',
