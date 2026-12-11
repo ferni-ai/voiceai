@@ -19,13 +19,14 @@ import { readCallerProsody, type CallerProsody } from '../../audio-prosody/calle
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 
 import { flagOn } from '../../../config/env-flag.js';
-import { voiceHonorsProsodyTags } from '../../../config/voice-capabilities.js';
+import { isProVoiceClone, voiceHonorsProsodyTags } from '../../../config/voice-capabilities.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { mergeReplyAudioPlan, setReplyAudioPlan } from '../../reply-audio-plan.js';
 import type { ReplyStream } from '../providers/cartesia-reply-stream.js';
 import { prosodyTags } from '../providers/cartesia.js';
 import { LATE_NIGHT, voiceAttuneOn, type Delivery } from './attune.js';
 import { DirectorEngine, emotionLift } from './engine.js';
+import { createPostLaughWarmth } from './engine-tags.js';
 import { ferniSpeedNudge, porchLightOn } from './ferni-energy.js';
 import { personaLayer, restingToneTags } from './ferni-resting-voice.js';
 import { carriedPace } from './key-phrase.js';
@@ -123,24 +124,16 @@ export interface DirectSpeechOptions {
   emotion?: string;
   /** The turn being answered: the user's words (laughter cooldowns, nonverbal). */
   turnContext?: TurnContext;
-  /**
-   * The id the gateway TTS node tagged this reply's audio stream with
-   * (`tts-gateway/reply-audio-id.ts`): keys the Stage 2 plan, never the turn
-   * number — two TTS streams in the same turn (a filler, `say()`, a
-   * pre-tool phrase, and the real reply) each get their own id, so one can
-   * never take or discard another's plan (review H2).
-   */
+  /** Per-reply id from gateway TTS (`reply-audio-id.ts`) keying the Stage 2 plan (review H2). */
   replyId?: string;
   /** Rapport 0-1 for the laughter rules (overrides turnContext.comfortLevel). */
   comfortLevel?: number;
+  /** VOICED_REACTION_TRIGGERS: first-push smile continuity after sustained shared laughter. */
+  postLaughWarmth?: boolean;
   env?: Record<string, string | undefined>;
   sessions?: DirectorSessions;
   onPlan?: (summary: PlanSummary, plan: SpeechPlan) => void;
-  /**
-   * A laugh or opening breath/sigh the director really added (live levers only).
-   * It reaches Cartesia but never the chat history, so the session layer hands in
-   * where to record it (tts-wrapper.ts passes the quirk log, QUIRK_AWARENESS).
-   */
+  /** Live director nonverbals (`tts-wrapper.ts` points to quirk-log, QUIRK_AWARENESS). */
   onNonverbal?: (added: DirectorNonverbal) => void;
   /** Defaults to setTimeout; tests inject a manual timer. */
   holdTimer?: HoldTimer;
@@ -175,6 +168,7 @@ class DirectedReply implements ReplyStream {
   private plannedRevision = 0;
   private updated = false;
   private readonly stripProsody: boolean;
+  private readonly warmth: (piece: string, baselineSpeed: number) => string;
   readonly takeWordTimings: ReplyStream['takeWordTimings'] = () =>
     this.inner.takeWordTimings?.() ?? [];
 
@@ -187,6 +181,11 @@ class DirectedReply implements ReplyStream {
   ) {
     const sessions = opts.sessions ?? directorSessions;
     this.stripProsody = mode === 'live' && !voiceHonorsProsodyTags(opts.voiceId);
+    const warmthOn =
+      mode === 'live' &&
+      opts.postLaughWarmth === true &&
+      flagOn('VOICED_REACTION_TRIGGERS', opts.env ?? process.env);
+    this.warmth = createPostLaughWarmth(warmthOn, isProVoiceClone(opts.voiceId));
     const lift = emotionLift(opts, cues, modes); // EMOTION_LIFT (emotion-lift.ts)
     this.engine = new DirectorEngine({
       modes,
@@ -256,6 +255,10 @@ class DirectedReply implements ReplyStream {
     }
   }
 
+  private pushInner(piece: string): void {
+    this.inner.push(this.warmth(piece, this.engine.speed));
+  }
+
   /** Run Director work, timing it; on error stop directing this reply. */
   private direct(work: () => string[]): string[] | null {
     if (this.failed) return null;
@@ -294,7 +297,7 @@ class DirectedReply implements ReplyStream {
     }
     this.planStage2();
     this.updateStage2();
-    for (const piece of out) this.inner.push(piece);
+    for (const piece of out) this.pushInner(piece);
     // A new hold starts when nothing was held or this push released the last one.
     if (!this.engine.holding) this.stopHoldTimer();
     else if (out.length > 0 || this.holdHandle === undefined) this.startHoldTimer();
@@ -306,7 +309,7 @@ class DirectedReply implements ReplyStream {
     const rest = this.direct(() => this.engine.finish()) ?? this.engine.releaseHeld();
     this.planStage2();
     this.updateStage2(true);
-    if (this.mode === 'live') for (const piece of rest) this.inner.push(piece);
+    if (this.mode === 'live') for (const piece of rest) this.pushInner(piece);
     this.report(false);
     this.inner.end();
   }
@@ -332,13 +335,7 @@ class DirectedReply implements ReplyStream {
     this.holdHandle = undefined;
   }
 
-  /**
-   * No new piece within HOLD_RELEASE_MS: let Cartesia have the held text.
-   * Runs from a timer, so nothing may escape it: a throw here would be an
-   * uncaught exception, not an error the reply's caller handles. On a throw
-   * the reply stops being directed (later pushes go out verbatim) and the
-   * rest of what was released is still offered to Cartesia, once.
-   */
+  /** No new piece within HOLD_RELEASE_MS: flush held text; never throw from timer. */
   private releaseHold(): void {
     this.holdHandle = undefined;
     if (this.done || this.failed || this.mode !== 'live') return;
@@ -348,7 +345,7 @@ class DirectedReply implements ReplyStream {
       while (pending.length > 0) {
         const piece = pending[0];
         pending = pending.slice(1);
-        this.inner.push(piece);
+        this.pushInner(piece);
       }
     } catch (error) {
       this.fail(error);

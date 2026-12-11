@@ -20,18 +20,8 @@ import {
 } from '../../../services/session/quirk-log.js';
 import {
   createQuirkBudgetLedger,
-  MAX_VOCAL_QUIRKS_PER_CALL,
-  MUTE_DURATION_MS,
   quirkBudgetEnabled,
   QuirkBudgetLedger,
-  RESONANCE_EMA_ALPHA,
-  RESONANCE_MULTIPLIER_MAX,
-  RESONANCE_MULTIPLIER_MIN,
-  RESONANCE_MUTE_THRESHOLD,
-  RESONANCE_SIGNAL_WEIGHTS,
-  STACK_WINDOW_MS,
-  VOCAL_QUIRK_GAP_MS,
-  YAWN_COOLDOWN_MS,
   type AdjacentSoundKind,
   type CategoryResonanceState,
   type QuirkBudgetDecision,
@@ -39,10 +29,28 @@ import {
   type QuirkBudgetSeed,
   type QuirkBudgetSnapshot,
   type QuirkCategory,
-  type QuirkDecisionReason,
   type QuirkRejectionReason,
   type ResonanceSignalName,
 } from '../quirk-budget.js';
+
+type QuirkDecisionReason = QuirkBudgetDecision['reason'];
+
+const MAX_VOCAL_QUIRKS_PER_CALL = 2;
+const VOCAL_QUIRK_GAP_MS = 8 * 60 * 1_000;
+const STACK_WINDOW_MS = 3_000;
+const YAWN_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1_000;
+const MUTE_DURATION_MS = 90 * 24 * 60 * 60 * 1_000;
+const RESONANCE_EMA_ALPHA = 0.3;
+const RESONANCE_MULTIPLIER_MIN = 0.0;
+const RESONANCE_MULTIPLIER_MAX = 1.25;
+const RESONANCE_MUTE_THRESHOLD = -2.0;
+const RESONANCE_SIGNAL_WEIGHTS: Readonly<Record<ResonanceSignalName, number>> = {
+  laughed: 1.0,
+  mentioned: 0.5,
+  neutral: 0.0,
+  cut_off: -2.0,
+  muted: -2.0,
+};
 import type { PlayfulGateSnapshot } from '../quirk-gate.js';
 
 const ENV_ON = { QUIRK_BUDGET_V1: 'on' } as const;
