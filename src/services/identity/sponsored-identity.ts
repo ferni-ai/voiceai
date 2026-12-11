@@ -23,6 +23,7 @@ import { holderProofOf, keptHolderProof, withoutHolderProof } from './holder-pro
 import { getGCPProjectId } from '../../config/environment.js';
 import { removeUndefined, cleanForFirestore, toSafeDate, toSafeDateOptional } from '../../utils/firestore-utils.js';
 import { getLogger } from '../../utils/safe-logger.js';
+import { nameShape } from '../../utils/privacy/name-shape.js';
 import { normalizePhoneNumber, isValidPhoneNumber } from './user-identification.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 import {
@@ -354,7 +355,7 @@ export async function revokeSponsoredIdentity(id: string, sponsorUserId: string)
   // Remove phone index
   await deletePhoneIndex(identity.phoneNumber);
 
-  log.info({ id, displayName: identity.displayName }, 'Revoked sponsored identity');
+  log.info({ id, ...nameShape(identity.displayName) }, 'Revoked sponsored identity');
 
   return true;
 }
@@ -387,7 +388,7 @@ export async function deleteSponsoredIdentity(id: string, sponsorUserId: string)
     identitiesCache.delete(id);
     phoneToIdentityCache.delete(identity.phoneNumber);
 
-    log.info({ id, displayName: identity.displayName }, 'Deleted sponsored identity');
+    log.info({ id, ...nameShape(identity.displayName) }, 'Deleted sponsored identity');
 
     return true;
   } catch (error) {
@@ -478,7 +479,7 @@ export async function recordCall(identityId: string, durationMinutes: number): P
   log.debug(
     {
       identityId,
-      displayName: identity.displayName,
+      ...nameShape(identity.displayName),
       totalCalls: identity.totalCalls,
       durationMinutes,
     },
@@ -583,7 +584,7 @@ export async function createSelfRegisteredIdentity(
   log.info(
     {
       id,
-      name,
+      ...nameShape(name),
       phone: normalizedPhone,
       claimedRelationship,
     },
@@ -632,11 +633,7 @@ export async function approveSelfRegisteredIdentity(
   await saveIdentity(identity);
 
   log.info(
-    {
-      identityId,
-      sponsorUserId,
-      displayName: identity.displayName,
-    },
+    { identityId, sponsorUserId, ...nameShape(identity.displayName) },
     '✅ Approved self-registered identity'
   );
 
@@ -826,7 +823,7 @@ export async function startPhoneVoiceEnrollment(identityId: string): Promise<{
     requiredSamples: 3, // Fewer samples needed for phone enrollment
   });
 
-  log.info({ identityId, displayName: identity.displayName }, 'Started phone voice enrollment');
+  log.info({ identityId, ...nameShape(identity.displayName) }, 'Started phone voice enrollment');
 
   // Return prompts the agent should use
   const name = identity.preferredName || identity.displayName;
