@@ -16,6 +16,9 @@
  */
 import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer.js';
 import type { TurnHoldKind, TurnTimingKind } from '../../speech/output-control/turn-timing.js';
+import type { TurnSpanDurations } from '../../observability/tracing/outbound-trace-headers.js';
+import { isVoiceTracingEnabled } from '../../observability/tracing/voice-trace-context.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { llmReady, type EouMetric, type LlmMetric } from './turn-metrics.js';
 import type { StepKind } from './turn-receipt-tool-timing.js';
 
@@ -137,4 +140,62 @@ export function attributionFields(turn: TimedTurn) {
       providerTtfbMs: providerTtfb(turn),
     },
   };
+}
+
+/** Monotonic non-negative per-stage durations for server pipeline span stitching. */
+function turnSpanDurations(turn: TimedTurn): TurnSpanDurations {
+  const { eou, llm, speakingAt } = turn;
+  const firstReply = sinceStop(turn, speakingAt);
+  const ready = eou && llm ? ms(llmReady(eou, llm)) : null;
+  const ttfb = ms(turn.ttsTtfbMs);
+  const wirePush =
+    firstReply !== null && ready !== null
+      ? Math.max(0, firstReply - ready - (ttfb ?? 0))
+      : turn.ttsPushMs !== undefined
+        ? Math.max(0, Math.round(turn.ttsPushMs))
+        : null;
+  return {
+    vadEotMs: ms(eou?.endOfUtteranceDelayMs),
+    sttFinalMs: ms(eou?.transcriptionDelayMs),
+    llmTtftMs: ms(llm?.ttftMs),
+    ttsTtfbMs: ttfb,
+    livekitWirePushMs: wirePush,
+  };
+}
+
+export interface ReceiptSpanSummary {
+  readonly sessionId: string;
+  readonly turn: number;
+  readonly personaId: string | null;
+  readonly callerPath: string;
+  readonly preemptive: string;
+  readonly tokens: {
+    readonly prompt: number;
+    readonly promptCached: number;
+    readonly completion: number;
+  } | null;
+  readonly reply: { readonly interrupted: boolean } | null;
+}
+
+/** Stitch per-turn spans from a completed turn receipt (NOOP when VOICE_DISTRIBUTED_TRACING=off). */
+export function stitchReceiptSpans(
+  turn: TimedTurn,
+  receipt: ReceiptSpanSummary,
+  env?: Record<string, string | undefined>
+): void {
+  if (!isVoiceTracingEnabled(env)) return;
+  pipelineSpanStitcher.stitchTurnSpans({
+    sessionId: receipt.sessionId,
+    turnSeq: receipt.turn,
+    durations: turnSpanDurations(turn),
+    persona: receipt.personaId,
+    platform: receipt.callerPath === 'unknown' ? undefined : receipt.callerPath,
+    model: turn.llm?.metadata?.modelName ?? undefined,
+    tokenCount:
+      receipt.tokens !== null ? receipt.tokens.prompt + receipt.tokens.completion : undefined,
+    cachedTokenCount: receipt.tokens?.promptCached ?? undefined,
+    isPreemptive: receipt.preemptive === 'reused',
+    isInterrupted: receipt.reply?.interrupted ?? false,
+    env,
+  });
 }

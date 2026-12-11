@@ -114,7 +114,16 @@
     "src/memory/ontology/use-cases/entity-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/concept-promotion.ts": ["exports"],
     "src/memory/ontology/use-cases/concept-merge-split.ts": ["exports"],
-    "src/memory/ontology/adapters/firestore/entity-store.ts": ["exports"]
+    "src/memory/ontology/adapters/firestore/entity-store.ts": ["exports"],
+    // Wave S2 distributed tracing primitives (PR S2.1 + S2.2): remaining helpers/types are
+    // consumed by unit tests and upcoming Wave S2.3 (client W3C traceparent) / S2.4 (tool &
+    // memory spans). Tighten once S2.4 lands.
+    "src/observability/tracing/otlp-exporter.ts": ["exports", "types"],
+    "src/observability/tracing/otlp-serializer.ts": ["exports"],
+    "src/observability/tracing/pipeline-span-stitcher.ts": ["exports", "types"],
+    "src/observability/tracing/span-attributes.ts": ["exports"],
+    "src/observability/tracing/voice-span-recorder.ts": ["exports", "types"],
+    "src/observability/tracing/voice-trace-context.ts": ["exports", "types"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],
