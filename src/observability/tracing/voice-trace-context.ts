@@ -8,6 +8,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 
 import { flagOn } from '../../config/env-flag.js';
+import { registerLoggerTraceProvider } from '../../utils/logger-trace-context.js';
 
 import type { Env } from '../../config/env-flag.js';
 
@@ -206,3 +207,11 @@ export function runWithTurnTrace<T>(options: StartTurnTraceOptions, fn: () => T)
   };
   return traceStorage.run(ctx, fn);
 }
+
+registerLoggerTraceProvider(() => {
+  const ctx = getActiveVoiceTrace();
+  if (ctx.noop) return null;
+  const spanId = ctx.turnSpanId ?? ctx.rootSpanId;
+  if (!isValidTraceId(ctx.callTraceId) || !isValidSpanId(spanId)) return null;
+  return { traceId: ctx.callTraceId, spanId };
+});

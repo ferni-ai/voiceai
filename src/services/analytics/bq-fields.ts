@@ -63,6 +63,24 @@ export const BQ_ENUMS = {
     ...['DC_OFFSET_EXCEEDED', 'DROPOUT_STREAK_EXCEEDED', 'TEARDOWN_LEAK', 'CLEANUP_ERROR'],
     ...['TRANSPORT_ERROR', 'FIXTURE_INTEGRITY_ERROR', 'MISSING_ENV', 'INVALID_ENV'],
   ],
+  // voice_trace_spans (observability/tracing/span-attributes.ts; a test keeps stage equal)
+  stage: [
+    ...['client_mic_release', 'livekit_ingest', 'rust_dsp_pre_stt', 'vad_eot', 'stt_final'],
+    ...[
+      'llm_ttft',
+      'tts_ttfb',
+      'rust_dsp_post_tts',
+      'livekit_wire_push',
+      'client_first_audio_play',
+    ],
+  ],
+  platform: ['web', 'ios', 'phone', 'server', 'canary', 'unknown'],
+  status: ['ok', 'error', 'timeout', 'cancelled'],
+  error_code: [
+    ...['none', 'timeout', 'network', 'auth', 'rate_limited'],
+    ...['provider_5xx', 'invalid_payload', 'backpressure_drop', 'internal'],
+  ],
+  sampled_reason: ['baseline', 'error', 'slow_turn', 'canary', 'forced', 'none'],
 } as const;
 export type BqEnum<F extends keyof typeof BQ_ENUMS> = (typeof BQ_ENUMS)[F][number];
 
@@ -73,9 +91,11 @@ export function registerBqToolNames(names: Iterable<string>): void {
 }
 
 const MODEL =
-  /^(gemini-\d+(\.\d+)?-(flash-lite|flash|pro)|claude-(haiku|sonnet|opus)(-\d+([.-]\d+)?)?|gpt-\d+(\.\d+)?(-mini)?)$/;
+  /^(gemini-\d+(\.\d+)?-(flash-lite|flash|pro)|claude-(haiku|sonnet|opus)(-\d+([.-]\d+)?)?|gpt-\d+(\.\d+)?(-mini)?|cartesia-sonic(-\d+)?|ink-\d+)$/;
 const TRACE_ID_HEX = /^[0-9a-f]{32}$/;
+const SPAN_ID_HEX = /^[0-9a-f]{16}$/;
 const ZERO_TRACE_ID = '00000000000000000000000000000000';
+const ZERO_SPAN_ID = '0000000000000000';
 
 /** A model id (or a Vertex path ending in one) as a known family and version, else 'other'. */
 export function modelFamily(raw: string): string {
@@ -89,6 +109,7 @@ const inSet = (values: readonly string[]) => {
   const set = new Set(values);
   return (v: string): string => (set.has(v) ? v : OTHER);
 };
+const validSpanId = (v: string): string => (SPAN_ID_HEX.test(v) && v !== ZERO_SPAN_ID ? v : OTHER);
 
 /** Per STRING column: the value to write. Every STRING column of every table must be here. */
 export const FIELD_VALUE: Record<string, (v: string) => string> = {
@@ -104,6 +125,8 @@ export const FIELD_VALUE: Record<string, (v: string) => string> = {
   run_id: (v) => (/^(bar|recall|longmem|live)-\d{8}-[a-f0-9]{6}$/.test(v) ? v : OTHER),
   // an eval arm's name as its script was given it (bar's --arm, longmem's off and on)
   arm: (v) => (/^[a-z][a-z0-9_-]{0,31}$/.test(v) ? v : OTHER),
-  // W3C 32-hex trace identifier (non-zero): never free text or PII
+  // W3C trace / span identifiers (32-hex / 16-hex, non-zero): never free text or PII
   trace_id: (v) => (TRACE_ID_HEX.test(v) && v !== ZERO_TRACE_ID ? v : OTHER),
+  span_id: validSpanId,
+  parent_span_id: validSpanId,
 };
