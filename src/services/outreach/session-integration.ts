@@ -8,11 +8,9 @@
 import { isOutreachTriggerCreationEnabled } from '../../config/feature-flags.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { onSessionEnd as recordPredictiveSignals } from '../predictive-insights/data-collector.js';
-import {
-  recordTimingInteraction,
-  updateEmotionalState as updateContextEmotionalState,
-  updateUserContext,
-} from './index.js';
+import { updateEmotionalState as updateContextEmotionalState } from './context-aggregator.js';
+import { getOutreachDecisionEngine } from './decision-engine.js';
+import { recordInteraction as recordTimingInteraction } from './timing-intelligence.js';
 import {
   publishCommitmentTrigger,
   publishEmotionalSupportTrigger,
@@ -319,7 +317,7 @@ export async function analyzeSessionForOutreach(data: SessionEndData): Promise<{
 
   // Update user context
   try {
-    updateUserContext(userId, {
+    getOutreachDecisionEngine().updateUserContext(userId, {
       emotionalState: emotionalState || undefined,
       recentTopics: summary?.mainTopics || [],
       recentWins: wins,

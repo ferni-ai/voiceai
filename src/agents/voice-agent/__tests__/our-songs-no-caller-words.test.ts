@@ -23,7 +23,9 @@ vi.mock('../../../utils/safe-logger.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   createLogger: () => logger,
 }));
-vi.mock('../index.js', () => ({ recordTrustSystemsData: vi.fn(async () => undefined) }));
+vi.mock('../trust-recording-handler.js', () => ({
+  recordTrustSystemsData: vi.fn(async () => undefined),
+}));
 vi.mock('../../../intelligence/context-builders/intelligence/temporal-intelligence.js', () => ({
   learnTemporalPattern: vi.fn(async () => undefined),
 }));
