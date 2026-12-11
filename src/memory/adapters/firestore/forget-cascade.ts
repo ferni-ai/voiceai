@@ -157,41 +157,48 @@ export async function runForgetHardDeleteCascade(
   db: Firestore | null,
   userId: string,
   about: (text: string) => boolean,
-  alreadyDeletedFactRefs: readonly CascadeFactRef[] = []
+  alreadyDeletedFactRefs: readonly CascadeFactRef[] = [],
+  preservedFactRefs: readonly CascadeFactRef[] = []
 ): Promise<ForgetCascadeCounts> {
   if (!db) return EMPTY_CASCADE_COUNTS;
   const bogleUser = db.collection('bogle_users').doc(userId);
   const rootUser = db.collection('users').doc(userId);
   const toDelete: DocumentReference[] = [];
   const deletedSourceIds = new Set<string>();
-  const deletedFactIds = new Set<string>();
+  const deletedDynamicFactIds = new Set<string>();
   const deletedSummaryIds: string[] = [];
   const deletedOpenLoopIds: string[] = [];
+  const skipSourceRefKeys = new Set([
+    ...alreadyDeletedFactRefs.map((ref) => `${ref.collection}:${ref.id}`),
+    ...preservedFactRefs.map((ref) => `${ref.collection}:${ref.id}`),
+  ]);
 
   const canonicalDocs = await safeGetCollection(bogleUser.collection('facts'));
   const matchedFactIds = collectMatchedFactIds(canonicalDocs, about, alreadyDeletedFactRefs);
   const sourceRefKeys = new Set<string>();
   let facts = 0;
   for (const doc of canonicalDocs) {
-    if (!matchedFactIds.has(doc.id)) continue;
+    if (!matchedFactIds.has(doc.id) || skipSourceRefKeys.has(`facts:${doc.id}`)) continue;
     toDelete.push(doc.ref);
-    deletedFactIds.add(doc.id);
     deletedSourceIds.add(doc.id);
     facts++;
     for (const sr of extractSourceRefs(doc.data())) sourceRefKeys.add(`${sr.collection}:${sr.id}`);
   }
   for (const ref of alreadyDeletedFactRefs) {
-    deletedFactIds.add(ref.id);
+    // Already deleted by deleteFacts (which already cleaned dynamic_facts index copies).
+    // Keep their ids for Firestore vector cleanup and follow any linked sourceRefs.
     deletedSourceIds.add(ref.id);
     for (const sr of extractSourceRefs(ref.data)) sourceRefKeys.add(`${sr.collection}:${sr.id}`);
   }
-  const parsedSourceRefs = [...sourceRefKeys].map((e): readonly [string, string] => {
-    const idx = e.indexOf(':');
-    return [e.slice(0, idx), e.slice(idx + 1)];
-  });
+  const parsedSourceRefs = [...sourceRefKeys]
+    .filter((key) => !skipSourceRefKeys.has(key))
+    .map((e): readonly [string, string] => {
+      const idx = e.indexOf(':');
+      return [e.slice(0, idx), e.slice(idx + 1)];
+    });
   for (const [col, id] of parsedSourceRefs) {
     deletedSourceIds.add(id);
-    if (col === 'dynamic_facts') deletedFactIds.add(id);
+    if (col === 'dynamic_facts') deletedDynamicFactIds.add(id);
   }
   toDelete.push(...sourceRefDocs(bogleUser, parsedSourceRefs));
   const sourceRefs = parsedSourceRefs.length;
@@ -230,7 +237,12 @@ export async function runForgetHardDeleteCascade(
   const embeddings = await collectVectorDeletes(db, userId, about, deletedSourceIds, toDelete);
 
   if (toDelete.length > 0) await deleteRefsInBatches(db, toDelete);
-  await removeVectorIndexCopies(userId, [...deletedFactIds], deletedSummaryIds, deletedOpenLoopIds);
+  await removeVectorIndexCopies(
+    userId,
+    [...deletedDynamicFactIds],
+    deletedSummaryIds,
+    deletedOpenLoopIds
+  );
 
   const counts: ForgetCascadeCounts = {
     facts,

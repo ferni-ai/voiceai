@@ -24,7 +24,7 @@ export function firestoreFactsBackfillPort(db: Firestore): FactsBackfillPort {
       const user = userSnap.exists ? (userSnap.data() ?? {}) : {};
       return hold.held === true || hold.active === true || user.minorCareHold === true;
     },
-    async hasCrisisHold(userId) {
+    async hasSafetyHold(userId) {
       const [userSnap, crisisSnap] = await Promise.all([
         db.collection('bogle_users').doc(userId).get(),
         db.collection('bogle_users').doc(userId).collection('crisis_events').limit(1).get(),

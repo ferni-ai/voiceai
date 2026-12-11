@@ -201,7 +201,7 @@ export async function forgetTopic(
   // left for the next call start. Last, so a failure leaves only this to
   // retry; it throws, and the caller is told the forget didn't go through.
   if (deleteFacts && store.cascadeHardDelete) {
-    await store.cascadeHardDelete(userId, matchesTopic, deletedCascadeRefs(marking, hidden));
+    await store.cascadeHardDelete(userId, matchesTopic, deletedCascadeRefs(marking, hidden), hidden);
   }
   await store.clearSummaries?.(userId, matchesTopic);
   const deleted = marking.length - hidden.length;
@@ -495,8 +495,8 @@ export const firestoreForgetStore: ForgetStore = {
     });
     forgetCallStartReads(userId); // the next call-start read sees the cleared summaries
   },
-  cascadeHardDelete: (userId, about, deletedRefs) =>
-    runForgetHardDeleteCascade(getFirestoreDb(), userId, about, deletedRefs),
+  cascadeHardDelete: (userId, about, deletedRefs, preservedRefs) =>
+    runForgetHardDeleteCascade(getFirestoreDb(), userId, about, deletedRefs, preservedRefs),
 };
 
 /** The topics recorded in `db` (memory_state/forgotten), parsed as parseTopics does. */

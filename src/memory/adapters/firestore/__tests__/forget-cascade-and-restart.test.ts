@@ -22,11 +22,16 @@ vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => {
   const logger = { ...loggerSpies, child: () => logger };
   return { ...real, createLogger: () => logger };
 });
+const indexRemoved = vi.hoisted(() => [] as string[]);
 vi.mock('../../../retrieval/conversation-index.js', () => ({
-  removeConversationDocument: async () => undefined,
+  removeConversationDocument: async (id: string) => {
+    indexRemoved.push(`conversation_${id}`);
+  },
 }));
 vi.mock('../../../retrieval/semantic-memory-search.js', () => ({
-  removeIndexedMemory: async () => undefined,
+  removeIndexedMemory: async (source: string, id: string) => {
+    indexRemoved.push(`${source}_${id}`);
+  },
 }));
 
 type Data = Record<string, unknown>;
@@ -125,6 +130,7 @@ const UID = 'u-sam-cascade';
 beforeEach(() => {
   storeState.docs.clear();
   storeState.failReads = false;
+  indexRemoved.length = 0;
 });
 
 describe('persisted forgetGeneration across simulated process restart', () => {
@@ -328,5 +334,87 @@ describe('hard-delete cascade across all memory stores (#2720)', () => {
     expect(serialized).not.toContain('Larkspur');
     expect(serialized).not.toContain('555-0142');
     expect(serialized).not.toContain('Sam Rivera');
+  });
+
+  it('removes index copies once for dynamic_facts only (never duplicates or extracted_facts)', async () => {
+    const bogle = `bogle_users/${UID}`;
+    storeState.docs.set(bogle, { name: 'Sam Rivera' });
+    storeState.docs.set(`${bogle}/dynamic_facts/d1`, {
+      entityName: 'User',
+      key: 'divorce',
+      value: 'Finalised the divorce papers in March',
+      syncedToSpanner: false,
+    });
+    storeState.docs.set(`${bogle}/extracted_facts/e1`, {
+      fact: 'Going through a divorce, feels raw',
+    });
+    storeState.docs.set(`${bogle}/dynamic_facts/d3`, {
+      entityName: 'Biscuit',
+      key: 'breed',
+      value: 'golden retriever',
+      syncedToSpanner: false,
+    });
+
+    vi.resetModules();
+    const { forgetTopic, firestoreForgetStore } = await import('../../../recall/forget.js');
+    const result = await forgetTopic(UID, 'my divorce', firestoreForgetStore, new Date(), {
+      FORGET_DELETES: 'on',
+    });
+
+    expect(result).toEqual({ kind: 'forgotten', marked: 2, deleted: 2, hidden: 0 });
+    expect(storeState.docs.has(`${bogle}/dynamic_facts/d1`)).toBe(false);
+    expect(storeState.docs.has(`${bogle}/extracted_facts/e1`)).toBe(false);
+    expect(storeState.docs.has(`${bogle}/dynamic_facts/d3`)).toBe(true);
+    expect(indexRemoved.sort()).toEqual(['conversation_fact_d1', `fact_fact_${UID}_d1`]);
+  });
+
+  it('deduplicates sourceRef dynamic_facts index cleanup and preserves graph-synced hidden facts', async () => {
+    const bogle = `bogle_users/${UID}`;
+    storeState.docs.set(bogle, { name: 'Sam Rivera' });
+    storeState.docs.set(`${bogle}/facts/claim-1`, {
+      subjectId: 'self',
+      attribute: 'other',
+      value: 'divorce: Finalised papers in March',
+      sourceRefs: ['dynamic_facts:d1', 'dynamic_facts:df-linked', 'dynamic_facts:d2'],
+    });
+    storeState.docs.set(`${bogle}/dynamic_facts/d1`, {
+      entityName: 'User',
+      key: 'divorce',
+      value: 'Finalised papers in March',
+      syncedToSpanner: false,
+    });
+    storeState.docs.set(`${bogle}/dynamic_facts/df-linked`, {
+      entityName: 'User',
+      key: 'paperwork',
+      value: 'Filed at county clerk',
+      syncedToSpanner: false,
+    });
+    storeState.docs.set(`${bogle}/dynamic_facts/d2`, {
+      entityName: 'User',
+      key: 'divorce lawyer',
+      value: 'Mia handles the divorce',
+      syncedToSpanner: true,
+    });
+
+    vi.resetModules();
+    const { forgetTopic, firestoreForgetStore } = await import('../../../recall/forget.js');
+    const result = await forgetTopic(UID, 'my divorce', firestoreForgetStore, new Date(), {
+      FORGET_DELETES: 'on',
+    });
+
+    expect(result).toEqual({ kind: 'forgotten', marked: 3, deleted: 2, hidden: 1 });
+    expect(storeState.docs.has(`${bogle}/facts/claim-1`)).toBe(false);
+    expect(storeState.docs.has(`${bogle}/dynamic_facts/d1`)).toBe(false);
+    expect(storeState.docs.has(`${bogle}/dynamic_facts/df-linked`)).toBe(false);
+    expect(typeof storeState.docs.get(`${bogle}/dynamic_facts/d2`)?.forgottenAt).toBe('string');
+    expect(storeState.docs.get(`${bogle}/dynamic_facts/d2`)?.syncedToSpanner).toBe(false);
+    expect(indexRemoved.sort()).toEqual([
+      'conversation_fact_d1',
+      'conversation_fact_d2',
+      'conversation_fact_df-linked',
+      `fact_fact_${UID}_d1`,
+      `fact_fact_${UID}_d2`,
+      `fact_fact_${UID}_df-linked`,
+    ]);
   });
 });

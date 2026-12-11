@@ -35,7 +35,7 @@ interface BackfillWorldRecord {
 
 export interface FactsBackfillPort {
   isMinorHeld(userId: string): Promise<boolean>;
-  hasCrisisHold(userId: string): Promise<boolean>;
+  hasSafetyHold(userId: string): Promise<boolean>;
   readForgotten(userId: string): Promise<string[] | null>;
   listDynamicFacts(userId: string): Promise<readonly BackfillDynamicRecord[]>;
   listWorldFacts(userId: string): Promise<readonly BackfillWorldRecord[]>;
@@ -65,7 +65,7 @@ export interface BackfillReport {
 
 const DEFAULT_BATCH_SIZE = 50;
 
-function isCrisisOrMinorDoc(d: Record<string, unknown>): boolean {
+function isRestrictedDoc(d: Record<string, unknown>): boolean {
   if (d.crisis === true || d.crisisFlag === true || d.minorHeld === true || d.minorCare === true) {
     return true;
   }
@@ -182,7 +182,7 @@ export async function backfillUserFacts(
   // Fail closed on minor-care, crisis hold, and forgotten topics.
   const minorHeld = await port.isMinorHeld(userId).catch(() => true);
   if (minorHeld) return emptyReport(dryRun, 'minor_held');
-  const crisisHold = await port.hasCrisisHold(userId).catch(() => true);
+  const crisisHold = await port.hasSafetyHold(userId).catch(() => true);
   if (crisisHold) return emptyReport(dryRun, 'crisis_hold');
   const forgotten = await port.readForgotten(userId).catch((): null => null);
   if (forgotten === null) return emptyReport(dryRun, 'forgotten_unreadable');
@@ -201,7 +201,7 @@ export async function backfillUserFacts(
 
   for (const rec of dynamicDocs) {
     scanned++;
-    if (isCrisisOrMinorDoc(rec.data)) {
+    if (isRestrictedDoc(rec.data)) {
       skippedCrisis++;
       continue;
     }
@@ -223,7 +223,7 @@ export async function backfillUserFacts(
 
   for (const rec of worldDocs) {
     scanned++;
-    if (isCrisisOrMinorDoc(rec.data)) {
+    if (isRestrictedDoc(rec.data)) {
       skippedCrisis++;
       continue;
     }

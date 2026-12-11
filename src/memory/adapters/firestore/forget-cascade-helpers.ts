@@ -16,7 +16,8 @@ export interface CascadeFactRef {
 export type CascadeHardDeleteFn = (
   userId: string,
   about: (text: string) => boolean,
-  deletedRefs: readonly CascadeFactRef[]
+  deletedRefs: readonly CascadeFactRef[],
+  preservedRefs?: readonly CascadeFactRef[]
 ) => Promise<ForgetCascadeCounts>;
 
 export function deletedCascadeRefs(
