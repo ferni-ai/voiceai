@@ -1,7 +1,8 @@
 /**
- * SEALED held-out partition of the scaled #4665 eval corpus (12 distinct fictional callers,
- * 36 structured eval cases, sealed: true). Disjoint from all dev callers and excluded from
- * prompt-tuning views. Fictional fixtures only (555-01xx, example.com, invented callers).
+ * Disjoint synthetic evaluation partition of the scaled #4665 eval corpus (12 distinct fictional
+ * callers, 36 structured eval cases, sealed: true for prompt-tuning exclusion). Strictly synthetic
+ * public fixtures only (555-01xx, example.com, invented callers); real confidential held-out sets
+ * live off-repo with the eval holder.
  */
 import { buildCorpusFromBlueprints, type CallerBlueprint } from './superhuman-corpus-dev.js';
 import type { SuperhumanCallerHistory, SuperhumanEvalCase } from './superhuman-corpus-types.js';

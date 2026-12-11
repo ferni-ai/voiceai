@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 
 import type { CaseFile } from './longmem-lib.js';
 import { buildDevCorpusData } from './superhuman-corpus-dev.js';
-import { buildSealedCorpusData } from './superhuman-corpus-sealed.js';
+import { buildSealedCorpusData } from './superhuman-corpus-eval.js';
 import {
   SUPERHUMAN_CATEGORIES,
   type SuperhumanCallerHistory,
