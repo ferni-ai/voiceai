@@ -21,6 +21,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { wallTimeIn, zonedWallTimeToUtc, type WallTime } from '../../../utils/time-zone.js';
 import type { BriefingClaimStore } from '../../../tasks/scheduled/calendar-briefing-job.js';
 import type { GuardedText, TextOutcome } from '../guarded-text.js';
+import { governProactiveSend, recordGovernedSend } from '../../messaging/comms-governor-runtime.js';
 import { firstName } from '../proactive-channels/pondered-triggers.js';
 import { timezoneOf } from '../proactive-channels/proactive-tick.js';
 import { isUserQuiet, quietEndsAt, savedQuietHours, type QuietHoursUser } from '../quiet-hours.js';
@@ -179,6 +180,48 @@ function logBriefRun(report: MorningBriefReport, composed: number, env: Env): vo
   );
 }
 
+async function governBriefSend(
+  userId: string,
+  dateKey: string,
+  user: Record<string, unknown>,
+  now: Date,
+  env: Env | undefined
+): Promise<string | null> {
+  const d = await governProactiveSend({
+    userId,
+    channel: 'sms',
+    priority: 'proactive',
+    kind: 'morning-brief',
+    topic: 'morning-brief',
+    itemId: dateKey,
+    userDoc: user,
+    now,
+    env,
+  });
+  return d.action === 'allow' ? null : d.reason;
+}
+
+async function recordBriefSend(
+  userId: string,
+  channel: 'sms' | 'push',
+  dateKey: string,
+  now: Date,
+  env: Env | undefined
+): Promise<void> {
+  await recordGovernedSend({
+    userId,
+    channel,
+    outcome: 'sent',
+    proactive: true,
+    kind: 'morning-brief',
+    topic: 'morning-brief',
+    itemId: dateKey,
+    personaId: ALEX,
+    now,
+    env,
+  });
+}
+
 /** One pass over the recipients. Returns who they are, so the push brief can skip them. */
 export async function runMorningBriefs(
   deps: MorningBriefDeps,
@@ -272,6 +315,11 @@ export async function runMorningBriefs(
       report.segments.events += day.events.length;
       report.segments.due += day.reminders.length;
       report.segments.open += day.tasks.length + day.commitments.length;
+      const heldReason = await governBriefSend(userId, dateKey, user, now, deps.env);
+      if (heldReason !== null) {
+        await release(heldReason);
+        continue;
+      }
       const text = await deps.sendText({
         userId,
         body,
@@ -281,6 +329,7 @@ export async function runMorningBriefs(
       });
       if (text.sent) {
         report.sent++;
+        await recordBriefSend(userId, 'sms', dateKey, now, deps.env);
         await spend();
         continue;
       }
@@ -310,6 +359,7 @@ export async function runMorningBriefs(
         continue;
       }
       report.sent++;
+      await recordBriefSend(userId, 'push', dateKey, now, deps.env);
       await spend();
       count(report.pushedInstead, text.reason);
     } catch (error) {

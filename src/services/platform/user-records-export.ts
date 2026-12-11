@@ -43,6 +43,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'bth_signals',
     'coaching_intelligence',
     'commitments',
+    // cross-channel proactive governor ledger: zero-PII hashed keys, channels, timestamps, outcomes (comms-ledger.ts)
+    'comms_ledger',
     'communication_style',
     'concierge_requests',
     'contacts',

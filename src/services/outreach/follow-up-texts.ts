@@ -33,6 +33,7 @@ import {
   type PromiseJobCounts,
 } from '../follow-through/index.js';
 import { isForgotten } from '../../memory/recall/session-recall.js';
+import { governProactiveSend, recordGovernedSend } from '../messaging/comms-governor-runtime.js';
 import { countReason, logJobRun } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
@@ -170,6 +171,16 @@ async function textOne(
   logPromiseOutcome('follow-through-text', followUpTextOutcome(reason), { followUpId: pick.id });
   if (outcome.sent) {
     report.sent++;
+    await recordGovernedSend({
+      userId: pick.userId,
+      channel: 'sms',
+      outcome: 'sent',
+      proactive: !isCallerTimed(pick),
+      kind: 'follow-up',
+      topic: pick.source.store,
+      itemId: pick.id,
+      now,
+    });
     return;
   }
   report.held[reason] = (report.held[reason] ?? 0) + 1;
@@ -210,6 +221,24 @@ async function dropForgotten(
   return keep;
 }
 
+async function governorHoldReason(
+  userId: string,
+  pick: FollowUp,
+  now: Date
+): Promise<string | null> {
+  if (isCallerTimed(pick)) return null;
+  const governed = await governProactiveSend({
+    userId,
+    channel: 'sms',
+    priority: 'proactive',
+    kind: 'follow-up',
+    topic: pick.source.store,
+    itemId: pick.id,
+    now,
+  });
+  return governed.action === 'allow' ? null : governed.reason;
+}
+
 async function forPerson(
   deps: FollowUpTextDeps,
   userId: string,
@@ -248,6 +277,11 @@ async function forPerson(
   // One Ferni starts, inside the quiet hours they saved in the menu, waits for a later run.
   if (!isCallerTimed(pick) && (await isSavedQuietNow(userId, now))) {
     report.held['quiet-hours'] = (report.held['quiet-hours'] ?? 0) + 1;
+    return true;
+  }
+  const heldByGovernor = await governorHoldReason(userId, pick, now);
+  if (heldByGovernor !== null) {
+    report.held[heldByGovernor] = (report.held[heldByGovernor] ?? 0) + 1;
     return true;
   }
   if (dryRun) {
