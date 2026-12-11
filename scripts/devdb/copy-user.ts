@@ -54,6 +54,7 @@ const SCHEDULING =
   'a scheduling store: a dev job runner reading it would text the person a second time';
 const OTHERS = "other people's identifiers or words, not the person's own";
 const DEVICE = 'a linked device or account (ids, webhook URLs, sync state): dev could act on it';
+const CRISIS = 'crisis records stay in prod';
 
 /** Stores in ERASED_STORES that are not copied (labels as storeLabel writes them). */
 export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
@@ -112,6 +113,9 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'consent[asks.{uid}]': `${OTHERS}: a contact's own consent record`,
   'guest_invites[uid]': `${OTHERS}: invites to a guest, keyed to her phone`,
   'user_projects[userId]': `${OTHERS}: project tasks may carry collaborator assignedTo names`,
+  // also excluded as subcollections, at any depth, through EXCLUDED_NAMES
+  'crisis_signals/{uid}': CRISIS,
+  'crisis_events[userId]': CRISIS,
 };
 
 /**
@@ -192,6 +196,7 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   semantic_intelligence: `${OTHERS}: execution_records keeps the raw args of the last 100 tool calls`,
   // A guest's yes to being called into the person's calls (messaging/guest-consent)
   guest_consents: `${OTHERS}: guests' consent to be called in, keyed by their phone's hash`,
+  teammate_notes: 'teammate notes stay in prod',
 };
 
 /**
@@ -247,8 +252,8 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads
-  conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
-  crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
+  conversations corrections correlations counterfactual_patterns counterfactuals
+  cross_persona_insights cyclical_patterns decision_points decision_scores
   decisions deep_understanding detected_milestones detected_patterns dream_runs dreams
   dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
@@ -293,7 +298,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   silence_patterns silence_records social_events social_graph spontaneous_sharing
   style_profile summaries superhuman superhuman_alerts superhuman_cache superhuman_predictive
   superhuman_profiles surfaced_content surfacing_events system tasks team team_engagement
-  team_insights teammate_notes temporal_snapshots tendency_signals timers timing_intelligence
+  team_insights temporal_snapshots tendency_signals timers timing_intelligence
   topic_patterns transition_signals trust trust_moments trust_profiles trust_signals turns
   unified_memories unsaid_topics unspoken_needs utility_preferences
   value_conflicts values vocal_baseline voice_biomarkers voice_contexts voice_memos

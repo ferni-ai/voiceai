@@ -143,7 +143,6 @@ describe('what is copied', () => {
         "ant_entries/{uid}",
         "creative_dna/{uid}",
         "topic_history/{uid}",
-        "crisis_signals/{uid}",
         "cameo_preferences/{uid}",
         "cameo_engagements/{uid}",
         "voice_memories/{uid}",
@@ -178,7 +177,6 @@ describe('what is copied', () => {
         "creative_insights[userId]",
         "watch_history[userId]",
         "learning_journey_progress[userId]",
-        "crisis_events[userId]",
         "delivery_order_history[userId]",
         "user_habits[userId]",
         "habit_completions[userId]",
@@ -458,6 +456,45 @@ describe('other people stay in prod', () => {
       [`bogle_users/${REAL}/action_items/a1`]: { assignedTo: 'Someone', text: 'their words' },
     });
     expect([...docs.keys()]).toEqual([]);
+  });
+});
+
+describe('crisis records and teammate notes stay in prod', () => {
+  it.each(['crisis_events', 'crisis_signals', 'teammate_notes'])(
+    '%s is not copied, under either record or any document',
+    async (name) => {
+      expect(COPIED_SUBCOLLECTIONS.has(name)).toBe(false);
+      expect(excludedSubcollection(name)).toBe(true);
+      const docs = await copyInto({
+        [`bogle_users/${REAL}`]: { name: 'me' },
+        [`bogle_users/${REAL}/memories/m1`]: { text: 'a made-up memory' },
+        [`bogle_users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`bogle_users/${REAL}/memories/m1/${name}/x`]: { note: 'a made-up entry' },
+      });
+      // the memory is the control: the copy ran, and only these two were left behind
+      expect([...docs.keys()].sort()).toEqual([
+        `bogle_users/${REAL}`,
+        `bogle_users/${REAL}/memories/m1`,
+      ]);
+    }
+  );
+
+  it('copies no crisis_* store or subcollection', async () => {
+    const crisis = (name: string) => name.startsWith('crisis_');
+    expect(COPIED_STORES.map(storeLabel).filter(crisis)).toEqual([]);
+    expect([...COPIED_SUBCOLLECTIONS].filter(crisis)).toEqual([]);
+    expect(Object.keys(EXCLUDED_STORES).filter(crisis).sort()).toEqual([
+      'crisis_events[userId]',
+      'crisis_signals/{uid}',
+    ]);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`crisis_signals/${REAL}`]: { level: 'a made-up level' },
+      ['crisis_events/e1']: { userId: REAL, note: 'a made-up entry' },
+    });
+    // the record is the control: the copy ran, and neither crisis store came along
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
   });
 });
 
