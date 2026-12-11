@@ -174,6 +174,25 @@ describe('classify', () => {
     expect(classify(files, [], 'app/ferni-agent', screens)).toEqual(['privacy']);
   });
 
+  // What a booking call's transcript is read for (the confirmation code, the waitlist place)
+  // and the patterns that decide it, which live beside the parser in its own file.
+  it.each([
+    ['the transcript parser', 'src/services/concierge/parser/transcript-parser.ts'],
+    ['the booking patterns', 'src/services/concierge/parser/booking-patterns.ts'],
+  ])('privacy covers the concierge transcript parser: %s', (_what, file) => {
+    expect(classify([file], [], 'app/ferni-agent', screens)).toEqual(['privacy']);
+  });
+
+  it('concierge files outside the parser stay out of privacy', () => {
+    for (const file of [
+      'src/services/concierge/router.ts',
+      'src/services/concierge/scripts/restaurant.ts',
+      'src/services/concierge/parser/README.md',
+    ]) {
+      expect(classify([file], [], 'app/ferni-agent', screens), file).toEqual([]);
+    }
+  });
+
   it('openers and call paths outside the outbound-call context stay out of privacy', () => {
     for (const file of [
       'src/agents/personas/opener-gate.ts',
