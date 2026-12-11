@@ -262,7 +262,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   memory_state memory_systems meta milestone_detector milestones mind_model moments
   monetization_fund_contributions monetization_journey monetization_tips
   monetization_value_capture mood_calendar moods motivational_interviewing move_outcomes
-  music_learning narrative network notes notifications nudge_engine onboarding_arc open_loops
+  music_learning narrative network notes notifications nudge_engine onboarding_arc ontology_entities open_loops
   paradoxes pattern_mirror pattern_occurrences pattern_predictions patterns persona_affinities
   persona_bonds persona_interactions persona_life_updates persona_told person_model personal_dates
   personality_profiles personality_resonance pets planning_coordination portfolio
