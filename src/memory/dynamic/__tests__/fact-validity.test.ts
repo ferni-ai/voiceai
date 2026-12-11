@@ -88,6 +88,22 @@ describe('a fact the caller dated, on their own calendar', () => {
     });
   });
 
+  it('across the spring-forward: Sunday is 23 hours long, Monday is 04:00Z (EDT)', async () => {
+    const fridaySpringNy = Date.parse('2026-03-06T17:00:00Z'); // Fri noon EST; clocks spring forward Sun Mar 8
+    expect(
+      await dated('Sunday', 'Spring brunch', fridaySpringNy, 'America/New_York', 'event')
+    ).toEqual({
+      validAt: '2026-03-08T05:00:00.000Z',
+      invalidAt: '2026-03-09T04:00:00.000Z',
+    });
+    expect(
+      await dated('Monday', 'Team kickoff', fridaySpringNy, 'America/New_York', 'event')
+    ).toEqual({
+      validAt: '2026-03-09T04:00:00.000Z',
+      invalidAt: '2026-03-10T04:00:00.000Z',
+    });
+  });
+
   it('no known zone: no fields, never a UTC or server day', async () => {
     expect(await dated('Thursday', interview.value, MONDAY_TOKYO, undefined, 'event')).toEqual({});
     expect(await dated('Thursday', interview.value, MONDAY_TOKYO, 'Not/AZone', 'event')).toEqual(
@@ -103,6 +119,34 @@ describe('a fact the caller dated, on their own calendar', () => {
     expect(await tokyo('since March', 'event', 'Training for a marathon')).toEqual({});
     // control: one still ahead is dated
     expect(await tokyo('Thursday', 'event', 'Wedding rehearsal')).not.toEqual({});
+  });
+
+  it('event-only rule (#4687 E1): non-events with a future time get no validAt/invalidAt, while events do', async () => {
+    for (const nonEventType of ['attribute', 'relationship', 'state', 'preference']) {
+      expect(
+        await dated('Thursday', 'Works at Larkspur Labs', MONDAY_TOKYO, 'Asia/Tokyo', nonEventType)
+      ).toEqual({});
+      expect(
+        await dated('next month', 'Lives near Cedar Park', MONDAY_TOKYO, 'Asia/Tokyo', nonEventType)
+      ).toEqual({});
+    }
+    // Paired positive controls: the exact same future phrases on an event DO get validAt/invalidAt.
+    expect(
+      await dated('Thursday', 'Job interview at Larkspur Labs', MONDAY_TOKYO, 'Asia/Tokyo', 'event')
+    ).toEqual({
+      validAt: '2026-12-09T15:00:00.000Z',
+      invalidAt: '2026-12-10T15:00:00.000Z',
+    });
+    expect(
+      await dated('next month', 'Moving to Cedar Park', MONDAY_TOKYO, 'Asia/Tokyo', 'event')
+    ).toEqual({
+      validAt: '2026-12-31T15:00:00.000Z',
+      invalidAt: '2027-01-31T15:00:00.000Z',
+    });
+    // Contrast: "until X" applies to non-events as well.
+    expect(
+      await dated('until May', 'Subletting on Cedar Ave', MONDAY_TOKYO, 'Asia/Tokyo', 'attribute')
+    ).toEqual({ invalidAt: '2027-04-30T15:00:00.000Z' });
   });
 });
 

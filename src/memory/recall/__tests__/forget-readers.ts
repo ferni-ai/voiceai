@@ -577,6 +577,8 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/storage/memory-control-store.ts': 'store behind web.remembered',
   'src/memory/storage/remembered-fact-store.ts': 'writer',
   'src/memory/storage/revived-store.ts': 'store behind turn.revived',
+  'src/memory/storage/fact-validity-store.ts':
+    'internal validity transition job; skips forgottenAt',
   'src/memory/storage/supersession-store.ts': 'internal supersession job',
   'src/memory/storage/sweep-store.ts': 'internal sweep job',
   'src/memory/storage/lifecycle-integration.ts': 'writes memories and their vectors',
