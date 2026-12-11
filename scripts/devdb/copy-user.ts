@@ -85,6 +85,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'resource_frontiers[userId]':
     "the prod workflow runner's per-resource locking leases: run state, not the person's",
   'holder_verification_sends/{uid}': 'a send-rate counter: throttles dev verification texts',
+  'sms_rate_limits/{uid}': 'a send-rate counter: throttles dev SMS replies and reminder cooldowns',
   'call_capture_consent/{uid}': "consent to keep the person's prod calls, never a dev call's",
   'outreach_profiles/{uid}': SCHEDULING,
   'outreach_context/{uid}': SCHEDULING,
