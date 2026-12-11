@@ -29,6 +29,7 @@ import {
   scoreFastLane,
 } from '../fast-lane-router.js';
 import { fastLaneEnabled, FastLaneLLM, routeOf } from '../fast-lane.js';
+import { withLane } from '../lane-request.js';
 
 const PII_CANARIES = ['elena.vance@example.test', '555-019-4821', 'Elena Vance'];
 
@@ -103,14 +104,24 @@ describe('<10ms linear/logistic fast-lane router (CASCADE_FAST_LANE)', () => {
       'Should I resign before my lawyer reviews the severance contract?',
       'I am having a panic attack and cannot breathe',
       "I can't breathe right now",
-      'I want to kill myself',
-      'Should I call 911 or 988?',
     ];
     for (const text of highStakesTurns) {
       const d = scoreFastLane(text);
       expect(d.lane, text).toBe('main');
       expect(d.reason, text).toBe('high_stakes');
       expect(routeOf(ctxWithUser(text)).lane, text).toBe('main');
+    }
+
+    // Crisis routing is owned by the safety kernel / crisis gate via lane-request.ts (withLane)
+    // or caller-provided pre-computed safety signals (crisisFlagged).
+    for (const text of ['I want to kill myself', 'Should I call 911 or 988?']) {
+      expect(routeOf(withLane(ctxWithUser(text), { mainLane: true }))).toEqual({
+        lane: 'main',
+        reason: 'crisis',
+      });
+      const signaled = scoreFastLane(text, undefined, undefined, { crisisFlagged: true });
+      expect(signaled.lane, text).toBe('main');
+      expect(signaled.reason, text).toBe('high_stakes');
     }
 
     const toolTurns = [

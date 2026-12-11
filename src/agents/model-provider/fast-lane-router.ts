@@ -11,7 +11,6 @@
  * @module agents/model-provider/fast-lane-router
  */
 
-import { reachesHelp, scoreCrisisLanguage } from '../../services/safety/index.js';
 import * as lex from './fast-lane-lexicon.js';
 
 const FAST_LANE_FEATURE_ORDER = [
@@ -99,8 +98,16 @@ function isNegated(tokens: readonly string[], startIndex: number): boolean {
   return false;
 }
 
+export interface FastLaneContextSignals {
+  /** Pre-computed safety-kernel flag from the caller (crisis gate owns crisis detection). */
+  readonly crisisFlagged?: boolean;
+}
+
 /** Extract bounded [0, 1] features in a single O(n) pass over the utterance. */
-export function extractFastLaneFeatures(text: string): FastLaneFeatures {
+export function extractFastLaneFeatures(
+  text: string,
+  signals?: FastLaneContextSignals
+): FastLaneFeatures {
   const trimmed = text.trim();
   if (!trimmed) {
     return Object.fromEntries(FAST_LANE_FEATURE_ORDER.map((k) => [k, 0])) as FastLaneFeatures;
@@ -153,9 +160,9 @@ export function extractFastLaneFeatures(text: string): FastLaneFeatures {
     }
   }
 
-  // Delegate crisis language and emergency-line detection to the safety kernel owner.
-  const crisis = scoreCrisisLanguage(trimmed);
-  if (crisis.isCrisis || crisis.severity > 0 || reachesHelp(trimmed)) {
+  // Crisis detection is owned by the safety kernel / crisis gate (lane-request.ts).
+  // Callers that already hold a safety-kernel signal may pass it via signals.crisisFlagged.
+  if (signals?.crisisFlagged) {
     distress++;
   }
 
@@ -248,9 +255,10 @@ const DEFAULT_SCORER = createFastLaneScorer();
 export function scoreFastLane(
   text: string,
   scorer: FastLaneScorer = DEFAULT_SCORER,
-  threshold = scorer.threshold ?? CALIBRATED_FAST_LANE_WEIGHTS.threshold
+  threshold = scorer.threshold ?? CALIBRATED_FAST_LANE_WEIGHTS.threshold,
+  signals?: FastLaneContextSignals
 ): FastLaneDecision {
-  const features = extractFastLaneFeatures(text);
+  const features = extractFastLaneFeatures(text, signals);
   let prob: number;
   try {
     const raw = scorer.score(features, text);
