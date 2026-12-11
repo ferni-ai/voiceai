@@ -376,7 +376,6 @@
   "src/services/better-than-human-validation/production-telemetry.ts",
   "src/services/better-than-human-validation/types.ts",
   "src/services/billing/apple-iap.ts",
-  "src/services/billing/stripe-payments.ts",
   "src/services/biometrics/__tests__/biometrics.test.ts",
   "src/services/biometrics/index.ts",
   "src/services/biometrics/insights.ts",
