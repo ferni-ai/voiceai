@@ -27,17 +27,34 @@ export function handoffsOf(run) {
     .sort((a, b) => a[0] - b[0]);
 }
 
+// The departing persona's goodbye caption can also land late, up to a second
+// after handoff_complete (6 of 66 goodbyes, nightlies 2026-12-07..11): a line
+// this soon after a handoff that names the persona just summoned is the goodbye.
+export const LATE_GOODBYE_MS = 1500;
+
+const firstName = (id) => id.split('-')[0];
+const names = (text, name) => new RegExp(`(?<![\\p{L}'])${name}(?![\\p{L}'])`, 'iu').test(text);
+
 /**
  * The run with each agent event marked with `speaker`, the persona id that said
  * it. The call starts with `first` (the persona the run was with). A run with no
- * completed handoff comes back unchanged.
+ * completed handoff comes back unchanged. `nameOf(id)` gives a persona's name.
  */
-export function withSpeakers(run, first) {
+export function withSpeakers(run, first, nameOf = firstName) {
   const at = speakerAt(run, first);
   if (!at) return run;
+  const handoffs = handoffsOf(run);
+  const speakerOf = (e) => {
+    const i = handoffs.findLastIndex(([c]) => e.t >= c - ARRIVAL_LEAD_MS);
+    const [c, to] = handoffs[i] ?? [];
+    const goodbye = i >= 0 && e.t - c <= LATE_GOODBYE_MS && names(e.text, nameOf(to));
+    return goodbye ? at(c - ARRIVAL_LEAD_MS - 1) : at(e.t);
+  };
   return {
     ...run,
-    events: (run.events ?? []).map((e) => (e.who === 'agent' ? { ...e, speaker: at(e.t) } : e)),
+    events: (run.events ?? []).map((e) =>
+      e.who === 'agent' ? { ...e, speaker: speakerOf(e) } : e
+    ),
   };
 }
 
@@ -59,7 +76,7 @@ export function speakerAt(run, first) {
  */
 export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
   const agent = name.toUpperCase();
-  const said = speakers ? withSpeakers(run, id) : run;
+  const said = speakers ? withSpeakers(run, id, nameOf) : run;
   const label = (s) => (!s || s === id ? agent : `${nameOf(s).toUpperCase()} (teammate)`);
   const at = speakers && speakerAt(run, id);
   const nameAt = at ? (t) => (at(t) === id ? name : nameOf(at(t))) : undefined;

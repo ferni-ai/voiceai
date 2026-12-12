@@ -75,4 +75,20 @@ describe('who said each agent line', () => {
     expect(transcriptOf(withSound, 'Ferni', { ...opts, speakers: true })).toMatch(/\[Nayan: /);
     expect(transcriptOf(withSound, 'Ferni', { ...opts, speakers: false })).not.toMatch(/Nayan: /);
   });
+
+  it('keeps a goodbye captioned just after handoff_complete with the persona leaving', () => {
+    // overlap-handoff 2026-12-11: the goodbye caption came 645 ms after the handoff completed.
+    const late = {
+      meta: { persona: 'ferni' },
+      userSpeech: [[1_000, 2_000]],
+      events: [
+        { who: 'user', text: 'Can Jordan help me plan this?', t: 2_100 },
+        { who: 'agent', text: "Sure, I'll get Jordan for you.", t: 5_645 },
+        { who: 'agent', text: "Hi, Jordan here. Let's plan.", t: 7_000 },
+      ],
+      data: [{ t: 5_000, payload: { type: 'handoff_complete', target: 'jordan-taylor' } }],
+    };
+    const agent = withSpeakers(late, 'ferni').events.filter((e) => e.who === 'agent');
+    expect(agent.map((e) => e.speaker)).toEqual(['ferni', 'jordan-taylor']);
+  });
 });
