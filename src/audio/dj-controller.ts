@@ -15,10 +15,20 @@
  */
 
 import { EventEmitter } from 'events';
+import { flagOn, type Env } from '../config/env-flag.js';
 import { createLogger } from '../utils/safe-logger.js';
 import type { MusicTrack, MusicState } from './music-player.js';
 
 const log = createLogger({ module: 'DJController' });
+
+const MIN_TRACK_BPM = 50;
+const MAX_TRACK_BPM = 180;
+
+function normalizeTrackBpm(bpm: unknown): number | null {
+  if (typeof bpm !== 'number' || !Number.isFinite(bpm)) return null;
+  if (bpm < MIN_TRACK_BPM || bpm > MAX_TRACK_BPM) return null;
+  return bpm;
+}
 
 // ============================================================================
 // STATE MACHINE TYPES
@@ -42,7 +52,7 @@ export type DJState = 'idle' | 'playing' | 'ducking' | 'fading' | 'paused' | 'st
  * Commands that can be issued to the DJ Controller
  */
 export type DJCommand =
-  | { type: 'PLAY_TRACK'; track: MusicTrack; isAmbient?: boolean }
+  | { type: 'PLAY_TRACK'; track: MusicTrack & { bpm?: number }; isAmbient?: boolean; bpm?: number }
   | { type: 'STOP' }
   | { type: 'PAUSE' }
   | { type: 'RESUME' }
@@ -75,36 +85,25 @@ export type DJEvent =
   | { type: 'should_speak_intro'; track: MusicTrack }
   | { type: 'should_speak_outro'; track: MusicTrack }
   | { type: 'should_interject'; track: MusicTrack; momentType: 'buildup' | 'drop' | 'appreciation' }
+  | { type: 'bpm_changed'; bpm: number | null; track: MusicTrack | null }
   | { type: 'error'; message: string; command?: DJCommand };
 
-/**
- * Full state snapshot for the DJ Controller
- */
+/** Full state snapshot for the DJ Controller */
 export interface DJControllerState {
-  /** Current state machine state */
   state: DJState;
-  /** Currently playing track (null if idle) */
   currentTrack: MusicTrack | null;
-  /** Is this ambient/thinking music? */
   isAmbient: boolean;
-  /** Is the agent currently speaking? */
   isAgentSpeaking: boolean;
-  /** Is the user currently speaking? */
   isUserSpeaking: boolean;
-  /** Current ducking reason (null if not ducking) */
   duckReason: DuckReason | null;
-  /** When the current track started playing */
   trackStartTime: number | null;
-  /** Track duration in ms */
   trackDuration: number | null;
-  /** Was music explicitly stopped by user? (prevents auto-play thinking music) */
   wasExplicitlyStopped: boolean;
-  /** Timestamp when music was explicitly stopped */
   explicitStopTime: number | null;
-  /** Session ID for this controller instance */
   sessionId: string | null;
-  /** Is the controller initialized? */
   isInitialized: boolean;
+  /** Bounded track BPM (50..180) when ALIVE_GUEST_REACTIONS is on and non-ambient track plays, else null */
+  currentBpm?: number | null;
 }
 
 /**
@@ -138,37 +137,17 @@ const VALID_TRANSITIONS: Record<DJState, Set<DJState>> = {
   changing: new Set(['playing', 'ducking', 'stopped', 'idle']),
 };
 
-// ============================================================================
-// DJ CONTROLLER CLASS
-// ============================================================================
-
-/**
- * DJ Controller - The single source of truth for all music/DJ state
- *
- * Usage:
- * ```typescript
- * const controller = getDJController();
- * controller.initialize({ personaId: 'ferni', sessionId: 'abc123' });
- *
- * // Issue commands
- * controller.dispatch({ type: 'PLAY_TRACK', track: myTrack });
- * controller.dispatch({ type: 'AGENT_SPEAKING_START' });
- *
- * // Subscribe to events
- * controller.on('state_changed', (event) => { ... });
- * controller.on('should_speak_intro', (event) => { ... });
- *
- * // Query state
- * if (controller.isMusicActive()) { ... }
- * ```
- */
+// DJ Controller class — single source of truth for music/DJ state per session.
 export class DJController extends EventEmitter {
   private _state: DJControllerState;
   private config: DJControllerConfig | null = null;
   private _pendingTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+  private _activeTrackBpm: number | null = null;
+  private readonly _env: Env | undefined;
 
-  constructor() {
+  constructor(env?: Env) {
     super();
+    this._env = env;
     this._state = this.getInitialState();
   }
 
@@ -208,6 +187,7 @@ export class DJController extends EventEmitter {
       clearTimeout(this._pendingTransitionTimer);
       this._pendingTransitionTimer = null;
     }
+    this._activeTrackBpm = null;
     this._state = this.getInitialState();
 
     if (oldState !== 'idle') {
@@ -215,9 +195,22 @@ export class DJController extends EventEmitter {
     }
   }
 
-  /**
-   * Get initial state
-   */
+  private isBpmEnabled(): boolean {
+    return flagOn('ALIVE_GUEST_REACTIONS', this._env);
+  }
+
+  private setBpm(next: number | null, track: MusicTrack | null): void {
+    if (!this.isBpmEnabled()) {
+      this._state.currentBpm = null;
+      return;
+    }
+    const prev = this._state.currentBpm ?? null;
+    this._state.currentBpm = next;
+    if (prev !== next) {
+      this.emitEvent({ type: 'bpm_changed', bpm: next, track });
+    }
+  }
+
   private getInitialState(): DJControllerState {
     return {
       state: 'idle',
@@ -232,6 +225,7 @@ export class DJController extends EventEmitter {
       explicitStopTime: null,
       sessionId: null,
       isInitialized: false,
+      currentBpm: null,
     };
   }
 
@@ -250,7 +244,7 @@ export class DJController extends EventEmitter {
     try {
       switch (command.type) {
         case 'PLAY_TRACK':
-          this.handlePlayTrack(command.track, command.isAmbient ?? false);
+          this.handlePlayTrack(command.track, command.isAmbient ?? false, command.bpm);
           break;
 
         case 'STOP':
@@ -326,7 +320,11 @@ export class DJController extends EventEmitter {
   // COMMAND HANDLERS
   // ==========================================================================
 
-  private handlePlayTrack(track: MusicTrack, isAmbient: boolean): void {
+  private handlePlayTrack(
+    track: MusicTrack & { bpm?: number },
+    isAmbient: boolean,
+    explicitBpm?: number
+  ): void {
     const prevState = this._state.state;
 
     // If already playing, treat as track change
@@ -341,6 +339,7 @@ export class DJController extends EventEmitter {
     this._state.trackDuration = track.duration ?? 30000;
     this._state.wasExplicitlyStopped = false;
     this._state.explicitStopTime = null;
+    this._activeTrackBpm = isAmbient ? null : normalizeTrackBpm(explicitBpm ?? track.bpm);
 
     // Transition to playing (or ducking if someone is speaking)
     if (this._state.isAgentSpeaking || this._state.isUserSpeaking) {
@@ -352,6 +351,7 @@ export class DJController extends EventEmitter {
 
     // Emit events
     this.emitEvent({ type: 'track_started', track, isAmbient });
+    this.setBpm(this._activeTrackBpm, track);
 
     // Only emit intro speech event if not ambient and not already ducking
     if (!isAmbient && this._state.state === 'playing') {
@@ -400,6 +400,8 @@ export class DJController extends EventEmitter {
     this._state.trackStartTime = null;
     this._state.trackDuration = null;
     this._state.duckReason = null;
+    this._activeTrackBpm = null;
+    this.setBpm(null, null);
 
     log.info({ track: track?.name, explicit, prevState }, 'Music stopped');
 
@@ -421,6 +423,7 @@ export class DJController extends EventEmitter {
     }
 
     this.transitionTo('paused', 'handlePause');
+    this.setBpm(null, null);
     log.info({ track: this._state.currentTrack?.name }, 'Music paused');
   }
 
@@ -436,6 +439,7 @@ export class DJController extends EventEmitter {
       this.transitionTo('playing', 'handleResume');
     }
 
+    this.setBpm(this._state.isAmbient ? null : this._activeTrackBpm, this._state.currentTrack);
     log.info({ track: this._state.currentTrack?.name }, 'Music resumed');
   }
 
@@ -453,6 +457,8 @@ export class DJController extends EventEmitter {
     // Clear current track, wait for next PLAY_TRACK command
     this.transitionTo('stopped', 'handleSkip');
     this._state.currentTrack = null;
+    this._activeTrackBpm = null;
+    this.setBpm(null, null);
 
     log.info({ track: track.name }, 'Track skipped');
   }
@@ -582,17 +588,20 @@ export class DJController extends EventEmitter {
   // STATE QUERIES (Read-only access to state)
   // ==========================================================================
 
-  /**
-   * Get a snapshot of the current state
-   */
+  /** Get a snapshot of the current state */
   getState(): Readonly<DJControllerState> {
-    return { ...this._state };
+    return {
+      ...this._state,
+      currentBpm: this.isBpmEnabled() ? (this._state.currentBpm ?? null) : null,
+    };
   }
 
-  /**
-   * Check if music is currently active (playing or ducking)
-   * Use this for dead air detection
-   */
+  /** Current track BPM (50..180) when ALIVE_GUEST_REACTIONS is on and non-ambient track plays, else null */
+  getCurrentBpm(): number | null {
+    return this.isBpmEnabled() ? (this._state.currentBpm ?? null) : null;
+  }
+
+  /** Check if music is currently active (playing, ducking, fading, or changing) */
   isMusicActive(): boolean {
     return (
       this._state.state === 'playing' ||
@@ -602,112 +611,94 @@ export class DJController extends EventEmitter {
     );
   }
 
-  /**
-   * Check if music is playing at full volume
-   */
+  /** Check if music is playing at full volume */
   isMusicPlaying(): boolean {
     return this._state.state === 'playing';
   }
 
-  /**
-   * Check if music is currently ducked
-   */
+  /** Check if music is currently ducked */
   isDucking(): boolean {
     return this._state.state === 'ducking';
   }
 
-  /**
-   * Check if music is in fade-out state
-   */
+  /** Check if music is in fade-out state */
   isFading(): boolean {
     return this._state.state === 'fading';
   }
 
-  /**
-   * Get the current track
-   */
+  /** Get the current track */
   getCurrentTrack(): MusicTrack | null {
     return this._state.currentTrack;
   }
 
-  /**
-   * Check if current music is ambient/thinking music
-   */
+  /** Check if current music is ambient/thinking music */
   isAmbientMusic(): boolean {
     return this._state.isAmbient;
   }
 
-  /**
-   * Check if music was explicitly stopped by user
-   */
+  /** Check if music was explicitly stopped by user */
   wasExplicitlyStopped(): boolean {
     return this._state.wasExplicitlyStopped;
   }
 
-  /**
-   * Get time elapsed since track started (ms)
-   */
+  /** Get time elapsed since track started (ms) */
   getTrackElapsedTime(): number {
     if (!this._state.trackStartTime) return 0;
     return Date.now() - this._state.trackStartTime;
   }
 
-  /**
-   * Get time remaining in track (ms)
-   */
+  /** Get time remaining in track (ms) */
   getTrackRemainingTime(): number {
     if (!this._state.trackStartTime || !this._state.trackDuration) return 0;
     return Math.max(0, this._state.trackDuration - this.getTrackElapsedTime());
   }
 
-  /**
-   * Get the persona ID for this session
-   */
+  /** Get the persona ID for this session */
   getPersonaId(): string {
     return this.config?.personaId ?? 'ferni';
   }
 
-  /**
-   * Get the session ID
-   */
+  /** Get the session ID */
   getSessionId(): string | null {
     return this._state.sessionId;
   }
 
-  /**
-   * Convert current state to legacy MusicState for backward compatibility
-   */
+  /** Convert current state to legacy MusicState for backward compatibility */
   toLegacyMusicState(): MusicState {
-    switch (this._state.state) {
-      case 'playing':
-        return 'playing';
-      case 'ducking':
-        return 'ducking';
-      case 'fading':
-        return 'fading';
-      case 'paused':
-        return 'paused';
-      case 'stopped':
-        return 'stopped';
-      case 'changing':
-        return 'changing';
-      case 'idle':
-      default:
-        return 'idle';
-    }
+    return this._state.state;
   }
 }
 
-// ============================================================================
-// SINGLETON MANAGEMENT
-// ============================================================================
-
+// Session-scoped DJController registry (preferred) + deprecated process-global fallback.
+const sessionControllers = new Map<string, DJController>();
 let djControllerInstance: DJController | null = null;
 
-/**
- * Get the singleton DJ Controller instance
- */
-export function getDJController(): DJController {
+export function getSessionDJController(sessionId: string): DJController {
+  let controller = sessionControllers.get(sessionId);
+  if (!controller) {
+    controller = new DJController();
+    sessionControllers.set(sessionId, controller);
+    log.info({ sessionId }, 'Session DJ Controller created');
+  }
+  return controller;
+}
+
+export function hasSessionDJController(sessionId: string): boolean {
+  return sessionControllers.has(sessionId);
+}
+
+export function resetSessionDJController(sessionId: string): void {
+  const controller = sessionControllers.get(sessionId);
+  if (controller) {
+    controller.reset();
+    controller.removeAllListeners();
+    sessionControllers.delete(sessionId);
+    log.info({ sessionId }, 'Session DJ Controller reset');
+  }
+}
+
+export function getDJController(sessionId?: string): DJController {
+  if (sessionId) return getSessionDJController(sessionId);
   if (!djControllerInstance) {
     djControllerInstance = new DJController();
     log.info('DJ Controller singleton created');
@@ -715,10 +706,11 @@ export function getDJController(): DJController {
   return djControllerInstance;
 }
 
-/**
- * Reset the singleton (for testing or session cleanup)
- */
-export function resetDJController(): void {
+export function resetDJController(sessionId?: string): void {
+  if (sessionId) {
+    resetSessionDJController(sessionId);
+    return;
+  }
   if (djControllerInstance) {
     djControllerInstance.reset();
     djControllerInstance.removeAllListeners();
@@ -727,9 +719,7 @@ export function resetDJController(): void {
   }
 }
 
-/**
- * Check if controller is initialized
- */
-export function isDJControllerInitialized(): boolean {
+export function isDJControllerInitialized(sessionId?: string): boolean {
+  if (sessionId) return sessionControllers.get(sessionId)?.getState().isInitialized ?? false;
   return djControllerInstance?.getState().isInitialized ?? false;
 }

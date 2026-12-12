@@ -254,7 +254,7 @@ function injectStyles(): void {
     .sleep-settings__time-label svg {
       width: 20px;
       height: 20px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .sleep-settings__time-slider {

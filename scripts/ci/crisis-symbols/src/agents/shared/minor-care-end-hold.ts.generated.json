@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "AccountHeld",
+    "MINOR_CARE_HOLD",
+    "MinorCareHoldReason",
+    "minorCareHoldAfterGoodbye",
+    "minorCareHoldReason"
+  ],
+  "screened": [
+    "AccountHeld",
+    "MINOR_CARE_HOLD",
+    "MinorCareHoldReason",
+    "minorCareHoldAfterGoodbye",
+    "minorCareHoldReason"
+  ],
+  "previouslyScreened": [
+    "AccountHeld",
+    "MINOR_CARE_HOLD",
+    "MinorCareHoldReason",
+    "minorCareHoldAfterGoodbye",
+    "minorCareHoldReason"
+  ]
+}

@@ -110,6 +110,41 @@ const STYLES = `
   .ferni-hub-promises-note { color: var(--color-text-secondary); margin: 0; }
 `;
 
+/** Cached definitive server capability for PROMISES_PANEL (true/false); unknown results are not cached. */
+let cachedServerSupport: boolean | null = null;
+let inflightServerSupport: Promise<boolean | null> | null = null;
+
+/** Reset cached server capability (used by tests). */
+export function resetPromisesCapabilityCache(): void {
+  cachedServerSupport = null;
+  inflightServerSupport = null;
+}
+
+/**
+ * Checks whether the API server currently exposes GET /api/promises (PROMISES_PANEL=on)
+ * via GET /api/capabilities, avoiding an HTTP 404 when the web flag is ahead of the server.
+ * Returns null when capability could not be determined (e.g. older server or network blip).
+ */
+async function serverSupportsPromises(): Promise<boolean | null> {
+  if (cachedServerSupport !== null) return cachedServerSupport;
+  inflightServerSupport ??= apiGet<{ promisesPanel?: unknown }>('/api/capabilities', undefined, {
+    maxRetries: 0,
+    timeout: 4000,
+  })
+    .then((res) => {
+      if (res.ok && typeof res.data?.promisesPanel === 'boolean') {
+        cachedServerSupport = res.data.promisesPanel;
+        return cachedServerSupport;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflightServerSupport = null;
+    });
+  return inflightServerSupport;
+}
+
 /** The caller's promises, or null when the read failed. */
 export async function loadPromises(): Promise<Promises | null> {
   const res = await apiGet<Partial<Promises>>('/api/promises', undefined, {
@@ -122,10 +157,12 @@ export async function loadPromises(): Promise<Promises | null> {
 
 /**
  * Adds the Promises section to the hub's content, above Quick Connections,
- * when the flag is on. Never throws; a hub closed meanwhile is left alone.
+ * when the flag is on and the server supports PROMISES_PANEL. Never throws;
+ * degrades cleanly without requesting /api/promises when the server flag is off.
  */
 export async function mountPromisesSection(content: Element): Promise<void> {
   if (!promisesPanelEnabled()) return;
+  if ((await serverSupportsPromises()) === false) return;
   const promises = await loadPromises().catch(() => null);
   if (!content.isConnected) return;
   if (!document.getElementById('ferni-hub-promises-styles')) {

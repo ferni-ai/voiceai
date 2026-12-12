@@ -51,6 +51,13 @@ test('no page promises a launch date that has passed', () => {
 
 test('the categories page lists personas and pluralises its counts', () => {
   const { html } = pages.find(({ file }) => file === path.join('pages', 'categories', 'index.html'));
-  assert.ok((html.match(/class="persona-card/g) || []).length >= 4, 'the "A Few to Start With" grid is empty');
+  assert.ok((html.match(/class="persona-card/g) || []).length >= 4, 'the specialist previews grid is empty');
   assert.doesNotMatch(html, /\b1 personas\b/);
+});
+
+test('no page advertises unavailable marketplace personas as ready to add or preview audio', () => {
+  const misleading = pages
+    .filter(({ html }) => /Add to Team|Try Free|Preview Voice|voice-sample-btn/.test(html))
+    .map(({ file }) => file);
+  assert.deepEqual(misleading, []);
 });

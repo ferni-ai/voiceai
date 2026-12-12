@@ -1,0 +1,35 @@
+{
+  "exported": [
+    "DEFAULT_EASING_TIMEOUT_MS",
+    "EasingMode",
+    "EasingOptions",
+    "EasingTurn",
+    "easingCheckin",
+    "prestartEasing",
+    "resetEasingReads",
+    "resolveEasingMode",
+    "resolveEasingTimeoutMs"
+  ],
+  "screened": [
+    "DEFAULT_EASING_TIMEOUT_MS",
+    "EasingMode",
+    "EasingOptions",
+    "EasingTurn",
+    "easingCheckin",
+    "prestartEasing",
+    "resetEasingReads",
+    "resolveEasingMode",
+    "resolveEasingTimeoutMs"
+  ],
+  "previouslyScreened": [
+    "DEFAULT_EASING_TIMEOUT_MS",
+    "EasingMode",
+    "EasingOptions",
+    "EasingTurn",
+    "easingCheckin",
+    "prestartEasing",
+    "resetEasingReads",
+    "resolveEasingMode",
+    "resolveEasingTimeoutMs"
+  ]
+}

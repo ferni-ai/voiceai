@@ -32,6 +32,7 @@
             var preload = document.createElement('link');
             preload.rel = 'preload';
             preload.as = 'image';
+            preload.fetchPriority = 'high';
             preload.href = '/ferni-avatar.svg';
             document.head.appendChild(preload);
             // The copy mirrors the try-first gate when the real one will have it (src/config/try-first-flag.ts)
@@ -174,7 +175,7 @@
     <!-- Gate-first paint: shown only when the head script adds html.gate-first; app.ts removes it once auth resolves -->
     <div id="gateFirst" class="gate-first-paint" role="dialog" aria-modal="true" aria-labelledby="gate-first-title" aria-busy="true" hidden>
       <div class="gate-first-paint__content">
-        <img class="gate-first-paint__logo" src="/ferni-avatar.svg" alt="Ferni" width="100" height="100" />
+        <img class="gate-first-paint__logo" src="/ferni-avatar.svg" alt="Ferni" width="100" height="100" fetchpriority="high" decoding="sync" />
         <div class="ai-companion-label-row sign-in-gate-ai-label">
           <span class="ai-companion-label"><span class="ai-companion-label-text" data-i18n="aiLabel.role.lifeCoach">Life coach</span></span>
         </div>
@@ -200,19 +201,23 @@
       </div>
     </div>
     <script id="gate-first-ready">
-      // Show the copy and its avatar in the same frame (motion audit P8). On a slow
-      // phone the words painted a frame before the image decoded. Waits at most
-      // 300 ms (DURATION.SLOW, src/config/animation-constants.ts), so a slow or
-      // missing image never leaves the screen blank; showGateOverApp in
-      // src/ui/gate-first.ui.ts holds the real gate for its avatar the same way.
+      // Show copy and avatar in the same frame (motion audit P8), waiting at most
+      // 700 ms (DURATION.DELIBERATE, GATE_FIRST_AVATAR_HOLD_MS in gate-first.ui.ts)
+      // so a slow mobile fetch never drops the hold early while a missing asset
+      // never leaves the screen blank.
       (function () {
         var root = document.documentElement;
         if (!root.classList.contains('gate-first')) return;
-        var ready = function () { root.classList.add('gate-first-ready'); };
+        var done = false;
+        var ready = function () { if (!done) { done = true; root.classList.add('gate-first-ready'); } };
         var avatar = document.querySelector('#gateFirst .gate-first-paint__logo');
-        setTimeout(ready, 300);
-        if (avatar && typeof avatar.decode === 'function') avatar.decode().then(ready, ready);
-        else ready();
+        if (!avatar || (avatar.complete && avatar.naturalWidth > 0)) { ready(); return; }
+        setTimeout(ready, 700);
+        if (typeof avatar.decode === 'function') avatar.decode().then(ready, ready);
+        else {
+          avatar.addEventListener('load', ready, { once: true });
+          avatar.addEventListener('error', ready, { once: true });
+        }
       })();
     </script>
 

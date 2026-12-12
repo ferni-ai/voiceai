@@ -67,6 +67,8 @@ targets:
       - target: FerniWatch
       - target: FerniLive
         embed: true
+      - target: FerniNotificationService
+        embed: true
     info:
       path: App/Info.plist
       properties:
@@ -76,6 +78,9 @@ targets:
         FerniAPIBaseURL: $(FERNI_API_BASE_URL)
         # IOS_LOCAL_DUCK: duck Ferni on local speech onset (FerniVoice LocalDuckController).
         FerniLocalDuck: $(IOS_LOCAL_DUCK)
+        # Wave 12 PR 12.1 feature flags (off by default).
+        FerniSensorPack: $(IOS_SENSOR_PACK)
+        FerniLiveKitVision: $(LIVEKIT_VISION_TRACK)
         # CarPlay (voice-based conversation, iOS 26.4) is built and tested but not
         # registered until Apple grants com.apple.developer.carplay-voice-based-conversation.
         # To ship it: add that entitlement above and, under UIApplicationSceneManifest,
@@ -125,6 +130,12 @@ targets:
           - audio
         NSFaceIDUsageDescription: Ferni uses Face ID to keep what Ferni remembers just for you.
         NSMicrophoneUsageDescription: Ferni listens only while you're talking together, so you can talk out loud.
+        NSCameraUsageDescription: Ferni looks only when you hold push-to-show during a call, with zero photo or video storage.
+        NSHealthShareUsageDescription: Ferni reads only your rolling 35-day daily totals when you turn on Health summaries, never raw biometric samples.
+        NSCalendarsUsageDescription: Ferni checks today's schedule only during an active call and never stores your calendar.
+        NSContactsUsageDescription: Ferni matches people you mention using private on-device hashes, never uploading your address book.
+        NSLocationWhenInUseUsageDescription: Ferni uses named places you pick (home, work, gym) to know when you arrive, without sharing raw coordinates.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Ferni uses named-place geofences you choose (home, work, gym) for gentle arrival check-ins, never raw coordinates.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:
@@ -136,6 +147,11 @@ targets:
       path: App/Ferni.entitlements
       properties:
         com.apple.developer.applesignin: [Default]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.carplay-voice-based-conversation: true
+        com.apple.security.application-groups:
+          - group.com.sethdford.ferni
         # Notes from Ferni (APNs) wait for the server route (#1991, critic C3).
         # To ship them: add `aps-environment: development` here and FERNI_PUSH to
         # SWIFT_ACTIVE_COMPILATION_CONDITIONS below, in one commit.
@@ -146,6 +162,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         FERNI_API_BASE_URL: "https://app.ferni.ai"
         IOS_LOCAL_DUCK: "NO"
+        IOS_SENSOR_PACK: "NO"
+        LIVEKIT_VISION_TRACK: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SWIFT_EMIT_LOC_STRINGS: YES
@@ -200,6 +218,40 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.live
         TARGETED_DEVICE_FAMILY: "1,2"
 
+  # Filters incoming APNs notifications against the signed-in account's recipientTag (CE-08).
+  FerniNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationServiceExtension
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: Packages/FerniKit/Sources/FerniKit/PushTagFilter.swift
+    info:
+      path: NotificationServiceExtension/Info.plist
+      properties:
+        CFBundleDisplayName: FerniNotificationService
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: NotificationServiceExtension/FerniNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.sethdford.ferni
+        # Once Apple grants the managed Notification Service Extension filtering
+        # entitlement for com.sethdford.ferni.notification-service, enable:
+        # com.apple.developer.usernotifications.filtering: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.notification-service
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+
   # The Apple Watch remote for the call on the iPhone (never its own call).
   FerniWatch:
     type: application
@@ -222,6 +274,8 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.sethdford.ferni
         WKRunsIndependentlyOfCompanionApp: false
+        FerniWatchStandaloneLTE: $(IOS_SENSOR_PACK)
+        NSMicrophoneUsageDescription: Ferni listens on Apple Watch when you tap to record a quick voice note.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.watchkitapp

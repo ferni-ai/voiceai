@@ -13,6 +13,7 @@ import {
   PROMISES_PANEL_STORAGE_KEY,
   promisesPanelEnabled,
   renderPromisesSection,
+  resetPromisesCapabilityCache,
   stateWords,
   type PromiseRow,
 } from '../../src/ui/hub-promises.ui.js';
@@ -49,6 +50,7 @@ afterEach(() => {
   localStorage.clear();
   document.body.innerHTML = '';
   api.apiGet.mockReset();
+  resetPromisesCapabilityCache();
   vi.unstubAllEnvs();
 });
 
@@ -133,5 +135,42 @@ describe('the Promises section', () => {
     expect(content.querySelector('.ferni-hub-promises')).toBeNull();
     vi.stubEnv('VITE_PROMISES_PANEL', 'true');
     expect(promisesPanelEnabled()).toBe(true);
+  });
+
+  it('degrades cleanly without calling /api/promises when server capability is off', async () => {
+    api.apiGet.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: { success: true, promisesPanel: false, memoryView: true },
+    });
+    const content = hubContent();
+    await mountPromisesSection(content);
+    expect(api.apiGet).toHaveBeenCalledTimes(1);
+    expect(api.apiGet).toHaveBeenCalledWith('/api/capabilities', undefined, expect.any(Object));
+    expect(api.apiGet).not.toHaveBeenCalledWith('/api/promises', expect.anything(), expect.anything());
+    expect(content.querySelector('.ferni-hub-promises')).toBeNull();
+  });
+
+  it('caches a definitive server capability across hub opens', async () => {
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === '/api/capabilities') {
+        return { ok: true, status: 200, data: { success: true, promisesPanel: true } };
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: { open: [row({ text: 'follow up' })], recent: [] },
+      };
+    });
+    const first = hubContent();
+    await mountPromisesSection(first);
+    const second = hubContent();
+    await mountPromisesSection(second);
+
+    const capCalls = api.apiGet.mock.calls.filter(([p]) => p === '/api/capabilities');
+    const promiseCalls = api.apiGet.mock.calls.filter(([p]) => p === '/api/promises');
+    expect(capCalls).toHaveLength(1);
+    expect(promiseCalls).toHaveLength(2);
+    expect(second.querySelector('.ferni-hub-promise-text')?.textContent).toBe('follow up');
   });
 });

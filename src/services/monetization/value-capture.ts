@@ -17,6 +17,7 @@ import {
   type ValueType,
 } from '../../types/monetization.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { isPaywallOn } from '../billing/paywall.js';
 import { getUserValueCapture, saveValueEvent, type ValueCaptureRecord } from './persistence.js';
 
@@ -27,8 +28,74 @@ const log = createLogger({ module: 'ValueCapture' });
 // ============================================================================
 
 const valueEventsCache = new Map<string, ValueEvent>();
+const inFlightContributions = new Map<string, Promise<ValueEvent>>();
 let totalValueCapturedCents = 0;
 let contributionCount = 0;
+
+function valueEventFromRecord(record: ValueCaptureRecord, userId: string): ValueEvent {
+  return {
+    id: record.id,
+    userId,
+    type: record.type as ValueType,
+    description: '',
+    ...(record.estimatedValueCents !== undefined
+      ? { estimatedValueCents: record.estimatedValueCents }
+      : {}),
+    ...(record.estimatedValueCents
+      ? { suggestedContributionCents: Math.round(record.estimatedValueCents * 0.01) }
+      : {}),
+    ...(record.contributionCents !== undefined
+      ? { contributionCents: record.contributionCents }
+      : {}),
+    contributed: record.status === 'contributed',
+    createdAt: new Date(record.createdAt),
+    ...(record.contributedAt ? { contributedAt: new Date(record.contributedAt) } : {}),
+    ...(record.held ? { held: true } : {}),
+  };
+}
+
+/**
+ * Hydrate a detected or contributed value event from Firestore on cache miss.
+ */
+async function hydrateValueEventFromFirestore(
+  eventId: string,
+  userId: string
+): Promise<ValueEvent | null> {
+  const data = await getUserValueCapture(userId);
+  let record = data.events.find((e) => e.id === eventId);
+
+  if (!record) {
+    // Multi-instance fallback: persistence store cache may predate an event written by another instance.
+    const db = getFirestoreDb();
+    if (db) {
+      try {
+        const snap = await db
+          .collection('bogle_users')
+          .doc(userId)
+          .collection('monetization_value_capture')
+          .doc('data')
+          .get();
+        if (snap.exists) {
+          const docData = snap.data() as { events?: ValueCaptureRecord[] } | undefined;
+          record = docData?.events?.find((e) => e.id === eventId);
+        }
+      } catch (error) {
+        log.warn(
+          { error: String(error), eventId, userId },
+          'Direct Firestore value event lookup failed'
+        );
+      }
+    }
+  }
+
+  if (!record) {
+    return null;
+  }
+
+  const hydrated = valueEventFromRecord(record, userId);
+  valueEventsCache.set(hydrated.id, hydrated);
+  return hydrated;
+}
 
 // ============================================================================
 // VALUE DETECTION PATTERNS
@@ -213,59 +280,91 @@ export function getPrompt(event: ValueEvent): string {
 }
 
 /**
- * Record a contribution for a value event
+ * Record a contribution for a value event.
+ * Hydrates from Firestore when the local cache misses (cold start or cross-instance webhook)
+ * and returns idempotently if already contributed.
  */
 export async function recordContribution(params: {
   eventId: string;
   amountCents: number;
   stripePaymentId?: string;
+  userId?: string;
 }): Promise<ValueEvent> {
-  const { eventId, amountCents, stripePaymentId } = params;
+  const { eventId, amountCents, stripePaymentId, userId } = params;
 
-  const event = valueEventsCache.get(eventId);
-  if (!event) {
+  if (!eventId) {
     throw new Error('Value event not found');
   }
 
-  // A webhook retry records the same contribution again: count it once
-  if (!event.contributed) {
+  const inFlight = inFlightContributions.get(eventId);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const work = (async (): Promise<ValueEvent> => {
+    let event = valueEventsCache.get(eventId);
+    if (!event && userId) {
+      event = (await hydrateValueEventFromFirestore(eventId, userId)) ?? undefined;
+    }
+
+    if (!event) {
+      throw new Error('Value event not found');
+    }
+
+    // Idempotent replay: already contributed in cache or Firestore
+    if (event.contributed) {
+      log.info(
+        { eventId, stripePaymentId },
+        'Value contribution already recorded; returning idempotently'
+      );
+      return event;
+    }
+
+    const contributedAt = event.contributedAt ?? new Date();
+
+    // Persist before mutating in-memory state so a failed write retries cleanly.
+    // Omit optional fields entirely rather than setting them to `undefined` —
+    // Firestore rejects `undefined` anywhere in the document tree.
+    const record: ValueCaptureRecord = {
+      id: event.id,
+      type: event.type,
+      ...(event.estimatedValueCents !== undefined
+        ? { estimatedValueCents: event.estimatedValueCents }
+        : {}),
+      contributionCents: amountCents,
+      ...(stripePaymentId !== undefined ? { stripePaymentId } : {}),
+      status: 'contributed',
+      createdAt: event.createdAt.toISOString(),
+      contributedAt: contributedAt.toISOString(),
+      ...(event.held ? { held: true } : {}),
+    };
+    await saveValueEvent(event.userId, record);
+
     totalValueCapturedCents += amountCents;
     contributionCount++;
+    event.contributionCents = amountCents;
+    event.contributed = true;
+    event.contributedAt = contributedAt;
+
+    log.info(
+      {
+        eventId,
+        type: event.type,
+        amountCents,
+        totalValueCapturedCents,
+      },
+      'Value contribution recorded'
+    );
+
+    return event;
+  })();
+
+  inFlightContributions.set(eventId, work);
+  try {
+    return await work;
+  } finally {
+    inFlightContributions.delete(eventId);
   }
-  event.contributionCents = amountCents;
-  event.contributed = true;
-  event.contributedAt ??= new Date();
-
-  // Persist the update. Omit optional fields entirely rather than setting
-  // them to `undefined` — Firestore rejects `undefined` anywhere in the
-  // document tree, including nested inside the `events` array this record
-  // lands in (see the `detect()` fix above for the same pattern).
-  const record: ValueCaptureRecord = {
-    id: event.id,
-    type: event.type,
-    ...(event.estimatedValueCents !== undefined
-      ? { estimatedValueCents: event.estimatedValueCents }
-      : {}),
-    contributionCents: amountCents,
-    ...(stripePaymentId !== undefined ? { stripePaymentId } : {}),
-    status: 'contributed',
-    createdAt: event.createdAt.toISOString(),
-    contributedAt: event.contributedAt.toISOString(),
-    ...(event.held ? { held: true } : {}),
-  };
-  await saveValueEvent(event.userId, record);
-
-  log.info(
-    {
-      eventId,
-      type: event.type,
-      amountCents,
-      totalValueCapturedCents,
-    },
-    'Value contribution recorded'
-  );
-
-  return event;
 }
 
 /**

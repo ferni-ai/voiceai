@@ -8,31 +8,35 @@ name: Blog Approval
 # else's blog-approved label is taken off again and arms nothing
 # (scripts/blog/approval.mjs). Developer posts don't wait for this.
 #
-# pull_request_target runs main's copy of the script, never the PR's code, so
-# the token it holds can't be reached from the PR. BLOG_PR_TOKEN arms
+# Only same-repo `blog/draft-*` PRs can trigger this workflow (`pull_request`,
+# not `pull_request_target`, which GitHub restricts by default on public repos
+# with `startup_failure`). Fork PRs receive neither secrets nor a runner, and
+# the job still checks out main's copy of scripts/blog. BLOG_PR_TOKEN arms
 # auto-merge for the same reason blog-drafts.yml uses it: a merge armed by
 # GITHUB_TOKEN wouldn't trigger the deploy.
 
 on:
-  pull_request_target:
+  pull_request:
+    branches: [main]
     types: [labeled]
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
-  group: blog-approval-${{ github.event.pull_request.number }}
-  # The repo-wide PR-only cancel expression. This runs on pull_request_target, so it is
-  # always false here: an approval run is never cancelled (workflow-concurrency check).
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Never cancel an in-flight approval run; give unrelated labels their own group.
+  group: blog-approval-${{ github.event.pull_request.number }}-${{ github.event.label.name == 'blog-approved' && 'approved' || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   arm:
     name: Arm auto-merge on the owner's approval
-    if: github.event.label.name == 'blog-approved'
+    if: >-
+      github.event.label.name == 'blog-approved' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'blog/draft-')
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
     steps:
       - name: Checkout main's script
         uses: actions/checkout@v7

@@ -31,6 +31,17 @@ env:
   GCP_REGION: us-central1
   DORA_API_URL: ${{ secrets.DORA_API_URL || 'https://ferni.ai/api/dora' }}
 
+permissions:
+  contents: read
+
+# Workflow-level serialization per service. Distinct from the job-level
+# `prod-rollback` group on rollback-ui-server (GitHub deadlocks if workflow
+# and job concurrency share a group name; `prod-rollback` is shared with
+# incident-response.yml).
+concurrency:
+  group: rollback-workflow-${{ inputs.service }}
+  cancel-in-progress: false
+
 jobs:
   # ============================================================================
   # ROLLBACK VOICE AGENT (LiveKit Cloud): manual, by design
@@ -45,6 +56,8 @@ jobs:
   rollback-voice-agent:
     name: Rollback Voice Agent (LiveKit Cloud, manual)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
     if: ${{ inputs.service == 'voice-agent' || inputs.service == 'all' }}
     outputs:
       previous_revision: ${{ steps.rollback.outputs.previous }}
@@ -57,25 +70,31 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: |
           {
-            echo "## ⛔ Voice agent rollback is manual"
-            echo ""
-            echo "Run from a clean checkout of origin/main. Full gated chain: .claude/skills/deploy-agent/SKILL.md"
-            echo ""
-            echo '```bash'
-            echo 'P=ferni-prod; C="$(git rev-parse --show-toplevel)/livekit.prod-cloud.toml"   # absolute path'
-            echo 'lk agent versions --project $P --config "$C"    # find the last good version id'
-            echo ''
-            echo '# Rule: rooms must be 0 first; a rollback restarts the agent and cuts live callers off.'
-            echo 'ROOMS=$(lk room list --project $P 2>&1) \'
-            echo '  && echo "$ROOMS" | grep -q "Using project \[$P\]" \'
-            echo '  && [ "$(echo "$ROOMS" | grep -c "│ RM_")" = 0 ] \'
-            echo "  && lk agent rollback --project \$P --config \"\$C\" --version ${TARGET:-<id>}"
-            echo ''
-            echo 'lk agent versions --project $P --config "$C"    # ✓ Production must show that version'
-            echo '```'
+            cat <<'EOF'
+          ## ⛔ Voice agent rollback is manual
+
+          Run from a clean checkout of origin/main. Full gated chain: .claude/skills/deploy-agent/SKILL.md
+
+          ```bash
+          P=ferni-prod; C="$(git rev-parse --show-toplevel)/livekit.prod-cloud.toml"   # absolute path
+          lk agent versions --project $P --config "$C"    # find the last good version id
+
+          # Rule: rooms must be 0 first; a rollback restarts the agent and cuts live callers off.
+          ROOMS=$(lk room list --project $P 2>&1) \
+            && echo "$ROOMS" | grep -q "Using project \[$P\]" \
+            && [ "$(echo "$ROOMS" | grep -c "│ RM_")" = 0 ] \
+          EOF
+            printf "  && lk agent rollback --project \$P --config \"\$C\" --version %s\n" "${TARGET:-<id>}"
+            cat <<'EOF'
+
+          lk agent versions --project $P --config "$C"    # ✓ Production must show that version
+          ```
+          EOF
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "previous=manual-rollback-required" >> $GITHUB_OUTPUT
-          echo "revision=manual-rollback-required" >> $GITHUB_OUTPUT
+          {
+            echo "previous=manual-rollback-required"
+            echo "revision=manual-rollback-required"
+          } >> "$GITHUB_OUTPUT"
           exit 1
 
   # ============================================================================
@@ -84,6 +103,7 @@ jobs:
   rollback-ui-server:
     name: Rollback UI Server
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     if: ${{ inputs.service == 'ui-server' || inputs.service == 'all' }}
     # Its own group, not deploy-production's: GitHub keeps one pending run per
     # group, so a later deploy would replace (cancel) a pending rollback. The
@@ -92,11 +112,11 @@ jobs:
       group: prod-rollback
       cancel-in-progress: false
     permissions:
-      contents: write  # the deploy-freeze tag
+      contents: write # the deploy-freeze tag
     outputs:
       previous_revision: ${{ steps.current.outputs.revision }}
       new_revision: ${{ steps.rollback.outputs.revision }}
-    
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -115,37 +135,39 @@ jobs:
         id: current
         run: |
           CURRENT=$(gcloud run services describe john-bogle-ui \
-            --region=${{ env.GCP_REGION }} \
+            --region="$GCP_REGION" \
             --format="value(status.traffic[0].revisionName)")
-          echo "revision=$CURRENT" >> $GITHUB_OUTPUT
+          echo "revision=$CURRENT" >> "$GITHUB_OUTPUT"
 
       - name: Find rollback target
         id: target
+        env:
+          INPUT_TARGET: ${{ inputs.target }}
         run: |
-          TARGET="${{ inputs.target }}"
-          
+          TARGET="$INPUT_TARGET"
+
           if [ -z "$TARGET" ]; then
             TARGET=$(gcloud run revisions list \
               --service=john-bogle-ui \
-              --region=${{ env.GCP_REGION }} \
+              --region="$GCP_REGION" \
               --format="value(REVISION)" \
               --limit=2 | tail -1)
           elif [[ "$TARGET" =~ ^[a-f0-9]{8,40}$ ]]; then
             SHORT_SHA=${TARGET:0:8}
             TARGET=$(gcloud run revisions list \
               --service=john-bogle-ui \
-              --region=${{ env.GCP_REGION }} \
+              --region="$GCP_REGION" \
               --format="value(REVISION)" \
               --filter="name~$SHORT_SHA" \
               --limit=1)
           fi
-          
+
           if [ -z "$TARGET" ]; then
             echo "Could not find rollback target!"
             exit 1
           fi
-          
-          echo "revision=$TARGET" >> $GITHUB_OUTPUT
+
+          echo "revision=$TARGET" >> "$GITHUB_OUTPUT"
 
       # Freeze automatic deploys BEFORE moving traffic. Main's tip is still the
       # commit being rolled back, and the next automatic deploy would put it
@@ -166,20 +188,22 @@ jobs:
 
       - name: Rollback traffic
         id: rollback
+        env:
+          TARGET_REVISION: ${{ steps.target.outputs.revision }}
         run: |
           gcloud run services update-traffic john-bogle-ui \
-            --region=${{ env.GCP_REGION }} \
-            --to-revisions=${{ steps.target.outputs.revision }}=100
-          
-          echo "revision=${{ steps.target.outputs.revision }}" >> $GITHUB_OUTPUT
+            --region="$GCP_REGION" \
+            --to-revisions="${TARGET_REVISION}=100"
+
+          echo "revision=$TARGET_REVISION" >> "$GITHUB_OUTPUT"
 
       - name: Verify rollback
         run: |
           sleep 10
           URL=$(gcloud run services describe john-bogle-ui \
-            --region=${{ env.GCP_REGION }} \
+            --region="$GCP_REGION" \
             --format="value(status.url)")
-          
+
           curl -sf "$URL/health" > /dev/null && echo "Health check passed!" || echo "Warning: Health check failed"
 
       - name: Confirm traffic stayed on the rollback target
@@ -193,46 +217,83 @@ jobs:
   track-rollback:
     name: Track Rollback
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
     needs: [rollback-voice-agent, rollback-ui-server]
     if: always()
-    
+
     steps:
       - name: Record rollback deployment
+        env:
+          DORA_API_KEY: ${{ secrets.DORA_API_KEY }}
+          ROLLBACK_REASON: ${{ inputs.reason }}
+          ROLLBACK_SERVICE: ${{ inputs.service }}
+          ROLLBACK_TARGET: ${{ inputs.target }}
+          TRIGGERED_BY: ${{ github.actor }}
+          BUILD_ID: ${{ github.run_id }}
         run: |
           # Record as a deployment with rollback flag
-          curl -X POST "${{ env.DORA_API_URL }}/deployments" \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer ${{ secrets.DORA_API_KEY }}" \
-            -d '{
-              "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-              "commitSha": "rollback-${{ github.run_id }}",
-              "commitMessage": "ROLLBACK: ${{ inputs.reason }}",
-              "branch": "main",
-              "environment": "production",
-              "duration": 60,
-              "success": true,
-              "triggeredBy": "${{ github.actor }}",
-              "buildId": "${{ github.run_id }}",
-              "rollback": true,
-              "metadata": {
-                "reason": "${{ inputs.reason }}",
-                "service": "${{ inputs.service }}",
-                "target": "${{ inputs.target }}"
+          TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          PAYLOAD=$(jq -n \
+            --arg timestamp "$TIMESTAMP" \
+            --arg commitSha "rollback-$BUILD_ID" \
+            --arg commitMessage "ROLLBACK: $ROLLBACK_REASON" \
+            --arg branch "main" \
+            --arg environment "production" \
+            --argjson duration 60 \
+            --argjson success true \
+            --arg triggeredBy "$TRIGGERED_BY" \
+            --arg buildId "$BUILD_ID" \
+            --argjson rollback true \
+            --arg reason "$ROLLBACK_REASON" \
+            --arg service "$ROLLBACK_SERVICE" \
+            --arg target "$ROLLBACK_TARGET" \
+            '{
+              timestamp: $timestamp,
+              commitSha: $commitSha,
+              commitMessage: $commitMessage,
+              branch: $branch,
+              environment: $environment,
+              duration: $duration,
+              success: $success,
+              triggeredBy: $triggeredBy,
+              buildId: $buildId,
+              rollback: $rollback,
+              metadata: {
+                reason: $reason,
+                service: $service,
+                target: $target
               }
-            }' || echo "Failed to track rollback"
+            }')
+          curl -sf -X POST "$DORA_API_URL/deployments" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $DORA_API_KEY" \
+            -d "$PAYLOAD" || echo "Failed to track rollback"
 
       - name: Create rollback incident
+        env:
+          DORA_API_KEY: ${{ secrets.DORA_API_KEY }}
+          ROLLBACK_REASON: ${{ inputs.reason }}
+          ROLLBACK_SERVICE: ${{ inputs.service }}
         run: |
-          curl -X POST "${{ env.DORA_API_URL }}/incidents" \
+          TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          PAYLOAD=$(jq -n \
+            --arg title "Rollback triggered: $ROLLBACK_REASON" \
+            --arg severity "major" \
+            --arg startedAt "$TIMESTAMP" \
+            --arg service "$ROLLBACK_SERVICE" \
+            --arg resolution "Rolled back to previous revision" \
+            '{
+              title: $title,
+              severity: $severity,
+              startedAt: $startedAt,
+              affectedServices: [$service],
+              resolution: $resolution
+            }')
+          curl -sf -X POST "$DORA_API_URL/incidents" \
             -H "Content-Type: application/json" \
-            -H "Authorization: Bearer ${{ secrets.DORA_API_KEY }}" \
-            -d '{
-              "title": "Rollback triggered: ${{ inputs.reason }}",
-              "severity": "major",
-              "startedAt": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-              "affectedServices": ["${{ inputs.service }}"],
-              "resolution": "Rolled back to previous revision"
-            }' || echo "Failed to create incident"
+            -H "Authorization: Bearer $DORA_API_KEY" \
+            -d "$PAYLOAD" || echo "Failed to create incident"
 
   # ============================================================================
   # SUMMARY
@@ -240,34 +301,45 @@ jobs:
   summary:
     name: Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
     needs: [rollback-voice-agent, rollback-ui-server, track-rollback]
     if: always()
-    
+
     steps:
       - name: Create summary
+        env:
+          ROLLBACK_REASON: ${{ inputs.reason }}
+          TRIGGERED_BY: ${{ github.actor }}
+          VOICE_RESULT: ${{ needs.rollback-voice-agent.result }}
+          VOICE_PREV: ${{ needs.rollback-voice-agent.outputs.previous_revision }}
+          VOICE_NEW: ${{ needs.rollback-voice-agent.outputs.new_revision }}
+          UI_RESULT: ${{ needs.rollback-ui-server.result }}
+          UI_PREV: ${{ needs.rollback-ui-server.outputs.previous_revision }}
+          UI_NEW: ${{ needs.rollback-ui-server.outputs.new_revision }}
         run: |
-          echo "## Rollback Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Reason:** ${{ inputs.reason }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Triggered by:** ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          
-          echo "| Service | Status | From | To |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|--------|------|-----|" >> $GITHUB_STEP_SUMMARY
-          
-          if [[ "${{ needs.rollback-voice-agent.result }}" != "skipped" ]]; then
-            if [[ "${{ needs.rollback-voice-agent.result }}" == "success" ]]; then
-              echo "| Voice Agent | ✅ Rolled back | ${{ needs.rollback-voice-agent.outputs.previous_revision }} | ${{ needs.rollback-voice-agent.outputs.new_revision }} |" >> $GITHUB_STEP_SUMMARY
-            else
-              echo "| Voice Agent | ❌ Failed | - | - |" >> $GITHUB_STEP_SUMMARY
-            fi
-          fi
-          
-          if [[ "${{ needs.rollback-ui-server.result }}" != "skipped" ]]; then
-            if [[ "${{ needs.rollback-ui-server.result }}" == "success" ]]; then
-              echo "| UI Server | ✅ Rolled back | ${{ needs.rollback-ui-server.outputs.previous_revision }} | ${{ needs.rollback-ui-server.outputs.new_revision }} |" >> $GITHUB_STEP_SUMMARY
-            else
-              echo "| UI Server | ❌ Failed | - | - |" >> $GITHUB_STEP_SUMMARY
-            fi
-          fi
+          {
+            echo "## Rollback Summary"
+            echo ""
+            printf '**Reason:** %s\n' "$ROLLBACK_REASON"
+            printf '**Triggered by:** %s\n' "$TRIGGERED_BY"
+            echo ""
+            echo "| Service | Status | From | To |"
+            echo "|---------|--------|------|-----|"
 
+            if [[ "$VOICE_RESULT" != "skipped" ]]; then
+              if [[ "$VOICE_RESULT" == "success" ]]; then
+                printf '| Voice Agent | ✅ Rolled back | %s | %s |\n' "$VOICE_PREV" "$VOICE_NEW"
+              else
+                echo "| Voice Agent | ❌ Failed | - | - |"
+              fi
+            fi
+
+            if [[ "$UI_RESULT" != "skipped" ]]; then
+              if [[ "$UI_RESULT" == "success" ]]; then
+                printf '| UI Server | ✅ Rolled back | %s | %s |\n' "$UI_PREV" "$UI_NEW"
+              else
+                echo "| UI Server | ❌ Failed | - | - |"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

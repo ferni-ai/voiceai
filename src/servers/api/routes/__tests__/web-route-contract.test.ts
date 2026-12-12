@@ -70,7 +70,8 @@ const WEB_FILES = [
   'ui/vibe-controller.api.ts',
   'ui/practice-experience.ui.ts',
   'ui/bth-analytics-api.ts',
-  'ui/relationship-card.ui.ts',
+  'ui/relationship-card/data.ts',
+  'ui/relationship-card/actions.ts',
 ];
 
 type Handler = (
@@ -214,9 +215,11 @@ function resolveTemplate(raw: string, src: string): string {
 const API_CALL = /\bapi(Get|Post|Put|Delete)\s*(?:<[\s\S]*?>)?\s*\(\s*(['`])([\s\S]*?)\2/g;
 const NAVIGATION = /window\.location\.href\s*=\s*(['`])([\s\S]*?)\1/g;
 const FETCH = /\bfetch\(\s*(['`])([\s\S]*?)\1/g;
-/** apiFetch(path) with no options is a GET; calls with options aren't read. */
+/** apiFetch(path) with no options is a GET; calls with options carry an explicit method. */
 const API_FETCH_GET = /\bapiFetch\(\s*(['`])([^'`\n]*)\1\s*\)/g;
-const API_CALL_SITES = /\bapi(Get|Post|Put|Delete)\s*[<(]/g;
+const API_FETCH_WITH_OPTIONS =
+  /\bapiFetch\(\s*(['`])([^'`\n]*)\1\s*,\s*\{[\s\S]*?\bmethod\s*:\s*['"]([A-Z]+)['"]/g;
+const API_CALL_SITES = /\bapi(?:Get|Post|Put|Delete|Fetch)\s*[<(]/g;
 
 function extractCalls(file: string): {
   calls: WebCall[];
@@ -229,16 +232,22 @@ function extractCalls(file: string): {
     calls.push({ file, method, path: resolveTemplate(raw, src).split('?')[0] });
   };
   const apiMatches = [...src.matchAll(API_CALL)];
+  const apiFetchGetMatches = [...src.matchAll(API_FETCH_GET)];
+  const apiFetchOptionMatches = [...src.matchAll(API_FETCH_WITH_OPTIONS)];
   for (const m of apiMatches) add(m[1].toUpperCase(), m[3]);
   for (const m of src.matchAll(NAVIGATION)) add('GET', m[2]);
   for (const m of src.matchAll(FETCH)) add('GET', m[2]);
-  for (const m of src.matchAll(API_FETCH_GET)) add('GET', m[2]);
+  for (const m of apiFetchGetMatches) add('GET', m[2]);
+  for (const m of apiFetchOptionMatches) add(m[3].toUpperCase(), m[2]);
   return {
     // Navigations to external sites (e.g. OAuth providers) aren't ours to check.
     // ('/' is a reload of the app shell, served statically.)
     calls: calls.filter((c) => c.path.startsWith('/') && c.path !== '/'),
     apiCallSites: [...src.matchAll(API_CALL_SITES)].length,
-    apiCallsParsed: apiMatches.filter((m) => resolveTemplate(m[3], src).startsWith('/')).length,
+    apiCallsParsed:
+      apiMatches.filter((m) => resolveTemplate(m[3], src).startsWith('/')).length +
+      apiFetchGetMatches.filter((m) => resolveTemplate(m[2], src).startsWith('/')).length +
+      apiFetchOptionMatches.filter((m) => resolveTemplate(m[2], src).startsWith('/')).length,
   };
 }
 

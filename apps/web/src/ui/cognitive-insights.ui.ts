@@ -879,7 +879,7 @@ class CognitiveInsightsUI {
       .cognitive-insights__superhuman-icon {
         width: 20px;
         height: 20px;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .cognitive-insights__superhuman-icon svg {
@@ -942,7 +942,7 @@ class CognitiveInsightsUI {
       .cognitive-insights__superhuman-insight-icon {
         width: 24px;
         height: 24px;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
       }
 
@@ -975,7 +975,7 @@ class CognitiveInsightsUI {
         display: inline-flex;
         width: 16px;
         height: 16px;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .cognitive-insights__superhuman-insight-tone svg {

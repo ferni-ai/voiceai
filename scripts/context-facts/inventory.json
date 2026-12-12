@@ -219,7 +219,7 @@
     "name": "withTurnStyleReminder",
     "file": "src/agents/personas/turn-style.ts",
     "kinds": ["world-facts"],
-    "sources": []
+    "sources": ["session", "flag"]
   },
   {
     "name": "newsNote",

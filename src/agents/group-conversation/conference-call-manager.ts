@@ -209,7 +209,7 @@ export class ConferenceCallManager extends EventEmitter {
       return { success: false, error: `${name} is already in the call` };
     }
 
-    log.info({ phoneNumber: e164, name, relationship }, '📞 Adding participant to conference');
+    log.info({ phoneNumber: e164, relationship }, '📞 Adding participant to conference');
 
     // Announce to room if requested
     if (announceToRoom) {
@@ -251,10 +251,7 @@ export class ConferenceCallManager extends EventEmitter {
 
       this.emit('participant_calling', { participant: participantInfo });
 
-      log.info(
-        { participantId: participantInfo.id, name, callSid: result.callSid },
-        '📞 Call initiated'
-      );
+      log.info({ participantId: participantInfo.id, callSid: result.callSid }, '📞 Call initiated');
 
       return {
         success: true,
@@ -262,7 +259,7 @@ export class ConferenceCallManager extends EventEmitter {
         callSid: result.callSid,
       };
     } catch (error) {
-      log.error({ error: String(error), phoneNumber: e164, name }, '📞 Failed to add participant');
+      log.error({ error: String(error), phoneNumber: e164 }, '📞 Failed to add participant');
       return { success: false, error: 'Failed to initiate call' };
     }
   }
@@ -277,10 +274,7 @@ export class ConferenceCallManager extends EventEmitter {
       return false;
     }
 
-    log.info(
-      { participantId, name: participant.name, reason },
-      '📞 Removing participant from conference'
-    );
+    log.info({ participantId, reason }, '📞 Removing participant from conference');
 
     // Hang up the call
     await this.hangupCall(participant.callSid);
@@ -307,7 +301,7 @@ export class ConferenceCallManager extends EventEmitter {
       return;
     }
 
-    log.info({ callSid, status, name: participant.name }, '📞 Call status update');
+    log.info({ callSid, status, participantId: participant.id }, '📞 Call status update');
 
     switch (status) {
       case 'ringing':
@@ -539,7 +533,8 @@ export class ConferenceCallManager extends EventEmitter {
 
       const statusCallbackUrl = `${this.config.webhookBaseUrl}/api/group/call/status`;
 
-      log.info({ callId, phoneNumber, name, twimlUrl }, '📞 Initiating Twilio call');
+      // Never the name, nor the answer URL, which carries the name and introduction
+      log.info({ callId, phoneNumber }, '📞 Initiating Twilio call');
 
       const call = await this.twilioClient.calls.create({
         to: phoneNumber,
@@ -553,7 +548,7 @@ export class ConferenceCallManager extends EventEmitter {
         timeout: 45, // 45 seconds to answer
       });
 
-      log.info({ callId, callSid: call.sid, phoneNumber, name }, '📞 Twilio call created');
+      log.info({ callId, callSid: call.sid, phoneNumber }, '📞 Twilio call created');
 
       return { success: true, callSid: call.sid };
     } catch (error) {

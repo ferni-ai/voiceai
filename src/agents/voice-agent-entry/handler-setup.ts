@@ -90,7 +90,7 @@ export async function setupAllHandlers(input: HandlerSetupInput): Promise<Handle
     { registerCameoHandlers },
     { generateAndSpeakGreeting },
     { handleSessionCleanup: _handleSessionCleanup },
-    { getConversationManager },
+    { getSessionConversationManager, resetSessionConversationManager },
     { voice },
   ] = await Promise.all([
     import('../voice-agent/music-handler.js'),
@@ -106,22 +106,14 @@ export async function setupAllHandlers(input: HandlerSetupInput): Promise<Handle
     import('../voice-agent/phases/index.js').then((m) => ({ voice: m.getCachedVoiceDeps()?.voice })),
   ]);
 
-  const conversationManager = getConversationManager();
+  const conversationManager = getSessionConversationManager(sessionId);
+  cleanupTracker.register('resource', 'conversation-manager', () => {
+    resetSessionConversationManager(sessionId);
+  });
   conversationManager.setPersonaId(sessionPersona.id);
   conversationManager.setInsightCallback((type: string, key: string, value: unknown, confidence: number) => {
     services.captureInsight(type, key, value, confidence);
   });
-
-  // Voice humanization
-  const { setupVoiceHumanization } = await import('../voice-agent/phases/index.js');
-  const voiceHumanizationResult = await setupVoiceHumanization({
-    sessionId,
-    personaId: sessionPersona.id,
-    session,
-  });
-  const actualVoiceHumanization = voiceHumanizationResult.cleanup
-    ? { cleanup: voiceHumanizationResult.cleanup }
-    : null;
 
   // Extensibility session hook
   try {
@@ -196,177 +188,347 @@ export async function setupAllHandlers(input: HandlerSetupInput): Promise<Handle
     }
   }
 
-  const musicResult = await setupMusicHandler({
-    room: ctx.room, services, sessionPersona, conversationManager, sessionId,
-    userId: userData.userId as string,
-  });
-  cleanupHandlers.push(musicResult.cleanup);
-  process.stderr.write(`[voice-agent-entry] 🎵 Music handler initialized\n`);
-
-  // Connection type + noise cancellation, then start; calls are never recorded (session-recording.ts)
-  const { detectConnectionType, setupNoiseCancellation } = await import('../voice-agent/phases/index.js');
-  const { isPhoneCall, isWebConnection } = detectConnectionType(ctx, participant);
-  const { inputOptions } = await setupNoiseCancellation({ isPhoneCall });
-  await session.start({ agent, room: ctx.room, inputOptions, record: sessionRecording() });
-  process.stderr.write(
-    `[voice-agent-entry] Session started! (isPhone: ${isPhoneCall}, isWeb: ${isWebConnection})\n`
-  );
-
-  // Register session for gateway access
-  const { registerSessionForReconnection, prewarmSessionAsync } =
-    await import('../shared/generate-reply-gateway.js');
-  registerSessionForReconnection(sessionId, session);
-
-  // Prewarm if needed
-  const { getModelProvider: getMP } = await import('../model-provider/index.js');
-  const modelProvider = getMP();
-  if (modelProvider.needsPrewarm()) {
-    process.stderr.write(`[voice-agent-entry] 🔥 Starting prewarm via gateway (${modelProvider.id})...\n`);
-    prewarmSessionAsync(session, sessionId);
-  }
-
-  // Speech coordination
-  const { initializeSpeechCoordination, cleanupSpeechCoordination } =
-    await import('../../speech/coordination/index.js');
-  try {
-    initializeSpeechCoordination({ session, sessionId, personaId: sessionPersona.id, userId: userId || undefined });
-    process.stderr.write(`[voice-agent-entry] 🎤 Speech coordination initialized\n`);
-    cleanupHandlers.push(() => { cleanupSpeechCoordination(sessionId); });
-  } catch (coordErr) {
-    process.stderr.write(`[voice-agent-entry] ⚠️ Speech coordination init failed (non-critical): ${coordErr}\n`);
-  }
-
-  // TTS cache warming (fire-and-forget)
-  const { warmSessionCache } = await import('../shared/performance/cache-aware-tts.js');
-  warmSessionCache(sessionPersona.id, userData.emotionalState as string | undefined).catch(
-    (err: unknown) => process.stderr.write(`[voice-agent-entry] ⚠️ TTS cache warming failed (non-critical): ${errorText(err)}\n`)
-  );
-
-  // Register initial tools with session
-  const { getAgentToolCount } = await import('../shared/tool-updater.js');
-  const registeredToolCount = getAgentToolCount(agent);
-  process.stderr.write(`[voice-agent-entry] ✅ Agent registered with ${registeredToolCount} tools\n`);
-
-  try {
-    const { registerInitialTools, hasNativeToolUpdates } = await import('../shared/tool-updater.js');
-    if (hasNativeToolUpdates() && registeredToolCount > 0) {
-      const registered = await registerInitialTools(agent);
-      if (registered) {
-        process.stderr.write(`[voice-agent-entry] 🔧 Initial tools sent to session (${registeredToolCount} tools for native FC)\n`);
-      }
-    }
-  } catch (toolRegErr) {
-    process.stderr.write(`[voice-agent-entry] ⚠️ Failed to register initial tools: ${toolRegErr}\n`);
-  }
-
-  // Native FC logging handler
-  let nativeFCCallCount = 0;
-  let lastNativeFCCallAt = 0;
-  const nativeFnCallsHandler = (event: unknown) => {
-    const eventData = event as { calls?: Array<{ name: string; arguments?: unknown }> };
-    const calls = eventData?.calls || [];
-    nativeFCCallCount++;
-    const timeSinceLast = lastNativeFCCallAt ? Date.now() - lastNativeFCCallAt : 0;
-    lastNativeFCCallAt = Date.now();
-    const currentToolCount = getAgentToolCount(agent);
-    if (calls.length === 0) {
-      process.stderr.write(`\n🔧 [NATIVE FC] function_calls_collected (empty) at ${new Date().toISOString()}\n`);
-      return;
-    }
-    process.stderr.write(`\n${'='.repeat(60)}\n`);
-    process.stderr.write(`🔧 [NATIVE FC] TOOL CALLS COLLECTED at ${new Date().toISOString()}\n`);
-    process.stderr.write(`   📊 Call #${nativeFCCallCount} | Turn ${userData.turnCount || 0} | Tools: ${currentToolCount}\n`);
-    if (timeSinceLast > 0) {
-      process.stderr.write(`   ⏱️ Time since last FC: ${(timeSinceLast / 1000).toFixed(1)}s\n`);
-    }
-    process.stderr.write(`${'='.repeat(60)}\n`);
-    calls.forEach((c, i) => process.stderr.write(toolCallText(c, i, calls.length)));
-    process.stderr.write(`\n${'='.repeat(60)}\n\n`);
+  // Voice humanization runs only for single-agent calls (after MULTI_AGENT_MODE early return)
+  let vhDisposed = false;
+  let vhCleanup: (() => void) | null = null;
+  const disposeVoiceHumanization = () => {
+    if (vhDisposed) return;
+    vhDisposed = true;
+    try { vhCleanup?.(); } catch { /* ignore */ }
   };
-  session.on('function_calls_collected' as Parameters<typeof session.on>[0], nativeFnCallsHandler);
-  cleanupTracker.register('event', 'native_function_calls handler', () => {
-    session.off?.('function_calls_collected', nativeFnCallsHandler);
-  });
+  let closeAudioStreams = () => {};
 
-  // Tool tracking
-  const sendDataMessage = createDataMessageSender(ctx.room);
+  try {
+    const { setupVoiceHumanization } = await import('../voice-agent/phases/index.js');
+    const voiceHumanizationResult = await setupVoiceHumanization({
+      sessionId,
+      personaId: sessionPersona.id,
+      session,
+    });
+    vhCleanup = voiceHumanizationResult.cleanup ?? null;
+    if (vhCleanup) {
+      cleanupTracker.register('resource', 'voice-humanization', disposeVoiceHumanization);
+      cleanupHandlers.push(disposeVoiceHumanization);
+    }
 
-  // =========================================================================
-  // 🎤 AUDIO PROCESSOR: Prosody analysis, voice biomarkers, emotion detection
-  // processAudioStream() runs in parallel with STT, analyzing user audio for
-  // Better Than Human features (voice biomarkers, protective instinct,
-  // somatic presence, audio-native LLM context, voice-memory weighting).
-  // =========================================================================
+    const musicResult = await setupMusicHandler({
+      room: ctx.room, services, sessionPersona, conversationManager, sessionId,
+      userId: userData.userId as string,
+    });
+    cleanupHandlers.push(musicResult.cleanup);
+    process.stderr.write(`[voice-agent-entry] 🎵 Music handler initialized\n`);
+
+    // Connection type + noise cancellation, then start; calls are never recorded (session-recording.ts)
+    const { detectConnectionType, setupNoiseCancellation } = await import('../voice-agent/phases/index.js');
+    const { isPhoneCall, isWebConnection } = detectConnectionType(ctx, participant);
+    const { inputOptions } = await setupNoiseCancellation({ isPhoneCall });
+    await session.start({ agent, room: ctx.room, inputOptions, record: sessionRecording() });
+    process.stderr.write(
+      `[voice-agent-entry] Session started! (isPhone: ${isPhoneCall}, isWeb: ${isWebConnection})\n`
+    );
+
+    // Register session for gateway access
+    const { registerSessionForReconnection, prewarmSessionAsync } =
+      await import('../shared/generate-reply-gateway.js');
+    registerSessionForReconnection(sessionId, session);
+
+    // Prewarm if needed
+    const { getModelProvider: getMP } = await import('../model-provider/index.js');
+    const modelProvider = getMP();
+    if (modelProvider.needsPrewarm()) {
+      process.stderr.write(`[voice-agent-entry] 🔥 Starting prewarm via gateway (${modelProvider.id})...\n`);
+      prewarmSessionAsync(session, sessionId);
+    }
+
+    // Speech coordination
+    const { initializeSpeechCoordination, cleanupSpeechCoordination } =
+      await import('../../speech/coordination/index.js');
+    try {
+      initializeSpeechCoordination({ session, sessionId, personaId: sessionPersona.id, userId: userId || undefined });
+      process.stderr.write(`[voice-agent-entry] 🎤 Speech coordination initialized\n`);
+      cleanupHandlers.push(() => { cleanupSpeechCoordination(sessionId); });
+    } catch (coordErr) {
+      process.stderr.write(`[voice-agent-entry] ⚠️ Speech coordination init failed (non-critical): ${errorText(coordErr)}\n`);
+    }
+
+    // TTS cache warming (fire-and-forget)
+    const { warmSessionCache } = await import('../shared/performance/cache-aware-tts.js');
+    warmSessionCache(sessionPersona.id, userData.emotionalState as string | undefined).catch(
+      (err: unknown) => process.stderr.write(`[voice-agent-entry] ⚠️ TTS cache warming failed (non-critical): ${errorText(err)}\n`)
+    );
+
+    // Register initial tools with session
+    const { getAgentToolCount } = await import('../shared/tool-updater.js');
+    const registeredToolCount = getAgentToolCount(agent);
+    process.stderr.write(`[voice-agent-entry] ✅ Agent registered with ${registeredToolCount} tools\n`);
+
+    try {
+      const { registerInitialTools, hasNativeToolUpdates } = await import('../shared/tool-updater.js');
+      if (hasNativeToolUpdates() && registeredToolCount > 0) {
+        const registered = await registerInitialTools(agent);
+        if (registered) {
+          process.stderr.write(`[voice-agent-entry] 🔧 Initial tools sent to session (${registeredToolCount} tools for native FC)\n`);
+        }
+      }
+    } catch (toolRegErr) {
+      process.stderr.write(`[voice-agent-entry] ⚠️ Failed to register initial tools: ${errorText(toolRegErr)}\n`);
+    }
+
+    const sendDataMessage = createDataMessageSender(ctx.room);
+    closeAudioStreams = await setupAudioProcessor({
+      ctx, sessionId, userId, userData, sendDataMessage, cleanupTracker, cleanupHandlers,
+    });
+
+    setupToolTrackingHandler({
+      session, userData, services, sessionPersona, sessionId, debugEnabled: true, sendDataMessage,
+    });
+    setupToolHealthMonitor({ session, agent, userData, getAgentToolCount, cleanupTracker });
+
+    const { silenceContext, clearTimers } = setupSessionStateHandlers({
+      session, sessionPersona, conversationManager, userData, sessionId, services,
+      room: ctx.room,
+      onIdleTimeout: () => {
+        void (async () => {
+          process.stderr.write(`[voice-agent-entry] ⏰ Idle timeout - disconnecting session ${sessionId}\n`);
+          try {
+            const { sendFrontendSignal } = await import('../../services/frontend-signal.js');
+            await sendFrontendSignal(
+              'conversation_end',
+              { reason: 'idle_timeout', disconnectDelay: 0, timestamp: Date.now() },
+              sessionId
+            );
+          } catch { /* Non-critical */ }
+          try {
+            if (ctx.room.isConnected) await ctx.room.disconnect();
+          } catch (disconnectErr) {
+            process.stderr.write(`[voice-agent-entry] ⚠️ Error disconnecting: ${errorText(disconnectErr)}\n`);
+          }
+        })();
+      },
+    });
+    cleanupTracker.register('timer', 'session-state timers', clearTimers);
+
+    // Transcript handler. The tool loader is per session: a shared one mixed callers' tools.
+    const { autoOptimizer } = await import('../../tools/optimization/auto-optimizer.js');
+    const { patternAnalyzer } = await import('../../tools/optimization/pattern-analyzer.js');
+    const { feedbackCollector } = await import('../../tools/optimization/feedback-collector.js');
+    const { createSessionToolLoader } = await import('../../tools/dynamic-loader/index.js');
+    const dynamicToolLoader = createSessionToolLoader({ enableAutoUnload: false });
+    await dynamicToolLoader.initialize({
+      userId: userId || 'anonymous',
+      agentId: sessionPersona.id,
+      agentDisplayName: sessionPersona.displayName || sessionPersona.id,
+      sessionId,
+      services: undefined,
+    });
+
+    try {
+      const { updateAgentTools, supportsToolUpdates, isMidSessionToolUpdateSafe } = await import('../shared/tool-updater.js');
+      if (supportsToolUpdates() && isMidSessionToolUpdateSafe()) {
+        const essentialTools = dynamicToolLoader.getCurrentTools();
+        const essentialDomains = dynamicToolLoader.getLoadedDomains();
+        if (Object.keys(essentialTools).length > 0) {
+          const updated = await updateAgentTools(agent, essentialTools, { domains: essentialDomains });
+          if (updated) {
+            process.stderr.write(`\n🔧 Essential tools registered with agent (${Object.keys(essentialTools).length} tools)\n`);
+          }
+        }
+      }
+    } catch (toolUpdateError) {
+      process.stderr.write(`\n⚠️ Failed to update agent with essential tools: ${errorText(toolUpdateError)}\n`);
+    }
+
+    const transcriptHandler = createTranscriptHandler({
+      room: ctx.room, session, services, sessionPersona, conversationManager,
+      voiceHumanization: null, userData, userId: userId ?? undefined, sessionId, silenceContext,
+      dynamicToolLoader, autoOptimizer, agent,
+    });
+
+    const voiceMod = await import('../voice-agent/phases/index.js');
+    const cachedDeps = voiceMod.getCachedVoiceDeps();
+    const crisisGuardMode = resolveCrisisGuardMode();
+    const userInputTranscribedHandler = createUserInputTranscribedHandler({
+      userData, userId, sessionId, crisisGuardMode, transcriptHandler,
+    });
+
+    if (cachedDeps?.voice) {
+      session.on(cachedDeps.voice.AgentSessionEventTypes.UserInputTranscribed, userInputTranscribedHandler);
+      cleanupHandlers.push(() => {
+        try { session.off(cachedDeps.voice.AgentSessionEventTypes.UserInputTranscribed, userInputTranscribedHandler); }
+        catch { /* Session may already be disposed */ }
+      });
+    }
+
+    const eventHandlerResult = createEventHandler({
+      ctx, session,
+      tts: session.tts as { switchVoice?: (name: string, id: string) => void },
+      services, userData,
+      getVoiceAgentRef: () => voiceAgentRef as { setPersona: (personaId: string, instructions: string) => void } | null,
+      sessionId,
+      initialAgent: sessionPersona.id,
+    });
+    cleanupTracker.register('event', 'handoffEvents.voiceSwitch', eventHandlerResult.cleanup);
+
+    try {
+      const cleanupCameoHandlers = await registerCameoHandlers({
+        ctx, session,
+        tts: session.tts as { switchVoice?: (name: string, id: string) => void },
+        hostPersonaId: sessionPersona.id, hostVoiceId: sessionPersona.voice.voiceId,
+        getVoiceAgentRef: () => voiceAgentRef as unknown as import('../shared/cameo-handler.js').CameoVoiceAgentRef,
+        hostPersona: sessionPersona,
+      });
+      if (cleanupCameoHandlers) cleanupHandlers.push(cleanupCameoHandlers);
+      process.stderr.write(`[voice-agent-entry] 🎬 Cameo handlers registered\n`);
+    } catch (cameoErr) {
+      process.stderr.write(`[voice-agent-entry] Cameo handlers failed (non-fatal): ${errorText(cameoErr)}\n`);
+    }
+
+    const dataChannelResult = setupDataChannelHandler({
+      room: ctx.room, ctx, session, services, sessionPersona, userId: userId ?? undefined, sessionId, voiceAgentRef, callerChecks,
+      tts: session.tts as { switchVoice?: (name: string, voiceId: string, accent?: string) => void },
+    });
+    cleanupHandlers.push(dataChannelResult.cleanup);
+    process.stderr.write(`[voice-agent-entry] 📡 Data channel handler set up\n`);
+
+    await setupFrontendPublisher(ctx, sessionPersona, sessionId, cleanupHandlers);
+    await setupNonCriticalServices(ctx, sessionPersona, sessionId, userId, services, userData);
+    await speakGreeting(session, sessionPersona, services, userData, sessionId, userId, userName, isReturningUser);
+
+    return {
+      handoffHandler: eventHandlerResult.handler,
+      dataChannelCleanup: dataChannelResult.cleanup,
+      musicCleanup: musicResult.cleanup,
+      patternAnalyzer,
+      autoOptimizer,
+      feedbackCollector,
+    };
+  } catch (setupErr) {
+    disposeVoiceHumanization();
+    closeAudioStreams();
+    throw setupErr;
+  }
+}
+
+// INTERNAL HELPERS
+
+type ClosableAudioStream = {
+  cancel?: (reason?: unknown) => Promise<void> | void;
+  close?: () => Promise<void> | void;
+  locked?: boolean;
+};
+
+function disposeAudioStream(stream: ClosableAudioStream): void {
+  try {
+    if (typeof stream.close === 'function') {
+      void Promise.resolve(stream.close()).catch(() => {});
+    } else if (!stream.locked && typeof stream.cancel === 'function') {
+      void Promise.resolve(stream.cancel('session_cleanup')).catch(() => {});
+    }
+  } catch { /* ignore */ }
+}
+
+async function setupAudioProcessor(params: {
+  ctx: JobContext;
+  sessionId: string;
+  userId: string | null;
+  userData: Record<string, unknown>;
+  sendDataMessage: ReturnType<typeof createDataMessageSender>;
+  cleanupTracker: HandlerSetupInput['cleanupTracker'];
+  cleanupHandlers: HandlerSetupInput['cleanupHandlers'];
+}): Promise<() => void> {
+  const { ctx, sessionId, userId, userData, sendDataMessage, cleanupTracker, cleanupHandlers } = params;
+  const activeAudioStreams = new Set<ClosableAudioStream>();
+  const closeAudioStreams = () => {
+    for (const stream of activeAudioStreams) disposeAudioStream(stream);
+    activeAudioStreams.clear();
+  };
+  cleanupTracker.register('resource', 'audio-processor-streams', closeAudioStreams);
+  cleanupHandlers.push(closeAudioStreams);
+
   try {
     const { processAudioStream } = await import('../voice-agent/audio-processor.js');
     const { AudioStream, TrackKind } = await import('@livekit/rtc-node');
-
     let audioProcessorStarted = false;
 
     const startAudioProcessing = (track: import('@livekit/rtc-node').RemoteTrack) => {
-      if (audioProcessorStarted) return;
-      if (track.kind !== TrackKind.KIND_AUDIO) return;
+      if (audioProcessorStarted || track.kind !== TrackKind.KIND_AUDIO) return;
       audioProcessorStarted = true;
-
       const audioStream = new AudioStream(track, { sampleRate: 16000, numChannels: 1 });
-      process.stderr.write(
-        `[voice-agent-entry] 🎤 Audio processor wired — prosody, biomarkers, and emotion analysis active\n`
-      );
-
-      // AudioStream extends ReadableStream<AudioFrame> but needs cast for node:stream/web compat
+      activeAudioStreams.add(audioStream);
+      process.stderr.write(`[voice-agent-entry] 🎤 Audio processor wired — prosody, biomarkers, and emotion analysis active\n`);
       void processAudioStream(audioStream as unknown as import('node:stream/web').ReadableStream<import('@livekit/rtc-node').AudioFrame>, {
         sessionId,
         userId: userId ?? undefined,
         userData: userData as import('../shared/types.js').UserData,
         sendDataMessage,
       }).catch((err) => {
-        process.stderr.write(
-          `[voice-agent-entry] ⚠️ Audio processor ended: ${errorText(err)}\n`
-        );
+        process.stderr.write(`[voice-agent-entry] ⚠️ Audio processor ended: ${errorText(err)}\n`);
+      }).finally(() => {
+        activeAudioStreams.delete(audioStream);
+        disposeAudioStream(audioStream);
       });
     };
 
-    // Check already-subscribed tracks (participant may have joined before this point)
     for (const [, remoteParticipant] of ctx.room.remoteParticipants) {
       for (const [, publication] of remoteParticipant.trackPublications) {
-        if (publication.track) {
-          startAudioProcessing(publication.track as import('@livekit/rtc-node').RemoteTrack);
-        }
+        if (publication.track) startAudioProcessing(publication.track as import('@livekit/rtc-node').RemoteTrack);
       }
     }
-
-    // Listen for new track subscriptions
-    const audioTrackSubHandler = (
-      track: import('@livekit/rtc-node').RemoteTrack,
-      _publication: import('@livekit/rtc-node').RemoteTrackPublication,
-      _participant: import('@livekit/rtc-node').RemoteParticipant,
-    ) => {
-      startAudioProcessing(track);
-    };
+    const audioTrackSubHandler = (track: import('@livekit/rtc-node').RemoteTrack) => { startAudioProcessing(track); };
     ctx.room.on('trackSubscribed', audioTrackSubHandler);
-    cleanupTracker.register('event', 'audio-processor-track-sub', () => {
-      ctx.room.off('trackSubscribed', audioTrackSubHandler);
-    });
-
+    cleanupTracker.register('event', 'audio-processor-track-sub', () => { ctx.room.off('trackSubscribed', audioTrackSubHandler); });
     process.stderr.write(`[voice-agent-entry] 🎤 Audio processor listener registered\n`);
   } catch (audioProcessorErr) {
-    process.stderr.write(
-      `[voice-agent-entry] ⚠️ Audio processor wiring failed (non-critical): ${audioProcessorErr}\n`
-    );
+    process.stderr.write(`[voice-agent-entry] ⚠️ Audio processor wiring failed (non-critical): ${errorText(audioProcessorErr)}\n`);
   }
+  return closeAudioStreams;
+}
 
-  setupToolTrackingHandler({
-    session, userData, services, sessionPersona, sessionId, debugEnabled: true, sendDataMessage,
+function setupToolHealthMonitor(params: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  session: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  agent: any;
+  userData: Record<string, unknown>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getAgentToolCount: (agent: any) => number;
+  cleanupTracker: HandlerSetupInput['cleanupTracker'];
+}): void {
+  const { session, agent, userData, getAgentToolCount, cleanupTracker } = params;
+  const readToolIssues = () => (Number(userData.toolIntentTurns) || 0) + (Number(userData.toolFailureCount) || 0);
+  let nativeFCCallCount = 0;
+  let lastNativeFCCallAt = 0;
+  let lastHealthyToolIssues = readToolIssues();
+
+  const nativeFnCallsHandler = (event: unknown) => {
+    const calls = (event as { calls?: Array<{ name: string; arguments?: unknown }> })?.calls || [];
+    if (calls.length === 0) {
+      process.stderr.write(`\n🔧 [NATIVE FC] function_calls_collected (empty) at ${new Date().toISOString()}\n`);
+      return;
+    }
+    nativeFCCallCount++;
+    lastHealthyToolIssues = readToolIssues();
+    const timeSinceLast = lastNativeFCCallAt ? Date.now() - lastNativeFCCallAt : 0;
+    lastNativeFCCallAt = Date.now();
+    const currentToolCount = getAgentToolCount(agent);
+    process.stderr.write(`🔧 [NATIVE FC] Call #${nativeFCCallCount} | Turn ${userData.turnCount || 0} | Tools: ${currentToolCount}${timeSinceLast > 0 ? ` | Since last: ${(timeSinceLast / 1000).toFixed(1)}s` : ''}\n`);
+    calls.forEach((c, i) => process.stderr.write(toolCallText(c, i, calls.length)));
+  };
+  session.on('function_calls_collected' as Parameters<typeof session.on>[0], nativeFnCallsHandler);
+  cleanupTracker.register('event', 'native_function_calls handler', () => {
+    session.off?.('function_calls_collected', nativeFnCallsHandler);
   });
 
-  // Tool health monitor
+  // Track missed tool-intent / tool-failure turns rather than total conversational turns.
   const toolHealthCheckInterval = setInterval(
     () => void (async () => {
       const tc = getAgentToolCount(agent);
-      const turnsSinceLastFC = ((userData.turnCount as number) || 0) - nativeFCCallCount;
-      process.stderr.write(`\n🏥 [TOOL HEALTH] Turn ${userData.turnCount || 0} | Tools: ${tc} | FC calls: ${nativeFCCallCount} | Turns without FC: ${turnsSinceLastFC}\n`);
-      if (turnsSinceLastFC > 3 && tc > 0) {
-        process.stderr.write(`⚠️ [TOOL HEALTH] ${turnsSinceLastFC} turns without function calls - attempting tool re-registration\n`);
+      const toolIssues = readToolIssues();
+      const missedToolTurns = Math.max(0, toolIssues - lastHealthyToolIssues);
+      process.stderr.write(`\n🏥 [TOOL HEALTH] Turn ${userData.turnCount || 0} | Tools: ${tc} | FC calls: ${nativeFCCallCount} | Missed tool turns: ${missedToolTurns}\n`);
+      if (missedToolTurns > 3 && tc > 0) {
+        lastHealthyToolIssues = toolIssues;
+        process.stderr.write(`⚠️ [TOOL HEALTH] ${missedToolTurns} missed tool turns - attempting tool re-registration\n`);
         try {
           const { registerInitialTools: reReg, hasNativeToolUpdates: hasNTU } = await import('../shared/tool-updater.js');
           if (hasNTU()) {
@@ -374,177 +536,30 @@ export async function setupAllHandlers(input: HandlerSetupInput): Promise<Handle
             process.stderr.write(`🔧 [TOOL HEALTH] Re-registration ${reregistered ? 'succeeded' : 'failed'}\n`);
           }
         } catch (reregErr) {
-          process.stderr.write(`❌ [TOOL HEALTH] Re-registration error: ${reregErr}\n`);
+          process.stderr.write(`❌ [TOOL HEALTH] Re-registration error: ${errorText(reregErr)}\n`);
         }
       }
     })(),
     TOOL_HEALTH_CHECK_INTERVAL
   );
   cleanupTracker.register('timer', 'tool-health-check', () => { clearInterval(toolHealthCheckInterval); });
-
-  const { silenceContext, clearTimers } = setupSessionStateHandlers({
-    session, sessionPersona, conversationManager, userData, sessionId, services,
-    room: ctx.room,
-    onIdleTimeout: () => {
-      void (async () => {
-        process.stderr.write(`[voice-agent-entry] ⏰ Idle timeout - disconnecting session ${sessionId}\n`);
-        try {
-          const { sendFrontendSignal } = await import('../../services/frontend-signal.js');
-          await sendFrontendSignal(
-            'conversation_end',
-            { reason: 'idle_timeout', disconnectDelay: 0, timestamp: Date.now() },
-            sessionId
-          );
-        } catch {
-          /* Non-critical */
-        }
-        try {
-          if (ctx.room.isConnected) await ctx.room.disconnect();
-        } catch (disconnectErr) {
-          process.stderr.write(`[voice-agent-entry] ⚠️ Error disconnecting: ${disconnectErr}\n`);
-        }
-      })();
-    },
-  });
-  cleanupTracker.register('timer', 'session-state timers', clearTimers);
-
-  // Transcript handler. The tool loader is per session: a shared one mixed callers' tools.
-  const { autoOptimizer } = await import('../../tools/optimization/auto-optimizer.js');
-  const { patternAnalyzer } = await import('../../tools/optimization/pattern-analyzer.js');
-  const { feedbackCollector } = await import('../../tools/optimization/feedback-collector.js');
-  const { createSessionToolLoader } = await import('../../tools/dynamic-loader/index.js');
-  const dynamicToolLoader = createSessionToolLoader({ enableAutoUnload: false });
-  await dynamicToolLoader.initialize({
-    userId: userId || 'anonymous',
-    agentId: sessionPersona.id,
-    agentDisplayName: sessionPersona.displayName || sessionPersona.id,
-    sessionId,
-    services: undefined,
-  });
-
-  // Update agent with essential tools if safe
-  try {
-    const { updateAgentTools, supportsToolUpdates, isMidSessionToolUpdateSafe } = await import('../shared/tool-updater.js');
-    if (supportsToolUpdates() && isMidSessionToolUpdateSafe()) {
-      const essentialTools = dynamicToolLoader.getCurrentTools();
-      const essentialDomains = dynamicToolLoader.getLoadedDomains();
-      if (Object.keys(essentialTools).length > 0) {
-        const updated = await updateAgentTools(agent, essentialTools, { domains: essentialDomains });
-        if (updated) {
-          process.stderr.write(`\n🔧 Essential tools registered with agent (${Object.keys(essentialTools).length} tools)\n`);
-        }
-      }
-    }
-  } catch (toolUpdateError) {
-    process.stderr.write(`\n⚠️ Failed to update agent with essential tools: ${toolUpdateError}\n`);
-  }
-
-  const transcriptHandler = createTranscriptHandler({
-    room: ctx.room, session, services, sessionPersona, conversationManager,
-    voiceHumanization: null, userData, userId: userId ?? undefined, sessionId, silenceContext,
-    dynamicToolLoader, autoOptimizer, agent,
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const voiceMod = await import('../voice-agent/phases/index.js');
-  const cachedDeps = voiceMod.getCachedVoiceDeps();
-
-  // Crisis guard runs in SHADOW on the live path: it logs what it would do and
-  // never touches the reply. Promotion to live is gated on reviewing this log.
-  const crisisGuardMode = resolveCrisisGuardMode();
-
-  const userInputTranscribedHandler = createUserInputTranscribedHandler({
-    userData, userId, sessionId, crisisGuardMode, transcriptHandler,
-  });
-
-  if (cachedDeps?.voice) {
-    session.on(cachedDeps.voice.AgentSessionEventTypes.UserInputTranscribed, userInputTranscribedHandler);
-    cleanupHandlers.push(() => {
-      try { session.off(cachedDeps.voice.AgentSessionEventTypes.UserInputTranscribed, userInputTranscribedHandler); }
-      catch { /* Session may already be disposed */ }
-    });
-  }
-
-  // Handoff handler
-  const eventHandlerResult = createEventHandler({
-    ctx, session,
-    tts: session.tts as { switchVoice?: (name: string, id: string) => void },
-    services, userData,
-    getVoiceAgentRef: () => voiceAgentRef as { setPersona: (personaId: string, instructions: string) => void } | null,
-    sessionId,
-    initialAgent: sessionPersona.id,
-  });
-  cleanupTracker.register('event', 'handoffEvents.voiceSwitch', eventHandlerResult.cleanup);
-
-  // Cameo handlers
-  try {
-    const cleanupCameoHandlers = await registerCameoHandlers({
-      ctx, session,
-      tts: session.tts as { switchVoice?: (name: string, id: string) => void },
-      hostPersonaId: sessionPersona.id, hostVoiceId: sessionPersona.voice.voiceId,
-      getVoiceAgentRef: () => voiceAgentRef as unknown as import('../shared/cameo-handler.js').CameoVoiceAgentRef,
-      hostPersona: sessionPersona,
-    });
-    if (cleanupCameoHandlers) cleanupHandlers.push(cleanupCameoHandlers);
-    process.stderr.write(`[voice-agent-entry] 🎬 Cameo handlers registered\n`);
-  } catch (cameoErr) {
-    process.stderr.write(`[voice-agent-entry] Cameo handlers failed (non-fatal): ${cameoErr}\n`);
-  }
-
-  const dataChannelResult = setupDataChannelHandler({
-    room: ctx.room, ctx, session, services, sessionPersona, userId: userId ?? undefined, sessionId, voiceAgentRef, callerChecks,
-    tts: session.tts as { switchVoice?: (name: string, voiceId: string, accent?: string) => void },
-  });
-  cleanupHandlers.push(dataChannelResult.cleanup);
-  process.stderr.write(`[voice-agent-entry] 📡 Data channel handler set up\n`);
-
-  // Frontend publisher + signals
-  await setupFrontendPublisher(ctx, sessionPersona, sessionId, cleanupHandlers);
-
-  // Async events, prosody bridge, bundle runtime, humanization
-  await setupNonCriticalServices(ctx, sessionPersona, sessionId, userId, services, userData);
-
-  // Greeting
-  await speakGreeting(session, sessionPersona, services, userData, sessionId, userId, userName, isReturningUser);
-
-  return {
-    handoffHandler: eventHandlerResult.handler,
-    dataChannelCleanup: dataChannelResult.cleanup,
-    musicCleanup: musicResult.cleanup,
-    patternAnalyzer,
-    autoOptimizer,
-    feedbackCollector,
-  };
 }
 
-// =========================================================================
-// INTERNAL HELPERS
-// =========================================================================
-
 async function setupNonCriticalServices(
-  ctx: JobContext,
-  sessionPersona: PersonaConfig,
-  sessionId: string,
-  userId: string | null,
+  ctx: JobContext, sessionPersona: PersonaConfig, sessionId: string, userId: string | null,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  services: any,
-  userData: Record<string, unknown>
+  services: any, userData: Record<string, unknown>
 ): Promise<void> {
-  // Async events
   try {
     const { emitConversationStart } = await import('../../services/async-events/index.js');
     emitConversationStart({ sessionId, userId: userId || 'anonymous', personaId: sessionPersona.id, isReturning: userData.isReturningUser as boolean });
     process.stderr.write(`[voice-agent-entry] 📤 conversation:start emitted\n`);
   } catch { /* Non-critical */ }
-
-  // Prosody bridge
   try {
     const { initProsodyBridge } = await import('../../conversation/humanization/index.js');
     initProsodyBridge(sessionId, userId || 'anonymous');
     process.stderr.write(`[voice-agent-entry] 🌉 Prosody bridge initialized\n`);
   } catch { /* Non-critical */ }
-
-  // Bundle runtime
   try {
     const { createBundleRuntime } = await import('../../personas/bundles/index.js');
     const { loadBundleById } = await import('../../personas/bundles/loader.js');
@@ -562,10 +577,8 @@ async function setupNonCriticalServices(
       process.stderr.write(`[voice-agent-entry] 📦 Bundle runtime initialized (stage: ${bundleRuntime.getRelationshipStageName()})\n`);
     }
   } catch (bundleErr) {
-    process.stderr.write(`[voice-agent-entry] Bundle runtime (non-fatal): ${bundleErr}\n`);
+    process.stderr.write(`[voice-agent-entry] Bundle runtime (non-fatal): ${errorText(bundleErr)}\n`);
   }
-
-  // Unified conversation humanization
   try {
     const { initConversationSession } = await import('../integrations/conversation-session-integration.js');
     await initConversationSession({
@@ -577,17 +590,13 @@ async function setupNonCriticalServices(
     const { initializeFromPersistence } = await import('../../conversation/humanization/persistence.js');
     await initializeFromPersistence(userId || 'anonymous', sessionId);
   } catch (humanizationErr) {
-    process.stderr.write(`[voice-agent-entry] Humanization init (non-fatal): ${humanizationErr}\n`);
+    process.stderr.write(`[voice-agent-entry] Humanization init (non-fatal): ${errorText(humanizationErr)}\n`);
   }
-
-  // Voice humanization init
   try {
     const { setupVoiceHumanizationInit } = await import('../voice-agent/voice-humanization-init-handler.js');
     setupVoiceHumanizationInit({ sessionId, sessionPersona, userId: userId ?? undefined, userProfile: services.userProfile });
     process.stderr.write(`[voice-agent-entry] 🎤 Voice humanization init complete\n`);
   } catch { /* Non-critical */ }
-
-  // Parallel non-critical services
   await Promise.allSettled([
     (async () => {
       try {
@@ -615,22 +624,13 @@ async function setupNonCriticalServices(
 
 async function speakGreeting(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  session: any,
-  sessionPersona: PersonaConfig,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  services: any,
-  userData: Record<string, unknown>,
-  sessionId: string,
-  userId: string | null,
-  userName: string | null,
-  isReturningUser: boolean
+  session: any, sessionPersona: PersonaConfig, services: any, userData: Record<string, unknown>,
+  sessionId: string, userId: string | null, userName: string | null, isReturningUser: boolean
 ): Promise<void> {
   process.stderr.write(`[voice-agent-entry] 🎤 Speaking greeting...\n`);
   const { openIfOnBehalfCall } = await import('../outbound-call/livekit-call-opening.js');
   if (openIfOnBehalfCall(sessionId, { session, userData })) return; // CALL_OPENING_AMD on
   const { generateAndSpeakGreeting } = await import('../voice-agent/greeting-handler.js');
-
-  // A call placed for the user opens with who Ferni is and who it's for (outbound-opener.ts).
   const outboundParties = outboundPartiesFor(sessionId);
   let greeting = outboundParties && outboundOpener(outboundParties);
   try {
@@ -638,11 +638,10 @@ async function speakGreeting(
     else greeting = (await generateAndSpeakGreeting({
       sessionPersona, services, userData, sessionId, userId: userId ?? undefined, userName: userName ?? undefined, isReturningUser,
       bundleRuntime: userData._bundleRuntime as import('../../personas/bundles/index.js').BundleRuntimeEngine | undefined,
-      utilitiesProactiveOpener: undefined, session,
-      tagGreeting: (text: string) => text,
+      utilitiesProactiveOpener: undefined, session, tagGreeting: (text: string) => text,
     })).greeting;
   } catch (greetingErr) {
-    process.stderr.write(`[voice-agent-entry] Greeting handler failed, using fallback: ${greetingErr}\n`);
+    process.stderr.write(`[voice-agent-entry] Greeting handler failed, using fallback: ${errorText(greetingErr)}\n`);
     greeting = `Hey there! I'm ${sessionPersona.name}. How can I help you today?`;
     coordinatedSay(sessionId, greeting, { allowInterruptions: false });
   }

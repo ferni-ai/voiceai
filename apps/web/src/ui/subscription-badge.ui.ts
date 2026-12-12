@@ -428,7 +428,7 @@ function injectStyles(): void {
     .subscription-badge__icon {
       width: 12px;
       height: 12px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .subscription-badge__icon svg {
@@ -455,18 +455,18 @@ function injectStyles(): void {
     .subscription-badge--premium {
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     /* Trial state - special "gift" styling */
     .subscription-badge--trial {
       background: linear-gradient(135deg, rgba(74, 103, 65, 0.1), rgba(106, 138, 97, 0.15));
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .subscription-badge--trial .subscription-badge__icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     /* Trial urgent state - last 30 seconds */

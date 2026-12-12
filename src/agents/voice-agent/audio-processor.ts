@@ -16,7 +16,7 @@ declare global {
 import { log } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream } from 'node:stream/web';
-import { getDJController } from '../../audio/index.js';
+import { getDJController, isDJControllerInitialized } from '../../audio/index.js';
 import { isExperimentalEnabled } from '../../config/feature-flags.js';
 import { getSessionFlags } from '../../config/voice-humanization-flags.js';
 import { getEmotionalArcTracker } from '../../conversation/index.js';
@@ -29,7 +29,6 @@ import {
   resetSessionUnifiedAnalyzer,
   type UnifiedAudioAnalyzer,
 } from '../../speech/audio-prosody/native-analyzer.js';
-import { getConversationManager } from '../../services/conversation-manager.js';
 import {
   clearSession as clearGeminiSession,
   startEmotionStream,
@@ -923,8 +922,7 @@ async function sendEmotionUpdates(
   // DJ Controller - emotion-based music offers are now handled by the music humanization system
   // The new architecture separates concerns: emotion tracking goes to emotional-arc.ts,
   // music offers go through the DJ decision engine when appropriate
-  const djController = getDJController();
-  if (djController.isMusicActive()) {
+  if (isDJControllerInitialized(sessionId) && getDJController(sessionId).isMusicActive()) {
     // Don't interrupt music with emotion-based offers
     return;
   }

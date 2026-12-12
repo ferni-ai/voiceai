@@ -1,0 +1,26 @@
+{
+  "exported": [
+    "TRUST_COLLECTION",
+    "TRUST_DOC_VERSION",
+    "TrustDocRead",
+    "getTrustDb",
+    "readTrustDoc",
+    "writeTrustDoc"
+  ],
+  "screened": [
+    "TRUST_COLLECTION",
+    "TRUST_DOC_VERSION",
+    "TrustDocRead",
+    "getTrustDb",
+    "readTrustDoc",
+    "writeTrustDoc"
+  ],
+  "previouslyScreened": [
+    "TRUST_COLLECTION",
+    "TRUST_DOC_VERSION",
+    "TrustDocRead",
+    "getTrustDb",
+    "readTrustDoc",
+    "writeTrustDoc"
+  ]
+}

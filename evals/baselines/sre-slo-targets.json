@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "about": "Declarative 6-SLI production SLO catalog and Google SRE multi-window multi-burn-rate alerting rules for Ferni (Wave S4 / PR S4.1).",
+  "windowDays": 30,
+  "burnWindows": [
+    {
+      "id": "fast_burn",
+      "burnRateThreshold": 14.4,
+      "shortWindow": "5m",
+      "shortWindowMinutes": 5,
+      "longWindow": "1h",
+      "longWindowMinutes": 60,
+      "severity": "page",
+      "budgetConsumptionPercent": 2
+    },
+    {
+      "id": "medium_burn",
+      "burnRateThreshold": 6,
+      "shortWindow": "30m",
+      "shortWindowMinutes": 30,
+      "longWindow": "6h",
+      "longWindowMinutes": 360,
+      "severity": "page",
+      "budgetConsumptionPercent": 5
+    },
+    {
+      "id": "slow_burn",
+      "burnRateThreshold": 3,
+      "shortWindow": "6h",
+      "shortWindowMinutes": 360,
+      "longWindow": "3d",
+      "longWindowMinutes": 4320,
+      "severity": "ticket",
+      "budgetConsumptionPercent": 30
+    }
+  ],
+  "slos": [
+    {
+      "id": "voice_turn_g2g_latency",
+      "title": "Voice Turn Glass-to-Glass Latency",
+      "description": "99.0% of voice turns complete glass-to-glass within 2400ms (p95 target <= 1400ms; TTFW p95 <= 2000ms).",
+      "sliType": "latency",
+      "source": "ferni_events.voice_trace_spans",
+      "target": 0.99,
+      "errorBudget": 0.01,
+      "windowDays": 30,
+      "thresholdMs": 2400,
+      "p95TargetMs": 1400,
+      "ttfwP95TargetMs": 2000,
+      "minEvents": {
+        "shortWindow": 20,
+        "longWindow": 100
+      },
+      "bypassMinEventsGuard": false
+    },
+    {
+      "id": "voice_call_completion",
+      "title": "Voice Call Completion",
+      "description": "99.5% of voice calls connect cleanly without abnormal drop (< 1.0% abnormal drop rate).",
+      "sliType": "availability",
+      "source": "ferni_events.call_events",
+      "target": 0.995,
+      "errorBudget": 0.005,
+      "windowDays": 30,
+      "minEvents": {
+        "shortWindow": 10,
+        "longWindow": 50
+      },
+      "bypassMinEventsGuard": false
+    },
+    {
+      "id": "tts_gateway_reliability",
+      "title": "TTS Gateway Reliability",
+      "description": "99.5% of Cartesia TTS requests complete without timeout or error (p95 TTFB <= 350ms).",
+      "sliType": "reliability",
+      "source": "ferni_events.turn_metrics",
+      "target": 0.995,
+      "errorBudget": 0.005,
+      "windowDays": 30,
+      "p95TargetMs": 350,
+      "minEvents": {
+        "shortWindow": 20,
+        "longWindow": 100
+      },
+      "bypassMinEventsGuard": false
+    },
+    {
+      "id": "llm_turn_reliability",
+      "title": "LLM Turn Reliability",
+      "description": "99.5% of Gemini LLM turns succeed without 5xx or timeout (p95 TTFT <= 650ms).",
+      "sliType": "reliability",
+      "source": "ferni_events.turn_metrics",
+      "target": 0.995,
+      "errorBudget": 0.005,
+      "windowDays": 30,
+      "p95TargetMs": 650,
+      "minEvents": {
+        "shortWindow": 20,
+        "longWindow": 100
+      },
+      "bypassMinEventsGuard": false
+    },
+    {
+      "id": "synthetic_canary_health",
+      "title": "Synthetic Voice Canary Health",
+      "description": "99.0% of 24/7 synthetic real-audio voice canary probes pass with 0 consecutive silent-output runs.",
+      "sliType": "canary",
+      "source": "ferni_events.canary_probe_runs",
+      "target": 0.99,
+      "errorBudget": 0.01,
+      "windowDays": 30,
+      "minEvents": {
+        "shortWindow": 1,
+        "longWindow": 1
+      },
+      "bypassMinEventsGuard": true
+    },
+    {
+      "id": "ui_api_availability",
+      "title": "UI API Availability",
+      "description": "99.9% non-5xx responses on john-bogle-ui Cloud Run service (p95 latency <= 800ms).",
+      "sliType": "availability",
+      "source": "cloud_run.john_bogle_ui",
+      "target": 0.999,
+      "errorBudget": 0.001,
+      "windowDays": 30,
+      "p95TargetMs": 800,
+      "minEvents": {
+        "shortWindow": 50,
+        "longWindow": 200
+      },
+      "bypassMinEventsGuard": false
+    }
+  ]
+}

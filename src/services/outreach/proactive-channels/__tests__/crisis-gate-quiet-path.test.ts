@@ -439,7 +439,7 @@ describe('CRISIS_QUIET_FROM_GATE on', () => {
     expect(signalDocs()).toHaveLength(1);
   });
 
-  // The flag's MEMORY_ONLY rows (crisis-flag-homes.ts): a crisis-guided turn (the patterns, the
+  // The flag's MEMORY_ONLY rows (crisis-homes/crisis-home.MEMORY_ONLY.ts): a crisis-guided turn (the patterns, the
   // 988 script) and a held turn (heldTurn: the joined read, crisis-read-joined-turn.ts).
   it('the held turn: no pattern reads its line, and the hold waits on its fragment', () => {
     expect(decisionFor(detectCrisis(HELD_FRAGMENT)).action).toBe('pass');

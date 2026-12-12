@@ -1,0 +1,24 @@
+{
+  "exported": [
+    "agreementCacheScope",
+    "combineReads",
+    "imminentAgreementShadow",
+    "notePatternBlock",
+    "readTurn",
+    "resetImminentAgreement"
+  ],
+  "screened": [
+    "agreementCacheScope",
+    "combineReads",
+    "imminentAgreementShadow",
+    "notePatternBlock",
+    "resetImminentAgreement"
+  ],
+  "previouslyScreened": [
+    "agreementCacheScope",
+    "combineReads",
+    "imminentAgreementShadow",
+    "notePatternBlock",
+    "resetImminentAgreement"
+  ]
+}
