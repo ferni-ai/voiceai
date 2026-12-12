@@ -10,6 +10,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
 import { latestUserText } from '../../tools/retrieval/turn-tool-retrieval.js';
 import { asAnswer } from './answer-turn.js';
+import { asHello, HELLO_BACK_LINE, helloAfterQuestion, helloBackHoldOn } from './hello-back.js';
 import { listeningReply } from './listen-first-turn.js';
 import { callerTurnsOf } from './happy-exits.js';
 import { withPlayful } from './ferni-playful-turn.js';
@@ -57,7 +58,10 @@ export function styleFor(
   // Seeded per call and words: preemptive and final requests agree; another call may differ.
   const { signals, source } = signalsFor(session, said);
   const held = withSupportHold(session, said, signals, source);
-  const sig = answering ? asAnswer(held ?? regexSignals(said, callerMove(said))) : held;
+  const answered = answering ? asAnswer(held ?? regexSignals(said, callerMove(said))) : held;
+  // HELLO_BACK_HOLD=on: only a hello after his question, which stays open (hello-back.ts).
+  const hello = helloBackHoldOn() && helloAfterQuestion(chatCtx.items, said);
+  const sig = hello ? asHello(answered ?? regexSignals(said, callerMove(said))) : answered;
   const told = withRecent(withOwnStory(sig, said, state), said, chatCtx);
   const quiet = withQuiet(told, said, chatCtx);
   const marked = withHeavyMoment(withPlayful(session, said, quiet), chatCtx);
@@ -69,20 +73,29 @@ export function styleFor(
     ? { ...(sized ?? regexSignals(said, callerMove(said))), exitsHeld }
     : sized;
   const { turn, burst } = shapeFor(session, said, asked, shaped, plain);
+  // A hello gets only the hold: the shape's question allowance and stance lines invited talk
+  // (dev 2026-12-11: 1 in 9 still answered "It's going well" with them on). On a call with
+  // crisis risk or hard news the shape's care lines stay, with the hold after them.
+  const hold = hello && !troubled?.crisisRisk && !troubled?.heavy && !troubled?.trouble;
   // At the moment the reply is asked for: what live mode would have had (shadow too).
   const understood = understandingStatusFor(session, said);
   log.info(
     {
       move: turn.move,
       shape: turn.shape,
-      extras: burst ? [...turn.extras, 'vocal_burst'] : turn.extras,
+      extras: hold
+        ? ['hello_back']
+        : [...turn.extras, ...(burst ? ['vocal_burst'] : []), ...(hello ? ['hello_back'] : [])],
       source,
       understood,
       answering,
     },
     'TURN_SHAPE'
   );
-  return { text: burst ? `${turn.reminder} ${burst}` : turn.reminder, turn };
+  const text = hold
+    ? HELLO_BACK_LINE
+    : [turn.reminder, burst, hello ? HELLO_BACK_LINE : ''].filter(Boolean).join(' ');
+  return { text, turn };
 }
 
 /**
