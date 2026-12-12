@@ -42,12 +42,12 @@ export function mapProsodyToVoiceFeatures(
     voiceFeatures.pitchVariance = prosody.pitchVariance;
   }
 
-  // Energy: audio-prosody emits energyMean in dB (typically -60..0), while biomarker
-  // thresholds expect normalized [0, 1]. Convert negative dB values linearly and clamp.
+  // Energy: audio-prosody emits energyMean in dBFS (-60..0, where 0 dBFS is peak loudness),
+  // while biomarker thresholds expect normalized [0, 1]. Convert <= 0 dBFS linearly and clamp.
   if (typeof prosody.energyMean === 'number' && !Number.isNaN(prosody.energyMean)) {
     const raw = prosody.energyMean;
     voiceFeatures.energy =
-      raw < 0 ? Math.max(0, Math.min(1, (raw + 60) / 60)) : Math.max(0, Math.min(1, raw));
+      raw <= 0 ? Math.max(0, Math.min(1, (raw + 60) / 60)) : Math.max(0, Math.min(1, raw));
   }
 
   // Voice quality

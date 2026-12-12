@@ -1,13 +1,15 @@
 /**
  * Live windowed prosody & voice biomarker updater for active calls.
  *
- * Runs periodically inside the audio frame loop (instead of waiting for
- * call disconnect) so `userData.voiceEmotion` and `userData.voiceBiomarkers`
- * are populated mid-call for context builders, pause nods, and empathy.
+ * Gated behind `VOCAL_BIOMARKER_SIDECAR` or `BACKGROUND_VOICE_EMOTION` (both off by default).
+ * When enabled, runs periodically inside the audio frame loop to refresh in-memory
+ * `userData.voiceEmotion` and `userData.voiceBiomarkers` mid-call without triggering
+ * end-of-utterance persistence, learning, or data-channel fan-out.
  *
  * @module agents/voice-agent/live-prosody-updater
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   getVoiceBiomarkerPipeline,
   mapProsodyToVoiceFeatures,
@@ -20,7 +22,7 @@ const LIVE_ANALYSIS_INTERVAL_MS = 2500;
 export interface LiveProsodyCallbacks {
   readonly userId?: string;
   readonly userData?: UserData;
-  readonly onVoiceEmotion: (emotion: VoiceEmotionResult) => Promise<void>;
+  readonly env?: Env;
   readonly onDebug: (fields: Record<string, unknown>, msg: string) => void;
 }
 
@@ -29,10 +31,12 @@ export class LiveProsodyUpdater {
   private inFlight = false;
 
   maybeUpdate(
-    prosodyAnalyzer: { analyze(): VoiceEmotionResult | null } | null,
+    prosodyAnalyzer: { analyze: () => VoiceEmotionResult | null } | null,
     callbacks: LiveProsodyCallbacks,
     now = Date.now()
   ): void {
+    const env = callbacks.env ?? process.env;
+    if (!flagOn('VOCAL_BIOMARKER_SIDECAR', env) && !flagOn('BACKGROUND_VOICE_EMOTION', env)) return;
     if (!prosodyAnalyzer || !callbacks.userData || this.inFlight) return;
     if (this.lastRunAt === null) {
       this.lastRunAt = now;
@@ -47,7 +51,7 @@ export class LiveProsodyUpdater {
   }
 
   private async run(
-    prosodyAnalyzer: { analyze(): VoiceEmotionResult | null },
+    prosodyAnalyzer: { analyze: () => VoiceEmotionResult | null },
     callbacks: LiveProsodyCallbacks
   ): Promise<void> {
     try {
@@ -59,14 +63,10 @@ export class LiveProsodyUpdater {
         const voiceFeatures = mapProsodyToVoiceFeatures(voiceEmotion.prosody);
         if (voiceFeatures) {
           const pipeline = getVoiceBiomarkerPipeline();
-          callbacks.userData.voiceBiomarkers = await pipeline.analyze(
-            voiceFeatures,
-            callbacks.userId
-          );
+          const biomarkers = await pipeline.analyze(voiceFeatures, callbacks.userId);
+          callbacks.userData.voiceBiomarkers = biomarkers;
         }
       }
-
-      await callbacks.onVoiceEmotion(voiceEmotion);
     } catch (error) {
       callbacks.onDebug({ error: String(error) }, 'Live prosody update skipped');
     }

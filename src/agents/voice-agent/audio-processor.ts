@@ -349,8 +349,6 @@ export async function processAudioStream(
         liveProsodyUpdater.maybeUpdate(prosodyAnalyzer, {
           userId,
           userData,
-          onVoiceEmotion: (ve) =>
-            processVoiceEmotion(ve, { sessionId, userId, userData, sendDataMessage, logger }),
           onDebug: (fields, msg) => logger.debug(fields, msg),
         });
       }

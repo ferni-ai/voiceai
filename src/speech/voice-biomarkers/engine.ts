@@ -82,7 +82,6 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
       });
     }
 
-    // Detect fatigue
     const fatigueConfidence = this.detectFatigue(features);
     if (fatigueConfidence > BIOMARKER_MIN_CONFIDENCE) {
       biomarkers.push({
@@ -93,8 +92,6 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
         detectedAt: now,
       });
     }
-
-    // Detect anxiety
     const anxietyConfidence = this.detectAnxiety(features);
     if (anxietyConfidence > BIOMARKER_MIN_CONFIDENCE) {
       biomarkers.push({
@@ -172,7 +169,12 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
     if (userId) {
       const history = stateHistory.get(userId) || [];
       history.push(state);
+      if (stateHistory.has(userId)) stateHistory.delete(userId);
       stateHistory.set(userId, history.length > 50 ? history.slice(-50) : history);
+      if (stateHistory.size > 500) {
+        const oldest = stateHistory.keys().next().value;
+        if (oldest !== undefined) stateHistory.delete(oldest);
+      }
     }
     log.debug(
       { primary: state.primary, biomarkerCount: biomarkers.length, stressLevel, energyLevel },
