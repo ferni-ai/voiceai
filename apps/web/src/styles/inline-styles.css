@@ -3823,14 +3823,9 @@ body {
 
 .avatar-lid-overlay .lid-top,
 .avatar-lid-overlay .lid-bottom {
-  fill: #ffffff; /* the white cap carries the expression (Seth 10-23); midnight: ivory, never the face */
+  /* Cutouts: the page colour carves the head, so the caps never sit on top of it (Seth 12-07) */
+  fill: var(--color-background-primary, #faf8f5);
   /* no CSS transition on d: GSAP owns the dome motion */
-}
-[data-theme='midnight'] .avatar-lid-overlay :is(.lid-top, .lid-bottom) { fill: #e6dfd4; }
-.avatar-lid-overlay .lid-rim {
-  stroke: var(--persona-primary);
-  stroke-width: 1px;
-  opacity: 0.35;
 }
 
 /* NOTE: .brow-left, .brow-right removed - they caused visual artifacts (dark oval above eyes) */

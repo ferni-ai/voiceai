@@ -1,10 +1,13 @@
 /**
- * Lid colour: the lids are a white "cap" that carries the expression (Seth, 2026-10-23;
- * the page colour vanished on midnight). Zen is pure white; midnight softens it to warm
- * ivory, because pure white glared on the dark page (Seth, same day). The CSS rules in
- * inline-styles.css win over the SVG's fill attribute, which stays white. A second
- * fill injected by ferni-expressions read as the live rule and the iOS avatar
- * copied it (dark lids, 2026-10-20), so nothing else may set a lid fill.
+ * Lid colour: the caps are cutouts. They take the page colour, so they carve
+ * the head's top and bottom edge instead of sitting on top of it (Seth,
+ * 2026-12-07: "they should just be cutouts like we had a couple of months
+ * ago"; the 2026-10-11 rule). Solid white caps (2026-10-23) and the persona
+ * rim (2026-10-29) read as pads laid over the head. The CSS rule in
+ * inline-styles.css wins over the SVG's fill attribute, which is the zen page
+ * colour as a fallback. A second fill injected by ferni-expressions read as the
+ * live rule and the iOS avatar copied it (2026-10-20), so nothing else may set
+ * a lid fill.
  */
 
 import { readFileSync } from 'node:fs';
@@ -14,29 +17,23 @@ import { describe, expect, it } from 'vitest';
 const read = (path: string): string => readFileSync(resolve(__dirname, '../../../', path), 'utf8');
 
 describe('lid colour', () => {
-  it('inline-styles.css fills the lids solid white, never a theme colour', () => {
-    const rule = /\.avatar-lid-overlay \.lid-top,\s*\.avatar-lid-overlay \.lid-bottom \{([^}]*)\}/.exec(
-      read('src/styles/inline-styles.css')
-    );
-    expect(rule?.[1]).toMatch(/fill:\s*#ffffff\s*;/i);
-    expect(rule?.[1]).not.toMatch(/fill:\s*var\(/);
-  });
-
-  it('midnight softens the cap to a light ivory: lighter than the page, not pure white', () => {
+  it('inline-styles.css fills the caps with the page colour, in every theme', () => {
     const css = read('src/styles/inline-styles.css');
-    const rule = /\[data-theme='midnight'\] \.avatar-lid-overlay :is\(\.lid-top, \.lid-bottom\) \{\s*fill:\s*(#[0-9a-f]{6})/i.exec(css);
-    expect(rule).not.toBeNull();
-    const hex = (rule?.[1] ?? '#000000').slice(1);
-    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    expect(luminance).toBeGreaterThan(0.6); // still reads as a light cap on #14110e
-    expect(luminance).toBeLessThan(0.95); // not the pure white that glared
+    const rule = /\.avatar-lid-overlay \.lid-top,\s*\.avatar-lid-overlay \.lid-bottom \{([^}]*)\}/.exec(css);
+    expect(rule?.[1]).toMatch(/fill:\s*var\(--color-background-primary\b/);
+    // No theme paints its own cap colour on top of the cutout
+    expect(css).not.toMatch(/\[data-theme='midnight'\] \.avatar-lid-overlay[^{]*\{[^}]*fill:/);
   });
 
-  it('the lid paths themselves are white, so a missing stylesheet still shows white caps', () => {
+  it('no rim outlines the head where it is cut away', () => {
+    expect(read('src/styles/inline-styles.css')).not.toMatch(/\.lid-rim\b/);
+    expect(read('src/ui/ferni-expressions.ui.ts')).not.toMatch(/lid-rim/);
+  });
+
+  it('the lid paths fall back to the zen page colour without the stylesheet', () => {
     const src = read('src/ui/ferni-expressions.ui.ts');
     const fills = [...src.matchAll(/<path class="lid-(?:top|bottom)"[^>]*\sfill="([^"]*)"/g)].map((m) => m[1]);
-    expect(fills).toEqual(['#ffffff', '#ffffff']);
+    expect(fills).toEqual(['#faf8f5', '#faf8f5']);
   });
 
   it('the injected expression styles set no lid fill of their own', () => {
