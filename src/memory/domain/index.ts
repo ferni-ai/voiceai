@@ -7,6 +7,7 @@
  */
 
 export { couldBePerson, nameAsSaid } from './person-name.js';
+export { containsContactData } from './contact-data.js';
 export { placeAfter, properNameAsSaid } from './place-name.js';
 export {
   groupOf,
@@ -17,3 +18,4 @@ export {
   relationOf,
 } from './person-key.js';
 export { relationWordNearest, relationWords } from './person-key.js';
+export type { RelationGroup } from './person-key.js';

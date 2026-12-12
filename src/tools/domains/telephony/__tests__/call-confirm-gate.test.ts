@@ -179,6 +179,18 @@ describe('calls on behalf wait for the caller', () => {
     expect(dials()).toBe(0);
   });
 
+  it('names a refused number in its own reply, never in the shared reason (#5117)', async () => {
+    const say = async (phoneNumber: string): Promise<unknown> =>
+      liveCall().call('callOnBehalf', { ...CALL_DR_LEE, phoneNumber }, 'c1');
+    expect(await say('12345')).toBe(
+      'Nothing was dialed: that isn\'t a valid US phone number ("12345").'
+    );
+    expect(await say('1-900-555-0100')).toBe(
+      'Nothing was dialed: that\'s a premium-rate number, which I won\'t dial ("1-900-555-0100").'
+    );
+    expect(dials()).toBe(0);
+  });
+
   it('an emergency or N11 number in any spelling is refused as one: dial it yourself', async () => {
     for (const [phoneNumber, number] of [
       ['+1911', '911'],

@@ -28,15 +28,18 @@ import * as cartesia from '@livekit/agents-plugin-cartesia';
 import * as google from '@livekit/agents-plugin-google';
 import { geminiBillingLabels, labelLlmChat } from '../../config/gemini-billing-labels.js';
 import { geminiLocation, vertexBaseUrl } from '../../config/vertex-endpoint.js';
+import { withTraceparentHttpOptions } from '../../observability/tracing/outbound-trace-headers.js';
+import { rejectsMinimalThinking } from '../../config/thinking-defaults.js';
 import { listedNow } from '../../config/seth-teammate.js';
 import { ALL_CANONICAL_IDS, DISPLAY_NAMES } from '../../personas/persona-ids.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createCachedDeclarationsLLM, sharedDeclarationCache } from './gemini-declarations.js';
 import { FastLaneLLM, fastLaneEnabled } from './fast-lane.js';
 import { HedgedLLM } from './hedged-llm.js';
-import { afterToolHedgeMs } from './after-tool-hedge.js';
+import { afterToolHedgeMs, resolveMindPacedHedgeMs } from './after-tool-hedge.js';
 import { installVertexKeepAlive } from './vertex-keepalive.js';
 import { watchSttStream } from './stt-audio-diagnostics.js';
+import { multimodalEotInkProfile } from '../../speech/turn-taking/index.js';
 import type {
   AgentSessionTurnDetection,
   LLMModelConfig,
@@ -236,14 +239,15 @@ export function cascadeThinking(
 
 /**
  * The lowest thinking level the model accepts, unless CASCADE_LLM_THINKING
- * names one. gemini-3.8-flash rejects MINIMAL with a 400 (measured
- * 2026-09-27); at LOW its first text took ~2.2s median vs ~0.9s for
- * gemini-3.5-flash at MINIMAL, with 64 tools and the full Ferni prompt.
+ * names one. gemini-3.8 and gemini-4 reject MINIMAL with a 400
+ * (rejectsMinimalThinking), which left every reply empty. At LOW gemini-3.8-flash's
+ * first text took ~2.2s median vs ~0.9s for gemini-3.5-flash at MINIMAL, with
+ * 64 tools and the full Ferni prompt (2026-09-27).
  */
 function cascadeThinkingLevel(model: string, env: Env): ThinkingLevel {
   const named = env.CASCADE_LLM_THINKING?.toUpperCase();
   if (named && named in ThinkingLevel) return ThinkingLevel[named as keyof typeof ThinkingLevel];
-  return /^gemini-3\.8/.test(model) ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL;
+  return rejectsMinimalThinking(model) ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL;
 }
 
 /**
@@ -266,7 +270,7 @@ export function buildCascadeHedge(env: Env = process.env): {
   const model = env.CASCADE_LLM_BACKUP_MODEL || 'gemini-3.5-flash-lite';
   const primary = buildCascadeLLMOptions(env);
   if (model === primary.model) return null;
-  const afterTool = afterToolHedgeMs(env);
+  const afterTool = resolveMindPacedHedgeMs(env, afterToolHedgeMs(env));
   return {
     hedgeAfterMs,
     ...(afterTool !== undefined && { afterToolHedgeMs: afterTool }),
@@ -334,7 +338,7 @@ export function buildCascadeSTTOptions(
     model: env.CASCADE_STT_MODEL || 'ink-2',
     language: env.CASCADE_STT_LANGUAGE || 'en',
     ...(env.CASCADE_STT_BASE_URL && { baseUrl: env.CASCADE_STT_BASE_URL }),
-    turnDetection: inkTurnProfile(env),
+    turnDetection: multimodalEotInkProfile(inkTurnProfile(env), caller, env),
     ...(caller.phone && phoneAudioMode(env) && { sampleRate: 8000 }),
   };
 }
@@ -346,15 +350,12 @@ export class CartesiaCascadeProvider implements ModelProvider {
   hasNativeFunctionCalling(): boolean {
     return true;
   }
-
   needsJsonWorkaround(): boolean {
     return false;
   }
-
   hasBuiltInTurnDetection(): boolean {
     return false;
   }
-
   getPromptModules(): PromptModuleConfig {
     return {
       includeFunctionCallingBase: false,
@@ -366,7 +367,6 @@ export class CartesiaCascadeProvider implements ModelProvider {
       modelInstructionsInAgentPrompt: true,
     };
   }
-
   getTokenLimit(): number {
     return 32768;
   }
@@ -404,8 +404,11 @@ export class CartesiaCascadeProvider implements ModelProvider {
     // Every cascade model is on Vertex (vertexai: true), which takes billing labels.
     const labels = geminiBillingLabels();
     const gemini = (o: CascadeLLMOptions): google.LLM => {
-      // Each model's host follows its own location (a backup may be elsewhere): vertex-endpoint.ts.
-      const pinned = { ...o, httpOptions: { baseUrl: vertexBaseUrl(o.location) } };
+      // Each model's host follows its own location; propagate W3C traceparent when tracing is on.
+      const pinned = {
+        ...o,
+        httpOptions: withTraceparentHttpOptions({ baseUrl: vertexBaseUrl(o.location) }),
+      };
       return labelLlmChat(
         declarations ? createCachedDeclarationsLLM(pinned, declarations) : new google.LLM(pinned),
         labels

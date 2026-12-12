@@ -47,6 +47,7 @@ import {
   worldFactLinesFor,
   worldFactsNoteFor,
 } from '../../intelligence/world-model/temporal/in-call-load.js';
+import { withoutHeldWorldFacts } from './crisis-world-facts.js';
 import { internalsIntentFor } from './internals-intent.js';
 import { pushesInternals, type InternalsTurn } from './no-invented-internals.js';
 import { getDeliberator } from './deliberation.js';
@@ -261,8 +262,8 @@ function buildTurnReminder(
     safe.attunementNote(chatCtx, session, { careful: held }),
     // COMMITMENT_INVITE=on: one small step, once a call; after the self-share, so it wins.
     attempt('invite', () => inviteFor(chatCtx, session, words, options.shape === false), ''),
-    // GOOD_NEWS_BIGGER=on: own words, no echo, one question about the moment; after the pace note.
-    safe.goodNewsNote(words, callerTurnsOf(chatCtx), { crisis: options.shape === false, session }),
+    // GOOD_NEWS_BIGGER=on: one question about the moment; else BIDS_TURN_TOWARD=on (never held).
+    safe.newsNote(words, callerTurnsOf(chatCtx), { crisis, session, held }),
     // CALLER_SETS_DEPTH=on: they played heavy news down; take their lead (caller-sets-depth.ts).
     safe.callerSetsDepthNote(words, callerTurnsOf(chatCtx), { crisis: options.shape === false }),
     // DIRECTOR_ESCALATE=on: a note given twice becomes a rule, last but repair; never if held.
@@ -271,7 +272,7 @@ function buildTurnReminder(
     // note above cancels it; none with crisis guidance or when they answered Ferni's question.
     !crisis && !answering ? safe.repairNoteFor(chatCtx, session, process.env, plain) : '',
   ].filter(Boolean);
-  const reminder = reminderText(session, words, turnNotes);
+  const reminder = reminderText(session, words, turnNotes, held);
   // What this request carries, for its TURN_RECEIPT (turn-receipt.ts): sizes and counts only.
   safe.noteReminder(session, {
     reminder,
@@ -287,9 +288,8 @@ function buildTurnReminder(
  * The notes as one reminder, after the world facts (WORLD_FACTS_IN_CALL=on); with CONTEXT_PACKET=on
  * the packet carries the same notes. A dropped identity note: the unverified reminder instead.
  */
-function reminderText(session: object, words: string, turnNotes: string[]): string {
-  // Where their life stands (in-call-load.ts); nothing when off. About the caller, so a failure
-  // counts as a dropped identity note.
+function reminderText(session: object, words: string, turnNotes: string[], held: boolean): string {
+  // Where their life stands; off or held+CRISIS_NO_MEMORY_RECALL=on (#4646) omits them.
   const caller = callerOf(session);
   const lifeAt = {
     now: Date.now(),
@@ -298,12 +298,9 @@ function reminderText(session: object, words: string, turnNotes: string[]): stri
     words,
   };
   const packet = contextPacketEnabled();
-  const facts = attempt(
-    'worldFacts',
-    () => (packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)]),
-    [] as string[],
-    IDENTITY
-  );
+  const world = (): string[] =>
+    packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)];
+  const facts = attempt('worldFacts', () => withoutHeldWorldFacts(world(), held), [], IDENTITY);
   // A dropped identity, owner or privacy note: until it can be built, the speaker is unverified,
   // and gets only SAFE notes: no world facts or packet memories (turn-note-guard.ts, #3091).
   const unverified = unverifiedReminder(turnNotes);

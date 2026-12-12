@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "HIGH_DISTRESS_VOICE_EMOTIONS",
+    "MODERATE_DISTRESS_VOICE_EMOTIONS",
+    "SEVERITY",
+    "replacesReply"
+  ],
+  "screened": [
+    "HIGH_DISTRESS_VOICE_EMOTIONS",
+    "MODERATE_DISTRESS_VOICE_EMOTIONS",
+    "SEVERITY",
+    "replacesReply"
+  ],
+  "previouslyScreened": [
+    "HIGH_DISTRESS_VOICE_EMOTIONS",
+    "MODERATE_DISTRESS_VOICE_EMOTIONS",
+    "SEVERITY",
+    "replacesReply"
+  ]
+}

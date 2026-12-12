@@ -24,7 +24,12 @@ import {
   getSpotifyAccessToken,
   isSpotifyConfigured,
 } from '../../../services/identity/spotify-auth.js';
-import { findTrack, searchByMood, searchItunes } from '../../../services/itunes.js';
+import {
+  findTrack,
+  MUSIC_UNREACHABLE,
+  searchByMood,
+  searchItunes,
+} from '../../../services/itunes.js';
 import { extractRoomFromQuery, mentionsSonos } from '../../../services/music/music-provider.js';
 import {
   getAirDJMoment,
@@ -38,7 +43,7 @@ import {
   getPlayfulMusicIntro,
   shouldReactToMusic,
 } from '../../../speech/music-reactions.js';
-import { getLogger } from '../../../utils/safe-logger.js';
+import { getLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { startWithin } from './music-start.js';
 import { listeningUnavailable, NOT_YOUR_SPOTIFY, notLinkedReply } from './music-honesty.js';
 import { noteMusicRequest, playAmbientMusic, resetAmbientSession } from './ambient-play.js';
@@ -110,7 +115,7 @@ export function detectMusicIntent(query: string): MusicIntent {
   for (const pattern of listeningPatterns) {
     if (pattern.test(q)) {
       getLogger().debug(
-        { query, pattern: pattern.source },
+        { query: replyForLog(query), pattern: pattern.source },
         '🎵 Detected LISTENING intent (explicit Spotify/device request)'
       );
       return 'listening';
@@ -124,7 +129,7 @@ export function detectMusicIntent(query: string): MusicIntent {
   // - "play me something chill" → ambient
   // - "I want to hear music" → ambient (not specific enough for Spotify)
   // - "play Taylor Swift" → ambient (previews, user can say "on Spotify" if they want full)
-  getLogger().debug({ query }, '🎵 AMBIENT intent (default - in-call iTunes previews)');
+  getLogger().debug({ query: replyForLog(query) }, '🎵 AMBIENT intent (default: iTunes previews)');
   return 'ambient';
 }
 
@@ -202,7 +207,7 @@ export async function playMusicUnified(query: string): Promise<string> {
 
   log.info(
     {
-      query,
+      query: replyForLog(query),
       intent,
       explicitSonos,
       roomName,
@@ -215,7 +220,7 @@ export async function playMusicUnified(query: string): Promise<string> {
   // Note: The LLM should route Sonos requests to playSonosMusic tool instead
   if (explicitSonos || roomName) {
     log.info(
-      { query, roomName, explicitSonos },
+      { query: replyForLog(query), roomName, explicitSonos },
       '🎵 Sonos mentioned - LLM should use playSonosMusic'
     );
     // Return helpful message - this shouldn't happen if tools are configured correctly
@@ -228,7 +233,7 @@ export async function playMusicUnified(query: string): Promise<string> {
   const musicAvailability = isMusicAvailable();
   if (!musicAvailability.available) {
     log.warn(
-      { query, reason: musicAvailability.reason },
+      { query: replyForLog(query), reason: musicAvailability.reason },
       '🎵 Music playback NOT available for this session'
     );
     // Return a clear message that tells the LLM music isn't working (not just one track)
@@ -237,18 +242,18 @@ export async function playMusicUnified(query: string): Promise<string> {
 
   // AMBIENT INTENT: Always use iTunes DJ mode (chains previews, always works)
   if (intent === 'ambient') {
-    log.info({ query }, '🎵 AMBIENT mode: Using iTunes DJ (chains previews)');
+    log.info({ query: replyForLog(query) }, '🎵 AMBIENT mode: Using iTunes DJ (chains previews)');
     return playAmbientMusic(query, musicConfig.spotifyLinked);
   }
 
   // LISTENING INTENT: Try Spotify first, graceful fallback
   if (musicConfig.spotifyLinked) {
-    log.info({ query }, '🎵 LISTENING mode: Trying Spotify...');
+    log.info({ query: replyForLog(query) }, '🎵 LISTENING mode: Trying Spotify...');
     const result = await playViaSpotify(query);
 
     // Check if Spotify failed due to device issue
     if (result.includes("can't play it yet") || result.includes('no active device')) {
-      log.info({ query }, '🎵 Spotify device unavailable, falling back to iTunes preview');
+      log.info({ query: replyForLog(query) }, '🎵 Spotify device unavailable, iTunes preview');
       return playViaItunesWithListeningFallback(query);
     }
 
@@ -256,7 +261,7 @@ export async function playMusicUnified(query: string): Promise<string> {
   }
 
   // No Spotify: say so (MUSIC_HONEST_WHEN_UNLINKED) or use iTunes with "listening" framing
-  log.info({ query }, '🎵 LISTENING mode: No Spotify, using iTunes preview');
+  log.info({ query: replyForLog(query) }, '🎵 LISTENING mode: No Spotify, using iTunes preview');
   return (await listeningUnavailable()) ?? playViaItunesWithListeningFallback(query);
 }
 
@@ -265,24 +270,19 @@ export async function playMusicUnified(query: string): Promise<string> {
  * Provides helpful context about the preview.
  */
 async function playViaItunesWithListeningFallback(query: string): Promise<string> {
-  const log = getLogger();
-  const result = await playViaItunes(query);
-
-  // If playback succeeded, add context about it being a preview
-  if (!result.includes("couldn't") && !result.includes('trouble')) {
-    // Extract track name from result if possible
-    const trackMatch = result.match(/"([^"]+)"/);
-    const trackName = trackMatch ? trackMatch[1] : 'that';
-
-    const fallbackResponses = [
-      `Here's a taste of ${trackName}... open Spotify to hear the full thing!`,
-      `Playing a preview... the full song is on Spotify if you open it yourself.`,
-      `Here's 30 seconds of ${trackName}. The full track's on Spotify when you're ready!`,
-    ];
-    return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
-  }
-
-  return result;
+  // Keyed on whether a preview really started, never on the reply's wording: a not-found,
+  // no-preview, unreachable or failed play is passed through as said.
+  const play: { track?: string } = {};
+  const result = await playViaItunes(query, undefined, (track) => {
+    play.track = track;
+  });
+  if (play.track === undefined) return result;
+  const fallbackResponses = [
+    `Here's a taste of ${play.track}... open Spotify to hear the full thing!`,
+    `Playing a preview of ${play.track}... the full song is on Spotify if you open it yourself.`,
+    `Here's 30 seconds of ${play.track}. The full track's on Spotify when you're ready!`,
+  ];
+  return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
 }
 
 /**
@@ -291,7 +291,11 @@ async function playViaItunesWithListeningFallback(query: string): Promise<string
  * 🎧 DJ-STYLE: If music is already playing, we do a smooth crossfade!
  * This makes Ferni feel like a real DJ - seamless track transitions.
  */
-export async function playViaItunes(query: string, personaId?: string): Promise<string> {
+export async function playViaItunes(
+  query: string,
+  personaId?: string,
+  onStarted?: (track: string) => void // called once, only when the preview really started
+): Promise<string> {
   const log = getLogger();
   const startTime = Date.now();
 
@@ -300,7 +304,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
   log.info(
     {
       timestamp: new Date().toISOString(),
-      query,
+      query: replyForLog(query),
       personaId,
       musicPlayerInitialized: musicPlayer.isInitialized(),
       musicPlayerSessionId: musicPlayer.getSessionId(),
@@ -313,13 +317,13 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
   // This provides a clear error message instead of "audio system isn't ready"
   if (!isMusicEnabled()) {
     log.warn(
-      { query, elapsed: Date.now() - startTime },
+      { query: replyForLog(query), elapsed: Date.now() - startTime },
       '🎵 [DIAG] Music feature is disabled (MUSIC_ENABLED=false)'
     );
     return `I'd love to play "${query}" for you, but music playback is currently disabled. Let's keep chatting instead!`;
   }
 
-  log.info({ query }, '🎵 [iTunes] Starting search...');
+  log.info({ query: replyForLog(query) }, '🎵 [iTunes] Starting search...');
 
   try {
     // Step 1: Search iTunes
@@ -329,18 +333,15 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
       found: result.found,
       trackName: result.track?.name,
       hasPreviewUrl: !!result.track?.previewUrl,
-      error: result.error,
+      error: replyForLog(result.error),
     });
 
     if (!result.found || !result.track) {
-      log.warn({ query, error: result.error }, '🎵 [iTunes] Track not found');
-      // 🎯 IMPROVED: More helpful suggestions
-      const suggestions = [
-        `Couldn't find "${query}". Try the artist name, or a different spelling?`,
-        `No results for "${query}". Maybe try just the song title or artist?`,
-        `"${query}" isn't in my catalog. Want to try something else?`,
-      ];
-      return result.error || suggestions[Math.floor(Math.random() * suggestions.length)];
+      log.warn(
+        { query: replyForLog(query), error: replyForLog(result.error) },
+        '🎵 [iTunes] Track not found'
+      );
+      return result.error ?? `Couldn't find "${query}". Try the artist name?`; // findTrack says why
     }
 
     const { track } = result;
@@ -397,7 +398,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
       log.warn(
         {
           timestamp: new Date().toISOString(),
-          query,
+          query: replyForLog(query),
           sessionId: currentMusicPlayer.getSessionId(),
           elapsed: Date.now() - startTime,
         },
@@ -413,7 +414,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
         log.error(
           {
             timestamp: new Date().toISOString(),
-            query,
+            query: replyForLog(query),
             trackName: track.name,
             playerState,
             sessionId,
@@ -531,6 +532,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
       },
       '🎵 [iTunes] ✅ NOW PLAYING'
     );
+    onStarted?.(track.name);
 
     // 🎧 DJ-STYLE RESPONSE: Different response for crossfade vs fresh start
     if (usedCrossfade) {
@@ -587,7 +589,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
 
     return `${intro}Here's "${track.name}" by ${track.artist}!${outro}`;
   } catch (error) {
-    getLogger().error({ error, query }, '🎵 [iTunes] EXCEPTION in playViaItunes');
+    log.error({ error, query: replyForLog(query) }, '🎵 [iTunes] EXCEPTION in playViaItunes');
     return 'I had trouble finding that song. Try a different one?';
   }
 }
@@ -597,7 +599,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
  * Dynamically imports Spotify module to avoid loading if not needed.
  */
 async function playViaSpotify(query: string): Promise<string> {
-  getLogger().info({ query }, '🎵 Playing via Spotify (full track)');
+  getLogger().info({ query: replyForLog(query) }, '🎵 Playing via Spotify (full track)');
 
   try {
     // Dynamically import Spotify to avoid circular deps
@@ -623,19 +625,19 @@ async function playViaSpotify(query: string): Promise<string> {
  */
 export async function searchMusic(query: string, limit = 5): Promise<string> {
   const results = await searchItunes(query, limit);
-
-  if (results.resultCount === 0) {
+  if (results.unavailable) return MUSIC_UNREACHABLE; // a failure, not a not-found (#4747)
+  const playable = results.results.filter((t) => t.previewUrl).slice(0, 5); // what can be read out
+  if (playable.length === 0) {
+    // Decided on that list, not on resultCount: hits with no preview offer nothing (#4777).
     const noResultsResponses = [
-      `Couldn't find anything matching "${query}". <break time=\"200ms\"/>Try a different search?`,
+      `Couldn't find anything playable for "${query}". <break time=\"200ms\"/>Try a different search?`,
       `Drawing a blank on "${query}". <break time=\"150ms\"/>Maybe try a different spelling or another song?`,
       `No luck with "${query}". <break time=\"200ms\"/>What else you got?`,
     ];
     return noResultsResponses[Math.floor(Math.random() * noResultsResponses.length)];
   }
 
-  const trackList = results.results
-    .filter((t) => t.previewUrl)
-    .slice(0, 5)
+  const trackList = playable
     .map((t, i) => `${i + 1}. "${t.trackName}" by ${t.artistName}`)
     .join('\n');
 
@@ -662,6 +664,7 @@ export async function suggestAndPlayMusic(mood: string): Promise<string> {
   }
 
   const result = await searchByMood(mood);
+  if (result.unavailable) return MUSIC_UNREACHABLE;
 
   if (!result.found || !result.track) {
     // Even the "not found" response can be playful
@@ -734,15 +737,11 @@ export function createMusicTools() {
         query: z.string().describe(getParameterDescription('playMusic', 'query')),
       }),
       execute: async ({ query }) => {
-        const log = getLogger();
+        const log = getLogger().child({ query: replyForLog(query) });
 
         // 🔍 DIAGNOSTIC: Log at INFO level at the VERY START to confirm LLM is calling this
         log.info(
-          {
-            timestamp: new Date().toISOString(),
-            query,
-            toolName: 'playMusic',
-          },
+          { timestamp: new Date().toISOString(), toolName: 'playMusic' },
           '🎵 [DIAG] ========== playMusic TOOL INVOKED BY LLM =========='
         );
 
@@ -750,7 +749,6 @@ export function createMusicTools() {
         const musicAvailability = isMusicAvailable();
         log.info(
           {
-            query,
             available: musicAvailability.available,
             reason: musicAvailability.reason,
             spotifyLinked: musicConfig.spotifyLinked,
@@ -763,8 +761,7 @@ export function createMusicTools() {
           const result = await playMusicUnified(query);
           log.info(
             {
-              query,
-              resultPreview: result.slice(0, 150),
+              resultPreview: replyForLog(result, 150),
               success: !result.includes("isn't available") && !result.includes("couldn't"),
             },
             '🎵 [DIAG] playMusic completed - check if music actually played'
@@ -772,7 +769,7 @@ export function createMusicTools() {
           return result;
         } catch (error) {
           log.error(
-            { query, error: String(error), stack: (error as Error).stack?.slice(0, 300) },
+            { error: String(error), stack: (error as Error).stack?.slice(0, 300) },
             '🎵 [DIAG] playMusic EXCEPTION'
           );
           // 🚨 IMPROVED: Clear error that helps LLM understand the issue

@@ -89,4 +89,54 @@ describe('PERSONA_VOICE', () => {
       expect(PERSONA_VOICE_LINES[persona], persona).not.toMatch(/["“”]/);
     }
   });
+
+  it('DEVILS_ADVOCATE_MODE: attaches persona lens for all 9 canonical bundles when allowed, and stays silent when off or blocked', () => {
+    const allowedSnapshot = {
+      state: 'none' as const,
+      suppressPlayfulSounds: false,
+      suppressCelebrations: false,
+      heavyCallSticky: false,
+      sessionPlayfulness: 'subtle' as const,
+    };
+
+    // Flag off: zero change even if devilsAdvocate is requested
+    expect(
+      personaVoiceNote(
+        'john-bogle',
+        { devilsAdvocate: true, snapshot: allowedSnapshot },
+        { PERSONA_VOICE: 'on', DEVILS_ADVOCATE_MODE: 'off' }
+      )
+    ).toBe('');
+
+    // Flag on + allowed snapshot: works for bundles outside the original 6 (e.g., john-bogle, joel-dickson, seth)
+    const bogleLens = personaVoiceNote(
+      'john-bogle',
+      { devilsAdvocate: true, snapshot: allowedSnapshot },
+      { PERSONA_VOICE: 'on', DEVILS_ADVOCATE_MODE: 'on' }
+    );
+    expect(bogleLens).toContain("Devil's Advocate (Henry):");
+
+    // Flag on + careful or blocked snapshot: fails closed
+    expect(
+      personaVoiceNote(
+        'alex-chen',
+        { careful: true, devilsAdvocate: true, snapshot: allowedSnapshot },
+        { PERSONA_VOICE: 'on', DEVILS_ADVOCATE_MODE: 'on' }
+      )
+    ).toBe('');
+    expect(
+      personaVoiceNote(
+        'john-bogle',
+        { devilsAdvocate: true, snapshot: { ...allowedSnapshot, state: 'watch' } },
+        { PERSONA_VOICE: 'on', DEVILS_ADVOCATE_MODE: 'on' }
+      )
+    ).toBe('');
+    expect(
+      personaVoiceNote(
+        'john-bogle',
+        { devilsAdvocate: true, snapshot: null },
+        { PERSONA_VOICE: 'on', DEVILS_ADVOCATE_MODE: 'on' }
+      )
+    ).toBe('');
+  });
 });

@@ -279,7 +279,7 @@ import { cancelConnectAttempt, connectWithTimeout } from './app/call-connect.js'
 import { onCallEnded, onCallStarted } from './app/call-end.js';
 import { wrapUpOwnsAgentLeaving, afterConversationEnd, playEndSound } from './app/call-end-paths.js';
 import { watchGoodbyeCeremony } from './app/conversation-continue.js';
-import { connectFailure } from './services/connect-failure.js';
+import { connectFailure, type ConnectFailure } from './services/connect-failure.js';
 import { showAgentLostPrompt, showAudioNotStartedPrompt } from './app/agent-lost-prompt.js';
 import { buildConversationUsageBody } from './services/call-payloads.js';
 import { connectGate, type ConnectGate } from './services/paywall.service.js';
@@ -383,6 +383,7 @@ import {
 
 // Data message handlers (extracted for file size)
 import { handleDataMessage, handleEngagementTrigger } from './app/data-message-handlers.js';
+import { createCallOrchestrator } from './app/call/call-orchestrator.js';
 
 // ============================================================================
 // APPLICATION CLASS
@@ -395,6 +396,7 @@ import { handleDataMessage, handleEngagementTrigger } from './app/data-message-h
 class VoiceAIApp {
   private isInitialized = false;
   private audioCleanup: (() => void) | null = null;
+  private callOrchestrator = createCallOrchestrator();
 
   // 🎵 Track connection/handoff time to filter out system sounds (stingers)
 
@@ -636,11 +638,15 @@ class VoiceAIApp {
       log.debug('AudioContext pre-init:', e);
     }
 
-    // Play connect sound (soundUI only - has debouncing for mobile)
-    try {
-      soundUI.play('connect');
-    } catch (e) {
-      log.debug('Sound play failed (OK on iOS):', e);
+    this.callOrchestrator.onCallTap(persona.id);
+
+    // Play connect sound only in legacy fallback (conductor holds sound until arrival)
+    if (!this.callOrchestrator.isActive()) {
+      try {
+        soundUI.play('connect');
+      } catch (e) {
+        log.debug('Sound play failed (OK on iOS):', e);
+      }
     }
 
     // One connecting status: the button says it (and cancels); the avatar waits
@@ -658,24 +664,7 @@ class VoiceAIApp {
     const outcome = await connectWithTimeout(connectionService, { tapAt });
 
     if (!outcome.ok) {
-      log.error('Connection failed:', outcome.failure.kind);
-      thinkingUI.hide();
-      waveformUI.setThinking(false);
-      messageUI.clear();
-      if (outcome.failure.kind === 'cancelled') return;
-
-      // One explanation with the action that fixes it (retry, sign in, allow mic)
-      // No failure sound: it isn't the person's fault
-      showCallNotice(outcome.failure, { onRetry: () => void this.connect() });
-
-      // Error recovery animation - shake the connect button
-      const connectBtn = document.getElementById('connectBtn');
-      if (connectBtn) {
-        connectBtn.classList.remove('error-shake');
-        void connectBtn.offsetWidth; // Force reflow
-        connectBtn.classList.add('error-shake');
-        setTimeout(() => connectBtn.classList.remove('error-shake'), 400);
-      }
+      this.handleConnectFailure(outcome.failure);
       return;
     }
 
@@ -708,9 +697,11 @@ class VoiceAIApp {
     // 📝 Start tracking this conversation for history
     conversationTracker.startSession(persona.id, persona.name);
 
-    // Celebrate the connection! 🎉
-    delightService.celebrateConnection();
-    delightService.haptic('medium');
+    // Celebrate the connection only when conductor is not driving arrival
+    if (!this.callOrchestrator.isActive()) {
+      delightService.celebrateConnection();
+      delightService.haptic('medium');
+    }
 
     // First connection gets extra celebration
     // Minimal, zen aesthetic - no celebration effects on connection
@@ -738,6 +729,27 @@ class VoiceAIApp {
         const message = greetingUI.getMilestoneMessage('conversations', convCount);
         messageUI.show(message, 'success', 4000);
       }, 5000);
+    }
+  }
+
+  private handleConnectFailure(failure: ConnectFailure): void {
+    log.error('Connection failed:', failure.kind);
+    thinkingUI.hide();
+    waveformUI.setThinking(false);
+    messageUI.clear();
+    if (failure.kind === 'cancelled') {
+      this.callOrchestrator.onHangUp();
+      this.callOrchestrator.onConnectionState('disconnected');
+      return;
+    }
+    this.callOrchestrator.onConnectFailed(failure.kind);
+    showCallNotice(failure, { onRetry: () => void this.connect() });
+    const connectBtn = document.getElementById('connectBtn');
+    if (connectBtn) {
+      connectBtn.classList.remove('error-shake');
+      void connectBtn.offsetWidth;
+      connectBtn.classList.add('error-shake');
+      setTimeout(() => connectBtn.classList.remove('error-shake'), 400);
     }
   }
 
@@ -808,7 +820,9 @@ class VoiceAIApp {
   private async performStandardDisconnect(skipSound = false): Promise<void> {
     // Close the room first so hang-up is instant; nothing below may block it.
     clearCallNotice();
+    this.callOrchestrator.onHangUp();
     await connectionService.disconnect();
+    this.callOrchestrator.onConnectionState('disconnected');
 
     // Stop waveform visualization
     waveformUI.stop();
@@ -2499,6 +2513,7 @@ class VoiceAIApp {
     };
     connectionService.setCallbacks({
       onStateChange: (state) => {
+        this.callOrchestrator.onConnectionState(state);
         // Update presence and waveform based on connection state
         if (state === 'connecting') {
           waveformUI.setThinking(true);
@@ -2518,25 +2533,17 @@ class VoiceAIApp {
 
       onAgentConnected: () => {
         const persona = appState.get('activePersona');
-        // No "{name} joined" toast: the face and the End call button announce him.
-
-        // Avatar reaction
-        presenceUI.bounce();
-
-        // 🎵 Play dramatic entrance sound when Ferni joins
-        soundUI.play('enter', 'arrival');
-
-        // 🎬 Expression: Excited greeting expression
-        ferniExpressions.heldPose('happy', 400);
-
-        // 🎭 NARRATIVE MAGIC: Trigger the full connection sequence!
-        // This orchestrates: glow pulse, haptics, celebration visual, ritual audio
         const isFirstConnection = !localStorage.getItem('voiceai_has_connected');
         if (isFirstConnection) {
           localStorage.setItem('voiceai_has_connected', 'true');
         }
+        // Single-writer arrival via call-machine + conductor (latched once per attempt).
+        if (this.callOrchestrator.onAgentConnected(persona.id, connectionService.getRoom())) return;
 
-        // Update narrative context with current persona
+        // Legacy fallback when the conductor has fallen back after repeated adapter errors
+        presenceUI.bounce();
+        soundUI.play('enter', 'arrival');
+        ferniExpressions.heldPose('happy', 400);
         updateNarrativeContext({
           personaId: persona.id as
             | 'ferni'
@@ -2548,29 +2555,22 @@ class VoiceAIApp {
             | 'nayan',
           totalConversations: isFirstConnection ? 0 : 1,
         });
-
-        // Play the appropriate story beat
-        // first_launch: Full welcome with ritual, haptics, glow
-        // connected: Standard connection celebration
         void playBeat(isFirstConnection ? 'first_launch' : 'connected');
-
-        // 🎭 Dispatch ferni:connected for Ritual Engine and other listeners
         document.dispatchEvent(new CustomEvent('ferni:connected'));
       },
 
       onAgentDisconnected: () => {
         if (wrapUpOwnsAgentLeaving()) return presenceUI.setSpeaking(false); // the goodbye or the reconnect prompt
-        messageUI.show(t('app.seeYouNextTime'), 'info', 2000);
         presenceUI.setSpeaking(false);
+        if (this.callOrchestrator.onAgentDisconnected()) return;
 
-        // 🎬 Expression: Warm farewell expression (soft, lingering)
+        messageUI.show(t('app.seeYouNextTime'), 'info', 2000);
         ferniExpressions.setExpression('empathetic', 400, 2000);
-
-        // 🎭 Dispatch ferni:disconnected for Ritual Engine
         document.dispatchEvent(new CustomEvent('ferni:disconnected'));
       },
 
       onDataMessage: (message) => {
+        this.callOrchestrator.onDataMessage(message);
         handleDataMessage(message);
         statsUI.incrementMessages();
       },
@@ -2705,6 +2705,7 @@ class VoiceAIApp {
         if (afterConversationEnd()) return void this.disconnect();
         log.warn('Call dropped unexpectedly', { reason });
         noteCallDropped();
+        this.callOrchestrator.onCallDropped(reason);
         void this.performStandardDisconnect().then(() =>
           showCallNotice(connectFailure('dropped'), { onRetry: () => void this.connect() })
         );
@@ -2713,6 +2714,7 @@ class VoiceAIApp {
       onAgentLost: () => {
         noteCallDropped();
         showAgentLostPrompt(liveCall);
+        this.callOrchestrator.onAgentLost('agent_lost');
       },
       // Ferni is here but none of his audio plays (services/audio-start-watch.ts)
       onAudioNotStarted: () => showAudioNotStartedPrompt(liveCall),
@@ -2724,17 +2726,13 @@ class VoiceAIApp {
     // FIX BUG: Store timeout ID for cleanup
     let handoffUITimeout: ReturnType<typeof setTimeout> | null = null;
 
-    handoffService.onHandoffStart((toPersona, _fromPersona) => {
+    handoffService.onHandoffStart((toPersona, fromPersona) => {
       log.debug('onHandoffStart:', { toPersona });
-
-      // Show shimmer effect on waveform
+      this.callOrchestrator.onHandoffStart(toPersona, fromPersona);
       waveformUI.setTransitioning(true);
-
-      // 🎬 Expression: Curious "thinking" expression during handoff
-      ferniExpressions.contemplation(1500);
-      // The progress indicator itself is ui/handoff-presence.ui.ts (heartbeat-driven).
-
-      // FIX BUG: Safety timeout - force hide UI after 20 seconds max
+      if (!this.callOrchestrator.isActive()) {
+        ferniExpressions.contemplation(1500);
+      }
       if (handoffUITimeout) clearTimeout(handoffUITimeout);
       handoffUITimeout = setTimeout(() => {
         log.warn('Safety timeout - forcing handoff UI cleanup');
@@ -2743,59 +2741,50 @@ class VoiceAIApp {
       }, 20000);
     });
 
-    // When handoff completes - agent is ready to speak
+    handoffService.onSoftOpenComplete((toPersona, fromPersona) => {
+      this.callOrchestrator.onHandoffSoftOpen(toPersona, fromPersona);
+    });
+
     handoffService.onHandoffComplete((toPersona) => {
       log.debug('onHandoffComplete:', { toPersona });
-
-      // FIX BUG: Clear safety timeout
+      this.callOrchestrator.onHandoffComplete(toPersona);
       if (handoffUITimeout) {
         clearTimeout(handoffUITimeout);
         handoffUITimeout = null;
       }
-
-      // End shimmer, return to normal
       waveformUI.setTransitioning(false);
-
-      // 🎬 Expression: New persona arrives with excited greeting
-      ferniExpressions.heldPose('happy', 500);
-
-      // Also make sure thinking is hidden
+      if (!this.callOrchestrator.isActive()) {
+        ferniExpressions.heldPose('happy', 500);
+      }
       thinkingUI.hide();
     });
 
-    // When handoff fails: hide indicator, restore persona (rollbackTo), show the error or decline
     handoffService.onHandoffFailed((error, targetPersona, rollbackTo, userMessage) => {
       log.error('onHandoffFailed:', { error, targetPersona, rollbackTo });
-      // FIX BUG: Clear safety timeout
+      this.callOrchestrator.onHandoffFailed(rollbackTo);
       if (handoffUITimeout) {
         clearTimeout(handoffUITimeout);
         handoffUITimeout = null;
       }
-
       waveformUI.setTransitioning(false);
-
-      // FIX AUDIT GAP #1: Restore waveform and other UI to rollback persona
       if (rollbackTo) {
         log.info('Restoring UI systems to rollback persona:', rollbackTo);
         waveformUI.setPersona(rollbackTo);
         gesturesUI.setCurrentPersona(rollbackTo);
         applyPersonaTheme(rollbackTo);
       }
-
       thinkingUI.hide();
       if (userMessage) toast.show({ message: userMessage, duration: 6000 });
       else messageUI.show(t('app.handoffFailed'), 'error', 3000);
     });
 
-    // When handoff is cancelled - hide indicator
     handoffService.onHandoffCancelled((targetPersona, reason) => {
       log.info('onHandoffCancelled:', { targetPersona, reason });
-      // FIX BUG: Clear safety timeout
+      this.callOrchestrator.onHandoffCancelled();
       if (handoffUITimeout) {
         clearTimeout(handoffUITimeout);
         handoffUITimeout = null;
       }
-
       waveformUI.setTransitioning(false);
       thinkingUI.hide();
     });
@@ -2830,8 +2819,9 @@ class VoiceAIApp {
       // Particles disabled for cleaner look
       // void agentParticlesUI.setPersona(newPersona.id);
 
-      // Play switch sound
-      soundUI.play('switch');
+      if (!this.callOrchestrator.isActive()) {
+        soundUI.play('switch');
+      }
 
       // Show entrance phrase or welcome message
       if (enhanced.isFirstMeeting && enhanced.entrancePhrase) {
@@ -3039,6 +3029,7 @@ class VoiceAIApp {
     disposeSpeechEventDispatcher();
     disposeMoodContext();
     disposeWeatherEffects();
+    this.callOrchestrator.dispose();
     ferniExpressions.dispose();
 
     // Dispose ambient experience managers

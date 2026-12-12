@@ -32,8 +32,7 @@
  * @module understanding/temporal/memory-time
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { calendarDaysSince, daysAgoInWords } from '../../utils/calendar-days.js';
-import { isValidTimeZone } from '../../utils/time-zone.js';
+import { agoInWords } from '../../utils/calendar-days.js';
 import * as C from './civil.js';
 import type { Tense } from './civil.js';
 import { eventState } from './event-state.js';
@@ -152,8 +151,8 @@ export function anyStillAhead(states: TimeState[]): boolean {
 
 /**
  * How long ago something was said, as a friend would put it: minutes under an
- * hour, hours under a day when the caller's zone is unknown, otherwise calendar
- * days where they are (daysAgoInWords).
+ * hour, otherwise calendar days where they are, or with no known zone only the
+ * hours or days passed (agoInWords).
  */
 export function whenSaid(savedAt: number, now: number, timeZone?: string): string {
   const ago = Math.max(0, now - savedAt);
@@ -161,10 +160,6 @@ export function whenSaid(savedAt: number, now: number, timeZone?: string): strin
   if (minutes < 2) return 'a minute ago';
   if (minutes < 15) return 'a few minutes ago';
   if (ago < C.HOUR_MS - 3 * C.MINUTE_MS) return `about ${Math.round(minutes / 5) * 5} minutes ago`;
-  if (!isValidTimeZone(timeZone) && ago < C.DAY_MS) {
-    const hours = Math.round(ago / C.HOUR_MS);
-    return hours <= 1 ? 'about an hour ago' : `about ${hours} hours ago`;
-  }
   if (ago < C.HOUR_MS) return 'about an hour ago';
-  return daysAgoInWords(calendarDaysSince(savedAt, now, timeZone));
+  return agoInWords(savedAt, now, timeZone);
 }

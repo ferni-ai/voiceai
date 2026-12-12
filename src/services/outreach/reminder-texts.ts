@@ -20,8 +20,9 @@
  * @module services/outreach/reminder-texts
  */
 
-import { flagOn } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
 import { isValidTimeZone, wallTimeIn, zonedWallTimeToUtc } from '../../utils/time-zone.js';
 import { isQuietHour } from '../follow-through/index.js';
 import { getFirestoreDb } from '../superhuman/firestore-utils.js';
@@ -107,6 +108,18 @@ const held = (r: ScheduledReminder, reason: string): GuardedTextOutcome => {
   return 'in-app';
 };
 
+function compileReminderBody(r: ScheduledReminder, env: Env): string {
+  const raw = reminderText(r);
+  return isOutreachVoiceCompilerOn(env)
+    ? compileOutreachMessage({
+        personaId: 'ferni',
+        channel: 'sms',
+        surface: 'reminder-texts',
+        draft: raw,
+      }).text
+    : raw;
+}
+
 /** Sends one reminder text through the guarded senders, or says to deliver it in the app. */
 export async function guardReminderText(
   r: ScheduledReminder,
@@ -126,7 +139,7 @@ export async function guardReminderText(
     // A reminder they set: it comes through with "Ferni can reach out" off (Seth, 2026-10-25)
     const t = {
       userId: r.userId,
-      body: reminderText(r),
+      body: compileReminderBody(r, deps.text.env),
       kind: 'reminder' as const,
       personSet: true,
     };
@@ -147,7 +160,7 @@ export async function guardReminderText(
   if (!flagOn('SCHEDULED_OUTREACH_THIRD_PARTY', deps.text.env)) return held(r, 'third-party-off');
 
   const zone = isValidTimeZone(r.timezone) ? r.timezone : undefined;
-  const body = reminderText(r);
+  const body = compileReminderBody(r, deps.text.env);
   const outcome = await deps.sendOther(
     { senderUserId: r.userId, toPhone: to, body, refId: r.id, zone },
     deps.text

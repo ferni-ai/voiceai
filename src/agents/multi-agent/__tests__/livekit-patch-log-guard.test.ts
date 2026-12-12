@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CALL, closing } from '../../voice-agent-entry/__tests__/log-guard.js';
 
-const PATCH = join(__dirname, '..', '..', '..', '..', 'patches', '@livekit__agents@1.9.3.patch');
+const PATCH = join(__dirname, '..', '..', '..', '..', 'patches', '@livekit__agents@1.11.1.patch');
 
 /**
  * Values that hold words: an STT alternative's `.text`, the SDK's transcript fields
@@ -144,7 +144,7 @@ describe('textLoggingCalls', () => {
   });
 });
 
-describe('patches/@livekit__agents@1.9.3.patch', () => {
+describe('patches/@livekit__agents@1.11.1.patch', () => {
   it('adds no log line that carries what was said', () => {
     expect(textLoggingLinesInPatch(readFileSync(PATCH, 'utf8'))).toEqual([]);
   });

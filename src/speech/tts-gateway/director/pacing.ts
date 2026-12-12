@@ -15,7 +15,7 @@
  */
 
 import { voiceHonorsProsodyTags } from '../../../config/voice-capabilities.js';
-import type { StableEmotion, Valence } from './emotion.js';
+import type { DirectorEmotion, Valence } from './emotion.js';
 
 const TARGET: Record<Valence, number> = {
   heavy: 0.94,
@@ -29,7 +29,7 @@ const MAX_SPEED = 1.08;
 
 export interface SpeedInput {
   valence: Valence;
-  emotion?: StableEmotion;
+  emotion?: DirectorEmotion;
   voiceId: string;
   /** The previous reply's speed in this session (1 when none). */
   previous?: number;

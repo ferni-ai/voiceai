@@ -96,8 +96,6 @@ export {
 export {
   integrateContact,
   integrateCommitment,
-  integrateRelationshipMention,
-  processConversationTurn,
   syncFromSuperhumanService,
   migrateUserData,
 } from './integration.js';

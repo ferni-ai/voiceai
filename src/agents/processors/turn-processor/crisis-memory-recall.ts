@@ -8,14 +8,16 @@
  * one included: a note from an earlier ordinary turn too. With the flag on:
  *
  * - a line with crisis words, or a call with risk noted or a read in flight, runs no memory
- *   search at all (skipsRecall, turn-handler.ts);
+ *   search at all (skipsRecall, turn-handler.ts), and builds no recall note
+ *   (memory-recall-hook.ts noteFor);
  * - a turn whose own crisis read replaced, guided or eased the reply (crisisReadTurn, where no
  *   read counts as a crisis), or a call with risk noted (a read that failed or came late notes
  *   it), builds its note without that memory;
- * - every other note carries, in its `extra`, its text without that memory, and a request the
- *   crisis gate takes crisis-held notes out of (recall-note.ts withoutCrisisHeldNotes: every
- *   guided request, every request on a call with risk noted, and a held reply whose read failed)
- *   gets that text instead.
+ * - every other note carries, in its `extra`, its text without that memory (recall's general
+ *   note and the mind note, recall-note.ts callerMemoryNote, carry nothing: left out whole),
+ *   and a request the crisis gate takes crisis-held notes out of (recall-note.ts
+ *   withoutCrisisHeldNotes: every guided request, every request on a call with risk noted, and
+ *   a held reply whose read failed) gets that text instead.
  *
  * An ordinary turn's request is byte-equal to the flag off: the model never reads `extra`.
  *
@@ -28,6 +30,7 @@ import {
   crisisRiskThisCall,
   scoreCrisisLanguage,
 } from '../../../services/safety/index.js';
+import { errorFields } from '../../../utils/error-class.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { crisisReadTurn } from '../../voice-agent/crisis-turn-memory.js';
 import type { CrisisDetection } from '../types.js';
@@ -49,11 +52,30 @@ const isRecalledMemory = carriesCallerMemory;
 export function skipsRecall(sessionId: string | undefined, said: string, env: Env = process.env) {
   if (!crisisNoMemoryRecallOn(env)) return false;
   try {
-    return (!!sessionId && crisisRiskThisCall(sessionId)) || scoreCrisisLanguage(said).isCrisis;
+    const callRisk = !!sessionId && crisisRiskThisCall(sessionId);
+    const crisisWords = scoreCrisisLanguage(said).isCrisis;
+    if (callRisk && !crisisWords) countOrdinarySkip(sessionId);
+    return callRisk || crisisWords;
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis recall check failed; skipping the memory search');
+    // The error's class and status only: a message could quote the caller's line.
+    log.warn(errorFields(error), 'Crisis recall check failed; skipping the memory search');
     return true;
   }
+}
+
+/** Skips on lines the patterns read as ordinary, in this process. */
+let ordinarySkips = 0;
+
+/**
+ * Counts a skip the call's risk caused on a line the patterns read as ordinary, words-free.
+ * `why` tells risk noted on the call apart from only a read still in flight: preemptive replies
+ * start the gate's read before a turn's later final arrives, so 'read_in_flight' on ordinary
+ * turns is the over-hold the dev count must show near zero before the flag goes on in prod.
+ */
+function countOrdinarySkip(sessionId: string | undefined) {
+  ordinarySkips += 1;
+  const why = sessionId && crisisRiskNoted(sessionId) ? 'risk_noted' : 'read_in_flight';
+  log.info({ sessionId, why, ordinarySkips }, 'CRISIS_RECALL_ORDINARY_SKIP');
 }
 
 /** Whether this turn's note leaves recalled memory out. A check that throws leaves it out. */
@@ -61,7 +83,7 @@ function memoryHeldOnTurn(crisis: CrisisDetection | undefined, sessionId: string
   try {
     return crisisReadTurn(crisis) || (!!sessionId && crisisRiskNoted(sessionId));
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis memory check failed; holding recalled memory');
+    log.warn(errorFields(error), 'Crisis memory check failed; holding recalled memory');
     return true;
   }
 }

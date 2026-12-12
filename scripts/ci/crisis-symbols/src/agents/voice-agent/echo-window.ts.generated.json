@@ -1,0 +1,5 @@
+{
+  "exported": ["getEchoPreventionCooldownMs", "recordEchoDetectionForLearning"],
+  "screened": ["getEchoPreventionCooldownMs", "recordEchoDetectionForLearning"],
+  "previouslyScreened": ["getEchoPreventionCooldownMs", "recordEchoDetectionForLearning"]
+}

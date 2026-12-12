@@ -10,9 +10,11 @@
 
 import { randomUUID } from 'crypto';
 import type { CollectionReference, Firestore } from '@google-cloud/firestore';
-import type {
-  FutureLetter,
-  FutureLetterStore,
+import {
+  parseAudioCapsuleRef,
+  type AudioCapsuleRef,
+  type FutureLetter,
+  type FutureLetterStore,
 } from '../../tools/domains/engagement/future-letters.js';
 
 const str = (x: unknown): string | undefined => (typeof x === 'string' ? x : undefined);
@@ -26,7 +28,15 @@ function toFutureLetter(id: string, data: unknown): FutureLetter | null {
   const deliverAt = str(d.deliverAt);
   if (!body || !writtenAt || !deliverAt || d.status !== 'sealed') return null;
   const offeredAt = str(d.offeredAt);
-  return { id, body, writtenAt, deliverAt, ...(offeredAt ? { offeredAt } : {}) };
+  const audioCapsuleRef: AudioCapsuleRef | undefined = parseAudioCapsuleRef(d.audioCapsuleRef);
+  return {
+    id,
+    body,
+    writtenAt,
+    deliverAt,
+    ...(offeredAt ? { offeredAt } : {}),
+    ...(audioCapsuleRef ? { audioCapsuleRef } : {}),
+  };
 }
 
 export function createFutureLetterStore(db: Firestore): FutureLetterStore {

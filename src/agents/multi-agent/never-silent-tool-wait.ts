@@ -16,6 +16,7 @@
  * @module agents/multi-agent/never-silent-tool-wait
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import type { NeverSilentGuard } from './never-silent.js';
 
 /** Honest, and asks nothing: a re-ask could repeat a request whose tool may still finish. */
@@ -44,6 +45,8 @@ export function createToolWait(deps: {
   waitMs: number;
   stayQuiet?: () => boolean;
   replyPaused?: () => boolean;
+  /** Mind-Paced Speaking / async tool bridge already holds the conversational floor. */
+  bridgeActive?: () => boolean;
   log: (fields: Record<string, unknown>) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -70,8 +73,9 @@ export function createToolWait(deps: {
     if (session.userState === 'speaking') return; // the caller went on
     // Something is playing: never talk over it or cut it off. Look again later. (While the wait
     // is open, 'thinking' is the tool's own wait: a new reply ends the wait first.)
-    if (session.agentState === 'speaking') return arm();
+    if (agentAudible(session)) return arm();
     if (deps.replyPaused?.()) return arm();
+    if (deps.bridgeActive?.()) return arm();
     const fields = { reason: 'tool_wait', sinceToolMs: now() - startedAt, mode: deps.mode };
     if (deps.stayQuiet?.()) return deps.log({ ...fields, skipped: 'stay_quiet' });
     deps.log(fields); // one line per wait: nothing re-arms it after this
