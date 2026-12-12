@@ -32,6 +32,11 @@
 import * as google from '@livekit/agents-plugin-google';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
+  type AttachedAudioCrisisGovernor,
+  type AudioGovernorTrackBinding,
+  bindAudioCrisisGovernorToTrack,
+} from './persona-plex-provider.js';
+import {
   REPLICATED_VOICE_MIME,
   getPersonaVoiceSample,
   isReplicatedVoiceAllowed,
@@ -197,6 +202,13 @@ export class GeminiNativeAudioProvider implements ModelProvider {
       return undefined;
     }
     return toReplicatedVoiceConfig(sample);
+  }
+
+  /** Bind the track-level AudioCrisisGovernor + <100ms AudioCircuitBreaker to a call track. */
+  async attachAudioCrisisGovernor(
+    binding: AudioGovernorTrackBinding
+  ): Promise<AttachedAudioCrisisGovernor | null> {
+    return bindAudioCrisisGovernorToTrack(this.id, binding);
   }
 
   getSessionTurnDetection(): AgentSessionTurnDetection {
