@@ -49,6 +49,8 @@ import {
 } from '../../../services/safety/crisis-classifier.js';
 import { TALK_TO_988 } from '../../../services/safety/crisis-guard-replies.js';
 import { detectCrisis } from '../../../services/safety/crisis-guard.js';
+import { noteCrisisRisk } from '../../../services/safety/crisis-call-risk.js';
+import { noteCrisisReleased, postCallCrisisHeld } from '../../../utils/crisis-memory-hold.js';
 import { gateEnds } from '../crisis-gate-failure.js';
 import { decisionFor, gatedReply, startCrisisGate } from '../crisis-gate.js';
 
@@ -376,6 +378,43 @@ describe('CRISIS_GATE_FAIL_CLOSED on: a rejected escalation fails closed', () =>
       } finally {
         vi.unstubAllEnvs();
       }
+    }
+  });
+});
+
+describe('CRISIS_GATE_FAIL_CLOSED on: a decision that stands confirms the call', () => {
+  const sessionOf = (sessionId: string) => ({ userData: { services: { sessionId } } });
+  // Turn 1: risk noted on the call, then eased, as the gate records an eased read (crisis-gate.ts).
+  const easedTurnOne = (sessionId: string) => {
+    noteCrisisRisk(sessionId);
+    noteCrisisReleased(sessionId, null);
+  };
+
+  it('an eased turn, then a fail-closed escalation that stands: post-call memory stays held', async () => {
+    const env = { ...FAIL_CLOSED, CRISIS_POST_CALL_CONFIRM: 'on' };
+    const call = 'g8-confirm-on';
+    easedTurnOne(call);
+    expect(postCallCrisisHeld(call, env)).toBe(false); // pre: the eased turn frees post-call memory
+    ease.reject = new TypeError(SENTINEL);
+    const turn = await replyTo(MISSED, { env, ...models(IMMINENT) }, sessionOf(call));
+    expect(turn.out).not.toContain(`~${HELD}`); // the classifier's decision stood
+    expect(failures().map(([, fields]) => (fields as { stage: string }).stage)).toEqual([
+      'after_verdict',
+    ]);
+    expect(postCallCrisisHeld(call, env)).toBe(true);
+  });
+
+  it('either flag off: post-call memory reads as on main', async () => {
+    for (const [label, env, held] of [
+      ['post-call confirm unset', { ...FAIL_CLOSED }, true],
+      ['fail-closed unset', { ...LIVE, CRISIS_POST_CALL_CONFIRM: 'on' }, false],
+    ] as const) {
+      resetCrisisClassifierCache();
+      const call = `g8-${label}`;
+      easedTurnOne(call);
+      ease.reject = new TypeError(SENTINEL);
+      await replyTo(MISSED, { env, ...models(IMMINENT) }, sessionOf(call));
+      expect(postCallCrisisHeld(call, env), label).toBe(held);
     }
   });
 });
