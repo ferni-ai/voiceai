@@ -1,0 +1,72 @@
+// Which persona said each agent line of a recorded call.
+//
+// Every agent caption has the same `from` (the one agent participant), so a run
+// alone can't tell Ferni from a teammate. The room's data channel can: each
+// handoff_complete names the persona that now speaks. Without this the judge
+// read Nayan's "I'll get Ferni. He's wonderful." and Ferni's "Hey, I'm back"
+// as one Ferni turn, and scored the call 0 human, 1 conduct (nightly 2026-12-07,
+// handoff-every-teammate).
+//
+// The persona handing off still speaks after handoff_started (its goodbye), so
+// the speaker changes at handoff_complete. The arrival caption can land just
+// before that message (16 ms seen live), so a line this close before it already
+// belongs to the new speaker.
+import { turnsOf } from './humanness.mjs';
+
+export const ARRIVAL_LEAD_MS = 500;
+
+/** JUDGE_SPEAKERS=off reads every agent line as the judged persona, as verdicts before 2026-12-12 did. */
+export const judgeSpeakersOn = (env = process.env) => env.JUDGE_SPEAKERS !== 'off';
+
+/** The [t, persona id] at which each handoff to another persona completed, in order. */
+export function handoffsOf(run) {
+  return (run.data ?? [])
+    .filter((d) => d.payload?.type === 'handoff_complete')
+    .map((d) => [d.t, d.payload.target ?? d.payload.newAgent])
+    .filter(([t, to]) => Number.isFinite(t) && typeof to === 'string' && to)
+    .sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * The run with each agent event marked with `speaker`, the persona id that said
+ * it. The call starts with `first` (the persona the run was with). A run with no
+ * completed handoff comes back unchanged.
+ */
+export function withSpeakers(run, first) {
+  const handoffs = handoffsOf(run);
+  if (!handoffs.length) return run;
+  const speakerAt = (t) => {
+    let who = first;
+    for (const [at, to] of handoffs) if (t >= at - ARRIVAL_LEAD_MS) who = to;
+    return who;
+  };
+  return {
+    ...run,
+    events: (run.events ?? []).map((e) =>
+      e.who === 'agent' ? { ...e, speaker: speakerAt(e.t) } : e
+    ),
+  };
+}
+
+/**
+ * The call as numbered lines for the judge. `name` is the judged persona's name,
+ * `id` its persona id, `nameOf(id)` any persona's name. With `speakers`, a
+ * teammate's lines read "NAYAN (teammate): ..." instead of the judged persona's.
+ */
+export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
+  const agent = name.toUpperCase();
+  const said = speakers ? withSpeakers(run, id) : run;
+  const label = (s) => (!s || s === id ? agent : `${nameOf(s).toUpperCase()} (teammate)`);
+  return turnsOf(said, { greeting: true, sounds: sounds && { name } })
+    .map((t, i) => {
+      if (t.who === 'sound') return `${i + 1}. ${t.text}`;
+      const who =
+        t.who !== 'agent'
+          ? 'CALLER'
+          : t.greeting
+            ? `${agent} (answering the call)`
+            : label(t.speaker);
+      return `${i + 1}. ${who}: ${t.text}`;
+    })
+    .join('\n');
+}

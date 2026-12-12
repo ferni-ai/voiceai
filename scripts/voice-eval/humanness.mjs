@@ -105,7 +105,8 @@ export function turnsOf(run, { greeting = false, sounds = false } = {}) {
     const isGreeting = e.who === 'agent' && e.t <= firstUserAt;
     if (isGreeting && !greeting) continue;
     const last = turns[turns.length - 1];
-    if (last && last.who === e.who) {
+    // A handoff mid-turn starts a new turn: the teammate's goodbye is not Ferni's line.
+    if (last && last.who === e.who && last.speaker === e.speaker) {
       if (e.who === 'agent') last.text = `${last.text} ${e.text}`;
       else {
         // Caller captions grow in place, but two scripted lines in a row are
@@ -117,11 +118,11 @@ export function turnsOf(run, { greeting = false, sounds = false } = {}) {
       }
       last.snaps?.push({ t: e.t, text: last.text });
     } else {
-      turns.push(
-        isGreeting
-          ? { who: e.who, text: e.text, t: e.t, greeting: true }
-          : { who: e.who, text: e.text, t: e.t }
-      );
+      const turn = isGreeting
+        ? { who: e.who, text: e.text, t: e.t, greeting: true }
+        : { who: e.who, text: e.text, t: e.t };
+      if (e.speaker) turn.speaker = e.speaker;
+      turns.push(turn);
       segs = [e.text];
       if (sounds) turns[turns.length - 1].snaps = [{ t: e.t, text: e.text }];
     }

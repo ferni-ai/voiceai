@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { turnsOf } from '../humanness.mjs';
+import { promptFor, transcriptOf } from '../judge.mjs';
+import { withSpeakers } from '../speakers.mjs';
+
+// Nayan hands back to Ferni, as on the 2026-12-07 nightly (handoff-every-teammate):
+// Nayan's goodbye lands between handoff_started and handoff_complete, Ferni's hello after.
+const handBack = {
+  meta: { persona: 'ferni' },
+  userSpeech: [[100_000, 102_000]],
+  events: [
+    { who: 'agent', text: 'Sure, I can do that.', t: 99_000 },
+    { who: 'user', text: 'Can I talk to Ferni again?', t: 102_632 },
+    { who: 'agent', text: "I'll get Ferni. He's wonderful.", t: 106_797 },
+    { who: 'agent', text: "Hey, I'm back with you.", t: 109_944 },
+  ],
+  data: [
+    { t: 87_000, payload: { type: 'handoff_complete', target: 'nayan-patel' } },
+    { t: 104_477, payload: { type: 'handoff_started', newAgent: 'ferni' } },
+    { t: 109_209, payload: { type: 'handoff_complete', target: 'ferni' } },
+  ],
+};
+
+describe('who said each agent line', () => {
+  it('follows handoff_complete, not handoff_started', () => {
+    const agent = withSpeakers(handBack, 'ferni').events.filter((e) => e.who === 'agent');
+    expect(agent.map((e) => e.speaker)).toEqual(['nayan-patel', 'nayan-patel', 'ferni']);
+  });
+
+  it("splits the teammate's goodbye from Ferni's hello", () => {
+    const turns = turnsOf(withSpeakers(handBack, 'ferni'));
+    expect(turns.map((t) => t.text)).toEqual([
+      'Can I talk to Ferni again?',
+      "I'll get Ferni. He's wonderful.",
+      "Hey, I'm back with you.",
+    ]);
+  });
+
+  it('shows the judge the teammate by name', () => {
+    const text = transcriptOf(handBack, 'Ferni', { sounds: false, speakers: true });
+    expect(text).toContain("3. NAYAN (teammate): I'll get Ferni. He's wonderful.");
+    expect(text).toContain("4. FERNI: Hey, I'm back with you.");
+  });
+
+  it('JUDGE_SPEAKERS=off reads it all as Ferni, as before', () => {
+    const text = transcriptOf(handBack, 'Ferni', { sounds: false, speakers: false });
+    expect(text).toContain("3. FERNI: I'll get Ferni. He's wonderful. Hey, I'm back with you.");
+  });
+
+  it('leaves a call with no handoff as it was', () => {
+    const plain = { ...handBack, data: [] };
+    expect(withSpeakers(plain, 'ferni')).toBe(plain);
+  });
+
+  it('tells the judge to score only Ferni, and only when a teammate spoke', () => {
+    const note = 'judge only Ferni';
+    expect(promptFor(handBack, 1)).toContain(note);
+    expect(promptFor({ ...handBack, data: [] }, 1)).not.toContain(note);
+  });
+});
