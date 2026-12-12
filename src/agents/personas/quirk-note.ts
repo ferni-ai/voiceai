@@ -33,6 +33,13 @@ import {
   peekEnvironmentTracker,
   type AmbientRoomHint,
 } from '../../speech/ambient-reactivity/index.js';
+import {
+  InsideJokeLedger,
+  type InsideJokeEntry,
+  type InsideJokeHint,
+  type InsideJokeOntologyPort,
+  type QuirkGateSnapshot,
+} from '../../intelligence/quirks/index.js';
 import { callIsGrave } from '../integrations/presence-heavy.js';
 import { isHeavyMood } from '../integrations/presence-watcher.js';
 import {
@@ -190,6 +197,18 @@ function tailFor(asked: boolean, punchline: boolean, env: Env): string {
     : "They seem to be asking about it: own it playfully, say why if they want to know, and don't deny it or explain it away.";
 }
 
+interface QuirkCallbackInput {
+  readonly gate: QuirkGateSnapshot | null | undefined;
+  readonly callIndex: number;
+  readonly ledger?: InsideJokeLedger;
+  readonly entries?: readonly InsideJokeEntry[];
+  readonly ontologyPort?: InsideJokeOntologyPort;
+  readonly ownerKey?: string;
+  readonly lastCallbackCallIndex?: number | null;
+  readonly topicTags?: readonly string[];
+  readonly minorHeld?: boolean;
+}
+
 /** This turn: how the caller sounds (`careful` is a crisis turn, turn-request.ts), and when. */
 export interface QuirkTurn {
   mood?: string;
@@ -201,6 +220,7 @@ export interface QuirkTurn {
   turnIndex?: number;
   /** Optional session doorbell hold controller synchronized on doorbell/speech/gate turns. */
   doorbellHold?: DoorbellHoldController;
+  callback?: QuirkCallbackInput;
 }
 
 function upset(sessionId: string | undefined, words: string, turn: QuirkTurn): boolean {
@@ -263,17 +283,12 @@ function ambientRoomNote(
   return hint ? `[${hint.promptLine}]` : '';
 }
 
-/**
- * The note for this reply, or '' (flag off, nothing notable since his last
- * reply, nothing the caller is asking about). `words` are the caller's words
- * this reply answers.
- */
-export function quirkTurnNote(
+function awarenessTurnNote(
   sessionId: string | undefined,
   chatCtx: llm.ChatContext,
   words: string,
-  turn: QuirkTurn = {},
-  env: Env = process.env
+  turn: QuirkTurn,
+  env: Env
 ): string {
   const now = turn.now ?? Date.now();
   const ambient = ambientRoomNote(sessionId, words, turn, now, env);
@@ -292,4 +307,59 @@ export function quirkTurnNote(
   const punchline = ownIt && e.kind === 'snore' && !asked && !upset(sessionId, words, turn);
   const tail = tailFor(asked, punchline, env);
   return joinNotes(`[${what(e)}${why}. ${tail}]`, ambient);
+}
+
+function callbackHintFor(
+  sessionId: string | undefined,
+  words: string,
+  turn: QuirkTurn
+): InsideJokeHint | null {
+  const input = turn.callback;
+  if (!input || upset(sessionId, words, turn)) return null;
+  if (detectSpokenPlayfulnessOverride(words) === 'quiet') return null;
+  const snapshot = input.gate;
+  if (!snapshot || input.minorHeld === true || snapshot.minorHeld === true) return null;
+  const playfulness: PlayfulnessLevel = snapshot.sessionPlayfulness ?? DEFAULT_PLAYFULNESS_LEVEL;
+  const effectiveGate: QuirkGateSnapshot = applySpokenPlayfulnessOverride(
+    { ...snapshot, sessionPlayfulness: playfulness },
+    words
+  );
+  if (!quirksAllowed(effectiveGate, { requireSoloOwner: true })) return null;
+  const ledger =
+    input.ledger ??
+    new InsideJokeLedger({
+      entries: input.entries,
+      lastCallbackCallIndex: input.lastCallbackCallIndex,
+      port: input.ontologyPort,
+      ownerKey: input.ownerKey,
+      gatePredicate: (gate) => quirksAllowed(gate, { requireSoloOwner: true }),
+    });
+  return ledger.selectHint({
+    gate: effectiveGate,
+    minorHeld: input.minorHeld,
+    nowMs: turn.now ?? Date.now(),
+    callIndex: input.callIndex,
+    lastCallbackCallIndex: input.lastCallbackCallIndex,
+    topicTags: input.topicTags,
+    utterance: words,
+  });
+}
+
+/**
+ * The note for this reply, or '' (flag off, nothing notable since his last
+ * reply, nothing the caller is asking about). `words` are the caller's words
+ * this reply answers.
+ */
+export function quirkTurnNote(
+  sessionId: string | undefined,
+  chatCtx: llm.ChatContext,
+  words: string,
+  turn: QuirkTurn = {},
+  env: Env = process.env
+): string {
+  const baseNote = awarenessTurnNote(sessionId, chatCtx, words, turn, env);
+  if (!flagOn('INSIDE_JOKE_CALLBACKS', env)) return baseNote;
+  const hint = callbackHintFor(sessionId, words, turn);
+  if (!hint) return baseNote;
+  return baseNote ? `${baseNote}\n${hint.promptNote}` : hint.promptNote;
 }

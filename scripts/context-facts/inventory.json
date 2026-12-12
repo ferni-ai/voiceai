@@ -174,6 +174,12 @@
     "sources": ["store", "flag"]
   },
   {
+    "name": "quirkTurnNote",
+    "file": "src/agents/personas/quirk-note.ts",
+    "kinds": ["call-history"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
     "name": "ferniStateStays",
     "file": "src/agents/personas/self-share-stays.ts",
     "kinds": ["world-facts"],
