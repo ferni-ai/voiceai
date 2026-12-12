@@ -34,6 +34,7 @@ import { rateLimitIpKey } from '../../utils/rate-limit-ip-key.js';
 import { refusedBySharedPools, refusedByTranscribeLimits } from '../journal-transcribe-limits.js';
 import { sentTranscribeRefusal, transcribePrincipal } from '../transcribe-refusal.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { firestoreVoiceConsentStore } from '../../services/stores/voice-consent-store.js';
 import { sendJson } from './helpers.js';
 
 interface StartBody {
@@ -67,7 +68,7 @@ const text = (value: unknown, max: number): string | undefined =>
 /** The use case on Firestore, or null when there is no database to keep consents in. */
 function productionDeps(): VoiceConsentDeps | null {
   const db = getFirestoreDb();
-  return db ? defaultVoiceConsentDeps(db) : null;
+  return db ? defaultVoiceConsentDeps(firestoreVoiceConsentStore(db)) : null;
 }
 
 /** Whether the path is a consent route: [agentId, 'voice', 'consent', ...]. */

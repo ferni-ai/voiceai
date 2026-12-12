@@ -1,5 +1,5 @@
 /**
- * Where spoken voice-clone consents are kept (adapters/firestore-voice-consent-store.ts).
+ * Where spoken voice-clone consents are kept (services/stores/voice-consent-store.ts).
  *
  * @module services/custom-agent/ports/voice-consent-store
  */
