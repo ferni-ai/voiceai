@@ -119,7 +119,8 @@ async function startConsent(
   userId: string,
   agentId: string
 ): Promise<void> {
-  const body = await parseBody<StartBody>(req, { maxBytes: 4096 });
+  // A JSON null parses to null: read it as an empty body
+  const body = (await parseBody<StartBody | null>(req, { maxBytes: 4096 })) ?? {};
   if (body.forWhom !== 'self' && body.forWhom !== 'other') {
     sendJson(res, 400, { error: 'forWhom must be self or other' });
     return;
@@ -143,9 +144,10 @@ async function verifyConsent(
   const ip = rateLimitIpKey(getClientIp(req));
   const caller = { userId, isAnonymous: false }; // anonymous callers were refused above
   if (await refusedByTranscribeLimits(res, ip, caller)) return; // 429 already sent
-  const body = await parseBody<VerifyBody>(req, {
-    maxBytes: base64JsonBodyBytes(MAX_TRANSCRIBE_BYTES),
-  });
+  const body =
+    (await parseBody<VerifyBody | null>(req, {
+      maxBytes: base64JsonBodyBytes(MAX_TRANSCRIBE_BYTES),
+    })) ?? {};
   const audio = text(body.audio, Number.MAX_SAFE_INTEGER);
   if (!audio) {
     sendJson(res, 400, { error: 'Audio data is required' });

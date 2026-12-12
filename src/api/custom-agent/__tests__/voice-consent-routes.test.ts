@@ -99,6 +99,15 @@ describe('voice consent routes', () => {
     expect(result().body.text).toMatch(/^My name is Dana Reyes\./);
   });
 
+  it('answer 400, not 500, to a JSON null body', async () => {
+    vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
+    for (const segments of [START, VERIFY]) {
+      const { req, res, result } = post(null);
+      await handleVoiceConsentRoute(req, res, USER, segments, deps());
+      expect(result().status).toBe(400);
+    }
+  });
+
   it('refuse a start without forWhom, and a sentence for a name', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const bad = post({ subjectName: 'Marisol Vega' });
