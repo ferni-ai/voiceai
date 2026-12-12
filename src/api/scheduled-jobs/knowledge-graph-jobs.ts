@@ -98,7 +98,14 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
         const observations = [];
         const userIds = Array.isArray(result.processedUserIds) ? result.processedUserIds : [];
         for (const uid of userIds) {
-          observations.push(...(await loadUserConceptObservations(adminDb, uid)));
+          try {
+            observations.push(...(await loadUserConceptObservations(adminDb, uid)));
+          } catch (userReadErr) {
+            log.warn(
+              { error: userReadErr instanceof Error ? userReadErr.message : 'unknown' },
+              'Skipped ontology concept observations for user after read error'
+            );
+          }
         }
         const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations });
         if (evoResult.ok) {
@@ -117,7 +124,8 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
     }
 
     const durationMs = Date.now() - startTime;
-    log.info({ ...result, durationMs }, 'Knowledge graph consolidation completed');
+    const { processedUserIds: _processedUserIds, ...logStats } = result;
+    log.info({ ...logStats, durationMs }, 'Knowledge graph consolidation completed');
 
     sendJson(res, 200, {
       success: true,

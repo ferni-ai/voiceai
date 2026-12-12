@@ -12,6 +12,7 @@ import { flagOn } from '../../config/env-flag.js';
 import type { MomentPrediction } from '../../intelligence/dreaming/index.js';
 import type { runWeeklyConceptEvolution } from '../../memory/ontology/use-cases/index.js';
 import type { DraftChannel } from '../../services/actions/index.js';
+import { isErasedOrErasing } from '../../utils/erasing-mark.js';
 
 type ConceptObservation = Parameters<typeof runWeeklyConceptEvolution>[1]['observations'][number];
 
@@ -32,18 +33,36 @@ export interface StoredOntologyPrediction {
   };
 }
 
+interface StoredOpenLabel {
+  readonly label?: string;
+}
+
 export interface StoredOntologyEntity {
   readonly id?: string;
   readonly type?: string;
-  readonly openLabels?: readonly string[];
+  readonly openLabels?: readonly (StoredOpenLabel | string)[];
   readonly domains?: readonly string[];
   readonly embedding?: readonly number[] | null;
   readonly conceptIds?: readonly string[];
-  readonly sourceRefs?: ReadonlyArray<{ readonly sessionId?: string }>;
+  readonly sourceRefs?: readonly string[];
   readonly sensitivity?: string;
   readonly updatedAt?: string;
   readonly forgottenAt?: string | null;
   readonly mergedIntoId?: string | null;
+}
+
+function readOpenLabelText(entry: StoredOpenLabel | string | null | undefined): string {
+  if (typeof entry === 'string') return entry.trim();
+  if (entry && typeof entry === 'object' && typeof entry.label === 'string') {
+    return entry.label.trim();
+  }
+  return '';
+}
+
+function readFirstSourceRef(refs: readonly string[] | undefined): string {
+  if (!Array.isArray(refs)) return 'consolidation';
+  const first = refs.find((r) => typeof r === 'string' && r.trim().length > 0);
+  return first ? first.trim() : 'consolidation';
 }
 
 function mapPredictionKind(kind: string | undefined): MomentPrediction['kind'] {
@@ -118,11 +137,11 @@ export function extractConceptObservations(
     }
     const domain = (entity.domains?.[0] ?? 'other') as ConceptObservation['domain'];
     const coreEntityType = (entity.type ?? 'Goal') as ConceptObservation['coreEntityType'];
-    const sessionId = entity.sourceRefs?.[0]?.sessionId ?? 'consolidation';
+    const sessionId = readFirstSourceRef(entity.sourceRefs);
     const observedAt = entity.updatedAt ?? new Date(nowMs).toISOString();
     const parentConceptIds = entity.conceptIds as ConceptObservation['parentConceptIds'];
-    for (const label of entity.openLabels) {
-      const trimmed = label.trim();
+    for (const rawLabel of entity.openLabels) {
+      const trimmed = readOpenLabelText(rawLabel);
       if (!trimmed) continue;
       out.push({
         label: trimmed,
@@ -145,6 +164,8 @@ export async function loadActiveOntologyMoments(
   userId: string
 ): Promise<MomentPrediction[]> {
   if (!flagOn('ONTOLOGY_CORE')) return [];
+  const userDoc = await db.collection('bogle_users').doc(userId).get();
+  if (isErasedOrErasing(userDoc)) return [];
   const snap = await db
     .collection('bogle_users')
     .doc(userId)
@@ -165,6 +186,8 @@ export async function loadUserConceptObservations(
   userId: string
 ): Promise<ConceptObservation[]> {
   if (!flagOn('ONTOLOGY_CORE')) return [];
+  const userDoc = await db.collection('bogle_users').doc(userId).get();
+  if (isErasedOrErasing(userDoc)) return [];
   const snap = await db
     .collection('bogle_users')
     .doc(userId)

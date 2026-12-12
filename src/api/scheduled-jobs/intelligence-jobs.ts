@@ -309,9 +309,16 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
         import('./ontology-job-mappers.js'),
       ]);
       for (const item of results) {
-        const minorHeld = await backgroundHeld(item.uid);
-        const predictions = minorHeld ? [] : await loadActiveOntologyMoments(db, item.uid);
-        await runNightlyOntologyWires({ userId: item.uid, predictions, minorHeld });
+        try {
+          const minorHeld = await backgroundHeld(item.uid);
+          const predictions = minorHeld ? [] : await loadActiveOntologyMoments(db, item.uid);
+          await runNightlyOntologyWires({ userId: item.uid, predictions, minorHeld });
+        } catch (wireErr) {
+          log.warn(
+            { error: wireErr instanceof Error ? wireErr.message : 'unknown' },
+            'Skipped nightly ontology wires for user after error'
+          );
+        }
       }
     }
     const durationMs = Date.now() - startTime;

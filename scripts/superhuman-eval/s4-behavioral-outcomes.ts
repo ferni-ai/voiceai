@@ -355,7 +355,7 @@ export function runS4BehavioralOutcomesSuite(thresholds: S4Thresholds = {}): Sui
     const questionsInReply = quality.diagnostics.responseQuestionCount;
     if (questionsInReply > 0) {
       totalQuestions += questionsInReply;
-    } else if (turn.isComplexReflection && (quality.validation > 0 || oars.response.length > 0)) {
+    } else if (oars.type === 'reflect_then_question' || quality.validation >= 0.4) {
       complexCount += 1;
     } else {
       simpleCount += 1;
