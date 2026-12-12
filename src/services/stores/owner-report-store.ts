@@ -19,6 +19,7 @@ import {
   type StoredReport,
 } from '../owner-reports/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { safeUpdate } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'owner-report-store' });
@@ -73,7 +74,7 @@ export function createOwnerReportStore(db: Firestore): OwnerReportStore {
       }
     },
     markTold: async (userId, key, channel) => {
-      await reports(userId).doc(key).update({ told: channel });
+      await safeUpdate(reports(userId).doc(key), { told: channel });
     },
     between: async (userId, from, to) => {
       const snap = await reports(userId)
