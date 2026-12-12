@@ -19,6 +19,7 @@ import { performance } from 'node:perf_hooks';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { onGatewayFirstAudio } from '../../speech/tts-gateway/first-audio-observer.js';
+import { markTTSFirstAudio } from './e2e-latency-tracker.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { registerTtfwRoom, unregisterTtfwRoom } from './time-to-first-word-caller.js';
 import {
@@ -136,6 +137,7 @@ class CallTtfw implements TtfwWatch {
 
   private readonly onFirstAudio = (sessionId: string, ttfbMs: number, pushMs?: number): void => {
     if (sessionId !== this.sessionId || this.marks.firstAudio !== undefined || this.emitted) return;
+    markTTSFirstAudio(sessionId);
     const at = this.now();
     this.marks.firstAudio = at;
     this.marks.ttsFirstAudioMs = Math.round(ttfbMs);
