@@ -183,10 +183,8 @@ class DirectedReply implements ReplyStream {
   ) {
     const sessions = opts.sessions ?? directorSessions;
     this.stripProsody = mode === 'live' && !voiceHonorsProsodyTags(opts.voiceId);
-    const warmthOn =
-      mode === 'live' &&
-      opts.postLaughWarmth === true &&
-      flagOn('VOICED_REACTION_TRIGGERS', opts.env ?? process.env);
+    const wantsWarmth = mode === 'live' && opts.postLaughWarmth === true;
+    const warmthOn = wantsWarmth && flagOn('VOICED_REACTION_TRIGGERS', opts.env ?? process.env);
     this.warmth = createPostLaughWarmth(warmthOn, isProVoiceClone(opts.voiceId));
     const lift = emotionLift(opts, cues, modes); // EMOTION_LIFT (emotion-lift.ts)
     this.engine = new DirectorEngine({

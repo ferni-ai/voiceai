@@ -11,9 +11,9 @@
  * caller's next turn (quirk-note.ts). Under VOICED_REACTION_TRIGGERS=on, the
  * surprised (bright pitch jump) and content-sigh (post-relief exhale) takes
  * fire through voiced-reaction-triggers.ts, SOUND_CONDUCTOR, quirksAllowed(),
- * and QuirkBudgetLedger, alongside one-shot postLaughWarmth tracking. All on
- * the direct track (~56 ms to the wire, against ~640 ms through the mixer), on
- * the existing rules.
+ * and QuirkBudgetLedger, alongside one-shot postLaughWarmth tracking
+ * (voiced-presence-reactions.ts). All on the direct track (~56 ms to the wire,
+ * against ~640 ms through the mixer), on the existing rules.
  *
  * @module agents/integrations/voiced-presence
  */
@@ -61,19 +61,9 @@ import { flagOn } from '../../config/env-flag.js';
 import { recordQuirk, type QuirkKind } from '../../services/session/quirk-log.js';
 import { shouldSkipGenerateReply } from '../../handoff/unified-state.js';
 import { getStateMetrics } from '../../speech/coordination/sanitizer-integration.js';
-import {
-  createQuirkBudgetLedger,
-  quirkBudgetEnabled,
-  type QuirkBudgetLedger,
-} from './quirk-budget.js';
-import {
-  evaluateVoicedReaction,
-  PostLaughWarmthTracker,
-  voicedReactionTriggersEnabled,
-  type LaughClipRecord,
-  type PostLaughWarmthConsumeInput,
-  type VoicedReactionInput,
-} from './voiced-reaction-triggers.js';
+import type { QuirkBudgetLedger } from './quirk-budget.js';
+import { PostLaughWarmthTracker } from './voiced-reaction-triggers.js';
+import { reactionTriggers } from './voiced-presence-reactions.js';
 
 export { voicedPresenceEnabled };
 
@@ -90,8 +80,6 @@ export const REACTION_VARIANTS: Readonly<Record<string, VoicedCategory>> = {
 
 /** Heard in the room, not said to them: as loud as the idle whistle. */
 const IDLE_VOLUME = 0.5;
-/** Live reaction takes (`surprised`, `content-sigh`): same level as live backchannels. */
-const REACTION_VOLUME = 0.75;
 const SUNG_SHARE = 0.25;
 /** Of the quiet-window sounds (one a call), how many are a recorded whistle. */
 const WHISTLE_SHARE = 0.5;
@@ -489,66 +477,5 @@ function variants(v: Voiced): (play: PlayClip) => PlayClip {
     const played = variant || playClip(text, clipOpts);
     if (played) last.set(category, variant ? choice : text);
     return played;
-  };
-}
-
-function mergeHeavyGate(
-  v: Voiced,
-  snapshot: PlayfulGateSnapshot | null | undefined
-): PlayfulGateSnapshot | null | undefined {
-  if (!snapshot) return snapshot;
-  const heavy =
-    snapshot.heavyCallSticky === true ||
-    isHeavyMood(v.mood()) ||
-    heavyCallSticky(v.session, v.env) ||
-    presenceSilenceIsHeavy(v.session);
-  return heavy ? { ...snapshot, heavyCallSticky: true } : snapshot;
-}
-
-type ReactionCall = Omit<VoicedReactionInput, 'snapshot' | 'budget' | 'env'> & {
-  readonly snapshot?: PlayfulGateSnapshot | null;
-};
-type LaughCall = Omit<LaughClipRecord, 'snapshot' | 'env'> & {
-  readonly snapshot?: PlayfulGateSnapshot | null;
-};
-type WarmthCall = Omit<PostLaughWarmthConsumeInput, 'snapshot' | 'env'> & {
-  readonly snapshot?: PlayfulGateSnapshot | null;
-};
-
-/** VOICED_REACTION_TRIGGERS: gated `surprised` / `content-sigh` playback + `postLaughWarmth`. */
-function reactionTriggers(v: Voiced, opts: VoicedPresenceOptions, warmth: PostLaughWarmthTracker) {
-  const budget = opts.budget ?? createQuirkBudgetLedger();
-  const gateOf = (explicit?: PlayfulGateSnapshot | null) =>
-    mergeHeavyGate(v, explicit === undefined ? opts.playfulGate?.() : explicit);
-
-  return {
-    trigger: (input: ReactionCall): boolean => {
-      if (!voicedReactionTriggersEnabled(v.env)) return false;
-      const snapshot = gateOf(input.snapshot);
-      const { trigger, budgetCategory } = evaluateVoicedReaction({
-        ...input,
-        snapshot,
-        budget,
-        env: v.env,
-      });
-      if (trigger === null) return false;
-      const take = v.picker.take(trigger);
-      if (!take || !v.play(take, REACTION_VOLUME, 'backchannel')) return false;
-      if (budgetCategory && quirkBudgetEnabled(v.env)) {
-        budget.tryAcquire({
-          category: budgetCategory,
-          now: input.at,
-          snapshot,
-          lastAdjacentEventAt: input.lastAdjacentEventAt,
-          env: v.env,
-        });
-      }
-      if (trigger === 'content-sigh') v.onSound('breath', take.text);
-      return true;
-    },
-    recordLaughClip: (input: LaughCall): boolean =>
-      warmth.recordLaughClip({ ...input, snapshot: gateOf(input.snapshot), env: v.env }),
-    consumePostLaughWarmth: (input: WarmthCall): boolean =>
-      warmth.consume({ ...input, snapshot: gateOf(input.snapshot), env: v.env }),
   };
 }
