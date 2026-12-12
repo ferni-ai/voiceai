@@ -559,7 +559,6 @@
   "src/tools/domains/dream-tracking/__tests__/dream-tracking.test.ts",
   "src/tools/domains/dream-tracking/index.ts",
   "src/tools/domains/dreams/index.ts",
-  "src/tools/domains/entertainment/index.ts",
   "src/tools/domains/event-intelligence/__tests__/event-intelligence.test.ts",
   "src/tools/domains/finance/bills.ts",
   "src/tools/domains/games/__tests__/twenty-questions-secret.test.ts",
