@@ -1220,7 +1220,7 @@
         box-shadow: var(--shadow-sm, 0 2px 12px rgba(0, 0, 0, 0.05));
       }
       
-      .memory-demo__date {
+      .memory-demo__visualization .memory-demo__date {
         font-size: var(--text-2xs, 11px);
         text-transform: uppercase;
         letter-spacing: 1px;
@@ -1228,7 +1228,7 @@
         margin-bottom: var(--space-3, 12px);
       }
       
-      .memory-demo__card p {
+      .memory-demo__visualization .memory-demo__card p {
         margin: 0;
         font-style: italic;
         color: var(--color-text-primary, #2c2520);
@@ -1244,7 +1244,7 @@
         color: var(--color-maya, #a67a6a);
       }
       
-      .memory-demo__card--ferni .memory-demo__speaker {
+      .memory-demo__visualization .memory-demo__card--ferni .memory-demo__speaker {
         display: flex;
         align-items: center;
         gap: var(--space-2, 8px);
@@ -1253,7 +1253,7 @@
         color: var(--color-ferni, #4a6741);
       }
       
-      .memory-demo__card--ferni .memory-demo__avatar {
+      .memory-demo__visualization .memory-demo__card--ferni .memory-demo__avatar {
         width: 28px;
         height: 28px;
         background: linear-gradient(135deg, var(--color-ferni, #5a7751), var(--color-ferni-secondary, #4a6741));
@@ -1289,7 +1289,7 @@
         padding: var(--space-4, 16px);
       }
       
-      .memory-demo__line {
+      .memory-demo__connection .memory-demo__line {
         display: block;
         margin: 0 auto var(--space-2, 10px);
         width: 200px;

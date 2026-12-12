@@ -4,7 +4,7 @@
  * Tests for the outreach analytics tracking system.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
   recordOutreachEvent,
   recordOutreachResponse,
@@ -19,8 +19,16 @@ describe('outreach-analytics', () => {
   beforeEach(() => {
     // Use unique user ID per test to avoid state pollution
     testUserId = `test-user-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    // Days and time slots are bucketed on the host clock (UTC on the servers); the rows pin it, else an
+    // Auckland host files 14:00Z Monday as 03:00 Tuesday (#4712).
+    vi.stubEnv('TZ', 'UTC');
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2025-01-20T14:00:00Z')); // 2pm - afternoon
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   describe('recordOutreachEvent', () => {

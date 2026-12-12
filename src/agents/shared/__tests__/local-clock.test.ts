@@ -33,13 +33,11 @@ describe('Ferni local clock', () => {
 
   it("gives the caller's own time when their zone is known", () => {
     const night = localClockContext(prodCall, 'America/New_York');
-    expect(night).toContain(
-      "For the caller it's Sunday, 3:47 AM (America/New_York): the middle of the night."
-    );
+    expect(night).toContain("For the caller it's Sunday, 3:47 AM: the middle of the night.");
     expect(night).not.toMatch(DAYTIME_WORDS);
     const day = localClockContext(lateMorning, 'America/New_York');
     expect(day).toContain('10:15 AM mountain time: morning');
-    expect(day).toContain("For the caller it's Sunday, 12:15 PM (America/New_York): afternoon.");
+    expect(day).toContain("For the caller it's Sunday, 12:15 PM: afternoon.");
   });
 
   it("without the caller's zone, keeps Ferni's clock and says the caller's time is unknown", () => {

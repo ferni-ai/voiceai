@@ -16,6 +16,7 @@ import { FieldValue, Firestore, type DocumentData } from '@google-cloud/firestor
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { main } from '../strip-router-store-words.js';
+import { leakIn } from './router-output-leak.js';
 
 const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 const PROJECT = `demo-strip-router-${Date.now().toString(36)}`;
@@ -190,7 +191,7 @@ describe.skipIf(!emulator)('strip-router-store-words on the emulator', () => {
       'semantic_router_community_patterns: scanned 1, would strip words from 1, expireAt on 0'
     );
     expect(out).toContain('user_tool_profiles: scanned 2, would strip words from 1, expireAt on 0');
-    expect(out).not.toMatch(/priya|migraine|u-1|u-2|r1|k1/i);
+    expect(leakIn(out, PROJECT)).toBeNull();
   });
 
   it('--apply without the matching --confirm-project refuses and writes nothing', async () => {

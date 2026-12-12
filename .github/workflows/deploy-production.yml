@@ -149,9 +149,9 @@ env:
   # run started, which may be newer than the commit CI passed. A manual deploy
   # may name a commit on main (the guard checks it is on main).
   DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
-  # Docker registries
-  REGISTRY: gcr.io
-  UI_IMAGE: gcr.io/${{ secrets.GCP_PROJECT_ID }}/john-bogle-ui
+  # Artifact Registry (native endpoint for johnb-2025's migrated gcr.io AR repo)
+  REGISTRY: us-docker.pkg.dev
+  UI_IMAGE: us-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/gcr.io/john-bogle-ui
 
 jobs:
   # ============================================================================
@@ -377,9 +377,9 @@ jobs:
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: bash scripts/ci/deploy-forward-guard.sh
 
-      - name: Configure Docker for GCR
+      - name: Configure Docker for Artifact Registry
         if: steps.guard.outputs.deploy == 'true'
-        run: gcloud auth configure-docker gcr.io --quiet
+        run: gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
 
       - name: Free runner disk space
         if: steps.guard.outputs.deploy == 'true'
@@ -403,11 +403,11 @@ jobs:
             --build-arg VITE_CAPTIONS_V2="${{ vars.VITE_CAPTIONS_V2 }}" \
             --build-arg VITE_CAPTIONS_BREATH="${{ vars.VITE_CAPTIONS_BREATH }}" \
             --build-arg VITE_CAPTIONS_HEARD="${{ vars.VITE_CAPTIONS_HEARD }}" \
-            --build-arg VITE_MEMORY_VIEW="${{ vars.VITE_MEMORY_VIEW }}" \
+            --build-arg VITE_MEMORY_VIEW="${{ vars.VITE_MEMORY_VIEW || 'true' }}" \
             --build-arg VITE_APPLE_WEB_SIGNIN="${{ vars.VITE_APPLE_WEB_SIGNIN }}" \
             --build-arg VITE_CALL_WRAP_UP="${{ vars.VITE_CALL_WRAP_UP }}" \
             --build-arg VITE_WEB_AUDIO_START_WATCH="${{ vars.VITE_WEB_AUDIO_START_WATCH }}" \
-            --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL }}" \
+            --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL || 'true' }}" \
             --build-arg VITE_TOAST_REGION="${{ vars.VITE_TOAST_REGION }}" \
             --build-arg VITE_CALM_IDLE="${{ vars.VITE_CALM_IDLE }}" \
             --build-arg VITE_AGENT_DROP_PROMPT="${{ vars.VITE_AGENT_DROP_PROMPT }}" \
@@ -429,6 +429,23 @@ jobs:
             --build-arg VITE_REPLY_TONE="${{ vars.VITE_REPLY_TONE }}" \
             --build-arg VITE_SOUND_DIRECTOR="${{ vars.VITE_SOUND_DIRECTOR }}" \
             --build-arg VITE_IDLE_LIFE="${{ vars.VITE_IDLE_LIFE }}" \
+            --build-arg VITE_CALL_ROOM="${{ vars.VITE_CALL_ROOM }}" \
+            --build-arg VITE_CLIENT_TIMING_SEND="${{ vars.VITE_CLIENT_TIMING_SEND }}" \
+            --build-arg VITE_CUSTOM_AGENTS_UI="${{ vars.VITE_CUSTOM_AGENTS_UI }}" \
+            --build-arg VITE_JOURNAL_CAPTURE="${{ vars.VITE_JOURNAL_CAPTURE }}" \
+            --build-arg VITE_LEGACY_SHARING="${{ vars.VITE_LEGACY_SHARING }}" \
+            --build-arg VITE_MEMORY_CONTROL="${{ vars.VITE_MEMORY_CONTROL }}" \
+            --build-arg VITE_OVERLAY_HOST="${{ vars.VITE_OVERLAY_HOST }}" \
+            --build-arg VITE_PATTERN_INSIGHTS="${{ vars.VITE_PATTERN_INSIGHTS }}" \
+            --build-arg VITE_PERSONALIZE_EXTRAS="${{ vars.VITE_PERSONALIZE_EXTRAS }}" \
+            --build-arg VITE_PORCH_LIGHT="${{ vars.VITE_PORCH_LIGHT }}" \
+            --build-arg VITE_REACH_OUT_ACTIONS="${{ vars.VITE_REACH_OUT_ACTIONS }}" \
+            --build-arg VITE_ROSTER_STABLE="${{ vars.VITE_ROSTER_STABLE }}" \
+            --build-arg VITE_SANCTUARY_CHAT="${{ vars.VITE_SANCTUARY_CHAT }}" \
+            --build-arg VITE_SEEDS="${{ vars.VITE_SEEDS }}" \
+            --build-arg VITE_SPEAKER_CUES="${{ vars.VITE_SPEAKER_CUES }}" \
+            --build-arg VITE_VOICE_CLONE_CREATION="${{ vars.VITE_VOICE_CLONE_CREATION }}" \
+            --build-arg VITE_WAITLIST_SCREEN="${{ vars.VITE_WAITLIST_SCREEN }}" \
             .
 
           # Push all tags

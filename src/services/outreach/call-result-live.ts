@@ -38,6 +38,7 @@ import {
   screenedCallerText,
 } from './caller-text.js';
 import { callResultDetails } from './call-result-text.js';
+import { callbackAsked, retryOfferLine } from '../background-agents/call-follow-up/index.js';
 import { liveSessionFor } from '../../tools/registry/live-session.js';
 import { crisisRiskThisCall } from '../safety/index.js';
 import { claimVoiceReport, markLiveReportSpoken } from './live-report-record.js';
@@ -60,6 +61,7 @@ const STATUS_LINE: Record<CallOutcome['status'], string> = {
   no_answer: 'No answer',
   busy: 'The line was busy',
   failed: "The call didn't connect",
+  unconfirmed: "There's no word on how it went",
 };
 
 /**
@@ -71,15 +73,18 @@ const STATUS_LINE: Record<CallOutcome['status'], string> = {
  */
 export function liveReportMessage(contactName: string, outcome: CallOutcome): string {
   const name = callerText(contactName, 60) || 'them';
+  if (outcome.status === 'unconfirmed') return `the call you placed for them to ${name} never reported back, so you can't say how it went.`; // prettier-ignore
   const said = (text: string | undefined): string => screenedCallerText(text, name, 600);
   const lines = [`${STATUS_LINE[outcome.status]}: ${said(outcome.outcome)}`];
   const details = said(callResultDetails(name, outcome));
   if (details) lines.push(details);
-  if (outcome.callbackRequired) lines.push('They want a call back.');
+  if (callbackAsked(outcome)) lines.push('They want a call back.');
+  // Once: '' if already offered; the name only when it is a real one, never "them".
+  else lines.push(retryOfferLine({ name: callerText(contactName, 60) }, outcome, lines.join(' ')));
   return [
     `the call you placed for them to ${name} just ended.`,
     CALLER_TEXT_GUARD,
-    ...reportedFromCall(name, lines),
+    ...reportedFromCall(name, lines.filter(Boolean)),
   ].join('\n');
 }
 

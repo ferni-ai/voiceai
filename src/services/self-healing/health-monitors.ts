@@ -17,6 +17,7 @@ import { createCircuitBreaker } from './circuit-breaker.js';
 import { recordLatency, recordSuccessRate } from './anomaly-detection.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { CARTESIA_API_VERSION } from '../../config/voice-ids.js';
+import { criticalDown } from '../performance/provider-status.js';
 import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
 import { useVertexAI } from '../../config/vertex-flag.js';
 import { withTimeout } from '../../utils/async.js';
@@ -663,11 +664,8 @@ export async function runAllHealthChecks(): Promise<HealthStatus> {
   // Determine overall status
   let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
 
-  // Critical if any voice services are down
-  const criticalServices = ['livekit', 'cartesia', 'gemini'];
-  const criticalDown = criticalServices.some((s) => !monitorResults[s]?.healthy);
-
-  if (criticalDown) {
+  // Critical if a service the configured pipeline depends on is down
+  if (criticalDown(monitorResults)) {
     overall = 'critical';
   } else if (unhealthyServices.length > 0) {
     overall = 'degraded';
@@ -723,11 +721,8 @@ export function getCachedHealthStatus(): HealthStatus {
     }
   }
 
-  const criticalServices = ['livekit', 'cartesia', 'gemini'];
-  const criticalDown = criticalServices.some((s) => !monitorResults[s]?.healthy);
-
   let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
-  if (criticalDown) {
+  if (criticalDown(monitorResults)) {
     overall = 'critical';
   } else if (unhealthyServices.length > 0) {
     overall = 'degraded';
@@ -818,7 +813,7 @@ export function getMonitors(): readonly HealthMonitor[] {
 const HEALTH_MONITOR_INTERVAL = 'health-monitor-all';
 const CRITICAL_HEALTH_MONITOR_INTERVAL = 'health-monitor-critical';
 
-/** Critical services that get more frequent health checks */
+/** The services polled every 15 s: a poll set, not the critical-overall list (criticalDown) */
 const CRITICAL_SERVICES = ['livekit', 'gemini', 'firestore'];
 
 /**

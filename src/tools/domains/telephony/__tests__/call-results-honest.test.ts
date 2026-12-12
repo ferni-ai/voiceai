@@ -29,6 +29,7 @@ import { definitions as groupDefinitions } from '../../group-conversation/index.
 import { createVoiceReferralTools } from '../../referral/voice-referral.js';
 import { heldCallReply } from '../../../../services/outreach/deferred-calls.js';
 import { createCallOnBehalfTool, registerOnBehalfCallInitiator } from '../call-on-behalf.js';
+import { AGENT_NOT_JOINED, NO_AGENT_REPLY } from '../call-not-placed.js';
 
 type Exec = { execute: (args: Record<string, unknown>, opts?: unknown) => Promise<unknown> };
 const CALLING_NOW = /\b(?:i'm calling|calling \w+ now|right now)\b/i;
@@ -57,6 +58,49 @@ describe('callOnBehalf', () => {
   it('a placed call may say it is calling', async () => {
     registerOnBehalfCallInitiator(async () => 'onbehalf_123_abcde');
     expect(await run()).toMatch(/calling Sam/);
+  });
+
+  // #4746: an initiator with no call id started nothing. An empty result is a failure, never done.
+  const raw = async () =>
+    (
+      createCallOnBehalfTool({ userId: 'user-1', sessionId: 's1' } as never) as unknown as Exec
+    ).execute({ contactQuery: 'my brother', purpose: 'say happy birthday' });
+  const NOT_STARTED = {
+    success: false,
+    error: "I couldn't start that call, so it didn't ring. Want me to try again?",
+    code: 'NOT_STARTED',
+  };
+
+  it.each([
+    ['empty', ''],
+    ['blank', '   '],
+    ['undefined', undefined],
+    ['null', null],
+    ['not a string', 42],
+  ])('no call id (%s) is a structured failure that never says calling', async (_, id) => {
+    registerOnBehalfCallInitiator(async () => id as string);
+    const result = await raw();
+    expect(result).toEqual(NOT_STARTED);
+    expect(JSON.stringify(result)).not.toMatch(CALLING_NOW);
+    expect(JSON.stringify(result)).not.toMatch(/let you know|say happy birthday/i);
+  });
+
+  it('no agent joined keeps its own reply, unchanged', async () => {
+    registerOnBehalfCallInitiator(async () => {
+      throw Object.assign(new Error('no agent'), { code: AGENT_NOT_JOINED });
+    });
+    expect(await raw()).toEqual({ success: false, error: NO_AGENT_REPLY });
+  });
+
+  it('any other failure stays the plain sorry, not the not-started reply', async () => {
+    registerOnBehalfCallInitiator(async () => {
+      throw new Error('boom');
+    });
+    expect(await raw()).toEqual({
+      success: false,
+      error:
+        'Sorry, I ran into a problem trying to call my brother. Would you like me to try again?',
+    });
   });
 });
 

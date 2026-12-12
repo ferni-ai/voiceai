@@ -109,7 +109,7 @@ export async function addPendingApproval(
     {
       sponsorUserId,
       approvalId: approval.id,
-      callerName: approval.callerName,
+      callerNameLength: approval.callerName.length,
     },
     '📬 Added pending approval for sponsor'
   );
@@ -151,7 +151,7 @@ export function updateApprovalStatus(approvalId: string, status: 'approved' | 'r
   approval.updatedAt = new Date();
 
   log.info(
-    { approvalId, status, callerName: approval.callerName },
+    { approvalId, status, callerNameLength: approval.callerName.length },
     `📝 Pending approval ${status}`
   );
 
@@ -188,9 +188,15 @@ export async function findUsersByName(sponsorName: string): Promise<UserProfile[
       }
     }
 
-    log.debug({ sponsorName, matchCount: results.length }, 'Found potential sponsors by name');
+    log.debug(
+      { sponsorNameLength: sponsorName.length, matchCount: results.length },
+      'Found potential sponsors by name'
+    );
   } catch (error) {
-    log.warn({ error: String(error), sponsorName }, 'Error searching for sponsors by name');
+    log.warn(
+      { error: String(error), sponsorNameLength: sponsorName.length },
+      'Error searching for sponsors by name'
+    );
   }
 
   return results;
@@ -220,7 +226,7 @@ export async function notifyPotentialSponsors(
 
   if (potentialSponsors.length === 0) {
     log.info(
-      { sponsorName, callerName: callerInfo.name },
+      { sponsorNameLength: sponsorName.length, callerNameLength: callerInfo.name.length },
       'No potential sponsors found for caller'
     );
     return { notifiedCount: 0, sponsorIds: [] };
@@ -252,8 +258,8 @@ export async function notifyPotentialSponsors(
     log.info(
       {
         sponsorUserId: sponsor.id,
-        sponsorName: sponsor.name,
-        callerName: callerInfo.name,
+        sponsorNameLength: (sponsor.name ?? '').length,
+        callerNameLength: callerInfo.name.length,
         relationship: callerInfo.relationship,
       },
       '🔔 Sending notification to potential sponsor'
@@ -303,8 +309,8 @@ export async function notifyPotentialSponsors(
 
   log.info(
     {
-      sponsorName,
-      callerName: callerInfo.name,
+      sponsorNameLength: sponsorName.length,
+      callerNameLength: callerInfo.name.length,
       notifiedCount: sponsorIds.length,
     },
     `📣 Notified ${sponsorIds.length} potential sponsor(s)`
@@ -351,8 +357,7 @@ export async function approvePendingApproval(
     await approveSelfRegisteredIdentity(approval.identityId, sponsorUserId, {
       displayName: updates?.displayName || approval.callerName,
       relationship: (updates?.relationship || approval.relationship) as
-        | import('./sponsored-identity.js').RelationshipType
-        | undefined,
+        import('./sponsored-identity.js').RelationshipType | undefined,
       accessLevel: updates?.accessLevel || 'full',
       notes: updates?.notes || approval.notes,
     });
@@ -364,7 +369,7 @@ export async function approvePendingApproval(
       {
         approvalId,
         sponsorUserId,
-        callerName: approval.callerName,
+        callerNameLength: approval.callerName.length,
       },
       '✅ Pending approval approved - family member activated'
     );
@@ -410,7 +415,7 @@ export async function rejectPendingApproval(
     {
       approvalId,
       sponsorUserId,
-      callerName: approval.callerName,
+      callerNameLength: approval.callerName.length,
     },
     '❌ Pending approval rejected'
   );

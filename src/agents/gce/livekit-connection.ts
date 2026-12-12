@@ -1,23 +1,20 @@
 /**
- * GCE LiveKit Connection
- *
- * Manages WebSocket connection to LiveKit server on GCE.
- * Handles registration, job availability, assignment, and keepalive.
- * Extracted from gce-voice-worker.ts for maintainability.
- *
+ * GCE LiveKit Connection — WebSocket registration, job assignment, and keepalive.
  * @module agents/gce/livekit-connection
  */
+import { randomUUID } from 'node:crypto';
+import { hostname as osHostname } from 'node:os';
 
 import {
   JobStatus,
   JobType,
+  ParticipantInfo_State,
   ParticipantPermission,
   ServerMessage,
   WorkerMessage,
   WorkerStatus,
   type Job,
 } from '@livekit/protocol';
-import { createProcessCpuLoadSampler, markFullForRecycle, workerIsFull } from './cpu-load.js';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { WebSocket } from 'ws';
 
@@ -26,12 +23,9 @@ import {
   markLivekitDisconnected,
   signalWorkerAcceptingJobs,
 } from '../shared/worker-readiness.js';
+import { createProcessCpuLoadSampler, markFullForRecycle, workerIsFull } from './cpu-load.js';
 import { LIVEKIT_TERMINATION, setWorkerId, type JobInfo } from './job-executor.js';
 import * as jobRunner from './job-runner.js';
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 export type LogFn = (msg: string, data?: Record<string, unknown>) => void;
 
@@ -40,53 +34,36 @@ export interface LiveKitConfig {
   apiKey: string;
   apiSecret: string;
   agentName: string;
+  /** Optional unique per-process worker identifier (auto-generated if omitted). */
+  workerId?: string;
 }
 
-// ============================================================================
-// STATE
-// ============================================================================
+export interface CleanupStaleWorkersOptions {
+  env?: Readonly<Record<string, string | undefined>>;
+  hostname?: string;
+  pid?: number;
+  isProcessAlive?: (pid: number) => boolean;
+  isWorkerAlive?: (worker: {
+    identity: string;
+    workerId?: string;
+    hostname?: string;
+    pid?: number;
+  }) => Promise<boolean | undefined> | boolean | undefined;
+  roomService?: Pick<RoomServiceClient, 'listRooms' | 'listParticipants' | 'removeParticipant'>;
+}
 
-let ws: WebSocket | null = null;
-let reconnectAttempts = 0;
-const MAX_RECONNECT_ATTEMPTS = 10;
-let pingInterval: ReturnType<typeof setInterval> | null = null;
-let lastPongTime = Date.now();
+interface ParticipantWorkerMeta {
+  hostname?: string;
+  pid?: number;
+  workerId?: string;
+}
 
-/** Flag to prevent reconnect during shutdown */
-let isShuttingDown = false;
-
-/** Guard against double-reconnect (keepalive + onClose both call scheduleReconnect) */
-let reconnectScheduled = false;
-
-const PING_INTERVAL_MS = 15_000;
-const PONG_TIMEOUT_MS = 30_000;
-
-/** Pending jobs waiting for assignment */
 interface PendingJob {
   job: Job;
-  acceptArgs: {
-    name: string;
-    identity: string;
-    metadata: string;
-  };
+  acceptArgs: { name: string; identity: string; metadata: string };
   timestamp: number;
 }
-const pendingJobs = new Map<string, PendingJob>();
 
-/** TTL for pending jobs */
-const PENDING_JOB_TTL_MS = 60_000;
-let pendingJobsCleanupInterval: ReturnType<typeof setInterval> | null = null;
-
-/**
- * RACE CONDITION FIX: Track the status update interval so it can be cleaned up.
- * Previously this was created without storing the reference, causing memory leaks.
- */
-let statusUpdateInterval: ReturnType<typeof setInterval> | null = null;
-
-/**
- * RACE CONDITION FIX: Track WebSocket event handlers so they can be removed before reconnect.
- * This prevents duplicate handlers and stale closure access.
- */
 interface WebSocketHandlers {
   onOpen: () => void;
   onPong: () => void;
@@ -94,27 +71,104 @@ interface WebSocketHandlers {
   onClose: (code: number) => void;
   onError: (error: Error) => void;
 }
-let currentHandlers: WebSocketHandlers | null = null;
 
-// Module-level config and log (set during init)
+const MAX_RECONNECT_ATTEMPTS = 10;
+const PING_INTERVAL_MS = 15_000;
+const PONG_TIMEOUT_MS = 30_000;
+const PENDING_JOB_TTL_MS = 60_000;
+
+let ws: WebSocket | null = null;
+let reconnectAttempts = 0;
+let pingInterval: ReturnType<typeof setInterval> | null = null;
+let lastPongTime = Date.now();
+let isShuttingDown = false;
+let reconnectScheduled = false;
+const pendingJobs = new Map<string, PendingJob>();
+let pendingJobsCleanupInterval: ReturnType<typeof setInterval> | null = null;
+let pendingJobsCleanupStarting = false;
+let statusUpdateInterval: ReturnType<typeof setInterval> | null = null;
+let currentHandlers: WebSocketHandlers | null = null;
 let _config: LiveKitConfig;
 let _log: LogFn;
 
-// CPU LOAD: real process CPU against the container quota (os.loadavg() reads
-// 0 in the LiveKit Cloud container). Sampled on the 2.5 s status interval.
-const cpuLoadSampler = createProcessCpuLoadSampler();
-let lastCpuLoad = 0;
-function getCpuLoad(): number {
-  return lastCpuLoad;
+function resolveHostname(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const fromEnv = env.HOSTNAME?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    return osHostname().trim() || 'local';
+  } catch {
+    return 'local';
+  }
 }
 
-/** UpdateWorkerStatus with this load and the running job count; full at the cap or the load threshold. */
+function sanitizeIdSegment(value: string): string {
+  const cleaned = value.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-|-$/g, '');
+  return (cleaned || 'local').slice(0, 32);
+}
+
+/** Generates a unique per-process worker ID (hostname + PID + UUID suffix) so PID-1 containers never collide. */
+function createWorkerId(hostname: string): string {
+  const host = sanitizeIdSegment(hostname);
+  const suffix = randomUUID().replace(/-/g, '').slice(0, 12);
+  return `${host}-${process.pid}-${suffix}`;
+}
+
+/** Opt-in check for single-host stale worker cleanup (default: disabled for multi-replica safety). */
+export function isStaleWorkerCleanupEnabled(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  const raw = env.CLEANUP_STALE_WORKERS?.trim().toLowerCase();
+  return raw === 'true' || raw === '1' || raw === 'on';
+}
+
+/** Returns false only when the OS confirms ESRCH (no such local process); fails safe to true. */
+function isLocalProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
+let _workerHostname = resolveHostname();
+let _workerInstanceId = createWorkerId(_workerHostname);
+
+/** Unique per-process worker ID used in LiveKit participant identities and metadata. */
+export function getWorkerInstanceId(): string {
+  return _workerInstanceId;
+}
+
+/** Full LiveKit participant identity for this worker instance. */
+function getAgentParticipantIdentity(): string {
+  return `${_config?.agentName || 'voice-agent'}-${_workerInstanceId}`;
+}
+
+function buildAcceptArgs(): PendingJob['acceptArgs'] {
+  return {
+    name: _config.agentName,
+    identity: getAgentParticipantIdentity(),
+    metadata: JSON.stringify({
+      singleProcess: true,
+      hostname: _workerHostname,
+      pid: process.pid,
+      workerId: _workerInstanceId,
+    }),
+  };
+}
+
+// CPU LOAD: real process CPU against the container quota (os.loadavg() reads 0 in LiveKit Cloud).
+const cpuLoadSampler = createProcessCpuLoadSampler();
+let lastCpuLoad = 0;
+const getCpuLoad = (): number => lastCpuLoad;
+
+/** UpdateWorkerStatus with this load and running job count; full at cap or load threshold. */
 function sendWorkerStatus(
   load: number,
   label: string
 ): { activeJobs: number; load: number; full: boolean } {
   const activeJobs = jobRunner.activeJobCount();
-  const full = isShuttingDown || workerIsFull(activeJobs, load); // draining takes no new jobs
+  const full = isShuttingDown || workerIsFull(activeJobs, load);
   const status = full ? WorkerStatus.WS_FULL : WorkerStatus.WS_AVAILABLE;
   safeSend(
     new WorkerMessage({
@@ -125,17 +179,12 @@ function sendWorkerStatus(
   return { activeJobs, load, full };
 }
 
-// ============================================================================
-// WEBSOCKET HELPERS
-// ============================================================================
-
-/**
- * Safely send a message over the WebSocket.
- */
 function safeSend(data: Uint8Array, context?: string): boolean {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    const state = ws ? ws.readyState : 'null';
-    _log('WebSocket not ready for send', { readyState: state, context: context || 'unknown' });
+    _log('WebSocket not ready for send', {
+      readyState: ws ? ws.readyState : 'null',
+      context: context || 'unknown',
+    });
     return false;
   }
   try {
@@ -147,63 +196,39 @@ function safeSend(data: Uint8Array, context?: string): boolean {
   }
 }
 
-// ============================================================================
-// KEEPALIVE
-// ============================================================================
-
 function startPingKeepalive(): void {
   if (pingInterval) clearInterval(pingInterval);
   lastPongTime = Date.now();
-
   pingInterval = setInterval(() => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-    const timeSinceLastPong = Date.now() - lastPongTime;
-    if (timeSinceLastPong > PONG_TIMEOUT_MS) {
-      _log(`WebSocket appears dead, reconnecting...`);
+    if (Date.now() - lastPongTime > PONG_TIMEOUT_MS) {
+      _log('WebSocket appears dead, reconnecting...');
       markLivekitDisconnected();
       ws.terminate();
       scheduleReconnect();
       return;
     }
-
     try {
       ws.ping();
     } catch (error) {
       _log('Ping failed', { error: String(error) });
     }
   }, PING_INTERVAL_MS);
-
-  // FIX: Unref to prevent blocking process exit if closeConnection() isn't called
   pingInterval.unref();
 }
 
 export function stopPingKeepalive(): void {
-  if (pingInterval) {
-    clearInterval(pingInterval);
-    pingInterval = null;
-  }
+  if (!pingInterval) return;
+  clearInterval(pingInterval);
+  pingInterval = null;
 }
 
-// ============================================================================
-// PENDING JOBS CLEANUP
-// ============================================================================
-
-/**
- * RACE CONDITION FIX: Use a flag to prevent double initialization.
- * The interval check alone wasn't sufficient for concurrent calls.
- */
-let pendingJobsCleanupStarting = false;
-
 function startPendingJobsCleanup(): void {
-  // Double-check both flag and interval to prevent race
   if (pendingJobsCleanupInterval || pendingJobsCleanupStarting) return;
   pendingJobsCleanupStarting = true;
-
   pendingJobsCleanupInterval = setInterval(() => {
     const now = Date.now();
     let cleaned = 0;
-
     for (const [jobId, pending] of pendingJobs) {
       if (now - pending.timestamp > PENDING_JOB_TTL_MS) {
         pendingJobs.delete(jobId);
@@ -211,28 +236,18 @@ function startPendingJobsCleanup(): void {
         _log('Cleaned up stale pending job', { jobId, ageMs: now - pending.timestamp });
       }
     }
-
-    if (cleaned > 0) {
+    if (cleaned > 0)
       _log('Pending jobs cleanup complete', { cleaned, remaining: pendingJobs.size });
-    }
   }, 30_000);
-
-  // FIX: Unref to prevent blocking process exit if closeConnection() isn't called
   pendingJobsCleanupInterval.unref();
-
   pendingJobsCleanupStarting = false;
 }
 
 export function stopPendingJobsCleanup(): void {
-  if (pendingJobsCleanupInterval) {
-    clearInterval(pendingJobsCleanupInterval);
-    pendingJobsCleanupInterval = null;
-  }
+  if (!pendingJobsCleanupInterval) return;
+  clearInterval(pendingJobsCleanupInterval);
+  pendingJobsCleanupInterval = null;
 }
-
-// ============================================================================
-// MESSAGE HANDLING
-// ============================================================================
 
 async function handleServerMessage(msg: ServerMessage): Promise<void> {
   const { message } = msg;
@@ -240,67 +255,50 @@ async function handleServerMessage(msg: ServerMessage): Promise<void> {
 
   switch (message.case) {
     case 'register': {
-      const workerId = message.value.workerId || `worker-${process.pid}`;
+      const workerId = message.value.workerId || _workerInstanceId;
       setWorkerId(workerId);
-      _log('Worker registered', { workerId });
-
-      sendWorkerStatus(0, 'worker-status-available'); // full if a reconnect comes mid-drain
-
+      _log('Worker registered', { workerId, instanceId: getAgentParticipantIdentity() });
+      sendWorkerStatus(0, 'worker-status-available');
       signalWorkerAcceptingJobs();
       _log('Worker ready to accept jobs');
 
-      // migrateJob: report any active jobs from before reconnect (matches Python SDK behavior)
       const activeIds = jobRunner.activeJobIds();
       if (activeIds.length > 0) {
-        const migrateMsg = new WorkerMessage({
-          message: {
-            case: 'migrateJob',
-            value: { jobIds: activeIds },
-          },
-        });
-        safeSend(migrateMsg.toBinary(), 'migrate-jobs');
+        safeSend(
+          new WorkerMessage({
+            message: { case: 'migrateJob', value: { jobIds: activeIds } },
+          }).toBinary(),
+          'migrate-jobs'
+        );
         _log('Migrated active jobs after reconnect', { jobIds: activeIds });
       }
 
-      // Job lifecycle callback: send UpdateJobStatus + UpdateWorkerStatus on every event
+      const statusMap: Record<string, JobStatus> = {
+        started: JobStatus.JS_RUNNING,
+        completed: JobStatus.JS_SUCCESS,
+        failed: JobStatus.JS_FAILED,
+      };
       jobRunner.setJobLifecycleListener((jobId, event) => {
         if (ws?.readyState !== WebSocket.OPEN) return;
-
-        // Map lifecycle event to LiveKit JobStatus
-        const statusMap: Record<string, JobStatus> = {
-          started: JobStatus.JS_RUNNING,
-          completed: JobStatus.JS_SUCCESS,
-          failed: JobStatus.JS_FAILED,
-        };
         const jobStatus = statusMap[event];
-
-        // Send UpdateJobStatus (matches Python SDK: _update_job_status)
         if (jobStatus !== undefined) {
-          const jobStatusMsg = new WorkerMessage({
-            message: {
-              case: 'updateJob',
-              value: { jobId, status: jobStatus },
-            },
-          });
-          safeSend(jobStatusMsg.toBinary(), `job-status-${event}`);
+          safeSend(
+            new WorkerMessage({
+              message: { case: 'updateJob', value: { jobId, status: jobStatus } },
+            }).toBinary(),
+            `job-status-${event}`
+          );
         }
-
         const status = sendWorkerStatus(getCpuLoad(), `worker-status-after-${event}`);
         _log(`Job lifecycle: ${event}`, { jobId, ...status });
       });
 
       startPendingJobsCleanup();
-
-      // A reconnect re-registers: clear the old status interval before creating a new one.
       if (statusUpdateInterval) clearInterval(statusUpdateInterval);
-
-      // Periodic status updates — 2.5s interval matches official LiveKit SDK
       statusUpdateInterval = setInterval(() => {
         if (ws?.readyState === WebSocket.OPEN)
           sendWorkerStatus((lastCpuLoad = jobRunner.workerLoad(cpuLoadSampler.sample())), 'status');
       }, 2500);
-
-      // FIX: Unref to prevent blocking process exit if closeConnection() isn't called
       statusUpdateInterval.unref();
       break;
     }
@@ -308,29 +306,21 @@ async function handleServerMessage(msg: ServerMessage): Promise<void> {
     case 'availability': {
       const { job } = message.value;
       if (!job) return;
-
-      // Enhanced logging with instance identification for multi-instance debugging
-      const roomName = job.room?.name || 'unknown';
       _log('Job availability request', {
         jobId: job.id,
-        roomName,
+        roomName: job.room?.name || 'unknown',
         activeJobs: jobRunner.activeJobCount(),
-        instanceId: `${_config.agentName}-${process.pid}`,
-        hostname: process.env.HOSTNAME || 'local',
+        instanceId: getAgentParticipantIdentity(),
+        hostname: _workerHostname,
       });
 
-      // Load-aware: reject if at max capacity to prevent wasted dispatch cycles
       if (isShuttingDown || workerIsFull(jobRunner.activeJobCount(), getCpuLoad())) {
-        const rejectResponse = new WorkerMessage({
-          message: {
-            case: 'availability',
-            value: {
-              jobId: job.id,
-              available: false,
-            },
-          },
-        });
-        safeSend(rejectResponse.toBinary(), 'availability-reject-full');
+        safeSend(
+          new WorkerMessage({
+            message: { case: 'availability', value: { jobId: job.id, available: false } },
+          }).toBinary(),
+          'availability-reject-full'
+        );
         _log('Rejected availability — at max capacity', {
           jobId: job.id,
           activeJobs: jobRunner.activeJobCount(),
@@ -338,17 +328,8 @@ async function handleServerMessage(msg: ServerMessage): Promise<void> {
         return;
       }
 
-      const acceptArgs = {
-        name: _config.agentName,
-        identity: `${_config.agentName}-${process.pid}`,
-        metadata: JSON.stringify({
-          singleProcess: true,
-          hostname: process.env.HOSTNAME || 'local',
-          pid: process.pid,
-        }),
-      };
+      const acceptArgs = buildAcceptArgs();
       pendingJobs.set(job.id, { job, acceptArgs, timestamp: Date.now() });
-
       const response = new WorkerMessage({
         message: {
           case: 'availability',
@@ -376,35 +357,24 @@ async function handleServerMessage(msg: ServerMessage): Promise<void> {
     case 'assignment': {
       const assignment = message.value;
       const jobId = assignment.job?.id;
-      const roomName = assignment.job?.room?.name || 'unknown';
-
-      // Enhanced logging with instance identification
       _log('Job assignment received', {
         jobId,
-        roomName,
-        instanceId: `${_config.agentName}-${process.pid}`,
-        hostname: process.env.HOSTNAME || 'local',
+        roomName: assignment.job?.room?.name || 'unknown',
+        instanceId: getAgentParticipantIdentity(),
+        hostname: _workerHostname,
       });
-
       if (!jobId || !assignment.job) {
         _log('Invalid assignment - no job');
         return;
       }
-
       const pending = pendingJobs.get(jobId);
       pendingJobs.delete(jobId);
-
       const jobInfo: JobInfo = {
         job: assignment.job,
         url: assignment.url || _config.url,
         token: assignment.token || '',
-        acceptArgs: pending?.acceptArgs || {
-          name: _config.agentName,
-          identity: `${_config.agentName}-${process.pid}`,
-          metadata: '',
-        },
+        acceptArgs: pending?.acceptArgs || buildAcceptArgs(),
       };
-
       jobRunner.runJob(jobInfo, _log).catch((error) => {
         _log('Job execution failed', { jobId, error: String(error) });
       });
@@ -412,15 +382,13 @@ async function handleServerMessage(msg: ServerMessage): Promise<void> {
     }
 
     case 'termination': {
-      // Enhanced termination logging - this is critical for debugging conflicts
       const { jobId } = message.value;
       _log('Job termination received', {
         jobId,
-        instanceId: `${_config.agentName}-${process.pid}`,
-        hostname: process.env.HOSTNAME || 'local',
+        instanceId: getAgentParticipantIdentity(),
+        hostname: _workerHostname,
         timestamp: new Date().toISOString(),
       });
-
       if (!jobRunner.terminateJob(jobId, LIVEKIT_TERMINATION))
         _log('Terminated job is not running here', { jobId });
       break;
@@ -431,39 +399,27 @@ async function handleServerMessage(msg: ServerMessage): Promise<void> {
   }
 }
 
-// ============================================================================
-// CONNECTION MANAGEMENT
-// ============================================================================
-
 function scheduleReconnect(): void {
-  // CRITICAL: Don't reconnect during shutdown - causes native mutex crash
+  // Don't reconnect during shutdown - avoids native mutex crash.
   if (isShuttingDown) {
     _log('Skipping reconnect - shutdown in progress');
     return;
   }
-
-  // RACE CONDITION FIX: Prevent double-reconnect from keepalive + onClose firing together.
-  // Without this guard, ws.terminate() triggers onClose which calls scheduleReconnect(),
-  // AND the keepalive also calls scheduleReconnect(), creating TWO WebSocket connections
-  // and TWO worker registrations on LiveKit — causing dispatch failures.
+  // Guard against double-reconnect when keepalive timeout and onClose fire together.
   if (reconnectScheduled) {
     _log('Reconnect already scheduled, skipping duplicate');
     return;
   }
   reconnectScheduled = true;
-
   if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
     _log('Max reconnect attempts reached, exiting');
     process.exit(1);
   }
-
   const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 30000);
   reconnectAttempts++;
-
   _log('Scheduling reconnect', { attempt: reconnectAttempts, delayMs: delay });
   setTimeout(() => {
     reconnectScheduled = false;
-    // Double-check shutdown flag before actually reconnecting
     if (isShuttingDown) {
       _log('Aborting scheduled reconnect - shutdown in progress');
       return;
@@ -472,67 +428,130 @@ function scheduleReconnect(): void {
   }, delay);
 }
 
-/**
- * Remove WebSocket event handlers to prevent memory leaks and stale closures.
- * RACE CONDITION FIX: Must be called before creating new WebSocket.
- */
 function removeWebSocketHandlers(): void {
-  if (ws && currentHandlers) {
-    ws.off('open', currentHandlers.onOpen);
-    ws.off('pong', currentHandlers.onPong);
-    ws.off('message', currentHandlers.onMessage);
-    ws.off('close', currentHandlers.onClose);
-    ws.off('error', currentHandlers.onError);
-    currentHandlers = null;
+  if (!ws || !currentHandlers) return;
+  ws.off('open', currentHandlers.onOpen);
+  ws.off('pong', currentHandlers.onPong);
+  ws.off('message', currentHandlers.onMessage);
+  ws.off('close', currentHandlers.onClose);
+  ws.off('error', currentHandlers.onError);
+  currentHandlers = null;
+}
+
+function parseParticipantWorkerMeta(metadata: string | undefined): ParticipantWorkerMeta | null {
+  if (!metadata) return null;
+  try {
+    const parsed: unknown = JSON.parse(metadata);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const rec = parsed as Record<string, unknown>;
+    const pid =
+      typeof rec.pid === 'number' && Number.isInteger(rec.pid) && rec.pid > 0 ? rec.pid : undefined;
+    return {
+      hostname: typeof rec.hostname === 'string' && rec.hostname ? rec.hostname : undefined,
+      pid,
+      workerId: typeof rec.workerId === 'string' && rec.workerId ? rec.workerId : undefined,
+    };
+  } catch {
+    return null;
   }
 }
 
+async function getStaleReason(
+  participant: { identity?: string; metadata?: string; state?: ParticipantInfo_State },
+  ctx: {
+    agentPrefix: string;
+    selfIdentity: string;
+    selfWorkerId: string;
+    currentHostname: string;
+    currentPid: number;
+    isProcessAlive: (pid: number) => boolean;
+    isWorkerAlive?: CleanupStaleWorkersOptions['isWorkerAlive'];
+  }
+): Promise<string | null> {
+  const identity = participant.identity || '';
+  if (!identity.startsWith(ctx.agentPrefix) || identity === ctx.selfIdentity) return null;
+  const meta = parseParticipantWorkerMeta(participant.metadata);
+  if (meta?.workerId === ctx.selfWorkerId) return null;
+
+  if (ctx.isWorkerAlive) {
+    const alive = await ctx.isWorkerAlive({
+      identity,
+      workerId: meta?.workerId,
+      hostname: meta?.hostname,
+      pid: meta?.pid,
+    });
+    if (alive === true) return null;
+    if (alive === false) return 'expired_lease';
+  }
+  if (participant.state === ParticipantInfo_State.DISCONNECTED) return 'participant_disconnected';
+  if (
+    meta?.hostname &&
+    meta.hostname === ctx.currentHostname &&
+    meta.pid !== undefined &&
+    meta.pid !== ctx.currentPid &&
+    !ctx.isProcessAlive(meta.pid)
+  ) {
+    return 'dead_local_process';
+  }
+  return null;
+}
+
 /**
- * Remove stale agent participants from previous worker runs.
- *
- * When a worker is killed with SIGKILL (or crashes), its LiveKit WebSocket
- * dies but the server-side participant registration may persist briefly.
- * If a new worker starts before LiveKit detects the stale connection,
- * the zombie worker steals job assignments from the new one.
- *
- * This uses the LiveKit Server SDK to find and remove any participants
- * matching our agent name pattern from all active rooms.
+ * Opt-in cleanup for demonstrably dead/stale agent participants (single-host dev mode).
+ * Disabled by default (`CLEANUP_STALE_WORKERS` unset/false) so multi-replica scale-out
+ * and rolling deploys never evict active calls on sibling replicas.
  */
-export async function cleanupStaleWorkers(): Promise<void> {
-  const livekitHttpUrl = _config.url.replace('wss://', 'https://').replace('ws://', 'http://');
-  const roomService = new RoomServiceClient(livekitHttpUrl, _config.apiKey, _config.apiSecret);
+export async function cleanupStaleWorkers(options: CleanupStaleWorkersOptions = {}): Promise<void> {
+  const env = options.env ?? process.env;
+  if (!isStaleWorkerCleanupEnabled(env)) {
+    _log?.('Skipping stale worker cleanup (CLEANUP_STALE_WORKERS not enabled)', {
+      workerId: _workerInstanceId,
+    });
+    return;
+  }
+
+  const roomService =
+    options.roomService ??
+    new RoomServiceClient(
+      _config.url.replace('wss://', 'https://').replace('ws://', 'http://'),
+      _config.apiKey,
+      _config.apiSecret
+    );
+  const ctx = {
+    agentPrefix: `${_config.agentName}-`,
+    selfIdentity: getAgentParticipantIdentity(),
+    selfWorkerId: _workerInstanceId,
+    currentHostname: options.hostname ?? (options.env?.HOSTNAME?.trim() || _workerHostname),
+    currentPid: options.pid ?? process.pid,
+    isProcessAlive: options.isProcessAlive ?? isLocalProcessAlive,
+    isWorkerAlive: options.isWorkerAlive,
+  };
 
   try {
     const rooms = await roomService.listRooms();
-
     for (const room of rooms) {
       if (!room.name) continue;
-
       const participants = await roomService.listParticipants(room.name);
-
       for (const participant of participants) {
         const identity = participant.identity || '';
-        const isOurAgent =
-          identity.startsWith(`${_config.agentName}-`) &&
-          identity !== `${_config.agentName}-${process.pid}`;
+        const staleReason = await getStaleReason(participant, ctx);
+        if (!staleReason) continue;
 
-        if (isOurAgent) {
-          _log('Removing stale agent participant from previous run', {
+        _log('Removing demonstrably stale agent participant', {
+          room: room.name,
+          identity,
+          reason: staleReason,
+          workerId: _workerInstanceId,
+        });
+        try {
+          await roomService.removeParticipant(room.name, identity);
+          _log('Stale participant removed', { room: room.name, identity, reason: staleReason });
+        } catch (removeErr) {
+          _log('Could not remove stale participant (may have already left)', {
             room: room.name,
             identity,
-            currentPid: process.pid,
+            error: String(removeErr),
           });
-
-          try {
-            await roomService.removeParticipant(room.name, identity);
-            _log('Stale participant removed', { room: room.name, identity });
-          } catch (removeErr) {
-            _log('Could not remove stale participant (may have already left)', {
-              room: room.name,
-              identity,
-              error: String(removeErr),
-            });
-          }
         }
       }
     }
@@ -541,12 +560,8 @@ export async function cleanupStaleWorkers(): Promise<void> {
   }
 }
 
-/**
- * Connect to LiveKit server via WebSocket.
- */
+/** Connect to LiveKit server via WebSocket. */
 export async function connectToLiveKit(): Promise<void> {
-  // RACE CONDITION FIX: Close old WebSocket AND remove handlers before creating new connection.
-  // Just removing handlers leaves the old WebSocket open → orphaned connection → duplicate worker.
   if (ws) {
     try {
       ws.terminate();
@@ -563,22 +578,16 @@ export async function connectToLiveKit(): Promise<void> {
   const baseUrl = new URL(_config.url);
   baseUrl.protocol = baseUrl.protocol.replace('http', 'ws');
   const url = new URL(`${baseUrl.toString()}agent`);
-
   _log('Connecting to LiveKit', { url: url.toString() });
 
   return new Promise((resolve, reject) => {
-    ws = new WebSocket(url.toString(), {
-      headers: { authorization: `Bearer ${jwt}` },
-    });
-
-    // RACE CONDITION FIX: Store handler references for cleanup
+    ws = new WebSocket(url.toString(), { headers: { authorization: `Bearer ${jwt}` } });
     currentHandlers = {
       onOpen: () => {
         _log('Connected to LiveKit server');
         reconnectAttempts = 0;
         markLivekitConnected();
         startPingKeepalive();
-
         const registerMsg = new WorkerMessage({
           message: {
             case: 'register',
@@ -600,11 +609,9 @@ export async function connectToLiveKit(): Promise<void> {
         safeSend(registerMsg.toBinary(), 'register');
         resolve();
       },
-
       onPong: () => {
         lastPongTime = Date.now();
       },
-
       onMessage: (data: Buffer) => {
         void (async () => {
           try {
@@ -616,20 +623,17 @@ export async function connectToLiveKit(): Promise<void> {
           }
         })();
       },
-
       onClose: (code: number) => {
         _log('WebSocket closed', { code });
         markLivekitDisconnected();
         stopPingKeepalive();
         scheduleReconnect();
       },
-
       onError: (error: Error) => {
         _log('WebSocket error', { error: error.message });
         reject(error);
       },
     };
-
     ws.on('open', currentHandlers.onOpen);
     ws.on('pong', currentHandlers.onPong);
     ws.on('message', currentHandlers.onMessage);
@@ -638,10 +642,7 @@ export async function connectToLiveKit(): Promise<void> {
   });
 }
 
-/**
- * Prepare for shutdown - prevents reconnect attempts.
- * MUST be called BEFORE closeConnection() to prevent native mutex crash.
- */
+/** Prepare for shutdown - prevents reconnect attempts (call before closeConnection). */
 export function prepareForShutdown(): void {
   isShuttingDown = true;
   _log('LiveKit connection prepared for shutdown - reconnect disabled');
@@ -656,38 +657,28 @@ export function drainForRecycle(): void {
 /** Jobs accepted (availability) whose assignment hasn't arrived yet. */
 export const pendingJobCount = (): number => pendingJobs.size;
 
-/**
- * Close the WebSocket connection gracefully.
- */
+/** Close the WebSocket connection gracefully. */
 export function closeConnection(): void {
-  // Ensure shutdown flag is set to prevent reconnect race
   isShuttingDown = true;
-
-  // RACE CONDITION FIX: Clean up all intervals
   if (statusUpdateInterval) {
     clearInterval(statusUpdateInterval);
     statusUpdateInterval = null;
   }
   stopPendingJobsCleanup();
   stopPingKeepalive();
-
-  // Remove handlers before closing
   removeWebSocketHandlers();
-
-  if (ws) {
-    try {
-      ws.close();
-    } catch {
-      // Ignore close errors
-    }
+  try {
+    ws?.close();
+  } catch {
+    // Ignore close errors
   }
 }
 
-/**
- * Initialize the LiveKit connection module.
- * Must be called before connectToLiveKit().
- */
+/** Initialize the LiveKit connection module (must be called before connectToLiveKit). */
 export function initLiveKitConnection(config: LiveKitConfig, log: LogFn): void {
   _config = config;
   _log = log;
+  isShuttingDown = false;
+  _workerHostname = resolveHostname();
+  _workerInstanceId = config.workerId || createWorkerId(_workerHostname);
 }

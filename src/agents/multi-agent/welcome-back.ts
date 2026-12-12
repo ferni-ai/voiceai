@@ -72,11 +72,11 @@ const LET_THEM_LEAD_AHEAD_SOON =
 
 /**
  * lastTalkedAwareness for the last call itself, in calendar days where the
- * caller is. With MEMORY_TIME_LABELS (#2530): under an hour ago, or under a
- * day with no known zone, it says how long ago the last call was ("Your last
- * call was a few minutes ago."; dev read a bare "You talked a minute ago." as
- * this call and told the caller they had never mentioned it), never a day word
- * that could be wrong. When the summary names something still ahead, the rule
+ * caller is. With no known zone it says how long ago the last call was, never a
+ * day word counted in UTC (#4648). With MEMORY_TIME_LABELS (#2530) it does the
+ * same under an hour ago ("Your last call was a few minutes ago."; dev read a
+ * bare "You talked a minute ago." as this call and told the caller they had
+ * never mentioned it). When the summary names something still ahead, the rule
  * never offers "How did that go?": an hour or more ago it asks about it as to
  * come, under an hour it asks nothing about it.
  */
@@ -86,13 +86,14 @@ export function lastCallAwareness(
   env: Record<string, string | undefined> = process.env
 ): string[] {
   const lines = lastTalkedAwareness(calendarDaysSince(last.at, last.now, last.zone), env);
-  if (!memoryTimeLabelsOn(env)) return lines;
+  const labels = memoryTimeLabelsOn(env);
   const [at, now] = [new Date(last.at).getTime(), new Date(last.now).getTime()];
   const ago = now - at;
-  const dayWordUnsure = !isValidTimeZone(last.zone) && ago < 86_400_000;
-  if (Number.isFinite(ago) && (ago < 3_600_000 || dayWordUnsure)) {
+  // No zone: a calendar count is UTC's day, not theirs (#4648), so say how long ago instead.
+  if (Number.isFinite(ago) && (!isValidTimeZone(last.zone) || (labels && ago < 3_600_000))) {
     lines[0] = `Your last call was ${whenSaid(at, now, last.zone)}.`;
   }
+  if (!labels) return lines;
   const ahead =
     summary !== undefined && anyStillAhead(labelTimes(summary, at, now, last.zone).states);
   if (!ahead) return lines;
