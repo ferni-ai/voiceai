@@ -56,11 +56,6 @@ const PENDING_4590: Calls = {
   'src/tools/domains/family/schedule-family-checkin.ts': ['familyMemberName: identity.displayName'],
 };
 
-/** Fixed by #4587 (PR #4592). Remove these when it lands: the ratchet reports a call that is gone. */
-const PENDING_4592: Calls = {
-  'src/services/data-layer/name-sync.ts': ['name: profile.name', 'extractedName: extractedName'],
-};
-
 /**
  * Names the caller gave of someone else (a contact, a person they mention, a recipient, a family
  * member): not covered by #4589 or #4590, and UNCONFIRMED as a class: a tool that is handed a
@@ -158,7 +153,7 @@ const NOT_A_PERSON: Calls = {
   'src/intelligence/detectors/topic.ts': ['${name}'],
 };
 
-const ALLOWED: Calls[] = [PENDING_4590, PENDING_4592, PENDING_THIRD_PARTY, NOT_A_PERSON];
+const ALLOWED: Calls[] = [PENDING_4590, PENDING_THIRD_PARTY, NOT_A_PERSON];
 
 function productionFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
