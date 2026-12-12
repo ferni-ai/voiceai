@@ -11300,5 +11300,11 @@
     "badgeNoWave": "Founding member",
     "enter": "Come in",
     "notNow": "Not now"
+  },
+  "sidekicks": {
+    "remembering": "Remembering",
+    "journal": "Journal",
+    "breathe": "Breathe",
+    "handingOff": "Handing off"
   }
 }

@@ -27,10 +27,8 @@ const MAX_POINTS = 48;
 
 const cache = new Map<string, SpringEasing>();
 
-export function springEasing(p: SpringParams): SpringEasing {
-  const key = `${p.omega}:${p.zeta}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
+/** The spring from 0 to 1, one sample per 60 Hz frame, ending exactly on 1. */
+function sampleSpring(p: SpringParams): { samples: number[]; seconds: number } {
   const samples: number[] = [0];
   let s = { x: 0, v: 0 };
   let t = 0;
@@ -41,12 +39,37 @@ export function springEasing(p: SpringParams): SpringEasing {
     if (isAtRest(s, 1, 1e-3)) break;
   }
   samples[samples.length - 1] = 1;
+  return { samples, seconds: t };
+}
+
+export function springEasing(p: SpringParams): SpringEasing {
+  const key = `${p.omega}:${p.zeta}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const { samples, seconds } = sampleSpring(p);
   const stride = Math.max(1, Math.ceil(samples.length / MAX_POINTS));
   const points = samples.filter((_, i) => i % stride === 0 || i === samples.length - 1);
   const easing = `linear(${points.map((x) => Number(x.toFixed(4))).join(', ')})`;
-  const made = { easing, durationMs: Math.round(t * 1000) };
+  const made = { easing, durationMs: Math.round(seconds * 1000) };
   cache.set(key, made);
   return made;
+}
+
+/**
+ * The same spring as an ease function (progress 0..1 to value), for GSAP
+ * timelines, with the time it takes to settle. Play it over `durationMs`.
+ */
+export function springEaseFn(p: SpringParams): { ease: (progress: number) => number; durationMs: number } {
+  const { samples, seconds } = sampleSpring(p);
+  const last = samples.length - 1;
+  const ease = (progress: number): number => {
+    const at = Math.min(Math.max(progress, 0), 1) * last;
+    const i = Math.floor(at);
+    if (i >= last) return 1;
+    const from = samples[i] ?? 1;
+    return from + ((samples[i + 1] ?? 1) - from) * (at - i);
+  };
+  return { ease, durationMs: Math.round(seconds * 1000) };
 }
 
 /** The springs the face uses: a quick settle for eyes and lids, a softer one with overshoot for the body. */
