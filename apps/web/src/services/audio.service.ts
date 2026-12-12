@@ -492,16 +492,9 @@ class AudioService {
   dispose(): void {
     this.stopVisualization();
 
-    // Detach local nodes without closing the tab-wide shared AudioContext,
-    // which sibling services (earcons, ambient sounds) continue to use.
-    if (this.analyser) {
-      try {
-        this.analyser.disconnect();
-      } catch {
-        /* already disconnected */
-      }
-      this.analyser = null;
-    }
+    // Detach local nodes without closing the shared AudioContext used by sibling services.
+    try { this.analyser?.disconnect(); } catch { /* already disconnected */ }
+    this.analyser = null;
     this.audioContext = null;
 
     // Clean up procedural sounds
