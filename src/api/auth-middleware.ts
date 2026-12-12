@@ -24,7 +24,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { hasMatchingKey, isValidAdminKey } from '../utils/admin-key-auth.js';
+import { hasMatchingKey } from '../utils/admin-key-auth.js';
 import { claimsFirebaseIssuer, verifyFirebaseToken } from '../services/identity/firebase-auth.js';
 import { rateLimiter } from '../services/rate-limiter.js';
 import {
@@ -92,13 +92,7 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 // This was a critical security vulnerability allowing auth bypass
 // All clients must use Firebase auth or API keys
 
-// ============================================================================
-// HELPERS
-// ============================================================================
-
-/**
- * Extract header value (handles array case)
- */
+// Helpers
 function getHeader(req: IncomingMessage, name: string): string | undefined {
   const value = req.headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -164,21 +158,26 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
     return null; // Will be handled async in requireAuth
   }
 
-  // 3. Check X-Admin-Key (configured ADMIN_KEY/ADMIN_API_KEYS, or 'dev-mode' in development only)
-  const adminKeyHeader = getHeader(req, 'X-Admin-Key');
-  if (adminKeyHeader && isValidAdminKey(adminKeyHeader, ADMIN_API_KEYS)) {
-    const isDevBypass = process.env.NODE_ENV === 'development' && adminKeyHeader === 'dev-mode';
-    const devUserId = isDevBypass ? getHeader(req, 'X-User-Id') || 'dev-user' : 'system';
-    return {
-      userId: devUserId,
-      isAdmin: true,
-      isDevMode: isDevBypass,
-      authMethod: isDevBypass ? 'dev_mode' : 'api_key',
-    };
+  // 3. Check dev mode bypass (development only): 'dev-mode' or configured ADMIN_KEY (constant-time)
+  if (IS_DEV) {
+    const adminKeyHeader = getHeader(req, 'X-Admin-Key');
+    const configuredAdminKey = process.env.ADMIN_KEY?.trim();
+    const isValidDevKey =
+      adminKeyHeader === 'dev-mode' ||
+      (Boolean(adminKeyHeader) &&
+        Boolean(configuredAdminKey) &&
+        hasMatchingKey(new Set([configuredAdminKey!]), adminKeyHeader!));
+    if (isValidDevKey) {
+      return {
+        userId: getHeader(req, 'X-User-Id') || 'dev-user',
+        isAdmin: true,
+        isDevMode: true,
+        authMethod: 'dev_mode',
+      };
+    }
   }
 
-  // SECURITY: Legacy X-User-Id auth has been removed - was a critical auth bypass vulnerability
-  // Log attempts to use the removed functionality for security monitoring
+  // Legacy X-User-Id auth removed: log attempts for security monitoring
   const legacyUserId = getHeader(req, 'X-User-Id');
   if (legacyUserId && !getHeader(req, 'Authorization') && !getHeader(req, 'X-API-Key')) {
     log.warn(
@@ -194,7 +193,11 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
  * Verify the request's pending Firebase token (once per request: call via verifyTokenOnce).
  * Returns AuthContext if valid Firebase token, null otherwise.
  */
-async function tryFirebaseAuth(req: IncomingMessage, token: string, strict = false): Promise<AuthContext | null> {
+async function tryFirebaseAuth(
+  req: IncomingMessage,
+  token: string,
+  strict = false
+): Promise<AuthContext | null> {
   const ip = getClientIP(req);
   const userAgent = getHeader(req, 'User-Agent');
 
