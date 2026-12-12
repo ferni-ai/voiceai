@@ -42,9 +42,12 @@ export function mapProsodyToVoiceFeatures(
     voiceFeatures.pitchVariance = prosody.pitchVariance;
   }
 
-  // Energy (0-1 normalized or dB — pipeline thresholds expect ~0.3–0.8)
+  // Energy: audio-prosody emits energyMean in dB (typically -60..0), while biomarker
+  // thresholds expect normalized [0, 1]. Convert negative dB values linearly and clamp.
   if (typeof prosody.energyMean === 'number' && !Number.isNaN(prosody.energyMean)) {
-    voiceFeatures.energy = prosody.energyMean;
+    const raw = prosody.energyMean;
+    voiceFeatures.energy =
+      raw < 0 ? Math.max(0, Math.min(1, (raw + 60) / 60)) : Math.max(0, Math.min(1, raw));
   }
 
   // Voice quality
@@ -62,15 +65,11 @@ export function mapProsodyToVoiceFeatures(
     !Number.isNaN(prosody.speechRate) &&
     prosody.speechRate > 0
   ) {
-    voiceFeatures.speakingRate =
-      (prosody.speechRate * SECONDS_PER_MINUTE) / SYLLABLES_PER_WORD;
+    voiceFeatures.speakingRate = (prosody.speechRate * SECONDS_PER_MINUTE) / SYLLABLES_PER_WORD;
   }
 
   // Pause frequency (pauses per minute)
-  if (
-    typeof prosody.pauseFrequency === 'number' &&
-    !Number.isNaN(prosody.pauseFrequency)
-  ) {
+  if (typeof prosody.pauseFrequency === 'number' && !Number.isNaN(prosody.pauseFrequency)) {
     voiceFeatures.pauseFrequency = prosody.pauseFrequency;
   }
 
@@ -90,10 +89,7 @@ export function mapProsodyToVoiceFeatures(
       default:
         voiceFeatures.breathQuality = 'normal';
     }
-  } else if (
-    typeof prosody.breathiness === 'number' &&
-    !Number.isNaN(prosody.breathiness)
-  ) {
+  } else if (typeof prosody.breathiness === 'number' && !Number.isNaN(prosody.breathiness)) {
     // High breathiness → shallow; low → normal
     voiceFeatures.breathQuality = prosody.breathiness > 0.5 ? 'shallow' : 'normal';
   }
