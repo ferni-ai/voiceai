@@ -160,10 +160,26 @@ describe('the router reads a routed tool failure (ROUTER_STRUCTURED_FAILURE)', (
     });
   });
 
+  it.each(['ON', 'true', '1', 'live'])(
+    'flag set to %s: a failed save is a failure, as with "on"',
+    async (value) => {
+      vi.stubEnv('ROUTER_STRUCTURED_FAILURE', value);
+      saved.fail = true;
+
+      expect(await remind()).toMatchObject({ success: false, naturalResponse: NOT_SAVED });
+    }
+  );
+
   it.each([
     ['a presence-domain tool', returning(NOT_SAVED_RESULT, 'presence')],
     ['a human-transfer-domain tool', returning(NOT_SAVED_RESULT, 'human-transfer')],
     ['sendSupportCall', returning(NOT_SAVED_RESULT, 'outreach', 'sendSupportCall')],
+    ['a crisis-domain tool', returning(NOT_SAVED_RESULT, 'crisis')],
+    ['a trauma-support-domain tool', returning(NOT_SAVED_RESULT, 'trauma-support')],
+    [
+      'a tool with crisis as an additional domain',
+      Object.assign(returning(NOT_SAVED_RESULT), { additionalDomains: ['crisis'] }),
+    ],
   ])('flag on: %s, whose results are never changed, is exactly as on main', async (_l, tool) => {
     vi.stubEnv('ROUTER_STRUCTURED_FAILURE', 'on');
     routed.tool = tool;
