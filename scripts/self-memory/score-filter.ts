@@ -11,6 +11,9 @@
  * the tables show the other two checks alone; with --model it asks the configured model (twice
  * per fact, as the save path does) and names it under the tables. Every fact here is invented.
  *
+ * Each set is scored twice: SELF_MEMORY_OWN_FACTS off (as on main) and on (#4763). The second set
+ * (labelled-facts-after.ts) was written after those rules, so it isn't the set they were fit to.
+ *
  *   npx tsx scripts/self-memory/score-filter.ts [--model]
  */
 import { pathToFileURL } from 'node:url';
@@ -19,6 +22,7 @@ import {
   planRetractions,
   type RetractionReason,
 } from '../../src/agents/personas/ledger-retraction.js';
+import { LABELLED_AFTER } from './labelled-facts-after.js';
 import { LABELLED, type Labelled, type Truth } from './labelled-facts.js';
 
 export type Ask = (system: string, input: string) => Promise<string>;
@@ -32,11 +36,15 @@ export interface Scored extends Labelled {
   dropped: RetractionReason | null;
 }
 
-/** `ask` undefined means the configured model, as on the save path; pass NO_MODEL to skip it. */
+/**
+ * `ask` undefined means the configured model, as on the save path; pass NO_MODEL to skip it.
+ * `own`: SELF_MEMORY_OWN_FACTS's rules (default: the flag).
+ */
 export async function scoreFilter(
   items: readonly Labelled[],
   biography: string,
-  ask: Ask | undefined
+  ask: Ask | undefined,
+  own?: boolean
 ): Promise<Scored[]> {
   const out: Scored[] = [];
   for (const item of items) {
@@ -45,7 +53,8 @@ export async function scoreFilter(
       item.callerNames,
       biography,
       'Ferni',
-      ask
+      ask,
+      own
     );
     out.push({ ...item, dropped: drop?.reason ?? null });
   }
@@ -70,7 +79,12 @@ export function tally(scored: readonly Scored[]): Tally {
 }
 
 const TRUTHS: readonly Truth[] = ['his-life', 'caller-leak', 'not-his-life'];
-const REASONS: readonly RetractionReason[] = ['not-his-life', 'callers', 'biography'];
+const REASONS: readonly RetractionReason[] = [
+  'not-his-life',
+  'callers',
+  'not-in-biography',
+  'biography',
+];
 const pct = (n: number, of: number): string =>
   of === 0 ? 'n/a' : `${Math.round((100 * n) / of)}%`;
 
@@ -125,8 +139,17 @@ async function main(): Promise<void> {
   const useModel = process.argv.includes('--model');
   const biography = await biographyCore('ferni');
   if (!biography) throw new Error('biography-core.md not found; run from the repo root');
-  const scored = await scoreFilter(LABELLED, biography, useModel ? undefined : NO_MODEL);
-  process.stdout.write(`${tables(scored, useModel ? LEDGER_MODEL : null)}\n`);
+  const sets = [
+    ['labelled set', LABELLED],
+    ['set written after the rules', LABELLED_AFTER],
+  ] as const;
+  for (const [title, items] of sets) {
+    for (const own of [false, true]) {
+      const scored = await scoreFilter(items, biography, useModel ? undefined : NO_MODEL, own);
+      const head = `### ${title}, SELF_MEMORY_OWN_FACTS ${own ? 'on' : 'off (main)'}`;
+      process.stdout.write(`${head}\n\n${tables(scored, useModel ? LEDGER_MODEL : null)}\n\n`);
+    }
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
