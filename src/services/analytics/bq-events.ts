@@ -110,6 +110,8 @@ let transport: BqTransport | null = null;
 let inFlight = 0;
 /** Per warning topic: when it last logged, and what happened since (counted, not logged). */
 const lastWarn = new Map<string, { at: number; times: number; rows: number }>();
+/** Rows refused per table since the process started (refusedRowCounts). */
+const refusedRows = new Map<BqTable, number>();
 
 const SAFE_WORD = /^[A-Za-z0-9_.[\]]{1,64}$/;
 
@@ -162,6 +164,22 @@ function warnOnce(topic: string, ctx: Record<string, unknown>, rows = 0): void {
   if (now - last.at < WARN_EVERY_MS) return;
   log.warn({ ...ctx, times: last.times, rowsDropped: last.rows }, `BigQuery events: ${topic}`);
   lastWarn.set(topic, { at: now, times: 0, rows: 0 });
+}
+
+/**
+ * A refused row: counted per table and logged every time, with the count so far. Never
+ * rate-limited, so a table whose every row is refused cannot go quiet (call_events did, for
+ * days, behind a 5-minute warning). The reason names a field or a list's shape, never a value.
+ */
+function noteRefused(table: BqTable, why: string): void {
+  const refused = (refusedRows.get(table) ?? 0) + 1;
+  refusedRows.set(table, refused);
+  log.warn({ table, why, refused }, `BigQuery events: row refused (${table})`);
+}
+
+/** How many rows each table has refused since the process started. */
+export function refusedRowCounts(): Partial<Record<BqTable, number>> {
+  return Object.fromEntries(refusedRows);
 }
 
 const ENV_NAMES: Record<string, 'prod' | 'dev'> = {
@@ -282,7 +300,7 @@ export function emitEvent<K extends BqTable>(
     if (!flagOn('BQ_EVENTS', env)) return false;
     const built = buildRow(table, row as Record<string, unknown>, ids, env);
     if ('refused' in built) {
-      warnOnce(`row refused (${table})`, { table, why: built.refused }, 1);
+      noteRefused(table, built.refused);
       return false;
     }
     if (buffered >= MAX_BUFFER) {
@@ -414,5 +432,6 @@ export function setBqTransportForTests(fn: BqTransport | null): void {
   transport = fn;
   drain();
   lastWarn.clear();
+  refusedRows.clear();
   inFlight = 0;
 }

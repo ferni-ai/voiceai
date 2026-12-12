@@ -13,7 +13,8 @@ vi.mock('../../../utils/safe-logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { bqHash, flushBqEvents, setBqTransportForTests } from '../bq-events.js';
+import { FLAG_MANIFEST, type FlagName } from '../../../config/flag-manifest.js';
+import { bqHash, flushBqEvents, refusedRowCounts, setBqTransportForTests } from '../bq-events.js';
 import { callSummary, onExperimentFlags } from '../bq-call-events.js';
 import {
   endCall,
@@ -86,28 +87,32 @@ describe('call_events from the call-quality monitor', () => {
   });
 
   describe('more experiment flags on than the flags column holds (#4402)', () => {
-    const names = Array.from({ length: 210 }, (_, i) => `F${String(i).padStart(3, '0')}`);
-    const endWith = async (id: string, flags: string[], cap: 'on' | 'off') => {
+    // real experiment names, so the allowlist keeps each one and the order is checkable
+    const experiments = (Object.keys(FLAG_MANIFEST) as FlagName[])
+      .filter((name) => FLAG_MANIFEST[name].kind === 'experiment')
+      .sort();
+    const endWith = async (id: string, flags: string[]) => {
       vi.stubEnv('BQ_EVENTS', 'on');
-      vi.stubEnv('BQ_FLAGS_COLUMN_CAP', cap);
       startCall(id, 'uid-cap', 'ferni');
       endCall(id, 'natural', { flags });
       await flushBqEvents();
     };
 
-    it('the whole row is refused without BQ_FLAGS_COLUMN_CAP', async () => {
-      await endWith('RM_CAP0', [...names].reverse(), 'off');
-      expect(rows).toHaveLength(0);
+    it('201 or more flags still write the row: the first 200 names, sorted', async () => {
+      expect(experiments.length).toBeGreaterThan(210);
+      await endWith('RM_CAP0', experiments.slice(0, 210).reverse());
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.flags).toEqual(experiments.slice(0, 200));
+      expect(refusedRowCounts().call_events).toBeUndefined();
     });
 
-    it('keeps the row, with 200 flag names, when BQ_FLAGS_COLUMN_CAP is on', async () => {
-      await endWith('RM_CAP1', [...names].reverse(), 'on');
-      expect(rows).toHaveLength(1);
-      expect(rows[0]?.flags).toHaveLength(200);
+    it('exactly 200 flags are kept whole', async () => {
+      await endWith('RM_CAP1', experiments.slice(0, 200).reverse());
+      expect(rows[0]?.flags).toEqual(experiments.slice(0, 200));
     });
 
     it('a short list is kept, sorted', async () => {
-      await endWith('RM_CAP2', ['WRAP_UP', 'BQ_EVENTS'], 'on');
+      await endWith('RM_CAP2', ['WRAP_UP', 'BQ_EVENTS']);
       expect(rows[0]?.flags).toEqual(['BQ_EVENTS', 'WRAP_UP']);
     });
   });
