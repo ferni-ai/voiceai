@@ -133,6 +133,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'semantic_intelligence',
     'semantic_threads',
     'shared_moments',
+    'style_profile',
     'summaries',
     'surfacing_events',
     'team',
@@ -239,6 +240,7 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
   'bogle_users/{uid}/life_outcomes', // 30/90/365-day life-outcome ledger (LIFE_OUTCOME_LEDGER)
   'bogle_users/{uid}/vocal_baseline', // 30-day rolling vocal baseline (VOCAL_BIOMARKER_SIDECAR)
+  'bogle_users/{uid}/style_profile', // learned interaction & endpointing policy (STYLE_PROFILE_LEARNER)
   'bogle_users/{uid}/pre_briefings', // live handoff pre-briefings (SILENT_WHISPER_BUS)
   'bogle_users/{uid}/ontology_entities', // dynamic ontology entities (ONTOLOGY_CORE)
   'bogle_users/{uid}/ontology_edges', // dynamic ontology edges (ONTOLOGY_CORE)

@@ -46,10 +46,12 @@ export { USER_RECORDS_COLLECTION };
 const NOT_FOUND = 5;
 
 /**
- * Ontology and dream-run subcollections under `bogle_users/{uid}/` that are explicitly
- * erased and verified empty alongside the parent user record.
+ * Subcollections under `bogle_users/{uid}/` that are explicitly erased (paged, in phase 0)
+ * and verified empty alongside the parent user record: the learned style profile
+ * (STYLE_PROFILE_LEARNER) and the ontology and dream-run stores (ONTOLOGY_CORE).
  */
-const ONTOLOGY_USER_SUBCOLLECTIONS = [
+export const ERASED_USER_SUBCOLLECTIONS = [
+  'style_profile',
   'ontology_entities',
   'ontology_edges',
   'ontology_hyperedges',
@@ -69,7 +71,7 @@ function includesBogleUsersStore(stores: readonly OwnedStore[]): boolean {
 function userSubcollection(
   db: Db,
   userId: string,
-  sub: (typeof ONTOLOGY_USER_SUBCOLLECTIONS)[number]
+  sub: (typeof ERASED_USER_SUBCOLLECTIONS)[number]
 ): FirebaseFirestore.CollectionReference | null {
   const userDoc = db.collection(USER_RECORDS_COLLECTION).doc(userId);
   if (typeof userDoc.collection !== 'function') return null;
@@ -80,7 +82,7 @@ function userSubcollection(
 async function subcollectionHasDocs(
   db: Db,
   userId: string,
-  sub: (typeof ONTOLOGY_USER_SUBCOLLECTIONS)[number]
+  sub: (typeof ERASED_USER_SUBCOLLECTIONS)[number]
 ): Promise<boolean> {
   const col = userSubcollection(db, userId, sub);
   if (!col) return false;
@@ -90,7 +92,7 @@ async function subcollectionHasDocs(
 async function eraseSubcollection(
   db: Db,
   userId: string,
-  sub: (typeof ONTOLOGY_USER_SUBCOLLECTIONS)[number]
+  sub: (typeof ERASED_USER_SUBCOLLECTIONS)[number]
 ): Promise<void> {
   const col = userSubcollection(db, userId, sub);
   if (!col) return;
@@ -143,13 +145,13 @@ export async function findUserRecordRemnants(
   const remnants = stores.filter((_, i) => left[i]).map(storeLabel);
   if (includesBogleUsersStore(stores)) {
     const subLeft = await Promise.all(
-      ONTOLOGY_USER_SUBCOLLECTIONS.map((sub) =>
+      ERASED_USER_SUBCOLLECTIONS.map((sub) =>
         subcollectionHasDocs(db, userId, sub).catch(() => true)
       )
     );
-    for (let i = 0; i < ONTOLOGY_USER_SUBCOLLECTIONS.length; i++) {
+    for (let i = 0; i < ERASED_USER_SUBCOLLECTIONS.length; i++) {
       if (subLeft[i])
-        remnants.push(`${USER_RECORDS_COLLECTION}/{uid}/${ONTOLOGY_USER_SUBCOLLECTIONS[i]}`);
+        remnants.push(`${USER_RECORDS_COLLECTION}/{uid}/${ERASED_USER_SUBCOLLECTIONS[i]}`);
     }
   }
   return remnants;
@@ -235,9 +237,9 @@ export async function eraseUserRecord(
   // The records this erasure deletes are marked before anything goes
   const hasBogleUsers = includesBogleUsersStore(stores);
   if (hasBogleUsers) await markErasing(db, [userId, ...linked], options.signIns);
-  const ontologySubJobs = (uid: string): Job[] =>
+  const subcollectionJobs = (uid: string): Job[] =>
     hasBogleUsers
-      ? ONTOLOGY_USER_SUBCOLLECTIONS.map((sub) => {
+      ? ERASED_USER_SUBCOLLECTIONS.map((sub) => {
           const base = `${USER_RECORDS_COLLECTION}/{uid}/${sub}`;
           return {
             label: uid === userId ? base : `${base} (linked phone profile)`,
@@ -247,7 +249,7 @@ export async function eraseUserRecord(
         })
       : [];
   const uidJobs = (uid: string, tier: number): Job[] => [
-    ...(tier === 0 ? ontologySubJobs(uid) : []),
+    ...(tier === 0 ? subcollectionJobs(uid) : []),
     ...stores
       .filter((store) => (KEY_TIER.get(storeLabel(store)) ?? 0) === tier)
       .map((store) => ({
