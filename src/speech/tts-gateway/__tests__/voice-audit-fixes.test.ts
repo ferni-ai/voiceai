@@ -53,11 +53,8 @@ describe('CartesiaSocket cancellation race', () => {
 
   it('does not send orphaned chunk when CartesiaReplyStream cancels and releases during coldConnect()', async () => {
     const fake = new DeferredSocket();
-    const sock = new CartesiaSocket(
-      () => 'wss://example.invalid',
-      5000,
-      () => fake
-    );
+    const dial = vi.fn(() => fake);
+    const sock = new CartesiaSocket(() => 'wss://example.invalid', 5000, dial);
     const stream = new CartesiaReplyStream(sock, (transcript, more, contextId) => ({
       context_id: contextId,
       transcript,
@@ -69,8 +66,12 @@ describe('CartesiaSocket cancellation race', () => {
       for await (const pcm of stream) chunks.push(pcm);
     })();
 
-    // Starts coldConnect() in flight, then barge-in cancels and exits iterator finally -> release().
+    // Flush the enqueueSend microtask so coldConnect() is genuinely in flight before cancel().
     stream.push('hello there');
+    await Promise.resolve();
+    expect(dial).toHaveBeenCalledTimes(1);
+
+    // Barge-in cancels and exits iterator finally -> release() while socket is still CONNECTING.
     stream.cancel();
     await consumer;
 
