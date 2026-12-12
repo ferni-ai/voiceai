@@ -138,7 +138,7 @@ export async function handleCustomAgentRoutes(
     // ========================================================================
 
     // POST /api/custom-agents/:agentId/voice/consent[/:consentId/verify] - Spoken consent
-    if (await handleVoiceConsentRoute(req, res, userId, segments)) return true;
+    if (await handleVoiceConsentRoute(req, res, auth, segments)) return true;
 
     // POST /api/custom-agents/:agentId/voice/upload - Upload voice sample
     if (

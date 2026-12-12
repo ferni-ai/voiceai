@@ -82,7 +82,7 @@ export function isVoiceConsentPath(segments: readonly string[]): boolean {
 export async function handleVoiceConsentRoute(
   req: IncomingMessage,
   res: ServerResponse,
-  userId: string,
+  auth: { userId: string; isAnonymous?: boolean },
   segments: readonly string[],
   deps?: VoiceConsentDeps
 ): Promise<boolean> {
@@ -95,6 +95,12 @@ export async function handleVoiceConsentRoute(
     sendJson(res, 404, { error: 'Not found' });
     return true;
   }
+  // A consent names the account holder, and an anonymous account has no name to read
+  if (auth.isAnonymous === true) {
+    sendJson(res, 403, { error: 'sign_in_needed' });
+    return true;
+  }
+  const { userId } = auth;
   const wired = deps ?? productionDeps();
   if (!wired) {
     sendJson(res, 503, { error: 'Busy right now, try again soon.' });
@@ -134,8 +140,7 @@ async function verifyConsent(
   [agentId, , , consentId]: readonly string[]
 ): Promise<void> {
   const ip = rateLimitIpKey(getClientIp(req));
-  // An anonymous account has no name, so it can never start a consent to read here
-  const caller = { userId, isAnonymous: false };
+  const caller = { userId, isAnonymous: false }; // anonymous callers were refused above
   if (await refusedByTranscribeLimits(res, ip, caller)) return; // 429 already sent
   const body = await parseBody<VerifyBody>(req, {
     maxBytes: base64JsonBodyBytes(MAX_TRANSCRIBE_BYTES),

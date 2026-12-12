@@ -58,6 +58,7 @@ function deps(): VoiceConsentDeps {
   };
 }
 
+const USER = { userId: 'uid-1', isAnonymous: false };
 const START = ['agent-1', 'voice', 'consent'];
 const VERIFY = ['agent-1', 'voice', 'consent', 'consent-1', 'verify'];
 
@@ -75,7 +76,7 @@ describe('voice consent routes', () => {
     const d = deps();
     for (const segments of [START, VERIFY]) {
       const { req, res, result } = post({ forWhom: 'self', audio: 'YQ==' });
-      expect(await handleVoiceConsentRoute(req, res, 'uid-1', segments, d)).toBe(true);
+      expect(await handleVoiceConsentRoute(req, res, USER, segments, d)).toBe(true);
       expect(result().status).toBe(404);
     }
     expect(d.accountName).not.toHaveBeenCalled();
@@ -86,13 +87,13 @@ describe('voice consent routes', () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const { req, res } = post({});
     req.method = 'GET';
-    expect(await handleVoiceConsentRoute(req, res, 'uid-1', START, deps())).toBe(false);
+    expect(await handleVoiceConsentRoute(req, res, USER, START, deps())).toBe(false);
   });
 
   it('start a consent and return the statement to read', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const { req, res, result } = post({ forWhom: 'self', timeZone: 'America/New_York' });
-    await handleVoiceConsentRoute(req, res, 'uid-1', START, deps());
+    await handleVoiceConsentRoute(req, res, USER, START, deps());
     expect(result().status).toBe(200);
     expect(result().body.consentId).toBe('consent-1');
     expect(result().body.text).toMatch(/^My name is Dana Reyes\./);
@@ -101,10 +102,10 @@ describe('voice consent routes', () => {
   it('refuse a start without forWhom, and a sentence for a name', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const bad = post({ subjectName: 'Marisol Vega' });
-    await handleVoiceConsentRoute(bad.req, bad.res, 'uid-1', START, deps());
+    await handleVoiceConsentRoute(bad.req, bad.res, USER, START, deps());
     expect(bad.result().status).toBe(400);
     const sentence = post({ forWhom: 'other', subjectName: 'everyone I know' });
-    await handleVoiceConsentRoute(sentence.req, sentence.res, 'uid-1', START, deps());
+    await handleVoiceConsentRoute(sentence.req, sentence.res, USER, START, deps());
     expect(sentence.result()).toEqual({ status: 400, body: { error: 'name_not_speakable' } });
   });
 
@@ -112,9 +113,9 @@ describe('voice consent routes', () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const d = deps();
     const start = post({ forWhom: 'self' });
-    await handleVoiceConsentRoute(start.req, start.res, 'uid-1', START, d);
+    await handleVoiceConsentRoute(start.req, start.res, USER, START, d);
     const reading = post({ audio: 'YQ==', mimeType: 'audio/webm' });
-    await handleVoiceConsentRoute(reading.req, reading.res, 'uid-1', VERIFY, d);
+    await handleVoiceConsentRoute(reading.req, reading.res, USER, VERIFY, d);
     expect(reading.result()).toEqual({
       status: 422,
       body: { ok: true, verified: false, readAgain: 'your name', attemptsLeft: 4 },
@@ -125,19 +126,31 @@ describe('voice consent routes', () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const d = deps();
     const unknown = post({ audio: 'YQ==' });
-    await handleVoiceConsentRoute(unknown.req, unknown.res, 'uid-1', VERIFY, d);
+    await handleVoiceConsentRoute(unknown.req, unknown.res, USER, VERIFY, d);
     expect(unknown.result()).toEqual({ status: 404, body: { error: 'not_found' } });
 
     const silent = post({});
-    await handleVoiceConsentRoute(silent.req, silent.res, 'uid-1', VERIFY, d);
+    await handleVoiceConsentRoute(silent.req, silent.res, USER, VERIFY, d);
     expect(silent.result().status).toBe(400);
 
     const start = post({ forWhom: 'self' });
-    await handleVoiceConsentRoute(start.req, start.res, 'uid-1', START, d);
+    await handleVoiceConsentRoute(start.req, start.res, USER, START, d);
     vi.mocked(d.transcribe).mockRejectedValueOnce(new TranscribeBudgetSpentError(60));
     const spent = post({ audio: 'YQ==' });
-    await handleVoiceConsentRoute(spent.req, spent.res, 'uid-1', VERIFY, d);
+    await handleVoiceConsentRoute(spent.req, spent.res, USER, VERIFY, d);
     expect(spent.result().status).toBe(503);
+  });
+
+  it('refuse an anonymous account before any lookup or transcription', async () => {
+    vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
+    const d = deps();
+    for (const segments of [START, VERIFY]) {
+      const { req, res, result } = post({ forWhom: 'self', audio: 'YQ==' });
+      await handleVoiceConsentRoute(req, res, { userId: 'anon-1', isAnonymous: true }, segments, d);
+      expect(result()).toEqual({ status: 403, body: { error: 'sign_in_needed' } });
+    }
+    expect(d.accountName).not.toHaveBeenCalled();
+    expect(d.transcribe).not.toHaveBeenCalled();
   });
 
   it('stop at the transcribe limits before reading the body', async () => {
@@ -145,7 +158,7 @@ describe('voice consent routes', () => {
     limits.refusedByTranscribeLimits.mockResolvedValueOnce(true);
     const d = deps();
     const { req, res } = post({ audio: 'YQ==' });
-    await handleVoiceConsentRoute(req, res, 'uid-1', VERIFY, d);
+    await handleVoiceConsentRoute(req, res, USER, VERIFY, d);
     expect(d.transcribe).not.toHaveBeenCalled();
   });
 });
