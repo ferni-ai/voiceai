@@ -14,6 +14,8 @@
  *   from the error at all, since a message with no quote in it still passes the
  *   cut whole ("no contact named <a person>"). Text comes back only on a local
  *   run that opts in (errorTextAllowed).
+ * - Either way, a thrown value that is neither an object nor a string logs as
+ *   its type only: a thrown number can be a phone number.
  *
  * @module utils/error-text
  */
@@ -35,7 +37,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  * LIVEKIT_URL naming a local host. Fails closed: an unset, empty or unreadable URL counts as a
  * deployed agent, and so does an env that throws when read.
  */
-export function errorTextAllowed(env: Env = process.env): boolean {
+function errorTextAllowed(env: Env = process.env): boolean {
   try {
     if (!flagOn('LOG_ERROR_CLASS_ONLY', env)) return true;
     if (!flagOn('LOG_ERROR_TEXT_LOCAL', env)) return false;
@@ -66,11 +68,16 @@ function cutStack(stack: string, name: string, message: string): string {
   return [`${name}: ${message}`, ...stackFrames(stack)].join('\n').slice(0, STACK_MAX);
 }
 
+/** A thrown value that is neither an object nor a string: its type, never the value. */
+function thrownType(value: unknown): unknown {
+  return value === null || value === undefined ? value : typeof value;
+}
+
 /** An err/error log field: its name, cut message, code, frames and cause; nothing else. */
 export function redactErrorValue(value: unknown, depth = 0): unknown {
   if (!errorTextAllowed()) return redactErrorField(value, depth);
   if (typeof value === 'string') return cutAtQuote(value);
-  if (!value || typeof value !== 'object') return value;
+  if (value === null || typeof value !== 'object') return thrownType(value);
   const source = value as Record<string, unknown>;
   const name = typeof source.name === 'string' ? source.name : errorClass(value);
   const message = cutAtQuote(typeof source.message === 'string' ? source.message : '');
@@ -85,10 +92,21 @@ export function redactErrorValue(value: unknown, depth = 0): unknown {
 }
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$.]{0,59}$/;
-const TYPEOF_NAMES = new Set(['undefined', 'object', 'boolean', 'number', 'bigint', 'string']);
+const TYPEOF_NAMES = new Set([
+  'undefined',
+  'object',
+  'boolean',
+  'number',
+  'bigint',
+  'string',
+  'symbol',
+  'function',
+]);
+const CUT = /^\[\d+ chars\]$/; // what classOnlyString leaves: kept as is on a second pass
 
 /** A string under an error key: a class name (errorFields) or a code as is, else its length. */
 function classOnlyString(text: string): string {
+  if (CUT.test(text)) return text;
   const isClass =
     IDENTIFIER.test(text) && (/(Error|Exception)$/.test(text) || TYPEOF_NAMES.has(text));
   return isClass || isCodeShaped(text) ? text : `[${text.length} chars]`;
@@ -99,9 +117,9 @@ function classOnlyString(text: string): string {
  * 'Error'), a code-shaped code, a numeric status, stack frames, the message's length, and
  * its cause and AggregateError errors the same way. Safe to apply twice.
  */
-export function redactErrorField(value: unknown, depth = 0): unknown {
+function redactErrorField(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return classOnlyString(value);
-  if (!value || typeof value !== 'object') return value;
+  if (value === null || typeof value !== 'object') return thrownType(value);
   const source = value as Record<string, unknown>;
   const rawName = typeof source.name === 'string' ? source.name : errorClass(value);
   const out: Record<string, unknown> = { name: IDENTIFIER.test(rawName) ? rawName : 'Error' };

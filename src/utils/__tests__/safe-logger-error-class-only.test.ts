@@ -4,13 +4,14 @@
  * reached the log. Through the REAL safe logger to the stderr sink, a fictional name in a
  * message, a cause, an AggregateError and a frame-like message line never appears; the
  * class, code, status, frames and the message's length do. Text comes back only on a local
- * run that opts in, and with the flag off the logs are today's.
+ * run that opts in, and with the flag off the logs are today's, but for one declared
+ * exception: a thrown value that is neither an object nor a string logs as its type.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.unmock('../safe-logger.js'); // the real logger and its sink, not setup.ts's stub
 import { createLogger, getLogger } from '../safe-logger.js';
-import { errorTextAllowed, redactErrorField, redactErrorValue } from '../error-text.js';
+import { redactErrorValue } from '../error-text.js';
 
 const NAME = /odalys|fenwick/i;
 const SAID = 'no contact named Odalys Fenwick';
@@ -32,7 +33,16 @@ function classOnly(): void {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
+
+const ENV_KEYS = ['LOG_ERROR_CLASS_ONLY', 'LOG_ERROR_TEXT_LOCAL', 'LIVEKIT_URL'] as const;
+
+/** Whether an error keeps its message under this env, read live as the logger reads it. */
+function keepsText(env: Partial<Record<(typeof ENV_KEYS)[number], string>>): boolean {
+  for (const key of ENV_KEYS) vi.stubEnv(key, env[key]);
+  return 'message' in (redactErrorValue(new Error(SAID)) as object);
+}
 
 describe('when an error may keep its text', () => {
   const flag = { LOG_ERROR_CLASS_ONLY: 'true' };
@@ -50,8 +60,10 @@ describe('when an error may keep its text', () => {
     ['the opt-in on localhost', { ...optIn, LIVEKIT_URL: 'ws://localhost:7880' }, true],
     ['the opt-in on 127.0.0.1', { ...optIn, LIVEKIT_URL: 'ws://127.0.0.1:7880' }, true],
     ['the opt-in on [::1]', { ...optIn, LIVEKIT_URL: 'ws://[::1]:7880' }, true],
+    ['a look-alike of localhost', { ...optIn, LIVEKIT_URL: 'ws://localhost.example.com' }, false],
+    ['a look-alike of 127.0.0.1', { ...optIn, LIVEKIT_URL: 'ws://127.0.0.1.example.com' }, false],
   ])('%s', (_label, env, allowed) => {
-    expect(errorTextAllowed(env)).toBe(allowed);
+    expect(keepsText(env)).toBe(allowed);
   });
 
   it('an env whose LIVEKIT_URL getter throws: counts as deployed', () => {
@@ -61,7 +73,11 @@ describe('when an error may keep its text', () => {
         throw new Error('unreadable');
       },
     });
-    expect(errorTextAllowed(env)).toBe(false);
+    // process.env takes no getter, so the logger sees a process whose env has one
+    vi.stubGlobal('process', Object.assign(Object.create(process), { env }));
+    const out = redactErrorValue(new Error(SAID));
+    vi.unstubAllGlobals();
+    expect(out).not.toHaveProperty('message');
   });
 
   it('reads the live env on every call, so the flag needs no restart', () => {
@@ -154,6 +170,9 @@ describe('the real safe logger, an Error logged first: log.error(err, msg)', () 
 });
 
 describe('what a class-only error field keeps', () => {
+  beforeEach(classOnly);
+  const redactErrorField = (value: unknown) => redactErrorValue(value);
+
   it('the name only when it is identifier-shaped', () => {
     const named = (name: string) => Object.assign(new Error('x'), { name });
     expect(redactErrorField(named('TypeError'))).toMatchObject({ name: 'TypeError' });
@@ -195,8 +214,10 @@ describe('what a class-only error field keeps', () => {
     ['ECONNREFUSED', 'ECONNREFUSED'],
     ['Odalys', '[6 chars]'],
     [SAID, `[${SAID.length} chars]`],
+    ['[12 chars]', '[12 chars]'],
   ])('a string under an error key, %s', (text, logged) => {
     expect(redactErrorField(text)).toBe(logged);
+    expect(redactErrorField(redactErrorField(text))).toBe(logged); // a second pass keeps it
   });
 
   it('a cause chain stops three deep, and an AggregateError keeps five errors', () => {
@@ -217,5 +238,44 @@ describe('what a class-only error field keeps', () => {
     const once = redactErrorField(error);
     expect(redactErrorField(once)).toEqual(once);
     expect(JSON.stringify(once)).not.toMatch(NAME);
+  });
+});
+
+describe('a thrown value that is neither an object nor a string logs as its type', () => {
+  const PHONE = 5551234567;
+  function logThrown(value: unknown): string {
+    const all = capture();
+    const log = createLogger({ module: 'class-only-test' });
+    log.error({ err: value }, 'lookup failed');
+    log.warn({ error: value }, 'lookup failed');
+    return all();
+  }
+
+  it.each([
+    ['the flag off', () => undefined],
+    ['class only', classOnly],
+  ])('a phone-shaped number, %s', (_label, setUp) => {
+    setUp();
+    const out = logThrown(PHONE);
+    expect(out.split('\n').filter((l) => l.includes('lookup failed'))).toHaveLength(2);
+    expect(out).not.toContain(String(PHONE));
+    expect(out).toContain('"err":"number"');
+    expect(redactErrorValue(redactErrorValue(PHONE))).toBe('number'); // a second pass keeps it
+  });
+
+  it.each([
+    [true, 'boolean'],
+    [BigInt(PHONE), 'bigint'],
+    [Symbol('Odalys'), 'symbol'],
+    [null, null],
+    [undefined, undefined],
+  ])('%s, the flag off', (value, logged) => {
+    expect(redactErrorValue(value)).toBe(logged);
+  });
+
+  it('the exception stays narrow: a thrown string, the flag off, is cut as today', () => {
+    const quoted = 'lookup failed for "Odalys Fenwick"';
+    expect(redactErrorValue(quoted)).toBe('lookup failed for …[redacted]');
+    expect(logThrown(SAID)).toMatch(NAME); // a quote-free string passes the cut whole, as today
   });
 });
