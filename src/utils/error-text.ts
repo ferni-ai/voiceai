@@ -112,6 +112,44 @@ function classOnlyString(text: string): string {
   return isClass || isCodeShaped(text) ? text : `[${text.length} chars]`;
 }
 
+/** An error's name when it is identifier-shaped, else 'Error'. */
+function safeName(value: unknown, source: Record<string, unknown>): string {
+  const rawName = typeof source.name === 'string' ? source.name : errorClass(value);
+  return IDENTIFIER.test(rawName) ? rawName : 'Error';
+}
+
+/**
+ * A stack's frames only. The header is skipped with every line of the message, since one
+ * can look like a frame.
+ */
+function framesOnly(stack: string, message: string | undefined): string {
+  const body = stack.split('\n').slice(message === undefined ? 0 : message.split('\n').length);
+  return stackFrames(body.join('\n')).join('\n').slice(0, STACK_MAX);
+}
+
+/** An error's own fields with no text from it: name, message length, code, status, frames. */
+function errorShape(value: unknown, source: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { name: safeName(value, source) };
+  const message = typeof source.message === 'string' ? source.message : undefined;
+  const msgLen = message?.length ?? source.msgLen;
+  if (typeof msgLen === 'number') out.msgLen = msgLen;
+  if (isCodeShaped(source.code)) out.code = source.code;
+  const status = errorStatus(value);
+  if (status !== undefined) out.status = status;
+  if (typeof source.stack === 'string') out.stack = framesOnly(source.stack, message);
+  return out;
+}
+
+/** Its cause and first 5 AggregateError errors, each redacted the same way, 3 levels deep. */
+function nestedErrors(source: Record<string, unknown>, depth: number): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (depth >= 3) return out;
+  if (source.cause !== undefined) out.cause = redactErrorField(source.cause, depth + 1);
+  if (Array.isArray(source.errors))
+    out.errors = source.errors.slice(0, 5).map((e: unknown) => redactErrorField(e, depth + 1));
+  return out;
+}
+
 /**
  * An err/error log field with no text from the error: an identifier-shaped name (else
  * 'Error'), a code-shaped code, a numeric status, stack frames, the message's length, and
@@ -121,24 +159,5 @@ function redactErrorField(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return classOnlyString(value);
   if (value === null || typeof value !== 'object') return thrownType(value);
   const source = value as Record<string, unknown>;
-  const rawName = typeof source.name === 'string' ? source.name : errorClass(value);
-  const out: Record<string, unknown> = { name: IDENTIFIER.test(rawName) ? rawName : 'Error' };
-  const message = typeof source.message === 'string' ? source.message : undefined;
-  const msgLen = message?.length ?? source.msgLen;
-  if (typeof msgLen === 'number') out.msgLen = msgLen;
-  if (isCodeShaped(source.code)) out.code = source.code;
-  const status = errorStatus(value);
-  if (status !== undefined) out.status = status;
-  if (typeof source.stack === 'string') {
-    // Skip the header, the message's lines included: one of them can look like a frame.
-    const body = source.stack
-      .split('\n')
-      .slice(message === undefined ? 0 : message.split('\n').length);
-    out.stack = stackFrames(body.join('\n')).join('\n').slice(0, STACK_MAX);
-  }
-  if (depth < 3 && source.cause !== undefined)
-    out.cause = redactErrorField(source.cause, depth + 1);
-  if (depth < 3 && Array.isArray(source.errors))
-    out.errors = source.errors.slice(0, 5).map((e: unknown) => redactErrorField(e, depth + 1));
-  return out;
+  return { ...errorShape(value, source), ...nestedErrors(source, depth) };
 }
