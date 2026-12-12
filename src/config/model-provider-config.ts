@@ -71,9 +71,8 @@ export function isUsingOpenAI(): boolean {
 }
 
 /**
- * Check if a Gemini-backed pipeline is configured (cartesia-cascade, gemini-native-audio, or legacy gemini-live).
+ * Check if Gemini Live is configured (env only).
  */
 export function isUsingGemini(): boolean {
-  const id = getProviderIdSync();
-  return id === 'cartesia-cascade' || id === 'gemini-native-audio' || id === 'gemini-live';
+  return getProviderIdSync() === 'gemini-live';
 }

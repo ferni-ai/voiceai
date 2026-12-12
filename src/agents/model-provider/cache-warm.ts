@@ -36,7 +36,6 @@ import {
   splitStablePrefixAndVolatileSuffix,
   type PrefixToolDeclaration,
 } from './prefix-cache.js';
-import { ensureVertexExplicitCache } from './vertex-explicit-cache.js';
 
 const log = createLogger({ module: 'CacheWarm' });
 
@@ -161,25 +160,14 @@ async function warmOne(
   const staticPrefix = cacheWarmPrimaryEnabled(env)
     ? splitStablePrefixAndVolatileSuffix(extractSystemText(chatCtx)).staticPrefix
     : '';
-  const declarations = cacheWarmPrimaryEnabled(env) ? toolDeclarationsForFingerprint(toolCtx) : [];
   const fingerprint = cacheWarmPrimaryEnabled(env)
     ? computePrefixFingerprint({
         staticPrefix,
-        declarations,
+        declarations: toolDeclarationsForFingerprint(toolCtx),
       })
     : undefined;
   if (fingerprint && findVolatileTokens(staticPrefix).length > 0) {
     log.warn({ prefixKey: fingerprint.prefixSha256.slice(0, 12) }, 'volatile token in prefix');
-  }
-  // When both LLM_CONTEXT_CACHE and CACHE_WARM_PRIMARY are enabled, pre-create an
-  // explicit Vertex cachedContent handle alongside the warm request (non-blocking).
-  if (fingerprint && llmContextCacheEnabled(env) && staticPrefix) {
-    void ensureVertexExplicitCache({
-      model: model.label(),
-      fingerprint: fingerprint.prefixSha256,
-      systemInstruction: staticPrefix,
-      declarations,
-    });
   }
   const started = Date.now();
   const stream = model.chat({

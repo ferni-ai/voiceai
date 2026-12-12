@@ -1,39 +1,11 @@
 /**
- * Regression tests for P0/P1 LLM orchestration, routing, and explicit caching fixes:
- * - isUsingGemini() recognizes cartesia-cascade and gemini-native-audio
- * - BatchedLLMAnalysis reads top-level response.usageMetadata
+ * Regression tests for P0/P1 LLM orchestration, thinking level, and pricing fixes:
  * - Gemini 3.x classifiers use thinkingLevel (never thinkingBudget: 0)
  * - cost-tracking.ts prices Gemini 3.5 Flash / Flash-Lite accurately
- * - Gemini DeclarationCache canonicalizes even when LLM_CONTEXT_CACHE + CACHE_WARM_PRIMARY are both on
- * - Vertex explicit context caching creates, deduplicates, and expires handles cleanly
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isUsingGemini } from '../../../config/model-provider-config.js';
+import { describe, expect, it } from 'vitest';
 import { minimalThinkingFor } from '../../../config/thinking-defaults.js';
-import { ensureVertexExplicitCache } from '../vertex-explicit-cache.js';
-
-describe('isUsingGemini() production pipeline detection', () => {
-  const prev = process.env.VOICE_PIPELINE;
-
-  afterEach(() => {
-    if (prev === undefined) delete process.env.VOICE_PIPELINE;
-    else process.env.VOICE_PIPELINE = prev;
-  });
-
-  it('returns true for cartesia-cascade, gemini-native-audio, and gemini-live, false for openai-realtime', () => {
-    process.env.VOICE_PIPELINE = 'cartesia-cascade';
-    expect(isUsingGemini()).toBe(true);
-
-    process.env.VOICE_PIPELINE = 'gemini-native-audio';
-    expect(isUsingGemini()).toBe(true);
-
-    process.env.VOICE_PIPELINE = 'gemini-live';
-    expect(isUsingGemini()).toBe(true);
-
-    process.env.VOICE_PIPELINE = 'openai-realtime';
-    expect(isUsingGemini()).toBe(false);
-  });
-});
+import { getSnapshot, recordLLMCost } from '../../../services/observability/cost-tracking.js';
 
 describe('Gemini 3.x minimal thinking defaults', () => {
   it('uses thinkingLevel for 3.x/4.x and thinkingBudget: 0 only for 2.5 Flash', () => {
@@ -44,71 +16,18 @@ describe('Gemini 3.x minimal thinking defaults', () => {
   });
 });
 
-describe('Vertex explicit context cache manager', () => {
-  it('creates, reuses, and refreshes expired explicit cachedContent handles by fingerprint', async () => {
-    let seq = 0;
-    const create = vi.fn(async () => ({
-      name: `projects/p/locations/global/cachedContents/c${++seq}`,
-      expireTime: new Date(1_000_000 + 3_600_000).toISOString(),
-    }));
-    const mockClient = { caches: { create } };
-    const staticPrompt = 'A'.repeat(10_000);
-    const fp = `fp-${Date.now()}`;
-
-    const first = await ensureVertexExplicitCache(
-      {
-        model: 'gemini-3.5-flash',
-        fingerprint: fp,
-        systemInstruction: staticPrompt,
-        declarations: [{ name: 'setReminder', description: 'Set a reminder' }],
-      },
-      mockClient,
-      1_000_000
-    );
-    expect(first?.resourceName).toBe('projects/p/locations/global/cachedContents/c1');
-    expect(create).toHaveBeenCalledTimes(1);
-
-    // Second call with same fingerprint reuses the cached handle
-    const second = await ensureVertexExplicitCache(
-      {
-        model: 'gemini-3.5-flash',
-        fingerprint: fp,
-        systemInstruction: staticPrompt,
-        declarations: [{ name: 'setReminder', description: 'Set a reminder' }],
-      },
-      mockClient,
-      1_050_000
-    );
-    expect(second?.resourceName).toBe(first?.resourceName);
-    expect(create).toHaveBeenCalledTimes(1);
-
-    // Within refresh buffer of expiry, creates a fresh handle
-    const refreshed = await ensureVertexExplicitCache(
-      {
-        model: 'gemini-3.5-flash',
-        fingerprint: fp,
-        systemInstruction: staticPrompt,
-        declarations: [{ name: 'setReminder', description: 'Set a reminder' }],
-      },
-      mockClient,
-      1_000_000 + 3_550_000
-    );
-    expect(refreshed?.resourceName).toBe('projects/p/locations/global/cachedContents/c2');
-    expect(create).toHaveBeenCalledTimes(2);
-  });
-
-  it('skips creating caches below minimum token threshold', async () => {
-    const create = vi.fn();
-    const res = await ensureVertexExplicitCache(
-      {
-        model: 'gemini-3.5-flash',
-        fingerprint: 'short',
-        systemInstruction: 'too short',
-        declarations: [],
-      },
-      { caches: { create } }
-    );
-    expect(res).toBeNull();
-    expect(create).not.toHaveBeenCalled();
+describe('Gemini 3.5 pricing in cost-tracking', () => {
+  it('prices gemini-3.5-flash and gemini-3.5-flash-lite accurately without fallback distortion', () => {
+    const before = getSnapshot().costByModel;
+    recordLLMCost('gemini-3.5-flash', 1_000_000, 1_000_000);
+    recordLLMCost('gemini-3.5-flash-lite', 1_000_000, 1_000_000);
+    const after = getSnapshot().costByModel;
+    const flashCost = (after['gemini-3.5-flash'] ?? 0) - (before['gemini-3.5-flash'] ?? 0);
+    const liteCost = (after['gemini-3.5-flash-lite'] ?? 0) - (before['gemini-3.5-flash-lite'] ?? 0);
+    expect(flashCost).toBeGreaterThan(0);
+    expect(liteCost).toBeGreaterThan(0);
+    // Fallback pricing is $5+$15=$20/1M; real Gemini 3.5 Flash pricing is lower than fallback
+    expect(flashCost).toBeLessThan(20);
+    expect(liteCost).toBeLessThan(flashCost);
   });
 });
