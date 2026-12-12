@@ -1,18 +1,8 @@
-/**
- * Voice Agent Audio Processor
- *
- * Processes user audio for prosody analysis, emotion detection,
- * and various voice humanization features.
- *
- * @module voice-agent/audio-processor
- */
-
-// Extend globalThis to include Ferni-specific properties for cross-module state
 declare global {
   // eslint-disable-next-line no-var
   var __ferniCurrentMood: string | undefined;
 }
-
+import { LiveProsodyUpdater } from './live-prosody-updater.js';
 import { log } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream } from 'node:stream/web';
@@ -106,30 +96,19 @@ export async function processAudioStream(
 
   const reader = audio.getReader();
 
-  // Session-scoped prosody analyzer (batch - analyzes at utterance end)
   let prosodyAnalyzer: ReturnType<typeof getSessionAudioProsodyAnalyzer> | null = null;
   let prosodySessionId: string | null = null;
-
-  // Real-time prosody analyzer (streaming - analyzes each chunk for anticipation)
+  const liveProsodyUpdater = new LiveProsodyUpdater();
   let realTimeAnalyzer: ReturnType<typeof getRealTimeAnalyzer> | null = null;
-
-  // Native Rust audio analyzer (zero-allocation, reduces GC pressure)
   const nativeAudioEnabled =
     isExperimentalEnabled('nativeAudioProcessing') && isNativeAudioAvailable();
   let nativeAnalyzer: UnifiedAudioAnalyzer | null = null;
-
-  // Pre-STT audio analysis (Rust: AGC, noise suppression, bandwidth extension)
-  // Runs in PARALLEL - monitors audio quality without modifying STT stream
   const preSTTEnabled = isExperimentalEnabled('preSTTAudioProcessing');
   let preSTTIntegration: PreSTTIntegrationResult | null = null;
   let preSTTInitializing = false;
-
-  // Gemini multimodal emotion analysis
   const geminiEmotionEnabled = isExperimentalEnabled('geminiEmotionAnalysis');
   let geminiEmotionStream: Awaited<ReturnType<typeof startEmotionStream>> | null = null;
   let geminiSessionId: string | null = null;
-
-  // Frame counter for GC pressure sampling
   let frameCount = 0;
 
   try {
@@ -228,8 +207,10 @@ export async function processAudioStream(
         // =========================================================================
         if (preSTTEnabled && sessionId && !preSTTIntegration && !preSTTInitializing) {
           preSTTInitializing = true;
-          // Detect if this is telephony (8kHz = Twilio)
-          const isTelephony = frame.sampleRate === 8000;
+          // Detect telephony: AudioStream resamples to 16kHz, so also check session phone flag
+          const isTelephony =
+            (userData as { isPhoneCall?: boolean } | undefined)?.isPhoneCall === true ||
+            frame.sampleRate === 8000;
 
           initializePreSTTIntegration({
             sessionId,
@@ -365,6 +346,13 @@ export async function processAudioStream(
             // Breath detector not initialized
           }
         }
+        liveProsodyUpdater.maybeUpdate(prosodyAnalyzer, {
+          userId,
+          userData,
+          onVoiceEmotion: (ve) =>
+            processVoiceEmotion(ve, { sessionId, userId, userData, sendDataMessage, logger }),
+          onDebug: (fields, msg) => logger.debug(fields, msg),
+        });
       }
     }
 

@@ -1,11 +1,4 @@
-/**
- * Voice Biomarker Pipeline Engine
- *
- * Detect emotional and physical states from voice characteristics.
- *
- * @module @ferni/speech/voice-biomarkers/engine
- */
-
+/** Voice Biomarker Pipeline Engine — detects emotional/physical states from voice features. */
 import {
   BIOMARKER_MIN_CONFIDENCE,
   BIOMARKER_STRESS_SLOW_PACING,
@@ -24,38 +17,12 @@ import type {
 } from './types.js';
 
 const log = createLogger({ module: 'VoiceBiomarkerPipeline' });
-
-// ============================================================================
-// DETECTION THRESHOLDS
-// ============================================================================
-
 const THRESHOLDS = {
-  stress: {
-    speakingRateHigh: 180, // WPM
-    pitchVarianceHigh: 50, // Hz
-    energyHigh: 0.8,
-  },
-  fatigue: {
-    speakingRateLow: 100, // WPM
-    energyLow: 0.3,
-    pauseFrequencyHigh: 0.4,
-  },
-  anxiety: {
-    pitchMeanHigh: 250, // Hz
-    jitterHigh: 0.03,
-    shimmerHigh: 0.1,
-  },
-  sadness: {
-    pitchMeanLow: 150, // Hz
-    energyLow: 0.35,
-    speakingRateLow: 110,
-  },
+  stress: { speakingRateHigh: 180, pitchVarianceHigh: 50, energyHigh: 0.8 },
+  fatigue: { speakingRateLow: 100, energyLow: 0.3, pauseFrequencyHigh: 0.4 },
+  anxiety: { pitchMeanHigh: 250, jitterHigh: 0.03, shimmerHigh: 0.1 },
+  sadness: { pitchMeanLow: 150, energyLow: 0.35, speakingRateLow: 110 },
 };
-
-// ============================================================================
-// INTERVENTION SCRIPTS
-// ============================================================================
-
 const INTERVENTION_SCRIPTS = {
   'slow-pace': [
     "I notice your voice sounds a bit rushed. Let's take a breath together.",
@@ -99,7 +66,7 @@ const interventionHistory = new Map<
 // ============================================================================
 
 export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
-  async analyze(features: VoiceFeatures): Promise<VoiceState> {
+  async analyze(features: VoiceFeatures, userId?: string): Promise<VoiceState> {
     const biomarkers: DetectedBiomarker[] = [];
     const now = new Date();
 
@@ -184,7 +151,10 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
 
     // Determine recommended pacing
     let recommendedPacing: 'slower' | 'normal' | 'matched' = 'normal';
-    if (stressLevel > BIOMARKER_STRESS_SLOW_PACING || biomarkers.some((b) => b.type === 'anxiety')) {
+    if (
+      stressLevel > BIOMARKER_STRESS_SLOW_PACING ||
+      biomarkers.some((b) => b.type === 'anxiety')
+    ) {
       recommendedPacing = 'slower';
     } else if (biomarkers.some((b) => b.type === 'excitement')) {
       recommendedPacing = 'matched';
@@ -199,16 +169,15 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
       assessedAt: now,
     };
 
+    if (userId) {
+      const history = stateHistory.get(userId) || [];
+      history.push(state);
+      stateHistory.set(userId, history.length > 50 ? history.slice(-50) : history);
+    }
     log.debug(
-      {
-        primary: state.primary,
-        biomarkerCount: biomarkers.length,
-        stressLevel,
-        energyLevel,
-      },
+      { primary: state.primary, biomarkerCount: biomarkers.length, stressLevel, energyLevel },
       'Voice state analyzed'
     );
-
     return state;
   }
 
@@ -216,7 +185,9 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
     // High stress or anxiety → breathing/grounding
     if (
       state.stressLevel > BIOMARKER_STRESS_SLOW_PACING ||
-      state.biomarkers.some((b) => b.type === 'anxiety' && b.confidence > BIOMARKER_INTERVENTION_HIGH_STRESS)
+      state.biomarkers.some(
+        (b) => b.type === 'anxiety' && b.confidence > BIOMARKER_INTERVENTION_HIGH_STRESS
+      )
     ) {
       return {
         type: 'breathing-exercise',
@@ -228,7 +199,11 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
     }
 
     // Fatigue → energy support
-    if (state.biomarkers.some((b) => b.type === 'fatigue' && b.confidence > BIOMARKER_INTERVENTION_MODERATE)) {
+    if (
+      state.biomarkers.some(
+        (b) => b.type === 'fatigue' && b.confidence > BIOMARKER_INTERVENTION_MODERATE
+      )
+    ) {
       return {
         type: 'energy-boost',
         reason: 'Fatigue detected in voice',
@@ -239,7 +214,11 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
     }
 
     // Sadness → gentle check-in
-    if (state.biomarkers.some((b) => b.type === 'sadness' && b.confidence > BIOMARKER_INTERVENTION_MODERATE)) {
+    if (
+      state.biomarkers.some(
+        (b) => b.type === 'sadness' && b.confidence > BIOMARKER_INTERVENTION_MODERATE
+      )
+    ) {
       return {
         type: 'gentle-check-in',
         reason: 'Sadness detected',
@@ -250,7 +229,11 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
     }
 
     // Excitement → celebration
-    if (state.biomarkers.some((b) => b.type === 'excitement' && b.confidence > BIOMARKER_INTERVENTION_MODERATE)) {
+    if (
+      state.biomarkers.some(
+        (b) => b.type === 'excitement' && b.confidence > BIOMARKER_INTERVENTION_MODERATE
+      )
+    ) {
       return {
         type: 'celebration',
         reason: 'Excitement/positive energy detected',
@@ -542,7 +525,7 @@ export class VoiceBiomarkerPipeline implements IVoiceBiomarkerPipeline {
 
   private calculateEnergyLevel(features: VoiceFeatures): number {
     if (features.energy !== undefined) {
-      return features.energy;
+      return Math.max(0, Math.min(1, features.energy));
     }
 
     // Estimate from other features
