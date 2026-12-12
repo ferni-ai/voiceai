@@ -2,7 +2,6 @@
  * Regression tests for P0/P1 voice pipeline fixes:
  * - TASTE2_BOUNDARY_TRUNCATION requests Cartesia word timestamps
  * - CartesiaSocket cancel() during coldConnect() prevents orphaned sends
- * - Prosody dB energy normalization + biomarker stateHistory tracking
  * - StreamingTTSTransform clears pending flush timer cleanly on cancel()
  * - Worker-level Silero VAD cache deduplicates loads by minSilenceDuration
  */

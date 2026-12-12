@@ -28,6 +28,7 @@ import {
   onGatewayFirstAudio,
   type GatewayHolds,
 } from '../../speech/tts-gateway/first-audio-observer.js';
+import { markTTSFirstAudio } from './e2e-latency-tracker.js';
 
 import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 
@@ -279,6 +280,7 @@ const MAX_ACTIVE_SESSIONS = 1000;
 const activeSessionSinks = new Map<string, Set<GatewayAudioSink>>();
 
 onGatewayFirstAudio((sessionId, ttfbMs, pushMs, holds, firstAudioAtMs) => {
+  markTTSFirstAudio(sessionId);
   const sinks = activeSessionSinks.get(sessionId);
   if (!sinks) return;
   const sample: Omit<GatewayFirstAudioMetric, 'type'> = {

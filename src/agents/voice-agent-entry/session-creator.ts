@@ -146,7 +146,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
       } else {
         // Fallback: load per-session if not pre-warmed (first session or pre-warm failed)
         const { silero } = voiceDeps;
-        vad = await silero.VAD.load();
+        vad = await getOrLoadCachedVAD(silero, defaultVadMinSilenceMs());
         cachedVad = vad; // Cache for next session
         process.stderr.write(
           `[voice-agent-entry] 🎙️ Silero VAD loaded (first session) in ${Date.now() - vadLoadStart}ms\n`
