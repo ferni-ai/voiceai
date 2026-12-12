@@ -40,7 +40,10 @@ struct FerniApp: App {
                     await model.account.start()
                     await model.team.refresh()
                     await model.homeLine.refresh()
-                    await model.minimumBuild.check()
+                    await model.refreshAppConfig()
+                }
+                .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
+                    CrisisMarker.setEnabled(enabled)
                 }
                 // Consent belongs to whoever is signed in: switch with them.
                 .onChange(of: LiveActivityController.content(for: model.call)) { _, content in
@@ -113,6 +116,16 @@ final class AppModel {
 
     func wentAway(now: Date) { wentAwayAt = now }
 
+    /// Whether the remote `crisisMode` safety switch from `/api/app-config/ios`
+    /// is enabled (fail-safe default `true`; false only on explicit server `false`).
+    var crisisModeEnabled: Bool { minimumBuild.crisisModeEnabled }
+
+    /// Fetches `/api/app-config/ios` and propagates `crisisMode` to `CrisisMarker`.
+    func refreshAppConfig() async {
+        await minimumBuild.check()
+        CrisisMarker.setEnabled(minimumBuild.crisisModeEnabled)
+    }
+
     /// Back in the foreground: yesterday's goodbye goes, Ferni wakes after a
     /// long time away, and Home's line is fetched again (delight gap 1).
     func cameBack(now: Date) {
@@ -120,7 +133,12 @@ final class AppModel {
         if r.forgetCall { call.forgetLastCall(); callEndedAt = nil }
         if r.wake { wakeCount += 1 }
         wentAwayAt = nil
-        if r.forgetCall || r.wake { Task { await homeLine.refresh() } }
+        if r.forgetCall || r.wake {
+            Task {
+                await homeLine.refresh()
+                await refreshAppConfig()
+            }
+        }
     }
     @ObservationIgnored private(set) var watchRemote: WatchRemote?
     let liveActivity = LiveActivityController()

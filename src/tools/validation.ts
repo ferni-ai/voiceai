@@ -11,10 +11,11 @@ import {
   isValidPhone,
   normalizePhone,
   sanitizePhoneForLog,
+  sanitizePlainText,
 } from '../utils/validation.js';
 
 // One implementation each, in utils/validation.ts (#4900); tools callers keep this path.
-export { isValidEmail, isValidPhone, normalizePhone, sanitizePhoneForLog };
+export { isValidEmail, isValidPhone, normalizePhone, sanitizePhoneForLog, sanitizePlainText };
 
 // ============================================================================
 // EMAIL VALIDATION
@@ -87,22 +88,6 @@ export function sanitizeText(text: string, maxLength = 1000): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#x27;');
-
-  return sanitized;
-}
-
-/**
- * Sanitize for plain text output (no HTML escaping needed)
- */
-export function sanitizePlainText(text: string, maxLength = 1000): string {
-  if (!text || typeof text !== 'string') return '';
-
-  // Trim and limit length
-  let sanitized = text.trim().slice(0, maxLength);
-
-  // Remove control characters except newlines and tabs
-  // eslint-disable-next-line no-control-regex
-  sanitized = sanitized.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 
   return sanitized;
 }

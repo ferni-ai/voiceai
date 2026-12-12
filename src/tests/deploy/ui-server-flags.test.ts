@@ -42,6 +42,7 @@ const SERVER_FLAGS = [
   // Alex's 8am text brief: the job runs, but sends only to people whose own flag is on
   // (feature_flag_overrides; Seth only, 2026-10-19). MORNING_BRIEF_COMMITMENTS stays off.
   'MORNING_BRIEF=on',
+  'PROMISES_PANEL=on',
 ];
 
 /** Proactive check-ins go to the uids in this secret; the repo is public, so never inline. */
@@ -52,14 +53,12 @@ describe('web-server flags survive a deploy', () => {
     expect(workflowEnv()).toContain(flag);
   });
 
-  it('GET /api/promises has a slot in the workflow, off until a reviewed PR turns it on', () => {
-    expect(workflowEnv()).toContain('PROMISES_PANEL=off');
-  });
-
-  it('the Promises build flag reaches both web builds', () => {
-    expect(firebase).toMatch(/VITE_PROMISES_PANEL: \$\{\{ vars\.VITE_PROMISES_PANEL \}\}/);
+  it('the Promises build flag reaches both web builds with prod default true', () => {
+    expect(firebase).toMatch(
+      /VITE_PROMISES_PANEL: \$\{\{ vars\.VITE_PROMISES_PANEL \|\| 'true' \}\}/
+    );
     expect(workflow).toMatch(
-      /--build-arg VITE_PROMISES_PANEL="\$\{\{ vars\.VITE_PROMISES_PANEL \}\}"/
+      /--build-arg VITE_PROMISES_PANEL="\$\{\{ vars\.VITE_PROMISES_PANEL \|\| 'true' \}\}"/
     );
     expect(dockerfile).toMatch(/ARG VITE_PROMISES_PANEL=""\nENV VITE_PROMISES_PANEL=\$VITE_PROMISES_PANEL/);
   });
@@ -85,9 +84,13 @@ describe('web-server flags survive a deploy', () => {
     expect(workflowEnv().filter((v) => v.startsWith('PROACTIVE_CHANNELS_USERS='))).toEqual([]);
   });
 
-  it('the What Ferni Knows build flag reaches both web builds', () => {
-    expect(firebase).toMatch(/VITE_MEMORY_VIEW: \$\{\{ vars\.VITE_MEMORY_VIEW \}\}/);
-    expect(workflow).toMatch(/--build-arg VITE_MEMORY_VIEW="\$\{\{ vars\.VITE_MEMORY_VIEW \}\}"/);
+  it('the What Ferni Knows build flag reaches both web builds with prod default true', () => {
+    expect(firebase).toMatch(
+      /VITE_MEMORY_VIEW: \$\{\{ vars\.VITE_MEMORY_VIEW \|\| 'true' \}\}/
+    );
+    expect(workflow).toMatch(
+      /--build-arg VITE_MEMORY_VIEW="\$\{\{ vars\.VITE_MEMORY_VIEW \|\| 'true' \}\}"/
+    );
     expect(dockerfile).toMatch(/ARG VITE_MEMORY_VIEW=""\nENV VITE_MEMORY_VIEW=\$VITE_MEMORY_VIEW/);
   });
 

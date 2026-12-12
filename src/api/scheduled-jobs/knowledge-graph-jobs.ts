@@ -8,6 +8,7 @@
  */
 
 import type { ServerResponse } from 'http';
+import { ontologyConceptEvolutionEnabled } from '../../memory/ontology/use-cases/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 
@@ -74,6 +75,39 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
       archiveThreshold: 0.05,
     });
 
+    let conceptEvolution: {
+      readonly clustersEvaluated: number;
+      readonly promotedGlobalCount: number;
+      readonly mergedCount: number;
+    } | null = null;
+    if (ontologyConceptEvolutionEnabled()) {
+      try {
+        const [
+          { getAdminFirestore },
+          { firestoreOntologyConceptStore },
+          { runWeeklyConceptEvolution },
+        ] = await Promise.all([
+          import('../../utils/firebase-admin-app.js'),
+          import('../../memory/ontology/adapters/firestore/index.js'),
+          import('../../memory/ontology/use-cases/index.js'),
+        ]);
+        const conceptStore = firestoreOntologyConceptStore(getAdminFirestore());
+        const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations: [] });
+        if (evoResult.ok) {
+          conceptEvolution = {
+            clustersEvaluated: evoResult.clustersEvaluated,
+            promotedGlobalCount: evoResult.promotedGlobalCount,
+            mergedCount: evoResult.mergedCount,
+          };
+        }
+      } catch (evoError) {
+        log.warn(
+          { error: evoError instanceof Error ? evoError.message : 'unknown' },
+          'Ontology concept evolution hook skipped after error'
+        );
+      }
+    }
+
     const durationMs = Date.now() - startTime;
     log.info({ ...result, durationMs }, 'Knowledge graph consolidation completed');
 
@@ -84,6 +118,7 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
         processedUsers: result.processedUsers,
         entitiesMerged: result.entitiesMerged,
         entitiesDecayed: result.entitiesDecayed,
+        ...(conceptEvolution ? { conceptEvolution } : {}),
       },
       durationMs,
       timestamp: new Date().toISOString(),
