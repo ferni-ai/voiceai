@@ -11,6 +11,8 @@ import { appState } from '../../state/app.state.js';
 import type { PersonaId, SpeakerId } from '../../types/persona.js';
 import { addClass, removeClass } from '../../utils/dom.js';
 import { createLogger } from '../../utils/logger.js';
+import { coachUI } from '../coach.ui.js';
+import { waveformUI } from '../waveform.ui.js';
 import { createEnergyTransfer } from './animations.js';
 import { teamMemberElements, trackedTimeout } from './state.js';
 import { showLockedMemberFeedback } from './unlock-feedback.js';
@@ -138,13 +140,8 @@ export function previewPersonaTheme(personaId: PersonaId): void {
 
   document.body.setAttribute('data-persona', personaId);
 
-  void import('../waveform.ui.js').then(({ waveformUI }) => {
-    waveformUI.setPersona(personaId);
-  });
-
-  void import('../coach.ui.js').then(({ coachUI }) => {
-    coachUI.updatePersona(persona);
-  });
+  waveformUI.setPersona(personaId);
+  coachUI.updatePersona(persona);
 }
 
 export function sendHandoffRequest(targetPersonaId: PersonaId): void {

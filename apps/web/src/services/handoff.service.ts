@@ -39,8 +39,6 @@ import type { PersonaId, SpeakerId } from '../types/persona.js';
 import { getHandoffTimeoutMs } from '../utils/environment.js';
 import { createLogger } from '../utils/logger.js';
 import { audioService, type SoundEffect } from './audio.service.js';
-// 🌟 Transcendent Animation Systems - Signature handoff moments
-import { handleMomentTrigger, setEmotionalState } from '../systems/index.js';
 
 const log = createLogger('Handoff');
 
@@ -1166,8 +1164,8 @@ class HandoffService {
 
     // 🌟 Transcendent: Trigger recognition moment for first meetings
     // This is the powerful "I see you" moment that creates instant connection
-    if (isFirstMeeting) {
-      handleMomentTrigger('recognition');
+    if (isFirstMeeting && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ferni:handoff-moment', { detail: { moment: 'recognition' } }));
     }
 
     // Calculate post-sound pause for human-like timing
@@ -1191,9 +1189,10 @@ class HandoffService {
 
     // 🌟 Transcendent: Trigger the signature handoff moment
     // This creates a multi-phase orchestrated transition animation
-    handleMomentTrigger('handoff');
-    // Set emotional state to anticipation (excitement for the new persona)
-    setEmotionalState('anticipation');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ferni:handoff-moment', { detail: { moment: 'handoff' } }));
+      window.dispatchEvent(new CustomEvent('ferni:handoff-emotion', { detail: { emotion: 'anticipation' } }));
+    }
 
     // Notify all callbacks
     for (const callback of this.callbacks) {

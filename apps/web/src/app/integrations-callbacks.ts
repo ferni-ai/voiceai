@@ -12,6 +12,14 @@ import {
   type IntegrationsUICallbacks,
 } from '../ui/integrations-settings.ui.js';
 import { connectLinkedIn, disconnectLinkedIn } from '../services/linkedin.service.js';
+import {
+  connectBiometrics,
+  disconnectBiometrics,
+  fetchWearableProviders,
+  getLinkedWearables,
+  getPlatformConfig,
+  isPlatformAvailable,
+} from '../services/biometrics.service.js';
 import { LINKEDIN_ENABLED } from '../config/linkedin.js';
 import { startOAuthConnect } from '../services/oauth-connect.service.js';
 import { apiPost } from '../utils/api.js';
@@ -54,8 +62,6 @@ export function createIntegrationsCallbacks(): IntegrationsUICallbacks {
       refreshPanel();
     },
     onConnectBiometrics: async (platform) => {
-      const { connectBiometrics, isPlatformAvailable, getPlatformConfig } =
-        await import('../services/biometrics.service.js');
       type BiometricsPlatform = Parameters<typeof connectBiometrics>[0];
       const typedPlatform = platform as BiometricsPlatform;
 
@@ -76,8 +82,6 @@ export function createIntegrationsCallbacks(): IntegrationsUICallbacks {
       }
     },
     onDisconnectBiometrics: async () => {
-      const { disconnectBiometrics, fetchWearableProviders, getLinkedWearables } =
-        await import('../services/biometrics.service.js');
       const linked = getLinkedWearables(await fetchWearableProviders());
       const result = await disconnectBiometrics(linked);
       messageUI.show(

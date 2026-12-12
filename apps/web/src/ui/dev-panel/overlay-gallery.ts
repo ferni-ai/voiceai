@@ -13,6 +13,7 @@
  * Playwright screenshot script.
  */
 
+import { ensurePanelTranslations } from '../../i18n/index.js';
 import { createLogger } from '../../utils/logger.js';
 import { captionHeardListening, captionHeardReply } from './overlay-gallery-captions.js';
 
@@ -473,6 +474,7 @@ async function waitForApp(): Promise<void> {
 
 export async function mountOverlayGallery(): Promise<void> {
   await waitForApp();
+  await ensurePanelTranslations();
   const api = {
     scenes: Object.keys(SCENES),
     ready: false,

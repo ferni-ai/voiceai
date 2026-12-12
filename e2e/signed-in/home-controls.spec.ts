@@ -42,7 +42,10 @@ for (const [name, selector] of Object.entries(OPENERS)) {
     test.skip(!(await button.isVisible()), `${name} isn't on this screen size`);
     const problems = watchProblems(page);
     const before = await shownDialogs(page);
-    await button.click();
+    // The journey indicator lives inside .avatar-container, which breathes continuously
+    // (same as #coachAvatar below), so don't wait for two motionless frames before clicking.
+    await expect(button).toBeEnabled();
+    await button.click(name === 'journey' ? { force: true } : undefined);
 
     const panel = await newPanel(page, before, name);
     const id = (await panel.getAttribute('data-e2e-dialog')) as string;

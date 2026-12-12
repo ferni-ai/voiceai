@@ -8,6 +8,7 @@
 import { getPersona } from '../config/personas.js';
 import { t } from '../i18n/index.js';
 import { handoffService } from '../services/handoff.service.js';
+import { getHapticsService } from '../services/haptics.service.js';
 import { rosterPreferences, type TeamMemberId } from '../services/roster-preferences.service.js';
 import { teamUnlockService } from '../services/team-unlock.service.js';
 import { appState } from '../state/app.state.js';
@@ -18,6 +19,7 @@ import { createLogger } from '../utils/logger.js';
 import { avatarFeedback } from './avatar-feedback.ui.js';
 import { initHandoffPresence } from './handoff-presence.ui.js';
 import { isRosterStable } from './roster-order.js';
+import { soundUI } from './sound.ui.js';
 import {
   disposeTeamAnimations,
   playStepBack,
@@ -180,12 +182,8 @@ export function initTeamUI(): void {
 
     cleanupFunctions.push(
       handoffService.onHandoffRateLimited(() => {
-        void import('./sound.ui.js').then(({ soundUI }) => {
-          soundUI.play('click');
-        });
-        void import('../services/haptics.service.js').then(({ getHapticsService }) => {
-          getHapticsService().play('tap');
-        });
+        soundUI.play('click');
+        getHapticsService().play('tap');
         const avatarContainer = document.querySelector('.avatar-container');
         if (avatarContainer) {
           avatarContainer.classList.add('wiggle');

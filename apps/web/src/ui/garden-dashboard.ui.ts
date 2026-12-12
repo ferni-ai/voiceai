@@ -11,7 +11,6 @@ import { DURATION, EASING } from '../config/animation-constants.js';
 import { createLogger } from '../utils/logger.js';
 import { soundUI } from './sound.ui.js';
 import { toast } from './whisper.ui.js';
-import { openReferral } from './referral.ui.js';
 import { formatNumber, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { loadGarden, type GardenData, type GardenTitle } from '../services/referral.service.js';
@@ -279,7 +278,7 @@ function bindModalEvents(url: string): void {
   if (inviteBtn) {
     inviteBtn.addEventListener('click', () => {
       closeGardenDashboard();
-      openReferral();
+      void import('./referral.ui.js').then((m) => m.openReferral());
     });
   }
 }

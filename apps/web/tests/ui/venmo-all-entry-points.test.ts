@@ -203,8 +203,9 @@ describe('paywall on', () => {
 
   describe('Settings > Your Contribution > Join the Journey', () => {
     it('app.ts hands the manage-subscription modal showUpgradeModal as onUpgrade', () => {
-      expect(APP_SRC).toMatch(/onUpgrade: \(\) => showUpgradeModal\(\)/);
-      expect(APP_SRC).toMatch(/showUpgradeModal,\n[^']*\} from '\.\/ui\/subscription\.ui\.js'/);
+      expect(APP_SRC).toMatch(/onUpgrade: \(\) => void import\('\.\/app\/subscription-boot\.js'\)\.then\(\(m\) => m\.showUpgradeModal\(\)\)/);
+      const bootSrc = readFileSync(resolve(__dirname, '../../src/app/subscription-boot.ts'), 'utf8');
+      expect(bootSrc).toMatch(/showUpgradeModal,[\s\S]*?from '\.\.\/ui\/subscription\.ui\.js'/);
     });
 
     async function joinTheJourney(): Promise<void> {

@@ -15,6 +15,7 @@ import { formatRelativeTime, t } from '../i18n/index.js';
 import { apiGet, type ApiResponse } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
 import { escapeHtml as escape } from '../utils/escape-html.js';
+import { showSignInGate } from './sign-in-gate.ui.js';
 
 const log = createLogger('OutreachHistoryView');
 
@@ -98,7 +99,7 @@ export function showLoadProblem(
     </div>`;
   content.querySelector('[data-load-action]')?.addEventListener('click', () => {
     if (kind === 'error') return retry();
-    void import('./sign-in-gate.ui.js').then((m) => m.showSignInGate());
+    void showSignInGate();
   });
 }
 

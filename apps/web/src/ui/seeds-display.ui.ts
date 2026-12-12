@@ -24,7 +24,6 @@ import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { moments } from './moments/index.js';
 import { openGardenDashboard } from './garden-dashboard.ui.js';
 import { openGiftSeeds } from './gift-seeds.ui.js';
-import { openReferral } from './referral.ui.js';
 const log = createLogger('SeedsDisplay');
 
 // FIX BUG: Track all setTimeout calls for proper cleanup
@@ -528,7 +527,7 @@ function bindActionHandlers(): void {
   if (inviteBtn && !inviteBtn.hasAttribute('data-bound')) {
     inviteBtn.setAttribute('data-bound', 'true');
     inviteBtn.addEventListener('click', () => {
-      void openReferral();
+      void import('./referral.ui.js').then((m) => m.openReferral());
     });
   }
 }

@@ -23,15 +23,10 @@ import {
   listCustomAgents,
 } from '../services/custom-agent.service.js';
 import { openVoiceJournal } from './voice-journal/index.js';
-import { openCustomAgentWizard } from './custom-agent-wizard.ui.js';
 import { isCustomAgentsUiOn } from '../config/custom-agents-ui-flag.js';
 import { isJournalCaptureOn } from '../config/journal-capture-flag.js';
-import {
-  enableJournalCapture,
-  disableJournalCapture,
-  loadCaptureSettings,
-  saveCaptureSettings,
-} from '../services/journal-capture.service.js';
+import { enableJournalCapture, disableJournalCapture, initJournalCapture, loadCaptureSettings, saveCaptureSettings } from '../services/journal-capture.service.js';
+export { initJournalCapture };
 
 const log = createLogger('DigitalTwinUI');
 
@@ -1431,8 +1426,8 @@ async function handleClick(e: Event): Promise<void> {
   if (createBtn) {
     e.preventDefault();
     closeDigitalTwinUI();
-    // Open wizard pre-configured for Digital Twin
-    openCustomAgentWizard({ preselectedType: 'twin' });
+    // Open wizard pre-configured for Digital Twin (dev-only: custom agents flag is off in prod)
+    if (import.meta.env.DEV) void import('./custom-agent-wizard.ui.js').then((m) => m.openCustomAgentWizard({ preselectedType: 'twin' }));
     return;
   }
 

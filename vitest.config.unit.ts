@@ -8,9 +8,11 @@
  */
 
 import { configDefaults, defineConfig } from 'vitest/config';
+import { i18nSplitPlugin } from './apps/web/scripts/i18n-split-plugin.ts';
 import { SlowFilesFirstSequencer } from './scripts/ci/vitest-slow-files-first.js';
 
 export default defineConfig({
+  plugins: [i18nSplitPlugin()],
   test: {
     globals: true,
     environment: 'node',

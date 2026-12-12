@@ -20,7 +20,7 @@ import { playMicroExpression } from '../eq/index.js';
 import { t } from '../i18n/index.js';
 import { appState } from '../state/app.state.js';
 import type { DataMessage } from '../types/events.js';
-import { normalizeGameType } from '../ui/game-board.ui.js';
+import { normalizeGameType } from '../ui/game-type.js';
 import { toast } from '../ui/whisper.ui.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -218,6 +218,7 @@ export function forgetGameStarts(): void {
 // The agent left; the room closed or dropped (connection.service reports every end here);
 // or the page went into the back/forward cache with a start still waiting.
 document.addEventListener('ferni:disconnected', forgetGameStarts);
+document.addEventListener('ferni:forget-game-starts', forgetGameStarts);
 appState.subscribe('connection', (state) => {
   if (state === 'disconnected' || state === 'error') forgetGameStarts();
 });

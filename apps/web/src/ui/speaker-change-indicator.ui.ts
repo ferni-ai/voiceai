@@ -228,6 +228,10 @@ const ICONS = {
 // INITIALIZATION
 // ============================================================================
 
+const handleSpeakerChangedEvent = (): void => {
+  showSpeakerCheck();
+};
+
 /**
  * Initialize the speaker change indicator.
  * Call this once during app startup.
@@ -248,6 +252,7 @@ export function initSpeakerChangeIndicator(): void {
   container.setAttribute('role', 'status');
   container.setAttribute('aria-live', 'polite');
   document.body.appendChild(container);
+  window.addEventListener('ferni:speaker-changed', handleSpeakerChangedEvent);
 
   log.debug('Speaker change indicator initialized');
 }
@@ -256,6 +261,7 @@ export function initSpeakerChangeIndicator(): void {
  * Cleanup the speaker change indicator.
  */
 export function cleanupSpeakerChangeIndicator(): void {
+  window.removeEventListener('ferni:speaker-changed', handleSpeakerChangedEvent);
   // Remove DOM elements
   document.getElementById('speaker-change-indicator-styles')?.remove();
   document.querySelectorAll('.speaker-change-indicator').forEach((el) => el.remove());

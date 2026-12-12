@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'path';
+import { i18nSplitPlugin } from './scripts/i18n-split-plugin.ts';
 
 // Stub for Firebase when not configured (dev only)
 const firebaseStub = resolve(__dirname, 'src/stubs/firebase-stub.ts');
 
 export default defineConfig({
+  plugins: [i18nSplitPlugin()],
   test: {
     globals: true,
     environment: 'jsdom',

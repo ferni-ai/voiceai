@@ -17,6 +17,7 @@
  */
 
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
+import { soundUI } from './sound.ui.js';
 import {
   DURATION,
   EASING,
@@ -475,9 +476,8 @@ function cancelAnimations(element: HTMLElement): void {
 /**
  * Play button click sound via sound UI.
  */
-async function playButtonSound(): Promise<void> {
+function playButtonSound(): void {
   try {
-    const { soundUI } = await import('./sound.ui.js');
     soundUI.play('click');
   } catch {
     // Sound UI not available, no problem

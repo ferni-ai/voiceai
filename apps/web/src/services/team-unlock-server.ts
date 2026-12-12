@@ -11,6 +11,8 @@
  * and teasers as arguments, so it never imports the service back.
  */
 
+import { handoffService } from './handoff.service.js';
+
 type Tier = 'free' | 'friend' | 'partner';
 
 /** The body of GET /api/relationship/team-unlocks, as far as the app reads it. */
@@ -93,12 +95,7 @@ export function decide(
  */
 export function resyncOnRefusal(resync: () => void): void {
   if (stopResyncOnRefusal) return;
-  const claim = (): void => undefined; // claimed now; the import below fills it in
-  stopResyncOnRefusal = claim;
-  void import('./handoff.service.js').then(({ handoffService }) => {
-    if (stopResyncOnRefusal !== claim) return; // reset meanwhile
-    stopResyncOnRefusal = handoffService.onHandoffFailed(() => resync());
-  });
+  stopResyncOnRefusal = handoffService.onHandoffFailed(() => resync());
 }
 
 export function reset(): void {

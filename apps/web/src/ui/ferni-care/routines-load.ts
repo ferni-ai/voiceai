@@ -13,6 +13,7 @@ import {
 } from '../../services/life-automation.service.js';
 import { getUserId } from '../../utils/api.js';
 import { createLogger } from '../../utils/logger.js';
+import { showSignInGate } from '../sign-in-gate.ui.js';
 
 const log = createLogger('RoutinesLoad');
 
@@ -62,8 +63,7 @@ export function bindRoutinesNotice(root: Element, reload: () => void): void {
   root.querySelector<HTMLElement>('[data-notice-action]')?.addEventListener('click', (e) => {
     const action = (e.currentTarget as HTMLElement).dataset.noticeAction;
     if (action !== 'sign-in') return reload();
-    void import('../sign-in-gate.ui.js')
-      .then(({ showSignInGate }) => showSignInGate())
+    void showSignInGate()
       .then(reload)
       .catch((error: unknown) => log.error('Sign-in gate failed to open', { error }));
   });

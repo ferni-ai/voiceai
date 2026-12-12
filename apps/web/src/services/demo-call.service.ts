@@ -22,6 +22,7 @@ import {
   type PresenceRoom,
 } from './agent-presence.js';
 import { watchCallAudio, type AudioStartDeps } from './audio-start-watch.js';
+import { loadLiveKit } from './livekit-loader.js';
 
 const log = createLogger('DemoCall');
 
@@ -115,7 +116,15 @@ export interface UmdRoom extends PresenceRoom {
   off(event: string, callback: (...args: never[]) => void): unknown;
 }
 
-const umdRoom = (): UmdRoom => new window.LiveKit.Room() as unknown as UmdRoom;
+const umdRoom = (): UmdRoom => {
+  if (!window.LiveKit) throw new Error('LiveKit not loaded');
+  return new window.LiveKit.Room() as unknown as UmdRoom;
+};
+
+async function createLazyLiveKitDemoRoom(): Promise<DemoRoom> {
+  const LiveKit = await loadLiveKit();
+  return liveKitDemoRoom(() => new LiveKit.Room() as UmdRoom);
+}
 
 /** A DemoRoom over a LiveKit room. Event names are livekit-client's RoomEvent values. */
 export function liveKitDemoRoom(makeRoom: () => UmdRoom = umdRoom): DemoRoom {
@@ -220,7 +229,7 @@ export async function startDemoCall(deps: DemoCallDeps = {}): Promise<DemoCall> 
   const demo = await fetchDemoToken(fetchFn);
   rememberClaim(demo);
 
-  const room = (deps.createRoom ?? liveKitDemoRoom)();
+  const room = deps.createRoom ? deps.createRoom() : await createLazyLiveKitDemoRoom();
   let finish: () => void = () => undefined;
   const ended = new Promise<void>((resolve) => {
     finish = resolve;

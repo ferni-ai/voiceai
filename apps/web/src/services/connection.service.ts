@@ -5,13 +5,13 @@
  * Handles token fetching, room creation, and connection lifecycle.
  */
 
-// Use global LiveKit from UMD script (better iOS compatibility)
-// The UMD script is loaded in index.html before this module
+// LiveKit SDK is loaded lazily via services/livekit-loader.ts (falls back to
+// window.LiveKit when tests stub it).
 declare global {
   interface Window {
-    LiveKit: {
+    LiveKit?: {
       Room: new (options?: Record<string, unknown>) => LiveKitRoom;
-      RoomEvent: typeof RoomEventEnum;
+      RoomEvent: Record<string, string>;
       Track: { Kind: { Audio: string; Video: string } };
     };
   }
@@ -36,24 +36,8 @@ interface LiveKitRoom {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-const RoomEventEnum = {
-  Connected: 'connected',
-  Disconnected: 'disconnected',
-  ConnectionStateChanged: 'connectionStateChanged',
-  TrackSubscribed: 'trackSubscribed',
-  DataReceived: 'dataReceived',
-  ParticipantConnected: 'participantConnected',
-  ParticipantDisconnected: 'participantDisconnected',
-} as const;
-
-// Get LiveKit from global (loaded via UMD script in index.html)
-const getLiveKit = () => {
-  const liveKit = typeof window !== 'undefined' ? window.LiveKit : undefined;
-  if (liveKit) {
-    return liveKit;
-  }
-  throw new Error('LiveKit not loaded. Make sure the UMD script is included.');
-};
+// Load LiveKit lazily (ESM chunk, or window.LiveKit stub in unit tests)
+import { loadLiveKit } from './livekit-loader.js';
 
 import { appState, setConnectionState } from '../state/app.state.js';
 import type { ConnectionState, DataMessage } from '../types/events.js';
@@ -70,7 +54,7 @@ import {
 } from './agent-presence.js';
 import { classifyConnectError, ConnectStepError, type ConnectFailure } from './connect-failure.js';
 import { reportDisconnect } from './disconnect-report.js';
-import { registerMicRestoreHandlers, type MicRoom } from './mic-restore.js';
+import { registerMicRestoreHandlers } from './mic-restore.js';
 import { fetchConnectionToken } from './token-fetch.service.js';
 import { attachLiveTranscription } from './live-transcription.service.js';
 import { reportPlayRejected } from './audio-play-blocked.js';
@@ -450,13 +434,14 @@ class ConnectionService {
         log.error('Server could not dispatch the voice agent', { room: tokenResponse.room });
       }
 
-      // Create and configure room using global LiveKit (iOS compatible)
-      const LiveKit = getLiveKit();
+      // Create and configure room using lazy-loaded livekit-client ESM
+      const LiveKit = await loadLiveKit();
+      throwIfAborted();
       room = new LiveKit.Room({
         adaptiveStream: true,
         dynacast: true,
         stopLocalTrackOnUnpublish: true,
-      });
+      }) as LiveKitRoom;
       this.room = room;
       this.awaitingAgent = true;
 
@@ -666,7 +651,7 @@ class ConnectionService {
     });
 
     // 🔄 Re-enable the mic after reconnects, foregrounding and native resume (unless muted)
-    this.cleanupFunctions.push(registerMicRestoreHandlers(this.room as unknown as MicRoom));
+    this.cleanupFunctions.push(registerMicRestoreHandlers(this.room));
     // Ferni's side ended with the caller still here: offer to reconnect (flag-gated)
     const onAgentLost = (reason: AgentLostReason): void => this.callbacks.onAgentLost?.(reason);
     const userHangingUp = (): boolean => this.isDisconnecting;
@@ -720,7 +705,7 @@ class ConnectionService {
 
         // Create new audio element via LiveKit's track.attach()
         // Each track gets its own audio element (voice and music play simultaneously)
-        audioEl = track.attach() as HTMLAudioElement;
+        audioEl = track.attach();
         this.audioElements.set(trackKey, audioEl);
 
         // 🎚️ Voice or music: by track name (agent-audio-track.ts); for unnamed tracks, by
@@ -930,7 +915,7 @@ class ConnectionService {
     const onDisconnected = (reason?: unknown) => {
       const wasGraceful = this.isDisconnecting; // Check if we initiated the disconnect
       const details = {
-        reason: String(reason || 'unknown'),
+        reason: typeof reason === 'string' || typeof reason === 'number' ? String(reason) : 'unknown',
         wasGraceful,
         roomName: this.room?.name,
         roomState: this.room?.state,

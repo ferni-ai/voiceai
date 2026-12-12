@@ -17,6 +17,7 @@ import { t } from '../i18n/index.js';
 import type { ConnectFailure } from '../services/connect-failure.js';
 import { createLogger } from '../utils/logger.js';
 import { anchorAboveControls, anchoredCardCss } from './after-call/anchor-above-controls.js';
+import { showSignInGate } from './sign-in-gate.ui.js';
 import { isWaitlistScreenEnabled, showWaitingOverlay } from './waiting-screen.ui.js';
 
 const log = createLogger('CallStatusUI');
@@ -180,9 +181,7 @@ export function showCallNotice(failure: ConnectFailure, handlers: CallNoticeHand
     actions.append(
       button('Sign in', true, () => {
         clearCallNotice();
-        void import('./sign-in-gate.ui.js')
-          .then(({ showSignInGate }) => showSignInGate())
-          .catch((err) => log.error('Sign-in gate failed to open', err));
+        void showSignInGate().catch((err) => log.error('Sign-in gate failed to open', err));
       })
     );
   } else if (failure.action === 'retry') {

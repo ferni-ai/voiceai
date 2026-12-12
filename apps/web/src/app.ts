@@ -10,8 +10,6 @@ import { type PersonaId } from './types/persona.js';
 // Theme system (shared with the avatar lab)
 import { applyPersonaTheme, initializeTheme } from './app/app-theme.js';
 import { isAvatarLab, openAvatarLab } from './avatar-lab/lab-mode.js';
-// Theme & Language Settings panel
-import { showThemeLanguageSettings } from './ui/theme-language-settings.ui.js';
 import { devPanelMayEnable } from './ui/dev-panel-gate.js';
 import { holdUntilFirstCall } from './app/calm-boot.js';
 import { openAdminRoute } from './app/admin-route.js';
@@ -51,6 +49,7 @@ import {
   showSmartHomeSettings,
   showVibeController,
   showVideoSettings,
+  showVoiceEnrollmentModal,
   showWearableSettings,
   showWellbeingDashboard,
 } from './ui/lazy-screens.js';
@@ -64,36 +63,29 @@ import {
   setWrappingUp,
 } from './state/app.state.js';
 
-// ============================================================================
-// AMBIENT EXPERIENCE MANAGERS
-// Better than Apple: Time-aware, relationship-aware, persona-aware theming
-// ============================================================================
+// Ambient experience managers
 import { circadianManager } from './services/circadian-manager.js';
 import { personaAura } from './services/persona-aura.js';
 import { visualStorytellingService } from './services/visual-storytelling.service.js';
 import { warmthManager } from './services/warmth-manager.js';
 
-// Services
+// Services (direct imports — never via services/index.ts barrel)
+import { audioService } from './services/audio.service.js';
 import { initializeAuth } from './services/auth-init.service.js';
+import { connectionService } from './services/connection.service.js';
 import { delightService } from './services/delight.service.js';
 import { checkAndClaimDemoSession, hasPendingClaim } from './services/demo-claim.service.js';
+import { engagementService } from './services/engagement.service.js';
 import { getAuthToken } from './services/firebase-auth.service.js';
-import { getLocation } from './services/geolocation.service.js';
 import { cancelOneTap, initGoogleOneTap } from './services/google-one-tap.service.js';
-import {
-  audioService,
-  connectionService,
-  engagementService,
-  handoffService,
-  moodService,
-  relationshipStageService,
-} from './services/index.js';
+import { handoffService } from './services/handoff.service.js';
+import { prefetchLiveKit } from './services/livekit-loader.js';
+import { moodService } from './services/mood.service.js';
+import { relationshipStageService } from './services/relationship-stage.service.js';
 import { detectAndSyncTimezone } from './services/timezone.service.js';
 import { showSignInGate } from './ui/sign-in-gate.ui.js';
 import { revealApp, settleGateFirst } from './ui/gate-first.ui.js';
 import { requireAccessForRestoredSession } from './ui/restored-session-access.js';
-// 🌱 Roadmap/Seed Economy - For streak rewards
-import { roadmapService } from './services/roadmap.service.js';
 
 // Core UI Components
 import { coachUI } from './ui/coach.ui.js';
@@ -101,93 +93,19 @@ import { controlsUI, initControlsUI } from './ui/controls.ui.js';
 import { expressiveEyes } from './ui/expressive-eyes.ui.js';
 import { bootAvatarNow, scheduleAvatar, type AvatarBootRunner } from './ui/avatar-boot.js';
 import { initMessageUI, messageUI } from './ui/message.ui.js';
-import { openEverythingConnected } from './ui/everything-connected.js';
 import { initTeamUI, teamUI } from './ui/team.ui.js';
 import { initRosterPreferences } from './services/roster-preferences.service.js';
 import { initWaveformUI, waveformUI } from './ui/waveform.ui.js';
-// Group Conversations - Team Roundtables and Conference Calls
-import { initGroupConversationUI } from './ui/group-conversation.ui.js';
-// Proactive Messages - In-app messages from intelligent outreach
-import { initProactiveMessages, refreshProactiveMessages } from './ui/proactive-messages.ui.js';
-
-// Premium UI Features
-import { celebrationsUI } from './ui/celebrations.ui.js';
-import { easterEggsUI } from './ui/easter-eggs.ui.js';
-import { gesturesUI, initGesturesUI } from './ui/gestures.ui.js';
 import { presenceUI } from './ui/presence.ui.js';
-import { rippleUI } from './ui/ripple.ui.js';
 import { initSoundUI, soundUI } from './ui/sound.ui.js';
-// Ambient Sounds - Background ambience for personalization
-import { dispose as disposeAmbientSounds } from './services/ambient-sounds.service.js';
-// Brand Service - Client-side brand validation
-import { statsUI } from './ui/stats.ui.js';
-// ✨ Micro-Interactions - Premium button & interactive effects
-import { microInteractionsUI } from './ui/micro-interactions.ui.js';
-// 📱 Mobile Delights - Magical mobile interactions (tilt, tap-to-look, haptics, etc.)
-import { disposeMobileDelights } from './ui/mobile-delights.ui.js';
-// 📱 Mobile Bottom Sheet - Zen Mode settings access
-import { disposeMobileBottomSheet } from './ui/mobile-bottom-sheet.ui.js';
-// import { keyboardUI, initKeyboardUI } from './ui/keyboard.ui.js'; // Disabled for now
 import { avatarFeedback } from './ui/avatar-feedback.ui.js';
-import { connectionQualityUI, initConnectionQualityUI } from './ui/connection-quality.ui.js';
 import { greetingUI } from './ui/greeting.ui.js';
-import { initMoodUI, moodUI } from './ui/mood.ui.js';
-// DISABLED: No skeleton loading - everything visible immediately
-// import { initSkeletonUI, skeletonUI } from './ui/skeleton.ui.js';
 import { thinkingUI } from './ui/thinking.ui.js';
 import { initAvatarTurns, trackTurnFallback } from './ui/avatar-motion/turn-driver.js';
+import { initSpeakerCues } from './ui/speaker-cues.ui.js';
 import { initTranscriptUI, transcriptUI } from './ui/transcript.ui.js';
-import {
-  getIntegrationsSettingsUI,
-  showIntegrationsSettings,
-} from './ui/integrations-settings.ui.js';
-// 📔 Journal Capture - Auto-capture meaningful moments from conversations
-// CLI Authentication (for ferni auth login)
-import { initCLIAuth } from './ui/cli-auth.ui.js';
-// Engagement UI
 import { engagementTriggerUI, initEngagementTriggerUI } from './ui/engagement-trigger.ui.js';
-import { getEngagementUI } from './ui/engagement.ui.js';
-import { getInsightsView } from './ui/insights-view.ui.js';
-import { getPredictionsUI } from './ui/predictions.ui.js';
-// Notifications & Celebrations
-import { initNotificationsUI, showStreakMilestone } from './ui/notifications.ui.js';
-import { celebrateStreak, isStreakMilestone } from './ui/streak-celebrations.ui.js';
-// Weather Effects - Seasonal ambient atmosphere (available via dev panel)
-import { dispose as disposeWeatherEffects } from './ui/weather-effects.ui.js';
-// Ferni Moments - Character expressions
-import { dispose as disposeFerniMoments } from './ui/ferni-moments.ui.js';
-// Avatar Sidekicks - Expressive side icons (like "hands" holding props)
-import { dispose as disposeSidekicks } from './ui/avatar-sidekicks.ui.js';
-// Ferni Milestones - Warm relationship celebrations
-// Unified Indicator - Single smart badge for all avatar indicators
-import { disposeUnifiedIndicator } from './ui/unified-indicator.ui.js';
-// Ferni Expressions - Character-level avatar expressions
 import { ferniExpressions } from './ui/ferni-expressions.ui.js';
-// Emotion ↔ Expression Bridge - Auto-maps emotions to expressions
-// Logo Expressions - Animated logo that reacts to emotions
-import { disposeLogoExpressions } from './ui/logo-expressions.ui.js';
-// Celebration Service - Triggers milestone celebrations
-// Ferni EQ - Superhuman emotional intelligence ("Better than Human")
-import { disposeFerniEQ } from './ui/better-than-human.ui.js';
-// 🌟 Transcendent Animation Systems - Signature moments that surpass Apple, Google, and Pixar
-import { destroyTranscendentSystems, handleMomentTrigger } from './systems/index.js';
-// Humanization Bridge - Connects backend humanization signals to frontend EQ
-import { disposeHumanizationBridge } from './services/humanization-bridge.service.js';
-// Proactive Outreach UI - "Thinking of You" notifications
-import { disposeProactiveOutreachUI as disposeProactiveOutreach } from './ui/proactive-outreach.ui.js';
-// Team Insights UI - Cross-persona intelligence panel
-import { disposeTeamInsightsUI, teamInsightsUI } from './ui/team-insights.ui.js';
-// Cross-Team Notifications - Real-time alerts from team insights
-import { disposeCrossTeamNotifications } from './services/cross-team-notifications.service.js';
-// Voice Events - Real-time voice-triggered UI changes (theme, navigation)
-import { disposeVoiceEvents } from './services/voice-events.service.js';
-// Avatar Soul - Pixar-quality "Better Than Human" visual animation system
-import { disposeAvatarSoul } from './ui/avatar-soul.ui.js';
-// Avatar Lamp - Luxo Jr. level body language animation
-import { disposeAvatarLamp } from './ui/avatar-lamp.ui.js';
-// Ambient Life - Makes Ferni feel alive when idle
-import { disposeAmbientLife } from './ui/ambient-life.ui.js';
-// Speech Event Dispatcher - Critical foundation for Ferni EQ
 import {
   dispatchAgentSpeechEnd,
   dispatchAgentSpeechStart,
@@ -195,9 +113,9 @@ import {
   dispatchUserSpeechEnd,
   dispatchUserSpeechStart,
   disposeSpeechEventDispatcher,
+  initSpeechEventDispatcher,
 } from './services/speech-event-dispatcher.js';
-// I18n - Internationalization and localization
-import { initI18n, t } from './i18n/index.js';
+import { ensurePanelTranslations, initI18n, t } from './i18n/index.js';
 import { createConversationStarter, START_CONVERSATION_EVENTS } from './app/conversation-starter.js';
 import { bindPanelOpeners } from './app/panel-openers.js';
 import { openPanelFromUrl } from './services/notification-navigation.js';
@@ -206,9 +124,6 @@ import { bindStaticDom } from './i18n/static-dom.js';
 import { bindLocaleRefresh } from './app/locale-refresh.js';
 import { installDialogFocus } from './utils/dialog-focus.js';
 import { tp } from './i18n/plural.js';
-// Mood Context - Time-based persona mood for "Better than Human"
-import { disposeMoodContext } from './services/mood-context.service.js';
-// Demo data for testing without backend
 import {
   disableDemoData,
   enableDemoData,
@@ -216,63 +131,17 @@ import {
   getDemoPredictions,
 } from './services/engagement-demo-data.js';
 import { pendingPredictionCount, scoredStreak } from './services/prediction-data.js';
-// Environment detection
 import { getApiHeadersAsync } from './utils/api.js';
 import { shouldUseDemoData } from './utils/environment.js';
-
-// New Feature UIs (v2)
-import accentSettingsUI from './ui/accent-settings.ui.js';
-import { initActivityUI, showActivity } from './ui/activity.ui.js';
-import { initAnalyticsDashboardUI } from './ui/analytics-dashboard.ui.js';
-import { initCognitiveInsightsUI } from './ui/cognitive-insights.ui.js';
-import { getCommandsPanelUI, setCommandsPersonaId } from './ui/commands.ui.js';
-import { initConversationHistoryUI } from './ui/conversation-history.ui.js';
-import { initDataExportUI } from './ui/data-export.ui.js';
-import { initPredictionTrackerUI } from './ui/prediction-tracker.ui.js';
-import { getSanctuaryUI } from './ui/sanctuary.ui.js';
-import { getSettingsMenuUI, initSettingsMenuUI } from './ui/settings-menu.ui.js';
-// Services for feature persistence
 import {
   conversationTracker,
   initConversationTracker,
 } from './services/conversation-tracker.service.js';
-import { initRitualsService } from './services/rituals.service.js';
-import { getOnboardingUI, initOnboardingUI, startOnboardingIfNeeded } from './ui/onboarding.ui.js';
-import { initPersonaTransitionUI } from './ui/persona-transition.ui.js';
-// 🎬 Cameo Roster - Team member pop-in animations in the roster
-import { initCameoRoster } from './ui/cameo-roster.ui.js';
-import { initRelationshipProgressUI } from './ui/stage-celebration.ui.js';
-// Trust Journey is now integrated into journey.ui.ts - no separate init needed
-// Team Intro - Meet the team modal for mobile
-import { initTeamIntro, showTeamIntro } from './ui/team-intro.ui.js';
-// Push Notifications
 import { initPushNotifications } from './services/push-notifications.service.js';
 import { watchPushOwnership } from './services/push-preference.js';
-// Calendar Analytics UI - Insights dashboard
-// Calendar analytics is now integrated into calendar-view.ui.ts
 import { LINKEDIN_ENABLED } from './config/linkedin.js';
-import { handleOAuthReturns } from './app/oauth-return.js';
-import { createIntegrationsCallbacks } from './app/integrations-callbacks.js';
-// Voice Enrollment UI
-import { initVoiceEnrollmentUI, showVoiceEnrollmentModal } from './ui/voice-enrollment.ui.js';
-import { offerVoiceReenroll, shouldOfferVoiceReenroll } from './ui/voice-reenroll-card.ui.js';
-// Voice ID Badge
-import { initVoiceIdBadge } from './ui/voice-id-badge.ui.js';
-// Speaker Change Indicator - Gentle verification when voice changes
-import { initSpeakerChangeIndicator } from './ui/speaker-change-indicator.ui.js';
-// Service Health - Show degradation status to users
-import { initServiceHealthUI } from './ui/service-health.ui.js';
-import { journeyUI } from './ui/journey.ui.js';
-// Garden Widget - Seed Fund community contribution display
-// Garden widget removed - using simple menu option instead
-// tipJarUI removed - now using ferniFundUI (Garden metaphor)
-// Growth Journey - Celebrates relationship milestones
-import { growthJourneyService } from './services/growth-journey.service.js';
-// Voice Auth Service
-import { getVoiceAuthService } from './services/voice-auth.service.js';
 import { announceMonthlyGiftPaid } from './services/seed-payment.js';
 import { installSoundDirector, noteCallDropped, type SpeechRoom } from './services/sound-director.js';
-// Toast for notifications (legacy - use moments.whisper() for new code)
 import { toast } from './ui/whisper.ui.js';
 import { clearCallNotice, showCallNotice } from './ui/call-status.ui.js';
 import { cancelConnectAttempt, connectWithTimeout } from './app/call-connect.js';
@@ -283,58 +152,20 @@ import { connectFailure, type ConnectFailure } from './services/connect-failure.
 import { showAgentLostPrompt, showAudioNotStartedPrompt } from './app/agent-lost-prompt.js';
 import { buildConversationUsageBody } from './services/call-payloads.js';
 import { connectGate, type ConnectGate } from './services/paywall.service.js';
-// Moments System - Unified feedback system (whisper, notice, celebration, milestone)
-import { initMomentsSystem } from './ui/moments/index.js';
-// Subscription UI - human-centered monetization
-import {
-  initSubscriptionUI,
-  loadStatus as loadSubscriptionStatus,
-  showLimitReachedModal,
-  showUpgradeModal,
-  showUsageIndicator,
-} from './ui/subscription.ui.js';
-// Cosmetics Service - personalization system
 import { initCosmeticsService } from './services/cosmetics.service.js';
-// Seeds: off unless VITE_SEEDS=true
 import { initSeeds } from './app/seeds-boot.js';
-// Referral Service - network effect seeds system
 import { checkReferralFromUrl, initReferralService, processPendingReferral } from './services/referral.service.js';
-// Subscription Badge - subtle status indicator in header
-import { initSubscriptionBadge, subscriptionBadgeUI } from './ui/subscription-badge.ui.js';
-// Structured logger
+import { initCelebrationsUI, celebrationsUI } from './ui/celebrations.ui.js';
 import { createLogger } from './utils/logger.js';
 const log = createLogger('App');
 
-// Modal Coordinator - Prevents popup storms for first-time users
 import { initModalCoordinator, modalCoordinator } from './services/modal-coordinator.service.js';
-
-// 🎬 Character-quality Animation Orchestrator
-import { animatePersonaTransition } from './ui/animation-orchestrator.ui.js';
-// ⚡ GSAP Performance Utilities
 import { initGSAP, promoteAllToGPU } from './utils/gsap-animations.js';
-// Agent particles disabled for cleaner UI
-// import { agentParticlesUI, initAgentParticles } from './ui/agent-particles.ui.js';
-
-// Config
 import { getPersona } from './config/personas.js';
-
-// Platform Detection
 import { initPlatform, platform } from './utils/platform.js';
-
-// 🌟 Soul System - The living presence that makes people fall in love
-// 🎬 Narrative Director - Cinematic story beats for connection moments
-import { playBeat, updateNarrativeContext } from './narrative/narrative-director.js';
-// 🎭 Ritual Engine - Multi-sensory brand moments
-// 🧪 Soul test utilities (available as window.testSoul in dev)
-// NOTE: Test file imported dynamically to avoid build errors
 if (import.meta.env.DEV) {
   void import('./ui/soul-console.js');
 }
-
-// 🧪 First-time user testing utilities (available as window.testFirstTimeUser in dev)
-// Usage: window.testFirstTimeUser.reset() - Reset to first-time user state
-//        window.testFirstTimeUser.simulate(3) - Simulate 3 conversations
-//        window.testFirstTimeUser.status() - Get current unlock status
 if (import.meta.env.DEV) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (window as any).testFirstTimeUser = {
@@ -362,28 +193,36 @@ if (import.meta.env.DEV) {
   };
 }
 
-// 🎚️ Music Audio Controller - Real-time ducking via Web Audio API
-import {
-  getMusicAudioController,
-  resetMusicAudioController,
-} from './services/music-audio.controller.js';
+import type { DataMessage, EngagementTriggerEvent } from './types/events.js';
 
-// 🌟 Living Favicon - Ferni's presence in the browser tab
+type DataHandlersModule = typeof import('./app/data-message-handlers.js');
+type PanelMethodsModule = typeof import('./app/panel-methods.js');
+type ConnectionQualityModule = typeof import('./ui/connection-quality.ui.js');
+type StatsModule = typeof import('./ui/stats.ui.js');
+type GesturesModule = typeof import('./ui/gestures.ui.js');
 
-// Panel methods (extracted for file size)
-import {
-  showAnalyticsDashboard,
-  showCognitiveInsights,
-  showConversationHistory,
-  showDataExport,
-  showPredictionTracker,
-  showTrustDashboard,
-  showYourStoryDashboard,
-} from './app/panel-methods.js';
+let connectionQualityCache: ConnectionQualityModule | null = null;
+let statsCache: StatsModule | null = null;
+let gesturesCache: GesturesModule | null = null;
+let dataHandlersCache: DataHandlersModule | null = null;
+let dataHandlersPromise: Promise<DataHandlersModule> | null = null;
+function loadDataHandlers(): Promise<DataHandlersModule> {
+  if (dataHandlersCache) return Promise.resolve(dataHandlersCache);
+  if (!dataHandlersPromise) {
+    dataHandlersPromise = import('./app/data-message-handlers.js').then((m) => {
+      dataHandlersCache = m;
+      return m;
+    });
+  }
+  return dataHandlersPromise;
+}
 
-// Data message handlers (extracted for file size)
-import { handleDataMessage, handleEngagementTrigger } from './app/data-message-handlers.js';
 import { createCallOrchestrator } from './app/call/call-orchestrator.js';
+
+const loadPanelMethods = async (): Promise<PanelMethodsModule> => {
+  const [mod] = await Promise.all([import('./app/panel-methods.js'), ensurePanelTranslations()]);
+  return mod;
+};
 
 // ============================================================================
 // APPLICATION CLASS
@@ -397,6 +236,10 @@ class VoiceAIApp {
   private isInitialized = false;
   private audioCleanup: (() => void) | null = null;
   private callOrchestrator = createCallOrchestrator();
+  private deferredDisposers: Array<() => void> = [];
+  private openPredictionsPanel(): void {
+    if (import.meta.env.DEV) void import('./ui/predictions.ui.js').then((m) => m.getPredictionsUI().toggle());
+  }
 
   // 🎵 Track connection/handoff time to filter out system sounds (stingers)
 
@@ -471,6 +314,7 @@ class VoiceAIApp {
 
     // Check for CLI authentication route
     if (window.location.pathname === '/cli-auth') {
+      const { initCLIAuth } = await import('./ui/cli-auth.ui.js');
       initCLIAuth();
       return;
     }
@@ -607,22 +451,15 @@ class VoiceAIApp {
       return; // Modal already shown by checkSubscriptionBeforeConnect
     }
 
-    // Show gentle reminder if approaching limit (but still allow)
     if (subscriptionCheck.approaching && subscriptionCheck.remaining !== null) {
-      // Don't block - just show a subtle indicator after connecting
+      const remaining = subscriptionCheck.remaining;
       setTimeout(() => {
-        showUsageIndicator();
-        // Also show a warm toast message
-        const remaining = subscriptionCheck.remaining;
-        if (remaining !== null) {
-          if (remaining <= 1) {
-            toast.info(t('app.lastConversation'));
-          } else if (remaining <= 2) {
-            toast.info(tp('app.conversationsLeft', remaining));
-          }
-        }
+        void import('./app/subscription-boot.js').then((m) => m.showUsageIndicator());
+        if (remaining <= 1) toast.info(t('app.lastConversation'));
+        else if (remaining <= 2) toast.info(tp('app.conversationsLeft', remaining));
       }, 3000);
     }
+    void loadDataHandlers();
 
     // iOS CRITICAL: Create and resume AudioContext FIRST in user gesture
     // This must happen synchronously at the start of the click handler
@@ -683,11 +520,11 @@ class VoiceAIApp {
     presenceUI.setConnected(true);
 
     // Start session stats
-    statsUI.startSession();
-    statsUI.setPersona(persona.name);
+    statsCache?.statsUI.startSession();
+    statsCache?.statsUI.setPersona(persona.name);
 
     // Update gesture system
-    gesturesUI.setCurrentPersona(persona.id);
+    gesturesCache?.gesturesUI.setCurrentPersona(persona.id);
 
     // Quick actions for returning users; the after-call card is now owed when this call ends
     onCallStarted();
@@ -837,7 +674,7 @@ class VoiceAIApp {
     presenceUI.setConnected(false);
     presenceUI.setSpeaking(false);
     presenceUI.setListening(false);
-    connectionQualityUI.hide();
+    connectionQualityCache?.connectionQualityUI.hide();
     transcriptUI.hide();
     onCallEnded(); // face back to neutral, quick actions back, after-call card once per call
 
@@ -847,11 +684,11 @@ class VoiceAIApp {
       .catch((e) => log.debug('Game board cleanup skipped', e));
 
     // End session stats - get duration before ending
-    const sessionStats = statsUI.getStats();
-    const sessionStart = sessionStats.startTime;
+    const sessionStats = statsCache?.statsUI.getStats();
+    const sessionStart = sessionStats?.startTime ?? null;
     const durationMinutes = sessionStart ? Math.round((Date.now() - sessionStart) / 60000) : 0;
 
-    statsUI.endSession();
+    statsCache?.statsUI.endSession();
 
     // 🎉 Dispatch conversation end event for milestones tracking
     window.dispatchEvent(
@@ -892,7 +729,7 @@ class VoiceAIApp {
     moodService.clearMood();
 
     // Refresh proactive messages (conversation may have triggered new outreach)
-    refreshProactiveMessages();
+    void import('./ui/proactive-messages.ui.js').then((m) => m.refreshProactiveMessages());
   }
 
   /**
@@ -960,7 +797,8 @@ class VoiceAIApp {
 
     // 📍 "Better than Human" - Initialize location awareness (non-blocking)
     // Gets best-known location from localStorage/timezone - no permission prompt
-    void getLocation()
+    void import('./services/geolocation.service.js')
+      .then((m) => m.getLocation())
       .then((loc) => {
         if (loc.city) {
           log.debug({ city: loc.city, source: loc.source }, '📍 Location loaded');
@@ -1077,7 +915,9 @@ class VoiceAIApp {
    */
   private deferredInit(name: string, delayMs: number, initFn: () => Promise<void>): void {
     const run = (): void => {
-      initFn().catch((error) => log.error(`Failed to initialize ${name} (deferred):`, error));
+      ensurePanelTranslations()
+        .then(() => initFn())
+        .catch((error) => log.error(`Failed to initialize ${name} (deferred):`, error));
     };
     if (!holdUntilFirstCall(name, run)) setTimeout(run, delayMs);
   }
@@ -1145,32 +985,42 @@ class VoiceAIApp {
     });
     // Every deferred avatar init (ThinkingUI, AvatarFeedback ... AmbientLife), shared with the avatar lab
     scheduleAvatar(avatarRunner, {
-      startCues: async () => {
-        (await import('./ui/speaker-cues.ui.js')).initSpeakerCues(); // off unless VITE_SPEAKER_CUES or ferni:speaker-cues
+      startCues: () => {
+        initSpeakerCues(); // off unless VITE_SPEAKER_CUES or ferni:speaker-cues
       },
       startTurns: () => initAvatarTurns(),
       listen: (target, type, handler) => this.addTrackedListener(target, type, handler),
+      onDispose: (fn) => this.deferredDisposers.push(fn),
     });
     this.deferredInit('ConnectionQualityUI', 100, async () => {
-      initConnectionQualityUI();
+      const cq = await import('./ui/connection-quality.ui.js');
+      connectionQualityCache = cq;
+      cq.initConnectionQualityUI();
+      this.deferredDisposers.push(() => cq.connectionQualityUI.dispose());
       (await import('./ui/tap-to-hear.ui.js')).initTapToHear(); // only shows while the browser blocks call audio
     });
     this.deferredInit('MoodUI', 100, async () => {
-      initMoodUI();
+      const handlers = await loadDataHandlers();
+      handlers.initMoodUI();
+      this.deferredDisposers.push(() => handlers.moodUI.dispose());
+    });
+    this.deferredInit('LiveKitPrefetch', 1000, async () => {
+      prefetchLiveKit();
     });
 
     // Premium features - load after 300ms (nice to have)
     this.deferredInit('AmbientSounds', 300, async () => {
-      const { initAmbientSounds } = await import('./services/ambient-sounds.service.js');
+      const { initAmbientSounds, dispose } = await import('./services/ambient-sounds.service.js');
       initAmbientSounds();
+      this.deferredDisposers.push(dispose);
     });
     this.deferredInit('BrandService', 300, async () => {
       const { initBrandService } = await import('./services/brand-service.js');
       initBrandService();
     });
-    this.deferredInit('CelebrationsUI', 300, async () => {
-      const { initCelebrationsUI } = await import('./ui/celebrations.ui.js');
+    this.safeInit('CelebrationsUI', () => {
       initCelebrationsUI();
+      this.deferredDisposers.push(() => celebrationsUI.dispose());
     });
     // 📊 Contextual Feedback - avatar-attached feedback during natural pauses
     this.deferredInit('ContextualFeedbackUI', 300, async () => {
@@ -1192,28 +1042,26 @@ class VoiceAIApp {
       const { initBookmarkUI } = await import('./ui/bookmark.ui.js');
       initBookmarkUI();
     });
-    // 🔥 Streak - DISABLED: Now consolidated into Connection Heart indicator
-    // The connection heart shows both streak (top-left fire badge) and milestones (bottom-right)
-    // Opening Journey modal shows full stats including streak, milestones, and relationship stage
-    // this.deferredInit('StreakUI', 300, async () => {
-    //   const { initStreakUI } = await import('./ui/streak.ui.js');
-    //   initStreakUI();
-    // });
     this.deferredInit('StatsUI', 300, async () => {
-      const { initStatsUI } = await import('./ui/stats.ui.js');
-      initStatsUI();
+      const m = await import('./ui/stats.ui.js');
+      statsCache = m;
+      m.initStatsUI();
+      this.deferredDisposers.push(() => m.statsUI.dispose());
     });
     this.deferredInit('RippleUI', 300, async () => {
-      const { initRippleUI } = await import('./ui/ripple.ui.js');
+      const { initRippleUI, rippleUI } = await import('./ui/ripple.ui.js');
       initRippleUI();
+      this.deferredDisposers.push(() => rippleUI.dispose());
     });
     this.deferredInit('MicroInteractionsUI', 300, async () => {
-      const { initMicroInteractions } = await import('./ui/micro-interactions.ui.js');
+      const { initMicroInteractions, microInteractionsUI } = await import('./ui/micro-interactions.ui.js');
       initMicroInteractions();
+      this.deferredDisposers.push(() => microInteractionsUI.dispose());
     });
     this.deferredInit('EasterEggsUI', 500, async () => {
-      const { initEasterEggsUI } = await import('./ui/easter-eggs.ui.js');
+      const { initEasterEggsUI, easterEggsUI } = await import('./ui/easter-eggs.ui.js');
       initEasterEggsUI();
+      this.deferredDisposers.push(() => easterEggsUI.dispose());
     });
     // 🎂 Ferni Birthday - special celebration on June 15
     this.deferredInit('FerniBirthdayUI', 500, async () => {
@@ -1271,11 +1119,13 @@ class VoiceAIApp {
         }
       }) as EventListener);
     });
-    // 🧠 Knowledge Quiz - "How Well Do You Know Me?" game
-    this.deferredInit('KnowledgeQuizUI', 800, async () => {
-      const { initKnowledgeQuizUI } = await import('./ui/knowledge-quiz.ui.js');
-      initKnowledgeQuizUI();
-    });
+    // Knowledge Quiz (dev-only: hidden in prod)
+    if (import.meta.env.DEV) {
+      this.deferredInit('KnowledgeQuizUI', 800, async () => {
+        const { initKnowledgeQuizUI } = await import('./ui/knowledge-quiz.ui.js');
+        initKnowledgeQuizUI();
+      });
+    }
     // 📔 Growth Journal - auto-generated reflections on your journey
     this.deferredInit('GrowthJournalUI', 900, async () => {
       const { initGrowthJournalUI } = await import('./ui/growth-journal.ui.js');
@@ -1291,8 +1141,7 @@ class VoiceAIApp {
     // 📱 Mobile features - load after 200ms on mobile only
     if (window.innerWidth <= 768) {
       this.deferredInit('MobileDelights', 200, async () => {
-        const { initMobileDelights } = await import('./ui/mobile-delights.ui.js');
-        const { gesturesUI } = await import('./ui/gestures.ui.js');
+        const { initMobileDelights, disposeMobileDelights } = await import('./ui/mobile-delights.ui.js');
         initMobileDelights({
           onConnectRequest: () => {
             if (appState.get('connection') === 'disconnected') {
@@ -1301,35 +1150,40 @@ class VoiceAIApp {
           },
           onPersonaSwipe: (direction) => {
             const persona =
-              direction === 'left' ? gesturesUI.getNextPersona() : gesturesUI.getPreviousPersona();
+              direction === 'left'
+                ? gesturesCache?.gesturesUI.getNextPersona()
+                : gesturesCache?.gesturesUI.getPreviousPersona();
             if (!persona) return; // No other unlocked persona to swipe to
             this.selectPersona(persona);
             soundUI.play('switch');
           },
         });
+        this.deferredDisposers.push(disposeMobileDelights);
       });
       this.deferredInit('MobileBottomSheet', 200, async () => {
-        const { initMobileBottomSheet } = await import('./ui/mobile-bottom-sheet.ui.js');
+        const { initMobileBottomSheet, disposeMobileBottomSheet } = await import('./ui/mobile-bottom-sheet.ui.js');
         initMobileBottomSheet();
+        this.deferredDisposers.push(disposeMobileBottomSheet);
       });
     }
 
     // 🌨️ Weather Effects - load after 1 second (purely decorative)
     this.deferredInit('WeatherEffects', 1000, async () => {
-      const { initWeatherEffects } = await import('./ui/weather-effects.ui.js');
+      const { initWeatherEffects, dispose } = await import('./ui/weather-effects.ui.js');
       initWeatherEffects();
+      this.deferredDisposers.push(dispose);
     });
 
-    // 🎭 Ferni Moments - load after 500ms
-    this.deferredInit('FerniMoments', 500, async () => {
-      const { initFerniMoments } = await import('./ui/ferni-moments.ui.js');
-      initFerniMoments();
-    });
-
-    // 🤲 Avatar Sidekicks - load after 550ms (expressive side icons)
-    this.deferredInit('AvatarSidekicks', 550, async () => {
-      const { avatarSidekicks } = await import('./ui/avatar-sidekicks.ui.js');
-      avatarSidekicks.init();
+    // 🎭 Narrative, Ferni Moments, Sidekicks, Animation Orchestrator & Ritual Engine
+    this.deferredInit('NarrativeStack', 500, async () => {
+      const nb = await import('./app/narrative-boot.js');
+      nb.initFerniMoments();
+      this.deferredDisposers.push(nb.disposeFerniMoments);
+      nb.avatarSidekicks.init();
+      this.deferredDisposers.push(nb.disposeAvatarSidekicks);
+      nb.initAnimationOrchestrator();
+      nb.wireRitualEngineToApp();
+      void nb.getRitualEngine().initialize();
     });
 
     // 🎉 Ferni Milestones - load after 600ms
@@ -1340,8 +1194,9 @@ class VoiceAIApp {
 
     // 💚 Unified Indicator - load after 200ms (single smart avatar badge)
     this.deferredInit('UnifiedIndicator', 200, async () => {
-      const { initUnifiedIndicator } = await import('./ui/unified-indicator.ui.js');
+      const { initUnifiedIndicator, disposeUnifiedIndicator } = await import('./ui/unified-indicator.ui.js');
       initUnifiedIndicator();
+      this.deferredDisposers.push(disposeUnifiedIndicator);
     });
 
     // 🎉 Celebration Service - load after 600ms
@@ -1352,41 +1207,18 @@ class VoiceAIApp {
 
     // 🎤 Speech Event Dispatcher - load after 300ms (needed before FerniEQ)
     this.deferredInit('SpeechEventDispatcher', 300, async () => {
-      const { initSpeechEventDispatcher } = await import('./services/speech-event-dispatcher.js');
       initSpeechEventDispatcher();
     });
 
     // 🚀 Ferni EQ - load after 500ms (depends on SpeechEventDispatcher)
     this.deferredInit('FerniEQ', 500, async () => {
-      const { initFerniEQ } = await import('./ui/better-than-human.ui.js');
-      const { initHumanizationBridge } = await import('./services/humanization-bridge.service.js');
-      const { initProactiveOutreachUI } = await import('./ui/proactive-outreach.ui.js');
-      const { initTeamInsightsUI } = await import('./ui/team-insights.ui.js');
-      const { startPerPersonStreams } = await import('./app/per-person-streams.js');
+      const { bootFerniEQStack } = await import('./app/ferni-eq-boot.js');
+      this.deferredDisposers.push(bootFerniEQStack(appState.get('activePersona').id));
 
-      initFerniEQ();
-      initHumanizationBridge();
-      initProactiveOutreachUI();
-      initTeamInsightsUI();
-
-      // 🌟 Animation, color and typography systems
-      // This must come after FerniEQ and HumanizationBridge
-      const { initVisualSystems } = await import('./app/visual-systems.js');
-      initVisualSystems(appState.get('activePersona').id);
-
-      // Insights and voice events wait for sign-in and use the authed uid, never the device id
-      startPerPersonStreams().catch((error) => log.warn('Per-person streams did not start', error));
-
-      // Set up gentle check-in handler for significant concern detection
       this.addTrackedListener(document, 'ferni:gentle-checkin', ((e: CustomEvent) => {
         const { level, triggers } = e.detail || {};
         log.info('🚀 Ferni EQ gentle check-in triggered', { level, triggers });
-
-        // Show visual acknowledgment that Ferni noticed
         avatarFeedback.react('empathy');
-
-        // Optional: Show a subtle message to indicate Ferni cares
-        // We don't want to be intrusive, just present
         if (level === 'significant') {
           messageUI.show(t('app.hereWithYou'), 'info', 3000);
         }
@@ -1395,14 +1227,9 @@ class VoiceAIApp {
 
     // 🌅 Mood Context - load after 400ms
     this.deferredInit('MoodContext', 400, async () => {
-      const { initMoodContext } = await import('./services/mood-context.service.js');
+      const { initMoodContext, disposeMoodContext } = await import('./services/mood-context.service.js');
       initMoodContext();
-    });
-
-    // 🎬 Animation Orchestrator - load after 500ms
-    this.deferredInit('AnimationOrchestrator', 500, async () => {
-      const { initAnimationOrchestrator } = await import('./ui/animation-orchestrator.ui.js');
-      initAnimationOrchestrator();
+      this.deferredDisposers.push(disposeMoodContext);
     });
 
     // 🌟 Soul System - load after 600ms
@@ -1414,147 +1241,103 @@ class VoiceAIApp {
       });
     });
 
-    // 🎭 Ritual Engine - load after 700ms
-    this.deferredInit('RitualEngine', 700, async () => {
-      const { wireRitualEngineToApp, getRitualEngine } =
-        await import('./services/ritual-engine.service.js');
-      wireRitualEngineToApp();
-      void getRitualEngine().initialize();
-    });
+    // Dev Panel & Debug Panels: dev-only dynamic imports so 0 bytes ship to production
+    if (import.meta.env.DEV) {
+      this.deferredInit('DevPanel', 1000, async () => {
+        if (!devPanelMayEnable()) return;
+        const { initDevPanel } = await import('./ui/dev-panel.ui.js');
+        initDevPanel();
+      });
 
-    // 🛠️ Dev Panel - load after 1 second, only where it can turn on
-    this.deferredInit('DevPanel', 1000, async () => {
-      if (!devPanelMayEnable()) return;
-      const { initDevPanel } = await import('./ui/dev-panel.ui.js');
-      initDevPanel();
-    });
-
-    // 🔍 Debug Panels - load after 1.5 seconds
-    this.deferredInit('DebugPanels', 1500, async () => {
-      const [{ initInsightsDebugPanel }, { initTriggerDebugPanel }] = await Promise.all([
-        import('./ui/insights-debug-panel.ui.js'),
-        import('./ui/trigger-debug-panel.ui.js'),
-      ]);
-      initInsightsDebugPanel();
-      initTriggerDebugPanel();
-    });
+      this.deferredInit('DebugPanels', 1500, async () => {
+        const [{ initInsightsDebugPanel, disposeInsightsDebugPanel }, { initTriggerDebugPanel }] =
+          await Promise.all([
+            import('./ui/insights-debug-panel.ui.js'),
+            import('./ui/trigger-debug-panel.ui.js'),
+          ]);
+        initInsightsDebugPanel();
+        initTriggerDebugPanel();
+        this.deferredDisposers.push(disposeInsightsDebugPanel);
+      });
+    }
 
     // 📔 Journaling - load after 800ms
     this.deferredInit('Journaling', 800, async () => {
-      const [{ initJournalingShortcut }, { initJournalCapture }] = await Promise.all([
-        import('./ui/digital-twin.ui.js'),
-        import('./services/journal-capture.service.js'),
-      ]);
+      const { initJournalingShortcut, initJournalCapture } = await import('./ui/digital-twin.ui.js');
       initJournalingShortcut();
       initJournalCapture();
     });
 
     // 📊 Engagement UI - load after 500ms
     this.deferredInit('EngagementUI', 500, async () => {
-      const [{ initializeEngagementUI }, { initializeInsightsView }, { initializePredictionsUI }] =
-        await Promise.all([
-          import('./ui/engagement.ui.js'),
-          import('./ui/insights-view.ui.js'),
-          import('./ui/predictions.ui.js'),
-        ]);
+      const [{ initializeEngagementUI }, { initializeInsightsView }] = await Promise.all([
+        import('./ui/engagement.ui.js'),
+        import('./ui/insights-view.ui.js'),
+      ]);
       initializeEngagementUI();
       initializeInsightsView();
-      initializePredictionsUI();
-      // Resolution: the modal shows the server's comparison; the refresh
-      // redraws the panel through engagementService's onPredictionsUpdate.
-      getPredictionsUI().setOnResolutionSubmit(async (predictionId, actuals) => {
-        const { submitPredictionActuals } =
-          await import('./services/prediction-actuals.service.js');
-        const score = await submitPredictionActuals(predictionId, actuals);
-        void engagementService.refreshPredictions();
-        return score;
-      });
+      if (import.meta.env.DEV) {
+        const { initializePredictionsUI, getPredictionsUI } = await import('./ui/predictions.ui.js');
+        initializePredictionsUI();
+        getPredictionsUI().setOnResolutionSubmit(async (predictionId, actuals) => {
+          const { submitPredictionActuals } =
+            await import('./services/prediction-actuals.service.js');
+          const score = await submitPredictionActuals(predictionId, actuals);
+          void engagementService.refreshPredictions();
+          return score;
+        });
+      }
     });
     this.safeInit('EngagementTriggerUI', () =>
       initEngagementTriggerUI({
-        // Show InsightsView ("What I'm Noticing") - the relationship-focused daily check-in
-        onEngagementClick: () => getInsightsView().toggle(),
-        onPredictionsClick: () => isPanelEventVisible('ferni:open-predictions') && getPredictionsUI().toggle(),
-        onInsightsClick: () => teamInsightsUI.toggle(),
+        onEngagementClick: () =>
+          void Promise.all([import('./ui/insights-view.ui.js'), ensurePanelTranslations()]).then(
+            ([m]) => m.getInsightsView().toggle()
+          ),
+        onPredictionsClick: () => isPanelEventVisible('ferni:open-predictions') && this.openPredictionsPanel(),
+        onInsightsClick: () =>
+          void Promise.all([import('./app/ferni-eq-boot.js'), ensurePanelTranslations()]).then(
+            ([m]) => m.toggleTeamInsights()
+          ),
       })
     );
 
     // 🔔 Notifications UI - Proactive engagement notifications
-    this.safeInit('NotificationsUI', () => initNotificationsUI());
-
-    // 🆕 New Feature UIs (v2)
-    this.safeInit('ConversationHistoryUI', () => initConversationHistoryUI());
-    this.safeInit('ActivityUI', () => initActivityUI());
-    this.safeInit('AnalyticsDashboardUI', () => initAnalyticsDashboardUI());
-    this.safeInit('CognitiveInsightsUI', () => initCognitiveInsightsUI());
+    this.deferredInit('NotificationsUI', 500, async () => {
+      (await import('./ui/notifications.ui.js')).initNotificationsUI();
+    });
 
     // 🔥 Ritual Builder - with persistence callbacks
-    this.safeInit('RitualsService', () => initRitualsService());
+    this.deferredInit('RitualsService', 700, async () => {
+      (await import('./services/rituals.service.js')).initRitualsService();
+    });
 
     // 📝 Conversation Tracker - for history persistence
     this.safeInit('ConversationTracker', () => initConversationTracker());
 
-    // 🎯 Commands Panel - for starting predefined practices
-    this.safeInit('CommandsPanelUI', () => {
-      getCommandsPanelUI().initialize();
-      getCommandsPanelUI().setCallbacks({
-        onCommandSelected: async (command, renderedPrompt) => {
-          log.info('Practice selected', { id: command.id, name: command.name });
-
-          // Check if connected to agent
-          const { connectionService } = await import('./services/connection.service.js');
-          const roomState = connectionService.getRoomState();
-          const room = connectionService.getRoom();
-
-          if (!roomState.isConnected || !room?.localParticipant) {
-            messageUI.show(t('app.connectFirstForPractice'), 'info', 3000);
-            return;
-          }
-
-          // Send practice start request via data channel
-          const message = JSON.stringify({
-            type: 'practice_start_request',
-            commandId: command.id,
-            commandName: command.name,
-            prompt: renderedPrompt,
-            timestamp: Date.now(),
-          });
-
-          try {
-            await room.localParticipant.publishData(new TextEncoder().encode(message), {
-              reliable: true,
-            });
-            messageUI.show(t('app.startingPractice', { name: command.name }), 'success', 2500);
-          } catch (err) {
-            log.error('Failed to start practice', err);
-            messageUI.show(t('app.practiceStartFailed'), 'error', 4000);
-          }
-        },
-        onClose: () => log.debug('Commands panel closed'),
-      });
+    this.deferredInit('OnboardingUI', 600, async () => {
+      (await import('./ui/onboarding.ui.js')).initOnboardingUI();
     });
-
-    this.safeInit('PredictionTrackerUI', () => initPredictionTrackerUI());
-
-    // 📦 Data Export - callbacks are set by showDataExport (app/panel-methods.ts) on open
-    this.safeInit('DataExportUI', () => initDataExportUI());
-    this.safeInit('OnboardingUI', () => initOnboardingUI());
-    this.safeInit('PersonaTransitionUI', () => initPersonaTransitionUI());
-    // 🎬 Cameo Roster - Team member pop-in/out in the roster
-    this.safeInit('CameoRoster', () => initCameoRoster());
-    // Team Intro - "Meet the Team" modal (used by mobile bottom sheet)
-    this.safeInit('TeamIntro', () => initTeamIntro());
-    this.safeInit('RelationshipProgressUI', () => initRelationshipProgressUI());
-    // 🎙️ Group Conversations - Team Roundtables and Conference Calls with external people
-    this.safeInit('GroupConversationUI', () => initGroupConversationUI());
+    this.deferredInit('PersonaTransitionUI', 400, async () => {
+      (await import('./ui/persona-transition.ui.js')).initPersonaTransitionUI();
+    });
+    this.deferredInit('CameoRoster', 400, async () => {
+      (await import('./ui/cameo-roster.ui.js')).initCameoRoster();
+    });
+    this.deferredInit('RelationshipProgressUI', 600, async () => {
+      (await import('./ui/stage-celebration.ui.js')).initRelationshipProgressUI();
+    });
+    this.deferredInit('GroupConversationUI', 600, async () => {
+      (await import('./ui/group-conversation.ui.js')).initGroupConversationUI();
+    });
     // 🎮 Game Board - Visual game state display for voice games
-    this.safeInit('GameBoardUI', async () => {
+    this.deferredInit('GameBoardUI', 500, async () => {
       const { initGameBoard } = await import('./ui/game-board.ui.js');
       await initGameBoard();
     });
     // Proactive Messages - In-app messages from intelligent outreach
     this.deferredInit('ProactiveMessagesUI', 500, async () => {
-      initProactiveMessages();
+      (await import('./ui/proactive-messages.ui.js')).initProactiveMessages();
     });
 
     // 📋 While You Were Away - Background agent results notification
@@ -1569,12 +1352,8 @@ class VoiceAIApp {
       ferniHubUI.init();
     });
 
-    // Trust Journey is now integrated into journey.ui.ts - no separate init needed
-
-    // 🌱 Progressive Relationship Features - All quick wins in one init
-    // Stage celebrations, trust signal cards, persona intros, feature hints, progress indicator
+    // 🌱 Progressive Relationship Features
     this.safeInit('ProgressiveFeatures', () => {
-      // Import dynamically to avoid circular deps
       void import('./services/progressive-features.service.js').then(
         ({ initProgressiveFeatures }) => {
           void initProgressiveFeatures();
@@ -1582,19 +1361,19 @@ class VoiceAIApp {
       );
     });
 
-    // 💰 Subscription UI - Human-centered monetization
-    // Philosophy: "Limits feel like natural breaks, not walls."
-    this.safeInit('SubscriptionUI', () => initSubscriptionUI());
+    // 💰 Subscription UI & Badge - Human-centered monetization
+    this.deferredInit('SubscriptionStack', 300, async () => {
+      const sub = await import('./app/subscription-boot.js');
+      sub.initSubscriptionUI();
+      sub.initSubscriptionBadge();
+    });
 
     // 💚 Support Ferni / Founders Fund - the founders-journey CTA opens it
     this.addTrackedListener(document, 'ferni:open-support', () => void openSupportFerni());
 
-    // 🌱 Roadmap Panel ("What's Coming"): hidden for now, so the event opens nothing (config/menu-visibility.ts)
+    // 🌱 Roadmap Panel ("What's Coming"): hidden in prod
     this.addTrackedListener(document, 'ferni:open-roadmap', ((e: CustomEvent<{ featureId?: string }>) => isPanelEventVisible('ferni:open-roadmap') &&
-      void import('./ui/roadmap-panel.ui.js').then((m) => m.showRoadmapPanel(e.detail?.featureId))) as EventListener);
-
-    // 💰 Subscription Badge - Subtle status indicator in header
-    this.safeInit('SubscriptionBadge', () => initSubscriptionBadge());
+      import.meta.env.DEV && void import('./ui/roadmap-panel.ui.js').then((m) => m.showRoadmapPanel(e.detail?.featureId))) as EventListener);
 
     // 🎨 Cosmetics Service - Personalization system (themes, skins, sounds)
     this.safeInit('CosmeticsService', () => initCosmeticsService());
@@ -1606,17 +1385,18 @@ class VoiceAIApp {
 
     // 🎯 Moments System - Unified feedback (whisper, notice, celebration, milestone)
     this.deferredInit('MomentsSystem', 500, async () => {
+      const { initMomentsSystem } = await import('./ui/moments/index.js');
       await initMomentsSystem();
     });
 
     // 🌱 Growth Journey - Celebrate milestones as relationship deepens
-    this.safeInit('GrowthJourney', () => {
+    this.deferredInit('GrowthJourney', 400, async () => {
+      const { growthJourneyService } = await import('./services/growth-journey.service.js');
       growthJourneyService.init();
 
       // Listen for new milestones to celebrate
       this.addTrackedListener(document, 'ferni:milestone-celebrated', ((e: CustomEvent) => {
         const { milestone } = e.detail;
-        // Celebrate with warmth, not gamification
         presenceUI.bounce();
         soundUI.play('success');
         celebrationsUI.warmthGlow({ intensity: 'warm' });
@@ -1653,43 +1433,51 @@ class VoiceAIApp {
       }) as EventListener);
     });
 
-    // 🔊 Voice Enrollment UI - Learn user's voice
-    this.safeInit('VoiceEnrollmentUI', () => initVoiceEnrollmentUI());
-
-    // 🎤 Voice ID Badge - Show enrollment status on avatar
-    this.safeInit('VoiceIdBadge', () => initVoiceIdBadge());
-
-    // 👥 Speaker Change Indicator - Gentle verification when voice changes
-    this.safeInit('SpeakerChangeIndicator', () => initSpeakerChangeIndicator());
+    // Voice Enrollment / Voice ID Badge / Speaker Change Indicator (dev-only: hidden in prod)
+    if (import.meta.env.DEV) {
+      this.deferredInit('VoiceIdUI', 600, async () => {
+        const [{ initVoiceEnrollmentUI }, { initVoiceIdBadge }, { initSpeakerChangeIndicator }] =
+          await Promise.all([
+            import('./ui/voice-enrollment.ui.js'),
+            import('./ui/voice-id-badge.ui.js'),
+            import('./ui/speaker-change-indicator.ui.js'),
+          ]);
+        initVoiceEnrollmentUI();
+        initVoiceIdBadge();
+        initSpeakerChangeIndicator();
+      });
+    }
 
     // 🏥 Service Health - internal status pill, admin sessions only
-    this.safeInit('ServiceHealthUI', () => initServiceHealthUI());
+    this.deferredInit('ServiceHealthUI', 500, async () => {
+      const { initServiceHealthUI } = await import('./ui/service-health.ui.js');
+      initServiceHealthUI();
+    });
 
-    // 📋 Settings Menu - Central navigation hub
-    this.safeInit('SettingsMenuUI', () => {
+    // 📋 Settings Menu - Central navigation hub (lazy chunk loaded right after first paint)
+    this.deferredInit('SettingsMenuUI', 0, async () => {
+      const { initSettingsMenuUI } = await import('./ui/settings-menu.ui.js');
       initSettingsMenuUI({
-        onHistoryClick: () => void showConversationHistory(),
-        onAnalyticsClick: () => void showAnalyticsDashboard(),
-        onCognitiveClick: () => void showCognitiveInsights(),
+        onHistoryClick: () => void loadPanelMethods().then((m) => m.showConversationHistory()),
+        onAnalyticsClick: () => void loadPanelMethods().then((m) => m.showAnalyticsDashboard()),
+        onCognitiveClick: () => void loadPanelMethods().then((m) => m.showCognitiveInsights()),
         onRitualBuilderClick: () => void openRitualBuilder(),
         onCommandsClick: () => void openSanctuary(),
-        onPredictionTrackerClick: () => void showPredictionTracker(),
-        onExportDataClick: () => void showDataExport(),
-        onOnboardingClick: () => getOnboardingUI().start(),
-        onThemeToggle: () => showThemeLanguageSettings(),
+        onPredictionTrackerClick: () => void loadPanelMethods().then((m) => m.showPredictionTracker()),
+        onExportDataClick: () => void loadPanelMethods().then((m) => m.showDataExport()),
+        onOnboardingClick: () => void import('./ui/onboarding.ui.js').then((m) => { m.initOnboardingUI(); m.getOnboardingUI().start(); }),
+        onThemeToggle: () => void import('./ui/theme-language-settings.ui.js').then((m) => m.showThemeLanguageSettings()),
         onNotificationSettingsClick: () => void openNotificationSettings(),
         onSleepSettingsClick: () => void import('./ui/sleep-settings.ui.js').then((m) => m.show()),
-        // Trust Journey is now integrated into the unified Journey modal
-        onTrustJourneyClick: () => journeyUI.open(),
+        onTrustJourneyClick: () => void import('./ui/journey.ui.js').then((m) => m.journeyUI.open()),
         onTrustDashboardClick: () =>
-          void showTrustDashboard().catch((error: unknown) =>
+          void loadPanelMethods().then((m) => m.showTrustDashboard()).catch((error: unknown) =>
             log.error({ error }, "Couldn't open the trust dashboard")
           ),
         onMusicDashboardClick: () => void openMusicDashboard(),
         onPlayGamesClick: () => void openGamePicker(),
         onOutreachScheduleClick: () => void openOutreachSchedule(),
         onContactSettingsClick: () => void openContactSettings(),
-        // The calendar view has the connect button for disconnected users
         onCalendarSettingsClick: () => void openCalendarView(),
         onVoiceEnrollmentClick: () => void showVoiceEnrollmentModal(),
         onSubscriptionClick: () => void openSupportFerni(),
@@ -1702,17 +1490,16 @@ class VoiceAIApp {
           void import('./services/life-context-updates.service.js').then((m) =>
             m.openLifeContextDashboard()
           ),
-        onTeamInsightsClick: () => teamInsightsUI.toggle(),
+        onTeamInsightsClick: () => void import('./app/ferni-eq-boot.js').then((m) => m.toggleTeamInsights()),
         onSupportFerniClick: () => void openSupportFerni(),
         onPersonalizeClick: () => void openPersonalize(),
-        onYourStoryClick: () => void showYourStoryDashboard(),
-        onActivityClick: () => showActivity(),
+        onYourStoryClick: () => void loadPanelMethods().then((m) => m.showYourStoryDashboard()),
+        onActivityClick: () => void import('./ui/activity.ui.js').then((m) => { m.initActivityUI(); m.showActivity(); }),
         onYourYearClick: () => {
           openYourYear().catch((err) => log.error({ error: String(err) }, 'YourYear error'));
         },
         onFutureInsightsClick: () => void openFutureInsights(),
         onDeepInsightsClick: () => {
-          // Open the Semantic Intelligence Panel (8-tab dashboard showing all superhuman insights)
           import('./ui/semantic-intelligence-panel.ui.js').then(
             ({ showSemanticIntelligencePanel }) => {
               showSemanticIntelligencePanel();
@@ -1720,7 +1507,7 @@ class VoiceAIApp {
           );
         },
         onShareFerniClick: () => void openReferral(),
-        onAccentSettingsClick: () => accentSettingsUI.open(),
+        onAccentSettingsClick: () => void import('./ui/accent-settings.ui.js').then((m) => m.default.open()),
         onWearableSettingsClick: () => void showWearableSettings(),
         onLinkedInClick: LINKEDIN_ENABLED ? () => void showLinkedInSettings() : undefined,
         onVibeControllerClick: () => void showVibeController(),
@@ -1730,7 +1517,6 @@ class VoiceAIApp {
         onVideoSettingsClick: () => void showVideoSettings(),
         onGroupCoachingClick: () => void showGroupCoaching(),
         onMarketplaceAdminClick: () => {
-          // Admin panel requires admin session
           const adminId = localStorage.getItem('ferni_admin_id');
           if (adminId) {
             void openMarketplaceAdmin({ id: adminId, name: t('menu.sections.admin') });
@@ -1743,31 +1529,33 @@ class VoiceAIApp {
         onDiscoverAgentsClick: () => void openMarketplace(),
         onJournalClick: () => void openChronicle(),
         onHubClick: () => {
-          // Open Ferni Hub - "Your Day with Ferni"
           void import('./ui/ferni-hub.ui.js').then(({ show }) => {
             void show();
           });
         },
         onWhatIDoForYouClick: () => {
-          // Open "What I Do For You" - Ferni's care routines
           void import('./ui/ferni-care/index.js').then(({ showFerniCareDashboard }) => {
             showFerniCareDashboard();
           });
         },
-        onConnectionsClick: () => void showIntegrationsSettings(),
+        onConnectionsClick: () =>
+          void Promise.all([
+            import('./ui/integrations-settings.ui.js'),
+            import('./app/integrations-callbacks.js'),
+          ]).then(([ui, cb]) => {
+            ui.getIntegrationsSettingsUI().initialize();
+            ui.getIntegrationsSettingsUI().setCallbacks(cb.createIntegrationsCallbacks());
+            void ui.showIntegrationsSettings();
+          }),
         onContactsClick: () => void openYourPeople(),
-        onGiftsClick: () => void openYourPeople(), // Gifts now integrated into relationship cards
-        // Warm menu callbacks
-        onTogetherSessionsClick: () => void showGroupCoaching(), // Combines group coaching + team huddles
-        onAllConnectionsClick: () => void openEverythingConnected(), // Connected Life: all integrations
-        // New feature callbacks
+        onGiftsClick: () => void openYourPeople(),
+        onTogetherSessionsClick: () => void showGroupCoaching(),
+        onAllConnectionsClick: () => void import('./ui/everything-connected.js').then((m) => m.openEverythingConnected()),
         onMemoryLaneClick: () => void openMemoryLane(),
         onPatternInsightsClick: () => {
-          // Show pattern insights in the main content area
           void showPatternInsights(document.getElementById('main-content') ?? document.body);
         },
         onConversationInsightsClick: async () => {
-          // Show feedback insights panel (how conversations are resonating)
           const { openFeedbackInsightsPanel } = await import('./ui/feedback-insights-panel.ui.js');
           const userId = appState.get('firebaseUid');
           if (userId) {
@@ -1781,21 +1569,19 @@ class VoiceAIApp {
 
     // 🔔 Push Notifications
     this.safeInit('NotificationSettingsUI', async () => {
-      const { initNotificationSettingsUI } = await import('./ui/notification-settings.ui.js');
+      const [{ initNotificationSettingsUI }] = await Promise.all([
+        import('./ui/notification-settings.ui.js'),
+        ensurePanelTranslations(),
+      ]);
       await initNotificationSettingsUI();
     });
     this.safeInit('PushNotifications', () => void initPushNotifications().then(watchPushOwnership));
 
-    // 🔗 Integrations Settings - "Better than Human" connections (LinkedIn, Calendar, Health)
-    this.safeInit('IntegrationsSettingsUI', () => {
-      getIntegrationsSettingsUI().initialize();
-      getIntegrationsSettingsUI().setCallbacks(createIntegrationsCallbacks());
-    });
-
     // 📬 Listen for push notification navigation events
     this.addTrackedListener(window, 'ferni:open-engagement', () => {
-      // Open InsightsView ("What I'm Noticing") - the relationship-focused view
-      void getInsightsView().show();
+      void Promise.all([import('./ui/insights-view.ui.js'), ensurePanelTranslations()]).then(
+        ([m]) => m.getInsightsView().show()
+      );
     });
     // Panels menu-visibility can hide: each listener asks it first, so a hidden panel opens from no path
     bindPanelOpeners((name, listener) => this.addTrackedListener(window, name, listener), {
@@ -1805,20 +1591,19 @@ class VoiceAIApp {
       'ferni:open-music': () => void openMusicDashboard(),
       'ferni:open-household': () => void showHouseholdManager(),
       'ferni:open-voice-id': () => void showVoiceEnrollmentModal(),
-      'ferni:open-predictions': () => void getPredictionsUI().show(),
+      'ferni:open-predictions': () => this.openPredictionsPanel(),
       'ferni:open-marketplace': () => void openMarketplace(),
     });
 
     // 🎤 Voice-Activated Navigation - Handle panel open events from voice commands
-    // These are triggered by the ui-navigation tool domain via show_view events
     this.addTrackedListener(window, 'ferni:open-your-story', () => {
-      void showYourStoryDashboard();
+      void loadPanelMethods().then((m) => m.showYourStoryDashboard());
     });
     this.addTrackedListener(window, 'ferni:open-memory-lane', () => {
       void openMemoryLane();
     });
     this.addTrackedListener(window, 'ferni:open-history', () => {
-      void showConversationHistory();
+      void loadPanelMethods().then((m) => m.showConversationHistory());
     });
     this.addTrackedListener(window, 'ferni:open-calendar', () => void openCalendarView());
     this.addTrackedListener(window, 'ferni:open-contacts', () => {
@@ -1828,17 +1613,19 @@ class VoiceAIApp {
       void openChronicle();
     });
     this.addTrackedListener(window, 'ferni:open-year-with-ferni', () => {
-      import('./ui/your-year-with-ferni.ui.js')
-        .then(({ openYourYearWithFerni }) => openYourYearWithFerni())
+      Promise.all([import('./ui/your-year-with-ferni.ui.js'), ensurePanelTranslations()])
+        .then(([{ openYourYearWithFerni }]) => openYourYearWithFerni())
         .catch((err) => {
           log.error({ error: String(err) }, 'Failed to open Your Year with Ferni');
         });
     });
     this.addTrackedListener(window, 'ferni:open-settings', () => {
-      getSettingsMenuUI().show();
+      void Promise.all([import('./ui/settings-menu.ui.js'), ensurePanelTranslations()]).then(
+        ([m]) => m.getSettingsMenuUI().show()
+      );
     });
     this.addTrackedListener(window, 'ferni:open-practices', () => {
-      void getSanctuaryUI().open();
+      void openSanctuary();
     });
     this.addTrackedListener(window, 'ferni:open-notifications', () => {
       void openNotificationSettings();
@@ -1928,29 +1715,28 @@ class VoiceAIApp {
       }, 500);
     }
 
-    // 💼 LinkedIn and wearable OAuth returns
-    handleOAuthReturns();
+    // 💼 LinkedIn and wearable OAuth returns (lazy-loaded only when URL has query params)
+    if (window.location.search) {
+      void import('./app/oauth-return.js').then((m) => m.handleOAuthReturns());
+    }
 
     // 📊 Dev Panel modal event listeners
     this.addTrackedListener(window, 'ferni:open-analytics', () => {
-      void showAnalyticsDashboard();
+      void loadPanelMethods().then((m) => m.showAnalyticsDashboard());
     });
     this.addTrackedListener(window, 'ferni:open-insights', () => {
-      void showCognitiveInsights();
+      void loadPanelMethods().then((m) => m.showCognitiveInsights());
     });
     this.addTrackedListener(window, 'ferni:start-tour', () => {
-      getOnboardingUI().start();
+      void import('./ui/onboarding.ui.js').then((m) => { m.initOnboardingUI(); m.getOnboardingUI().start(); });
     });
     this.addTrackedListener(window, 'ferni:open-daily-practice', () => {
-      // Daily check-in - open the relationship-focused InsightsView
-      void getInsightsView().show();
+      void import('./ui/insights-view.ui.js').then((m) => m.getInsightsView().show());
     });
     this.addTrackedListener(window, 'ferni:open-sanctuary', () => {
-      // The Sanctuary - immersive guided practices experience
-      void getSanctuaryUI().open();
+      void openSanctuary();
     });
     this.addTrackedListener(window, 'ferni:start-practice', async (e: Event) => {
-      // Practice started from Sanctuary
       const customEvent = e as CustomEvent<{
         practiceId: string;
         prompt: string;
@@ -1959,8 +1745,6 @@ class VoiceAIApp {
       const { practice, prompt } = customEvent.detail;
       log.info('Practice started from Sanctuary', { id: practice.id, name: practice.name });
 
-      // Check if connected to agent
-      const { connectionService } = await import('./services/connection.service.js');
       const roomState = connectionService.getRoomState();
       const room = connectionService.getRoom();
 
@@ -1969,7 +1753,6 @@ class VoiceAIApp {
         return;
       }
 
-      // Send practice start request via data channel
       const message = JSON.stringify({
         type: 'practice_start_request',
         commandId: practice.id,
@@ -1989,10 +1772,9 @@ class VoiceAIApp {
       }
     });
 
-    // 📱 Mobile Bottom Sheet - Quick action event handlers (settings and history
-    // are handled above; a second listener opened and fetched them twice)
+    // 📱 Mobile Bottom Sheet - Quick action event handlers
     this.addTrackedListener(window, 'ferni:open-team', () => {
-      void showTeamIntro();
+      void import('./ui/team-intro.ui.js').then((m) => { m.initTeamIntro(); void m.showTeamIntro(); });
     });
     this.addTrackedListener(window, 'ferni:open-people', () => {
       void openYourPeople();
@@ -2032,18 +1814,19 @@ class VoiceAIApp {
         offline: 'disconnected', // Map 'offline' to 'disconnected'
       };
       const mappedQuality = qualityMap[quality] ?? 'good';
-      connectionQualityUI.setQuality(mappedQuality);
-      connectionQualityUI.show();
+      void import('./ui/connection-quality.ui.js').then((cq) => {
+        connectionQualityCache = cq;
+        cq.connectionQualityUI.setQuality(mappedQuality);
+        cq.connectionQualityUI.show();
+      });
     }) as EventListener);
 
     // 🎊 Dev Panel streak milestone simulation
     this.addTrackedListener(window, 'ferni:streak-milestone', ((e: CustomEvent) => {
       const { days, intensity } = e.detail;
-      // Show streak notification UI
-      showStreakMilestone(t('app.dailyCheckIn'), days, 'ferni');
-      // Also trigger celebration animation if high enough
+      void import('./ui/notifications.ui.js').then((m) => m.showStreakMilestone(t('app.dailyCheckIn'), days, 'ferni'));
       if (intensity === 'large' || intensity === 'epic') {
-        celebrateStreak(days, 'ferni');
+        void import('./ui/streak-celebrations.ui.js').then((m) => m.celebrateStreak(days, 'ferni'));
       }
     }) as EventListener);
 
@@ -2119,49 +1902,37 @@ class VoiceAIApp {
     //   onSelectPersona: (personaId: PersonaId) => { this.selectPersona(personaId); },
     // });
 
-    // Gesture support for mobile with swipe navigation
-    initGesturesUI({
-      onSwipeLeft: () => {
-        const next = gesturesUI.getNextPersona();
-        if (!next) return; // No other unlocked persona to swipe to
-        this.selectPersona(next);
-        soundUI.play('switch');
-      },
-      onSwipeRight: () => {
-        const prev = gesturesUI.getPreviousPersona();
-        if (!prev) return;
-        this.selectPersona(prev);
-        soundUI.play('switch');
-      },
-      onLongPress: (_element) => {
-        // Could show context menu in the future
-      },
-      onPullDown: () => {
-        // Pull-to-refresh: Show feedback and reload data from backend
-        log.debug('Pull-to-refresh triggered');
-        // Show subtle feedback
-        messageUI.show(t('toasts.refreshing'), 'info');
-        // Try to sync with backend
-        void relationshipStageService
-          .loadFromBackend()
-          .then((synced) => {
-            if (synced) {
-              messageUI.show(t('app.syncedWithCloud'), 'success');
-            } else {
-              messageUI.show(t('app.upToDate'), 'success');
-            }
-          })
-          .catch(() => {
-            messageUI.show(t('app.syncFailed'), 'info');
-          });
-      },
-      onMenuClose: () => {
-        // Swipe-to-close settings menu
-        const settingsMenu = getSettingsMenuUI();
-        if (settingsMenu) {
-          settingsMenu.hide();
-        }
-      },
+    // Gesture support for mobile with swipe navigation (deferred off first paint)
+    this.deferredInit('GesturesUI', 200, async () => {
+      const g = await import('./ui/gestures.ui.js');
+      gesturesCache = g;
+      g.initGesturesUI({
+        onSwipeLeft: () => {
+          const next = g.gesturesUI.getNextPersona();
+          if (!next) return; // No other unlocked persona to swipe to
+          this.selectPersona(next);
+          soundUI.play('switch');
+        },
+        onSwipeRight: () => {
+          const prev = g.gesturesUI.getPreviousPersona();
+          if (!prev) return;
+          this.selectPersona(prev);
+          soundUI.play('switch');
+        },
+        onLongPress: (_element) => {},
+        onPullDown: () => {
+          log.debug('Pull-to-refresh triggered');
+          messageUI.show(t('toasts.refreshing'), 'info');
+          void relationshipStageService
+            .loadFromBackend()
+            .then((synced) => messageUI.show(synced ? t('app.syncedWithCloud') : t('app.upToDate'), 'success'))
+            .catch(() => messageUI.show(t('app.syncFailed'), 'info'));
+        },
+        onMenuClose: () => {
+          void import('./ui/settings-menu.ui.js').then((m) => m.getSettingsMenuUI()?.hide());
+        },
+      });
+      this.deferredDisposers.push(() => g.gesturesUI.dispose());
     });
 
     // Marketplace button - opens agent marketplace modal
@@ -2182,25 +1953,21 @@ class VoiceAIApp {
     const currentPersona = appState.get('selectedPersona');
     const persona = getPersona(personaId);
 
-    // 🎬 Animate the transition with animation principles
-    void animatePersonaTransition(currentPersona.id, personaId);
+    void import('./app/narrative-boot.js').then((m) =>
+      m.animatePersonaTransition(currentPersona.id, personaId)
+    );
 
-    // Update state
     setSelectedPersona(personaId);
-
-    // Update theme persona colors
     applyPersonaTheme(personaId);
 
-    // Update UI
     coachUI.updatePersona(persona);
     waveformUI.setPersona(personaId);
     teamUI.setActive(personaId);
-    gesturesUI.setCurrentPersona(personaId);
-    statsUI.setPersona(persona.name);
-    thinkingUI.setPersona(personaId); // Persona-specific thinking messages
-    avatarFeedback.setPersona(personaId); // Persona-specific idle behaviors
-    setCommandsPersonaId(personaId); // Update guided practices for new persona
-    getSanctuaryUI().setPersonaId(personaId); // Update sanctuary for new persona
+    gesturesCache?.gesturesUI.setCurrentPersona(personaId);
+    statsCache?.statsUI.setPersona(persona.name);
+    thinkingUI.setPersona(personaId);
+    avatarFeedback.setPersona(personaId);
+    void import('./ui/sanctuary.ui.js').then((m) => m.getSanctuaryUI().setPersonaId(personaId));
 
     // Play sound
     soundUI.play('switch');
@@ -2225,14 +1992,12 @@ class VoiceAIApp {
       const greeting = greetingUI.getGreeting();
       messageUI.setHelper(greeting);
 
-      // 🌟 Transcendent: Recognition moment for returning users
-      // This creates the powerful "I see you, I remember you" moment
-      handleMomentTrigger('recognition');
+      void import('./app/ferni-eq-boot.js').then((m) => {
+        m.handleMomentTrigger('recognition');
+      });
 
-      // Check for streak milestone - only for returning users
       const streakMilestone = greetingUI.checkStreakMilestone();
       if (streakMilestone) {
-        // Celebrate streak milestone - warm acknowledgement
         setTimeout(() => {
           const message = greetingUI.getMilestoneMessage('streak', streakMilestone);
           messageUI.show(message, 'success', 4000);
@@ -2240,36 +2005,17 @@ class VoiceAIApp {
           soundUI.play('success');
         }, 2000);
       }
-
-      // Show streak badge if streak >= 3 - DISABLED: Now shown in Connection Heart
-      // Streak is visible on the heart indicator (fire badge) and in Journey modal
-      // const streak = greetingUI.getStreak();
-      // if (streak >= 3) {
-      //   this.showStreakBadge(streak);
-      // }
     }
-
-    // Ambient particles removed - keeping UI clean and human
-    // Weather effects available via dev panel when contextually appropriate
 
     // 🆕 Auto-start onboarding for returning users only (gated in onboarding.ui.ts)
     setTimeout(() => {
-      startOnboardingIfNeeded();
+      void import('./ui/onboarding.ui.js').then((m) => m.startOnboardingIfNeeded());
     }, 1500);
   }
 
-  /**
-   * Load engagement data - tries API first, falls back to demo in development.
-   *
-   * BEHAVIOR:
-   * - Always tries API first (using X-User-Id header for auth)
-   * - In development: Falls back to demo data if API fails/returns empty
-   * - In production: Shows empty state if API fails (no demo data)
-   */
   private async loadEngagementData(): Promise<void> {
     const userId = localStorage.getItem('ferni_user_id');
 
-    // Try API first
     if (userId) {
       try {
         const data = await engagementService.fetchEngagementData(userId);
@@ -2278,7 +2024,7 @@ class VoiceAIApp {
             streaks: data.ritualStreaks.length,
             weather: data.weatherHistory.length,
           });
-          getEngagementUI().update(data);
+          void import('./ui/engagement.ui.js').then((m) => m.getEngagementUI().update(data));
 
           // Update badges from real data
           const dueCount = data.ritualStreaks.filter((s) => s.dueToday).length;
@@ -2298,7 +2044,7 @@ class VoiceAIApp {
       enableDemoData();
 
       const demoData = getDemoEngagementData();
-      getEngagementUI().update(demoData);
+      void import('./ui/engagement.ui.js').then((m) => m.getEngagementUI().update(demoData));
 
       const dueCount = demoData.ritualStreaks.filter((s) => s.dueToday).length;
       engagementTriggerUI.updateBadges({ ritualsdue: dueCount });
@@ -2307,12 +2053,16 @@ class VoiceAIApp {
       const pendingCount = demoPredictions.filter((p) => p.status === 'pending').length;
       engagementTriggerUI.updateBadges({ predictionsReady: pendingCount });
 
-      getPredictionsUI().update({
-        predictions: demoPredictions,
-        accuracy: 78,
-        totalResolved: demoPredictions.filter((p) => p.status === 'resolved').length,
-        currentStreak: 4,
-      });
+      if (import.meta.env.DEV) {
+        void import('./ui/predictions.ui.js').then((m) =>
+          m.getPredictionsUI().update({
+            predictions: demoPredictions,
+            accuracy: 78,
+            totalResolved: demoPredictions.filter((p) => p.status === 'resolved').length,
+            currentStreak: 4,
+          })
+        );
+      }
     } else {
       log.info('No engagement data available - showing empty state');
       disableDemoData();
@@ -2326,7 +2076,13 @@ class VoiceAIApp {
   private async checkVoiceReEnrollment(): Promise<void> {
     // Recognizing You is hidden (config/menu-visibility.ts): a card or toast about it would lead nowhere
     if (!isPanelVisible('voice-id')) return;
+    if (!import.meta.env.DEV) return;
     try {
+      const [{ getVoiceAuthService }, { offerVoiceReenroll, shouldOfferVoiceReenroll }] =
+        await Promise.all([
+          import('./services/voice-auth.service.js'),
+          import('./ui/voice-reenroll-card.ui.js'),
+        ]);
       const voiceAuth = getVoiceAuthService();
       const profile = await voiceAuth.getProfile();
       if (shouldOfferVoiceReenroll(profile)) {
@@ -2337,10 +2093,8 @@ class VoiceAIApp {
       if (result.needed && result.message) {
         setTimeout(() => {
           if (result.severity === 'high') {
-            // High severity - show warning
             toast.warning(t('app.voiceProfileNeedsRefresh'));
           } else {
-            // Low severity - just informational
             toast.info(t('app.voiceProfileCouldBeSharper'));
           }
         }, 5000);
@@ -2389,7 +2143,7 @@ class VoiceAIApp {
 
     // Open the unified subscription management modal
     await openManageSubscription(deviceId, {
-      onUpgrade: () => showUpgradeModal(),
+      onUpgrade: () => void import('./app/subscription-boot.js').then((m) => m.showUpgradeModal()),
       onClose: () => log.debug('Subscription management closed'),
     });
   }
@@ -2427,7 +2181,7 @@ class VoiceAIApp {
       if (response.ok) {
         log.debug('Conversation usage recorded', { minutes: body.durationMinutes });
         // Refresh subscription badge to show updated count
-        void subscriptionBadgeUI.refresh();
+        void import('./app/subscription-boot.js').then((m) => m.subscriptionBadgeUI.refresh());
       } else {
         log.warn('Conversation usage not recorded', { status: response.status });
       }
@@ -2445,16 +2199,16 @@ class VoiceAIApp {
    */
   private async checkSubscriptionBeforeConnect(): Promise<ConnectGate> {
     try {
-      const gate = connectGate(await loadSubscriptionStatus(), t('app.monthlyLimitReached'));
+      const sub = await import('./app/subscription-boot.js');
+      const gate = connectGate(await sub.loadStatus(), t('app.monthlyLimitReached'));
       if (gate.limitMessage) {
         const nextMonth = new Date();
         nextMonth.setMonth(nextMonth.getMonth() + 1, 1);
-        showLimitReachedModal(gate.limitMessage, nextMonth.toISOString());
+        sub.showLimitReachedModal(gate.limitMessage, nextMonth.toISOString());
       }
       return gate;
     } catch (error) {
       log.warn('Could not check subscription status:', error);
-      // On error, allow connection (fail open for better UX)
       return { allowed: true, approaching: false, remaining: null };
     }
   }
@@ -2526,7 +2280,7 @@ class VoiceAIApp {
           dispatchThinking(false);
         } else if (state === 'disconnected') {
           presenceUI.setConnected(false);
-          connectionQualityUI.hide();
+          connectionQualityCache?.connectionQualityUI.hide();
           waveformUI.stop();
         }
       },
@@ -2544,18 +2298,22 @@ class VoiceAIApp {
         presenceUI.bounce();
         soundUI.play('enter', 'arrival');
         ferniExpressions.heldPose('happy', 400);
-        updateNarrativeContext({
-          personaId: persona.id as
-            | 'ferni'
-            | 'jack'
-            | 'peter'
-            | 'alex'
-            | 'maya'
-            | 'jordan'
-            | 'nayan',
-          totalConversations: isFirstConnection ? 0 : 1,
+        void import('./app/narrative-boot.js').then((nb) => {
+          nb.updateNarrativeContext({
+            personaId: persona.id as
+              | 'ferni'
+              | 'jack'
+              | 'peter'
+              | 'alex'
+              | 'maya'
+              | 'jordan'
+              | 'nayan',
+            totalConversations: isFirstConnection ? 0 : 1,
+          });
+          void nb.playBeat(isFirstConnection ? 'first_launch' : 'connected');
         });
-        void playBeat(isFirstConnection ? 'first_launch' : 'connected');
+
+        // 🎭 Dispatch ferni:connected for Ritual Engine and other listeners
         document.dispatchEvent(new CustomEvent('ferni:connected'));
       },
 
@@ -2569,10 +2327,14 @@ class VoiceAIApp {
         document.dispatchEvent(new CustomEvent('ferni:disconnected'));
       },
 
-      onDataMessage: (message) => {
+      onDataMessage: (message: DataMessage) => {
         this.callOrchestrator.onDataMessage(message);
-        handleDataMessage(message);
-        statsUI.incrementMessages();
+        if (dataHandlersCache) {
+          dataHandlersCache.handleDataMessage(message);
+        } else {
+          void loadDataHandlers().then((m) => m.handleDataMessage(message));
+        }
+        statsCache?.statsUI.incrementMessages();
       },
 
       onAudioTrack: (audioElement, _participantId, mediaStreamTrack) => {
@@ -2588,7 +2350,7 @@ class VoiceAIApp {
         trackTurnFallback('agent-audio');
 
         // 🎚️ Duck music when agent is speaking
-        getMusicAudioController().duckForAgent();
+        dataHandlersCache?.getMusicAudioController().duckForAgent();
 
         // 🚀 Ferni EQ: Dispatch agent speech start
         dispatchAgentSpeechStart();
@@ -2598,7 +2360,7 @@ class VoiceAIApp {
         trackTurnFallback('agent-audio-end'); // avatar + waveform, only under the turn-driver kill switch
 
         // 🎚️ Unduck music when agent stops speaking
-        getMusicAudioController().unduckForAgent();
+        dataHandlersCache?.getMusicAudioController().unduckForAgent();
 
         // 🚀 Ferni EQ: Dispatch agent speech end
         dispatchAgentSpeechEnd();
@@ -2615,6 +2377,7 @@ class VoiceAIApp {
         // 🎚️ Attach ducking control AND start visualization
         void (async () => {
           try {
+            const { getMusicAudioController } = await loadDataHandlers();
             const controller = getMusicAudioController();
             await controller.initialize();
             await controller.attachMusicTrack(audioElement, trackId);
@@ -2654,24 +2417,19 @@ class VoiceAIApp {
         log.info('🎚️ Music track ended', { trackId });
 
         // 🎵 Stop music visualization loop
-        getMusicAudioController().stopVisualization();
+        dataHandlersCache?.getMusicAudioController().stopVisualization();
 
         // Controller handles cleanup automatically via the returned cleanup function
 
         // 🎵 Hide Now Playing UI when music track ends
         void (async () => {
           try {
-            const { nowPlayingUI } = await import('./ui/now-playing.ui.js');
-            const { waveformUI } = await import('./ui/waveform.ui.js');
-
+            const { stopNowPlaying } = await loadDataHandlers();
             log.info('🎵 Hiding Now Playing UI - music track ended');
-            nowPlayingUI.updateState('stopped');
-            nowPlayingUI.hide();
+            stopNowPlaying();
             waveformUI.setMusicPlaying(false);
-
-            // Stop avatar dancing
             avatarFeedback.stopDancing();
-            expressiveEyes.stopDancing(); // 👀 Eyes stop grooving
+            expressiveEyes.stopDancing();
           } catch (err) {
             log.warn('Failed to hide Now Playing UI on track end', err);
           }
@@ -2682,13 +2440,13 @@ class VoiceAIApp {
         trackTurnFallback(isActive ? 'mic-on' : 'mic-off'); // avatar + waveform, under the kill switch only
 
         // 🎚️ Duck/unduck music when user is speaking
-        const controller = getMusicAudioController();
+        const controller = dataHandlersCache?.getMusicAudioController();
         if (isActive) {
-          controller.duckForUser();
+          controller?.duckForUser();
           // 🚀 Ferni EQ: Dispatch user speech start
           dispatchUserSpeechStart();
         } else {
-          controller.unduckForUser();
+          controller?.unduckForUser();
           // 🚀 Ferni EQ: Dispatch user speech end
           dispatchUserSpeechEnd();
         }
@@ -2770,7 +2528,7 @@ class VoiceAIApp {
       if (rollbackTo) {
         log.info('Restoring UI systems to rollback persona:', rollbackTo);
         waveformUI.setPersona(rollbackTo);
-        gesturesUI.setCurrentPersona(rollbackTo);
+        gesturesCache?.gesturesUI.setCurrentPersona(rollbackTo);
         applyPersonaTheme(rollbackTo);
       }
       thinkingUI.hide();
@@ -2812,12 +2570,9 @@ class VoiceAIApp {
 
       // Update all UI systems
       waveformUI.setPersona(newPersona.id);
-      gesturesUI.setCurrentPersona(newPersona.id);
-      statsUI.setPersona(newPersona.name);
-      setCommandsPersonaId(newPersona.id); // Update guided practices for new persona
-      getSanctuaryUI().setPersonaId(newPersona.id); // Update sanctuary for new persona
-      // Particles disabled for cleaner look
-      // void agentParticlesUI.setPersona(newPersona.id);
+      gesturesCache?.gesturesUI.setCurrentPersona(newPersona.id);
+      statsCache?.statsUI.setPersona(newPersona.name);
+      void import('./ui/sanctuary.ui.js').then((m) => m.getSanctuaryUI().setPersonaId(newPersona.id));
 
       if (!this.callOrchestrator.isActive()) {
         soundUI.play('switch');
@@ -2825,11 +2580,9 @@ class VoiceAIApp {
 
       // Show entrance phrase or welcome message
       if (enhanced.isFirstMeeting && enhanced.entrancePhrase) {
-        // First time meeting - warm welcome
         messageUI.show(enhanced.entrancePhrase, 'success', 3000);
         celebrationsUI.connectionWarmth();
       } else {
-        // Returning - show shorter message
         messageUI.show(t('app.personaBack', { name: newPersona.name }), 'success', 2000);
       }
 
@@ -2842,61 +2595,61 @@ class VoiceAIApp {
     // Engagement service callbacks
     engagementService.setCallbacks({
       onEngagementUpdate: (data) => {
-        // Update the engagement UI panel
-        getEngagementUI().update(data);
+        void import('./ui/engagement.ui.js').then((m) => m.getEngagementUI().update(data));
 
-        // Update badge count for due rituals
         const dueCount = data.ritualStreaks.filter((s) => s.dueToday).length;
         engagementTriggerUI.updateBadges({ ritualsdue: dueCount });
 
-        // Check for streak at risk (streak > 3 days and due today)
         const atRisk = data.ritualStreaks.some((s) => s.currentStreak >= 3 && s.dueToday);
         if (atRisk) {
           engagementTriggerUI.updateBadges({ streakAtRisk: true });
         }
       },
 
-      onEngagementTrigger: (trigger) => {
-        // Handle engagement triggers from the agent
-        handleEngagementTrigger(trigger);
+      onEngagementTrigger: (trigger: EngagementTriggerEvent) => {
+        if (dataHandlersCache) {
+          dataHandlersCache.handleEngagementTrigger(trigger);
+        } else {
+          void loadDataHandlers().then((m) => m.handleEngagementTrigger(trigger));
+        }
       },
 
       onPredictionsUpdate: (predictions) => {
-        // Update predictions UI
         engagementTriggerUI.updateBadges({ predictionsReady: pendingPredictionCount(predictions) });
-
-        // Accuracy and streak come from the server's scores, not the raw numbers.
-        getPredictionsUI().update({
-          predictions,
-          accuracy: engagementService.calculateAccuracy(),
-          totalResolved: predictions.filter((p) => p.status === 'resolved').length,
-          currentStreak: scoredStreak(predictions),
-        });
+        if (import.meta.env.DEV) {
+          void import('./ui/predictions.ui.js').then((m) =>
+            m.getPredictionsUI().update({
+              predictions,
+              accuracy: engagementService.calculateAccuracy(),
+              totalResolved: predictions.filter((p) => p.status === 'resolved').length,
+              currentStreak: scoredStreak(predictions),
+            })
+          );
+        }
       },
 
       onStreakMilestone: (streak) => {
-        // Celebrate streak milestones with brand-aligned animations
-        if (isStreakMilestone(streak.count)) {
-          // Play character-style particle celebration
-          celebrateStreak(streak.count, streak.personaId);
-
-          // Show notification
-          showStreakMilestone(streak.ritualName, streak.count, streak.personaId);
-        }
-
-        // Always show warmth glow and haptic feedback
+        void import('./ui/streak-celebrations.ui.js').then((sc) => {
+          if (sc.isStreakMilestone(streak.count)) {
+            sc.celebrateStreak(streak.count, streak.personaId);
+            void import('./ui/notifications.ui.js').then((n) =>
+              n.showStreakMilestone(streak.ritualName, streak.count, streak.personaId)
+            );
+          }
+        });
         celebrationsUI.warmthGlow({ intensity: streak.count >= 30 ? 'intense' : 'warm' });
         delightService.haptic(streak.count >= 7 ? 'heavy' : 'medium');
         presenceUI.bounce();
-
-        // 🌱 Check for seed rewards at streak milestones (7-day: 5 seeds, 30-day: 15 seeds)
-        void roadmapService.checkStreakReward(streak.count).then((result) => {
-          if (result.awarded && result.seedsAwarded) {
-            // Show seed reward notification
-            const msg = result.message || tp('app.seedsEarned', result.seedsAwarded);
-            messageUI.show(msg, 'success', 4000);
-          }
-        });
+        if (import.meta.env.DEV) {
+          void import('./services/roadmap.service.js').then((m) =>
+            m.roadmapService.checkStreakReward(streak.count).then((result) => {
+              if (result.awarded && result.seedsAwarded) {
+                const msg = result.message || tp('app.seedsEarned', result.seedsAwarded);
+                messageUI.show(msg, 'success', 4000);
+              }
+            })
+          );
+        }
       },
     });
   }
@@ -2970,7 +2723,7 @@ class VoiceAIApp {
     audioService.dispose();
 
     // 🎚️ Clean up music audio controller
-    resetMusicAudioController();
+    dataHandlersCache?.resetMusicAudioController();
 
     // Disconnect if connected
     void connectionService.disconnect();
@@ -2984,51 +2737,23 @@ class VoiceAIApp {
 
     // Dispose premium UI features
     soundUI.dispose();
-    gesturesUI.dispose();
-    celebrationsUI.dispose();
-    statsUI.dispose();
     presenceUI.dispose();
-    rippleUI.dispose();
-    easterEggsUI.dispose();
-    microInteractionsUI.dispose(); // ✨ Clean up premium button effects
     import('./ui/command-palette.ui.js')
       .then(({ disposeCommandPalette }) => disposeCommandPalette())
       .catch((error: unknown) => log.debug('Command palette was not loaded', error));
     transcriptUI.dispose();
     thinkingUI.dispose();
-    connectionQualityUI.dispose();
-    moodUI.dispose();
     avatarFeedback.dispose();
 
-    // FIX BUG: Dispose additional UI modules that were previously not cleaned up
-    // This prevents memory leaks from event listeners and timers
-    disposeAmbientSounds();
-    disposeMobileDelights();
-    disposeMobileBottomSheet();
-    disposeFerniMoments();
-    disposeSidekicks();
-    disposeUnifiedIndicator();
-    disposeLogoExpressions();
-    disposeFerniEQ();
-    destroyTranscendentSystems();
-    disposeHumanizationBridge();
-    disposeProactiveOutreach();
-    disposeTeamInsightsUI();
-    disposeCrossTeamNotifications();
-    disposeVoiceEvents();
-
-    // 🔍 Insights Debug Panel cleanup
-    import('./ui/insights-debug-panel.ui.js')
-      .then(({ disposeInsightsDebugPanel }) => disposeInsightsDebugPanel())
-      .catch(() => {
-        /* ignore if not loaded */
-      });
-    disposeAvatarSoul();
-    disposeAvatarLamp();
-    disposeAmbientLife();
+    // Dispose every deferred module that actually loaded
+    for (const dispose of this.deferredDisposers.splice(0)) {
+      try {
+        dispose();
+      } catch (error: unknown) {
+        log.debug('Deferred module dispose skipped', error);
+      }
+    }
     disposeSpeechEventDispatcher();
-    disposeMoodContext();
-    disposeWeatherEffects();
     this.callOrchestrator.dispose();
     ferniExpressions.dispose();
 

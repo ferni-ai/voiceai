@@ -13,7 +13,7 @@
  * @module ConnectInvitePage
  */
 
-import { initI18n, t } from '../i18n/index.js';
+import { ensurePanelTranslations, initI18n, t } from '../i18n/index.js';
 import { initializeAuth } from '../services/auth-init.service.js';
 import { getAuthState } from '../services/firebase-auth.service.js';
 import { isSameOriginPath } from '../services/oauth-connect.service.js';
@@ -162,6 +162,7 @@ function injectStyles(): void {
 export async function initConnectInvitePage(invite: string): Promise<void> {
   if (refuseFraming()) return;
   await initI18n();
+  await ensurePanelTranslations();
   const auth = await initializeAuth();
   if (!auth.isAuthenticated) await showSignInGate();
   injectStyles();

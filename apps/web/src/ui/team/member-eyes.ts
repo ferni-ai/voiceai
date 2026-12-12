@@ -7,6 +7,7 @@ import { TEAM_MEMBERS, teamUnlockService } from '../../services/team-unlock.serv
 import { addListener } from '../../utils/dom.js';
 import { createLogger } from '../../utils/logger.js';
 import { openMarketplace } from '../lazy-screens.js';
+import { soundUI } from '../sound.ui.js';
 import { toast } from '../whisper.ui.js';
 import { cleanupFunctions, getRosterContainer } from './state.js';
 
@@ -145,9 +146,7 @@ export function attachAddableMemberListener(
     log.info('Adding member to roster from home screen:', member.displayName);
     rosterPreferences.addMember(memberId);
 
-    void import('../sound.ui.js').then(({ soundUI }) => {
-      soundUI.play('success');
-    });
+    soundUI.play('success');
 
     toast.show({ message: t('toasts.addedToTeam', { name: member.displayName }), duration: 2500 });
   };

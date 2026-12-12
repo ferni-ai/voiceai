@@ -9,6 +9,7 @@
 import { t } from '../i18n/index.js';
 import { apiGet, getUserId, type ApiResponse } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
+import { showSignInGate } from './sign-in-gate.ui.js';
 
 const log = createLogger('CalendarViewLoad');
 
@@ -117,8 +118,7 @@ export function bindCalendarNotice(root: HTMLElement, reload: () => void): void 
   root.querySelector<HTMLElement>('[data-notice-action]')?.addEventListener('click', (e) => {
     const action = (e.currentTarget as HTMLElement).dataset.noticeAction;
     if (action !== 'sign-in') return reload();
-    void import('./sign-in-gate.ui.js')
-      .then(({ showSignInGate }) => showSignInGate())
+    void showSignInGate()
       .then(reload)
       .catch((error: unknown) => log.error('Sign-in gate failed to open', { error }));
   });

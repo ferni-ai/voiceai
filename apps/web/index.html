@@ -146,15 +146,7 @@
       rel="stylesheet"
     />
 
-    <!-- Voice Engine - Real-time communication SDK -->
-    <script src="/voice-engine.js"></script>
-    <script>
-      // Initialize voice engine
-      if (typeof LivekitClient !== 'undefined') {
-        window.LivekitClient = LivekitClient;
-        window.LiveKit = LivekitClient;
-      }
-    </script>
+    <!-- Voice Engine: livekit-client ESM is lazy-loaded on demand / idle prefetch via services/livekit-loader.ts -->
 
     <!-- Google Identity Services - One-Tap Sign-In -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
