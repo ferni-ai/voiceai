@@ -71,7 +71,6 @@
   "src/services/workflows/scheduled-actions.ts -> src/services/outreach/delivery/push-notifications.ts",
   "src/services/workflows/scheduled-actions.ts -> src/services/outreach/unified-delivery.ts",
   "src/speech/audio-prosody/analyzer.ts -> src/config/feature-flags.ts",
-  "src/speech/coordination/coordinated-tool-executor.ts -> src/agents/shared/safe-generate-reply.ts",
   "src/speech/voice-manager/manager.ts -> src/handoff/index.ts",
   "src/tasks/scheduled/calendar-briefing-job.ts -> src/services/outreach/user-contact.ts",
   "src/tasks/scheduled/transcript-cleanup-job.ts -> src/services/session/constants.ts",
