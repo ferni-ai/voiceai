@@ -158,6 +158,8 @@
 /src/tools/handoff/handoff-consent.ts @sethdford
 /src/tools/handoff/locked-teammates.ts @sethdford
 /src/tools/registry/loader.ts @sethdford
+/src/tools/semantic-router/domain-bridge/fallbacks.ts @sethdford
+/src/tools/semantic-router/domain-bridge/mappings-productivity.ts @sethdford
 /src/tools/semantic-router/tool-definitions/index.ts @sethdford
 /src/utils/safety-whole-word.ts @sethdford
 /src/utils/dialable-number.ts @sethdford
