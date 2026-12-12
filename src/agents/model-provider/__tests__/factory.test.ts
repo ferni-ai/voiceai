@@ -99,8 +99,8 @@ describe('ModelProviderFactory', () => {
   });
 
   describe('isUsingOpenAI / isUsingGemini', () => {
-    it('should report neither Gemini Live nor OpenAI for the default cascade', () => {
-      expect(isUsingGemini()).toBe(false);
+    it('should report Gemini and not OpenAI for the default cartesia-cascade', () => {
+      expect(isUsingGemini()).toBe(true);
       expect(isUsingOpenAI()).toBe(false);
     });
 
