@@ -218,7 +218,23 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
       -o -name "docs" \) ! -path "*/suffix-thumb/*" -exec rm -rf {} + 2>/dev/null || true; } && \
     echo "=== Checking lazily imported packages still load ===" && \
     node /tmp/runtime-imports.mjs /app/src /prod-deps && \
-    echo "=== Production node_modules ready (LiveKit timeouts applied via pnpm patch) ==="
+    echo "=== Patching LiveKit SDK timeouts ===" && \
+    find node_modules -name "worker.js" -o -name "worker.cjs" | xargs -I{} sh -c ' \
+      grep -q "initializeTimeout: 3e4" "{}" && \
+        sed -i "s/initializeTimeout: 3e4/initializeTimeout: 3e5 \/* PATCHED 5min *\//g" "{}"; \
+      grep -q "initializeProcessTimeout = 10 \* 1e3" "{}" && \
+        sed -i "s/initializeProcessTimeout = 10 \* 1e3/initializeProcessTimeout = 600 \* 1e3 \/* PATCHED 10min *\//g" "{}"; \
+      grep -q "ASSIGNMENT_TIMEOUT = 7.5 \* 1e3" "{}" && \
+        sed -i "s/ASSIGNMENT_TIMEOUT = 7.5 \* 1e3/ASSIGNMENT_TIMEOUT = 60 \* 1e3 \/* PATCHED 60s *\//g" "{}"; \
+      true \
+    ' && \
+    find node_modules \( -name "job_proc_lazy_main.js" -o -name "inference_proc_lazy_main.js" \) | xargs -I{} sh -c ' \
+      grep -q "ORPHANED_TIMEOUT = 15 \* 1e3" "{}" && \
+        sed -i "s/ORPHANED_TIMEOUT = 15 \* 1e3/ORPHANED_TIMEOUT = 300 \* 1e3 \/* PATCHED 5min *\//g" "{}"; \
+      true \
+    ' && \
+    echo "=== Production node_modules ready ===" && \
+    { grep -r "PATCHED" node_modules/@livekit/agents/dist/ 2>/dev/null | head -4 || echo "Patch verification done"; }
 
 # ============================================================================
 # Stage 2: Production
@@ -332,10 +348,10 @@ RUN useradd --system --uid 1001 --create-home ferni && \
     chown -R ferni:ferni /app
 USER ferni
 
-EXPOSE 8081
+EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD sh -c 'curl -fsS "http://127.0.0.1:${PORT:-8081}/health" >/dev/null || exit 1'
+  CMD sh -c 'curl -fsS "http://127.0.0.1:${PORT:-8080}/health" >/dev/null || exit 1'
 
 # Run the voice agent in production mode
 CMD ["node", "dist/agent.js", "start"]

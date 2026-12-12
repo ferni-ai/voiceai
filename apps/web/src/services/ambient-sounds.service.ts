@@ -375,12 +375,17 @@ export function dispose(): void {
     currentAudio = null;
   }
 
-  if (audioContext) {
-    void audioContext.close();
-    audioContext = null;
+  // Detach local nodes without closing the tab-wide shared AudioContext,
+  // which sibling services (earcons, SFX, visualizers) continue to use.
+  if (gainNode) {
+    try {
+      gainNode.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    gainNode = null;
   }
-
-  gainNode = null;
+  audioContext = null;
   isPlaying = false;
   currentPack = 'none';
 
