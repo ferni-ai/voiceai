@@ -149,9 +149,9 @@ env:
   # run started, which may be newer than the commit CI passed. A manual deploy
   # may name a commit on main (the guard checks it is on main).
   DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
-  # Docker registries
-  REGISTRY: gcr.io
-  UI_IMAGE: gcr.io/${{ secrets.GCP_PROJECT_ID }}/john-bogle-ui
+  # Artifact Registry (native endpoint for johnb-2025's migrated gcr.io AR repo)
+  REGISTRY: us-docker.pkg.dev
+  UI_IMAGE: us-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/gcr.io/john-bogle-ui
 
 jobs:
   # ============================================================================
@@ -377,9 +377,9 @@ jobs:
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: bash scripts/ci/deploy-forward-guard.sh
 
-      - name: Configure Docker for GCR
+      - name: Configure Docker for Artifact Registry
         if: steps.guard.outputs.deploy == 'true'
-        run: gcloud auth configure-docker gcr.io --quiet
+        run: gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
 
       - name: Free runner disk space
         if: steps.guard.outputs.deploy == 'true'

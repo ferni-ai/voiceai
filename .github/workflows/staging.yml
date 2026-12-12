@@ -168,7 +168,7 @@ jobs:
           docker build \
             --build-arg BUILD_SHA="$GITHUB_SHA" \
             --build-arg NODE_ENV=staging \
-            -t "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA" \
+            -t "us-docker.pkg.dev/$GCP_PROJECT_ID/gcr.io/john-bogle-ui:staging-$SHORT_SHA" \
             -f docker/Dockerfile.ui .
 
       # ── Push & Deploy Phase (GCP credentials loaded strictly after build) ───
@@ -183,13 +183,13 @@ jobs:
           project_id: ${{ env.GCP_PROJECT_ID }}
 
       - name: Configure Docker
-        run: gcloud auth configure-docker gcr.io --quiet
+        run: gcloud auth configure-docker us-docker.pkg.dev --quiet
 
       - name: Push staging image
         env:
           SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
-          docker push "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA"
+          docker push "us-docker.pkg.dev/$GCP_PROJECT_ID/gcr.io/john-bogle-ui:staging-$SHORT_SHA"
 
       - name: Deploy to staging
         id: deploy
@@ -198,7 +198,7 @@ jobs:
           SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
           gcloud run deploy "$SERVICE_NAME" \
-            --image "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA" \
+            --image "us-docker.pkg.dev/$GCP_PROJECT_ID/gcr.io/john-bogle-ui:staging-$SHORT_SHA" \
             --region "$GCP_REGION" \
             --platform managed \
             --allow-unauthenticated \
