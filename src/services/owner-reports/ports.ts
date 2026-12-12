@@ -11,8 +11,8 @@ import type { OwnerReport, ReportChannel, StoredReport } from './owner-report.js
 
 export interface OwnerReportStore {
   /**
-   * Saves the report under its key unless one is already there, in one
-   * transaction, so two workers finishing the same run can't both tell.
+   * Saves the report under its key unless one is already there (a create
+   * that fails when the document exists), so two workers can't both tell.
    * The stored report when this call made it, null when it already existed.
    */
   claim: (report: OwnerReport, key: string, now: Date) => Promise<StoredReport | null>;

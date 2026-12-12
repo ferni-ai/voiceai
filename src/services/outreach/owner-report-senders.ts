@@ -2,7 +2,8 @@
  * Ferni tells its owner that something he did for them finished
  * (services/owner-reports), through outreach's own senders: the guarded
  * texter (verified number, STOP, caps, Focus) and the push service. Quiet
- * hours hold both; the report is still kept for the app and the daily note.
+ * hours (their saved window, else the default night) hold both; the report is
+ * still kept for the app and the daily note.
  *
  * Behind DONE_REPORTS, read per person (personFlagOn), so a cohort or an
  * override can turn it on for one person first. Off: nothing is stored or sent.
@@ -21,7 +22,8 @@ import {
 } from '../owner-reports/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { notePushOutcome } from './delivery/push-outcome.js';
-import { isSavedQuietNow } from './quiet-hours.js';
+import { bqHash } from '../analytics/bq-events.js';
+import { userQuietHours } from './quiet-hours.js';
 
 const log = createLogger({ module: 'owner-report-senders' });
 
@@ -59,9 +61,11 @@ export function defaultReportSenders(env: Env = process.env): ReportSenders {
         data: { type: 'owner_report', source: report.source },
         priority: report.needsYou ? 'high' : 'normal',
       });
-      return notePushOutcome(log, results, { userId: report.userId, for: 'owner report' });
+      const userTag = bqHash('user', report.userId);
+      return notePushOutcome(log, results, { userTag, for: 'owner report' });
     },
-    quiet: async (userId, now) => isSavedQuietNow(userId, now),
+    // The shared quiet-hours rule: their saved window, else the default night.
+    quiet: async (userId, now) => (await userQuietHours(userId, now)).quiet,
     textOn: () => reportTextOn(env),
   };
 }

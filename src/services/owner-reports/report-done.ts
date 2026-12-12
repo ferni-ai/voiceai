@@ -26,7 +26,7 @@ export interface ReportDeps {
   readonly senders: ReportSenders;
   readonly now: () => Date;
   readonly enabled: boolean;
-  /** Told about a send that threw; the report still lands in the app. */
+  /** Told about a send, a quiet-hours read or a bookkeeping write that threw. */
   readonly onSendError?: (channel: ReportChannel, error: unknown) => void;
 }
 
@@ -38,7 +38,12 @@ export async function reportDone(report: OwnerReport, deps: ReportDeps): Promise
   const now = deps.now();
   const claimed = await deps.store.claim({ ...report, headline: line }, key, now);
   if (!claimed) return 'already';
-  if (await deps.senders.quiet(report.userId, now)) return 'app';
+  // A quiet-hours read that throws counts as quiet: the report waits for the app, never lost.
+  const quiet = await deps.senders.quiet(report.userId, now).catch((error: unknown) => {
+    deps.onSendError?.('app', error);
+    return true;
+  });
+  if (quiet) return 'app';
   for (const channel of channelOrder(report.needsYou, deps.senders.textOn())) {
     const send = channel === 'text' ? deps.senders.text : deps.senders.push;
     const went = await send(report, line).catch((error: unknown) => {
@@ -46,7 +51,10 @@ export async function reportDone(report: OwnerReport, deps: ReportDeps): Promise
       return false;
     });
     if (went) {
-      await deps.store.markTold(report.userId, key, channel);
+      // It went: a failed bookkeeping write must not turn a sent report into a failure.
+      await deps.store.markTold(report.userId, key, channel).catch((error: unknown) => {
+        deps.onSendError?.(channel, error);
+      });
       return channel;
     }
   }

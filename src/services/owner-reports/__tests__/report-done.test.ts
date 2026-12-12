@@ -105,6 +105,29 @@ describe('reportDone', () => {
     expect([...store.rows.values()][0]?.told).toBeNull();
   });
 
+  it('returns the channel when the send went but recording it failed', async () => {
+    const store = memoryStore();
+    store.markTold = vi.fn(async () => Promise.reject(new Error('firestore blip')));
+    const errors: string[] = [];
+    const s = senders();
+    const result = await reportDone(report(), {
+      ...deps(store, s),
+      onSendError: (channel) => errors.push(channel),
+    });
+    expect(result).toBe('push');
+    expect(errors).toEqual(['push']);
+    expect(await reportDone(report(), deps(store, s))).toBe('already');
+    expect(s.push).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a quiet-hours read that throws as quiet, keeping the report', async () => {
+    const store = memoryStore();
+    const s = senders({ quiet: vi.fn(async () => Promise.reject(new Error('no user doc'))) });
+    expect(await reportDone(report(), deps(store, s))).toBe('app');
+    expect(s.push).not.toHaveBeenCalled();
+    expect(store.rows.size).toBe(1);
+  });
+
   it('stores the cleaned line and sends nothing for an empty headline', async () => {
     const store = memoryStore();
     const s = senders();

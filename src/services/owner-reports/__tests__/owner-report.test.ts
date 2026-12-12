@@ -8,10 +8,17 @@ describe('reportKey', () => {
   });
 
   it('makes a key Firestore can use as a document id', () => {
+    expect(reportKey('workflow', 'run-42')).toBe('workflow_run-42');
     const key = reportKey('goal', 'goals/abc def.1');
-    expect(key).toBe('goal_goals_abc_def_1');
-    expect(key).not.toContain('/');
-    expect(reportKey('errand', 'x'.repeat(500)).length).toBeLessThanOrEqual(187);
+    expect(key).toMatch(/^goal_goals_abc_def_1_[0-9a-f]{12}$/);
+    expect(reportKey('errand', 'x'.repeat(500)).length).toBeLessThanOrEqual(200);
+  });
+
+  it('never gives two different ids one key, even when cleaning makes them alike', () => {
+    expect(reportKey('workflow', 'a/b')).not.toBe(reportKey('workflow', 'a.b'));
+    expect(reportKey('workflow', 'a/b')).not.toBe(reportKey('workflow', 'a_b'));
+    const long = 'y'.repeat(300);
+    expect(reportKey('workflow', `${long}1`)).not.toBe(reportKey('workflow', `${long}2`));
   });
 });
 

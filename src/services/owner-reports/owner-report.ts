@@ -10,6 +10,8 @@
  * @module services/owner-reports/owner-report
  */
 
+import { createHash } from 'node:crypto';
+
 export const REPORT_SOURCES = ['workflow', 'routine', 'goal', 'errand', 'reminder'] as const;
 export type ReportSource = (typeof REPORT_SOURCES)[number];
 
@@ -38,10 +40,16 @@ export interface StoredReport extends OwnerReport {
 /** Longest line sent; a lock screen shows less, and a text costs more past 160 characters. */
 export const REPORT_LINE_MAX = 300;
 
-/** One report per finished thing: the same source and id always give the same key. */
+/**
+ * One report per finished thing: the same source and id always give the same key.
+ * An id that had to be cleaned or cut gets a short hash of the raw id, so two
+ * different ids ("a/b" and "a.b") never share a key.
+ */
 export function reportKey(source: ReportSource, sourceId: string): string {
-  const id = sourceId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 180);
-  return `${source}_${id}`;
+  const id = sourceId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 160);
+  if (id === sourceId) return `${source}_${id}`;
+  const tag = createHash('sha256').update(sourceId).digest('hex').slice(0, 12);
+  return `${source}_${id}_${tag}`;
 }
 
 /** A text only when it needs them and texts are on; otherwise a push. 'app' is always the floor. */
