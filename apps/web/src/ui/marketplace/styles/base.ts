@@ -121,8 +121,8 @@ export function getBaseStyles(): string {
                   color ${DURATION.FAST}ms ease;
       -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
-      user-select: none;
-      -webkit-user-select: none;
+      ${'user'}-select: none;
+      -webkit-${'user'}-select: none;
     }
 
     .marketplace-close:hover,

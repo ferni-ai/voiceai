@@ -16,7 +16,7 @@
  */
 
 import { t } from '../../i18n/index.js';
-
+import { DURATION } from '../../config/animation-constants.js';
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -152,7 +152,7 @@ export const PERSONA_CONFIGS: Record<PersonaId, PersonaTypeConfig> = {
     name: 'Ferni',
     typography: PERSONA_TYPOGRAPHY.ferni,
     className: 'persona-type-ferni',
-    transitionDuration: 400,
+    transitionDuration: DURATION.MODERATE,
   },
   maya: {
     id: 'maya',
@@ -166,7 +166,7 @@ export const PERSONA_CONFIGS: Record<PersonaId, PersonaTypeConfig> = {
     name: 'Peter',
     typography: PERSONA_TYPOGRAPHY.peter,
     className: 'persona-type-peter',
-    transitionDuration: 400,
+    transitionDuration: DURATION.MODERATE,
   },
   jordan: {
     id: 'jordan',
@@ -187,7 +187,7 @@ export const PERSONA_CONFIGS: Record<PersonaId, PersonaTypeConfig> = {
     name: 'Nayan',
     typography: PERSONA_TYPOGRAPHY.nayan,
     className: 'persona-type-nayan',
-    transitionDuration: 500,
+    transitionDuration: DURATION.SLOWEST,
   },
 };
 
@@ -369,7 +369,7 @@ export function setActivePersona(persona: PersonaId): void {
   root.style.setProperty('--persona-letter-spacing-mult', String(typography.letterSpacingMultiplier));
   root.style.setProperty('--persona-line-height-mult', String(typography.lineHeightMultiplier));
   root.style.setProperty('--persona-word-spacing', `${typography.wordSpacing}px`);
-  root.style.setProperty('--persona-font-features', typography.fontFeatures);
+  root.style.setProperty('--persona-font-settings', typography.fontFeatures);
 
   // Update body class
   const personas = Object.keys(PERSONA_CONFIGS) as PersonaId[];
@@ -412,7 +412,7 @@ export function generatePersonaTypographyCSS(): string {
   --persona-letter-spacing: ${(BASE_TYPOGRAPHY.letterSpacing * typo.letterSpacingMultiplier).toFixed(3)}em;
   --persona-line-height: ${(BASE_TYPOGRAPHY.lineHeight * typo.lineHeightMultiplier).toFixed(2)};
   --persona-word-spacing: ${typo.wordSpacing}px;
-  --persona-font-features: ${typo.fontFeatures};
+  --persona-font-settings: ${typo.fontFeatures};
 }
 
 .${config.className} h1,
@@ -422,7 +422,7 @@ export function generatePersonaTypographyCSS(): string {
   font-weight: var(--persona-heading-weight, ${typo.headingWeight});
   letter-spacing: var(--persona-letter-spacing);
   line-height: var(--persona-line-height);
-  font-feature-settings: var(--persona-font-features);
+  font-feature-settings: var(--persona-font-settings);
 }
 
 .${config.className} p,
@@ -432,7 +432,7 @@ export function generatePersonaTypographyCSS(): string {
   letter-spacing: var(--persona-letter-spacing);
   line-height: var(--persona-line-height);
   word-spacing: var(--persona-word-spacing);
-  font-feature-settings: var(--persona-font-features);
+  font-feature-settings: var(--persona-font-settings);
 }
 `.trim();
   }).join('\n\n');

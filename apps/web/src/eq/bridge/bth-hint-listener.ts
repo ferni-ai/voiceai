@@ -17,6 +17,7 @@
 import { whisperInfo } from '../../ui/whisper.ui.js';
 import { createLogger } from '../../utils/logger.js';
 import type { BthHintDetail, BthHintType } from './humanization-bridge.js';
+import { DURATION } from '../../config/animation-constants.js';
 
 const log = createLogger('BthHintListener');
 
@@ -43,7 +44,7 @@ const HINT_CONFIGS: Record<BthHintType, HintConfig> = {
   delight: {
     textHint: true,
     template: '{content}', // Just show the trigger
-    duration: 1500,
+    duration: DURATION.GLACIAL,
     minInterval: 30000, // 30s between delight hints
   },
 

@@ -129,11 +129,11 @@ export async function render(): Promise<string> {
 
         <div class="warmth-stats">
           <div class="warmth-stat">
-            <span class="warmth-stat-label">Avg Warmth (All Users)</span>
+            <span class="warmth-stat-label">Avg Warmth (All People)</span>
             <span class="warmth-stat-value">${warmthStats.avgWarmth > 0 ? warmthStats.avgWarmth.toFixed(2) : '—'}</span>
           </div>
           <div class="warmth-stat">
-            <span class="warmth-stat-label">Users at Max Warmth</span>
+            <span class="warmth-stat-label">People at Max Warmth</span>
             <span class="warmth-stat-value">${warmthStats.usersAtMaxWarmth}</span>
           </div>
           <div class="warmth-stat">

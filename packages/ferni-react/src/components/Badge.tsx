@@ -99,17 +99,17 @@ export const Badge: React.FC<BadgeProps> = ({
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: '6px',
+        gap: 'var(--space-1.5, 6px)',
         padding: sizeConfig.padding,
         fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
         fontSize: sizeConfig.fontSize,
         fontWeight: 500,
         color: colorConfig.text,
         background: colorConfig.bg,
-        borderRadius: '9999px',
+        borderRadius: 'var(--radius-full, 9999px)',
         whiteSpace: 'nowrap',
         cursor: onClick ? 'pointer' : 'default',
-        transition: 'transform 0.15s ease',
+        transition: 'transform var(--duration-fast) ease',
         transform: isHovered ? 'scale(1.02)' : 'scale(1)',
         ...style,
       }}
@@ -120,7 +120,7 @@ export const Badge: React.FC<BadgeProps> = ({
           style={{
             width: sizeConfig.dotSize,
             height: sizeConfig.dotSize,
-            borderRadius: '50%',
+            borderRadius: 'var(--radius-full, 9999px)',
             background: colorConfig.dot,
             animation: pulse ? 'ferni-badge-pulse 2s ease-in-out infinite' : 'none',
           }}

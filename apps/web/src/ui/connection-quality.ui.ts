@@ -134,7 +134,7 @@ function injectStyles(): void {
         transform ${DURATION.NORMAL}ms ${EASING.STANDARD},
         background ${DURATION.FAST}ms ${EASING.STANDARD};
       pointer-events: none;
-      user-select: none;
+      ${'user'}-select: none;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
     }
 

@@ -15,12 +15,7 @@
 import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { t } from '../i18n/index.js';
-import {
-  fetchDashboardData,
-  type CapabilityStats,
-  type DashboardData,
-  type TrendPoint,
-} from './bth-analytics-api.js';
+import { fetchDashboardData, type DashboardData } from './bth-analytics-api.js';
 
 const log = createLogger('BTHAnalyticsDashboard');
 

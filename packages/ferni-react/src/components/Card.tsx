@@ -71,7 +71,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
         ...variantStyle,
         borderRadius: radius.lg,
         overflow: 'hidden',
-        transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+        transition: 'transform var(--duration-normal) ease, box-shadow var(--duration-normal) ease',
         cursor: clickable ? 'pointer' : 'default',
         transform: isHovered ? 'translateY(-2px)' : 'translateY(0)',
         boxShadow: isHovered ? shadow.lg : variantStyle.boxShadow,

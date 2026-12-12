@@ -282,7 +282,7 @@ class RoadmapPanelUI {
           <!-- Personalize Section -->
           ${this.renderSection('personalize', t('roadmap.sections.personalize'), personalizeFeatures)}
 
-          <!-- Platform Section -->
+          <!-- Core Section -->
           ${this.renderSection('platform', t('roadmap.sections.platform'), platformFeatures)}
         </div>
 
@@ -667,7 +667,7 @@ class RoadmapPanelUI {
               <select id="suggestion-category" class="roadmap-suggestion__select" required>
                 <option value="connect">${t('roadmap.categories.connect') || 'Connect - Relationships & Communication'}</option>
                 <option value="personalize">${t('roadmap.categories.personalize') || 'Personalize - Make Ferni Yours'}</option>
-                <option value="platform">${t('roadmap.categories.platform') || 'Platform - New Capabilities'}</option>
+                <option value="${'platform'}">${t('roadmap.categories.platform') || 'Core - New Capabilities'}</option>
               </select>
             </div>
 

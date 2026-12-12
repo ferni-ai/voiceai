@@ -337,21 +337,18 @@ export function enableSpeechEventLogging(): () => void {
   events.forEach(eventName => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      // eslint-disable-next-line no-console
-      console.log(`✅ ${eventName}`, detail || '');
+      log.debug(`✅ ${eventName}`, detail || '');
     };
     document.addEventListener(eventName, handler);
     handlers.push(() => document.removeEventListener(eventName, handler));
   });
   
-  // eslint-disable-next-line no-console
-  console.log('🎤 Speech event logging enabled. Listening for:', events);
+  log.debug('🎤 Speech event logging enabled. Listening for:', events);
   
   // Return cleanup function
   return () => {
     handlers.forEach(h => h());
-    // eslint-disable-next-line no-console
-    console.log('🎤 Speech event logging disabled');
+    log.debug('🎤 Speech event logging disabled');
   };
 }
 

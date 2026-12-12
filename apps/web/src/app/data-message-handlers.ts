@@ -76,7 +76,6 @@ import { routeConversationContinue, scheduleEndDisconnect } from './conversation
 import { conversationEndEndsCall } from '../services/planned-goodbye.js';
 import { ferniExpressions, type EmotionalExpression } from '../ui/ferni-expressions.ui.js';
 // 🎭 Luxo Expressions - 100+ expression system from design tokens
-import type { ExpressionId } from '../config/expressions.generated.js';
 import * as luxoExpressions from '../ui/luxo-expressions.ui.js';
 // 🎚️ Music Audio Controller - Real-time ducking
 import { getMusicAudioController } from '../services/music-audio.controller.js';
@@ -1035,7 +1034,7 @@ function handleHumanizationSignal(event: HumanizationSignalEvent): void {
       ferniExpressions.setExpression('holdingSpace', 600, 4000);
       // 🌟 Transcendent: Trigger the full Holding Space signature moment
       handleMomentTrigger('holding_space');
-      setEmotionalState('vulnerability' as EmotionCategory);
+      setEmotionalState('vulnerability');
       break;
 
     case 'breakthrough':
@@ -1047,7 +1046,7 @@ function handleHumanizationSignal(event: HumanizationSignalEvent): void {
       ferniExpressions.setExpression('pleased', 500, 2000);
       // 🌟 Transcendent: Trigger the full Breakthrough signature moment
       handleMomentTrigger('breakthrough');
-      setEmotionalState('celebration' as EmotionCategory);
+      setEmotionalState('celebration');
       break;
 
     case 'silence_analyzed': {
@@ -1075,7 +1074,7 @@ function handleHumanizationSignal(event: HumanizationSignalEvent): void {
     default: {
       // Delegate BTH signals to the EQ bridge which has full handlers
       const bthSignal: BetterThanHumanSignal = {
-        signalType: signalType as BetterThanHumanSignalType,
+        signalType: signalType,
         intensity,
         bondLevel: event.bondLevel,
         trigger: event.trigger,
@@ -1882,7 +1881,7 @@ export function handleExpressionUpdate(event: ExpressionUpdateEvent): void {
   }
 
   // Set the expression using the Luxo system
-  luxoExpressions.setExpression(expression as ExpressionId, {
+  luxoExpressions.setExpression(expression, {
     duration,
     hold,
   });
@@ -2221,7 +2220,7 @@ export function handleMusic(event: MusicEvent): void {
   } else {
     // Unknown state - log and hide for safety
     log.warn('🎧 Unknown music state received:', { state: event.state });
-    nowPlayingUI.updateState(event.state as 'idle'); // Will trigger hide
+    nowPlayingUI.updateState(event.state); // Will trigger hide
   }
 }
 

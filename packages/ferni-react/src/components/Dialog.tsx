@@ -169,7 +169,7 @@ export const Dialog = forwardRef<HTMLDivElement, DialogProps>(function Dialog(
           content: '';
           position: absolute;
           inset: 0;
-          background: rgba(44, 37, 32, 0.4);
+          background: var(--backdrop-overlay);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
         }
@@ -181,9 +181,9 @@ export const Dialog = forwardRef<HTMLDivElement, DialogProps>(function Dialog(
 
         .ferni-dialog {
           position: relative;
-          background: white;
-          border-radius: 24px;
-          box-shadow: 0 25px 50px rgba(44, 37, 32, 0.25);
+          background: var(--color-background-elevated);
+          border-radius: var(--radius-2xl, 24px);
+          box-shadow: var(--shadow-2xl);
           max-width: 500px;
           width: 100%;
           max-height: calc(100vh - 48px);
@@ -211,16 +211,16 @@ export const Dialog = forwardRef<HTMLDivElement, DialogProps>(function Dialog(
         }
 
         .ferni-dialog__title {
-          font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+          font-family: var(--font-display, 'Plus Jakarta Sans', system-ui, sans-serif);
           font-size: 1.25rem;
           font-weight: 700;
-          color: #2C2520;
+          color: var(--color-text-primary);
           margin: 0;
         }
 
         .ferni-dialog__description {
           font-size: 0.875rem;
-          color: #5C544A;
+          color: var(--color-text-secondary);
           margin: 4px 0 0;
         }
 
@@ -235,17 +235,17 @@ export const Dialog = forwardRef<HTMLDivElement, DialogProps>(function Dialog(
           border: none;
           border-radius: 8px;
           cursor: pointer;
-          color: #8A847A;
+          color: var(--color-text-muted);
           transition: all 150ms ease;
         }
 
         .ferni-dialog__close:hover {
-          background: rgba(44, 37, 32, 0.05);
-          color: #2C2520;
+          background: var(--color-hover-bg);
+          color: var(--color-text-primary);
         }
 
         .ferni-dialog__close:focus-visible {
-          outline: 2px solid #4a6741;
+          outline: 2px solid var(--color-accent-primary);
           outline-offset: 2px;
         }
 
@@ -296,7 +296,7 @@ export const DialogFooter: React.FC<{ children: React.ReactNode; className?: str
         justify-content: flex-end;
         gap: 12px;
         padding-top: 16px;
-        border-top: 1px solid rgba(44, 37, 32, 0.1);
+        border-top: 1px solid var(--color-border-subtle);
         margin-top: 16px;
       }
     `}</style>

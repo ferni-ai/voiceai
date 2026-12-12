@@ -65,7 +65,7 @@ async function fetchGardenStatus(): Promise<GardenStatus | null> {
  */
 async function fetchUserGarden(userId: string): Promise<UserGarden | null> {
   try {
-    const response = await apiFetch(`/api/garden/user?userId=${userId}`);
+    const response = await apiFetch('/api/garden/user?userId=' + encodeURIComponent(userId));
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
@@ -491,7 +491,7 @@ function renderUserImpact(
       ${
         hasContributed
           ? `
-        <div class="ferni-fund-user-stats">
+        <div class="ferni-fund-member-stats">
           <div class="ferni-fund-stat ferni-fund-stat--primary">
             <div class="ferni-fund-stat-value">${userGarden.totalSeeds}</div>
             <div class="ferni-fund-stat-label">${t('ferniFund.seedsPlanted')}</div>

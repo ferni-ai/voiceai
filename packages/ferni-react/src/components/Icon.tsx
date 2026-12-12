@@ -124,7 +124,6 @@ export const Icon: React.FC<IconProps> = ({
   const path = PATHS[name];
 
   if (!path) {
-    console.warn(`Icon "${name}" not found`);
     return null;
   }
 

@@ -76,7 +76,7 @@ interface QueuedEvent {
 let eventQueue: QueuedEvent[] = [];
 let flushTimeout: ReturnType<typeof setTimeout> | null = null;
 let currentScreen: ScreenName = 'home';
-let currentSessionId: string | null = null;
+let _currentSessionId: string | null = null;
 
 // Debounce config
 const FLUSH_DELAY_MS = 5000; // Batch events every 5 seconds
@@ -91,7 +91,7 @@ const MAX_QUEUE_SIZE = 20;
  * Call this once at app startup.
  */
 export function initAppContextTracking(sessionId?: string): void {
-  currentSessionId = sessionId || null;
+  _currentSessionId = sessionId || null;
   log.debug('App context tracking initialized', { sessionId });
 
   // Set up page visibility tracking
@@ -106,7 +106,7 @@ export function initAppContextTracking(sessionId?: string): void {
  * Events will be associated with this session for context bridging.
  */
 export function setSessionId(sessionId: string | null): void {
-  currentSessionId = sessionId;
+  _currentSessionId = sessionId;
   log.debug('Session ID updated', { sessionId });
 }
 
@@ -258,7 +258,16 @@ async function sendBatchedEvents(events: QueuedEvent[]): Promise<void> {
       // Convert interactions to the format backend expects
       const interactionStrings = interactions
         .slice(-10) // Last 10 interactions
-        .map((i) => `${i.payload.action} on ${i.payload.element}${i.payload.value ? `: ${i.payload.value}` : ''}`);
+        .map((i) => {
+          const val = i.payload.value;
+          const formatted =
+            val === undefined || val === null
+              ? ''
+              : typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean'
+                ? `: ${String(val)}`
+                : `: ${JSON.stringify(val)}`;
+          return `${i.payload.action} on ${i.payload.element}${formatted}`;
+        });
 
       await apiPost('/api/context/browsing', {
         userId,

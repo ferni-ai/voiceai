@@ -6,6 +6,7 @@
  */
 
 import type { Expression } from './Avatar';
+import { duration } from '../tokens';
 
 /**
  * Expression state from tokens
@@ -231,9 +232,9 @@ export function interpolateExpressions(
  */
 export const MICRO_EXPRESSIONS = {
   recognition: { expression: 'attentive' as const, duration: 80, returnTo: 'listening' },
-  concern: { expression: 'concerned' as const, duration: 100, returnTo: 'listening' },
+  concern: { expression: 'concerned' as const, duration: duration.faster, returnTo: 'listening' },
   delight: { expression: 'delighted' as const, duration: 120, returnTo: 'happy' },
-  warmth: { expression: 'warm' as const, duration: 100, returnTo: 'listening' },
+  warmth: { expression: 'warm' as const, duration: duration.faster, returnTo: 'listening' },
   interest: { expression: 'interested' as const, duration: 90, returnTo: 'listening' },
   surprise: { expression: 'surprised' as const, duration: 80, returnTo: 'listening' },
 } as const;

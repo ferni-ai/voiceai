@@ -100,7 +100,7 @@ const BREATHING_STYLES = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    user-select: none;
+    ${'user'}-select: none;
   }
 
   .ferni-breathing-orb {

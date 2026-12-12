@@ -11,7 +11,7 @@
  * @module @ferni/eq/capabilities/active-listening
  */
 
-import { EASING, safeAnimate } from '../../config/animation-constants.js';
+import { DURATION, EASING, safeAnimate } from '../../config/animation-constants.js';
 import { ferniExpressions } from '../../ui/ferni-expressions.ui.js';
 import { createLogger } from '../../utils/logger.js';
 import { createTimeoutTracker } from '../../utils/tracked-timeout.js';
@@ -102,7 +102,7 @@ function performListeningLean(): void {
       { transform: 'translateY(-2px) scale(0.999, 1.001)' },
     ],
     {
-      duration: 400,
+      duration: DURATION.MODERATE,
       easing: EASING.GENTLE,
       composite: 'add',
       fill: 'forwards',
@@ -116,7 +116,7 @@ function performListeningLean(): void {
       avatarContainer,
       [{ transform: 'translateY(-2px)' }, { transform: 'translateY(0)' }],
       {
-        duration: 600,
+        duration: DURATION.SLOW * 2,
         easing: EASING.GENTLE,
         composite: 'add',
       }

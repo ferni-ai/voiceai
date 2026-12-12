@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Tests for App Context Tracking Service
  *
@@ -40,7 +39,7 @@ describe('AppContextTrackingService', () => {
     it('should queue screen view events', async () => {
       const { trackScreenView, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('dashboard');
+      trackScreenView('home');
       trackScreenView('settings');
 
       // Flush the queue
@@ -48,7 +47,9 @@ describe('AppContextTrackingService', () => {
 
       // Should have sent the screen view with correct format
       expect(mockApiPost).toHaveBeenCalled();
-      const [url, payload] = mockApiPost.mock.calls[0];
+      const firstCall = mockApiPost.mock.calls[0];
+      expect(firstCall).toBeDefined();
+      const [url, payload] = firstCall!;
       expect(url).toBe('/api/context/screen-view');
       expect(payload).toHaveProperty('userId', 'test-user-123');
       expect(payload).toHaveProperty('screenName', 'settings'); // Last screen view
@@ -126,9 +127,9 @@ describe('AppContextTrackingService', () => {
     it('should batch multiple events before sending', async () => {
       const { trackScreenView, trackInteraction, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('page-1');
+      trackScreenView('goals');
       trackInteraction({ element: 'btn-1', action: 'click' });
-      trackScreenView('page-2');
+      trackScreenView('habits');
       trackInteraction({ element: 'btn-2', action: 'click' });
 
       await flushEvents();
@@ -158,7 +159,7 @@ describe('AppContextTrackingService', () => {
 
       const { trackScreenView, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('error-page');
+      trackScreenView('calendar');
 
       // Should not throw
       await expect(flushEvents()).resolves.not.toThrow();
@@ -169,7 +170,7 @@ describe('AppContextTrackingService', () => {
 
       const { trackScreenView, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('failed-page');
+      trackScreenView('goals');
 
       // Should not throw
       await expect(flushEvents()).resolves.not.toThrow();

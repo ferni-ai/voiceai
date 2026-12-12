@@ -418,10 +418,10 @@ function createPanel(): HTMLElement {
         <h3 class="dev-section__title">${ICONS.users} Roster View</h3>
         <p class="dev-section__desc">Control which team members appear in roster</p>
         <div class="dev-roster-controls">
-          <button aria-label="User profile" class="dev-roster-btn ${rosterPreferences.getPreferences().showAllMembers ? 'dev-roster-btn--active' : ''}" data-roster="show-all">
+          <button aria-label="Show All Members" class="dev-roster-btn ${rosterPreferences.getPreferences().showAllMembers ? 'dev-roster-btn--active' : ''}" data-roster="show-all">
             ${ICONS.users} Show All Members
           </button>
-          <button aria-label="User profile" class="dev-roster-btn" data-roster="show-minimal">
+          <button aria-label="Minimal (Ferni Only)" class="dev-roster-btn" data-roster="show-minimal">
             ${ICONS.user} Minimal (Ferni Only)
           </button>
           <button aria-label="Refresh" class="dev-roster-btn" data-roster="reset">
@@ -452,10 +452,10 @@ function createPanel(): HTMLElement {
         </div>
       </section>
       
-      <!-- 🆕 First-Time User Experience -->
+      <!-- 🆕 First-Time Experience -->
       <section class="dev-section">
-        <h3 class="dev-section__title">${ICONS.user} First-Time User Experience</h3>
-        <p class="dev-section__desc">Test progressive feature unlocking</p>
+        <h3 class="dev-section__title">${ICONS.user} First-Time Experience</h3>
+        <p class="dev-section__desc">Test progressive capability unlocking</p>
         
         <div class="dev-ftue-status" id="dev-ftue-status">
           ${renderFTUEStatus()}
@@ -463,7 +463,7 @@ function createPanel(): HTMLElement {
         
         <div class="dev-actions" role="button" tabindex="0">
           <button aria-label="Refresh" class="dev-action-btn dev-action-btn--warning" data-ftue="reset">
-            ${ICONS.refresh} Reset to First-Time User
+            ${ICONS.refresh} Reset to First-Time Member
           </button>
           <button aria-label="Simulate 1 Conversation" class="dev-action-btn" data-ftue="simulate-1">
             Simulate 1 Conversation
@@ -513,9 +513,9 @@ function createPanel(): HTMLElement {
         </div>
         
         <div class="dev-input-row">
-          <label class="dev-input__label">Whitelist User IDs (comma-separated)</label>
+          <label class="dev-input__label">Whitelist Account IDs (comma-separated)</label>
           <input type="text" id="dev-whitelist-ids" class="dev-input" 
-            placeholder="user123, user456" 
+            placeholder="id123, id456" 
             value="${getWhitelistIds().join(', ')}">
           <button aria-label="Confirm" class="dev-action-btn dev-action-btn--small" data-action="save-whitelist">
             ${ICONS.check} Save
@@ -524,10 +524,10 @@ function createPanel(): HTMLElement {
         
         <div class="dev-actions" role="button" tabindex="0">
           <button aria-label="Add" class="dev-action-btn" data-action="add-to-whitelist">
-            ${ICONS.userPlus} Whitelist Current User
+            ${ICONS.userPlus} Whitelist Current Account
           </button>
           <button aria-label="Remove" class="dev-action-btn" data-action="remove-from-whitelist">
-            ${ICONS.userMinus} Remove Current User
+            ${ICONS.userMinus} Remove Current Account
           </button>
           <button aria-label="Delete" class="dev-action-btn" data-action="clear-whitelist">
             ${ICONS.trash} Clear Whitelist
@@ -591,7 +591,7 @@ function createPanel(): HTMLElement {
         <h3 class="dev-section__title">${ICONS.eye} Soul & Delight</h3>
         <p class="dev-section__desc">Delightful surprises that make Ferni feel alive</p>
         
-        <!-- Core Soul Features -->
+        <!-- Core Soul Magic -->
         <div class="dev-subsection">
           <span class="dev-label">${ICONS.sparkles} Core Magic</span>
           <div class="dev-soul-buttons" role="button" tabindex="0">
@@ -1117,10 +1117,10 @@ function createPanel(): HTMLElement {
         </div>
       </section>
 
-      <!-- ${ICONS.heart} Progressive Relationship Features -->
+      <!-- ${ICONS.heart} Progressive Relationship Capabilities -->
       <section class="dev-section">
-        <h3 class="dev-section__title">${ICONS.leaf} Progressive Features</h3>
-        <p class="dev-section__desc">Test relationship-building UI features</p>
+        <h3 class="dev-section__title">${ICONS.leaf} Progressive Capabilities</h3>
+        <p class="dev-section__desc">Test relationship-building UI capabilities</p>
 
         <div class="dev-subsection">
           <span class="dev-label">Trust Signals ("Ferni Noticed...")</span>
@@ -1260,7 +1260,7 @@ function createPanel(): HTMLElement {
         <div class="dev-subsection">
           <span class="dev-label">Voice Modes</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="Start Listening" class="dev-expression-btn dev-expression-btn--mode" data-mode="start-listening" title="Simulate user speaking">
+            <button aria-label="Start Listening" class="dev-expression-btn dev-expression-btn--mode" data-mode="start-listening" title="Simulate caller speaking">
               ${ICONS.mic} Start Listening
             </button>
             <button aria-label="Stop" class="dev-expression-btn dev-expression-btn--mode" data-mode="stop-listening" title="Stop listening mode">
@@ -1288,7 +1288,7 @@ function createPanel(): HTMLElement {
             <button aria-label="Late Night" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="latenight" title="Late night gentle">
               ${ICONS.moon} Late Night
             </button>
-            <button aria-label="Welcome Back" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="welcomeback" title="Returning user">
+            <button aria-label="Welcome Back" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="welcomeback" title="Returning member">
               ${ICONS.hand} Welcome Back
             </button>
           </div>
@@ -1584,13 +1584,13 @@ function createPanel(): HTMLElement {
         <div class="dev-subsection">
           <span class="dev-label">Active Listening</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--beyond" data-listen="micro-nod" title="Barely perceptible nod">
+            <button aria-label="Micro-Nod" class="dev-expression-btn dev-expression-btn--beyond" data-listen="micro-nod" title="Barely perceptible nod">
               ${ICONS.user} Micro-Nod
             </button>
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--beyond" data-listen="subtle-nod" title="Subtle acknowledgment nod">
+            <button aria-label="Subtle Nod" class="dev-expression-btn dev-expression-btn--beyond" data-listen="subtle-nod" title="Subtle acknowledgment nod">
               ${ICONS.user} Subtle Nod
             </button>
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--beyond" data-listen="visible-nod" title="Visible listening nod">
+            <button aria-label="Visible Nod" class="dev-expression-btn dev-expression-btn--beyond" data-listen="visible-nod" title="Visible listening nod">
               ${ICONS.user} Visible Nod
             </button>
             <button aria-label="Lean In" class="dev-expression-btn dev-expression-btn--beyond" data-listen="lean" title="Lean in with interest">
@@ -1691,8 +1691,8 @@ function createPanel(): HTMLElement {
         <div class="dev-subsection">
           <span class="dev-label">Message Type</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--message" data-message="user" title="Inject user message">
-              ${ICONS.user} User Message
+            <button aria-label="Caller Message" class="dev-expression-btn dev-expression-btn--message" data-message="caller" title="Inject caller message">
+              ${ICONS.user} Caller Message
             </button>
             <button aria-label="Agent Message" class="dev-expression-btn dev-expression-btn--message" data-message="agent" title="Inject agent message">
               ${ICONS.robot} Agent Message
@@ -1849,7 +1849,7 @@ function createPanel(): HTMLElement {
             <span class="dev-state-value" id="state-muted">${state.isMuted ? 'Yes' : 'No'}</span>
           </div>
           <div class="dev-state-item">
-            <span class="dev-state-label">User Name</span>
+            <span class="dev-state-label">Member Name</span>
             <span class="dev-state-value" id="state-username">${state.userName || '(none)'}</span>
           </div>
         </div>
@@ -1905,10 +1905,10 @@ function createPanel(): HTMLElement {
         <div class="dev-subsection">
           <span class="dev-label">Loading UI</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-avatar" title="Avatar skeleton">
+            <button aria-label="Avatar Skeleton" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-avatar" title="Avatar skeleton">
               ${ICONS.user} Avatar Skeleton
             </button>
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-team" title="Team skeleton">
+            <button aria-label="Team Skeleton" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-team" title="Team skeleton">
               ${ICONS.users} Team Skeleton
             </button>
             <button aria-label="Spinner" class="dev-expression-btn dev-expression-btn--loading" data-loading="spinner" title="Show spinner">
@@ -2196,7 +2196,7 @@ function createPanel(): HTMLElement {
             <button aria-label="History" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-history" title="View outreach history">
               ${ICONS.scroll} History
             </button>
-            <button aria-label="Context" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-context" title="View user context">
+            <button aria-label="Context" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-context" title="View personal context">
               ${ICONS.brain} Context
             </button>
             <button aria-label="Timing" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-timing" title="View timing patterns">
@@ -2233,7 +2233,7 @@ function createPanel(): HTMLElement {
         </div>
         
         <div class="dev-subsection">
-          <span class="dev-label">Features & Tools</span>
+          <span class="dev-label">Capabilities & Tools</span>
           <div class="dev-dashboard-links">
             ${renderDashboardLinks(FEATURE_TOOL_LINKS)}
             <button aria-label="EvalOps" class="dev-dashboard-link" data-action="open-evalops" title="EvalOps Dashboard (Cmd+Shift+E)">
@@ -2300,8 +2300,8 @@ function createPanel(): HTMLElement {
         <div class="dev-subsection">
           <span class="dev-label">Conversation Flow</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="Volume" class="dev-expression-btn dev-expression-btn--narrative" data-beat="user_starts_speaking" title="User speaking">
-              ${ICONS.speaker} User Speaks
+            <button aria-label="Caller Speaks" class="dev-expression-btn dev-expression-btn--narrative" data-beat="user_starts_speaking" title="Caller speaking">
+              ${ICONS.speaker} Caller Speaks
             </button>
             <button aria-label="Thinking" class="dev-expression-btn dev-expression-btn--narrative" data-beat="thinking" title="Thinking">
               ${ICONS.thinking} Thinking
@@ -2499,7 +2499,7 @@ function createPanel(): HTMLElement {
     btn.addEventListener('click', () => {
       const reaction = (btn as HTMLElement).dataset.reaction;
       if (reaction) {
-        triggerReaction(reaction as 'happy' | 'curious' | 'empathy' | 'laugh' | 'surprise');
+        triggerReaction(reaction);
       }
     });
   });
@@ -3650,7 +3650,7 @@ function updateSubscriptionStatusDisplay(): void {
   const enabled = getSubscriptionEnabled();
   const whitelist = getWhitelistIds();
 
-  let status = '';
+  let status: string;
   if (bypass) {
     status = '${ICONS.unlock} BYPASSED (Admin Mode)';
   } else if (!enabled) {
@@ -3923,7 +3923,7 @@ function triggerWink(): void {
       { transform: 'scale(1)' },
     ],
     {
-      duration: 400,
+      duration: DURATION.MODERATE,
       easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
     }
   );
@@ -3943,7 +3943,7 @@ function triggerCuriousTilt(): void {
       { transform: 'rotate(0deg)' },
     ],
     {
-      duration: 800,
+      duration: DURATION.CELEBRATION,
       easing: 'ease-in-out',
     }
   );
@@ -3963,7 +3963,7 @@ function triggerSecretSmile(): void {
       { transform: 'scale(1)' },
     ],
     {
-      duration: 1000,
+      duration: DURATION.DRAMATIC,
       easing: 'ease-in-out',
     }
   );
@@ -3986,7 +3986,7 @@ function triggerSleepy(): void {
       { transform: 'scale(1) translateY(0)' },
     ],
     {
-      duration: 1500,
+      duration: DURATION.GLACIAL,
       easing: 'ease-in-out',
     }
   );
@@ -4002,7 +4002,7 @@ function triggerSleepy(): void {
         { transform: 'scaleY(1)' },
       ],
       {
-        duration: 1500,
+        duration: DURATION.GLACIAL,
         easing: 'ease-in-out',
       }
     );
@@ -4030,7 +4030,7 @@ function triggerExpression(expression: string): void {
           { transform: 'translateX(2px) rotate(1deg)', offset: 0.4 },
           { transform: 'translateX(0) rotate(0deg)' },
         ],
-        { duration: 500, easing: 'ease-in-out' }
+        { duration: DURATION.SLOWEST, easing: 'ease-in-out' }
       );
       break;
 
@@ -4070,7 +4070,7 @@ function triggerExpression(expression: string): void {
           { transform: 'scale(0.95)', offset: 0.5 },
           { transform: 'scale(1)' },
         ],
-        { duration: 600, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.SLOW * 2, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       break;
 
@@ -4511,7 +4511,7 @@ function triggerGreeting(greeting: string): void {
           { transform: 'scale(1.05) rotate(3deg)', offset: 0.6 },
           { transform: 'scale(1) rotate(0deg)' },
         ],
-        { duration: 800, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.CELEBRATION, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       log.info('Morning greeting triggered');
       break;
@@ -4525,7 +4525,7 @@ function triggerGreeting(greeting: string): void {
           { transform: 'scale(1.03)', offset: 0.5 },
           { transform: 'scale(1)' },
         ],
-        { duration: 1500, easing: 'ease-in-out' }
+        { duration: DURATION.GLACIAL, easing: 'ease-in-out' }
       );
       presenceUI.nod();
       log.info('Evening greeting triggered');
@@ -4703,7 +4703,7 @@ function triggerDramatic(dramatic: string): void {
           { transform: 'scale(0.95, 1.05) translateY(-5px)', offset: 0.7 },
           { transform: 'scale(1, 1) translateY(0)' },
         ],
-        { duration: 600, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.SLOW * 2, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       log.info('Dramatic bounce triggered');
       break;
@@ -4724,7 +4724,7 @@ function triggerDramatic(dramatic: string): void {
           { transform: 'rotate(3deg)', offset: 0.8 },
           { transform: 'rotate(0deg)' },
         ],
-        { duration: 800, easing: 'ease-out' }
+        { duration: DURATION.CELEBRATION, easing: 'ease-out' }
       );
       log.info('Excited wobble triggered');
       break;
@@ -4746,7 +4746,7 @@ function triggerDramatic(dramatic: string): void {
           { transform: 'scale(1.05) rotate(-3deg) translateY(-4px)', offset: 0.6 },
           { transform: 'scale(1) rotate(0deg) translateY(0)' },
         ],
-        { duration: 500, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.SLOWEST, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       presenceUI.attentiveLean();
       log.info('Perky attention triggered');
@@ -4780,7 +4780,7 @@ function triggerRingEffect(ring: string): void {
             { transform: 'scale(1.02)', offset: 0.45 },
             { transform: 'scale(1)' },
           ],
-          { duration: 1000, easing: 'ease-out' }
+          { duration: DURATION.DRAMATIC, easing: 'ease-out' }
         );
       }, 1000);
       presenceUI.setVoiceEmotion('calm');
@@ -4799,7 +4799,7 @@ function triggerRingEffect(ring: string): void {
             { transform: 'scale(1.03)', offset: 0.6 },
             { transform: 'scale(1)' },
           ],
-          { duration: 500, easing: 'ease-out' }
+          { duration: DURATION.SLOWEST, easing: 'ease-out' }
         );
       }, 500);
       presenceUI.setVoiceEmotion('excited');
@@ -4824,7 +4824,7 @@ function triggerRingEffect(ring: string): void {
             { boxShadow: '0 0 30px 15px var(--persona-glow, rgba(74, 103, 65, 0.6))', offset: 0.5 },
             { boxShadow: '0 0 0 0 var(--persona-glow, rgba(74, 103, 65, 0.4))' },
           ],
-          { duration: 1500, easing: 'ease-in-out' }
+          { duration: DURATION.GLACIAL, easing: 'ease-in-out' }
         );
       }
       // Also pulse the avatar itself
@@ -4837,7 +4837,7 @@ function triggerRingEffect(ring: string): void {
           },
           { filter: 'brightness(1) drop-shadow(0 0 0 transparent)' },
         ],
-        { duration: 1500, easing: 'ease-in-out' }
+        { duration: DURATION.GLACIAL, easing: 'ease-in-out' }
       );
       log.info('Aura pulse triggered');
       break;
@@ -4911,7 +4911,7 @@ function triggerReaction(reaction: string): void {
           { transform: 'scale(1.05) rotate(-3deg)', offset: 0.75 },
           { transform: 'scale(1) rotate(0deg)' },
         ],
-        { duration: 800, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.CELEBRATION, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       log.info('Celebrate triggered');
       break;
@@ -4922,7 +4922,7 @@ function triggerReaction(reaction: string): void {
     case 'empathy':
     case 'laugh':
     case 'surprise':
-      avatarFeedback.react(reaction as 'happy' | 'curious' | 'empathy' | 'laugh' | 'surprise');
+      avatarFeedback.react(reaction);
       log.info({ reaction }, '${ICONS.party} Fun reaction triggered');
       break;
 
@@ -4977,7 +4977,7 @@ function triggerRippleEffect(ripple: string): void {
           { transform: 'scale(1.15)', offset: 0.3 },
           { transform: 'scale(1)' },
         ],
-        { duration: 600, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.SLOW * 2, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       trackedTimeout(() => void celebrationBurst(), 300);
       log.info('BIG celebration triggered');
@@ -5026,7 +5026,7 @@ function createRipple(x: number, y: number, count = 1, delay = 0): void {
           },
         ],
         {
-          duration: 800,
+          duration: DURATION.CELEBRATION,
           easing: 'ease-out',
           fill: 'forwards',
         }
@@ -5110,13 +5110,14 @@ function triggerSound(sound: string): void {
 
 function triggerMessage(message: string): void {
   switch (message) {
+    case 'caller':
     case 'user':
       // Dispatch a test user transcript
       window.dispatchEvent(
         new CustomEvent('ferni:transcript', {
           detail: {
             type: 'user',
-            text: 'This is a test user message from the dev panel!',
+            text: 'This is a test caller message from the dev panel!',
           },
         })
       );
@@ -5604,7 +5605,7 @@ function triggerStreakCelebration(days: number): void {
           { transform: 'scale(1.05) rotate(-3deg)', offset: 0.75 },
           { transform: 'scale(1) rotate(0deg)' },
         ],
-        { duration: 1000, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        { duration: DURATION.DRAMATIC, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
       break;
     case 'epic':
@@ -5723,7 +5724,7 @@ function installDevFetchWrapper(): void {
   if (window.__devFetch) return; // Already installed
 
   // Save original fetch
-  window.__originalFetch = window.fetch;
+  window.__originalFetch = window.fetch.bind(window);
 
   // Create wrapper that adds delay
   window.__devFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -5819,16 +5820,7 @@ function viewStorage(): void {
     }
   });
 
-  // NOTE: Using console.group/log intentionally here for developer debugging
-  // This is a dev-only feature that displays structured data in browser console
-  // eslint-disable-next-line no-console
-  console.group('${ICONS.package} Ferni Storage');
-  ferniKeys.forEach((key) => {
-    // eslint-disable-next-line no-console
-    console.log(`${key}:`, storageData[key]);
-  });
-  // eslint-disable-next-line no-console
-  console.groupEnd();
+  log.info({ keys: ferniKeys, storage: storageData }, 'Ferni Storage');
   avatarFeedback.info(`${ferniKeys.length} items logged to console`);
 }
 
@@ -5902,12 +5894,7 @@ function exportStorage(): void {
   });
 
   const jsonData = JSON.stringify(exportData, null, 2);
-
-  // NOTE: Using console.log intentionally for developer debugging/export
-  // eslint-disable-next-line no-console
-  console.log('${ICONS.upload} EXPORT DATA (copy this):');
-  // eslint-disable-next-line no-console
-  console.log(jsonData);
+  log.info({ exportData: jsonData }, 'EXPORT DATA');
 
   // Also copy to clipboard if possible
   navigator.clipboard
@@ -6814,7 +6801,7 @@ function injectStyles(): void {
       margin: -8px 0 12px;
     }
     
-    /* FTUE (First-Time User Experience) */
+    /* FTUE (First-Time Experience) */
     .dev-ftue-info {
       background: rgba(74, 103, 65, 0.15);
       border: 1px solid rgba(74, 103, 65, 0.3);

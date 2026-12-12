@@ -408,7 +408,7 @@ function buildSmallMultiples(
 ): VisualizationResult {
   container.replaceChildren();
 
-  const { datasets, labels, sharedScale = true, showDifferences = false, layout = 'row', annotations = 'minimal' } = config;
+  const { datasets, labels, showDifferences = false, layout = 'row', annotations = 'minimal' } = config;
 
   // Validate we have matching datasets and labels
   if (datasets.length !== labels.length || datasets.length < 2) {

@@ -225,7 +225,7 @@ class TrophyRoom {
         const iconSvg = isLocked
           ? getIcon('lock', 24)
           : getIcon(definition.icon as keyof typeof MOMENT_ICONS, 32);
-        const badgeName = isLocked ? '???' : t((definition as any).nameKey);
+        const badgeName = isLocked ? '???' : t(definition.nameKey);
 
         return `
           <div
@@ -298,9 +298,9 @@ class TrophyRoom {
     this.detailModal.className = 'trophy-room__detail';
     this.detailModal.setAttribute('role', 'dialog');
     this.detailModal.setAttribute('aria-modal', 'true');
-    const defAny = definition as any;
-    const badgeName = defAny.nameKey ? t(defAny.nameKey) : badge.name;
-    const badgeDesc = defAny.descriptionKey ? t(defAny.descriptionKey) : badge.description;
+    const defWithKeys = definition as typeof definition & { nameKey?: string; descriptionKey?: string };
+    const badgeName = defWithKeys.nameKey ? t(defWithKeys.nameKey) : badge.name;
+    const badgeDesc = defWithKeys.descriptionKey ? t(defWithKeys.descriptionKey) : badge.description;
     this.detailModal.setAttribute('aria-label', badgeName);
 
     this.detailModal.innerHTML = `

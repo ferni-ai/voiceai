@@ -1051,7 +1051,7 @@ function renderMainView(content: HTMLElement): void {
   // Attach event listeners
   content.querySelectorAll('[data-action="remove-member"]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
-      const userId = (e.currentTarget as HTMLElement).dataset.userId;
+      const userId = (e.currentTarget as HTMLElement).dataset.memberId;
       const member = household?.members.find((m) => m.userId === userId);
       if (member) {
         memberToRemove = member;
@@ -1194,7 +1194,7 @@ function renderMember(member: HouseholdMember): string {
           <button
             class="household-member__btn household-member__btn--danger"
             data-action="remove-member"
-            data-user-id="${member.userId}"
+            data-member-id="${member.userId}"
             aria-label="Remove ${escapeHtml(member.displayName)}"
             title="${t('household.removeFromHousehold')}"
           >

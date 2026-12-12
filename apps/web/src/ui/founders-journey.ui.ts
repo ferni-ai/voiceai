@@ -59,7 +59,7 @@ let _styleElement: HTMLStyleElement | null = null;
 // ============================================================================
 
 let overlay: HTMLElement | null = null;
-let activeSection: SectionType = 'vision';
+let _activeSection: SectionType = 'vision';
 let previouslyFocusedElement: HTMLElement | null = null;
 let currentStoryIndex = 0;
 let storiesCarouselInterval: ReturnType<typeof setInterval> | null = null;
@@ -277,7 +277,7 @@ function createOverlay(): HTMLElement {
   // Tab navigation
   container.querySelectorAll('.founders-journey-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      const section = (tab as HTMLElement).dataset.section as typeof activeSection;
+      const section = (tab as HTMLElement).dataset.section as typeof _activeSection;
       if (section) switchSection(container, section);
     });
   });
@@ -296,8 +296,8 @@ function createOverlay(): HTMLElement {
   return container;
 }
 
-function switchSection(container: HTMLElement, section: typeof activeSection): void {
-  activeSection = section;
+function switchSection(container: HTMLElement, section: typeof _activeSection): void {
+  _activeSection = section;
 
   // Update tab states
   container.querySelectorAll('.founders-journey-tab').forEach((tab) => {
@@ -315,7 +315,7 @@ function switchSection(container: HTMLElement, section: typeof activeSection): v
   }
 }
 
-function getSectionContent(section: typeof activeSection): string {
+function getSectionContent(section: typeof _activeSection): string {
   switch (section) {
     case 'vision':
       return renderVisionSection();
@@ -332,7 +332,7 @@ function getSectionContent(section: typeof activeSection): string {
   }
 }
 
-function attachSectionListeners(container: HTMLElement, section: typeof activeSection): void {
+function attachSectionListeners(container: HTMLElement, section: typeof _activeSection): void {
   if (section === 'future') {
     // Roadmap feature cards
     container.querySelectorAll('[data-feature-id]').forEach((card) => {
@@ -504,8 +504,8 @@ function renderFutureSection(): string {
           .join('')}
       </div>
 
-      <div class="founders-future-features">
-        <h4 class="founders-features-title">${t('foundersJourney.future.featuresTitle')}</h4>
+      <div class="founders-future-highlights">
+        <h4 class="founders-highlights-title">${t('foundersJourney.future.featuresTitle')}</h4>
         <div class="founders-feature-cards">
           ${features
             .map(
@@ -573,7 +573,7 @@ function renderImpactSection(): string {
           <div class="founders-impact-stat-label">${t('foundersJourney.impact.stats.conversations')}</div>
         </div>
         <div class="founders-impact-stat">
-          <div class="founders-impact-stat-value" data-stat="features" data-end="${featureCount}" data-format="number">${featureCount}</div>
+          <div class="founders-impact-stat-value" data-stat="capabilities" data-end="${featureCount}" data-format="number">${featureCount}</div>
           <div class="founders-impact-stat-label">${t('foundersJourney.impact.stats.features')}</div>
         </div>
       </div>
@@ -804,7 +804,7 @@ function startLiveCounters(): void {
     animateCounter(el, {
       start: 0,
       end: endValue,
-      duration: 1500,
+      duration: DURATION.GLACIAL,
       format,
     });
   });

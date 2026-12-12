@@ -12,6 +12,7 @@
  */
 
 import { createLogger } from './logger.js';
+import { DURATION } from '../config/animation-constants.js';
 
 const log = createLogger('Haptics');
 
@@ -45,17 +46,17 @@ const BASE_PATTERNS = {
 } as const satisfies Record<string, HapticPattern>;
 
 const ORGANIC_PATTERNS = {
-  ferniBreath: { duration: 300, intensity: 2 as const, waveform: [0.2, 0.4, 0.6, 0.8, 1, 0.8, 0.6, 0.4, 0.2, 0] },
-  warmPulse: { duration: 250, intensity: 3 as const, waveform: [0.3, 0.6, 1, 0.6, 0.3, 0] },
-  heartbeat: { duration: 800, intensity: [3, 2] as [HapticIntensity, HapticIntensity], waveform: [0.6, 1, 0, 0, 0.5, 0.8, 0, 0, 0] },
-  slowBreath: { duration: 500, intensity: 2 as const },
-  quickBreath: { duration: 200, intensity: 2 as const },
+  ferniBreath: { duration: DURATION.SLOW, intensity: 2 as const, waveform: [0.2, 0.4, 0.6, 0.8, 1, 0.8, 0.6, 0.4, 0.2, 0] },
+  warmPulse: { duration: DURATION.STANDARD, intensity: 3 as const, waveform: [0.3, 0.6, 1, 0.6, 0.3, 0] },
+  heartbeat: { duration: DURATION.CELEBRATION, intensity: [3, 2] as [HapticIntensity, HapticIntensity], waveform: [0.6, 1, 0, 0, 0.5, 0.8, 0, 0, 0] },
+  slowBreath: { duration: DURATION.SLOWEST, intensity: 2 as const },
+  quickBreath: { duration: DURATION.NORMAL, intensity: 2 as const },
 } as const satisfies Record<string, HapticPattern>;
 
 const CELEBRATION_PATTERNS = {
-  smallWin: { duration: 200, intensity: [2, 1, 1] as [HapticIntensity, HapticIntensity, HapticIntensity] },
-  bigWin: { duration: 400, intensity: [3, 4, 2, 2, 1] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
-  streakAchieved: { duration: 500, intensity: [2, 2, 2, 3] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
+  smallWin: { duration: DURATION.NORMAL, intensity: [2, 1, 1] as [HapticIntensity, HapticIntensity, HapticIntensity] },
+  bigWin: { duration: DURATION.MODERATE, intensity: [3, 4, 2, 2, 1] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
+  streakAchieved: { duration: DURATION.SLOWEST, intensity: [2, 2, 2, 3] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
 } as const satisfies Record<string, HapticPattern>;
 
 // =============================================================================
@@ -73,40 +74,40 @@ interface PersonaHapticSignature {
 const PERSONA_HAPTICS = {
   ferni: {
     signature: 'ferniBreath',
-    speaking: { duration: 300, intensity: 2 as const },
+    speaking: { duration: DURATION.SLOW, intensity: 2 as const },
     acknowledgment: { duration: 40, intensity: 2 as const, gap: 40 },
-    insight: { duration: 300, intensity: 3 as const },
-    celebration: { duration: 250, intensity: 3 as const },
+    insight: { duration: DURATION.SLOW, intensity: 3 as const },
+    celebration: { duration: DURATION.STANDARD, intensity: 3 as const },
   },
   peter: {
     signature: 'quickBreath',
-    speaking: { duration: 200, intensity: 2 as const },
-    acknowledgment: { duration: 300, intensity: [3, 2, 2, 1] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
+    speaking: { duration: DURATION.NORMAL, intensity: 2 as const },
+    acknowledgment: { duration: DURATION.SLOW, intensity: [3, 2, 2, 1] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
     insight: { duration: 350, intensity: 4 as const },
   },
   alex: {
     signature: 'warmPulse',
     speaking: { duration: 350, intensity: 2 as const },
     acknowledgment: { duration: 15, intensity: 2 as const },
-    insight: { duration: 250, intensity: 3 as const },
+    insight: { duration: DURATION.STANDARD, intensity: 3 as const },
   },
   maya: {
     signature: 'steadyRhythm',
-    speaking: { duration: 300, intensity: 2 as const },
+    speaking: { duration: DURATION.SLOW, intensity: 2 as const },
     acknowledgment: { duration: 20, intensity: 3 as const },
-    insight: { duration: 400, intensity: [1, 2, 2] as [HapticIntensity, HapticIntensity, HapticIntensity] },
+    insight: { duration: DURATION.MODERATE, intensity: [1, 2, 2] as [HapticIntensity, HapticIntensity, HapticIntensity] },
   },
   jordan: {
     signature: 'bounce',
-    speaking: { duration: 250, intensity: 2 as const },
+    speaking: { duration: DURATION.STANDARD, intensity: 2 as const },
     acknowledgment: { duration: 350, intensity: [2, 2, 3, 2] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
-    celebration: { duration: 500, intensity: 4 as const },
+    celebration: { duration: DURATION.SLOWEST, intensity: 4 as const },
   },
   nayan: {
     signature: 'deepBreath',
-    speaking: { duration: 600, intensity: 2 as const },
-    acknowledgment: { duration: 600, intensity: 3 as const },
-    insight: { duration: 400, intensity: 3 as const },
+    speaking: { duration: DURATION.SLOW * 2, intensity: 2 as const },
+    acknowledgment: { duration: DURATION.SLOW * 2, intensity: 3 as const },
+    insight: { duration: DURATION.MODERATE, intensity: 3 as const },
   },
 } as const satisfies Record<PersonaId, PersonaHapticSignature>;
 
@@ -115,11 +116,11 @@ const PERSONA_HAPTICS = {
 // =============================================================================
 
 const EMOTIONAL_HAPTICS = {
-  empathy: { duration: 300, intensity: 3 as const },
-  encouragement: { duration: 200, intensity: 2 as const },
-  understanding: { duration: 500, intensity: 2 as const },
-  concern: { duration: 400, intensity: 2 as const },
-  celebration: { duration: 400, intensity: 3 as const },
+  empathy: { duration: DURATION.SLOW, intensity: 3 as const },
+  encouragement: { duration: DURATION.NORMAL, intensity: 2 as const },
+  understanding: { duration: DURATION.SLOWEST, intensity: 2 as const },
+  concern: { duration: DURATION.MODERATE, intensity: 2 as const },
+  celebration: { duration: DURATION.MODERATE, intensity: 3 as const },
   curiosity: { duration: 180, intensity: 2 as const },
 } as const satisfies Record<EmotionalState, HapticPattern>;
 
@@ -362,7 +363,7 @@ class HapticsEngine {
 
   /** Connection lost */
   connectionLost(): void {
-    this.play({ duration: 300, intensity: [2, 1] as HapticIntensity[] });
+    this.play({ duration: DURATION.SLOW, intensity: [2, 1] as HapticIntensity[] });
   }
 
   // ===========================================================================

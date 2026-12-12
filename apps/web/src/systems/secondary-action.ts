@@ -15,7 +15,6 @@
  */
 
 import { DURATION, EASING } from '../config/animation-constants.js';
-import { calculateSpring, type SpringConfig } from './physics.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -379,7 +378,7 @@ const DEFAULT_REACTIONS: ReactionRule[] = [
       {
         type: 'pulse',
         target: '.success-icon, [data-success]',
-        delay: 50,
+        delay: DURATION.MICRO,
         duration: DURATION.NORMAL,
         intensity: 0.7,
         easing: EASING.SPRING,
@@ -410,7 +409,7 @@ const DEFAULT_REACTIONS: ReactionRule[] = [
       {
         type: 'pulse',
         target: '.error-icon, [data-error]',
-        delay: 100,
+        delay: DURATION.FASTER,
         duration: DURATION.FAST,
         intensity: 0.5,
         easing: 'ease-out',
@@ -435,7 +434,7 @@ const DEFAULT_REACTIONS: ReactionRule[] = [
       {
         type: 'bounce',
         target: '.badge, .notification-count',
-        delay: 100,
+        delay: DURATION.FASTER,
         duration: DURATION.FAST,
         intensity: 0.6,
         easing: EASING.SPRING,
@@ -457,7 +456,7 @@ const DEFAULT_REACTIONS: ReactionRule[] = [
       // Shadow expands
       {
         type: 'shadow-deepen',
-        delay: 50,
+        delay: DURATION.MICRO,
         duration: DURATION.NORMAL,
         intensity: 0.7,
         easing: 'ease-out',
@@ -485,7 +484,7 @@ const DEFAULT_REACTIONS: ReactionRule[] = [
       // Gentle arrival bounce
       {
         type: 'squeeze',
-        delay: 50,
+        delay: DURATION.MICRO,
         duration: DURATION.NORMAL,
         intensity: 0.4,
         easing: EASING.SPRING,

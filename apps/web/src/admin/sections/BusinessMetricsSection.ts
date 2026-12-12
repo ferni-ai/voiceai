@@ -72,7 +72,7 @@ export function render(): string {
         <div class="header-actions" role="button" tabindex="0">
           <span class="live-indicator" role="status" aria-live="polite" aria-atomic="true">
             <span class="live-dot" aria-hidden="true"></span>
-            <span id="concurrent-count" aria-label="Active users now">--</span> active now
+            <span id="concurrent-count" aria-label="Active members now">--</span> active now
           </span>
           <button class="btn-secondary" data-bm-refresh aria-label="Refresh business metrics">
             <span aria-hidden="true">${ICONS.refresh}</span> Refresh
@@ -86,7 +86,7 @@ export function render(): string {
           <div class="metric-icon" aria-hidden="true">${ICONS.team}</div>
           <div class="metric-content">
             <div class="metric-value" id="dau-value" aria-describedby="dau-label">--</div>
-            <div class="metric-label" id="dau-label">Daily Active Users</div>
+            <div class="metric-label" id="dau-label">Daily Active Members</div>
             <div class="metric-trend" id="dau-trend" role="status" aria-live="polite"></div>
           </div>
         </article>
@@ -95,7 +95,7 @@ export function render(): string {
           <div class="metric-icon" aria-hidden="true">${ICONS.chart}</div>
           <div class="metric-content">
             <div class="metric-value" id="wau-value" aria-describedby="wau-label">--</div>
-            <div class="metric-label" id="wau-label">Weekly Active Users</div>
+            <div class="metric-label" id="wau-label">Weekly Active Members</div>
           </div>
         </article>
 
@@ -103,7 +103,7 @@ export function render(): string {
           <div class="metric-icon" aria-hidden="true">${ICONS.chart}</div>
           <div class="metric-content">
             <div class="metric-value" id="mau-value" aria-describedby="mau-label">--</div>
-            <div class="metric-label" id="mau-label">Monthly Active Users</div>
+            <div class="metric-label" id="mau-label">Monthly Active Members</div>
           </div>
         </article>
 
@@ -189,26 +189,26 @@ export function render(): string {
         </section>
       </div>
 
-      <!-- User Breakdown -->
+      <!-- Member Breakdown -->
       <section class="subsection" aria-labelledby="breakdown-heading">
-        <h3 id="breakdown-heading"><span aria-hidden="true">${ICONS.team}</span> User Breakdown (Today)</h3>
-        <div class="user-breakdown" id="user-breakdown" role="figure" aria-labelledby="breakdown-heading">
-          <div class="breakdown-bar" role="img" aria-label="User breakdown bar chart">
-            <div class="bar-segment new" id="new-users-bar" style="width: 0%" role="presentation" aria-hidden="true"></div>
-            <div class="bar-segment returning" id="returning-users-bar" style="width: 0%" role="presentation" aria-hidden="true"></div>
+        <h3 id="breakdown-heading"><span aria-hidden="true">${ICONS.team}</span> Member Breakdown (Today)</h3>
+        <div class="member-breakdown" id="member-breakdown" role="figure" aria-labelledby="breakdown-heading">
+          <div class="breakdown-bar" role="img" aria-label="Member breakdown bar chart">
+            <div class="bar-segment new" id="new-members-bar" style="width: 0%" role="presentation" aria-hidden="true"></div>
+            <div class="bar-segment returning" id="returning-members-bar" style="width: 0%" role="presentation" aria-hidden="true"></div>
           </div>
           <div class="breakdown-legend" role="list">
             <span class="legend-item new" role="listitem">
               <span class="legend-dot" aria-hidden="true"></span>
-              New: <span id="new-users-count" aria-label="New users count">0</span>
+              New: <span id="new-members-count" aria-label="New members count">0</span>
             </span>
             <span class="legend-item returning" role="listitem">
               <span class="legend-dot" aria-hidden="true"></span>
-              Returning: <span id="returning-users-count" aria-label="Returning users count">0</span>
+              Returning: <span id="returning-members-count" aria-label="Returning members count">0</span>
             </span>
           </div>
           <!-- Screen reader summary -->
-          <p class="sr-only" id="breakdown-summary" aria-live="polite">User breakdown: Loading data...</p>
+          <p class="sr-only" id="breakdown-summary" aria-live="polite">Member breakdown: Loading data...</p>
         </div>
       </section>
 
@@ -391,7 +391,7 @@ export function render(): string {
         background: var(--color-semantic-warning);
       }
 
-      .user-breakdown {
+      .member-breakdown {
         padding: var(--space-md);
         background: var(--color-bg-secondary);
         border-radius: var(--radius-md);
@@ -610,7 +610,7 @@ function updateUI(analytics: AnalyticsSummary): void {
   const concurrentEl = document.getElementById('concurrent-count');
   if (concurrentEl) {
     concurrentEl.textContent = analytics.currentConcurrent.toString();
-    concurrentEl.setAttribute('aria-label', `${analytics.currentConcurrent} users active now`);
+    concurrentEl.setAttribute('aria-label', `${analytics.currentConcurrent} members active now`);
   }
 
   // Top personas with accessible list items
@@ -665,11 +665,11 @@ function updateUI(analytics: AnalyticsSummary): void {
     hourChartEl.setAttribute('aria-label', `Sessions by hour bar chart. Total: ${totalSessions} sessions. Peak hour: ${peakHour}:00`);
   }
 
-  // User breakdown with accessible summary
-  const newUsersBar = document.getElementById('new-users-bar') as HTMLElement;
-  const returningUsersBar = document.getElementById('returning-users-bar') as HTMLElement;
-  const newUsersCount = document.getElementById('new-users-count');
-  const returningUsersCount = document.getElementById('returning-users-count');
+  // Member breakdown with accessible summary
+  const newUsersBar = document.getElementById('new-members-bar') as HTMLElement;
+  const returningUsersBar = document.getElementById('returning-members-bar') as HTMLElement;
+  const newUsersCount = document.getElementById('new-members-count');
+  const returningUsersCount = document.getElementById('returning-members-count');
   const breakdownSummary = document.getElementById('breakdown-summary');
 
   const totalUsers = analytics.today.newUsers + analytics.today.returningUsers;
@@ -678,15 +678,15 @@ function updateUI(analytics: AnalyticsSummary): void {
     const returningPct = (analytics.today.returningUsers / totalUsers) * 100;
     if (newUsersBar) {
       newUsersBar.style.width = `${newPct}%`;
-      newUsersBar.setAttribute('aria-label', `New users: ${newPct.toFixed(1)}%`);
+      newUsersBar.setAttribute('aria-label', `New members: ${newPct.toFixed(1)}%`);
     }
     if (returningUsersBar) {
       returningUsersBar.style.width = `${returningPct}%`;
-      returningUsersBar.setAttribute('aria-label', `Returning users: ${returningPct.toFixed(1)}%`);
+      returningUsersBar.setAttribute('aria-label', `Returning members: ${returningPct.toFixed(1)}%`);
     }
     // Update screen reader summary
     if (breakdownSummary) {
-      breakdownSummary.textContent = `User breakdown: ${analytics.today.newUsers} new users (${newPct.toFixed(1)}%), ${analytics.today.returningUsers} returning users (${returningPct.toFixed(1)}%)`;
+      breakdownSummary.textContent = `Member breakdown: ${analytics.today.newUsers} new members (${newPct.toFixed(1)}%), ${analytics.today.returningUsers} returning members (${returningPct.toFixed(1)}%)`;
     }
   }
   if (newUsersCount) newUsersCount.textContent = analytics.today.newUsers.toString();

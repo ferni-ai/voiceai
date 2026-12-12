@@ -19,6 +19,7 @@ import { createLogger } from '../../utils/logger.js';
 import { createTimeoutTracker } from '../../utils/tracked-timeout.js';
 import type { MicroExpression, MicroExpressionTriggerContent } from '../types.js';
 import { getAvatarSoul } from '../utils/avatar-soul-loader.js';
+import { DURATION } from '../../config/animation-constants.js';
 
 const log = createLogger('MicroExpressions');
 const { trackedTimeout, clearAll: clearMicroExpressionTimers } = createTimeoutTracker();
@@ -77,7 +78,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   // Memory callback - when something triggers shared history
   memory_spark: {
     expression: 'remembering',
-    duration: 100,
+    duration: DURATION.FASTER,
     intensity: 0.5,
     probability: 0.8,
   },
@@ -125,7 +126,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   // Micro-delight when user achieves something
   delight_flash: {
     expression: 'pleased',
-    duration: 100,
+    duration: DURATION.FASTER,
     intensity: 0.5,
     probability: 0.9,
   },
@@ -217,7 +218,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   // Steady presence - for loneliness/isolation, "I'm here with you"
   steady_presence: {
     expression: 'attentive',
-    duration: 150,
+    duration: DURATION.FAST,
     intensity: 0.5,
     probability: 0.9,
   },
@@ -249,7 +250,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   // Comeback recognition - celebrating progress in rebuilding
   comeback_recognition: {
     expression: 'proud',
-    duration: 100,
+    duration: DURATION.FASTER,
     intensity: 0.55,
     probability: 0.9,
   },

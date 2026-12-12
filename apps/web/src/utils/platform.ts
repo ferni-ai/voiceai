@@ -187,7 +187,7 @@ export async function storeSet(key: string, value: unknown): Promise<void> {
  */
 export async function initPlatform(): Promise<void> {
   const p = platform();
-  log.info(`🌐 Platform detected: ${p}`);
+  log.info(`🌐 Runtime target detected: ${p}`);
 
   if (isElectron()) {
     // Sync with system theme

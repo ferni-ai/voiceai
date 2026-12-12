@@ -134,7 +134,9 @@ describe('design-system ESLint ratchet', () => {
   it('fails when every rule goes quiet (all turned off or set to warn)', () => {
     const quiet = run({});
     expect(quiet.status).toBe(1);
-    for (const rule of Object.keys(baseline))
+    const activeRules = Object.keys(baseline).filter((r) => (baseline[r] ?? 0) > 0);
+    expect(activeRules.length).toBeGreaterThan(0);
+    for (const rule of activeRules)
       expect(quiet.stdout).toContain(`"${rule}" reported nothing`);
   });
 
@@ -157,12 +159,12 @@ describe('design-system ESLint ratchet', () => {
     ]);
   });
 
-  it('holds the web baseline the same way: a quiet rule there fails too', () => {
+  it('holds the web baseline at zero and fails any new error', () => {
+    expect(run({}, 'webEslint').status).toBe(0);
     expect(run(webBaseline, 'webEslint').status).toBe(0);
-    const { 'prefer-const': _off, ...rest } = webBaseline;
-    const quiet = run(rest, 'webEslint');
-    expect(quiet.status).toBe(1);
-    expect(quiet.stdout).toContain('"prefer-const" reported nothing (baseline 1)');
+    const more = run({ 'prefer-const': 1 }, 'webEslint');
+    expect(more.status).toBe(1);
+    expect(more.stdout).toContain('"prefer-const" errors rose');
   });
 
   it('survives the main ratchet rewriting the baseline file (--init / --update)', () => {

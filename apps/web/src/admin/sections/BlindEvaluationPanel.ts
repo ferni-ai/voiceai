@@ -27,7 +27,7 @@ const log = createLogger('BlindEvaluationPanel');
  */
 function escapeHtml(str: unknown): string {
   if (str === null || str === undefined) return '';
-  const s = String(str);
+  const s = typeof str === 'string' ? str : typeof str === 'number' || typeof str === 'boolean' ? String(str) : JSON.stringify(str);
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -205,8 +205,8 @@ function renderEvaluationForm(): string {
       </div>
 
       <div class="bep-scenario-context">
-        <h4>User Input</h4>
-        <p class="bep-user-input">${escapeHtml(scenario.userInput)}</p>
+        <h4>Prompt Input</h4>
+        <p class="bep-prompt-input">${escapeHtml(scenario.userInput)}</p>
       </div>
 
       <div class="bep-responses">
@@ -385,7 +385,7 @@ function getStyles(): string {
         border-radius: var(--radius-md);
         margin-bottom: var(--space-lg);
       }
-      .bep-user-input {
+      .bep-prompt-input {
         font-style: italic;
         color: var(--color-text-secondary);
       }

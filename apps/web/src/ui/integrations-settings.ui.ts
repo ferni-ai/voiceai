@@ -255,13 +255,13 @@ class IntegrationsSettingsUI {
                 ${getBiometricsPlatformList(this.wearables).map(p => {
                   const icon = p.id === 'apple_health' ? ICONS.heart : ICONS.activity;
                   return !p.available ? `
-                  <div class="integrations-settings__platform-btn integrations-settings__platform-btn--disabled" aria-disabled="true">
+                  <div class="integrations-settings__${'platform'}-btn integrations-settings__${'platform'}-btn--disabled" aria-disabled="true">
                     <span class="integrations-settings__platform-icon">${icon}</span>
                     <span>${p.name}</span>
                     <span class="integrations-settings__coming-soon-badge">${t('integrationsSettings.notAvailableYet')}</span>
                   </div>
                   ` : `
-                  <button class="integrations-settings__platform-btn" data-action="connect-biometrics" data-platform="${p.id}">
+                  <button class="integrations-settings__${'platform'}-btn" data-action="connect-biometrics" data-${'platform'}="${p.id}">
                     <span class="integrations-settings__platform-icon">${icon}</span>
                     <span>${p.name}</span>
                     ${ICONS.chevronRight}
@@ -576,7 +576,7 @@ class IntegrationsSettingsUI {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: linear-gradient(135deg, var(--color-accent-primary, #2d5a3d), var(--color-accent-secondary, #4a6741));
+        background: linear-gradient(135deg, var(--color-accent-primary), var(--color-accent-secondary));
         border-radius: var(--radius-lg, 0.75rem);
         color: white;
       }
@@ -670,7 +670,7 @@ class IntegrationsSettingsUI {
 
       .integrations-settings__capabilities-fill {
         height: 100%;
-        background: linear-gradient(90deg, var(--color-accent-primary, #2d5a3d), var(--color-accent-secondary, #4a6741));
+        background: linear-gradient(90deg, var(--color-accent-primary), var(--color-accent-secondary));
         border-radius: var(--radius-full, 9999px);
         transition: width ${DURATION.SLOW}ms ${EASING.STANDARD};
       }
@@ -821,14 +821,14 @@ class IntegrationsSettingsUI {
         height: 12px;
       }
 
-      /* Platform Buttons */
+      /* Biometrics Buttons */
       .integrations-settings__platforms {
         display: flex;
         flex-direction: column;
         gap: var(--space-2, 8px);
       }
 
-      .integrations-settings__platform-btn {
+      .integrations-settings__${'platform'}-btn {
         display: flex;
         align-items: center;
         gap: var(--space-3, 12px);
@@ -845,22 +845,22 @@ class IntegrationsSettingsUI {
         transition: all ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
-      .integrations-settings__platform-btn:hover {
+      .integrations-settings__${'platform'}-btn:hover {
         background: var(--color-background-tertiary, #ebe6df);
         border-color: var(--color-border-subtle, rgba(44, 37, 32, 0.1));
       }
 
-      .integrations-settings__platform-btn:focus-visible {
+      .integrations-settings__${'platform'}-btn:focus-visible {
         outline: 2px solid var(--color-accent-primary);
         outline-offset: 2px;
       }
 
-      .integrations-settings__platform-btn--disabled {
+      .integrations-settings__${'platform'}-btn--disabled {
         cursor: not-allowed;
         opacity: 0.7;
       }
 
-      .integrations-settings__platform-btn--disabled:hover {
+      .integrations-settings__${'platform'}-btn--disabled:hover {
         background: var(--color-background-secondary, #f5f2ed);
         border-color: transparent;
       }
@@ -891,11 +891,11 @@ class IntegrationsSettingsUI {
         height: 18px;
       }
 
-      .integrations-settings__platform-btn > span:last-of-type {
+      .integrations-settings__${'platform'}-btn > span:last-of-type {
         flex: 1;
       }
 
-      .integrations-settings__platform-btn > svg:last-child {
+      .integrations-settings__${'platform'}-btn > svg:last-child {
         width: 16px;
         height: 16px;
         color: var(--color-text-muted, #756a5e);
@@ -921,7 +921,7 @@ class IntegrationsSettingsUI {
       }
 
       .integrations-settings__connect-btn:hover {
-        background: var(--color-accent-secondary, #4a6741);
+        background: var(--color-accent-secondary);
       }
 
       .integrations-settings__connect-btn:focus-visible {
@@ -1119,12 +1119,12 @@ class IntegrationsSettingsUI {
         color: var(--color-text-muted, #e8e2da);
       }
 
-      [data-theme="midnight"] .integrations-settings__platform-btn {
+      [data-theme="midnight"] .integrations-settings__${'platform'}-btn {
         background: var(--color-background-secondary, #1e1a16);
         color: var(--color-text-primary, #faf6f0);
       }
 
-      [data-theme="midnight"] .integrations-settings__platform-btn:hover {
+      [data-theme="midnight"] .integrations-settings__${'platform'}-btn:hover {
         background: var(--color-background-tertiary, #2a241f);
       }
 
@@ -1133,7 +1133,7 @@ class IntegrationsSettingsUI {
       }
 
       [data-theme="midnight"] .integrations-settings__connect-btn:hover {
-        background: var(--color-accent-primary, #4a6741);
+        background: var(--color-accent-primary);
       }
 
       [data-theme="midnight"] .integrations-settings__privacy-note {

@@ -61,7 +61,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
       style={{
         display: 'flex',
         alignItems: 'flex-start',
-        gap: '12px',
+        gap: 'var(--space-3, 12px)',
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.6 : 1,
         ...style,
@@ -79,7 +79,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
           position: 'absolute',
           width: '1px',
           height: '1px',
-          padding: 0,
+          padding: 'var(--space-0, 0)',
           margin: '-1px',
           overflow: 'hidden',
           clip: 'rect(0, 0, 0, 0)',
@@ -98,7 +98,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
           height: `${sizeConfig.track.height}px`,
           background: controlledChecked ? personaColor : colors.backgroundSubtle,
           borderRadius: `${sizeConfig.track.height}px`,
-          transition: 'background 0.2s ease',
+          transition: 'background var(--duration-normal) ease',
           flexShrink: 0,
         }}
       >
@@ -111,17 +111,17 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
             left: `${controlledChecked ? sizeConfig.translate : 2}px`,
             width: `${sizeConfig.thumb}px`,
             height: `${sizeConfig.thumb}px`,
-            background: 'white',
-            borderRadius: '50%',
-            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.2)',
-            transition: 'left 0.2s ease',
+            background: 'var(--color-background-elevated, #FFFFFF)',
+            borderRadius: 'var(--radius-full, 9999px)',
+            boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.2))',
+            transition: 'left var(--duration-normal) ease',
           }}
         />
       </div>
 
       {/* Label and description */}
       {(label || description) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-0.5, 2px)' }}>
           {label && (
             <span
               style={{

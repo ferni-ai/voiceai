@@ -11,7 +11,7 @@
 import { t } from '../i18n/index.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
-
+import { DURATION } from '../config/animation-constants.js';
 const log = createLogger('MoodUI');
 
 // FIX BUG: Track all setTimeout calls for proper cleanup
@@ -355,7 +355,7 @@ function addChristmasTreeDecoration(): void {
       // Simple fade in for reduced motion
       decoration.animate(
         [{ opacity: 0 }, { opacity: 1 }],
-        { duration: 200, fill: 'forwards' }
+        { duration: DURATION.NORMAL, fill: 'forwards' }
       );
       return;
     }

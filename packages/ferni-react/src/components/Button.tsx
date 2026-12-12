@@ -88,7 +88,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         className={classes}
         disabled={disabled || loading}
         onClick={handleClick}
-        style={style}
+        style={{ userSelect: 'none', ...style }}
         {...props}
       >
         {loading ? (
@@ -114,12 +114,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
           font-weight: 600;
           cursor: pointer;
           transition: all 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
-          user-select: none;
           -webkit-tap-highlight-color: transparent;
         }
         
         .ferni-button:focus-visible {
-          outline: 2px solid #4a6741;
+          outline: 2px solid var(--color-accent-primary);
           outline-offset: 2px;
         }
         
@@ -145,40 +144,40 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         
         /* Variants */
         .ferni-button--default {
-          background: #f5f3f0;
-          color: #2C2520;
+          background: var(--color-background-secondary);
+          color: var(--color-text-primary);
         }
         
         .ferni-button--default:hover:not(:disabled) {
-          background: #eae7e3;
+          background: var(--color-background-tertiary);
         }
         
         .ferni-button--primary {
-          background: #4a6741;
-          color: white;
+          background: var(--color-accent-primary);
+          color: var(--color-text-inverse);
         }
         
         .ferni-button--primary:hover:not(:disabled) {
-          background: #3d5a35;
+          background: var(--color-accent-hover);
         }
         
         .ferni-button--secondary {
-          background: white;
-          color: #2C2520;
-          border: 1px solid rgba(44, 37, 32, 0.1);
+          background: var(--color-background-elevated);
+          color: var(--color-text-primary);
+          border: 1px solid var(--color-border-subtle);
         }
         
         .ferni-button--secondary:hover:not(:disabled) {
-          border-color: #4a6741;
+          border-color: var(--color-accent-primary);
         }
         
         .ferni-button--ghost {
           background: transparent;
-          color: #2C2520;
+          color: var(--color-text-primary);
         }
         
         .ferni-button--ghost:hover:not(:disabled) {
-          background: rgba(44, 37, 32, 0.05);
+          background: var(--color-hover-bg);
         }
         
         /* States */

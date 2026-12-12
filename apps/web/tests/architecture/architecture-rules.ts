@@ -160,7 +160,6 @@ export const BASELINE: Readonly<Record<string, readonly string[]>> = {
   ],
   'generated:src/config/expressions.generated.ts': [
     // Callers read generated expressions directly. Fix: import avatar-expressions.ts instead.
-    'src/app/data-message-handlers.ts -> src/config/expressions.generated.ts',
     'src/emotion/emotion-expression-bridge.ts -> src/config/expressions.generated.ts',
     'src/ui/luxo-expressions.ui.ts -> src/config/expressions.generated.ts',
   ],

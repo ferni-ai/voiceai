@@ -1650,7 +1650,7 @@ class VoiceAIApp {
             log.debug('📍 Location prompt dismissed or failed:', err);
           }
         })();
-      }) as EventListener);
+      }));
     });
 
     // 🔊 Voice Enrollment UI - Learn user's voice

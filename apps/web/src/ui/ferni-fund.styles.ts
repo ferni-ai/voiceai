@@ -582,14 +582,14 @@ export const ferniFundStyles = `
 }
 
 /* ============================================
-   USER IMPACT VIEW STYLES
+   MEMBER IMPACT VIEW STYLES
    ============================================ */
 
 .ferni-fund-impact-view {
   text-align: center;
 }
 
-.ferni-fund-user-stats {
+.ferni-fund-member-stats {
   display: flex;
   gap: var(--space-4, 16px);
   justify-content: center;
@@ -723,7 +723,7 @@ export const ferniFundStyles = `
   transform: translateY(-1px);
 }
 
-/* Welcome state for new users */
+/* Welcome state for newcomers */
 .ferni-fund-welcome {
   padding: var(--space-4, 16px) 0;
 }

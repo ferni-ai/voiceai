@@ -266,7 +266,7 @@ export async function connectToVoiceEvents(userId: string): Promise<void> {
 
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = import.meta.env.DEV ? 'localhost:3002' : window.location.host;
-  const wsUrl = `${protocol}//${host}/ws/user-events`;
+  const wsUrl = protocol + '//' + host + '/ws/user-events';
 
   try {
     wsConnection = await openAuthedWebSocket(wsUrl);
@@ -281,7 +281,7 @@ export async function connectToVoiceEvents(userId: string): Promise<void> {
     wsConnection.onmessage = handleMessage;
 
     wsConnection.onerror = (error) => {
-      log.warn({ error: String(error) }, 'Voice events WebSocket error');
+      log.warn({ error: error.type }, 'Voice events WebSocket error');
     };
 
     wsConnection.onclose = (event) => {
@@ -322,7 +322,7 @@ export function disconnectFromVoiceEvents(): void {
 // SSE + POLLING (Firebase Hosting fallback)
 // ============================================================================
 
-function startSSE(userId: string): boolean {
+function _startSSE(userId: string): boolean {
   if (typeof EventSource === 'undefined') {
     return false;
   }
@@ -330,7 +330,7 @@ function startSSE(userId: string): boolean {
   stopSSE();
 
   try {
-    const url = `/api/user-events/stream?userId=${encodeURIComponent(userId)}`;
+    const url = '/api/user-events/stream?userId=' + encodeURIComponent(userId);
     eventSource = new EventSource(url);
 
     eventSource.onopen = () => {
@@ -353,7 +353,7 @@ function startSSE(userId: string): boolean {
 
     eventSource.addEventListener('user_event', (event) => {
       try {
-        const message = JSON.parse((event as MessageEvent).data) as UserEvent;
+        const message = JSON.parse((event).data) as UserEvent;
         processVoiceUserEvent(message);
       } catch (err) {
         log.warn({ error: String(err) }, 'Failed to parse SSE user_event');
@@ -386,7 +386,7 @@ async function pollForEvents(): Promise<void> {
   try {
     const since = lastPollTimestamp || Date.now() - 30_000;
     const response = await apiGet<{ events?: UserEvent[] }>(
-      `/api/user-events/pending?userId=${encodeURIComponent(currentUserId)}&since=${since}`
+      '/api/user-events/pending?userId=' + encodeURIComponent(currentUserId) + '&since=' + String(since)
     );
 
     if (!response.ok || !response.data) return;

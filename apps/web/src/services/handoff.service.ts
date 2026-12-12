@@ -565,7 +565,7 @@ class HandoffService {
       if (this._soundPlayedForCurrentHandoff) {
         try {
           // Play disconnect sound as "failure" indicator
-          await audioService.playSound(SOUND_EFFECTS.DISCONNECT as SoundEffect);
+          await audioService.playSound(SOUND_EFFECTS.DISCONNECT);
           log.debug('Played recovery sound after failed handoff');
         } catch (soundErr) {
           // Non-critical - FIX BUG: Log for debugging even if not re-throwing
@@ -1241,24 +1241,24 @@ class HandoffService {
       soundToPlay = toPersona.handoffSound as SoundEffect;
     } else if (isFirstMeeting && handoff.direction === 'coach-to-team') {
       // First meeting gets dramatic entrance
-      soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE as SoundEffect;
+      soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE;
     } else {
       // Fall back to direction-based sounds
       switch (handoff.direction) {
         case 'jack-to-peter':
-          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_PETER as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_PETER;
           break;
         case 'peter-to-jack':
-          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_JACK as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_JACK;
           break;
         case 'coach-to-team':
-          soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE;
           break;
         case 'team-to-coach':
-          soundToPlay = SOUND_EFFECTS.CONNECT as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.CONNECT;
           break;
         default:
-          soundToPlay = SOUND_EFFECTS.CONNECT as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.CONNECT;
       }
     }
 

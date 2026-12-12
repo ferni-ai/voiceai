@@ -386,7 +386,7 @@ function renderUpgradeOptions(currentTier: string): string {
               <span class="support-ferni-tier-name">${t(tier.nameKey)}</span>
               <span class="support-ferni-tier-price">${t('support.perMonth', { price: formatUsd(tier.monthlyUsd ?? 0) })}</span>
             </div>
-            <ul class="support-ferni-tier-features">
+            <ul class="support-ferni-tier-benefits">
               ${tier.featureKeys.map((key) => `<li>${ICONS.check} ${t(key)}</li>`).join('')}
             </ul>
           </button>
@@ -891,7 +891,7 @@ function injectStyles(): void {
       color: var(--persona-text);
     }
 
-    .support-ferni-tier-features {
+    .support-ferni-tier-benefits {
       list-style: none;
       padding: 0;
       margin: 0;
@@ -900,7 +900,7 @@ function injectStyles(): void {
       gap: var(--space-2, 8px);
     }
 
-    .support-ferni-tier-features li {
+    .support-ferni-tier-benefits li {
       display: flex;
       align-items: center;
       gap: var(--space-2, 8px);
@@ -908,7 +908,7 @@ function injectStyles(): void {
       color: var(--color-text-secondary);
     }
 
-    .support-ferni-tier-features svg {
+    .support-ferni-tier-benefits svg {
       width: 16px;
       height: 16px;
       color: var(--persona-text);

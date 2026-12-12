@@ -1190,7 +1190,7 @@ export function showCelebration(event: StageChangeEvent): void {
   if (!celebrationOverlay) return;
   
   const stageUpMsg = relationshipStageService.getStageUpMessage(event.newStage);
-  const newStageIndex = CELEBRATION_STAGES.indexOf(event.newStage as typeof CELEBRATION_STAGES[number]);
+  const newStageIndex = CELEBRATION_STAGES.indexOf(event.newStage);
   
   // Update content
   const title = celebrationOverlay.querySelector('.celebration-title');
@@ -1243,7 +1243,7 @@ export function showCelebration(event: StageChangeEvent): void {
     audio.volume = 0.3;
     audio.play().catch((e) => {
       // Autoplay blocked or audio unavailable - non-critical
-      if (import.meta.env?.DEV) console.debug('Audio play blocked:', e);
+      createLogger('RelProgress').debug('Audio play blocked:', e);
     });
   } catch {
     // Sound initialization failed - non-critical

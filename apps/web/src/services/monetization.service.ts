@@ -249,7 +249,7 @@ export async function getContributorImpact(userId: string): Promise<{
  */
 export async function getUserMonetization(userId: string): Promise<UserMonetizationData | null> {
   const response = await apiGet<UserMonetizationData>(
-    `${API_BASE}/user?userId=${encodeURIComponent(userId)}`
+    API_BASE + '/user?userId=' + encodeURIComponent(userId)
   );
   if (!response.ok || !response.data) {
     log.error({ error: response.error }, 'Failed to get user monetization');

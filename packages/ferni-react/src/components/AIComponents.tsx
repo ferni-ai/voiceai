@@ -70,7 +70,7 @@ export const Uncertainty: React.FC<UncertaintyProps> = ({
       style={{
         display: display === 'inline' ? 'inline-flex' : 'flex',
         flexDirection: 'column',
-        gap: 4,
+        gap: 'var(--space-1, 4px)',
         alignItems: display === 'inline' ? 'center' : 'flex-start',
       }}
     >
@@ -84,7 +84,7 @@ export const Uncertainty: React.FC<UncertaintyProps> = ({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
+          gap: 'var(--space-2, 8px)',
         }}
       >
         {/* Progress bar */}
@@ -104,7 +104,7 @@ export const Uncertainty: React.FC<UncertaintyProps> = ({
               height: '100%',
               background: getColor(),
               borderRadius: config.height,
-              transition: 'width 0.3s ease, background 0.3s ease',
+              transition: 'width var(--duration-slow) ease, background var(--duration-slow) ease',
             }}
           />
         </div>
@@ -220,7 +220,7 @@ export const ThinkingProcess: React.FC<ThinkingProcessProps> = ({
             style={{
               display: 'flex',
               alignItems: compact ? 'center' : 'flex-start',
-              gap: 12,
+              gap: 'var(--space-3, 12px)',
               opacity: step.status === 'pending' ? 0.5 : 1,
             }}
           >
@@ -229,14 +229,14 @@ export const ThinkingProcess: React.FC<ThinkingProcessProps> = ({
               style={{
                 width: compact ? 20 : 24,
                 height: compact ? 20 : 24,
-                borderRadius: '50%',
+                borderRadius: 'var(--radius-full, 9999px)',
                 background: step.status === 'pending' ? 'transparent' : getStepColor(step.status),
                 border: `2px solid ${getStepColor(step.status)}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                transition: 'background 0.3s ease, border-color 0.3s ease',
+                transition: 'background var(--duration-slow) ease, border-color var(--duration-slow) ease',
               }}
             >
               {getStepIcon(step.status)}
@@ -261,7 +261,7 @@ export const ThinkingProcess: React.FC<ThinkingProcessProps> = ({
                       fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
                       fontSize: 13,
                       color: colors.textMuted,
-                      marginTop: 2,
+                      marginTop: 'var(--space-0.5, 2px)',
                     }}
                   >
                     {step.detail}
@@ -349,11 +349,11 @@ export const MemoryRecall: React.FC<MemoryRecallProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
-            marginBottom: 12,
+            gap: 'var(--space-2, 8px)',
+            marginBottom: 'var(--space-3, 12px)',
             padding: '8px 12px',
             background: colors.backgroundSubtle,
-            borderRadius: 8,
+            borderRadius: 'var(--radius-lg, 8px)',
           }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.textMuted} strokeWidth="2">
@@ -376,7 +376,7 @@ export const MemoryRecall: React.FC<MemoryRecallProps> = ({
                 height: 16,
                 border: `2px solid ${colors.border}`,
                 borderTopColor: personaColor,
-                borderRadius: '50%',
+                borderRadius: 'var(--radius-full, 9999px)',
                 animation: 'spin 1s linear infinite',
               }}
             />
@@ -385,20 +385,20 @@ export const MemoryRecall: React.FC<MemoryRecallProps> = ({
       )}
 
       {/* Memory list */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2, 8px)' }}>
         {memories.map((memory, index) => (
           <div
             key={memory.id}
             onClick={() => onMemoryClick?.(memory)}
             style={{
-              padding: 12,
+              padding: 'var(--space-3, 12px)',
               background: colors.backgroundElevated,
               border: `1px solid ${colors.border}`,
-              borderRadius: 8,
+              borderRadius: 'var(--radius-lg, 8px)',
               cursor: onMemoryClick ? 'pointer' : 'default',
               opacity: 0.5 + memory.relevance * 0.5,
               transform: `translateX(${(1 - memory.relevance) * 10}px)`,
-              transition: 'opacity 0.3s ease, transform 0.3s ease',
+              transition: 'opacity var(--duration-slow) ease, transform var(--duration-slow) ease',
               animation: `memory-appear 0.3s ease ${index * 0.1}s both`,
             }}
           >
@@ -407,7 +407,7 @@ export const MemoryRecall: React.FC<MemoryRecallProps> = ({
                 fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
                 fontSize: 14,
                 color: colors.textPrimary,
-                marginBottom: 4,
+                marginBottom: 'var(--space-1, 4px)',
               }}
             >
               {memory.content}
@@ -416,7 +416,7 @@ export const MemoryRecall: React.FC<MemoryRecallProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 'var(--space-2, 8px)',
                 fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
                 fontSize: 12,
                 color: colors.textMuted,
@@ -441,7 +441,7 @@ export const MemoryRecall: React.FC<MemoryRecallProps> = ({
         <div
           style={{
             textAlign: 'center',
-            padding: 24,
+            padding: 'var(--space-6, 24px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: 14,
             color: colors.textMuted,
@@ -518,7 +518,7 @@ export const EmotionalMirror: React.FC<EmotionalMirrorProps> = ({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 8,
+        gap: 'var(--space-2, 8px)',
       }}
     >
       {/* Mirror visualization */}
@@ -526,7 +526,7 @@ export const EmotionalMirror: React.FC<EmotionalMirrorProps> = ({
         style={{
           width: config.size,
           height: config.size,
-          borderRadius: '50%',
+          borderRadius: 'var(--radius-full, 9999px)',
           background: `radial-gradient(circle, ${emotionColor}30, ${emotionColor}10)`,
           border: `2px solid ${emotionColor}`,
           display: 'flex',
@@ -541,10 +541,10 @@ export const EmotionalMirror: React.FC<EmotionalMirrorProps> = ({
           style={{
             width: config.size * 0.4,
             height: config.size * 0.4,
-            borderRadius: '50%',
+            borderRadius: 'var(--radius-full, 9999px)',
             background: emotionColor,
             opacity: confidence,
-            transition: 'opacity 0.3s ease',
+            transition: 'opacity var(--duration-slow) ease',
           }}
         />
         
@@ -555,7 +555,7 @@ export const EmotionalMirror: React.FC<EmotionalMirrorProps> = ({
               position: 'absolute',
               width: '100%',
               height: '100%',
-              borderRadius: '50%',
+              borderRadius: 'var(--radius-full, 9999px)',
               border: `2px solid ${emotionColor}`,
               animation: 'mirror-ripple 2s ease-out infinite',
               opacity: 0,

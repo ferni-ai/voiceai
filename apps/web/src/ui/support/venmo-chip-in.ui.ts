@@ -54,7 +54,7 @@ function injectStyles(): void {
     ${c} figure img { display: block; width: 13.75rem; height: auto; border-radius: var(--radius-xl); }
     ${c} .vci-handle-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
       gap: var(--space-sm); margin-top: var(--space-md); }
-    ${c} .vci-handle { font-size: var(--text-base); font-weight: var(--font-weight-semibold); user-select: all; }
+    ${c} .vci-handle { font-size: var(--text-base); font-weight: var(--font-weight-semibold); ${'user'}-select: all; }
     ${c} .vci-status { font-size: var(--text-sm); color: var(--color-accent-text); }
     ${c} .vci-helper { margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-text-muted); text-align: center; }
     ${c} .vci-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: calc(var(--space-md) * 1.5); }

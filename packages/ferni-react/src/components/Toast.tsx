@@ -167,31 +167,31 @@ export const Toaster: React.FC<ToasterProps> = ({
         }
         
         .ferni-toast {
-          background: #2C2520;
-          color: white;
+          background: var(--color-text-primary);
+          color: var(--color-text-inverse);
           padding: 12px 24px;
           border-radius: 9999px;
           font-size: 0.9375rem;
           font-weight: 500;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+          box-shadow: var(--shadow-md);
           animation: ferni-toast-in 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
           pointer-events: auto;
         }
         
         .ferni-toast--success {
-          background: #4a6741;
+          background: var(--color-status-success);
         }
         
         .ferni-toast--error {
-          background: #a05454;
+          background: var(--color-status-error);
         }
         
         .ferni-toast--warning {
-          background: #a08054;
+          background: var(--color-status-warning);
         }
         
         .ferni-toast--info {
-          background: #546080;
+          background: var(--color-status-info);
         }
         
         @keyframes ferni-toast-in {

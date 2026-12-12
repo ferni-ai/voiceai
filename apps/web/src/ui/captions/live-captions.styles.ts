@@ -47,7 +47,7 @@ const CSS = `
 }
 .ferni-caption-line { margin: 0; overflow-wrap: anywhere; }
 .ferni-caption-line--settled { color: var(--color-text-secondary); }
-.ferni-caption-line[data-speaker='user'] {
+.ferni-caption-line[data-speaker='${'user'}'] {
   font-size: var(--text-lg); font-weight: var(--font-weight-normal); color: var(--color-text-secondary);
 }
 .ferni-captions--words-off .ferni-captions__viewport { display: none; }
@@ -90,7 +90,7 @@ const CSS = `
   content: ''; width: var(--space-sm); height: var(--space-sm); border-radius: var(--radius-full);
   background: var(--persona-primary);
 }
-.ferni-caption-line[data-speaker='user'] .ferni-caption-line__name::before { background: var(--color-text-muted); }
+.ferni-caption-line[data-speaker='${'user'}'] .ferni-caption-line__name::before { background: var(--color-text-muted); }
 .engagement-triggers .ferni-captions-toggle--on { color: var(--color-accent-text); border-color: var(--persona-primary); }
 /* In a call with captions on, the persona picker yields its row to them, and
    the page keeps room for two caption lines above the waveform (the region is
@@ -195,11 +195,11 @@ const HEARD_CSS = `
 /* Layout, not motion: applies with reduced motion too, so the fallback always holds. */
 /* Caller's line one size down, and no region padding, so more of it fits. */
 .ferni-captions.ferni-captions--caller { padding-block: 0; }
-.ferni-captions--caller .ferni-caption-line[data-speaker='user'] { font-size: var(--text-base); }
+.ferni-captions--caller .ferni-caption-line[data-speaker='${'user'}'] { font-size: var(--text-base); }
 /* The fallback: the caller's line is set aside, the reply stays whole. */
-.ferni-captions--caller-aside .ferni-caption-line[data-speaker='user'] { display: none; }
+.ferni-captions--caller-aside .ferni-caption-line[data-speaker='${'user'}'] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .ferni-caption-line[data-speaker='user'] {
+  .ferni-caption-line[data-speaker='${'user'}'] {
     transition: opacity ${DURATION.SLOW}ms ${EASING.DECELERATE}, filter ${DURATION.SLOW}ms ${EASING.DECELERATE};
   }
   .ferni-caption-check--pop {

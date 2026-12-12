@@ -69,14 +69,14 @@ const DASHBOARD_LINKS: DashboardLink[] = [
     name: 'Analytics Dashboard',
     url: '/analytics-dashboard.html',
     icon: ICON_CHART,
-    description: 'User engagement & analytics',
+    description: 'Engagement & analytics',
     category: 'analytics',
   },
   {
     name: 'UX Dashboard',
     url: '/ux-dashboard.html',
     icon: ICON_USER,
-    description: 'User experience metrics',
+    description: 'Experience metrics',
     category: 'analytics',
   },
   {

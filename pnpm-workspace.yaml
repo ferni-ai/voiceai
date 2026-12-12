@@ -8,6 +8,7 @@ packages:
   - apps/rust-perf
   - apps/sonata
   - packages/shared-types
+  - packages/ferni-react
   - design-system
 
 # pnpm settings live here, not in package.json: pnpm 11+ (and Dependabot)

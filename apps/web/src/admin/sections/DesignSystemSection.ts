@@ -141,7 +141,7 @@ export function render(): string {
         </h2>
         <p class="soul-desc">Superhuman emotional intelligence through visual animation</p>
         
-        <div class="soul-features-grid">
+        <div class="soul-highlights-grid">
           ${renderSoulFeature('Pupil Dilation', '40-150ms', 'Interest & connection through eye behavior')}
           ${renderSoulFeature('Active Listening', '180-400ms', 'Nods and leans during user speech')}
           ${renderSoulFeature('Breath Sync', 'Continuous', 'Neural mirroring for connection')}
@@ -595,7 +595,7 @@ export function render(): string {
         margin-bottom: var(--space-4, 1rem);
       }
 
-      .soul-features-grid {
+      .soul-highlights-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: var(--space-3, 0.75rem);
@@ -603,7 +603,7 @@ export function render(): string {
       }
 
       @media (max-width: 900px) {
-        .soul-features-grid {
+        .soul-highlights-grid {
           grid-template-columns: repeat(2, 1fr);
         }
       }

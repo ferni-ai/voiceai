@@ -447,12 +447,12 @@ export function getFoundersJourneyStyles(): string {
       height: 100%;
     }
 
-    /* Future Section Features */
-    .founders-future-features {
+    /* Future Section Highlights */
+    .founders-future-highlights {
       margin-top: var(--space-6, 24px);
     }
 
-    .founders-features-title {
+    .founders-highlights-title {
       font-size: 0.875rem;
       font-weight: 600;
       color: var(--color-text-primary);

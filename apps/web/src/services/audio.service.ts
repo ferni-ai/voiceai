@@ -14,7 +14,7 @@
 import { AUDIO } from '../config/index.js';
 import { createLogger } from '../utils/logger.js';
 import { computeGatedRms } from './audio-rms.js';
-import { proceduralSounds, playProceduralSound, type ProceduralSoundEffect } from './procedural-sounds.service.js';
+import { proceduralSounds, playProceduralSound } from './procedural-sounds.service.js';
 import { soundGate, type Earcon } from './sound-director.js';
 
 export { computeGatedRms, RMS_GAIN, RMS_NOISE_GATE } from './audio-rms.js';
@@ -146,7 +146,7 @@ class AudioService {
     // Try procedural sound first (preferred)
     if (this.canPlayProcedurally(effect)) {
       try {
-        await playProceduralSound(effect as ProceduralSoundEffect);
+        await playProceduralSound(effect);
         return;
       } catch (error) {
         log.debug(`Procedural sound failed for ${effect}, trying MP3 fallback:`, error);
@@ -197,7 +197,7 @@ class AudioService {
     // Try procedural sound first (preferred)
     if (this.canPlayProcedurally(effect)) {
       try {
-        await playProceduralSound(effect as ProceduralSoundEffect);
+        await playProceduralSound(effect);
         return;
       } catch (error) {
         log.debug(`Procedural sound failed for ${effect}, trying MP3 fallback:`, error);

@@ -123,6 +123,7 @@ COPY apps/web/package.json ./apps/web/
 COPY apps/async/package.json ./apps/async/
 COPY apps/intelligence-worker/package.json ./apps/intelligence-worker/
 COPY packages/shared-types/package.json ./packages/shared-types/
+COPY packages/ferni-react/package.json ./packages/ferni-react/
 
 # Create stub package.json for packages not in build context (rust packages, design-system)
 RUN mkdir -p apps/rust-audio apps/rust-perf design-system && \
@@ -203,7 +204,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     cp package.json pnpm-workspace.yaml .npmrc /prod-deps/ && \
     { cp pnpm-lock.yaml /prod-deps/ 2>/dev/null || true; } && \
     { cp -r patches /prod-deps/ 2>/dev/null || true; } && \
-    for dir in apps/rust-audio apps/rust-perf design-system apps/cli apps/web apps/async apps/intelligence-worker packages/shared-types; do \
+    for dir in apps/rust-audio apps/rust-perf design-system apps/cli apps/web apps/async apps/intelligence-worker packages/shared-types packages/ferni-react; do \
       mkdir -p /prod-deps/$dir && cp $dir/package.json /prod-deps/$dir/ 2>/dev/null || true; \
     done && \
     cd /prod-deps && \

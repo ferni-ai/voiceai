@@ -143,7 +143,7 @@ export function triggerWink(): void {
       { transform: 'scale(1.02)', offset: 0.5 },
       { transform: 'scale(1)' },
     ],
-    { duration: 400, easing: EASING.SPRING }
+    { duration: DURATION.MODERATE, easing: EASING.SPRING }
   );
   trackAnimation(anim);
   log.info('Triggered wink');
@@ -183,7 +183,7 @@ export function triggerSecretSmile(): void {
       { transform: 'scale(1.05) translateY(-2px)', offset: 0.7 },
       { transform: 'scale(1)' },
     ],
-    { duration: 1000, easing: 'ease-in-out' }
+    { duration: DURATION.DRAMATIC, easing: 'ease-in-out' }
   );
   trackAnimation(anim);
   log.info('Triggered secret smile');
@@ -205,7 +205,7 @@ export function triggerSleepy(): void {
       { transform: 'scale(0.98) translateY(2px)', offset: 0.7 },
       { transform: 'scale(1) translateY(0)' },
     ],
-    { duration: 1500, easing: 'ease-in-out' }
+    { duration: DURATION.GLACIAL, easing: 'ease-in-out' }
   );
   trackAnimation(anim1);
 
@@ -218,7 +218,7 @@ export function triggerSleepy(): void {
         { transform: 'scaleY(0.8)', offset: 0.7 },
         { transform: 'scaleY(1)' },
       ],
-      { duration: 1500, easing: 'ease-in-out' }
+      { duration: DURATION.GLACIAL, easing: 'ease-in-out' }
     );
     trackAnimation(anim2);
   }
@@ -312,7 +312,7 @@ const EXPRESSION_MAP: Record<string, () => void> = {
         { transform: 'rotate(5deg) translateY(-2px)', offset: 0.7 },
         { transform: 'rotate(0deg)' },
       ],
-      { duration: 1000, easing: 'ease-in-out' }
+      { duration: DURATION.DRAMATIC, easing: 'ease-in-out' }
     );
     if (anim) trackAnimation(anim);
     log.info('Expression: thinking');

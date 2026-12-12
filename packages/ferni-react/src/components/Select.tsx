@@ -69,7 +69,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           htmlFor={selectId}
           style={{
             display: 'block',
-            marginBottom: '6px',
+            marginBottom: 'var(--space-1.5, 6px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: '14px',
             fontWeight: 500,
@@ -103,12 +103,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             color: colors.textPrimary,
             background: colors.backgroundElevated,
             border: `1px solid ${getBorderColor()}`,
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-lg, 8px)',
             outline: 'none',
             cursor: disabled ? 'not-allowed' : 'pointer',
             appearance: 'none',
             WebkitAppearance: 'none',
-            transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
+            transition: 'border-color var(--duration-normal) ease, box-shadow var(--duration-normal) ease',
             height: sizeConfig.height,
             opacity: disabled ? 0.6 : 1,
             boxShadow: isFocused ? `0 0 0 3px ${colors.ferni}15` : 'none',
@@ -131,7 +131,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         <div
           style={{
             position: 'absolute',
-            right: '12px',
+            right: 'var(--space-3, 12px)',
             top: '50%',
             transform: 'translateY(-50%)',
             pointerEvents: 'none',
@@ -154,7 +154,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         <span
           style={{
             display: 'block',
-            marginTop: '6px',
+            marginTop: 'var(--space-1.5, 6px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: '13px',
             color: error ? colors.error : colors.textMuted,

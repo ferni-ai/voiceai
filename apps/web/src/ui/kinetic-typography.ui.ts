@@ -16,7 +16,7 @@
  * - Name scramble animation for handoff
  */
 
-import { EASING, STAGGER } from '../config/animation-constants.js';
+import { DURATION, EASING, STAGGER } from '../config/animation-constants.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 
 // ============================================================================
@@ -228,7 +228,7 @@ export function typewriterEffect(
               { opacity: 1 },
               { opacity: 0 },
             ], {
-              duration: 500,
+              duration: DURATION.SLOWEST,
               fill: 'forwards',
             }).onfinish = () => {
               cursorElement?.remove();

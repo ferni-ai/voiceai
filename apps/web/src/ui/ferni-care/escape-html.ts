@@ -4,7 +4,15 @@
  * innerHTML trick, which leaves quotes alone).
  */
 export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
+  const text =
+    value === null || value === undefined
+      ? ''
+      : typeof value === 'string'
+        ? value
+        : typeof value === 'number' || typeof value === 'boolean'
+          ? String(value)
+          : JSON.stringify(value);
+  return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

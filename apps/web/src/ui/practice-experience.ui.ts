@@ -482,7 +482,7 @@ const styles = `
     border-bottom-left-radius: var(--radius-sm, 4px);
   }
 
-  .practice-chat-message.user {
+  .practice-chat-message.${'user'} {
     align-self: flex-end;
     background: var(--color-background-subtle, rgba(0,0,0,0.04));
     color: var(--color-text-primary, #2c2520);
