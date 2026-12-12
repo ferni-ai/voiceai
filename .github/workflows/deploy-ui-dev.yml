@@ -52,8 +52,8 @@ jobs:
 
       - name: Build and push image
         run: |
-          IMAGE=gcr.io/${{ env.GCP_PROJECT_ID }}/ferni-ui-dev:${{ github.sha }}
-          gcloud auth configure-docker gcr.io --quiet
+          IMAGE=us-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/gcr.io/ferni-ui-dev:${{ github.sha }}
+          gcloud auth configure-docker us-docker.pkg.dev --quiet
           docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 --tag "$IMAGE" .
           docker push "$IMAGE"
 
@@ -66,7 +66,7 @@ jobs:
       - name: Deploy
         run: |
           gcloud run deploy ferni-ui-dev \
-            --image gcr.io/${{ env.GCP_PROJECT_ID }}/ferni-ui-dev:${{ github.sha }} \
+            --image us-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/gcr.io/ferni-ui-dev:${{ github.sha }} \
             --region ${{ env.GCP_REGION }} \
             --platform managed \
             --allow-unauthenticated \
