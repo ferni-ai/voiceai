@@ -13,6 +13,7 @@ import type {
   ConductorPolicy,
   MomentBeat,
   Priority,
+  SuppressionFlags,
   WriteContext,
 } from './conductor.js';
 import { CONDUCTOR_POLICY } from './conductor-character.js';
@@ -117,6 +118,12 @@ class CallGate implements CallPolicy {
     const persona = track.startsWith(P.sound.personaPrefix);
     if (this.sound === 'off') return `sound:${track}:off`;
     if (w.mood === 'crisis') return `sound:${track}:mood=crisis`;
+    if (w.suppressPlayfulSounds === true && !persona && !has(P.sound.essential, track)) {
+      return `sound:${track}:suppressed`;
+    }
+    if (w.suppressCelebrations === true && track.startsWith('celebration.')) {
+      return `sound:${track}:suppressed`;
+    }
     if (this.sound === 'essential' && !persona && !has(P.sound.essential, track)) {
       return `sound:${track}:essential`;
     }
@@ -144,10 +151,20 @@ class CallGate implements CallPolicy {
   }
 
   private admitFace(cmd: ChannelCommand, w: WriteContext): string | null {
-    const name = String(cmd.params?.expression ?? cmd.action);
+    const expr = cmd.params?.expression;
+    const name = typeof expr === 'string' ? expr : cmd.action;
     if (this.pinned && !has(P.face.crisis, name)) return `face:${name}:crisis-pinned`;
     if (upsetLike(w.mood) && has(P.face.positive, name)) return `face:${name}:mood=${w.mood}`;
     if (softMood(w.mood) && has(P.face.playful, name)) return `face:${name}:mood=${w.mood}`;
+    if (w.suppressPlayfulSounds === true && has(P.face.playful, name)) {
+      return `face:${name}:suppressed`;
+    }
+    if (
+      w.suppressCelebrations === true &&
+      (has(P.face.playful, name) || has(P.face.positive, name))
+    ) {
+      return `face:${name}:suppressed`;
+    }
     if (this.face?.name === name) return `face:${name}:showing`;
     if (cmd.origin === 'beat' && this.face && w.now - this.face.at < P.face.minDwellMs) {
       return `face:${name}:dwell`;
@@ -156,11 +173,11 @@ class CallGate implements CallPolicy {
     return null;
   }
 
-  moment(beat: MomentBeat, mood: Mood, now: number): Verdict {
-    if (beat.kind === 'delight') return this.delight.ask(beat, mood, now);
+  moment(beat: MomentBeat, mood: Mood, now: number, suppression?: SuppressionFlags): Verdict {
+    if (beat.kind === 'delight') return this.delight.ask(beat, mood, now, suppression);
     const id = beat.id;
     const asked = this.delight.askedAs(id);
-    if (asked) return this.delight.ask(asked, mood, now);
+    if (asked) return this.delight.ask(asked, mood, now, suppression);
     if (has(P.moments.oncePerAttempt, id)) {
       if (this.once.has(id)) return `moment:${id}:once`;
       this.once.add(id);
@@ -168,8 +185,12 @@ class CallGate implements CallPolicy {
     return { play: id };
   }
 
-  yieldsTo(mood: Mood, sequenceId: string): boolean {
-    return this.delight.yieldsTo(mood, sequenceId);
+  yieldsTo(mood: Mood, sequenceId: string, suppression?: SuppressionFlags): boolean {
+    return this.delight.yieldsTo(mood, sequenceId, suppression);
+  }
+
+  onSuppression(suppression: SuppressionFlags): void {
+    this.delight.onSuppression(suppression);
   }
 
   onMood(mood: Mood): ChannelCommand | null {

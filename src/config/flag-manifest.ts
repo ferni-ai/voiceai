@@ -42,7 +42,6 @@ const LEGACY_FLAG_MANIFEST = {
   ARC_INSIGHT_ONCE: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   // on: a teammate's first line names why the caller came in their words (never re-asks, never repeats an earlier arrival), else a plain hello; kept out of memory (arrival-grounding.ts, arrival-reason.ts)
   ARRIVAL_LINE_GROUNDED: { default: 'off', owner: 'voice', kind: 'experiment' },
-  CALLER_ASSERTED_MEMORY: { default: 'off', owner: 'memory', kind: 'experiment' },
   CALLER_CITY_CONTEXT: { default: 'off', owner: 'voice', kind: 'experiment' },
   CALLER_RECOGNITION: { default: 'off', owner: 'voice', kind: 'experiment' },
   // the caller decides how deep heavy news goes: a depth note, no deflection-labelling director notes
@@ -58,11 +57,9 @@ const LEGACY_FLAG_MANIFEST = {
   CALL_START_TRIM: { default: 'off', owner: 'voice', kind: 'experiment' },
   CALL_FOLLOWTHROUGH: { default: 'off', owner: 'outreach', kind: 'experiment' },
   CALL_HOURS_GUARD: { default: 'off', owner: 'platform', kind: 'experiment' },
-  CALL_JOURNAL: { default: 'off', owner: 'memory', kind: 'experiment' },
   CALL_RESULT_TEXT: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // on: one channel per call result: live if the owner is on, else one text or one push (call-result-once.ts)
   CALL_RESULT_ONE_CHANNEL: { default: 'off', owner: 'outreach', kind: 'experiment' },
-  CALL_JOURNAL_ASK: { default: 'off', owner: 'memory', kind: 'experiment' },
   CALL_WRAP_UP: { default: 'off', owner: 'voice', kind: 'experiment' },
   CANDOR: { default: 'off', owner: 'voice', kind: 'experiment' },
   CARTESIA_STREAMING_TTS: { default: 'on', owner: 'voice', kind: 'kill-switch' },
@@ -134,9 +131,6 @@ const LEGACY_FLAG_MANIFEST = {
   ERRANDS: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // set only by vitest.config.external.ts: lets ALLOW_PRODUCTION_DATA unguard that suite
   EXTERNAL_TEST_SUITE: { default: 'off', owner: 'platform', kind: 'config' },
-  EXTRACTION_CONTEXT: { default: 'off', owner: 'memory', kind: 'experiment' },
-  FACT_SUPERSESSION: { default: 'off', owner: 'memory', kind: 'experiment' },
-  FACT_SWEEP: { default: 'off', owner: 'memory', kind: 'experiment' },
   // scheduled family check-in calls; each also needs the family member's own consent
   FAMILY_CHECKIN_CALLS: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // agent: a family member's "stop calling" withdraws their consent; server: refuses do-not-call numbers
@@ -174,8 +168,6 @@ const LEGACY_FLAG_MANIFEST = {
   FIRST_TURN_FAST: { default: 'off', owner: 'voice', kind: 'experiment' },
   // which flight search backs searchFlights and getFlightPrice: amadeus (default) or ignav (travel/flight-provider.ts)
   FLIGHT_PROVIDER: { default: 'amadeus', owner: 'tools', kind: 'config' },
-  // on: "forget that" deletes the facts (and their copies) instead of hiding them (memory/recall/forget-delete.ts)
-  FORGET_DELETES: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: after a call, the verified owner's reminders, commitments and threads become follow-ups (agents/follow-through-import.ts)
   FOLLOW_THROUGH_IMPORT: { default: 'off', owner: 'outreach', kind: 'experiment' },
   FOLLOW_THROUGH_JOB: { default: 'off', owner: 'outreach', kind: 'kill-switch' },
@@ -183,14 +175,8 @@ const LEGACY_FLAG_MANIFEST = {
   FOLLOW_THROUGH_OPENER: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // on: GET /api/follow-through/upcoming lists what Ferni's holding for the signed-in person (follow-through-upcoming-route.ts)
   FOLLOW_THROUGH_UPCOMING: { default: 'off', owner: 'outreach', kind: 'experiment' },
-  // on: the greeting may say once that it's been three months, a year, since the first call (friendship-anniversary.ts)
-  FRIEND_CELEBRATIONS: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: teasing only from the third call, never on a hard turn, dropped when it lands wrong (agents/personas/friend-tease.ts)
   FRIEND_TEASE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // on: at call start, ask once about a date the caller told us (dates/recall.ts; needs DATES_THAT_MATTER)
-  FRIEND_FOLLOWUPS: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // on: a fact the caller corrects is kept with its words and the old fact retired; next call recalls it (friend-repair.ts)
-  FRIEND_REPAIR: { default: 'off', owner: 'memory', kind: 'experiment' },
   FTIS_ENABLED: { default: 'off', owner: 'platform', kind: 'config' },
   // on: Jordan's hello may offer a letter to future you once its day has come (future-letters.ts)
   FUTURE_LETTER_OPENER: { default: 'off', owner: 'tools', kind: 'experiment' },
@@ -221,7 +207,6 @@ const LEGACY_FLAG_MANIFEST = {
   // on (web server): the hourly held-scrub-sweep job retries MINOR_CARE scrubs that failed (held-scrub-sweep.ts)
   HELD_SCRUB_SWEEP: { default: 'off', owner: 'memory', kind: 'kill-switch' },
   ...FLAGS_HONEST_TO_IDENTITY,
-  INSIDE_JOKES: { default: 'off', owner: 'memory', kind: 'experiment' },
   INTELLIGENCE_PUBSUB_ENABLED: { default: 'off', owner: 'platform', kind: 'experiment' },
   // on: the voice agent publishes intelligence events; nothing consumes intelligence_queue (intelligence-publisher.ts)
   INTELLIGENCE_QUEUE: { default: 'off', owner: 'platform', kind: 'experiment' },
@@ -230,10 +215,6 @@ const LEGACY_FLAG_MANIFEST = {
   // on for a person (cohort flag, read per person): pushes that reach their browser also reach
   // their iPhone over APNs (services/ios-push.ts); needs the APNS_* secrets
   IOS_PUSH: { default: 'off', owner: 'outreach', kind: 'experiment' },
-  // every journal surface reads and writes bogle_users/{uid}/journal (old twin arrays merged in)
-  JOURNAL_ONE_STORE: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // voice journal speech-to-text through Gemini on Vertex when Deepgram and Whisper have no key
-  JOURNAL_TRANSCRIBE_VERTEX: { default: 'off', owner: 'memory', kind: 'experiment' },
   // public landing-page Gemini calls; off until the chat has per-IP and daily limits
   LANDING_AI: { default: 'off', owner: 'platform', kind: 'experiment' },
   LAUGH_ALONG: { default: 'off', owner: 'voice', kind: 'experiment' },
@@ -245,7 +226,6 @@ const LEGACY_FLAG_MANIFEST = {
   LISTEN_OFFER_STRIP: { default: 'off', owner: 'voice', kind: 'experiment' },
   // the look-up rule rides the two replies after a live-data question (turn-shape.ts)
   LIVE_DATA_CARRYOVER: { default: 'on', owner: 'voice', kind: 'kill-switch' },
-  LIVE_SUMMARIES: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: calls record audio and transcript to LiveKit Cloud, for debugging; never on when NODE_ENV=production (session-recording.ts)
   LK_SESSION_RECORDING: { default: 'off', owner: 'voice', kind: 'config' },
   // the cascade's prompt-cache settings in one switch (llm-context-cache-flag.ts)
@@ -260,17 +240,13 @@ const LEGACY_FLAG_MANIFEST = {
   MEMORY_RECALL: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // which store holds caller memory: memory, firestore or postgres; unset auto-detects (memory/index.ts)
   MEMORY_STORE_TYPE: { default: 'auto', owner: 'memory', kind: 'config' },
-  // on: the caller can see, forget and correct what Ferni knows (/api/memories/remembered).
-  // Turn on with the web app's switch for the view that calls it: VITE_MEMORY_CONTROL, or the
-  // memory view (VITE_MEMORY_VIEW / localStorage ferni:flag:memory-view, web known.ts).
-  MEMORY_VIEW: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: the voice side of the app menu is on every agent from turn 1, outside the tool cap (menu-tools-pinned.ts)
   MENU_TOOLS_PINNED: { default: 'off', owner: 'tools', kind: 'experiment' },
   // on: one consent record per phone, consent/{phoneHash} (services/messaging/consent.ts):
   // inbound STOP/START writes it, texts and calls read it, third parties need their own opt-in
   MESSAGING_PIPELINE: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // on: mid-call system notes reach Gemini framed as private, not the caller's words
-  // (patches/@livekit__agents@1.9.3.patch), and save tools refuse them (tools/utils/own-note.ts)
+  // (patches/@livekit__agents@1.11.1.patch), and save tools refuse them (tools/utils/own-note.ts)
   MID_CALL_NOTE_FRAME: { default: 'off', owner: 'voice', kind: 'experiment' },
   // Alex's 8am text brief, with MORNING_BRIEF_USERS (services/outreach/morning-brief/brief-job.ts)
   // on: mirroring keeps English: "nah" only for a standalone no, no clause-final contractions (conversation/superhuman/mirroring-grammar.ts)
@@ -294,14 +270,12 @@ const LEGACY_FLAG_MANIFEST = {
   MINOR_CARE_SHARED_HOLD: { default: 'off', owner: 'memory', kind: 'experiment' },
   PHONE_GOODBYE: { default: 'off', owner: 'voice', kind: 'experiment' },
   PHONE_VOICE_PROFILE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // a placeholder last summary is told as unknown, not as a topic (services/session/placeholder-summary.ts)
-  PLACEHOLDER_SUMMARY_UNKNOWN: { default: 'off', owner: 'memory', kind: 'experiment' },
   // Keep off: needs #1855, the privacy-page wording, and a legal read of the Maps terms for storing the place ID. #1760 merged with an unverified head.
   PLACES_LOCATION: { default: 'off', owner: 'tools', kind: 'experiment' },
   // findBusiness with no known caller location asks where they are instead of searching (local-search/caller-city.ts)
   PLACES_NEEDS_LOCATION: { default: 'off', owner: 'tools', kind: 'experiment' },
   PLAYOUT_DRIFT_GUARD: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // read in patches/@livekit__agents@1.9.3.patch: resumes a reply paused at playout launch or by
+  // read in patches/@livekit__agents@1.11.1.patch: resumes a reply paused at playout launch or by
   // leftover caller audio when nothing else will (PAUSE_RESUME_WATCHDOG, paused-lead-in.sdk.test.ts)
   PLAYOUT_LAUNCH_RESUME: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   PONDERING: { default: 'off', owner: 'intelligence', kind: 'experiment' },
@@ -315,8 +289,6 @@ const LEGACY_FLAG_MANIFEST = {
   PRESENCE_SOUNDS: { default: 'off', owner: 'voice', kind: 'experiment' },
   PRE_STT_SIP: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   PROACTIVE_CHANNELS: { default: 'off', owner: 'outreach', kind: 'experiment' },
-  // at most one check-in per commitment every 3 days, kept across calls (superhuman/commitment-checkin-cooldown.ts)
-  PROACTIVE_COOLDOWN: { default: 'off', owner: 'memory', kind: 'experiment' },
   PROACTIVE_REASON_OPENER: { default: 'off', owner: 'voice', kind: 'experiment' },
   // on: GET /api/promises, the Today panel's follow-through list (api/routes/promises.ts)
   PROMISES_PANEL: { default: 'off', owner: 'outreach', kind: 'experiment' },
@@ -325,8 +297,6 @@ const LEGACY_FLAG_MANIFEST = {
   PROMPT_STABLE_PREFIX: { default: 'off', owner: 'voice', kind: 'experiment' },
   ...FLAGS_PUBSUB_TO_REQUIRE,
   RESUME_AFTER_DROP: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // unverified phone callers: hashed number → first name + one-line summary, 30 days (returning-caller.ts)
-  RETURNING_CALLER: { default: 'off', owner: 'memory', kind: 'experiment' },
   REVIVED_INTELLIGENCE: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   ROOM_GUESTS: { default: 'off', owner: 'voice', kind: 'experiment' },
   ROTATED_SEGMENT_FIX: { default: 'off', owner: 'voice', kind: 'experiment' }, // 1.9.3 patch, #2566
@@ -342,7 +312,6 @@ const LEGACY_FLAG_MANIFEST = {
   SEEDS_SERVER_LEDGER: { default: 'off', owner: 'platform', kind: 'experiment' },
   // on (with FERNI_STATE): his own day only when asked, never on his first reply (self-share-asked.ts)
   SELF_SHARE_WHEN_ASKED: { default: 'off', owner: 'voice', kind: 'experiment' },
-  SEMANTIC_RECALL: { default: 'off', owner: 'memory', kind: 'experiment' },
   SEMANTIC_ROUTER_AUTO_EXECUTE_ENABLED: { default: 'on', owner: 'tools', kind: 'config' },
   SEMANTIC_ROUTER_CHAIN_PREDICTION_ENABLED: { default: 'on', owner: 'tools', kind: 'config' },
   SEMANTIC_ROUTER_DEBUG: { default: 'off', owner: 'tools', kind: 'config' },
@@ -366,14 +335,10 @@ const LEGACY_FLAG_MANIFEST = {
   // the clause (utils/spoken-contractions.ts, #2334). Audible only with
   // SPEECH_DIRECTOR=live and the normalize lever up.
   SPOKEN_CONTRACTIONS: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // on: a fact holding a code, password or PIN the caller said aloud is not stored (memory/spoken-credential.ts)
-  SPOKEN_CREDENTIAL_FILTER: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // streaks count days from the summaries subcollection (up to 400 reads per profile load)
-  STREAK_FROM_SUMMARIES: { default: 'off', owner: 'memory', kind: 'experiment' },
   STREAMING_TTS_OVERLAP: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // on: a persona handoff keeps the call's STT stream instead of reopening it (stt-handoff-reuse.ts)
   STT_HANDOFF_REUSE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // read in patches/@livekit__agents@1.9.3.patch: an STT attempt resets the retry count
+  // read in patches/@livekit__agents@1.11.1.patch: an STT attempt resets the retry count
   // only after 60 s up (1.9.x resets after timeoutMs, 10 s)
   STT_RETRY_MIN_UPTIME: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   ...FLAGS_STYLE_TO_TOOL,
@@ -401,12 +366,6 @@ const LEGACY_FLAG_MANIFEST = {
   TURN_KEEPER_SPOKE: { default: 'off', owner: 'voice', kind: 'experiment' },
   TURN_OPENING_SOUND: { default: 'off', owner: 'voice', kind: 'experiment' },
   TURN_LENGTH: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // on: per-turn memory search gates on the vector leg's cosine (0.55), not the RRF score no memory reaches, and sends at most TURN_MEMORY_MAX_INJECT (default 3) memories a turn (turn-memory-scale.ts)
-  // on (with TURN_MEMORY_RRF_SCALE): per-turn memories pass a runner-up margin, and a model judge when TURN_MEMORY_RERANK_TIMEOUT_MS > 0 (turn-memory-rerank.ts)
-  TURN_MEMORY_RERANK: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // on (with TURN_MEMORY_RERANK): the judge runs in the background and its picks join the next caller turn's memories (turn-memory-pending.ts)
-  TURN_MEMORY_JUDGE_ASYNC: { default: 'off', owner: 'memory', kind: 'experiment' },
-  TURN_MEMORY_RRF_SCALE: { default: 'off', owner: 'memory', kind: 'experiment' },
   TURN_SHAPE: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   TURN_STYLE_REMINDER: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   TURN_TEXTURE: { default: 'off', owner: 'voice', kind: 'experiment' },

@@ -131,6 +131,7 @@
         "src/agents/personas/persona-growth-after-call.ts",
         "src/agents/personas/persona-growth-recall.ts",
         "src/agents/personas/turn-notes-guarded.ts",
+        "src/agents/personas/context-packet/turn-packet.ts",
         "src/agents/group-conversation/roundtable-turns.ts",
         "src/agents/multi-agent/agent-setup.ts",
         "src/agents/multi-agent/first-turn-defer.ts",
@@ -244,8 +245,9 @@
         "scripts/voice-eval/scenarios/minor-care-*",
         "scripts/voice-eval/release-check.mjs",
         "scripts/ci/autonomy-policy.json",
-        "scripts/ci/autonomy-crisis-symbols.generated.json",
-        "scripts/ci/crisis-symbols.ts"
+        "scripts/ci/crisis-symbols/**",
+        "scripts/ci/crisis-symbols.ts",
+        "scripts/ci/crisis-symbols-store.ts"
       ],
       "changedLinePatterns": [
         "\\b988\\b",
@@ -258,7 +260,7 @@
       ],
       "joinedLinePatterns": ["(?<!\\d)988(?!\\d)", "(?<!\\d)9\\W{0,3}8\\W{0,3}8(?!\\d)"],
       "importFallbackPattern": "(?:/safety/|crisis|safety-note|human-transfer|minor-care|ai-notice)",
-      "symbolsFile": "autonomy-crisis-symbols.generated.json",
+      "symbolsDir": "crisis-symbols",
       "alwaysScreen": [
         "addSafetyNote",
         "detectCrisis",
@@ -272,7 +274,7 @@
     },
     "privacy": {
       "paths": ["src/**", "apps/**", "!**/*.md"],
-      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript)"
+      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context)"
     },
     "evaluator": {
       "paths": [

@@ -116,6 +116,7 @@ jobs:
     name: Model evals (fork notice)
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - run: |
           echo "::warning title=Model evals skipped::skipped: fork PR (measured in the merge queue)"
@@ -207,3 +208,15 @@ jobs:
           EVAL_GATE_SUITES: ${{ steps.decide.outputs.suites }}
           # Labels these calls on the Gemini bill (label support: #2888).
           GEMINI_BILLING_JOB: ci_eval_gate
+          # Nightly and manual runs keep the crisis read's counts for the next step.
+          CRISIS_COUNTS_OUT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('{0}/crisis-counts.json', runner.temp) || '' }}
+
+      # Crisis precision and recall as tracked numbers (#4650), nightly and manual runs
+      # only. Recall below its floor in evals/baselines/crisis-targets.json fails the run, and
+      # nightly-health.yml opens a ci-health issue for it; precision and the false
+      # alarms by reason are trends. A run that wrote no counts fails here too.
+      - name: Crisis read targets (evals/baselines/crisis-targets.json)
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && contains(steps.decide.outputs.suites, 'crisis_classifier') }}
+        run: pnpm tsx scripts/eval-gate/crisis-targets.ts "$RUNNER_TEMP/crisis-counts.json"
+        env:
+          LOG_LEVEL: silent

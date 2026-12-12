@@ -455,7 +455,7 @@ export async function generatePersonalizedMessageLLM(context: OutreachContext): 
     });
 
     if (llmResponse && llmResponse.length > 20) {
-      log.debug({ contactName: context.contact.name }, 'Generated message via LLM');
+      log.debug({ contactId: context.contact.id }, 'Generated message via LLM');
       return cleanLLMMessage(llmResponse);
     }
   } catch (error) {
@@ -751,10 +751,7 @@ export async function sendBatchMessages(
         summary: `${msg.occasion} message: ${msg.message.slice(0, 100)}...`,
       });
 
-      log.info(
-        { contactId: msg.contactId, contactName: msg.contactName, channel: msg.channel },
-        'Message sent'
-      );
+      log.info({ contactId: msg.contactId, channel: msg.channel }, 'Message sent');
     } catch (error) {
       log.error({ error: String(error), contactId: msg.contactId }, 'Failed to send message');
       skipped.push({

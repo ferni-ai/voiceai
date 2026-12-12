@@ -24,6 +24,7 @@ import {
   type NudgeType,
 } from '../../../services/ambient-mode/index.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
+import { handleAmbientSurfacesRoutes } from './ambient-surfaces.js';
 
 const log = createLogger({ module: 'ambient-mode-routes' });
 
@@ -90,6 +91,8 @@ export async function handleAmbientModeRoutes(
     sendError(res, 401, API_ERRORS.AUTH_REQUIRED);
     return true;
   }
+
+  if (await handleAmbientSurfacesRoutes(req, res, pathname, userId)) return true;
 
   // ============================================================================
   // POST /api/ambient-mode/sync - Sync ambient context from iOS app

@@ -24,6 +24,12 @@
  * @module agents/shared/turn-metrics
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import {
+  onGatewayFirstAudio,
+  type GatewayHolds,
+} from '../../speech/tts-gateway/first-audio-observer.js';
+
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 
 export interface EouMetric {
   type: 'eou_metrics';
@@ -63,11 +69,20 @@ interface TtsMetric {
   cancelled: boolean;
 }
 
-type AnyMetric = EouMetric | LlmMetric | TtsMetric | { type: string; speechId?: string };
+interface GatewayFirstAudioMetric {
+  type: 'gateway_first_audio';
+  ttfbMs: number;
+  pushMs?: number;
+  holds?: GatewayHolds;
+  firstAudioAtMs?: number;
+}
+
+type AnyMetric =
+  EouMetric | LlmMetric | TtsMetric | GatewayFirstAudioMetric | { type: string; speechId?: string };
 
 export interface TurnMetricsRecord {
   speechId: string;
-  /** llmReadyMs + TTS TTFB; null when the TTS reported no metrics. */
+  /** llmReadyMs + TTS TTFB (or exact wall-clock firstAudioAtMs - lastSpeakingTimeMs); null when TTS reported no metrics. */
   responseLatencyMs: number | null;
   /** From the end of the caller's speech to the reply's first tokens (see module doc). */
   llmReadyMs: number;
@@ -75,6 +90,8 @@ export interface TurnMetricsRecord {
   transcriptionDelayMs: number;
   llmTtftMs: number;
   ttsTtfbMs: number | null;
+  /** Epoch ms when the Cartesia gateway emitted the first audio frame; null when not observed. */
+  ttsFirstAudioAtMs: number | null;
   promptTokens: number;
   /** Of promptTokens, how many came from the model's prompt cache. */
   promptCachedTokens: number;
@@ -112,6 +129,7 @@ export const measureLoopLag: LoopLagMeter = () => {
 interface OpenTurn {
   eou: EouMetric;
   llm?: LlmMetric;
+  gateway?: GatewayFirstAudioMetric;
   lag?: LoopLag | null;
 }
 
@@ -119,13 +137,13 @@ interface OpenTurn {
  * Joins metrics into turns by ARRIVAL ORDER, not speechId: in LiveKit 1.5.1
  * only eou_metrics carries a speechId; llm_metrics and tts_metrics carry just
  * a requestId. An end-of-utterance opens a turn; its first LLM metric and the
- * first TTS metric after that complete it. TTS with no open turn (e.g. the
- * greeting) is ignored, later LLM calls in the same turn (tool calls) are
- * ignored, and a new end-of-utterance abandons an unanswered turn.
+ * first TTS metric (or Cartesia gateway first-audio frame) complete it. TTS
+ * with no open turn (e.g. the greeting) is ignored, later LLM calls in the
+ * same turn (tool calls) are ignored, and a new end-of-utterance abandons an
+ * unanswered turn.
  *
- * A TTS that emits no metrics (the Cartesia gateway TTS used by the cascade)
- * would leave every turn open forever, so a turn with an LLM metric but no TTS
- * metric is emitted, without TTS figures, when the next end-of-utterance
+ * When a turn has an LLM metric and no TTS or gateway first-audio signal ever
+ * arrives, it is emitted without TTS figures when the next end-of-utterance
  * arrives.
  */
 export class TurnMetricsAggregator {
@@ -134,11 +152,18 @@ export class TurnMetricsAggregator {
 
   constructor(private readonly meter: LoopLagMeter = measureLoopLag) {}
 
-  /** Add one metric. Returns the completed record once a turn has eou, llm and tts. */
+  /** Record a Cartesia gateway first-audio frame for the active turn. */
+  addGatewayFirstAudio(sample: Omit<GatewayFirstAudioMetric, 'type'>): TurnMetricsRecord | null {
+    return this.add({ type: 'gateway_first_audio', ...sample });
+  }
+
+  /** Add one metric. Returns the completed record once a turn has eou, llm and tts (or gateway first audio). */
   add(metric: AnyMetric): TurnMetricsRecord | null {
     if (metric.type === 'eou_metrics') {
       const open = this.open;
-      const unfinished = open?.llm ? toRecord(open.eou, open.llm, undefined, open.lag) : null;
+      const unfinished = open?.llm
+        ? toRecord(open.eou, open.llm, undefined, open.lag, open.gateway)
+        : null;
       this.stopLag?.();
       this.stopLag = this.meter();
       this.open = { eou: metric as EouMetric };
@@ -151,8 +176,19 @@ export class TurnMetricsAggregator {
         turn.llm = metric as LlmMetric;
         turn.lag = this.stopLag?.() ?? null;
         this.stopLag = undefined;
+        // Streaming overlap: Cartesia gateway may emit first audio before the LLM stream finishes.
+        if (turn.gateway) {
+          this.open = null;
+          return toRecord(turn.eou, turn.llm, undefined, turn.lag, turn.gateway);
+        }
       }
       return null;
+    }
+    if (metric.type === 'gateway_first_audio') {
+      if (!turn.gateway) turn.gateway = metric as GatewayFirstAudioMetric;
+      if (!turn.llm) return null;
+      this.open = null;
+      return toRecord(turn.eou, turn.llm, undefined, turn.lag, turn.gateway);
     }
     if (metric.type !== 'tts_metrics' || !turn.llm) return null;
     this.open = null;
@@ -170,21 +206,54 @@ export function llmReady(eou: EouMetric, llm: LlmMetric): number {
   return eou.endOfUtteranceDelayMs + llm.ttftMs;
 }
 
+function gatewayTtfb(gateway: GatewayFirstAudioMetric): number {
+  if (gateway.pushMs !== undefined) {
+    return Math.max(0, Math.round(gateway.ttfbMs - gateway.pushMs));
+  }
+  return Math.max(0, Math.round(gateway.ttfbMs));
+}
+
+function gatewayResponseLatency(
+  eou: EouMetric,
+  llmReadyMs: number,
+  ttsTtfbMs: number,
+  gateway: GatewayFirstAudioMetric
+): number {
+  const stoppedAt = eou.lastSpeakingTimeMs ?? 0;
+  if (
+    stoppedAt > 0 &&
+    gateway.firstAudioAtMs !== undefined &&
+    Number.isFinite(gateway.firstAudioAtMs) &&
+    gateway.firstAudioAtMs >= stoppedAt
+  ) {
+    return Math.max(llmReadyMs, Math.round(gateway.firstAudioAtMs - stoppedAt));
+  }
+  return llmReadyMs + ttsTtfbMs;
+}
+
 function toRecord(
   eou: EouMetric,
   llm: LlmMetric,
   tts?: TtsMetric,
-  lag?: LoopLag | null
+  lag?: LoopLag | null,
+  gateway?: GatewayFirstAudioMetric
 ): TurnMetricsRecord {
   const llmReadyMs = llmReady(eou, llm);
+  const ttsTtfbMs = tts ? tts.ttfbMs : gateway ? gatewayTtfb(gateway) : null;
+  const responseLatencyMs = tts
+    ? llmReadyMs + tts.ttfbMs
+    : gateway && ttsTtfbMs !== null
+      ? gatewayResponseLatency(eou, llmReadyMs, ttsTtfbMs, gateway)
+      : null;
   return {
     speechId: eou.speechId ?? '',
-    responseLatencyMs: tts ? llmReadyMs + tts.ttfbMs : null,
+    responseLatencyMs,
     llmReadyMs,
     eouDelayMs: eou.endOfUtteranceDelayMs,
     transcriptionDelayMs: eou.transcriptionDelayMs,
     llmTtftMs: llm.ttftMs,
-    ttsTtfbMs: tts ? tts.ttfbMs : null,
+    ttsTtfbMs,
+    ttsFirstAudioAtMs: gateway?.firstAudioAtMs ?? null,
     promptTokens: llm.promptTokens,
     promptCachedTokens: llm.promptCachedTokens ?? 0,
     completionTokens: llm.completionTokens,
@@ -205,23 +274,90 @@ const METRICS_COLLECTED = 'metrics_collected';
 
 export const TURN_METRICS_EVENT = METRICS_COLLECTED;
 
-/** A `metrics_collected` handler with its own aggregator, for event registries. */
-export function createTurnMetricsHandler(
-  sessionId: string,
-  emit: (record: TurnMetricsRecord & { sessionId: string }) => void
-): (ev: unknown) => void {
-  const aggregator = new TurnMetricsAggregator();
-  return (ev: unknown): void => {
-    const metrics = (ev as { metrics?: AnyMetric } | undefined)?.metrics;
-    if (!metrics) return;
-    const record = aggregator.add(metrics);
-    if (record) emit({ sessionId, ...record });
+type GatewayAudioSink = (sample: Omit<GatewayFirstAudioMetric, 'type'>) => void;
+const MAX_ACTIVE_SESSIONS = 1000;
+const activeSessionSinks = new Map<string, Set<GatewayAudioSink>>();
+
+onGatewayFirstAudio((sessionId, ttfbMs, pushMs, holds, firstAudioAtMs) => {
+  const sinks = activeSessionSinks.get(sessionId);
+  if (!sinks) return;
+  const sample: Omit<GatewayFirstAudioMetric, 'type'> = {
+    ttfbMs,
+    pushMs,
+    holds,
+    firstAudioAtMs,
+  };
+  for (const sink of sinks) sink(sample);
+});
+
+function registerSessionSink(sessionId: string, sink: GatewayAudioSink): () => void {
+  if (!sessionId) return () => undefined;
+  let sinks = activeSessionSinks.get(sessionId);
+  if (!sinks) {
+    sinks = new Set<GatewayAudioSink>();
+    activeSessionSinks.set(sessionId, sinks);
+    while (activeSessionSinks.size > MAX_ACTIVE_SESSIONS) {
+      const oldest = activeSessionSinks.keys().next().value;
+      if (oldest === undefined) break;
+      activeSessionSinks.delete(oldest);
+    }
+  }
+  sinks.add(sink);
+  return () => {
+    const current = activeSessionSinks.get(sessionId);
+    if (!current) return;
+    current.delete(sink);
+    if (current.size === 0) activeSessionSinks.delete(sessionId);
   };
 }
 
+export type TurnMetricsHandler = ((ev: unknown) => void) & {
+  /** Unsubscribe this handler's gateway first-audio sink. */
+  detach: () => void;
+};
+
+/** A `metrics_collected` handler with its own aggregator, wired to gateway first-audio events. */
+export function createTurnMetricsHandler(
+  sessionId: string,
+  emit: (record: TurnMetricsRecord & { sessionId: string }) => void
+): TurnMetricsHandler {
+  const aggregator = new TurnMetricsAggregator();
+  let turnSeq = 0;
+  const emitRecord = (record: TurnMetricsRecord): void => {
+    turnSeq += 1;
+    pipelineSpanStitcher.stitchTurnSpans({
+      sessionId,
+      turnSeq,
+      durations: {
+        vadEotMs: record.eouDelayMs,
+        sttFinalMs: record.transcriptionDelayMs,
+        llmTtftMs: record.llmTtftMs,
+        ttsTtfbMs: record.ttsTtfbMs,
+      },
+      tokenCount: record.promptTokens + record.completionTokens,
+      cachedTokenCount: record.promptCachedTokens,
+      isInterrupted: record.interrupted,
+    });
+    emit({ sessionId, ...record });
+  };
+  const unregister = registerSessionSink(sessionId, (sample) => {
+    const record = aggregator.addGatewayFirstAudio(sample);
+    if (record) emitRecord(record);
+  });
+  const handler = (ev: unknown): void => {
+    const metrics = (ev as { metrics?: AnyMetric } | undefined)?.metrics;
+    if (!metrics) return;
+    const record = aggregator.add(metrics);
+    if (!record) return;
+    emitRecord(record);
+  };
+  return Object.assign(handler, { detach: unregister });
+}
+
 /**
- * Subscribe a per-turn aggregator to a session's metrics events. `emit` gets
- * one record per completed turn. Returns a detach function.
+ * Subscribe a per-turn aggregator to a session's metrics events and Cartesia
+ * gateway first-audio callbacks. `emit` gets one record per completed turn.
+ * Returns a detach function.
  */
 export function attachTurnMetrics(
   session: EventSource,
@@ -231,6 +367,7 @@ export function attachTurnMetrics(
   const handler = createTurnMetricsHandler(sessionId, emit);
   session.on(METRICS_COLLECTED, handler);
   return () => {
+    handler.detach();
     session.off(METRICS_COLLECTED, handler);
   };
 }

@@ -52,6 +52,7 @@ const log = getLogger().child({ module: 'oauth-routes' });
 
 /** Base path for OAuth API */
 const BASE_PATH = '/api/v2/developers/oauth';
+const MAX_BATCH_OPS = 450;
 
 // ============================================================================
 // HELPERS
@@ -528,38 +529,33 @@ async function handleDeleteProvider(
     const { getFirestore } = await import('../../v1/developers/shared/developer-auth.js');
     const db = await getFirestore();
 
-    // Verify ownership
-    const doc = await db.collection(COLLECTIONS.OAUTH_PROVIDERS).doc(providerId).get();
-
-    if (!doc.exists) {
+    const providerRef = db.collection(COLLECTIONS.OAUTH_PROVIDERS).doc(providerId);
+    const doc = await providerRef.get();
+    if (!doc.exists || doc.data()?.publisherId !== auth.publisherId) {
       sendError(res, 'OAuth provider not found', 404);
       return true;
     }
 
-    const data = doc.data();
-    if (data?.publisherId !== auth.publisherId) {
-      sendError(res, 'OAuth provider not found', 404);
-      return true;
+    // Delete associated tokens in paginated batches <= 450 ops before removing the provider
+    for (;;) {
+      const tokensSnapshot = await db
+        .collection(COLLECTIONS.OAUTH_TOKENS)
+        .where('providerId', '==', providerId)
+        .limit(MAX_BATCH_OPS)
+        .get();
+      if (tokensSnapshot.docs.length === 0) break;
+
+      for (let i = 0; i < tokensSnapshot.docs.length; i += MAX_BATCH_OPS) {
+        const batch = db.batch();
+        for (const tokenDoc of tokensSnapshot.docs.slice(i, i + MAX_BATCH_OPS)) {
+          batch.delete(tokenDoc.ref);
+        }
+        await batch.commit();
+      }
+      if (tokensSnapshot.docs.length < MAX_BATCH_OPS) break;
     }
 
-    // Delete provider and tokens in batch
-    const batch = db.batch();
-
-    // Delete provider
-    batch.delete(db.collection(COLLECTIONS.OAUTH_PROVIDERS).doc(providerId));
-
-    // Delete associated tokens
-    const tokensSnapshot = await db
-      .collection(COLLECTIONS.OAUTH_TOKENS)
-      .where('providerId', '==', providerId)
-      .limit(500)
-      .get();
-
-    for (const tokenDoc of tokensSnapshot.docs) {
-      batch.delete(tokenDoc.ref);
-    }
-
-    await batch.commit();
+    await providerRef.delete();
 
     log.info({ providerId, publisherId: auth.publisherId }, 'OAuth provider deleted');
 

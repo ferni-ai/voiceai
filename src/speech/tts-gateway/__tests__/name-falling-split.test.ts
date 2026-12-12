@@ -27,8 +27,8 @@ describe('NAME_FALLING_SPLIT: what Cartesia is sent', () => {
     // [reply, pushes with the flag off, with it on]
     [
       'Oh hey Seth, how was the run?',
-      ['Oh hey Seth, ', 'how was the run? '],
-      ['Hey Seth. ', 'How was the run? '],
+      ['Oh hey Seth, how was the run? '],
+      ['Hey Seth. How was the run? '],
     ],
   ])('%s', async (reply, off, on) => {
     expect(await voiced(reply, 'off')).toEqual(off);
@@ -45,7 +45,7 @@ describe('NAME_FALLING_SPLIT: what Cartesia is sent', () => {
     const said = tokens('Seth, good to hear your voice.');
     expect(await pushesFor(said, 'Seth')).toEqual(['Seth, good to hear your voice. ']);
     vi.stubEnv('NAME_FALLING_SPLIT', 'on');
-    expect(await pushesFor(said, 'Seth')).toEqual(['Seth. ', 'Good to hear your voice. ']);
+    expect(await pushesFor(said, 'Seth')).toEqual(['Seth. Good to hear your voice. ']);
     expect(await pushesFor(said)).toEqual(['Seth, good to hear your voice. ']);
   });
 

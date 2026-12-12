@@ -11,6 +11,7 @@
  * - Timeout (> 8s): Return cached/partial data with apology
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { toolCache } from './tool-cache.js';
 import { circuitBreaker } from './circuit-breaker.js';
@@ -249,20 +250,13 @@ export async function executeWithProgressiveFeedback<T>(
     const errorStr = String(error);
     const isTimeout = errorStr.includes('timeout') || errorStr.includes('AbortError');
 
-    log.warn({ toolName, error: errorStr, latency, isTimeout }, 'Tool execution failed');
+    log.warn({ toolName, ...errorFields(error), latency, isTimeout }, 'Tool execution failed');
 
     // Record failure for circuit breaker
     circuitBreaker.recordFailure(toolName);
 
     // Try fallback
-    return await handleTimeout<T>(
-      toolName,
-      category,
-      fullConfig,
-      sendFeedback,
-      startTime,
-      errorStr
-    );
+    return handleTimeout<T>(toolName, category, fullConfig, sendFeedback, startTime, errorStr);
   }
 }
 

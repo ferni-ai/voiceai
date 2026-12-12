@@ -20,7 +20,7 @@ import {
   type CreateEventInput,
 } from '../calendar/calendar-service.js';
 import type { Commitment } from './commitment-keeper.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'commitment-calendar' });
 
@@ -426,11 +426,11 @@ async function storeCommitmentAlert(
   conflicts: CommitmentConflict[]
 ): Promise<void> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: process.env.FIRESTORE_DATABASE || '(default)',
-    });
+    const db = getFirestoreDb();
+    if (!db) {
+      log.warn({ userId }, 'Firestore not available for commitment alert');
+      return;
+    }
 
     await db
       .collection(`users/${userId}/superhuman_alerts`)
@@ -468,8 +468,7 @@ interface CommitmentRequirements {
 
 function parseCommitmentRequirements(
   commitment:
-    | Commitment
-    | { text: string; frequency?: { times: number; period: string }; duration?: number }
+    Commitment | { text: string; frequency?: { times: number; period: string }; duration?: number }
 ): CommitmentRequirements | null {
   const text = commitment.text?.toLowerCase() || '';
 

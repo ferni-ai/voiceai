@@ -29,8 +29,45 @@ final class ExpressionEventMapperTests: XCTestCase {
         XCTAssertEqual(result.microExpression, .protective)
     }
 
-    func testOtherMessagesAreNotExpressions() {
+    func testCrisisDetectedComfortsWithProtectiveMicroExpression() throws {
+        let full = try XCTUnwrap(mapper.processMessage([
+            "type": "crisis_detected",
+            "severity": "critical",
+            "indicators": ["suicidal_ideation"],
+        ]))
+        XCTAssertEqual(full.expression, .comforting)
+        XCTAssertEqual(full.microExpression, .protective)
+
+        let minimal = try XCTUnwrap(mapper.processMessage(["type": "crisis_detected"]))
+        XCTAssertEqual(minimal.expression, .comforting)
+        XCTAssertEqual(minimal.microExpression, .protective)
+    }
+
+    func testEmotionalInterventionComfortsWithProtectiveMicroExpression() throws {
+        let full = try XCTUnwrap(mapper.processMessage([
+            "type": "emotional_intervention",
+            "trajectory": "spiral_down",
+            "shouldIntervene": true,
+        ]))
+        XCTAssertEqual(full.expression, .comforting)
+        XCTAssertEqual(full.microExpression, .protective)
+
+        let minimal = try XCTUnwrap(mapper.processMessage(["type": "emotional_intervention"]))
+        XCTAssertEqual(minimal.expression, .comforting)
+        XCTAssertEqual(minimal.microExpression, .protective)
+    }
+
+    func testNonCrisisMessagesDoNotTriggerCrisisExpressions() throws {
+        let elevated = try XCTUnwrap(mapper.processMessage([
+            "type": "humanization_signal",
+            "signalType": "concern_detected",
+            "concernLevel": "elevated",
+        ]))
+        XCTAssertNotEqual(elevated.expression, .comforting)
+        XCTAssertNotEqual(elevated.microExpression, .protective)
+
         XCTAssertNil(mapper.processMessage(["type": "speech_state", "innerType": "speech_start"]))
+        XCTAssertNil(mapper.processMessage(["type": "unknown_event"]))
         XCTAssertNil(mapper.processMessage(["expression": "warm"]))
     }
 }

@@ -51,6 +51,8 @@ import type {
   MemoryInsights,
   MoodIntelligence,
 } from './types.js';
+import { flagOn } from '../../../../config/env-flag.js';
+import { encodeSensorFMFeatures, formatSensorFMCoachingContext } from '../../../wearables/index.js';
 import { isMemberIdentity } from '../../../../services/identity/member-identity.js';
 
 const log = createLogger({ module: 'context:maya-coaching-insights' });
@@ -256,6 +258,13 @@ async function buildMayaCoachingInsightsContext(
     }
     if (n1Context) {
       briefingLines.push(`\n${n1Context}`);
+    }
+
+    if (flagOn('SENSOR_FM_ENCODER') && userData?.wearableAggregates?.length) {
+      const sensorFm = encodeSensorFMFeatures(userData.wearableAggregates, { enabled: true });
+      if (sensorFm) {
+        briefingLines.push(`\n${formatSensorFMCoachingContext(sensorFm)}`);
+      }
     }
 
     const content = briefingLines.join('\n');

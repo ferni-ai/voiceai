@@ -12,7 +12,7 @@
  * @module agents/shared/time-context
  */
 
-import { isValidTimeZone } from '../../utils/time-zone.js';
+import { formatInZone, isValidTimeZone, wallTimeIn } from '../../utils/time-zone.js';
 
 export { isValidTimeZone };
 
@@ -23,12 +23,9 @@ export { isValidTimeZone };
  */
 export function callerHour(now: Date, callerTimeZone?: string): number | null {
   if (!isValidTimeZone(callerTimeZone)) return null;
-  const h = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    hourCycle: 'h23',
-    timeZone: callerTimeZone,
-  }).format(now);
-  return Number(h) % 24;
+  // The shared per-zone formatter (wallTimeIn), not a new one per call: the hour is read on
+  // every greeting, handoff and idle check, and building a formatter costs far more than using one.
+  return wallTimeIn(now, callerTimeZone).hour;
 }
 
 /**
@@ -52,13 +49,16 @@ export function timeContext(now: Date, callerTimeZone?: string): string {
   const rules =
     "Use this naturally; don't announce it unless asked. When you talk about your own day, keep it in step with this time of day.";
   if (!isValidTimeZone(callerTimeZone)) {
-    const date = now.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
+    // An instant that isn't a finite time wrote "Invalid Date" (toLocaleDateString); formatInZone
+    // throws for it, and this runs on the turn path.
+    const date = Number.isNaN(now.getTime())
+      ? 'Invalid Date'
+      : formatInZone(now, 'UTC', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
     return `
 ---
 
@@ -68,26 +68,20 @@ Today is ${date} (UTC). You don't know the caller's local time: don't greet them
 When you talk about your own day, keep it vague about the hour.
 `;
   }
-  const date = now.toLocaleDateString('en-US', {
+  // A toLocale*String call with options builds a new formatter (native ICU memory) every time;
+  // formatInZone keeps one per zone and option set.
+  const date = formatInZone(now, callerTimeZone, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
-    timeZone: callerTimeZone,
   });
-  const time = now.toLocaleTimeString('en-US', {
+  const time = formatInZone(now, callerTimeZone, {
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
-    timeZone: callerTimeZone,
   });
-  const hour = Number(
-    new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      hourCycle: 'h23',
-      timeZone: callerTimeZone,
-    }).format(now)
-  );
+  const { hour } = wallTimeIn(now, callerTimeZone);
   return `
 ---
 

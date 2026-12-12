@@ -216,10 +216,10 @@ function getDefaultConfig(personaId: string): OutreachVoiceConfig {
       closing: ['Take care!', 'Talk soon!'],
     },
     emoji_usage: {
-      frequency: 'minimal',
-      preferred: ['👋', '✨'],
+      frequency: 'none',
+      preferred: [],
       avoid: [],
-      max_per_message: 1,
+      max_per_message: 0,
     },
     channel_styles: {
       sms: { length: 'short', tone: 'friendly', sentences: [1, 3] },
@@ -240,8 +240,8 @@ function getDefaultConfig(personaId: string): OutreachVoiceConfig {
         opening_style: 'Hey {name}!',
         closing_style: 'Talk soon!',
       },
-      established: { formality: 'casual', opening_style: 'Hey!', closing_style: '👋' },
-      deep: { formality: 'casual', opening_style: 'Hey!', closing_style: '❤️' },
+      established: { formality: 'casual', opening_style: 'Hey!', closing_style: 'Take care.' },
+      deep: { formality: 'casual', opening_style: 'Hey!', closing_style: 'In your corner.' },
     },
     do_not: ['Sound robotic', 'Be impersonal'],
     always_do: ['Be warm', 'Be genuine'],
@@ -465,13 +465,13 @@ export function formatPushNotification(
   const displayName = getPersonaDisplayName(personaId);
   const firstName = displayName.split(' ')[0];
 
-  // Pick a contextual title
+  // Pick a contextual title (zero emojis per brand guidelines)
   const titles: Record<string, string> = {
-    thinking_of_you: `💭 ${firstName} here`,
-    celebration: `✨ ${firstName} noticed something!`,
-    habit: `${pickRandom(config.emoji_usage.preferred) || '📱'} ${firstName}`,
-    appointment: `📅 ${firstName}`,
-    default: `💚 ${firstName}`,
+    thinking_of_you: `${firstName} here`,
+    celebration: `${firstName} noticed something`,
+    habit: firstName,
+    appointment: firstName,
+    default: firstName,
   };
 
   const type = context.topic || 'default';

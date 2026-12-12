@@ -1,0 +1,32 @@
+{
+  "exported": [
+    "asksAnythingSafety",
+    "downOrMeans",
+    "foldedLine",
+    "mayBeUnder18",
+    "mayDiscloseAbuse",
+    "namesSomeoneElse",
+    "statesTimeOrDecision",
+    "unreadable"
+  ],
+  "screened": [
+    "asksAnythingSafety",
+    "downOrMeans",
+    "foldedLine",
+    "mayBeUnder18",
+    "mayDiscloseAbuse",
+    "namesSomeoneElse",
+    "statesTimeOrDecision",
+    "unreadable"
+  ],
+  "previouslyScreened": [
+    "asksAnythingSafety",
+    "downOrMeans",
+    "foldedLine",
+    "mayBeUnder18",
+    "mayDiscloseAbuse",
+    "namesSomeoneElse",
+    "statesTimeOrDecision",
+    "unreadable"
+  ]
+}

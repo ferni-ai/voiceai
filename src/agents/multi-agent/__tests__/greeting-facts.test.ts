@@ -31,15 +31,13 @@ describe('callerHistory', () => {
     ).toEqual({
       calls: 7,
       daysSince: 3, // Oct 1 to Oct 4 on the calendar (70 hours used to floor to 2)
+      lastTalked: 'a few days ago', // no zone given: the time passed, never a UTC day (#4648)
       lastTopic: 'Talked about the job interview on Thursday.',
     });
   });
 
   it('keeps the last topic short enough to be a greeting fact', () => {
-    const h = callerHistory(
-      { totalConversations: 2, lastCallerSummary: 'x'.repeat(500) },
-      NOW
-    );
+    const h = callerHistory({ totalConversations: 2, lastCallerSummary: 'x'.repeat(500) }, NOW);
     expect(h?.lastTopic?.length).toBeLessThanOrEqual(160);
   });
 });
@@ -50,6 +48,12 @@ describe('greetingFacts', () => {
       'time of day': 'evening',
       'their name': 'Seth',
     });
+  });
+
+  it('normalizes ALL-CAPS or full names to a spoken first name', () => {
+    expect(greetingFacts('morning', 'SETH', undefined)['their name']).toBe('Seth');
+    expect(greetingFacts('morning', 'seth ford', undefined)['their name']).toBe('Seth');
+    expect(greetingFacts('morning', 'McKenzie', undefined)['their name']).toBe('McKenzie');
   });
 
   it('a returning caller gets when you last talked and about what', () => {

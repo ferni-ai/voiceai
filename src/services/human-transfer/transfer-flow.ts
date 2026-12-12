@@ -82,7 +82,6 @@ const CRISIS_SERVICES: Record<string, CrisisService> = {
   '211': {
     name: '211',
     phone: '211',
-    sms: 'ZIP code to 898211',
     url: 'https://www.211.org/',
     available: '24/7 in most areas',
     description: 'Connect to local services for housing, food, utilities',

@@ -139,13 +139,27 @@ describe('a tap on a teammate during a call', () => {
     expect(handoff).not.toHaveBeenCalled();
   });
 
-  it('after a tap, the handoff tools know who the person is talking to now', async () => {
-    const { getCurrentAgent, setCurrentAgent } = await import('../../../tools/handoff/state.js');
-    setCurrentAgent('ferni');
+  it('after a tap, the handoff tools know who the person is talking to now (session-scoped)', async () => {
+    const { clearSession, getCurrentAgent: getUnifiedAgent } =
+      await import('../../../handoff/unified-state.js');
+    const { getCurrentAgent: getGlobalAgent, setCurrentAgent: setGlobalAgent } =
+      await import('../../../tools/handoff/state.js');
+    const {
+      getCurrentAgent: getSessionAgent,
+      getSessionState,
+      removeSessionState,
+    } = await import('../../../tools/handoff/session-state.js');
+    setGlobalAgent('ferni');
+    clearSession('s1');
+    removeSessionState('s1');
     const { o } = orchestrator();
     await handleHandoffFromDataChannel(o, 'maya-santos', 'tap', services(subscriber));
-    // So Maya's own handoff back to Ferni isn't refused as "Already with Ferni"
-    expect(getCurrentAgent()).toBe('maya-santos');
+    // Session-scoped handoff state tracks Maya without mutating the process-global singleton
+    expect(getUnifiedAgent('s1')).toBe('maya-santos');
+    expect(getSessionAgent(getSessionState('s1'))).toBe('maya-santos');
+    expect(getGlobalAgent()).toBe('ferni');
+    clearSession('s1');
+    removeSessionState('s1');
   });
 
   it('Ferni is always open', async () => {

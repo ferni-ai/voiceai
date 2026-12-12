@@ -1,0 +1,26 @@
+{
+  "exported": [
+    "ArrivalHop",
+    "RETURNING_OPENERS",
+    "SILENT_WHEN_RETURN_LINES_USED_UP",
+    "arrivalGreeting",
+    "arrivalOnce",
+    "forgetArrivals"
+  ],
+  "screened": [
+    "ArrivalHop",
+    "RETURNING_OPENERS",
+    "SILENT_WHEN_RETURN_LINES_USED_UP",
+    "arrivalGreeting",
+    "arrivalOnce",
+    "forgetArrivals"
+  ],
+  "previouslyScreened": [
+    "ArrivalHop",
+    "RETURNING_OPENERS",
+    "SILENT_WHEN_RETURN_LINES_USED_UP",
+    "arrivalGreeting",
+    "arrivalOnce",
+    "forgetArrivals"
+  ]
+}

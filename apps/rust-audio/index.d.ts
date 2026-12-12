@@ -55,6 +55,17 @@ export interface LibraryInfo {
 }
 /** Get library information */
 export declare function getLibraryInfo(): LibraryInfo
+/** Streaming paralinguistic vocal event exposed over NAPI. */
+export interface NativeParalinguisticEvent {
+  /** "sigh" | "voice_crack_or_sob" | "genuine_laugh" | "nervous_laugh" */
+  kind: string
+  /** Confidence score (0..1) */
+  confidence: number
+  /** Timestamp when detected (ms) */
+  timestampMs: number
+  /** Event duration (ms) */
+  durationMs: number
+}
 /** Prosody analysis result from a single frame */
 export interface NativeProsodyResult {
   /** Current pitch estimate (Hz) */
@@ -77,6 +88,22 @@ export interface NativeProsodyResult {
   pitchTrend: string
   /** Timestamp of analysis (ms) */
   timestampMs: number
+  /** Local cycle-to-cycle pitch perturbation (0..1) */
+  jitter: number
+  /** Local cycle-to-cycle amplitude perturbation (0..1) */
+  shimmer: number
+  /** Harmonics-to-Noise Ratio in dB */
+  hnrDb: number
+  /** Dominant F0 tremor frequency in 3-8 Hz band (Hz) */
+  f0TremorHz: number
+  /** Normalized F0 tremor modulation depth (0..1) */
+  f0TremorDepth: number
+  /** Acoustic breathiness (0..1) */
+  breathiness: number
+  /** Spectral tilt in dB */
+  spectralTiltDb: number
+  /** Paralinguistic event emitted on this frame, if any */
+  paralinguisticEvent?: NativeParalinguisticEvent
 }
 /** Full prosody features for end-of-utterance analysis */
 export interface NativeFullProsodyFeatures {
@@ -98,7 +125,25 @@ export interface NativeFullProsodyFeatures {
   speakingRatio: number
   /** Number of pauses detected */
   pauseCount: number
+  /** Mean local jitter across voiced frames (0..1) */
+  jitter: number
+  /** Mean local shimmer across voiced frames (0..1) */
+  shimmer: number
+  /** Mean Harmonics-to-Noise Ratio (dB) */
+  hnrDb: number
+  /** Dominant F0 tremor frequency (Hz) */
+  f0TremorHz: number
+  /** Mean F0 tremor modulation depth (0..1) */
+  f0TremorDepth: number
+  /** Mean acoustic breathiness (0..1) */
+  breathiness: number
+  /** Mean spectral tilt (dB) */
+  spectralTiltDb: number
+  /** Streaming paralinguistic events detected during the utterance */
+  paralinguisticEvents: Array<NativeParalinguisticEvent>
 }
+/** Analyze a contiguous mono Float32 PCM buffer in 20 ms frames and return full prosody + voice quality + paralinguistic events. */
+export declare function analyzeParalinguisticPcm(samples: Float32Array, sampleRate: number): NativeFullProsodyFeatures
 /** Processor statistics */
 export interface NativeProcessorStats {
   totalSamples: number

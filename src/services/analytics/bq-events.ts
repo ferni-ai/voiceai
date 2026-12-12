@@ -59,6 +59,11 @@ export const BQ_TABLES = {
     event_ts: T, env: S, run_id: S, scenario: S, arm: S, agent_version: S, metric: S,
     value: F, flags: LIST,
   },
+  canary_probe_runs: {
+    event_ts: T, env: S, trace_id: R, agent_version: S, passed: B, fail_reason: S,
+    connect_ms: I, dispatch_ms: I, greeting_ms: I, turn1_g2g_ms: I, barge_in_stop_ms: I,
+    rms_dbfs: F, clipping_ratio: F, teardown_ok: B,
+  },
 } as const satisfies Record<string, Record<string, Col>>;
 
 export type BqTable = keyof typeof BQ_TABLES;
@@ -71,7 +76,11 @@ export type BqRow<K extends BqTable> = {
   [F in Exclude<keyof (typeof BQ_TABLES)[K], Managed>]?: ValueOf<(typeof BQ_TABLES)[K][F]> | null;
 };
 /** Raw ids, hashed before they enter a row. */
-export type BqIds = { userId?: string; sessionId?: string; itemId?: string };
+export interface BqIds {
+  userId?: string;
+  sessionId?: string;
+  itemId?: string;
+}
 type Purpose = 'user' | 'session' | 'item';
 
 export const MAX_STRING = 64;
@@ -84,14 +93,17 @@ const WARN_EVERY_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_IN_FLIGHT = 4;
 const INSERT_SCOPE = 'https://www.googleapis.com/auth/bigquery.insertdata';
-const INSERT_URL = (table: string) =>
+const INSERT_URL = (table: string): string =>
   `https://bigquery.googleapis.com/bigquery/v2/projects/johnb-2025/datasets/ferni_events/tables/${table}/insertAll`;
 
 /** What insertAll answers; a fake transport may return insertErrors as the API does. */
 type InsertReply = void | { insertErrors?: unknown[] };
-export type BqTransport = (table: BqTable, rows: Record<string, unknown>[]) => Promise<InsertReply>;
+export type BqTransport = (
+  table: BqTable,
+  rows: Array<Record<string, unknown>>
+) => Promise<InsertReply>;
 
-const buffer = new Map<BqTable, Record<string, unknown>[]>();
+const buffer = new Map<BqTable, Array<Record<string, unknown>>>();
 let buffered = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let transport: BqTransport | null = null;
@@ -185,15 +197,18 @@ function allowed(field: string, x: unknown): string | undefined {
   return v.length <= MAX_STRING ? v : OTHER;
 }
 
+function coerceNumber(col: 'INT64' | 'FLOAT64', v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return undefined;
+  return col === 'INT64' ? Math.round(n) : n;
+}
+
 function coerce(field: string, col: Col, v: unknown): unknown {
-  const str = (x: unknown) => allowed(field, x);
+  const str = (x: unknown): string | undefined => allowed(field, x);
   switch (col) {
     case 'INT64':
-    case 'FLOAT64': {
-      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
-      if (!Number.isFinite(n)) return undefined;
-      return col === 'INT64' ? Math.round(n) : n;
-    }
+    case 'FLOAT64':
+      return coerceNumber(col, v);
     case 'BOOL':
       return typeof v === 'boolean' ? v : v === 'true' ? true : v === 'false' ? false : undefined;
     case 'STRING[]': {
@@ -204,6 +219,20 @@ function coerce(field: string, col: Col, v: unknown): unknown {
     default:
       return str(v);
   }
+}
+
+function applyRowHashes(
+  out: Record<string, unknown>,
+  schema: Record<string, Col>,
+  ids: BqIds,
+  env: Env
+): void {
+  const hashes = {
+    user_hash: ids.userId && bqHash('user', ids.userId, env),
+    session_hash: ids.sessionId && bqHash('session', ids.sessionId, env),
+    item_hash: ids.itemId && bqHash('item', ids.itemId, env),
+  };
+  for (const [field, h] of Object.entries(hashes)) if (h && field in schema) out[field] = h;
 }
 
 /** What a refused list looked like: type names and a length, never the values. */
@@ -234,12 +263,7 @@ export function buildRow(
       return { refused: `value of ${field}${col === 'STRING[]' ? listShape(value) : ''}` };
     out[field] = coerced;
   }
-  const hashes = {
-    user_hash: ids.userId && bqHash('user', ids.userId, env),
-    session_hash: ids.sessionId && bqHash('session', ids.sessionId, env),
-    item_hash: ids.itemId && bqHash('item', ids.itemId, env),
-  };
-  for (const [field, h] of Object.entries(hashes)) if (h && field in schema) out[field] = h;
+  applyRowHashes(out, schema, ids, env);
   const missing = Object.keys(schema).find((f) => schema[f]?.endsWith('!') && out[f] === undefined);
   return missing ? { refused: `missing ${missing}` } : { row: out };
 }
@@ -253,7 +277,7 @@ export function emitEvent<K extends BqTable>(
   row: BqRow<K>,
   ids?: BqIds,
   env = process.env
-) {
+): boolean {
   try {
     if (!flagOn('BQ_EVENTS', env)) return false;
     const built = buildRow(table, row as Record<string, unknown>, ids, env);
@@ -282,9 +306,9 @@ export function emitEvent<K extends BqTable>(
 let authClient: Promise<AuthClient> | null = null;
 
 /** One auth client per process (ADC: the mounted service-account key); retried after a failure. */
-async function insertAll(table: BqTable, rows: Record<string, unknown>[]): Promise<void> {
+async function insertAll(table: BqTable, rows: Array<Record<string, unknown>>): Promise<void> {
   authClient ??= import('google-auth-library')
-    .then(({ GoogleAuth }) => new GoogleAuth({ scopes: [INSERT_SCOPE] }).getClient())
+    .then(async ({ GoogleAuth }) => new GoogleAuth({ scopes: [INSERT_SCOPE] }).getClient())
     .catch((error: unknown) => {
       authClient = null;
       throw error;
@@ -374,7 +398,7 @@ export async function insertRowsOrThrow<K extends BqTable>(
   return json.length;
 }
 
-function drain(): Array<[BqTable, Record<string, unknown>[]]> {
+function drain(): Array<[BqTable, Array<Record<string, unknown>>]> {
   if (timer) clearTimeout(timer);
   timer = null;
   const batches = [...buffer.entries()];

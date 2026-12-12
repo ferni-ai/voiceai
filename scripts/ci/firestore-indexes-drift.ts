@@ -9,7 +9,13 @@
  * deletion (and deleted outright with --force). Prod had 16 TTL policies and 3
  * field overrides that were never in the file, so one deploy could have dropped
  * every TTL in prod. This check fails when the file would delete anything; it
- * lists what the deploy would create, and passes.
+ * lists what the deploy would create.
+ *
+ * It also fails the other way: a composite index the file declares that the listing lacks
+ * (declared, never deployed) leaves every query that needs it failing FAILED_PRECONDITION.
+ * Prod went a week with 12 of those (#4609). Such an index must be on PENDING_INDEXES, with
+ * an owner, until it is created and the fixture is refreshed; an entry that is live by then
+ * fails as stale, so the list cannot outlive the gap. Field overrides stay report-only.
  *
  * The comparison mirrors firebase-tools (lib/firestore/api.js, FirestoreApi.deploy):
  * - field overrides are listed with `usesAncestorConfig=false OR ttlConfig:*`, so a
@@ -24,7 +30,9 @@
  * The listing is three `gcloud ... --format=json` dumps per database: `firestore
  * indexes composite list`, `firestore indexes fields list` and `firestore fields
  * ttls list`. CI reads the checked-in copies in scripts/ci/fixtures/firestore-indexes/<db>/
- * (index metadata only, no documents). Refresh them after any index deploy.
+ * (index metadata only, no documents), so it needs no credentials. The live query is the
+ * `--live` run in the index-deploy step (docs/runbooks/firestore-indexes.md). Refresh the
+ * fixtures after any index deploy.
  *
  * usage:
  *   pnpm tsx scripts/ci/firestore-indexes-drift.ts                   every database in firebase.json vs its fixture (CI)
@@ -88,6 +96,12 @@ export type Drift = {
   allowedDelete: string[];
   /** UNDECLARABLE_TTLS entries the listing no longer matches; these fail the check too. */
   staleAllow: string[];
+  /** Declared composites the listing lacks and PENDING_INDEXES does not name. These fail. */
+  missing: string[];
+  /** Declared composites the listing lacks that PENDING_INDEXES names. */
+  pendingCreates: string[];
+  /** PENDING_INDEXES entries that are live now or no longer declared. These fail too. */
+  stalePending: string[];
 };
 
 /** `<collectionGroup>.<fieldPath>` → the policy's expirationOffset, or null for none. */
@@ -96,7 +110,7 @@ export type TtlAllowList = Record<string, string | null>;
 /**
  * TTL policies that one database has and the index file cannot carry. The check reports
  * them as allowed would-deletes instead of failing. Keyed to the live listing
- * (`gcloud firestore fields ttls list --database=ferni-dev`, read-only, 2026-10-25); each
+ * (`gcloud firestore fields ttls list --database=ferni-dev`, read-only, 2026-11-29); each
  * entry must match a live policy exactly (same offset, not declared in the file) or the
  * check fails, so the list cannot outlive the policies.
  *
@@ -106,7 +120,7 @@ export type TtlAllowList = Record<string, string | null>;
  * - The 8 with an offset: declaring them would create offset-less policies in prod, and
  *   prod would delete every document whose timestamp has already passed (a year of
  *   ai_email_log, all of health_checks, ...).
- * - The 3 without one: dev-first rollouts. Declaring them would switch them on in prod at
+ * - The 4 without one: dev-first rollouts. Declaring them would switch them on in prod at
  *   the next index deploy, which needs Seth's OK. Move each into the file (and out of
  *   here) once prod has the policy.
  * - 3 more without one (from the 2026-11-12 listing): live on ferni-dev, not declared.
@@ -129,12 +143,80 @@ export const UNDECLARABLE_TTLS: Record<string, TtlAllowList> = {
     '_rate_limits.expiresAt': null,
     'intelligence_queue.expireAt': null,
     'security_events.expireAt': null,
+    // #4547: a missed call's retry offer; on dev 2026-11-29, prod waits on Seth.
+    'call_retry_offers.expireAt': null,
     // live on ferni-dev, not declared; see the prod check
     'background_results.expireAt': null,
     // live on ferni-dev, not declared; see the prod check
     'call_memories.expireAt': null,
     // live on ferni-dev, not declared; see the prod check
     'on_behalf_calls.expireAt': null,
+  },
+};
+
+/** Declared composite indexes a database does not have yet, and who creates them. */
+export type PendingIndexes = { owner: string; tracking: string; indexes: string[] };
+
+/** Declared in firestore.indexes.json, absent from both listings of 2026-11-29 (#4609). */
+const NOT_LIVE_2026_11_29 = [
+  'composite activity (COLLECTION): state ASCENDING, updatedAt DESCENDING',
+  'composite activity (COLLECTION): subjectKeys CONTAINS, state ASCENDING, updatedAt DESCENDING',
+  'composite activity (COLLECTION): subjectKeys CONTAINS, updatedAt DESCENDING',
+  'composite bth_production_events (COLLECTION): capability ASCENDING, timestamp ASCENDING',
+  'composite call_result_watchdogs (COLLECTION_GROUP): status ASCENDING, dueAt ASCENDING',
+  'composite enough_statements (COLLECTION): domain ASCENDING, recordedAt DESCENDING',
+  'composite legacy_statements (COLLECTION): importance ASCENDING, recordedAt DESCENDING',
+  'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
+  'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
+  'composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING',
+  'composite wisdom_incubation (COLLECTION): status ASCENDING, recordedAt DESCENDING',
+  'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
+];
+
+/** Declared in firestore.indexes.json for AD-07 compound queries, pending live index creation. */
+const NOT_LIVE_AD07 = [
+  'composite action_executions (COLLECTION): ruleId ASCENDING, status ASCENDING, createdAt ASCENDING',
+  'composite audit_log (COLLECTION): status ASCENDING, canUndo ASCENDING, executedAt DESCENDING',
+  'composite causal_timeseries (COLLECTION): variable ASCENDING, timestamp ASCENDING',
+  'composite concierge_requests (COLLECTION): userId ASCENDING, status ASCENDING, createdAt DESCENDING',
+  'composite feature_votes (COLLECTION): userId ASCENDING, createdAt DESCENDING',
+  'composite founder_stories (COLLECTION): approved ASCENDING, createdAt DESCENDING',
+  'composite future_self_letters (COLLECTION): timeframe ASCENDING, generatedAt DESCENDING',
+  'composite gift_history (COLLECTION): contactId ASCENDING, date DESCENDING',
+  'composite items (COLLECTION): status ASCENDING, endDate DESCENDING',
+  'composite items (COLLECTION): toolType ASCENDING, createdAt DESCENDING',
+  'composite life_theses (COLLECTION): domain ASCENDING, createdAt DESCENDING',
+  'composite meeting_interactions (COLLECTION): personEmail ASCENDING, date DESCENDING',
+  'composite meeting_outcomes (COLLECTION): processedAt ASCENDING, endTime ASCENDING',
+  'composite publisher_errors (COLLECTION): publisherId ASCENDING, timestamp DESCENDING',
+  'composite publisher_usage (COLLECTION): publisherId ASCENDING, date ASCENDING',
+  'composite scheduled_outreach (COLLECTION): status ASCENDING, updatedAt ASCENDING',
+  'composite sessions (COLLECTION): userId ASCENDING, startTime DESCENDING',
+  'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
+];
+
+/**
+ * Per database: composites the file declares that are not live yet. Creating them is the
+ * owner's step (gcloud, docs/runbooks/firestore-indexes.md). Once an index is READY, refresh
+ * the fixture and delete its entry here; the check fails on a stale entry. Any flag that
+ * reads one of these must not be turned on in that database until the entry is gone.
+ */
+export const PENDING_INDEXES: Record<string, PendingIndexes> = {
+  '(default)': {
+    owner: 'sethford',
+    tracking: '#4609',
+    indexes: [...NOT_LIVE_2026_11_29, ...NOT_LIVE_AD07],
+  },
+  // The 2026-11-29 dev fixture has activity, bth_production_events and waitlist live.
+  'ferni-dev': {
+    owner: 'sethford',
+    tracking: '#4609',
+    indexes: [
+      ...NOT_LIVE_2026_11_29.filter(
+        (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
+      ),
+      ...NOT_LIVE_AD07,
+    ],
   },
 };
 
@@ -210,9 +292,15 @@ const ttlOffset = (field: ApiField): string | null =>
 
 /**
  * What a deploy of `file` would do to the database `listing` describes. `allow` names
- * TTL policies the file cannot carry (UNDECLARABLE_TTLS for that database).
+ * TTL policies the file cannot carry (UNDECLARABLE_TTLS for that database). `pending`
+ * names declared composites that are not live yet (PENDING_INDEXES for that database).
  */
-export function computeDrift(file: IndexFile, listing: Listing, allow: TtlAllowList = {}): Drift {
+export function computeDrift(
+  file: IndexFile,
+  listing: Listing,
+  allow: TtlAllowList = {},
+  pending: string[] = []
+): Drift {
   const wouldDelete: string[] = [];
   const wouldCreate: string[] = [];
   const allowedDelete: string[] = [];
@@ -222,10 +310,12 @@ export function computeDrift(file: IndexFile, listing: Listing, allow: TtlAllowL
     if (!file.indexes.some((spec) => compositeMatches(index, spec)))
       wouldDelete.push(describeComposite(groupOf(index.name), index.queryScope, index.fields));
   }
+  const compositeCreates: string[] = [];
   for (const spec of file.indexes) {
     if (!listing.composite.some((index) => compositeMatches(index, spec)))
-      wouldCreate.push(describeComposite(spec.collectionGroup, spec.queryScope, spec.fields));
+      compositeCreates.push(describeComposite(spec.collectionGroup, spec.queryScope, spec.fields));
   }
+  wouldCreate.push(...compositeCreates);
 
   // The deploy's field listing: overrides plus every TTL field, never __default__.
   const byName = new Map<string, ApiField>();
@@ -280,6 +370,9 @@ export function computeDrift(file: IndexFile, listing: Listing, allow: TtlAllowL
     wouldCreate: wouldCreate.sort(),
     allowedDelete: allowedDelete.sort(),
     staleAllow: staleAllow.sort(),
+    missing: compositeCreates.filter((c) => !pending.includes(c)).sort(),
+    pendingCreates: compositeCreates.filter((c) => pending.includes(c)).sort(),
+    stalePending: pending.filter((p) => !compositeCreates.includes(p)).sort(),
   };
 }
 
@@ -306,7 +399,26 @@ export function report(
       `  stale UNDECLARABLE_TTLS entries (${drift.staleAllow.length}; gone, offset changed, or now in the file):`,
       ...drift.staleAllow.map((d) => `    ! ${d}`)
     );
-  const ok = drift.wouldDelete.length === 0 && drift.staleAllow.length === 0;
+  if (drift.pendingCreates.length)
+    lines.push(
+      `  declared, not live, on PENDING_INDEXES (${drift.pendingCreates.length}):`,
+      ...drift.pendingCreates.map((d) => `    ? ${d}`)
+    );
+  if (drift.stalePending.length)
+    lines.push(
+      `  stale PENDING_INDEXES entries (${drift.stalePending.length}; now live, or no longer declared):`,
+      ...drift.stalePending.map((d) => `    ! ${d}`)
+    );
+  if (drift.missing.length)
+    lines.push(
+      `  declared but not live, not pending (${drift.missing.length}):`,
+      ...drift.missing.map((d) => `    x ${d}`)
+    );
+  const ok =
+    drift.wouldDelete.length === 0 &&
+    drift.staleAllow.length === 0 &&
+    drift.missing.length === 0 &&
+    drift.stalePending.length === 0;
   if (drift.wouldDelete.length)
     lines.push(
       `  FAIL: a deploy of this file would delete ${drift.wouldDelete.length} item(s) from ${database}.`,
@@ -314,6 +426,13 @@ export function report(
     );
   if (drift.staleAllow.length)
     lines.push('  FAIL: update UNDECLARABLE_TTLS in scripts/ci/firestore-indexes-drift.ts.');
+  if (drift.missing.length)
+    lines.push(
+      `  FAIL: ${drift.missing.length} declared index(es) are not live in ${database}, so queries that need them fail.`,
+      '  Create them (docs/runbooks/firestore-indexes.md) and refresh the fixture, or add them to PENDING_INDEXES with an owner.'
+    );
+  if (drift.stalePending.length)
+    lines.push('  FAIL: update PENDING_INDEXES in scripts/ci/firestore-indexes-drift.ts.');
   return { ok, text: lines.join('\n') };
 }
 
@@ -361,7 +480,8 @@ function main(): void {
     const listing = live ? listLive(database, write ? dir : undefined) : readListing(dir);
     const source = live ? `live listing (${PROJECT})` : `fixture ${dir.slice(REPO.length + 1)}`;
     const allow = UNDECLARABLE_TTLS[database] ?? {};
-    const { ok, text } = report(database, source, computeDrift(file, listing, allow));
+    const pending = PENDING_INDEXES[database]?.indexes ?? [];
+    const { ok, text } = report(database, source, computeDrift(file, listing, allow, pending));
     console.log(text);
     failed ||= !ok;
   }

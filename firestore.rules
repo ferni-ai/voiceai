@@ -118,7 +118,10 @@ service cloud.firestore {
     // ============================================================================
     
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      // Preserve owner read access for legacy docs; no client writes (server Admin SDK only).
+      // Subcollections under /users/{userId} remain denied by the default-deny rule below.
+      allow read: if isOwner(userId);
+      allow write: if false;
     }
     
     // ============================================================================
@@ -465,14 +468,9 @@ service cloud.firestore {
     }
 
     match /developer_oauth_tokens/{tokenId} {
-      // Users can read their own OAuth tokens
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      // Publishers can read tokens for their providers
-      allow read: if isSignedIn() && resource.data.publisherId == request.auth.uid;
-      // Only service accounts can write tokens (OAuth flow)
-      allow write: if isServiceAccount();
-      // Admins can read all
-      allow read: if isAdmin();
+      // Server-only (Admin SDK bypasses security rules). OAuth tokens and
+      // encrypted secrets must never be readable or writable by any client.
+      allow read, write: if false;
     }
 
     // ============================================================================

@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import Combine
 import os.log
+import FerniAuth
 
 private let sessionLog = Logger(subsystem: "com.ferni.voice", category: "LiveKit")
 
@@ -124,24 +125,56 @@ class NativeLiveKitSession: ObservableObject {
     }
     
     // MARK: - Configuration
-    
+
+    static let cloudTokenServerURL = "https://app.ferni.ai"
+    static let localTokenServerURL = "http://localhost:3002"
+    static let sendContextToAgentKey = "sendContextToAgent"
+    private static let firebaseConfigURL = URL(string: "https://app.ferni.ai/__/firebase/init.json")!
+    private static let keychainService = "com.ferni.voice"
+
+    /// Registers privacy defaults so `sendContextToAgent` defaults to `true` on fresh installs,
+    /// consistent with `@AppStorage("sendContextToAgent") = true` in SettingsWindow.
+    static func registerPrivacyDefaults(in defaults: UserDefaults = .standard) {
+        defaults.register(defaults: [sendContextToAgentKey: true])
+    }
+
+    static func makeDefaultAuthSession(transport: HTTPTransport = URLSession.shared) -> AuthSession {
+        AuthSession(store: KeychainStore(service: keychainService)) { refreshToken in
+            let client = try await FirebaseAuthClient.load(configURL: firebaseConfigURL, transport: transport)
+            return try await client.refresh(refreshToken)
+        }
+    }
+
     var useCloudMode: Bool {
         get {
-            if UserDefaults.standard.object(forKey: "useCloudMode") == nil {
+            if userDefaults.object(forKey: "useCloudMode") == nil {
                 return true // Default to cloud
             }
-            return UserDefaults.standard.bool(forKey: "useCloudMode")
+            return userDefaults.bool(forKey: "useCloudMode")
         }
-        set { UserDefaults.standard.set(newValue, forKey: "useCloudMode") }
+        set { userDefaults.set(newValue, forKey: "useCloudMode") }
     }
-    
-    private let cloudTokenServer = "https://app.ferni.ai"
-    private let localTokenServer = "http://localhost:3001"
-    
+
+    private let cloudTokenServer = NativeLiveKitSession.cloudTokenServerURL
+    private let localTokenServer = NativeLiveKitSession.localTokenServerURL
+
     var tokenServer: String {
         useCloudMode ? cloudTokenServer : localTokenServer
     }
-    
+
+    /// Whether desktop/system context should be captured and streamed to the voice agent.
+    var isContextSendingEnabled: Bool {
+        userDefaults.bool(forKey: Self.sendContextToAgentKey)
+    }
+
+    // MARK: - Auth & Dependencies
+
+    private let authSession: AuthSession
+    private let httpTransport: HTTPTransport
+    private let userDefaults: UserDefaults
+    private let contextDataPublisher: (@Sendable (Data) async throws -> Void)?
+    private let contextPayloadProvider: (() -> [String: Any])?
+
     // MARK: - LiveKit
 
     private var room: Room?
@@ -152,34 +185,69 @@ class NativeLiveKitSession: ObservableObject {
     /// Timer for periodic context updates to the agent
     private var contextUpdateTimer: Timer?
 
+    /// Exposed for tests to verify timer lifecycle
+    var isContextUpdateTimerActive: Bool {
+        contextUpdateTimer != nil
+    }
+
     /// How often to send context updates (seconds)
     /// NOTE: 5 seconds provides good real-time responsiveness without overwhelming the data channel
-    private let contextUpdateInterval: TimeInterval = 5.0
-    
+    private let contextUpdateInterval: TimeInterval
+
     // Audio processing
     private var audioLevelTimer: Timer?
-    
+
     // Session info
     private var roomName: String?
     private var sessionId: String?
-    
+
     /// Selected audio input device (synced with Settings via UserDefaults)
     private var selectedInputDevice: String {
-        UserDefaults.standard.string(forKey: "selectedInputDevice") ?? ""
+        userDefaults.string(forKey: "selectedInputDevice") ?? ""
     }
-    
+
     // MARK: - Initialization
-    
-    init() {
+
+    init(
+        authSession: AuthSession? = nil,
+        httpTransport: HTTPTransport = URLSession.shared,
+        userDefaults: UserDefaults = .standard,
+        contextUpdateInterval: TimeInterval = 5.0,
+        contextDataPublisher: (@Sendable (Data) async throws -> Void)? = nil,
+        contextPayloadProvider: (() -> [String: Any])? = nil
+    ) {
+        self.httpTransport = httpTransport
+        self.authSession = authSession ?? Self.makeDefaultAuthSession(transport: httpTransport)
+        self.userDefaults = userDefaults
+        self.contextUpdateInterval = contextUpdateInterval
+        self.contextDataPublisher = contextDataPublisher
+        self.contextPayloadProvider = contextPayloadProvider
+
+        Self.registerPrivacyDefaults(in: userDefaults)
+
         // Set default cloud mode on first launch
-        if !UserDefaults.standard.bool(forKey: "hasLaunched") {
-            UserDefaults.standard.set(true, forKey: "hasLaunched")
+        if !userDefaults.bool(forKey: "hasLaunched") {
+            userDefaults.set(true, forKey: "hasLaunched")
             useCloudMode = true
         }
+
+        observeContextPreferenceChanges()
     }
-    
+
     deinit {
         audioLevelTimer?.invalidate()
+        contextUpdateTimer?.invalidate()
+    }
+
+    private func observeContextPreferenceChanges() {
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: userDefaults)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleContextPreferenceChanged()
+                }
+            }
+            .store(in: &cancellables)
     }
     
     // MARK: - Connection
@@ -203,17 +271,27 @@ class NativeLiveKitSession: ObservableObject {
         guard await checkServerHealth() else {
             sessionLog.error("Health check failed - server unavailable")
             state = .error("Server unavailable")
+            connectionProgress = ""
             return
         }
         sessionLog.info("Health check passed")
 
         connectionProgress = "Getting access token..."
 
-        // Fetch token
+        // Fetch authenticated token via VoiceTokenClient
         sessionLog.info("Fetching token...")
-        guard let tokenData = await fetchToken() else {
-            sessionLog.error("Failed to fetch token")
+        let tokenData: TokenResponse
+        do {
+            tokenData = try await fetchToken()
+        } catch AuthError.signInRequired {
+            sessionLog.error("Sign-in required to fetch token")
+            state = .error("Sign in to talk to Ferni")
+            connectionProgress = ""
+            return
+        } catch {
+            sessionLog.error("Failed to fetch token: \(error.localizedDescription)")
             state = .error("Failed to get token")
+            connectionProgress = ""
             return
         }
 
@@ -378,12 +456,10 @@ class NativeLiveKitSession: ObservableObject {
         }
 
         do {
-            let (_, response) = try await URLSession.shared.data(from: url)
-            if let httpResponse = response as? HTTPURLResponse {
-                let statusOK = httpResponse.statusCode == 200
-                sessionLog.debug("Health check status: \(httpResponse.statusCode)")
-                return statusOK
-            }
+            let (_, httpResponse) = try await httpTransport.send(URLRequest(url: url))
+            let statusOK = httpResponse.statusCode == 200
+            sessionLog.debug("Health check status: \(httpResponse.statusCode)")
+            return statusOK
         } catch {
             sessionLog.error("Health check network error: \(error.localizedDescription)")
         }
@@ -392,51 +468,47 @@ class NativeLiveKitSession: ObservableObject {
 
     // MARK: - Token Fetch
 
-    private struct TokenResponse: Decodable {
+    struct TokenResponse: Decodable, Equatable {
         let token: String
         let url: String
         let room: String
         let sessionId: String?
     }
 
-    private func fetchToken() async -> TokenResponse? {
-        let room = "ferni-\(UUID().uuidString.prefix(8))"
-        let username = "user-\(UUID().uuidString.prefix(8))"
-        let tokenUrl = "\(tokenServer)/token?room=\(room)&username=\(username)&persona_id=\(currentPersonaId)"
+    func fetchToken(
+        room requestedRoom: String? = nil,
+        username requestedUsername: String? = nil
+    ) async throws -> TokenResponse {
+        let room = requestedRoom ?? "ferni-\(UUID().uuidString.prefix(8))"
+        let username = requestedUsername ?? "user-\(UUID().uuidString.prefix(8))"
 
-        sessionLog.debug("Token request URL: \(tokenUrl)")
-
-        guard let url = URL(string: tokenUrl) else {
-            sessionLog.error("Invalid token URL: \(tokenUrl)")
-            return nil
+        guard let serverURL = URL(string: tokenServer) else {
+            sessionLog.error("Invalid token server URL: \(self.tokenServer)")
+            throw AuthError.malformedResponse
         }
 
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
+        sessionLog.debug("Token request server: \(serverURL.absoluteString)/token")
 
-            if let httpResponse = response as? HTTPURLResponse {
-                sessionLog.debug("Token response status: \(httpResponse.statusCode)")
-                if httpResponse.statusCode != 200 {
-                    sessionLog.error("Token request failed with status \(httpResponse.statusCode)")
-                    if let bodyStr = String(data: data, encoding: .utf8) {
-                        sessionLog.error("Response body: \(bodyStr)")
-                    }
-                    return nil
-                }
-            }
+        let client = VoiceTokenClient(
+            server: serverURL,
+            session: authSession,
+            transport: httpTransport
+        )
 
-            var tokenResponse = try JSONDecoder().decode(TokenResponse.self, from: data)
-            sessionLog.debug("Token decoded - LiveKit URL: \(tokenResponse.url)")
+        let data = try await client.fetch(
+            room: room,
+            username: username,
+            personaId: currentPersonaId
+        )
 
-            // Ensure room name is set
-            if tokenResponse.room.isEmpty {
-                tokenResponse = TokenResponse(token: tokenResponse.token, url: tokenResponse.url, room: room, sessionId: tokenResponse.sessionId)
-            }
-            return tokenResponse
-        } catch {
-            sessionLog.error("Token fetch error: \(error.localizedDescription)")
-            return nil
+        var tokenResponse = try JSONDecoder().decode(TokenResponse.self, from: data)
+        sessionLog.debug("Token decoded - LiveKit URL: \(tokenResponse.url)")
+
+        // Ensure room name is set
+        if tokenResponse.room.isEmpty {
+            tokenResponse = TokenResponse(token: tokenResponse.token, url: tokenResponse.url, room: room, sessionId: tokenResponse.sessionId)
         }
+        return tokenResponse
     }
     
     // MARK: - Audio Level Monitoring
@@ -706,20 +778,28 @@ class NativeLiveKitSession: ObservableObject {
 
     // MARK: - macOS Context Updates
 
-    /// Start periodic context updates to keep the agent informed
+    /// Start periodic context updates to keep the agent informed when `sendContextToAgent` is enabled
     @MainActor
-    private func startContextUpdateTimer() {
+    func startContextUpdateTimer() {
         // Invalidate any existing timer
-        contextUpdateTimer?.invalidate()
-        contextUpdateTimer = nil
+        stopContextUpdateTimer()
+
+        guard isContextSendingEnabled else {
+            sessionLog.info("Skipping context update timer — sendContextToAgent is disabled")
+            return
+        }
 
         // Create a timer that fires on the main run loop
         // Use weak self to prevent retain cycles
         contextUpdateTimer = Timer.scheduledTimer(withTimeInterval: contextUpdateInterval, repeats: true) { [weak self] _ in
-            guard let self = self, self.state.isActive else { return }
-            // Don't create nested Tasks - just dispatch directly
             Task { @MainActor [weak self] in
-                await self?.sendMacOSContext()
+                guard let self = self, self.state.isActive else { return }
+                guard self.isContextSendingEnabled else {
+                    sessionLog.info("sendContextToAgent toggled off — stopping context update timer")
+                    self.stopContextUpdateTimer()
+                    return
+                }
+                await self.sendMacOSContext()
             }
         }
         sessionLog.info("Started context update timer (every \(Int(self.contextUpdateInterval))s)")
@@ -727,17 +807,35 @@ class NativeLiveKitSession: ObservableObject {
 
     /// Stop the context update timer
     @MainActor
-    private func stopContextUpdateTimer() {
+    func stopContextUpdateTimer() {
         contextUpdateTimer?.invalidate()
         contextUpdateTimer = nil
     }
 
+    /// React dynamically when the user toggles `sendContextToAgent` while a call is active
+    @MainActor
+    func handleContextPreferenceChanged() {
+        guard isContextSendingEnabled else {
+            if contextUpdateTimer != nil {
+                sessionLog.info("sendContextToAgent disabled — stopping active context update timer")
+                stopContextUpdateTimer()
+            }
+            return
+        }
+
+        if state.isActive && contextUpdateTimer == nil {
+            startContextUpdateTimer()
+        }
+    }
+
+    @MainActor
+    func setStateForTesting(_ newState: VoiceState) {
+        state = newState
+    }
+
     // MARK: - macOS Context Sending
 
-    /// Send macOS system context to the TypeScript agent
-    func sendMacOSContext() async {
-        guard let room = room, state.isActive else { return }
-
+    private func buildSystemContextPayload() -> [String: Any] {
         let manager = SystemIntelligenceManager.shared
 
         // Build context payload
@@ -798,6 +896,28 @@ class NativeLiveKitSession: ObservableObject {
             payload["currentSessionMinutes"] = screenTimeContext["currentSessionMinutes"] ?? 0
         }
 
+        return payload
+    }
+
+    private func publishContextData(_ data: Data) async throws {
+        if let contextDataPublisher {
+            try await contextDataPublisher(data)
+            return
+        }
+        guard let room = room else { return }
+        try await room.localParticipant.publish(data: data, options: DataPublishOptions(reliable: true))
+    }
+
+    /// Send macOS system context to the TypeScript agent
+    func sendMacOSContext() async {
+        guard isContextSendingEnabled else {
+            sessionLog.debug("Skipping macOS context send — sendContextToAgent is disabled")
+            return
+        }
+        guard state.isActive, (room != nil || contextDataPublisher != nil) else { return }
+
+        let payload = contextPayloadProvider?() ?? buildSystemContextPayload()
+
         // Wrap in message
         let message: [String: Any] = [
             "type": ClientMessageType.macosContext.rawValue,
@@ -806,7 +926,7 @@ class NativeLiveKitSession: ObservableObject {
 
         do {
             let data = try JSONSerialization.data(withJSONObject: message)
-            try await room.localParticipant.publish(data: data, options: DataPublishOptions(reliable: true))
+            try await publishContextData(data)
             sessionLog.debug("Sent macOS context to agent")
         } catch {
             sessionLog.warning("Failed to send macOS context: \(error.localizedDescription)")
@@ -815,17 +935,25 @@ class NativeLiveKitSession: ObservableObject {
 
     /// Send context with specific selected text (for "Help me with this" hotkey)
     func sendContextWithSelectedText(_ selectedText: String) async {
-        guard let room = room, state.isActive else { return }
-
-        let manager = SystemIntelligenceManager.shared
+        guard isContextSendingEnabled else {
+            sessionLog.debug("Skipping selected-text context send — sendContextToAgent is disabled")
+            return
+        }
+        guard state.isActive, (room != nil || contextDataPublisher != nil) else { return }
 
         var payload: [String: Any] = [
             "timestamp": Date().timeIntervalSince1970 * 1000,
             "selectedText": String(selectedText.prefix(1000))
         ]
 
-        // Add current context
-        if let snapshot = manager.lastContextSnapshot {
+        if let provided = contextPayloadProvider?() {
+            if let activeApp = provided["activeApp"] {
+                payload["activeApp"] = activeApp
+            }
+            if let windowTitle = provided["windowTitle"] {
+                payload["windowTitle"] = windowTitle
+            }
+        } else if let snapshot = SystemIntelligenceManager.shared.lastContextSnapshot {
             payload["activeApp"] = snapshot.activeApp
             payload["windowTitle"] = snapshot.windowTitle
         }
@@ -838,7 +966,7 @@ class NativeLiveKitSession: ObservableObject {
 
         do {
             let data = try JSONSerialization.data(withJSONObject: message)
-            try await room.localParticipant.publish(data: data, options: DataPublishOptions(reliable: true))
+            try await publishContextData(data)
             sessionLog.info("Sent 'Help me with this' context")
         } catch {
             sessionLog.warning("Failed to send context: \(error.localizedDescription)")
@@ -1029,6 +1157,14 @@ extension NativeLiveKitSession: RoomDelegate {
 
 /// Placeholder that prints instructions when LiveKit SDK is not enabled
 class NativeLiveKitSession: ObservableObject {
+    static let cloudTokenServerURL = "https://app.ferni.ai"
+    static let localTokenServerURL = "http://localhost:3002"
+    static let sendContextToAgentKey = "sendContextToAgent"
+
+    static func registerPrivacyDefaults(in defaults: UserDefaults = .standard) {
+        defaults.register(defaults: [sendContextToAgentKey: true])
+    }
+
     @Published var state: VoiceState = .disconnected
     @Published var currentPersonaId: String = "ferni"
     @Published var audioLevels: [Float] = Array(repeating: 0.3, count: 8)
@@ -1045,7 +1181,7 @@ class NativeLiveKitSession: ObservableObject {
         get { true }
         set { }
     }
-    var tokenServer: String { "https://app.ferni.ai" }
+    var tokenServer: String { Self.cloudTokenServerURL }
     
     init() {
         print("""

@@ -1,0 +1,5 @@
+{
+  "exported": ["activateScene", "controlDevice", "getAllDevices"],
+  "screened": [],
+  "previouslyScreened": []
+}
