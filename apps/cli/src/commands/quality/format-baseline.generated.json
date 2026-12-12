@@ -521,7 +521,6 @@
   "src/tests/e2e/better-than-human-capabilities-e2e.test.ts",
   "src/tests/e2e/developer-platform-e2e.test.ts",
   "src/tests/e2e/memory-flow-e2e.test.ts",
-  "src/tests/e2e/memory-production-validation.test.ts",
   "src/tests/e2e/synthetic-conversations/conversation-generator.ts",
   "src/tests/e2e/tool-routing-e2e.test.ts",
   "src/tests/error-messages.test.ts",

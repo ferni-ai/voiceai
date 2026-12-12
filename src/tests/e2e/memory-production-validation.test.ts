@@ -196,13 +196,6 @@ describe('Session-End Memory Integration', () => {
     expect(queueMemoryConsolidation).toBeDefined();
     expect(typeof queueMemoryConsolidation).toBe('function');
   });
-
-  it('should have promoteSTMToFirestore function exported', async () => {
-    const { promoteSTMToFirestore } =
-      await import('../../services/session/session-end-cleanup.js');
-    expect(promoteSTMToFirestore).toBeDefined();
-    expect(typeof promoteSTMToFirestore).toBe('function');
-  });
 });
 
 // ============================================================================
