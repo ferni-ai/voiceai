@@ -7,6 +7,7 @@
  */
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CartesiaReplyStream } from '../providers/cartesia-reply-stream.js';
 import { CartesiaSocket, type SocketLike } from '../providers/cartesia-socket.js';
 import { CartesiaTTSProvider } from '../providers/cartesia.js';
 import { createStreamingTTSTransform } from '../../../agents/shared/performance/streaming-tts-transform.js';
@@ -46,6 +47,39 @@ describe('CartesiaSocket cancellation race', () => {
     fake.openNow();
     await sendPromise;
 
+    expect(fake.sent).toEqual([]);
+    sock.close();
+  });
+
+  it('does not send orphaned chunk when CartesiaReplyStream cancels and releases during coldConnect()', async () => {
+    const fake = new DeferredSocket();
+    const sock = new CartesiaSocket(
+      () => 'wss://example.invalid',
+      5000,
+      () => fake
+    );
+    const stream = new CartesiaReplyStream(sock, (transcript, more, contextId) => ({
+      context_id: contextId,
+      transcript,
+      continue: more,
+    }));
+
+    const chunks: ArrayBuffer[] = [];
+    const consumer = (async () => {
+      for await (const pcm of stream) chunks.push(pcm);
+    })();
+
+    // Starts coldConnect() in flight, then barge-in cancels and exits iterator finally -> release().
+    stream.push('hello there');
+    stream.cancel();
+    await consumer;
+
+    // Socket finishes connecting after release() ran; tombstone must still prevent orphaned send.
+    fake.openNow();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(chunks).toEqual([]);
     expect(fake.sent).toEqual([]);
     sock.close();
   });

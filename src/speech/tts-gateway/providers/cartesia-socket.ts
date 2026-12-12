@@ -172,7 +172,8 @@ export class CartesiaSocket {
 
   release(contextId: string): void {
     this.handlers.delete(contextId);
-    this.cancelledContexts.delete(contextId);
+    // Keep the bounded (256-entry) cancellation tombstone so an in-flight
+    // coldConnect() does not send an orphaned chunk after stream.finally -> release().
   }
 
   /**
