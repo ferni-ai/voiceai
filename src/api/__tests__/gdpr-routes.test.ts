@@ -26,7 +26,6 @@ vi.mock('../auth-middleware.js', () => ({
 // Mock privacy/security services
 vi.mock('../../services/privacy-crypto.js', () => ({
   maskEmail: vi.fn((email) => email?.replace(/(.{2}).*(@.*)/, '$1***$2') || ''),
-  maskPhoneNumber: vi.fn((phone) => phone?.replace(/\d(?=\d{4})/g, '*') || ''),
   stripPII: vi.fn((text) => text),
 }));
 
@@ -371,11 +370,10 @@ describe('GDPR Routes API', () => {
     });
 
     it('should mask PII in exports', async () => {
-      const { maskEmail, maskPhoneNumber } = await import('../../services/privacy-crypto.js');
+      const { maskEmail } = await import('../../services/privacy-crypto.js');
 
       // Verify masking functions work
       expect(maskEmail('test@example.com')).toContain('***');
-      expect(maskPhoneNumber('+1234567890')).toContain('*');
     });
   });
 

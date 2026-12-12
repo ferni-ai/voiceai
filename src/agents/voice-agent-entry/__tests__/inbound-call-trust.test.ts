@@ -111,7 +111,7 @@ describe('inbound call dispatch', () => {
     await dispatch('in-logged', JSON.stringify(signDispatch(roseDispatch(), SECRET)));
 
     const log = written.join('');
-    expect(log).toContain('"callerPhone":"**21"');
+    expect(log).toContain('"callerPhone":"***21"');
     expect(log).not.toContain('5557654321');
     expect(log).not.toContain('Rose');
     expect(log).not.toContain('family-rose-memory');

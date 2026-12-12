@@ -24,6 +24,7 @@ import {
   verifyIdTokenChecked,
   type TokenCheckOptions,
 } from './token-revocation.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'FirebaseAuth' });
 
@@ -421,7 +422,7 @@ export async function attachVerifiedPhone(
   const { isValidPhoneNumber, normalizePhoneNumber } = await import('./user-identification.js');
   if (!isValidPhoneNumber(phone)) return { ok: false, reason: 'invalid-number' };
   const e164 = normalizePhoneNumber(phone);
-  const tail = e164.slice(-2);
+  const tail = maskPhone(e164, 2);
   if (!api && !ensureInitialized()) return { ok: false, reason: 'unavailable' };
   const auth: PhoneAuthApi = api ?? getAuth();
   try {

@@ -52,7 +52,6 @@ vi.mock('../validation.js', () => ({
   validatePhone: vi.fn(() => ({ valid: true, sanitized: '+15551234567' })),
   validateEmail: vi.fn(() => ({ valid: true, sanitized: 'test@example.com' })),
   sanitizeEmailForLog: vi.fn((s: string) => s),
-  sanitizePhoneForLog: vi.fn((s: string) => s),
 }));
 
 vi.mock('../../personas/voice-registry.js', () => ({

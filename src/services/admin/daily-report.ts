@@ -6,6 +6,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = getLogger().child({ module: 'daily-report' });
 
@@ -132,7 +133,7 @@ export async function generateDailyReport(targetDate?: Date): Promise<DailyRepor
       : 0;
 
   const callerRecords: CallerRecord[] = callsData.map((call) => ({
-    phoneNumber: maskPhoneNumber(call.phoneNumber || ''),
+    phoneNumber: maskPhone(call.phoneNumber),
     direction: call.direction === 'incoming' ? 'inbound' : 'outbound',
     duration: call.duration || 0,
     outcome: call.outcome || 'unknown',
@@ -291,14 +292,6 @@ function getPersonaDisplayName(personaId: string): string {
     nayan: 'Nayan',
   };
   return names[personaId] || personaId;
-}
-
-function maskPhoneNumber(phone: string): string {
-  if (!phone || phone.length < 4) return '***';
-  // Keep last 4 digits
-  const cleaned = phone.replace(/\D/g, '');
-  const last4 = cleaned.slice(-4);
-  return `+1 (***) ***-${last4}`;
 }
 
 /**

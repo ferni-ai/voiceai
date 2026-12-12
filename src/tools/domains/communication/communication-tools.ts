@@ -43,12 +43,7 @@ import {
 import { getLogger } from '../../../utils/safe-logger.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
 import { runContextTimeZone, userTimeZone } from '../../../utils/caller-time-zone.js';
-import {
-  sanitizeEmailForLog,
-  sanitizePhoneForLog,
-  validateEmail,
-  validatePhone,
-} from '../../validation.js';
+import { sanitizeEmailForLog, validateEmail, validatePhone } from '../../validation.js';
 
 // Cartesia for voice message TTS
 const CARTESIA_API_KEY = process.env.CARTESIA_API_KEY || '';
@@ -59,6 +54,7 @@ import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { getUserName } from '../../utils/tool-helpers.js';
 import { makePhoneCall } from './phone-call.js';
 import { getCallUserPort } from '../proactive/outreach/call-user-port.js';
+import { maskPhone } from '../../../utils/privacy/phone-mask.js';
 // Get Alex's voice ID from the registry (single source of truth)
 const getAlexVoiceId = () => getVoiceId('alex-chen');
 
@@ -656,7 +652,7 @@ export function createCommunicationTools() {
 
         // Update profile (would save to store in real implementation)
         const updates: string[] = [];
-        if (phone) updates.push(`phone: ${sanitizePhoneForLog(phone)}`);
+        if (phone) updates.push(`phone: ${maskPhone(phone)}`);
         if (email) updates.push(`email: ${sanitizeEmailForLog(email)}`);
         if (preferredMethod) updates.push(`preferred method: ${preferredMethod}`);
 

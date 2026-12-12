@@ -12,6 +12,7 @@ import { parse as parseUrl } from 'url';
 import { createLogger } from '../utils/safe-logger.js';
 import { ownerEmail } from '../config/owner-email.js';
 import { requireAdmin } from './auth-middleware.js';
+import { maskPhone } from '../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'AdminAPI' });
 
@@ -119,7 +120,7 @@ async function handleGetCallers(
       const data = doc.data();
       return {
         id: doc.id,
-        phoneNumber: maskPhoneNumber(data.phoneNumber || ''),
+        phoneNumber: maskPhone(data.phoneNumber),
         direction: data.direction || 'unknown',
         duration: data.duration || 0,
         outcome: data.outcome || 'unknown',
@@ -279,11 +280,4 @@ async function handleTriggerReport(res: ServerResponse): Promise<void> {
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
-}
-
-function maskPhoneNumber(phone: string): string {
-  if (!phone || phone.length < 4) return '***';
-  const cleaned = phone.replace(/\D/g, '');
-  const last4 = cleaned.slice(-4);
-  return `+1 (***) ***-${last4}`;
 }

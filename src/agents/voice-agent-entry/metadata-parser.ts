@@ -15,7 +15,7 @@ import {
   parseOnBehalfDispatch,
   verifyOnBehalfDispatch,
 } from '../../services/outreach/on-behalf-dispatch.js';
-import { maskPhoneNumber } from '../../services/identity/phone-attestation.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 import { rememberCallLaunch } from '../shared/call-launch-hint.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { errorClass } from '../../utils/error-class.js';
@@ -206,13 +206,13 @@ export async function setupCallTypeContexts(
     process.stderr.write(
       `[voice-agent-entry] 📞 INBOUND CALL DETECTED - setting up caller context\n`
     );
+    // No digit at all is no number to mask: the line says 'unknown', as before the one mask
     process.stderr.write(
       `[voice-agent-entry] 📞 Caller context: ${JSON.stringify({
         callSid: metadata.callSid,
-        callerPhone:
-          maskPhoneNumber(
-            typeof metadata.callerPhone === 'string' ? metadata.callerPhone : undefined
-          ) ?? 'unknown',
+        callerPhone: /\d/.test(String(metadata.callerPhone ?? ''))
+          ? maskPhone(String(metadata.callerPhone), 2)
+          : 'unknown',
         isKnownCaller: metadata.isKnownCaller,
         isSponsored: !!metadata.sponsoredIdentityId,
       })}\n`
