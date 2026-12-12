@@ -22,7 +22,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getDORAMetricsService } from '../services/analytics/dora-metrics.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
 import {
   RecordDeploymentSchema,
@@ -58,17 +58,10 @@ export async function handleDORARoutes(
   // Webhooks don't require auth (they use signatures)
   const isWebhook = url.includes('/webhook/');
 
-  // For non-webhooks, require authentication
+  // For non-webhooks, require admin authentication for both reads and writes
   if (!isWebhook) {
-    // Write operations (POST) require admin
-    if (method === 'POST') {
-      const auth = await requireAdmin(req, res);
-      if (!auth) return true;
-    } else {
-      // Read operations require basic auth
-      const auth = await requireAuth(req, res, { allowDevMode: true });
-      if (!auth) return true;
-    }
+    const auth = await requireAdmin(req, res);
+    if (!auth) return true;
   }
 
   const doraService = getDORAMetricsService();

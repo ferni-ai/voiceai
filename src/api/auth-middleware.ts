@@ -24,6 +24,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { hasMatchingKey, isValidAdminKey } from '../utils/admin-key-auth.js';
 import { claimsFirebaseIssuer, verifyFirebaseToken } from '../services/identity/firebase-auth.js';
 import { rateLimiter } from '../services/rate-limiter.js';
 import {
@@ -119,10 +120,10 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
   const ip = getClientIP(req);
   const userAgent = getHeader(req, 'User-Agent');
 
-  // 1. Check API Key
+  // 1. Check API Key (constant-time)
   const apiKey = getHeader(req, 'X-API-Key');
   if (apiKey) {
-    if (ADMIN_API_KEYS.has(apiKey)) {
+    if (hasMatchingKey(ADMIN_API_KEYS, apiKey)) {
       return {
         userId: 'system',
         isAdmin: true,
@@ -130,7 +131,7 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
         authMethod: 'api_key',
       };
     }
-    if (VALID_API_KEYS.has(apiKey)) {
+    if (hasMatchingKey(VALID_API_KEYS, apiKey)) {
       // The key authenticates a service, never a user named by the client's X-User-Id.
       return {
         userId: 'api-user',
@@ -163,26 +164,17 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
     return null; // Will be handled async in requireAuth
   }
 
-  // 3. Check dev mode bypass (header only)
-  // Allow 'dev-mode' string in development OR configured ADMIN_KEY
-  if (IS_DEV) {
-    const adminKeyHeader = getHeader(req, 'X-Admin-Key');
-    const configuredAdminKey = process.env.ADMIN_KEY;
-    // Allow either 'dev-mode' string OR configured ADMIN_KEY in development
-    const isValidDevKey =
-      adminKeyHeader === 'dev-mode' ||
-      (typeof configuredAdminKey === 'string' &&
-        configuredAdminKey.length > 0 &&
-        adminKeyHeader === configuredAdminKey);
-    if (isValidDevKey) {
-      const devUserId = getHeader(req, 'X-User-Id') || 'dev-user';
-      return {
-        userId: devUserId,
-        isAdmin: true,
-        isDevMode: true,
-        authMethod: 'dev_mode',
-      };
-    }
+  // 3. Check X-Admin-Key (configured ADMIN_KEY/ADMIN_API_KEYS, or 'dev-mode' in development only)
+  const adminKeyHeader = getHeader(req, 'X-Admin-Key');
+  if (adminKeyHeader && isValidAdminKey(adminKeyHeader, ADMIN_API_KEYS)) {
+    const isDevBypass = IS_DEV && adminKeyHeader === 'dev-mode';
+    const devUserId = isDevBypass ? getHeader(req, 'X-User-Id') || 'dev-user' : 'system';
+    return {
+      userId: devUserId,
+      isAdmin: true,
+      isDevMode: isDevBypass,
+      authMethod: isDevBypass ? 'dev_mode' : 'api_key',
+    };
   }
 
   // SECURITY: Legacy X-User-Id auth has been removed - was a critical auth bypass vulnerability
