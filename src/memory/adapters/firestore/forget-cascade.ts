@@ -10,6 +10,7 @@
  * @module memory/adapters/firestore/forget-cascade
  */
 import type { DocumentReference, Firestore } from '@google-cloud/firestore';
+import { errorFields } from '../../../utils/error-class.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
   collectMatchedFactIds,
@@ -55,17 +56,30 @@ async function deleteRefsInBatches(
   }
 }
 
-async function safeGetCollection(col: ReturnType<Firestore['collection']>): Promise<DocEntry[]> {
+/**
+ * A cascade step: a read that decides what is deleted, or an index removal. A
+ * failure is logged by its class only and thrown, so the forget is not
+ * reported done while copies remain.
+ */
+async function cascadeStep<T>(step: string, run: () => Promise<T>): Promise<T> {
   try {
-    const snap = await col.get();
-    return snap.docs.map((d) => ({
-      id: d.id,
-      data: () => (d.data() ?? {}) as Record<string, unknown>,
-      ref: d.ref,
-    }));
-  } catch {
-    return [];
+    return await run();
+  } catch (error) {
+    log.warn(
+      { event: 'FORGET_HARD_DELETE_FAILED', step, ...errorFields(error) },
+      'Forget cascade step failed'
+    );
+    throw error;
   }
+}
+
+async function readCollection(col: ReturnType<Firestore['collection']>): Promise<DocEntry[]> {
+  const snap = await cascadeStep(col.id, async () => col.get());
+  return snap.docs.map((d) => ({
+    id: d.id,
+    data: () => (d.data() ?? {}) as Record<string, unknown>,
+    ref: d.ref,
+  }));
 }
 
 async function removeVectorIndexCopies(
@@ -75,24 +89,16 @@ async function removeVectorIndexCopies(
   openLoopIds: readonly string[]
 ): Promise<void> {
   if (factIds.length === 0 && summaryIds.length === 0 && openLoopIds.length === 0) return;
-  try {
-    const [{ removeConversationDocument }, { removeIndexedMemory }] = await Promise.all([
-      import('../../retrieval/conversation-index.js'),
-      import('../../retrieval/semantic-memory-search.js'),
-    ]);
-    for (const id of factIds) {
-      await removeConversationDocument(`fact_${id}`).catch(() => undefined);
-      await removeIndexedMemory('fact', `fact_${userId}_${id}`).catch(() => undefined);
-    }
-    for (const id of summaryIds) {
-      await removeConversationDocument(`conversation_summary_${id}`).catch(() => undefined);
-    }
-    for (const id of openLoopIds) {
-      await removeConversationDocument(`open_loop_${id}`).catch(() => undefined);
-    }
-  } catch {
-    // Index modules unavailable in isolated unit tests; Firestore vector docs are still deleted.
+  const [{ removeConversationDocument }, { removeIndexedMemory }] = await Promise.all([
+    import('../../retrieval/conversation-index.js'),
+    import('../../retrieval/semantic-memory-search.js'),
+  ]);
+  for (const id of factIds) {
+    await removeConversationDocument(`fact_${id}`);
+    await removeIndexedMemory('fact', `fact_${userId}_${id}`);
   }
+  for (const id of summaryIds) await removeConversationDocument(`conversation_summary_${id}`);
+  for (const id of openLoopIds) await removeConversationDocument(`open_loop_${id}`);
 }
 
 async function collectMatchingCollection(
@@ -105,7 +111,7 @@ async function collectMatchingCollection(
   skipPrefix?: string
 ): Promise<number> {
   let count = 0;
-  for (const doc of await safeGetCollection(col)) {
+  for (const doc of await readCollection(col)) {
     if (skipKeys && skipPrefix && skipKeys.has(`${skipPrefix}:${doc.id}`)) continue;
     if (!about(docSearchText(doc.data()))) continue;
     toDelete.push(doc.ref);
@@ -124,25 +130,23 @@ async function collectVectorDeletes(
   toDelete: DocumentReference[]
 ): Promise<number> {
   let count = 0;
-  try {
-    const snap = await db.collection('vectors').where('metadata.userId', '==', userId).get();
-    const idList = [...deletedSourceIds];
-    for (const doc of snap.docs) {
-      const data = (doc.data() ?? {}) as Record<string, unknown>;
-      const meta =
-        data.metadata && typeof data.metadata === 'object'
-          ? (data.metadata as Record<string, unknown>)
-          : {};
-      const linked = [doc.id, meta.sourceId, meta.factId, meta.summaryId, meta.openLoopId].some(
-        (v) => typeof v === 'string' && idList.some((id) => v === id || v.endsWith(`_${id}`))
-      );
-      if (linked || about(docSearchText(data))) {
-        toDelete.push(doc.ref);
-        count++;
-      }
+  const snap = await cascadeStep('vectors', async () =>
+    db.collection('vectors').where('metadata.userId', '==', userId).get()
+  );
+  const idList = [...deletedSourceIds];
+  for (const doc of snap.docs) {
+    const data = (doc.data() ?? {}) as Record<string, unknown>;
+    const meta =
+      data.metadata && typeof data.metadata === 'object'
+        ? (data.metadata as Record<string, unknown>)
+        : {};
+    const linked = [doc.id, meta.sourceId, meta.factId, meta.summaryId, meta.openLoopId].some(
+      (v) => typeof v === 'string' && idList.some((id) => v === id || v.endsWith(`_${id}`))
+    );
+    if (linked || about(docSearchText(data))) {
+      toDelete.push(doc.ref);
+      count++;
     }
-  } catch {
-    // Query unsupported on minimal fake db; index copies still cleaned below.
   }
   return count;
 }
@@ -151,6 +155,18 @@ const sourceRefDocs = (
   bogleUser: DocumentReference,
   entries: ReadonlyArray<readonly [string, string]>
 ): DocumentReference[] => entries.map(([col, id]) => bogleUser.collection(col).doc(id));
+
+/** Index copies go first: if a later step fails, a retry still finds the records naming them. */
+async function removeIndexCopiesFirst(
+  userId: string,
+  factIds: ReadonlySet<string>,
+  summaryIds: string[],
+  openLoopIds: string[]
+): Promise<void> {
+  await cascadeStep('index', async () =>
+    removeVectorIndexCopies(userId, [...factIds], summaryIds, openLoopIds)
+  );
+}
 
 /** Hard-deletes all records matching `about` plus sourceRefs & derived dependents. */
 export async function runForgetHardDeleteCascade(
@@ -173,7 +189,7 @@ export async function runForgetHardDeleteCascade(
     ...preservedFactRefs.map((ref) => `${ref.collection}:${ref.id}`),
   ]);
 
-  const canonicalDocs = await safeGetCollection(bogleUser.collection('facts'));
+  const canonicalDocs = await readCollection(bogleUser.collection('facts'));
   const matchedFactIds = collectMatchedFactIds(canonicalDocs, about, alreadyDeletedFactRefs);
   const sourceRefKeys = new Set<string>();
   let facts = 0;
@@ -236,13 +252,13 @@ export async function runForgetHardDeleteCascade(
     teammateNotes += await collectMatchingCollection(col, about, toDelete, deletedSourceIds);
   const embeddings = await collectVectorDeletes(db, userId, about, deletedSourceIds, toDelete);
 
-  if (toDelete.length > 0) await deleteRefsInBatches(db, toDelete);
-  await removeVectorIndexCopies(
+  await removeIndexCopiesFirst(
     userId,
-    [...deletedDynamicFactIds],
+    deletedDynamicFactIds,
     deletedSummaryIds,
     deletedOpenLoopIds
   );
+  if (toDelete.length > 0) await deleteRefsInBatches(db, toDelete);
 
   const counts: ForgetCascadeCounts = {
     facts,
