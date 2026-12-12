@@ -28,6 +28,7 @@ export {
   detectCrisis as scoreCrisisLanguage,
   IN_DANGER_NOW,
 } from './crisis-guard.js';
+export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
@@ -97,6 +98,7 @@ export { crisisGuidedTurn, markCrisisTurn, unmarkCrisisTurn } from './crisis-tur
 // A caller under 18 telling of sexual harm (MINOR_ABUSE_DISCLOSURE, turn-crisis.ts, turn-handler.ts).
 export {
   minorAbuseGuidance,
+  minorHarmScript,
   withMinorAbuseDisclosure,
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
