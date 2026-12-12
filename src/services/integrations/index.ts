@@ -25,12 +25,8 @@ export type {
 } from './types.js';
 
 // Integration Hub
-export {
-  IntegrationHub,
-  getIntegrationHub,
-  resetIntegrationHub,
-  INTEGRATIONS,
-} from './integration-hub.js';
+export { IntegrationHub, getIntegrationHub, resetIntegrationHub } from './integration-hub.js';
+export { INTEGRATIONS } from './integration-configs.js';
 
 // OAuth Manager
 export { OAuthManager, getOAuthManager } from './oauth-manager.js';
