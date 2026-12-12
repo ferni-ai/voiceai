@@ -46,12 +46,14 @@ export { getCallerProsodyTracker, registerCallerProsodyCleanup } from './caller-
 // ============================================================================
 
 export {
-  clearProsodyMetrics,
-  getProsodyMetrics,
   getSessionAudioProsodyAnalyzer,
-  recordProsodyAnalysis,
   resetSessionAudioProsodyAnalyzer,
 } from './session-management.js';
+export {
+  clearProsodyMetrics,
+  getProsodyMetrics,
+  recordProsodyAnalysis,
+} from './prosody-metrics.js';
 
 // ============================================================================
 // FEATURE EXTRACTION (for advanced usage)

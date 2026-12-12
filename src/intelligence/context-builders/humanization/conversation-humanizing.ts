@@ -22,7 +22,8 @@ import {
 } from '../../../conversation/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { DISTRESS } from '../../distress-levels.js';
-import { createInjection, type ContextBuilderInput, type ContextInjection } from '../index.js';
+import { createInjection } from '../core/injection.js';
+import type { ContextBuilderInput, ContextInjection } from '../core/types.js';
 
 const log = createLogger({ module: 'context:conversation-humanizing' });
 
