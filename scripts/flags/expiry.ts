@@ -13,9 +13,7 @@
  *
  * FLAG_EXPIRY_TODAY=YYYY-MM-DD overrides today (tests, rehearsals).
  */
-import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   listAtBase,
@@ -31,6 +29,7 @@ import {
   specProblems,
   touchedProblems,
 } from '../../src/config/flag-lifecycle.js';
+import { type Gh, keepOneIssue, openIssues, runGh } from '../lib/labelled-issue.ts';
 import { isMain } from './new-flag.js';
 import { parseFlagFile, parseLegacy, type Spec } from './legacy-parse.js';
 
@@ -120,10 +119,7 @@ export function ownerIssuesFrom(
   return out;
 }
 
-/** Runs gh and returns stdout; throws on a non-zero exit (a 404 for a missing issue included). */
-export type Gh = (args: string[]) => string;
-const runGh: Gh = (args) =>
-  execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+export type { Gh };
 
 const ISSUE_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/;
 
@@ -140,16 +136,15 @@ export function githubIssues(gh: Gh = runGh): IssueLookup {
   const load = (): typeof seen => {
     if (seen !== undefined) return seen;
     try {
-      const probe = JSON.parse(gh(['api', 'repos/{owner}/{repo}/issues?state=all&per_page=1'])) as Array<{
+      const probe = JSON.parse(
+        gh(['api', 'repos/{owner}/{repo}/issues?state=all&per_page=1'])
+      ) as Array<{
         repository_url?: string;
       }>;
       if (!Array.isArray(probe) || probe.length === 0)
         throw new Error('the token sees no issue at all (state=all), so it lacks issues: read');
       const repo = (probe[0]!.repository_url ?? '').replace(/^.*\/repos\//, '').toLowerCase();
-      const list = JSON.parse(
-        gh(['issue', 'list', '--state', 'open', '--label', LABEL, '--limit', '200', '--json', 'number,title'])
-      ) as Array<{ number: number; title: string }>;
-      seen = { repo, byOwner: ownerIssuesFrom(list) };
+      seen = { repo, byOwner: ownerIssuesFrom(openIssues(gh, LABEL)) };
     } catch (error) {
       const why = error instanceof Error ? error.message.split('\n')[0] : String(error);
       console.log(
@@ -192,9 +187,8 @@ function headTexts(root: string): Map<string, string> {
   return new Map(files.map((f) => [f, readFileSync(join(root, f), 'utf8')]));
 }
 
-function syncIssues(byOwner: Map<string, string[]>, owners: string[]): void {
-  const gh = (args: string[]): string => execFileSync('gh', args, { encoding: 'utf8' });
-  // A dedicated label and a plain list (no search index), so back-to-back runs see each other's issues.
+/** One open issue per owner (scripts/lib/labelled-issue.ts) listing its expired or overdue experiments. */
+export function syncIssues(gh: Gh, byOwner: Map<string, string[]>, owners: string[]): void {
   try {
     gh([
       'label',
@@ -208,42 +202,17 @@ function syncIssues(byOwner: Map<string, string[]>, owners: string[]): void {
   } catch {
     // it exists already
   }
-  const open = JSON.parse(
-    gh([
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--label',
-      LABEL,
-      '--limit',
-      '200',
-      '--json',
-      'number,title',
-    ])
-  ) as Array<{ number: number; title: string }>;
+  const open = openIssues(gh, LABEL);
   for (const owner of owners) {
-    const title = ownerTitle(owner);
-    const existing = open.find((i) => i.title === title);
     const items = byOwner.get(owner) ?? [];
-    if (items.length === 0) {
-      if (existing)
-        gh([
-          'issue',
-          'close',
-          String(existing.number),
-          '--comment',
-          `No expired or overdue experiments for ${owner}.`,
-        ]);
-      continue;
-    }
-    const body = join(tmpdir(), `flag-expiry-${owner}.md`);
-    writeFileSync(
-      body,
-      `Experiments owned by **${owner}** that are past their expiry or still have issue '${ISSUE_TBD}' (src/config/flag-lifecycle.ts). For each: delete the flag, make it permanent (kind kill-switch/config), or move \`expires\` with a reason in \`context\`.\n\n${items.map((i) => `- ${i}`).join('\n')}\n\nUpdated nightly by .github/workflows/flag-expiry.yml.`
-    );
-    if (existing) gh(['issue', 'edit', String(existing.number), '--body-file', body]);
-    else gh(['issue', 'create', '--title', title, '--label', LABEL, '--body-file', body]);
+    keepOneIssue(gh, open, {
+      label: LABEL,
+      title: ownerTitle(owner),
+      body: items.length
+        ? `Experiments owned by **${owner}** that are past their expiry or still have issue '${ISSUE_TBD}' (src/config/flag-lifecycle.ts). For each: delete the flag, make it permanent (kind kill-switch/config), or move \`expires\` with a reason in \`context\`.\n\n${items.map((i) => `- ${i}`).join('\n')}\n\nUpdated nightly by .github/workflows/flag-expiry.yml.`
+        : null,
+      closeComment: `No expired or overdue experiments for ${owner}.`,
+    });
   }
 }
 
@@ -269,7 +238,7 @@ function main(args: string[]): void {
   if (args.includes('--issues')) {
     const byOwner = new Map<string, string[]>();
     for (const { owner, w } of warnings) byOwner.set(owner, [...(byOwner.get(owner) ?? []), w]);
-    syncIssues(byOwner, [...new Set([...head.values()].map((s) => s.owner))].sort());
+    syncIssues(runGh, byOwner, [...new Set([...head.values()].map((s) => s.owner))].sort());
     return;
   }
   const base = resolveBase(root);
