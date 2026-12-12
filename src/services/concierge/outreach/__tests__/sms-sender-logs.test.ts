@@ -4,6 +4,7 @@
  * object is checked for both.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SendSmsOptions } from '../sms-sender.js';
 
 const h = vi.hoisted(() => ({
   calls: [] as Array<{ level: string; fields: unknown; msg: unknown }>,
@@ -57,11 +58,11 @@ async function load(): Promise<typeof import('../sms-sender.js')> {
   return import('../sms-sender.js');
 }
 
-const sendOptions = {
+const sendOptions: SendSmsOptions = {
   target: target as never,
-  domain: 'local_service' as const,
-  type: 'quote' as const,
-  requirements: {} as never,
+  domain: 'local_service',
+  type: 'quote',
+  requirements: {},
   customMessage: 'Can you send a quote for a leaking tap?',
 };
 
