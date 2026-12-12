@@ -11,8 +11,8 @@
 //   20 minutes earlier, the day before (Friday 2026-11-27)   <- across midnight
 //   3 days before (Friday 2026-03-06)
 //
-// Helper only (#4558 part 1): nothing calls it yet. Wiring it into the judge's
-// prompt is a separate change.
+// The nightly judge's prompt reads it through whenBefore in
+// scripts/voice-eval/judge.mjs (#4558).
 //
 // Self-contained so a plain-node .mjs can import it. The calendar-day count is
 // the same rule as calendarDaysBetween in src/api/insights-relationship.ts:

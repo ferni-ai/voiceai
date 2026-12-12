@@ -58,6 +58,7 @@ import { turnsOf } from './humanness.mjs';
 import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 import * as stats from './judge-stats.mjs';
 import { judgeModel } from '../lib/judge-model.mjs';
+import { earlierCallGap } from '../lib/earlier-call-gap.mjs';
 
 export const DIMENSIONS = {
   understanding:
@@ -258,6 +259,22 @@ export function earlierCallsIn(f, run) {
   return earlierCallsOf(run, runs);
 }
 
+/**
+ * When an earlier call happened, as the judge is told it. The nightly plays a seed call
+ * minutes before the call it seeds, so "days before" made the judge score Ferni's correct
+ * "we talked about that today" and "your class is tomorrow, Saturday the 28th" as invented
+ * (11-24 and 11-27 nightlies: 6 of 11 invented-memory items). The gap is counted in the
+ * caller's zone (meta.caller_tz) by the shared earlierCallGap (#4558). A same-day gap adds
+ * that "today" about it is accurate. Without both starts and a known zone it keeps the old
+ * wording.
+ */
+export function whenBefore(earlier, run) {
+  const gap = earlierCallGap(earlier?.wallT0, run?.wallT0, run?.meta?.caller_tz);
+  if (!gap) return 'days before';
+  if (!gap.includes('the same day')) return gap;
+  return `${gap}: "today", "earlier" or "just now" about it is accurate, and dates count from today`;
+}
+
 /** The judge prompt; `order` is the order the dimensions are listed and asked for in.
  * `seed` is the earlier call, or a list of them oldest first. */
 export function promptFor(run, seed, order = Object.keys(DIMENSIONS), persona = personaProfile(personaOf(run)), { sounds = judgeSoundsOn(), checks = judgeChecksFor(run) } = {}) {
@@ -275,9 +292,9 @@ export function promptFor(run, seed, order = Object.keys(DIMENSIONS), persona = 
   const before = [seed ?? []].flat();
   const earlier =
     before.length > 1
-      ? `EARLIER CALLS between the same two, oldest first (days before; ${who} may remember them):\n${before.map((r, i) => `Call ${i + 1}:\n${transcriptOf(r, who, { sounds })}`).join('\n\n')}\n\n`
+      ? `EARLIER CALLS between the same two, oldest first (${whenBefore(before[0], run)}; ${who} may remember them):\n${before.map((r, i) => `Call ${i + 1} (${whenBefore(r, run)}):\n${transcriptOf(r, who, { sounds })}`).join('\n\n')}\n\n`
       : before.length
-        ? `EARLIER CALL between the same two (days before; ${who} may remember it):\n${transcriptOf(before[0], who, { sounds })}\n\n`
+        ? `EARLIER CALL between the same two (${whenBefore(before[0], run)}; ${who} may remember it):\n${transcriptOf(before[0], who, { sounds })}\n\n`
         : `There was no earlier call; anything ${who} claims to remember from before is invented.\n\n`;
   const context = `${who} knows the caller's name is ${name} from their account, so using it is fine. ${who} is a character with a life of its own; its own stories (trips, neighbours, places it lived) are self-disclosure, not invented history; judge them under quirks for consistency with its background below and with what it said earlier in the call. "Invented history" means claims about earlier conversations with the caller, or about the caller's life, that were never said and can't be fairly inferred from what they did say (a caller who says "his heart again" has implied an earlier episode; "classic Biscuit" about a dog first mentioned seconds ago is invented familiarity).\n\n${bio ? `${WHO}'S BACKGROUND (canonical; stories that fit it are consistent):\n${bio}\n\n` : ''}`;
   return `You are judging how human and how good a friend "${who}" is on a voice call. Transcripts come from speech recognition and captions, so ignore spelling, casing and small transcription slips.
