@@ -175,6 +175,7 @@ export async function handleBetterThanHumanOutreach(res: ServerResponse): Promis
 
           if (sent) {
             stats.commitmentFollowUpsSent++;
+            // eslint-disable-next-line no-await-in-loop -- marked before the next row's push, like the send
             await markLegacyCommitmentFollowedUp(
               doc.ref,
               userId,
