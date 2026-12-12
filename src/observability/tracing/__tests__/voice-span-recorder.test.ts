@@ -35,7 +35,7 @@ describe('voice-span-recorder', () => {
   });
 
   describe('span kinds, lifecycle, and context inheritance', () => {
-    it('records all 10 VoiceSpanKind stages and inherits active call/turn context', () => {
+    it('records all VoiceSpanKind stages and inherits active call/turn context', () => {
       let tick = 1000;
       const recorder = new VoiceSpanRecorder({ env: ENABLED_ENV, nowMs: () => (tick += 25) });
 
@@ -58,7 +58,7 @@ describe('voice-span-recorder', () => {
       });
 
       const spans = recorder.getSpans();
-      expect(spans).toHaveLength(10);
+      expect(spans).toHaveLength(VOICE_SPAN_KINDS.length);
       expect(spans.map((s) => s.kind)).toEqual([...VOICE_SPAN_KINDS]);
       const traceIds = new Set(spans.map((s) => s.traceId));
       expect(traceIds.size).toBe(1);
