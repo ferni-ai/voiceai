@@ -336,10 +336,11 @@ jobs:
           # Venmo chip-in card (#1014): off unless both repo variables are set.
           VITE_VENMO_CHIP_IN: ${{ vars.VITE_VENMO_CHIP_IN }}
           VITE_VENMO_HANDLE: ${{ vars.VITE_VENMO_HANDLE }}
-          # Caption flags (apps/web/src/ui/captions/captions-flag.ts); off unless exactly "true".
-          VITE_CAPTIONS_V2: ${{ vars.VITE_CAPTIONS_V2 }}
-          VITE_CAPTIONS_BREATH: ${{ vars.VITE_CAPTIONS_BREATH }}
-          VITE_CAPTIONS_HEARD: ${{ vars.VITE_CAPTIONS_HEARD }}
+          # Caption flags (apps/web/src/ui/captions/captions-flag.ts); on by default,
+          # set repo variable VITE_CAPTIONS_*=false to turn off.
+          VITE_CAPTIONS_V2: ${{ vars.VITE_CAPTIONS_V2 || 'true' }}
+          VITE_CAPTIONS_BREATH: ${{ vars.VITE_CAPTIONS_BREATH || 'true' }}
+          VITE_CAPTIONS_HEARD: ${{ vars.VITE_CAPTIONS_HEARD || 'true' }}
           # What Ferni Knows (apps/web/src/ui/memory/known.ts); on by default in prod, kill switch VITE_MEMORY_VIEW=false.
           VITE_MEMORY_VIEW: ${{ vars.VITE_MEMORY_VIEW || 'true' }}
           # Promises in the Your Day hub (apps/web/src/ui/hub-promises.ui.ts); on by default in prod, kill switch VITE_PROMISES_PANEL=false.
@@ -356,14 +357,14 @@ jobs:
           VITE_TRY_FIRST: ${{ vars.VITE_TRY_FIRST || 'true' }}
           # Apple sign-in on the web (apps/web/src/config/apple-web-signin-flag.ts); hidden unless exactly "true".
           VITE_APPLE_WEB_SIGNIN: ${{ vars.VITE_APPLE_WEB_SIGNIN }}
-          # Goodbye ceremony and reconnect prompt (apps/web/src/config/call-wrap-up-flag.ts); off unless exactly "true".
-          VITE_CALL_WRAP_UP: ${{ vars.VITE_CALL_WRAP_UP }}
-          # "The sound didn't start" notice (apps/web/src/config/audio-start-watch-flag.ts); off unless exactly "true".
-          VITE_WEB_AUDIO_START_WATCH: ${{ vars.VITE_WEB_AUDIO_START_WATCH }}
-          # Calm one-hero idle screen (apps/web/src/config/calm-idle.ts); off unless exactly "true".
-          VITE_CALM_IDLE: ${{ vars.VITE_CALM_IDLE }}
-          # Reconnect / End call prompt when Ferni's side drops (apps/web/src/config/agent-drop-prompt-flag.ts); off unless exactly "true".
-          VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
+          # Goodbye ceremony and reconnect prompt (apps/web/src/config/call-wrap-up-flag.ts); on by default.
+          VITE_CALL_WRAP_UP: ${{ vars.VITE_CALL_WRAP_UP || 'true' }}
+          # "The sound didn't start" notice (apps/web/src/config/audio-start-watch-flag.ts); on by default.
+          VITE_WEB_AUDIO_START_WATCH: ${{ vars.VITE_WEB_AUDIO_START_WATCH || 'true' }}
+          # Calm one-hero idle screen (apps/web/src/config/calm-idle.ts); on by default.
+          VITE_CALM_IDLE: ${{ vars.VITE_CALM_IDLE || 'true' }}
+          # Reconnect / End call prompt when Ferni's side drops (apps/web/src/config/agent-drop-prompt-flag.ts); on by default.
+          VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT || 'true' }}
           # After-call recap card (apps/web/src/ui/after-call/after-call-flag.ts): ON unless "false".
           VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
           # No streak counts (apps/web/src/config/no-streaks.ts): ON unless "false".
@@ -373,25 +374,25 @@ jobs:
           # Stripe's browser key (apps/web/src/config/stripe-key.ts). Unset: no card payments,
           # and the seed buttons say payments aren't set up without calling the server.
           VITE_STRIPE_PUBLISHABLE_KEY: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY }}
-          # Avatar motion switches (apps/web/src/config/motion-flags.ts); off unless "on" or "true".
-          # To turn one on, set its repo variable (e.g. VITE_NATURAL_BLINK=true) and re-run this
+          # Avatar motion switches (apps/web/src/config/motion-flags.ts); on by default.
+          # To turn one off, set its repo variable (e.g. VITE_NATURAL_BLINK=false) and re-run this
           # workflow. scripts/ci/prod-web-flags.test.mjs fails if one is missing here.
-          VITE_NATURAL_BLINK: ${{ vars.VITE_NATURAL_BLINK }}
-          VITE_LID_BLEND: ${{ vars.VITE_LID_BLEND }}
-          VITE_GAZE: ${{ vars.VITE_GAZE }}
-          VITE_LISTEN_NODS: ${{ vars.VITE_LISTEN_NODS }}
-          VITE_SPRING_BODY: ${{ vars.VITE_SPRING_BODY }}
-          VITE_WEIGHTED_EASING: ${{ vars.VITE_WEIGHTED_EASING }}
-          VITE_SPEECH_BEATS: ${{ vars.VITE_SPEECH_BEATS }}
-          VITE_THINKING_GLANCE: ${{ vars.VITE_THINKING_GLANCE }}
-          VITE_TURN_GESTURES: ${{ vars.VITE_TURN_GESTURES }}
-          VITE_FACE_ENGINE: ${{ vars.VITE_FACE_ENGINE }}
-          VITE_EXPRESSION_ARBITER: ${{ vars.VITE_EXPRESSION_ARBITER }}
-          VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE }}
-          VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
-          VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
-          # Product switches (each off by default when unset, so prod stays unchanged until opted in).
-          VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
+          VITE_NATURAL_BLINK: ${{ vars.VITE_NATURAL_BLINK || 'true' }}
+          VITE_LID_BLEND: ${{ vars.VITE_LID_BLEND || 'true' }}
+          VITE_GAZE: ${{ vars.VITE_GAZE || 'true' }}
+          VITE_LISTEN_NODS: ${{ vars.VITE_LISTEN_NODS || 'true' }}
+          VITE_SPRING_BODY: ${{ vars.VITE_SPRING_BODY || 'true' }}
+          VITE_WEIGHTED_EASING: ${{ vars.VITE_WEIGHTED_EASING || 'true' }}
+          VITE_SPEECH_BEATS: ${{ vars.VITE_SPEECH_BEATS || 'true' }}
+          VITE_THINKING_GLANCE: ${{ vars.VITE_THINKING_GLANCE || 'true' }}
+          VITE_TURN_GESTURES: ${{ vars.VITE_TURN_GESTURES || 'true' }}
+          VITE_FACE_ENGINE: ${{ vars.VITE_FACE_ENGINE || 'true' }}
+          VITE_EXPRESSION_ARBITER: ${{ vars.VITE_EXPRESSION_ARBITER || 'true' }}
+          VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE || 'true' }}
+          VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR || 'true' }}
+          VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE || 'true' }}
+          # Product switches (call room & speaker cues on by default; others off until opted in).
+          VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM || 'true' }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
           VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}
           VITE_JOURNAL_CAPTURE: ${{ vars.VITE_JOURNAL_CAPTURE }}
@@ -405,7 +406,7 @@ jobs:
           VITE_ROSTER_STABLE: ${{ vars.VITE_ROSTER_STABLE }}
           VITE_SANCTUARY_CHAT: ${{ vars.VITE_SANCTUARY_CHAT }}
           VITE_SEEDS: ${{ vars.VITE_SEEDS }}
-          VITE_SPEAKER_CUES: ${{ vars.VITE_SPEAKER_CUES }}
+          VITE_SPEAKER_CUES: ${{ vars.VITE_SPEAKER_CUES || 'true' }}
           VITE_VOICE_CLONE_CREATION: ${{ vars.VITE_VOICE_CLONE_CREATION }}
           VITE_WAITLIST_SCREEN: ${{ vars.VITE_WAITLIST_SCREEN }}
           # Android app links (apps/web/scripts/asset-links.ts): the signing

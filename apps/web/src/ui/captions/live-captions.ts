@@ -407,9 +407,12 @@ class LiveCaptions {
     const gap = Number.isFinite(rem) ? rem : 0;
     const place = (ceiling: number | null): CaptionsLayout =>
       captionsLayout(window.innerHeight, floor, ceiling, gap);
-    // Keep clear of the whole persona header (avatar, name, roster) when that
-    // leaves room for a line (and the chip); never closer than the avatar.
-    let { bottom, maxHeight } = place(bottomOf('.header'));
+    // Keep clear of the persona header (under body.call-room, .header flex-grows
+    // down to .main, so measure #coach instead of the stretched container).
+    const headerCeiling = document.body.classList.contains('call-room')
+      ? (bottomOf('#coach') ?? bottomOf('.header'))
+      : bottomOf('.header');
+    let { bottom, maxHeight } = place(headerCeiling);
     if (this.fit(maxHeight, true) < 1) {
       ({ bottom, maxHeight } = place(bottomOf('.avatar-container')));
     }

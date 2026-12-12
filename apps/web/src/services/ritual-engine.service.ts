@@ -11,6 +11,7 @@
 
 import { isNoStreaksOn } from '../config/no-streaks.js';
 import { createLogger } from '../utils/logger.js';
+import { prefersReducedMotion } from './brand-sound-synth.js';
 import { getFerniAudioEngine } from './ferni-audio.service.js';
 import { getHapticsService } from './haptics.service.js';
 import { getGlowController } from './glow-controller.service.js';
@@ -422,11 +423,10 @@ export class RitualEngine {
   }
   
   private executeHapticStep(pattern: string, context: RitualContext): void {
+    if (prefersReducedMotion()) return;
     try {
       if (pattern === 'persona_signature' && context.personaId) {
-        // TODO: Add persona-specific haptic signatures
-        // For now, use warmWelcome as a generic persona entrance
-        this.haptics.play('warmWelcome');
+        this.haptics.playForPersona('signature', context.personaId);
       } else {
         this.haptics.play(pattern);
       }
@@ -434,62 +434,54 @@ export class RitualEngine {
       log.warn('Haptic step failed', { pattern, error });
     }
   }
-  
+
   private executeGlowStep(
     action: string,
     params?: Record<string, unknown>,
     context?: RitualContext
   ): void {
+    const reduced = prefersReducedMotion();
     try {
       switch (action) {
         case 'startBreathing':
-          this.glow.startBreathing();
+          if (!reduced) this.glow.startBreathing();
           break;
-          
         case 'stopAnimation':
-          this.glow.stopAnimation();
-          break;
-          
-        case 'switchPersona':
-          if (context?.personaId) {
-            this.glow.switchPersona(context.personaId, params?.duration as number);
-          }
-          break;
-          
-        case 'setSpeaking':
-          this.glow.setSpeaking(params?.isSpeaking as boolean ?? true);
-          break;
-          
-        case 'setListening':
-          this.glow.setListening(params?.isListening as boolean ?? true);
-          break;
-          
-        case 'setThinking':
-          this.glow.setThinking(params?.isThinking as boolean ?? true);
-          break;
-          
-        case 'celebrate':
-          this.glow.celebrate(params?.duration as number);
-          break;
-          
-        case 'pulse':
-          this.glow.celebrate(params?.duration as number ?? 600);
-          break;
-          
         case 'fadeOut':
           this.glow.stopAnimation();
+          break;
+        case 'switchPersona':
+          if (context?.personaId) {
+            this.glow.switchPersona(context.personaId, reduced ? 0 : (params?.duration as number));
+          }
+          break;
+        case 'setSpeaking':
+          if (!reduced) this.glow.setSpeaking((params?.isSpeaking as boolean) ?? true);
+          break;
+        case 'setListening':
+          if (!reduced) this.glow.setListening((params?.isListening as boolean) ?? true);
+          break;
+        case 'setThinking':
+          if (!reduced) this.glow.setThinking((params?.isThinking as boolean) ?? true);
+          break;
+        case 'celebrate':
+          if (!reduced) this.glow.celebrate(params?.duration as number);
+          break;
+        case 'pulse':
+          if (!reduced) this.glow.celebrate((params?.duration as number) ?? 600);
           break;
       }
     } catch (error) {
       log.warn('Glow step failed', { action, error });
     }
   }
-  
+
   private async executeVisualStep(
     action: string,
     params?: Record<string, unknown>,
     context?: RitualContext
   ): Promise<void> {
+    if (prefersReducedMotion()) return;
     try {
       switch (action) {
         case 'celebration': {

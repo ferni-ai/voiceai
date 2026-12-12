@@ -85,7 +85,7 @@ function mount(): Mounted | null {
   part('div', 'speaker-cues__mic-ring', avatar, true).setAttribute('aria-hidden', 'true');
   part('div', 'speaker-cues__glow', avatar, true).setAttribute('aria-hidden', 'true');
 
-  const button = part('button', 'speaker-cues__interrupt', avatar) as HTMLButtonElement;
+  const button = part('button', 'speaker-cues__interrupt', coach) as HTMLButtonElement;
   button.type = 'button';
   button.textContent = t('speakerCues.tapToInterrupt');
   button.hidden = true;

@@ -203,11 +203,11 @@ async function registerServiceWorker(): Promise<void> {
   try {
     offlineState.serviceWorkerStatus = 'installing';
 
-    const registration = await navigator.serviceWorker.register('/sw.js', {
-      scope: '/',
-    });
-
-    // Track registration state
+    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    if (!registration) {
+      offlineState.serviceWorkerStatus = 'unsupported';
+      return;
+    }
     if (registration.installing) {
       offlineState.serviceWorkerStatus = 'installing';
       registration.installing.addEventListener('statechange', handleSWStateChange);
