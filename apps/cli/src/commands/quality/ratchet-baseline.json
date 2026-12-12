@@ -1523,7 +1523,6 @@
   "src/utils/native-binding-guard.ts": 598,
   "src/utils/transformers-loader.ts": 786,
   "src/workers/predictions-worker.ts": 558,
-  "src/workers/summarization-worker.ts": 620,
   "src/tools/retrieval/turn-tool-retrieval.ts": 510
  },
  "brandCritical": 0,

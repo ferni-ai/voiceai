@@ -60,7 +60,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/agents/processors/turn-processor/process-turn.ts': ['topic: reflectionMoment.topic'],
   'src/api/habit-routes.ts': ['name: habit.name'],
   'src/conversation/curiosity-engine.ts': ['detail: detail.content'],
-  'src/conversation/superhuman/story-continuity.ts': ['name: person.name'],
   'src/diagnostics/memory-pipeline-diagnostics.ts': [
     'summary: moment.summary',
     'topics: analysis.topics',
@@ -71,17 +70,7 @@ const PENDING_3215B: Record<string, string[]> = {
     'person: person.name',
     'person: followUp.person.name',
   ],
-  'src/intelligence/data-capture/index.ts': [
-    'name: contact.name || contact.relationship',
-    'name: contact.name',
-    'name: contact.name',
-    'name: contact.name',
-  ],
   'src/intelligence/deep-understanding/life-rhythm.ts': ['description: anniversary.description'],
-  'src/intelligence/deep-understanding/relationships.ts': [
-    'personName: person.name',
-    'personName: mentionedPerson.name',
-  ],
   'src/intelligence/tracking/cross-session.ts': ['topic: thread.topic', 'topic: thread.topic'],
   'src/intelligence/triggers/temporal-pattern-detector.ts': [
     'nearDate: result.nearSignificantDate?.description',
