@@ -21,6 +21,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
 import { base64JsonBodyBytes } from '../bounded-body.js';
 import { parseBody } from '../helpers.js';
+import { rateLimit } from '../auth-middleware.js';
 import {
   defaultVoiceConsentDeps,
   MAX_TRANSCRIBE_BYTES,
@@ -119,6 +120,14 @@ async function startConsent(
   userId: string,
   agentId: string
 ): Promise<void> {
+  // Each start writes a record: 10 an hour per person is plenty for a few retakes
+  const limit = {
+    maxRequests: 10,
+    windowMs: 60 * 60 * 1000,
+    keyPrefix: 'voice-consent-start',
+    keyGenerator: () => `user:${userId}`,
+  };
+  if (rateLimit(req, res, limit)) return; // 429 already sent
   // A JSON null parses to null: read it as an empty body
   const body = (await parseBody<StartBody | null>(req, { maxBytes: 4096 })) ?? {};
   if (body.forWhom !== 'self' && body.forWhom !== 'other') {

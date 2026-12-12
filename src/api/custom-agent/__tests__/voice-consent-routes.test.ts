@@ -164,6 +164,20 @@ describe('voice consent routes', () => {
     expect(d.transcribe).not.toHaveBeenCalled();
   });
 
+  it('allow 10 starts an hour per person, then 429', async () => {
+    vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
+    const busy = { userId: 'uid-busy', isAnonymous: false };
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const { req, res, result } = post({ forWhom: 'self' });
+      // eslint-disable-next-line no-await-in-loop -- each start must land before the next counts
+      await handleVoiceConsentRoute(req, res, busy, START, deps());
+      statuses.push(result().status);
+    }
+    expect(statuses.slice(0, 10).every((s) => s === 200)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+
   it('stop at the transcribe limits before reading the body', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     limits.refusedByTranscribeLimits.mockResolvedValueOnce(true);
