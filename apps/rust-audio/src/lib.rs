@@ -51,6 +51,7 @@ mod post_tts;
 mod post_tts_processor;
 mod pre_stt;
 mod sola;
+mod stage_timing;
 mod tempo;
 #[cfg(feature = "whisper")]
 mod stt;
@@ -66,7 +67,8 @@ pub use stt::{NativeWhisperStt, WhisperSttConfig, transcribe_whisper};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use wide::f32x8;
 
 use audio_processor::{AudioProcessor, AudioProcessorConfig, PitchTrend, ProcessorStats, ProsodyResult, FullProsodyFeatures};
@@ -1610,6 +1612,7 @@ impl From<ProcessingStats> for NativeProcessingStats {
 #[napi]
 pub struct NativePostTTSProcessor {
     processor: PostTTSProcessor,
+    timing: Option<Arc<stage_timing::SessionStageTiming>>,
 }
 
 #[napi]
@@ -1623,6 +1626,7 @@ impl NativePostTTSProcessor {
 
         Self {
             processor: PostTTSProcessor::new(processor_config),
+            timing: None,
         }
     }
 
@@ -1631,7 +1635,14 @@ impl NativePostTTSProcessor {
     pub fn with_defaults() -> Self {
         Self {
             processor: PostTTSProcessor::with_defaults(),
+            timing: None,
         }
+    }
+
+    /// Bind lock-free per-session microsecond stage timing once at session init.
+    #[napi]
+    pub fn attach_timing_session(&mut self, session_id: String) {
+        self.timing = Some(stage_timing::get_or_create_session(&session_id));
     }
 
     /// Process a frame of audio samples in-place
@@ -1648,7 +1659,13 @@ impl NativePostTTSProcessor {
         mut samples: Float32Array,
         is_last_frame: bool,
     ) -> NativeProcessingStats {
+        let started = Instant::now();
         let stats = self.processor.process_frame(samples.as_mut(), is_last_frame);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_post_tts_us(us);
         stats.into()
     }
 
@@ -1865,6 +1882,7 @@ impl From<RustPreSTTStats> for NativePreSTTStats {
 #[napi]
 pub struct NativePreSTTProcessor {
     processor: PreSTTProcessor,
+    timing: Option<Arc<stage_timing::SessionStageTiming>>,
 }
 
 #[napi]
@@ -1878,6 +1896,7 @@ impl NativePreSTTProcessor {
 
         Self {
             processor: PreSTTProcessor::new(processor_config),
+            timing: None,
         }
     }
 
@@ -1886,6 +1905,7 @@ impl NativePreSTTProcessor {
     pub fn with_defaults() -> Self {
         Self {
             processor: PreSTTProcessor::with_defaults(),
+            timing: None,
         }
     }
 
@@ -1894,7 +1914,14 @@ impl NativePreSTTProcessor {
     pub fn for_twilio() -> Self {
         Self {
             processor: PreSTTProcessor::for_twilio(),
+            timing: None,
         }
+    }
+
+    /// Bind lock-free per-session microsecond stage timing once at session init.
+    #[napi]
+    pub fn attach_timing_session(&mut self, session_id: String) {
+        self.timing = Some(stage_timing::get_or_create_session(&session_id));
     }
 
     /// Process a frame of Float32 audio
@@ -1904,7 +1931,13 @@ impl NativePreSTTProcessor {
     /// @returns Enhanced audio samples (may be longer if bandwidth extended)
     #[napi]
     pub fn process_frame(&mut self, samples: Float32Array, is_speech: bool) -> Float32Array {
+        let started = Instant::now();
         let result = self.processor.process(samples.as_ref(), is_speech);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_pre_stt_us(us);
         Float32Array::new(result)
     }
 
@@ -1915,7 +1948,13 @@ impl NativePreSTTProcessor {
     /// @returns Enhanced audio as Float32Array (normalized -1 to 1)
     #[napi]
     pub fn process_frame_i16(&mut self, samples: Int16Array, is_speech: bool) -> Float32Array {
+        let started = Instant::now();
         let result = self.processor.process_i16(samples.as_ref(), is_speech);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_pre_stt_us(us);
         Float32Array::new(result)
     }
 
@@ -1979,6 +2018,52 @@ pub fn reset_agc(session_id: String) -> bool {
 #[napi]
 pub fn remove_agc(session_id: String) -> bool {
     SESSION_AGC.lock().unwrap().remove(&session_id).is_some()
+}
+
+// ============================================================================
+// DSP STAGE TIMING (Lock-Free Atomic Microsecond Accumulators)
+// ============================================================================
+
+/// Microsecond timing snapshot across pre-STT, post-TTS, and tempo DSP stages.
+#[napi(object)]
+pub struct NativeStageTiming {
+    pub pre_stt_us: f64,
+    pub post_tts_us: f64,
+    pub tempo_us: f64,
+    pub frame_count: f64,
+    pub max_us: f64,
+    pub pre_stt_frames: f64,
+    pub post_tts_frames: f64,
+    pub tempo_frames: f64,
+    pub clamped_count: f64,
+}
+
+impl From<stage_timing::StageTimingSnapshot> for NativeStageTiming {
+    fn from(s: stage_timing::StageTimingSnapshot) -> Self {
+        Self {
+            pre_stt_us: s.pre_stt_us as f64,
+            post_tts_us: s.post_tts_us as f64,
+            tempo_us: s.tempo_us as f64,
+            frame_count: s.frame_count as f64,
+            max_us: s.max_us as f64,
+            pre_stt_frames: s.pre_stt_frames as f64,
+            post_tts_frames: s.post_tts_frames as f64,
+            tempo_frames: s.tempo_frames as f64,
+            clamped_count: s.clamped_count as f64,
+        }
+    }
+}
+
+/// Read (and optionally atomically drain) lock-free DSP stage microsecond counters.
+#[napi]
+pub fn get_stage_timing(session_id: Option<String>, reset: Option<bool>) -> NativeStageTiming {
+    stage_timing::read_stage_timing(session_id.as_deref(), reset.unwrap_or(false)).into()
+}
+
+/// Remove a session's DSP stage timing counters on call cleanup.
+#[napi]
+pub fn remove_stage_timing(session_id: String) -> bool {
+    stage_timing::remove_session(&session_id)
 }
 
 // ============================================================================

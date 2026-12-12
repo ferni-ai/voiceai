@@ -28,9 +28,24 @@ import {
   type QuirkOutcome,
 } from '../../services/session/quirk-log.js';
 import { flagOn } from '../../config/env-flag.js';
+import {
+  ambientRoomWinksEnabled,
+  peekEnvironmentTracker,
+  type AmbientRoomHint,
+} from '../../speech/ambient-reactivity/index.js';
 import { callIsGrave } from '../integrations/presence-heavy.js';
 import { isHeavyMood } from '../integrations/presence-watcher.js';
+import {
+  applySpokenPlayfulnessOverride,
+  DEFAULT_PLAYFULNESS_LEVEL,
+  detectSpokenPlayfulnessOverride,
+  quirksAllowed,
+  type PlayfulGateSnapshot,
+  type PlayfulnessLevel,
+  type QuirkGateOptions,
+} from '../integrations/quirk-gate.js';
 import { toolHumEnabled } from '../integrations/tool-hum.js';
+import { DoorbellHoldController } from '../shared/turn-patience.js';
 import { callerLaughed, callerVenting } from './turn-extras.js';
 
 /** How long after a quirk the caller can still bring it up and get the note. */
@@ -180,6 +195,12 @@ export interface QuirkTurn {
   mood?: string;
   careful?: boolean;
   now?: number;
+  /** Structural fail-closed gate snapshot for ambient room winks. */
+  gate?: PlayfulGateSnapshot | null;
+  /** Optional monotonic turn index for single-turn ambient hint expiry. */
+  turnIndex?: number;
+  /** Optional session doorbell hold controller synchronized on doorbell/speech/gate turns. */
+  doorbellHold?: DoorbellHoldController;
 }
 
 function upset(sessionId: string | undefined, words: string, turn: QuirkTurn): boolean {
@@ -189,6 +210,57 @@ function upset(sessionId: string | undefined, words: string, turn: QuirkTurn): b
     callerVenting(words) ||
     callIsGrave(sessionId, [words])
   );
+}
+
+function joinNotes(primary: string, ambient: string): string {
+  if (!primary) return ambient;
+  return ambient ? `${primary}\n${ambient}` : primary;
+}
+
+function ambientRoomNote(
+  sessionId: string | undefined,
+  words: string,
+  turn: QuirkTurn,
+  now: number,
+  env: Env
+): string {
+  if (!ambientRoomWinksEnabled(env)) return '';
+  const spokenOverride: PlayfulnessLevel | null = detectSpokenPlayfulnessOverride(words);
+  const effectiveGate: PlayfulGateSnapshot | null | undefined = turn.gate
+    ? applySpokenPlayfulnessOverride(
+        {
+          ...turn.gate,
+          sessionPlayfulness:
+            spokenOverride ?? turn.gate.sessionPlayfulness ?? DEFAULT_PLAYFULNESS_LEVEL,
+        },
+        words
+      )
+    : turn.gate;
+  const callerSpoke = words.trim() !== '';
+  const tracker = sessionId ? peekEnvironmentTracker(sessionId) : undefined;
+  const gateOptions: QuirkGateOptions = { minPlayfulness: 'subtle' };
+  if (!quirksAllowed(effectiveGate, gateOptions) || upset(sessionId, words, turn)) {
+    tracker?.clearRoomHint();
+    DoorbellHoldController.syncFromTurn(turn.doorbellHold, {
+      hint: null,
+      callerSpoke,
+      gate: effectiveGate,
+      now,
+      env,
+    });
+    return '';
+  }
+  const hint: AmbientRoomHint | null = tracker
+    ? tracker.consumeRoomHint({ now, turn: turn.turnIndex, gate: effectiveGate, env })
+    : null;
+  DoorbellHoldController.syncFromTurn(turn.doorbellHold, {
+    hint,
+    callerSpoke,
+    gate: effectiveGate,
+    now,
+    env,
+  });
+  return hint ? `[${hint.promptLine}]` : '';
 }
 
 /**
@@ -203,9 +275,10 @@ export function quirkTurnNote(
   turn: QuirkTurn = {},
   env: Env = process.env
 ): string {
-  if (!quirkAwarenessEnabled(env)) return '';
-  const events = quirkEvents(sessionId);
   const now = turn.now ?? Date.now();
+  const ambient = ambientRoomNote(sessionId, words, turn, now, env);
+  if (!quirkAwarenessEnabled(env)) return ambient;
+  const events = quirkEvents(sessionId);
   const candidates = candidatesFor(sessionId, events, lastReplyAt(chatCtx), words, now, env);
   // The snore's punchline is for the caller's next turn only, used or not. A reply Ferni
   // starts himself (a check-in, no caller words) leaves it for when they speak.
@@ -213,10 +286,10 @@ export function quirkTurnNote(
   const ownIt = spoke && events.some((x) => x.ownIt);
   if (spoke) for (const x of events) x.ownIt = false;
   const denied = notHimNote(events, candidates, words, { ...turn, now }, env);
-  if (denied || candidates.length === 0) return denied;
+  if (denied || candidates.length === 0) return joinNotes(denied, ambient);
   const { e, asked } = candidates.sort((a, b) => rank(a) - rank(b) || b.e.at - a.e.at)[0];
   const why = e.reason ? ` (${e.reason})` : '';
   const punchline = ownIt && e.kind === 'snore' && !asked && !upset(sessionId, words, turn);
   const tail = tailFor(asked, punchline, env);
-  return `[${what(e)}${why}. ${tail}]`;
+  return joinNotes(`[${what(e)}${why}. ${tail}]`, ambient);
 }

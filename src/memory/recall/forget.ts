@@ -1,50 +1,17 @@
 /**
  * What a caller asked Ferni to forget stays out of what Ferni recalls.
  *
- * "Forget that" in a call ran the forgetMemory tool, which removed the item
- * from the call's in-memory key moments and nothing else; the legacy
- * executor deleted from extracted_facts, a collection recall no longer
- * reads. Either way Ferni said it had forgotten, and the next call's recall
- * (dynamic_facts) still held it.
+ * `forgetTopic` marks matching facts across all fact collections, records the topic's words
+ * (checked by `session-recall.ts`), and releases matching open follow-ups (`forget-follow-ups.ts`)
+ * and open loops (`forget-open-loops.ts`). By default it hides rather than deletes so misread
+ * requests stay recoverable; with `FORGET_DELETES=on`, facts without a graph copy
+ * (`mayHaveGraphCopy`, re-checked transactionally in `deletableNow`) are hard-deleted along with
+ * embeddings, index copies, and cascade targets (`forget-cascade.ts`). Account-wide deletion lives
+ * in `erase-user-record.ts`. Topics matching too broad a share of facts ask the caller to narrow.
  *
- * forgetTopic marks the caller's facts about the topic as forgotten in both
- * fact collections and records the topic's words, and recall's snapshot
- * (session-recall.ts) leaves out marked facts and any fact or open thread
- * about a recorded topic; open follow-ups about it are released
- * (forget-follow-ups.ts). By default it never deletes: the tool is called by
- * a model, on a confirmation the model itself reports, so a misread request
- * must be recoverable. With FORGET_DELETES=on the facts are deleted instead,
- * with the embeddings they hold and their index copies, except a dynamic fact
- * the graph sync may have copied (mayHaveGraphCopy): deleting it would leave a
- * graph copy nothing points at, so it is marked, and the sync removes the copy
- * as it does for any forgotten fact. That is judged on each fact as re-read in
- * the deleting transaction (deletableNow), so one synced or edited since the
- * forget read it is marked too; a sync that copies a fact and then finds it
- * deleted takes its copy back out (markFactSynced). The topic is still
- * recorded either way, so the call summaries and transcripts that keep the
- * words stay out of recall. Erasing everything is account deletion's job (erase-user-record.ts).
- * A topic that would cover a large share of what Ferni knows is not applied;
- * the caller is asked to narrow it.
- *
- * Ferni says only what happened (forgetDone): "I won't bring that up again"
- * when facts were hidden, and that he deleted them only when every one was.
- *
- * The caller's open world facts about it (world-model/temporal, where the
- * dated follow-ups live) are closed as forgotten too, as the app's forget
- * does (api/routes/known-action-store.ts): before 2026-10-25 a forgotten
- * topic could still come back as "how did it go?".
- *
- * The profile's last summaries (what the next call's greeting picks up) are
- * cleared too when they are about the topic; session saves keep forgotten
- * topics out of them after that (services/session/last-summary.ts, #2767).
- *
- * With FORGET_EVERY_READER=on the readers outside recall check it too
- * (forget-every-reader.ts): the profile's last call summary in the system
- * prompt, greeting and single-agent awareness, the handoff summary, the
- * relationship tool, the keyword search legs, UnifiedStore.recall
- * and recall notes already in the chat. Not yet covered: session priming's
- * reads of call summaries, and stored transcripts read by anything but
- * episode quotes.
+ * `forgetDone` states only what happened. Open world facts (`world-model/temporal`) are closed as
+ * forgotten, matching last summaries (`services/session/last-summary.ts`, #2767) are cleared, and
+ * with `FORGET_EVERY_READER=on` readers outside recall filter via `forget-every-reader.ts`.
  *
  * @module memory/recall/forget
  */
@@ -60,6 +27,11 @@ import {
   forgetGenerationSeen,
   noteUnstoredForget,
 } from '../adapters/firestore/forgotten-store.js';
+import {
+  deletedCascadeRefs,
+  runForgetHardDeleteCascade,
+  type CascadeHardDeleteFn,
+} from '../adapters/firestore/forget-cascade.js';
 import { closeForgottenFollowUps } from './forget-follow-ups.js';
 import {
   closeForgottenOpenLoops,
@@ -118,6 +90,8 @@ export interface ForgetStore {
   markWorldFacts?: (userId: string, ids: string[], at: string, wrong?: boolean) => Promise<void>;
   /** Clears the profile's last summaries that `about` matches (#2767). */
   clearSummaries?: (userId: string, about: (text: string) => boolean) => Promise<void>;
+  /** Hard-deletes across facts, sourceRefs, summaries, embeddings, open_loops, notes (#2720). */
+  cascadeHardDelete?: CascadeHardDeleteFn;
 }
 
 /** A world fact as forget and dispute read it (world-model/temporal's TemporalFact, structurally). */
@@ -193,6 +167,14 @@ export async function forgetTopic(
   // What either matcher reads as the topic, so nothing a save would clear is
   // left for the next call start. Last, so a failure leaves only this to
   // retry; it throws, and the caller is told the forget didn't go through.
+  if (deleteFacts && store.cascadeHardDelete) {
+    await store.cascadeHardDelete(
+      userId,
+      matchesTopic,
+      deletedCascadeRefs(marking, hidden),
+      hidden
+    );
+  }
   await store.clearSummaries?.(userId, matchesTopic);
   const deleted = marking.length - hidden.length;
   log.info(
@@ -485,6 +467,8 @@ export const firestoreForgetStore: ForgetStore = {
     });
     forgetCallStartReads(userId); // the next call-start read sees the cleared summaries
   },
+  cascadeHardDelete: (userId, about, deletedRefs, preservedRefs) =>
+    runForgetHardDeleteCascade(getFirestoreDb(), userId, about, deletedRefs, preservedRefs),
 };
 
 /** The topics recorded in `db` (memory_state/forgotten), parsed as parseTopics does. */
