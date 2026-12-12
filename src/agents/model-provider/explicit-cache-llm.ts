@@ -26,20 +26,19 @@ import {
   isCacheNotFoundError,
   type CacheChatOptions,
   type ExplicitCacheToolDeclaration,
-} from './explicit-cache-helpers.js';
+} from './explicit-cache-context.js';
 import {
   canonicalizeDeclarations,
   computePrefixFingerprint,
   splitStablePrefixAndVolatileSuffix,
 } from './prefix-cache.js';
 
-export type { ExplicitCacheToolDeclaration };
-
 const log = createLogger({ module: 'ExplicitCacheLLM' });
 
 const DEFAULT_MIN_STATIC_CHARS = 4000;
 const DEFAULT_TTL_SECONDS = 2700; // 45 minutes
 const EXPIRY_SAFETY_MS = 60_000;
+const FAILURE_COOLDOWN_MS = 5 * 60_000;
 const MAX_CACHE_ENTRIES = 32;
 
 interface CacheEntry {
@@ -129,6 +128,7 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
 
   const entries = new Map<string, CacheEntry>();
   const inFlight = new Map<string, Promise<void>>();
+  const failedUntil = new Map<string, number>();
   let lastUsedCacheKey: string | null = null;
   const minStaticChars = options.minStaticChars ?? DEFAULT_MIN_STATIC_CHARS;
   const ttlSeconds = options.ttlSeconds ?? DEFAULT_TTL_SECONDS;
@@ -170,6 +170,8 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
     canonicalTools: ExplicitCacheToolDeclaration[]
   ): void => {
     if (inFlight.has(cacheKey)) return;
+    const retryAfter = failedUntil.get(cacheKey);
+    if (retryAfter !== undefined && now() < retryAfter) return;
     const displayName = `ferni-${cacheKey.slice(-16)}`;
     const promise = (async () => {
       try {
@@ -181,7 +183,11 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
           ttlSeconds,
           displayName,
         });
-        if (!res?.name) return;
+        if (!res?.name) {
+          failedUntil.set(cacheKey, now() + FAILURE_COOLDOWN_MS);
+          return;
+        }
+        failedUntil.delete(cacheKey);
         const expiresAtMs = res.expireTimeMs ?? now() + ttlSeconds * 1000;
         setBoundedEntry(entries, cacheKey, { resourceName: res.name, expiresAtMs });
         log.info(
@@ -194,6 +200,7 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
           'Vertex explicit context cache created'
         );
       } catch (err: unknown) {
+        failedUntil.set(cacheKey, now() + FAILURE_COOLDOWN_MS);
         log.warn(
           { model: options.model, location: options.location, error: String(err) },
           'Vertex explicit context cache creation failed; continuing with implicit caching'

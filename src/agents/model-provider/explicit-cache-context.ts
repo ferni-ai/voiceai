@@ -1,11 +1,11 @@
 /**
  * Pure ChatContext & Vertex function-declaration helpers for `explicit-cache-llm.ts`.
  *
- * Keeps system-prefix extraction, mid-call system note preservation, canonical
+ * Keeps system-prefix extraction, mid-call system/developer note framing, canonical
  * `parametersJsonSchema` serialization, and 404/NOT_FOUND error matching isolated
  * from the stateful Vertex cache lifecycle wrapper.
  *
- * @module agents/model-provider/explicit-cache-helpers
+ * @module agents/model-provider/explicit-cache-context
  */
 
 import { llm } from '@livekit/agents';
@@ -37,10 +37,12 @@ function extractMessageText(item: unknown): string {
   return '';
 }
 
-function isSystemMessage(item: unknown): boolean {
+function isSystemOrDeveloperMessage(item: unknown): boolean {
   if (!item || typeof item !== 'object') return false;
   const candidate = item as { type?: string; role?: string };
-  return candidate.type === 'message' && candidate.role === 'system';
+  return (
+    candidate.type === 'message' && (candidate.role === 'system' || candidate.role === 'developer')
+  );
 }
 
 export function extractLeadingSystemText(chatCtx: llm.ChatContext): {
@@ -49,7 +51,7 @@ export function extractLeadingSystemText(chatCtx: llm.ChatContext): {
 } {
   let leadingCount = 0;
   for (const item of chatCtx.items) {
-    if (!isSystemMessage(item)) break;
+    if (!isSystemOrDeveloperMessage(item)) break;
     leadingCount += 1;
   }
   const parts: string[] = [];
@@ -125,7 +127,22 @@ export function buildCachedChatContext(
   }
   for (let i = leadingSystemCount; i < chatCtx.items.length; i += 1) {
     const item = chatCtx.items[i];
-    if (item !== undefined) next.items.push(item);
+    if (item === undefined) continue;
+    // After stripping the leading system prompt, any remaining mid-call system/developer
+    // message (safety/crisis overrides, recall notes) would otherwise become the first
+    // system message and be dropped by `@livekit/agents-plugin-google` when `cachedContent`
+    // is set. Convert mid-call instructions to framed user turns so Gemini always sees them.
+    if (isSystemOrDeveloperMessage(item)) {
+      const text = extractMessageText(item).trim();
+      if (text) {
+        next.addMessage({
+          role: 'user',
+          content: `New instructions received. Apply them carefully:\n${text}`,
+        });
+      }
+      continue;
+    }
+    next.items.push(item);
   }
   return next;
 }

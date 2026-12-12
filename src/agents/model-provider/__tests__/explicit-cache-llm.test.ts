@@ -9,10 +9,8 @@ import { EventEmitter } from 'node:events';
 import { llm } from '@livekit/agents';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import {
-  attachExplicitContextCache,
-  type ExplicitCacheToolDeclaration,
-} from '../explicit-cache-llm.js';
+import type { ExplicitCacheToolDeclaration } from '../explicit-cache-context.js';
+import { attachExplicitContextCache } from '../explicit-cache-llm.js';
 
 interface RecordedChatOpts {
   chatCtx: llm.ChatContext;
@@ -142,11 +140,17 @@ describe('attachExplicitContextCache', () => {
     expect(fake.calls[1]?.toolCtx).toBeUndefined();
     expect(fake.calls[1]?.geminiTools).toBeUndefined();
     const roles = fake.calls[1]!.chatCtx.items.map((i) => (i.type === 'message' ? i.role : i.type));
-    expect(roles).toEqual(['user', 'user', 'system']);
+    expect(roles).toEqual(['user', 'user', 'user']);
     const firstMsg = fake.calls[1]!.chatCtx.items[0] as { textContent?: string };
     expect(firstMsg.textContent).toContain('2026-12-12');
     const midCallMsg = fake.calls[1]!.chatCtx.items[2] as { textContent?: string };
     expect(midCallMsg.textContent).toContain('sister is Maya');
+
+    // End-to-end provider format check: zero systemMessages (never dropped alongside cachedContent)
+    // and the mid-call recall/safety note lands inside Google turns.
+    const [turns, extra] = await fake.calls[1]!.chatCtx.toProviderFormat('google');
+    expect('systemMessages' in extra ? extra.systemMessages : null).toBeNull();
+    expect(JSON.stringify(turns)).toContain('sister is Maya');
   });
 
   it('evicts cached entry on llm_error 404/NOT_FOUND emitted on llmInstance', async () => {
