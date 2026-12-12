@@ -437,12 +437,12 @@ export function withOutreachConfirmation(def: ToolDefinition, spec: ConfirmSpec)
               { toolId: def.id, previewedBy: pending.toolId },
               'OUTREACH_CONFIRM: caller said yes, sending'
             );
-            await attestOnConfirm(ctx.userId, pending.args);
             return sentConfirmThread(
               pending,
-              runThroughActionGate(def.id, ctx, pending.args, opts, true, () =>
-                execute(pending.args, opts)
-              )
+              runThroughActionGate(def.id, ctx, pending.args, opts, true, async () => {
+                await attestOnConfirm(ctx.userId, pending.args);
+                return execute(pending.args, opts);
+              })
             );
           }
           const same = isDeepStrictEqual(pending.requested, args); // anything changed is read back afresh

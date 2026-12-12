@@ -62,9 +62,8 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   makePhoneCall: argsConfirm('a call'),
   sendVoiceMessage: argsConfirm('a voice message'),
   sendApprovedEmail: argsConfirm('an email'),
-  // Reminders sent to a third-party address the model names (applies() skips owner-only reminders)
+  // A reminder sent to an address the model names (setReminder is gated in productivity/reminders.ts)
   scheduleReminder: reminderConfirm,
-  setReminder: reminderConfirm,
   // The owner's own automations (IFTTT, Zapier, Home Assistant): they can open a garage or a lock
   triggerWebhook: webhookConfirm,
 };
@@ -313,10 +312,13 @@ export function outboundDispatchRefusal(
 ): string | null {
   const lower = fn.toLowerCase();
   const inDispatch = DISPATCH_OUTBOUND.has(lower);
-  const inExtraGate = isUnifiedActionGateEnabled() && ACTION_GATE_EXTRA_LOWER.has(lower);
-  if (!inDispatch && !inExtraGate) return null;
+  const gateOn = isUnifiedActionGateEnabled();
+  const isSetReminder = gateOn && lower === 'setreminder';
+  const inExtraGate = gateOn && ACTION_GATE_EXTRA_LOWER.has(lower);
+  if (!inDispatch && !inExtraGate && !isSetReminder) return null;
   const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === lower);
-  if (spec?.[1].applies && !spec[1].applies(args)) return null; // e.g. a reminder to the owner
+  const appliesSpec = spec?.[1] ?? (isSetReminder ? reminderConfirm : undefined);
+  if (appliesSpec?.applies && !appliesSpec.applies(args)) return null; // e.g. a reminder to the owner
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;
