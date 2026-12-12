@@ -198,7 +198,7 @@ describe('backgroundCall through placeOrHold', () => {
     });
 
     expect(reply).toBe(
-      `I can't call Ana: "${PREMIUM}" is a premium-rate number, which I won't dial. No call was made. Want help with talking points so you can call yourself?`
+      `I can't call Ana: that's a premium-rate number, which I won't dial. No call was made. Want help with talking points so you can call yourself?`
     );
     expect(of('deferred_calls')).toHaveLength(0);
     expect(createSipParticipant).not.toHaveBeenCalled();

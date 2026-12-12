@@ -10,7 +10,7 @@ export interface PendingBaseline {
 }
 
 export const PENDING_4619_BASELINE: PendingBaseline = {
-  total: 283,
+  total: 282,
   files: {
     'src/tasks/support-tasks.ts': 3,
     'src/tools/domains/ambient-mode/index.ts': 2,
@@ -70,7 +70,7 @@ export const PENDING_4619_BASELINE: PendingBaseline = {
     'src/tools/domains/play/index.ts': 1,
     'src/tools/domains/podcasts/index.ts': 7,
     'src/tools/domains/proactive/coaching/proactive-coaching.ts': 2,
-    'src/tools/domains/proactive/index.ts': 6,
+    'src/tools/domains/proactive/index.ts': 5,
     'src/tools/domains/procrastination/index.ts': 7,
     'src/tools/domains/reflection-games/index.ts': 1,
     'src/tools/domains/relationships/index.ts': 1,

@@ -19,6 +19,10 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use std::f64::consts::PI;
+use std::sync::Arc;
+use std::time::Instant;
+
+use crate::stage_timing;
 
 pub const MIN_RATIO: f64 = 0.8;
 pub const MAX_RATIO: f64 = 1.25;
@@ -285,6 +289,7 @@ pub fn time_stretch_napi(
 #[napi(js_name = "NativeTempoStretcher")]
 pub struct NativeTempoStretcher {
     inner: TempoStretcher,
+    timing: Option<Arc<stage_timing::SessionStageTiming>>,
 }
 
 #[napi]
@@ -295,12 +300,25 @@ impl NativeTempoStretcher {
         check_ratio(ratio)?;
         Ok(Self {
             inner: TempoStretcher::new(sample_rate, ratio),
+            timing: None,
         })
     }
 
     #[napi]
+    pub fn attach_timing_session(&mut self, session_id: String) {
+        self.timing = Some(stage_timing::get_or_create_session(&session_id));
+    }
+
+    #[napi]
     pub fn process(&mut self, frame: Float32Array) -> Float32Array {
-        Float32Array::new(self.inner.process(&frame))
+        let started = Instant::now();
+        let out = self.inner.process(&frame);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_tempo_us(us);
+        Float32Array::new(out)
     }
 
     #[napi]

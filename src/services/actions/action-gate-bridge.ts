@@ -82,6 +82,13 @@ const REASON_MESSAGES: Readonly<Partial<Record<ActionReasonCode, string>>> = {
     'Nothing was sent: outbound actions are paused while we focus on your safety.',
   BLOCKED_CALLEE_SPEAKER: 'Nothing was sent: only the account owner can authorize actions.',
   BLOCKED_UNVERIFIED_SPEAKER: 'Nothing was sent: I need to verify it is you before reaching out.',
+  BLOCKED_CADV_INJECTION: 'Nothing was sent: background or concurrent audio could not be trusted.',
+  BLOCKED_SASV_SPOOF:
+    'Nothing was sent: voice verification detected an unverified or spoofed speaker.',
+  BLOCKED_SASV_UNVERIFIED:
+    'Nothing was sent: voice verification or FaceID/passkey confirmation is required.',
+  BLOCKED_TAINTED_MODALITY:
+    'Nothing was sent: external or tainted input cannot trigger this action directly.',
   BLOCKED_FINANCIAL_DISABLED: 'Nothing was sent: financial actions are currently disabled.',
   BLOCKED_RATE_LIMIT: 'Nothing was sent: you reached the temporary limit for this channel.',
   NEEDS_CONFIRMATION:
