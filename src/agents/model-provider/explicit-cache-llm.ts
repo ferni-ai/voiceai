@@ -5,26 +5,35 @@
  * static prefix and volatile suffix (`prefix-cache.ts`), fingerprints
  * `(model, location, tools, prefix)`, and creates a Vertex `CachedContent` resource
  * asynchronously in the background. Once ready, subsequent turns attach
- * `extraKwargs.cachedContent`, strip only the leading `system` messages and tool
- * declarations (which Vertex rejects alongside `cachedContent`), preserve any mid-call
- * `system` recall/safety messages in-place, and relocate any volatile suffix into a
- * leading `user` context message so live turn/date/caller details remain intact. If
- * `llmInstance` emits an `llm_error` with 404/NOT_FOUND, the entry is evicted so the
- * next turn falls back seamlessly to implicit caching.
+ * `extraKwargs.cachedContent`, strip only leading `system` messages and tool
+ * declarations, preserve any mid-call `system` recall/safety messages in-place, and
+ * relocate any volatile suffix into a leading `user` context message. If `llmInstance`
+ * emits an `llm_error` with 404/NOT_FOUND, the entry is evicted so the next turn falls
+ * back seamlessly to implicit caching.
  *
  * @module agents/model-provider/explicit-cache-llm
  */
 
-import { llm } from '@livekit/agents';
 import { getGeminiClient } from '../../config/gemini-config.js';
 import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
+  buildCachedChatContext,
+  extractDeclarations,
+  extractErrorText,
+  extractLeadingSystemText,
+  hasErrorListener,
+  isCacheNotFoundError,
+  type CacheChatOptions,
+  type ExplicitCacheToolDeclaration,
+} from './explicit-cache-helpers.js';
+import {
   canonicalizeDeclarations,
   computePrefixFingerprint,
   splitStablePrefixAndVolatileSuffix,
-  type PrefixToolDeclaration,
 } from './prefix-cache.js';
+
+export type { ExplicitCacheToolDeclaration };
 
 const log = createLogger({ module: 'ExplicitCacheLLM' });
 
@@ -32,10 +41,6 @@ const DEFAULT_MIN_STATIC_CHARS = 4000;
 const DEFAULT_TTL_SECONDS = 2700; // 45 minutes
 const EXPIRY_SAFETY_MS = 60_000;
 const MAX_CACHE_ENTRIES = 32;
-
-export interface ExplicitCacheToolDeclaration extends PrefixToolDeclaration {
-  parametersJsonSchema?: unknown;
-}
 
 interface CacheEntry {
   resourceName: string;
@@ -73,145 +78,6 @@ export interface ExplicitCacheAttachOptions {
   }) => Promise<{ name: string; expireTimeMs?: number } | null>;
 }
 
-interface CacheChatOptions {
-  chatCtx: llm.ChatContext;
-  toolCtx?: llm.ToolContext;
-  geminiTools?: unknown;
-  extraKwargs?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
-function extractMessageText(item: unknown): string {
-  if (!item || typeof item !== 'object') return '';
-  const msg = item as { textContent?: string | null; content?: unknown };
-  if (typeof msg.textContent === 'string') return msg.textContent;
-  if (typeof msg.content === 'string') return msg.content;
-  if (Array.isArray(msg.content)) {
-    return msg.content
-      .map((part) => (typeof part === 'string' ? part : ''))
-      .filter(Boolean)
-      .join('\n');
-  }
-  return '';
-}
-
-function isSystemMessage(item: unknown): boolean {
-  if (!item || typeof item !== 'object') return false;
-  const candidate = item as { type?: string; role?: string };
-  return candidate.type === 'message' && candidate.role === 'system';
-}
-
-function countLeadingSystemItems(chatCtx: llm.ChatContext): number {
-  let count = 0;
-  for (const item of chatCtx.items) {
-    if (!isSystemMessage(item)) break;
-    count += 1;
-  }
-  return count;
-}
-
-function extractLeadingSystemText(chatCtx: llm.ChatContext): {
-  text: string;
-  leadingCount: number;
-} {
-  const leadingCount = countLeadingSystemItems(chatCtx);
-  const parts: string[] = [];
-  for (let i = 0; i < leadingCount; i += 1) {
-    const text = extractMessageText(chatCtx.items[i]).trim();
-    if (text) parts.push(text);
-  }
-  return { text: parts.join('\n\n'), leadingCount };
-}
-
-function isEmptyObjectSchema(jsonSchema: unknown): boolean {
-  if (jsonSchema == null || typeof jsonSchema !== 'object') return false;
-  const schema = jsonSchema as {
-    type?: unknown;
-    properties?: Record<string, unknown> | null;
-    additionalProperties?: unknown;
-  };
-  return (
-    schema.type === 'object' &&
-    (schema.properties == null || Object.keys(schema.properties).length === 0) &&
-    !schema.additionalProperties
-  );
-}
-
-function canonicalizeJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalizeJson);
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(record).sort()) {
-      const entry = record[key];
-      if (entry !== undefined) sorted[key] = canonicalizeJson(entry);
-    }
-    return sorted;
-  }
-  return value;
-}
-
-function extractDeclarations(opts: CacheChatOptions): ExplicitCacheToolDeclaration[] {
-  const prebuilt = opts.geminiTools as
-    { functionDeclarations?: ExplicitCacheToolDeclaration[] } | undefined;
-  if (Array.isArray(prebuilt?.functionDeclarations) && prebuilt.functionDeclarations.length > 0) {
-    return prebuilt.functionDeclarations.map((decl) => ({
-      ...decl,
-      ...(decl.parametersJsonSchema !== undefined && {
-        parametersJsonSchema: canonicalizeJson(decl.parametersJsonSchema),
-      }),
-    }));
-  }
-  const toolCtx = llm.toToolContext(opts.toolCtx);
-  if (!toolCtx) return [];
-  const entries = llm.sortedToolEntries(toolCtx);
-  return entries.map(([name, tool]) => {
-    const jsonSchema = llm.toJsonSchema(tool.parameters, false);
-    const decl: ExplicitCacheToolDeclaration = {
-      name,
-      description: tool.description,
-    };
-    if (!isEmptyObjectSchema(jsonSchema)) {
-      decl.parametersJsonSchema = canonicalizeJson(jsonSchema);
-    }
-    return decl;
-  });
-}
-
-function buildCachedChatContext(
-  chatCtx: llm.ChatContext,
-  leadingSystemCount: number,
-  volatileSuffix: string
-): llm.ChatContext {
-  const next = new llm.ChatContext();
-  if (volatileSuffix.trim()) {
-    next.addMessage({
-      role: 'user',
-      content: `[Current session context]\n${volatileSuffix.trim()}`,
-    });
-  }
-  for (let i = leadingSystemCount; i < chatCtx.items.length; i += 1) {
-    const item = chatCtx.items[i];
-    if (item !== undefined) next.items.push(item);
-  }
-  return next;
-}
-
-function extractErrorText(ev: unknown): string {
-  if (ev instanceof Error) return ev.message;
-  if (ev && typeof ev === 'object' && 'error' in ev) {
-    const inner = (ev as { error?: unknown }).error;
-    if (inner instanceof Error) return inner.message;
-    if (inner !== undefined) return String(inner);
-  }
-  return String(ev);
-}
-
-function isCacheNotFoundError(ev: unknown): boolean {
-  const text = extractErrorText(ev);
-  return /\b404\b|NOT_FOUND|cachedContent|CachedContent/i.test(text);
-}
-
 async function createVertexCacheDefault(input: {
   model: string;
   location: string;
@@ -239,12 +105,6 @@ async function createVertexCacheDefault(input: {
     name: created.name,
     expireTimeMs: Number.isFinite(parsedExpiry) ? parsedExpiry : undefined,
   };
-}
-
-function hasErrorListener(
-  target: object
-): target is { on: (event: string, listener: (ev: unknown) => void) => void } {
-  return 'on' in target && typeof (target as { on?: unknown }).on === 'function';
 }
 
 function setBoundedEntry(map: Map<string, CacheEntry>, key: string, entry: CacheEntry): void {
