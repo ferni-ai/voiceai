@@ -1220,8 +1220,6 @@
   "src/conversation/humanization/voice-agent-integration/message-processing.ts -> src/conversation/humanization/index.ts",
   "src/conversation/humanization/voice-agent-integration/session-lifecycle.ts -> src/conversation/humanization/index.ts",
   "src/conversation/humanization/voice-agent-integration/utils.ts -> src/conversation/humanization/index.ts",
-  "src/conversation/superhuman/analytics-persistence.ts -> src/conversation/superhuman/analytics.ts",
-  "src/conversation/superhuman/analytics.ts -> src/conversation/superhuman/analytics-persistence.ts",
   "src/intelligence/capability-learning.ts -> src/intelligence/tracking/capabilities.ts",
   "src/intelligence/context-builders/awareness/domain-awareness.ts -> src/intelligence/capability-learning.ts",
   "src/intelligence/context-builders/humanization/conversation-humanizing.ts -> src/intelligence/context-builders/index.ts",
