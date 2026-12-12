@@ -12,26 +12,43 @@ import {
 } from '../../../conversation/conversational-memory/index.js';
 
 vi.mock('../../../utils/transformers-loader.js', () => ({
-  createPipeline: vi.fn(
-    async () => async (pairs: Array<{ text: string; text_pair: string }>) =>
-      pairs.map((p) => ({ score: p.text_pair.includes('austin') ? 0.92 : 0.15 }))
-  ),
+  getTransformers: vi.fn(async () => ({
+    AutoTokenizer: {
+      from_pretrained: vi.fn(async () => (queries: string[], opts: { text_pair: string[] }) => ({
+        queries,
+        docs: opts.text_pair,
+      })),
+    },
+    AutoModelForSequenceClassification: {
+      from_pretrained: vi.fn(async () => async (inputs: { docs: string[] }) => ({
+        logits: {
+          dims: [inputs.docs.length, 1],
+          // Raw 1-logit cross-encoder scores: +3.0 (relevant) vs -2.0 (irrelevant)
+          data: new Float32Array(inputs.docs.map((d) => (d.includes('austin') ? 3.0 : -2.0))),
+        },
+      })),
+    },
+  })),
 }));
 
 describe('LocalCrossEncoder ONNX wiring', () => {
-  it('initializes and scores batches through the L1 adapter', async () => {
+  it('initializes with AutoTokenizer + AutoModelForSequenceClassification and applies sigmoid to 1-logit outputs', async () => {
     const { installLocalOnnxRerankerAdapter } =
       await import('../../vectors/local-onnx-reranker-adapter.js');
     installLocalOnnxRerankerAdapter();
     const { LocalCrossEncoder } = await import('../cross-encoder.js');
     const encoder = new LocalCrossEncoder();
-    await encoder.initialize();
+    // Concurrent initialize calls share one load
+    await Promise.all([encoder.initialize(), encoder.initialize()]);
     expect(encoder.isLoaded()).toBe(true);
     const scores = await encoder.scoreBatch('where do I live?', [
       'moved to austin in spring',
       'bought coffee beans',
     ]);
-    expect(scores).toEqual([0.92, 0.15]);
+    expect(scores[0]).toBeCloseTo(1 / (1 + Math.exp(-3.0)), 4);
+    expect(scores[1]).toBeCloseTo(1 / (1 + Math.exp(2.0)), 4);
+    expect(scores[0]!).toBeGreaterThan(0.9);
+    expect(scores[1]!).toBeLessThan(0.2);
     await encoder.unload();
     expect(encoder.isLoaded()).toBe(false);
   });

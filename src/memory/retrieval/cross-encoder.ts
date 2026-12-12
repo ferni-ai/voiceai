@@ -124,22 +124,13 @@ export interface CrossEncoderMetrics {
 // CROSS-ENCODER PROVIDER INTERFACE
 // ============================================================================
 
-/**
- * Abstract interface for cross-encoder implementations.
- * Allows swapping between local models and API-based services.
- */
+/** Abstract interface for cross-encoder implementations (local ONNX or API-based). */
 export interface CrossEncoderProvider {
-  /** Initialize/load the model */
   initialize(): Promise<void>;
-  /** Check if model is loaded */
   isLoaded(): boolean;
-  /** Score a single query-document pair */
   score(query: string, document: string): Promise<number>;
-  /** Score multiple query-document pairs */
   scoreBatch(query: string, documents: string[]): Promise<number[]>;
-  /** Get provider name */
   getName(): string;
-  /** Unload model to free resources */
   unload(): Promise<void>;
 }
 
@@ -231,20 +222,25 @@ Relevance score (0-100):`;
 /** Local cross-encoder backed by quantized ONNX via @huggingface/transformers. */
 export class LocalCrossEncoder implements CrossEncoderProvider {
   private handle: import('./local-cross-encoder.js').LocalOnnxRerankerHandle | null = null;
+  private initPromise: Promise<void> | null = null;
   private modelPath: string;
-
   constructor(options: CrossEncoderOptions = {}) {
     this.modelPath = options.model || 'cross-encoder/ms-marco-MiniLM-L-6-v2';
   }
-
   getName(): string {
     return this.modelPath;
   }
-
   async initialize(): Promise<void> {
     if (this.handle) return;
-    const { createLocalOnnxReranker } = await import('./local-cross-encoder.js');
-    this.handle = await createLocalOnnxReranker(this.modelPath);
+    this.initPromise ??= (async () => {
+      try {
+        const { createLocalOnnxReranker } = await import('./local-cross-encoder.js');
+        this.handle = await createLocalOnnxReranker(this.modelPath);
+      } finally {
+        this.initPromise = null;
+      }
+    })();
+    return this.initPromise;
   }
 
   isLoaded(): boolean {

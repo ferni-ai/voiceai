@@ -1,7 +1,11 @@
 /**
  * Port & runtime for the local ONNX cross-encoder (L3 memory context).
  * L1 adapter (`src/memory/vectors/local-onnx-reranker-adapter.ts`) registers
- * the concrete `createPipeline` implementation from `transformers-loader.ts`.
+ * the concrete `AutoTokenizer` + `AutoModelForSequenceClassification` loader
+ * backed by `transformers-loader.ts`.
+ *
+ * Uses raw sequence-classification logits + sigmoid (not `TextClassificationPipeline`,
+ * which rejects `{ text, text_pair }` objects and collapses 1-logit rankers via softmax to 1.0).
  *
  * @module memory/retrieval/local-cross-encoder
  */
@@ -11,15 +15,19 @@ import { errorFields } from '../../utils/error-class.js';
 
 const log = createLogger({ module: 'local-cross-encoder' });
 
-type PairClassifier = (
-  inputs: Array<{ text: string; text_pair: string }>
-) => Promise<Array<{ score?: number } | Array<{ score?: number }>>>;
+export type CrossEncoderTokenizer = (
+  text: string[],
+  options: { text_pair: string[]; padding: boolean; truncation: boolean }
+) => unknown;
 
-export type LocalOnnxPipelineFactory = (
-  task: string,
-  modelId: string,
-  opts?: Record<string, unknown>
-) => Promise<unknown>;
+export type CrossEncoderModel = (inputs: unknown) => Promise<{
+  logits: { data: Float32Array | number[]; dims?: number[] };
+}>;
+
+export type LocalOnnxCrossEncoderLoader = (modelId: string) => Promise<{
+  tokenizer: CrossEncoderTokenizer;
+  model: CrossEncoderModel;
+}>;
 
 export interface LocalOnnxRerankerHandle {
   readonly modelId: string;
@@ -28,11 +36,11 @@ export interface LocalOnnxRerankerHandle {
   unload(): void;
 }
 
-let registeredFactory: LocalOnnxPipelineFactory | null = null;
+let registeredLoader: LocalOnnxCrossEncoderLoader | null = null;
 
-/** Register the L1 transformers pipeline factory (called from startup/L1 adapter). */
-export function registerLocalOnnxPipelineFactory(factory: LocalOnnxPipelineFactory | null): void {
-  registeredFactory = factory;
+/** Register the L1 transformers AutoTokenizer + AutoModelForSequenceClassification loader. */
+export function registerLocalOnnxPipelineFactory(loader: LocalOnnxCrossEncoderLoader | null): void {
+  registeredLoader = loader;
 }
 
 function normalizeModelId(modelPath: string): string {
@@ -42,34 +50,65 @@ function normalizeModelId(modelPath: string): string {
   return modelPath;
 }
 
-function extractScore(entry: { score?: number } | Array<{ score?: number }> | undefined): number {
-  const raw = Array.isArray(entry) ? entry[0]?.score : entry?.score;
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0.5;
-  return Math.max(0, Math.min(1, raw));
+function sigmoid(x: number): number {
+  if (!Number.isFinite(x)) return 0.5;
+  if (x >= 0) {
+    const z = Math.exp(-x);
+    return 1 / (1 + z);
+  }
+  const z = Math.exp(x);
+  return z / (1 + z);
+}
+
+function logitsToScores(
+  logits: { data: Float32Array | number[]; dims?: number[] },
+  count: number
+): number[] {
+  const data = logits.data;
+  const cols = logits.dims && logits.dims.length >= 2 ? logits.dims[1]! : 1;
+  const scores: number[] = [];
+  for (let i = 0; i < count; i++) {
+    if (cols === 1) {
+      scores.push(sigmoid(Number(data[i] ?? 0)));
+    } else if (cols === 2) {
+      // Binary relevance head: positive class is index 1
+      const neg = Number(data[i * 2] ?? 0);
+      const pos = Number(data[i * 2 + 1] ?? 0);
+      scores.push(sigmoid(pos - neg));
+    } else {
+      scores.push(sigmoid(Number(data[i * cols] ?? 0)));
+    }
+  }
+  return scores;
 }
 
 export async function createLocalOnnxReranker(
   modelPath: string,
-  factory?: LocalOnnxPipelineFactory
+  loader?: LocalOnnxCrossEncoderLoader
 ): Promise<LocalOnnxRerankerHandle> {
-  const createPipeline = factory ?? registeredFactory;
-  if (!createPipeline) {
-    throw new Error('Local ONNX cross-encoder factory not registered');
+  const load = loader ?? registeredLoader;
+  if (!load) {
+    throw new Error('Local ONNX cross-encoder loader not registered');
   }
   const modelId = normalizeModelId(modelPath);
-  let classifier: PairClassifier | null = (await createPipeline('text-classification', modelId, {
-    device: 'cpu',
-  })) as PairClassifier;
+  let loaded: { tokenizer: CrossEncoderTokenizer; model: CrossEncoderModel } | null =
+    await load(modelId);
 
   log.info({ modelId }, 'Local ONNX cross-encoder initialized');
 
   const scoreBatch = async (query: string, documents: string[]): Promise<number[]> => {
-    if (!classifier) throw new Error('Local ONNX cross-encoder unloaded');
+    if (!loaded) throw new Error('Local ONNX cross-encoder unloaded');
     if (documents.length === 0) return [];
     try {
-      const pairs = documents.map((doc) => ({ text: query, text_pair: doc.slice(0, 1000) }));
-      const raw = await classifier(pairs);
-      return documents.map((_, i) => extractScore(raw[i]));
+      const queries = documents.map(() => query);
+      const docs = documents.map((doc) => doc.slice(0, 1000));
+      const inputs = loaded.tokenizer(queries, {
+        text_pair: docs,
+        padding: true,
+        truncation: true,
+      });
+      const out = await loaded.model(inputs);
+      return logitsToScores(out.logits, documents.length);
     } catch (error) {
       log.warn({ modelId, ...errorFields(error) }, 'Local ONNX cross-encoder scoring failed');
       throw error;
@@ -84,7 +123,7 @@ export async function createLocalOnnxReranker(
     },
     scoreBatch,
     unload(): void {
-      classifier = null;
+      loaded = null;
     },
   };
 }
