@@ -23,8 +23,10 @@ vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => {
   return { ...real, createLogger: () => logger };
 });
 const indexRemoved = vi.hoisted(() => [] as string[]);
+const indexFails = vi.hoisted(() => ({ on: false }));
 vi.mock('../../../retrieval/conversation-index.js', () => ({
   removeConversationDocument: async (id: string) => {
+    if (indexFails.on) throw new Error('index unavailable for Sam Rivera');
     indexRemoved.push(`conversation_${id}`);
   },
 }));
@@ -35,7 +37,11 @@ vi.mock('../../../retrieval/semantic-memory-search.js', () => ({
 }));
 
 type Data = Record<string, unknown>;
-const storeState = vi.hoisted(() => ({ docs: new Map<string, Data>(), failReads: false }));
+const storeState = vi.hoisted(() => ({
+  docs: new Map<string, Data>(),
+  failReads: false,
+  failReadsOf: '', // a collection whose list reads fail, e.g. 'summaries'
+}));
 
 const nestedValue = (obj: Data, fieldPath: string): unknown =>
   fieldPath
@@ -78,6 +84,9 @@ function makeFakeDb() {
     limit: () => queryRef(path, filters),
     get: async () => {
       if (storeState.failReads) throw new Error('firestore unavailable');
+      if (path.split('/').pop() === storeState.failReadsOf) {
+        throw new Error('firestore unavailable reading Sam Rivera');
+      }
       const depth = path.split('/').length + 1;
       const docs = [...storeState.docs.entries()]
         .filter(([p]) => p.startsWith(`${path}/`) && p.split('/').length === depth)
@@ -88,6 +97,7 @@ function makeFakeDb() {
   });
   const colRef = (path: string): Data => ({
     ...queryRef(path),
+    id: path.split('/').pop() as string,
     doc: (id: string) => docRef(`${path}/${id}`),
   });
   return {
@@ -130,7 +140,10 @@ const UID = 'u-sam-cascade';
 beforeEach(() => {
   storeState.docs.clear();
   storeState.failReads = false;
+  storeState.failReadsOf = '';
+  indexFails.on = false;
   indexRemoved.length = 0;
+  vi.unstubAllEnvs();
 });
 
 describe('persisted forgetGeneration across simulated process restart', () => {
@@ -416,5 +429,125 @@ describe('hard-delete cascade across all memory stores (#2720)', () => {
       `fact_fact_${UID}_d2`,
       `fact_fact_${UID}_df-linked`,
     ]);
+  });
+});
+
+describe('a forget whose summaries or vectors read fails is not done (#5142)', () => {
+  const bogle = `bogle_users/${UID}`;
+  const SUMMARY = `${bogle}/summaries/s1`;
+  const VECTOR = 'vectors/v1';
+  const seed = () => {
+    storeState.docs.set(bogle, { name: 'Sam Rivera' });
+    storeState.docs.set(`${bogle}/dynamic_facts/d1`, {
+      entityName: 'User',
+      key: 'job offer',
+      value: 'Larkspur Oncology offer',
+      syncedToSpanner: false,
+    });
+    storeState.docs.set(SUMMARY, { summary: 'Sam weighed the Larkspur Oncology offer' });
+    storeState.docs.set(VECTOR, {
+      metadata: { userId: UID, type: 'summary' },
+      text: 'Larkspur Oncology offer',
+    });
+  };
+  const forgetModule = async () => {
+    vi.resetModules();
+    return import('../../../recall/forget.js');
+  };
+  const forget = async () => {
+    const { forgetTopic, firestoreForgetStore } = await forgetModule();
+    return forgetTopic(UID, 'Larkspur', firestoreForgetStore, new Date(), { FORGET_DELETES: 'on' });
+  };
+  const events = (since: number, event: string) =>
+    logCalls
+      .slice(since)
+      .map((e) => e.args[0] as Data | null)
+      .filter((first) => first?.event === event);
+
+  it.each([
+    ['summaries', SUMMARY],
+    ['vectors', VECTOR],
+  ])('the %s read fails: the forget throws and claims nothing', async (read, copy) => {
+    seed();
+    storeState.failReadsOf = read;
+    const since = logCalls.length;
+    await expect(forget()).rejects.toThrow();
+    // the copy the failed read would have found is still stored, so "done" would be false
+    expect(storeState.docs.has(copy)).toBe(true);
+    expect(events(since, 'FORGET_HARD_DELETE_CASCADE')).toEqual([]);
+    expect(events(since, 'FORGET_HARD_DELETE_FAILED')).toEqual([
+      { event: 'FORGET_HARD_DELETE_FAILED', step: read, error: 'Error', status: undefined },
+    ]);
+    expect(JSON.stringify(logCalls.slice(since))).not.toContain('Sam Rivera');
+  });
+
+  it('both reads succeed: the forget is done and both copies are gone', async () => {
+    seed();
+    const since = logCalls.length;
+    expect(await forget()).toMatchObject({ kind: 'forgotten', deleted: 1 });
+    expect(storeState.docs.has(SUMMARY)).toBe(false);
+    expect(storeState.docs.has(VECTOR)).toBe(false);
+    expect(events(since, 'FORGET_HARD_DELETE_CASCADE')).toHaveLength(1);
+    expect(events(since, 'FORGET_HARD_DELETE_FAILED')).toEqual([]);
+  });
+
+  it('an index removal fails: the forget throws, the records stay for a retry', async () => {
+    seed();
+    indexFails.on = true;
+    const since = logCalls.length;
+    await expect(forget()).rejects.toThrow();
+    expect(storeState.docs.has(SUMMARY)).toBe(true);
+    expect(events(since, 'FORGET_HARD_DELETE_CASCADE')).toEqual([]);
+    expect(events(since, 'FORGET_HARD_DELETE_FAILED')).toEqual([
+      { event: 'FORGET_HARD_DELETE_FAILED', step: 'index', error: 'Error', status: undefined },
+    ]);
+    expect(JSON.stringify(logCalls.slice(since))).not.toContain('Sam Rivera');
+  });
+
+  it('the caller is told it failed, and that log carries the class only', async () => {
+    seed();
+    storeState.failReadsOf = 'summaries';
+    vi.stubEnv('FORGET_DELETES', 'on');
+    const { forgetForCaller, firestoreForgetStore, forgetProblem } = await forgetModule();
+    const since = logCalls.length;
+    const result = await forgetForCaller(UID, 'Larkspur', firestoreForgetStore);
+    expect(result).toEqual({ kind: 'failed' });
+    if (result.kind === 'forgotten') throw new Error('claimed done');
+    expect(forgetProblem(result)).toMatch(/couldn't remove that/);
+    const failed = logCalls
+      .slice(since)
+      .filter((e) => e.args[1] === 'Could not forget from stored memory');
+    expect(failed.map((e) => e.args[0])).toEqual([{ error: 'Error', status: undefined }]);
+    expect(JSON.stringify(logCalls.slice(since))).not.toContain('Sam Rivera');
+  });
+});
+
+describe('forget logs carry an error by its class only', () => {
+  const logged = (since: number, msg: string) =>
+    logCalls
+      .slice(since)
+      .filter((e) => e.args[1] === msg)
+      .map((e) => e.args[0]);
+
+  it('topics that cannot be read', async () => {
+    const { forgottenTopicsOrNull } = await import('../../../recall/forget.js');
+    const store = { topics: async () => Promise.reject(new Error('no topics for Sam Rivera')) };
+    const since = logCalls.length;
+    expect(await forgottenTopicsOrNull(UID, store as never)).toBeNull();
+    expect(logged(since, 'Forgotten topics not loaded')).toEqual([
+      { error: 'Error', status: undefined },
+    ]);
+    expect(JSON.stringify(logCalls.slice(since))).not.toContain('Sam Rivera');
+  });
+
+  it('a fact not removed from the index', async () => {
+    const { removeIndexCopies } = await import('../../../recall/forget.js');
+    indexFails.on = true;
+    const since = logCalls.length;
+    await removeIndexCopies(UID, ['d1']);
+    expect(logged(since, 'Forgotten fact not removed from the index')).toEqual([
+      { error: 'Error', status: undefined },
+    ]);
+    expect(JSON.stringify(logCalls.slice(since))).not.toContain('Sam Rivera');
   });
 });

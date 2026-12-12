@@ -17,6 +17,7 @@
  */
 import { FieldValue, type Firestore } from '@google-cloud/firestore';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { factText, forgetTokens, isForgotten, storedTopic } from '../domain/forgotten.js';
@@ -248,7 +249,7 @@ export async function forgetForCaller(
     return result;
   };
   return forgetAll().catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'Could not forget from stored memory');
+    log.warn(errorFields(error), 'Could not forget from stored memory');
     return { kind: 'failed' as const };
   });
 }
@@ -284,7 +285,7 @@ export async function forgottenTopicsOrNull(
   store: ForgetStore = firestoreForgetStore
 ): Promise<string[] | null> {
   return store.topics(userId).catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'Forgotten topics not loaded');
+    log.warn(errorFields(error), 'Forgotten topics not loaded');
     return null;
   });
 }
@@ -316,7 +317,7 @@ export async function removeIndexCopies(userId: string, factIds: string[]): Prom
   const { removeIndexedMemory } = await import('../retrieval/semantic-memory-search.js');
   for (const id of factIds) {
     await removeConversationDocument(`fact_${id}`).catch((error: unknown) =>
-      log.warn({ error: String(error) }, 'Forgotten fact not removed from the index')
+      log.warn(errorFields(error), 'Forgotten fact not removed from the index')
     );
     await removeIndexedMemory('fact', `fact_${userId}_${id}`);
   }
