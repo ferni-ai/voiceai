@@ -3,7 +3,7 @@
  * - Gemini 3.x classifiers use thinkingLevel (never thinkingBudget: 0)
  * - cost-tracking.ts prices Gemini 3.5 Flash / Flash-Lite accurately
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { minimalThinkingFor } from '../../../config/thinking-defaults.js';
 import { getSnapshot, recordLLMCost } from '../../../services/observability/cost-tracking.js';
 
@@ -17,6 +17,15 @@ describe('Gemini 3.x minimal thinking defaults', () => {
 });
 
 describe('Gemini 3.5 pricing in cost-tracking', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('prices gemini-3.5-flash and gemini-3.5-flash-lite accurately without fallback distortion', () => {
     const before = getSnapshot().costByModel;
     recordLLMCost('gemini-3.5-flash', 1_000_000, 1_000_000);
