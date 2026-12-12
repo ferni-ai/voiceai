@@ -229,13 +229,19 @@ describe('true facts and grounded addresses pass', () => {
     expect(await textOf(items, [line])).toBe(line);
   });
 
+  // A label per row: %j would print the messages' generated ids, a new title every run.
   it.each([
     [
+      'an email the caller gave',
       [user('My email is sam@example.com, send it there.')],
       'Got it, I will send it to sam@example.com.',
     ],
-    [[user('Can you call the pharmacy at 727-555-0111?')], "Sure, I'll call 727-555-0111."],
-  ])('on the guard alone: %j', async (items, line) => {
+    [
+      'a number the caller gave',
+      [user('Can you call the pharmacy at 727-555-0111?')],
+      "Sure, I'll call 727-555-0111.",
+    ],
+  ])('on the guard alone: %s', async (_name, items, line) => {
     expect(await guardOnly(items, line)).toBe(line);
   });
 
