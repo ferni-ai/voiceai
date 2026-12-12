@@ -331,7 +331,6 @@ export async function createCheckinSchedule(
     {
       scheduleId: schedule.id,
       sponsorUserId: input.sponsorUserId,
-      familyMemberName: input.familyMemberName,
       frequency: input.frequency,
       nextCall,
     },
@@ -493,7 +492,6 @@ export async function createCallRecord(
     {
       recordId: record.id,
       scheduleId: schedule.id,
-      familyMemberName: schedule.familyMemberName,
     },
     'Created check-in call record'
   );

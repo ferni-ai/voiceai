@@ -43,12 +43,14 @@ export interface AgmAssertInput {
   readonly attribute: FactAttribute;
   readonly value: string;
   readonly validFrom: string | null;
+  readonly validTo?: string | null;
   readonly source: FactSource;
   readonly sourceEpisodeId: string | null;
   readonly confidence?: number;
   readonly sensitive: boolean;
   readonly scope: readonly string[];
   readonly derivedFromIds: readonly string[];
+  readonly sourceRefs?: readonly string[];
   readonly span: ProvenanceSpan;
   readonly gate: Exclude<DoubtMemDecision, { decision: 'reject' }>;
   readonly now: string;
@@ -269,5 +271,6 @@ export function makeClaimRecord(
     derivedFromIds: opts.derivedFromIds,
     confirmationState: input.gate.confirmationState,
     retractedByUser: false,
+    sourceRefs: unique(input.sourceRefs ?? []).slice(0, 32),
   };
 }

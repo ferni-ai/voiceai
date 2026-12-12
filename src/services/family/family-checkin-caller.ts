@@ -106,18 +106,16 @@ export async function runFamilyCheckinJob(
           log.info(
             {
               scheduleId: schedule.id,
-              familyMember: schedule.familyMemberName,
               callId: callResult.callId,
             },
             '✅ Check-in call initiated'
           );
         } else {
           result.callsFailed++;
-          result.errors.push(`${schedule.familyMemberName}: ${callResult.error}`);
+          result.errors.push(`${schedule.id}: ${callResult.error}`);
           log.warn(
             {
               scheduleId: schedule.id,
-              familyMember: schedule.familyMemberName,
               error: callResult.error,
             },
             '❌ Check-in call failed'
@@ -125,7 +123,7 @@ export async function runFamilyCheckinJob(
         }
       } catch (error) {
         result.callsFailed++;
-        result.errors.push(`${schedule.familyMemberName}: ${String(error)}`);
+        result.errors.push(`${schedule.id}: ${String(error)}`);
         log.error(
           { scheduleId: schedule.id, error: String(error) },
           'Exception processing schedule'
@@ -358,7 +356,6 @@ async function initiateViaLiveKitSip(
         callId,
         roomName,
         sipParticipantId: sipParticipant.participantId,
-        familyMember: schedule.familyMemberName,
       },
       '📞 Family check-in call initiated via LiveKit SIP'
     );
@@ -428,7 +425,6 @@ async function initiateViaTwilio(
       {
         callId,
         twilioSid: data.sid,
-        familyMember: schedule.familyMemberName,
       },
       '📞 Family check-in call initiated via Twilio'
     );

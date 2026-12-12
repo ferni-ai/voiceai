@@ -20,8 +20,16 @@ vi.mock('livekit-server-sdk', () => ({
 }));
 
 const logError = vi.fn();
+const mockLogger = () => ({
+  info: vi.fn(),
+  debug: vi.fn(),
+  warn: vi.fn(),
+  error: logError,
+  child: () => mockLogger(),
+});
 vi.mock('../../../utils/safe-logger.js', () => ({
-  createLogger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: logError }),
+  createLogger: mockLogger,
+  getLogger: mockLogger,
 }));
 
 const { createRoomWithAgent } = await import('../livekit.js');

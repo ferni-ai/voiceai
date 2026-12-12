@@ -89,6 +89,26 @@ jobs:
       minBackoffDuration: 30s
       maxBackoffDuration: 60s
 
+  # Memory Validity Transition - runs nightly at 3:15am PT
+  # Marks dated dynamic_facts whose invalidAt has passed as past (MEMORY_VALIDITY, #4664)
+  - name: memory-validity
+    description: Nightly upcoming-to-past fact validity transition
+    schedule: "15 3 * * *"  # 3:15am every day
+    timeZone: America/Los_Angeles
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/memory-validity
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/memory-validity
+    retryConfig:
+      retryCount: 2
+      minBackoffDuration: 30s
+      maxBackoffDuration: 120s
+
   # Superhuman Memory Maintenance - runs nightly at 3am PT
   # LLM link detection, pattern formation, protection cleanup
   - name: memory-nightly-maintenance
@@ -108,6 +128,27 @@ jobs:
         {"dryRun": false}
     retryConfig:
       retryCount: 2
+      minBackoffDuration: 60s
+      maxBackoffDuration: 300s
+
+  # Person Model (Call Sheet) - runs nightly at 3:30am PT
+  # Builds bogle_users/{uid}/person_model/current for PERSON_MODEL cohort holders
+  - name: person-model
+    description: Nightly person model (call sheet) build for PERSON_MODEL cohort holders
+    schedule: "30 3 * * *"  # 3:30am every day
+    timeZone: America/Los_Angeles
+    attemptDeadline: 150s
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/person-model
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/person-model
+    retryConfig:
+      retryCount: 1
       minBackoffDuration: 60s
       maxBackoffDuration: 300s
 

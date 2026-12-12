@@ -12,24 +12,105 @@
  */
 import { llm, type voice } from '@livekit/agents';
 import type { UserData } from '../shared/types.js';
-import { flagOn } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { personaName, saidBy, splitSaidBy } from '../personas/said-by.js';
 import { agentAudible } from '../../utils/playing-through.js';
-import { getLogger } from '../../utils/safe-logger.js';
+import { createLogger, getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
+const swapLog = createLogger({ module: 'PersonaSwap' });
+
+const HANDOFF_TOOL_RE = /^(?:handoff|transfer|switchPersona|requestHandoff)/i;
+const PENDING_CONFIRM_OUTPUT_RE =
+  /\b(?:waiting on (?:their|your )?(?:yes|confirmation)|say yes to confirm|confirm before|read[- ]?back|nothing was (?:sent|dialed|posted):[^\n]*confirm)\b/i;
 
 export function singleSessionHandoffs(): boolean {
   return flagOn('MULTI_AGENT_SINGLE_SESSION');
 }
 
-/** The talk so far, for the next persona: not the outgoing persona's instructions or tools */
-export function conversationSoFar<T>(session: voice.AgentSession<T>): llm.ChatContext {
-  return session.currentAgent.chatCtx.copy({
+/**
+ * Extracts in-flight function calls (no matching function_call_output yet,
+ * excluding handoff tools) and live pending confirmation tool call/output pairs
+ * so they survive persona swaps intact (100% preservation when SILENT_WHISPER_BUS=on).
+ */
+function extractPreservedToolItems(
+  items: readonly llm.ChatItem[],
+  livePendingCallId?: string
+): {
+  readonly items: llm.ChatItem[];
+  readonly inFlightCount: number;
+  readonly pendingConfirmCount: number;
+} {
+  const completedCallIds = new Set<string>();
+  const pendingCallIds = new Set<string>();
+  if (livePendingCallId) pendingCallIds.add(livePendingCallId);
+
+  for (const item of items) {
+    if (item.type === 'function_call_output') {
+      completedCallIds.add(item.callId);
+      if (typeof item.output === 'string' && PENDING_CONFIRM_OUTPUT_RE.test(item.output)) {
+        pendingCallIds.add(item.callId);
+      }
+    }
+  }
+
+  const preserved: llm.ChatItem[] = [];
+  let inFlightCount = 0;
+  let pendingConfirmCount = 0;
+
+  for (const item of items) {
+    if (item.type === 'function_call') {
+      if (HANDOFF_TOOL_RE.test(item.name)) continue;
+      const isInFlight = !completedCallIds.has(item.callId);
+      const isPendingConfirm = pendingCallIds.has(item.callId);
+      if (isInFlight) {
+        preserved.push(item);
+        inFlightCount++;
+      } else if (isPendingConfirm) {
+        preserved.push(item);
+        pendingConfirmCount++;
+      }
+      continue;
+    }
+    if (item.type === 'function_call_output' && pendingCallIds.has(item.callId)) {
+      preserved.push(item);
+    }
+  }
+
+  return { items: preserved, inFlightCount, pendingConfirmCount };
+}
+
+/** The talk so far, for the next persona: not the outgoing persona's instructions or completed tools. */
+export function conversationSoFar<T>(
+  session: voice.AgentSession<T>,
+  env: Env = process.env,
+  livePendingCallId?: string
+): llm.ChatContext {
+  const talk = session.currentAgent.chatCtx.copy({
     excludeInstructions: true,
     excludeFunctionCall: true,
     excludeConfigUpdate: true,
   });
+  if (!flagOn('SILENT_WHISPER_BUS', env)) return talk;
+
+  const sourceItems = session.currentAgent.chatCtx?.items;
+  if (!Array.isArray(sourceItems) || !Array.isArray(talk.items) || sourceItems.length === 0) {
+    return talk;
+  }
+
+  const preserved = extractPreservedToolItems(sourceItems, livePendingCallId);
+  if (preserved.items.length > 0) {
+    talk.items = [...talk.items, ...preserved.items];
+    swapLog.info(
+      {
+        preservedInFlightCount: preserved.inFlightCount,
+        preservedPendingConfirmCount: preserved.pendingConfirmCount,
+        totalPreservedCount: preserved.items.length,
+      },
+      'PERSONA_SWAP_TOOLS_PRESERVED'
+    );
+  }
+  return talk;
 }
 
 /**
@@ -276,7 +357,15 @@ export async function swapPersona(
   const session = from.session as voice.AgentSession<UserData>;
   const swapNumber = (latestSwap.get(session) ?? 0) + 1;
   latestSwap.set(session, swapNumber);
-  const talk = conversationSoFar(session);
+  let livePendingCallId: string | undefined;
+  if (flagOn('SILENT_WHISPER_BUS')) {
+    const { pendingFor } = await import('../../tools/domains/communication/outreach/index.js');
+    const pending = pendingFor(session);
+    if (pending && Date.now() <= pending.expiresAt && !pending.final) {
+      livePendingCallId = pending.callId;
+    }
+  }
+  const talk = conversationSoFar(session, process.env, livePendingCallId);
   await to.agent.updateChatCtx(
     flagOn('DIRECTOR_PERSONA_AWARE') ? markWhoSpoke(talk, from.personaId, to.personaId) : talk
   );

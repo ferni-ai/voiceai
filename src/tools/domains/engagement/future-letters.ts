@@ -26,6 +26,40 @@ import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'future-letters' });
 
+export interface AudioCapsuleRef {
+  readonly capsuleId: string;
+  readonly durationSec: number;
+  readonly codec: 'pcm_s16le_24k' | 'opus' | 'wav_24k';
+  readonly recordedAt: string;
+}
+
+const AUDIO_CAPSULE_CODECS = new Set<string>(['pcm_s16le_24k', 'opus', 'wav_24k']);
+
+/** Boundary validator for optional audio capsule metadata on a FutureLetter envelope. */
+export function parseAudioCapsuleRef(raw: unknown): AudioCapsuleRef | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (
+    typeof r.capsuleId !== 'string' ||
+    r.capsuleId.trim().length === 0 ||
+    typeof r.durationSec !== 'number' ||
+    !Number.isFinite(r.durationSec) ||
+    r.durationSec <= 0 ||
+    typeof r.codec !== 'string' ||
+    !AUDIO_CAPSULE_CODECS.has(r.codec) ||
+    typeof r.recordedAt !== 'string' ||
+    Number.isNaN(Date.parse(r.recordedAt))
+  ) {
+    return undefined;
+  }
+  return {
+    capsuleId: r.capsuleId,
+    durationSec: r.durationSec,
+    codec: r.codec as AudioCapsuleRef['codec'],
+    recordedAt: r.recordedAt,
+  };
+}
+
 export interface FutureLetter {
   readonly id: string;
   readonly body: string;
@@ -33,6 +67,8 @@ export interface FutureLetter {
   readonly writtenAt: string;
   readonly deliverAt: string;
   readonly offeredAt?: string;
+  /** Optional backward-compatible voice-note capsule reference. */
+  readonly audioCapsuleRef?: AudioCapsuleRef;
 }
 
 export interface FutureLetterStore {
@@ -104,15 +140,18 @@ export async function sealFutureLetter(
   caller: Caller,
   body: string,
   deliverAt: Date,
-  now: Date = new Date()
+  now: Date = new Date(),
+  audioCapsuleRef?: AudioCapsuleRef
 ): Promise<SealOutcome> {
   const r = ready(caller);
   if (typeof r === 'string') return { kept: false, reason: r };
+  const validCapsuleRef = audioCapsuleRef ? parseAudioCapsuleRef(audioCapsuleRef) : undefined;
   try {
     const letter = await r.store.seal(caller.userId, {
       body,
       writtenAt: now.toISOString(),
       deliverAt: deliverAt.toISOString(),
+      ...(validCapsuleRef ? { audioCapsuleRef: validCapsuleRef } : {}),
     });
     return { kept: true, letter };
   } catch (error) {

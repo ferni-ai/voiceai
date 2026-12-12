@@ -23,7 +23,7 @@ export const WINDOW_MINUTES = {
 
 export type WindowKey = keyof typeof WINDOW_MINUTES;
 
-export const REQUIRED_BURN_RULE_IDS = ['fast_burn', 'medium_burn', 'slow_burn'] as const;
+const REQUIRED_BURN_RULE_IDS = ['fast_burn', 'medium_burn', 'slow_burn'] as const;
 export type BurnRuleId = (typeof REQUIRED_BURN_RULE_IDS)[number];
 
 export type BurnSeverity = 'page' | 'ticket';
@@ -51,7 +51,7 @@ export interface BurnWindowRule {
   readonly budgetConsumptionPercent: number;
 }
 
-export interface SloMinEvents {
+interface SloMinEvents {
   readonly shortWindow: number;
   readonly longWindow: number;
 }
@@ -194,7 +194,7 @@ function validateUniqueRequiredIds<T extends string>(
   }
 }
 
-export const SloCatalogSchema = z
+const SloCatalogSchema = z
   .object({
     version: z.literal(1),
     about: z.string().min(1),
