@@ -93,7 +93,7 @@ export async function fastSessionStart(
       const { createUserProfile } = await import('../../types/user-profile.js');
       profile = createUserProfile(userId, options.userName);
       await store.saveProfile(profile);
-      log.info({ userId, name: options.userName }, '🆕 Created new user profile');
+      log.info({ userId, nameLength: options.userName.length }, '🆕 Created new user profile');
     }
 
     isReturningUser = profile ? profile.totalConversations > 0 : false;
