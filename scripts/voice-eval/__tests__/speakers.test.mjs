@@ -91,4 +91,20 @@ describe('who said each agent line', () => {
     const agent = withSpeakers(late, 'ferni').events.filter((e) => e.who === 'agent');
     expect(agent.map((e) => e.speaker)).toEqual(['ferni', 'jordan-taylor']);
   });
+
+  it("shows the judge the caller's tap that started a handoff", () => {
+    const tapped = {
+      ...handBack,
+      results: [
+        {
+          mode: 'data',
+          sentAt: 99_500,
+          payload: { type: 'handoff_request', target: 'nayan-patel' },
+        },
+      ],
+    };
+    const text = transcriptOf(tapped, 'Ferni', { sounds: false, speakers: true });
+    expect(text).toContain("2. [CALLER taps Nayan in the app's team bar]");
+    expect(text).toContain('3. CALLER: Can I talk to Ferni again?');
+  });
 });

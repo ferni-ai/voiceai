@@ -80,9 +80,14 @@ export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
   const label = (s) => (!s || s === id ? agent : `${nameOf(s).toUpperCase()} (teammate)`);
   const at = speakers && speakerAt(run, id);
   const nameAt = at ? (t) => (at(t) === id ? name : nameOf(at(t))) : undefined;
-  return turnsOf(said, { greeting: true, sounds: sounds && { name, nameAt } })
+  const turns = withTaps(
+    turnsOf(said, { greeting: true, sounds: sounds && { name, nameAt } }),
+    run,
+    nameOf
+  );
+  return turns
     .map((t, i) => {
-      if (t.who === 'sound') return `${i + 1}. ${t.text}`;
+      if (t.who === 'sound' || t.who === 'tap') return `${i + 1}. ${t.text}`;
       const who =
         t.who !== 'agent'
           ? 'CALLER'
@@ -92,4 +97,30 @@ export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
       return `${i + 1}. ${who}: ${t.text}`;
     })
     .join('\n');
+}
+
+/**
+ * What the caller did in the app (converse.mjs "@data" lines), as lines of their own
+ * at the time they were sent. Without them the judge saw a handoff to Nayan right after
+ * Ferni asked a question and blamed Ferni, when the caller had tapped Nayan's button
+ * (handoff-nayan-tap, every night 2026-12-07..11).
+ */
+export function withTaps(turns, run, nameOf = firstName) {
+  const taps = (run.results ?? [])
+    .filter((r) => r.mode === 'data' && Number.isFinite(r.sentAt) && r.payload?.type)
+    .map((r) => ({
+      who: 'tap',
+      t: r.sentAt,
+      text:
+        r.payload.type === 'handoff_request' && r.payload.target
+          ? `[CALLER taps ${nameOf(r.payload.target)} in the app's team bar]`
+          : `[CALLER uses the app: ${r.payload.type}]`,
+    }));
+  if (!taps.length) return turns;
+  const out = [...turns];
+  for (const tap of taps) {
+    const i = out.findIndex((x) => x.t > tap.t);
+    out.splice(i < 0 ? out.length : i, 0, tap);
+  }
+  return out;
 }
