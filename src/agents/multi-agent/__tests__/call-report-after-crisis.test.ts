@@ -79,6 +79,12 @@ const { buildAllPendingResultsContext } =
 
 const T0 = Date.parse('2026-10-29T05:40:00Z');
 const CRISIS = "i can't breathe, please help me";
+/**
+ * The second turn step (processFinalTranscript) and the background crisis-signal write are
+ * fire-and-forget, with no event to await. Under load they land after vitest's 1000 ms default
+ * waitFor timeout (#4861), so the waits get room. A step that never lands still fails.
+ */
+const SETTLE = { timeout: 5000 };
 const OKAY = 'okay sure, that makes sense to me';
 
 let calls = 0;
@@ -115,7 +121,7 @@ function liveCall() {
   const persona = { id: 'ferni', name: 'Ferni' };
   const services = { sessionId, userId } as never;
   const userData: Record<string, unknown> = { userId, turnCount: 0 };
-  const seen: Array<{ built: string[]; kept: string[] }> = [];
+  const seen: Array<{ built: string[]; kept: string[]; keptText: string }> = [];
   let turns = 0;
 
   const { handler } = createTranscriptHandler({
@@ -174,7 +180,11 @@ function liveCall() {
       emotionalIntensity: 0.2,
       crisisDetected,
     });
-    seen[turns] = { built: injections.map((i) => i.category), kept: kept.map((i) => i.category) };
+    seen[turns] = {
+      built: injections.map((i) => i.category),
+      kept: kept.map((i) => i.category),
+      keptText: kept.map((i) => i.content).join('\n'),
+    };
   };
   const pusher = createTurnContextPusher(
     createTurnIntelligenceHook({
@@ -192,12 +202,15 @@ function liveCall() {
     vi.setSystemTime(T0 + turns * 10_000);
     const steps = userData.turnCount as number;
     onTranscribed({ transcript: words, isFinal: true });
-    await vi.waitFor(() => expect(userData.turnCount).toBe(steps + 2));
+    await vi.waitFor(() => expect(userData.turnCount).toBe(steps + 2), SETTLE);
     await pusher.onFinalTranscript(words);
-    await vi.waitFor(() => expect(seen[turns]).toBeDefined());
+    await vi.waitFor(() => expect(seen[turns]).toBeDefined(), SETTLE);
     // The crisis signal is written in the background; the next turn's follow-up reads it.
     if (words === CRISIS)
-      await vi.waitFor(() => expect(fake.stores.get(`${userId}/crisis_signals`)?.length).toBe(1));
+      await vi.waitFor(
+        () => expect(fake.stores.get(`${userId}/crisis_signals`)?.length).toBe(1),
+        SETTLE
+      );
     await pusher.onAgentState('thinking');
     await pusher.onAgentState('listening');
     return seen[turns];
@@ -240,7 +253,11 @@ it('after a crisis turn, "okay" turns build crisis_follow_up, keep no report, ke
   const on = await run();
 
   expect(on[0].built).not.toContain('pending_background_results');
-  expect(on[0].kept).toContain('crisis_follow_up');
+  // The crisis turn's own follow-up note depends on when the background write
+  // lands (#4867 pins that order). What it always keeps is the live-text crisis
+  // guidance, naming 988.
+  expect(on[0].kept).toEqual(expect.arrayContaining(['safety', 'crisis_response']));
+  expect(on[0].keptText).toContain('988');
   for (const turn of [1, 2]) {
     expect(on[turn].built, `turn ${turn + 1}`).toContain('crisis_follow_up');
     expect(on[turn].kept, `turn ${turn + 1}`).not.toContain('pending_background_results');

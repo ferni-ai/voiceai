@@ -16,7 +16,6 @@
   "src/agents/model-provider/__tests__/replicated-voice.test.ts",
   "src/agents/model-provider/gemini-native-audio.ts",
   "src/agents/model-provider/types.ts",
-  "src/agents/multi-agent/__tests__/crisis-note-fades-caller-turns.test.ts",
   "src/agents/multi-agent/__tests__/handoff-failed-message.test.ts",
   "src/agents/multi-agent/__tests__/initial-tools.test.ts",
   "src/agents/multi-agent/__tests__/prewarm-greeting-overlap.test.ts",
