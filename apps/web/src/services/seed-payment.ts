@@ -113,7 +113,7 @@ export async function startMonthlyGift(amountDollars: number): Promise<SeedPayme
  * have no founding tier. Returns the tier announced, or null.
  */
 export function announceMonthlyGiftPaid(): 'founding-member' | 'founding-patron' | null {
-  let dollars = 0;
+  let dollars: number;
   try {
     dollars = Number(sessionStorage.getItem(MONTHLY_GIFT_KEY));
     sessionStorage.removeItem(MONTHLY_GIFT_KEY);

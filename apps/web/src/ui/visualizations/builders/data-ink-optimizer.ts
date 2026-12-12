@@ -133,7 +133,6 @@ export function analyzeDataInk(
   const issues: DataInkIssue[] = [];
   const suggestions: DataInkSuggestion[] = [];
 
-  let dataElements = 0;
   let decorativeElements = 0;
   const redundantElements = 0;
 
@@ -225,7 +224,7 @@ export function analyzeDataInk(
   const dataPaths = svg.querySelectorAll('path[d]:not([class*="grid"]):not([class*="axis"])');
   const dataCircles = svg.querySelectorAll('circle:not([class*="decoration"])');
   const dataText = svg.querySelectorAll('text:not([class*="axis-label"])');
-  dataElements = dataPaths.length + dataCircles.length + dataText.length;
+  const dataElements = dataPaths.length + dataCircles.length + dataText.length;
 
   // Check color usage
   const uniqueColors = getUniqueColors(svg);

@@ -130,7 +130,7 @@ export const colors = {
   textMuted: '#8A847A',
 
   // Backgrounds
-  background: '#FFFCF8',
+  background: 'var(--color-bg-primary, #FFFCF8)',
   backgroundElevated: '#FFFFFF',
   backgroundSubtle: '#F5F1E8',
 
@@ -287,7 +287,7 @@ export const zIndex = {
 export const microExpressions = {
   recognition: { duration: 80, intensity: 0.4 },
   concernFlash: { duration: 60, intensity: 0.3 },
-  delightFlash: { duration: 100, intensity: 0.5 },
+  delightFlash: { duration: duration.faster, intensity: 0.5 },
   warmthPulse: { duration: 120, intensity: 0.3 },
   interestFlash: { duration: 70, intensity: 0.4 },
 } as const;

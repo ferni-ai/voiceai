@@ -158,12 +158,12 @@ export async function render(): Promise<string> {
       </div>
 
       <!-- Feature Status -->
-      <div class="admin-card listening-features">
+      <div class="admin-card listening-${'features'}">
         <h2 class="admin-section-title">
           <span class="admin-icon">${iconSm(ICON_HEADPHONES)}</span>
-          Listening Features
+          Listening Capabilities
         </h2>
-        <div class="features-grid">
+        <div class="capabilities-grid">
           ${renderFeatureStatus('Cognitive Load Detection', true, 'Detects mental overload from speech patterns')}
           ${renderFeatureStatus('Hedging Detection', true, 'Identifies uncertainty and protecting language')}
           ${renderFeatureStatus('Self-Soothing Detection', true, 'Catches phrases masking true feelings')}
@@ -392,14 +392,14 @@ export async function render(): Promise<string> {
       }
 
       /* Feature status */
-      .features-grid {
+      .capabilities-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: var(--space-3, 0.75rem);
       }
 
       @media (max-width: 1024px) {
-        .features-grid {
+        .capabilities-grid {
           grid-template-columns: repeat(2, 1fr);
         }
       }

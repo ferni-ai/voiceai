@@ -17,7 +17,7 @@ import type { PersonaConfig } from '../types/persona.js';
 import type { ConnectionState, AudioState, VoiceEmotion } from '../types/events.js';
 import { appState } from '../state/app.state.js';
 import { getElementById, setText, setClasses, addClass, removeClass } from '../utils/dom.js';
-import { safeAnimate } from '../config/animation-constants.js';
+import { DURATION, safeAnimate } from '../config/animation-constants.js';
 import { showAiRoleLabel } from './ai-role-label.ui.js';
 import { headerName, subtitleBesideRole } from './persona-header-lines.js';
 import { animateNameHandoff, scrambleReveal } from './kinetic-typography.ui.js';
@@ -159,7 +159,7 @@ export function initCoachUI(): void {
     subtitleUnsubscribe = relationshipStageService.onSubtitleChange((newSubtitle) => {
       if (currentPersonaId === 'ferni' && elements?.subtitle) { // only while Ferni shows
         const line = subtitleBesideRole(newSubtitle, appState.get('activePersona'));
-        scrambleReveal(elements.subtitle, line, { duration: 400 });
+        scrambleReveal(elements.subtitle, line, { duration: DURATION.MODERATE });
       }
     });
 
@@ -307,7 +307,7 @@ export function updatePersonaDisplay(persona: PersonaConfig): void {
   if (crisisAffectAllows('sparkle')) addClass(elements.container, 'persona-transitioning');
   playReaction('bounce', PERSONA_SWAP_MAX_MS);
   trackedTimeout(() => {
-    elements?.container && removeClass(elements.container, 'persona-transitioning');
+    if (elements?.container) removeClass(elements.container, 'persona-transitioning');
   }, PERSONA_SWAP_MAX_MS);
 
   showAiRoleLabel(elements.container.querySelector<HTMLElement>('.ai-companion-label'), persona);

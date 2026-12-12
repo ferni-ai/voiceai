@@ -8,7 +8,7 @@
 
 import { isNoStreaksOn } from '../config/no-streaks.js';
 import type { Ritual } from './ritual.types.js';
-
+import { DURATION } from '../config/animation-constants.js';
 // ============================================================================
 // CONNECTION RITUALS
 // ============================================================================
@@ -38,7 +38,7 @@ const FIRST_TIME_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'speech',
@@ -62,7 +62,7 @@ const WELCOME_BACK_RITUAL: Ritual = {
     {
       type: 'visual',
       action: 'avatar-anticipation',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'audio',
@@ -74,7 +74,7 @@ const WELCOME_BACK_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 300,
+      duration: DURATION.SLOW,
     },
     {
       type: 'speech',
@@ -100,7 +100,7 @@ const CONNECTION_HEALING_RITUAL: Ritual = {
     {
       type: 'visual',
       action: 'avatar-settle',
-      duration: 300,
+      duration: DURATION.SLOW,
     },
     {
       type: 'audio',
@@ -135,12 +135,12 @@ const ACKNOWLEDGMENT_RITUAL: Ritual = {
   sequence: [
     {
       type: 'pause',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'visual',
       action: 'avatar-warm',
-      duration: 300,
+      duration: DURATION.SLOW,
     },
     {
       type: 'haptic',
@@ -177,7 +177,7 @@ const DEEP_BREATH_RITUAL: Ritual = {
     {
       type: 'visual',
       action: 'avatar-settle',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'audio',
@@ -186,7 +186,7 @@ const DEEP_BREATH_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 800,
+      duration: DURATION.CELEBRATION,
     },
     {
       type: 'speech',
@@ -225,7 +225,7 @@ const SMALL_WIN_RITUAL: Ritual = {
         {
           type: 'visual',
           action: 'sparkle',
-          duration: 800,
+          duration: DURATION.CELEBRATION,
         },
         {
           type: 'audio',
@@ -239,7 +239,7 @@ const SMALL_WIN_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 200,
+      duration: DURATION.NORMAL,
     },
     {
       type: 'speech',
@@ -277,7 +277,7 @@ const BIG_WIN_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'parallel',
@@ -300,7 +300,7 @@ const BIG_WIN_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 300,
+      duration: DURATION.SLOW,
     },
     {
       type: 'speech',
@@ -325,7 +325,7 @@ const COURAGE_RITUAL: Ritual = {
   sequence: [
     {
       type: 'pause',
-      duration: 300,
+      duration: DURATION.SLOW,
     },
     {
       type: 'speech',
@@ -375,7 +375,7 @@ const STAGE_UP_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 1500,
+      duration: DURATION.GLACIAL,
     },
     {
       type: 'speech',
@@ -388,7 +388,7 @@ const STAGE_UP_RITUAL: Ritual = {
         {
           type: 'visual',
           action: 'stage-up-celebration',
-          duration: 1500,
+          duration: DURATION.GLACIAL,
         },
         {
           type: 'audio',
@@ -402,7 +402,7 @@ const STAGE_UP_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'speech',
@@ -429,12 +429,12 @@ const TEAM_UNLOCK_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 500,
+      duration: DURATION.SLOWEST,
     },
     {
       type: 'visual',
       action: 'persona-reveal',
-      duration: 1000,
+      duration: DURATION.DRAMATIC,
     },
     {
       type: 'audio',
@@ -477,7 +477,7 @@ const CONVERSATION_MILESTONE_RITUAL: Ritual = {
     {
       type: 'visual',
       action: 'gentle-glow',
-      duration: 800,
+      duration: DURATION.CELEBRATION,
     },
   ],
 };
@@ -504,7 +504,7 @@ const STREAK_RITUAL: Ritual = {
         {
           type: 'visual',
           action: 'streak-celebration',
-          duration: 1000,
+          duration: DURATION.DRAMATIC,
         },
         {
           type: 'audio',
@@ -596,7 +596,7 @@ const SESSION_END_RITUAL: Ritual = {
         {
           type: 'visual',
           action: 'avatar-wave',
-          duration: 600,
+          duration: DURATION.SLOW * 2,
         },
         {
           type: 'audio',
@@ -627,7 +627,7 @@ const CALLBACK_PROMISE_RITUAL: Ritual = {
     },
     {
       type: 'pause',
-      duration: 300,
+      duration: DURATION.SLOW,
     },
     {
       type: 'speech',

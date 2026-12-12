@@ -17,14 +17,11 @@ import {
   createSvgElement,
   createPath,
   createCircle,
-  createText,
   createScreenReaderLabel,
   setStyles,
   describeArc,
-  DURATION,
-  EASING,
 } from '../utils/dom.js';
-import type { DeviceContext, VisualizationResult, VisualizationType } from '../types.js';
+import type { DeviceContext, VisualizationResult } from '../types.js';
 import { DEFAULT_COLORS, CSS_COLOR_VARS } from '../types.js';
 import { t } from '../../../i18n/index.js';
 
@@ -66,7 +63,6 @@ export interface EnergyWaveData {
 // ============================================================================
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const DAY_LABELS_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 /**
  * Energy level colors for SVG.
@@ -119,7 +115,7 @@ function buildWatch(
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', '0 0 80 50');
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '80px',
     height: '50px',
   });
@@ -240,7 +236,7 @@ function buildMobile(
   const width = 300;
   const height = 80;
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '100%',
     height: '80px',
   });

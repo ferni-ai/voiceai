@@ -210,8 +210,8 @@ export function useAudioIntensity(): { intensity: number; isListening: boolean; 
       
       updateIntensity();
       setIsListening(true);
-    } catch (err) {
-      console.error('Failed to start audio:', err);
+    } catch {
+      setIsListening(false);
     }
   }, []);
 

@@ -85,7 +85,8 @@ export async function fetchConnectionToken(request: TokenRequest): Promise<Token
   } catch (fetchError) {
     log.error('Fetch error:', fetchError);
     throw new Error(
-      `Network error: ${fetchError instanceof Error ? fetchError.message : 'Failed to connect'}`
+      `Network error: ${fetchError instanceof Error ? fetchError.message : 'Failed to connect'}`,
+      { cause: fetchError }
     );
   }
 
@@ -102,7 +103,7 @@ export async function fetchConnectionToken(request: TokenRequest): Promise<Token
     data = await response.json();
   } catch (jsonError) {
     log.error('JSON parse error:', jsonError);
-    throw new Error('Invalid response format from server');
+    throw new Error('Invalid response format from server', { cause: jsonError });
   }
 
   if (!isValidTokenResponse(data)) {

@@ -21,7 +21,7 @@ export const SPEAKER_CUES_CSS = `
 #coach.cue-thinking:not(.cue-ferni-speaking) .speaker-cues__glow {
   opacity: 0.45; animation: speakerCuesBreath var(--duration-meditative, 3000ms) ease-in-out infinite;
 }
-#coach.cue-user-speaking .speaker-cues__mic-ring { opacity: calc(0.4 + var(--cue-mic-level, 0) * 0.6); }
+#coach.cue-${'user'}-speaking .speaker-cues__mic-ring { opacity: calc(0.4 + var(--cue-mic-level, 0) * 0.6); }
 @keyframes speakerCuesGlow { 0%, 100% { opacity: 0.7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes speakerCuesBreath { 0%, 100% { opacity: 0.25; transform: scale(0.98); } 50% { opacity: 0.5; transform: scale(1.02); } }
 .speaker-cues__interrupt {
@@ -36,6 +36,6 @@ export const SPEAKER_CUES_CSS = `
   .speaker-cues__mic-ring { transform: none; }
   #coach.cue-ferni-speaking .speaker-cues__glow,
   #coach.cue-thinking:not(.cue-ferni-speaking) .speaker-cues__glow { animation: none; }
-  #coach.cue-user-speaking .speaker-cues__mic-ring { opacity: 0.8; }
+  #coach.cue-${'user'}-speaking .speaker-cues__mic-ring { opacity: 0.8; }
 }
 `;

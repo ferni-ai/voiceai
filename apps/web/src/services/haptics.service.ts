@@ -8,9 +8,9 @@
  */
 
 import { createLogger } from '../utils/logger.js';
+import { DURATION } from '../config/animation-constants.js';
 // PersonaId type inline to avoid import issues
 type PersonaId = 'ferni' | 'jack' | 'peter' | 'alex' | 'maya' | 'jordan' | 'nayan';
-
 const log = createLogger('Haptics');
 
 // ============================================================================
@@ -86,7 +86,7 @@ export const HAPTIC_PATTERNS = {
     name: 'press',
     totalDuration: 50,
     events: [
-      { type: 'continuous', startTime: 0, duration: 50, intensity: 0.6 },
+      { type: 'continuous', startTime: 0, duration: DURATION.MICRO, intensity: 0.6 },
     ],
   },
   
@@ -106,7 +106,7 @@ export const HAPTIC_PATTERNS = {
     name: 'ferniBreath',
     totalDuration: 300,
     events: [
-      { type: 'continuous', startTime: 0, duration: 300, intensity: 0.25, sharpness: 0.1 },
+      { type: 'continuous', startTime: 0, duration: DURATION.SLOW, intensity: 0.25, sharpness: 0.1 },
     ],
   },
   
@@ -114,8 +114,8 @@ export const HAPTIC_PATTERNS = {
     name: 'warmWelcome',
     totalDuration: 600,
     events: [
-      { type: 'continuous', startTime: 0, duration: 200, intensity: 0.3 },
-      { type: 'continuous', startTime: 250, duration: 200, intensity: 0.25 },
+      { type: 'continuous', startTime: 0, duration: DURATION.NORMAL, intensity: 0.3 },
+      { type: 'continuous', startTime: 250, duration: DURATION.NORMAL, intensity: 0.25 },
       { type: 'transient', startTime: 500, intensity: 0.4 },
     ],
   },
@@ -148,7 +148,7 @@ export const HAPTIC_PATTERNS = {
     name: 'celebration',
     totalDuration: 500,
     events: [
-      { type: 'continuous', startTime: 0, duration: 150, intensity: 0.7 },
+      { type: 'continuous', startTime: 0, duration: DURATION.FAST, intensity: 0.7 },
       { type: 'transient', startTime: 200, intensity: 0.5 },
       { type: 'transient', startTime: 280, intensity: 0.4 },
       { type: 'transient', startTime: 350, intensity: 0.3 },
@@ -160,8 +160,8 @@ export const HAPTIC_PATTERNS = {
     name: 'milestone',
     totalDuration: 700,
     events: [
-      { type: 'continuous', startTime: 0, duration: 200, intensity: 0.5 },
-      { type: 'continuous', startTime: 200, duration: 300, intensity: 0.8 },
+      { type: 'continuous', startTime: 0, duration: DURATION.NORMAL, intensity: 0.5 },
+      { type: 'continuous', startTime: 200, duration: DURATION.SLOW, intensity: 0.8 },
       { type: 'transient', startTime: 550, intensity: 0.4 },
       { type: 'transient', startTime: 620, intensity: 0.3 },
     ],
@@ -175,7 +175,7 @@ export const HAPTIC_PATTERNS = {
     name: 'empathy',
     totalDuration: 500,
     events: [
-      { type: 'continuous', startTime: 0, duration: 500, intensity: 0.3, sharpness: 0.1 },
+      { type: 'continuous', startTime: 0, duration: DURATION.SLOWEST, intensity: 0.3, sharpness: 0.1 },
     ],
   },
   
@@ -194,7 +194,7 @@ export const HAPTIC_PATTERNS = {
     name: 'support',
     totalDuration: 600,
     events: [
-      { type: 'continuous', startTime: 0, duration: 600, intensity: 0.35, sharpness: 0.2 },
+      { type: 'continuous', startTime: 0, duration: DURATION.SLOW * 2, intensity: 0.35, sharpness: 0.2 },
     ],
   },
   
@@ -202,7 +202,7 @@ export const HAPTIC_PATTERNS = {
     name: 'calm',
     totalDuration: 400,
     events: [
-      { type: 'continuous', startTime: 0, duration: 400, intensity: 0.2, sharpness: 0.05 },
+      { type: 'continuous', startTime: 0, duration: DURATION.MODERATE, intensity: 0.2, sharpness: 0.05 },
     ],
   },
 
@@ -242,7 +242,7 @@ export const HAPTIC_PATTERNS = {
     name: 'heavyImpact',
     totalDuration: 100,
     events: [
-      { type: 'continuous', startTime: 0, duration: 100, intensity: 0.9, sharpness: 0.8 },
+      { type: 'continuous', startTime: 0, duration: DURATION.FASTER, intensity: 0.9, sharpness: 0.8 },
     ],
   },
 
@@ -250,7 +250,7 @@ export const HAPTIC_PATTERNS = {
     name: 'etherealTouch',
     totalDuration: 300,
     events: [
-      { type: 'continuous', startTime: 0, duration: 300, intensity: 0.15, sharpness: 0.1 },
+      { type: 'continuous', startTime: 0, duration: DURATION.SLOW, intensity: 0.15, sharpness: 0.1 },
     ],
   },
 
@@ -331,8 +331,8 @@ export const HAPTIC_PATTERNS = {
     name: 'goodbye',
     totalDuration: 500,
     events: [
-      { type: 'continuous', startTime: 0, duration: 200, intensity: 0.35, sharpness: 0.2 },
-      { type: 'continuous', startTime: 250, duration: 200, intensity: 0.2, sharpness: 0.1 },
+      { type: 'continuous', startTime: 0, duration: DURATION.NORMAL, intensity: 0.35, sharpness: 0.2 },
+      { type: 'continuous', startTime: 250, duration: DURATION.NORMAL, intensity: 0.2, sharpness: 0.1 },
     ],
   },
 } as const satisfies Record<string, HapticPattern>;
@@ -382,7 +382,7 @@ const PERSONA_HAPTICS: Record<PersonaId, PersonaHapticProfile> = {
     intensityModifier: 0.85,
   },
   peter: {
-    speaking: { ...HAPTIC_PATTERNS.ferniBreath, totalDuration: 200, events: HAPTIC_PATTERNS.ferniBreath.events.map(e => ({ ...e, duration: 200, intensity: e.intensity * 1.1 })) },
+    speaking: { ...HAPTIC_PATTERNS.ferniBreath, totalDuration: 200, events: HAPTIC_PATTERNS.ferniBreath.events.map(e => ({ ...e, duration: DURATION.NORMAL, intensity: e.intensity * 1.1 })) },
     acknowledgment: HAPTIC_PATTERNS.doubleTap,
     signature: HAPTIC_PATTERNS.sparkle,
     intensityModifier: 1.1,

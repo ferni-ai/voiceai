@@ -16,6 +16,7 @@
  */
 
 import { createLogger } from '../utils/logger.js';
+import { DURATION } from '../config/animation-constants.js';
 
 const log = createLogger('DesignSystem');
 
@@ -330,7 +331,7 @@ export async function getPersonaTransitionColors(
     };
   } catch (error) {
     log.warn('Failed to get persona transition colors', { error });
-    return { bridgeColor: '#888888', duration: 400, steps: [] };
+    return { bridgeColor: '#888888', duration: DURATION.MODERATE, steps: [] };
   }
 }
 

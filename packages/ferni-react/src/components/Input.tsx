@@ -68,7 +68,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           htmlFor={inputId}
           style={{
             display: 'block',
-            marginBottom: '6px',
+            marginBottom: 'var(--space-1.5, 6px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: '14px',
             fontWeight: 500,
@@ -101,9 +101,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           color: colors.textPrimary,
           background: colors.backgroundElevated,
           border: `1px solid ${getBorderColor()}`,
-          borderRadius: '8px',
+          borderRadius: 'var(--radius-lg, 8px)',
           outline: 'none',
-          transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
+          transition: 'border-color var(--duration-normal) ease, box-shadow var(--duration-normal) ease',
           boxSizing: 'border-box',
           height: sizeConfig.height,
           opacity: disabled ? 0.6 : 1,
@@ -117,7 +117,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         <span
           style={{
             display: 'block',
-            marginTop: '6px',
+            marginTop: 'var(--space-1.5, 6px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: '13px',
             color: getHelperColor(),

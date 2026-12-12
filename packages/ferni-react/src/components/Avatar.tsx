@@ -114,6 +114,7 @@ export const Avatar = forwardRef<SVGSVGElement, AvatarProps>(function Avatar(
       style={{
         '--persona-primary': color,
         cursor: onClick ? 'pointer' : 'default',
+        userSelect: 'none',
         ...style,
       } as React.CSSProperties}
       onClick={onClick}
@@ -141,7 +142,7 @@ export const Avatar = forwardRef<SVGSVGElement, AvatarProps>(function Avatar(
         opacity={ringOpacity}
         filter={`url(#glow-${persona})`}
         style={{
-          transition: 'opacity 0.4s ease, stroke-width 0.4s ease',
+          transition: 'opacity var(--duration-moderate) ease, stroke-width var(--duration-moderate) ease',
         }}
       />
       
@@ -197,10 +198,6 @@ export const Avatar = forwardRef<SVGSVGElement, AvatarProps>(function Avatar(
       </g>
       
       <style>{`
-        .ferni-avatar {
-          user-select: none;
-        }
-        
         .ferni-avatar.breathing .ferni-body-group {
           animation: ferni-breathe 4s ease-in-out infinite;
         }

@@ -178,7 +178,7 @@ function playReaction(reaction: TapReaction): void {
     // Just show a brief brightness pulse
     avatar.animate(
       [{ filter: 'brightness(1.1)' }, { filter: 'brightness(1)' }],
-      { duration: 200 }
+      { duration: DURATION.NORMAL }
     );
     return;
   }
@@ -231,7 +231,7 @@ function injectStyles(): void {
   styleElement.textContent = `
     /* ========================================
        AVATAR TAP REACTIONS
-       Delightful response to user taps
+       Delightful response to taps
        ======================================== */
 
     /* Laugh - happy shake with brightness */
@@ -361,7 +361,7 @@ function injectStyles(): void {
       }
     }
 
-    /* Focus state for keyboard users */
+    /* Focus state for keyboard navigation */
     #coachAvatar:focus-visible {
       outline: 2px solid var(--color-accent-primary, #4a6741);
       outline-offset: 4px;

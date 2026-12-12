@@ -19,6 +19,7 @@
 
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiGet, apiPost } from '../utils/api.js';
+import { createLogger } from '../utils/logger.js';
 import { getMusicStateManager } from '../services/music-state-manager.js';
 import {
   activatePresetOnServer,
@@ -32,11 +33,10 @@ import {
 } from './vibe-controller.api.js';
 import { toast } from './whisper.ui.js';
 import { t } from '../i18n/index.js';
-
+const log = createLogger('VibeController');
 // ============================================================================
 // USER PREFERENCES
 // ============================================================================
-
 interface UserPreferences {
   temperatureUnit: 'fahrenheit' | 'celsius';
 }
@@ -1925,7 +1925,7 @@ async function connectThermostatViaEcobee(): Promise<void> {
   } catch (error) {
     loadingState.connectingThermostat = false;
     render();
-    if (import.meta.env?.DEV) console.debug('Failed to connect Ecobee:', error);
+    log.debug('Failed to connect Ecobee:', error);
     toast.error(t('vibe.couldNotConnect', "Couldn't connect. Try again?"));
   }
 }

@@ -864,7 +864,7 @@ export function feedbackMusicPresence(): void {
       { transform: 'scale(1)', filter: 'brightness(1)' },
     ],
     {
-      duration: 800, // Quick bass pulse rhythm
+      duration: DURATION.CELEBRATION, // Quick bass pulse rhythm
       iterations: Infinity,
       easing: 'ease-in-out',
     }
@@ -895,7 +895,7 @@ export function feedbackStopDancing(): void {
   if (avatar) {
     avatar.getAnimations().forEach((a) => a.cancel());
     avatar.animate([{ transform: 'scale(1)', filter: 'brightness(1) saturate(1)' }], {
-      duration: 400,
+      duration: DURATION.MODERATE,
       easing: 'ease-out',
       fill: 'forwards',
     });
@@ -999,7 +999,7 @@ export function feedbackUnduck(): void {
       { transform: 'scale(1)', filter: 'brightness(1)' },
     ],
     {
-      duration: 800,
+      duration: DURATION.CELEBRATION,
       iterations: Infinity,
       easing: 'ease-in-out',
     }
@@ -1232,7 +1232,7 @@ function startHungryAnimation(): void {
       { transform: 'scale(1.2)', boxShadow: 'inset 0 0 0 20px var(--color-bg-primary, #1a1612)' },
     ],
     {
-      duration: 300,
+      duration: DURATION.SLOW,
       easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
       fill: 'forwards',
     }
@@ -1245,7 +1245,7 @@ function startHungryAnimation(): void {
       { transform: 'scale(1.15)', opacity: '0.8' },
     ],
     {
-      duration: 300,
+      duration: DURATION.SLOW,
       easing: 'ease-out',
       fill: 'forwards',
     }
@@ -1267,7 +1267,7 @@ function cancelHungryAnimation(): void {
         { transform: 'scale(1)', boxShadow: 'inset 0 0 0 0 rgba(0,0,0,0)' },
       ],
       {
-        duration: 200,
+        duration: DURATION.NORMAL,
         easing: 'ease-out',
         fill: 'forwards',
       }
@@ -1281,7 +1281,7 @@ function cancelHungryAnimation(): void {
         { transform: 'scale(1)', opacity: '0.3' },
       ],
       {
-        duration: 200,
+        duration: DURATION.NORMAL,
         easing: 'ease-out',
         fill: 'forwards',
       }
@@ -1307,7 +1307,7 @@ async function playEatingAnimation(): Promise<void> {
       { transform: 'scale(1.25)', boxShadow: 'inset 0 0 0 0 rgba(0,0,0,0)' },
     ],
     {
-      duration: 150,
+      duration: DURATION.FAST,
       easing: 'ease-in',
       fill: 'forwards',
     }
@@ -1322,7 +1322,7 @@ async function playEatingAnimation(): Promise<void> {
       { transform: 'scale(1)' },
     ],
     {
-      duration: 400,
+      duration: DURATION.MODERATE,
       easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
       fill: 'forwards',
     }
@@ -1335,7 +1335,7 @@ async function playEatingAnimation(): Promise<void> {
       { transform: 'scale(1)', opacity: '0.3' },
     ],
     {
-      duration: 300,
+      duration: DURATION.SLOW,
       easing: 'ease-out',
       fill: 'forwards',
     }
@@ -1350,7 +1350,7 @@ async function playEatingAnimation(): Promise<void> {
       { transform: 'scale(1)' },
     ],
     {
-      duration: 250,
+      duration: DURATION.STANDARD,
       easing: 'ease-in-out',
       fill: 'forwards',
     }

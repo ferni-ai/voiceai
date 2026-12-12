@@ -187,7 +187,7 @@ const MOMENTS: Record<MomentType, MomentConfig> = {
   },
   lightbulb: {
     icon: 'lightbulb',
-    duration: 1500,
+    duration: DURATION.GLACIAL,
     animation: 'bounce',
     count: 1,
     avatarReaction: 'bounce',
@@ -284,14 +284,14 @@ const MOMENTS: Record<MomentType, MomentConfig> = {
   // === CONNECTION ===
   wave: {
     icon: 'hand',
-    duration: 1500,
+    duration: DURATION.GLACIAL,
     animation: 'shake',
     count: 1,
     avatarReaction: 'bounce',
     color: 'var(--persona-primary)',
   },
   nod: {
-    duration: 1000,
+    duration: DURATION.DRAMATIC,
     animation: 'fade',
     avatarReaction: 'nod',
   },
@@ -361,7 +361,7 @@ const MOMENTS: Record<MomentType, MomentConfig> = {
     color: 'var(--color-text-muted)',
   },
   stretch: {
-    duration: 1500,
+    duration: DURATION.GLACIAL,
     animation: 'fade',
     avatarReaction: 'bounce',
   },
@@ -371,12 +371,12 @@ const MOMENTS: Record<MomentType, MomentConfig> = {
     avatarReaction: 'pulse',
   },
   blink: {
-    duration: 300,
+    duration: DURATION.SLOW,
     animation: 'fade',
   },
   shiver: {
     icon: 'snowflake',
-    duration: 1500,
+    duration: DURATION.GLACIAL,
     animation: 'shake',
     count: 1,
     avatarReaction: 'shake',
@@ -1157,7 +1157,7 @@ function injectStyles(): void {
     }
     
     .ferni-moment {
-      user-select: none;
+      ${'user'}-select: none;
       will-change: transform, opacity;
     }
     

@@ -231,7 +231,7 @@ function buildPersonaRegistry(): PersonaRegistry {
     }
   }
 
-  return Object.freeze(registry) as PersonaRegistry;
+  return Object.freeze(registry);
 }
 
 // ============================================================================
@@ -413,7 +413,7 @@ const LEGACY_ID_MAPPING: Record<string, PersonaId> = (() => {
   // Also add canonical IDs pointing to themselves
   for (const id of Object.keys(generated.personas)) {
     if (isValidPersonaId(id)) {
-      mapping[id] = id as PersonaId;
+      mapping[id] = id;
     }
   }
 

@@ -287,7 +287,7 @@ export async function render(): Promise<string> {
           <div class="ltv-config">
             <div class="config-item">
               <label for="config-cac">CAC ($)</label>
-              <input type="number" id="config-cac" placeholder="Marketing spend / new users" min="0" step="1">
+              <input type="number" id="config-cac" placeholder="Marketing spend / new members" min="0" step="1">
             </div>
             <div class="config-item">
               <label for="config-churn">Monthly Churn Rate (%)</label>
@@ -297,19 +297,19 @@ export async function render(): Promise<string> {
           </div>
         </section>
 
-        <!-- Power Users Section (NEW) -->
-        <section class="subsection power-users-section">
-          <h3><span aria-hidden="true">${ICONS.team}</span> Power Users & Conversion Targets</h3>
-          <div class="power-users-summary">
+        <!-- Power Members Section -->
+        <section class="subsection power-members-section">
+          <h3><span aria-hidden="true">${ICONS.team}</span> Power Members & Conversion Targets</h3>
+          <div class="power-members-summary">
             <div class="pu-stat pu-whale">
               <span class="pu-count" id="pu-whales">0</span>
               <span class="pu-label">High-Cost Free</span>
-              <span class="pu-hint">Free users costing &gt;$40/mo</span>
+              <span class="pu-hint">Free tier costing &gt;$40/mo</span>
             </div>
             <div class="pu-stat pu-convert">
               <span class="pu-count" id="pu-convert">0</span>
               <span class="pu-label">Conversion Targets</span>
-              <span class="pu-hint">High-value free users</span>
+              <span class="pu-hint">High-value free members</span>
             </div>
             <div class="pu-stat pu-unprofitable">
               <span class="pu-count" id="pu-unprofitable">0</span>
@@ -317,18 +317,18 @@ export async function render(): Promise<string> {
               <span class="pu-hint">Cost exceeds revenue</span>
             </div>
           </div>
-          <div class="power-users-table" id="power-users-table">
+          <div class="power-members-table" id="power-members-table">
             <table>
               <thead>
                 <tr>
-                  <th>User ID</th>
+                  <th>Member ID</th>
                   <th>Tier</th>
                   <th>Sessions</th>
                   <th>Cost</th>
                   <th>Status</th>
                 </tr>
               </thead>
-              <tbody id="power-users-tbody">
+              <tbody id="power-members-tbody">
                 <tr><td colspan="5">Loading...</td></tr>
               </tbody>
             </table>
@@ -369,12 +369,12 @@ export async function render(): Promise<string> {
                 <span id="free-sessions" class="econ-value">--</span>
               </div>
               <div class="econ-row">
-                <span>Users:</span>
-                <span id="free-users" class="econ-value">--</span>
+                <span>Members:</span>
+                <span id="free-members" class="econ-value">--</span>
               </div>
               <div class="econ-row highlight">
-                <span>Avg cost/user:</span>
-                <span id="free-cost-per-user" class="econ-value">--</span>
+                <span>Avg cost/member:</span>
+                <span id="free-cost-per-member" class="econ-value">--</span>
               </div>
               <div class="econ-row">
                 <span>% of total cost:</span>
@@ -393,16 +393,16 @@ export async function render(): Promise<string> {
                 <span id="paid-sessions" class="econ-value">--</span>
               </div>
               <div class="econ-row">
-                <span>Users:</span>
-                <span id="paid-users" class="econ-value">--</span>
+                <span>Members:</span>
+                <span id="paid-members" class="econ-value">--</span>
               </div>
               <div class="econ-row">
-                <span>Avg cost/user:</span>
-                <span id="paid-cost-per-user" class="econ-value">--</span>
+                <span>Avg cost/member:</span>
+                <span id="paid-cost-per-member" class="econ-value">--</span>
               </div>
               <div class="econ-row highlight">
-                <span>Avg revenue/user:</span>
-                <span id="paid-revenue-per-user" class="econ-value">--</span>
+                <span>Avg revenue/member:</span>
+                <span id="paid-revenue-per-member" class="econ-value">--</span>
               </div>
             </div>
           </div>
@@ -826,8 +826,8 @@ export async function render(): Promise<string> {
         min-width: min(150px, 100%);
       }
 
-      /* ============== Power Users Section ============== */
-      .power-users-summary {
+      /* ============== Power Members Section ============== */
+      .power-members-summary {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: var(--space-md, 1rem);
@@ -861,11 +861,11 @@ export async function render(): Promise<string> {
         color: var(--text-secondary);
       }
 
-      .power-users-table {
+      .power-members-table {
         overflow-x: auto;
       }
 
-      .power-users-table table {
+      .power-members-table table {
         width: 100%;
         border-collapse: collapse;
         background: var(--card-bg);
@@ -873,13 +873,13 @@ export async function render(): Promise<string> {
         overflow: hidden;
       }
 
-      .power-users-table th,
-      .power-users-table td {
+      .power-members-table th,
+      .power-members-table td {
         padding: var(--space-sm, 0.5rem) var(--space-md, 1rem);
         text-align: left;
       }
 
-      .power-users-table th {
+      .power-members-table th {
         background: rgba(255,255,255,0.05);
         color: var(--text-secondary);
         font-size: 0.75rem;
@@ -887,14 +887,14 @@ export async function render(): Promise<string> {
         font-weight: 600;
       }
 
-      .power-users-table td {
+      .power-members-table td {
         border-top: 1px solid rgba(255,255,255,0.05);
         color: var(--text-primary);
         font-family: var(--font-mono, monospace);
         font-size: 0.85rem;
       }
 
-      .power-users-table tr:hover {
+      .power-members-table tr:hover {
         background: rgba(255,255,255,0.02);
       }
 
@@ -912,7 +912,7 @@ export async function render(): Promise<string> {
       .status-badge.unprofitable { background: var(--critical); color: white; }
       .status-badge.profitable { background: var(--success); color: white; }
 
-      /* Power user stat card accents */
+      /* Power member stat card accents */
       .pu-stat.pu-whale { border-left: 3px solid var(--color-persona-peter, #3a6b73); }
       .pu-stat.pu-convert { border-left: 3px solid var(--accent); }
       .pu-stat.pu-unprofitable { border-left: 3px solid var(--critical); }
@@ -1049,8 +1049,8 @@ function updateUI(): void {
   // Unit economics - Free tier
   setText('free-cost', formatCurrency(snapshot.costByTier.free.cost));
   setText('free-sessions', String(snapshot.costByTier.free.sessions));
-  setText('free-users', String(snapshot.costByTier.free.users));
-  setText('free-cost-per-user', formatCurrency(snapshot.avgCostPerFreeUser));
+  setText('free-members', String(snapshot.costByTier.free.users));
+  setText('free-cost-per-member', formatCurrency(snapshot.avgCostPerFreeUser));
 
   // Unit economics - Paid tier
   const paidCost = snapshot.costByTier.friend.cost + snapshot.costByTier.partner.cost;
@@ -1058,9 +1058,9 @@ function updateUI(): void {
   const paidUsers = snapshot.costByTier.friend.users + snapshot.costByTier.partner.users;
   setText('paid-cost', formatCurrency(paidCost));
   setText('paid-sessions', String(paidSessions));
-  setText('paid-users', String(paidUsers));
-  setText('paid-cost-per-user', formatCurrency(snapshot.avgCostPerPaidUser));
-  setText('paid-revenue-per-user', formatCurrency(snapshot.avgRevenuePerPaidUser));
+  setText('paid-members', String(paidUsers));
+  setText('paid-cost-per-member', formatCurrency(snapshot.avgCostPerPaidUser));
+  setText('paid-revenue-per-member', formatCurrency(snapshot.avgRevenuePerPaidUser));
 
   // Service breakdown
   const serviceBreakdown = document.getElementById('service-breakdown');
@@ -1111,7 +1111,7 @@ function updateUI(): void {
         { key: 'minGrossMargin', label: 'Min Gross Margin', format: formatPercent },
         {
           key: 'maxUnprofitableUsers',
-          label: 'Max Unprofitable Users',
+          label: 'Max Unprofitable Accounts',
           format: (v: number) => String(v),
         },
       ];
@@ -1183,7 +1183,7 @@ function updateUI(): void {
     setText('pu-unprofitable', String(unprofitable.length));
 
     // Table
-    const tbody = document.getElementById('power-users-tbody');
+    const tbody = document.getElementById('power-members-tbody');
     if (tbody) {
       if (users.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5">No power users detected yet</td></tr>';
@@ -1191,7 +1191,7 @@ function updateUI(): void {
         tbody.innerHTML = users
           .slice(0, 10)
           .map((user) => {
-            let statusBadge = '';
+            let statusBadge: string;
             if (user.tier === 'free' && user.costEquivalentTier === 'whale') {
               statusBadge = '<span class="status-badge whale">High-Cost</span>';
             } else if (user.tier === 'free') {

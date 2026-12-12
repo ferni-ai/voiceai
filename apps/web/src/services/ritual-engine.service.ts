@@ -15,7 +15,7 @@ import { getFerniAudioEngine } from './ferni-audio.service.js';
 import { getHapticsService } from './haptics.service.js';
 import { getGlowController } from './glow-controller.service.js';
 import { getCelebrationUI, CelebrationType } from '../ui/celebration.ui.js';
-
+import { DURATION } from '../config/animation-constants.js';
 const log = createLogger('RitualEngine');
 
 // ============================================================================
@@ -78,8 +78,8 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     descriptionKey: 'ritualEngine.morningWakeDesc',
     steps: [
       { type: 'glow', action: 'startBreathing' },
-      { type: 'audio', action: 'system.startup', delay: 100 },
-      { type: 'haptic', action: 'warmWelcome', delay: 200 },
+      { type: 'audio', action: 'system.startup', delay: DURATION.FASTER },
+      { type: 'haptic', action: 'warmWelcome', delay: DURATION.NORMAL },
     ],
     cooldown: 3600000, // 1 hour
   },
@@ -101,8 +101,8 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     descriptionKey: 'ritualEngine.sessionFarewellDesc',
     steps: [
       { type: 'audio', action: 'system.sessionEnd' },
-      { type: 'haptic', action: 'goodbye', delay: 300 },
-      { type: 'glow', action: 'fadeOut', params: { duration: 1000 } },
+      { type: 'haptic', action: 'goodbye', delay: DURATION.SLOW },
+      { type: 'glow', action: 'fadeOut', params: { duration: DURATION.DRAMATIC } },
     ],
   },
   
@@ -122,8 +122,8 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     descriptionKey: 'ritualEngine.personaEntranceDesc',
     steps: [
       { type: 'glow', action: 'switchPersona' },
-      { type: 'audio', action: 'persona.{personaId}', delay: 100 },
-      { type: 'haptic', action: 'persona_signature', delay: 150 },
+      { type: 'audio', action: 'persona.{personaId}', delay: DURATION.FASTER },
+      { type: 'haptic', action: 'persona_signature', delay: DURATION.FAST },
     ],
   },
   
@@ -132,11 +132,11 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     nameKey: 'ritualEngine.personaHandoff',
     descriptionKey: 'ritualEngine.personaHandoffDesc',
     steps: [
-      { type: 'glow', action: 'fadeOut', params: { duration: 300 } },
+      { type: 'glow', action: 'fadeOut', params: { duration: DURATION.SLOW } },
       { type: 'delay', action: 'wait', params: { ms: 300 } },
       { type: 'audio', action: 'handoff.to{PersonaId}' },
       { type: 'glow', action: 'switchPersona' },
-      { type: 'haptic', action: 'handoffBlend', delay: 200 },
+      { type: 'haptic', action: 'handoffBlend', delay: DURATION.NORMAL },
     ],
   },
   
@@ -147,7 +147,7 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     steps: [
       { type: 'audio', action: 'celebration.small' },
       { type: 'haptic', action: 'success' },
-      { type: 'glow', action: 'celebrate', params: { duration: 600 } },
+      { type: 'glow', action: 'celebrate', params: { duration: DURATION.SLOW * 2 } },
       { type: 'visual', action: 'celebration', params: { type: 'small_win' } },
     ],
   },
@@ -160,7 +160,7 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
       { type: 'audio', action: 'celebration.big' },
       { type: 'haptic', action: 'celebration' },
       { type: 'glow', action: 'celebrate', params: { duration: 1200 } },
-      { type: 'visual', action: 'celebration', params: { type: 'big_win' }, delay: 100 },
+      { type: 'visual', action: 'celebration', params: { type: 'big_win' }, delay: DURATION.FASTER },
     ],
   },
   
@@ -171,8 +171,8 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     steps: [
       { type: 'audio', action: 'celebration.milestone' },
       { type: 'haptic', action: 'milestone' },
-      { type: 'glow', action: 'celebrate', params: { duration: 1500 } },
-      { type: 'visual', action: 'celebration', params: { type: 'milestone' }, delay: 200 },
+      { type: 'glow', action: 'celebrate', params: { duration: DURATION.GLACIAL } },
+      { type: 'visual', action: 'celebration', params: { type: 'milestone' }, delay: DURATION.NORMAL },
     ],
   },
   
@@ -183,8 +183,8 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     steps: [
       { type: 'audio', action: 'celebration.streak' },
       { type: 'haptic', action: 'success' },
-      { type: 'glow', action: 'celebrate', params: { duration: 800 } },
-      { type: 'visual', action: 'streak', delay: 100 },
+      { type: 'glow', action: 'celebrate', params: { duration: DURATION.CELEBRATION } },
+      { type: 'visual', action: 'streak', delay: DURATION.FASTER },
     ],
   },
   
@@ -195,8 +195,8 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     steps: [
       { type: 'audio', action: 'celebration.teamUnlock' },
       { type: 'haptic', action: 'celebration' },
-      { type: 'glow', action: 'celebrate', params: { duration: 1500 } },
-      { type: 'visual', action: 'celebration', params: { type: 'team_unlock' }, delay: 200 },
+      { type: 'glow', action: 'celebrate', params: { duration: DURATION.GLACIAL } },
+      { type: 'visual', action: 'celebration', params: { type: 'team_unlock' }, delay: DURATION.NORMAL },
     ],
   },
   
@@ -207,7 +207,7 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     steps: [
       { type: 'haptic', action: 'empathy' },
       { type: 'glow', action: 'pulse', params: { intensity: 0.8, duration: 2000 } },
-      { type: 'audio', action: 'notification.gentle', delay: 500 },
+      { type: 'audio', action: 'notification.gentle', delay: DURATION.SLOWEST },
     ],
   },
   
@@ -229,7 +229,7 @@ const RITUAL_SEQUENCES: Record<RitualType, RitualSequence> = {
     steps: [
       { type: 'audio', action: 'system.sessionEnd' },
       { type: 'haptic', action: 'goodbye' },
-      { type: 'glow', action: 'fadeOut', params: { duration: 1500 } },
+      { type: 'glow', action: 'fadeOut', params: { duration: DURATION.GLACIAL } },
     ],
   },
 };

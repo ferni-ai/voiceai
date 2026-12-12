@@ -30,6 +30,7 @@ import {
   type ExpressionFamily,
   type ExpressionConfig,
 } from '../config/expressions.generated.js';
+import { DURATION } from '../config/animation-constants.js';
 
 const log = createLogger('LuxoExpressions');
 
@@ -103,9 +104,9 @@ export function initLuxoExpressions(): void {
 
   // Find eye elements (may be in SVG or as separate divs)
   eyeElements = {
-    left: avatarElement.querySelector('.eye-left .eye-white') as HTMLElement,
-    right: avatarElement.querySelector('.eye-right .eye-white') as HTMLElement,
-    group: avatarElement.querySelector('.eyes-group') as HTMLElement,
+    left: avatarElement.querySelector('.eye-left .eye-white'),
+    right: avatarElement.querySelector('.eye-right .eye-white'),
+    group: avatarElement.querySelector('.eyes-group'),
   };
 
   // Ensure CSS is loaded
@@ -298,7 +299,7 @@ function processNextMicroExpression(): void {
 
   // Return to original after duration
   setTimeout(() => {
-    setExpression(returnTo, { duration: 100 });
+    setExpression(returnTo, { duration: DURATION.FASTER });
     processNextMicroExpression();
   }, duration);
 }
@@ -346,7 +347,7 @@ export function startActiveListening(): void {
   isActivelyListening = true;
 
   // Set base listening expression
-  setExpression('listening', { duration: 200 });
+  setExpression('listening', { duration: DURATION.NORMAL });
 
   // Subtle micro-nods every 2-4 seconds
   const scheduleNextNod = () => {
@@ -381,10 +382,10 @@ export function stopActiveListening(): void {
 export function onUserSpeechPause(pauseDuration: number): void {
   if (pauseDuration > 500 && pauseDuration < 1500) {
     // Short pause - subtle acknowledgment
-    playMicroExpression('warmth', { duration: 100 });
+    playMicroExpression('warmth', { duration: DURATION.FASTER });
   } else if (pauseDuration >= 1500) {
     // Longer pause - switch to attentive
-    setExpression('attentive', { duration: 200 });
+    setExpression('attentive', { duration: DURATION.NORMAL });
   }
 }
 
@@ -425,7 +426,7 @@ export function emotionToExpression(emotion: string, intensity = 0.5): Expressio
  */
 export function reactToUserEmotion(emotion: string, intensity = 0.5): void {
   const expression = emotionToExpression(emotion, intensity);
-  setExpression(expression, { duration: 200 });
+  setExpression(expression, { duration: DURATION.NORMAL });
 }
 
 // ============================================================================

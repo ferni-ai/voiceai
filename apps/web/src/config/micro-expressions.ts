@@ -149,7 +149,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   concern: {
     name: 'concern',
     description: 'Eyes soften and narrow slightly - I sense concern',
-    duration: 100,
+    duration: DURATION.FASTER,
     triggers: ['concern_detected', 'sadness_detected'],
     priority: 'high',
     eyes: {
@@ -314,7 +314,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   protective: {
     name: 'protective',
     description: 'Eyes narrow protectively - I will help',
-    duration: 100,
+    duration: DURATION.FASTER,
     triggers: ['concern_detected'],
     priority: 'normal',
     eyes: {
@@ -366,7 +366,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   pondering: {
     name: 'pondering',
     description: 'Eyes drift slightly upward - thinking',
-    duration: 150,
+    duration: DURATION.FAST,
     triggers: ['thinking'],
     priority: 'low',
     eyes: {
@@ -415,7 +415,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   patience: {
     name: 'patience',
     description: 'Soft, still presence - I am here',
-    duration: 150,
+    duration: DURATION.FAST,
     triggers: ['user_pause'],
     priority: 'low',
     eyes: {
@@ -522,7 +522,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpression> = {
   anticipation: {
     name: 'anticipation',
     description: 'Eyes lean forward slightly - I anticipate',
-    duration: 100,
+    duration: DURATION.FASTER,
     triggers: ['anticipation'],
     priority: 'normal',
     eyes: {

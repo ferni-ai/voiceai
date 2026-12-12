@@ -24,6 +24,7 @@ import * as luxoExpressions from '../ui/luxo-expressions.ui.js';
 import type { ExpressionId } from '../config/expressions.generated.js';
 import { createLogger } from '../utils/logger.js';
 import { emotionState, type EmotionId, type EmotionState } from './emotion-state.js';
+import { DURATION } from '../config/animation-constants.js';
 
 // ============================================================================
 // CONFIGURATION
@@ -202,11 +203,11 @@ function triggerLuxoExpression(emotionId: EmotionId, intensity = 0.5): void {
 
   // Check if the expression exists
   if (luxoExpressions.hasExpression(expressionId)) {
-    luxoExpressions.setExpression(expressionId, { duration: 300 });
+    luxoExpressions.setExpression(expressionId, { duration: DURATION.SLOW });
   } else {
     // Fall back to emotion-to-expression mapping
     const fallback = luxoExpressions.emotionToExpression(emotionId, intensity);
-    luxoExpressions.setExpression(fallback, { duration: 300 });
+    luxoExpressions.setExpression(fallback, { duration: DURATION.SLOW });
   }
 }
 
@@ -346,7 +347,7 @@ export function triggerExpressionForEmotion(emotionId: EmotionId, intensity = 0.
  */
 export function setLuxoExpression(expressionId: string, options?: { duration?: number }): void {
   if (luxoExpressions.hasExpression(expressionId)) {
-    luxoExpressions.setExpression(expressionId as ExpressionId, options);
+    luxoExpressions.setExpression(expressionId, options);
     log.debug('Direct Luxo expression set:', expressionId);
   } else {
     log.warn('Unknown Luxo expression:', expressionId);

@@ -25,7 +25,6 @@ import type {
   DeviceContext,
   VisualizationResult,
 } from '../types.js';
-import { t } from '../../../i18n/index.js';
 
 // ============================================================================
 // DESIGN CONSTANTS - Warm, earthy Ferni palette
@@ -93,7 +92,7 @@ function buildWatch(
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', '0 0 60 35');
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '60px',
     height: '35px',
   });
@@ -262,7 +261,7 @@ function buildMobile(
   phaseRow.appendChild(line);
 
   // Phase dots
-  data.phases.forEach((phase, i) => {
+  data.phases.forEach((phase) => {
     const isCurrent = phase.name === data.currentPhase.name;
     const isPast = phase.position < data.currentPhase.position;
 
@@ -371,7 +370,7 @@ function buildTablet(
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', '0 0 340 140');
   svg.setAttribute('class', 'ej-svg');
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '100%',
     height: 'auto',
   });
@@ -388,7 +387,7 @@ function buildTablet(
   pathGradient.setAttribute('y2', '0%');
   
   // Add gradient stops for each phase
-  data.phases.forEach((phase, i) => {
+  data.phases.forEach((phase) => {
     const stop = createSvgElement('stop');
     stop.setAttribute('offset', `${phase.position * 100}%`);
     stop.setAttribute('stop-color', getPhaseColor(phase.name));
@@ -447,7 +446,6 @@ function buildTablet(
     const progressX = startX + pathWidth * progress;
     // For a quadratic bezier M p0 Q p1 p2, point at t is: (1-t)²p0 + 2(1-t)t*p1 + t²p2
     const t = progress;
-    const controlX = startX + pathWidth * 0.5;
     const controlY = peakY;
     const progressY = Math.pow(1-t, 2) * baseY + 2 * (1-t) * t * controlY + Math.pow(t, 2) * baseY;
     
@@ -465,7 +463,7 @@ function buildTablet(
   }
 
   // Phase markers
-  data.phases.forEach((phase, i) => {
+  data.phases.forEach((phase) => {
     const t = phase.position;
     const controlX = startX + pathWidth * 0.5;
     const controlY = peakY;

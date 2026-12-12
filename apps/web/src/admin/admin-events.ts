@@ -13,9 +13,9 @@ import { adminFetch } from './admin-fetch.js';
 import { handleApiTesterClick } from './api-tester.js';
 import { previewAgentVoice } from './admin-voice-preview.js';
 import { unavailableReason } from '../utils/unavailable.js';
+import { DURATION } from '../config/animation-constants.js';
 
 export { previewAgentVoice };
-
 const log = createLogger('AdminEvents');
 
 // ============================================================================
@@ -1243,7 +1243,7 @@ export function setupDesignSystemHandlers(): void {
             { transform: 'scale(1)' },
             { transform: 'scale(0.95)' },
             { transform: 'scale(1)' },
-          ], { duration: 150, easing: 'ease-out' });
+          ], { duration: DURATION.FAST, easing: 'ease-out' });
           break;
         case 'celebration':
           element.animate([
@@ -1251,19 +1251,19 @@ export function setupDesignSystemHandlers(): void {
             { transform: 'scale(1.1) rotate(5deg)' },
             { transform: 'scale(0.95) rotate(-5deg)' },
             { transform: 'scale(1)' },
-          ], { duration: 600, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+          ], { duration: DURATION.SLOW * 2, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
           break;
         case 'fadeIn':
           element.animate([
             { opacity: 0 },
             { opacity: 1 },
-          ], { duration: 300, easing: 'ease-out' });
+          ], { duration: DURATION.SLOW, easing: 'ease-out' });
           break;
         case 'slideUp':
           element.animate([
             { transform: 'translateY(10px)', opacity: 0 },
             { transform: 'translateY(0)', opacity: 1 },
-          ], { duration: 300, easing: 'ease-out' });
+          ], { duration: DURATION.SLOW, easing: 'ease-out' });
           break;
       }
     });

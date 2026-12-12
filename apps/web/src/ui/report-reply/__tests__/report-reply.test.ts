@@ -12,7 +12,7 @@ vi.mock('../../../i18n/index.js', () => ({
   t: (key: string, params?: Record<string, string>) =>
     params?.name ? `${key}:${params.name}` : key,
 }));
-const room = vi.hoisted(() => ({ name: 'voice-1' as string | null }));
+const room = vi.hoisted(() => ({ name: 'voice-1' }));
 vi.mock('../../../services/connection.service.js', () => ({
   connectionService: { getRoomState: () => ({ roomName: room.name }) },
 }));

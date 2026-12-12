@@ -12,7 +12,7 @@
  * 3. Persona Aura - Ambient persona presence
  * 4. Relationship Depth - UI that grows with you
  *
- * Generated: 2026-02-23T11:35:47.355Z
+ * Generated: 2026-12-09T07:35:54.931Z
  */
 
 // =============================================================================
@@ -403,14 +403,14 @@ export function detectCircadianPeriod(date: Date = new Date()): CircadianPeriod 
     }
   }
 
-  return 'midday' as CircadianPeriod;
+  return 'midday';
 }
 
 /**
  * Detect emotional theme based on detected emotion
  */
 export function detectEmotionalTheme(emotion: string | null): EmotionalTheme {
-  if (!emotion) return 'zen' as EmotionalTheme;
+  if (!emotion) return 'zen';
 
   const lowerEmotion = emotion.toLowerCase();
 
@@ -422,7 +422,7 @@ export function detectEmotionalTheme(emotion: string | null): EmotionalTheme {
     }
   }
 
-  return 'zen' as EmotionalTheme;
+  return 'zen';
 }
 
 /**
@@ -440,7 +440,7 @@ export function detectRelationshipStage(conversationCount: number): Relationship
     }
   }
 
-  return 'new' as RelationshipStage;
+  return 'new';
 }
 
 // =============================================================================
@@ -556,9 +556,9 @@ class AdaptiveThemingOrchestrator {
   constructor() {
     this.state = {
       circadian: detectCircadianPeriod(),
-      emotional: 'zen' as EmotionalTheme,
+      emotional: 'zen',
       persona: null,
-      relationship: 'new' as RelationshipStage,
+      relationship: 'new',
     };
   }
 
@@ -587,15 +587,6 @@ class AdaptiveThemingOrchestrator {
 
     if (autoCircadian) {
       this.startCircadianAutoUpdate(updateIntervalMs);
-    }
-
-    if (typeof window !== 'undefined' && (window as unknown as { __DEV__?: boolean }).__DEV__) {
-      console.log('🌅 Adaptive Theming initialized:', {
-        circadian: `${this.state.circadian} (${CIRCADIAN_PERIODS[this.state.circadian].name})`,
-        emotional: this.state.emotional,
-        persona: this.state.persona,
-        relationship: this.state.relationship,
-      });
     }
   }
 

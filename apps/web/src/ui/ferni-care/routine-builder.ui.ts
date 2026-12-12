@@ -679,14 +679,14 @@ export class RoutineBuilder {
 
   private renderTriggerConfig(): string {
     const cfg = COPY.triggerConfig;
-    let fields = '';
+    let fields: string;
 
     switch (this.triggerType) {
       case 'time':
         fields = `
           <div class="rb-field">
             <label class="rb-field__label">${t(cfg.time.scheduleKey)}</label>
-            <input type="text" class="rb-input" id="rb-schedule" value="${this.triggerConfig.schedule || '7:00 AM'}" placeholder="${t(cfg.time.schedulePlaceholder)}">
+            <input type="text" class="rb-input" id="rb-schedule" value="${escapeHtml(this.triggerConfig.schedule || '7:00 AM')}" placeholder="${t(cfg.time.schedulePlaceholder)}">
           </div>
         `;
         break;
@@ -702,7 +702,7 @@ export class RoutineBuilder {
         fields = `
           <div class="rb-field">
             <label class="rb-field__label">${t(cfg.location.nameKey)}</label>
-            <input type="text" class="rb-input" id="rb-location-name" value="${this.triggerConfig.locationName || ''}" placeholder="${t(cfg.location.namePlaceholder)}">
+            <input type="text" class="rb-input" id="rb-location-name" value="${escapeHtml(this.triggerConfig.locationName || '')}" placeholder="${t(cfg.location.namePlaceholder)}">
           </div>
           <div class="rb-field">
             <label class="rb-field__label">${t(cfg.location.whenKey)}</label>
@@ -742,9 +742,9 @@ export class RoutineBuilder {
   }
 
   private getActionSummary(action: WorkflowAction): string {
-    if (action.params.message) return `"${escapeHtml(String(action.params.message).slice(0, 40))}..."`;
+    if (action.params.message) return `"${escapeHtml(action.params.message).slice(0, 40)}..."`;
     if (action.params.habitId) {
-      return escapeHtml(t('routineBuilder.trackHabit', { habit: String(action.params.habitId) }));
+      return escapeHtml(t('routineBuilder.trackHabit', { habit: escapeHtml(action.params.habitId) }));
     }
     if (action.params.zone) return escapeHtml(action.params.zone);
     const actionDef = COPY.actions.find((a) => a.type === action.type);
@@ -788,7 +788,7 @@ export class RoutineBuilder {
             (v) => `
           <div class="rb-field">
             <label class="rb-field__label">${v.label}</label>
-            <input type="${v.type === 'number' ? 'number' : 'text'}" class="rb-input" id="rb-var-${v.name}" value="${this.variables[v.name] || v.defaultValue || ''}" placeholder="${v.description || ''}">
+            <input type="${v.type === 'number' ? 'number' : 'text'}" class="rb-input" id="rb-var-${v.name}" value="${escapeHtml(this.variables[v.name] || v.defaultValue || '')}" placeholder="${v.description || ''}">
           </div>
         `
           )

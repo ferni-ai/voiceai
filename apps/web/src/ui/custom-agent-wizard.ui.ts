@@ -342,7 +342,7 @@ function renderTypeStep(): string {
             <div class="type-icon">${getTypeIconSvg(type.icon)}</div>
             <h3 class="type-name">${t(type.nameKey)}</h3>
             <p class="type-description">${t(type.descriptionKey)}</p>
-            <ul class="type-features">
+            <ul class="type-capabilities">
               ${type.featureKeys.slice(0, 2).map((key) => `<li>${t(key)}</li>`).join('')}
             </ul>
             <div class="type-selected-indicator">
@@ -1625,7 +1625,7 @@ function getWizardStyles(): string {
       line-height: 1.4;
     }
     
-    .type-features {
+    .type-capabilities {
       list-style: none;
       padding: 0;
       margin: 0;
@@ -1633,12 +1633,12 @@ function getWizardStyles(): string {
       color: var(--color-text-dimmed);
     }
     
-    .type-features li {
+    .type-capabilities li {
       padding-left: 1em;
       position: relative;
     }
     
-    .type-features li::before {
+    .type-capabilities li::before {
       content: '•';
       position: absolute;
       left: 0;

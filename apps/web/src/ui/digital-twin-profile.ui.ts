@@ -382,7 +382,7 @@ function renderIntroSection(): string {
         </p>
       </div>
 
-      <div class="intro-features">
+      <div class="intro-highlights">
         <div class="feature">
           <span class="feature-icon" aria-hidden="true">${contentIcon('bookOpen', 20)}</span>
           <span class="feature-text">${t('digitalTwinProfile.intro.features.story')}</span>
@@ -1593,7 +1593,7 @@ function getProfileStyles(): string {
       line-height: 1.6;
     }
     
-    .intro-features {
+    .intro-highlights {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: var(--space-md, 16px);
@@ -2061,7 +2061,7 @@ function getProfileStyles(): string {
         border-radius: 0;
       }
       
-      .intro-features {
+      .intro-highlights {
         grid-template-columns: 1fr;
       }
       

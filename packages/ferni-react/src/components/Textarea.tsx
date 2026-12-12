@@ -96,7 +96,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
           htmlFor={textareaId}
           style={{
             display: 'block',
-            marginBottom: '6px',
+            marginBottom: 'var(--space-1.5, 6px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: '14px',
             fontWeight: 500,
@@ -138,9 +138,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
           color: colors.textPrimary,
           background: colors.backgroundElevated,
           border: `1px solid ${getBorderColor()}`,
-          borderRadius: '8px',
+          borderRadius: 'var(--radius-lg, 8px)',
           outline: 'none',
-          transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
+          transition: 'border-color var(--duration-normal) ease, box-shadow var(--duration-normal) ease',
           boxSizing: 'border-box',
           minHeight: '100px',
           resize: autoResize ? 'none' : 'vertical',
@@ -158,7 +158,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginTop: '6px',
+            marginTop: 'var(--space-1.5, 6px)',
             fontFamily: 'var(--font-body, Inter, system-ui, sans-serif)',
             fontSize: '13px',
           }}

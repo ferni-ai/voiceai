@@ -1757,7 +1757,7 @@ async function handleEmployeeCardClick(personaId: string): Promise<void> {
   log.debug('Employee card clicked:', personaId);
 
   // Validate persona ID
-  if (!isKnownPersonaId(personaId as PersonaId)) {
+  if (!isKnownPersonaId(personaId)) {
     log.warn('Unknown persona ID clicked:', personaId);
     return;
   }
@@ -1810,7 +1810,7 @@ async function handleEmployeeCardClick(personaId: string): Promise<void> {
     // Preview the persona theme when disconnected
     log.debug('Not connected - previewing theme for:', personaId);
 
-    const persona = getPersona(personaId as PersonaId);
+    const persona = getPersona(personaId);
 
     // Update selectedPersona for when Connect is clicked
     appState.set('selectedPersona', persona);
@@ -1917,11 +1917,11 @@ async function handleAgentAction(agentId: string, isUninstall: boolean): Promise
         const consent = await requestPermissionConsent(consentItem);
 
         if (!consent.granted) {
-          log.info(`User declined to install agent: ${agentId}`);
+          log.info(`Declined to install agent: ${agentId}`);
           return;
         }
 
-        log.info(`User granted permissions for ${agentId}:`, consent.permissions);
+        log.info(`Granted permissions for ${agentId}:`, consent.permissions);
       }
 
       await marketplaceService.installAgent(agentId);

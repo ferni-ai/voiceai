@@ -474,7 +474,7 @@ export async function loadStatus(): Promise<SubscriptionStatus | null> {
         atLimit: false,
       },
       canUpgrade: false,
-    } as SubscriptionStatus;
+    };
 
     // FIX: Sync tier to team unlock service for bypass users
     teamUnlockService.setTier('partner');
@@ -760,7 +760,7 @@ function createTierCard(tier: SubscriptionTier, index: number): string {
         ${!isFree ? '<span class="tier-period">/month</span>' : ''}
       </div>
       
-      <ul class="tier-features" aria-label="${t('accessibility.featuresIncluded')}">
+      <ul class="tier-benefits" aria-label="${t('accessibility.featuresIncluded')}">
         ${tier.features.map((f) => `<li>${ICONS.check} <span>${f}</span></li>`).join('')}
       </ul>
       
@@ -1239,13 +1239,13 @@ function injectStyles(): void {
       color: var(--color-text-muted, #7a6f63);
     }
     
-    .tier-features {
+    .tier-benefits {
       list-style: none;
       padding: 0;
       margin: 0 0 var(--space-6, 24px);
     }
     
-    .tier-features li {
+    .tier-benefits li {
       display: flex;
       align-items: center;
       gap: var(--space-2, 8px);
@@ -1255,11 +1255,11 @@ function injectStyles(): void {
       border-bottom: 1px solid var(--color-border-subtle, #e8e4de);
     }
     
-    .tier-features li:last-child {
+    .tier-benefits li:last-child {
       border-bottom: none;
     }
     
-    .tier-features svg {
+    .tier-benefits svg {
       width: 16px;
       height: 16px;
       min-width: 16px;
@@ -1575,7 +1575,7 @@ function injectStyles(): void {
         background: var(--color-background-secondary, #4a4540);
       }
       
-      .tier-features li {
+      .tier-benefits li {
         border-color: var(--color-border-subtle, #5a5550);
       }
       
@@ -1587,7 +1587,7 @@ function injectStyles(): void {
       
       .subscription-subtitle,
       .tier-description,
-      .tier-features li,
+      .tier-benefits li,
       .celebration-message {
         color: var(--color-text-secondary, #e8e2da);
       }

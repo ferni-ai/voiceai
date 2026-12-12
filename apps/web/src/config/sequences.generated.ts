@@ -7,6 +7,8 @@
  * at most one sound and one haptic, so a moment never stacks chimes or buzzes.
  */
 
+import { DURATION } from './animation-constants.js';
+
 export type SequenceId =
   | 'onboarding_reveal'
   | 'connection_establishing'
@@ -68,7 +70,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
   "onboarding_reveal": {
     "id": "onboarding_reveal",
     "name": "First Meeting",
-    "description": "First-time user sees Ferni for the first time - our most important moment",
+    "description": "Someone meets Ferni for the first time - our most important moment",
     "trigger": "first_app_open",
     "totalDuration": 4500,
     "interruptible": false,
@@ -78,7 +80,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "backdrop",
         "animation": "fadeIn",
         "delay": 0,
-        "duration": 800,
+        "duration": DURATION.CELEBRATION,
         "easing": "expoOut",
         "properties": {
           "opacity": [
@@ -91,7 +93,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatar",
         "animation": "breatheIn",
-        "delay": 400,
+        "delay": DURATION.MODERATE,
         "duration": 1200,
         "easing": "gentle",
         "properties": {
@@ -113,8 +115,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "pulseIn",
-        "delay": 600,
-        "duration": 1000,
+        "delay": DURATION.SLOW * 2,
+        "duration": DURATION.DRAMATIC,
         "easing": "gentle",
         "properties": {
           "opacity": [
@@ -133,7 +135,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "greeting",
         "animation": "typewriter",
         "delay": 1600,
-        "duration": 1500,
+        "duration": DURATION.GLACIAL,
         "easing": "linear",
         "properties": {
           "text": "Hey. I'm Ferni.",
@@ -145,7 +147,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "cta",
         "animation": "fadeSlideUp",
         "delay": 3500,
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "easing": "spring",
         "properties": {
           "opacity": [
@@ -162,12 +164,12 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     ],
     "sound": {
       "track": "system.startup",
-      "delay": 300,
+      "delay": DURATION.SLOW,
       "volume": 0.7
     },
     "haptic": {
       "pattern": "warmWelcome",
-      "delay": 500
+      "delay": DURATION.SLOWEST
     }
   },
   "connection_establishing": {
@@ -183,7 +185,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "avatar",
         "animation": "anticipate",
         "delay": 0,
-        "duration": 200,
+        "duration": DURATION.NORMAL,
         "easing": "anticipate",
         "properties": {
           "scale": [
@@ -196,8 +198,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "connectionRing",
         "animation": "pulseGrow",
-        "delay": 200,
-        "duration": 800,
+        "delay": DURATION.NORMAL,
+        "duration": DURATION.CELEBRATION,
         "easing": "expoOut",
         "properties": {
           "scale": [
@@ -216,8 +218,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "statusText",
         "animation": "fadeIn",
-        "delay": 100,
-        "duration": 300,
+        "delay": DURATION.FASTER,
+        "duration": DURATION.SLOW,
         "properties": {
           "opacity": [
             0,
@@ -247,7 +249,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "avatar",
         "animation": "settleBounce",
         "delay": 0,
-        "duration": 500,
+        "duration": DURATION.SLOWEST,
         "easing": "spring",
         "properties": {
           "scale": [
@@ -266,8 +268,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "pulse",
-        "delay": 100,
-        "duration": 600,
+        "delay": DURATION.FASTER,
+        "duration": DURATION.SLOW * 2,
         "easing": "gentle",
         "properties": {
           "opacity": [
@@ -286,8 +288,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "statusText",
         "animation": "swap",
-        "delay": 200,
-        "duration": 300,
+        "delay": DURATION.NORMAL,
+        "duration": DURATION.SLOW,
         "properties": {
           "text": "Connected",
           "color": "var(--color-semantic-success)"
@@ -296,8 +298,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "waveform",
         "animation": "fadeIn",
-        "delay": 400,
-        "duration": 400,
+        "delay": DURATION.MODERATE,
+        "duration": DURATION.MODERATE,
         "easing": "decelerate",
         "properties": {
           "opacity": [
@@ -315,7 +317,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     },
     "haptic": {
       "pattern": "presence",
-      "delay": 100
+      "delay": DURATION.FASTER
     }
   },
   "handoff_transition": {
@@ -331,7 +333,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "currentAvatar",
         "animation": "fadeGlow",
         "delay": 0,
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "easing": "accelerate",
         "properties": {
           "opacity": [
@@ -352,8 +354,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "transitionGlow",
         "animation": "colorShift",
-        "delay": 200,
-        "duration": 800,
+        "delay": DURATION.NORMAL,
+        "duration": DURATION.CELEBRATION,
         "easing": "gentle",
         "properties": {
           "backgroundColor": [
@@ -372,7 +374,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "newAvatar",
         "animation": "breatheIn",
         "delay": 700,
-        "duration": 800,
+        "duration": DURATION.CELEBRATION,
         "easing": "spring",
         "properties": {
           "opacity": [
@@ -395,7 +397,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "nameTag",
         "animation": "slideUp",
         "delay": 1200,
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "easing": "spring",
         "properties": {
           "opacity": [
@@ -412,7 +414,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     ],
     "sound": {
       "track": "persona.{nextPersonaId}",
-      "delay": 600,
+      "delay": DURATION.SLOW * 2,
       "volume": 0.6
     },
     "haptic": {
@@ -433,7 +435,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "avatar",
         "animation": "nod",
         "delay": 0,
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "easing": "spring",
         "properties": {
           "translateY": [
@@ -452,8 +454,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "celebrate",
-        "delay": 50,
-        "duration": 600,
+        "delay": DURATION.MICRO,
+        "duration": DURATION.SLOW * 2,
         "easing": "gentle",
         "properties": {
           "opacity": [
@@ -471,8 +473,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "sparkle",
         "animation": "burst",
-        "delay": 100,
-        "duration": 500,
+        "delay": DURATION.FASTER,
+        "duration": DURATION.SLOWEST,
         "easing": "expoOut",
         "properties": {
           "particles": 5,
@@ -489,7 +491,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     },
     "haptic": {
       "pattern": "success",
-      "delay": 50
+      "delay": DURATION.MICRO
     }
   },
   "celebration_big": {
@@ -505,7 +507,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "overlay",
         "animation": "fadeIn",
         "delay": 0,
-        "duration": 300,
+        "duration": DURATION.SLOW,
         "properties": {
           "opacity": [
             0,
@@ -517,8 +519,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatar",
         "animation": "joyBounce",
-        "delay": 100,
-        "duration": 600,
+        "delay": DURATION.FASTER,
+        "duration": DURATION.SLOW * 2,
         "easing": "spring",
         "properties": {
           "scale": [
@@ -541,8 +543,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "radiate",
-        "delay": 200,
-        "duration": 1000,
+        "delay": DURATION.NORMAL,
+        "duration": DURATION.DRAMATIC,
         "easing": "expoOut",
         "properties": {
           "opacity": [
@@ -563,7 +565,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "confetti",
         "animation": "burst",
-        "delay": 300,
+        "delay": DURATION.SLOW,
         "duration": 2500,
         "properties": {
           "particles": 50,
@@ -581,8 +583,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "achievementCard",
         "animation": "popIn",
-        "delay": 600,
-        "duration": 500,
+        "delay": DURATION.SLOW * 2,
+        "duration": DURATION.SLOWEST,
         "easing": "spring",
         "properties": {
           "scale": [
@@ -600,7 +602,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "achievementText",
         "animation": "typewriter",
         "delay": 1100,
-        "duration": 800,
+        "duration": DURATION.CELEBRATION,
         "properties": {
           "speed": 40
         }
@@ -608,12 +610,12 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     ],
     "sound": {
       "track": "celebration.big",
-      "delay": 100,
+      "delay": DURATION.FASTER,
       "volume": 0.8
     },
     "haptic": {
       "pattern": "celebration",
-      "delay": 100
+      "delay": DURATION.FASTER
     }
   },
   "streak_milestone": {
@@ -629,7 +631,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "streakFlame",
         "animation": "ignite",
         "delay": 0,
-        "duration": 500,
+        "duration": DURATION.SLOWEST,
         "easing": "spring",
         "properties": {
           "scale": [
@@ -647,8 +649,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "streakNumber",
         "animation": "countUp",
-        "delay": 300,
-        "duration": 800,
+        "delay": DURATION.SLOW,
+        "duration": DURATION.CELEBRATION,
         "easing": "expoOut",
         "properties": {
           "from": 0,
@@ -659,8 +661,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "streakRing",
         "animation": "draw",
-        "delay": 400,
-        "duration": 1000,
+        "delay": DURATION.MODERATE,
+        "duration": DURATION.DRAMATIC,
         "easing": "expoOut",
         "properties": {
           "strokeDashoffset": [
@@ -673,8 +675,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatar",
         "animation": "impressed",
-        "delay": 800,
-        "duration": 400,
+        "delay": DURATION.CELEBRATION,
+        "duration": DURATION.MODERATE,
         "easing": "spring",
         "properties": {
           "translateY": [
@@ -693,8 +695,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "streakMessage",
         "animation": "fadeSlideUp",
-        "delay": 1500,
-        "duration": 400,
+        "delay": DURATION.GLACIAL,
+        "duration": DURATION.MODERATE,
         "easing": "spring",
         "properties": {
           "opacity": [
@@ -715,7 +717,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     },
     "haptic": {
       "pattern": "success",
-      "delay": 300
+      "delay": DURATION.SLOW
     }
   },
   "deep_moment": {
@@ -731,7 +733,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "avatar",
         "animation": "softenExpression",
         "delay": 0,
-        "duration": 800,
+        "duration": DURATION.CELEBRATION,
         "easing": "gentle",
         "properties": {
           "expression": "empathetic"
@@ -741,7 +743,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "warmPulse",
-        "delay": 200,
+        "delay": DURATION.NORMAL,
         "duration": 2000,
         "easing": "gentle",
         "properties": {
@@ -761,7 +763,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "ambientLight",
         "animation": "warmShift",
-        "delay": 400,
+        "delay": DURATION.MODERATE,
         "duration": 2000,
         "easing": "gentle",
         "properties": {
@@ -776,12 +778,12 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     ],
     "sound": {
       "track": "notification.gentle",
-      "delay": 500,
+      "delay": DURATION.SLOWEST,
       "volume": 0.3
     },
     "haptic": {
       "pattern": "empathy",
-      "delay": 200
+      "delay": DURATION.NORMAL
     }
   },
   "session_end": {
@@ -797,7 +799,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "avatar",
         "animation": "gratefulNod",
         "delay": 0,
-        "duration": 600,
+        "duration": DURATION.SLOW * 2,
         "easing": "gentle",
         "properties": {
           "translateY": [
@@ -816,8 +818,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "farewell",
         "animation": "fadeIn",
-        "delay": 400,
-        "duration": 400,
+        "delay": DURATION.MODERATE,
+        "duration": DURATION.MODERATE,
         "properties": {
           "opacity": [
             0,
@@ -828,8 +830,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "fadeOut",
-        "delay": 1000,
-        "duration": 1000,
+        "delay": DURATION.DRAMATIC,
+        "duration": DURATION.DRAMATIC,
         "easing": "gentle",
         "properties": {
           "opacity": [
@@ -869,7 +871,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     },
     "haptic": {
       "pattern": "goodbye",
-      "delay": 400
+      "delay": DURATION.MODERATE
     }
   },
   "team_unlock": {
@@ -885,7 +887,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "overlay",
         "animation": "fadeIn",
         "delay": 0,
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "properties": {
           "opacity": [
             0,
@@ -896,8 +898,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "mysteryOrb",
         "animation": "materialize",
-        "delay": 300,
-        "duration": 600,
+        "delay": DURATION.SLOW,
+        "duration": DURATION.SLOW * 2,
         "easing": "spring",
         "properties": {
           "scale": [
@@ -919,7 +921,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "newPersonaAvatar",
         "animation": "reveal",
         "delay": 900,
-        "duration": 800,
+        "duration": DURATION.CELEBRATION,
         "easing": "expoOut",
         "properties": {
           "clipPath": [
@@ -946,7 +948,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "newPersonaName",
         "animation": "typewriter",
         "delay": 1600,
-        "duration": 600,
+        "duration": DURATION.SLOW * 2,
         "properties": {
           "speed": 50
         }
@@ -955,7 +957,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "newPersonaBio",
         "animation": "fadeSlideUp",
         "delay": 2200,
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "easing": "spring",
         "properties": {
           "opacity": [
@@ -972,7 +974,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "meetButton",
         "animation": "pulseAttention",
         "delay": 2800,
-        "duration": 600,
+        "duration": DURATION.SLOW * 2,
         "easing": "spring",
         "repeat": 2,
         "properties": {
@@ -986,7 +988,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     ],
     "sound": {
       "track": "celebration.teamUnlock",
-      "delay": 800,
+      "delay": DURATION.CELEBRATION,
       "volume": 0.8
     },
     "haptic": {
@@ -1007,7 +1009,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "errorIndicator",
         "animation": "fadeOut",
         "delay": 0,
-        "duration": 300,
+        "duration": DURATION.SLOW,
         "properties": {
           "opacity": [
             1,
@@ -1018,8 +1020,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatar",
         "animation": "relievedSigh",
-        "delay": 200,
-        "duration": 500,
+        "delay": DURATION.NORMAL,
+        "duration": DURATION.SLOWEST,
         "easing": "gentle",
         "properties": {
           "scale": [
@@ -1038,8 +1040,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "statusText",
         "animation": "swap",
-        "delay": 400,
-        "duration": 300,
+        "delay": DURATION.MODERATE,
+        "duration": DURATION.SLOW,
         "properties": {
           "text": "We're back.",
           "color": "var(--color-semantic-success)"
@@ -1048,8 +1050,8 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "avatarGlow",
         "animation": "stabilize",
-        "delay": 500,
-        "duration": 800,
+        "delay": DURATION.SLOWEST,
+        "duration": DURATION.CELEBRATION,
         "easing": "gentle",
         "properties": {
           "opacity": [
@@ -1065,12 +1067,12 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
     ],
     "sound": {
       "track": "system.recovered",
-      "delay": 200,
+      "delay": DURATION.NORMAL,
       "volume": 0.4
     },
     "haptic": {
       "pattern": "gentle",
-      "delay": 300
+      "delay": DURATION.SLOW
     }
   },
   "arrival_calling": {
@@ -1267,7 +1269,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "halo",
         "animation": "bloom",
         "delay": 170,
-        "duration": 600,
+        "duration": DURATION.SLOW * 2,
         "easing": "spring",
         "properties": {
           "opacity": [
@@ -1311,7 +1313,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
       {
         "element": "face",
         "animation": "expression",
-        "delay": 1000,
+        "delay": DURATION.DRAMATIC,
         "duration": 0,
         "properties": {
           "expression": "attentive"
@@ -1359,7 +1361,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "eyes",
         "animation": "look",
         "delay": 0,
-        "duration": 500,
+        "duration": DURATION.SLOWEST,
         "easing": "spring",
         "properties": {
           "translateY": [
@@ -1415,7 +1417,7 @@ export const SEQUENCES: Readonly<Record<SequenceId, Sequence>> = {
         "element": "avatar",
         "animation": "lean",
         "delay": 0,
-        "duration": 600,
+        "duration": DURATION.SLOW * 2,
         "easing": "gentle",
         "properties": {
           "translateY": [
@@ -1534,7 +1536,7 @@ export const REDUCED_MOTION: Readonly<Partial<Record<SequenceId, ReducedMotionSi
     ],
     "modifySteps": {
       "avatar": {
-        "duration": 300,
+        "duration": DURATION.SLOW,
         "properties": {
           "scale": [
             1,
@@ -1549,12 +1551,12 @@ export const REDUCED_MOTION: Readonly<Partial<Record<SequenceId, ReducedMotionSi
     "description": "Simpler reveal without complex animations",
     "modifySteps": {
       "avatar": {
-        "duration": 400,
+        "duration": DURATION.MODERATE,
         "animation": "fadeIn"
       },
       "greeting": {
         "animation": "fadeIn",
-        "duration": 300
+        "duration": DURATION.SLOW
       }
     }
   },
@@ -1564,13 +1566,13 @@ export const REDUCED_MOTION: Readonly<Partial<Record<SequenceId, ReducedMotionSi
       {
         "element": "currentAvatar",
         "animation": "fadeOut",
-        "duration": 300
+        "duration": DURATION.SLOW
       },
       {
         "element": "newAvatar",
         "animation": "fadeIn",
-        "delay": 200,
-        "duration": 300
+        "delay": DURATION.NORMAL,
+        "duration": DURATION.SLOW
       }
     ]
   }

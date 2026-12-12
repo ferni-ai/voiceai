@@ -489,7 +489,7 @@ function setupEventListeners(): void {
   // Track handoffs
   window.addEventListener('ferni:handoff-complete', (() => {
     trackNaturalHandoff();
-  }) as EventListener);
+  }));
 
   // Track theme changes (theme system dispatches 'themechange')
   window.addEventListener('themechange', ((e: CustomEvent) => {

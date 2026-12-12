@@ -3,11 +3,13 @@
  *
  * 🎭 AUTO-GENERATED FROM design-system/tokens/expressions.json
  * Do not edit directly - run: pnpm build:expressions
- * Generated: 2026-10-17T13:17:43.186Z
+ * Generated: 2026-12-09T07:35:55.639Z
  *
  * 92 Luxo-style expressions organized into 18 families.
  * CSS transforms only - no pupils, opaque eyes with shape transforms.
  */
+
+import { DURATION } from './animation-constants.js';
 
 // ============================================================================
 // TYPES
@@ -1795,7 +1797,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpressionConfig> = {
   },
   'concern': {
     expression: 'concerned',
-    duration: 100,
+    duration: DURATION.FASTER,
     returnTo: 'listening',
   },
   'delight': {
@@ -1805,7 +1807,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpressionConfig> = {
   },
   'warmth': {
     expression: 'warm',
-    duration: 100,
+    duration: DURATION.FASTER,
     returnTo: 'listening',
   },
   'interest': {
@@ -1820,7 +1822,7 @@ export const MICRO_EXPRESSIONS: Record<string, MicroExpressionConfig> = {
   },
   'noticing': {
     expression: 'intrigued',
-    duration: 100,
+    duration: DURATION.FASTER,
     returnTo: 'listening',
   },
 };
@@ -1933,7 +1935,7 @@ export const EXPRESSION_FAMILIES: Record<ExpressionFamily, ExpressionFamilyMeta>
  * Get expression configuration by ID.
  * Returns neutral if expression not found.
  */
-export function getExpression(id: ExpressionId | string): ExpressionConfig {
+export function getExpression(id: string): ExpressionConfig {
   return EXPRESSIONS[id as ExpressionId] ?? EXPRESSIONS.neutral;
 }
 
@@ -1961,7 +1963,7 @@ export function getMicroExpression(id: string): MicroExpressionConfig | null {
 /**
  * Get iOS configuration for an expression.
  */
-export function getIOSConfig(id: ExpressionId | string): IOSExpressionConfig {
+export function getIOSConfig(id: string): IOSExpressionConfig {
   const expr = EXPRESSIONS[id as ExpressionId];
   return expr?.ios ?? EXPRESSIONS.neutral.ios;
 }

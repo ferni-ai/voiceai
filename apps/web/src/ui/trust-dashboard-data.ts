@@ -124,7 +124,7 @@ function isHealth(body: { state?: unknown; score?: unknown; factors?: unknown })
 export function parseTrustTab<T extends TrustTab>(tab: T, body: unknown): TrustTabData[T] | null {
   if (typeof body !== 'object' || body === null) return null;
   if ((body as { hasData?: unknown }).hasData !== true) return null;
-  if (tab === 'health' && !isHealth(body as Record<string, unknown>)) return null;
+  if (tab === 'health' && !isHealth(body)) return null;
   if (tab === 'insights') {
     const latest = (body as { latest?: { insights?: unknown } | null }).latest;
     if (latest && !Array.isArray(latest.insights)) return null;
@@ -134,7 +134,15 @@ export function parseTrustTab<T extends TrustTab>(tab: T, body: unknown): TrustT
 
 /** Escape text recorded from conversation before it goes into innerHTML. */
 export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
+  const text =
+    value === null || value === undefined
+      ? ''
+      : typeof value === 'string'
+        ? value
+        : typeof value === 'number' || typeof value === 'boolean'
+          ? String(value)
+          : JSON.stringify(value);
+  return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

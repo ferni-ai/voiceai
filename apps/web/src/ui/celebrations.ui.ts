@@ -73,7 +73,7 @@ function injectCelebrationStyles(): void {
   style.textContent = `
     /* ========================================
        CELEBRATION EFFECTS
-       Zen-inspired, warm, human-like
+       Zen-inspired, warm, organic
        ======================================== */
 
     /* Warmth glow - candle-like flickering */

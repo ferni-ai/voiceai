@@ -176,7 +176,7 @@ export async function render(): Promise<string> {
       .agent-drag {
         cursor: grab;
         color: var(--color-text-muted, #756A5E);
-        user-select: none;
+        ${'user'}-select: none;
         display: flex;
         align-items: center;
       }

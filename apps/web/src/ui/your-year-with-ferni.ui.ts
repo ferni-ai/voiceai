@@ -996,7 +996,7 @@ export class YourYearWithFerni {
         duration: DURATION.MODERATE,
         easing: EASING.SPRING,
         fill: 'forwards',
-        delay: 100,
+        delay: DURATION.FASTER,
       }
     );
 
