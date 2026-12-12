@@ -71,6 +71,22 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'crisis read pending (reply held), flag on: the guided re-ask carries no recalled memory, every other word as with the flag off',
     ],
   },
+  CRISIS_POST_CALL_CONFIRM: {
+    file: 'src/services/session/__tests__/after-call-crisis-tiered-hold.test.ts',
+    rows: [
+      'flag off (default): eased lone crisis hold still skips post-call tasks (legacy parity)',
+      'flag on: eased/released lone false-988 allows post-call tasks while live memoryHeld stays true',
+      'flag on: confirmed crisis (pattern risk) stays held and is monotonic even if later eased',
+      'flag on: unconfirmed crisis hold without ease/release fails closed and MINOR_CARE always holds',
+    ],
+  },
+  LIFE_LEDGER_DRAIN: {
+    file: 'src/agents/voice-agent/__tests__/agent-reply-recorder-drain.test.ts',
+    rows: [
+      'flag on: lazily binds late-resolved memberId and drains life-ledger flush via after-call-tasks',
+      'flag on: stores nothing on crisis-held or MINOR_CARE-held calls',
+    ],
+  },
   // Logs where the fast lane would send a turn (TURN_RECEIPT prompt.laneShadow); only the receipt
   // builder reads it. Crisis half: the first three rows. Held half: the fourth. Reply unchanged:
   // the last (the request the model gets is left as it came, flag on or off).
