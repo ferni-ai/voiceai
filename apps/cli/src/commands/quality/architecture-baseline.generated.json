@@ -1108,7 +1108,6 @@
   "src/intelligence/user-knowledge/aggregator.ts -> src/services/superhuman/semantic-intelligence/open-loops.ts",
   "src/intelligence/user-knowledge/aggregator.ts -> src/services/superhuman/values-alignment.ts",
   "src/personality/bridge/personality-bridge.ts -> src/intelligence/relationship/types.ts",
-  "src/personas/bundles/ferni/voice-pace-personality.ts -> src/intelligence/voice-pace-adapter.ts",
   "src/personas/moment-detection.ts -> src/intelligence/relationship/types.ts",
   "src/personas/shared/memory-personality-bridge.ts -> src/intelligence/superhuman-memory.ts",
   "src/personas/shared/team-chemistry.ts -> src/intelligence/relationship/types.ts",
