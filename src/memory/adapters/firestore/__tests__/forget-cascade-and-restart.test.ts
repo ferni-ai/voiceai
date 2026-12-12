@@ -409,18 +409,36 @@ describe('hard-delete cascade across all memory stores (#2720)', () => {
       syncedToSpanner: true,
     });
 
+    storeState.docs.set(`${bogle}/unified_memories/um-forget`, {
+      content: 'Discussed divorce settlement details',
+    });
+    storeState.docs.set(`${bogle}/ontology_entities/oe-forget`, {
+      name: 'Mia',
+      summary: 'divorce attorney',
+    });
+    storeState.docs.set('memory_vectors/mv-forget', {
+      metadata: { userId: UID, sourceId: 'd2' },
+      text: 'Mia handles the divorce',
+    });
+    storeState.docs.set(`entity_store/${UID}/entities/ent-forget`, {
+      canonicalName: 'Divorce Mediation',
+    });
+
     vi.resetModules();
     const { forgetTopic, firestoreForgetStore } = await import('../../../recall/forget.js');
     const result = await forgetTopic(UID, 'my divorce', firestoreForgetStore, new Date(), {
       FORGET_DELETES: 'on',
     });
 
-    expect(result).toEqual({ kind: 'forgotten', marked: 3, deleted: 2, hidden: 1 });
+    expect(result).toEqual({ kind: 'forgotten', marked: 3, deleted: 3, hidden: 0 });
     expect(storeState.docs.has(`${bogle}/facts/claim-1`)).toBe(false);
     expect(storeState.docs.has(`${bogle}/dynamic_facts/d1`)).toBe(false);
     expect(storeState.docs.has(`${bogle}/dynamic_facts/df-linked`)).toBe(false);
-    expect(typeof storeState.docs.get(`${bogle}/dynamic_facts/d2`)?.forgottenAt).toBe('string');
-    expect(storeState.docs.get(`${bogle}/dynamic_facts/d2`)?.syncedToSpanner).toBe(false);
+    expect(storeState.docs.has(`${bogle}/dynamic_facts/d2`)).toBe(false);
+    expect(storeState.docs.has(`${bogle}/unified_memories/um-forget`)).toBe(false);
+    expect(storeState.docs.has(`${bogle}/ontology_entities/oe-forget`)).toBe(false);
+    expect(storeState.docs.has('memory_vectors/mv-forget')).toBe(false);
+    expect(storeState.docs.has(`entity_store/${UID}/entities/ent-forget`)).toBe(false);
     expect(indexRemoved.sort()).toEqual([
       'conversation_fact_d1',
       'conversation_fact_d2',
