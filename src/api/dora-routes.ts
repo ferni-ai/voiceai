@@ -55,8 +55,12 @@ export async function handleDORARoutes(
     return true;
   }
 
-  // Webhooks don't require auth (they use signatures)
-  const isWebhook = url.includes('/webhook/');
+  // Only exact webhook POST endpoints bypass admin auth (they use HMAC signatures);
+  // never match on raw req.url so query strings like `?x=/webhook/` cannot bypass auth.
+  const pathname = new URL(url, 'http://localhost').pathname;
+  const isWebhook =
+    method === 'POST' &&
+    (pathname === '/api/dora/webhook/github' || pathname === '/api/dora/webhook/cloudbuild');
 
   // For non-webhooks, require admin authentication for both reads and writes
   if (!isWebhook) {

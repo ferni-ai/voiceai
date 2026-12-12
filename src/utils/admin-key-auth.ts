@@ -25,6 +25,9 @@ export function isValidAdminKey(
   extraKeys?: ReadonlySet<string>
 ): boolean {
   if (!candidate) return false;
+  if (candidate === 'dev-mode') {
+    return process.env.NODE_ENV === 'development';
+  }
   const runtimeAdminKeys = new Set(
     [
       ...(extraKeys ?? []),
@@ -35,8 +38,5 @@ export function isValidAdminKey(
       ...(process.env.ADMIN_KEY ? [process.env.ADMIN_KEY.trim()] : []),
     ].filter(Boolean)
   );
-  if (runtimeAdminKeys.size > 0 && hasMatchingKey(runtimeAdminKeys, candidate)) {
-    return true;
-  }
-  return process.env.NODE_ENV === 'development' && candidate === 'dev-mode';
+  return runtimeAdminKeys.size > 0 && hasMatchingKey(runtimeAdminKeys, candidate);
 }

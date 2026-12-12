@@ -48,6 +48,7 @@ vi.mock('../../services/feature-flags.js', () => ({
 }));
 
 import { handleIntelligentRoutingRoutes } from '../../servers/api/routes/intelligent-routing.js';
+import { handleDORARoutes } from '../dora-routes.js';
 import { handleLLMContentRoutes } from '../llm-content-routes.js';
 import { handleLandingOptimizationRoutes } from '../landing-optimization.routes.js';
 import { handleMusicAnalyticsRoutes } from '../music-analytics-routes.js';
@@ -199,6 +200,19 @@ describe('P0 admin auth hardening', () => {
       success: true,
       flag: { id: 'test-flag', enabled: true, updated: true },
     });
+  });
+
+  it('blocks DORA query-string /webhook/ bypass attempts on GET routes', async () => {
+    const r1 = makeRes();
+    await handleDORARoutes(makeReq('GET', '/api/dora/deployments?x=/webhook/'), r1.res);
+    expect(r1.captured.status).toBe(401);
+
+    const r2 = makeRes();
+    await handleDORARoutes(
+      makeReq('GET', '/api/dora/incidents?x=/webhook/', { 'x-api-key': 'test-member-key' }),
+      r2.res
+    );
+    expect(r2.captured.status).toBe(403);
   });
 
   it('stores transcript length without raw user speech PII and evicts superseded turns', () => {

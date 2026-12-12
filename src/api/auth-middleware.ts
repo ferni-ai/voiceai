@@ -167,7 +167,7 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
   // 3. Check X-Admin-Key (configured ADMIN_KEY/ADMIN_API_KEYS, or 'dev-mode' in development only)
   const adminKeyHeader = getHeader(req, 'X-Admin-Key');
   if (adminKeyHeader && isValidAdminKey(adminKeyHeader, ADMIN_API_KEYS)) {
-    const isDevBypass = IS_DEV && adminKeyHeader === 'dev-mode';
+    const isDevBypass = process.env.NODE_ENV === 'development' && adminKeyHeader === 'dev-mode';
     const devUserId = isDevBypass ? getHeader(req, 'X-User-Id') || 'dev-user' : 'system';
     return {
       userId: devUserId,
