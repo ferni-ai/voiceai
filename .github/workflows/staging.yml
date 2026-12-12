@@ -22,6 +22,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'preview' && github.run_id) || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 env:
   GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_REGION: us-central1
@@ -33,6 +36,7 @@ jobs:
   # ============================================================================
   context:
     name: Determine Context
+    timeout-minutes: 10
     # Unlabelled PRs, and label events for other labels, run nothing.
     if: >-
       github.event_name != 'pull_request' ||
@@ -69,26 +73,28 @@ jobs:
             BRANCH="$REQUESTED_BRANCH"
             IS_PR="false"
           fi
-          
+
           # Sanitize branch name for use in service names
           SAFE_BRANCH=$(echo "$BRANCH" | tr '/' '-' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]//g' | cut -c1-20)
           SHORT_SHA="${GITHUB_SHA::8}"
-          
-          echo "name=$BRANCH" >> $GITHUB_OUTPUT
-          echo "safe_name=$SAFE_BRANCH" >> $GITHUB_OUTPUT
-          echo "short_sha=$SHORT_SHA" >> $GITHUB_OUTPUT
-          # One preview service per PR: each push adds a revision instead of a new
-          # service, and closing the PR deletes it. (Naming by GITHUB_SHA, the
-          # merge commit, left 539 public services behind: the close step looked
-          # for the head SHA and never matched.)
-          if [[ "$IS_PR" == "true" ]]; then
-            echo "service_name=staging-pr-$PR_NUMBER" >> $GITHUB_OUTPUT
-          else
-            echo "service_name=staging-$SHORT_SHA" >> $GITHUB_OUTPUT
-          fi
-          echo "is_pr=$IS_PR" >> $GITHUB_OUTPUT
-          echo "env_name=staging-$SAFE_BRANCH" >> $GITHUB_OUTPUT
-          
+
+          {
+            echo "name=$BRANCH"
+            echo "safe_name=$SAFE_BRANCH"
+            echo "short_sha=$SHORT_SHA"
+            # One preview service per PR: each push adds a revision instead of a new
+            # service, and closing the PR deletes it. (Naming by GITHUB_SHA, the
+            # merge commit, left 539 public services behind: the close step looked
+            # for the head SHA and never matched.)
+            if [[ "$IS_PR" == "true" ]]; then
+              echo "service_name=staging-pr-$PR_NUMBER"
+            else
+              echo "service_name=staging-$SHORT_SHA"
+            fi
+            echo "is_pr=$IS_PR"
+            echo "env_name=staging-$SAFE_BRANCH"
+          } >> "$GITHUB_OUTPUT"
+
           echo "Branch: $BRANCH"
           echo "Safe name: $SAFE_BRANCH"
           echo "Environment: staging-$SAFE_BRANCH"
@@ -101,6 +107,7 @@ jobs:
     # GitHub-hosted on purpose: this job holds GCP_SA_KEY, and the self-hosted CI
     # runner runs PR code with docker (root) access. See ci.yml.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # The repo's default token is read-only; this job's PR comment step needs write.
     permissions:
       contents: read
@@ -118,24 +125,15 @@ jobs:
       url: ${{ steps.deploy.outputs.url }}
     outputs:
       url: ${{ steps.deploy.outputs.url }}
-    
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-        with:
-          project_id: ${{ env.GCP_PROJECT_ID }}
-
-      - name: Configure Docker
-        run: gcloud auth configure-docker gcr.io
-
+      # ── Build Phase (ZERO GCP credentials in env/ADC) ───────────────────────
+      # PR code, dependencies, design-system build, and docker build execute
+      # strictly before GCP authentication so untrusted code never sees
+      # GCP_SA_KEY (mirrors deploy-production.yml).
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -147,7 +145,7 @@ jobs:
 
       - name: Build design-system (required for Docker)
         run: |
-          pnpm install --no-frozen-lockfile
+          pnpm install --frozen-lockfile --ignore-scripts
           node design-system/build.js
 
       - name: Free runner disk space
@@ -164,35 +162,54 @@ jobs:
         uses: ./.github/actions/docker-hub-mirror
 
       - name: Build staging image
+        env:
+          SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
           docker build \
-            --build-arg BUILD_SHA=${{ github.sha }} \
+            --build-arg BUILD_SHA="$GITHUB_SHA" \
             --build-arg NODE_ENV=staging \
-            -t gcr.io/${{ env.GCP_PROJECT_ID }}/john-bogle-ui:staging-${{ needs.context.outputs.short_sha }} \
+            -t "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA" \
             -f docker/Dockerfile.ui .
 
+      # ── Push & Deploy Phase (GCP credentials loaded strictly after build) ───
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker gcr.io --quiet
+
       - name: Push staging image
+        env:
+          SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
-          docker push gcr.io/${{ env.GCP_PROJECT_ID }}/john-bogle-ui:staging-${{ needs.context.outputs.short_sha }}
+          docker push "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA"
 
       - name: Deploy to staging
         id: deploy
+        env:
+          SERVICE_NAME: ${{ needs.context.outputs.service_name }}
+          SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
-          SERVICE_NAME="${{ needs.context.outputs.service_name }}"
-          
-          gcloud run deploy $SERVICE_NAME \
-            --image gcr.io/${{ env.GCP_PROJECT_ID }}/john-bogle-ui:staging-${{ needs.context.outputs.short_sha }} \
-            --region ${{ env.GCP_REGION }} \
+          gcloud run deploy "$SERVICE_NAME" \
+            --image "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA" \
+            --region "$GCP_REGION" \
             --platform managed \
             --allow-unauthenticated \
-            --service-account staging-preview@${{ env.GCP_PROJECT_ID }}.iam.gserviceaccount.com \
+            --service-account "staging-preview@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
             --memory 1Gi \
             --cpu 1 \
             --timeout 300 \
             --concurrency 20 \
             --min-instances 0 \
             --max-instances 2 \
-            --set-env-vars "NODE_ENV=staging,BUILD_SHA=${{ github.sha }},LIVEKIT_URL=wss://dev-8sm1ba0z.livekit.cloud,AGENT_NAME=voice-agent-dev,FIRESTORE_DATABASE=ferni-dev" \
+            --set-env-vars "NODE_ENV=staging,BUILD_SHA=$GITHUB_SHA,LIVEKIT_URL=wss://dev-8sm1ba0z.livekit.cloud,AGENT_NAME=voice-agent-dev,FIRESTORE_DATABASE=ferni-dev" \
             --set-secrets "LIVEKIT_API_KEY=livekit-dev-api-key:latest,LIVEKIT_API_SECRET=livekit-dev-api-secret:latest"
           # 1Gi, as in production: the neural speaker model adds ~200-270 MB RSS.
           # Previews are public, so they run as staging-preview, a service account
@@ -206,12 +223,12 @@ jobs:
           # FIRESTORE_DATABASE=ferni-dev matches the dev agent too: without it the
           # preview's web/API used the prod '(default)' database while the agent it
           # dispatches to wrote ferni-dev (preview-dev-database.test.ts).
-          
-          URL=$(gcloud run services describe $SERVICE_NAME \
-            --region=${{ env.GCP_REGION }} \
+
+          URL=$(gcloud run services describe "$SERVICE_NAME" \
+            --region="$GCP_REGION" \
             --format="value(status.url)")
-          
-          echo "url=$URL" >> $GITHUB_OUTPUT
+
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Staging deployed to: $URL"
           echo "🚀 Staging deployed to: $URL" >> "$GITHUB_STEP_SUMMARY"
 
@@ -223,34 +240,35 @@ jobs:
         uses: actions/github-script@v9
         env:
           BRANCH: ${{ needs.context.outputs.branch }}
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
         with:
           script: |
-            const url = '${{ steps.deploy.outputs.url }}';
-            const sha = '${{ github.sha }}'.substring(0, 8);
-            
+            const url = process.env.DEPLOY_URL;
+            const sha = context.sha.substring(0, 8);
+
             const body = `## 🚀 Staging Deployment Ready
-            
+
             | Environment | URL |
             |-------------|-----|
             | Staging | [${url}](${url}) |
-            
+
             **Commit:** \`${sha}\`
             **Branch:** \`${process.env.BRANCH}\`
-            
+
             ---
             <sub>This deployment will be cleaned up when the PR is closed.</sub>`;
-            
+
             // Find existing comment
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
             });
-            
-            const botComment = comments.find(c => 
+
+            const botComment = comments.find(c =>
               c.user.type === 'Bot' && c.body.includes('Staging Deployment Ready')
             );
-            
+
             if (botComment) {
               await github.rest.issues.updateComment({
                 owner: context.repo.owner,
@@ -273,15 +291,17 @@ jobs:
   smoke-tests:
     name: Smoke Tests
     runs-on: ${{ fromJSON((vars.CI_RUNNER && github.event_name == 'pull_request' && vars.CI_PR_RUNNER) || vars.CI_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    permissions: {}
     needs: [context, deploy-staging]
-    
+
     steps:
       - name: Health check
+        env:
+          URL: ${{ needs.deploy-staging.outputs.url }}
         run: |
-          URL="${{ needs.deploy-staging.outputs.url }}"
-          
           echo "Testing $URL..."
-          
+
           # Health check
           if curl -sf "$URL/health" > /dev/null; then
             echo "✅ Health check passed"
@@ -289,7 +309,7 @@ jobs:
             echo "❌ Health check failed"
             exit 1
           fi
-          
+
           # Homepage loads
           if curl -sf "$URL/" > /dev/null; then
             echo "✅ Homepage loads"
@@ -299,9 +319,9 @@ jobs:
           fi
 
       - name: API smoke test
+        env:
+          URL: ${{ needs.deploy-staging.outputs.url }}
         run: |
-          URL="${{ needs.deploy-staging.outputs.url }}"
-          
           # Test a few API endpoints
           curl -sf "$URL/api/agents" > /dev/null && echo "✅ /api/agents" || echo "❌ /api/agents failed"
           curl -sf "$URL/api/flags" > /dev/null && echo "✅ /api/flags" || echo "❌ /api/flags failed"

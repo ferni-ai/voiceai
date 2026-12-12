@@ -116,7 +116,7 @@ export function getFoundersJourneyStyles(): string {
       font-weight: 600;
       letter-spacing: 0.15em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-2, 8px);
     }
 

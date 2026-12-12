@@ -22,9 +22,11 @@ import {
   generateComplianceScript,
 } from '../../tools/domains/telephony/compliance.js';
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
+import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
 import { noteDialled } from './dial-marker.js';
-import { onBehalfDispatchFor, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { onBehalfDispatchFor, onBehalfRoom, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { withPriorCalls } from './prior-calls.js';
 import { holdForCallHours } from './deferred-calls.js';
 import { assertNotOptedOut } from './first-dial-opt-out.js';
 import { awaitAgent, endCallWithNoAgent, isAgentNotJoined } from './agent-join.js';
@@ -171,23 +173,20 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     // ==========================================================================
     let enrichedMessage: EnrichedMessage | undefined;
 
-    // Only enrich for personal calls with brief purposes
-    if (request.callType === 'personal' && this.shouldEnrichMessage(request.purpose)) {
+    // Only enrich for personal calls with brief purposes. CALL_VOICEMAIL_THEIR_WORDS: nothing reads
+    // it (the voicemail words the user's message itself), so no model call before dialing.
+    if (
+      request.callType === 'personal' &&
+      !flagOn('CALL_VOICEMAIL_THEIR_WORDS') &&
+      this.shouldEnrichMessage(request.purpose)
+    ) {
       log.info({ chars: request.purpose.length }, 'Enriching the message for delivery');
 
       const enrichmentContext: EnrichmentContext = {
         originalMessage: request.purpose,
-        relationship: {
-          contactName: contact.name,
-          relationship: contact.relationship || 'friend',
-        },
-        sender: {
-          userName: request.userName,
-        },
-        settings: {
-          isVoicemail: false,
-          maxLength: 'medium',
-        },
+        relationship: { contactName: contact.name, relationship: contact.relationship || 'friend' },
+        sender: { userName: request.userName },
+        settings: { isVoicemail: false, maxLength: 'medium' },
       };
 
       enrichedMessage = await enrichMessage(enrichmentContext);
@@ -202,7 +201,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     }
 
     // The user's own request, relayed in the third person (outbound-call-context.ts); the enriched
-    // message ("Hey Alex! It's Sam...") is in their voice, so only the Twilio voicemail gets it.
+    // message ("Hey Alex! It's Sam...") is in their voice, so nothing on the call ever gets it.
     const { script: scriptTemplate, type: scriptType } = selectScript(contact, request.purpose);
 
     const script = buildCallScript(scriptTemplate, {
@@ -287,7 +286,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     request: OnBehalfCallRequest,
     script: string
   ): Promise<string> {
-    const roomName = `onbehalf-${callId}`;
+    const roomName = onBehalfRoom(callId);
 
     // Store rich metadata for the agent
     const metadata = JSON.stringify({
@@ -353,12 +352,11 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       // Determine agent name based on environment
       const agentName = process.env.AGENT_NAME || 'voice-agent';
 
-      // Dispatch the agent with full call context in metadata
+      // Dispatch the agent with full call context in metadata, signed whole (earlier calls too)
       // The agent will read this metadata and behave as an outbound caller
+      const dispatch = await withPriorCalls(onBehalfDispatchFor(callId, request, script));
       await agentDispatch.createDispatch(roomName, agentName, {
-        metadata: JSON.stringify(
-          signOnBehalfDispatch(onBehalfDispatchFor(callId, request, script))
-        ),
+        metadata: JSON.stringify(signOnBehalfDispatch(dispatch)),
       });
 
       log.info({ roomName, callId, agentName }, '✅ On-behalf agent dispatched successfully');

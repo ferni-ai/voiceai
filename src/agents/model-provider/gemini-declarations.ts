@@ -33,6 +33,7 @@ import * as google from '@livekit/agents-plugin-google';
 import { appendOnlyToolsEnabled, isEssentialTool } from '../../config/tool-config.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stablePrefixEnabled } from '../multi-agent/agent-instructions.js';
+import { cacheWarmPrimaryEnabled, canonicalizeDeclarations } from './prefix-cache.js';
 
 const log = createLogger({ module: 'GeminiDeclarations' });
 
@@ -94,11 +95,13 @@ export class DeclarationCache {
     toolCtx: llm.ToolContext,
     env: Record<string, string | undefined> = process.env
   ): FunctionDeclaration[] {
+    const canonical = cacheWarmPrimaryEnabled(env);
     const stable = stablePrefixEnabled(env);
     const arrival = appendOnlyToolsEnabled(env);
     // In arrival order the key carries the order: same set, other order, other request.
     const order = arrival ? `arrival:${Object.keys(toolCtx.functionTools).join(',')}|` : '';
-    const key = `${order}${stable ? 'stable:' : ''}${toolSetSignature(toolCtx)}`;
+    const mode = canonical ? 'canonical:' : stable ? 'stable:' : '';
+    const key = `${order}${mode}${toolSetSignature(toolCtx)}`;
     const cached = this.sets.get(key);
     if (cached) {
       this.sets.delete(key); // most recently used goes last
@@ -108,9 +111,11 @@ export class DeclarationCache {
     const converted = this.convert(toolCtx);
     const declarations = arrival
       ? inArrivalOrder(converted, toolCtx)
-      : stable
-        ? essentialFirst(converted)
-        : converted;
+      : canonical
+        ? canonicalizeDeclarations(converted)
+        : stable
+          ? essentialFirst(converted)
+          : converted;
     this.conversions += 1;
     this.sets.set(key, declarations);
     if (this.sets.size > this.maxSets) {

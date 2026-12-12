@@ -18,6 +18,7 @@
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { flagOn } from '../../config/env-flag.js';
 import type {
   CallObjective,
   CallType,
@@ -52,6 +53,8 @@ export interface OnBehalfDispatch {
   userPreferences?: unknown;
   /** The missed call this one retries; a retry is never retried. Signed with the rest. */
   retryOf?: string;
+  /** How the last calls to this number ended (ON_BEHALF_PRIOR_CALLS); signed with the rest. */
+  lastCalls?: LastCall[];
   /** When signDispatch signed it (epoch ms); covered by the signature. */
   signedAt?: number;
   /** HMAC from a trusted dispatcher; see signOnBehalfDispatch. */
@@ -59,6 +62,9 @@ export interface OnBehalfDispatch {
 }
 
 export type OnBehalfDispatchInput = Omit<OnBehalfDispatch, 'type' | 'session_id'>;
+
+/** The LiveKit room an on-behalf call is dispatched to and runs in. */
+export const onBehalfRoom = (callId: string): string => `onbehalf-${callId}`;
 
 export function buildOnBehalfDispatch(input: OnBehalfDispatchInput): OnBehalfDispatch {
   return { type: 'on_behalf_call', session_id: `onbehalf:${input.callId}`, ...input };
@@ -270,6 +276,9 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
   return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
+const strings = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : undefined;
+
 /**
  * Read a dispatch payload. Returns null when it can't be reported back to a
  * requester. Also accepts the older shape with a top-level userId/userName, so
@@ -322,16 +331,154 @@ interface CallBackground {
  * dispatch does not start holding the user's words. Non-strings are ignored.
  */
 export function callBackgroundOf(rawJobMetadata: string): CallBackground {
-  let signed: Record<string, unknown>;
-  try {
-    signed = asObject(JSON.parse(rawJobMetadata));
-  } catch {
-    return {};
-  }
+  const signed = signedObjectOf(rawJobMetadata);
   const relationship = str(asObject(signed.contact).relationship);
-  const additionalContext = str(asObject(signed.userPreferences).additionalContext);
+  const { additionalContext } = preferencesIn(signed);
   return {
     ...(relationship ? { relationship } : {}),
     ...(additionalContext ? { additionalContext } : {}),
   };
+}
+
+const signedObjectOf = (raw: string): Record<string, unknown> => {
+  try {
+    return asObject(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+};
+
+/** What the requester said about the call (call-on-behalf-schema.ts userPreferences), as signed. */
+export interface CallPreferences {
+  additionalContext?: string;
+  preferredTimes?: string[];
+  constraints?: string[];
+}
+
+/** The ONE reader of a signed dispatch's userPreferences (callBackgroundOf, callPreferencesOf). */
+function preferencesIn(signed: Record<string, unknown>): CallPreferences {
+  const said = asObject(signed.userPreferences);
+  const additionalContext = str(said.additionalContext);
+  const preferredTimes = strings(said.preferredTimes);
+  const constraints = strings(said.constraints);
+  return {
+    ...(additionalContext ? { additionalContext } : {}),
+    ...(preferredTimes?.length ? { preferredTimes } : {}),
+    ...(constraints?.length ? { constraints } : {}),
+  };
+}
+
+/**
+ * The requester's own words about the call, from a dispatch exactly as signed, for its retry
+ * (CALL_RETRY_ASKS_FIRST, owner 2026-11-26: the retry carries the first call's whole reason).
+ * The caller checks the signature first. Like callBackgroundOf, read here and never kept by
+ * parseOnBehalfDispatch (#4497). Non-strings are ignored.
+ */
+export function callPreferencesOf(rawJobMetadata: string): CallPreferences {
+  return preferencesIn(signedObjectOf(rawJobMetadata));
+}
+
+/** How an earlier call to the same number ended, as the next call may know it. */
+export type LastCallStatus = 'answered' | 'voicemail' | 'no_answer';
+const LAST_CALL_STATUSES: readonly LastCallStatus[] = ['answered', 'voicemail', 'no_answer'];
+
+/**
+ * One earlier call to the same number (ON_BEHALF_PRIOR_CALLS). The owner's decision
+ * (2026-11-29) is the whole contract: when it was, how it ended, whether a voicemail was
+ * left, and what the requester asked Ferni to pass on or ask. Never anything the person
+ * called said, and never a contact note.
+ */
+export interface LastCall {
+  at: number;
+  status: LastCallStatus;
+  voicemailLeft?: true;
+  /** The requester's own words for that call, one line, capped. */
+  ownerPurpose?: string;
+}
+
+/** The most earlier calls a dispatch carries. */
+export const MAX_LAST_CALLS = 2;
+const OWNER_PURPOSE_MAX_CHARS = 160;
+
+/**
+ * The one allowlist a LastCall is built through, by the server from a stored result
+ * (prior-calls.ts) and by the agent from a signed dispatch (priorCallsIn): these four
+ * fields, each checked, and nothing else. Undefined when the time or status is not one.
+ */
+export function lastCallFrom(fields: {
+  at: unknown;
+  status: unknown;
+  voicemailLeft: unknown;
+  ownerPurpose: unknown;
+}): LastCall | undefined {
+  const status = LAST_CALL_STATUSES.find((s) => s === fields.status);
+  const at = typeof fields.at === 'number' && Number.isFinite(fields.at) ? fields.at : 0;
+  if (!status || at <= 0) return undefined;
+  const purpose = str(fields.ownerPurpose).replace(/\s+/g, ' ').trim();
+  const left = status === 'voicemail' && fields.voicemailLeft === true;
+  return {
+    at,
+    status,
+    ...(left && { voicemailLeft: true as const }),
+    ...(purpose && { ownerPurpose: purpose.slice(0, OWNER_PURPOSE_MAX_CHARS) }),
+  };
+}
+
+/**
+ * The earlier calls a dispatch carries (ON_BEHALF_PRIOR_CALLS), from the job metadata exactly
+ * as dispatched, each rebuilt through lastCallFrom, and the requester's zone to say their days
+ * in. The caller checks the signature first: room metadata merged into the parsed object is not
+ * signed. Like callBackgroundOf, read here and never kept by parseOnBehalfDispatch.
+ */
+export function priorCallsIn(rawJobMetadata: string): { lastCalls: LastCall[]; timezone: string } {
+  const signed = signedObjectOf(rawJobMetadata);
+  const listed: unknown[] = Array.isArray(signed.lastCalls) ? signed.lastCalls : [];
+  const lastCalls = listed.slice(0, MAX_LAST_CALLS).flatMap((entry) => {
+    const c = asObject(entry);
+    const call = lastCallFrom({
+      at: c.at,
+      status: c.status,
+      voicemailLeft: c.voicemailLeft,
+      ownerPurpose: c.ownerPurpose,
+    });
+    return call ? [call] : [];
+  });
+  return { lastCalls, timezone: str(asObject(signed.requester).timezone) || 'UTC' };
+}
+
+/** How long this process keeps a verified call: call-retry.ts's dispatches, and its words below. */
+export const VERIFIED_CALL_TTL_MS = 24 * 60 * 60 * 1000;
+
+// The verified first call's preferences, by callId, from job start until its retry decision
+// (call-retry.ts takes them, once). The parsed call state never holds them; this keeps only
+// them, only with the retry asking first, for at most VERIFIED_CALL_TTL_MS and at most
+// MAX_KEPT_CALLS calls (the oldest goes first).
+const retryPreferences = new Map<string, { said: CallPreferences; at: number }>();
+const MAX_KEPT_CALLS = 100;
+
+/**
+ * Keep a verified call's preferences for its retry (metadata-parser.ts, after the signature
+ * checked out). Nothing is kept unless CALL_FOLLOWTHROUGH and CALL_RETRY_ASKS_FIRST are on.
+ */
+export function keepPreferencesForRetry(callId: string, signedRaw: string | undefined): void {
+  if (!signedRaw || !flagOn('CALL_FOLLOWTHROUGH') || !flagOn('CALL_RETRY_ASKS_FIRST')) return;
+  const now = Date.now();
+  for (const [id, kept] of retryPreferences) {
+    if (now - kept.at > VERIFIED_CALL_TTL_MS) retryPreferences.delete(id);
+  }
+  retryPreferences.delete(callId);
+  const said = callPreferencesOf(signedRaw);
+  if (Object.keys(said).length === 0) return;
+  if (retryPreferences.size >= MAX_KEPT_CALLS) {
+    const oldest = retryPreferences.keys().next().value;
+    if (oldest !== undefined) retryPreferences.delete(oldest);
+  }
+  retryPreferences.set(callId, { said, at: now });
+}
+
+/** Take the preferences kept for this call's retry: they are gone after. Empty when none. */
+export function takePreferencesForRetry(callId: string): CallPreferences {
+  const kept = retryPreferences.get(callId);
+  retryPreferences.delete(callId);
+  return kept && Date.now() - kept.at <= VERIFIED_CALL_TTL_MS ? kept.said : {};
 }

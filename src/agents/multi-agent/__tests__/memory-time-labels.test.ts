@@ -123,8 +123,9 @@ describe('when they last talked (lastCallAwareness)', () => {
     const sameNight = lastCallAwareness(tenPmToElevenPm, ISSUE_SUMMARY, OFF);
     expect(sameNight[0]).toBe('You talked earlier today.');
     expect(sameNight[1]).toMatch(/^You already talked today, .* \("How did that go\?"\)/);
+    // No zone: a calendar count would be UTC's day, not theirs (#4648). Time passed instead.
     const noZone = lastCallAwareness({ at: WED_8PM, now: THU_11PM }, ISSUE_SUMMARY, OFF);
-    expect(noZone[0]).toBe('You talked yesterday.');
+    expect(noZone[0]).toBe('Your last call was about a day ago.');
   });
 
   it('a call two minutes ago, at night, is minutes ago, never earlier today or this morning', () => {

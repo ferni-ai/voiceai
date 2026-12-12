@@ -15,6 +15,7 @@ import { onCallResultChange, onFollowUpActionChange } from '../data-layer/hooks/
 import { callResultDetails, callResultTextOn, tellOwnerAboutCall } from './call-result-text.js';
 import { ownerEmailWords, tellOwnerOnce } from './call-result-once.js';
 import { callResultLiveReportOn, reportCallResultLive } from './call-result-live.js';
+import { emailAchievedLines } from './call-report-honest.js';
 import { resultRoomName, roomToTell } from './owner-room.js';
 import { notePushOutcome } from './delivery/push-outcome.js';
 import { logCallResultOutcome } from '../follow-through/index.js';
@@ -23,6 +24,7 @@ import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telep
 import { voicemailWords } from './voicemail-outcome.js';
 import { completedAtFor, contactForOwner, type StepOutcome } from './call-result-words.js';
 import { callResultExpireAt } from './call-result-expiry.js';
+import { writeCallResult } from './call-result-watchdog.js';
 import { callbackEventFor } from './callback-calendar-event.js';
 import { userTimezone } from './call-hours-guard.js';
 import {
@@ -74,8 +76,8 @@ interface FollowUpAction {
 // In-memory store for development/testing
 const callResultStore = new Map<string, StoredCallResult>();
 
-/** Store a call result in Firestore (with in-memory fallback) */
-async function storeCallResult(result: StoredCallResult): Promise<void> {
+/** Store a call result in Firestore (with in-memory fallback); false: a no-report lost to a real result */
+async function storeCallResult(result: StoredCallResult): Promise<boolean> {
   try {
     const { getFirestoreDb } = await import('../superhuman/firestore-utils.js').catch(() => ({
       getFirestoreDb: null,
@@ -86,13 +88,9 @@ async function storeCallResult(result: StoredCallResult): Promise<void> {
     if (db) {
       // A Date, not an ISO string: Firestore's TTL (call-result-expiry.ts) reads only a Timestamp.
       const clean = { ...cleanForFirestore(result), expireAt: callResultExpireAt() };
-      await db
-        .collection('bogle_users')
-        .doc(result.userId)
-        .collection('on_behalf_calls')
-        .doc(result.callId)
-        // Only the result's own fields: told.* (call-result-once.ts) and delivered survive a second capture.
-        .set(clean, { mergeFields: Object.keys(clean) });
+      const ref = db.collection('bogle_users').doc(result.userId).collection('on_behalf_calls').doc(result.callId); // prettier-ignore
+      // Only the result's own fields: told.* (call-result-once.ts) and delivered survive a second capture.
+      if (!(await writeCallResult(db, ref, clean))) return false; // CALL_RESULT_WATCHDOG
 
       void onCallResultChange(
         result.userId,
@@ -101,10 +99,7 @@ async function storeCallResult(result: StoredCallResult): Promise<void> {
           callId: result.callId,
           contactName: result.request.contactName || result.request.contactQuery,
           purpose: result.request.purpose,
-          outcome:
-            result.outcome.status === 'completed'
-              ? 'answered'
-              : (result.outcome.status as 'voicemail' | 'busy' | 'no_answer' | 'failed'),
+          outcome: result.outcome.status === 'completed' ? 'answered' : result.outcome.status, // 'unconfirmed' stays: never indexed as failed
           summary: result.outcome.transcriptSummary || result.outcome.outcome,
           nextSteps: result.outcome.actionItems?.join('; '),
           capturedAt: result.capturedAt,
@@ -124,6 +119,7 @@ async function storeCallResult(result: StoredCallResult): Promise<void> {
       'Firestore unavailable, stored in memory'
     );
   }
+  return true;
 }
 
 /** Get a stored call result */
@@ -355,7 +351,7 @@ export async function captureCallResult(
     };
 
     // 2. Store the result, 3. follow-up actions (keyed by callId, so a second capture rewrites them)
-    await storeCallResult(result);
+    if (!(await storeCallResult(result))) return; // the call already reported (call-result-watchdog.ts)
     createFollowUpActions(request.userId, callId, outcome, request);
 
     // 4. Tell the owner, each channel once per call (call-result-once.ts): live (CALL_RESULT_LIVE_REPORT),
@@ -532,9 +528,7 @@ function buildCallResultEmailContent(
 
   // What happened (on, #4468: a missed call is said once, by name, under "What happened")
   if (outcome.objectiveAchieved) {
-    lines.push(
-      `Great news - I was able to ${purpose.toLowerCase().replace(/^(say|tell|wish|let them know)/i, 'pass along your message to')}`
-    );
+    lines.push(...emailAchievedLines(purpose)); // CALL_REPORT_HONEST on: none; see What happened
   } else if (outcome.status === 'voicemail') {
     lines.push(voicemailWords(outcome.voicemailLeft, contactName).emailLine);
   } else if (outcome.status === 'no_answer' && !callbackMeansAskedOn()) {

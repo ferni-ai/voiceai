@@ -32,6 +32,7 @@ import { voice } from '@livekit/agents';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { setPlayoutHeld } from '../shared/playout-hold.js';
+import { holdBypassedFor } from './crisis-hold-bypass.js';
 import { speechPausedForCaller } from './interruption-config.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import { ensureResumeBuffer, ResumeBufferOutput } from './resume-buffer.js';
@@ -134,7 +135,9 @@ export function liveCallSoftPause(
     pause: () => {
       const audio = output.output.audio;
       if (!audio?.canPause || !currentReplyInterruptible(session)) return false;
-      audio.pause();
+      if (audio instanceof ResumeBufferOutput)
+        audio.pauseNow(); // sustained speech: never held
+      else audio.pause();
       setPlayoutHeld(session, true);
       return true;
     },
@@ -154,7 +157,12 @@ export function liveCallSoftPause(
   if (!soft) return undefined;
   const events = input.sessionWithEvents as { on: (event: string, handler: Handler) => void };
   const wrap = () =>
-    ensureResumeBuffer(output, (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'), env);
+    ensureResumeBuffer(
+      output,
+      (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'),
+      env,
+      holdBypassedFor(sessionId)
+    );
   // A session with no audio output can't pause: the fast path interrupts, as with the flag off.
   if (!wrap()) {
     soft.log?.({ event: 'no-output' });
@@ -176,4 +184,18 @@ export function onBargeInVerdict(
   const event = voice.AgentSessionEventTypes.OverlappingSpeech;
   events.on(event, handler as Handler);
   input.sessionEventHandlers.push({ event, handler: handler as Handler });
+}
+
+/**
+ * BARGE_IN_PAUSE_HOLD: a verdict that the overlap is a backchannel (isInterruption false) ends the
+ * held pause for good, so the reply plays straight on with no pause and no replay.
+ */
+export function cancelHoldOnBackchannel(input: LiveCallBehaviorsInput): void {
+  if (!flagOn('BARGE_IN_PAUSE_HOLD')) return;
+  const { session } = input;
+  onBargeInVerdict(input, (ev) => {
+    if ((ev as { isInterruption?: boolean })?.isInterruption !== false) return;
+    const { audio } = session.output;
+    if (audio instanceof ResumeBufferOutput) audio.cancelHold();
+  });
 }

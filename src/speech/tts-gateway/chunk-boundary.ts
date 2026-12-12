@@ -23,6 +23,7 @@ import {
   TITLE_ABBREVIATIONS,
   GENERAL_ABBREVIATIONS,
 } from '../../ssml/constants/common-abbreviations.js';
+import { isCommonWord, isWordName } from '../../utils/caller-name.js';
 
 /** Lowercase lookups, split by whether the abbreviation can ever end a sentence. */
 const TITLE_WORDS = new Set(TITLE_ABBREVIATIONS);
@@ -154,8 +155,85 @@ export function findChunkEnd(buffer: string, minLength: number): number | null {
 }
 
 /** Characters that will be spoken: markup (<...>, [...]) removed. */
+function spokenText(text: string): string {
+  return text.replace(/<[^>]*>|\[[^\]]*\]/g, '').trim();
+}
+
 function spokenLength(text: string): number {
-  return text.replace(/<[^>]*>|\[[^\]]*\]/g, '').trim().length;
+  return spokenText(text).length;
+}
+
+/** Capitalized words that follow a greeting/discourse opener but are not a person's name. */
+const NON_NAME_FOLLOWERS = new Set(
+  (
+    'i im ive ill id so look listen okay ok well yeah yes no oh wait sorry thanks thank ' +
+    'there you everyone everybody all guys again good morning afternoon evening night ' +
+    'just quick real this that what how'
+  ).split(' ')
+);
+
+/** Single capitalized openers that are everyday words/interjections, not a bare caller name. */
+const NON_VOCATIVE_OPENERS = new Set(
+  (
+    'right listen look man yep yup huh wow aw ah hmm hm mm whoa oof ugh phew ' +
+    'cool nice fair true exactly absolutely awesome amazing perfect brilliant wonderful ' +
+    'lovely morning afternoon evening bye goodbye welcome gotcha agreed interesting wild crazy'
+  ).split(' ')
+);
+
+const GREETING_PREFIX =
+  /^(?:(?:oh|ah|well|okay|ok),?\s+)?(?:good\s+(?:morning|afternoon|evening)|morning|afternoon|evening|hey|hi|hiya|hello)(?:,\s*|\s+)/i;
+const DISCOURSE_PREFIX =
+  /^(?:yes|yeah|no|well|okay|ok|oh|ah|right|sure|thanks|sorry|honestly|listen|look|wait|man)(?:,\s*|\s+)/i;
+const BARE_TIME_GREETING =
+  /^(?:(?:oh|ah|well|okay|ok),?\s+)?good\s+(?:morning|afternoon|evening)$/i;
+const BARE_ANY_GREETING =
+  /^(?:(?:oh|ah|well|okay|ok),?\s+)?(?:good\s+(?:morning|afternoon|evening)|morning|afternoon|evening|hey|hi|hiya|hello)$/i;
+const SINGLE_NAME = /^\p{Lu}[\p{L}'’-]*$/u;
+
+function isBareGreeting(text: string): boolean {
+  const spoken = spokenText(text);
+  if (!spoken || /\?["'”’)\]]*$/.test(spoken)) return false;
+  return BARE_ANY_GREETING.test(spoken.replace(/[.,!—–;:]+$/, '').trim());
+}
+
+/**
+ * True when `prefix` is a short opening vocative or greeting-with-name
+ * ("Hey Seth. ", "Seth. ", "Morning, Seth. ", "Good morning, Seth, ",
+ * "Yes, Seth. ") that should stay attached to the clause that follows it
+ * rather than being pushed alone to Cartesia with max_buffer_delay_ms: 0.
+ * Questions ("Hey Seth? ", "Friday? ") are never held here.
+ */
+export function isShortVocativeOpening(prefix: string): boolean {
+  const spoken = spokenText(prefix);
+  if (!spoken || /\?["'”’)\]]*$/.test(spoken)) return false;
+  const core = spoken.replace(/[.,!—–;:]+$/, '').trim();
+  if (!core) return false;
+  // Bare "Good morning," / "Good morning." stays attached to a following name or clause.
+  if (BARE_TIME_GREETING.test(core)) return true;
+  const afterGreeting = GREETING_PREFIX.exec(core);
+  if (afterGreeting) {
+    const name = core.slice(afterGreeting[0].length);
+    return (
+      SINGLE_NAME.test(name) && !NON_NAME_FOLLOWERS.has(name.toLowerCase().replace(/['’]/g, ''))
+    );
+  }
+  const afterDiscourse = DISCOURSE_PREFIX.exec(core);
+  if (afterDiscourse) {
+    const name = core.slice(afterDiscourse[0].length);
+    return (
+      SINGLE_NAME.test(name) &&
+      !NON_NAME_FOLLOWERS.has(name.toLowerCase().replace(/['’]/g, '')) &&
+      !isCommonWord(name) &&
+      !isWordName(name)
+    );
+  }
+  if (SINGLE_NAME.test(core)) {
+    return (
+      !isCommonWord(core) && !isWordName(core) && !NON_VOCATIVE_OPENERS.has(core.toLowerCase())
+    );
+  }
+  return false;
 }
 
 /**
@@ -171,26 +249,55 @@ const CLAUSE_END = /(?<![0-9])(,|;|:|—|–|\.\.\.|…)(?:\s|$)/g;
  * whole first sentence ("Friday? That's, what, forty-eight hours from now..."
  * waits for "now..."); a clause is enough to start speaking, and the
  * continuation keeps the pacing and intonation continuous across the cut.
- * Takes the earliest sentence end, or clause break at or after minLength.
+ * Takes the earliest sentence end, or clause break at or after minLength,
+ * skipping short opening vocatives ("Hey Seth. ", "Good morning, Seth, ") so
+ * the name is not isolated into a standalone micro-push.
  */
 export function findFirstChunkEnd(buffer: string, minLength: number): number | null {
   if (buffer.length < minLength) return null;
   const candidates: number[] = [];
-  const sentenceEnd = findSentenceEnd(buffer); // abbreviation-safe (#177)
-  if (sentenceEnd !== null) candidates.push(sentenceEnd);
+  let skippedEnd = 0;
+  while (skippedEnd < buffer.length) {
+    const sentenceEnd = findSentenceEnd(buffer, skippedEnd); // abbreviation-safe (#177)
+    if (sentenceEnd === null) break;
+    const seg = buffer.slice(skippedEnd, sentenceEnd);
+    if (isShortVocativeOpening(seg) || (skippedEnd > 0 && isBareGreeting(seg))) {
+      skippedEnd = sentenceEnd;
+      continue;
+    }
+    candidates.push(sentenceEnd);
+    break;
+  }
   for (const m of buffer.matchAll(CLAUSE_END)) {
     const end = (m.index ?? 0) + m[0].length;
+    if (end <= skippedEnd) continue;
+    const prefix = buffer.slice(0, end);
+    const afterSkipped = skippedEnd > 0 ? buffer.slice(skippedEnd, end) : prefix;
     // Count spoken characters only: leading tags would let "Oh, " through.
-    if (spokenLength(buffer.slice(0, end)) >= minLength) {
+    if (
+      spokenLength(prefix) >= minLength &&
+      !isShortVocativeOpening(prefix) &&
+      !(skippedEnd > 0 && isBareGreeting(afterSkipped))
+    ) {
       candidates.push(end);
       break;
     }
   }
   // A short sentence may go first ("Friday? "); a clause must reach minLength
-  // (no "Oh, " fragments).
+  // (no "Oh, " fragments), and a short opening vocative stays attached to the
+  // clause that follows it.
   for (const end of candidates.sort((a, b) => a - b)) {
     const cut = markupSafeCut(buffer, end);
     if (cut !== null && cut > 0) return cut;
+  }
+  if (skippedEnd > 0) {
+    if (buffer.length >= MAX_UNPUNCTUATED) {
+      const space = buffer.lastIndexOf(' ', MAX_UNPUNCTUATED);
+      const anySpace = space > 0 ? space : buffer.indexOf(' ');
+      const cut = markupSafeCut(buffer, anySpace > 0 ? anySpace + 1 : MAX_UNPUNCTUATED);
+      if (cut !== null && cut > 0) return cut;
+    }
+    return null;
   }
   return findChunkEnd(buffer, minLength);
 }

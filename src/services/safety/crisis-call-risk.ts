@@ -23,8 +23,10 @@ import {
   beginCrisisRead,
   crisisTurnKey,
   holdForCrisis,
+  markCrisisConfirmed,
   resetCrisisMemoryHold,
 } from '../../utils/crisis-memory-hold.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { abuseOnlyRead } from './abuse-disclosure.js';
 import { noteAbuseRead } from './abuse-outreach-hold.js';
@@ -132,6 +134,7 @@ export function notePatternRisk(
   read: { indicators: readonly string[] },
   now = Date.now()
 ): void {
+  markCrisisConfirmed(sessionId);
   noteRisk(sessionId, now, undefined, !abuseOnlyRead(read));
   noteAbuseRead(sessionId, read, now);
 }
@@ -161,7 +164,7 @@ function noteRisk(
       listener(sessionId, turn);
     } catch (error) {
       // A listener's failure never stops risk being noted.
-      log.warn({ error: String(error) }, 'Crisis risk listener failed');
+      log.warn(errorFields(error), 'Crisis risk listener failed'); // never the message
     }
   }
 }
@@ -185,7 +188,7 @@ export function trackCrisisRead<T extends { risk: string } | null>(
     try {
       listener(sessionId, latest);
     } catch (error) {
-      log.warn({ error: String(error) }, 'Crisis read listener failed');
+      log.warn(errorFields(error), 'Crisis read listener failed'); // never the message
     }
   }
   const settle = (risk: boolean): void => {

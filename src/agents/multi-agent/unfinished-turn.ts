@@ -13,7 +13,7 @@
  * end punctuation sounds unfinished, and one that also ends on a conjunction,
  * preposition, article, filler, auxiliary or comma even more so.
  *
- * Such a turn is held open (patches/@livekit__agents@1.9.3.patch,
+ * Such a turn is held open (patches/@livekit__agents@1.11.1.patch,
  * UNFINISHED_TURN_HELD): it isn't committed, so when the caller goes on,
  * ink's next final joins it and Ferni answers the whole sentence once. When
  * they don't, it is answered after the hold. Turns that sound finished are
@@ -23,6 +23,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { noteTurnTiming } from '../../speech/output-control/turn-timing.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { isBackchannel, words } from './barge-in-fastpath.js';
 import { TURN_KEEPER_GRACE_MS } from './turn-keeper.js';
 
@@ -244,7 +245,7 @@ export function installFinishedTurnEndpointing(
   let current = baseMs;
   const onTranscript = (ev: unknown): void => {
     const transcript = unlabel((ev as { transcript?: string } | undefined)?.transcript ?? '');
-    if (!transcript.trim() || session.agentState === 'speaking') return;
+    if (!transcript.trim() || agentAudible(session)) return;
     const next = finishedTurnMinDelayMs(transcript, baseMs, fastMs);
     if (next === current) return;
     current = next;

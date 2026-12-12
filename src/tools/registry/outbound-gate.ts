@@ -19,6 +19,7 @@
  */
 
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
+import { bridgeOutboundToolCheck } from '../../services/actions/index.js';
 import {
   isOutreachConfirmOn,
   testAccountReply,
@@ -34,6 +35,7 @@ import {
   sendBatchConfirm,
 } from '../domains/communication/outreach/outreach-confirm-specs.js';
 import { callConfirm } from '../domains/telephony/call-confirm.js';
+import { retryCallConfirm } from '../domains/telephony/call-retry-tool.js';
 import { webhookConfirm } from '../domains/webhooks/webhook-confirm.js';
 import type { Tool, ToolContext, ToolDefinition } from './types.js';
 
@@ -41,6 +43,8 @@ import type { Tool, ToolContext, ToolDefinition } from './types.js';
 export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   callOnBehalf: callConfirm,
   callAndConverse: callConfirm,
+  // CALL_RETRY_ASKS_FIRST: one more try at a missed call, only on the owner's yes (owner 2026-11-26)
+  retryMissedCall: retryCallConfirm,
   reachOut: reachOutConfirm,
   multiOutreach: multiOutreachConfirm,
   sendBatchMessages: sendBatchConfirm,
@@ -219,6 +223,8 @@ export function outboundDispatchRefusal(
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;
+  const bridged = bridgeOutboundToolCheck({ toolId: fn, userId: userId ?? '', args });
+  if (bridged.delegated) return bridged.refusal;
   if (!isOutreachConfirmOn()) return null;
   return 'Nothing was sent: I can only call, text or email someone after the caller says yes on a live call.';
 }

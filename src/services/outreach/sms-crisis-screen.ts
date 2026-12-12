@@ -20,6 +20,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { flagModeOf } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   classifyCrisis,
@@ -130,11 +131,11 @@ async function screenSms(
     outcome = await read(text);
   } catch (error) {
     const pattern = detectCrisis(text).isCrisis;
-    // The fields are built inside safeLog: String() of a thrown value with no
-    // string form (Object.create(null)) throws too.
+    // The class and status only: a read error can echo the text it was sent. The
+    // fields are still built inside safeLog, so nothing a thrown value does can throw here.
     safeLog(
       'warn',
-      () => ({ error: String(error), pattern }),
+      () => ({ ...errorFields(error), pattern }),
       'SMS crisis read failed; pattern guard alone'
     );
     outcome = { crisis: pattern, pattern, risk: null };

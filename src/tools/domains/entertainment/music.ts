@@ -24,7 +24,12 @@ import {
   getSpotifyAccessToken,
   isSpotifyConfigured,
 } from '../../../services/identity/spotify-auth.js';
-import { findTrack, searchByMood, searchItunes } from '../../../services/itunes.js';
+import {
+  findTrack,
+  MUSIC_UNREACHABLE,
+  searchByMood,
+  searchItunes,
+} from '../../../services/itunes.js';
 import { extractRoomFromQuery, mentionsSonos } from '../../../services/music/music-provider.js';
 import {
   getAirDJMoment,
@@ -265,24 +270,19 @@ export async function playMusicUnified(query: string): Promise<string> {
  * Provides helpful context about the preview.
  */
 async function playViaItunesWithListeningFallback(query: string): Promise<string> {
-  const log = getLogger();
-  const result = await playViaItunes(query);
-
-  // If playback succeeded, add context about it being a preview
-  if (!result.includes("couldn't") && !result.includes('trouble')) {
-    // Extract track name from result if possible
-    const trackMatch = result.match(/"([^"]+)"/);
-    const trackName = trackMatch ? trackMatch[1] : 'that';
-
-    const fallbackResponses = [
-      `Here's a taste of ${trackName}... open Spotify to hear the full thing!`,
-      `Playing a preview... the full song is on Spotify if you open it yourself.`,
-      `Here's 30 seconds of ${trackName}. The full track's on Spotify when you're ready!`,
-    ];
-    return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
-  }
-
-  return result;
+  // Keyed on whether a preview really started, never on the reply's wording: a not-found,
+  // no-preview, unreachable or failed play is passed through as said.
+  const play: { track?: string } = {};
+  const result = await playViaItunes(query, undefined, (track) => {
+    play.track = track;
+  });
+  if (play.track === undefined) return result;
+  const fallbackResponses = [
+    `Here's a taste of ${play.track}... open Spotify to hear the full thing!`,
+    `Playing a preview of ${play.track}... the full song is on Spotify if you open it yourself.`,
+    `Here's 30 seconds of ${play.track}. The full track's on Spotify when you're ready!`,
+  ];
+  return fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
 }
 
 /**
@@ -291,7 +291,11 @@ async function playViaItunesWithListeningFallback(query: string): Promise<string
  * 🎧 DJ-STYLE: If music is already playing, we do a smooth crossfade!
  * This makes Ferni feel like a real DJ - seamless track transitions.
  */
-export async function playViaItunes(query: string, personaId?: string): Promise<string> {
+export async function playViaItunes(
+  query: string,
+  personaId?: string,
+  onStarted?: (track: string) => void // called once, only when the preview really started
+): Promise<string> {
   const log = getLogger();
   const startTime = Date.now();
 
@@ -337,13 +341,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
         { query: replyForLog(query), error: replyForLog(result.error) },
         '🎵 [iTunes] Track not found'
       );
-      // 🎯 IMPROVED: More helpful suggestions
-      const suggestions = [
-        `Couldn't find "${query}". Try the artist name, or a different spelling?`,
-        `No results for "${query}". Maybe try just the song title or artist?`,
-        `"${query}" isn't in my catalog. Want to try something else?`,
-      ];
-      return result.error || suggestions[Math.floor(Math.random() * suggestions.length)];
+      return result.error ?? `Couldn't find "${query}". Try the artist name?`; // findTrack says why
     }
 
     const { track } = result;
@@ -534,6 +532,7 @@ export async function playViaItunes(query: string, personaId?: string): Promise<
       },
       '🎵 [iTunes] ✅ NOW PLAYING'
     );
+    onStarted?.(track.name);
 
     // 🎧 DJ-STYLE RESPONSE: Different response for crossfade vs fresh start
     if (usedCrossfade) {
@@ -626,19 +625,19 @@ async function playViaSpotify(query: string): Promise<string> {
  */
 export async function searchMusic(query: string, limit = 5): Promise<string> {
   const results = await searchItunes(query, limit);
-
-  if (results.resultCount === 0) {
+  if (results.unavailable) return MUSIC_UNREACHABLE; // a failure, not a not-found (#4747)
+  const playable = results.results.filter((t) => t.previewUrl).slice(0, 5); // what can be read out
+  if (playable.length === 0) {
+    // Decided on that list, not on resultCount: hits with no preview offer nothing (#4777).
     const noResultsResponses = [
-      `Couldn't find anything matching "${query}". <break time=\"200ms\"/>Try a different search?`,
+      `Couldn't find anything playable for "${query}". <break time=\"200ms\"/>Try a different search?`,
       `Drawing a blank on "${query}". <break time=\"150ms\"/>Maybe try a different spelling or another song?`,
       `No luck with "${query}". <break time=\"200ms\"/>What else you got?`,
     ];
     return noResultsResponses[Math.floor(Math.random() * noResultsResponses.length)];
   }
 
-  const trackList = results.results
-    .filter((t) => t.previewUrl)
-    .slice(0, 5)
+  const trackList = playable
     .map((t, i) => `${i + 1}. "${t.trackName}" by ${t.artistName}`)
     .join('\n');
 
@@ -665,6 +664,7 @@ export async function suggestAndPlayMusic(mood: string): Promise<string> {
   }
 
   const result = await searchByMood(mood);
+  if (result.unavailable) return MUSIC_UNREACHABLE;
 
   if (!result.found || !result.track) {
     // Even the "not found" response can be playful

@@ -20,6 +20,12 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { callerText } from './caller-text.js';
 import {
+  callReportHonestOn,
+  fallbackInsights,
+  parseCallInsights,
+  summaryGuide,
+} from './call-report-honest.js';
+import {
   getOpenAIFallbackModel,
   getDefaultModel,
   getGeminiClient,
@@ -176,6 +182,16 @@ export async function analyzeCallTranscript(
   purpose: string,
   userName: string
 ): Promise<ConversationInsights> {
+  const insights = await readCallTranscript(transcript, purpose, userName);
+  return insights ?? fallbackInsights(transcript, purpose); // basic insights on failure
+}
+
+/** The model's read of the call, or null (logged) when no model gave one. */
+async function readCallTranscript(
+  transcript: CallTranscript,
+  purpose: string,
+  userName: string
+): Promise<ConversationInsights | null> {
   // Untrusted call content: one plain line per turn, the most recent 6000 characters
   const formattedTranscript = transcript.turns
     .map(
@@ -203,8 +219,7 @@ export async function analyzeCallTranscript(
     return insights;
   } catch (error) {
     log.error({ error: String(error), callId: transcript.callId }, 'Failed to analyze transcript');
-    // Return basic insights on failure
-    return buildFallbackInsights(transcript, purpose);
+    return null;
   }
 }
 
@@ -257,7 +272,7 @@ Focus on:
 4. Things ${userName} should follow up on
 5. Messages of love, care, or connection
 
-Be warm and human in your analysis - this is about relationships, not just information.`;
+Be warm and human in your analysis - this is about relationships, not just information.${summaryGuide(contactName, relationship, userName)}`;
 }
 
 /**
@@ -298,9 +313,8 @@ async function callLLMForAnalysis(prompt: string): Promise<ConversationInsights>
       };
       const content = data.choices[0]?.message?.content || '{}';
 
-      // Parse JSON response
-      const parsed = JSON.parse(content) as ConversationInsights;
-      return parsed;
+      // Parse JSON response (checked with CALL_REPORT_HONEST on)
+      return parseCallInsights(content);
     } catch (openaiError) {
       log.warn({ error: String(openaiError) }, 'OpenAI analysis failed, trying Gemini');
     }
@@ -322,40 +336,10 @@ async function callLLMForAnalysis(prompt: string): Promise<ConversationInsights>
       throw new Error('No JSON found in Gemini response');
     }
 
-    return JSON.parse(jsonMatch[0]) as ConversationInsights;
+    return parseCallInsights(jsonMatch[0]);
   }
 
   throw new Error('No LLM available for transcript analysis');
-}
-
-/**
- * Build fallback insights when LLM fails
- */
-function buildFallbackInsights(transcript: CallTranscript, purpose: string): ConversationInsights {
-  const turnCount = transcript.turns.length;
-  const hasRecipientTurns = transcript.turns.some((t) => t.role === 'recipient');
-
-  return {
-    summary: hasRecipientTurns
-      ? `Spoke with ${transcript.contactName} about ${purpose}.`
-      : `Called ${transcript.contactName} but couldn't have a full conversation.`,
-    detailedSummary: `Call to ${transcript.contactName} lasted ${Math.round(transcript.duration / 60)} minutes with ${turnCount} exchanges.`,
-    keyPoints: [purpose],
-    emotionalTone: {
-      recipientMood: 'unknown',
-      overallSentiment: 'neutral',
-      notableEmotions: [],
-    },
-    actionItems: [],
-    messagesForUser: [],
-    callbackRequested: false,
-    relationshipSignals: [],
-    topicsMentioned: [],
-    concernSignals: [],
-    warmthSignals: [],
-    objectiveAchieved: hasRecipientTurns,
-    callQuality: hasRecipientTurns ? 'good' : 'fair',
-  };
 }
 
 // ============================================================================
@@ -449,15 +433,18 @@ export async function analyzeCompletedCall(
     return null;
   }
 
-  // Analyze with LLM
-  const insights = await analyzeCallTranscript(transcript, purpose, userName);
+  // Analyze with LLM. CALL_REPORT_HONEST: no read of the call is no analysis (the lifecycle
+  // says it has no summary), and the report is the model's summary, never the template.
+  const honest = callReportHonestOn();
+  const insights = honest
+    ? await readCallTranscript(transcript, purpose, userName)
+    : await analyzeCallTranscript(transcript, purpose, userName);
+  if (!insights) return null;
 
   // Generate friendly report
-  const friendlyReport = generateFriendlyReport(
-    insights,
-    transcript.contactName,
-    transcript.relationship
-  );
+  const friendlyReport = honest
+    ? insights.summary
+    : generateFriendlyReport(insights, transcript.contactName, transcript.relationship);
 
   log.info(
     {

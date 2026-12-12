@@ -8,6 +8,7 @@ import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   ASSET_LINKS_PATH,
+  DEFAULT_ANDROID_PACKAGE,
   assetLinksPlugin,
   buildAssetLinks,
   parseFingerprints,
@@ -103,6 +104,27 @@ describe('asset links', () => {
       'utf8'
     );
     expect(deploy).toMatch(/ANDROID_CERT_SHA256: \$\{\{ vars\.ANDROID_CERT_SHA256 \}\}/);
+
+    const twaManifest = JSON.parse(
+      readFileSync(resolve(WEB, '../android-twa/twa-manifest.json'), 'utf8')
+    ) as { packageId: string; host: string };
+    expect(twaManifest.packageId).toBe(DEFAULT_ANDROID_PACKAGE);
+    expect(twaManifest.host).toBe('app.ferni.ai');
+
+    const firebase = JSON.parse(readFileSync(resolve(WEB, 'firebase.json'), 'utf8')) as {
+      hosting: Array<{
+        target: string;
+        headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+      }>;
+    };
+    for (const target of ['ferni-prod', 'johnb-app']) {
+      const site = firebase.hosting.find((h) => h.target === target);
+      const rule = site?.headers?.find((h) => h.source === '/.well-known/assetlinks.json');
+      expect(rule?.headers, `${target} assetlinks Content-Type`).toContainEqual({
+        key: 'Content-Type',
+        value: 'application/json',
+      });
+    }
   });
 
   it('signs a universal APK and refuses one whose key assetlinks would not list', () => {
