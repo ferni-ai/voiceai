@@ -163,7 +163,7 @@ function injectStyles(): void {
 .sidekick-prop__disc {
   position: absolute; inset: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: var(--color-natural-paper-cream); color: var(--persona-primary);
+  background: var(--color-natural-paper-cream);
   box-shadow: var(--shadow-sm);
 }
 .sidekick-prop--right { left: 78%; }
@@ -172,14 +172,14 @@ function injectStyles(): void {
 .sidekick-prop--left .sidekick-prop__disc { transform-origin: 80% 80%; }
 .sidekick-prop--right .sidekick-prop__word { left: calc(100% + 4px); }
 .sidekick-prop--left .sidekick-prop__word { right: calc(100% + 4px); }
-.sidekick-prop svg { width: 18px; height: 18px; position: relative; }
+.sidekick-prop svg { width: 18px; height: 18px; position: relative; stroke: var(--persona-primary); } /* a graphic on cream, not text */
 .sidekick-prop__halo {
   position: absolute; inset: -6px; border-radius: 50%; opacity: 0;
   background: radial-gradient(circle, var(--color-semantic-warning) 0%, transparent 70%);
 }
 .sidekick-prop__word {
   position: absolute; top: 50%; translate: 0 -50%; white-space: nowrap;
-  font: 600 11px/1 var(--font-sans, system-ui); color: var(--persona-primary);
+  font: 600 11px/1 var(--font-sans, system-ui); color: var(--color-natural-ink);
   background: var(--color-natural-paper-cream); padding: 3px 7px; border-radius: 999px;
 }
 `;
