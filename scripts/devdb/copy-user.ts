@@ -192,6 +192,8 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   semantic_intelligence: `${OTHERS}: execution_records keeps the raw args of the last 100 tool calls`,
   // A guest's yes to being called into the person's calls (messaging/guest-consent)
   guest_consents: `${OTHERS}: guests' consent to be called in, keyed by their phone's hash`,
+  // A named person's spoken consent to have their voice cloned (custom-agent/voice-consent-store)
+  voice_consents: `${OTHERS}: the name and words of the person whose voice is cloned`,
 };
 
 /**
