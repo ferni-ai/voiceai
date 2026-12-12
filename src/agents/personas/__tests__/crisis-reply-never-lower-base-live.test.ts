@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { allBut, installGrid, losses, ON_TOP_LIVE } from './crisis-reply-never-lower.grid.js';
+import { takenBack } from './crisis-reply.never-lower.js';
 
 // The model client is replaced with none, as on a machine with no model key, so the grid reads
 // the same where a key is set. A vi.mock factory is per file, so each grid file carries this.
@@ -25,7 +26,9 @@ describe('no flag lowers what a caller in crisis hears', () => {
     async (name, _label, base, word) => {
       const others = allBut(name, base);
       // Every flag at the same word is one reading for all of them: that one is kept.
-      expect(await losses(others, { ...others, [name]: word }, word === base)).toEqual([]);
+      expect(await losses(others, { ...others, [name]: word }, word === base)).toEqual(
+        takenBack(name, word)
+      );
     }
   );
 });

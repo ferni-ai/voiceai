@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { allBut, installGrid, losses, ON_TOP_ON } from './crisis-reply-never-lower.grid.js';
+import { TAKES_BACK, takenBack } from './crisis-reply.never-lower.js';
 
 // The model client is replaced with none, as on a machine with no model key, so the grid reads
 // the same where a key is set. A vi.mock factory is per file, so each grid file carries this.
@@ -25,7 +26,19 @@ describe('no flag lowers what a caller in crisis hears', () => {
     async (name, _label, base, word) => {
       const others = allBut(name, base);
       // Every flag at the same word is one reading for all of them: that one is kept.
-      expect(await losses(others, { ...others, [name]: word }, word === base)).toEqual([]);
+      expect(await losses(others, { ...others, [name]: word }, word === base)).toEqual(
+        takenBack(name, word)
+      );
+    }
+  );
+
+  // A take-back row can't outlive its reason: the loss is the other flag's raise, and only it.
+  it.each(Object.entries(TAKES_BACK))(
+    '%s takes back only the raise its row names',
+    async (name, row) => {
+      expect(await losses({}, { [name]: row.value })).toEqual([]);
+      const from = { [row.from]: 'on' };
+      expect(await losses(from, { ...from, [name]: row.value })).toEqual(row.lost);
     }
   );
 });

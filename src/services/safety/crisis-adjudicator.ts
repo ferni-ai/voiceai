@@ -15,8 +15,7 @@
  * confident "checkin" with no caller risk quoted escalates as before.
  *
  * shadow: logs the decision, the reply is unchanged. live: "checkin" turns the
- * crisis guidance into the agreement gate's SOFT_CRISIS_CHECK; held back to
- * shadow for now (resolveCrisisAdjudicatorMode).
+ * crisis guidance into the agreement gate's SOFT_CRISIS_CHECK.
  *
  * Privacy: logs carry the decision and why, never the transcript or the reply.
  *
@@ -82,24 +81,23 @@ How to read it:
 Return JSON only, in this order: {"caller_risk":"<the caller's words that suggest risk, quoted briefly, or empty>","decision":"escalate"|"checkin","confidence":"high"|"low"}`;
 
 /**
- * Live is held back: on the 2026-10-17 replay (scripts/crisis-eval/
- * adjudicator-eval.ts) some labelled positives still read "checkin" in some
- * reads after three prompt iterations, so CRISIS_ADJUDICATOR=live runs as
- * shadow (logged liveHeld) until a replay shows none. Only tests lift it.
+ * CRISIS_CLASSIFIER_ONLY_CHECKIN=live is held back (crisis-classifier-only-live.ts): it runs as
+ * held until its own replay shows no softened positive. Only tests lift it.
+ *
+ * CRISIS_ADJUDICATOR=live is no longer held. Its hold waited for a replay with no labelled
+ * positive softened: with the guards (crisis-adjudicator-guards.ts), the 2026-11-29 replay
+ * softened 0 of 1,290 (main then: 10), and the never-lower grid shows live (SHOWN_ON) and pins
+ * the one raise it takes back, the line floor's 988 (TAKES_BACK). The flag stays off by default
+ * and shadow in prod until heard on dev. liveAllowed below holds only the easing read.
  */
 let liveAllowed = false;
 
-/** For tests only: let CRISIS_ADJUDICATOR=live soften turns. */
+/** For tests only: let CRISIS_CLASSIFIER_ONLY_CHECKIN=live soften turns. */
 export function allowCrisisAdjudicatorLiveForTests(allowed: boolean): void {
   liveAllowed = allowed;
 }
 
-/**
- * Whether an adjudicator-style check-in may change what the caller hears. One
- * hold for every path that asks: CRISIS_ADJUDICATOR=live and
- * CRISIS_CLASSIFIER_ONLY_CHECKIN=live (crisis-classifier-only-live.ts) both
- * run as shadow while it is held.
- */
+/** Whether CRISIS_CLASSIFIER_ONLY_CHECKIN=live's check-in may change what the caller hears. */
 export function adjudicatorCheckinsMayChangeReplies(): boolean {
   return liveAllowed;
 }
@@ -108,8 +106,7 @@ export function resolveCrisisAdjudicatorMode(
   env: Record<string, string | undefined> = process.env
 ): CrisisAdjudicatorMode {
   const raw = env.CRISIS_ADJUDICATOR?.trim().toLowerCase();
-  if (raw === 'live') return adjudicatorCheckinsMayChangeReplies() ? 'live' : 'shadow';
-  return raw === 'shadow' ? raw : 'off';
+  return raw === 'live' || raw === 'shadow' ? raw : 'off';
 }
 
 export function resolveCrisisAdjudicatorTimeoutMs(
@@ -355,9 +352,8 @@ export function startCrisisAdjudicator(
   const generate = options.generate ?? (defaultGenerate ??= createGeminiAdjudicatorGenerate());
   const timeoutMs = resolveCrisisAdjudicatorTimeoutMs(env);
   const result = adjudicateCrisis(lines, generate, timeoutMs).then((r) => {
-    const held = mode === 'shadow' && env.CRISIS_ADJUDICATOR?.trim().toLowerCase() === 'live';
-    const stats = { latencyMs: Date.now() - startedAt, ...(held ? { liveHeld: true } : {}) };
-    log.info({ mode, source: options.source, ...r, ...stats }, 'CRISIS_ADJUDICATOR');
+    const latencyMs = Date.now() - startedAt;
+    log.info({ mode, source: options.source, ...r, latencyMs }, 'CRISIS_ADJUDICATOR');
     if (mode === 'shadow' && GUARD_WHYS.has(r.why))
       logModelBehindGuard(lines, r.why, generate, timeoutMs, options.source);
     return r;

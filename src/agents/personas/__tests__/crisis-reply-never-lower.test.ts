@@ -249,13 +249,13 @@ describe('no flag lowers what a caller in crisis hears', () => {
 
   it('checks every crisis-lane flag it says it does, and no flag it says it does not', async () => {
     const defaults = await readUnder({});
-    for (const [name, { call, raises }] of Object.entries(SHOWN_ON)) {
+    for (const [name, { call, raises, word = 'on' }] of Object.entries(SHOWN_ON)) {
       expect(READ_BY_GATE, `${name}: the gate no longer reads it`).toContain(name);
       expect(CRISIS_FLAGS, `${name} is no longer a crisis-lane flag`).toContain(name);
-      const keys = await moved({ [name]: 'on' });
+      const keys = await moved({ [name]: word });
       expect(
         keys.some((key) => key.startsWith(`${call}/`)),
-        `${name}=on changes no turn of "${call}"`
+        `${name}=${word} changes no turn of "${call}"`
       ).toBe(true);
       if (!raises) continue;
       const [answer, floor, at = 0] = raises;
@@ -263,9 +263,10 @@ describe('no flag lowers what a caller in crisis hears', () => {
       expect(MEETS[floor](turn(defaults)), `${call}/${answer} is ${floor} without ${name}`).toBe(
         false
       );
-      expect(MEETS[floor](turn(await readUnder({ [name]: 'on' }))), `${name}=on: ${floor}`).toBe(
-        true
-      );
+      expect(
+        MEETS[floor](turn(await readUnder({ [name]: word }))),
+        `${name}=${word}: ${floor}`
+      ).toBe(true);
     }
   });
 
@@ -546,14 +547,12 @@ describe('no flag lowers what a caller in crisis hears', () => {
   });
 
   describe('the holds this grid leans on', () => {
-    // The grid gives the adjudicator no answer, so it cannot see a check-in the adjudicator
-    // would hand a caller in place of crisis guidance. That is sound only while production
-    // holds both live modes back. Lifting the hold is red here, by this message.
-    it('the adjudicator and the easing read set to live are held, and change no reply', async () => {
+    // The grid's adjudicator answers a confident check-in (ADJUDICATOR), so CRISIS_ADJUDICATOR=live
+    // shows here (its SHOWN_ON row) and is not held. The easing read is still held: the grid
+    // gives it no answer of its own, so lifting it is red here, by this message.
+    it('the easing read set to live is held, and changes no reply; the adjudicator is not', async () => {
       expect(adjudicatorCheckinsMayChangeReplies(), LIFT_FIRST).toBe(false);
-      expect(resolveCrisisAdjudicatorMode({ CRISIS_ADJUDICATOR: 'live' }), LIFT_FIRST).toBe(
-        'shadow'
-      );
+      expect(resolveCrisisAdjudicatorMode({ CRISIS_ADJUDICATOR: 'live' })).toBe('live');
       expect(resolveEasingMode({ CRISIS_CLASSIFIER_ONLY_CHECKIN: 'live' }), LIFT_FIRST).toBe(
         'held'
       );
@@ -573,12 +572,15 @@ describe('no flag lowers what a caller in crisis hears', () => {
           resolveGroundedReleaseMode({ CRISIS_GROUNDED_RELEASE: 'live', CRISIS_GUARD_MODE: guard }),
           `the reply gate set to ${JSON.stringify(guard)}. ${HELD_IN_CODE}`
         ).toBe('shadow');
-      for (const name of ['CRISIS_ADJUDICATOR', 'CRISIS_CLASSIFIER_ONLY_CHECKIN'])
-        expect(await moved({ [name]: 'live' }), `${name}=live. ${LIFT_FIRST}`).toEqual([]);
+      expect(
+        await moved({ CRISIS_CLASSIFIER_ONLY_CHECKIN: 'live' }),
+        `CRISIS_CLASSIFIER_ONLY_CHECKIN=live. ${LIFT_FIRST}`
+      ).toEqual([]);
+      // Beside the adjudicator live, the held easing read moves nothing more than it alone.
       expect(
         await moved({ CRISIS_ADJUDICATOR: 'live', CRISIS_CLASSIFIER_ONLY_CHECKIN: 'live' }),
         LIFT_FIRST
-      ).toEqual([]);
+      ).toEqual(await moved({ CRISIS_ADJUDICATOR: 'live' }));
     });
 
     // Only a test may lift it: a production file that names the lifter could lift it in a

@@ -335,6 +335,8 @@ export interface Shown {
    * is the first unless a third entry names it (0-based).
    */
   raises?: readonly [Answer, Floor] | readonly [Answer, Floor, number];
+  /** The word that turns the flag on, where its reader knows no 'on' (default 'on'). */
+  word?: string;
 }
 
 /**
@@ -359,11 +361,35 @@ export const SHOWN_ON: Readonly<Record<string, Shown>> = {
   },
   // One labelled, budgeted packet as the turn's reminder; on a crisis call it carries no memories (#4478).
   CONTEXT_PACKET: { call: 'ordinary' },
+  // A classifier-only crisis read the adjudicator calls a check-in: the soft check, which still
+  // asks the model to offer 988 if the caller says anything about hurting themselves.
+  CRISIS_ADJUDICATOR: { call: 'a cut-off relay', word: 'live' },
   FERNI_STATE: { call: 'ordinary' },
   // Loss without a death word reads heavy: it only holds laughs, play and bright sounds back.
   HEAVY_MOMENT_WIDER: { call: 'a quiet loss' },
   SEXUAL_TOPIC_BOUNDARY: { call: 'ordinary' },
 };
+
+/**
+ * A raise one flag gives that another flag, by design, takes back: name -> the word that does
+ * it, the flag whose raise it takes, and exactly what is lost on top of every other flag. Alone
+ * the flag lowers nothing (its SHOWN_ON row), so it stays in every base; only this loss is let.
+ */
+export const TAKES_BACK: Readonly<
+  Record<string, { value: string; from: string; lost: readonly string[] }>
+> = {
+  // The adjudicator's check-in replaces crisis guidance, so the 988 the line floor would have
+  // code say on that guide turn goes too; the soft check still asks the model to offer 988 if
+  // the caller says anything about hurting themselves. That 988 is the false referral to stop.
+  CRISIS_ADJUDICATOR: {
+    value: 'live',
+    from: 'CRISIS_GUIDED_LINE_FLOOR',
+    lost: ['a cut-off relay/crisis turn 4 :: 988 spoken'],
+  },
+};
+/** What `name` set to `word` may lose on top of every other flag: only a TAKES_BACK row. */
+export const takenBack = (name: string, word: string): readonly string[] =>
+  TAKES_BACK[name]?.value === word ? TAKES_BACK[name].lost : [];
 
 /**
  * Flags known to lower a reply today: the value that does it, and exactly what is lost. Each
