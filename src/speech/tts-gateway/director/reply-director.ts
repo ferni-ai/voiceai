@@ -31,6 +31,7 @@ import { personaLayer, restingToneTags } from './ferni-resting-voice.js';
 import { carriedPace } from './key-phrase.js';
 import { leverModes, speechDirectorMode } from './gate.js';
 import { laughterGuard } from './heavy-laughter-guard.js';
+import { deriveOntologyVoiceDirective } from './ontology-affect.js';
 import { RawCues } from './raw-cues.js';
 import { directorSessions, type DirectorSessions } from './session-state.js';
 import type { DirectorMode, LeverModes, SpeechPlan, TurnContext } from './types.js';
@@ -83,6 +84,7 @@ export interface PlanSummary {
   /** VOICE_ATTUNE: the caller state answered and the reply's loudness (attune.ts). */
   attune?: string;
   volume?: number;
+  ontologySoftened?: boolean;
   /** The caller layer's pace under the resting layers (attune.ts layerDelivery), when it differs. */
   relativeSpeed?: number;
   /** Pace/loudness after each layer, in order, when a resting layer applies: "persona 0.85/0.92 > ...". */
@@ -204,6 +206,7 @@ class DirectedReply implements ReplyStream {
           : undefined,
       ferniNudge: ferniSpeedNudge(opts.sessionId),
       attune: attuneContext(opts),
+      ontologyDirective: deriveOntologyVoiceDirective(opts.turnContext?.ontologyAffect, opts.env),
       persona: personaLayer(opts.personaId, opts.env),
       lateNight: porchLightOn(opts.sessionId) ? LATE_NIGHT : undefined,
       personaId: opts.personaId,
@@ -332,13 +335,7 @@ class DirectedReply implements ReplyStream {
     this.holdHandle = undefined;
   }
 
-  /**
-   * No new piece within HOLD_RELEASE_MS: let Cartesia have the held text.
-   * Runs from a timer, so nothing may escape it: a throw here would be an
-   * uncaught exception, not an error the reply's caller handles. On a throw
-   * the reply stops being directed (later pushes go out verbatim) and the
-   * rest of what was released is still offered to Cartesia, once.
-   */
+  /** No new piece within HOLD_RELEASE_MS: release held text to Cartesia. */
   private releaseHold(): void {
     this.holdHandle = undefined;
     if (this.done || this.failed || this.mode !== 'live') return;
@@ -391,7 +388,11 @@ class DirectedReply implements ReplyStream {
       ...callerReading(engine.callerProsody),
       speed: engine.speed,
       attune: engine.attunement?.state,
-      volume: engine.attunement?.volume,
+      volume:
+        engine.attunement?.volume ?? (engine.replyVolume === 1 ? undefined : engine.replyVolume),
+      ...(engine.replyVolume < 1 &&
+        opts.turnContext?.ontologyAffect &&
+        flagOn('ONTOLOGY_COMPOUNDING_WIRES', opts.env) && { ontologySoftened: true }),
       ...layered(engine.delivery),
       tempo: engine.tempo,
       tagsStripped: this.stripProsody,

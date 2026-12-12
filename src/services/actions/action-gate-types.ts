@@ -4,6 +4,7 @@
  * @module services/actions/action-gate-types
  */
 
+import type { Env } from '../../config/env-flag.js';
 import type { ConfirmationMethod, ConfirmationToken } from './action-hash.js';
 import type {
   ActionAuditRecord,
@@ -70,4 +71,5 @@ export interface ActionGateOptions {
   readonly allowFinancial?: boolean;
   readonly budgetLimits?: Readonly<Partial<Record<ActionChannel, ChannelBudgetLimit>>>;
   readonly onAudit?: (record: ActionAuditRecord) => void;
+  readonly env?: Env;
 }

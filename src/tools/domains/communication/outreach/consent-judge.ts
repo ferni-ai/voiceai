@@ -89,10 +89,12 @@ export const geminiAsk =
   (schema: object): ConsentAsk =>
   async (system, input, signal) => {
     const { getGeminiClient } = await import('../../../../config/gemini-config.js');
+    const { minimalThinkingFor } = await import('../../../../config/thinking-defaults.js');
     const client = (await getGeminiClient()) as {
       models: { generateContent: (req: unknown) => Promise<{ text?: string }> };
     } | null;
     if (!client) return '';
+    const thinking = minimalThinkingFor(CONSENT_MODEL);
     const response = await client.models.generateContent({
       model: CONSENT_MODEL,
       contents: [{ role: 'user', parts: [{ text: input }] }],
@@ -102,7 +104,7 @@ export const geminiAsk =
         maxOutputTokens: 40,
         responseMimeType: 'application/json',
         responseJsonSchema: schema,
-        thinkingConfig: { thinkingBudget: 0 },
+        ...(thinking ? { thinkingConfig: thinking } : {}),
         abortSignal: signal,
       },
     });

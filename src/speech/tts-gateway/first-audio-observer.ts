@@ -6,6 +6,7 @@
  */
 
 import { markCallStage, recordCallEvent } from '../../services/analytics/call-quality-monitor.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   noteReplyAudio,
@@ -89,6 +90,7 @@ export function createFirstAudioObserver({
         listener(sessionId, ttfbMs, stages.pushMs, { ...holds }, firstAudioAtMs);
       try {
         markCallStage(sessionId, 'tts_first_frame', firstAudioAtMs);
+        pipelineSpanStitcher.recordGatewayFirstAudio(sessionId, ttfbMs, stages.pushMs);
         recordCallEvent({
           callId: sessionId,
           timestamp: firstAudioAtMs,

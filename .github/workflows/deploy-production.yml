@@ -149,9 +149,9 @@ env:
   # run started, which may be newer than the commit CI passed. A manual deploy
   # may name a commit on main (the guard checks it is on main).
   DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
-  # Docker registries
-  REGISTRY: gcr.io
-  UI_IMAGE: gcr.io/${{ secrets.GCP_PROJECT_ID }}/john-bogle-ui
+  # Artifact Registry (native endpoint for johnb-2025's migrated gcr.io AR repo)
+  REGISTRY: us-docker.pkg.dev
+  UI_IMAGE: us-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/gcr.io/john-bogle-ui
 
 jobs:
   # ============================================================================
@@ -377,9 +377,9 @@ jobs:
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: bash scripts/ci/deploy-forward-guard.sh
 
-      - name: Configure Docker for GCR
+      - name: Configure Docker for Artifact Registry
         if: steps.guard.outputs.deploy == 'true'
-        run: gcloud auth configure-docker gcr.io --quiet
+        run: gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
 
       - name: Free runner disk space
         if: steps.guard.outputs.deploy == 'true'
@@ -403,11 +403,11 @@ jobs:
             --build-arg VITE_CAPTIONS_V2="${{ vars.VITE_CAPTIONS_V2 }}" \
             --build-arg VITE_CAPTIONS_BREATH="${{ vars.VITE_CAPTIONS_BREATH }}" \
             --build-arg VITE_CAPTIONS_HEARD="${{ vars.VITE_CAPTIONS_HEARD }}" \
-            --build-arg VITE_MEMORY_VIEW="${{ vars.VITE_MEMORY_VIEW }}" \
+            --build-arg VITE_MEMORY_VIEW="${{ vars.VITE_MEMORY_VIEW || 'true' }}" \
             --build-arg VITE_APPLE_WEB_SIGNIN="${{ vars.VITE_APPLE_WEB_SIGNIN }}" \
             --build-arg VITE_CALL_WRAP_UP="${{ vars.VITE_CALL_WRAP_UP }}" \
             --build-arg VITE_WEB_AUDIO_START_WATCH="${{ vars.VITE_WEB_AUDIO_START_WATCH }}" \
-            --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL }}" \
+            --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL || 'true' }}" \
             --build-arg VITE_TOAST_REGION="${{ vars.VITE_TOAST_REGION }}" \
             --build-arg VITE_CALM_IDLE="${{ vars.VITE_CALM_IDLE }}" \
             --build-arg VITE_AGENT_DROP_PROMPT="${{ vars.VITE_AGENT_DROP_PROMPT }}" \

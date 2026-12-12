@@ -28,6 +28,9 @@ import {
   onGatewayFirstAudio,
   type GatewayHolds,
 } from '../../speech/tts-gateway/first-audio-observer.js';
+import { markTTSFirstAudio } from './e2e-latency-tracker.js';
+
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 
 export interface EouMetric {
   type: 'eou_metrics';
@@ -277,6 +280,7 @@ const MAX_ACTIVE_SESSIONS = 1000;
 const activeSessionSinks = new Map<string, Set<GatewayAudioSink>>();
 
 onGatewayFirstAudio((sessionId, ttfbMs, pushMs, holds, firstAudioAtMs) => {
+  markTTSFirstAudio(sessionId);
   const sinks = activeSessionSinks.get(sessionId);
   if (!sinks) return;
   const sample: Omit<GatewayFirstAudioMetric, 'type'> = {
@@ -320,15 +324,34 @@ export function createTurnMetricsHandler(
   emit: (record: TurnMetricsRecord & { sessionId: string }) => void
 ): TurnMetricsHandler {
   const aggregator = new TurnMetricsAggregator();
+  let turnSeq = 0;
+  const emitRecord = (record: TurnMetricsRecord): void => {
+    turnSeq += 1;
+    pipelineSpanStitcher.stitchTurnSpans({
+      sessionId,
+      turnSeq,
+      durations: {
+        vadEotMs: record.eouDelayMs,
+        sttFinalMs: record.transcriptionDelayMs,
+        llmTtftMs: record.llmTtftMs,
+        ttsTtfbMs: record.ttsTtfbMs,
+      },
+      tokenCount: record.promptTokens + record.completionTokens,
+      cachedTokenCount: record.promptCachedTokens,
+      isInterrupted: record.interrupted,
+    });
+    emit({ sessionId, ...record });
+  };
   const unregister = registerSessionSink(sessionId, (sample) => {
     const record = aggregator.addGatewayFirstAudio(sample);
-    if (record) emit({ sessionId, ...record });
+    if (record) emitRecord(record);
   });
   const handler = (ev: unknown): void => {
     const metrics = (ev as { metrics?: AnyMetric } | undefined)?.metrics;
     if (!metrics) return;
     const record = aggregator.add(metrics);
-    if (record) emit({ sessionId, ...record });
+    if (!record) return;
+    emitRecord(record);
   };
   return Object.assign(handler, { detach: unregister });
 }
