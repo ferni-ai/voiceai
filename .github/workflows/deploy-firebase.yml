@@ -390,6 +390,7 @@ jobs:
           VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE }}
           VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
           VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
+          VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
           # Product switches (each off by default when unset, so prod stays unchanged until opted in).
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
