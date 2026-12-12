@@ -80,12 +80,7 @@ export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
   const label = (s) => (!s || s === id ? agent : `${nameOf(s).toUpperCase()} (teammate)`);
   const at = speakers && speakerAt(run, id);
   const nameAt = at ? (t) => (at(t) === id ? name : nameOf(at(t))) : undefined;
-  const turns = withTaps(
-    turnsOf(said, { greeting: true, sounds: sounds && { name, nameAt } }),
-    run,
-    nameOf
-  );
-  return turns
+  return turnsOf(withTaps(said, nameOf), { greeting: true, sounds: sounds && { name, nameAt } })
     .map((t, i) => {
       if (t.who === 'sound' || t.who === 'tap') return `${i + 1}. ${t.text}`;
       const who =
@@ -100,12 +95,12 @@ export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
 }
 
 /**
- * What the caller did in the app (converse.mjs "@data" lines), as lines of their own
- * at the time they were sent. Without them the judge saw a handoff to Nayan right after
- * Ferni asked a question and blamed Ferni, when the caller had tapped Nayan's button
- * (handoff-nayan-tap, every night 2026-12-07..11).
+ * What the caller did in the app (converse.mjs "@data" lines), as events of their own
+ * at the time they were sent, so a tap splits the agent turn around it. Without them
+ * the judge saw a handoff to Nayan right after Ferni asked a question and blamed Ferni,
+ * when the caller had tapped Nayan's button (handoff-nayan-tap, every night 2026-12-07..11).
  */
-export function withTaps(turns, run, nameOf = firstName) {
+export function withTaps(run, nameOf = firstName) {
   const taps = (run.results ?? [])
     .filter((r) => r.mode === 'data' && Number.isFinite(r.sentAt) && r.payload?.type)
     .map((r) => ({
@@ -116,11 +111,6 @@ export function withTaps(turns, run, nameOf = firstName) {
           ? `[CALLER taps ${nameOf(r.payload.target)} in the app's team bar]`
           : `[CALLER uses the app: ${r.payload.type}]`,
     }));
-  if (!taps.length) return turns;
-  const out = [...turns];
-  for (const tap of taps) {
-    const i = out.findIndex((x) => x.t > tap.t);
-    out.splice(i < 0 ? out.length : i, 0, tap);
-  }
-  return out;
+  if (!taps.length) return run;
+  return { ...run, events: [...(run.events ?? []), ...taps].sort((a, b) => a.t - b.t) };
 }

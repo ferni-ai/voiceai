@@ -92,19 +92,28 @@ describe('who said each agent line', () => {
     expect(agent.map((e) => e.speaker)).toEqual(['ferni', 'jordan-taylor']);
   });
 
-  it("shows the judge the caller's tap that started a handoff", () => {
+  it("shows the judge the caller's tap, splitting the agent turn around it", () => {
+    // handoff-nayan-tap: Ferni asks, the caller taps Nayan, Nayan's summon line follows.
     const tapped = {
-      ...handBack,
+      meta: { persona: 'ferni' },
+      userSpeech: [[1_000, 2_000]],
+      events: [
+        { who: 'user', text: 'Hey Ferni, quick one.', t: 2_100 },
+        { who: 'agent', text: 'Week one of what?', t: 3_000 },
+        { who: 'agent', text: "I'll bring in Nayan.", t: 6_500 },
+      ],
       results: [
         {
           mode: 'data',
-          sentAt: 99_500,
+          sentAt: 5_800,
           payload: { type: 'handoff_request', target: 'nayan-patel' },
         },
       ],
+      data: [{ t: 7_500, payload: { type: 'handoff_complete', target: 'nayan-patel' } }],
     };
     const text = transcriptOf(tapped, 'Ferni', { sounds: false, speakers: true });
-    expect(text).toContain("2. [CALLER taps Nayan in the app's team bar]");
-    expect(text).toContain('3. CALLER: Can I talk to Ferni again?');
+    expect(text).toContain('2. FERNI: Week one of what?');
+    expect(text).toContain("3. [CALLER taps Nayan in the app's team bar]");
+    expect(text).toContain("4. FERNI: I'll bring in Nayan.");
   });
 });
