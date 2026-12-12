@@ -1,13 +1,18 @@
 /**
  * Regression tests for Wave 2A:
  * - Explicit Vertex `cachedContent` live LLM wrapper (`explicit-cache-llm.ts`)
- * - Flag-off passthrough, cache warm-on-miss, cache hit (system/tools stripped + volatile relocated),
- *   404 eviction fallback, and TTL expiry refresh.
+ * - Flag-off passthrough, cache warm-on-miss, cache hit (leading system + tools stripped,
+ *   volatile suffix relocated, mid-call system notes preserved), `parametersJsonSchema`
+ *   tool extraction, and `llm_error` 404 eviction fallback on `llmInstance`.
  */
 import { EventEmitter } from 'node:events';
 import { llm } from '@livekit/agents';
 import { describe, expect, it, vi } from 'vitest';
-import { attachExplicitContextCache } from '../explicit-cache-llm.js';
+import { z } from 'zod';
+import {
+  attachExplicitContextCache,
+  type ExplicitCacheToolDeclaration,
+} from '../explicit-cache-llm.js';
 
 interface RecordedChatOpts {
   chatCtx: llm.ChatContext;
@@ -16,24 +21,26 @@ interface RecordedChatOpts {
   extraKwargs?: Record<string, unknown>;
 }
 
-function makeFakeLlm() {
-  const calls: RecordedChatOpts[] = [];
-  const streams: EventEmitter[] = [];
-  const fake = {
-    chat(opts: RecordedChatOpts) {
-      calls.push(opts);
-      const stream = new EventEmitter();
-      streams.push(stream);
-      return stream;
-    },
-  };
-  return { fake, calls, streams };
+class FakeLlm extends EventEmitter {
+  readonly calls: RecordedChatOpts[] = [];
+
+  chat(opts: RecordedChatOpts): { readonly id: number } {
+    this.calls.push(opts);
+    return { id: this.calls.length };
+  }
 }
 
-function makeChatContext(systemText: string, userText: string): llm.ChatContext {
+function makeChatContext(
+  systemText: string,
+  userText: string,
+  midCallSystemText?: string
+): llm.ChatContext {
   const ctx = new llm.ChatContext();
   ctx.addMessage({ role: 'system', content: systemText });
   ctx.addMessage({ role: 'user', content: userText });
+  if (midCallSystemText) {
+    ctx.addMessage({ role: 'system', content: midCallSystemText });
+  }
   return ctx;
 }
 
@@ -43,7 +50,7 @@ const STATIC_PROMPT =
 
 describe('attachExplicitContextCache', () => {
   it('passes through untouched when LLM_CONTEXT_CACHE is off', () => {
-    const { fake, calls } = makeFakeLlm();
+    const fake = new FakeLlm();
     const createCache = vi.fn();
     attachExplicitContextCache(fake, {
       model: 'gemini-3.5-flash',
@@ -57,17 +64,20 @@ describe('attachExplicitContextCache', () => {
     fake.chat({ chatCtx: ctx, geminiTools: { functionDeclarations: [{ name: 'recall' }] } });
 
     expect(createCache).not.toHaveBeenCalled();
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.extraKwargs?.cachedContent).toBeUndefined();
-    expect(calls[0]?.chatCtx.items.some((i) => i.type === 'message' && i.role === 'system')).toBe(
-      true
-    );
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]?.extraKwargs?.cachedContent).toBeUndefined();
+    expect(
+      fake.calls[0]?.chatCtx.items.some((i) => i.type === 'message' && i.role === 'system')
+    ).toBe(true);
   });
 
-  it('warms cache asynchronously on miss, then attaches cachedContent and relocates volatile suffix on hit', async () => {
-    const { fake, calls } = makeFakeLlm();
+  it('warms cache with parametersJsonSchema, strips only leading system messages, and preserves mid-call system notes', async () => {
+    const fake = new FakeLlm();
     const createCache = vi.fn(
-      async (_input: { systemInstruction: string; declarations: Array<{ name: string }> }) => ({
+      async (_input: {
+        systemInstruction: string;
+        declarations: ExplicitCacheToolDeclaration[];
+      }) => ({
         name: 'projects/johnb-2025/locations/global/cachedContents/cache-123',
         expireTimeMs: 10_000_000,
       })
@@ -81,49 +91,66 @@ describe('attachExplicitContextCache', () => {
       createCache,
     });
 
-    const geminiTools = {
-      functionDeclarations: [
-        { name: 'z_tool', description: 'z' },
-        { name: 'a_tool', description: 'a' },
-      ],
-    };
+    const toolCtx = llm.toToolContext({
+      z_tool: llm.tool({
+        description: 'search memory',
+        parameters: z.object({ query: z.string() }),
+        execute: async () => 'ok',
+      }),
+      a_empty: llm.tool({
+        description: 'no args tool',
+        parameters: z.object({}),
+        execute: async () => 'ok',
+      }),
+    });
 
     // Turn 1: miss -> passes through immediately without blocking, kicks off background createCache
-    fake.chat({ chatCtx: makeChatContext(STATIC_PROMPT, 'Turn 1'), geminiTools });
-    expect(calls[0]?.extraKwargs?.cachedContent).toBeUndefined();
+    fake.chat({
+      chatCtx: makeChatContext(STATIC_PROMPT, 'Turn 1', '[Safety note: caller sounds tired]'),
+      toolCtx,
+    });
+    expect(fake.calls[0]?.extraKwargs?.cachedContent).toBeUndefined();
     expect(createCache).toHaveBeenCalledTimes(1);
     const createdReq = createCache.mock.calls[0]?.[0];
     expect(createdReq?.systemInstruction).not.toContain('2026-12-12');
-    expect(createdReq?.declarations.map((d: { name: string }) => d.name)).toEqual([
-      'a_tool',
-      'z_tool',
-    ]);
+    expect(createdReq?.systemInstruction).not.toContain('caller sounds tired');
+    expect(createdReq?.declarations.map((d) => d.name)).toEqual(['a_empty', 'z_tool']);
+    // Empty object schema omitted; non-empty schema placed on parametersJsonSchema (never raw parameters)
+    expect(createdReq?.declarations[0]?.parametersJsonSchema).toBeUndefined();
+    expect(createdReq?.declarations[0]?.parameters).toBeUndefined();
+    expect(createdReq?.declarations[1]?.parameters).toBeUndefined();
+    expect(createdReq?.declarations[1]?.parametersJsonSchema).toMatchObject({
+      type: 'object',
+      properties: { query: { type: 'string' } },
+    });
 
     // Let background cache creation settle
     await Promise.resolve();
     await Promise.resolve();
 
-    // Turn 2: hit -> attaches cachedContent, drops system + tools, relocates volatile suffix into user msg
+    // Turn 2: hit -> attaches cachedContent, drops leading system + tools, preserves mid-call system note
     fake.chat({
-      chatCtx: makeChatContext(STATIC_PROMPT, 'Turn 2'),
-      geminiTools,
+      chatCtx: makeChatContext(STATIC_PROMPT, 'Turn 2', '[Recall: sister is Maya]'),
+      toolCtx,
       extraKwargs: { labels: { env: 'dev' } },
     });
-    expect(calls).toHaveLength(2);
-    expect(calls[1]?.extraKwargs).toEqual({
+    expect(fake.calls).toHaveLength(2);
+    expect(fake.calls[1]?.extraKwargs).toEqual({
       labels: { env: 'dev' },
       cachedContent: 'projects/johnb-2025/locations/global/cachedContents/cache-123',
     });
-    expect(calls[1]?.toolCtx).toBeUndefined();
-    expect(calls[1]?.geminiTools).toBeUndefined();
-    const roles = calls[1]!.chatCtx.items.map((i) => (i.type === 'message' ? i.role : i.type));
-    expect(roles).toEqual(['user', 'user']);
-    const firstMsg = calls[1]!.chatCtx.items[0] as { textContent?: string };
+    expect(fake.calls[1]?.toolCtx).toBeUndefined();
+    expect(fake.calls[1]?.geminiTools).toBeUndefined();
+    const roles = fake.calls[1]!.chatCtx.items.map((i) => (i.type === 'message' ? i.role : i.type));
+    expect(roles).toEqual(['user', 'user', 'system']);
+    const firstMsg = fake.calls[1]!.chatCtx.items[0] as { textContent?: string };
     expect(firstMsg.textContent).toContain('2026-12-12');
+    const midCallMsg = fake.calls[1]!.chatCtx.items[2] as { textContent?: string };
+    expect(midCallMsg.textContent).toContain('sister is Maya');
   });
 
-  it('evicts cached entry on 404/NOT_FOUND stream error so next turn falls back cleanly', async () => {
-    const { fake, calls, streams } = makeFakeLlm();
+  it('evicts cached entry on llm_error 404/NOT_FOUND emitted on llmInstance', async () => {
+    const fake = new FakeLlm();
     const createCache = vi.fn(async () => ({
       name: 'projects/johnb-2025/locations/global/cachedContents/cache-evict',
       expireTimeMs: 10_000_000,
@@ -142,16 +169,19 @@ describe('attachExplicitContextCache', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // Hit -> emit 404 NOT_FOUND on stream
+    // Hit -> emit `@livekit/agents` llm_error payload on llmInstance (not on stream)
     fake.chat({ chatCtx: makeChatContext(STATIC_PROMPT, 'Turn 2') });
-    expect(calls[1]?.extraKwargs?.cachedContent).toBe(
+    expect(fake.calls[1]?.extraKwargs?.cachedContent).toBe(
       'projects/johnb-2025/locations/global/cachedContents/cache-evict'
     );
-    streams[1]?.emit('error', new Error('404 NOT_FOUND: cachedContent expired'));
+    fake.emit('error', {
+      type: 'llm_error',
+      error: new Error('404 NOT_FOUND: cachedContent expired'),
+    });
 
     // Turn 3 -> evicted, falls back to uncached turn & schedules re-warm
     fake.chat({ chatCtx: makeChatContext(STATIC_PROMPT, 'Turn 3') });
-    expect(calls[2]?.extraKwargs?.cachedContent).toBeUndefined();
+    expect(fake.calls[2]?.extraKwargs?.cachedContent).toBeUndefined();
     expect(createCache).toHaveBeenCalledTimes(2);
   });
 });

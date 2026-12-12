@@ -1,20 +1,21 @@
 /**
  * Live Vertex explicit context caching wrapper for `@livekit/agents-plugin-google` LLMs.
  *
- * When `LLM_CONTEXT_CACHE=on`, separates the system prompt into an immutable static prefix
- * and volatile suffix (`prefix-cache.ts`), fingerprints `(model, location, tools, prefix)`,
- * and creates a Vertex `CachedContent` resource asynchronously in the background. Once
- * ready, subsequent turns attach `extraKwargs.cachedContent`, strip `system` messages and
- * tool declarations (which Vertex rejects alongside `cachedContent`), and relocate any
- * volatile suffix into a leading `user` context message so live turn/date/caller details
- * remain intact. If a stream errors with 404/NOT_FOUND, the entry is evicted so the next
- * turn falls back seamlessly to implicit caching.
+ * When `LLM_CONTEXT_CACHE=on`, separates leading system prompt text into an immutable
+ * static prefix and volatile suffix (`prefix-cache.ts`), fingerprints
+ * `(model, location, tools, prefix)`, and creates a Vertex `CachedContent` resource
+ * asynchronously in the background. Once ready, subsequent turns attach
+ * `extraKwargs.cachedContent`, strip only the leading `system` messages and tool
+ * declarations (which Vertex rejects alongside `cachedContent`), preserve any mid-call
+ * `system` recall/safety messages in-place, and relocate any volatile suffix into a
+ * leading `user` context message so live turn/date/caller details remain intact. If
+ * `llmInstance` emits an `llm_error` with 404/NOT_FOUND, the entry is evicted so the
+ * next turn falls back seamlessly to implicit caching.
  *
  * @module agents/model-provider/explicit-cache-llm
  */
 
 import { llm } from '@livekit/agents';
-import type * as google from '@livekit/agents-plugin-google';
 import { getGeminiClient } from '../../config/gemini-config.js';
 import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -32,6 +33,10 @@ const DEFAULT_TTL_SECONDS = 2700; // 45 minutes
 const EXPIRY_SAFETY_MS = 60_000;
 const MAX_CACHE_ENTRIES = 32;
 
+export interface ExplicitCacheToolDeclaration extends PrefixToolDeclaration {
+  parametersJsonSchema?: unknown;
+}
+
 interface CacheEntry {
   resourceName: string;
   expiresAtMs: number;
@@ -43,7 +48,7 @@ interface VertexCacheCreator {
       model: string;
       config: {
         systemInstruction: string;
-        tools?: Array<{ functionDeclarations: PrefixToolDeclaration[] }>;
+        tools?: Array<{ functionDeclarations: ExplicitCacheToolDeclaration[] }>;
         ttl: string;
         displayName: string;
       };
@@ -62,7 +67,7 @@ export interface ExplicitCacheAttachOptions {
     model: string;
     location: string;
     systemInstruction: string;
-    declarations: PrefixToolDeclaration[];
+    declarations: ExplicitCacheToolDeclaration[];
     ttlSeconds: number;
     displayName: string;
   }) => Promise<{ name: string; expireTimeMs?: number } | null>;
@@ -90,37 +95,94 @@ function extractMessageText(item: unknown): string {
   return '';
 }
 
-function extractSystemText(chatCtx: llm.ChatContext): string {
-  const parts: string[] = [];
-  for (const item of chatCtx.items) {
-    if (item.type === 'message' && item.role === 'system') {
-      const text = extractMessageText(item).trim();
-      if (text) parts.push(text);
-    }
-  }
-  return parts.join('\n\n');
+function isSystemMessage(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as { type?: string; role?: string };
+  return candidate.type === 'message' && candidate.role === 'system';
 }
 
-function extractDeclarations(opts: CacheChatOptions): PrefixToolDeclaration[] {
+function countLeadingSystemItems(chatCtx: llm.ChatContext): number {
+  let count = 0;
+  for (const item of chatCtx.items) {
+    if (!isSystemMessage(item)) break;
+    count += 1;
+  }
+  return count;
+}
+
+function extractLeadingSystemText(chatCtx: llm.ChatContext): {
+  text: string;
+  leadingCount: number;
+} {
+  const leadingCount = countLeadingSystemItems(chatCtx);
+  const parts: string[] = [];
+  for (let i = 0; i < leadingCount; i += 1) {
+    const text = extractMessageText(chatCtx.items[i]).trim();
+    if (text) parts.push(text);
+  }
+  return { text: parts.join('\n\n'), leadingCount };
+}
+
+function isEmptyObjectSchema(jsonSchema: unknown): boolean {
+  if (jsonSchema == null || typeof jsonSchema !== 'object') return false;
+  const schema = jsonSchema as {
+    type?: unknown;
+    properties?: Record<string, unknown> | null;
+    additionalProperties?: unknown;
+  };
+  return (
+    schema.type === 'object' &&
+    (schema.properties == null || Object.keys(schema.properties).length === 0) &&
+    !schema.additionalProperties
+  );
+}
+
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      const entry = record[key];
+      if (entry !== undefined) sorted[key] = canonicalizeJson(entry);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function extractDeclarations(opts: CacheChatOptions): ExplicitCacheToolDeclaration[] {
   const prebuilt = opts.geminiTools as
-    { functionDeclarations?: PrefixToolDeclaration[] } | undefined;
+    { functionDeclarations?: ExplicitCacheToolDeclaration[] } | undefined;
   if (Array.isArray(prebuilt?.functionDeclarations) && prebuilt.functionDeclarations.length > 0) {
-    return prebuilt.functionDeclarations;
+    return prebuilt.functionDeclarations.map((decl) => ({
+      ...decl,
+      ...(decl.parametersJsonSchema !== undefined && {
+        parametersJsonSchema: canonicalizeJson(decl.parametersJsonSchema),
+      }),
+    }));
   }
   const toolCtx = llm.toToolContext(opts.toolCtx);
   if (!toolCtx) return [];
   const entries = llm.sortedToolEntries(toolCtx);
-  return entries.map(([name, tool]) => ({
-    name,
-    description: tool.description,
-    parameters: llm.toJsonSchema(tool.parameters, false) as Record<string, unknown>,
-  }));
+  return entries.map(([name, tool]) => {
+    const jsonSchema = llm.toJsonSchema(tool.parameters, false);
+    const decl: ExplicitCacheToolDeclaration = {
+      name,
+      description: tool.description,
+    };
+    if (!isEmptyObjectSchema(jsonSchema)) {
+      decl.parametersJsonSchema = canonicalizeJson(jsonSchema);
+    }
+    return decl;
+  });
 }
 
-function buildCachedChatContext(chatCtx: llm.ChatContext, volatileSuffix: string): llm.ChatContext {
-  const nonSystem = chatCtx.items.filter(
-    (item) => !(item.type === 'message' && item.role === 'system')
-  );
+function buildCachedChatContext(
+  chatCtx: llm.ChatContext,
+  leadingSystemCount: number,
+  volatileSuffix: string
+): llm.ChatContext {
   const next = new llm.ChatContext();
   if (volatileSuffix.trim()) {
     next.addMessage({
@@ -128,14 +190,25 @@ function buildCachedChatContext(chatCtx: llm.ChatContext, volatileSuffix: string
       content: `[Current session context]\n${volatileSuffix.trim()}`,
     });
   }
-  for (const item of nonSystem) {
-    next.items.push(item);
+  for (let i = leadingSystemCount; i < chatCtx.items.length; i += 1) {
+    const item = chatCtx.items[i];
+    if (item !== undefined) next.items.push(item);
   }
   return next;
 }
 
-function isCacheNotFoundError(err: unknown): boolean {
-  const text = err instanceof Error ? err.message : String(err);
+function extractErrorText(ev: unknown): string {
+  if (ev instanceof Error) return ev.message;
+  if (ev && typeof ev === 'object' && 'error' in ev) {
+    const inner = (ev as { error?: unknown }).error;
+    if (inner instanceof Error) return inner.message;
+    if (inner !== undefined) return String(inner);
+  }
+  return String(ev);
+}
+
+function isCacheNotFoundError(ev: unknown): boolean {
+  const text = extractErrorText(ev);
   return /\b404\b|NOT_FOUND|cachedContent|CachedContent/i.test(text);
 }
 
@@ -143,7 +216,7 @@ async function createVertexCacheDefault(input: {
   model: string;
   location: string;
   systemInstruction: string;
-  declarations: PrefixToolDeclaration[];
+  declarations: ExplicitCacheToolDeclaration[];
   ttlSeconds: number;
   displayName: string;
 }): Promise<{ name: string; expireTimeMs?: number } | null> {
@@ -168,6 +241,12 @@ async function createVertexCacheDefault(input: {
   };
 }
 
+function hasErrorListener(
+  target: object
+): target is { on: (event: string, listener: (ev: unknown) => void) => void } {
+  return 'on' in target && typeof (target as { on?: unknown }).on === 'function';
+}
+
 function setBoundedEntry(map: Map<string, CacheEntry>, key: string, entry: CacheEntry): void {
   if (map.has(key)) map.delete(key);
   map.set(key, entry);
@@ -190,16 +269,45 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
 
   const entries = new Map<string, CacheEntry>();
   const inFlight = new Map<string, Promise<void>>();
+  let lastUsedCacheKey: string | null = null;
   const minStaticChars = options.minStaticChars ?? DEFAULT_MIN_STATIC_CHARS;
   const ttlSeconds = options.ttlSeconds ?? DEFAULT_TTL_SECONDS;
   const now = options.now ?? (() => Date.now());
   const createCache = options.createCache ?? createVertexCacheDefault;
   const originalChat = llmInstance.chat.bind(llmInstance) as (opts: CacheChatOptions) => unknown;
 
+  // `@livekit/agents` emits `{ type: 'llm_error', error }` on the LLM EventEmitter
+  // (not on LLMStream). Attach once to evict expired/deleted Vertex cache entries.
+  if (hasErrorListener(llmInstance)) {
+    llmInstance.on('error', (ev: unknown) => {
+      if (!isCacheNotFoundError(ev)) return;
+      const errText = extractErrorText(ev);
+      let evicted = false;
+      for (const [key, entry] of entries.entries()) {
+        if (errText.includes(entry.resourceName)) {
+          entries.delete(key);
+          evicted = true;
+          log.warn(
+            { model: options.model, resourceName: entry.resourceName },
+            'Evicted expired/missing Vertex explicit cache after LLM error'
+          );
+        }
+      }
+      if (!evicted && lastUsedCacheKey && entries.has(lastUsedCacheKey)) {
+        const entry = entries.get(lastUsedCacheKey);
+        entries.delete(lastUsedCacheKey);
+        log.warn(
+          { model: options.model, resourceName: entry?.resourceName },
+          'Evicted active Vertex explicit cache after LLM error'
+        );
+      }
+    });
+  }
+
   const scheduleWarm = (
     cacheKey: string,
     staticPrefix: string,
-    canonicalTools: PrefixToolDeclaration[]
+    canonicalTools: ExplicitCacheToolDeclaration[]
   ): void => {
     if (inFlight.has(cacheKey)) return;
     const displayName = `ferni-${cacheKey.slice(-16)}`;
@@ -241,7 +349,7 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
     if (!llmContextCacheEnabled(options.env)) return originalChat(opts);
     if (opts.extraKwargs && 'cachedContent' in opts.extraKwargs) return originalChat(opts);
 
-    const systemText = extractSystemText(opts.chatCtx);
+    const { text: systemText, leadingCount } = extractLeadingSystemText(opts.chatCtx);
     if (!systemText) return originalChat(opts);
 
     const { staticPrefix, volatileSuffix } = splitStablePrefixAndVolatileSuffix(systemText);
@@ -258,9 +366,10 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
       return originalChat(opts);
     }
 
+    lastUsedCacheKey = cacheKey;
     const cachedOpts: CacheChatOptions = {
       ...opts,
-      chatCtx: buildCachedChatContext(opts.chatCtx, volatileSuffix),
+      chatCtx: buildCachedChatContext(opts.chatCtx, leadingCount, volatileSuffix),
       toolCtx: undefined,
       geminiTools: undefined,
       extraKwargs: {
@@ -268,21 +377,7 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
         cachedContent: existing.resourceName,
       },
     };
-    const stream = originalChat(cachedOpts) as Partial<google.LLMStream> & {
-      on?: (event: string, listener: (err: unknown) => void) => void;
-    };
-    if (stream && typeof stream.on === 'function') {
-      stream.on('error', (err: unknown) => {
-        if (isCacheNotFoundError(err)) {
-          entries.delete(cacheKey);
-          log.warn(
-            { model: options.model, resourceName: existing.resourceName },
-            'Evicted expired/missing Vertex explicit cache after stream error'
-          );
-        }
-      });
-    }
-    return stream;
+    return originalChat(cachedOpts);
   }) as T['chat'];
 
   return llmInstance;
