@@ -19,8 +19,9 @@ import {
 } from './goal-persistence.js';
 import { sanitizePlainText } from '../../validation.js';
 import { getLogger, generateId } from '../../utils/tool-helpers.js';
-
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { forCaller } from './goal-caller.js';
+import type { ToolContext } from '../../registry/types.js';
 import {
   syncGoalToCalendar,
   removeCalendarSyncedItem,
@@ -711,7 +712,7 @@ export function findEventsNearDate(
 // TOOL DEFINITIONS
 // ============================================================================
 
-export function createGoalManagementTools() {
+export function createGoalManagementTools(built?: Pick<ToolContext, 'userId'>) {
   return {
     // ========== CREATE GOAL ==========
     createGoal: llm.tool({
@@ -744,18 +745,9 @@ export function createGoalManagementTools() {
           .optional()
           .describe('Unit for the target (e.g., "dollars", "books", "miles")'),
         description: z.string().optional().describe('Additional details about the goal'),
-        userId: z.string().optional().default('default').describe('User identifier'),
       }),
-      execute: async ({
-        title,
-        category,
-        timeframe,
-        targetDate,
-        targetValue,
-        unit,
-        description,
-        userId,
-      }) => {
+      execute: forCaller(built, async (userId, args) => {
+        const { title, category, timeframe, targetDate, targetValue, unit, description } = args;
         const parsedDate = targetDate ? new Date(targetDate) : undefined;
 
         const goal = await createGoal(
@@ -788,7 +780,7 @@ export function createGoalManagementTools() {
         response += `\nWant to break this down into milestones?`;
 
         return response;
-      },
+      }),
     }),
 
     // ========== UPDATE GOAL PROGRESS ==========
@@ -810,9 +802,8 @@ export function createGoalManagementTools() {
           .enum(['not-started', 'in-progress', 'on-track', 'at-risk', 'completed', 'abandoned'])
           .optional()
           .describe('Current status'),
-        userId: z.string().optional().default('default').describe('User identifier'),
       }),
-      execute: async ({ goalTitle, progressPercent, currentValue, status, userId }) => {
+      execute: forCaller(built, async (userId, { goalTitle, progressPercent, currentValue, status }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
@@ -851,7 +842,7 @@ export function createGoalManagementTools() {
         }
 
         return response;
-      },
+      }),
     }),
 
     // ========== GET GOALS SUMMARY ==========
@@ -879,9 +870,8 @@ export function createGoalManagementTools() {
           .optional()
           .default('all')
           .describe('Filter by timeframe'),
-        userId: z.string().optional().default('default').describe('User identifier'),
       }),
-      execute: async ({ category = 'all', timeframe = 'all', userId }) => {
+      execute: forCaller(built, async (userId, { category = 'all', timeframe = 'all' }) => {
         let userGoals = await hydrateUserGoals(userId);
 
         if (category !== 'all') {
@@ -932,7 +922,7 @@ export function createGoalManagementTools() {
         });
 
         return response;
-      },
+      }),
     }),
 
     // ========== ADD GOAL MILESTONE ==========
@@ -942,9 +932,8 @@ export function createGoalManagementTools() {
         goalTitle: z.string().describe('Title of the goal (partial match)'),
         milestoneTitle: z.string().describe('Title of the milestone'),
         targetDate: z.string().optional().describe('Target date for the milestone'),
-        userId: z.string().optional().default('default').describe('User identifier'),
       }),
-      execute: async ({ goalTitle, milestoneTitle, targetDate, userId }) => {
+      execute: forCaller(built, async (userId, { goalTitle, milestoneTitle, targetDate }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
@@ -969,16 +958,14 @@ export function createGoalManagementTools() {
         });
 
         return response;
-      },
+      }),
     }),
 
     // ========== GET LIFE PORTFOLIO ==========
     getLifePortfolio: llm.tool({
       description: getToolDescription('getLifePortfolio'),
-      parameters: z.object({
-        userId: z.string().optional().default('default').describe('User identifier'),
-      }),
-      execute: async ({ userId }) => {
+      parameters: z.object({}),
+      execute: forCaller(built, async (userId) => {
         await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
@@ -1012,7 +999,7 @@ export function createGoalManagementTools() {
         response += `Update satisfaction scores with "rate my [category] a [1-10]"`;
 
         return response;
-      },
+      }),
     }),
 
     // ========== UPDATE PORTFOLIO SATISFACTION ==========
@@ -1037,9 +1024,8 @@ export function createGoalManagementTools() {
           .enum(['maintain', 'improve', 'transform'])
           .optional()
           .describe('Focus level: maintain (happy), improve (some work), transform (major change)'),
-        userId: z.string().optional().default('default').describe('User identifier'),
       }),
-      execute: async ({ category, satisfaction, focus, userId }) => {
+      execute: forCaller(built, async (userId, { category, satisfaction, focus }) => {
         await hydrateUserGoals(userId);
         const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
         await persistPortfolioRecord(portfolio);
@@ -1060,7 +1046,7 @@ export function createGoalManagementTools() {
         }
 
         return response;
-      },
+      }),
     }),
 
     // ========== GET GOAL IDEAS ==========
@@ -1102,10 +1088,8 @@ export function createGoalManagementTools() {
     // ========== QUARTERLY REVIEW ==========
     runQuarterlyReview: llm.tool({
       description: getToolDescription('runQuarterlyReview'),
-      parameters: z.object({
-        userId: z.string().optional().default('default').describe('User identifier'),
-      }),
-      execute: async ({ userId }) => {
+      parameters: z.object({}),
+      execute: forCaller(built, async (userId) => {
         const userGoals = await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
@@ -1161,7 +1145,7 @@ export function createGoalManagementTools() {
         response += `3. What do I want to focus on next quarter?\n`;
 
         return response;
-      },
+      }),
     }),
 
     // ========== ADD REFLECTION ==========
@@ -1173,9 +1157,8 @@ export function createGoalManagementTools() {
           .enum(['check-in', 'celebration', 'obstacle', 'lesson', 'pivot'])
           .describe('Type of reflection'),
         content: z.string().describe('Your reflection'),
-        userId: z.string().optional().default('default').describe('User identifier'),
       }),
-      execute: async ({ goalTitle, type, content, userId }) => {
+      execute: forCaller(built, async (userId, { goalTitle, type, content }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
@@ -1201,7 +1184,7 @@ export function createGoalManagementTools() {
         response += `Total reflections for this goal: ${goal.reflections.length}`;
 
         return response;
-      },
+      }),
     }),
   };
 }
