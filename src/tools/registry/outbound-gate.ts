@@ -19,7 +19,10 @@
  */
 
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
-import { bridgeOutboundToolCheck } from '../../services/actions/index.js';
+import {
+  bridgeOutboundToolCheck,
+  isUnifiedActionGateEnabled,
+} from '../../services/actions/index.js';
 import {
   isOutreachConfirmOn,
   testAccountReply,
@@ -157,6 +160,94 @@ async function canonTargetRefusal(
 
 /** Marks a definition already wrapped by withCallerChecks. */
 const CHECKED = Symbol.for('ferni.outbound-caller-checks');
+/** Tracks definitions already wrapped by withUnifiedActionGate. */
+const actionGatedDefs = new WeakSet<ToolDefinition>();
+
+/**
+ * External send/write tools outside OUTBOUND_TOOLS that are gated when
+ * UNIFIED_ACTION_GATE=on (calendar provider writes, family check-ins,
+ * automations, owner outreach/scheduling, OpenClaw channels, smart locks).
+ */
+const ACTION_GATE_EXTRA_TOOLS: ReadonlySet<string> = new Set([
+  'createCalendarEvent',
+  'updateCalendarEvent',
+  'deleteCalendarEvent',
+  'scheduleEventNatural',
+  'blockRecoveryTime',
+  'sendMeetingInvite',
+  'scheduleFamilyCheckin',
+  'triggerAutomation',
+  'setReminder',
+  'sendImmediateOutreach',
+  'callUser',
+  'sendMessageNow',
+  'scheduleMessage',
+  'scheduleCall',
+  'scheduleEmail',
+  'sendWhatsApp',
+  'sendTelegram',
+  'sendDiscord',
+  'sendSlack',
+  'sendMessageChannel',
+  'controlLock',
+]);
+
+const ACTION_GATE_EXTRA_LOWER: ReadonlySet<string> = new Set(
+  [...ACTION_GATE_EXTRA_TOOLS].map((id) => id.toLowerCase())
+);
+
+type SessionRunOpts =
+  | {
+      ctx?: {
+        userData?: {
+          userId?: unknown;
+          ownerKnown?: unknown;
+          speakerIsNotOwner?: unknown;
+        };
+      };
+    }
+  | undefined;
+
+/**
+ * Flag-gated UnifiedActionGate check on live tool execution.
+ * No-op when UNIFIED_ACTION_GATE is off (default).
+ */
+function withUnifiedActionGate(def: ToolDefinition): ToolDefinition {
+  if (actionGatedDefs.has(def)) return def;
+  const isTracked = Object.hasOwn(OUTBOUND_TOOLS, def.id) || ACTION_GATE_EXTRA_TOOLS.has(def.id);
+  if (!isTracked) return def;
+
+  const wrapped: ToolDefinition = {
+    ...def,
+    create: (ctx: ToolContext): Tool => {
+      const tool = def.create(ctx);
+      type Execute = (a: unknown, o?: unknown) => Promise<unknown>;
+      const execute = (tool as { execute: Execute }).execute.bind(tool);
+      const run = async (args: Record<string, unknown>, opts?: unknown): Promise<unknown> => {
+        if (!isUnifiedActionGateEnabled()) return execute(args, opts);
+        if (isSyntheticUserId(ctx.userId)) return execute(args, opts);
+        const userData = (opts as SessionRunOpts)?.ctx?.userData;
+        const callerId = typeof userData?.userId === 'string' ? userData.userId : ctx.userId;
+        const speakerIsNotOwner = userData?.speakerIsNotOwner === true;
+        const speakerVerified = userData?.ownerKnown === true && !speakerIsNotOwner;
+        const bridged = bridgeOutboundToolCheck({
+          toolId: def.id,
+          userId: callerId ?? '',
+          args: args ?? {},
+          safety: {
+            speakerVerified,
+            actorKind: speakerIsNotOwner ? 'callee' : speakerVerified ? 'owner' : 'unverified',
+          },
+        });
+        if (bridged.delegated && bridged.refusal) return bridged.refusal;
+        return execute(args, opts);
+      };
+      return { ...tool, execute: run } as Tool;
+    },
+  };
+  actionGatedDefs.add(wrapped);
+  return wrapped;
+}
 
 /**
  * Before the confirm gate: a caller with no account reaches nobody, and no one
@@ -193,9 +284,10 @@ function withCallerChecks(def: ToolDefinition): ToolDefinition {
 
 /** The definition, wrapped to wait for the caller's yes if it reaches a third party. */
 export function gateOutboundTool(def: ToolDefinition): ToolDefinition {
-  if ((def as unknown as Record<symbol, unknown>)[CHECKED]) return def;
+  if ((def as unknown as Record<symbol, unknown>)[CHECKED]) return withUnifiedActionGate(def);
   const spec = Object.hasOwn(OUTBOUND_TOOLS, def.id) ? OUTBOUND_TOOLS[def.id] : undefined;
-  return spec ? withCallerChecks(withOutreachConfirmation(def, spec)) : def;
+  const base = spec ? withCallerChecks(withOutreachConfirmation(def, spec)) : def;
+  return withUnifiedActionGate(base);
 }
 
 /** Names the executor path (agents/shared/tool-executors) runs that reach a third party. */
@@ -217,8 +309,11 @@ export function outboundDispatchRefusal(
   userId: string | undefined,
   args: Record<string, unknown> = {}
 ): string | null {
-  if (!DISPATCH_OUTBOUND.has(fn.toLowerCase())) return null;
-  const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === fn.toLowerCase());
+  const lower = fn.toLowerCase();
+  const inDispatch = DISPATCH_OUTBOUND.has(lower);
+  const inExtraGate = isUnifiedActionGateEnabled() && ACTION_GATE_EXTRA_LOWER.has(lower);
+  if (!inDispatch && !inExtraGate) return null;
+  const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === lower);
   if (spec?.[1].applies && !spec[1].applies(args)) return null; // e.g. a reminder to the owner
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
