@@ -131,6 +131,27 @@ jobs:
       minBackoffDuration: 60s
       maxBackoffDuration: 300s
 
+  # Person Model (Call Sheet) - runs nightly at 3:30am PT
+  # Builds bogle_users/{uid}/person_model/current for PERSON_MODEL cohort holders
+  - name: person-model
+    description: Nightly person model (call sheet) build for PERSON_MODEL cohort holders
+    schedule: "30 3 * * *"  # 3:30am every day
+    timeZone: America/Los_Angeles
+    attemptDeadline: 150s
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/person-model
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/person-model
+    retryConfig:
+      retryCount: 1
+      minBackoffDuration: 60s
+      maxBackoffDuration: 300s
+
 # ============================================================================
 # MANUAL DEPLOYMENT COMMANDS
 # ============================================================================

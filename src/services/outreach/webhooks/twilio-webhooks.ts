@@ -24,6 +24,7 @@ import { inboundKeyword, keywordReply } from '../../messaging/sms-keywords.js';
 import { heldSenderStrict, last4 } from '../checkin-replies.js';
 import { answerCallMe, CALL_SCHEDULED, CALLING, NO_CALL } from '../sms-call-me.js';
 import { smsMemberReply } from '../sms-reply/sms-reply.js';
+import { allowDurableSmsReply } from '../sms-reply-store.js';
 import type { InboundSmsResult } from './inbound-sms-result.js';
 import { findAccountByVerifiedPhone } from './sms-sender-account.js';
 
@@ -413,14 +414,11 @@ export async function handleInboundSMSWebhook(
         return { success: true, twiml: generateTwiML(reply), ...(called && { called }) };
       }
       const ask = { userId, phone: From, text: Body, held, skip: crisis || stop };
-      const sent = await smsMemberReply(routeResult, ask); // SMS_REPLY; null when off
+      const allowed = ask.skip || (await allowDurableSmsReply(userId));
+      const sent = allowed ? await smsMemberReply(routeResult, ask) : null;
       if (sent) return { success: true, twiml: generateTwiML(sent.reply), crisis: sent.crisis };
     } catch (routeError) {
-      // The raw value, not String(): that throws on a value with no string form,
-      // outside the logger's guard, and the reply became a 500. The logger
-      // redacts errors (redactErrorValue).
       log.warn({ error: routeError, userId }, 'Failed to route inbound SMS');
-      // Continue with default handling
     }
   }
 
