@@ -6834,7 +6834,7 @@ function injectStyles(): void {
     .dev-ftue-count__number {
       font-size: 2rem;
       font-weight: 700;
-      color: #4a6741;
+      color: var(--color-accent-text);
       font-family: 'Plus Jakarta Sans', var(--font-body, system-ui), sans-serif;
     }
     

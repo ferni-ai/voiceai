@@ -371,7 +371,6 @@ import {
   isValidEmail, validateEmail, sanitizeEmailForLog,
   isValidPhone, validatePhone, normalizePhone, sanitizePhoneForLog,
   sanitizePlainText, sanitizeForSql,
-  isValidStockSymbol, normalizeStockSymbol,
 } from '../utils/index.js';
 
 // Email validation
@@ -384,11 +383,9 @@ const normalized = normalizePhone('+1 555-123-4567'); // "+15551234567"
 const safePrint = sanitizePhoneForLog(phone); // "+15****67"
 
 // Text sanitization (prevent injection)
-const cleanText = sanitizePlainText(userInput); // Removes control chars, angle brackets
+const cleanText = sanitizePlainText(userInput); // Removes control chars, caps at 1000
+const cleanComms = sanitizePlainText(userInput, { maxLength: 10000, stripAngleBrackets: true, capAfterStrip: true });
 const sqlSafe = sanitizeForSql(text); // Escapes single quotes
-
-// Stock symbol validation
-const symbol = normalizeStockSymbol('aapl'); // "AAPL"
 ```
 
 ### Firestore Utilities

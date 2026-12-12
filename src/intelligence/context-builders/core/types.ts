@@ -255,6 +255,9 @@ export interface ContextUserData {
   /** Cross-domain life context snapshot */
   lifeContextSnapshot?: import('../../triggers/index.js').LifeContextSnapshot;
 
+  /** Ephemeral W7 35-day daily wearable aggregates for SensorFM encoding */
+  wearableAggregates?: readonly import('../../wearables/index.js').DailyWearableAggregate[];
+
   // ============================================================
   // SYSTEM STATE (UTO routing result)
   // ============================================================

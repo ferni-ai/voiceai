@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
  * The names exported by modules under the crisis paths of autonomy-policy.json in src/,
- * written to the policy's `symbolsFile` as `exported` (all of them) and `screened`. Crisis
+ * written under the policy's `symbolsDir`, one file per owning module (crisis-symbols-store.ts),
+ * as `exported` (all of them) and `screened`. Crisis
  * paths outside src/ (this tooling, the release check) are owned for review, but they
  * aren't crisis behaviour, so their exports are not crisis symbols. A loop PR whose
  * changed line mentions a screened name (a call site disabled, a barrel import dropped) is
  * in the crisis lane. A name some non-crisis module in src/ also exports (`domain`), or a
  * built-in method's name (`normalize`), can't identify crisis wiring, so only the other
  * names are screened, plus the policy's reviewed `alwaysScreen` list. The unit test
- * scripts/ci/__tests__/crisis-symbols.test.ts fails when the file differs from the source,
- * so a new export can't be missed.
+ * scripts/ci/__tests__/crisis-symbols.test.ts fails when the files differ from the source,
+ * so a new export can't be missed. A name's file is its owner's: the crisis module that
+ * declares it (the first by path, if several do), else the first that exports it.
  *
  *   node --experimental-strip-types scripts/ci/crisis-symbols.ts --write
  *
@@ -20,19 +22,34 @@
  * `previouslyScreened`; it may leave the screen only through the policy's `unscreened`.
  */
 import { execFileSync } from 'child_process';
-import { readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import { dirname, join, relative } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import ts from 'typescript';
 import { importTargets, inPaths, POLICY_PATH, type Policy } from './autonomy-lanes.ts';
+import {
+  RETIRED,
+  readSymbolsDir,
+  symbolsAtCommit,
+  unionOf,
+  writeSymbolsDir,
+  type CrisisSymbols,
+  type SymbolFiles,
+} from './crisis-symbols-store.ts';
+
+export type { CrisisSymbols, SymbolFiles };
 
 /** The policy as written (without the symbols it points at, which this file generates). */
 const rawPolicy = (): Policy => JSON.parse(readFileSync(POLICY_PATH, 'utf8')) as Policy;
 export const symbolsPath = (): string =>
-  join(dirname(POLICY_PATH), rawPolicy().lanes.crisis.symbolsFile);
-/** The symbols file's path in the repo, as `git show <ref>:<path>` reads it. */
+  join(dirname(POLICY_PATH), rawPolicy().lanes.crisis.symbolsDir);
+/** The symbols folder's path in the repo, as `git ls-tree <ref> -- <path>` reads it. */
 export const symbolsInRepo = (): string =>
   relative(join(dirname(POLICY_PATH), '..', '..'), symbolsPath());
+/** The single symbols file before the split: a merge base from before it is read there. */
+export const LEGACY_SYMBOLS = 'scripts/ci/autonomy-crisis-symbols.generated.json';
+const symbolsAt = (root: string, sha: string): CrisisSymbols =>
+  symbolsAtCommit(root, sha, symbolsInRepo(), LEGACY_SYMBOLS);
 const git = (root: string, args: string[]): string =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
@@ -98,13 +115,6 @@ function moduleExports(path: string, text: string): ModuleExports {
   return { all, declared, imports };
 }
 
-export type CrisisSymbols = {
-  exported: string[];
-  screened: string[];
-  /** Every name ever screened: one may leave `screened` only through the policy's `unscreened`. */
-  previouslyScreened: string[];
-};
-
 /**
  * Names of built-in methods and properties (`str.normalize(...)`, `arr.includes(...)`): a
  * crisis export named like one can't identify crisis wiring either. Read from the
@@ -169,25 +179,64 @@ export function ownDeclarations(file: string, text: string): string[] {
  * or when a built-in method has it. `previous` is the last snapshot of screened names.
  */
 export function crisisSymbols(root: string, previous: string[] = []): CrisisSymbols {
+  const none: string[] = [];
+  return unionOf(
+    crisisSymbolFiles(
+      root,
+      new Map([[RETIRED, { exported: none, screened: none, previouslyScreened: previous }]])
+    )
+  );
+}
+
+/**
+ * The same names, one file per owning module (see the header). `previous` is the committed
+ * files: a name once screened stays in the history, with its owner while one exports it,
+ * else in the file that kept it.
+ */
+export function crisisSymbolFiles(root: string, previous: SymbolFiles): SymbolFiles {
   const { paths, alwaysScreen } = rawPolicy().lanes.crisis;
   const sources = git(root, ['ls-files', '-z'])
     .split('\0')
     .filter((f) => SOURCE.test(f) && !TEST.test(f));
   const text = (f: string) => readFileSync(join(root, f), 'utf8');
-  const crisisFiles = sources.filter((f) => f.startsWith('src/') && inPaths(f, paths));
-  const crisis = new Set(crisisFiles.flatMap((f) => moduleExports(f, text(f)).all));
+  const crisisFiles = sources.filter((f) => f.startsWith('src/') && inPaths(f, paths)).sort();
+  const modules = crisisFiles.map((file) => ({ file, ...moduleExports(file, text(file)) }));
+  const owner = new Map<string, string>();
+  for (const m of modules) for (const n of m.declared) if (!owner.has(n)) owner.set(n, m.file);
+  for (const m of modules) for (const n of m.all) if (!owner.has(n)) owner.set(n, m.file);
+  owner.delete('default');
   const elsewhere = new Set(
     sources
       .filter((f) => f.startsWith('src/') && !inPaths(f, paths))
       .flatMap((f) => ownDeclarations(f, text(f)))
   );
-  crisis.delete('default');
-  const exported = [...crisis].sort();
   const builtIn = builtInNames();
   const ambiguous = (n: string) => elsewhere.has(n) || builtIn.has(n);
-  const screened = exported.filter((n) => !ambiguous(n) || alwaysScreen.includes(n));
-  const previouslyScreened = [...new Set([...previous, ...screened])].sort();
-  return { exported, screened, previouslyScreened };
+  const files: SymbolFiles = new Map();
+  const of = (o: string): CrisisSymbols => {
+    const names = files.get(o) ?? { exported: [], screened: [], previouslyScreened: [] };
+    files.set(o, names);
+    return names;
+  };
+  for (const [n, o] of owner) {
+    of(o).exported.push(n);
+    if (!ambiguous(n) || alwaysScreen.includes(n)) of(o).screened.push(n);
+  }
+  const kept = new Set<string>();
+  for (const [o, names] of previous) {
+    for (const n of names.previouslyScreened) {
+      if (!kept.has(n)) of(owner.get(n) ?? o).previouslyScreened.push(n);
+      kept.add(n);
+    }
+  }
+  for (const names of files.values()) {
+    names.exported.sort();
+    names.screened.sort();
+    names.previouslyScreened = [
+      ...new Set([...names.previouslyScreened, ...names.screened]),
+    ].sort();
+  }
+  return new Map([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 /**
@@ -203,26 +252,25 @@ export function droppedFromScreen(symbols: CrisisSymbols, unscreened: string[]):
   );
 }
 
-/** A merge base found in the clone: its commit, and the symbols file as committed there. */
+/** A merge base found in the clone: its commit, and the symbols as committed there. */
 export interface BaseCommit {
   sha: string;
   symbols: CrisisSymbols;
 }
 
 /**
- * The symbols file as committed at the merge base with main: `git merge-base HEAD
+ * The symbols as committed at the merge base with main: `git merge-base HEAD
  * origin/main`, or HEAD^1 on a pull request's merge commit, where CI fetches only that
  * commit and its base. Undefined when neither is in the clone (a depth-1 checkout).
  */
 export function baseSymbols(root: string): BaseCommit | undefined {
-  const file = symbolsInRepo();
   for (const base of [
     ['merge-base', 'HEAD', 'origin/main'],
     ['rev-parse', 'HEAD^1'],
   ]) {
     try {
       const sha = git(root, base).trim();
-      return { sha, symbols: JSON.parse(git(root, ['show', `${sha}:${file}`])) as CrisisSymbols };
+      return { sha, symbols: symbolsAt(root, sha) };
     } catch {
       // That ref isn't in this clone: try the next.
     }
@@ -246,15 +294,19 @@ type Env = Record<string, string | undefined>;
 
 /** The first line git wrote to stderr, else the error's message. */
 const gitError = (e: unknown): string => {
-  const err = e as { stderr?: string; message?: string };
-  return (err.stderr || err.message || String(e)).trim().split('\n')[0] ?? '';
+  // stderr is a Buffer when git ran without an encoding (crisis-symbols-store.ts).
+  const err = e as { stderr?: string | Buffer; message?: string };
+  return (
+    String(err.stderr !== undefined && err.stderr.length > 0 ? err.stderr : err.message || e)
+      .trim()
+      .split('\n')[0] ?? ''
+  );
 };
 
-/** The symbols file at the queue's base, fetching that one commit when the clone lacks it. */
-function symbolsAt(root: string, sha: string): BaseRead {
+/** The symbols at the queue's base, fetching that one commit when the clone lacks it. */
+function queueSymbolsAt(root: string, sha: string): BaseRead {
   const file = symbolsInRepo();
-  const show = (): CrisisSymbols =>
-    JSON.parse(git(root, ['show', `${sha}:${file}`])) as CrisisSymbols;
+  const show = (): CrisisSymbols => symbolsAt(root, sha);
   try {
     return { symbols: show() };
   } catch {
@@ -299,7 +351,7 @@ function queueBase(root: string, env: Env): BaseRead {
         `no merge_group.base_sha (got ${JSON.stringify(sha) ?? 'nothing'})`,
     };
   }
-  return symbolsAt(root, sha);
+  return queueSymbolsAt(root, sha);
 }
 
 const headOf = (root: string): string | undefined => {
@@ -345,15 +397,26 @@ export function lostFromHistory(symbols: CrisisSymbols, base: CrisisSymbols): st
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const current = JSON.parse(readFileSync(symbolsPath(), 'utf8')) as Partial<CrisisSymbols>;
-  const previous = [
-    ...(current.previouslyScreened ?? current.screened ?? []),
-    ...(baseForEvent(root).symbols?.previouslyScreened ?? []),
-  ];
-  const symbols = crisisSymbols(root, previous);
-  if (process.argv.includes('--write')) {
-    writeFileSync(symbolsPath(), `${JSON.stringify(symbols, null, 2)}\n`);
+  let previous: SymbolFiles;
+  try {
+    previous = readSymbolsDir(symbolsPath());
+  } catch {
+    previous = new Map();
   }
+  // Names the merge base screened that no file here keeps (a conflict resolved by hand, or
+  // the single file of a base from before the split) come back, in RETIRED unless exported.
+  const kept = new Set(unionOf(previous).previouslyScreened);
+  const fromBase = (baseForEvent(root).symbols?.previouslyScreened ?? []).filter(
+    (n) => !kept.has(n)
+  );
+  const retired = previous.get(RETIRED) ?? { exported: [], screened: [], previouslyScreened: [] };
+  previous.set(RETIRED, {
+    ...retired,
+    previouslyScreened: [...retired.previouslyScreened, ...fromBase],
+  });
+  const files = crisisSymbolFiles(root, previous);
+  const symbols = unionOf(files);
+  if (process.argv.includes('--write')) await writeSymbolsDir(symbolsPath(), files);
   console.log(`${symbols.exported.length} exported, ${symbols.screened.length} screened`);
   const dropped = droppedFromScreen(symbols, rawPolicy().lanes.crisis.unscreened);
   if (dropped.length)

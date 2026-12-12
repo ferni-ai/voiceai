@@ -60,7 +60,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/agents/processors/turn-processor/process-turn.ts': ['topic: reflectionMoment.topic'],
   'src/api/habit-routes.ts': ['name: habit.name'],
   'src/conversation/curiosity-engine.ts': ['detail: detail.content'],
-  'src/conversation/superhuman/story-continuity.ts': ['name: person.name'],
   'src/diagnostics/memory-pipeline-diagnostics.ts': [
     'summary: moment.summary',
     'topics: analysis.topics',
@@ -71,17 +70,7 @@ const PENDING_3215B: Record<string, string[]> = {
     'person: person.name',
     'person: followUp.person.name',
   ],
-  'src/intelligence/data-capture/index.ts': [
-    'name: contact.name || contact.relationship',
-    'name: contact.name',
-    'name: contact.name',
-    'name: contact.name',
-  ],
   'src/intelligence/deep-understanding/life-rhythm.ts': ['description: anniversary.description'],
-  'src/intelligence/deep-understanding/relationships.ts': [
-    'personName: person.name',
-    'personName: mentionedPerson.name',
-  ],
   'src/intelligence/tracking/cross-session.ts': ['topic: thread.topic', 'topic: thread.topic'],
   'src/intelligence/triggers/temporal-pattern-detector.ts': [
     'nearDate: result.nearSignificantDate?.description',
@@ -103,7 +92,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/memory/knowledge-graph/storage/thread-store.ts': ['topic: thread.topic'],
   'src/personas/bundles/ferni/superhuman-memory-integration.ts': ['topic: insight.topic'],
   'src/services/concierge/outreach/phone-caller.ts': ['summary: result.summary'],
-  'src/services/contacts/personalized-outreach.ts': ['contactName: context.contact.name'],
   'src/services/creative-you/intelligent-curator.ts': ['this.userContext.recentTopics.slice('],
   'src/services/goal-outreach-integration.ts': ['title: goal.title'],
   'src/services/identity/google-calendar-oauth.ts': ['summary: event.summary'],
@@ -143,10 +131,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/tools/domains/communication/outreach/multi-outreach.ts': [
     'contact: contact.name',
     'contact: contact.name',
-  ],
-  'src/tools/domains/communication/outreach/unified-outreach.ts': [
-    'contactName: contact.name',
-    'contactName: contact.name',
   ],
   'src/tools/domains/habits/habits.ts': ['name: habit.name'],
   'src/tools/domains/information/relationships/storage.ts': [

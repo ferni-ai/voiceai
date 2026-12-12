@@ -39,6 +39,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'behavioral_intelligence',
     // how the owner likes things booked, per kind of place (booking-prefs-store.ts)
     'booking_prefs',
+    // per-item morning brief surfacing counts & timestamps (brief-item-ledger.ts; hashed ref IDs only, zero PII)
+    'brief_item_ledger',
     // legacy: no writer since memory v2 C5a; old docs are still exported
     'bth_signals',
     'coaching_intelligence',
@@ -52,6 +54,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'custom_agents',
     'decision_points',
     'deep_understanding',
+    'dream_runs',
     'dynamic_entities',
     'dynamic_facts',
     'dynamic_relationships',
@@ -72,8 +75,11 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'humanization',
     'humor_history',
     'implicit_preferences',
+    'ios_health_w7_summaries',
     'journal',
     'learnings',
+    // 30/90/365-day consent-gated life-outcome ledger (LIFE_OUTCOME_LEDGER)
+    'life_outcomes',
     'memories',
     'memory_capsules',
     'memory_highlights',
@@ -87,6 +93,13 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'music_learning',
     'on_behalf_calls',
     'onboarding_arc',
+    'ontology_concepts',
+    'ontology_edges',
+    'ontology_entities',
+    'ontology_hyperedges',
+    'ontology_predictions',
+    'ontology_snapshots',
+    'ontology_topics',
     'open_loops',
     'outreach_attempts',
     'outreach_history',
@@ -100,6 +113,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'personality_profiles',
     'personality_resonance',
     'planning_coordination',
+    'pre_briefings',
     'predictive_ml',
     'preferences',
     'proactive_insights',
@@ -131,6 +145,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'trust_moments',
     'trust_profiles',
     'utility_preferences',
+    'vocal_baseline',
     'voice_sessions',
     'wellbeing_profile',
     'wellbeing_snapshots',
@@ -164,6 +179,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'weather_history',
   ],
   households: [],
+  sms_rate_limits: [],
   semantic_routing_corrections: ['corrections'],
 };
 
@@ -187,6 +203,7 @@ export const WITHHELD_STORES: Readonly<Record<string, string>> = {
   call_result_watchdogs: 'in-flight watch: a placed call waits here until it reports, then goes',
   // #4547
   call_retry_offers: 'in-flight retry offer: deleted once used or after 7 days',
+  resource_frontiers: 'transient per-resource locking lease for active workflow execution',
   system: 'pipeline bookkeeping (when memory maintenance last ran)',
 };
 
@@ -220,6 +237,17 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/activity', // the activity ledger (ACTIVITY_LEDGER)
   'bogle_users/{uid}/facts', // bi-temporal facts (MEMORY_FACTS)
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
+  'bogle_users/{uid}/life_outcomes', // 30/90/365-day life-outcome ledger (LIFE_OUTCOME_LEDGER)
+  'bogle_users/{uid}/vocal_baseline', // 30-day rolling vocal baseline (VOCAL_BIOMARKER_SIDECAR)
+  'bogle_users/{uid}/pre_briefings', // live handoff pre-briefings (SILENT_WHISPER_BUS)
+  'bogle_users/{uid}/ontology_entities', // dynamic ontology entities (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_edges', // dynamic ontology edges (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_hyperedges', // dynamic ontology hyperedges (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_topics', // dynamic ontology topics (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_predictions', // dynamic ontology predictions (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_concepts', // dynamic ontology concepts (ONTOLOGY_CORE)
+  'bogle_users/{uid}/ontology_snapshots', // dynamic ontology snapshots (ONTOLOGY_CORE)
+  'bogle_users/{uid}/dream_runs', // consolidation dream runs (ONTOLOGY_CORE)
   'users/{uid}/calendar_events', // What's Ahead
   'users/{uid}/life_automation', // What I Do For You
   'users/{uid}/shared_memories',
@@ -228,6 +256,10 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'user_seeds/{uid}',
   'engagement_profiles/{uid}',
   'contact_relationships',
+  'durable_workflow_runs',
+  'saga_undo_records',
+  'scheduled_appointments',
+  'user_projects',
 ];
 
 /**

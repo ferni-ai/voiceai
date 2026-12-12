@@ -24,6 +24,7 @@ import { jobMetadataLine } from './startup-log.js';
 import { flagOn } from '../../config/env-flag.js';
 import { livePersonaId } from '../../personas/identity/index.js';
 import { callingPersonaName } from '../../tools/domains/telephony/scripts/index.js';
+import { enforceSignedDispatchMetadata } from '../../api/auth/dispatch-session-signature.js';
 import { signedCallContextOf } from './on-behalf-signed-context.js';
 
 // What a dispatch carries is the caller's (why Ferni calls, what to ask a
@@ -161,7 +162,7 @@ export function parseJobMetadata(ctx: JobContext): ParsedMetadata {
   }
 
   const callType = metadata.type as string | undefined;
-  // A retired persona's id can still sit in stored state (a scheduled check-in): Ferni takes the call.
+  enforceSignedDispatchMetadata(ctx.job.metadata, metadata);
   const personaId = livePersonaId(
     askedPersona(metadata, ctx.job.metadata) || process.env.PERSONA_ID || 'ferni'
   );

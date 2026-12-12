@@ -17,6 +17,81 @@ import { storedTextForOwner } from '../../tools/domains/proactive/outreach/index
 
 const log = createLogger({ module: 'SuperhumanJobs' });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Legacy commitment push staleness floor, cap, and spacing (when COACH_FOLLOW_THROUGH=off). */
+export const LEGACY_COMMITMENT_STALE_MS = 30 * DAY_MS;
+export const LEGACY_MAX_FOLLOW_UPS = 3;
+export const LEGACY_ASK_AGAIN_AFTER_MS = 2 * DAY_MS;
+const LEGACY_NEXT_FOLLOW_UP_MS = 3 * DAY_MS;
+
+function parseTimestampMs(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { toMillis?: unknown }).toMillis === 'function'
+  ) {
+    const ms = (value as { toMillis: () => number }).toMillis();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function legacyFollowUpCount(commitment: Record<string, unknown>): number {
+  const n = commitment.followUpCount;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+/** True when a legacy commitment row is within its 30d window, under MAX_FOLLOW_UPS, and past spacing. */
+export function isLegacyCommitmentEligible(
+  commitment: Record<string, unknown>,
+  nowMs: number
+): boolean {
+  if (legacyFollowUpCount(commitment) >= LEGACY_MAX_FOLLOW_UPS) return false;
+  const createdAtMs = parseTimestampMs(commitment.createdAt);
+  const dueDateMs = parseTimestampMs(commitment.dueDate);
+  const floorMs = createdAtMs ?? dueDateMs;
+  if (floorMs !== null && nowMs - floorMs > LEGACY_COMMITMENT_STALE_MS) return false;
+  const lastFollowUpMs = parseTimestampMs(commitment.lastFollowUp);
+  if (lastFollowUpMs !== null && nowMs - lastFollowUpMs < LEGACY_ASK_AGAIN_AFTER_MS) return false;
+  return true;
+}
+
+async function markLegacyCommitmentFollowedUp(
+  docRef: { update?: (data: Record<string, unknown>) => Promise<unknown> },
+  userId: string,
+  docId: string,
+  commitment: Record<string, unknown>,
+  nowMs: number
+): Promise<void> {
+  const count = legacyFollowUpCount(commitment);
+  if (typeof docRef.update === 'function') {
+    await docRef.update({
+      followUpCount: count + 1,
+      lastFollowUp: nowMs,
+      followUpAfter: nowMs + LEGACY_NEXT_FOLLOW_UP_MS,
+    });
+    return;
+  }
+  const { firestoreCommitmentStore } =
+    await import('../../services/superhuman/commitment-follow-up.js');
+  await firestoreCommitmentStore.markFollowedUp(
+    userId,
+    {
+      id: docId,
+      statement: String(commitment.description ?? commitment.statement ?? ''),
+      createdAt: parseTimestampMs(commitment.createdAt) ?? nowMs,
+      followUpAfter: nowMs + LEGACY_NEXT_FOLLOW_UP_MS,
+      followUpCount: count,
+    },
+    nowMs
+  );
+}
+
 /**
  * Consolidated Better Than Human outreach job.
  * Runs all proactive outreach systems in one go:
@@ -85,16 +160,14 @@ export async function handleBetterThanHumanOutreach(res: ServerResponse): Promis
         try {
           const commitment = doc.data();
           const userId = doc.ref.parent.parent?.id;
-          if (!userId) continue;
+          if (!userId || !isLegacyCommitmentEligible(commitment, now.getTime())) continue;
           const message = `Hey! Just thinking about your commitment: "${commitment.description}". How's it going?`;
           // The text as sent is screened, whatever the stored description's type
           if (!storedTextForOwner([message], { site: 'commitment-push', userId })) continue;
 
           const { getOutreachOrchestrator } =
             await import('../../services/outreach/outreach-orchestrator.js');
-          const orchestrator = getOutreachOrchestrator();
-
-          const sent = await orchestrator.sendPushNotification(userId, message, {
+          const sent = await getOutreachOrchestrator().sendPushNotification(userId, message, {
             trigger: 'commitment_followup',
             personaId: 'ferni',
             metadata: { commitmentId: doc.id },
@@ -102,6 +175,13 @@ export async function handleBetterThanHumanOutreach(res: ServerResponse): Promis
 
           if (sent) {
             stats.commitmentFollowUpsSent++;
+            await markLegacyCommitmentFollowedUp(
+              doc.ref,
+              userId,
+              doc.id,
+              commitment,
+              now.getTime()
+            );
           }
         } catch (err) {
           stats.errors++;

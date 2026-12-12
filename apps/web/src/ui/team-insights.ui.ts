@@ -802,7 +802,7 @@ function injectStyles(): void {
     .team-insights-icon {
       width: 32px;
       height: 32px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .team-insights-eyebrow {
@@ -810,7 +810,7 @@ function injectStyles(): void {
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.1em;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin: 0 0 2px 0;
     }
     

@@ -1,0 +1,30 @@
+{
+  "exported": [
+    "CaptureResult",
+    "TurnCaptureInput",
+    "captureBatch",
+    "captureTurn",
+    "initializeKnowledgeCapture",
+    "isEntityStorePersistenceReady",
+    "isKnowledgeCaptureReady",
+    "setKnowledgeCaptureEnabled"
+  ],
+  "screened": [
+    "TurnCaptureInput",
+    "captureBatch",
+    "captureTurn",
+    "initializeKnowledgeCapture",
+    "isEntityStorePersistenceReady",
+    "isKnowledgeCaptureReady",
+    "setKnowledgeCaptureEnabled"
+  ],
+  "previouslyScreened": [
+    "TurnCaptureInput",
+    "captureBatch",
+    "captureTurn",
+    "initializeKnowledgeCapture",
+    "isEntityStorePersistenceReady",
+    "isKnowledgeCaptureReady",
+    "setKnowledgeCaptureEnabled"
+  ]
+}

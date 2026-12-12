@@ -325,7 +325,7 @@ const MOMENT_STYLES = `
   width: 48px;
   height: 48px;
   margin: 0 auto var(--space-3, 12px);
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
 }
 
 .moment-celebration__icon svg {
@@ -665,7 +665,7 @@ const MOMENT_STYLES = `
 }
 
 .moments-badge--seeds .moments-badge__icon {
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
 }
 
 .moments-badge--achievements .moments-badge__icon {

@@ -20,6 +20,7 @@ import {
   copiedSubcollection,
   copyUser,
   EXCLUDED_STORES,
+  EXCLUDED_SUBCOLLECTIONS,
   excludedSubcollection,
   NOT_COPIED_SUBCOLLECTIONS,
   uidRefusal,
@@ -554,5 +555,44 @@ describe('round 3: the search index, check-in texts, tool-call args', () => {
       },
     });
     expect([...docs.keys()]).toEqual([]);
+  });
+
+  it('keeps consent-gated life_outcomes in prod', async () => {
+    expect(COPIED_SUBCOLLECTIONS.has('life_outcomes')).toBe(false);
+    expect(excludedSubcollection('life_outcomes')).toBe(true);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`bogle_users/${REAL}/life_outcomes/sleep_hrv_30d_2026-12-10`]: {
+        domain: 'sleep_hrv',
+        horizonDays: 30,
+        source: 'oura',
+        baselineValue: 50,
+        currentValue: 58,
+        delta: 8,
+        sampleDays: 30,
+        recordedAt: '2026-12-10T00:00:00.000Z',
+        schemaVersion: 1,
+      },
+    });
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
+  });
+
+  it('excludes brief_item_ledger (per-env morning-brief surfacing ledger)', async () => {
+    expect(COPIED_SUBCOLLECTIONS.has('brief_item_ledger')).toBe(false);
+    expect(Object.hasOwn(EXCLUDED_SUBCOLLECTIONS, 'brief_item_ledger')).toBe(true);
+    expect(excludedSubcollection('brief_item_ledger')).toBe(true);
+    expect(copiedSubcollection('brief_item_ledger', true)).toBe(false);
+    expect(copiedSubcollection('brief_item_ledger', false)).toBe(false);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`bogle_users/${REAL}/brief_item_ledger/tasks:a1b2c3d4e5f60123456789ab`]: {
+        store: 'tasks',
+        refHash: 'a1b2c3d4e5f60123456789ab',
+        surfacedCount: 2,
+        lastSurfacedAt: '2026-12-01T14:00:00.000Z',
+        version: '',
+      },
+    });
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
   });
 });

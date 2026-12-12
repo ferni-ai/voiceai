@@ -34,7 +34,7 @@
     "lint:a11y:fix": "node scripts/check-a11y-colors.js --fix",
     "audit:ui": "node scripts/audit-ui.js",
     "typecheck": "tsc --noEmit",
-    "quality": "npm run typecheck && npm run lint && npm run lint:tokens && npm run lint:brand && npm run lint:a11y && npm run test -- --run",
+    "quality": "npm run typecheck && npm run lint && npm run lint:tokens && npm run lint:brand && npm run lint:a11y:strict && npm run test -- --run",
     "quality:full": "npm run quality && npm run audit:ui",
     "bundle:check": "node scripts/bundle-size-check.js",
     "build:check": "npm run build && npm run bundle:check",

@@ -1,32 +1,9 @@
 /**
  * Post-TTS Audio Transform ("Better Than Human" Enhancement)
  *
- * Applies Rust-accelerated audio processing to Cartesia TTS output BEFORE WebRTC
- * to make Ferni's voice sound more human and natural than any human could be.
- *
- * Pipeline:
- * ```
- * Cartesia TTS → [THIS TRANSFORM] → WebRTC → User
- *                     ↓
- *               Rust DSP (STATEFUL):
- *               - Crossfade overlap-add (seamless frame boundaries)
- *               - Stateful biquad warmth (low-shelf EQ, no clicks)
- *               - Stateful biquad presence (2-4kHz boost, no clicks)
- *               - Stateful compression (no pumping/breathing)
- *               - De-esser (sibilance reduction, 4-8kHz)
- *               - Look-ahead soft limiter (prevents clipping)
- *               - Soft attack/release (utterance boundaries only)
- * ```
- *
- * Key Improvement: STATEFUL processing means filter state persists between
- * frames, eliminating clicks and artifacts at frame boundaries. This is what
- * makes audio "butter smooth" - the same technique used in professional DAWs.
- *
- * Performance Target: <1ms per 20ms frame (real-time safe)
- *
- * Live calls no longer run the DSP chain: applyPostTTSEnhancement passes audio
- * to Stage 2 and the phone profile only. The chain lost a loudness-matched blind
- * A/B on 2026-10-04, and its POST_TTS_* switches were removed.
+ * Live calls no longer run the legacy mastering DSP chain: applyPostTTSEnhancement
+ * runs Stage 2, whisper proximity EQ (EXPRESSIVE_REGISTERS=on), and the phone
+ * profile only. Legacy presets and helpers remain below for backward compatibility.
  *
  * @module agents/shared/performance/post-tts-transform
  */
@@ -38,8 +15,14 @@ import {
 } from 'node:stream/web';
 
 import { createLogger } from '../../../utils/safe-logger.js';
+import { timingUserdata } from '../frame-timings.js';
 import { applyPhoneVoiceProfile } from './phone-voice-profile.js';
 import { applyReplyAudioStage } from './reply-audio-stage.js';
+import {
+  WhisperProximityEq,
+  shouldApplyWhisperProximityEq,
+  type WhisperProximityOptions,
+} from './whisper-proximity-eq.js';
 
 const log = createLogger({ module: 'PostTTSTransform' });
 
@@ -1296,27 +1279,35 @@ function applySoftReleaseToFrame(
 // STREAM WRAPPER FUNCTION
 // ============================================================================
 
-/**
- * Wrap an audio stream with post-TTS enhancement
- * (the main entry point for integrating with tts-wrapper.ts)
- *
- * @param audioStream - Input audio stream from TTS
- * @param config - Enhancement configuration
- * @param replyId - Id the gateway tagged `audioStream` with (reply-audio-id.ts); keys Stage 2's plan. Untagged streams (fillers, `say()`) get no Stage 2.
- * @returns Enhanced audio stream
- */
+function applyWhisperProximityEq(
+  stream: NodeReadableStream<AudioFrame>,
+  config: WhisperProximityOptions
+): NodeReadableStream<AudioFrame> {
+  if (!shouldApplyWhisperProximityEq(config)) return stream;
+  let eq: WhisperProximityEq | null = null;
+  return stream.pipeThrough(
+    new NodeTransformStream<AudioFrame, AudioFrame>({
+      transform(frame, controller) {
+        if (frame.channels !== 1) return controller.enqueue(frame);
+        if (!eq || eq.sampleRate !== frame.sampleRate) eq = new WhisperProximityEq(frame.sampleRate);
+        const n = frame.samplesPerChannel;
+        const pcm = new Int16Array(frame.data.buffer, frame.data.byteOffset, n);
+        const out = eq.processPcm16(pcm);
+        controller.enqueue(new AudioFrame(out, frame.sampleRate, 1, n, timingUserdata(frame)));
+      },
+    })
+  );
+}
+
+/** Wrap an audio stream with Stage 2, optional whisper proximity EQ, and phone voice profile. */
 export async function applyPostTTSEnhancement(
   audioStream: NodeReadableStream<AudioFrame>,
-  config: PostTTSConfig = {},
+  config: PostTTSConfig & WhisperProximityOptions = {},
   replyId?: string
 ): Promise<NodeReadableStream<AudioFrame>> {
-  // The mastering chain (createPostTTSTransform) is not applied: it re-masters
-  // audio Cartesia already masters, and in a loudness-matched blind A/B on
-  // Ferni's voice (2026-10-04) it was never preferred (raw 2 of 6, can't tell
-  // 4 of 6). POST_TTS_ENHANCEMENT_ENABLED, its opt-in, was false on dev and prod.
-  // Stage 2 (opening breath/sigh, tempo) and the phone profile, both gated off by default:
   const staged = await applyReplyAudioStage(audioStream, config.sessionId, replyId, config.sampleRate);
-  return applyPhoneVoiceProfile(staged, config.sessionId);
+  const whispered = applyWhisperProximityEq(staged, config);
+  return applyPhoneVoiceProfile(whispered, config.sessionId);
 }
 
 /**

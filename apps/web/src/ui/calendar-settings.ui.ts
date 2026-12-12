@@ -8,8 +8,8 @@
  * ARCHITECTURE:
  *   - Ferni Calendar = always active (native, Firestore-backed)
  *   - Google Calendar = optional sync integration
- *   - Apple Calendar = optional sync integration (coming soon)
- *   - Outlook = optional sync integration (coming soon)
+ *   - Apple Calendar = optional sync integration
+ *   - Outlook = optional sync integration (shown when configured on the server)
  *
  * DESIGN PRINCIPLES:
  *   - Centered floating modal (brand-compliant)
@@ -24,7 +24,6 @@ import { apiGet, apiPost } from '../utils/api.js';
 import { startOAuthConnect } from '../services/oauth-connect.service.js';
 import { showCalendarConflicts } from './calendar-conflicts.ui.js';
 import { showCalendarSelection } from './calendar-selection.ui.js';
-import type { CalendarProvider } from './calendar-selection.ui.js';
 
 // ============================================================================
 // TYPES
@@ -468,20 +467,7 @@ class CalendarSettingsUI {
           </button>
         </div>
       `
-        : `
-        <div class="calendar-settings__provider calendar-settings__provider--coming-soon">
-          <div class="calendar-settings__provider-header">
-            <div class="calendar-settings__provider-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path fill="#0078d4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.13V2.55q0-.44.3-.75.3-.3.7-.3H22.88q.46 0 .79.33.33.34.33.8z"/></svg>
-            </div>
-            <div class="calendar-settings__provider-info">
-              <span class="calendar-settings__provider-name">${t('calendarSettings.outlook')}</span>
-              <span class="calendar-settings__provider-status">${t('calendarSettings.contactAdmin')}</span>
-            </div>
-            <span class="calendar-settings__provider-badge calendar-settings__provider-badge--soon">${t('calendarSettings.notConfigured')}</span>
-          </div>
-        </div>
-      `;
+        : '';
 
     this.wrapper.innerHTML = `
       <header class="calendar-settings__header">
@@ -638,15 +624,15 @@ class CalendarSettingsUI {
 
     // Calendar Selection buttons
     this.wrapper?.querySelector('[data-action="select-google"]')?.addEventListener('click', () => {
-      showCalendarSelection('google' as CalendarProvider, () => this.loadStatus());
+      showCalendarSelection('google', () => this.loadStatus());
     });
 
     this.wrapper?.querySelector('[data-action="select-apple"]')?.addEventListener('click', () => {
-      showCalendarSelection('apple' as CalendarProvider, () => this.loadStatus());
+      showCalendarSelection('apple', () => this.loadStatus());
     });
 
     this.wrapper?.querySelector('[data-action="select-outlook"]')?.addEventListener('click', () => {
-      showCalendarSelection('outlook' as CalendarProvider, () => this.loadStatus());
+      showCalendarSelection('outlook', () => this.loadStatus());
     });
 
     // Conflicts button
@@ -1495,10 +1481,6 @@ class CalendarSettingsUI {
       .calendar-settings__provider--available:hover {
         border-color: var(--color-accent-primary, #4a6741);
         background: var(--color-background-secondary, #f5f2ed);
-      }
-
-      .calendar-settings__provider--coming-soon {
-        opacity: 0.6;
       }
 
       .calendar-settings__provider-header {

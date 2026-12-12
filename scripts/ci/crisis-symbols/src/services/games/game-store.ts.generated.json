@@ -1,0 +1,39 @@
+{
+  "exported": [
+    "forceSaveGameMemory",
+    "getCachedGameMemory",
+    "loadGameMemory",
+    "loadMusicMemory",
+    "purgeGameMemory",
+    "recordGameCompletion",
+    "saveGameMemory",
+    "saveMusicMemory",
+    "shutdown",
+    "updateCachedGameMemory",
+    "updateMusicalDNA"
+  ],
+  "screened": [
+    "forceSaveGameMemory",
+    "getCachedGameMemory",
+    "loadGameMemory",
+    "loadMusicMemory",
+    "purgeGameMemory",
+    "recordGameCompletion",
+    "saveGameMemory",
+    "saveMusicMemory",
+    "updateCachedGameMemory",
+    "updateMusicalDNA"
+  ],
+  "previouslyScreened": [
+    "forceSaveGameMemory",
+    "getCachedGameMemory",
+    "loadGameMemory",
+    "loadMusicMemory",
+    "purgeGameMemory",
+    "recordGameCompletion",
+    "saveGameMemory",
+    "saveMusicMemory",
+    "updateCachedGameMemory",
+    "updateMusicalDNA"
+  ]
+}

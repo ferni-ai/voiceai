@@ -43,6 +43,7 @@ const SHADOW_CAPABLE: ReadonlySet<string> = new Set([
   'CRISIS_EVENT_RECORD',
   'CRISIS_QUIET_FROM_GATE',
   'CRISIS_SCRIPT_IMMINENT_READ',
+  'MEMORY_ONE_STORE',
   'REFINE_FACTS_CALLER_BACKED',
   'SMS_CRISIS_SCREEN',
   'SOUND_CONDUCTOR',
@@ -78,13 +79,31 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   CRISIS_UNFINISHED_RELAY: ON_OFF, // crisis-unfinished-relay.ts, trimmed lower case === 'on'
   EARLY_WARNING_STT_FORMS: WITH_SHADOW, // phrase-match.ts, resolveShadowMode
   EARLY_WARNING_WORD_BOUNDARY: ON_OFF, // phrase-match.ts
+  EXTRACTION_CONTEXT: ON_OFF, // extraction-moment.ts, === 'on'
+  FACT_SUPERSESSION: ON_OFF, // fact-supersession.ts, === 'on'
+  FACT_SWEEP: ON_OFF, // fact-sweep.ts, === 'on'
   FAST_LANE_SHADOW: Object.freeze<FlagValue[]>(['off', 'decision', 'sample']), // turn-receipt-lane.ts
+  FRIEND_REPAIR: ON_OFF, // friend-repair.ts, === 'on'
   GMAIL_SEND_AS_USER: ON_OFF, // gmail-send-flag.ts, process.env[CONST] === 'on'
+  INSIDE_JOKES: ON_OFF, // inside-jokes-recall.ts, === 'on'
+  MEMORY_VIEW: ON_OFF, // memory-view/known.ts, === 'on'
+  NAME_LIFT: ON_OFF, // name-lift.ts, === 'on'
+  OPEN_LOOPS_IN_CONTEXT: ON_OFF, // open-loops-recall.ts, === 'on'
+  OPENER_FOLLOW_UP: ON_OFF, // recall/opener.ts, === 'on'
   PATTERN_MIRROR_ONCE: ON_OFF, // commitment-follow-up-gate.ts, === 'on'
   PREEMPT_STABLE_CONTEXT: Object.freeze<FlagValue[]>(['off', 'on', 'defer']), // preempt-stable-context.ts
+  RECALL_EPISODES: ON_OFF, // recall/episodes.ts, === 'on'
+  RECALL_PEOPLE: ON_OFF, // recall/people.ts, === 'on'
+  RECALL_RARE_WORDS: ON_OFF, // recall/rare-words.ts, === 'on'
+  RECALL_SUMMARIES: ON_OFF, // recall/call-summaries.ts, === 'on'
+  REMEMBER_MOMENT: ON_OFF, // remember-moment.ts, trimmed lower case === 'on'
   SAFETY_WHOLE_WORD_SITES: WITH_SHADOW, // safety-whole-word.ts, resolveShadowMode
   SELF_VOICE_GATE: OFF_SHADOW, // self-voice-gate/session-gate.ts
+  SEMANTIC_RECALL: ON_OFF, // semantic-recall.ts, === 'on'
   SESSION_OWN_VOICE: ON_OFF, // spoken-voice.ts, === 'on'
+  SILENT_CALL_SKIP_PROFILE: ON_OFF, // silent-call.ts, === 'on'
+  STREAK_FROM_SUMMARIES: ON_OFF, // conversation-days.ts, === 'on'
+  THEORY_OF_MIND: ON_OFF, // theory-of-mind/after-call.ts, === 'on'
   THIRD_PARTY_SELF_HARM: SHADOW_LIVE, // crisis-who.ts
 });
 
@@ -97,9 +116,26 @@ const STRICT_READERS: ReadonlySet<string> = new Set([
   'ATTUNE_LEDGER',
   'BARGE_IN_SOFT_PAUSE',
   'CRISIS_READ_JOINED_TURN',
+  'EXTRACTION_CONTEXT',
+  'FACT_SUPERSESSION',
+  'FACT_SWEEP',
+  'FRIEND_REPAIR',
   'GMAIL_SEND_AS_USER',
+  'INSIDE_JOKES',
+  'MEMORY_VIEW',
+  'NAME_LIFT',
+  'OPEN_LOOPS_IN_CONTEXT',
+  'OPENER_FOLLOW_UP',
   'PATTERN_MIRROR_ONCE',
+  'RECALL_EPISODES',
+  'RECALL_PEOPLE',
+  'RECALL_RARE_WORDS',
+  'RECALL_SUMMARIES',
+  'SEMANTIC_RECALL',
   'SESSION_OWN_VOICE',
+  'SILENT_CALL_SKIP_PROFILE',
+  'STREAK_FROM_SUMMARIES',
+  'THEORY_OF_MIND',
 ]);
 
 /** Words a direct reader maps to another of its words instead of the default. */

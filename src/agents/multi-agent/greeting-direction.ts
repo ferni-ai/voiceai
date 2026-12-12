@@ -52,6 +52,7 @@ import { launchDirection, takeCallLaunch } from '../shared/call-launch-hint.js';
 import { callNewsFor } from './call-news-opener.js';
 import { dateFor } from './greeting-date.js';
 import { firstThread } from './first-thread.js';
+import { firstNameOf } from '../../utils/caller-name.js';
 
 // Low-key on purpose: "warm" produced "Hey Sam! Good morning! So good
 // to hear your voice!" every call, and the exclamations made the voice
@@ -216,6 +217,7 @@ export function partOfDayFor(hour: number): string {
 /** A greeting without exclamation marks: they make the voice sound hyped. */
 export function calmGreeting(text: string): string {
   return text
+    .replace(/,\s*!+/g, '.')
     .replace(/!+/g, '.')
     .replace(/\.\s*\?/g, '?')
     .replace(/\.{2,}/g, '.');
@@ -287,7 +289,7 @@ export function greetingFacts(
 ): Record<string, string> {
   // No time zone, no time of day: guessing it wrong is worse than leaving it out.
   const facts: Record<string, string> = partOfDay ? { 'time of day': partOfDay } : {};
-  if (userName) facts['their name'] = userName;
+  if (userName) facts['their name'] = firstNameOf(userName) ?? userName;
   if (checkIn) facts['something they said they would do'] = checkIn.slice(0, MAX_TOPIC_CHARS);
   if (win) facts['something they said they would do, and did'] = win.slice(0, MAX_TOPIC_CHARS);
   if (ponder)

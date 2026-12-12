@@ -44,6 +44,10 @@ export const APPLE_PRODUCT_IDS = {
   friend_annual: 'com.ferni.subscription.friend.yearly',
   partner_monthly: 'com.ferni.subscription.partner.monthly',
   partner_annual: 'com.ferni.subscription.partner.yearly',
+  core_monthly: 'com.ferni.subscription.core.monthly',
+  core_annual: 'com.ferni.subscription.core.yearly',
+  pro_monthly: 'com.ferni.subscription.pro.monthly',
+  pro_annual: 'com.ferni.subscription.pro.yearly',
 } as const;
 
 /**
@@ -55,6 +59,10 @@ export const PRODUCT_TO_TIER: Record<string, SubscriptionTier> = {
   [APPLE_PRODUCT_IDS.friend_annual]: 'friend',
   [APPLE_PRODUCT_IDS.partner_monthly]: 'partner',
   [APPLE_PRODUCT_IDS.partner_annual]: 'partner',
+  [APPLE_PRODUCT_IDS.core_monthly]: 'friend',
+  [APPLE_PRODUCT_IDS.core_annual]: 'friend',
+  [APPLE_PRODUCT_IDS.pro_monthly]: 'partner',
+  [APPLE_PRODUCT_IDS.pro_annual]: 'partner',
   'com.ferni.friend.monthly': 'friend',
   'com.ferni.friend.annual': 'friend',
   'com.ferni.partner.monthly': 'partner',
