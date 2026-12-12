@@ -66,7 +66,6 @@ import {
   quirkBudgetEnabled,
   type QuirkBudgetLedger,
 } from './quirk-budget.js';
-import type { PlayfulGateSnapshot } from './quirk-gate.js';
 import {
   evaluateVoicedReaction,
   PostLaughWarmthTracker,
@@ -178,13 +177,12 @@ export interface VoicedPresenceOptions {
   gate?: SoundGate;
   /** Optional per-call QuirkBudgetLedger (QUIRK_BUDGET_V1) for gated reaction triggers. */
   budget?: QuirkBudgetLedger;
-  /** Optional read-only gate snapshot provider for VOICED_REACTION_TRIGGERS. */
-  playfulGate?: () => PlayfulGateSnapshot | null | undefined;
   env?: Record<string, string | undefined>;
   rng?: () => number;
   now?: () => Date;
-  /** Optional playfulness gate snapshot + scarcity port for PERSONA_SIGNATURE_QUIRKS=on. */
+  /** Optional read-only playfulness gate snapshot, read by VOICED_REACTION_TRIGGERS and PERSONA_SIGNATURE_QUIRKS=on. */
   playfulGate?: () => PlayfulGateSnapshot | null | undefined;
+  /** Scarcity port for PERSONA_SIGNATURE_QUIRKS=on. */
   motifPort?: MotifScarcityPort;
   signatureSelector?: PresenceSignatureSelector;
 }
