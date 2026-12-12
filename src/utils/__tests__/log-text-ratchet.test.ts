@@ -100,14 +100,6 @@ const PENDING_3215B: Record<string, string[]> = {
     'description: struggle.description',
     'topics: conversation.topics',
   ],
-  'src/services/outreach/conversation-extractor.ts': [
-    'event: event.description',
-    'extraction.topics.slice(',
-    'milestone: milestone.description',
-    'progress: milestone.description',
-    'anniversary: milestone.description',
-    'count: milestone.description',
-  ],
   'src/services/outreach/superhuman-outreach-bridge.ts': [
     'commitment: commitment.summary',
     'commitment: commitment.summary',

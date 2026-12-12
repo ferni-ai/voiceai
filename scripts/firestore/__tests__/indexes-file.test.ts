@@ -33,8 +33,8 @@ interface CompositeIndex {
 
 /**
  * Declared only because johnb-2025 holds their indexes (#2107 mirrored all 211 live ones, so a
- * forced index deploy can't delete them): other apps on the shared project, plus two of Ferni's
- * old names. Drop an entry with its index; the test fails while a listed name is used in src.
+ * forced index deploy can't delete them): other apps on the shared project, plus Ferni's
+ * retired names. Drop an entry with its index; the test fails while a listed name is used in src.
  */
 const NOT_FERNI_COLLECTIONS = [
   'ai_decision_log',
@@ -88,6 +88,9 @@ const NOT_FERNI_COLLECTIONS = [
   // Ferni's old names; the code moved to family_checkin_calls and developer_mcp_servers.
   'proactive_checkin_calls',
   'mcp_servers',
+  // Retired dead-layer collection (src/services/automation/outreach-learning.ts deleted);
+  // live composite index still exists in johnb-2025 (default and ferni-dev).
+  'outreach_feedback',
 ];
 
 /**
