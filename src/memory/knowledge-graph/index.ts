@@ -93,12 +93,7 @@ export {
 // INTEGRATION EXPORTS
 // ============================================================================
 
-export {
-  integrateContact,
-  integrateCommitment,
-  syncFromSuperhumanService,
-  migrateUserData,
-} from './integration.js';
+export { integrateContact } from './integration.js';
 
 // ============================================================================
 // PROACTIVE SURFACING EXPORTS
