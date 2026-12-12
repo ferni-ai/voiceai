@@ -432,6 +432,7 @@ jobs:
             --build-arg VITE_CALL_ROOM="${{ vars.VITE_CALL_ROOM }}" \
             --build-arg VITE_CLIENT_TIMING_SEND="${{ vars.VITE_CLIENT_TIMING_SEND }}" \
             --build-arg VITE_CUSTOM_AGENTS_UI="${{ vars.VITE_CUSTOM_AGENTS_UI }}" \
+            --build-arg VITE_GLASS_TO_GLASS_TRACING="${{ vars.VITE_GLASS_TO_GLASS_TRACING }}" \
             --build-arg VITE_JOURNAL_CAPTURE="${{ vars.VITE_JOURNAL_CAPTURE }}" \
             --build-arg VITE_LEGACY_SHARING="${{ vars.VITE_LEGACY_SHARING }}" \
             --build-arg VITE_MEMORY_CONTROL="${{ vars.VITE_MEMORY_CONTROL }}" \

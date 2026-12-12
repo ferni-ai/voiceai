@@ -16,6 +16,7 @@ import { InProcessInferenceExecutor } from '../core/inference-executor.js';
 import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { traceCallMemory } from '../shared/call-memory-trace.js';
 import { watchCallLoop } from '../shared/loop-watch.js';
+import { GlassToGlassCorrelator } from '../shared/glass-to-glass-correlator.js';
 import { watchTimeToFirstWord } from '../shared/time-to-first-word.js';
 import { runFullVoiceAgentEntry } from '../voice-agent-entry/index.js';
 import { emptyRoomGraceMs } from './empty-room-grace.js';
@@ -178,6 +179,7 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
   const room = new Room();
   // TTFW_METRIC: one "Time to first word" line per call; a no-op when off.
   const ttfw = watchTimeToFirstWord(room, jobId);
+  const detachTurnTrace = GlassToGlassCorrelator.shared.attachRoom(room, jobId);
   const closeEvent = new EventEmitter();
   let connected = false;
   let shutdown = false;
@@ -400,6 +402,7 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
   } finally {
     finishLoopWatch();
     ttfw.finish();
+    detachTurnTrace();
     pipelineSpanStitcher.endCall(jobId);
     runningContexts.delete(jobId);
     clearTimeout(sessionTimeout);

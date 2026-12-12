@@ -36,6 +36,8 @@ interface ImportMetaEnv {
   readonly VITE_CLIENT_TIMING_SEND?: string;
   /** "true" enables custom agent creation/management UI (config/custom-agents-ui-flag.ts). */
   readonly VITE_CUSTOM_AGENTS_UI?: string;
+  /** "true" sends per-turn relative monotonic timing offsets on ferni.turn_trace (services/client-timing.ts). */
+  readonly VITE_GLASS_TO_GLASS_TRACING?: string;
   /** "true" enables journal moment capture (config/journal-capture-flag.ts). */
   readonly VITE_JOURNAL_CAPTURE?: string;
   /** "true" enables legacy sharing invites (config/legacy-sharing-flag.ts). */
