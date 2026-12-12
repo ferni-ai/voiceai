@@ -4,12 +4,16 @@
  * while preserving the full verified-owner spoken-confirmation lifecycle (no deadlock).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { outreachConfirmListeners } from '../../../tools/domains/communication/outreach/outreach-confirm.js';
+import {
+  outreachConfirmListeners,
+  withOutreachConfirmation,
+} from '../../../tools/domains/communication/outreach/outreach-confirm.js';
 import {
   gateOutboundTool,
   outboundDispatchRefusal,
 } from '../../../tools/registry/outbound-gate.js';
 import type { ToolContext, ToolDefinition } from '../../../tools/registry/types.js';
+import { getUnifiedActionGate } from '../action-gate.js';
 import { classifyActionTier } from '../action-tiers.js';
 import { bridgeOutboundToolCheck } from '../action-gate-bridge.js';
 
@@ -72,12 +76,13 @@ describe('UnifiedActionGate outbound bypass closure', () => {
       'scheduleEmail',
       'controlLock',
     ];
+    expect(classifyActionTier('setReminder', 'reminder')).toBe('T2_EXTERNAL_COMM_OR_WRITE');
     for (const toolId of expectedT2) {
       expect(classifyActionTier(toolId, 'sms'), toolId).toBe('T2_EXTERNAL_COMM_OR_WRITE');
     }
   });
 
-  it('preserves byte-identical legacy execution when UNIFIED_ACTION_GATE is off', async () => {
+  it('preserves byte-identical legacy execution without double def.create when UNIFIED_ACTION_GATE is off', async () => {
     process.env.UNIFIED_ACTION_GATE = 'off';
     process.env.OUTBOUND_CONFIRM = 'off';
 
@@ -90,13 +95,62 @@ describe('UnifiedActionGate outbound bypass closure', () => {
       'controlLock',
     ]) {
       const exec = vi.fn(async () => 'OK');
-      const gated = gateOutboundTool(makeToolDef(toolId, exec));
+      const rawDef = makeToolDef(toolId, exec);
+      const createSpy = vi.spyOn(rawDef, 'create');
+      const gated = gateOutboundTool(rawDef);
       const res = await gated.create(dummyCtx).execute({ title: 'Test' });
       expect(res).toBe('OK');
       expect(exec).toHaveBeenCalledTimes(1);
+      expect(createSpy).toHaveBeenCalledTimes(1);
     }
 
     expect(outboundDispatchRefusal('createCalendarEvent', 'user-sam-rivera', {})).toBeNull();
+  });
+
+  it('does not invoke UnifiedActionGate during preview on pre-wrapped outreach tools (reachOut)', async () => {
+    process.env.UNIFIED_ACTION_GATE = 'on';
+    process.env.OUTBOUND_CONFIRM = 'on';
+    process.env.OUTREACH_SERVER_CONFIRM = 'off';
+    process.env.OUTREACH_CONSENT_CLASSIFIER = 'off';
+
+    const session = { agentState: 'listening' };
+    const listeners = outreachConfirmListeners(session, () => true);
+
+    const exec = vi.fn(async () => 'REACHED_OUT');
+    // Pre-wrap with withOutreachConfirmation exactly as outreach/index.ts exports reachOut
+    const preWrapped = withOutreachConfirmation(makeToolDef('reachOut', exec), {
+      prepare: async (args) => ({ args, readBack: 'text Mom' }),
+    });
+    const gated = gateOutboundTool(preWrapped);
+    const tool = gated.create(dummyCtx);
+
+    const auditBefore = getUnifiedActionGate().getAuditRecords().length;
+    const preview = await tool.execute(
+      { target: 'Mom', message: 'Hi!' },
+      {
+        ctx: { session, userData: { userId: 'user-sam-rivera' } },
+        toolCallId: 'call-prewrap-1',
+      }
+    );
+    expect(String(preview)).toContain('text Mom');
+    expect(exec).not.toHaveBeenCalled();
+    // Zero ActionGate audit records or tokens minted during unconfirmed preview
+    expect(getUnifiedActionGate().getAuditRecords().length).toBe(auditBefore);
+
+    // After verified owner confirms, UnifiedActionGate authorizes and executes exactly once
+    listeners.onToolsExecuted({ functionCalls: [{ callId: 'call-prewrap-1' }] });
+    listeners.onTranscript({ transcript: 'Yes, send it', isFinal: true });
+
+    const sent = await tool.execute(
+      { target: 'Mom', message: 'Hi!' },
+      {
+        ctx: { session, userData: { userId: 'user-sam-rivera' } },
+        toolCallId: 'call-prewrap-2',
+      }
+    );
+    expect(sent).toBe('REACHED_OUT');
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(getUnifiedActionGate().getAuditRecords().length).toBeGreaterThan(auditBefore);
   });
 
   it('allows verified owner to confirm and execute Class B tools when UNIFIED_ACTION_GATE=on', async () => {
@@ -203,16 +257,27 @@ describe('UnifiedActionGate outbound bypass closure', () => {
     expect(dispatchRefusal).toMatch(/^Nothing was sent:/);
   });
 
-  it('respects spec.applies(args) so owner-only reminders are not erroneously blocked', async () => {
+  it('respects spec.applies(args) for owner-only reminders while blocking third-party setReminder in chat dispatch', async () => {
     process.env.UNIFIED_ACTION_GATE = 'on';
     process.env.OUTBOUND_CONFIRM = 'on';
 
-    const exec = vi.fn(async () => 'REMINDER_SET');
-    const gated = gateOutboundTool(makeToolDef('scheduleReminder', exec));
-    // No `target` / third-party recipient -> reminderConfirm.applies returns false
-    const res = await gated.create(dummyCtx).execute({ message: 'Take vitamins', time: '8am' });
-    expect(res).toBe('REMINDER_SET');
-    expect(exec).toHaveBeenCalledTimes(1);
+    for (const toolId of ['scheduleReminder', 'setReminder']) {
+      const exec = vi.fn(async () => 'REMINDER_SET');
+      const gated = gateOutboundTool(makeToolDef(toolId, exec));
+      // No `target` / third-party recipient -> reminderConfirm.applies returns false
+      const res = await gated.create(dummyCtx).execute({ message: 'Take vitamins', time: '8am' });
+      expect(res, toolId).toBe('REMINDER_SET');
+      expect(exec, toolId).toHaveBeenCalledTimes(1);
+    }
+
+    // Third-party email delivery via setReminder MUST fail closed in chat dispatch
+    expect(
+      outboundDispatchRefusal('setReminder', 'user-sam-rivera', {
+        deliveryAddress: 'bob@example.com',
+        deliveryMethod: 'email',
+        message: 'Check in',
+      })
+    ).toMatch(/^Nothing was sent:/);
   });
 
   it('routes calendar and automation tools to their proper channels in bridgeOutboundToolCheck', () => {

@@ -140,6 +140,7 @@ const EXACT_KIND_TIER: Readonly<Record<string, ActionTier>> = {
   sendapprovedemail: 'T2_EXTERNAL_COMM_OR_WRITE',
   makephonecall: 'T2_EXTERNAL_COMM_OR_WRITE',
   schedulereminder: 'T2_EXTERNAL_COMM_OR_WRITE',
+  setreminder: 'T2_EXTERNAL_COMM_OR_WRITE',
   calendar_invite: 'T2_EXTERNAL_COMM_OR_WRITE',
   calendar_event: 'T2_EXTERNAL_COMM_OR_WRITE',
   createcalendarevent: 'T2_EXTERNAL_COMM_OR_WRITE',
