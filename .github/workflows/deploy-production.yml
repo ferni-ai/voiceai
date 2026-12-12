@@ -429,6 +429,7 @@ jobs:
             --build-arg VITE_REPLY_TONE="${{ vars.VITE_REPLY_TONE }}" \
             --build-arg VITE_SOUND_DIRECTOR="${{ vars.VITE_SOUND_DIRECTOR }}" \
             --build-arg VITE_IDLE_LIFE="${{ vars.VITE_IDLE_LIFE }}" \
+            --build-arg VITE_READABLE_CAPS="${{ vars.VITE_READABLE_CAPS }}" \
             --build-arg VITE_CALL_ROOM="${{ vars.VITE_CALL_ROOM }}" \
             --build-arg VITE_CLIENT_TIMING_SEND="${{ vars.VITE_CLIENT_TIMING_SEND }}" \
             --build-arg VITE_CUSTOM_AGENTS_UI="${{ vars.VITE_CUSTOM_AGENTS_UI }}" \
