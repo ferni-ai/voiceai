@@ -33,18 +33,22 @@ export function handoffsOf(run) {
  * completed handoff comes back unchanged.
  */
 export function withSpeakers(run, first) {
+  const at = speakerAt(run, first);
+  if (!at) return run;
+  return {
+    ...run,
+    events: (run.events ?? []).map((e) => (e.who === 'agent' ? { ...e, speaker: at(e.t) } : e)),
+  };
+}
+
+/** speakerAt(run, first)(t): the persona id speaking for the team at time t; null if no handoff completed. */
+export function speakerAt(run, first) {
   const handoffs = handoffsOf(run);
-  if (!handoffs.length) return run;
-  const speakerAt = (t) => {
+  if (!handoffs.length) return null;
+  return (t) => {
     let who = first;
     for (const [at, to] of handoffs) if (t >= at - ARRIVAL_LEAD_MS) who = to;
     return who;
-  };
-  return {
-    ...run,
-    events: (run.events ?? []).map((e) =>
-      e.who === 'agent' ? { ...e, speaker: speakerAt(e.t) } : e
-    ),
   };
 }
 
@@ -57,7 +61,9 @@ export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
   const agent = name.toUpperCase();
   const said = speakers ? withSpeakers(run, id) : run;
   const label = (s) => (!s || s === id ? agent : `${nameOf(s).toUpperCase()} (teammate)`);
-  return turnsOf(said, { greeting: true, sounds: sounds && { name } })
+  const at = speakers && speakerAt(run, id);
+  const nameAt = at ? (t) => (at(t) === id ? name : nameOf(at(t))) : undefined;
+  return turnsOf(said, { greeting: true, sounds: sounds && { name, nameAt } })
     .map((t, i) => {
       if (t.who === 'sound') return `${i + 1}. ${t.text}`;
       const who =

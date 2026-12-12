@@ -52,9 +52,27 @@ describe('who said each agent line', () => {
     expect(withSpeakers(plain, 'ferni')).toBe(plain);
   });
 
-  it('tells the judge to score only Ferni, and only when a teammate spoke', () => {
-    const note = 'judge only Ferni';
-    expect(promptFor(handBack, 1)).toContain(note);
-    expect(promptFor({ ...handBack, data: [] }, 1)).not.toContain(note);
+  it('tells the judge whose lines are whose, only when a teammate spoke', () => {
+    const note = "not Ferni's words";
+    expect(promptFor(handBack, 1, undefined, undefined, { sounds: false })).toContain(note);
+    expect(
+      promptFor({ ...handBack, data: [] }, 1, undefined, undefined, { sounds: false })
+    ).not.toContain(note);
+  });
+
+  it("names a teammate's listening sound as the teammate's", () => {
+    const withSound = {
+      ...handBack,
+      data: [
+        ...handBack.data,
+        {
+          t: 103_000,
+          payload: { type: 'sound_played', kind: 'mm-hmm', label: 'Mhm.', wireDelayMs: 0 },
+        },
+      ],
+    };
+    const opts = { sounds: true };
+    expect(transcriptOf(withSound, 'Ferni', { ...opts, speakers: true })).toMatch(/\[Nayan: /);
+    expect(transcriptOf(withSound, 'Ferni', { ...opts, speakers: false })).not.toMatch(/Nayan: /);
   });
 });
