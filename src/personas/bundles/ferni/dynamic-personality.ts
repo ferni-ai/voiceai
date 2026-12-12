@@ -555,16 +555,3 @@ export default {
   getVarietyStats,
   clearSessionVariety,
 };
-
-// ============================================================================
-// RE-EXPORT NEW SYSTEM FOR CONVENIENCE
-// ============================================================================
-
-// The "Better Than Human" personality system
-export {
-  ferniPersonality,
-  processTurnPersonality,
-  applyPersonalityToResponse,
-  type PersonalityTurnInput,
-  type PersonalityTurnResult,
-} from './personality-integration.js';
