@@ -31,7 +31,8 @@ export const USER_RECORDS_COLLECTION = 'bogle_users';
 /**
  * Collections whose {uid} document, and everything under it, belongs to that person.
  * Erased recursively, so every store under bogle_users/{uid} goes with it: the activity
- * ledger (activity/{id} and its events) included, pinned by account-delete-every-store.
+ * ledger (activity/{id} and its events) and morning-brief surfacing ledger
+ * (brief_item_ledger/{store}:{refHash}, zero PII) included, pinned by account-delete-every-store.
  */
 export const USER_RECORD_ROOTS = [USER_RECORDS_COLLECTION, 'users'] as const;
 
@@ -90,6 +91,7 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
     'outreach_profiles',
     'outreach_context',
     'outreach_history',
+    'sms_rate_limits', // SMS_RATE_LIMIT_FIRESTORE durable rate-limit doc (sms-reply-store.ts)
     'analytics_users',
     'story_journeys',
     'user_gardens',

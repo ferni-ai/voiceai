@@ -568,11 +568,11 @@ export async function handleHealthRoutes(
   // Superhuman services health (Better than Human capabilities)
   if (pathname === '/health/superhuman') {
     try {
-      const { getSuperhmanHealth, SUPERHUMAN_SERVICES, getFirestoreDb } =
-        await import('../../../services/superhuman/firestore-utils.js');
+      const firestore = await import('../../../utils/firestore-utils.js');
+      const { SUPERHUMAN_SERVICES } = await import('../../../api/health/superhuman-services.js');
 
-      const healthStatus = getSuperhmanHealth();
-      const dbCheck = getFirestoreDb(); // Trigger initialization if not already done
+      const healthStatus = firestore.getFirestoreHealth();
+      const dbCheck = firestore.getFirestoreDb(); // Trigger initialization if not already done
 
       interface HealthAlert {
         level: 'warn' | 'error';
