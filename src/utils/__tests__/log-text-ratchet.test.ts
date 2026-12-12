@@ -92,7 +92,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/memory/knowledge-graph/storage/thread-store.ts': ['topic: thread.topic'],
   'src/personas/bundles/ferni/superhuman-memory-integration.ts': ['topic: insight.topic'],
   'src/services/concierge/outreach/phone-caller.ts': ['summary: result.summary'],
-  'src/services/contacts/personalized-outreach.ts': ['contactName: context.contact.name'],
   'src/services/creative-you/intelligent-curator.ts': ['this.userContext.recentTopics.slice('],
   'src/services/goal-outreach-integration.ts': ['title: goal.title'],
   'src/services/identity/google-calendar-oauth.ts': ['summary: event.summary'],
@@ -132,10 +131,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/tools/domains/communication/outreach/multi-outreach.ts': [
     'contact: contact.name',
     'contact: contact.name',
-  ],
-  'src/tools/domains/communication/outreach/unified-outreach.ts': [
-    'contactName: contact.name',
-    'contactName: contact.name',
   ],
   'src/tools/domains/habits/habits.ts': ['name: habit.name'],
   'src/tools/domains/information/relationships/storage.ts': [

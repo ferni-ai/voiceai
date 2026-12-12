@@ -1,0 +1,141 @@
+import { Readable } from 'stream';
+import type { IncomingMessage, ServerResponse } from 'http';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const capturedLogs = vi.hoisted(
+  () => [] as Array<{ module: string; level: string; args: unknown[] }>
+);
+
+vi.mock('../../../../utils/safe-logger.js', () => ({
+  createLogger: (bindings: Record<string, unknown> = {}) => {
+    const mod = typeof bindings.module === 'string' ? bindings.module : 'unknown';
+    const record =
+      (level: string) =>
+      (...args: unknown[]) => {
+        capturedLogs.push({ module: mod, level, args });
+      };
+    return {
+      debug: record('debug'),
+      info: record('info'),
+      warn: record('warn'),
+      error: record('error'),
+      child: () => ({
+        debug: record('debug'),
+        info: record('info'),
+        warn: record('warn'),
+        error: record('error'),
+      }),
+    };
+  },
+}));
+
+import { computeMessagingActionHash } from '../../../../services/messaging/unified-bus.js';
+import { handleAmbientSurfacesRoutes } from '../ambient-surfaces.js';
+
+function createMockRequest(method: string, bodyObj: unknown): IncomingMessage {
+  const stream = Readable.from([
+    Buffer.from(JSON.stringify(bodyObj)),
+  ]) as unknown as IncomingMessage;
+  stream.method = method;
+  return stream;
+}
+
+function createMockResponse(): { res: ServerResponse; status: () => number; body: () => unknown } {
+  let code = 0;
+  let payload = '';
+  const res = {
+    writeHead(statusCode: number) {
+      code = statusCode;
+      return res;
+    },
+    end(chunk?: string) {
+      if (chunk) payload += chunk;
+      return res;
+    },
+  } as unknown as ServerResponse;
+  return {
+    res,
+    status: () => code,
+    body: () => (payload ? JSON.parse(payload) : null),
+  };
+}
+
+describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', () => {
+  beforeEach(() => {
+    capturedLogs.length = 0;
+    delete process.env.IOS_SENSOR_PACK;
+    delete process.env.LIVEKIT_VISION_TRACK;
+    delete process.env.MESSAGING_WHATSAPP_RCS;
+  });
+
+  it('returns false immediately (byte-identical off behavior) when all flags are off', async () => {
+    const mock = createMockResponse();
+    expect(
+      await handleAmbientSurfacesRoutes(
+        createMockRequest('POST', {}),
+        mock.res,
+        '/api/ambient-mode/sensors/w7-health',
+        'uid-1'
+      )
+    ).toBe(false);
+    expect(
+      await handleAmbientSurfacesRoutes(
+        createMockRequest('POST', {}),
+        mock.res,
+        '/api/ambient-mode/vision/keyframe',
+        'uid-1'
+      )
+    ).toBe(false);
+    expect(
+      await handleAmbientSurfacesRoutes(
+        createMockRequest('POST', {}),
+        mock.res,
+        '/api/ambient-mode/messaging/inbound',
+        'uid-1'
+      )
+    ).toBe(false);
+  });
+
+  it('logs >= 1 hit on ambient-surfaces-routes with zero PII during an approved dispatch', async () => {
+    process.env.MESSAGING_WHATSAPP_RCS = '1';
+    const request = {
+      actionId: 'act-route-1',
+      channel: 'whatsapp' as const,
+      actionKind: 'outbound_send' as const,
+      toolName: 'send_whatsapp_message',
+      summary: 'Confirm dinner with Mia',
+      recipient: '+1-555-0142',
+      messageText: 'Hi Sam Rivera, see you and Biscuit soon at sam.rivera@example.com',
+      parameters: {},
+      originTainted: true,
+    };
+    const payloadHash = computeMessagingActionHash(request);
+    const mock = createMockResponse();
+
+    const handled = await handleAmbientSurfacesRoutes(
+      createMockRequest('POST', {
+        request,
+        approvalProof: {
+          actionId: 'act-route-1',
+          payloadHash,
+          approved: true,
+          approvedByUserId: 'uid-sam-rivera',
+          expiresAtIso: '2027-01-01T00:00:00.000Z',
+        },
+      }),
+      mock.res,
+      '/api/ambient-mode/messaging/dispatch',
+      'uid-sam-rivera'
+    );
+
+    expect(handled).toBe(true);
+    expect(mock.status()).toBe(200);
+
+    const routeHits = capturedLogs.filter((entry) => entry.module === 'ambient-surfaces-routes');
+    expect(routeHits.length).toBeGreaterThanOrEqual(1);
+    const serialized = JSON.stringify(routeHits);
+    for (const pii of ['Sam Rivera', 'sam.rivera@example.com', '555-0142', 'Mia', 'Biscuit']) {
+      expect(serialized).not.toContain(pii);
+    }
+  });
+});

@@ -85,6 +85,14 @@ let state: YourPeopleState = {
 let panelContainer: HTMLElement | null = null;
 let releaseEscape: (() => void) | null = null;
 let previouslyFocusedElement: HTMLElement | null = null;
+let focusSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearFocusSearchTimer(): void {
+  if (focusSearchTimer !== null) {
+    clearTimeout(focusSearchTimer);
+    focusSearchTimer = null;
+  }
+}
 
 // ============================================================================
 // ICONS
@@ -1195,20 +1203,12 @@ async function loadPeopleData(): Promise<void> {
 // PUBLIC API
 // ============================================================================
 
-/**
- * Open the Your People panel
- */
 export async function openYourPeople(): Promise<void> {
   if (state.isOpen) return;
-
-  // Store previously focused element for restoration
+  clearFocusSearchTimer();
   previouslyFocusedElement = document.activeElement as HTMLElement | null;
-
-  // Cleanup any existing panels
   cleanupOrphanedPanels();
   injectStyles();
-
-  // Reset state
   state = {
     isOpen: true,
     isLoading: true,
@@ -1219,8 +1219,6 @@ export async function openYourPeople(): Promise<void> {
     searchQuery: '',
     activeFilter: 'all',
   };
-
-  // Create container
   panelContainer = document.createElement('div');
   panelContainer.className = 'your-people-overlay';
   panelContainer.innerHTML = `
@@ -1230,30 +1228,23 @@ export async function openYourPeople(): Promise<void> {
     </div>
   `;
   document.body.appendChild(panelContainer);
-
-  // Animate in
-  requestAnimationFrame(() => {
-    panelContainer?.classList.add('open');
-  });
-
-  // Load data
+  requestAnimationFrame(() => panelContainer?.classList.add('open'));
   await loadPeopleData();
+  if (!state.isOpen) return;
 
   // Desktop starts in search; on touch that would throw up the keyboard over the list
-  setTimeout(() => {
-    if (!window.matchMedia?.('(pointer: fine)').matches) return;
+  clearFocusSearchTimer();
+  focusSearchTimer = setTimeout(() => {
+    focusSearchTimer = null;
+    if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine)').matches) return;
     panelContainer?.querySelector<HTMLInputElement>('.yp-search-input')?.focus();
   }, DURATION.FAST);
-
   log.info('Opened Your People panel');
 }
 
-/**
- * Close the Your People panel
- */
 export function closeYourPeople(): void {
+  clearFocusSearchTimer();
   if (!state.isOpen || !panelContainer) return;
-
   releaseEscape?.();
   panelContainer.classList.remove('open');
   const closing = panelContainer;
@@ -1261,13 +1252,11 @@ export function closeYourPeople(): void {
     closing.remove();
     if (panelContainer !== closing) return; // reopened meanwhile: the new panel stays
     panelContainer = null;
-    // Restore focus to previously focused element
-    if (previouslyFocusedElement && document.body.contains(previouslyFocusedElement)) {
+    if (previouslyFocusedElement && typeof document !== 'undefined' && document.body.contains(previouslyFocusedElement)) {
       previouslyFocusedElement.focus();
     }
     previouslyFocusedElement = null;
   }, DURATION.NORMAL);
-
   state.isOpen = false;
   log.info('Closed Your People panel');
 }

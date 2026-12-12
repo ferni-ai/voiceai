@@ -260,6 +260,8 @@ function createAudioFrameStream(
   const frames = [...splitIntoFrames(buffer, sampleRate, frameDurationMs)];
   let frameIndex = 0;
   let cancelled = false;
+  let paceTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolvePace: (() => void) | null = null;
 
   return new ReadableStream<AudioFrame>({
     async pull(controller) {
@@ -273,14 +275,25 @@ function createAudioFrameStream(
       frameIndex++;
 
       // Pace frames to avoid buffer overflow (slightly faster than realtime)
-      if (frameIndex < frames.length) {
+      if (!cancelled && frameIndex < frames.length) {
         await new Promise<void>((resolve) => {
-          setTimeout(resolve, frameDurationMs * 0.8);
+          resolvePace = resolve;
+          paceTimer = setTimeout(() => {
+            paceTimer = null;
+            resolvePace = null;
+            resolve();
+          }, frameDurationMs * 0.8);
         });
       }
     },
     cancel() {
       cancelled = true;
+      if (paceTimer !== null) {
+        clearTimeout(paceTimer);
+        paceTimer = null;
+      }
+      resolvePace?.();
+      resolvePace = null;
     },
   }) as NodeReadableStream<AudioFrame>;
 }
@@ -336,23 +349,93 @@ async function synthesizeWithTimeout(
   text: string,
   voiceId: string,
   prosody: SSMLProsodyConfig,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<ArrayBuffer> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (signal?.aborted) {
+    throw new Error('TTS synthesis aborted');
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
 
   try {
+    const synthPromise = provider.synthesize(text, voiceId, prosody);
+    // Avoid unhandled rejection if timeout/abort settles the race first
+    synthPromise.catch(() => undefined);
+
     return await Promise.race([
-      provider.synthesize(text, voiceId, prosody),
+      synthPromise,
       new Promise<ArrayBuffer>((_, reject) => {
-        controller.signal.addEventListener('abort', () => {
+        timer = setTimeout(() => {
           reject(new Error(`TTS timeout after ${timeoutMs}ms`));
-        });
+        }, timeoutMs);
+        if (signal) {
+          onAbort = () => {
+            if (timer !== undefined) {
+              clearTimeout(timer);
+              timer = undefined;
+            }
+            reject(new Error('TTS synthesis aborted'));
+          };
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
       }),
     ]);
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
   }
+}
+
+function createAbortRace(signal: AbortSignal): Promise<{ done: true; value: undefined }> {
+  return new Promise<{ done: true; value: undefined }>((resolve) => {
+    if (signal.aborted) {
+      resolve({ done: true, value: undefined });
+      return;
+    }
+    signal.addEventListener('abort', () => resolve({ done: true, value: undefined }), {
+      once: true,
+    });
+  });
+}
+
+function mergePcmParts(parts: readonly Uint8Array[]): ArrayBuffer {
+  const total = parts.reduce((n, p) => n + p.byteLength, 0);
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    merged.set(part, offset);
+    offset += part.byteLength;
+  }
+  return merged.buffer;
+}
+
+async function synthesizeChunkWithCache(
+  opts: StreamingOverlapOptions,
+  text: string,
+  prosody: SSMLProsodyConfig,
+  signal: AbortSignal
+): Promise<ArrayBuffer> {
+  const { enableCache, cache, voiceId, provider, timeoutMs, sampleRate } = opts;
+  if (enableCache && cache) {
+    const cached = await cache.get(text, voiceId, prosody);
+    if (cached) {
+      metrics.cacheHits++;
+      return cached.audio;
+    }
+    if (signal.aborted) return new ArrayBuffer(0);
+    metrics.cacheMisses++;
+    metrics.gatewaySyntheses++;
+    const audio = await synthesizeWithTimeout(provider, text, voiceId, prosody, timeoutMs, signal);
+    if (!signal.aborted) {
+      const durationMs = Math.round((audio.byteLength / 2 / sampleRate) * 1000);
+      await cache.set(text, voiceId, audio, durationMs, prosody);
+    }
+    return audio;
+  }
+  metrics.gatewaySyntheses++;
+  return synthesizeWithTimeout(provider, text, voiceId, prosody, timeoutMs, signal);
 }
 
 async function createStreamingOverlapTTS(
@@ -367,7 +450,6 @@ async function createStreamingOverlapTTS(
     sampleRate,
     frameDurationMs,
     enableCache,
-    timeoutMs,
     cache,
     provider,
     ssmlProcessor,
@@ -399,9 +481,15 @@ async function createStreamingOverlapTTS(
     typeof provider.synthesizeStreaming === 'function' &&
     (provider.name !== 'cartesia' || process.env.CARTESIA_STREAMING_TTS !== 'false');
 
+  const abortController = new AbortController();
+  const abortRace = createAbortRace(abortController.signal);
+  let reader: ReturnType<NodeReadableStream<string>['getReader']> | null = null;
+  let cancelled = false;
+
   return new ReadableStream<AudioFrame>({
     async start(controller) {
-      const reader = textStream.getReader();
+      if (cancelled) return;
+      reader = textStream.getReader();
       let buffer = '';
       let firstChunk = true;
       let closed = false;
@@ -416,9 +504,16 @@ async function createStreamingOverlapTTS(
         }
       };
 
+      const enqueueAudio = (audio: ArrayBuffer): void => {
+        if (cancelled || audio.byteLength === 0) return;
+        markFirstAudio();
+        for (const frame of splitIntoFrames(audio, sampleRate, frameDurationMs)) {
+          if (cancelled) break;
+          controller.enqueue(frame);
+        }
+      };
+
       try {
-        // ── CLOUD TTS PATH: sentence-by-sentence overlap (Cartesia etc) ──
-        // Prefetch next chunk synthesis while current chunk plays (LATENCY-OPT)
         type PrefetchEntry = {
           text: string;
           prosody: SSMLProsodyConfig;
@@ -426,84 +521,53 @@ async function createStreamingOverlapTTS(
         };
         let prefetch: PrefetchEntry | null = null;
 
-        const synthesizeChunkAudio = async (
-          text: string,
-          prosodyWithEmotion: SSMLProsodyConfig
-        ): Promise<ArrayBuffer> => {
-          if (enableCache && cache) {
-            const cached = await cache.get(text, voiceId, prosodyWithEmotion);
-            if (cached) {
-              metrics.cacheHits++;
-              return cached.audio;
-            }
-            metrics.cacheMisses++;
-            metrics.gatewaySyntheses++;
-            const audio = await synthesizeWithTimeout(
-              provider,
-              text,
-              voiceId,
-              prosodyWithEmotion,
-              timeoutMs
-            );
-            const sampleCount = audio.byteLength / 2;
-            const durationMs = Math.round((sampleCount / sampleRate) * 1000);
-            await cache.set(text, voiceId, audio, durationMs, prosodyWithEmotion);
-            return audio;
-          }
-          metrics.gatewaySyntheses++;
-          return synthesizeWithTimeout(provider, text, voiceId, prosodyWithEmotion, timeoutMs);
-        };
+        const synthesizeChunkAudio = (text: string, prosodyWithEmotion: SSMLProsodyConfig) =>
+          synthesizeChunkWithCache(opts, text, prosodyWithEmotion, abortController.signal);
 
         const enqueueStreamedChunk = async (
           text: string,
           prosodyWithEmotion: SSMLProsodyConfig
         ): Promise<void> => {
-          // Cache hit still uses full buffer (faster than opening WS)
           if (enableCache && cache) {
             const cached = await cache.get(text, voiceId, prosodyWithEmotion);
             if (cached) {
               metrics.cacheHits++;
-              if (cached.audio.byteLength > 0) {
-                markFirstAudio();
-                for (const frame of splitIntoFrames(cached.audio, sampleRate, frameDurationMs)) {
-                  controller.enqueue(frame);
-                }
-              }
+              enqueueAudio(cached.audio);
               return;
             }
+            if (cancelled) return;
             metrics.cacheMisses++;
           }
 
           metrics.gatewaySyntheses++;
           const parts: Uint8Array[] = [];
-          for await (const audioChunk of provider.synthesizeStreaming!(
-            text,
-            voiceId,
-            prosodyWithEmotion
-          )) {
-            if (!audioChunk || audioChunk.byteLength === 0) continue;
-            parts.push(new Uint8Array(audioChunk));
-            markFirstAudio();
-            for (const frame of splitIntoFrames(audioChunk, sampleRate, frameDurationMs)) {
-              controller.enqueue(frame);
+          const audioStream = provider.synthesizeStreaming!(text, voiceId, prosodyWithEmotion);
+          const iterator = audioStream[Symbol.asyncIterator]();
+          try {
+            while (!cancelled) {
+              const nextPromise = iterator.next();
+              nextPromise.catch(() => undefined);
+              const step = await Promise.race([nextPromise, abortRace]);
+              if (cancelled || step.done) break;
+              const audioChunk = step.value;
+              if (!audioChunk || audioChunk.byteLength === 0) continue;
+              parts.push(new Uint8Array(audioChunk));
+              enqueueAudio(audioChunk);
             }
+          } finally {
+            if (cancelled) void iterator.return?.().catch(() => undefined);
           }
 
-          if (enableCache && cache && parts.length > 0) {
-            const total = parts.reduce((n, p) => n + p.byteLength, 0);
-            const merged = new Uint8Array(total);
-            let offset = 0;
-            for (const part of parts) {
-              merged.set(part, offset);
-              offset += part.byteLength;
-            }
+          if (!cancelled && enableCache && cache && parts.length > 0) {
+            const merged = mergePcmParts(parts);
             const durationMs = Math.round((merged.byteLength / 2 / sampleRate) * 1000);
-            await cache.set(text, voiceId, merged.buffer, durationMs, prosodyWithEmotion);
+            await cache.set(text, voiceId, merged, durationMs, prosodyWithEmotion);
           }
         };
 
-        while (true) {
+        while (!cancelled) {
           const { done, value } = await reader.read();
+          if (cancelled) break;
           if (value) buffer += value;
 
           const minLen = firstChunk ? MIN_FIRST_CHUNK : MIN_CHUNK;
@@ -532,79 +596,66 @@ async function createStreamingOverlapTTS(
             };
             if (!text) continue;
 
-            // Per-chunk error handling: skip failed chunks instead of killing the stream
             try {
-              // Prefetched full buffers (REST) take priority when matched
-              if (
+              if (useProviderChunkStreaming) {
+                prefetch = null;
+                await enqueueStreamedChunk(text, prosodyWithEmotion);
+              } else if (
                 prefetch &&
                 prefetch.text === text &&
                 JSON.stringify(prefetch.prosody) === JSON.stringify(prosodyWithEmotion)
               ) {
                 const audio = await prefetch.promise;
                 prefetch = null;
-                if (audio && audio.byteLength > 0) {
-                  markFirstAudio();
-                  for (const frame of splitIntoFrames(audio, sampleRate, frameDurationMs)) {
-                    controller.enqueue(frame);
-                  }
-                }
-              } else if (useProviderChunkStreaming) {
-                if (prefetch) {
-                  void prefetch.promise.catch(() => undefined);
-                  prefetch = null;
-                }
-                await enqueueStreamedChunk(text, prosodyWithEmotion);
+                if (audio) enqueueAudio(audio);
               } else {
-                if (prefetch) {
-                  // Discard mismatched prefetch (best-effort; don't block)
-                  void prefetch.promise.catch(() => undefined);
-                  prefetch = null;
-                }
+                prefetch = null;
                 const audio = await synthesizeChunkAudio(text, prosodyWithEmotion);
-                if (audio && audio.byteLength > 0) {
-                  markFirstAudio();
-                  for (const frame of splitIntoFrames(audio, sampleRate, frameDurationMs)) {
-                    controller.enqueue(frame);
-                  }
-                }
+                if (audio) enqueueAudio(audio);
               }
 
-              // Speculatively start next sentence if already buffered (REST prefetch)
-              const nextEnd = findChunkEnd(buffer, MIN_CHUNK);
-              if (nextEnd !== null) {
-                const nextRaw = buffer.slice(0, nextEnd);
-                const nextSanitized = sanitizeChunkForTTS(nextRaw, ssmlProcessor);
-                if (nextSanitized.text) {
-                  const nextProsody: SSMLProsodyConfig = {
-                    ...nextSanitized.prosody,
-                    emotion: nextSanitized.prosody.emotion || emotion,
-                  };
-                  prefetch = {
-                    text: nextSanitized.text,
-                    prosody: nextProsody,
-                    promise: synthesizeChunkAudio(nextSanitized.text, nextProsody),
-                  };
+              // Speculatively start next sentence if already buffered (REST path only)
+              if (!useProviderChunkStreaming && !cancelled) {
+                const nextEnd = findChunkEnd(buffer, MIN_CHUNK);
+                if (nextEnd !== null) {
+                  const nextSanitized = sanitizeChunkForTTS(buffer.slice(0, nextEnd), ssmlProcessor);
+                  if (nextSanitized.text) {
+                    const nextProsody: SSMLProsodyConfig = {
+                      ...nextSanitized.prosody,
+                      emotion: nextSanitized.prosody.emotion || emotion,
+                    };
+                    const promise = synthesizeChunkAudio(nextSanitized.text, nextProsody);
+                    promise.catch(() => undefined);
+                    prefetch = { text: nextSanitized.text, prosody: nextProsody, promise };
+                  }
                 }
               }
             } catch (chunkErr) {
               prefetch = null;
+              if (cancelled) break;
               log.warn(
                 { err: String(chunkErr), sessionId, personaId, chunkLen: text.length },
                 'Streaming overlap: chunk synthesis failed, skipping'
               );
-              // Continue to next chunk instead of aborting the stream
             }
           }
 
           if (done) break;
         }
       } catch (err) {
-        log.warn({ err: String(err), sessionId, personaId }, 'Streaming overlap TTS error');
-        closeStream(err instanceof Error ? err : new Error(String(err)));
+        if (!cancelled) {
+          log.warn({ err: String(err), sessionId, personaId }, 'Streaming overlap TTS error');
+          closeStream(err instanceof Error ? err : new Error(String(err)));
+        }
       } finally {
-        try { reader.releaseLock(); } catch { /* already released */ }
-        closeStream();
+        try { reader?.releaseLock(); } catch { /* already released */ }
+        if (!cancelled) closeStream();
       }
+    },
+    cancel() {
+      cancelled = true;
+      abortController.abort();
+      void reader?.cancel().catch(() => undefined);
     },
   }) as NodeReadableStream<AudioFrame>;
 }
@@ -744,52 +795,25 @@ export function createGatewayTTSNode(
       return createEmptyAudioStream(); // empty, not null: LiveKit SDK errors on null
     }
 
-    // 2.6. STRIP INSTRUCTION BLOCKS
-    // Final safety net: Strip instruction blocks like [TYPE: presence], [TONE: warm]
-    // that Gemini sometimes echoes back from the prompt.
-    //
-    // This catches:
-    // - [SITUATION: 15s silence | User's name: seth]
-    // - [TYPE: presence] → [MAX: 8 words] [TONE: warm]
-    // - [OUTPUT: plain text only, no quotes, no meta-commentary]
-
+    // Strip instruction & guidance blocks echoed from prompts
     let finalText = cleanText;
     if (containsInstructionBlocks(cleanText)) {
       finalText = stripInstructionBlocks(cleanText);
       log.warn(
-        {
-          original: replyForLog(cleanText),
-          cleaned: replyForLog(finalText),
-          sessionId,
-          personaId,
-          trace: 'GATEWAY_TTS_INSTRUCTION_STRIPPED',
-        },
+        { original: replyForLog(cleanText), cleaned: replyForLog(finalText), sessionId, personaId, trace: 'GATEWAY_TTS_INSTRUCTION_STRIPPED' },
         '🚫 Gateway TTS: Stripped instruction blocks from speech'
       );
-
-      // If nothing remains after stripping, return empty
       if (!finalText.trim()) {
         log.debug({ sessionId }, 'Empty text after instruction stripping');
         return createEmptyAudioStream();
       }
     }
 
-    // Second pass: strip guidance blocks (<system>, <guidance>, <internal> tags etc.)
-    // This catches patterns that stripInstructionBlocks doesn't know about.
-    // Both passes are idempotent and O(n) (Rust-accelerated Aho-Corasick when available).
     if (containsGuidanceBlocks(finalText)) {
       const guidanceStripped = stripGuidanceBlocks(finalText);
       if (guidanceStripped !== finalText) {
-        log.warn(
-          {
-            sessionId,
-            personaId,
-            trace: 'GATEWAY_TTS_GUIDANCE_STRIPPED',
-          },
-          '🚫 Gateway TTS: Stripped guidance blocks from speech'
-        );
+        log.warn({ sessionId, personaId, trace: 'GATEWAY_TTS_GUIDANCE_STRIPPED' }, '🚫 Gateway TTS: Stripped guidance blocks from speech');
         finalText = guidanceStripped;
-
         if (!finalText.trim()) {
           log.debug({ sessionId }, 'Empty text after guidance stripping');
           return createEmptyAudioStream();
@@ -808,20 +832,24 @@ export function createGatewayTTSNode(
     // Speculative synthesis: start both cache check and synthesis in parallel
     // This reduces latency on cache misses but wastes API calls on cache hits
     let speculativeSynthesisPromise: Promise<ArrayBuffer> | null = null;
+    let speculativeAbort: AbortController | null = null;
     let speculativeSynthesisStart = 0;
 
     if (enableSpeculativeSynthesis && enableCache && cache) {
       speculativeSynthesisStart = Date.now();
-      // Start synthesis immediately (fire-and-forget for now)
-      speculativeSynthesisPromise = Promise.race([
-        provider.synthesize(finalText, voiceId, prosody),
-        new Promise<ArrayBuffer>((_, reject) => {
-          setTimeout(() => {
-            reject(new Error(`TTS synthesis timed out after ${timeoutMs}ms`));
-          }, timeoutMs);
-        }),
-      ]).catch((err) => {
-        log.warn({ error: String(err), sessionId }, 'Speculative synthesis failed');
+      speculativeAbort = new AbortController();
+      const abort = speculativeAbort;
+      speculativeSynthesisPromise = synthesizeWithTimeout(
+        provider,
+        finalText,
+        voiceId,
+        prosody,
+        timeoutMs,
+        abort.signal
+      ).catch((err) => {
+        if (!abort.signal.aborted) {
+          log.warn({ error: String(err), sessionId }, 'Speculative synthesis failed');
+        }
         return new ArrayBuffer(0);
       });
 
@@ -836,6 +864,7 @@ export function createGatewayTTSNode(
       const cached = await cache.get(finalText, voiceId, prosody);
 
       if (cached) {
+        speculativeAbort?.abort();
         const hitLatency = Date.now() - cacheCheckStart;
         metrics.cacheHits++;
         cacheHitLatencies.push(hitLatency);
@@ -892,17 +921,9 @@ export function createGatewayTTSNode(
     try {
       const synthesisStart = speculativeSynthesisStart || Date.now();
 
-      // Use speculative synthesis result if available, otherwise start new synthesis
       const audio = speculativeSynthesisPromise
         ? await speculativeSynthesisPromise
-        : await Promise.race([
-            provider.synthesize(finalText, voiceId, prosody),
-            new Promise<ArrayBuffer>((_, reject) => {
-              setTimeout(() => {
-                reject(new Error(`TTS synthesis timed out after ${timeoutMs}ms`));
-              }, timeoutMs);
-            }),
-          ]);
+        : await synthesizeWithTimeout(provider, finalText, voiceId, prosody, timeoutMs);
 
       const synthesisLatency = Date.now() - synthesisStart;
       synthesisLatencies.push(synthesisLatency);
@@ -929,62 +950,22 @@ export function createGatewayTTSNode(
         `✅ Gateway TTS synthesized in ${synthesisLatency}ms (${audio.byteLength} bytes)`
       );
 
-      // =========================================================================
-      // 5. CACHE THE RESULT
-      // =========================================================================
-
       if (enableCache && cache) {
-        // Estimate duration from audio size (s16le = 2 bytes per sample)
-        const sampleCount = audio.byteLength / 2;
-        const durationMs = Math.round((sampleCount / sampleRate) * 1000);
-
+        const durationMs = Math.round((audio.byteLength / 2 / sampleRate) * 1000);
         await cache.set(finalText, voiceId, audio, durationMs, prosody);
-
-        log.debug(
-          { text: replyForLog(finalText), voiceId, durationMs },
-          'Cached synthesized audio'
-        );
+        log.debug({ text: replyForLog(finalText), voiceId, durationMs }, 'Cached synthesized audio');
       }
-
-      // =========================================================================
-      // 6. RETURN AUDIO FRAME STREAM
-      // =========================================================================
 
       return createAudioFrameStream(audio, sampleRate, frameDurationMs, markFirstAudio);
     } catch (error) {
       metrics.errors++;
-      log.error(
-        {
-          error: String(error),
-          text: replyForLog(finalText),
-          voiceId,
-          sessionId,
-        },
-        'Gateway TTS synthesis failed'
-      );
-      // Return empty completed stream instead of null to avoid LiveKit SDK errors
+      log.error({ error: String(error), text: replyForLog(finalText), voiceId, sessionId }, 'Gateway TTS synthesis failed');
       return createEmptyAudioStream();
     }
   };
 }
 
-// ============================================================================
-// CONVENIENCE: CREATE FULL TTS NODE FOR AGENT
-// ============================================================================
-
-/**
- * Create a complete TTS node replacement for voice agents
- *
- * This is designed to replace LiveKit's internal TTS entirely when the gateway
- * is enabled. It handles:
- * - SSML parsing and stripping
- * - Unified cache checking
- * - Cartesia API synthesis
- * - Audio frame conversion
- *
- * @param config - Configuration for the TTS node
- * @returns ttsNode-compatible function
- */
+/** Create a complete TTS node replacement for voice agents. */
 export function createGatewayTTSNodeForAgent(config: GatewayTTSNodeConfig) {
   if (!isTTSGatewayEnabled()) {
     log.warn({}, 'Gateway TTS requested but USE_TTS_GATEWAY is not enabled');
@@ -1001,10 +982,6 @@ export function createGatewayTTSNodeForAgent(config: GatewayTTSNodeConfig) {
     return gatewayTTS(textStream);
   };
 }
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
 
 export default {
   createGatewayTTSNode,

@@ -20,6 +20,8 @@ import { ensureFirebaseAdmin } from '../identity/firebase-auth.js';
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueBqErasure } from '../analytics/bq-erasure.js';
+import { clearDurableAppointmentsCache } from '../stores/appointments-store.js';
+import { clearDurableProjectsCache } from '../stores/projects-store.js';
 import { KEYED_STORES, type KeyedStore } from './erase-other-keys.js';
 import {
   gatherErasureKeys,
@@ -43,7 +45,61 @@ export { USER_RECORDS_COLLECTION };
 /** gRPC NOT_FOUND: an update of a document that doesn't exist */
 const NOT_FOUND = 5;
 
+/**
+ * Ontology and dream-run subcollections under `bogle_users/{uid}/` that are explicitly
+ * erased and verified empty alongside the parent user record.
+ */
+const ONTOLOGY_USER_SUBCOLLECTIONS = [
+  'ontology_entities',
+  'ontology_edges',
+  'ontology_hyperedges',
+  'ontology_topics',
+  'ontology_predictions',
+  'ontology_concepts',
+  'ontology_snapshots',
+  'dream_runs',
+] as const;
+
 type Db = FirebaseFirestore.Firestore;
+
+function includesBogleUsersStore(stores: readonly OwnedStore[]): boolean {
+  return stores.some((store) => storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`);
+}
+
+function userSubcollection(
+  db: Db,
+  userId: string,
+  sub: (typeof ONTOLOGY_USER_SUBCOLLECTIONS)[number]
+): FirebaseFirestore.CollectionReference | null {
+  const userDoc = db.collection(USER_RECORDS_COLLECTION).doc(userId);
+  if (typeof userDoc.collection !== 'function') return null;
+  const col = userDoc.collection(sub);
+  return typeof col.limit === 'function' ? col : null;
+}
+
+async function subcollectionHasDocs(
+  db: Db,
+  userId: string,
+  sub: (typeof ONTOLOGY_USER_SUBCOLLECTIONS)[number]
+): Promise<boolean> {
+  const col = userSubcollection(db, userId, sub);
+  if (!col) return false;
+  return !(await col.limit(1).get()).empty;
+}
+
+async function eraseSubcollection(
+  db: Db,
+  userId: string,
+  sub: (typeof ONTOLOGY_USER_SUBCOLLECTIONS)[number]
+): Promise<void> {
+  const col = userSubcollection(db, userId, sub);
+  if (!col) return;
+  for (let page = 0; page < 1_000; page++) {
+    const snap = await col.limit(300).get();
+    if (snap.empty) return;
+    await Promise.all(snap.docs.map((doc) => db.recursiveDelete(doc.ref)));
+  }
+}
 
 /**
  * A user id names exactly one document. A '/' would make doc() address a
@@ -84,7 +140,19 @@ export async function findUserRecordRemnants(
       return false;
     })
   );
-  return stores.filter((_, i) => left[i]).map(storeLabel);
+  const remnants = stores.filter((_, i) => left[i]).map(storeLabel);
+  if (includesBogleUsersStore(stores)) {
+    const subLeft = await Promise.all(
+      ONTOLOGY_USER_SUBCOLLECTIONS.map((sub) =>
+        subcollectionHasDocs(db, userId, sub).catch(() => true)
+      )
+    );
+    for (let i = 0; i < ONTOLOGY_USER_SUBCOLLECTIONS.length; i++) {
+      if (subLeft[i])
+        remnants.push(`${USER_RECORDS_COLLECTION}/{uid}/${ONTOLOGY_USER_SUBCOLLECTIONS[i]}`);
+    }
+  }
+  return remnants;
 }
 
 interface Job {
@@ -153,6 +221,8 @@ export async function eraseUserRecord(
   const { eraseUserOutreachData } = await import('../outreach/outreach-intelligence.js');
   const { eraseVocalBaselineForUser } = await import('../stores/vocal-baseline-store.js');
   await eraseUserOutreachData(userId);
+  clearDurableAppointmentsCache(userId);
+  clearDurableProjectsCache(userId);
   const db = firestore ?? defaultDb();
   await eraseVocalBaselineForUser(userId, null);
   // Gathered first: the sweep erases the records the keys are read from
@@ -163,10 +233,22 @@ export async function eraseUserRecord(
   // BQ_ERASURE: their BigQuery rows go in a later batch, after the streaming buffer (bq-erasure.ts)
   if (flagOn('BQ_ERASURE')) await queueBqErasure(db, [userId, ...linked]);
   // The records this erasure deletes are marked before anything goes
-  if (stores.some((store) => storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`))
-    await markErasing(db, [userId, ...linked], options.signIns);
-  const uidJobs = (uid: string, tier: number): Job[] =>
-    stores
+  const hasBogleUsers = includesBogleUsersStore(stores);
+  if (hasBogleUsers) await markErasing(db, [userId, ...linked], options.signIns);
+  const ontologySubJobs = (uid: string): Job[] =>
+    hasBogleUsers
+      ? ONTOLOGY_USER_SUBCOLLECTIONS.map((sub) => {
+          const base = `${USER_RECORDS_COLLECTION}/{uid}/${sub}`;
+          return {
+            label: uid === userId ? base : `${base} (linked phone profile)`,
+            erase: async () => eraseSubcollection(db, uid, sub),
+            remains: async () => subcollectionHasDocs(db, uid, sub).catch(() => true),
+          };
+        })
+      : [];
+  const uidJobs = (uid: string, tier: number): Job[] => [
+    ...(tier === 0 ? ontologySubJobs(uid) : []),
+    ...stores
       .filter((store) => (KEY_TIER.get(storeLabel(store)) ?? 0) === tier)
       .map((store) => ({
         label: uid === userId ? storeLabel(store) : `${storeLabel(store)} (linked phone profile)`,
@@ -179,7 +261,8 @@ export async function eraseUserRecord(
           }
           return false;
         },
-      }));
+      })),
+  ];
   const keyedJobs = (tier: number): Job[] =>
     keys
       ? keyed
