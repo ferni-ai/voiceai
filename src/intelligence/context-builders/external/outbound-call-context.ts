@@ -6,11 +6,13 @@
  * without it, the agent wouldn't know why it's calling or what to accomplish.
  *
  * Injections:
- * - Call purpose and objective
- * - Call script with greeting and guidelines
- * - Compliance requirements (AI disclosure, recording consent)
+ * - Call purpose and objective, with the fixed opener (the AI disclosure)
+ * - Call script with greeting, the pass-along line and guidelines
  * - Must-confirm and must-not-do guardrails
  * - How the last calls to the same number ended (ON_BEHALF_PRIOR_CALLS, prior-call-lines.ts)
+ *
+ * There is no separate "compliance" block: the disclosure is the opener's
+ * fixed text (services/outreach/opening-line.ts), not a model instruction.
  *
  * @module intelligence/context-builders/external/outbound-call-context
  */
@@ -59,7 +61,6 @@ interface OutboundCallContext extends Partial<FullCallContext>, Partial<PriorCal
   callType: 'healthcare' | 'restaurant' | 'business' | 'personal';
   objective: string;
   script: string;
-  complianceScript: string;
   mustConfirm: string[];
   mustNotDo: string[];
   informationToGather: string[];
@@ -178,19 +179,7 @@ export const outboundCallContextBuilder: ContextBuilder = {
     );
 
     // ---------------------------------------------------------
-    // 2. CRITICAL: Compliance Requirements
-    // ---------------------------------------------------------
-    if (callContext.complianceScript) {
-      injections.push(
-        createStandardInjection('outbound_call_compliance', callContext.complianceScript, {
-          category: 'compliance',
-          confidence: 1.0,
-        })
-      );
-    }
-
-    // ---------------------------------------------------------
-    // 3. Call Script & Guidelines
+    // 2. Call Script & Guidelines
     // ---------------------------------------------------------
     const scriptContent = buildScriptInjection(callContext);
     injections.push(
@@ -201,7 +190,7 @@ export const outboundCallContextBuilder: ContextBuilder = {
     );
 
     // ---------------------------------------------------------
-    // 4. Guardrails: Must-Not-Do
+    // 3. Guardrails: Must-Not-Do
     // ---------------------------------------------------------
     if (callContext.mustNotDo.length > 0) {
       const guardrails = buildGuardrailsInjection(callContext.mustNotDo, callContext.userName);
@@ -214,7 +203,7 @@ export const outboundCallContextBuilder: ContextBuilder = {
     }
 
     // ---------------------------------------------------------
-    // 5. Information to Gather
+    // 4. Information to Gather
     // ---------------------------------------------------------
     if (callContext.informationToGather.length > 0) {
       const gatherContent = buildInformationGatherInjection(callContext);
