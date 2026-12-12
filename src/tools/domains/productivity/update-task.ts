@@ -11,6 +11,9 @@
  * @module tools/domains/productivity/update-task
  */
 import { z } from 'zod';
+import { flagOn } from '../../../config/env-flag.js';
+import { getUnifiedActionGate } from '../../../services/actions/action-gate.js';
+import type { ConfirmationToken } from '../../../services/actions/action-hash.js';
 import { removeCalendarSyncedItem } from '../../../services/calendar/calendar-bridge.js';
 import { runContextTimeZone } from '../../../utils/caller-time-zone.js';
 import { isSharedPlaceholderId } from '../../../utils/synthetic-user.js';
@@ -68,7 +71,47 @@ function unclearLine(
     : `Their to-do list is empty, so there is no "${said}" to change.`;
 }
 
-async function removeOne(store: TaskEditStore, userId: string, task: Task): Promise<string> {
+interface TaskUpdateContext {
+  userData?: {
+    userId?: string;
+    confirmationToken?: ConfirmationToken;
+  };
+}
+
+async function removeOne(
+  store: TaskEditStore,
+  userId: string,
+  task: Task,
+  token?: ConfirmationToken
+): Promise<string> {
+  if (flagOn('ANTICIPATORY_ACTION_STAGING')) {
+    const gate = getUnifiedActionGate();
+    const res = await gate.authorizeAndExecute<boolean>(
+      {
+        actionId: token?.actionId,
+        userId,
+        kind: 'delete_task',
+        channel: 'local',
+        requestedTier: 'T2_EXTERNAL_COMM_OR_WRITE',
+        payload: { op: 'delete_task', taskId: task.id },
+        safety: { activeCrisis: false, minorHeld: false, speakerVerified: true },
+        requireConfirmation: true,
+      },
+      token,
+      async () => store.remove(task.id)
+    );
+    if (!res.ok) {
+      getLogger().info(
+        { taskId: task.id, reasonCode: res.reasonCode },
+        'Task removal blocked pending ActionGate confirmation'
+      );
+      return `Please confirm before removing "${task.title}" (actionId: ${res.actionId}).`;
+    }
+    if (task.dueDate) await removeCalendarSyncedItem(userId, task.id);
+    getLogger().info({ taskId: task.id }, 'Task removed via ActionGate');
+    return `Removed "${task.title}" from their to-do list.`;
+  }
+
   store.remove(task.id);
   if (task.dueDate) await removeCalendarSyncedItem(userId, task.id);
   getLogger().info({ taskId: task.id }, 'Task removed');
@@ -126,7 +169,8 @@ export async function runTaskUpdate(
   ctx: unknown
 ): Promise<string> {
   // The id addTask stored the list under; never a shared bucket (#2651).
-  const userId = (ctx as { userData?: { userId?: string } } | undefined)?.userData?.userId;
+  const userData = (ctx as TaskUpdateContext | undefined)?.userData;
+  const userId = userData?.userId;
   if (!userId || isSharedPlaceholderId(userId)) {
     return "This call isn't tied to anyone's account, so there is no to-do list to change.";
   }
@@ -134,6 +178,6 @@ export async function runTaskUpdate(
   const open = store.list(userId).filter(isOpen);
   const match = pickTaskToEdit(open, taskTitle);
   if (match.kind !== 'one') return unclearLine(match, taskTitle, open);
-  if (remove) return removeOne(store, userId, match.task);
+  if (remove) return removeOne(store, userId, match.task, userData?.confirmationToken);
   return editOne(store, userId, match.task, edit, runContextTimeZone(ctx));
 }

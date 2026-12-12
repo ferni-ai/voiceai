@@ -26,6 +26,7 @@ import {
   isSensitiveVaultWorkload,
   routeVaultWorkload,
 } from '../security/confidential-tee/index.js';
+import { handleStagedActionRoutes } from './routes/staged-actions.js';
 
 const log = createLogger({ module: 'ActionRoutes' });
 
@@ -81,6 +82,18 @@ function isActionRoute(pathname: string): boolean {
   return pathname.startsWith(ACTIONS_PREFIX);
 }
 
+async function tryStagedRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  route: string,
+  method: string,
+  userId: string
+): Promise<boolean> {
+  return route.startsWith('/staged')
+    ? handleStagedActionRoutes(req, res, { route, method, userId })
+    : false;
+}
+
 /**
  * Handle action API routes
  */
@@ -114,6 +127,7 @@ export async function handleActionRoutes(
   const { userId } = auth;
 
   try {
+    if (await tryStagedRoute(req, res, route, method, userId)) return true;
     // ========================================================================
     // GET /api/actions/pending
     // Get all pending actions for the user
