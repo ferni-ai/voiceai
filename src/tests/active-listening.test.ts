@@ -10,13 +10,9 @@
  * @module tests/active-listening
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
-import {
-  getActiveListeningEngine,
-  resetActiveListeningEngine,
-  type ActiveListeningEngine,
-} from '../conversation/active-listening/index.js';
+import { ActiveListeningEngine } from '../conversation/active-listening/index.js';
 
 // ============================================================================
 // TESTS
@@ -26,31 +22,7 @@ describe('ActiveListeningEngine', () => {
   let engine: ActiveListeningEngine;
 
   beforeEach(() => {
-    resetActiveListeningEngine();
-    engine = getActiveListeningEngine();
-  });
-
-  afterEach(() => {
-    resetActiveListeningEngine();
-  });
-
-  // --------------------------------------------------------------------------
-  // Singleton Pattern
-  // --------------------------------------------------------------------------
-
-  describe('Singleton Pattern', () => {
-    it('should return the same instance on multiple calls', () => {
-      const instance1 = getActiveListeningEngine();
-      const instance2 = getActiveListeningEngine();
-      expect(instance1).toBe(instance2);
-    });
-
-    it('should create new instance after reset', () => {
-      const instance1 = getActiveListeningEngine();
-      resetActiveListeningEngine();
-      const instance2 = getActiveListeningEngine();
-      expect(instance2).toBeDefined();
-    });
+    engine = new ActiveListeningEngine();
   });
 
   // --------------------------------------------------------------------------
@@ -78,8 +50,7 @@ describe('ActiveListeningEngine', () => {
   describe('getBackchannel()', () => {
     it('should return a backchannel object or null (due to cooldown)', () => {
       // Reset engine to ensure fresh cooldown state
-      resetActiveListeningEngine();
-      const freshEngine = getActiveListeningEngine();
+      const freshEngine = new ActiveListeningEngine();
 
       const backchannel = freshEngine.getBackchannel('ferni', {
         userEmotion: 'neutral',
@@ -95,8 +66,7 @@ describe('ActiveListeningEngine', () => {
 
     it('should eventually return a backchannel when called after cooldown', async () => {
       // Reset to get fresh state
-      resetActiveListeningEngine();
-      const freshEngine = getActiveListeningEngine();
+      const freshEngine = new ActiveListeningEngine();
 
       // First call might return a value
       freshEngine.getBackchannel('ferni', {
@@ -112,8 +82,7 @@ describe('ActiveListeningEngine', () => {
       // Try multiple times - should eventually get a non-null value
       let gotBackchannel = false;
       for (let i = 0; i < 10; i++) {
-        resetActiveListeningEngine();
-        const testEngine = getActiveListeningEngine();
+        const testEngine = new ActiveListeningEngine();
         const backchannel = testEngine.getBackchannel('ferni', {
           userEmotion: 'neutral',
           topicSeriousness: 'casual',
@@ -133,8 +102,7 @@ describe('ActiveListeningEngine', () => {
       const emotions = ['neutral', 'stressed', 'happy', 'sad', 'anxious'];
 
       for (const emotion of emotions) {
-        resetActiveListeningEngine();
-        const testEngine = getActiveListeningEngine();
+        const testEngine = new ActiveListeningEngine();
         expect(() => {
           testEngine.getBackchannel('ferni', {
             userEmotion: emotion,
@@ -148,8 +116,7 @@ describe('ActiveListeningEngine', () => {
       const levels = ['casual', 'moderate', 'serious'];
 
       for (const level of levels) {
-        resetActiveListeningEngine();
-        const testEngine = getActiveListeningEngine();
+        const testEngine = new ActiveListeningEngine();
         expect(() => {
           testEngine.getBackchannel('ferni', {
             userEmotion: 'neutral',
@@ -268,8 +235,7 @@ describe('ActiveListeningEngine', () => {
 
   describe('Edge Cases', () => {
     it('should handle unknown persona gracefully', () => {
-      resetActiveListeningEngine();
-      const testEngine = getActiveListeningEngine();
+      const testEngine = new ActiveListeningEngine();
       expect(() => {
         testEngine.getBackchannel('unknown-persona', {
           userEmotion: 'neutral',
@@ -279,8 +245,7 @@ describe('ActiveListeningEngine', () => {
     });
 
     it('should handle undefined emotion', () => {
-      resetActiveListeningEngine();
-      const testEngine = getActiveListeningEngine();
+      const testEngine = new ActiveListeningEngine();
       expect(() => {
         testEngine.getBackchannel('ferni', {
           userEmotion: undefined as any,
@@ -290,8 +255,7 @@ describe('ActiveListeningEngine', () => {
     });
 
     it('should handle rapid successive calls without crashing', () => {
-      resetActiveListeningEngine();
-      const testEngine = getActiveListeningEngine();
+      const testEngine = new ActiveListeningEngine();
       expect(() => {
         for (let i = 0; i < 100; i++) {
           testEngine.getBackchannel('ferni', {
@@ -330,8 +294,7 @@ describe('ActiveListeningEngine', () => {
     it('should handle all emotion-seriousness combinations without crashing', () => {
       for (const emotion of emotions) {
         for (const level of seriousness) {
-          resetActiveListeningEngine();
-          const testEngine = getActiveListeningEngine();
+          const testEngine = new ActiveListeningEngine();
           expect(() => {
             testEngine.getBackchannel('ferni', {
               userEmotion: emotion,
@@ -353,8 +316,7 @@ describe('ActiveListeningEngine', () => {
       const personas = ['ferni', 'nayan-patel', 'peter-john', 'maya-santos'];
 
       for (const personaId of personas) {
-        resetActiveListeningEngine();
-        const testEngine = getActiveListeningEngine();
+        const testEngine = new ActiveListeningEngine();
         const backchannel = testEngine.getBackchannel(personaId, {
           userEmotion: 'neutral',
           topicSeriousness: 'casual',
@@ -377,8 +339,7 @@ describe('ActiveListeningEngine', () => {
       // Multiple calls should all succeed (even if returning null)
       expect(() => {
         for (let i = 0; i < 20; i++) {
-          resetActiveListeningEngine();
-          const testEngine = getActiveListeningEngine();
+          const testEngine = new ActiveListeningEngine();
           testEngine.getBackchannel('ferni', {
             userEmotion: 'neutral',
             topicSeriousness: 'casual',

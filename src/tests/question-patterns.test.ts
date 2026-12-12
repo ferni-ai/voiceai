@@ -10,12 +10,10 @@
  * @module tests/question-patterns
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 import {
-  getQuestionPatternEngine,
-  resetQuestionPatternEngine,
-  type QuestionPatternEngine,
+  QuestionPatternEngine,
   type QuestionContext,
 } from '../conversation/question-patterns/index.js';
 
@@ -27,31 +25,7 @@ describe('QuestionPatternEngine', () => {
   let engine: QuestionPatternEngine;
 
   beforeEach(() => {
-    resetQuestionPatternEngine();
-    engine = getQuestionPatternEngine();
-  });
-
-  afterEach(() => {
-    resetQuestionPatternEngine();
-  });
-
-  // --------------------------------------------------------------------------
-  // Singleton Pattern
-  // --------------------------------------------------------------------------
-
-  describe('Singleton Pattern', () => {
-    it('should return the same instance on multiple calls', () => {
-      const instance1 = getQuestionPatternEngine();
-      const instance2 = getQuestionPatternEngine();
-      expect(instance1).toBe(instance2);
-    });
-
-    it('should create new instance after reset', () => {
-      const instance1 = getQuestionPatternEngine();
-      resetQuestionPatternEngine();
-      const instance2 = getQuestionPatternEngine();
-      expect(instance2).toBeDefined();
-    });
+    engine = new QuestionPatternEngine();
   });
 
   // --------------------------------------------------------------------------
@@ -84,8 +58,7 @@ describe('QuestionPatternEngine', () => {
       ];
 
       for (const personaId of personas) {
-        resetQuestionPatternEngine();
-        const testEngine = getQuestionPatternEngine();
+        const testEngine = new QuestionPatternEngine();
         const question = testEngine.generateQuestion({
           topic: 'general',
           personaId,
@@ -127,8 +100,7 @@ describe('QuestionPatternEngine', () => {
       ];
 
       for (const intent of intents) {
-        resetQuestionPatternEngine();
-        const testEngine = getQuestionPatternEngine();
+        const testEngine = new QuestionPatternEngine();
         const question = testEngine.generateQuestion({
           topic: 'finances',
           personaId: 'ferni',
@@ -303,8 +275,7 @@ describe('QuestionPatternEngine', () => {
     });
 
     it('should return true for first question of a type', () => {
-      resetQuestionPatternEngine();
-      const freshEngine = getQuestionPatternEngine();
+      const freshEngine = new QuestionPatternEngine();
       const result = freshEngine.isTypeAppropriate('reflective');
       expect(result).toBe(true);
     });
@@ -391,8 +362,7 @@ describe('QuestionPatternEngine', () => {
 
       // Generate multiple questions and check for variety
       for (let i = 0; i < 10; i++) {
-        resetQuestionPatternEngine();
-        const testEngine = getQuestionPatternEngine();
+        const testEngine = new QuestionPatternEngine();
         const question = testEngine.generateQuestion({
           topic: 'investing',
           personaId: 'ferni',
@@ -438,8 +408,7 @@ describe('QuestionPatternEngine', () => {
         intent: 'connect',
       });
 
-      resetQuestionPatternEngine();
-      const peterEngine = getQuestionPatternEngine();
+      const peterEngine = new QuestionPatternEngine();
       const peterQuestion = peterEngine.generateQuestion({
         topic: 'research',
         personaId: 'peter-john',

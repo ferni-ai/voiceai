@@ -230,17 +230,6 @@ function setupInternalMocks(): void {
       recordEvent: vi.fn(),
       suggestNextBeat: vi.fn(() => null),
     })),
-    getResponseDynamicsEngine: vi.fn(() => ({
-      analyzeResponse: vi.fn(() => ({ suggestedLength: { min: 20, max: 100 } })),
-      getRecommendedLength: vi.fn(() => ({ min: 20, max: 100, guidance: 'Normal response' })),
-      recordMessage: vi.fn(),
-      getLengthGuidance: vi.fn(() => ({ min: 20, max: 100, guidance: 'Normal response' })),
-      getTopicTransition: vi.fn(() => null),
-      getPacingAnalysis: vi.fn(() => ({
-        userPacing: 'moderate',
-        recommendedPacing: 'moderate',
-      })),
-    })),
     getSilencePresenceEngine: vi.fn(() => ({
       shouldUseSilence: vi.fn(() => false),
     })),

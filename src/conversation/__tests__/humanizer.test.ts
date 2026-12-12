@@ -9,11 +9,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   ConversationHumanizer,
   getConversationHumanizer,
-  resetConversationHumanizer,
   type HumanizationContext,
   type PreResponseActions,
   type ContextGuidance,
 } from '../humanizer/index.js';
+import { resetAllSessionsGlobally, resetSessionGlobally } from '../../utils/session-registry.js';
 
 // ============================================================================
 // TEST SETUP
@@ -25,12 +25,12 @@ describe('ConversationHumanizer', () => {
   let humanizer: ConversationHumanizer;
 
   beforeEach(() => {
-    resetConversationHumanizer(testPersonaId);
+    resetSessionGlobally(testSessionId);
     humanizer = new ConversationHumanizer(testPersonaId, testSessionId);
   });
 
   afterEach(() => {
-    resetConversationHumanizer(testPersonaId);
+    resetSessionGlobally(testSessionId);
   });
 
   // ==========================================================================
@@ -42,15 +42,15 @@ describe('ConversationHumanizer', () => {
       expect(humanizer).toBeInstanceOf(ConversationHumanizer);
     });
 
-    it('should get singleton instance via factory', () => {
-      const instance1 = getConversationHumanizer(testPersonaId);
-      const instance2 = getConversationHumanizer(testPersonaId);
+    it('should get one instance per persona on a call via the factory', () => {
+      const instance1 = getConversationHumanizer(testPersonaId, testSessionId);
+      const instance2 = getConversationHumanizer(testPersonaId, testSessionId);
       expect(instance1).toBe(instance2);
     });
 
     it('should create different instances for different personas', () => {
-      const ferniHumanizer = getConversationHumanizer('ferni');
-      const peterHumanizer = getConversationHumanizer('peter-john');
+      const ferniHumanizer = getConversationHumanizer('ferni', testSessionId);
+      const peterHumanizer = getConversationHumanizer('peter-john', testSessionId);
       expect(ferniHumanizer).not.toBe(peterHumanizer);
     });
   });
@@ -245,11 +245,6 @@ describe('ConversationHumanizer', () => {
       expect(question.ssml).toBeDefined();
     });
 
-    it('should set session context', () => {
-      // Should not throw
-      humanizer.setSessionContext('new-session-id');
-    });
-
     it('should change persona', () => {
       humanizer.setPersona('peter-john');
       // Should not throw, persona changed internally
@@ -267,16 +262,17 @@ describe('ConversationHumanizer', () => {
 // ============================================================================
 
 describe('humanizer factory functions', () => {
-  it('should reset specific persona humanizer', () => {
-    const humanizer = getConversationHumanizer('test-persona');
-    resetConversationHumanizer('test-persona');
-    // Should not throw
+  it("should free one call's humanizers", () => {
+    const humanizer = getConversationHumanizer('test-persona', 'call-a');
+    resetSessionGlobally('call-a');
+    expect(getConversationHumanizer('test-persona', 'call-a')).not.toBe(humanizer);
   });
 
-  it('should reset all humanizers', () => {
-    getConversationHumanizer('persona1');
-    getConversationHumanizer('persona2');
-    resetConversationHumanizer();
-    // Should not throw
+  it("should free every call's humanizers", () => {
+    const a = getConversationHumanizer('persona1', 'call-a');
+    const b = getConversationHumanizer('persona2', 'call-b');
+    resetAllSessionsGlobally();
+    expect(getConversationHumanizer('persona1', 'call-a')).not.toBe(a);
+    expect(getConversationHumanizer('persona2', 'call-b')).not.toBe(b);
   });
 });

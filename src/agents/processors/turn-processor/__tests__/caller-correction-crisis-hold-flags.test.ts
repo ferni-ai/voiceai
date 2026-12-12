@@ -20,7 +20,7 @@
  * Stubbed at the edges only: the model client (getGeminiClient, each reader told apart by its
  * request shape and counted), fetch, the correction store (one "write" is one autoRecord CALL),
  * llm-utils, and the model SDKs' constructors (the guard, model-guard.ts). The humanizer's question
- * roll is pinned (R0; humanizer.ts:40, #3875). All lines invented.
+ * roll is pinned (R0, pinHumanizer). All lines invented.
  */
 import { llm } from '@livekit/agents';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -170,6 +170,16 @@ vi.mock('google-auth-library', async (orig) => ({
   ...(await orig<object>()),
   GoogleAuth: noModelClient('google-auth'),
 }));
+/** The real roll (pre-llm.ts is its only user), seeded with the pinned session, not the row's call. */
+const pin = vi.hoisted(() => ({ session: '', calls: [] as string[] }));
+vi.mock('../../../../conversation/humanizer/utils.js', async (orig) => {
+  const real = await orig<typeof import('../../../../conversation/humanizer/utils.js')>();
+  const seeded = (call: string, id: string) => {
+    pin.calls.push(call); // R0: the code under test builds its roll here
+    return real.createDeterministicTrigger(pin.session, id);
+  };
+  return { ...real, createDeterministicTrigger: seeded };
+});
 
 import { createMockServices } from '../../__tests__/test-utils.js';
 import {
@@ -197,9 +207,15 @@ const { resetEasingReads } =
   await import('../../../../services/safety/crisis-classifier-only-live.js');
 /** Bound once at load (no row resets modules), so the after-all check reads the rows' copy. */
 const contentStats = await import('../../../../services/llm/llm-dynamic-content.js');
+type HumanizerUtils = typeof import('../../../../conversation/humanizer/utils.js');
+const { createDeterministicTrigger } = await vi.importActual<HumanizerUtils>(
+  '../../../../conversation/humanizer/utils.js'
+);
+const { createDeterministicTrigger: rowRoll } =
+  await import('../../../../conversation/humanizer/utils.js');
 const { getConversationHumanizer } =
   await import('../../../../conversation/humanizer/humanizer.js');
-const { createDeterministicTrigger } = await import('../../../../conversation/humanizer/utils.js');
+const { resetSessionGlobally } = await import('../../../../utils/session-registry.js');
 
 type Ctx = Parameters<typeof processTurn>[0];
 type Result = Awaited<ReturnType<typeof processTurn>>;
@@ -230,15 +246,14 @@ const persona = { id: 'ferni', name: 'Ferni' };
 /**
  * The humanizer's question roll, as pre-llm.ts:188-190 makes it at turn 3 (every row's turnCount,
  * read at context-injections.ts:1029). Session ids are picked by computing it, and pinned through
- * setSessionContext (humanizer.ts:53): it has no production caller; this test uses it as the seam.
+ * the utils.js mock above: the humanizer is per call (#3875), so the seed is the seam.
  */
 const asksQuestion = (session: string) =>
   createDeterministicTrigger(session, persona.id)(3, 'guidance_question_suggestion', 0.4);
 const SESSIONS = Array.from({ length: 16 }, (_, i) => `flag-rows-humanizer-${i}`);
 const QUIET = SESSIONS.find((s) => !asksQuestion(s)) ?? 'none found';
 const ASKS = SESSIONS.find((s) => asksQuestion(s)) ?? 'none found';
-const pinHumanizer = (session: string) =>
-  getConversationHumanizer(persona.id).setSessionContext(session);
+const pinHumanizer = (session: string) => (pin.session = session);
 const writes = () => h.writes.filter((w) => w[0] === 'autoRecord').length;
 const drain = (ms = 150) =>
   new Promise<void>((resolve) => {
@@ -719,9 +734,23 @@ describe('the model guard', () => {
     expect(SESSIONS).toEqual(expect.arrayContaining([QUIET, ASKS]));
     expect(asksQuestion(QUIET)).toBe(false);
     expect(asksQuestion(ASKS)).toBe(true);
-    // A private field, read as the pin's evidence (humanizer.ts:34, set at :54).
-    const humanizer = getConversationHumanizer(persona.id) as unknown as { sessionId: string };
-    expect(humanizer.sessionId).toBe(QUIET);
+    // The mock is live: the production humanizer (pre-llm.ts) builds its roll through it, for
+    // the call it runs on. A mock outside its import closure leaves this empty.
+    pin.calls.length = 0;
+    const probe = 'r0-pin-probe';
+    getConversationHumanizer(persona.id, probe).processUserMessage({
+      personaId: persona.id,
+      turnNumber: 3,
+      userMessage: ORDINARY,
+    });
+    resetSessionGlobally(probe);
+    expect(pin.calls).toEqual([probe]);
+    // The roll a row's own call gets is the quiet session's, then the asking one's.
+    const rowAsks = () =>
+      rowRoll('flags-none-31', persona.id)(3, 'guidance_question_suggestion', 0.4);
+    expect(rowAsks()).toBe(false);
+    pinHumanizer(ASKS);
+    expect(rowAsks()).toBe(true);
   });
 
   // The real llm-utils (the rows' copy is stubbed), Vertex on and an invented OpenAI key.

@@ -457,24 +457,4 @@ export class ConversationalMemoryEngine {
   }
 }
 
-// ============================================================================
-// SINGLETON
-// ============================================================================
-
-let instance: ConversationalMemoryEngine | null = null;
-
-export function getConversationalMemory(): ConversationalMemoryEngine {
-  if (!instance) {
-    instance = new ConversationalMemoryEngine();
-  }
-  return instance;
-}
-
-export function resetConversationalMemory(): void {
-  if (instance) {
-    instance.reset();
-  }
-  instance = null;
-}
-
 export default ConversationalMemoryEngine;

@@ -9,11 +9,11 @@
  * @module @ferni/conversation/humanizer/pre-llm
  */
 
-import { getActiveListeningEngine, type BackchannelContext } from '../active-listening.js';
-import { getConversationalMemory } from '../conversational-memory/index.js';
+import type { BackchannelContext } from '../active-listening.js';
 import { getEmotionalArcTracker } from '../emotional-arc.js';
-import { getQuestionPatternEngine, type QuestionContext } from '../question-patterns/index.js';
-import { getResponseDynamicsEngine } from '../response-dynamics.js';
+import type { QuestionContext } from '../question-patterns/index.js';
+
+import { callEngines, type CallEngines } from './call-engines.js';
 
 import type { ContextGuidance, HumanizationContext, PreResponseActions } from './types.js';
 
@@ -29,15 +29,21 @@ import { createDeterministicTrigger } from './utils.js';
 export class PreLlmProcessor {
   private personaId: string;
   private sessionId: string;
-  private listening = getActiveListeningEngine();
-  private memory = getConversationalMemory();
   private emotional = getEmotionalArcTracker();
-  private dynamics = getResponseDynamicsEngine();
-  private questions = getQuestionPatternEngine();
+  // The call's own engines (call-engines.ts), shared by every persona on the call.
+  private listening: CallEngines['listening'];
+  private memory: CallEngines['memory'];
+  private dynamics: CallEngines['dynamics'];
+  private questions: CallEngines['questions'];
 
   constructor(personaId: string, sessionId: string) {
     this.personaId = personaId;
     this.sessionId = sessionId;
+    const engines = callEngines(sessionId);
+    this.listening = engines.listening;
+    this.memory = engines.memory;
+    this.dynamics = engines.dynamics;
+    this.questions = engines.questions;
   }
 
   /**

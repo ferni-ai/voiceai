@@ -14,10 +14,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import {
   getConversationHumanizer,
-  resetConversationHumanizer,
   type ConversationHumanizer,
   type HumanizationContext,
 } from '../conversation/humanizer/index.js';
+import { resetAllSessionsGlobally, resetSessionGlobally } from '../utils/session-registry.js';
 
 // ============================================================================
 // TESTS
@@ -25,49 +25,46 @@ import {
 
 describe('ConversationHumanizer', () => {
   beforeEach(() => {
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
   });
 
   afterEach(() => {
-    resetConversationHumanizer();
+    resetAllSessionsGlobally();
   });
 
   // --------------------------------------------------------------------------
   // Singleton Pattern
   // --------------------------------------------------------------------------
 
-  describe('Singleton Pattern', () => {
-    it('should return the same instance for the same persona', () => {
-      const instance1 = getConversationHumanizer('ferni');
-      const instance2 = getConversationHumanizer('ferni');
+  describe('One humanizer per persona per call', () => {
+    it('should return the same instance for the same persona on a call', () => {
+      const instance1 = getConversationHumanizer('ferni', 'test-call');
+      const instance2 = getConversationHumanizer('ferni', 'test-call');
       expect(instance1).toBe(instance2);
     });
 
     it('should return different instances for different personas', () => {
-      const ferniInstance = getConversationHumanizer('ferni');
-      const mayaInstance = getConversationHumanizer('maya-santos');
+      const ferniInstance = getConversationHumanizer('ferni', 'test-call');
+      const mayaInstance = getConversationHumanizer('maya-santos', 'test-call');
       expect(ferniInstance).not.toBe(mayaInstance);
     });
 
     it('should create new instance after reset', () => {
-      const instance1 = getConversationHumanizer('ferni');
-      resetConversationHumanizer();
-      const instance2 = getConversationHumanizer('ferni');
+      const instance1 = getConversationHumanizer('ferni', 'test-call');
+      resetAllSessionsGlobally();
+      const instance2 = getConversationHumanizer('ferni', 'test-call');
       expect(instance2).toBeDefined();
     });
 
-    it('should reset specific persona only', () => {
-      const ferniInstance1 = getConversationHumanizer('ferni');
-      const mayaInstance1 = getConversationHumanizer('maya-santos');
+    it('should reset one call only', () => {
+      const thisCall = getConversationHumanizer('ferni', 'test-call');
+      const otherCall = getConversationHumanizer('ferni', 'other-call');
 
-      resetConversationHumanizer('ferni');
+      resetSessionGlobally('test-call');
 
-      const ferniInstance2 = getConversationHumanizer('ferni');
-      const mayaInstance2 = getConversationHumanizer('maya-santos');
-
-      // Ferni should be new, Maya should be the same
-      expect(ferniInstance2).not.toBe(ferniInstance1);
-      expect(mayaInstance2).toBe(mayaInstance1);
+      // This call's humanizer should be new, the other call's the same
+      expect(getConversationHumanizer('ferni', 'test-call')).not.toBe(thisCall);
+      expect(getConversationHumanizer('ferni', 'other-call')).toBe(otherCall);
     });
   });
 
@@ -81,7 +78,7 @@ describe('ConversationHumanizer', () => {
 
   describe('processUserMessage()', () => {
     it('should return PreResponseActions object', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 2,
@@ -93,7 +90,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should detect topic changes', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
 
       // First message about one topic
       humanizer.processUserMessage({
@@ -116,7 +113,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should handle emotional content', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 2,
@@ -131,7 +128,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should handle topic context', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 3,
@@ -144,7 +141,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should work across multiple turns', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
 
       // Simulate a multi-turn conversation
       for (let turn = 1; turn <= 5; turn++) {
@@ -159,7 +156,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should handle silence duration', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 3,
@@ -185,13 +182,13 @@ describe('ConversationHumanizer', () => {
 
   describe('getUnresolvedThreads()', () => {
     it('should return an array', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const threads = humanizer.getUnresolvedThreads();
       expect(Array.isArray(threads)).toBe(true);
     });
 
     it('should return string array of topics', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
 
       // Process some messages to create threads
       humanizer.processUserMessage({
@@ -216,7 +213,7 @@ describe('ConversationHumanizer', () => {
 
   describe('generateEchoQuestion()', () => {
     it('should return echo question object', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const result = humanizer.generateEchoQuestion('I am worried about my retirement');
 
       expect(result).toBeDefined();
@@ -225,7 +222,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should handle various user statements', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const statements = [
         'I want to save more money',
         'My expenses are too high',
@@ -245,7 +242,7 @@ describe('ConversationHumanizer', () => {
 
   describe('getCircleBackPhrase()', () => {
     it('should return circle back phrase', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const phrase = humanizer.getCircleBackPhrase('retirement');
 
       expect(typeof phrase).toBe('string');
@@ -259,7 +256,7 @@ describe('ConversationHumanizer', () => {
 
   describe('resolveThread()', () => {
     it('should resolve a thread without error', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       expect(() => {
         humanizer.resolveThread('investing');
       }).not.toThrow();
@@ -276,7 +273,7 @@ describe('ConversationHumanizer', () => {
 
   describe('generateContextGuidance()', () => {
     it('should return context guidance array', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 5,
@@ -289,7 +286,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should include guidance with expected properties', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 5,
@@ -312,7 +309,7 @@ describe('ConversationHumanizer', () => {
 
   describe('formatGuidanceForPrompt()', () => {
     it('should format guidance as string', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const context: HumanizationContext = {
         personaId: 'ferni',
         turnNumber: 5,
@@ -327,7 +324,7 @@ describe('ConversationHumanizer', () => {
     });
 
     it('should handle empty guidance array', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       const formatted = humanizer.formatGuidanceForPrompt([]);
       expect(formatted).toBe('');
     });
@@ -347,7 +344,7 @@ describe('ConversationHumanizer', () => {
 
   describe('setPersona()', () => {
     it('should change the persona', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
       expect(() => {
         humanizer.setPersona('maya-santos');
       }).not.toThrow();
@@ -360,7 +357,7 @@ describe('ConversationHumanizer', () => {
 
   describe('reset()', () => {
     it('should reset internal state', () => {
-      const humanizer = getConversationHumanizer('ferni');
+      const humanizer = getConversationHumanizer('ferni', 'test-call');
 
       // Add some state
       humanizer.processUserMessage({
