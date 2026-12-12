@@ -50,6 +50,9 @@ const { handleQuickDismissSms: realHandleQuickDismiss } = await vi.importActual<
   typeof import('../../sms-task-actions.js')
 >('../../sms-task-actions.js');
 
+/** Every task-store write the real quick-dismiss handler made (pending or applied). */
+const taskChanges: unknown[] = [];
+
 let sid = 0;
 function sendSms(body: string, opts: { crisis?: boolean } = {}) {
   return handleInboundSMSWebhook(
@@ -68,6 +71,7 @@ function sendSms(body: string, opts: { crisis?: boolean } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  taskChanges.length = 0;
   vi.stubEnv('SKIP_TWILIO_VALIDATION', 'true');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('SMS_REPLY', 'off');
@@ -93,8 +97,13 @@ beforeEach(() => {
             itemRefs: [{ store: 'tasks', ref: 'task-1' }],
           },
         ],
-        setPendingAction: async () => undefined,
-        applyAction: async (_u, refs) => refs.length,
+        setPendingAction: async (...args: unknown[]) => {
+          taskChanges.push(args);
+        },
+        applyAction: async (_u, refs) => {
+          taskChanges.push(refs);
+          return refs.length;
+        },
       },
     })
   );
@@ -144,6 +153,23 @@ describe('twilio webhook quick-dismiss integration', () => {
     expect(result.success).toBe(true);
     expect(result.twiml).toBeUndefined();
     expect(quickDismissSpy).not.toHaveBeenCalled();
+  });
+
+  it('never acts on a task for a MINOR_CARE held sender: "done" takes the held path', async () => {
+    vi.stubEnv('SMS_QUICK_DISMISS_ACTIONS', 'on');
+    vi.stubEnv('MINOR_CARE', 'on');
+    vi.stubEnv('MINOR_CARE_SHARED_HOLD', 'on');
+    setHoldStore({
+      heldUntil: async (key) => (key === UID ? Date.now() + 60_000 : undefined),
+      write: async () => undefined,
+    });
+
+    const result = await sendSms('done');
+    expect(result.success).toBe(true);
+    expect(quickDismissSpy).not.toHaveBeenCalled();
+    expect(taskChanges).toEqual([]);
+    expect(routeInboundSpy).toHaveBeenCalledTimes(1);
+    expect(routeInboundSpy.mock.calls[0]).toEqual([UID, PHONE, 'done', false, true]);
   });
 
   it('falls through to normal routing for negated replies like "not done yet"', async () => {

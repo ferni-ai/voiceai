@@ -374,15 +374,16 @@ export async function handleInboundSMSWebhook(
   if (isMemberIdentity(userId)) log.info({ userId }, 'SMS response attributed to user');
   await updateContactTimingForSms(From);
 
-  // BIDIRECTIONAL ROUTING: quick-dismiss (after crisis/STOP/HELP, before smsMemberReply) -> agent
+  // BIDIRECTIONAL ROUTING: quick-dismiss (after crisis/STOP/HELP and the MINOR_CARE hold, before
+  // smsMemberReply) -> agent. A held sender's reply never acts on a task: it takes the held path.
   if (isMemberIdentity(userId)) {
     try {
       const stop = said?.kind === 'maybe-opt-out';
-      if (!crisis && !stop) {
+      const held = await heldSenderStrict(userId, From); // MINOR_CARE: answered, not kept
+      if (!crisis && !stop && !held) {
         const quickReply = await handleQuickDismissSms(userId, From, Body);
         if (quickReply) return { success: true, twiml: generateTwiML(quickReply) };
       }
-      const held = await heldSenderStrict(userId, From); // MINOR_CARE: answered, not kept
       const routeResult = await routeInboundSMS(userId, From, Body, stop, held);
 
       log.info(
