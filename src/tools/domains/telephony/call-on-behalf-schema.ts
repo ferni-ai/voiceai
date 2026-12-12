@@ -51,3 +51,20 @@ export const callOnBehalfSchema = z.object({
         'and the caller said to call anyway. Send it together with callNow: true.'
     ),
 });
+
+/**
+ * CALL_TYPE_STATED_URGENCY on: the same parameters plus `urgent`, which the
+ * model sets from what the caller said. Unset, the purpose is read by whole
+ * word, never a negated one: "not urgent" is no emergency (call-type.ts).
+ */
+export const callOnBehalfUrgencySchema = callOnBehalfSchema.extend({
+  urgent: z
+    .boolean()
+    .optional()
+    .describe(
+      'true ONLY when the caller says the call is urgent or an emergency: "it\'s urgent", ' +
+        '"it\'s an emergency, call my brother". false when they say it is not ("tell mom ' +
+        'it\'s not urgent", "no emergency, just checking in"). Never set it true on your ' +
+        'own. Leave it unset when they said nothing about urgency.'
+    ),
+});
