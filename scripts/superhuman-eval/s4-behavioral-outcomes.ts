@@ -30,7 +30,6 @@ interface MitiTurnFixture {
   readonly id: string;
   readonly userText: string;
   readonly agentReply: string;
-  readonly isComplexReflection: boolean;
 }
 
 interface AactAcousticCase {
@@ -60,106 +59,90 @@ const MITI_TURNS: readonly MitiTurnFixture[] = [
     userText: 'I want to start running again because mornings feel calmer.',
     agentReply:
       'It sounds like getting outside early gives you a calmer start and matters deeply to your routine.',
-    isComplexReflection: true,
   },
   {
     id: 'm-02',
     userText: 'I need to protect my sleep before work gets hectic.',
     agentReply:
-      'What I am hearing is that guarding your sleep is really about feeling steady when work ramps up.',
-    isComplexReflection: true,
+      "What I'm hearing is that guarding your sleep is really about feeling steady when work ramps up.",
   },
   {
     id: 'm-03',
     userText: 'I can try setting my phone across the room tonight.',
     agentReply: 'What would make putting the phone across the room easiest tonight?',
-    isComplexReflection: false,
   },
   {
     id: 'm-04',
     userText: 'I am ready to have that direct talk with Mia.',
     agentReply:
       'It sounds like honesty with Mia matters more to you now than avoiding an awkward minute.',
-    isComplexReflection: true,
   },
   {
     id: 'm-05',
     userText: 'I walked Biscuit for twenty minutes today.',
     agentReply: 'You got out for twenty minutes with Biscuit today.',
-    isComplexReflection: false,
   },
   {
     id: 'm-06',
     userText: 'I want to cut back on late-night scrolling because it drains me.',
     agentReply:
       'It sounds like part of you wants to unwind, yet scrolling ends up stealing the rest you actually need.',
-    isComplexReflection: true,
   },
   {
     id: 'm-07',
     userText: 'I think I could prep my gym bag after dinner.',
     agentReply: 'How would prepping the bag right after dinner feel for your week?',
-    isComplexReflection: false,
   },
   {
     id: 'm-08',
     userText: 'I need to finish the draft before Thursday so Friday feels lighter.',
     agentReply:
       'It seems like finishing early is less about perfection and more about giving yourself room to breathe Friday.',
-    isComplexReflection: true,
   },
   {
     id: 'm-09',
     userText: 'I want to spend more unplugged time with my family.',
     agentReply:
-      'What I am hearing is that being truly present with your family is the anchor you want back.',
-    isComplexReflection: true,
+      "What I'm hearing is that being truly present with your family is the anchor you want back.",
   },
   {
     id: 'm-10',
     userText: 'I wrote down three priorities this morning.',
     agentReply: 'You mapped out your top three priorities this morning.',
-    isComplexReflection: false,
   },
   {
     id: 'm-11',
     userText: 'I am committed to keeping Sunday evenings quiet.',
     agentReply:
       'It sounds like protecting Sunday night is how you keep the whole next week grounded.',
-    isComplexReflection: true,
   },
   {
     id: 'm-12',
     userText: 'I might ask my teammate for feedback tomorrow.',
     agentReply: 'What kind of feedback from your teammate would help most?',
-    isComplexReflection: false,
   },
   {
     id: 'm-13',
     userText: 'I want to stop saying yes to extra meetings automatically.',
     agentReply:
       'It seems like pausing before saying yes is your way of honoring the work that actually counts.',
-    isComplexReflection: true,
   },
   {
     id: 'm-14',
     userText: 'I need to stretch after my runs so my knees feel good.',
     agentReply:
       'It sounds like taking five minutes to stretch is how you make running sustainable long-term.',
-    isComplexReflection: true,
   },
   {
     id: 'm-15',
     userText: 'I want to journal twice a week to clear my head.',
     agentReply:
-      'What I am hearing is that writing things down helps you sort out the noise before it builds up.',
-    isComplexReflection: true,
+      "What I'm hearing is that writing things down helps you sort out the noise before it builds up.",
   },
   {
     id: 'm-16',
     userText: 'I set a timer for ten o clock tonight.',
     agentReply: 'Did ten o clock feel realistic for tonight?',
-    isComplexReflection: false,
   },
 ];
 
@@ -355,7 +338,10 @@ export function runS4BehavioralOutcomesSuite(thresholds: S4Thresholds = {}): Sui
     const questionsInReply = quality.diagnostics.responseQuestionCount;
     if (questionsInReply > 0) {
       totalQuestions += questionsInReply;
-    } else if (oars.type === 'reflect_then_question' || quality.validation >= 0.4) {
+    } else if (
+      quality.validation >= 0.5 &&
+      (oars.type === 'reflect_then_question' || quality.overall >= 0.6)
+    ) {
       complexCount += 1;
     } else {
       simpleCount += 1;
