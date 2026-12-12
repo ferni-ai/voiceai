@@ -14,7 +14,7 @@
  *
  * @module agents/personas/style-profile
  */
-import { flagOn } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   createNeutralInteractionPolicy,
   inspectInteractionPolicy,
@@ -354,4 +354,94 @@ export async function resetCallerStyleProfile(
     log.info({ reset: true }, 'Reset persisted caller style_profile to neutral');
   }
   return reset;
+}
+
+export interface StyleProfilePatch {
+  replyLength?: number;
+  laugh?: number;
+  opinion?: number;
+  filler?: number;
+  source?: 'nightly_dream' | 'wave11_learner';
+  updatedAtIso?: string;
+}
+
+export type StyleProfileUpdateHook = (
+  userId: string,
+  merged: StyleProfile,
+  patch: StyleProfilePatch
+) => Promise<void>;
+
+export interface StyleProfileHookResult {
+  applied: boolean;
+  reason?: 'flag_off' | 'minor_held' | 'no_store';
+  profile?: StyleProfile;
+}
+
+/** Merge a nightly/learner patch into a base style profile, clamped to [0.5, 1.5]. */
+function mergeStyleProfilePatch(
+  base: Readonly<StyleProfile>,
+  patch: StyleProfilePatch
+): StyleProfile {
+  return {
+    replyLength:
+      patch.replyLength !== undefined ? clampMultiplier(patch.replyLength) : base.replyLength,
+    laugh: patch.laugh !== undefined ? clampMultiplier(patch.laugh) : base.laugh,
+    opinion: patch.opinion !== undefined ? clampMultiplier(patch.opinion) : base.opinion,
+    filler: patch.filler !== undefined ? clampMultiplier(patch.filler) : base.filler,
+  };
+}
+
+/**
+ * Wire 4 (ONTOLOGY_COMPOUNDING_WIRES=on): Nightly Dream -> style_profile update
+ * hook ready for Wave 11 delayed-outcome learner. Fails closed for minor-held
+ * accounts and returns a no-op when the flag is off.
+ */
+export async function applyNightlyStyleProfileHook(
+  userId: string,
+  patch: StyleProfilePatch,
+  opts: {
+    minorHeld?: boolean;
+    baseProfile?: Readonly<StyleProfile>;
+    hook?: StyleProfileUpdateHook;
+  } = {},
+  env: Env = process.env
+): Promise<StyleProfileHookResult> {
+  if (!flagOn('ONTOLOGY_COMPOUNDING_WIRES', env)) {
+    return { applied: false, reason: 'flag_off' };
+  }
+  if (opts.minorHeld) {
+    log.info({ event: 'STYLE_PROFILE_HOOK_SKIPPED', reason: 'minor_held' }, 'Style hook skipped');
+    return { applied: false, reason: 'minor_held' };
+  }
+
+  const current = opts.baseProfile ?? (await load(userId));
+  const merged = mergeStyleProfilePatch(current, patch);
+
+  if (opts.hook) {
+    await opts.hook(userId, merged, patch);
+  } else {
+    const db = getFirestoreDb();
+    if (!db) return { applied: false, reason: 'no_store' };
+    const ref = db.collection('bogle_users').doc(userId).collection('style_profile').doc('current');
+    await safeSet(
+      ref,
+      {
+        ...merged,
+        source: patch.source ?? 'nightly_dream',
+        updatedAt: patch.updatedAtIso ?? new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  }
+
+  log.info(
+    {
+      event: 'STYLE_PROFILE_HOOK_APPLIED',
+      source: patch.source ?? 'nightly_dream',
+      ...merged,
+    },
+    'Nightly style profile hook applied'
+  );
+
+  return { applied: true, profile: merged };
 }

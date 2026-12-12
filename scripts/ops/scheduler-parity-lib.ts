@@ -75,7 +75,6 @@ export const UNSCHEDULED: Readonly<Record<string, string>> = {
   '/api/jobs/flush-ml-state': SCRIPT_ONLY,
   '/api/jobs/gtm-daily-publishing': SCRIPT_ONLY,
   '/api/jobs/gtm-weekly-content': SCRIPT_ONLY,
-  '/api/jobs/person-model': NO_ENTRY,
   '/api/jobs/process-insight-actions': SCRIPT_ONLY,
   '/api/jobs/reply-reports-summary': NO_ENTRY,
   '/api/jobs/reset-weekly-counters': SCRIPT_ONLY,

@@ -166,6 +166,31 @@ describe('eraseUserRecord', () => {
     });
   });
 
+  it('erases the morning-brief surfacing ledger (brief_item_ledger) with the account, leaving others alone', async () => {
+    const { db, docs } = fakeFirestore({
+      'bogle_users/u-1': {},
+      'bogle_users/u-1/brief_item_ledger/tasks:a1b2c3': {
+        store: 'tasks',
+        refHash: 'a1b2c3',
+        surfacedCount: 3,
+        lastSurfacedAt: '2026-12-01T13:00:00.000Z',
+        version: '',
+        retiredAt: '2026-12-08T13:00:00.000Z',
+      },
+      'bogle_users/u-2/brief_item_ledger/tasks:d4e5f6': {
+        store: 'tasks',
+        refHash: 'd4e5f6',
+        surfacedCount: 1,
+        lastSurfacedAt: '2026-12-01T13:00:00.000Z',
+        version: '',
+      },
+    });
+    const bogleOnly = ERASED_STORES.filter((s) => s.collection === 'bogle_users');
+    await eraseUserRecord('u-1', db, bogleOnly, []);
+    expect(await findUserRecordRemnants(db, 'u-1', bogleOnly)).toEqual([]);
+    expect([...docs.keys()]).toEqual(['bogle_users/u-2/brief_item_ledger/tasks:d4e5f6']);
+  });
+
   it('lists answer cards among the stores erased with the account', () => {
     expect(ERASED_STORES).toContainEqual({ collection: 'answer_cards', field: 'userId' });
   });

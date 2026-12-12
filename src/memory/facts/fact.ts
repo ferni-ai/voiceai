@@ -104,6 +104,7 @@ export interface OntologyClaim extends Omit<FactV1, 'v'> {
   readonly derivedFromIds: readonly string[];
   readonly confirmationState: ConfirmationState;
   readonly retractedByUser: boolean;
+  readonly sourceRefs: readonly string[];
 }
 
 export type Fact = OntologyClaim;
@@ -122,6 +123,9 @@ export const valueKey = (value: string): string => value.toLowerCase();
 
 const ID = /^[\w:.@+-]{1,200}$/;
 export const isFactId = (x: unknown): x is string => typeof x === 'string' && ID.test(x);
+const SOURCE_REF =
+  /^(?:dynamic_facts|world_facts|extracted_facts|summaries|open_loops|teammate_notes):[\w:.@+-]{1,200}$/;
+export const isSourceRef = (x: unknown): x is string => typeof x === 'string' && SOURCE_REF.test(x);
 const SCOPE_TAG = /^[\w:.-]{1,64}$/;
 export const isValidScopeTag = (x: unknown): x is string =>
   typeof x === 'string' && SCOPE_TAG.test(x);
@@ -142,9 +146,13 @@ const V2_EXTRA_KEYS = (
 ).split(' ');
 
 const V2_KEYS = [...V1_KEYS, ...V2_EXTRA_KEYS];
+const V2_OPTIONAL_KEYS = ['sourceRefs'] as const;
 
 const isIdList = (x: unknown, max = 64): boolean =>
   Array.isArray(x) && x.length <= max && x.every((item) => isFactId(item));
+
+const isSourceRefList = (x: unknown): boolean =>
+  Array.isArray(x) && x.length <= 32 && x.every((item) => isSourceRef(item));
 
 const isScopeList = (x: unknown): boolean =>
   Array.isArray(x) && x.length <= 16 && x.every((item) => isValidScopeTag(item));
@@ -215,6 +223,7 @@ function upcastV1ToClaim(v1: FactV1): OntologyClaim {
     derivedFromIds: [],
     confirmationState: 'not_required',
     retractedByUser: false,
+    sourceRefs: [],
   };
 }
 
@@ -229,11 +238,12 @@ export function toClaim(id: string, data: unknown): OntologyClaim | null {
     const v1 = toFactV1(id, data);
     return v1 ? upcastV1ToClaim(v1) : null;
   }
+  const keys = Object.keys(o);
   const ok =
     o.v === FACT_VERSION &&
     isFactId(id) &&
-    Object.keys(o).length === V2_KEYS.length &&
-    Object.keys(o).every((k) => V2_KEYS.includes(k)) &&
+    V2_KEYS.every((k) => k in o) &&
+    keys.every((k) => V2_KEYS.includes(k) || (V2_OPTIONAL_KEYS as readonly string[]).includes(k)) &&
     hasValidCoreFields(o, FACT_ATTRIBUTES) &&
     (STORED_PROVENANCE as readonly unknown[]).includes(o.provenance) &&
     isValidProvenanceSpan(o.provenanceSpan) &&
@@ -246,8 +256,15 @@ export function toClaim(id: string, data: unknown): OntologyClaim | null {
     isIdList(o.contradictsIds) &&
     isIdList(o.derivedFromIds) &&
     isValidConfirmationState(o.confirmationState) &&
-    typeof o.retractedByUser === 'boolean';
-  return ok ? ({ ...(o as Omit<OntologyClaim, 'id'>), id } as OntologyClaim) : null;
+    typeof o.retractedByUser === 'boolean' &&
+    (o.sourceRefs === undefined || isSourceRefList(o.sourceRefs));
+  return ok
+    ? ({
+        ...(o as Omit<OntologyClaim, 'id' | 'sourceRefs'>),
+        sourceRefs: Array.isArray(o.sourceRefs) ? (o.sourceRefs as readonly string[]) : [],
+        id,
+      } as OntologyClaim)
+    : null;
 }
 
 /** A stored document as a Fact (OntologyClaim), upcasting v1 docs and rejecting bad shapes. */

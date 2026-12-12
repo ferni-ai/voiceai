@@ -123,7 +123,9 @@ describe('GDPR erasure, export registration, and zero-PII logger audit', () => {
     const stores: OwnedStore[] = [{ collection: 'bogle_users', doc: 'uid' }];
     await eraseUserRecord('uid-sam-rivera', db, stores, []);
 
-    expect(deletedPaths).toContain('bogle_users/uid-sam-rivera/style_profile');
+    // Phase 0 erases style_profile explicitly, page by page, before the root record goes.
+    expect(deletedPaths).toContain('bogle_users/uid-sam-rivera/style_profile/current');
+    expect(deletedPaths).toContain('bogle_users/uid-sam-rivera/style_profile/endpointing');
     const samRemnants = [...docs.keys()].filter((k) =>
       k.startsWith('bogle_users/uid-sam-rivera/style_profile')
     );

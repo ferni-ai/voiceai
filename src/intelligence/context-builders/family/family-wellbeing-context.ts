@@ -73,7 +73,6 @@ export async function buildFamilyCheckinContext(
   log.debug(
     {
       scheduleId: schedule.id,
-      familyMemberName: schedule.familyMemberName,
       recentCallCount: recentCalls.length,
     },
     'Building family check-in context'

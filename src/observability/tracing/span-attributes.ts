@@ -4,6 +4,7 @@
 export const VOICE_SPAN_KINDS = [
   'client_mic_release',
   'livekit_ingest',
+  'call_launch',
   'rust_dsp_pre_stt',
   'vad_eot',
   'stt_final',

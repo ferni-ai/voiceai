@@ -21,6 +21,11 @@ import {
   type ActionPreview,
 } from '../services/automation/trust-level-system.js';
 import { bridgeTrustLevelCheck, isUnifiedActionGateEnabled } from '../services/actions/index.js';
+import {
+  isFerniVaultTeeEnabled,
+  isSensitiveVaultWorkload,
+  routeVaultWorkload,
+} from '../security/confidential-tee/index.js';
 
 const log = createLogger({ module: 'ActionRoutes' });
 
@@ -43,6 +48,28 @@ function maybeGateActionCheck(
     tier: gateCheck.tier,
     actionId: gateCheck.actionId,
     actionHash: gateCheck.actionHash,
+  });
+  return true;
+}
+
+async function maybeHandleVaultStatus(
+  res: ServerResponse,
+  route: string,
+  method: string
+): Promise<boolean> {
+  if (route !== '/vault-status' || method !== 'GET' || !isFerniVaultTeeEnabled()) return false;
+  const probe = await routeVaultWorkload({
+    workloadClass: 'private_sensitive',
+    payloadDigest: 'vault-readiness-probe',
+    standardHandler: async () => ({ ready: false }),
+  });
+  sendJsonResponse(res, probe.ok ? 200 : 503, {
+    success: probe.ok,
+    sensitive: isSensitiveVaultWorkload('private_sensitive'),
+    decision: probe.decision,
+    reasonCode: probe.reasonCode,
+    fallbackBlocked: probe.fallbackBlocked,
+    receipt: probe.receipt,
   });
   return true;
 }
@@ -248,6 +275,8 @@ export async function handleActionRoutes(
       });
       return true;
     }
+
+    if (await maybeHandleVaultStatus(res, route, method)) return true;
 
     // Route not matched
     return false;

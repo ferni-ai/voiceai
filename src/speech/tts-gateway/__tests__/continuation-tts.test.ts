@@ -2,6 +2,13 @@ import { ReadableStream, type ReadableStreamDefaultController } from 'node:strea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioFrame } from '@livekit/rtc-node';
 import { createContinuationTTS, sentenceBreakMs } from '../continuation-tts.js';
+import {
+  createMidThoughtPivotTracker,
+  type AhaMicroLiftCue,
+  type MidThoughtGateSnapshot,
+  type MidThoughtInsight,
+  type MidThoughtPivotOptions,
+} from '../mid-thought-pivot.js';
 import type { ReplyStream } from '../providers/cartesia-reply-stream.js';
 import { prosodyTags } from '../providers/cartesia.js';
 import { getSSMLProcessor } from '../ssml/processor.js';
@@ -630,5 +637,279 @@ describe('opening vocative delivery (single push & bounded grace wait)', () => {
     await drain(stream as unknown as ReadableStream<AudioFrame>);
     expect(pushedDuringStall).toBe('Hey Seth, ');
     expect(reply.pushes.join('')).toBe('Hey Seth, how are you? ');
+  });
+});
+
+describe('mid-thought self-interrupts (MID_THOUGHT_PIVOTS)', () => {
+  const OPEN_GATE: MidThoughtGateSnapshot = { state: 'none', sessionPlayfulness: 'subtle' };
+
+  function runWithPivot(
+    stream: ReadableStream<string>,
+    reply: FakeReply,
+    midThoughtPivot?: MidThoughtPivotOptions
+  ) {
+    return createContinuationTTS({
+      textStream: stream,
+      reply,
+      sanitize: (chunk) => {
+        const r = processor.parse(chunk);
+        return { text: r.cleanText.trim(), prosody: r.prosody };
+      },
+      openingTags: prosodyTags,
+      toFrames: (pcm) => [{ bytes: pcm.byteLength } as unknown as AudioFrame],
+      onFirstAudio: () => undefined,
+      onError: () => undefined,
+      midThoughtPivot,
+    }) as unknown as ReadableStream<AudioFrame>;
+  }
+
+  it('preserves bit-for-bit parity when MID_THOUGHT_PIVOTS is off (default)', async () => {
+    const pieces = [
+      'I would start by blocking Friday afternoon. ',
+      'Let us sketch out the first option together.',
+    ];
+    const baselineReply = new FakeReply([4, 4]);
+    const flagOffReply = new FakeReply([4, 4]);
+    const cues: AhaMicroLiftCue[] = [];
+
+    const baselineFrames = await drain(runWithPivot(textStream(pieces), baselineReply));
+    const flagOffFrames = await drain(
+      runWithPivot(textStream(pieces), flagOffReply, {
+        getInsight: () => ({
+          insightId: 'ego2-1',
+          pivotText: 'Thursday morning is actually open.',
+          confidence: 0.95,
+          arrivedAt: 1_050,
+        }),
+        gate: OPEN_GATE,
+        turnIndex: 1,
+        now: () => 1_000,
+        onVisualCue: (cue) => cues.push(cue),
+        env: { MID_THOUGHT_PIVOTS: 'off' },
+      })
+    );
+
+    expect(flagOffReply.pushes).toEqual(baselineReply.pushes);
+    expect(flagOffFrames).toEqual(baselineFrames);
+    expect(cues).toHaveLength(0);
+  });
+
+  it('injects 180ms cut + 1.07x pivot + aha_micro_lift between push 1 and push 2 on instant clones', async () => {
+    const reply = new FakeReply([4, 4]);
+    const cues: AhaMicroLiftCue[] = [];
+    let currentTime = 1_000;
+    let insight: MidThoughtInsight | null = null;
+
+    const pieces = new ReadableStream<string>({
+      async start(c) {
+        c.enqueue('I would start by blocking Friday afternoon. ');
+        await new Promise<void>((r) => {
+          setTimeout(r, 15);
+        });
+        currentTime = 1_050;
+        insight = {
+          insightId: 'ego2-42',
+          pivotText: 'you already booked Friday off, so Thursday morning is open.',
+          confidence: 0.92,
+          arrivedAt: currentTime,
+        };
+        c.enqueue('Let us look at the calendar together.');
+        c.close();
+      },
+    });
+
+    await drain(
+      runWithPivot(pieces, reply, {
+        getInsight: () => insight,
+        gate: OPEN_GATE,
+        turnIndex: 1,
+        isProVoiceClone: false,
+        now: () => currentTime,
+        onVisualCue: (cue) => cues.push(cue),
+        env: { MID_THOUGHT_PIVOTS: 'on' },
+      })
+    );
+
+    expect(reply.pushes).toEqual([
+      'I would start by blocking Friday afternoon. ',
+      '<break time="180ms"/><speed ratio="1.07"/>Wait—actually, you already booked Friday off, so Thursday morning is open. ',
+      '<speed ratio="1"/>Let us look at the calendar together. ',
+    ]);
+    expect(cues).toEqual([{ kind: 'aha_micro_lift', durationMs: 120, leadMs: 150 }]);
+  });
+
+  it('emits ZERO <speed> or <emotion> tags on Pro Voice Clones', async () => {
+    const reply = new FakeReply([4, 4]);
+    const cues: AhaMicroLiftCue[] = [];
+    const pieces = [
+      'I would start by blocking Friday afternoon. ',
+      'Let us look at the calendar together.',
+    ];
+
+    await drain(
+      runWithPivot(textStream(pieces), reply, {
+        getInsight: () => ({
+          insightId: 'ego2-pvc',
+          pivotText: '<speed ratio="1.15"/><emotion value="happy"/>Thursday morning is wide open.',
+          confidence: 0.95,
+          arrivedAt: 1_020,
+        }),
+        gate: OPEN_GATE,
+        turnIndex: 1,
+        isProVoiceClone: true,
+        now: () => 1_000,
+        onVisualCue: (cue) => cues.push(cue),
+        env: { MID_THOUGHT_PIVOTS: 'on' },
+      })
+    );
+
+    expect(reply.pushes).toEqual([
+      'I would start by blocking Friday afternoon. ',
+      '<break time="180ms"/>Wait—actually, Thursday morning is wide open. ',
+      'Let us look at the calendar together. ',
+    ]);
+    expect(reply.pushes.join('')).not.toMatch(/<speed|<emotion/i);
+    expect(cues).toHaveLength(1);
+  });
+
+  it('suppresses pivot and aha_micro_lift when gate closes mid-utterance before push 2', async () => {
+    const reply = new FakeReply([4, 4]);
+    const cues: AhaMicroLiftCue[] = [];
+    let gate: MidThoughtGateSnapshot = { state: 'none', sessionPlayfulness: 'unfiltered' };
+
+    const pieces = new ReadableStream<string>({
+      async start(c) {
+        c.enqueue('First sentence goes out here. ');
+        await new Promise<void>((r) => {
+          setTimeout(r, 15);
+        });
+        gate = { state: 'watch', sessionPlayfulness: 'unfiltered' };
+        c.enqueue('Second sentence follows cleanly.');
+        c.close();
+      },
+    });
+
+    await drain(
+      runWithPivot(pieces, reply, {
+        getInsight: () => ({
+          insightId: 'ego2-veto',
+          pivotText: 'actually check Thursday instead.',
+          confidence: 0.99,
+          arrivedAt: 1_050,
+        }),
+        gate: () => gate,
+        turnIndex: 1,
+        now: () => 1_000,
+        onVisualCue: (cue) => cues.push(cue),
+        env: { MID_THOUGHT_PIVOTS: 'on' },
+      })
+    );
+
+    expect(reply.pushes).toEqual([
+      'First sentence goes out here. ',
+      'Second sentence follows cleanly. ',
+    ]);
+    expect(cues).toHaveLength(0);
+  });
+
+  it('defers cleanly when insight arrives before push 1 or after push 2 already flushed', async () => {
+    // Early arrival (arrivedAt < push1StartedAt)
+    const earlyReply = new FakeReply([4]);
+    const earlyCues: AhaMicroLiftCue[] = [];
+    await drain(
+      runWithPivot(
+        textStream(['First sentence goes out here. ', 'Second sentence follows cleanly.']),
+        earlyReply,
+        {
+          getInsight: () => ({
+            insightId: 'ego2-early',
+            pivotText: 'arrived too early.',
+            confidence: 0.95,
+            arrivedAt: 950,
+          }),
+          gate: OPEN_GATE,
+          turnIndex: 1,
+          now: () => 1_000,
+          onVisualCue: (cue) => earlyCues.push(cue),
+          env: { MID_THOUGHT_PIVOTS: 'on' },
+        }
+      )
+    );
+    expect(earlyReply.pushes).toEqual([
+      'First sentence goes out here. ',
+      'Second sentence follows cleanly. ',
+    ]);
+    expect(earlyCues).toHaveLength(0);
+
+    // Late arrival 50ms AFTER push 2 already flushed (before push 3)
+    const lateReply = new FakeReply([4, 4]);
+    const lateCues: AhaMicroLiftCue[] = [];
+    let lateInsight: MidThoughtInsight | null = null;
+    const lateStream = new ReadableStream<string>({
+      async start(c) {
+        c.enqueue('First sentence goes out here. ');
+        c.enqueue('Second sentence already flushed. ');
+        await new Promise<void>((r) => {
+          setTimeout(r, 50);
+        });
+        lateInsight = {
+          insightId: 'ego2-late',
+          pivotText: 'arrived after push two.',
+          confidence: 0.97,
+          arrivedAt: Date.now(),
+        };
+        c.enqueue('Third sentence finishes untouched.');
+        c.close();
+      },
+    });
+    await drain(
+      runWithPivot(lateStream, lateReply, {
+        getInsight: () => lateInsight,
+        gate: OPEN_GATE,
+        turnIndex: 1,
+        onVisualCue: (cue) => lateCues.push(cue),
+        env: { MID_THOUGHT_PIVOTS: 'on' },
+      })
+    );
+    expect(lateReply.pushes).toEqual([
+      'First sentence goes out here. ',
+      'Second sentence already flushed. ',
+      'Third sentence finishes untouched. ',
+    ]);
+    expect(lateCues).toHaveLength(0);
+  });
+
+  it('enforces per-call tracker cadence across turns in continuation-tts', async () => {
+    const tracker = createMidThoughtPivotTracker();
+    const runTurn = async (turnIndex: number) => {
+      const reply = new FakeReply([4]);
+      const cues: AhaMicroLiftCue[] = [];
+      await drain(
+        runWithPivot(
+          textStream(['First sentence goes out here. ', 'Second sentence follows cleanly.']),
+          reply,
+          {
+            getInsight: () => ({
+              insightId: `ego2-turn-${turnIndex}`,
+              pivotText: 'different angle here.',
+              confidence: 0.9,
+              arrivedAt: 1_050,
+            }),
+            gate: OPEN_GATE,
+            turnIndex,
+            tracker,
+            now: () => 1_000,
+            onVisualCue: (cue) => cues.push(cue),
+            env: { MID_THOUGHT_PIVOTS: 'on' },
+          }
+        )
+      );
+      return cues.length;
+    };
+
+    expect(await runTurn(1)).toBe(1);
+    expect(await runTurn(3)).toBe(0); // < 4 turns apart
+    expect(await runTurn(5)).toBe(1); // 5 - 1 = 4 turns apart
+    expect(await runTurn(9)).toBe(0); // max 2/call reached
   });
 });

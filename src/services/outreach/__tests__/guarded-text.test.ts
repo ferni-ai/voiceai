@@ -132,6 +132,17 @@ describe('sendGuardedText', () => {
     });
     expect(d.send).not.toHaveBeenCalled();
   });
+  it('passes explicit personaId to SMS delivery and defaults to ferni when omitted', async () => {
+    const alex = deps();
+    expect(
+      await sendGuardedText(followUp({ kind: 'morning-brief', personaId: 'alex-chen' }), alex.d)
+    ).toEqual({ sent: true });
+    expect(alex.d.send).toHaveBeenCalledWith(expect.objectContaining({ personaId: 'alex-chen' }));
+
+    const fallback = deps();
+    expect(await sendGuardedText(followUp(), fallback.d)).toEqual({ sent: true });
+    expect(fallback.d.send).toHaveBeenCalledWith(expect.objectContaining({ personaId: 'ferni' }));
+  });
 });
 
 describe('lastSentAt', () => {
