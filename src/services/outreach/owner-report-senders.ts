@@ -28,14 +28,14 @@ import { userQuietHours } from './quiet-hours.js';
 const log = createLogger({ module: 'owner-report-senders' });
 
 /** No second report text within this long; the push still goes. */
-export const REPORT_TEXT_GAP_MS = 30 * 60 * 1000;
+const REPORT_TEXT_GAP_MS = 30 * 60 * 1000;
 
 /** Reports may go by text only where texts to members are on at all (CALL_RESULT_TEXT's rule). */
 export function reportTextOn(env: Env = process.env): boolean {
   return flagOn('CALL_RESULT_TEXT', env);
 }
 
-export function defaultReportSenders(env: Env = process.env): ReportSenders {
+function defaultReportSenders(env: Env = process.env): ReportSenders {
   return {
     text: async (report, line) => {
       const { sendGuardedText } = await import('./guarded-text.js');

@@ -59,7 +59,7 @@ function reportOf(id: string, data: unknown): StoredReport | null {
   };
 }
 
-export function createOwnerReportStore(db: Firestore): OwnerReportStore {
+function createOwnerReportStore(db: Firestore): OwnerReportStore {
   const reports = (userId: string): CollectionReference =>
     db.collection('bogle_users').doc(userId).collection(COLLECTION);
   return {

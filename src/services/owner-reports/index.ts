@@ -19,4 +19,4 @@ export {
   type StoredReport,
 } from './owner-report.js';
 export type { OwnerReportStore, ReportSenders } from './ports.js';
-export { reportDone, type ReportDeps, type ReportResult } from './report-done.js';
+export { reportDone, type ReportResult } from './report-done.js';
