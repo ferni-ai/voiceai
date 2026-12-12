@@ -192,6 +192,8 @@ pnpm vitest run <path>       # targeted tests; pnpm test runs everything
 pnpm lint:fix                # eslint autofix
 pnpm quality                 # typecheck + lint + format + builders (before a PR)
 pnpm tsx apps/cli/src/commands/quality/ratchet.ts   # the CI quality ratchet
+pnpm gates                   # every CI quality gate (scripts/ci/gates.json): would CI pass?
+pnpm gates --pre-push        # the cheap ones, which .husky/pre-push runs
 pnpm build:fast              # esbuild
 pnpm gen:lists               # flag barrel + env-name list (gitignored)
 ```
