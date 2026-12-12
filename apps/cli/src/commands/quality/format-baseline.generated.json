@@ -567,7 +567,6 @@
   "src/tools/domains/grief/index.ts",
   "src/tools/domains/information/environmental/types.ts",
   "src/tools/domains/information/relationships/__tests__/relationship-tools-auth.test.ts",
-  "src/tools/domains/information/weather-tools.ts",
   "src/tools/domains/life-planning/goal-management.ts",
   "src/tools/domains/life-synthesis/__tests__/life-synthesis.test.ts",
   "src/tools/domains/life-synthesis/index.ts",

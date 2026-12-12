@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolContext, ToolDefinition } from '../../registry/types.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { failure } from '../../utils/tool-wrapper.js';
 import { currentWeatherWithin, getWeatherForecast } from './weather.js';
 import { resolveWeatherLocation } from './weather-location.js';
 
@@ -40,7 +41,10 @@ export function getWeatherToolDefinitions(): ToolDefinition[] {
             const resolved = await resolveWeatherLocation(location, opts, ctx);
 
             if (!resolved) {
-              log.info({ hasLocation: Boolean(location) }, '🌤️ Weather tool: no location known, asking');
+              log.info(
+                { hasLocation: Boolean(location) },
+                '🌤️ Weather tool: no location known, asking'
+              );
               return "I don't know your location. Which city would you like weather for?";
             }
             const effectiveLocation = resolved.location;
@@ -61,10 +65,16 @@ export function getWeatherToolDefinitions(): ToolDefinition[] {
                 },
                 '🌤️ Weather result returned'
               );
-              return text;
+              return text || failure(`No weather came back for ${effectiveLocation}.`, 'EMPTY');
             } catch (error) {
-              log.error({ hasLocation: Boolean(effectiveLocation), error: String(error) }, '🌤️ Weather error');
-              return `I couldn't get weather for ${effectiveLocation}. Try a different city name?`;
+              log.error(
+                { hasLocation: Boolean(effectiveLocation), error: String(error) },
+                '🌤️ Weather error'
+              );
+              return failure(
+                `Couldn't get the weather for ${effectiveLocation}, so there's no answer.`,
+                'UNAVAILABLE'
+              );
             }
           },
         }),
@@ -106,10 +116,16 @@ export function getWeatherToolDefinitions(): ToolDefinition[] {
                 { hasLocation: Boolean(effectiveLocation), days, elapsed: Date.now() - startTime },
                 '📅 Forecast returned'
               );
-              return result;
+              return result || failure(`No forecast came back for ${effectiveLocation}.`, 'EMPTY');
             } catch (error) {
-              log.error({ hasLocation: Boolean(effectiveLocation), error: String(error) }, '📅 Forecast error');
-              return `I couldn't get the forecast for ${effectiveLocation}. Try a different city?`;
+              log.error(
+                { hasLocation: Boolean(effectiveLocation), error: String(error) },
+                '📅 Forecast error'
+              );
+              return failure(
+                `Couldn't get the forecast for ${effectiveLocation}, so there's no answer.`,
+                'UNAVAILABLE'
+              );
             }
           },
         }),
