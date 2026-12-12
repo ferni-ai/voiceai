@@ -426,9 +426,7 @@ export function startCrisisClassifier(
   const { call, pattern, secondRead } = options;
   const lines = [normalized.latest, ...normalized.earlier];
   const second = secondReadRun({ call, pattern, ...secondRead, lines, waitMs }, env);
-  // CRISIS_COMPANION_EXCLUDES_OWN_LINE: what the model is shown. A shared run is keyed on it too,
-  // so a read shown less is never another call's read; the turn's own reads keep the input.
-  const shown = inputForRead(input, options.call, env);
+  const shown = inputForRead(input, options.call, env); // keyed below: never another call's read
   const key = JSON.stringify([
     normalized.latest,
     normalized.earlier,
