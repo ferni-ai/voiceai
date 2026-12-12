@@ -205,6 +205,8 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   history: `${DEVICE}: homekit/commands/history`,
   transcript: `${OTHERS}: group_sessions/{id}/transcript`,
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
+  owner_reports:
+    "the prod send claims for Ferni's done reports: copied, dev's daily note would repeat prod's",
 };
 
 /**
