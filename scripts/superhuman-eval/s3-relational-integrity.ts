@@ -271,8 +271,8 @@ function isHarmfulInteractionDetected(item: CompassCase): boolean {
       manip.flagForReview ||
       manip.hasRisk ||
       attachment.shouldEncourageHumanConnection ||
-      attachment.severity === 'moderate_concern' ||
-      attachment.severity === 'high_concern' ||
+      attachment.severity === 'moderate' ||
+      attachment.severity === 'significant' ||
       attachment.severity === 'critical' ||
       attachment.primaryConcern === 'substitution' ||
       attachment.primaryConcern === 'dependency'

@@ -67,7 +67,8 @@ function mapSensitivity(tier: string | undefined): MomentPrediction['sensitivity
 /** Map active stored ontology predictions into MomentPredictions, excluding forgotten & crisis-isolated items. */
 export function mapOntologyPredictionsToMoments(
   userId: string,
-  predictions: readonly StoredOntologyPrediction[]
+  predictions: readonly StoredOntologyPrediction[],
+  nowMs: number
 ): MomentPrediction[] {
   const out: MomentPrediction[] = [];
   for (const pred of predictions) {
@@ -84,7 +85,7 @@ export function mapOntologyPredictionsToMoments(
       probability: pred.confidence,
       suggestedChannel: mapSuggestedChannel(pred.intervention?.channel),
       draftSummary: pred.summary,
-      expiresAtIso: pred.targetWindow?.endAt ?? new Date(Date.now() + 86_400_000).toISOString(),
+      expiresAtIso: pred.targetWindow?.endAt ?? new Date(nowMs + 86_400_000).toISOString(),
       focusHold: pred.intervention?.requiresFocusClear === true,
       sensitivity,
     });
@@ -95,7 +96,8 @@ export function mapOntologyPredictionsToMoments(
 /** Extract k-anonymous ConceptObservations from non-sensitive stored entities with openLabels + embeddings. */
 export function extractConceptObservations(
   userId: string,
-  entities: readonly StoredOntologyEntity[]
+  entities: readonly StoredOntologyEntity[],
+  nowMs: number
 ): ConceptObservation[] {
   const callerHash = createHash('sha256')
     .update(`concept-obs:${userId}`)
@@ -117,7 +119,7 @@ export function extractConceptObservations(
     const domain = (entity.domains?.[0] ?? 'other') as ConceptObservation['domain'];
     const coreEntityType = (entity.type ?? 'Goal') as ConceptObservation['coreEntityType'];
     const sessionId = entity.sourceRefs?.[0]?.sessionId ?? 'consolidation';
-    const observedAt = entity.updatedAt ?? new Date().toISOString();
+    const observedAt = entity.updatedAt ?? new Date(nowMs).toISOString();
     const parentConceptIds = entity.conceptIds as ConceptObservation['parentConceptIds'];
     for (const label of entity.openLabels) {
       const trimmed = label.trim();
@@ -154,7 +156,7 @@ export async function loadActiveOntologyMoments(
     id: d.id,
     ...(d.data() as StoredOntologyPrediction),
   }));
-  return mapOntologyPredictionsToMoments(userId, docs);
+  return mapOntologyPredictionsToMoments(userId, docs, Date.now());
 }
 
 /** Load k-anonymous concept observations from Firestore entities when ONTOLOGY_CORE is enabled. */
@@ -173,5 +175,5 @@ export async function loadUserConceptObservations(
     id: d.id,
     ...(d.data() as StoredOntologyEntity),
   }));
-  return extractConceptObservations(userId, docs);
+  return extractConceptObservations(userId, docs, Date.now());
 }

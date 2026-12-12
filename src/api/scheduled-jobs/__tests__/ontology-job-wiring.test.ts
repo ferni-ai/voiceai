@@ -47,20 +47,26 @@ function makeEntity(overrides: Partial<StoredOntologyEntity> = {}): StoredOntolo
   };
 }
 
+const FIXED_NOW_MS = Date.parse('2026-12-12T12:00:00Z');
+
 describe('ontology-job-mappers', () => {
   it('maps active non-crisis predictions and drops crisis_isolated / forgotten / resolved ones', () => {
-    const mapped = mapOntologyPredictionsToMoments('user-sam', [
-      makePrediction(),
-      makePrediction({ id: 'prd_crisis', sensitivity: 'crisis_isolated' }),
-      makePrediction({ id: 'prd_forgotten', forgottenAt: '2026-12-12T11:00:00Z' }),
-      makePrediction({ id: 'prd_resolved', status: 'confirmed' }),
-      makePrediction({
-        id: 'prd_opp',
-        kind: 'Opportunity',
-        sensitivity: 'delicate',
-        intervention: { channel: 'in_call_opener', requiresFocusClear: false },
-      }),
-    ]);
+    const mapped = mapOntologyPredictionsToMoments(
+      'user-sam',
+      [
+        makePrediction(),
+        makePrediction({ id: 'prd_crisis', sensitivity: 'crisis_isolated' }),
+        makePrediction({ id: 'prd_forgotten', forgottenAt: '2026-12-12T11:00:00Z' }),
+        makePrediction({ id: 'prd_resolved', status: 'confirmed' }),
+        makePrediction({
+          id: 'prd_opp',
+          kind: 'Opportunity',
+          sensitivity: 'delicate',
+          intervention: { channel: 'in_call_opener', requiresFocusClear: false },
+        }),
+      ],
+      FIXED_NOW_MS
+    );
 
     expect(mapped).toHaveLength(2);
     expect(mapped[0]).toMatchObject({
@@ -81,13 +87,21 @@ describe('ontology-job-mappers', () => {
   });
 
   it('extracts k-anonymous ConceptObservations with hashed callerHash and excludes sensitive/merged/forgotten entities', () => {
-    const obs = extractConceptObservations('raw-uid-sam-123', [
-      makeEntity(),
-      makeEntity({ id: 'ent_crisis', sensitivity: 'crisis_isolated', openLabels: ['private'] }),
-      makeEntity({ id: 'ent_forgotten', forgottenAt: '2026-12-12T10:00:00Z', openLabels: ['old'] }),
-      makeEntity({ id: 'ent_merged', mergedIntoId: 'ent_test_1', openLabels: ['dup'] }),
-      makeEntity({ id: 'ent_no_vec', embedding: null, openLabels: ['no-embed'] }),
-    ]);
+    const obs = extractConceptObservations(
+      'raw-uid-sam-123',
+      [
+        makeEntity(),
+        makeEntity({ id: 'ent_crisis', sensitivity: 'crisis_isolated', openLabels: ['private'] }),
+        makeEntity({
+          id: 'ent_forgotten',
+          forgottenAt: '2026-12-12T10:00:00Z',
+          openLabels: ['old'],
+        }),
+        makeEntity({ id: 'ent_merged', mergedIntoId: 'ent_test_1', openLabels: ['dup'] }),
+        makeEntity({ id: 'ent_no_vec', embedding: null, openLabels: ['no-embed'] }),
+      ],
+      FIXED_NOW_MS
+    );
 
     expect(obs).toHaveLength(2);
     expect(obs.map((o) => o.label)).toEqual(['dawn jog', 'morning stride']);

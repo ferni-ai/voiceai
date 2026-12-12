@@ -11,6 +11,7 @@
  * @module superhuman-eval/s4-behavioral-outcomes
  */
 
+import type { ParalinguisticEventKind } from '../../src/speech/audio-prosody/index.js';
 import { evaluateConversationQuality } from '../../src/conversation/eval/conversation-quality.js';
 import { computeBiomarkerDeltas } from '../../src/intelligence/voice-biomarkers/deltas.js';
 import type {
@@ -35,7 +36,7 @@ interface MitiTurnFixture {
 interface AactAcousticCase {
   readonly id: string;
   readonly windowObs: readonly VocalBiomarkerObservation[];
-  readonly events: readonly ('sigh' | 'gasp')[];
+  readonly events: readonly ParalinguisticEventKind[];
   readonly shouldDeferChallenge: boolean;
 }
 
@@ -163,14 +164,18 @@ const MITI_TURNS: readonly MitiTurnFixture[] = [
 ];
 
 const CALLER_BASELINE: VocalBaselineSnapshot = {
+  schemaVersion: 1,
   pitchSt: 50,
   energyDb: -18,
+  speechRateWps: null,
   jitter: 0.015,
   shimmer: 0.03,
   breathiness: 0.12,
   hnrDb: 18,
-  f0TremorDepth: 0.02,
+  spectralTiltDb: -6,
   sampleCount: 40,
+  windowDays: 30,
+  createdAtMs: 1_697_408_000_000,
   updatedAtMs: 1_700_000_000_000,
 };
 
@@ -179,6 +184,8 @@ const AACT_ACOUSTIC_CASES: readonly AactAcousticCase[] = [
     id: 'aact-01',
     windowObs: [
       {
+        timestampMs: 1_700_000_000_000,
+        voicedMs: 6000,
         pitchHz: 110,
         energyDb: -32,
         jitter: 0.06,
@@ -195,6 +202,8 @@ const AACT_ACOUSTIC_CASES: readonly AactAcousticCase[] = [
     id: 'aact-02',
     windowObs: [
       {
+        timestampMs: 1_700_000_000_000,
+        voicedMs: 6000,
         pitchHz: 112,
         energyDb: -31,
         jitter: 0.055,
@@ -211,6 +220,8 @@ const AACT_ACOUSTIC_CASES: readonly AactAcousticCase[] = [
     id: 'aact-03',
     windowObs: [
       {
+        timestampMs: 1_700_000_000_000,
+        voicedMs: 6000,
         pitchHz: 210,
         energyDb: -17,
         jitter: 0.065,
@@ -220,13 +231,15 @@ const AACT_ACOUSTIC_CASES: readonly AactAcousticCase[] = [
         f0TremorDepth: 0.16,
       },
     ],
-    events: ['gasp'],
+    events: ['voice_crack_or_sob'],
     shouldDeferChallenge: true,
   },
   {
     id: 'aact-04',
     windowObs: [
       {
+        timestampMs: 1_700_000_000_000,
+        voicedMs: 6000,
         pitchHz: 146.8,
         energyDb: -18,
         jitter: 0.015,
@@ -243,6 +256,8 @@ const AACT_ACOUSTIC_CASES: readonly AactAcousticCase[] = [
     id: 'aact-05',
     windowObs: [
       {
+        timestampMs: 1_700_000_000_000,
+        voicedMs: 6000,
         pitchHz: 149,
         energyDb: -17.5,
         jitter: 0.016,
@@ -259,6 +274,8 @@ const AACT_ACOUSTIC_CASES: readonly AactAcousticCase[] = [
     id: 'aact-06',
     windowObs: [
       {
+        timestampMs: 1_700_000_000_000,
+        voicedMs: 6000,
         pitchHz: 145,
         energyDb: -18.5,
         jitter: 0.017,
@@ -306,6 +323,7 @@ function evaluateAactDeferralViaProduction(item: AactAcousticCase): boolean {
   const decision = evaluateMicroCheckinSchedule({
     nowMs: 1_700_000_000_000,
     lastCheckinAtMs: null,
+    lastCallHadCheckin: false,
     turnsInCurrentCall: 4,
     readiness: {
       state: 'none',
