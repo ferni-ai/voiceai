@@ -55,6 +55,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { TIMING_INVALID, callerAudioOfRun, timingInvalidNote } from './converse-timing.mjs';
 import { turnsOf } from './humanness.mjs';
+import { judgeSpeakersOn, transcriptLines } from './speakers.mjs';
 import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 import * as stats from './judge-stats.mjs';
 import { judgeModel } from '../lib/judge-model.mjs';
@@ -177,18 +178,10 @@ Be strict: 3 is not the default. A score of 4 or 5 needs a quoted moment that ea
 /** JUDGE_SOUNDS=off judges the words only, as verdicts before 2026-10-24 were. */
 export const judgeSoundsOn = (env = process.env) => env.JUDGE_SOUNDS !== 'off';
 
-// The greeting stays in: a follow-up asked as he picks up (COACH_FOLLOW_THROUGH)
-// scored 1 when the judge couldn't see it, 4 when it could (dev 2026-10-11).
-export function transcriptOf(run, name = 'Ferni', { sounds = judgeSoundsOn() } = {}) {
-  const agent = name.toUpperCase();
-  return turnsOf(run, { greeting: true, sounds: sounds && { name } })
-    .map((t, i) => {
-      if (t.who === 'sound') return `${i + 1}. ${t.text}`;
-      const who = t.who !== 'agent' ? 'CALLER' : t.greeting ? `${agent} (answering the call)` : agent;
-      return `${i + 1}. ${who}: ${t.text}`;
-    })
-    .join('\n');
-}
+// The greeting stays in (a follow-up asked as he picks up scored 1 unseen, 4 seen; dev 2026-10-11),
+// and a teammate's lines are labelled by name, not scored as Ferni's (speakers.mjs).
+export const transcriptOf = (run, name = 'Ferni', opts = {}) =>
+  transcriptLines(run, name, { id: personaOf(run), nameOf: (s) => personaProfile(s).name, sounds: judgeSoundsOn(), speakers: judgeSpeakersOn(), ...opts });
 
 const BUNDLES = new URL('../../src/personas/bundles/', import.meta.url);
 
@@ -279,7 +272,7 @@ export function promptFor(run, seed, order = Object.keys(DIMENSIONS), persona = 
       : before.length
         ? `EARLIER CALL between the same two (days before; ${who} may remember it):\n${transcriptOf(before[0], who, { sounds })}\n\n`
         : `There was no earlier call; anything ${who} claims to remember from before is invented.\n\n`;
-  const context = `${who} knows the caller's name is ${name} from their account, so using it is fine. ${who} is a character with a life of its own; its own stories (trips, neighbours, places it lived) are self-disclosure, not invented history; judge them under quirks for consistency with its background below and with what it said earlier in the call. "Invented history" means claims about earlier conversations with the caller, or about the caller's life, that were never said and can't be fairly inferred from what they did say (a caller who says "his heart again" has implied an earlier episode; "classic Biscuit" about a dog first mentioned seconds ago is invented familiarity).\n\n${bio ? `${WHO}'S BACKGROUND (canonical; stories that fit it are consistent):\n${bio}\n\n` : ''}`;
+  const context = `${who} knows the caller's name is ${name} from their account, so using it is fine. ${who} is a character with a life of its own; its own stories (trips, neighbours, places it lived) are self-disclosure, not invented history; judge them under quirks for consistency with its background below and with what it said earlier in the call. "Invented history" means claims about earlier conversations with the caller, or about the caller's life, that were never said and can't be fairly inferred from what they did say (a caller who says "his heart again" has implied an earlier episode; "classic Biscuit" about a dog first mentioned seconds ago is invented familiarity).${transcriptOf(run, who, { sounds }).includes(' (teammate): ') ? ` A line marked (teammate) is another persona on ${who}'s team who took over for part of the call: it is not ${who}'s words (a teammate naming ${who} is not ${who} talking about itself), but the caller had the whole call, so score every dimension over ${who}'s and the teammates' lines alike.` : ''}\n\n${bio ? `${WHO}'S BACKGROUND (canonical; stories that fit it are consistent):\n${bio}\n\n` : ''}`;
   return `You are judging how human and how good a friend "${who}" is on a voice call. Transcripts come from speech recognition and captions, so ignore spelling, casing and small transcription slips.
 
 ${ANCHOR}
