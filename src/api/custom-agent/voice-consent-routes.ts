@@ -12,7 +12,7 @@
  * With the flag off both answer 404 before reading the body, as if they weren't there.
  * A reading is transcribed, so it counts against the journal's transcribe limits and
  * shared audio budget, the same as a journal entry.
- * The rules live in services/custom-agent/voice-consent-session.ts.
+ * The rules live in services/custom-agent/use-cases/voice-consent-session.ts.
  *
  * @module api/custom-agent/voice-consent-routes
  */
@@ -21,18 +21,19 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
 import { base64JsonBodyBytes } from '../bounded-body.js';
 import { parseBody } from '../helpers.js';
-import { MAX_TRANSCRIBE_BYTES } from '../../services/custom-agent/vertex-transcribe.js';
 import {
   defaultVoiceConsentDeps,
+  MAX_TRANSCRIBE_BYTES,
   startVoiceConsent,
   verifyVoiceConsent,
+  withTranscribeCaller,
   type VoiceConsentDeps,
-} from '../../services/custom-agent/voice-consent-session.js';
-import { withTranscribeCaller } from '../../services/custom-agent/transcribe-budget.js';
+} from '../../services/custom-agent/index.js';
 import { getClientIp } from '../../utils/client-ip.js';
 import { rateLimitIpKey } from '../../utils/rate-limit-ip-key.js';
 import { refusedBySharedPools, refusedByTranscribeLimits } from '../journal-transcribe-limits.js';
 import { sentTranscribeRefusal, transcribePrincipal } from '../transcribe-refusal.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { sendJson } from './helpers.js';
 
 interface StartBody {
@@ -63,6 +64,12 @@ const VERIFY_STATUS = {
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' ? value.slice(0, max) : undefined;
 
+/** The use case on Firestore, or null when there is no database to keep consents in. */
+function productionDeps(): VoiceConsentDeps | null {
+  const db = getFirestoreDb();
+  return db ? defaultVoiceConsentDeps(db) : null;
+}
+
 /** Whether the path is a consent route: [agentId, 'voice', 'consent', ...]. */
 export function isVoiceConsentPath(segments: readonly string[]): boolean {
   return segments.length >= 3 && segments[1] === 'voice' && segments[2] === 'consent';
@@ -79,6 +86,7 @@ export async function handleVoiceConsentRoute(
   segments: readonly string[],
   deps?: VoiceConsentDeps
 ): Promise<boolean> {
+  if (!isVoiceConsentPath(segments)) return false;
   const method = req.method || 'GET';
   const isStart = method === 'POST' && segments.length === 3;
   const isVerify = method === 'POST' && segments.length === 5 && segments[4] === 'verify';
@@ -87,7 +95,11 @@ export async function handleVoiceConsentRoute(
     sendJson(res, 404, { error: 'Not found' });
     return true;
   }
-  const wired = deps ?? (await defaultVoiceConsentDeps());
+  const wired = deps ?? productionDeps();
+  if (!wired) {
+    sendJson(res, 503, { error: 'Busy right now, try again soon.' });
+    return true;
+  }
   if (isStart) await startConsent(req, res, wired, userId, segments[0]);
   else await verifyConsent(req, res, wired, userId, segments);
   return true;

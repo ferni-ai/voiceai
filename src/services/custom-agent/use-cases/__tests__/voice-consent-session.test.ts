@@ -11,11 +11,8 @@ import {
   verifyVoiceConsent,
   type VoiceConsentDeps,
 } from '../voice-consent-session.js';
-import {
-  claimOutcome,
-  type VoiceConsentRecord,
-  type VoiceConsentStore,
-} from '../voice-consent-store.js';
+import { claimOutcome, type VoiceConsentRecord } from '../../domain/voice-consent-record.js';
+import type { VoiceConsentStore } from '../../ports/voice-consent-store.js';
 
 const READING = { audio: Buffer.from('a'), mimeType: 'audio/webm' };
 const NOW = Date.UTC(2026, 11, 12, 15, 0); // 10:00 in New York, Dec 12

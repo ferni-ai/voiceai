@@ -5,11 +5,11 @@
 import { EventEmitter } from 'events';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { VoiceConsentDeps } from '../../../services/custom-agent/voice-consent-session.js';
+import type { VoiceConsentDeps } from '../../../services/custom-agent/index.js';
 import {
   claimOutcome,
   type VoiceConsentRecord,
-} from '../../../services/custom-agent/voice-consent-store.js';
+} from '../../../services/custom-agent/domain/voice-consent-record.js';
 import { TranscribeBudgetSpentError } from '../../../services/custom-agent/transcribe-budget.js';
 
 const limits = vi.hoisted(() => ({

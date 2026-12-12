@@ -15,13 +15,12 @@
  * Nothing here clones a voice. The upload and clone routes will require a verified
  * consent in a later PR (#5166).
  *
- * @module services/custom-agent/voice-consent-session
+ * @module services/custom-agent/use-cases/voice-consent-session
  */
 
-import { randomUUID } from 'crypto';
-import { createLogger } from '../../utils/safe-logger.js';
-import { buildConsentStatement, scoreConsentTranscript } from './domain/voice-consent.js';
-import type { VoiceConsentStore } from './voice-consent-store.js';
+import { createLogger } from '../../../utils/safe-logger.js';
+import { buildConsentStatement, scoreConsentTranscript } from '../domain/voice-consent.js';
+import type { VoiceConsentStore } from '../ports/voice-consent-store.js';
 
 const log = createLogger({ module: 'VoiceConsentSession' });
 
@@ -170,23 +169,4 @@ export async function verifyVoiceConsent(
   await deps.store.markVerified(uid, consentId, deps.now(), transcript);
   log.info({ uid, agentId, consentId }, 'Voice consent verified');
   return { ok: true, verified: true, consentId };
-}
-
-/** The production wiring: the account's display name, the agent store, Firestore, budgeted Vertex. */
-export async function defaultVoiceConsentDeps(): Promise<VoiceConsentDeps> {
-  const [{ getFirebaseUser }, { getCustomAgent }, { firestoreVoiceConsentStore }, vertex] =
-    await Promise.all([
-      import('../identity/firebase-auth.js'),
-      import('./custom-agent-persistence-service.js'),
-      import('./voice-consent-store.js'),
-      import('./vertex-transcribe.js'),
-    ]);
-  return {
-    accountName: async (uid) => (await getFirebaseUser(uid))?.displayName ?? null,
-    agentExists: async (uid, agentId) => (await getCustomAgent(uid, agentId)) !== null,
-    store: firestoreVoiceConsentStore,
-    transcribe: vertex.transcribeWithinBudget,
-    now: () => Date.now(),
-    newId: () => randomUUID(),
-  };
 }

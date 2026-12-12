@@ -33,7 +33,7 @@ import {
   handleGetVoiceStatus,
   handleVoicePreview,
 } from './voice-routes.js';
-import { handleVoiceConsentRoute, isVoiceConsentPath } from './voice-consent-routes.js';
+import { handleVoiceConsentRoute } from './voice-consent-routes.js';
 
 import { handleAddMemory, handleListMemories, handleDeleteMemory } from './memory-routes.js';
 
@@ -138,12 +138,7 @@ export async function handleCustomAgentRoutes(
     // ========================================================================
 
     // POST /api/custom-agents/:agentId/voice/consent[/:consentId/verify] - Spoken consent
-    if (
-      isVoiceConsentPath(segments) &&
-      (await handleVoiceConsentRoute(req, res, userId, segments))
-    ) {
-      return true;
-    }
+    if (await handleVoiceConsentRoute(req, res, userId, segments)) return true;
 
     // POST /api/custom-agents/:agentId/voice/upload - Upload voice sample
     if (
