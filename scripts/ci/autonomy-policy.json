@@ -274,7 +274,7 @@
     },
     "privacy": {
       "paths": ["src/**", "apps/**", "!**/*.md"],
-      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context)"
+      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context|person-model|call-sheet)"
     },
     "evaluator": {
       "paths": [
