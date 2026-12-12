@@ -11,7 +11,6 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiFetch } from '../utils/api-helpers.js';
-import { shouldUseDemoData } from '../utils/environment.js';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { closeOnEscape } from '../utils/accessibility.js';
@@ -143,7 +142,7 @@ function injectStyles(): void {
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
     
@@ -266,7 +265,7 @@ function injectStyles(): void {
     }
     
     .ic-drop-browse {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 600;
       cursor: pointer;
       text-decoration: underline;
@@ -316,7 +315,7 @@ function injectStyles(): void {
     
     .ic-select-all {
       font-size: 0.75rem;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       background: none;
       border: none;
       cursor: pointer;
@@ -661,26 +660,20 @@ async function startGoogleImport(): Promise<void> {
   render();
 
   try {
-    if (shouldUseDemoData()) {
-      // Mock Google import
-      await simulateMockImport();
-    } else {
-      // Real Google import - initiate OAuth flow
-      const response = await apiFetch('/api/contacts/import/google/start', {
-        method: 'POST',
-      });
+    // Initiate Google OAuth flow
+    const response = await apiFetch('/api/contacts/import/google/start', {
+      method: 'POST',
+    });
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data.authUrl) {
-          // Redirect to Google OAuth
-          window.location.href = data.authUrl;
-        }
-      } else {
-        toast.error(t('toasts.couldNotConnectToGoogle'));
-        state.isImporting = false;
-        render();
+    if (response.ok) {
+      const data = await response.json();
+      if (data.authUrl) {
+        window.location.href = data.authUrl;
       }
+    } else {
+      toast.error(t('toasts.couldNotConnectToGoogle'));
+      state.isImporting = false;
+      render();
     }
   } catch (error) {
     log.error('Google import error:', error);
@@ -829,24 +822,6 @@ async function startImport(): Promise<void> {
     state.isImporting = false;
     render();
   }
-}
-
-async function simulateMockImport(): Promise<void> {
-  // Simulate importing mock contacts
-  const mockContacts = [
-    { id: 'g1', name: 'John Smith', email: 'john@example.com', selected: true },
-    { id: 'g2', name: 'Jane Doe', email: 'jane@example.com', selected: true },
-    { id: 'g3', name: 'Bob Wilson', email: 'bob@company.com', selected: true },
-    { id: 'g4', name: 'Alice Brown', email: 'alice@email.com', selected: true },
-    { id: 'g5', name: 'Charlie Davis', email: 'charlie@work.com', selected: true },
-  ];
-
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  state.preview = mockContacts;
-  state.selectedCount = mockContacts.length;
-  state.isImporting = false;
-  render();
 }
 
 // ============================================================================

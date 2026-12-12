@@ -11,7 +11,9 @@ import type { ServerResponse } from 'http';
 import { logJobRun, type JobRunCounts } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { readCallSummaries } from '../../memory/storage/call-summaries.js';
+import { flagOn } from '../../config/env-flag.js';
 import { sendJson } from './helpers.js';
+import { runNightlyOntologyWires } from './ontology-wires-hook.js';
 import type { PonderJobResult } from '../../intelligence/pondering/ponder-job.js';
 
 const log = createLogger({ module: 'IntelligenceJobs' });
@@ -297,9 +299,14 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
     if (!db) throw new Error('Firestore is not available');
     const llm = async (prompt: string): Promise<string | null> =>
       callLLM(prompt, { maxTokens: 1500, temperature: 0.4 });
-    const { results: _results, ...stats } = await runPonderingJob(db, llm, {
+    const { results, ...stats } = await runPonderingJob(db, llm, {
       holders: () => usersWithFlag('PONDERING'),
     });
+    if (flagOn('ONTOLOGY_COMPOUNDING_WIRES')) {
+      for (const item of results) {
+        await runNightlyOntologyWires({ userId: item.uid, predictions: [] });
+      }
+    }
     const durationMs = Date.now() - startTime;
     log.info({ ...stats, durationMs }, 'Pondering poll completed');
     logJobRun(log, 'PONDERING', ponderingRunCounts(stats), { status: stats.status });

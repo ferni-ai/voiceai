@@ -162,7 +162,6 @@ export async function createFamilyMessage(data: CreateFamilyMessageData): Promis
   log.info(
     {
       id,
-      fromName: data.fromName,
       toUserId: data.toUserId,
       messageType: data.messageType,
       contentLength: data.content.length,

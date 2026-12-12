@@ -205,7 +205,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
 
@@ -422,7 +422,7 @@ function injectStyles(): void {
     }
 
     .ep-relationship.selected .ep-relationship-icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .ep-relationship-icon svg {
@@ -437,7 +437,7 @@ function injectStyles(): void {
     }
 
     .ep-relationship.selected .ep-relationship-label {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 600;
     }
 

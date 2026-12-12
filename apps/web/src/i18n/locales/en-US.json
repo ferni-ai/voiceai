@@ -9611,7 +9611,12 @@
     "pushAskDone": "Done. Notes from Ferni will come to this device.",
     "pushAskLater": "No problem. You can change this in Settings later.",
     "pushAskHomeScreen": "To get notes from Ferni here, add Ferni to your Home Screen: tap Share, then Add to Home Screen.",
-    "pushAskGotIt": "Got it"
+    "pushAskGotIt": "Got it",
+    "notQuite": "Not quite",
+    "notQuiteLabel": "Not quite: {item}",
+    "forgetLabel": "Forget: {item}",
+    "saveFailed": "Couldn't save that. Try again?",
+    "forgetFailed": "Couldn't forget that. Try again?"
   },
   "moments": {
     "streakTitle": {

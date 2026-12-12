@@ -18,10 +18,8 @@ import { ReadableStream } from 'node:stream/web';
 import { afterAll, afterEach, beforeAll, expect, vi } from 'vitest';
 
 import { FLAG_MANIFEST } from '../../../config/flag-manifest.js';
-import {
-  MEMORY_ONLY,
-  NOT_YET_COVERED,
-} from '../../../services/safety/__tests__/crisis-flag-homes.js';
+import MEMORY_ONLY from '../../../services/safety/__tests__/crisis-homes/crisis-home.MEMORY_ONLY.js';
+import NOT_YET_COVERED from '../../../services/safety/__tests__/crisis-homes/crisis-home.NOT_YET_COVERED.js';
 import {
   CRISIS_FLAGS,
   RUNNER_MARKERS,

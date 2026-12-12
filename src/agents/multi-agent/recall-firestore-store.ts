@@ -24,6 +24,17 @@ export const firestoreRecallStore: VectorRecallStore = {
     const snap = newest.docs.length > 0 ? newest : await facts.limit(300).get();
     return snap.docs.map((d) => d.data());
   },
+  async canonicalFacts(userId) {
+    const db = getFirestoreDb();
+    if (!db) return [];
+    const snap = await db
+      .collection('bogle_users')
+      .doc(userId)
+      .collection('facts')
+      .limit(500)
+      .get();
+    return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  },
   // RECALL_VECTOR_INDEX: the stored facts nearest a turn's meaning, however old.
   async nearest(userId, queryVector, k) {
     const db = getFirestoreDb();

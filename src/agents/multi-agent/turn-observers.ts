@@ -21,10 +21,7 @@ const log = getLogger();
 type Session = voice.AgentSession<any>;
 type Cleanup = Array<() => void>;
 
-/**
- * Pace matching: a turn's words over its speaking time, recorded when the next
- * turn starts (final transcripts can land after the stop).
- */
+/** Pace matching: words over speaking time, recorded when the next turn starts. */
 export async function installPaceMatching(
   session: Session,
   sessionId: string,
@@ -73,12 +70,7 @@ export interface ToolRetrievalInput {
   phone?: boolean; // a phone (SIP) caller: PAUSE_HOLD_PHONE_CAP (pause-hold.ts)
 }
 
-/**
- * Per-turn tool retrieval (TOOL_RETRIEVAL=shadow|live): embed the user's words
- * while they talk, so the pick is ready at end of turn. The turn's text is its
- * finals so far plus the current interim: Ink finalizes a segment at every
- * pause, and the model sees the whole turn. Null when retrieval is off.
- */
+/** Per-turn tool retrieval (TOOL_RETRIEVAL=shadow|live). Null when off. */
 export async function installToolRetrieval(
   input: ToolRetrievalInput
 ): Promise<{ onTranscript(transcript: string, isFinal: boolean): void } | null> {
@@ -270,12 +262,18 @@ export async function installTurnListeners(
   const retrieval = await installToolRetrieval(input);
   const understanding = await installTurnUnderstanding(input.session, input.cleanupFunctions);
   const intent = (await import('../personas/internals-intent.js')).installInternalsIntent(input);
-  if (!retrieval && !understanding && !intent) return null;
+  const { installDualProcessCognition } = await import('../cognition/dual-process/runtime.js');
+  const dualProcess = installDualProcessCognition(input);
+  const { installNonBlockingToolsAndBridge } =
+    await import('../cognition/dual-process/non-blocking-wiring.js');
+  installNonBlockingToolsAndBridge(input);
+  if (!retrieval && !understanding && !intent && !dualProcess) return null;
   return {
     onTranscript(transcript, isFinal) {
       retrieval?.onTranscript(transcript, isFinal);
       understanding?.onTranscript(transcript, isFinal);
       intent?.onTranscript(transcript, isFinal);
+      dualProcess?.onTranscript(transcript, isFinal);
     },
   };
 }
@@ -310,6 +308,11 @@ export async function installDirectorNotes(input: DirectorNotesInput): Promise<v
   const sceneSpeakers = seesScene ? await speakerLog(session, cleanupFunctions) : null;
   // The deliberator reads the call at the same moment the director does.
   await installDeliberation(input, sceneSpeakers);
+  (await import('../cognition/whisper-bus/index.js')).installSilentWhisperBus({
+    session,
+    sessionId,
+    cleanupFunctions,
+  });
   const { directorNotesEnabled, Director, setDirector, linesFromChat } =
     await import('../personas/director-notes.js');
   const { toldThisCallEnabled } = await import('../personas/told-this-call.js');
@@ -352,10 +355,7 @@ export async function installDirectorNotes(input: DirectorNotesInput): Promise<v
   log.info({ sessionId, writeNotes, toldThisCall: toldThisCallEnabled() }, 'director notes on');
 }
 
-/**
- * WRAP_UP=on: after each reply, read what the call has settled so far, for a
- * goodbye that closes the loop (personas/wrap-up.ts). Off the reply path.
- */
+/** WRAP_UP=on: after each reply, read what the call has settled so far. */
 export async function installWrapUp(input: {
   session: Session;
   agent: ChatAgent | (() => ChatAgent);
@@ -419,20 +419,17 @@ async function speakerLog(session: Session, cleanupFunctions: Cleanup): Promise<
   return speakers;
 }
 
-/**
- * DELIBERATION=on: after each exchange, think a weighty caller turn over in the
- * background (personas/deliberation.ts), with the turn's memory note
- * (turn-intelligence.ts); a DELIBERATION_SUMMARY (counts, tokens) at the end.
- */
+/** Background deliberation (DELIBERATION=on or DELIBERATOR_V2_ASYNC=on). */
 async function installDeliberation(
   input: DirectorNotesInput,
-  /** DIRECTOR_SEES_SCENE=on: who said each line, for the deliberator framed for the speaker. */
   speakers: SpeakerLog | null = null
 ): Promise<void> {
   const { session, sessionId, userName, agent, cleanupFunctions } = input;
-  const { deliberationEnabled, Deliberator, geminiThink, setDeliberator } =
-    await import('../personas/deliberation.js');
-  if (!deliberationEnabled()) return;
+  const [{ deliberationEnabled, Deliberator, geminiThink, setDeliberator }, v2] = await Promise.all(
+    [import('../personas/deliberation.js'), import('../cognition/dual-process/deliberator-v2.js')]
+  );
+  const v2Async = v2.deliberatorV2AsyncEnabled();
+  if (!deliberationEnabled() && !v2Async) return;
   const { deliberationMode, MIND_NOTE_HEADER } =
     await import('../personas/deliberation-anticipate.js');
   const mode = deliberationMode();
@@ -440,8 +437,9 @@ async function installDeliberation(
     import('../personas/director-notes.js'),
     import('../personas/turn-understanding.js'),
   ]);
-  const deliberator = new Deliberator({ sessionId, userName, think: geminiThink(), mode });
+  const deliberator = new Deliberator({ sessionId, userName, think: geminiThink(), mode, v2Async });
   setDeliberator(session, deliberator);
+  if (v2Async) v2.attachDeliberatorAbort(session, () => deliberator.hold(), cleanupFunctions);
   let spoke = false;
   const onState = (ev: unknown): void => {
     const state = (ev as { newState?: string }).newState;

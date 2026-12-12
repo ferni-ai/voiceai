@@ -604,6 +604,29 @@ describe('store allowlist', () => {
   });
 });
 
+describe('morning brief item ledger (brief_item_ledger)', () => {
+  it('is registered in EXPORTED_STORES and exported with zero-PII fields only', async () => {
+    expect(EXPORTED_STORES.bogle_users).toContain('brief_item_ledger');
+    expect(WITHHELD_STORES).not.toHaveProperty('brief_item_ledger');
+    const stored = {
+      store: 'tasks',
+      refHash: 'a1b2c3d4e5f60123456789ab',
+      surfacedCount: 3,
+      lastSurfacedAt: '2026-12-07T13:05:00.000Z',
+      version: '2026-11-30T10:00:00.000Z',
+      retiredAt: '2026-12-08T13:05:00.000Z',
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({ 'bogle_users/u-1/brief_item_ledger/tasks:a1b2c3d4e5f60123456789ab': stored })
+    );
+    expect(out['bogle_users/{uid}/brief_item_ledger']).toEqual([
+      { id: 'tasks:a1b2c3d4e5f60123456789ab', ...stored },
+    ]);
+  });
+});
+
 describe('booking preferences (BOOKING_PREFS)', () => {
   it('exports bogle_users/{uid}/booking_prefs with every field and who said it', async () => {
     const stored = {
@@ -637,5 +660,33 @@ describe('Help shape Ferni consent (call-capture-consent.ts)', () => {
     );
     expect(JSON.stringify(out)).not.toContain('other-person');
     expect(out['call_capture_consent/{uid}']).toMatchObject(mine);
+  });
+});
+
+describe('life outcome ledger (LIFE_OUTCOME_LEDGER)', () => {
+  it('exports bogle_users/{uid}/life_outcomes and leaves other owners out', async () => {
+    const entry = {
+      entryId: 'sleep_hrv_90d_2026-12-10',
+      domain: 'sleep_hrv',
+      horizonDays: 90,
+      source: 'oura',
+      baselineValue: 45,
+      currentValue: 52,
+      delta: 7,
+      sampleDays: 88,
+      recordedAt: '2026-12-10T12:00:00.000Z',
+      schemaVersion: 1,
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({
+        'bogle_users/u-1/life_outcomes/sleep_hrv_90d_2026-12-10': entry,
+        'bogle_users/u-2/life_outcomes/sleep_hrv_90d_2026-12-10': { ...entry, delta: 99 },
+      })
+    );
+    expect(out['bogle_users/{uid}/life_outcomes']).toEqual([
+      { id: 'sleep_hrv_90d_2026-12-10', ...entry },
+    ]);
   });
 });

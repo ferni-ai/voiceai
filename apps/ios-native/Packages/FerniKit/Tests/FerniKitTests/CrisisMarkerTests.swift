@@ -7,11 +7,26 @@ import XCTest
 final class CrisisMarkerTests: XCTestCase {
     private let defaults = UserDefaults(suiteName: "crisis-\(UUID().uuidString)")!
     override func setUp() async throws { CrisisMarker.reset() }
+    override func tearDown() async throws { CrisisMarker.reset() }
 
-    func testTheServersCrisisSignalAndOnlyThatOne() {
+    func testTheServersCrisisSignalsAndOnlyThose() {
         XCTAssertTrue(CrisisMarker.isCrisisSignal(["type": "humanization_signal", "concernLevel": "crisis"]))
+        XCTAssertTrue(CrisisMarker.isCrisisSignal([
+            "type": "crisis_detected",
+            "severity": "high",
+            "indicators": ["self_harm"],
+        ]))
+        XCTAssertTrue(CrisisMarker.isCrisisSignal(["type": "crisis_detected"]))
+        XCTAssertTrue(CrisisMarker.isCrisisSignal([
+            "type": "emotional_intervention",
+            "trajectory": "spiral_down",
+            "shouldIntervene": true,
+        ]))
+        XCTAssertTrue(CrisisMarker.isCrisisSignal(["type": "emotional_intervention"]))
         XCTAssertFalse(CrisisMarker.isCrisisSignal(["type": "humanization_signal", "concernLevel": "elevated"]))
+        XCTAssertFalse(CrisisMarker.isCrisisSignal(["type": "humanization_signal", "concernLevel": "moderate"]))
         XCTAssertFalse(CrisisMarker.isCrisisSignal(["type": "expression_update", "concernLevel": "crisis"]))
+        XCTAssertFalse(CrisisMarker.isCrisisSignal(["type": "speech_state", "innerType": "speech_start"]))
         XCTAssertFalse(CrisisMarker.isCrisisSignal([:]))
     }
 
@@ -70,5 +85,34 @@ final class CrisisMarkerTests: XCTestCase {
         CrisisMarker.mark()
         let crisisKeys = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.lowercased().contains("crisis") }
         XCTAssertEqual(crisisKeys, [])
+    }
+
+    func testRemoteKillSwitchDisablesAndClearsActiveMarks() {
+        let ask = CheckInAsk(defaults: defaults)
+        ask.recordGoodCall(uid: "a")
+        XCTAssertTrue(CrisisMarker.isEnabled, "fail-safe default is enabled")
+
+        CrisisMarker.mark()
+        XCTAssertTrue(CrisisMarker.thisCall)
+        XCTAssertTrue(CrisisMarker.latestCallHadCrisis)
+        XCTAssertFalse(ask.shouldAsk(uid: "a"))
+
+        // Explicit server kill switch clears active marks and suppresses new ones.
+        CrisisMarker.setEnabled(false)
+        XCTAssertFalse(CrisisMarker.isEnabled)
+        XCTAssertFalse(CrisisMarker.thisCall)
+        XCTAssertFalse(CrisisMarker.latestCallHadCrisis)
+        XCTAssertTrue(ask.shouldAsk(uid: "a"))
+
+        CrisisMarker.mark()
+        XCTAssertFalse(CrisisMarker.thisCall)
+        XCTAssertFalse(CrisisMarker.latestCallHadCrisis)
+
+        // Re-enabling restores marking.
+        CrisisMarker.setEnabled(true)
+        XCTAssertTrue(CrisisMarker.isEnabled)
+        CrisisMarker.mark()
+        XCTAssertTrue(CrisisMarker.thisCall)
+        XCTAssertTrue(CrisisMarker.latestCallHadCrisis)
     }
 }

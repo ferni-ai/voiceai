@@ -19,6 +19,9 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { quirksAllowed, type PlayfulGateSnapshot } from '../integrations/quirk-gate.js';
+import { devilsAdvocateEnabled, type PlayfulFrictionDecision } from './playful-friction.js';
+import { getDevilsAdvocateLens } from './playful-friction-lenses.js';
 
 /** Sentence shape and the reaction to good news, hard news and an advice ask, per persona. */
 export const PERSONA_VOICE_LINES: Readonly<Record<string, string>> = {
@@ -45,10 +48,31 @@ export function personaVoiceOn(env: Env = process.env): boolean {
 /** The voice line for this persona, or '' when the flag is off, the persona has none, or the turn is careful. */
 export function personaVoiceNote(
   personaId: string | undefined,
-  opts: { careful?: boolean } = {},
+  opts: {
+    careful?: boolean;
+    playfulFriction?: PlayfulFrictionDecision | null;
+    devilsAdvocate?: boolean;
+    snapshot?: PlayfulGateSnapshot | null;
+  } = {},
   env: Env = process.env
 ): string {
-  if (!personaVoiceOn(env) || opts.careful || !personaId) return '';
-  const line = PERSONA_VOICE_LINES[personaId];
-  return line ? `${line} ${PRECEDENCE}` : '';
+  if (opts.careful || !personaId) return '';
+  const line = personaVoiceOn(env) ? PERSONA_VOICE_LINES[personaId] : undefined;
+  const base = line ? `${line} ${PRECEDENCE}` : '';
+  if (!devilsAdvocateEnabled(env)) return base;
+
+  let frictionSuffix = '';
+  if (opts.playfulFriction?.note) {
+    if (opts.snapshot === undefined || quirksAllowed(opts.snapshot)) {
+      frictionSuffix = opts.playfulFriction.note;
+    }
+  } else if (opts.devilsAdvocate && quirksAllowed(opts.snapshot)) {
+    const lens = getDevilsAdvocateLens(personaId);
+    if (lens) {
+      frictionSuffix = `[Devil's Advocate (${lens.label}): ${lens.promptLine}]`;
+    }
+  }
+
+  if (!frictionSuffix) return base;
+  return base ? `${base} ${frictionSuffix}` : frictionSuffix;
 }

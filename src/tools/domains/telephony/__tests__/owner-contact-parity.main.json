@@ -149,8 +149,8 @@
   "junk": {
     "turns": [
       {
-        "preview": "Nothing was dialed: \"12345\" isn't a valid US phone number.",
-        "placed": "Nothing was dialed: \"12345\" isn't a valid US phone number."
+        "preview": "Nothing was dialed: that isn't a valid US phone number (\"12345\").",
+        "placed": "Nothing was dialed: that isn't a valid US phone number (\"12345\")."
       }
     ],
     "dialed": [],

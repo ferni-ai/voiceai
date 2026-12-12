@@ -9,7 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isForgotten } from '../../../../memory/recall/session-recall.js';
 import { createFutureLetterStore } from '../../../../services/stores/future-letter-store.js';
 import type { ToolContext } from '../../../registry/types.js';
-import { letterToOffer, setFutureLetterPorts } from '../future-letters.js';
+import {
+  deliverDueLetter,
+  letterToOffer,
+  parseAudioCapsuleRef,
+  sealFutureLetter,
+  setFutureLetterPorts,
+  type AudioCapsuleRef,
+} from '../future-letters.js';
 import { futureSelfLetterDef } from '../life-planning-games.js';
 
 // A Firestore fake with only the calls the store makes.
@@ -183,5 +190,52 @@ describe("Jordan's hello offers a due letter (FUTURE_LETTER_OPENER)", () => {
     expect(await letterToOffer({ ...jordan, personaId: 'ferni' }, due, ON)).toBeUndefined();
     owner = false;
     expect(await letterToOffer(jordan, due, ON)).toBeUndefined();
+  });
+});
+
+describe('backward-compatible audioCapsuleRef metadata on FutureLetter', () => {
+  const capsuleRef: AudioCapsuleRef = {
+    capsuleId: 'cap-2026-01',
+    durationSec: 30,
+    codec: 'pcm_s16le_24k',
+    recordedAt: WRITTEN.toISOString(),
+  };
+
+  it('persists and hydrates optional audioCapsuleRef while keeping legacy letters untouched', async () => {
+    const legacy = await sealFutureLetter(
+      { userId: 'u1', sessionId: 's1' },
+      BODY,
+      new Date(WRITTEN.getTime() + 30 * DAY),
+      WRITTEN
+    );
+    expect(legacy.kept).toBe(true);
+    if (legacy.kept) expect(legacy.letter.audioCapsuleRef).toBeUndefined();
+
+    const withAudio = await sealFutureLetter(
+      { userId: 'u1', sessionId: 's1' },
+      'Voice note for six months from now',
+      new Date(WRITTEN.getTime() + 180 * DAY),
+      WRITTEN,
+      capsuleRef
+    );
+    expect(withAudio.kept).toBe(true);
+    if (withAudio.kept) expect(withAudio.letter.audioCapsuleRef).toEqual(capsuleRef);
+
+    // Advance past 180 days: deliver first (30d legacy), then second (180d with audioCapsuleRef).
+    vi.setSystemTime(new Date(WRITTEN.getTime() + 181 * DAY));
+    const first = await deliverDueLetter({ userId: 'u1', sessionId: 's1' });
+    expect(first?.audioCapsuleRef).toBeUndefined();
+    const second = await deliverDueLetter({ userId: 'u1', sessionId: 's1' });
+    expect(second?.audioCapsuleRef).toEqual(capsuleRef);
+  });
+
+  it('drops malformed audioCapsuleRef safely at the boundary', () => {
+    expect(parseAudioCapsuleRef(undefined)).toBeUndefined();
+    expect(parseAudioCapsuleRef(null)).toBeUndefined();
+    expect(parseAudioCapsuleRef({ ...capsuleRef, durationSec: -5 })).toBeUndefined();
+    expect(parseAudioCapsuleRef({ ...capsuleRef, codec: 'mp3' })).toBeUndefined();
+    expect(parseAudioCapsuleRef({ ...capsuleRef, capsuleId: '   ' })).toBeUndefined();
+    expect(parseAudioCapsuleRef({ ...capsuleRef, recordedAt: 'not-a-date' })).toBeUndefined();
+    expect(parseAudioCapsuleRef(capsuleRef)).toEqual(capsuleRef);
   });
 });

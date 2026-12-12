@@ -64,6 +64,7 @@ import {
 } from './maintenance-jobs.js';
 
 import { handleDeliverReminders } from './reminder-jobs.js';
+import { handleMemoryValidity } from './memory-validity-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
 import {
@@ -248,6 +249,10 @@ async function dispatchJob(
 
     case '/api/jobs/memory-health-check':
       await handleMemoryHealthCheck(res);
+      return true;
+
+    case '/api/jobs/memory-validity':
+      await handleMemoryValidity(req, res);
       return true;
 
     case '/api/jobs/deliver-reminders':

@@ -167,7 +167,12 @@ export function harness(opts: HarnessOptions) {
     conductor.onTransition({ from: state, to, event: 'test', at: clock.now() }, ctx);
     state = to;
   };
-  const setContext = (patch: { mood?: Mood; attempt?: number }): void => {
+  const setContext = (patch: {
+    mood?: Mood;
+    attempt?: number;
+    suppressPlayfulSounds?: boolean;
+    suppressCelebrations?: boolean;
+  }): void => {
     ctx = { ...ctx, ...patch };
     conductor.onContext(ctx);
   };

@@ -19,6 +19,7 @@ import {
   type NeverSilentSession,
 } from './never-silent.js';
 import { createToolWait, toolWaitOn, withToolWait } from './never-silent-tool-wait.js';
+import { hasActiveMindPacedBridge } from '../cognition/dual-process/non-blocking-wiring.js';
 
 const log = getLogger();
 
@@ -56,6 +57,7 @@ export function installNeverSilent(
   const wait = toolWaitOn(env)
     ? createToolWait({
         ...shared,
+        bridgeActive: () => hasActiveMindPacedBridge(session),
         waitMs: hangMs(env),
         log: (fields) => log.warn({ sessionId, ...fields }, 'NEVER_SILENT_FALLBACK'),
       })

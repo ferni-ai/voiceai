@@ -41,6 +41,7 @@ import { blocksGenericCheckIns } from './grounded-checkin.js';
 import { pushInAppIfOn } from './in-app-push.js';
 import { claimDailySend, releaseDailySend } from './daily-send-claim.js';
 import { skipReasonCounts, type SchedulerResult } from './scheduler-report.js';
+import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
 
 const log = createLogger({ module: 'AutomatedScheduler' });
 
@@ -224,9 +225,22 @@ async function processCandidate(
   }
 
   // Generate personalized content (allowlisted users: the proactive writer)
-  const content = proactive
+  const rawContent = proactive
     ? await proactive.content()
     : await generatePersonalizedContent(userContext, outreachType, channel);
+  const compileCh = channel === 'voice_call' ? 'voicemail' : channel;
+  const content = isOutreachVoiceCompilerOn()
+    ? {
+        ...rawContent,
+        text: compileOutreachMessage({
+          personaId: rawContent.personaId,
+          channel: compileCh,
+          surface: 'daily-outreach',
+          draft: rawContent.text,
+          userName: name,
+        }).text,
+      }
+    : rawContent;
 
   // A retried run must not send twice (daily-send-claim.ts).
   const claim = await claimDailySend(userId, now);
@@ -446,13 +460,7 @@ export function isInQuietHours(candidate: UserOutreachCandidate): boolean {
   return quietWithSaved(new Date(), window, [zone], candidate);
 }
 
-// ============================================================================
 // RECORD KEEPING
-// ============================================================================
-
-/**
- * Record that outreach was sent
- */
 async function recordOutreachSent(
   userId: string,
   channel: DeliveryChannel,
@@ -474,10 +482,7 @@ async function recordOutreachSent(
   }
 }
 
-// ============================================================================
 // CLOUD SCHEDULER ENDPOINT
-// ============================================================================
-
 /**
  * The scheduled daily run. Callers must have authenticated the request
  * (outreach.routes.ts accepts Cloud Scheduler's OIDC token or an admin); a
