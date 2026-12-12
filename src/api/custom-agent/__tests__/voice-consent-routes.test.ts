@@ -18,7 +18,7 @@ const limits = vi.hoisted(() => ({
 }));
 vi.mock('../../journal-transcribe-limits.js', () => limits);
 
-const { handleVoiceConsentRoute, isVoiceConsentPath } = await import('../voice-consent-routes.js');
+const { handleVoiceConsentRoute } = await import('../voice-consent-routes.js');
 
 function post(body: unknown) {
   const req = new EventEmitter() as IncomingMessage;
@@ -65,10 +65,12 @@ const VERIFY = ['agent-1', 'voice', 'consent', 'consent-1', 'verify'];
 afterEach(() => vi.unstubAllEnvs());
 
 describe('voice consent routes', () => {
-  it('match only voice/consent paths', () => {
-    expect(isVoiceConsentPath(START)).toBe(true);
-    expect(isVoiceConsentPath(VERIFY)).toBe(true);
-    expect(isVoiceConsentPath(['agent-1', 'voice', 'clone'])).toBe(false);
+  it('leave paths outside voice/consent to the router', async () => {
+    vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
+    const { req, res } = post({});
+    expect(
+      await handleVoiceConsentRoute(req, res, USER, ['agent-1', 'voice', 'clone'], deps())
+    ).toBe(false);
   });
 
   it('answer 404 with the flag off, before asking who the account is', async () => {

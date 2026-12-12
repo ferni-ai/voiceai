@@ -33,7 +33,7 @@ import {
 } from './heard-words.js';
 
 /** Plain, distinct words that speech to text gets right and nobody says by accident. */
-export const CHECK_WORDS: readonly string[] = (
+const CHECK_WORDS: readonly string[] = (
   'apple bridge candle desert eagle forest garden harbor island jacket kettle ' +
   'lemon meadow needle orange pepper rabbit saddle tiger velvet window yellow ' +
   'anchor basket cactus dolphin feather ginger hammer iceberg jungle ladder ' +

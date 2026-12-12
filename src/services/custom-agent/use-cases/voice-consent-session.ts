@@ -24,8 +24,8 @@ import type { VoiceConsentStore } from '../ports/voice-consent-store.js';
 
 const log = createLogger({ module: 'VoiceConsentSession' });
 
-export const CONSENT_TTL_MS = 15 * 60 * 1000;
-export const MAX_CONSENT_ATTEMPTS = 5;
+const CONSENT_TTL_MS = 15 * 60 * 1000;
+const MAX_CONSENT_ATTEMPTS = 5;
 
 export interface VoiceConsentDeps {
   /** The signed-in account's own name (its display name), or null when it has none. */
@@ -63,7 +63,7 @@ export type VerifyConsentResult =
     };
 
 /** Today as a reader in `timeZone` says it ("December 12, 2026"). */
-export function spokenDateFor(now: number, timeZone: string | undefined): string {
+function spokenDateFor(now: number, timeZone: string | undefined): string {
   const format = (zone: string): string =>
     new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: zone }).format(now);
   try {

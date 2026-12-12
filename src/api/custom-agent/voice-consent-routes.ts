@@ -72,7 +72,7 @@ function productionDeps(): VoiceConsentDeps | null {
 }
 
 /** Whether the path is a consent route: [agentId, 'voice', 'consent', ...]. */
-export function isVoiceConsentPath(segments: readonly string[]): boolean {
+function isVoiceConsentPath(segments: readonly string[]): boolean {
   return segments.length >= 3 && segments[1] === 'voice' && segments[2] === 'consent';
 }
 

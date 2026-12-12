@@ -4,9 +4,6 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
-  CONSENT_TTL_MS,
-  MAX_CONSENT_ATTEMPTS,
-  spokenDateFor,
   startVoiceConsent,
   verifyVoiceConsent,
   type VoiceConsentDeps,
@@ -14,6 +11,9 @@ import {
 import { claimOutcome, type VoiceConsentRecord } from '../../domain/voice-consent-record.js';
 import type { VoiceConsentStore } from '../../ports/voice-consent-store.js';
 
+/** The rule under test: a consent lasts 15 minutes and allows 5 tries. */
+const CONSENT_TTL_MS = 15 * 60 * 1000;
+const MAX_CONSENT_ATTEMPTS = 5;
 const READING = { audio: Buffer.from('a'), mimeType: 'audio/webm' };
 const NOW = Date.UTC(2026, 11, 12, 15, 0); // 10:00 in New York, Dec 12
 
@@ -129,12 +129,17 @@ describe('startVoiceConsent', () => {
   });
 });
 
-describe('spokenDateFor', () => {
-  it("says the reader's date, and today in UTC for an unknown zone", () => {
+describe('the spoken date', () => {
+  it("is the reader's date, and today in UTC for an unknown zone", async () => {
     const lateEvening = Date.UTC(2026, 11, 13, 2, 0); // Dec 12, 21:00 in New York
-    expect(spokenDateFor(lateEvening, 'America/New_York')).toBe('December 12, 2026');
-    expect(spokenDateFor(lateEvening, 'Not/AZone')).toBe('December 13, 2026');
-    expect(spokenDateFor(lateEvening, undefined)).toBe('December 13, 2026');
+    const d = deps({ now: () => lateEvening });
+    const dateIn = async (timeZone: string | undefined): Promise<string | undefined> => {
+      const result = await startVoiceConsent(d, 'uid-1', 'agent-1', { forWhom: 'self', timeZone });
+      return result.ok ? /Today is ([^.]+)\./.exec(result.text)?.[1] : undefined;
+    };
+    expect(await dateIn('America/New_York')).toBe('December 12, 2026');
+    expect(await dateIn('Not/AZone')).toBe('December 13, 2026');
+    expect(await dateIn(undefined)).toBe('December 13, 2026');
   });
 });
 
