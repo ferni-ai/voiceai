@@ -109,10 +109,10 @@ export class DeclarationCache {
       return cached;
     }
     const converted = this.convert(toolCtx);
-    const declarations = arrival
-      ? inArrivalOrder(converted, toolCtx)
-      : canonical
-        ? canonicalizeDeclarations(converted)
+    const declarations = canonical
+      ? canonicalizeDeclarations(converted)
+      : arrival
+        ? inArrivalOrder(converted, toolCtx)
         : stable
           ? essentialFirst(converted)
           : converted;

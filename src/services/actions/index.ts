@@ -8,6 +8,7 @@
  */
 
 export {
+  bridgeConfirmedOutboundExecution,
   bridgeOutboundToolCheck,
   bridgeTrustLevelCheck,
   isUnifiedActionGateEnabled,

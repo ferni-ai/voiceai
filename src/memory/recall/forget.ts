@@ -188,15 +188,12 @@ export async function forgetTopic(
 }
 
 /**
- * Whether the graph sync may have copied a dynamic fact. Facts are written
- * with syncedToSpanner false and copied only when the sync sets it true; a
- * forgotten fact is reset to false while its copy waits to be removed. So
- * only a live fact still at false is known to have no copy.
+ * Whether a separate graph store may still hold a copy of a dynamic fact.
+ * Spanner graph sync was retired (#3711; no Spanner instance exists), so
+ * dynamic_facts no longer block hard deletion waiting on syncedToSpanner.
  */
-export function mayHaveGraphCopy(ref: StoredFactRef): boolean {
-  if (ref.collection !== 'dynamic_facts') return false;
-  const live = ref.data.forgottenAt === undefined || ref.data.forgottenAt === null;
-  return !(live && ref.data.syncedToSpanner === false);
+export function mayHaveGraphCopy(_ref: StoredFactRef): boolean {
+  return false;
 }
 
 /** Facts deleted per transaction (well under Firestore's 500 writes per commit). */
