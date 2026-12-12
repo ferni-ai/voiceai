@@ -25,7 +25,7 @@ export interface LiveProsodyCallbacks {
 }
 
 export class LiveProsodyUpdater {
-  private lastRunAt = 0;
+  private lastRunAt: number | null = null;
   private inFlight = false;
 
   maybeUpdate(
@@ -34,6 +34,10 @@ export class LiveProsodyUpdater {
     now = Date.now()
   ): void {
     if (!prosodyAnalyzer || !callbacks.userData || this.inFlight) return;
+    if (this.lastRunAt === null) {
+      this.lastRunAt = now;
+      return;
+    }
     if (now - this.lastRunAt < LIVE_ANALYSIS_INTERVAL_MS) return;
     this.lastRunAt = now;
     this.inFlight = true;
