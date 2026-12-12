@@ -77,9 +77,25 @@ export {
 // UNIFIED INITIALIZATION
 // ============================================================================
 
-import { initializeSMSDelivery, type SMSDeliveryConfig } from './sms-delivery.js';
-import { initializePushNotifications, type PushNotificationConfig } from './push-notifications.js';
+import {
+  initializeSMSDelivery,
+  isSMSDeliveryAvailable,
+  sendSMS,
+  type SMSDeliveryConfig,
+  type SMSMessage,
+} from './sms-delivery.js';
+import {
+  initializePushNotifications,
+  isPushNotificationsAvailable,
+  sendPushNotification,
+  type PushNotificationConfig,
+} from './push-notifications.js';
+import { sendEmail, isEmailDeliveryAvailable } from './email-delivery.js';
 import { startQueueProcessor, stopQueueProcessor } from './delivery-tracker.js';
+import { hasPushDevice } from './push-reach.js';
+import { getFirestoreClient } from '../firestore-persistence.js';
+import { sharedHeld } from '../minor-care-shared-hold.js';
+import { heldSender } from '../checkin-replies.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 
 const log = getLogger().child({ module: 'delivery' });
@@ -134,14 +150,6 @@ export function initializeDeliveryServices(config: DeliveryConfig): void {
 // UNIFIED DELIVERY FUNCTION
 // ============================================================================
 
-import { sendSMS, isSMSDeliveryAvailable, type SMSMessage } from './sms-delivery.js';
-import { sendEmail, isEmailDeliveryAvailable } from './email-delivery.js';
-import { sendPushNotification, isPushNotificationsAvailable } from './push-notifications.js';
-import { hasPushDevice } from './push-reach.js';
-import { getFirestoreClient } from '../firestore-persistence.js';
-import { sharedHeld } from '../minor-care-shared-hold.js';
-import { heldSender } from '../checkin-replies.js';
-
 /** MINOR_CARE_SHARED_HOLD: the account, or the number, is held by a call (in any process). */
 const HELD = 'held (MINOR_CARE)';
 
@@ -176,7 +184,7 @@ export async function deliverOutreach(
 
   try {
     switch (channel) {
-      case 'sms':
+      case 'sms': {
         if (!isSMSDeliveryAvailable()) {
           return { success: false, channel, error: 'SMS delivery not available' };
         }
@@ -201,8 +209,9 @@ export async function deliverOutreach(
           messageId: smsResult.messageSid,
           error: smsResult.error,
         };
+      }
 
-      case 'email':
+      case 'email': {
         if (!isEmailDeliveryAvailable()) {
           return { success: false, channel, error: 'Email delivery not available' };
         }
@@ -224,8 +233,9 @@ export async function deliverOutreach(
           messageId: sendResult.messageId,
           error: sendResult.error,
         };
+      }
 
-      case 'push':
+      case 'push': {
         if (!(await hasPushDevice(userId))) {
           return { success: false, channel, error: 'No push device registered', unreachable: true };
         }
@@ -247,6 +257,7 @@ export async function deliverOutreach(
           messageId: firstSuccess?.messageId,
           error: pushResults.every((r) => !r.success) ? 'All push notifications failed' : undefined,
         };
+      }
 
       case 'call':
         // Initiate proactive voice call via conversational call service
@@ -357,4 +368,60 @@ export function shutdownDeliveryServices(): void {
   stopQueueProcessor();
   initialized = false;
   log.info('Delivery services shut down');
+}
+
+export interface LiveKitSipConferencePort {
+  readonly addSipParticipant: (params: {
+    readonly roomName: string;
+    readonly sipTrunkId: string;
+    readonly destinationNumber: string;
+    readonly participantIdentity: string;
+    readonly participantName: string;
+  }) => Promise<{ readonly participantId: string; readonly sipCallId?: string }>;
+  readonly speakBriefingWhisper?: (
+    roomName: string,
+    ownerIdentity: string,
+    summary: string
+  ) => Promise<void>;
+  readonly removeAgentFromRoom?: (roomName: string, agentIdentity: string) => Promise<void>;
+}
+
+/**
+ * Approved LiveKit SIP conference gateway adapter (L4, invoked only behind
+ * `UnifiedActionGate` from `WarmConferenceCallManager`).
+ */
+export function createLiveKitSipConferencePort(config: {
+  readonly livekitUrl: string;
+  readonly livekitApiKey: string;
+  readonly livekitApiSecret: string;
+}): LiveKitSipConferencePort {
+  return {
+    addSipParticipant: async (params) => {
+      const { SipClient } = await import('livekit-server-sdk');
+      const client = new SipClient(
+        config.livekitUrl,
+        config.livekitApiKey,
+        config.livekitApiSecret
+      );
+      const participant = await client.createSipParticipant(
+        params.sipTrunkId,
+        params.destinationNumber,
+        params.roomName,
+        {
+          participantIdentity: params.participantIdentity,
+          participantName: params.participantName,
+        }
+      );
+      return { participantId: participant.participantId, sipCallId: participant.sipCallId };
+    },
+    removeAgentFromRoom: async (roomName, agentIdentity) => {
+      const { RoomServiceClient } = await import('livekit-server-sdk');
+      const rooms = new RoomServiceClient(
+        config.livekitUrl,
+        config.livekitApiKey,
+        config.livekitApiSecret
+      );
+      await rooms.removeParticipant(roomName, agentIdentity);
+    },
+  };
 }

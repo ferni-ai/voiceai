@@ -351,9 +351,13 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
   }
 
   // On-behalf phone call: Ferni can hang up after a goodbye or a voicemail
-  const { createEndCallTool, END_CALL } = await import('../outbound-call/call-control.js');
-  const endCallTool = createEndCallTool(sessionId);
-  if (endCallTool) sessionTools = { ...(sessionTools ?? {}), [END_CALL]: endCallTool };
+  const cc = await import('../outbound-call/call-control.js');
+  const endCallTool = cc.createEndCallTool(sessionId);
+  if (endCallTool) {
+    sessionTools = cc.sanitizeOutboundCallTools(sessionId, { ...(sessionTools ?? {}), [cc.END_CALL]: endCallTool });
+    const telephonyV2 = cc.createOutboundCallTelephonyV2(sessionId);
+    if (telephonyV2) userData.telephonyV2 = telephonyV2;
+  }
 
   // Create agent
   const { FerniAgent } = ferniAgentModule;

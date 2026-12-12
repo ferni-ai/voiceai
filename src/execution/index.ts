@@ -31,9 +31,20 @@ import {
 import { FirestoreExecutionStore } from './firestore-execution-store.js';
 import type { SagaExecutionResult, StepHandlerSet } from './types.js';
 import { AIWorkflowStore, InMemoryExecutionStore } from './workflow-store.js';
+import {
+  executeBrowserErrand,
+  isBrowserErrandWorkerEnabled,
+  type BrowserErrandRequest,
+} from './browser-worker/index.js';
 
-export { DurableWorkflowRunner, isDurableWorkflowEngineEnabled, isSagaCompensatingRollbackEnabled };
-export type { DurableAppointmentRecord };
+export {
+  DurableWorkflowRunner,
+  executeBrowserErrand,
+  isBrowserErrandWorkerEnabled,
+  isDurableWorkflowEngineEnabled,
+  isSagaCompensatingRollbackEnabled,
+};
+export type { BrowserErrandRequest, DurableAppointmentRecord };
 
 let sharedRunner: DurableWorkflowRunner | null = null;
 
