@@ -7,7 +7,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import { flagOn } from '../../../config/env-flag.js';
-import { bridgeOutboundToolCheck } from '../../../services/actions/index.js';
 import { outlookConnectOn } from '../../../services/calendar/providers/outlook-state.js';
 import { deleteEvent, getEventById, updateEvent } from '../../../services/calendar/index.js';
 import {
@@ -70,13 +69,6 @@ export async function routeWriteToProvider(
   if (!allWrites && !outlookConnectOn()) return null;
   const provider = await connectedWriteProvider(userId);
   if (!provider || (!allWrites && provider !== 'outlook')) return null;
-
-  const bridged = bridgeOutboundToolCheck({
-    toolId,
-    userId,
-    args: (params && typeof params === 'object' ? params : {}) as Record<string, unknown>,
-  });
-  if (bridged.delegated && bridged.refusal) return bridged.refusal;
 
   if (toolId === 'createCalendarEvent') {
     return createOnConnected(userId, provider, params as CreateParams, ctx);

@@ -20,11 +20,15 @@
 
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
 import {
+  bridgeConfirmedOutboundExecution,
   bridgeOutboundToolCheck,
   isUnifiedActionGateEnabled,
 } from '../../services/actions/index.js';
 import {
   isOutreachConfirmOn,
+  ownerKnown,
+  PLAN_ONLY,
+  speakerIsNotOwner,
   testAccountReply,
   withOutreachConfirmation,
   type ConfirmSpec,
@@ -199,23 +203,45 @@ const ACTION_GATE_EXTRA_LOWER: ReadonlySet<string> = new Set(
 type SessionRunOpts =
   | {
       ctx?: {
+        session?: object;
         userData?: {
           userId?: unknown;
-          ownerKnown?: unknown;
-          speakerIsNotOwner?: unknown;
         };
       };
     }
   | undefined;
 
 /**
- * Flag-gated UnifiedActionGate check on live tool execution.
- * No-op when UNIFIED_ACTION_GATE is off (default).
+ * Generic spoken-confirmation spec for Class B external write/send tools
+ * (`ACTION_GATE_EXTRA_TOOLS`) activated only when `UNIFIED_ACTION_GATE=on`.
  */
-function withUnifiedActionGate(def: ToolDefinition): ToolDefinition {
+function extraActionGateConfirmSpec(toolId: string): ConfirmSpec {
+  return {
+    prepare: async (args) => {
+      const label =
+        typeof args.title === 'string' && args.title.trim()
+          ? `${toolId}: "${args.title.trim()}"`
+          : typeof args.summary === 'string' && args.summary.trim()
+            ? `${toolId}: "${args.summary.trim()}"`
+            : toolId;
+      return { args, readBack: label };
+    },
+  };
+}
+
+/**
+ * Flag-gated UnifiedActionGate wrapper placed INSIDE `withOutreachConfirmation`.
+ *
+ * - No-op when `UNIFIED_ACTION_GATE` is off (default).
+ * - Passes `PLAN_ONLY` dry-run previews and `!spec.applies(args)` calls through.
+ * - Reads real speaker identity from `ownerKnown(session)` / `speakerIsNotOwner(session)`
+ *   (registered by `outreachConfirmListeners`).
+ * - Runs `UnifiedActionGate`'s full `propose -> confirm -> authorizeAndExecute` lifecycle:
+ *   verified owners who confirmed via `withOutreachConfirmation` execute cleanly, while
+ *   unverified/callee/unconfirmed callers fail closed.
+ */
+function withUnifiedActionGate(def: ToolDefinition, spec?: ConfirmSpec): ToolDefinition {
   if (actionGatedDefs.has(def)) return def;
-  const isTracked = Object.hasOwn(OUTBOUND_TOOLS, def.id) || ACTION_GATE_EXTRA_TOOLS.has(def.id);
-  if (!isTracked) return def;
 
   const wrapped: ToolDefinition = {
     ...def,
@@ -225,24 +251,61 @@ function withUnifiedActionGate(def: ToolDefinition): ToolDefinition {
       const execute = (tool as { execute: Execute }).execute.bind(tool);
       const run = async (args: Record<string, unknown>, opts?: unknown): Promise<unknown> => {
         if (!isUnifiedActionGateEnabled()) return execute(args, opts);
+        if ((args as Record<symbol, unknown> | undefined)?.[PLAN_ONLY]) return execute(args, opts);
+        if (spec?.applies && !spec.applies(args)) return execute(args, opts);
         if (isSyntheticUserId(ctx.userId)) return execute(args, opts);
-        const userData = (opts as SessionRunOpts)?.ctx?.userData;
+        const runOpts = opts as SessionRunOpts;
+        const session = runOpts?.ctx?.session;
+        const userData = runOpts?.ctx?.userData;
         const callerId = typeof userData?.userId === 'string' ? userData.userId : ctx.userId;
-        const speakerIsNotOwner = userData?.speakerIsNotOwner === true;
-        const speakerVerified = userData?.ownerKnown === true && !speakerIsNotOwner;
-        const bridged = bridgeOutboundToolCheck({
-          toolId: def.id,
-          userId: callerId ?? '',
-          args: args ?? {},
-          safety: {
-            speakerVerified,
-            actorKind: speakerIsNotOwner ? 'callee' : speakerVerified ? 'owner' : 'unverified',
+        const calleeSpeaker = session !== undefined && speakerIsNotOwner(session);
+        const speakerVerified = ownerKnown(session) && !calleeSpeaker;
+        const actorKind = calleeSpeaker ? 'callee' : speakerVerified ? 'owner' : 'unverified';
+        const bridged = await bridgeConfirmedOutboundExecution(
+          {
+            toolId: def.id,
+            userId: callerId ?? '',
+            args: args ?? {},
+            safety: { speakerVerified, actorKind },
+            confirmed: isOutreachConfirmOn(),
           },
-        });
-        if (bridged.delegated && bridged.refusal) return bridged.refusal;
-        return execute(args, opts);
+          async () => execute(args, opts)
+        );
+        if (!bridged.delegated) return execute(args, opts);
+        if (bridged.refusal) return bridged.refusal;
+        return bridged.value;
       };
       return { ...tool, execute: run } as Tool;
+    },
+  };
+  actionGatedDefs.add(wrapped);
+  return wrapped;
+}
+
+/**
+ * Wraps a Class B external write/send tool so legacy execution is byte-identical
+ * when `UNIFIED_ACTION_GATE` is off, and runs through `withOutreachConfirmation` +
+ * `withUnifiedActionGate` when `UNIFIED_ACTION_GATE=on`.
+ */
+function withExtraActionGate(def: ToolDefinition): ToolDefinition {
+  if (actionGatedDefs.has(def)) return def;
+  const spec = extraActionGateConfirmSpec(def.id);
+  const gatedDef = withCallerChecks(
+    withOutreachConfirmation(withUnifiedActionGate(def, spec), spec)
+  );
+  const wrapped: ToolDefinition = {
+    ...def,
+    create: (ctx: ToolContext): Tool => {
+      const rawTool = def.create(ctx);
+      const gatedTool = gatedDef.create(ctx);
+      type Execute = (a: unknown, o?: unknown) => Promise<unknown>;
+      const rawExec = (rawTool as { execute: Execute }).execute.bind(rawTool);
+      const gatedExec = (gatedTool as { execute: Execute }).execute.bind(gatedTool);
+      const run = async (args: Record<string, unknown>, opts?: unknown): Promise<unknown> => {
+        if (!isUnifiedActionGateEnabled()) return rawExec(args, opts);
+        return gatedExec(args, opts);
+      };
+      return { ...rawTool, execute: run } as Tool;
     },
   };
   actionGatedDefs.add(wrapped);
@@ -284,10 +347,15 @@ function withCallerChecks(def: ToolDefinition): ToolDefinition {
 
 /** The definition, wrapped to wait for the caller's yes if it reaches a third party. */
 export function gateOutboundTool(def: ToolDefinition): ToolDefinition {
-  if ((def as unknown as Record<symbol, unknown>)[CHECKED]) return withUnifiedActionGate(def);
+  if ((def as unknown as Record<symbol, unknown>)[CHECKED] || actionGatedDefs.has(def)) return def;
   const spec = Object.hasOwn(OUTBOUND_TOOLS, def.id) ? OUTBOUND_TOOLS[def.id] : undefined;
-  const base = spec ? withCallerChecks(withOutreachConfirmation(def, spec)) : def;
-  return withUnifiedActionGate(base);
+  if (spec) {
+    return withCallerChecks(withOutreachConfirmation(withUnifiedActionGate(def, spec), spec));
+  }
+  if (ACTION_GATE_EXTRA_TOOLS.has(def.id)) {
+    return withExtraActionGate(def);
+  }
+  return def;
 }
 
 /** Names the executor path (agents/shared/tool-executors) runs that reach a third party. */
