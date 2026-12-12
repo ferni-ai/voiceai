@@ -21,9 +21,10 @@ import {
   type ActivityEvent,
 } from '../../../services/admin-activity.js';
 import { getBetterThanHumanTelemetry } from '../../../services/analytics/better-than-human-telemetry.js';
+import { readConversationCountsFromBq } from '../../../services/analytics/bq-admin-reader.js';
 import { calculatePeriodAnalytics } from '../../../services/outreach/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { rateLimit, requireAuth } from '../../auth-middleware.js';
+import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 
 const log = createLogger({ module: 'AdminDashboardAPI' });
@@ -92,8 +93,8 @@ export async function handleAdminDashboardRoutes(
     return true;
   }
 
-  // All dashboard routes require auth (allow dev mode)
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // All dashboard routes require admin auth
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   // Get the path after the base path
@@ -241,11 +242,12 @@ interface AggregatedStats {
 
 async function getAggregatedStats(): Promise<AggregatedStats> {
   // Fetch from various sources (all async now)
-  const [agentStats, evalStats, trustStats, systemStats] = await Promise.all([
+  const [agentStats, evalStats, trustStats, systemStats, bqConversations] = await Promise.all([
     getAgentStats(),
     getEvalOpsStats(),
     getTrustStats(),
     getSystemStats(),
+    readConversationCountsFromBq(),
   ]);
 
   const outreach7 = calculatePeriodAnalytics(7);
@@ -254,9 +256,8 @@ async function getAggregatedStats(): Promise<AggregatedStats> {
 
   return {
     agents: agentStats,
-    // No conversation store feeds this yet (plan row 3). It was sessions x10 and x50, and
-    // always trending up: not measured, so null and no trend.
-    conversations: { today: null, thisWeek: null, trend: 'neutral' },
+    // Backed by BigQuery ferni_events (turn_metrics + call_events); honest null when BQ unavailable.
+    conversations: bqConversations ?? { today: null, thisWeek: null, trend: 'neutral' },
     evalops: evalStats,
     trust: trustStats,
     system: systemStats,
