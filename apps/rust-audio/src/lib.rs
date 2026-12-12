@@ -46,10 +46,12 @@ mod buffer_pool;
 mod feature_extraction;
 mod fft;
 mod nonverbal;
+mod paralinguistic_events;
 mod post_tts;
 mod post_tts_processor;
 mod pre_stt;
 mod sola;
+mod stage_timing;
 mod tempo;
 #[cfg(feature = "whisper")]
 mod stt;
@@ -65,10 +67,12 @@ pub use stt::{NativeWhisperStt, WhisperSttConfig, transcribe_whisper};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use wide::f32x8;
 
 use audio_processor::{AudioProcessor, AudioProcessorConfig, PitchTrend, ProcessorStats, ProsodyResult, FullProsodyFeatures};
+use paralinguistic_events::ParalinguisticEvent;
 
 // ============================================================================
 // LIBRARY INFO
@@ -98,6 +102,30 @@ pub fn get_library_info() -> LibraryInfo {
 // PROSODY RESULT (NAPI-compatible)
 // ============================================================================
 
+/// Streaming paralinguistic vocal event exposed over NAPI.
+#[napi(object)]
+pub struct NativeParalinguisticEvent {
+    /// "sigh" | "voice_crack_or_sob" | "genuine_laugh" | "nervous_laugh"
+    pub kind: String,
+    /// Confidence score (0..1)
+    pub confidence: f64,
+    /// Timestamp when detected (ms)
+    pub timestamp_ms: f64,
+    /// Event duration (ms)
+    pub duration_ms: f64,
+}
+
+impl From<ParalinguisticEvent> for NativeParalinguisticEvent {
+    fn from(ev: ParalinguisticEvent) -> Self {
+        Self {
+            kind: ev.kind.as_str().to_string(),
+            confidence: ev.confidence as f64,
+            timestamp_ms: ev.timestamp_ms as f64,
+            duration_ms: ev.duration_ms as f64,
+        }
+    }
+}
+
 /// Prosody analysis result from a single frame
 #[napi(object)]
 pub struct NativeProsodyResult {
@@ -121,6 +149,22 @@ pub struct NativeProsodyResult {
     pub pitch_trend: String,
     /// Timestamp of analysis (ms)
     pub timestamp_ms: f64,
+    /// Local cycle-to-cycle pitch perturbation (0..1)
+    pub jitter: f64,
+    /// Local cycle-to-cycle amplitude perturbation (0..1)
+    pub shimmer: f64,
+    /// Harmonics-to-Noise Ratio in dB
+    pub hnr_db: f64,
+    /// Dominant F0 tremor frequency in 3-8 Hz band (Hz)
+    pub f0_tremor_hz: f64,
+    /// Normalized F0 tremor modulation depth (0..1)
+    pub f0_tremor_depth: f64,
+    /// Acoustic breathiness (0..1)
+    pub breathiness: f64,
+    /// Spectral tilt in dB
+    pub spectral_tilt_db: f64,
+    /// Paralinguistic event emitted on this frame, if any
+    pub paralinguistic_event: Option<NativeParalinguisticEvent>,
 }
 
 impl From<ProsodyResult> for NativeProsodyResult {
@@ -140,6 +184,14 @@ impl From<ProsodyResult> for NativeProsodyResult {
                 PitchTrend::Stable => "stable".to_string(),
             },
             timestamp_ms: r.timestamp_ms as f64,
+            jitter: r.jitter as f64,
+            shimmer: r.shimmer as f64,
+            hnr_db: r.hnr_db as f64,
+            f0_tremor_hz: r.f0_tremor_hz as f64,
+            f0_tremor_depth: r.f0_tremor_depth as f64,
+            breathiness: r.breathiness as f64,
+            spectral_tilt_db: r.spectral_tilt_db as f64,
+            paralinguistic_event: r.paralinguistic_event.map(Into::into),
         }
     }
 }
@@ -165,6 +217,22 @@ pub struct NativeFullProsodyFeatures {
     pub speaking_ratio: f64,
     /// Number of pauses detected
     pub pause_count: u32,
+    /// Mean local jitter across voiced frames (0..1)
+    pub jitter: f64,
+    /// Mean local shimmer across voiced frames (0..1)
+    pub shimmer: f64,
+    /// Mean Harmonics-to-Noise Ratio (dB)
+    pub hnr_db: f64,
+    /// Dominant F0 tremor frequency (Hz)
+    pub f0_tremor_hz: f64,
+    /// Mean F0 tremor modulation depth (0..1)
+    pub f0_tremor_depth: f64,
+    /// Mean acoustic breathiness (0..1)
+    pub breathiness: f64,
+    /// Mean spectral tilt (dB)
+    pub spectral_tilt_db: f64,
+    /// Streaming paralinguistic events detected during the utterance
+    pub paralinguistic_events: Vec<NativeParalinguisticEvent>,
 }
 
 impl From<FullProsodyFeatures> for NativeFullProsodyFeatures {
@@ -179,8 +247,34 @@ impl From<FullProsodyFeatures> for NativeFullProsodyFeatures {
             duration_ms: f.duration_ms as f64,
             speaking_ratio: f.speaking_ratio as f64,
             pause_count: f.pause_count,
+            jitter: f.jitter as f64,
+            shimmer: f.shimmer as f64,
+            hnr_db: f.hnr_db as f64,
+            f0_tremor_hz: f.f0_tremor_hz as f64,
+            f0_tremor_depth: f.f0_tremor_depth as f64,
+            breathiness: f.breathiness as f64,
+            spectral_tilt_db: f.spectral_tilt_db as f64,
+            paralinguistic_events: f.paralinguistic_events.into_iter().map(Into::into).collect(),
         }
     }
+}
+
+/// Analyze a contiguous mono Float32 PCM buffer in 20 ms frames and return full prosody + voice quality + paralinguistic events.
+#[napi]
+pub fn analyze_paralinguistic_pcm(samples: Float32Array, sample_rate: u32) -> NativeFullProsodyFeatures {
+    let slice = samples.as_ref();
+    let sr = sample_rate.max(8000);
+    let mut processor = AudioProcessor::new(AudioProcessorConfig {
+        sample_rate: sr,
+        ..Default::default()
+    });
+    let frame_len = (sr / 50).max(160) as usize;
+    let mut ts_ms = 0u64;
+    for chunk in slice.chunks(frame_len) {
+        ts_ms += (chunk.len() as u64 * 1000) / sr as u64;
+        processor.process_frame_f32(chunk, ts_ms);
+    }
+    processor.get_full_features().into()
 }
 
 /// Processor statistics
@@ -1518,6 +1612,7 @@ impl From<ProcessingStats> for NativeProcessingStats {
 #[napi]
 pub struct NativePostTTSProcessor {
     processor: PostTTSProcessor,
+    timing: Option<Arc<stage_timing::SessionStageTiming>>,
 }
 
 #[napi]
@@ -1531,6 +1626,7 @@ impl NativePostTTSProcessor {
 
         Self {
             processor: PostTTSProcessor::new(processor_config),
+            timing: None,
         }
     }
 
@@ -1539,7 +1635,14 @@ impl NativePostTTSProcessor {
     pub fn with_defaults() -> Self {
         Self {
             processor: PostTTSProcessor::with_defaults(),
+            timing: None,
         }
+    }
+
+    /// Bind lock-free per-session microsecond stage timing once at session init.
+    #[napi]
+    pub fn attach_timing_session(&mut self, session_id: String) {
+        self.timing = Some(stage_timing::get_or_create_session(&session_id));
     }
 
     /// Process a frame of audio samples in-place
@@ -1556,7 +1659,13 @@ impl NativePostTTSProcessor {
         mut samples: Float32Array,
         is_last_frame: bool,
     ) -> NativeProcessingStats {
+        let started = Instant::now();
         let stats = self.processor.process_frame(samples.as_mut(), is_last_frame);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_post_tts_us(us);
         stats.into()
     }
 
@@ -1773,6 +1882,7 @@ impl From<RustPreSTTStats> for NativePreSTTStats {
 #[napi]
 pub struct NativePreSTTProcessor {
     processor: PreSTTProcessor,
+    timing: Option<Arc<stage_timing::SessionStageTiming>>,
 }
 
 #[napi]
@@ -1786,6 +1896,7 @@ impl NativePreSTTProcessor {
 
         Self {
             processor: PreSTTProcessor::new(processor_config),
+            timing: None,
         }
     }
 
@@ -1794,6 +1905,7 @@ impl NativePreSTTProcessor {
     pub fn with_defaults() -> Self {
         Self {
             processor: PreSTTProcessor::with_defaults(),
+            timing: None,
         }
     }
 
@@ -1802,7 +1914,14 @@ impl NativePreSTTProcessor {
     pub fn for_twilio() -> Self {
         Self {
             processor: PreSTTProcessor::for_twilio(),
+            timing: None,
         }
+    }
+
+    /// Bind lock-free per-session microsecond stage timing once at session init.
+    #[napi]
+    pub fn attach_timing_session(&mut self, session_id: String) {
+        self.timing = Some(stage_timing::get_or_create_session(&session_id));
     }
 
     /// Process a frame of Float32 audio
@@ -1812,7 +1931,13 @@ impl NativePreSTTProcessor {
     /// @returns Enhanced audio samples (may be longer if bandwidth extended)
     #[napi]
     pub fn process_frame(&mut self, samples: Float32Array, is_speech: bool) -> Float32Array {
+        let started = Instant::now();
         let result = self.processor.process(samples.as_ref(), is_speech);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_pre_stt_us(us);
         Float32Array::new(result)
     }
 
@@ -1823,7 +1948,13 @@ impl NativePreSTTProcessor {
     /// @returns Enhanced audio as Float32Array (normalized -1 to 1)
     #[napi]
     pub fn process_frame_i16(&mut self, samples: Int16Array, is_speech: bool) -> Float32Array {
+        let started = Instant::now();
         let result = self.processor.process_i16(samples.as_ref(), is_speech);
+        let us = stage_timing::elapsed_us(started);
+        self.timing
+            .as_deref()
+            .unwrap_or(stage_timing::default_timing())
+            .record_pre_stt_us(us);
         Float32Array::new(result)
     }
 
@@ -1887,6 +2018,52 @@ pub fn reset_agc(session_id: String) -> bool {
 #[napi]
 pub fn remove_agc(session_id: String) -> bool {
     SESSION_AGC.lock().unwrap().remove(&session_id).is_some()
+}
+
+// ============================================================================
+// DSP STAGE TIMING (Lock-Free Atomic Microsecond Accumulators)
+// ============================================================================
+
+/// Microsecond timing snapshot across pre-STT, post-TTS, and tempo DSP stages.
+#[napi(object)]
+pub struct NativeStageTiming {
+    pub pre_stt_us: f64,
+    pub post_tts_us: f64,
+    pub tempo_us: f64,
+    pub frame_count: f64,
+    pub max_us: f64,
+    pub pre_stt_frames: f64,
+    pub post_tts_frames: f64,
+    pub tempo_frames: f64,
+    pub clamped_count: f64,
+}
+
+impl From<stage_timing::StageTimingSnapshot> for NativeStageTiming {
+    fn from(s: stage_timing::StageTimingSnapshot) -> Self {
+        Self {
+            pre_stt_us: s.pre_stt_us as f64,
+            post_tts_us: s.post_tts_us as f64,
+            tempo_us: s.tempo_us as f64,
+            frame_count: s.frame_count as f64,
+            max_us: s.max_us as f64,
+            pre_stt_frames: s.pre_stt_frames as f64,
+            post_tts_frames: s.post_tts_frames as f64,
+            tempo_frames: s.tempo_frames as f64,
+            clamped_count: s.clamped_count as f64,
+        }
+    }
+}
+
+/// Read (and optionally atomically drain) lock-free DSP stage microsecond counters.
+#[napi]
+pub fn get_stage_timing(session_id: Option<String>, reset: Option<bool>) -> NativeStageTiming {
+    stage_timing::read_stage_timing(session_id.as_deref(), reset.unwrap_or(false)).into()
+}
+
+/// Remove a session's DSP stage timing counters on call cleanup.
+#[napi]
+pub fn remove_stage_timing(session_id: String) -> bool {
+    stage_timing::remove_session(&session_id)
 }
 
 // ============================================================================

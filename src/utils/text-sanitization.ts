@@ -4,8 +4,8 @@
  * Strip instruction and guidance blocks from text before TTS.
  * Use from speech layer (e.g. gateway-tts-node) without depending on agents/.
  *
- * Canonical patterns are kept in sync with agents/shared/sanitizer for
- * instruction blocks and guidance blocks.
+ * GUIDANCE_BLOCK_PATTERNS is the one list both guidance strippers use: this module's, and the
+ * stream transform's JS path in agents/shared/sanitizer/streams/transform-stream.ts.
  *
  * @module utils/text-sanitization
  */
@@ -58,7 +58,8 @@ const INSTRUCTION_BLOCK_STRIP_PATTERNS: RegExp[] = [
 // GUIDANCE BLOCK PATTERNS
 // ============================================================================
 
-const GUIDANCE_BLOCK_PATTERNS: RegExp[] = [
+/** Guidance and prompt-text blocks that must never be spoken, for every guidance stripper. */
+export const GUIDANCE_BLOCK_PATTERNS: readonly RegExp[] = [
   /<guidance>[\s\S]*?<\/guidance>/gi,
   /<internal>[\s\S]*?<\/internal>/gi,
   /<system>[\s\S]*?<\/system>/gi,
@@ -101,11 +102,20 @@ export function stripInstructionBlocks(text: string): string {
 }
 
 /**
+ * True when any pattern matches the text. The strip lists are /g for replace, and `.test` on a
+ * /g pattern resumes from the previous match's lastIndex, so a repeated check of the same text
+ * alternated true/false. `search` ignores lastIndex and puts it back, so every call agrees.
+ */
+export function matchesAnyPattern(patterns: readonly RegExp[], text: string): boolean {
+  return patterns.some((p) => text.search(p) !== -1);
+}
+
+/**
  * Check if text contains instruction blocks that should be stripped.
  */
 export function containsInstructionBlocks(text: string): boolean {
   if (!text) return false;
-  return INSTRUCTION_BLOCK_STRIP_PATTERNS.some((pattern) => pattern.test(text));
+  return matchesAnyPattern(INSTRUCTION_BLOCK_STRIP_PATTERNS, text);
 }
 
 // ============================================================================
@@ -129,5 +139,5 @@ export function stripGuidanceBlocks(text: string): string {
  */
 export function containsGuidanceBlocks(text: string): boolean {
   if (!text) return false;
-  return GUIDANCE_BLOCK_PATTERNS.some((p) => p.test(text));
+  return matchesAnyPattern(GUIDANCE_BLOCK_PATTERNS, text);
 }

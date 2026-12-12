@@ -258,7 +258,7 @@ export class UnifiedMemoryStoreFacade implements UnifiedMemoryStore {
 
     // Generate query embedding if not provided
     let queryEmbedding = query.queryEmbedding;
-    if (!queryEmbedding && this.config.features?.useVectorSearch) {
+    if (!queryEmbedding && this.config.features?.useVectorSearch && query.query.trim()) {
       const embedStart = Date.now();
       try {
         queryEmbedding = await embed(query.query);

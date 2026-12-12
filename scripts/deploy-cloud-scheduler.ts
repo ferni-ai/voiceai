@@ -14,6 +14,7 @@
  */
 
 import { exec } from 'child_process';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
@@ -56,7 +57,7 @@ interface SchedulerJob {
   headers?: Record<string, string>;
 }
 
-const SCHEDULER_JOBS: SchedulerJob[] = [
+export const SCHEDULER_JOBS: SchedulerJob[] = [
   // ==========================================================================
   // BACKGROUND TASK PROCESSING
   // ==========================================================================
@@ -253,6 +254,28 @@ const SCHEDULER_JOBS: SchedulerJob[] = [
     uri: `${UI_SERVER_URL}/api/jobs/better-than-human-outreach`,
     httpMethod: 'POST',
     retryCount: 2,
+    timeout: '300s',
+    enabled: true,
+  },
+  {
+    name: 'follow-through',
+    description: 'Follow-up texts for commitments via /api/jobs/follow-through',
+    schedule: '*/5 * * * *',
+    timezone: 'America/Los_Angeles',
+    uri: `${UI_SERVER_URL}/api/jobs/follow-through`,
+    httpMethod: 'POST',
+    retryCount: 0,
+    timeout: '120s',
+    enabled: true,
+  },
+  {
+    name: 'pondering',
+    description: 'Ponder callers whose night slot has come (PONDERING, ponder-job.ts)',
+    schedule: '40 * * * *',
+    timezone: 'Etc/UTC',
+    uri: `${UI_SERVER_URL}/api/jobs/pondering`,
+    httpMethod: 'POST',
+    retryCount: 0,
     timeout: '300s',
     enabled: true,
   },
@@ -633,7 +656,9 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error('Fatal error:', err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error('Fatal error:', err);
+    process.exit(1);
+  });
+}

@@ -19,6 +19,11 @@
 export const JUDGE_FLASH = 'gemini-3.5-flash';
 export const JUDGE_PRO = 'gemini-3.1-pro-preview';
 
+// Output budget for a judge's answer through generate() (scripts/first-call-eval/vertex.ts).
+// Thinking counts as output, so generate()'s default of 400 cut warmth-eval's Flash judge off
+// mid-JSON on 6 of 6 tries for two planted replies (2026-12-09); 4000 graded all 15 of 15.
+export const JUDGE_MAX_OUTPUT_TOKENS = 4000;
+
 /** The judge model id for this run. `fallback` is used when JUDGE_MODEL is unset. */
 export function judgeModel(env = process.env, fallback = 'flash') {
   const want = (env.JUDGE_MODEL ?? '').trim() || fallback;

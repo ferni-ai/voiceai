@@ -1,0 +1,32 @@
+{
+  "exported": [
+    "beginSexualRead",
+    "holdForSexualTopic",
+    "resetSexualTopicHold",
+    "sexualBoundaryOn",
+    "sexualReadsSettled",
+    "sexualTopicConfirmed",
+    "sexualTopicHeld",
+    "sexualTopicUserHeld"
+  ],
+  "screened": [
+    "beginSexualRead",
+    "holdForSexualTopic",
+    "resetSexualTopicHold",
+    "sexualBoundaryOn",
+    "sexualReadsSettled",
+    "sexualTopicConfirmed",
+    "sexualTopicHeld",
+    "sexualTopicUserHeld"
+  ],
+  "previouslyScreened": [
+    "beginSexualRead",
+    "holdForSexualTopic",
+    "resetSexualTopicHold",
+    "sexualBoundaryOn",
+    "sexualReadsSettled",
+    "sexualTopicConfirmed",
+    "sexualTopicHeld",
+    "sexualTopicUserHeld"
+  ]
+}

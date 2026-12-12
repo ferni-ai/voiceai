@@ -20,6 +20,8 @@ import { ensureFirebaseAdmin } from '../identity/firebase-auth.js';
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueBqErasure } from '../analytics/bq-erasure.js';
+import { clearDurableAppointmentsCache } from '../stores/appointments-store.js';
+import { clearDurableProjectsCache } from '../stores/projects-store.js';
 import { KEYED_STORES, type KeyedStore } from './erase-other-keys.js';
 import {
   gatherErasureKeys,
@@ -109,6 +111,18 @@ export function assertErasableUserId(userId: string): void {
   }
 }
 
+/**
+ * Privacy-sensitive subcollections under bogle_users/{uid} explicitly verified empty
+ * alongside the recursive delete of bogle_users/{uid} (e.g. LIFE_OUTCOME_LEDGER).
+ */
+const VERIFIED_USER_SUBCOLLECTIONS = ['life_outcomes'] as const;
+
+async function hasVerifiedSubcollectionRemnant(db: Db, userId: string): Promise<boolean> {
+  const cols = await db.collection(USER_RECORDS_COLLECTION).doc(userId).listCollections();
+  const present = new Set(cols.map((col) => col.id));
+  return VERIFIED_USER_SUBCOLLECTIONS.some((sub) => present.has(sub));
+}
+
 /** The stores that still hold something for the user (labels from storeLabel); empty means erased */
 export async function findUserRecordRemnants(
   db: Db,
@@ -117,7 +131,14 @@ export async function findUserRecordRemnants(
 ): Promise<string[]> {
   // A store that can't be read can't be shown to be empty
   const left = await Promise.all(
-    stores.map((store) => holdsUser(db, store, userId).catch(() => true))
+    stores.map(async (store) => {
+      const held = await holdsUser(db, store, userId).catch(() => true);
+      if (held) return true;
+      if (storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`) {
+        return hasVerifiedSubcollectionRemnant(db, userId).catch(() => true);
+      }
+      return false;
+    })
   );
   const remnants = stores.filter((_, i) => left[i]).map(storeLabel);
   if (includesBogleUsersStore(stores)) {
@@ -195,14 +216,20 @@ export async function eraseUserRecord(
   options: EraseOptions = {}
 ): Promise<void> {
   assertErasableUserId(userId);
-  // Outreach held in memory goes before and after the sweep, refused from then on (a live session)
+  // Outreach and vocal baselines held in memory go before and after the sweep, refused from then on (a live session).
+  // Persisted bogle_users/{uid}/vocal_baseline/* documents are erased recursively with bogle_users/{uid} in ERASED_STORES.
   const { eraseUserOutreachData } = await import('../outreach/outreach-intelligence.js');
+  const { eraseVocalBaselineForUser } = await import('../stores/vocal-baseline-store.js');
   await eraseUserOutreachData(userId);
+  clearDurableAppointmentsCache(userId);
+  clearDurableProjectsCache(userId);
   const db = firestore ?? defaultDb();
+  await eraseVocalBaselineForUser(userId, null);
   // Gathered first: the sweep erases the records the keys are read from
   const keys = keyed.length > 0 ? await gatherKeys(db, userId, keyed) : null;
   const linked = keys?.linkedUserIds ?? [];
   linked.forEach(assertErasableUserId);
+  await Promise.all(linked.map(async (uid) => eraseVocalBaselineForUser(uid, null)));
   // BQ_ERASURE: their BigQuery rows go in a later batch, after the streaming buffer (bq-erasure.ts)
   if (flagOn('BQ_ERASURE')) await queueBqErasure(db, [userId, ...linked]);
   // The records this erasure deletes are marked before anything goes
@@ -226,7 +253,14 @@ export async function eraseUserRecord(
       .map((store) => ({
         label: uid === userId ? storeLabel(store) : `${storeLabel(store)} (linked phone profile)`,
         erase: async () => eraseStore(db, store, uid),
-        remains: async () => holdsUser(db, store, uid).catch(() => true),
+        remains: async () => {
+          const held = await holdsUser(db, store, uid).catch(() => true);
+          if (held) return true;
+          if (storeLabel(store) === `${USER_RECORDS_COLLECTION}/{uid}`) {
+            return hasVerifiedSubcollectionRemnant(db, uid).catch(() => true);
+          }
+          return false;
+        },
       })),
   ];
   const keyedJobs = (tier: number): Job[] =>
@@ -253,6 +287,7 @@ export async function eraseUserRecord(
   for (const tier of [1, 2]) {
     await runPhase([...keyedJobs(tier), ...uidJobs(userId, tier)], userId);
   }
+  await Promise.all([userId, ...linked].map(async (uid) => eraseVocalBaselineForUser(uid, null)));
   await eraseUserOutreachData(userId);
 }
 

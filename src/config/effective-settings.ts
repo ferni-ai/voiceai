@@ -107,11 +107,15 @@ const FLAG_WORDS: ReadonlySet<string> = new Set([
   ...Object.values(FLAG_MANIFEST).map((spec) => spec.default),
 ]);
 
-/** A flag's resolved value: its env value lower-cased, or the manifest default when unset. */
+/** A flag's resolved value: its env value lower-cased, a strict PRINTABLE shape, or `<set>`. */
 export function flagValue(name: FlagName, env: Env): string {
-  const raw = env[name]?.trim().toLowerCase();
+  const raw = env[name]?.trim();
   if (!raw) return FLAG_MANIFEST[name].default;
-  return FLAG_WORDS.has(raw) ? raw : SET;
+  const lower = raw.toLowerCase();
+  if (FLAG_WORDS.has(lower)) return lower;
+  const shape = PRINTABLE.get(name);
+  if (shape && !SECRET_NAME.test(name) && shape.test(raw)) return raw;
+  return SET;
 }
 
 /** A non-flag env value we will print, or a marker. */

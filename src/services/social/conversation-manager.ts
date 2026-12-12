@@ -10,13 +10,29 @@
  */
 
 import type { AudioFrame } from '@livekit/rtc-node';
-import { getInterruptionHandler } from '../../conversation/interruption-handler.js';
-import { getTurnTakingMonitor } from '../../conversation/turn-taking.js';
+import * as interruptionModule from '../../conversation/interruption-handler.js';
+import * as turnTakingModule from '../../conversation/turn-taking.js';
 import type { EmotionResult } from '../../intelligence/detectors/emotion.js';
-import { getTopicTracker } from '../../intelligence/topic-tracker.js';
+import * as topicTrackerModule from '../../intelligence/topic-tracker.js';
 import { getBackchannelManager } from '../../speech/backchanneling/index.js';
 import type { TopicWeight } from '../../speech/speech-context.js';
 import { getLogger } from '../../utils/safe-logger.js';
+
+function createPerSession<T>(
+  mod: Record<string, unknown>,
+  ctorName: string,
+  fallback: () => T
+): T {
+  try {
+    const Ctor = mod[ctorName];
+    if (typeof Ctor === 'function') {
+      return new (Ctor as new () => T)();
+    }
+  } catch {
+    // Legacy test mocks may stub only the singleton factory without exporting the class constructor
+  }
+  return fallback();
+}
 
 // ============================================================================
 // TYPES
@@ -48,9 +64,21 @@ export interface ConversationEnhancements {
 
 export class ConversationManager {
   private readonly sessionId: string;
-  private interruptionHandler = getInterruptionHandler();
-  private turnMonitor = getTurnTakingMonitor();
-  private topicTracker = getTopicTracker();
+  private interruptionHandler = createPerSession<interruptionModule.InterruptionHandler>(
+    interruptionModule,
+    'InterruptionHandler',
+    () => interruptionModule.getInterruptionHandler()
+  );
+  private turnMonitor = createPerSession<turnTakingModule.TurnTakingMonitor>(
+    turnTakingModule,
+    'TurnTakingMonitor',
+    () => turnTakingModule.getTurnTakingMonitor()
+  );
+  private topicTracker = createPerSession<topicTrackerModule.TopicTracker>(
+    topicTrackerModule,
+    'TopicTracker',
+    () => topicTrackerModule.getTopicTracker()
+  );
 
   private agentCurrentlySpeaking = false;
   private currentAgentUtterance = '';
@@ -319,6 +347,7 @@ export class ConversationManager {
     this.currentAgentUtterance = '';
     this.userSpeakingStartTime = null;
     this.lastBackchannelTime = 0;
+    this.personaId = null;
     this.insightCallback = null;
   }
 
@@ -356,6 +385,13 @@ export function getSessionConversationManager(sessionId: string): ConversationMa
     getLogger().debug({ sessionId }, 'Created session conversation manager');
   }
   return manager;
+}
+
+/**
+ * Check whether a session-scoped conversation manager exists
+ */
+export function hasSessionConversationManager(sessionId: string): boolean {
+  return sessionManagers.has(sessionId);
 }
 
 /**

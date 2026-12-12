@@ -16,6 +16,10 @@ export interface ProsodyFrame {
   pitchConfidence: number;
   energyDb: number;
   isSpeech: boolean;
+  jitter?: number;
+  shimmer?: number;
+  breathiness?: number;
+  hnrDb?: number;
 }
 
 export interface CallerProsody {
@@ -31,17 +35,36 @@ export interface CallerProsody {
   /** Words per voiced second this turn, when the words are known (attune.ts paces to it). */
   wordsPerSec?: number;
   voicedMs: number;
+  /** Smooth confidence scale in [0.25, 1.0]: ramps from MIN_VOICED_MS (400ms) to 1500ms. */
+  confidence?: number;
 }
 
-/** Less voice than this and a reading is noise (a laugh, a "yeah"). */
-const MIN_VOICED_MS = 1500;
+export interface CallerBaselineSeed {
+  pitchSt: number;
+  energyDb: number;
+  rate?: number;
+}
+
+/** Minimum voiced duration to avoid pure clicks/breaths while supporting <1.5s turns. */
+const MIN_VOICED_MS = 400;
+/** Voiced duration at which a turn reaches full confidence (1.0). */
+const FULL_CONFIDENCE_VOICED_MS = 1500;
+const MIN_TURN_CONFIDENCE = 0.25;
 const MIN_PITCH_CONFIDENCE = 0.5;
 const PITCH_RANGE_HZ = [60, 500] as const;
 const SLOPE_WINDOW_MS = 1000;
-/** How much each turn moves the baseline. */
+/** How much a full-confidence turn moves the baseline. */
 const BASELINE_WEIGHT = 0.3;
 const DEFAULT_FRAME_MS = 10;
 const MAX_FRAME_GAP_MS = 50;
+
+/** Smoothly scales confidence from 0.25 at MIN_VOICED_MS (400ms) to 1.0 at 1500ms+. */
+function computeTurnConfidence(voicedMs: number): number {
+  if (voicedMs < MIN_VOICED_MS) return 0;
+  if (voicedMs >= FULL_CONFIDENCE_VOICED_MS) return 1;
+  const ratio = (voicedMs - MIN_VOICED_MS) / (FULL_CONFIDENCE_VOICED_MS - MIN_VOICED_MS);
+  return MIN_TURN_CONFIDENCE + (1 - MIN_TURN_CONFIDENCE) * ratio;
+}
 
 const semitones = (hz: number) => 12 * Math.log2(hz / 100);
 
@@ -94,20 +117,36 @@ export class CallerProsodyTracker {
     }
   }
 
+  /** Seed tracker baseline from the caller's persisted 30-day rolling vocal baseline. */
+  seedBaseline(seed: CallerBaselineSeed): void {
+    if (!Number.isFinite(seed.pitchSt) || !Number.isFinite(seed.energyDb)) return;
+    this.baseline = {
+      pitchSt: seed.pitchSt,
+      energyDb: seed.energyDb,
+      rate: seed.rate !== undefined && Number.isFinite(seed.rate) && seed.rate > 0 ? seed.rate : undefined,
+    };
+  }
+
+  /** Snapshot current caller baseline for persistence across calls. */
+  getBaselineSnapshot(): CallerBaselineSeed | undefined {
+    return this.baseline ? { ...this.baseline } : undefined;
+  }
+
   /**
    * The turn so far, relative to the caller's baseline. Every reply to this
    * turn (a preemptive one, then the real one) gets the same reading; the
    * turn joins the baseline when the caller next speaks. Undefined with too
-   * little voice.
+   * little voice (<400ms); <1.5s turns scale confidence smoothly in [0.25, 1.0].
    */
   readTurn(words?: number): CallerProsody | undefined {
     this.readWords = words ?? 0;
     return this.measure(words)?.reading;
   }
 
-  private measure(words?: number): { reading: CallerProsody; turn: Baseline } | undefined {
+  private measure(words?: number): { reading: CallerProsody; turn: Baseline; confidence: number } | undefined {
     const { pitch, energy, voicedMs } = this;
     if (voicedMs < MIN_VOICED_MS || pitch.length === 0 || energy.length === 0) return undefined;
+    const confidence = computeTurnConfidence(voicedMs);
     const pitchMedianHz = median(pitch.map((p) => p.hz));
     const turn: Baseline = {
       pitchSt: semitones(pitchMedianHz),
@@ -121,6 +160,7 @@ export class CallerProsodyTracker {
     const base = this.baseline ?? turn;
     return {
       turn,
+      confidence,
       reading: {
         pitchMedianHz,
         pitchRelSt: turn.pitchSt - base.pitchSt,
@@ -129,24 +169,27 @@ export class CallerProsodyTracker {
         rateRel: turn.rate !== undefined && base.rate ? turn.rate / base.rate : 1,
         wordsPerSec: turn.rate,
         voicedMs,
+        confidence,
       },
     };
   }
 
   private closeTurn(): void {
-    const turn = this.measure(this.readWords)?.turn;
-    if (turn) {
+    const measured = this.measure(this.readWords);
+    if (measured) {
+      const { turn, confidence } = measured;
+      const weight = BASELINE_WEIGHT * confidence;
       const b = this.baseline;
       this.baseline = b
         ? {
-            pitchSt: b.pitchSt + BASELINE_WEIGHT * (turn.pitchSt - b.pitchSt),
-            energyDb: b.energyDb + BASELINE_WEIGHT * (turn.energyDb - b.energyDb),
+            pitchSt: b.pitchSt + weight * (turn.pitchSt - b.pitchSt),
+            energyDb: b.energyDb + weight * (turn.energyDb - b.energyDb),
             rate:
               turn.rate === undefined
                 ? b.rate
                 : b.rate === undefined
                   ? turn.rate
-                  : b.rate + BASELINE_WEIGHT * (turn.rate - b.rate),
+                  : b.rate + weight * (turn.rate - b.rate),
           }
         : turn;
     }
@@ -166,6 +209,11 @@ function push<T>(list: T[], item: T): void {
 }
 
 const trackers = new Map<string, CallerProsodyTracker>();
+const removalListeners = new Set<(sessionId: string) => void>();
+
+export function registerCallerProsodyCleanup(listener: (sessionId: string) => void): void {
+  removalListeners.add(listener);
+}
 
 export function getCallerProsodyTracker(sessionId: string): CallerProsodyTracker {
   let t = trackers.get(sessionId);
@@ -183,4 +231,7 @@ export function readCallerProsody(sessionId: string, words?: number): CallerPros
 
 export function removeCallerProsodyTracker(sessionId: string): void {
   trackers.delete(sessionId);
+  for (const listener of removalListeners) {
+    listener(sessionId);
+  }
 }

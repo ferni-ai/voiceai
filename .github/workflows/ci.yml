@@ -59,6 +59,9 @@ on:
 # newest waiting one is kept: its verdict covers every commit before it. Before this,
 # each merge queued its own full run and 87 waited at once, holding the runners the
 # merge queue needed (2026-10-11).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -476,7 +479,7 @@ jobs:
       # scripts/voice-eval/run.sh is zsh, and the tests that dry-run it skip without zsh.
       # app-name.test.mjs fails instead of skipping when CI is set, so zsh must be here.
       - name: Install zsh (voice-eval run.sh tests)
-        run: command -v zsh || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends zsh; }
+        run: command -v zsh || { sudo apt-get update -q || echo "::warning::apt-get update failed on a source; installing zsh anyway"; sudo apt-get install -y -q --no-install-recommends zsh; }
 
       # The root vitest.config.ts excludes apps/**, so the step below never sees the
       # CLI's tests; they run under apps/cli/vitest.config.ts instead. They need no
@@ -1484,6 +1487,12 @@ jobs:
         run: |
           cd apps/web
           pnpm lint:tokens
+
+      # Blocking: WCAG 2.1 AA text-color accessibility check (zero --persona-primary /
+      # hardcoded #4a6741/#3d5a35 text colors in src/ui and src/components).
+      - name: A11y contrast color check (strict)
+        working-directory: apps/web
+        run: pnpm lint:a11y:strict
 
       # Blocking: no UI audit errors (an <img> with no alt, an empty .catch(() => {})).
       # MAX_UI_AUDIT_ERRORS in apps/web/scripts/audit-ui.js is 0, the count on main; a scan
