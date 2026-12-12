@@ -10,7 +10,8 @@
  *   pnpm ops:secrets-parity --dev-project ferni-dev --dev-config "$PWD/livekit.toml" \
  *     --prod-project ferni-prod --prod-config "$PWD/livekit.prod-cloud.toml"
  *
- * Exit 0 clean, 1 drift, 2 something couldn't be compared or a boot can't be trusted. `--fixtures <dir>` reads
+ * Exit 0 clean, 1 drift, 2 something couldn't be compared, a boot can't be trusted, or a bad
+ * argument (`--log-timeout <seconds>`, default 90, must be above 0). `--fixtures <dir>` reads
  * {dev,prod}.secrets.json and {dev,prod}.logs.txt instead of calling lk (tests).
  *
  * @module scripts/ops/secrets-parity
@@ -111,6 +112,10 @@ async function main(): Promise<number> {
       'log-timeout': { type: 'string', default: '90' },
     },
   });
+  // 0 would turn the lk timeouts off; NaN and negatives would make execFile throw as an lk failure.
+  const logTimeoutSec = Number(o['log-timeout']);
+  if (!Number.isFinite(logTimeoutSec) || logTimeoutSec <= 0)
+    throw new Error('--log-timeout takes a number of seconds above 0');
   const fixtures = o.fixtures ? resolve(o.fixtures) : undefined;
   const dev: Target = { label: 'dev', project: o['dev-project'], config: o['dev-config'] };
   const prod: Target = { label: 'prod', project: o['prod-project'], config: o['prod-config'] };
@@ -120,7 +125,7 @@ async function main(): Promise<number> {
   }
 
   const seal = newSealer(); // one key for both sides of this run, gone when the run ends
-  const ms = Number(o['log-timeout']) * 1000;
+  const ms = Math.ceil(logTimeoutSec * 1000); // execFile wants whole milliseconds
   const [d, p] = await Promise.all([dev, prod].map((t) => snapshot(t, seal, fixtures, ms)));
   const known = [...Object.keys(FLAG_MANIFEST), ...d.names, ...p.names];
   const allow = parseAllowlist(readFileSync(o.allowlist, 'utf8'), known, isFlag);
