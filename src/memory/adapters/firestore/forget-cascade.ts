@@ -74,7 +74,7 @@ async function cascadeStep<T>(step: string, run: () => Promise<T>): Promise<T> {
 }
 
 async function readCollection(col: ReturnType<Firestore['collection']>): Promise<DocEntry[]> {
-  const snap = await cascadeStep(col.id, () => col.get());
+  const snap = await cascadeStep(col.id, async () => col.get());
   return snap.docs.map((d) => ({
     id: d.id,
     data: () => (d.data() ?? {}) as Record<string, unknown>,
@@ -130,7 +130,7 @@ async function collectVectorDeletes(
   toDelete: DocumentReference[]
 ): Promise<number> {
   let count = 0;
-  const snap = await cascadeStep('vectors', () =>
+  const snap = await cascadeStep('vectors', async () =>
     db.collection('vectors').where('metadata.userId', '==', userId).get()
   );
   const idList = [...deletedSourceIds];
@@ -155,6 +155,18 @@ const sourceRefDocs = (
   bogleUser: DocumentReference,
   entries: ReadonlyArray<readonly [string, string]>
 ): DocumentReference[] => entries.map(([col, id]) => bogleUser.collection(col).doc(id));
+
+/** Index copies go first: if a later step fails, a retry still finds the records naming them. */
+async function removeIndexCopiesFirst(
+  userId: string,
+  factIds: ReadonlySet<string>,
+  summaryIds: string[],
+  openLoopIds: string[]
+): Promise<void> {
+  await cascadeStep('index', async () =>
+    removeVectorIndexCopies(userId, [...factIds], summaryIds, openLoopIds)
+  );
+}
 
 /** Hard-deletes all records matching `about` plus sourceRefs & derived dependents. */
 export async function runForgetHardDeleteCascade(
@@ -240,14 +252,11 @@ export async function runForgetHardDeleteCascade(
     teammateNotes += await collectMatchingCollection(col, about, toDelete, deletedSourceIds);
   const embeddings = await collectVectorDeletes(db, userId, about, deletedSourceIds, toDelete);
 
-  // Index copies first: if a later step fails, a retry still finds the records naming them.
-  await cascadeStep('index', () =>
-    removeVectorIndexCopies(
-      userId,
-      [...deletedDynamicFactIds],
-      deletedSummaryIds,
-      deletedOpenLoopIds
-    )
+  await removeIndexCopiesFirst(
+    userId,
+    deletedDynamicFactIds,
+    deletedSummaryIds,
+    deletedOpenLoopIds
   );
   if (toDelete.length > 0) await deleteRefsInBatches(db, toDelete);
 
