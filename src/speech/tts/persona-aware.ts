@@ -144,8 +144,11 @@ export class PersonaAwareTTS extends tts.TTS {
 
   cleanup(): void {
     this.stopForwarding();
-    if ('close' in this.personaTTS && typeof this.personaTTS.close === 'function')
-      this.personaTTS.close();
+    if ('close' in this.personaTTS && typeof this.personaTTS.close === 'function') {
+      void Promise.resolve(this.personaTTS.close()).catch((err: unknown) =>
+        log('debug', { error: String(err) }, 'Cartesia TTS cleanup close failed')
+      );
+    }
   }
 
   /**
@@ -272,7 +275,11 @@ export class PersonaAwareTTS extends tts.TTS {
     this.stopForwarding();
     this.personaTTS = createCartesiaTTSInstance(newVoiceId);
     this.stopForwarding = forwardTtsEvents(this.personaTTS, this);
-    if ('close' in previousTts && typeof previousTts.close === 'function') previousTts.close();
+    if ('close' in previousTts && typeof previousTts.close === 'function') {
+      void Promise.resolve(previousTts.close()).catch((err: unknown) =>
+        log('debug', { error: String(err) }, 'Previous Cartesia TTS close failed')
+      );
+    }
     log(
       'info',
       { from: oldPersona, to: newPersonaName, oldVoiceId, newVoiceId },

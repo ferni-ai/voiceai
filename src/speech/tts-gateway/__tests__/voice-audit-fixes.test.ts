@@ -97,11 +97,16 @@ describe('StreamingTTSTransform cancel cleanup', () => {
     const reader = transform.readable.getReader();
 
     const writePromise = writer.write('Hi').catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5);
+    });
     await reader.cancel('barge-in');
     await writePromise;
-    await new Promise((r) => setTimeout(r, 60));
-    expect(true).toBe(true);
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 60);
+    });
+    const next = await reader.read();
+    expect(next.done).toBe(true);
   });
 });
 

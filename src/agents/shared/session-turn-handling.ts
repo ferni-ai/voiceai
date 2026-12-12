@@ -8,8 +8,10 @@ import { baseTurnHandling } from './base-turn-handling.js';
 import { interruptionOverrides } from '../multi-agent/interruption-config.js';
 import { preemptiveGenerationOverrides } from '../multi-agent/preemptive-tts.js';
 
-export function buildAgentSessionTurnHandling(phone: boolean) {
-  const base = baseTurnHandling();
+export function buildAgentSessionTurnHandling(
+  phone: boolean,
+  base: ReturnType<typeof baseTurnHandling> = baseTurnHandling()
+) {
   return {
     ...base,
     interruption: { ...base.interruption, ...interruptionOverrides(process.env, { phone }) },

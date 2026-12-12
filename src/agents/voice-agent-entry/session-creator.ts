@@ -19,6 +19,7 @@ import {
 import { getToolGateway } from '../../tools/gateway/index.js';
 import { SonataSTT } from '../../speech/providers/sonata-stt-adapter.js';
 import { modelConfig } from '../../services/model-config.js';
+import { baseTurnHandling } from '../shared/base-turn-handling.js';
 import { isolateSessionListeners } from '../shared/session-listener-guard.js';
 import { limitSessionListeners } from '../shared/session-listener-limit.js';
 import { buildAgentSessionTurnHandling } from '../shared/session-turn-handling.js';
@@ -439,6 +440,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     });
   }
 
+  const base = baseTurnHandling();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const session: any = new voice.AgentSession({
     turnDetection: sessionTurnDetection(
@@ -451,7 +453,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     llm,
     tts,
     userData,
-    turnHandling: buildAgentSessionTurnHandling(isPhone),
+    turnHandling: buildAgentSessionTurnHandling(isPhone, base),
   });
   limitSessionListeners(session); // see session-listener-limit.ts
   isolateSessionListeners(session); // a throwing listener must not deafen the call (#3991)
