@@ -23,6 +23,10 @@ Compare (collectionGroup from `name`, queryScope, fields); ignore the trailing
 
 ## Apply one declared index
 
+`npx tsx scripts/firestore/check-indexes.ts --database '<db>' --print-create` prints this
+command for every declared index the database lacks (it runs nothing). Run them one at a
+time, wait for `READY`, then re-run the check.
+
 ```bash
 gcloud firestore indexes composite create --project=johnb-2025 \
   --collection-group=family_checkin_calls --query-scope=COLLECTION \
