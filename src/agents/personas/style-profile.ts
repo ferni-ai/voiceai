@@ -373,7 +373,7 @@ export type StyleProfileUpdateHook = (
 
 export interface StyleProfileHookResult {
   applied: boolean;
-  reason?: 'flag_off' | 'minor_held' | 'no_store';
+  reason?: 'flag_off' | 'minor_held' | 'active_crisis' | 'guard_unreadable' | 'no_store';
   profile?: StyleProfile;
 }
 
@@ -393,14 +393,17 @@ function mergeStyleProfilePatch(
 
 /**
  * Wire 4 (ONTOLOGY_COMPOUNDING_WIRES=on): Nightly Dream -> style_profile update
- * hook ready for Wave 11 delayed-outcome learner. Fails closed for minor-held
- * accounts and returns a no-op when the flag is off.
+ * hook ready for Wave 11 delayed-outcome learner. Returns a no-op when the flag is
+ * off. Fails closed through the same guard as writeStyleProfile: no write for a
+ * minor-held account, an active crisis, or a safety status it cannot read.
  */
 export async function applyNightlyStyleProfileHook(
   userId: string,
   patch: StyleProfilePatch,
   opts: {
     minorHeld?: boolean;
+    /** Caller safety status; read from Firestore (fail closed) when absent. */
+    safety?: AccountSafetyStatus;
     baseProfile?: Readonly<StyleProfile>;
     hook?: StyleProfileUpdateHook;
   } = {},
@@ -412,6 +415,12 @@ export async function applyNightlyStyleProfileHook(
   if (opts.minorHeld) {
     log.info({ event: 'STYLE_PROFILE_HOOK_SKIPPED', reason: 'minor_held' }, 'Style hook skipped');
     return { applied: false, reason: 'minor_held' };
+  }
+  const block = isLearnerWriteBlocked(opts.safety ?? (await readCallerSafetyStatus(userId)));
+  if (block.blocked) {
+    const reason = block.reason ?? 'guard_unreadable';
+    log.info({ event: 'STYLE_PROFILE_HOOK_SKIPPED', reason }, 'Style hook skipped');
+    return { applied: false, reason };
   }
 
   const current = opts.baseProfile ?? (await load(userId));
