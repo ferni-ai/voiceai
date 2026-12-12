@@ -382,7 +382,7 @@ export async function wrappedTtsNode(
     tools,
     sessionContext,
     onInterruptRecoveryApplied,
-    enableStreamingOptimization = isStreamingTTSEnabled(),
+    enableStreamingOptimization = isStreamingTTSEnabled() && !isTTSGatewayEnabled(),
     isFirstTurn = false,
     enablePostTTSEnhancement = true,
     postTTSConfig,
