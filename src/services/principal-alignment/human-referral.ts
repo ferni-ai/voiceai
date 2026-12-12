@@ -302,11 +302,11 @@ const REFERRAL_RESOURCES: Record<ReferralTarget, ReferralResource[]> = {
   ],
   eating_disorder_specialist: [
     {
-      name: 'National Eating Disorders Association Helpline',
+      name: 'National Alliance for Eating Disorders Helpline',
       type: 'eating_disorder_specialist',
-      phone: '1-800-931-2237',
-      url: 'https://www.nationaleatingdisorders.org',
-      description: 'Support and resources for eating disorder recovery',
+      phone: '1-866-662-1235',
+      url: 'https://www.allianceforeatingdisorders.com',
+      description: 'Referral and support from licensed eating-disorder therapists (M-F 9am-7pm ET)',
     },
   ],
   addiction_counselor: [
