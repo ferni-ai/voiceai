@@ -303,8 +303,15 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
       holders: () => usersWithFlag('PONDERING'),
     });
     if (flagOn('ONTOLOGY_COMPOUNDING_WIRES')) {
+      await import('../../services/outreach/minor-care-background-read.js');
+      const [{ backgroundHeld }, { loadActiveOntologyMoments }] = await Promise.all([
+        import('../../utils/minor-care-background-hold.js'),
+        import('./ontology-job-mappers.js'),
+      ]);
       for (const item of results) {
-        await runNightlyOntologyWires({ userId: item.uid, predictions: [] });
+        const minorHeld = await backgroundHeld(item.uid);
+        const predictions = minorHeld ? [] : await loadActiveOntologyMoments(db, item.uid);
+        await runNightlyOntologyWires({ userId: item.uid, predictions, minorHeld });
       }
     }
     const durationMs = Date.now() - startTime;

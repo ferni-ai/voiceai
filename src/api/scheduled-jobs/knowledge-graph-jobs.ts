@@ -86,13 +86,21 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
           { getAdminFirestore },
           { firestoreOntologyConceptStore },
           { runWeeklyConceptEvolution },
+          { loadUserConceptObservations },
         ] = await Promise.all([
           import('../../utils/firebase-admin-app.js'),
           import('../../memory/ontology/adapters/firestore/index.js'),
           import('../../memory/ontology/use-cases/index.js'),
+          import('./ontology-job-mappers.js'),
         ]);
-        const conceptStore = firestoreOntologyConceptStore(getAdminFirestore());
-        const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations: [] });
+        const adminDb = getAdminFirestore();
+        const conceptStore = firestoreOntologyConceptStore(adminDb);
+        const observations = [];
+        const userIds = Array.isArray(result.processedUserIds) ? result.processedUserIds : [];
+        for (const uid of userIds) {
+          observations.push(...(await loadUserConceptObservations(adminDb, uid)));
+        }
+        const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations });
         if (evoResult.ok) {
           conceptEvolution = {
             clustersEvaluated: evoResult.clustersEvaluated,
