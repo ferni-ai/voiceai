@@ -57,7 +57,7 @@ const queryCache = new Map<string, { at: number; value: unknown }>();
 
 function getRunner(override?: BqQueryRunner): BqQueryRunner | null {
   if (override) return override;
-  if (process.env.VITEST === 'true' || process.env.NODE_ENV === 'test') return null;
+  if (Boolean(process.env.VITEST) || process.env.NODE_ENV === 'test') return null;
   if (!defaultRunner) defaultRunner = createBigQueryRunner(GCP_PROJECT);
   return defaultRunner;
 }
@@ -84,9 +84,9 @@ async function cachedQuery<T>(
     const cached = queryCache.get(key);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.value as T | null;
   }
-  const run = getRunner(override);
-  if (!run) return null;
   try {
+    const run = getRunner(override);
+    if (!run) return null;
     const value = await fn(run);
     if (!override) queryCache.set(key, { at: Date.now(), value });
     return value;
@@ -157,9 +157,9 @@ export async function readVoiceAgentOpsMetricsFromBq(
         )
         SELECT
           (SELECT COUNT(*) FROM turns),
-          (SELECT APPROX_QUANTILES(reply_delay_ms, 100)[OFFSET(50)] FROM turns WHERE reply_delay_ms > 0),
-          (SELECT APPROX_QUANTILES(reply_delay_ms, 100)[OFFSET(95)] FROM turns WHERE reply_delay_ms > 0),
-          (SELECT APPROX_QUANTILES(reply_delay_ms, 100)[OFFSET(99)] FROM turns WHERE reply_delay_ms > 0),
+          (SELECT APPROX_QUANTILES(reply_delay_ms, 100)[SAFE_OFFSET(50)] FROM turns WHERE reply_delay_ms > 0),
+          (SELECT APPROX_QUANTILES(reply_delay_ms, 100)[SAFE_OFFSET(95)] FROM turns WHERE reply_delay_ms > 0),
+          (SELECT APPROX_QUANTILES(reply_delay_ms, 100)[SAFE_OFFSET(99)] FROM turns WHERE reply_delay_ms > 0),
           (SELECT COUNT(*) FROM canaries),
           (SELECT COUNTIF(NOT passed) FROM canaries)`;
       const row = (
@@ -221,10 +221,11 @@ export async function readFinOpsSummaryFromBq(
       const userWords = Math.round(toNum(row[6]));
       const agentWords = Math.round(toNum(row[7]));
       const llmPrice = PRICING.llm.default;
+      const outTokens = agentWords > 0 ? agentWords * 1.35 : replyChars / 4;
       const llmCost =
         (Math.max(0, promptTokens - cachedPromptTokens) / 1000) * llmPrice.inputPer1KTokens +
         (cachedPromptTokens / 1000) * llmPrice.inputPer1KTokens * 0.1 +
-        ((agentWords * 1.35) / 1000) * llmPrice.outputPer1KTokens;
+        (outTokens / 1000) * llmPrice.outputPer1KTokens;
       const ttsCost = replyChars * PRICING.tts.cartesia.perCharacter;
       const sttCost = (userWords / 140) * PRICING.stt.cartesia.perMinute;
       const totalDurationMs = toNum(row[12]);
@@ -234,11 +235,13 @@ export async function readFinOpsSummaryFromBq(
       const monthCost = llmCost + ttsCost + sttCost + livekitCost;
       const todayPrompt = Math.round(toNum(row[8]));
       const todayCached = Math.round(toNum(row[9]));
+      const todayReplyChars = toNum(row[10]);
+      const todayOutTokens = toNum(row[11]) > 0 ? toNum(row[11]) * 1.35 : todayReplyChars / 4;
       const todayCost =
         (Math.max(0, todayPrompt - todayCached) / 1000) * llmPrice.inputPer1KTokens +
         (todayCached / 1000) * llmPrice.inputPer1KTokens * 0.1 +
-        ((toNum(row[11]) * 1.35) / 1000) * llmPrice.outputPer1KTokens +
-        toNum(row[10]) * PRICING.tts.cartesia.perCharacter;
+        (todayOutTokens / 1000) * llmPrice.outputPer1KTokens +
+        todayReplyChars * PRICING.tts.cartesia.perCharacter;
       return {
         windowDays: safeDays,
         source: 'bigquery',
