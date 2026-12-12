@@ -131,12 +131,12 @@ export function isUsingOpenAI(): boolean {
 }
 
 /**
- * Check if using Gemini Live without creating the provider.
- *
- * Useful for conditional imports and initialization.
+ * Check if using a Gemini-backed pipeline without creating the provider.
+ * Includes cartesia-cascade (Vertex Gemini 3.5 Flash), gemini-native-audio, and legacy gemini-live.
  */
 export function isUsingGemini(): boolean {
-  return getProviderIdSync() === 'gemini-live';
+  const id = getProviderIdSync();
+  return id === 'cartesia-cascade' || id === 'gemini-native-audio' || id === 'gemini-live';
 }
 
 // ============================================================================

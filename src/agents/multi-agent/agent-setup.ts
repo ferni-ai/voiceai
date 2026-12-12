@@ -1072,16 +1072,6 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
       `\n🎯 TOOL CAP: ${toolCount} → ${cappedCount} tools (limit: ${effectiveLimit})\n` +
         `   Dropped: ${droppedCount} tools\n\n`
     );
-
-    // Write diagnostic log to file for debugging (stderr may not be captured)
-    try {
-      const fs = await import('node:fs');
-      const diagPath = '/tmp/ferni-tool-cap.log';
-      const diagEntry = `[${new Date().toISOString()}] ${persona.id}: ${toolCount} → ${cappedCount} tools (limit: ${effectiveLimit})\n`;
-      fs.appendFileSync(diagPath, diagEntry);
-    } catch {
-      // Non-critical
-    }
   }
 
   // Live tool retrieval sends each request only the tools its words point to;

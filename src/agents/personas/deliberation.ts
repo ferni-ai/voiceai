@@ -452,6 +452,8 @@ export function geminiThink(env: Env = process.env): ThinkFn {
       };
     } | null;
     if (!client) return { text: '' };
+    const isGemini25 = /^gemini-2\.5/.test(model.toLowerCase().replace(/^.*\//, ''));
+    const thinkingConfig = isGemini25 ? { thinkingBudget } : { thinkingLevel: 'LOW' };
     const response = await client.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -460,7 +462,7 @@ export function geminiThink(env: Env = process.env): ThinkFn {
         temperature: 0.7,
         maxOutputTokens: thinkingBudget + 300,
         responseMimeType: 'application/json',
-        thinkingConfig: { thinkingBudget },
+        thinkingConfig,
         abortSignal: signal,
       },
     });
