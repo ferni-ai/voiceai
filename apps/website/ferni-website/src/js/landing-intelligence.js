@@ -47,11 +47,10 @@
   // ============================================================================
 
   function getVisitorId() {
+    // No visitor id, and so no landing API calls, until the visitor accepts cookies.
+    if (localStorage.getItem('ferni_cookies') !== 'accepted') return null;
     let visitorId = localStorage.getItem('ferni_visitor_id');
-    if (!visitorId) {
-      visitorId = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem('ferni_visitor_id', visitorId);
-    }
+    if (!visitorId) localStorage.setItem('ferni_visitor_id', (visitorId = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10)));
     return visitorId;
   }
 
@@ -64,7 +63,7 @@
   // ============================================================================
 
   async function fetchOptimization(behaviorSignals) {
-    try {
+    try { if (!state.visitorId) return { timeContent: await fetchTimeContent() }; // before consent: no id, no signals
       const response = await fetch(CONFIG.apiBase + '/optimize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -107,7 +106,7 @@
   }
 
   async function fetchChatGreeting(section, timeOnPage, scrollDepth) {
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const response = await fetch(CONFIG.apiBase + '/chat-greeting', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -125,7 +124,7 @@
   async function trackBehavior(signals, isEnd = false) {
     if (!CONFIG.enableTracking) return;
 
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const endpoint = isEnd ? '/track/end' : '/track';
       await fetch(CONFIG.apiBase + endpoint, {
         method: 'POST',
