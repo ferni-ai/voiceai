@@ -98,11 +98,10 @@
   // ═══════════════════════════════════════════════════════════════════════════
 
   function getVisitorId() {
+    // No visitor id, and so no landing API calls, until the visitor accepts cookies.
+    if (localStorage.getItem('ferni_cookies') !== 'accepted') return null;
     let id = localStorage.getItem('ferni_visitor_id');
-    if (!id) {
-      id = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem('ferni_visitor_id', id);
-    }
+    if (!id) localStorage.setItem('ferni_visitor_id', (id = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10)));
     return id;
   }
 
@@ -181,7 +180,7 @@
   }
 
   async function apiCall(endpoint, options = {}) {
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const response = await fetch(CONFIG.apiBase + endpoint, {
         headers: { 'Content-Type': 'application/json' },
         ...options,

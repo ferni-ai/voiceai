@@ -4,7 +4,9 @@
  * which writes what a visitor's question steers it to, so markup in it ran on the page
  * (#3694). The same went for the team cards' persona replies. Here the script runs in a small
  * fake browser that records every HTML write: an answer holding markup must reach the page
- * only as text.
+ * only as text. The page loads as a visitor's does: DOMContentLoaded runs init, which reads the
+ * cookie choice. The visitor has accepted cookies, so questions reach the server, except in
+ * the row where they have not, which gets the script's offline answer and no server call.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -80,14 +82,18 @@ function fakePage() {
   return { element, created, htmlWrites };
 }
 
-async function loadScript(reply: unknown) {
+async function loadScript(reply: unknown, consent = true) {
   const page = fakePage();
   const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => reply }));
   const window: Record<string, unknown> = { addEventListener: () => {} };
+  const stored = new Map<string, string>(consent ? [['ferni_cookies', 'accepted']] : []);
+  const onReady: Array<() => unknown> = [];
   const document = {
     readyState: 'loading',
     referrer: '',
-    addEventListener: () => {},
+    addEventListener: (type: string, fn: () => unknown) => {
+      if (type === 'DOMContentLoaded') onReady.push(fn);
+    },
     createElement: page.element,
     getElementById: () => null,
     querySelector: () => null,
@@ -98,16 +104,23 @@ async function loadScript(reply: unknown) {
   const context = vm.createContext({
     window,
     document,
-    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    localStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, String(value)),
+      removeItem: (key: string) => void stored.delete(key),
+    },
     fetch,
     console: { log: () => {}, warn: () => {}, error: () => {} },
     setTimeout,
     clearTimeout,
   });
   vm.runInContext(SCRIPT, context);
+  // The page finishes loading: init runs, as it does for a visitor.
+  await Promise.all(onReady.map((fn) => fn()));
   const api = window.FerniAI as {
     faq: { askQuestion: (input: unknown, out: unknown) => Promise<void> };
     personas: { askPersona: (id: string, input: unknown, out: unknown) => Promise<void> };
+    state: () => { visitorId: string | null };
   };
   return { ...page, api, fetch };
 }
@@ -129,6 +142,8 @@ describe('ai-powered-landing.js shows server answers as text (#3694)', () => {
 
     await page.api.faq.askQuestion(input, out);
 
+    expect(page.api.state().visitorId).toMatch(/^fv_/);
+    expect(page.fetch).toHaveBeenCalledTimes(1);
     expect(page.htmlWrites.filter((html) => html.includes('<img'))).toEqual([]);
     expect(page.htmlWrites.filter((html) => html.includes('<b>'))).toEqual([]);
     expect(out.textContent).toContain(INJECTED);
@@ -185,5 +200,22 @@ describe('ai-powered-landing.js shows server answers as text (#3694)', () => {
     expect(page.htmlWrites.filter((html) => html.includes('<img'))).toEqual([]);
     expect(out.textContent).toContain(`"${INJECTED}"`);
     expect(byTag(page.created, 'SPAN').map((s) => s.textContent)).toEqual([`<i>${INJECTED}</i>`]);
+  });
+
+  it('without cookie consent: the offline answer, no server call, no model text', async () => {
+    const reply = { answer: INJECTED, relatedQuestions: [], confidence: 0.9 };
+    const page = await loadScript(reply, false);
+    const input = page.element('input');
+    input.value = 'what is ferni';
+    const out = page.element('div');
+
+    await page.api.faq.askQuestion(input, out);
+
+    expect(page.api.state().visitorId).toBeNull();
+    expect(page.fetch).not.toHaveBeenCalled();
+    expect(page.htmlWrites.filter((html) => html.includes(INJECTED))).toEqual([]);
+    expect(out.textContent).not.toContain(INJECTED);
+    const shown = [...page.htmlWrites, out.textContent].join('\n');
+    expect(shown).toContain('Great question! You can call 1 (888) 598-3952 anytime');
   });
 });

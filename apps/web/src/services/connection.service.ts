@@ -515,16 +515,13 @@ class ConnectionService {
         const sessionId = tokenResponse.room || `session-${Date.now()}`;
         startSession(sessionId, tokenResponse.room || 'unknown', tokenResponse.username);
 
-        // Track the RTCPeerConnection for WebRTC diagnostics
-        // LiveKit's Room internally uses RTCPeerConnection - try to access it
-        const pc = (
+        const pm = (
           this.room as unknown as {
-            engine?: { pcManager?: { publisher?: { pc?: RTCPeerConnection } } };
+            engine?: { pcManager?: { publisher?: { pc?: RTCPeerConnection }; subscriber?: { pc?: RTCPeerConnection } } };
           }
-        ).engine?.pcManager?.publisher?.pc;
-        if (pc) {
-          trackPeerConnection(pc);
-          log.debug('📊 Tracking RTCPeerConnection for diagnostics');
+        ).engine?.pcManager;
+        if (pm?.publisher?.pc || pm?.subscriber?.pc) {
+          trackPeerConnection(pm.publisher?.pc ?? pm.subscriber!.pc!, pm.subscriber?.pc);
         }
       } catch (err) {
         log.debug({ error: String(err) }, 'Disconnect diagnostics not available');
