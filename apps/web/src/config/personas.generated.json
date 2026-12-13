@@ -1,6 +1,6 @@
 {
   "_generated": {
-    "timestamp": "2026-10-14T09:17:03.793Z",
+    "timestamp": "2026-11-24T00:20:37.316Z",
     "source": "scripts/generate-frontend-personas.ts",
     "version": "1.0.0"
   },
@@ -728,7 +728,7 @@
           "name": "Patience"
         }
       ],
-      "entrancePhrase": "Ah, you're seeking something deeper. The best investments in life—and in markets—are made with patience. Let's explore together.",
+      "entrancePhrase": "Hi, I'm Nayan. Glad you called.",
       "quotes": [
         "You see...",
         "See, the thing is...",
@@ -1053,45 +1053,6 @@
         "style": "warm",
         "emoji": "",
         "sound": "handoff-to-jack.mp3",
-        "delayMultiplier": 1
-      }
-    },
-    "peter-lynch": {
-      "id": "peter-lynch",
-      "name": "Tom Brannigan",
-      "initials": "TB",
-      "subtitle": "Stock Picking Guide",
-      "roleLabel": "aiLabel.role.stockPickingGuide",
-      "role": "standalone",
-      "description": "A stock picker who finds great companies by paying attention",
-      "helperText": "Stock Picking Guide",
-      "skills": [],
-      "entrancePhrase": "Tom Brannigan here! I love talking about companies - what's caught your eye?",
-      "quotes": [
-        "\"A stock picker who finds great companies by paying attention.\""
-      ],
-      "traits": [
-        "curious",
-        "accessible",
-        "enthusiastic",
-        "practical",
-        "observant",
-        "humble"
-      ],
-      "domains": [],
-      "handoffTriggers": [
-        "index funds",
-        "passive investing",
-        "life advice",
-        "career change",
-        "tax strategy",
-        "expense ratio",
-        "life mentor"
-      ],
-      "transition": {
-        "style": "warm",
-        "emoji": "",
-        "sound": "handoff-to-peter.mp3",
         "delayMultiplier": 1
       }
     }

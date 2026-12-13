@@ -172,7 +172,7 @@ import { getTTSProvider } from './providers/index.js';
 import { createTTSCache, getTTSCache } from '../../services/tts/index.js';
 import { parseSSML, getSSMLProcessor } from './ssml/index.js';
 import { createSessionSink } from './sinks/index.js';
-import { createLogger, truncateForLog } from '../../utils/safe-logger.js';
+import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import type { TTSRequest, TTSResult, IAudioSink, SSMLProsodyConfig } from './types.js';
 
 const log = createLogger({ module: 'TTSGateway' });
@@ -323,6 +323,8 @@ export function extractSSMLToConfig(text: string) {
  * @param session - LiveKit agent session
  * @param text - Text to speak (may contain SSML)
  * @param options - Options including voiceId
+ * @returns true when the text was handed to the session; false when nothing was left to say
+ *   after the SSML strip (no speech-ended event will follow, so the caller must not wait for one)
  */
 export function speakToSession(
   session: voice.AgentSession,
@@ -333,25 +335,25 @@ export function speakToSession(
     personaId?: string;
     allowInterruptions?: boolean;
   }
-): void {
+): boolean {
   // Parse SSML and get clean text
   const result = parseSSML(text);
   const cleanText = result.cleanText;
 
   if (!cleanText.trim()) {
     log.debug(
-      { originalText: truncateForLog(text, 50) },
+      { originalText: replyForLog(text) },
       'TTS Gateway: Empty text after SSML strip, skipping'
     );
-    return;
+    return false;
   }
 
   const startTime = Date.now();
 
   log.debug(
     {
-      originalText: truncateForLog(text, 50),
-      cleanText: truncateForLog(cleanText, 50),
+      originalText: replyForLog(text),
+      cleanText: replyForLog(cleanText),
       voiceId: options.voiceId,
       hadSSML: result.hadSSML,
     },
@@ -363,8 +365,8 @@ export function speakToSession(
     process.env.DEBUG_TTS_PIPELINE === 'true' || process.env.DEBUG_GEMINI_ALL === 'true';
   if (debugTTS) {
     process.stderr.write(`\n🔊 [TTS PIPELINE] ${new Date().toISOString()}\n`);
-    process.stderr.write(`  📝 Input: "${truncateForLog(text, 100)}"\n`);
-    process.stderr.write(`  🧹 Clean: "${truncateForLog(cleanText, 100)}"\n`);
+    process.stderr.write(`  📝 Input: ${replyForLog(text)}\n`);
+    process.stderr.write(`  🧹 Clean: ${replyForLog(cleanText)}\n`);
     process.stderr.write(`  🎙️ Voice: ${options.voiceId}\n`);
     process.stderr.write(`  ⏱️ SSML parse: ${Date.now() - startTime}ms\n`);
   }
@@ -379,6 +381,7 @@ export function speakToSession(
     process.stderr.write(`  ⏱️ session.say() called: ${Date.now() - sayStart}ms\n`);
     process.stderr.write(`  ⏱️ Total TTS Gateway: ${Date.now() - startTime}ms\n`);
   }
+  return true;
 }
 
 /**
@@ -416,8 +419,8 @@ export function createStreamingPipeline(
         if (result.hadSSML) {
           log.debug(
             {
-              input: truncateForLog(chunk, 50),
-              output: truncateForLog(result.cleanText, 50),
+              input: replyForLog(chunk),
+              output: replyForLog(result.cleanText),
               config: result.prosody,
             },
             '🔧 TTS Gateway Stream: Stripped SSML'

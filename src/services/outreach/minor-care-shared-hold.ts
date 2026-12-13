@@ -49,26 +49,62 @@ function firestore(): FirebaseFirestore.Firestore {
 }
 const holds = () => firestore().collection(HOLDS_COLLECTION);
 
+/** A stored time (ms), or 0 when there is none. */
+const timeOf = (v: unknown): number => (typeof v === 'number' ? v : 0);
+
 export const firestoreHoldStore: HoldStore = {
   async heldUntil(userId) {
     const until = (await holds().doc(userId).get()).data()?.heldUntil;
     return typeof until === 'number' ? until : undefined;
   },
   // expireAt (a Date is stored as a Timestamp): the TTL field that deletes lapsed holds. A merge,
-  // and never before keepUntil: the same doc keeps the purges' held windows (held-window.ts).
+  // and never before keepUntil: the same doc keeps the purges' held windows (held-window.ts),
+  // nor before a crisis quietUntil (recordQuietHold).
   // None while a window is unscrubbed: it hides what the failed scrub left (null isn't a TTL date).
   async write(userId, record) {
     const ref = holds().doc(userId);
     await firestore().runTransaction(async (tx) => {
       const data = (await tx.get(ref)).data();
-      const keep = data?.keepUntil;
-      const until = Math.max(record.heldUntil, typeof keep === 'number' ? keep : 0);
+      const until = Math.max(record.heldUntil, timeOf(data?.keepUntil), timeOf(data?.quietUntil));
       const list: unknown[] = Array.isArray(data?.windows) ? data.windows : [];
       const pending = list.some((w) => (w as { scrubbed?: unknown })?.scrubbed !== true);
       tx.set(ref, { ...record, expireAt: pending ? null : new Date(until) }, { merge: true });
     });
   },
 };
+
+/**
+ * CRISIS_QUIET_FROM_GATE: the proactive quiet window for a crisis that keeps no crisis record (a
+ * MINOR_CARE-held caller's, or one about someone the caller knows; agents/safety/crisis-quiet-
+ * window.ts). Only a time: no words, no crisis type, no session, and no hold (heldUntil is not
+ * touched, so it never makes the caller held). Never moved earlier; the TTL never deletes the doc
+ * before it. Not gated on MINOR_CARE_SHARED_HOLD. Throws on a failed write.
+ */
+export async function recordQuietHold(userId: string, quietUntil: number): Promise<void> {
+  if (!holdable(userId)) throw new Error('not a holdable id');
+  const ref = holds().doc(userId);
+  await firestore().runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data();
+    const until = Math.max(quietUntil, timeOf(data?.quietUntil));
+    const list: unknown[] = Array.isArray(data?.windows) ? data.windows : [];
+    const pending = list.some((w) => (w as { scrubbed?: unknown })?.scrubbed !== true);
+    const expireAt = Math.max(until, timeOf(data?.heldUntil), timeOf(data?.keepUntil));
+    tx.set(
+      ref,
+      { quietUntil: until, expireAt: pending ? null : new Date(expireAt) },
+      { merge: true }
+    );
+  });
+}
+
+/** The caller's quietUntil (ms), 0 for none (human-transfer/crisis-signals.ts). Throws if unreadable. */
+export async function quietHoldUntil(
+  db: Pick<FirebaseFirestore.Firestore, 'collection'>,
+  userId: string
+): Promise<number> {
+  if (!holdable(userId)) return 0;
+  return timeOf((await db.collection(HOLDS_COLLECTION).doc(userId).get()).data()?.quietUntil);
+}
 
 let store: HoldStore = firestoreHoldStore;
 /** userId -> its heldUntil (0: none) and when that was read. */
@@ -152,7 +188,19 @@ export async function sharedHeldStrict(
   timeoutMs = STRICT_READ_MS
 ): Promise<boolean> {
   if (!sharedHoldOn(env) || !holdable(userId)) return false;
-  if (userHeld(userId, env)) return true;
+  return userHeld(userId, env) || sharedRecordHeldStrict(userId, env, timeoutMs);
+}
+
+/**
+ * sharedHeldStrict without the in-process holds (userHeld): only the shared record, which only an
+ * age hold writes (minor-care-purge.ts). Unreadable or late means held.
+ */
+export async function sharedRecordHeldStrict(
+  userId: string | undefined,
+  env: Env = process.env,
+  timeoutMs = STRICT_READ_MS
+): Promise<boolean> {
+  if (!sharedHoldOn(env) || !holdable(userId)) return false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`no answer in ${timeoutMs} ms`)), timeoutMs);
@@ -162,6 +210,31 @@ export async function sharedHeldStrict(
   } catch (error) {
     log.warn({ error: String(error) }, 'MINOR_CARE shared hold unreadable: treated as held');
     return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long a background job waits for the hold doc; late means held. */
+const BACKGROUND_READ_MS = 5000;
+
+/**
+ * The hold doc (heldUntil and the held calls' windows, held-window.ts), read once WHATEVER this
+ * process's flags: the voice agent that wrote it may run MINOR_CARE_SHARED_HOLD on while the API
+ * server running the background jobs has it off. For background jobs only (minor-care-background-
+ * read.ts); writers and senders keep sharedHeld / sharedHeldStrict. Rejects when unreadable or late.
+ */
+export async function readHoldDocStrict(
+  userId: string,
+  timeoutMs = BACKGROUND_READ_MS
+): Promise<Record<string, unknown> | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer in ${timeoutMs} ms`)), timeoutMs);
+  });
+  try {
+    const read = (async () => (await holds().doc(userId).get()).data())();
+    return await Promise.race([read, late]);
   } finally {
     clearTimeout(timer);
   }

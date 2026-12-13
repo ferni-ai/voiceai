@@ -9,7 +9,9 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
+import { dialHeld } from './crisis-dial-check.js';
 import { captureBackgroundResult } from '../unified-result-capture.js';
+import { callbackAsked, callbackFields, callbackFollowUp } from '../call-follow-up/index.js';
 import type { OutcomeStatus, ResultPriority } from '../result-types.js';
 
 const log = createLogger({ module: 'CallExecutor' });
@@ -61,6 +63,7 @@ export async function executeCall(request: CallRequest): Promise<CallResult> {
   try {
     // Try to use the conversational call service
     const result = await makeConversationalCall(request, callId);
+    if (!result) return notPlaced(request, callId); // CRISIS_DIAL_HOLD: nothing rang or is recorded
 
     const status: OutcomeStatus = result.success
       ? 'success'
@@ -76,15 +79,17 @@ export async function executeCall(request: CallRequest): Promise<CallResult> {
       type: 'on_behalf_call',
       status,
       summary,
-      priority: request.priority || (result.callbackRequired ? 'high' : 'normal'),
+      priority: request.priority || (callbackFollowUp(result) ? 'high' : 'normal'),
       initiatedBy: request.initiatedBy || 'ferni',
       sessionId: request.sessionId,
       contactName: request.contactName,
       contactId: request.contactId,
       details: result.outcome,
       actionItems: result.actionItems || [],
-      requiresCallback: result.callbackRequired,
+      // Like call-result-capture's copy: the ask by this process's flag, the fields for readers.
+      requiresCallback: callbackAsked(result),
       callbackTime: result.callbackTime,
+      callFollowUp: callbackFields(result),
       relatedTaskId: callId,
       specificData: {
         callId,
@@ -151,12 +156,53 @@ export async function callBlocker(request: CallRequest): Promise<string | null> 
   return null;
 }
 
+const cantCall = (name: string, why: string): string =>
+  `I can't call ${name}: ${why}. No call was made. Want help with talking points so you can call yourself?`;
+
 /** What to tell the user when this call can't go out, or null when it can. */
 export async function cantCallReply(request: CallRequest): Promise<string | null> {
   const blocked = await callBlocker(request);
-  return blocked
-    ? `I can't call ${request.contactName}: ${blocked}. No call was made. Want help with talking points so you can call yourself?`
-    : null;
+  return blocked ? cantCall(request.contactName, blocked) : null;
+}
+
+/**
+ * CALL_PATHS_PLACE_OR_HOLD on: the call goes through placeOrHold (call hours,
+ * do-not-call, compliance), and the reply says what happened: ringing now, held,
+ * or refused. A call that rings is recorded as started; its agent reports the
+ * result when the call ends. Null when the flag is off: the old path runs.
+ */
+export async function gatedCallReply(request: CallRequest): Promise<string | null> {
+  const telephony = await import('../../../tools/domains/telephony/index.js');
+  if (!telephony.callPathsGated()) return null;
+  const blocked = await callBlocker(request); // first: the flag only adds gates
+  if (blocked) return cantCall(request.contactName, blocked);
+  const { userId, contactName: name, contactPhone: phone = '', objective } = request;
+  const placement = await telephony.placeGatedCall({
+    userId,
+    sessionId: request.sessionId,
+    contactName: name,
+    phone,
+    purpose: objective,
+    context: [request.context, request.script].filter(Boolean).join('\n') || undefined,
+    objective: telephony.inferObjective(objective),
+    callType: telephony.inferCallType({ name, phone }, objective),
+  });
+  if ('held' in placement) return placement.held;
+  if ('refused' in placement) return cantCall(name, placement.refused);
+  await captureBackgroundResult({
+    userId,
+    type: 'on_behalf_call',
+    status: 'pending', // started, not done: never "Called ✅" at dial time
+    summary: `Started a call to ${name}`,
+    initiatedBy: request.initiatedBy || 'ferni',
+    sessionId: request.sessionId,
+    contactName: name,
+    contactId: request.contactId,
+    relatedTaskId: placement.placed,
+    specificData: { callId: placement.placed, callStatus: 'started' },
+    skipPush: true, // the user just heard it on the call
+  });
+  return `I'm calling ${name} now to ${objective}. I'll tell you how it went once the call ends.`;
 }
 
 /**
@@ -179,7 +225,22 @@ export async function queueCall(request: CallRequest): Promise<string> {
 // CALL IMPLEMENTATION
 // ============================================================================
 
-async function makeConversationalCall(request: CallRequest, callId: string): Promise<CallResult> {
+/** A held call: nothing rang, and nothing about it is recorded (CRISIS_DIAL_HOLD). */
+const notPlaced = (request: CallRequest, callId: string): CallResult => ({
+  success: false,
+  callId,
+  contactName: request.contactName,
+  status: 'failed',
+  outcome: 'No call was placed.',
+  objectiveAchieved: false,
+  callbackRequired: false,
+});
+
+/** The call's result, or null when CRISIS_DIAL_HOLD holds it right before it dials. */
+async function makeConversationalCall(
+  request: CallRequest,
+  callId: string
+): Promise<CallResult | null> {
   try {
     // Try to use the existing conversational call service
     const { makeConversationalCall: makeCall, isConversationalCallingConfigured } =
@@ -187,6 +248,7 @@ async function makeConversationalCall(request: CallRequest, callId: string): Pro
 
     if (isConversationalCallingConfigured().configured) {
       log.info({ contact: request.contactName }, 'Using conversational call service');
+      if (dialHeld(request.sessionId)) return null; // its call noted risk since it was confirmed
 
       // Result type varies by implementation - handle gracefully
       // Map CallRequest to ConversationalCallRequest format

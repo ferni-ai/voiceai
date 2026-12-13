@@ -14,7 +14,7 @@ import type { TextKind } from '../../services/outreach/checkin-replies.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import type { RecentText, RecentTextsStore } from '../../services/outreach/recent-texts.js';
 import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
-import { isValidTimeZone } from '../../utils/time-zone.js';
+import { isValidTimeZone, wallTimeIn } from '../../utils/time-zone.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'recent-texts-awareness' });
@@ -43,13 +43,14 @@ export interface RecentTextsDeps {
   timeoutMs?: number;
 }
 
+// Both read the shared per-zone formatter (wallTimeIn), never a new one per call.
 function localDay(at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(at);
+  const { year, month, day } = wallTimeIn(at, timeZone);
+  return `${year}-${month}-${day}`;
 }
 
 function localHour(at: Date, timeZone: string): number {
-  const h = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone });
-  return Number(h.format(at)) % 24;
+  return wallTimeIn(at, timeZone).hour;
 }
 
 /** "about 2 hours ago", with "this morning" or "last night" in their zone when it differs from now. */
@@ -66,9 +67,9 @@ export function sentWhen(sentAt: Date, now: Date, timeZone?: string): string {
           : `about ${hours} hours ago`;
   if (!isValidTimeZone(timeZone)) return ago;
   if (localDay(sentAt, timeZone) !== localDay(now, timeZone)) return `${ago}, last night`;
-  const part = (h: number): string => (h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening');
-  const then = part(localHour(sentAt, timeZone));
-  return then === part(localHour(now, timeZone)) ? ago : `${ago}, this ${then}`;
+  const partOfDay = (h: number): string => (h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening');
+  const then = partOfDay(localHour(sentAt, timeZone));
+  return then === partOfDay(localHour(now, timeZone)) ? ago : `${ago}, this ${then}`;
 }
 
 /** One awareness fact for one text. */

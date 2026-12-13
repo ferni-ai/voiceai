@@ -43,6 +43,7 @@ import {
 } from './insight-store.js';
 
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { filterTeamInsightsInProcess, rememberedTeamInsights } from './remembered-team-insights.js';
 // Superhuman service imports for "Better than Human" insights
 import {
   loadUserCommitments,
@@ -87,6 +88,8 @@ export interface InsightBriefing {
   teamStatus: TeamStatusSummary;
   /** Proactive discoveries to potentially surface */
   proactiveDiscoveries: string[];
+  /** The high-priority proactive notes behind the "From <persona>:" discoveries */
+  proactiveNotes: CrossPersonaInsight[];
 }
 
 export interface TeamStatusSummary {
@@ -222,10 +225,7 @@ interface GetInsightsOptions {
   minConfidence?: number;
 }
 
-/**
- * Get insights targeted at a specific persona
- * Supports both new API (2 args) and legacy API (3 args with options)
- */
+/** Get insights targeted at a specific persona (2-arg and 3-arg legacy APIs). */
 export function getInsightsForPersona(
   userId: string,
   personaId: string,
@@ -234,18 +234,16 @@ export function getInsightsForPersona(
   const insights = getInsightsForUser(userId);
   const now = Date.now();
   const normalizedPersona = normalizePersonaId(personaId);
-
-  // Apply age filter if specified
   const maxAgeMs = options?.maxAge ? options.maxAge * 24 * 60 * 60 * 1000 : Infinity;
-
-  const filtered = insights.filter(
-    (insight) =>
-      insight.expiresAt > now &&
-      (insight.target === normalizedPersona || insight.target === 'all') &&
-      now - insight.createdAt <= maxAgeMs
+  const filtered = filterTeamInsightsInProcess(
+    userId,
+    insights.filter(
+      (i) =>
+        i.expiresAt > now &&
+        (i.target === normalizedPersona || i.target === 'all') &&
+        now - i.createdAt <= maxAgeMs
+    )
   );
-
-  // Return in legacy format
   return filtered.map((insight) => ({
     insight: {
       id: insight.id,
@@ -264,28 +262,25 @@ export function getInsightsForPersona(
   }));
 }
 
-/**
- * Internal function to get raw insights for persona (used by other functions)
- */
+/** Internal function to get raw insights for persona (used by other functions). */
 function getInsightsForPersonaRaw(userId: string, personaId: string): CrossPersonaInsight[] {
-  const insights = getInsightsForUser(userId);
   const now = Date.now();
   const normalizedPersona = normalizePersonaId(personaId);
-
-  return insights.filter(
-    (insight) =>
-      insight.expiresAt > now && (insight.target === normalizedPersona || insight.target === 'all')
+  return filterTeamInsightsInProcess(
+    userId,
+    getInsightsForUser(userId).filter(
+      (i) => i.expiresAt > now && (i.target === normalizedPersona || i.target === 'all')
+    )
   );
 }
 
-/**
- * Get proactive insights that should be surfaced
- */
+/** Get proactive insights that should be surfaced */
 export function getProactiveInsights(userId: string): CrossPersonaInsight[] {
-  const insights = getInsightsForUser(userId);
   const now = Date.now();
-
-  return insights.filter((insight) => insight.expiresAt > now && insight.proactive);
+  return filterTeamInsightsInProcess(
+    userId,
+    getInsightsForUser(userId).filter((i) => i.expiresAt > now && i.proactive)
+  );
 }
 
 /**
@@ -711,25 +706,22 @@ export async function buildInsightBriefingForHandoff(
 ): Promise<InsightBriefing> {
   await loadInsightsFromPersistence(userId, options.fresh);
 
-  // Clear expired insights
   clearExpiredInsights(userId);
-
-  // Scan for new insights
   await scanForCrossPersonaInsights(userId);
 
-  const incomingInsights = getInsightsForPersonaRaw(userId, targetPersonaId);
+  const incomingInsights = await rememberedTeamInsights(
+    userId,
+    getInsightsForPersonaRaw(userId, targetPersonaId)
+  );
   const teamStatus = await generateTeamStatus(userId);
-
-  // Generate proactive discoveries
   const proactiveDiscoveries: string[] = [];
-
-  // Add high-priority proactive insights
-  const proactiveInsights = getProactiveInsights(userId);
-  for (const insight of proactiveInsights.filter(
-    (i) => i.priority === 'high' || i.priority === 'critical'
-  )) {
+  // High-priority proactive notes (the app's team panel lists them: insight-wire-format.ts)
+  const proactiveNotes = await rememberedTeamInsights(
+    userId,
+    getProactiveInsights(userId).filter((i) => i.priority === 'high' || i.priority === 'critical')
+  );
+  for (const insight of proactiveNotes)
     proactiveDiscoveries.push(`From ${insight.source}: ${insight.content}`);
-  }
 
   // Add status-based discoveries
   if (teamStatus.habitHealth.keystoneActive) {
@@ -744,10 +736,12 @@ export async function buildInsightBriefingForHandoff(
     proactiveDiscoveries.push('Savings may need attention - some goals falling behind timeline');
   }
 
+  // Stored copies of one note (saved hourly before isRecentDuplicate compared words) count once
   return {
     incomingInsights,
     teamStatus,
-    proactiveDiscoveries,
+    proactiveDiscoveries: [...new Set(proactiveDiscoveries)],
+    proactiveNotes,
   };
 }
 
@@ -819,12 +813,7 @@ function normalizePersonaId(personaId: string): InsightSource {
 }
 
 // ============================================================================
-// EXPORTS
-// ============================================================================
-
-// ============================================================================
-// BACKWARDS COMPATIBILITY EXPORTS
-// These exports support existing code that was expecting different function names
+// BACKWARDS COMPATIBILITY EXPORTS: the names existing callers expect
 // ============================================================================
 
 export type PersonaId =
@@ -944,6 +933,11 @@ export async function acknowledgeInsight(
   _personaId?: string
 ): Promise<void> {
   await applyChange(userId, insightChanges.hide(insightId, Date.now()));
+}
+
+/** The app showed the insight as a toast: it stays in the app's team panel (issue 3945). */
+export async function markInsightToasted(userId: string, insightId: string): Promise<void> {
+  await applyChange(userId, insightChanges.toast(insightId, Date.now()));
 }
 
 /**

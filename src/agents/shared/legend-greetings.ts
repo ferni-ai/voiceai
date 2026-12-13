@@ -1,5 +1,5 @@
 /**
- * Instant greetings for the financial legends, in the INSTANT_GREETINGS format of
+ * Instant greetings for the financial legends and Seth, in the INSTANT_GREETINGS format of
  * warm-greeting.ts (which spreads these in; split out because that file is over the
  * file-size limit). Data only, no imports, so the prewarm path stays dependency-free.
  */
@@ -10,10 +10,10 @@ export const LEGEND_INSTANT_GREETINGS = {
     '<break time="60ms"/>[breath]<break time="60ms"/><speed ratio="0.86"/><emotion value="affectionate"/>Good to hear from you.<break time="200ms"/><speed ratio="0.9"/>What\'s on your mind?<break time="550ms"/>',
     '<break time="50ms"/><speed ratio="0.85"/><emotion value="affectionate"/>Well, hello there.<break time="200ms"/><speed ratio="0.9"/>Money can wait. How are you?<break time="550ms"/>',
   ],
-  // Tom Brannigan (peter-lynch): curious, upbeat, always asking what you've noticed (bundle greetings.json)
-  'peter-lynch': [
-    '<break time="30ms"/><speed ratio="0.97"/><emotion value="happy"/>Hey there!<break time="100ms"/><speed ratio="1.02"/>Notice any interesting companies lately?<break time="380ms"/>',
-    '<break time="30ms"/><speed ratio="0.95"/><emotion value="curious"/>Oh— hey!<break time="90ms"/><speed ratio="1.02"/>What\'s caught your eye?<break time="380ms"/>',
-    '<break time="40ms"/><speed ratio="0.96"/><emotion value="happy"/>Hey, good to see you.<break time="110ms"/><speed ratio="1.0"/>What have you been noticing?<break time="400ms"/>',
+  // Seth's twin (behind SETH_TEAMMATE): his approved first-time greetings, content/behaviors/greetings.json.
+  seth: [
+    '<break time="40ms"/><emotion value="friendly"/>Hey there, it\'s Seth\'s twin.<break time="150ms"/>What\'s on your mind?<break time="420ms"/>',
+    '<break time="40ms"/><emotion value="friendly"/>Hey there. Seth\'s twin here.<break time="150ms"/>What can I tell you about Ferni?<break time="420ms"/>',
+    '<break time="40ms"/><emotion value="friendly"/>Hey, it\'s Seth\'s twin. Honestly, I love talking about this stuff.<break time="150ms"/>What do you want to know?<break time="420ms"/>',
   ],
 };

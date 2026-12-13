@@ -43,7 +43,9 @@ import {
   setUserContactInfo,
   SAVED_NOT_VERIFIED,
 } from '../proactive/outreach/index.js';
+import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
 import { userTimeZone } from '../../../utils/caller-time-zone.js';
+import * as recipient from './schedule-call-recipient.js'; // SCHEDULE_CALL_WHO
 import {
   getPendingReminders,
   cancelReminder,
@@ -140,7 +142,7 @@ If no recipient specified, sends to the user themselves.`,
         const personaId = ctx.agentId || 'ferni';
 
         log.info(
-          { userId, when: params.when, hasRecipient: !!params.recipient },
+          { userId, whenLength: params.when?.length, hasRecipient: !!params.recipient },
           '📱 Scheduling text message'
         );
 
@@ -182,13 +184,7 @@ const scheduleCallTool: ToolDefinition = {
 
   create: (ctx: ToolContext) =>
     llm.tool({
-      description: `Schedule a phone call for later.
-Use when the user says things like:
-- "Call me at 2pm to remind me about the meeting"
-- "Give me a wake-up call tomorrow at 7am"
-- "Call me tonight if I haven't worked out by 8pm"
-
-The call will play a voice message when answered.`,
+      description: recipient.scheduleCallDescription(),
       parameters: z.object({
         message: z.string().describe('What to say when the call is answered'),
         when: z
@@ -196,12 +192,15 @@ The call will play a voice message when answered.`,
           .describe(
             'When to call - natural language like "at 2pm", "tomorrow morning", "in 30 minutes"'
           ),
+        ...recipient.recipientParam(),
       }),
       execute: async (params) => {
         const userId = ctx.userId || 'unknown';
         const personaId = ctx.agentId || 'ferni';
+        const elsewhere = recipient.forSomeoneElse(params, userId);
+        if (elsewhere !== undefined) return elsewhere;
 
-        log.info({ userId, when: params.when }, '📞 Scheduling phone call');
+        log.info({ userId, whenLength: params.when?.length }, '📞 Scheduling phone call');
 
         const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
         const scheduledFor = parseScheduleTime(params.when, zone);
@@ -257,7 +256,7 @@ Use when the user says things like:
         const userId = ctx.userId || 'unknown';
         const personaId = ctx.agentId || 'ferni';
 
-        log.info({ userId, when: params.when, subject: params.subject }, '📧 Scheduling email');
+        log.info({ userId, subjectLength: params.subject.length }, '📧 Scheduling email');
 
         const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
         const scheduledFor = parseScheduleTime(params.when, zone);
@@ -537,7 +536,7 @@ Returns the ML-learned optimal time slot and day with confidence level.`,
       execute: async (params) => {
         const userId = ctx.userId || 'unknown';
 
-        log.info({ userId, contactName: params.contactName }, '🧠 Getting optimal send time');
+        log.info({ userId }, '🧠 Getting optimal send time');
 
         try {
           // Use contactId if provided, otherwise generate from name
@@ -623,10 +622,7 @@ Picks the time from the contact's learned response patterns.`,
         const userId = ctx.userId || 'unknown';
         const personaId = ctx.agentId || 'ferni';
 
-        log.info(
-          { userId, contactName: params.contactName, channel: params.channel },
-          '🧠 Scheduling at optimal time'
-        );
+        log.info({ userId, channel: params.channel }, '🧠 Scheduling at optimal time');
 
         try {
           // Get optimal timing
@@ -732,16 +728,15 @@ import { getUnifiedScheduleDef, checkScheduleConflictsDef } from './unified-sche
 // ============================================================================
 
 const schedulingTools: ToolDefinition[] = [
-  scheduleMessageTool,
-  scheduleCallTool,
-  scheduleEmailTool,
-  sendMessageNowTool,
+  ...[scheduleMessageTool, scheduleCallTool, scheduleEmailTool, sendMessageNowTool].map((def) =>
+    ownerMessageTool(def)
+  ),
   listScheduledTool,
   cancelScheduledTool,
   saveContactInfoTool,
   // Intelligent scheduling tools
   getOptimalSendTimeTool,
-  scheduleAtBestTimeTool,
+  ownerMessageTool(scheduleAtBestTimeTool),
   // Unified schedule view - "Better than Human" capability
   getUnifiedScheduleDef,
   checkScheduleConflictsDef,

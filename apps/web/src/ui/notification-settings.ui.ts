@@ -19,11 +19,12 @@ import { applyPushPreference } from '../services/push-preference.js';
 import { createLogger } from '../utils/logger.js';
 import { asModalDialog } from '../utils/accessibility.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
-import { apiGet, apiPost, apiDelete } from '../utils/api.js';
+import { apiGet, apiPost } from '../utils/api.js';
 import { getUserTimezone } from '../services/timezone.service.js';
 import { isNoStreaksOn } from '../config/no-streaks.js';
 import { escapeHtml } from '../utils/escape-html.js';
 import { toUpcomingOutreachItem, type UpcomingOutreachItem } from './upcoming-outreach-item.js';
+import { cancelUpcomingItem, moveUpcomingItem } from './upcoming-outreach-actions.js';
 import { bindEmailSwitch, emailSwitchHtml, emailSwitchState, mountEmailSwitch } from './email-checkins-switch.js';
 
 const log = createLogger('NotifySettings');
@@ -685,22 +686,12 @@ class NotificationSettingsUI {
       { label: t('notificationSettings.tomorrowMorning'), time: '09:00' },
     ];
 
-    const choice = await this.showRescheduleDialog(options);
-    if (!choice) return;
-
-    try {
-      const response = await apiPost<{ success?: boolean }>('/api/outreach/reschedule', {
-        triggerId: outreachId,
-        newTime: choice,
-      });
-
-      if (response.ok) {
-        log.info({ outreachId }, 'Rescheduled outreach');
-        void this.loadUpcomingData();
-      }
-    } catch (error) {
-      log.error({ error, outreachId }, 'Failed to reschedule');
-    }
+    const item = this.upcomingItems.find((i) => i.id === outreachId);
+    const choice = item && (await this.showRescheduleDialog(options));
+    if (!item || !choice) return;
+    // Moved or not (upcoming-outreach-actions.ts says which), the list shows what is really set
+    await moveUpcomingItem(item, choice);
+    void this.loadUpcomingData();
   }
 
   private showRescheduleDialog(options: Array<{ label: string; offset?: number; time?: string }>): Promise<string | null> {
@@ -761,20 +752,10 @@ class NotificationSettingsUI {
   }
 
   private async handleCancelOutreach(outreachId: string): Promise<void> {
-    if (!confirm(t('outreachSchedule.confirmCancel'))) {
-      return;
-    }
-
-    try {
-      const response = await apiDelete<{ success?: boolean }>(`/api/outreach/pending/${outreachId}`);
-
-      if (response.ok) {
-        log.info({ outreachId }, 'Cancelled outreach');
-        void this.loadUpcomingData();
-      }
-    } catch (error) {
-      log.error({ error, outreachId }, 'Failed to cancel outreach');
-    }
+    const item = this.upcomingItems.find((i) => i.id === outreachId);
+    if (!item || !confirm(t('outreachSchedule.confirmCancel'))) return;
+    await cancelUpcomingItem(item);
+    void this.loadUpcomingData();
   }
 
   private save(): void {
@@ -787,10 +768,10 @@ class NotificationSettingsUI {
     void applyPushPreference(this.localPrefs.enabled);
 
     // Texts, calls and check-ins are sent by the server, in the user's own time zone.
-    void this.saveServerQuietHours(
-      this.localPrefs.quietHoursStart || '22:00',
-      this.localPrefs.quietHoursEnd || '08:00'
-    );
+    // Only a window changed here: an unchanged (or never loaded) one would overwrite the saved one.
+    const { quietHoursStart, quietHoursEnd } = this.localPrefs;
+    if (this.quietHoursEdited && quietHoursStart && quietHoursEnd)
+      void this.saveServerQuietHours(quietHoursStart, quietHoursEnd);
 
     // Save outreach preferences
     if (this.outreachPrefs) {
@@ -1143,7 +1124,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.12)), var(--persona-tint, rgba(74, 103, 65, 0.04)));
         border-radius: var(--radius-full);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__hero-icon svg {
@@ -1197,7 +1178,7 @@ class NotificationSettingsUI {
         font-weight: var(--font-weight-semibold, 600);
         text-transform: uppercase;
         letter-spacing: var(--tracking-wider, 0.05em);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       /* Capability Rows */
@@ -1230,7 +1211,7 @@ class NotificationSettingsUI {
 
       .notif-settings__capability-icon--guardian {
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__capability-icon--ritual {
@@ -1260,7 +1241,7 @@ class NotificationSettingsUI {
 
       .notif-settings__capability-icon--sms {
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__capability-icon--milestone {
@@ -1282,7 +1263,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
         border-radius: var(--radius-lg, 12px);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
       }
 
@@ -1307,7 +1288,7 @@ class NotificationSettingsUI {
       }
 
       .notif-settings__quiet-note svg {
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
         margin-top: 2px;
       }
@@ -1363,7 +1344,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.15)), var(--persona-tint, rgba(74, 103, 65, 0.05)));
         border-radius: 50%;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__guardian-icon svg {
@@ -1425,7 +1406,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.15));
         border-radius: var(--radius-full);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         margin-bottom: var(--space-2, 8px);
       }
 
@@ -1479,7 +1460,7 @@ class NotificationSettingsUI {
       .notif-settings__empty-tip svg {
         width: 16px;
         height: 16px;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
       }
 
@@ -1493,7 +1474,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
         border-radius: var(--radius-full);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__upcoming-intro-icon svg {
@@ -1766,7 +1747,7 @@ class NotificationSettingsUI {
       /* Dark theme - New Better Than Human elements */
       [data-theme="midnight"] .notif-settings__hero-icon {
         background: linear-gradient(135deg, var(--persona-tint-dark, rgba(140, 179, 128, 0.2)), var(--persona-tint-dark, rgba(140, 179, 128, 0.08)));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__hero-title,
       [data-theme="midnight"] .notif-settings__empty-title,
@@ -1776,39 +1757,39 @@ class NotificationSettingsUI {
       [data-theme="midnight"] .notif-settings__empty-cta-text { color: var(--color-text-secondary, #f0ebe4); }
       [data-theme="midnight"] .notif-settings__section-badge {
         background: linear-gradient(135deg, var(--persona-tint-dark, rgba(140, 179, 128, 0.25)), var(--persona-tint-dark, rgba(140, 179, 128, 0.1)));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__capability-icon {
         background: var(--color-background-tertiary, #2a241f);
       }
-      [data-theme="midnight"] .notif-settings__capability-icon--guardian { color: var(--persona-primary-dark, #8cb380); }
+      [data-theme="midnight"] .notif-settings__capability-icon--guardian { color: var(--color-accent-text); }
       [data-theme="midnight"] .notif-settings__capability-icon--ritual { color: #c9a99a; }
       [data-theme="midnight"] .notif-settings__capability-icon--streak { color: #daa88a; }
       [data-theme="midnight"] .notif-settings__capability-icon--prediction { color: #6a9ba3; }
       [data-theme="midnight"] .notif-settings__capability-icon--team { color: #8a9bba; }
       [data-theme="midnight"] .notif-settings__row-icon {
         background: var(--color-background-tertiary, #2a241f);
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__quiet-note {
         background: var(--color-background-secondary, #1e1a16);
       }
-      [data-theme="midnight"] .notif-settings__quiet-note svg { color: var(--persona-primary-dark, #8cb380); }
+      [data-theme="midnight"] .notif-settings__quiet-note svg { color: var(--color-accent-text); }
       [data-theme="midnight"] .notif-settings__guardian-ring { border-color: var(--persona-primary-dark, #8cb380); }
       [data-theme="midnight"] .notif-settings__guardian-icon {
         background: linear-gradient(135deg, var(--persona-tint-dark, rgba(140, 179, 128, 0.25)), var(--persona-tint-dark, rgba(140, 179, 128, 0.1)));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__capability {
         background: var(--color-background-secondary, #1e1a16);
       }
       [data-theme="midnight"] .notif-settings__capability-badge {
         background: var(--persona-tint-dark, rgba(140, 179, 128, 0.2));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__upcoming-intro-icon {
         background: var(--persona-tint-dark, rgba(140, 179, 128, 0.2));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
 
       @media (prefers-reduced-motion: reduce) {

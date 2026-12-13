@@ -19,8 +19,6 @@ import {
   type TransformStreamDefaultController,
 } from 'node:stream/web';
 import { createLogger } from '../../../utils/safe-logger.js';
-// E2E Latency tracking - mark when TTS sends first audio
-import { markTTSFirstAudio } from '../e2e-latency-tracker.js';
 
 const log = createLogger({ module: 'StreamingTTS' });
 
@@ -132,6 +130,22 @@ function findSplitPoint(text: string, minLength: number, maxLength: number): num
   return -1; // Don't split yet
 }
 
+/**
+ * A chunk's text and the whitespace around it. The gateway joins chunks as they arrive, so
+ * the whitespace a cut falls on travels with the next chunk, or two words are spoken as one
+ * ("ahora" + "mismo", #4065). Only whitespace the reply had is ever carried.
+ */
+function chunkEdges(chunkText: string): { lead: string; text: string; tail: string } {
+  const text = chunkText.trim();
+  if (!text) return { lead: chunkText, text, tail: '' };
+  const start = chunkText.length - chunkText.trimStart().length;
+  return {
+    lead: chunkText.slice(0, start),
+    text,
+    tail: chunkText.slice(chunkText.trimEnd().length),
+  };
+}
+
 // ============================================================================
 // STREAMING TRANSFORM
 // ============================================================================
@@ -165,6 +179,7 @@ export function createStreamingTTSTransform(
 
   // State
   let buffer = '';
+  let gap = ''; // whitespace at the last cut, spoken before the next chunk
   let hasSentFirstChunk = false;
   let startTime = 0;
   let firstChunkTime = 0;
@@ -200,22 +215,18 @@ export function createStreamingTTSTransform(
       }
     }
 
-    const trimmed = chunkText.trim();
+    const { lead, text: trimmed, tail } = chunkEdges(chunkText);
+    if (hasSentFirstChunk) gap += lead; // the reply's own leading whitespace is never spoken
     if (trimmed.length === 0) return;
 
-    // Track metrics
+    // Track metrics (first text chunk only; actual first audio is marked by TTS gateway)
     if (!hasSentFirstChunk) {
       firstChunkTime = now;
       hasSentFirstChunk = true;
 
-      // 📊 E2E LATENCY: Mark TTS first audio chunk
-      if (sessionId) {
-        markTTSFirstAudio(sessionId);
-      }
-
       log.debug(
         { sessionId, firstChunkLatencyMs: now - startTime, chunkLength: trimmed.length },
-        '🚀 First TTS chunk sent'
+        '🚀 First TTS text chunk sent'
       );
     }
 
@@ -223,7 +234,8 @@ export function createStreamingTTSTransform(
     chunkCount++;
 
     // Send chunk to TTS
-    controller.enqueue(trimmed);
+    controller.enqueue(gap + trimmed);
+    gap = tail;
 
     // If there's remaining buffer and we're finalizing, recurse
     if (isFinal && buffer.length > 0) {
@@ -248,62 +260,49 @@ export function createStreamingTTSTransform(
     return false;
   };
 
+  let cancelled = false;
+  const clearFlushTimer = (): void => {
+    if (flushTimeout) {
+      clearTimeout(flushTimeout);
+      flushTimeout = null;
+    }
+  };
   return new NodeTransformStream<string, string>({
     start() {
       startTime = Date.now();
     },
-
     transform(token, controller) {
-      // Record start time on first token
-      if (tokenCount === 0) {
-        startTime = Date.now();
-      }
-
+      if (cancelled) return;
+      if (tokenCount === 0) startTime = Date.now();
       buffer += token;
       tokenCount++;
-
-      // Clear pending flush timeout
-      if (flushTimeout) {
-        clearTimeout(flushTimeout);
-        flushTimeout = null;
-      }
-
-      // Check if we should flush immediately
+      clearFlushTimer();
       if (shouldFlush()) {
         flushChunk(controller, false);
-      } else {
-        // Set delayed flush with aggressive timing for first chunk
-        const delay = hasSentFirstChunk ? chunkDelayMs : firstChunkDelayMs;
-        const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
-
-        flushTimeout = setTimeout(() => {
-          if (buffer.length >= currentMinSize / 2) {
-            flushChunk(controller, false);
-          }
-        }, delay);
+        return;
       }
-    },
-
-    flush(controller) {
-      // Clear any pending timeout
-      if (flushTimeout) {
-        clearTimeout(flushTimeout);
+      const delay = hasSentFirstChunk ? chunkDelayMs : firstChunkDelayMs;
+      const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
+      flushTimeout = setTimeout(() => {
         flushTimeout = null;
-      }
-
-      // Send remaining buffer
-      if (buffer.length > 0) {
-        flushChunk(controller, true);
-      }
-
-      // Log final metrics
+        if (cancelled || buffer.length < currentMinSize / 2) return;
+        try {
+          flushChunk(controller, false);
+        } catch {
+          // Stream closed/cancelled concurrently
+        }
+      }, delay);
+    },
+    flush(controller) {
+      clearFlushTimer();
+      if (cancelled) return;
+      if (buffer.length > 0) flushChunk(controller, true);
       if (enableMetrics) {
         const totalDurationMs = Date.now() - startTime;
         const avgChunkLatencyMs =
           chunkLatencies.length > 0
             ? Math.round(chunkLatencies.reduce((a, b) => a + b, 0) / chunkLatencies.length)
             : 0;
-
         const metrics: StreamingTTSMetrics = {
           sessionId,
           firstChunkLatencyMs: firstChunkTime ? firstChunkTime - startTime : 0,
@@ -312,12 +311,14 @@ export function createStreamingTTSTransform(
           tokensProcessed: tokenCount,
           totalDurationMs,
         };
-
         log.info(metrics, '📊 Streaming TTS metrics');
-
-        // Record to global metrics
         recordStreamingMetrics(metrics);
       }
+    },
+    cancel() {
+      cancelled = true;
+      clearFlushTimer();
+      buffer = '';
     },
   });
 }

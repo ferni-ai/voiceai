@@ -11,15 +11,15 @@
  */
 
 import 'dotenv/config';
-import admin from 'firebase-admin';
+import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getGCPProjectId } from '../src/config/environment.js';
 import { getAdminFirestore } from '../src/utils/firebase-admin-app.js';
 
 // Initialize Firebase
 const projectId = getGCPProjectId() || 'bogle-voice';
-if (admin.apps.length === 0) {
-  admin.initializeApp({ projectId });
+if (getApps().length === 0) {
+  initializeApp({ projectId });
 }
 const db = getAdminFirestore();
 
@@ -31,11 +31,6 @@ interface ExperimentSeed {
 
 // Experiments required by ai-powered-landing.js
 const AI_LANDING_EXPERIMENTS: Record<string, ExperimentSeed> = {
-  'landing-ai-live-chat': {
-    name: 'AI Live Chat',
-    description: 'Enable AI-powered live chat on landing page',
-    primaryGoal: 'chat_engagement',
-  },
   'landing-ai-personalized-hero': {
     name: 'Personalized Hero',
     description: 'Enable personalized hero section',

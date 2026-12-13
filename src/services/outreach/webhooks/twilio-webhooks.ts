@@ -21,8 +21,11 @@ import { handleInboundSMS as routeInboundSMS } from '../../conversation-thread/i
 import { handleProactiveSmsReply } from '../proactive-channels/sms-replies.js';
 import { isMemberIdentity } from '../../identity/member-identity.js';
 import { inboundKeyword, keywordReply } from '../../messaging/sms-keywords.js';
-import { heldSender, last4 } from '../checkin-replies.js';
-import { answerCallMe, NO_CALL } from '../sms-call-me.js';
+import { heldSenderStrict, last4 } from '../checkin-replies.js';
+import { answerCallMe, CALL_SCHEDULED, CALLING, NO_CALL } from '../sms-call-me.js';
+import { smsMemberReply } from '../sms-reply/sms-reply.js';
+import { allowDurableSmsReply } from '../sms-reply-store.js';
+import type { InboundSmsResult } from './inbound-sms-result.js';
 import { findAccountByVerifiedPhone } from './sms-sender-account.js';
 
 const log = getLogger().child({ module: 'twilio-webhooks' });
@@ -188,6 +191,20 @@ export function validateTwilioSignature(
 // SMS STATUS WEBHOOK
 // ============================================================================
 
+/** Twilio's signature on a webhook; tests may skip the check, only with an explicit flag. */
+function twilioSignature(
+  payload: object,
+  signature?: string,
+  url?: string
+): 'valid' | 'missing' | 'invalid' {
+  if (process.env.SKIP_TWILIO_VALIDATION === 'true' && process.env.NODE_ENV === 'test') {
+    return 'valid';
+  }
+  if (!signature || !url) return 'missing';
+  const params = payload as unknown as Record<string, string>;
+  return validateTwilioSignature(signature, url, params) ? 'valid' : 'invalid';
+}
+
 /**
  * Handle SMS status webhook from Twilio
  *
@@ -198,24 +215,13 @@ export async function handleSMSStatusWebhook(
   signature?: string,
   url?: string
 ): Promise<{ success: boolean; twiml?: string }> {
-  // ALWAYS validate Twilio signature (skip only in test environment with explicit flag)
-  const skipValidation =
-    process.env.SKIP_TWILIO_VALIDATION === 'true' && process.env.NODE_ENV === 'test';
-  if (!skipValidation) {
-    if (!signature || !url) {
-      log.warn({ messageSid: payload.MessageSid }, 'Missing Twilio signature or URL');
-      return { success: false };
-    }
-    const isValid = validateTwilioSignature(
-      signature,
-      url,
-      payload as unknown as Record<string, string>
-    );
-    if (!isValid) {
-      log.warn({ messageSid: payload.MessageSid }, 'Invalid Twilio signature');
-      return { success: false };
-    }
+  const signed = twilioSignature(payload, signature, url);
+  if (signed === 'missing') {
+    log.warn({ messageSid: payload.MessageSid }, 'Missing Twilio signature or URL');
+  } else if (signed === 'invalid') {
+    log.warn({ messageSid: payload.MessageSid }, 'Invalid Twilio signature');
   }
+  if (signed !== 'valid') return { success: false };
 
   const { MessageSid, MessageStatus, ErrorCode, ErrorMessage } = payload;
 
@@ -250,31 +256,35 @@ export async function handleSMSStatusWebhook(
 // ============================================================================
 
 /**
- * Handle inbound SMS (user reply)
+ * Whether Twilio signed this inbound text (skipped only in tests, with an explicit
+ * flag). The route asks first, so a crisis read never waits on the handler.
+ */
+export function isSignedInboundSms(
+  payload: TwilioInboundSMSPayload,
+  signature?: string,
+  url?: string
+): boolean {
+  const signed = twilioSignature(payload, signature, url);
+  if (signed === 'missing') {
+    log.error({ messageSid: payload.MessageSid }, 'Inbound SMS: missing Twilio signature or URL');
+  } else if (signed === 'invalid') {
+    log.error({ messageSid: payload.MessageSid }, 'Inbound SMS: invalid Twilio signature');
+  }
+  return signed === 'valid';
+}
+
+/**
+ * Handle an inbound text. `called`: a "call me" text placed a call now, or for later.
+ * `crisis`: the screen read a crisis (a "call me" then rings now); returned: SMS_REPLY's read did.
+ * `unverified`: from no member's verified phone and not a maybe-"stop" (SMS_REPLY_UNVERIFIED).
  */
 export async function handleInboundSMSWebhook(
   payload: TwilioInboundSMSPayload,
   signature?: string,
-  url?: string
-): Promise<{ success: boolean; twiml?: string }> {
-  // ALWAYS validate Twilio signature (skip only in test environment with explicit flag)
-  const skipValidation =
-    process.env.SKIP_TWILIO_VALIDATION === 'true' && process.env.NODE_ENV === 'test';
-  if (!skipValidation) {
-    if (!signature || !url) {
-      log.error({ messageSid: payload.MessageSid }, 'Inbound SMS: missing Twilio signature or URL');
-      return { success: false };
-    }
-    const isValid = validateTwilioSignature(
-      signature,
-      url,
-      payload as unknown as Record<string, string>
-    );
-    if (!isValid) {
-      log.error({ messageSid: payload.MessageSid }, 'Inbound SMS: invalid Twilio signature');
-      return { success: false };
-    }
-  }
+  url?: string,
+  { crisis = false }: { crisis?: boolean } = {}
+): Promise<InboundSmsResult> {
+  if (!isSignedInboundSms(payload, signature, url)) return { success: false };
 
   const { MessageSid, Body, From, NumMedia } = payload;
 
@@ -294,17 +304,13 @@ export async function handleInboundSMSWebhook(
     return { success: true, ...(reply !== undefined && { twiml: generateTwiML(reply) }) };
   }
 
-  // Collect media URLs
   const mediaUrls: string[] = [];
   const numMedia = parseInt(NumMedia, 10) || 0;
   for (let i = 0; i < numMedia; i++) {
     const mediaUrl = (payload as unknown as Record<string, string>)[`MediaUrl${i}`];
-    if (mediaUrl) {
-      mediaUrls.push(mediaUrl);
-    }
+    if (mediaUrl) mediaUrls.push(mediaUrl);
   }
 
-  // Create inbound message record
   const message: InboundMessage = {
     id: MessageSid,
     from: From,
@@ -313,7 +319,6 @@ export async function handleInboundSMSWebhook(
     mediaUrls: mediaUrls.length > 0 ? mediaUrls : undefined,
   };
 
-  // Store for deduplication
   recentInbound.set(MessageSid, message);
 
   // Notify handlers
@@ -337,7 +342,6 @@ export async function handleInboundSMSWebhook(
   const matchingDelivery = recentDeliveries.find(
     (d) => d.channel === 'sms' && d.status !== 'failed' && d.status !== 'responded'
   );
-
   const outreachId = matchingDelivery?.outreachId || 'unknown';
   const responseTime = matchingDelivery?.sentAt
     ? Date.now() - matchingDelivery.sentAt.getTime()
@@ -370,8 +374,7 @@ export async function handleInboundSMSWebhook(
         log.info(
           {
             contactId: contactLookup.contactId,
-            contactName: contactLookup.contactName,
-            userId: contactLookup.userId,
+            userId: contactLookup.userId, // never the contact's name: they never signed up
           },
           '📊 ML timing model updated - contact responded to outreach'
         );
@@ -389,7 +392,7 @@ export async function handleInboundSMSWebhook(
   if (isMemberIdentity(userId)) {
     try {
       const stop = said?.kind === 'maybe-opt-out';
-      const held = await heldSender(userId, From); // MINOR_CARE_SHARED_HOLD: answered, not kept
+      const held = await heldSenderStrict(userId, From); // MINOR_CARE: answered, not kept
       const routeResult = await routeInboundSMS(userId, From, Body, stop, held);
 
       log.info(
@@ -401,22 +404,26 @@ export async function handleInboundSMSWebhook(
         },
         '🔀 SMS routed to agent'
       );
-
       if (routeResult.shouldInitiateCall) {
         const persona = routeResult.routeDecision.agentId;
-        const reply = routeResult.callNow ? await answerCallMe(userId, From, persona) : NO_CALL;
-        return { success: true, twiml: generateTwiML(reply) }; // says only what was done
+        const reply = routeResult.callNow
+          ? await answerCallMe(userId, From, persona, undefined, crisis)
+          : NO_CALL;
+        const called = reply === CALLING ? 'now' : reply === CALL_SCHEDULED ? 'later' : undefined;
+        // says only what was done; a crisis reply keeps the call line (outreach-webhook-routes.ts)
+        return { success: true, twiml: generateTwiML(reply), ...(called && { called }) };
       }
+      const ask = { userId, phone: From, text: Body, held, skip: crisis || stop };
+      const allowed = ask.skip || (await allowDurableSmsReply(userId));
+      const sent = allowed ? await smsMemberReply(routeResult, ask) : null;
+      if (sent) return { success: true, twiml: generateTwiML(sent.reply), crisis: sent.crisis };
     } catch (routeError) {
-      // The raw value, not String(): that throws on a value with no string form,
-      // outside the logger's guard, and the reply became a 500. The logger
-      // redacts errors (redactErrorValue).
       log.warn({ error: routeError, userId }, 'Failed to route inbound SMS');
-      // Continue with default handling
     }
   }
 
-  return { success: true }; // no auto-reply
+  const unverified = !isMemberIdentity(userId) && said?.kind !== 'maybe-opt-out';
+  return { success: true, ...(unverified && { unverified }) };
 }
 
 /**
@@ -478,24 +485,13 @@ export async function handleCallStatusWebhook(
   signature?: string,
   url?: string
 ): Promise<{ success: boolean; twiml?: string }> {
-  // ALWAYS validate Twilio signature (skip only in test environment with explicit flag)
-  const skipValidation =
-    process.env.SKIP_TWILIO_VALIDATION === 'true' && process.env.NODE_ENV === 'test';
-  if (!skipValidation) {
-    if (!signature || !url) {
-      log.warn({ callSid: payload.CallSid }, 'Missing Twilio signature or URL');
-      return { success: false };
-    }
-    const isValid = validateTwilioSignature(
-      signature,
-      url,
-      payload as unknown as Record<string, string>
-    );
-    if (!isValid) {
-      log.warn({ callSid: payload.CallSid }, 'Invalid Twilio signature');
-      return { success: false };
-    }
+  const signed = twilioSignature(payload, signature, url);
+  if (signed === 'missing') {
+    log.warn({ callSid: payload.CallSid }, 'Missing Twilio signature or URL');
+  } else if (signed === 'invalid') {
+    log.warn({ callSid: payload.CallSid }, 'Invalid Twilio signature');
   }
+  if (signed !== 'valid') return { success: false };
 
   const { CallSid, CallStatus, CallDuration, AnsweredBy } = payload;
 
@@ -545,8 +541,7 @@ export async function handleCallStatusWebhook(
           log.info(
             {
               contactId: contactLookup.contactId,
-              contactName: contactLookup.contactName,
-              callStatus: CallStatus,
+              callStatus: CallStatus, // never the contact's name: they never signed up
             },
             '📊 ML timing model updated - contact answered call'
           );

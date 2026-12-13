@@ -18,10 +18,13 @@
 
 import { llm } from '@livekit/agents';
 import { flagOn } from '../../../config/env-flag.js';
+import { dispatchedUserName, opensByFirstName } from '../../../utils/ferni-intro.js';
 import { callOnBehalfSchema } from './call-on-behalf-schema.js';
+import { askingPersonaRecord, callingLead } from './scripts/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolContext, Tool } from '../../registry/types.js';
 import { pickFromTie, type PickRow } from './contact-pick.js';
+import { isAgentNotJoined, isCallNotStarted, NO_AGENT_REPLY, NOT_STARTED_REPLY as NO_CALL, requireCallId } from './call-not-placed.js'; // prettier-ignore
 import type {
   CallType,
   CallObjective,
@@ -81,7 +84,7 @@ async function findContact(
 
         if (entityResult) {
           log.info(
-            { contactQuery, name: entityResult.name, source: 'entity_store' },
+            { source: 'entity_store' }, // never who: the person called never signed up
             '📇 Contact resolved from unified entity store'
           );
 
@@ -254,7 +257,7 @@ async function initiateOnBehalfCall(request: OnBehalfCallRequest): Promise<strin
       'On-behalf call initiator not registered. Ensure the outreach orchestrator is initialized (e.g. getOnBehalfCallOrchestrator() has been called).'
     );
   }
-  return initiator(request);
+  return requireCallId(await initiator(request)); // no call id: nothing started (#4746)
 }
 
 // ============================================================================
@@ -313,7 +316,7 @@ async function saveContactForFuture(
     const fields = saveFieldsFor(contactQuery, inferRelationshipFromQuery(contactQuery));
     if (!fields) return; // CONTACT_PICK_V2: "them" / "contact" names no one to save
     await upsertContact(userId, { ...fields, contactId: `phone_${phone}`, phone });
-    log.info({ name: fields.name }, '📇 Contact saved for future calls');
+    log.info({ userId }, '📇 Contact saved for future calls'); // never the contact's name
   } catch (error) {
     log.warn({ error: String(error) }, 'Failed to save contact');
     // Non-critical - don't throw
@@ -351,7 +354,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
       } = params;
 
       log.info(
-        { userId: ctx.userId, contactQuery, phoneNumber: phoneNumber ? '***' : undefined, purpose },
+        { userId: ctx.userId, hasPhone: Boolean(phoneNumber) }, // never who or why
         'Initiating call on behalf of user'
       );
 
@@ -368,10 +371,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
           if (contact) {
             // Update existing contact with new phone number
             contact.phone = normalizedPhone;
-            log.info(
-              { contactName: contact.name },
-              'Using provided phone number for existing contact'
-            );
+            log.info('Using provided phone number for existing contact');
           } else {
             // Create a temporary contact from the provided info
             contact = {
@@ -379,7 +379,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
               phone: normalizedPhone,
               relationship: inferRelationshipFromQuery(contactQuery),
             };
-            log.info({ contactQuery, phone: '***' }, 'Using provided phone number for new contact');
+            log.info('Using provided phone number for new contact');
 
             // Save this contact for future use (async, don't wait)
             saveContactForFuture(ctx.userId, contactQuery, normalizedPhone).catch((err) => {
@@ -404,6 +404,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
 
         // Step 2: Infer call type and objective
         const callType = inferCallType(contact, purpose);
+        const personal = opensByFirstName({ recipientName: contact.name, callType });
         const objective = inferObjective(purpose);
 
         // Step 3: Get user profile for context
@@ -417,7 +418,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
             const profile = await global.store.getProfile(ctx.userId);
             if (profile) {
               userTimezone = profile.contactInfo?.timezone || 'America/Los_Angeles';
-              userName = profile.preferredName || profile.name || 'the user';
+              userName = dispatchedUserName(profile.preferredName, profile.name, personal);
             }
           }
         } catch {
@@ -439,7 +440,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
             preferredTimes,
             additionalContext,
           },
-          recordingConsent: recordingConsent ?? true,
+          recordingConsent: recordingConsent ?? false,
+          ...askingPersonaRecord(ctx.agentId), // CALL_AS_PERSONA: the persona asked places it
           ...(callNow && { callNow, ...(lateConfirmed && { lateConfirmed }) }),
           requiresHIPAA:
             callType === 'business' &&
@@ -458,19 +460,20 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
           const why = `I can't make this call because: ${compliance.issues.join(', ')}.`;
           return { success: false, error: `${why} Could you help me resolve these issues?` };
         }
-
         // Step 6: Initiate the call, unless one to this number already waits (deferred-calls.ts)
         const { placeOrHold } = await import('../../../services/outreach/deferred-calls.js');
-        const { callId, held, others = '' } = await placeOrHold(request, initiateOnBehalfCall);
+        const { callId, held, others = '', promise } = await placeOrHold(request, initiateOnBehalfCall); // prettier-ignore
         if (held) return held;
-        log.info({ callId, contactName: contact.name, purpose }, 'Call initiated successfully');
+        log.info({ callId }, 'Call initiated successfully'); // never the name or the purpose
         const callTypeLabel = callType === 'personal' ? '' : ` (${callType})`;
         return (
-          `Got it! I'm calling ${contact.name}${callTypeLabel} now to ${purpose}. ` +
-          `I'll let you know how it goes once the call is complete.${others}`
+          `Got it! ${callingLead(request.callingPersonaId)} ${contact.name}${callTypeLabel} now to ${purpose}.` +
+          `${promise === '' ? '' : ` ${promise ?? "I'll let you know how it goes once the call is complete."}`}${others}` // prettier-ignore
         );
       } catch (error) {
-        log.error({ error: String(error), contactQuery, purpose }, 'Failed to initiate call');
+        log.error({ error: String(error) }, 'Failed to initiate call'); // never who or why
+        if (isAgentNotJoined(error)) return { success: false, error: NO_AGENT_REPLY };
+        if (isCallNotStarted(error)) return { success: false, error: NO_CALL, code: 'NOT_STARTED' };
         const sorry = `Sorry, I ran into a problem trying to call ${contactQuery}.`;
         return { success: false, error: `${sorry} Would you like me to try again?` };
       }

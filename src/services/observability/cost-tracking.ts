@@ -24,8 +24,13 @@ const LLM_PRICING: Record<string, { input: number; output: number }> = {
   'claude-3-opus': { input: 0.000015, output: 0.000075 },
   'claude-3-sonnet': { input: 0.000003, output: 0.000015 },
   'claude-3-haiku': { input: 0.00000025, output: 0.00000125 },
+  'claude-sonnet-5-5': { input: 0.000003, output: 0.000015 },
   'gemini-1.5-pro': { input: 0.00000125, output: 0.000005 },
   'gemini-1.5-flash': { input: 0.000000075, output: 0.0000003 },
+  'gemini-3.5-flash': { input: 0.0000015, output: 0.000009 },
+  'gemini-3.5-flash-lite': { input: 0.0000003, output: 0.0000025 },
+  'gemini-3.8-live': { input: 0.000003, output: 0.000012 },
+  'gpt-realtime-1.5': { input: 0.000004, output: 0.000016 },
 };
 
 const TTS_PRICING: Record<string, number> = {

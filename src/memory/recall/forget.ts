@@ -1,69 +1,52 @@
 /**
  * What a caller asked Ferni to forget stays out of what Ferni recalls.
  *
- * "Forget that" in a call ran the forgetMemory tool, which removed the item
- * from the call's in-memory key moments and nothing else; the legacy
- * executor deleted from extracted_facts, a collection recall no longer
- * reads. Either way Ferni said it had forgotten, and the next call's recall
- * (dynamic_facts) still held it.
+ * `forgetTopic` marks matching facts across all fact collections, records the topic's words
+ * (checked by `session-recall.ts`), and releases matching open follow-ups (`forget-follow-ups.ts`)
+ * and open loops (`forget-open-loops.ts`). By default it hides rather than deletes so misread
+ * requests stay recoverable; with `FORGET_DELETES=on`, facts without a graph copy
+ * (`mayHaveGraphCopy`, re-checked transactionally in `deletableNow`) are hard-deleted along with
+ * embeddings, index copies, and cascade targets (`forget-cascade.ts`). Account-wide deletion lives
+ * in `erase-user-record.ts`. Topics matching too broad a share of facts ask the caller to narrow.
  *
- * forgetTopic marks the caller's facts about the topic as forgotten in both
- * fact collections and records the topic's words, and recall's snapshot
- * (session-recall.ts) leaves out marked facts and any fact or open thread
- * about a recorded topic; open follow-ups about it are released
- * (forget-follow-ups.ts). By default it never deletes: the tool is called by
- * a model, on a confirmation the model itself reports, so a misread request
- * must be recoverable. With FORGET_DELETES=on the facts are deleted instead,
- * with the embeddings they hold and their index copies, except a dynamic fact
- * the graph sync may have copied (mayHaveGraphCopy): deleting it would leave a
- * graph copy nothing points at, so it is marked, and the sync removes the copy
- * as it does for any forgotten fact. That is judged on each fact as re-read in
- * the deleting transaction (deletableNow), so one synced or edited since the
- * forget read it is marked too; a sync that copies a fact and then finds it
- * deleted takes its copy back out (markFactSynced). The topic is still
- * recorded either way, so the call summaries and transcripts that keep the
- * words stay out of recall. Erasing everything is account deletion's job (erase-user-record.ts).
- * A topic that would cover a large share of what Ferni knows is not applied;
- * the caller is asked to narrow it.
- *
- * Ferni says only what happened (forgetDone): "I won't bring that up again"
- * when facts were hidden, and that he deleted them only when every one was.
- *
- * The caller's open world facts about it (world-model/temporal, where the
- * dated follow-ups live) are closed as forgotten too, as the app's forget
- * does (api/routes/known-action-store.ts): before 2026-10-25 a forgotten
- * topic could still come back as "how did it go?".
- *
- * The profile's last summaries (what the next call's greeting picks up) are
- * cleared too when they are about the topic; session saves keep forgotten
- * topics out of them after that (services/session/last-summary.ts, #2767).
- *
- * With FORGET_EVERY_READER=on the readers outside recall check it too
- * (forget-every-reader.ts): the profile's last call summary in the system
- * prompt, greeting and single-agent awareness, the handoff summary, the
- * relationship tool, the keyword search legs, UnifiedStore.recall
- * and recall notes already in the chat. Not yet covered: session priming's
- * reads of call summaries, and stored transcripts read by anything but
- * episode quotes.
+ * `forgetDone` states only what happened. Open world facts (`world-model/temporal`) are closed as
+ * forgotten, matching last summaries (`services/session/last-summary.ts`, #2767) are cleared, and
+ * with `FORGET_EVERY_READER=on` readers outside recall filter via `forget-every-reader.ts`.
  *
  * @module memory/recall/forget
  */
 import { FieldValue, type Firestore } from '@google-cloud/firestore';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { factText, forgetTokens, isForgotten, storedTopic } from '../domain/forgotten.js';
 import {
   addForgottenTopic,
+  bumpForgetGeneration,
   firestoreForgottenStore,
   forgetGenerationSeen,
   noteUnstoredForget,
 } from '../adapters/firestore/forgotten-store.js';
+import {
+  deletedCascadeRefs,
+  runForgetHardDeleteCascade,
+  type CascadeHardDeleteFn,
+} from '../adapters/firestore/forget-cascade.js';
 import { closeForgottenFollowUps } from './forget-follow-ups.js';
+import {
+  closeForgottenOpenLoops,
+  setForgetOpenLoopsPort,
+  type ForgetOpenLoopsPort,
+} from './forget-open-loops.js';
+export { setForgetOpenLoopsPort, type ForgetOpenLoopsPort };
+import { forgetRelated, relatedNumbers, relatedPhrases } from './forget-related.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { forgetCallStartReads } from '../../utils/call-start-reads.js';
 
 export { isForgotten, factText };
+/** For a write outside this module that hides memory (api/routes/known-action-store.ts). */
+export { bumpForgetGeneration };
 export { parseTopics } from '../adapters/firestore/forgotten-store.js';
 
 const log = createLogger({ module: 'forget' });
@@ -108,6 +91,8 @@ export interface ForgetStore {
   markWorldFacts?: (userId: string, ids: string[], at: string, wrong?: boolean) => Promise<void>;
   /** Clears the profile's last summaries that `about` matches (#2767). */
   clearSummaries?: (userId: string, about: (text: string) => boolean) => Promise<void>;
+  /** Hard-deletes across facts, sourceRefs, summaries, embeddings, open_loops, notes (#2720). */
+  cascadeHardDelete?: CascadeHardDeleteFn;
 }
 
 /** A world fact as forget and dispute read it (world-model/temporal's TemporalFact, structurally). */
@@ -167,8 +152,12 @@ export async function forgetTopic(
   const generation = await store.addTopic(userId, tokens, topic.trim());
   noteForgotten(userId, tokens);
   if (typeof generation !== 'number') noteUnstoredForget(userId);
-  // Open follow-ups about it close too (best effort; the delivery job checks again).
+  const { aboutForgotten } = await import('./forget-every-reader.js'); // it imports this module
+  const matchesTopic = (text: string): boolean =>
+    isForgotten(text, [tokens]) || aboutForgotten(text, [tokens]);
+  // Open follow-ups and open loops about it close too (best effort; readers check again).
   await closeForgottenFollowUps(userId, (text) => isForgotten(text, [tokens]), now);
+  await closeForgottenOpenLoops(userId, matchesTopic, now);
   const marking = [...matched, ...earlier];
   const deleteFacts = flagOn('FORGET_DELETES', env) ? store.deleteFacts : undefined;
   // Facts that can't be deleted yet are marked, so recall still leaves them out.
@@ -179,11 +168,15 @@ export async function forgetTopic(
   // What either matcher reads as the topic, so nothing a save would clear is
   // left for the next call start. Last, so a failure leaves only this to
   // retry; it throws, and the caller is told the forget didn't go through.
-  const { aboutForgotten } = await import('./forget-every-reader.js'); // it imports this module
-  await store.clearSummaries?.(
-    userId,
-    (text) => isForgotten(text, [tokens]) || aboutForgotten(text, [tokens])
-  );
+  if (deleteFacts && store.cascadeHardDelete) {
+    await store.cascadeHardDelete(
+      userId,
+      matchesTopic,
+      deletedCascadeRefs(marking, hidden),
+      hidden
+    );
+  }
+  await store.clearSummaries?.(userId, matchesTopic);
   const deleted = marking.length - hidden.length;
   log.info(
     { userId: userId.slice(0, 8), marked: matched.length, deleted, world: worldIds.length },
@@ -195,15 +188,12 @@ export async function forgetTopic(
 }
 
 /**
- * Whether the graph sync may have copied a dynamic fact. Facts are written
- * with syncedToSpanner false and copied only when the sync sets it true; a
- * forgotten fact is reset to false while its copy waits to be removed. So
- * only a live fact still at false is known to have no copy.
+ * Whether a separate graph store may still hold a copy of a dynamic fact.
+ * Spanner graph sync was retired (#3711; no Spanner instance exists), so
+ * dynamic_facts no longer block hard deletion waiting on syncedToSpanner.
  */
-export function mayHaveGraphCopy(ref: StoredFactRef): boolean {
-  if (ref.collection !== 'dynamic_facts') return false;
-  const live = ref.data.forgottenAt === undefined || ref.data.forgottenAt === null;
-  return !(live && ref.data.syncedToSpanner === false);
+export function mayHaveGraphCopy(_ref: StoredFactRef): boolean {
+  return false;
 }
 
 /** Facts deleted per transaction (well under Firestore's 500 writes per commit). */
@@ -234,15 +224,29 @@ export function forgetDoneNote(result: Extract<ForgetResult, { kind: 'forgotten'
     : `It's kept out of what you recall from now on, not erased. Tell them this, briefly, and carry on: "${line}" Don't say you've forgotten, deleted or erased it.`;
 }
 
-/** forgetTopic for a call's user, if any. Never throws: a failure is logged and reported as such. */
+/**
+ * forgetTopic for a call's user, if any, then each phrase the model named as
+ * part of it (`alsoAbout`, forget-related.ts; FORGET_RELATED_WORDS). Never
+ * throws: a failure is logged and reported as such.
+ */
 export async function forgetForCaller(
   userId: string | undefined,
   topic: string,
-  store: ForgetStore = firestoreForgetStore
+  store: ForgetStore = firestoreForgetStore,
+  alsoAbout?: readonly unknown[]
 ): Promise<ForgetResult> {
   if (!isMemberIdentity(userId)) return { kind: 'not-saved' };
-  return forgetTopic(userId, topic, store).catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'Could not forget from stored memory');
+  const related = relatedPhrases(topic, alsoAbout);
+  const forgetAll = async () => {
+    const result = await forgetTopic(userId, topic, store);
+    if (result.kind !== 'forgotten') return result;
+    const numbers = await relatedNumbers([topic, ...related], () => store.facts(userId));
+    const phrases = [...related, ...numbers];
+    await forgetRelated(userId, phrases, (phrase) => forgetTopic(userId, phrase, store));
+    return result;
+  };
+  return forgetAll().catch((error: unknown) => {
+    log.warn(errorFields(error), 'Could not forget from stored memory');
     return { kind: 'failed' as const };
   });
 }
@@ -278,7 +282,7 @@ export async function forgottenTopicsOrNull(
   store: ForgetStore = firestoreForgetStore
 ): Promise<string[] | null> {
   return store.topics(userId).catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'Forgotten topics not loaded');
+    log.warn(errorFields(error), 'Forgotten topics not loaded');
     return null;
   });
 }
@@ -299,9 +303,10 @@ export async function forgottenTopics(
 /**
  * Take forgotten dynamic facts out of the indexes recall searches: the memory
  * tool's (now, not at the next re-index, user-memory-indexer.ts;
- * recallFromMemory also checks by id meanwhile) and the graph sync's copy
- * (spanner-graph insertFact), read by per-turn memory search. Call after the
- * facts are marked forgotten with syncedToSpanner: false.
+ * recallFromMemory also checks by id meanwhile) and the semantic memory
+ * index, read by per-turn memory search. The graph sync that copied facts
+ * into that index has been removed; this still removes any copy it left.
+ * Call after the facts are marked forgotten with syncedToSpanner: false.
  */
 export async function removeIndexCopies(userId: string, factIds: string[]): Promise<void> {
   if (factIds.length === 0) return;
@@ -309,7 +314,7 @@ export async function removeIndexCopies(userId: string, factIds: string[]): Prom
   const { removeIndexedMemory } = await import('../retrieval/semantic-memory-search.js');
   for (const id of factIds) {
     await removeConversationDocument(`fact_${id}`).catch((error: unknown) =>
-      log.warn({ error: String(error) }, 'Forgotten fact not removed from the index')
+      log.warn(errorFields(error), 'Forgotten fact not removed from the index')
     );
     await removeIndexedMemory('fact', `fact_${userId}_${id}`);
   }
@@ -349,6 +354,7 @@ export async function closeWorldFacts(
     for (const id of ids.slice(i, i + 400)) batch.update(col.doc(id), closed);
     await batch.commit();
   }
+  if (ids.length > 0) await bumpForgetGeneration(db, userId);
 }
 
 /** bogle_users/{uid}/{dynamic_facts,extracted_facts}, and memory_state/forgotten. */
@@ -375,8 +381,9 @@ export const firestoreForgetStore: ForgetStore = {
     for (let i = 0; i < refs.length; i += 400) {
       const batch = db.batch();
       for (const r of refs.slice(i, i + 400)) {
-        // A fact already copied to the graph store is picked up by the next
-        // sync again (firestore-spanner-sync.ts), which removes the copy.
+        // syncedToSpanner: false was the mark that sent a fact back through the
+        // graph sync, which removed its copy. That sync has been removed and
+        // nothing picks the mark up now; mayHaveGraphCopy still reads the field.
         const resync =
           r.collection === 'dynamic_facts'
             ? { syncedToSpanner: false, ...withoutDerivedCopies() }
@@ -391,6 +398,8 @@ export const firestoreForgetStore: ForgetStore = {
       userId,
       refs.filter((x) => x.collection === 'dynamic_facts').map((x) => x.id)
     );
+    // Hidden by id or by a dispute as well as by topic: what was built from them is stale.
+    if (refs.length > 0) await bumpForgetGeneration(db, userId);
   },
   async deleteFacts(userId, refs) {
     const db = getFirestoreDb();
@@ -456,6 +465,8 @@ export const firestoreForgetStore: ForgetStore = {
     });
     forgetCallStartReads(userId); // the next call-start read sees the cleared summaries
   },
+  cascadeHardDelete: (userId, about, deletedRefs, preservedRefs) =>
+    runForgetHardDeleteCascade(getFirestoreDb(), userId, about, deletedRefs, preservedRefs),
 };
 
 /** The topics recorded in `db` (memory_state/forgotten), parsed as parseTopics does. */

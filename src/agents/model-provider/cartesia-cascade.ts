@@ -1,22 +1,7 @@
 /**
  * Cartesia cascade provider: Cartesia STT -> Gemini text LLM (Vertex) -> Cartesia TTS.
- *
- * Why a cascade: Ferni speaks in Cartesia persona voices, so the LLM must emit
- * TEXT. The Gemini Live text-output model Ferni was built on
- * (gemini-2.0-flash-live-preview-04-09) is retired on Vertex, and the current
- * Gemini Live models (gemini-live-2.5-flash-native-audio, gemini-3.8-live) are
- * audio-output only and reject TEXT. A cascade keeps the persona voices and
- * lets STT, LLM and TTS be chosen and measured independently.
- *
- * LLM defaults were measured (2026-09-27, Vertex global, streaming,
- * voice-length reply): gemini-3.5-flash at MINIMAL thinking reached first
- * text in 0.7-0.9s; LOW took 1.4-1.9s. gemini-3.8-flash rejects MINIMAL, so
- * it is not the default.
- *
- * Credentials: Vertex via Application Default Credentials
- * (GOOGLE_APPLICATION_CREDENTIALS on LiveKit Cloud); Cartesia via
- * CARTESIA_API_KEY.
- *
+ * Keeps persona voices and lets STT, LLM and TTS be measured independently.
+ * Credentials: Vertex ADC (`GOOGLE_APPLICATION_CREDENTIALS`); Cartesia (`CARTESIA_API_KEY`).
  * @module agents/model-provider/cartesia-cascade
  */
 
@@ -27,14 +12,20 @@ import { ThinkingLevel } from '@google/genai';
 import * as cartesia from '@livekit/agents-plugin-cartesia';
 import * as google from '@livekit/agents-plugin-google';
 import { geminiBillingLabels, labelLlmChat } from '../../config/gemini-billing-labels.js';
+import { geminiLocation, vertexBaseUrl } from '../../config/vertex-endpoint.js';
+import { withTraceparentHttpOptions } from '../../observability/tracing/outbound-trace-headers.js';
+import { rejectsMinimalThinking } from '../../config/thinking-defaults.js';
+import { listedNow } from '../../config/seth-teammate.js';
 import { ALL_CANONICAL_IDS, DISPLAY_NAMES } from '../../personas/persona-ids.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createCachedDeclarationsLLM, sharedDeclarationCache } from './gemini-declarations.js';
+import { attachExplicitContextCache } from './explicit-cache-llm.js';
 import { FastLaneLLM, fastLaneEnabled } from './fast-lane.js';
 import { HedgedLLM } from './hedged-llm.js';
-import { afterToolHedgeMs } from './after-tool-hedge.js';
+import { afterToolHedgeMs, resolveMindPacedHedgeMs } from './after-tool-hedge.js';
 import { installVertexKeepAlive } from './vertex-keepalive.js';
 import { watchSttStream } from './stt-audio-diagnostics.js';
+import { multimodalEotInkProfile } from '../../speech/turn-taking/index.js';
 import type {
   AgentSessionTurnDetection,
   LLMModelConfig,
@@ -162,11 +153,15 @@ function withEndOverride(profile: InkTurnDetection, raw: string | undefined): In
 }
 
 /**
- * Every word of every persona's name (Ferni, Maya, ... Nate, Henry Caldwell, Tom Brannigan): made-up
- * or uncommon names a general model has no prior for. Built from the canonical
- * persona list so a new persona is heard by name without editing this file.
+ * Every word of every listed persona's name (Ferni, Maya, ... Nate Holloway, Henry Caldwell):
+ * made-up or uncommon names a general model has no prior for. Built from the canonical
+ * persona list so a new persona is heard by name without editing this file; Seth only
+ * while his gate is open (config/seth-teammate.ts).
  */
-const TEAM_NAMES = [...new Set(ALL_CANONICAL_IDS.flatMap((id) => DISPLAY_NAMES[id].split(/\s+/)))];
+const teamNames = (env: Env): string[] =>
+  ALL_CANONICAL_IDS.filter((id) => listedNow(id, env)).flatMap((id) =>
+    DISPLAY_NAMES[id].split(/\s+/)
+  );
 const MAX_KEYTERMS = 100;
 const MAX_KEYTERM_CHARS = 1200;
 
@@ -181,7 +176,7 @@ export function buildCascadeKeyterms(
 ): string[] {
   const name = context.userName?.trim();
   const candidates = [
-    ...TEAM_NAMES,
+    ...teamNames(env),
     ...(name ? [name, name.split(/\s+/)[0]] : []),
     ...(env.CASCADE_STT_KEYTERMS ?? '').split(','),
   ];
@@ -207,7 +202,7 @@ export function buildCascadeLLMOptions(
     model,
     vertexai: true,
     project: env.GOOGLE_CLOUD_PROJECT,
-    location: env.CASCADE_LLM_LOCATION || 'global',
+    location: env.CASCADE_LLM_LOCATION || geminiLocation(env),
     temperature,
     thinkingConfig: cascadeThinking(model, env),
   };
@@ -230,14 +225,15 @@ export function cascadeThinking(
 
 /**
  * The lowest thinking level the model accepts, unless CASCADE_LLM_THINKING
- * names one. gemini-3.8-flash rejects MINIMAL with a 400 (measured
- * 2026-09-27); at LOW its first text took ~2.2s median vs ~0.9s for
- * gemini-3.5-flash at MINIMAL, with 64 tools and the full Ferni prompt.
+ * names one. gemini-3.8 and gemini-4 reject MINIMAL with a 400
+ * (rejectsMinimalThinking), which left every reply empty. At LOW gemini-3.8-flash's
+ * first text took ~2.2s median vs ~0.9s for gemini-3.5-flash at MINIMAL, with
+ * 64 tools and the full Ferni prompt (2026-09-27).
  */
 function cascadeThinkingLevel(model: string, env: Env): ThinkingLevel {
   const named = env.CASCADE_LLM_THINKING?.toUpperCase();
   if (named && named in ThinkingLevel) return ThinkingLevel[named as keyof typeof ThinkingLevel];
-  return /^gemini-3\.8/.test(model) ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL;
+  return rejectsMinimalThinking(model) ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL;
 }
 
 /**
@@ -260,7 +256,7 @@ export function buildCascadeHedge(env: Env = process.env): {
   const model = env.CASCADE_LLM_BACKUP_MODEL || 'gemini-3.5-flash-lite';
   const primary = buildCascadeLLMOptions(env);
   if (model === primary.model) return null;
-  const afterTool = afterToolHedgeMs(env);
+  const afterTool = resolveMindPacedHedgeMs(env, afterToolHedgeMs(env));
   return {
     hedgeAfterMs,
     ...(afterTool !== undefined && { afterToolHedgeMs: afterTool }),
@@ -328,7 +324,7 @@ export function buildCascadeSTTOptions(
     model: env.CASCADE_STT_MODEL || 'ink-2',
     language: env.CASCADE_STT_LANGUAGE || 'en',
     ...(env.CASCADE_STT_BASE_URL && { baseUrl: env.CASCADE_STT_BASE_URL }),
-    turnDetection: inkTurnProfile(env),
+    turnDetection: multimodalEotInkProfile(inkTurnProfile(env), caller, env),
     ...(caller.phone && phoneAudioMode(env) && { sampleRate: 8000 }),
   };
 }
@@ -340,15 +336,12 @@ export class CartesiaCascadeProvider implements ModelProvider {
   hasNativeFunctionCalling(): boolean {
     return true;
   }
-
   needsJsonWorkaround(): boolean {
     return false;
   }
-
   hasBuiltInTurnDetection(): boolean {
     return false;
   }
-
   getPromptModules(): PromptModuleConfig {
     return {
       includeFunctionCallingBase: false,
@@ -360,7 +353,6 @@ export class CartesiaCascadeProvider implements ModelProvider {
       modelInstructionsInAgentPrompt: true,
     };
   }
-
   getTokenLimit(): number {
     return 32768;
   }
@@ -397,11 +389,20 @@ export class CartesiaCascadeProvider implements ModelProvider {
     const declarations = await sharedDeclarationCache();
     // Every cascade model is on Vertex (vertexai: true), which takes billing labels.
     const labels = geminiBillingLabels();
-    const gemini = (o: CascadeLLMOptions): google.LLM =>
-      labelLlmChat(
-        declarations ? createCachedDeclarationsLLM(o, declarations) : new google.LLM(o),
-        labels
-      );
+    const gemini = (o: CascadeLLMOptions): google.LLM => {
+      // Each model's host follows its own location; propagate W3C traceparent when tracing is on.
+      const pinned = {
+        ...o,
+        httpOptions: withTraceparentHttpOptions({ baseUrl: vertexBaseUrl(o.location) }),
+      };
+      const base = declarations
+        ? createCachedDeclarationsLLM(pinned, declarations)
+        : new google.LLM(pinned);
+      return attachExplicitContextCache(labelLlmChat(base, labels), {
+        model: o.model,
+        location: o.location,
+      });
+    };
     const primary = gemini(opts);
     const main = hedge
       ? new HedgedLLM(

@@ -13,7 +13,7 @@
  * end punctuation sounds unfinished, and one that also ends on a conjunction,
  * preposition, article, filler, auxiliary or comma even more so.
  *
- * Such a turn is held open (patches/@livekit__agents@1.9.3.patch,
+ * Such a turn is held open (patches/@livekit__agents@1.11.1.patch,
  * UNFINISHED_TURN_HELD): it isn't committed, so when the caller goes on,
  * ink's next final joins it and Ferni answers the whole sentence once. When
  * they don't, it is answered after the hold. Turns that sound finished are
@@ -23,6 +23,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { noteTurnTiming } from '../../speech/output-control/turn-timing.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { isBackchannel, words } from './barge-in-fastpath.js';
 import { TURN_KEEPER_GRACE_MS } from './turn-keeper.js';
 
@@ -58,6 +59,13 @@ const DANGLING_WORDS = new Set([
   // a subject with nothing after it ("I", "so I")
   'i',
 ]);
+
+/**
+ * Words no sentence ends on, even one ink closed with a period: "...and." / "...um." is a
+ * thought that stopped (#4242). Narrower than DANGLING_WORDS, whose other words end real
+ * sentences ("I think so.", "I wanted to.", "Just because.", "Turn it on.").
+ */
+const NEVER_LAST_WORDS = new Set(['and', 'but', 'or', 'um', 'uh', 'er', 'erm']);
 
 /** Short replies that are whole turns even when ink leaves them unpunctuated. */
 const WHOLE_SHORT_REPLIES = new Set(['no', 'nope', 'nah', 'hi', 'hello', 'hey', 'bye', 'thanks']);
@@ -125,6 +133,12 @@ export function unfinishedness(transcript: string, env: Env = process.env): Unfi
   const text = transcript.trim().replace(/["')\]]+$/, '');
   const ws = words(text);
   if (ws.length === 0) return 'finished';
+  if (
+    text.endsWith('.') &&
+    NEVER_LAST_WORDS.has(ws[ws.length - 1]) &&
+    flagOn('UNFINISHED_TURN_PERIOD_DANGLING', env)
+  )
+    return 'dangling';
   if (/[.?!]$/.test(text) && !/\.\.\.$/.test(text)) return 'finished';
   if (/(,|-|—|…|\.\.\.)$/.test(text)) return 'dangling';
   // Before the dangling words: "hold on" ends on one.
@@ -149,13 +163,19 @@ export interface UnfinishedTurnHoldSession {
   unfinishedTurnHoldMs?: (transcript: string) => number;
 }
 
-/** Install the hold on a live session. Returns whether it was installed. */
+/**
+ * Install the hold on a live session. Returns whether it was installed. `unlabel` gives a
+ * turn's words without its group call labels (turn-label.ts stripTurnLabel). It is required
+ * so the live wiring can't drop it unnoticed; a caller with no labels passes the text back.
+ */
 export function installUnfinishedTurnHold(
   session: object,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined>,
+  unlabel: (transcript: string) => string
 ): boolean {
   if (env.UNFINISHED_TURN_HOLD === 'off') return false;
-  (session as UnfinishedTurnHoldSession).unfinishedTurnHoldMs = unfinishedTurnHoldMs;
+  (session as UnfinishedTurnHoldSession).unfinishedTurnHoldMs = (transcript) =>
+    unfinishedTurnHoldMs(unlabel(transcript));
   return true;
 }
 
@@ -211,20 +231,21 @@ interface EndpointingSession {
   updateOptions(options: { turnHandling: { endpointing: { minDelay: number } } }): void;
 }
 
-/** Install the fast floor on a live session. Returns a detach, or null when off. */
+/** Install the fast floor on a live session (`unlabel` as above). A detach, or null when off. */
 export function installFinishedTurnEndpointing(
   session: EndpointingSession,
   baseMs: number,
-  env: Record<string, string | undefined> = process.env,
-  onChange: (minDelayMs: number) => void = () => undefined
+  env: Record<string, string | undefined>,
+  onChange: (minDelayMs: number) => void,
+  unlabel: (transcript: string) => string
 ): (() => void) | null {
   if (env.ENDPOINT_FAST_FINISHED !== 'on') return null;
   const raw = Number(env.ENDPOINT_FINISHED_MIN_MS ?? DEFAULT_FINISHED_MIN_MS);
   const fastMs = Number.isFinite(raw) && raw >= 50 ? raw : DEFAULT_FINISHED_MIN_MS;
   let current = baseMs;
   const onTranscript = (ev: unknown): void => {
-    const transcript = (ev as { transcript?: string } | undefined)?.transcript ?? '';
-    if (!transcript.trim() || session.agentState === 'speaking') return;
+    const transcript = unlabel((ev as { transcript?: string } | undefined)?.transcript ?? '');
+    if (!transcript.trim() || agentAudible(session)) return;
     const next = finishedTurnMinDelayMs(transcript, baseMs, fastMs);
     if (next === current) return;
     current = next;

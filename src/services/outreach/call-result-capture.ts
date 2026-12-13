@@ -15,12 +15,28 @@ import { onCallResultChange, onFollowUpActionChange } from '../data-layer/hooks/
 import { callResultDetails, callResultTextOn, tellOwnerAboutCall } from './call-result-text.js';
 import { ownerEmailWords, tellOwnerOnce } from './call-result-once.js';
 import { callResultLiveReportOn, reportCallResultLive } from './call-result-live.js';
+import { emailAchievedLines } from './call-report-honest.js';
+import { resultRoomName, roomToTell } from './owner-room.js';
 import { notePushOutcome } from './delivery/push-outcome.js';
 import { logCallResultOutcome } from '../follow-through/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
 import { voicemailWords } from './voicemail-outcome.js';
 import { completedAtFor, contactForOwner, type StepOutcome } from './call-result-words.js';
+import { callResultExpireAt } from './call-result-expiry.js';
+import { writeCallResult } from './call-result-watchdog.js';
+import { callbackEventFor } from './callback-calendar-event.js';
+import { userTimezone } from './call-hours-guard.js';
+import {
+  askedLine,
+  callbackAsked,
+  callbackFields,
+  callbackFollowUp,
+  callbackMeansAskedOn,
+  retryOfferLine,
+  retryWanted,
+  spokenOutcome,
+} from '../background-agents/call-follow-up/index.js';
 
 const log = getLogger().child({ service: 'call-result-capture' });
 
@@ -60,10 +76,9 @@ interface FollowUpAction {
 // In-memory store for development/testing
 const callResultStore = new Map<string, StoredCallResult>();
 
-/** Store a call result in Firestore (with in-memory fallback) */
-async function storeCallResult(result: StoredCallResult): Promise<void> {
+/** Store a call result in Firestore (with in-memory fallback); false: a no-report lost to a real result */
+async function storeCallResult(result: StoredCallResult): Promise<boolean> {
   try {
-    // Try Firestore first
     const { getFirestoreDb } = await import('../superhuman/firestore-utils.js').catch(() => ({
       getFirestoreDb: null,
     }));
@@ -71,14 +86,11 @@ async function storeCallResult(result: StoredCallResult): Promise<void> {
     const db = getFirestoreDb ? getFirestoreDb() : null;
 
     if (db) {
-      const clean = cleanForFirestore(result);
-      await db
-        .collection('bogle_users')
-        .doc(result.userId)
-        .collection('on_behalf_calls')
-        .doc(result.callId)
-        // Only the result's own fields: told.* (call-result-once.ts) and delivered survive a second capture.
-        .set(clean, { mergeFields: Object.keys(clean) });
+      // A Date, not an ISO string: Firestore's TTL (call-result-expiry.ts) reads only a Timestamp.
+      const clean = { ...cleanForFirestore(result), expireAt: callResultExpireAt() };
+      const ref = db.collection('bogle_users').doc(result.userId).collection('on_behalf_calls').doc(result.callId); // prettier-ignore
+      // Only the result's own fields: told.* (call-result-once.ts) and delivered survive a second capture.
+      if (!(await writeCallResult(db, ref, clean))) return false; // CALL_RESULT_WATCHDOG
 
       void onCallResultChange(
         result.userId,
@@ -87,10 +99,7 @@ async function storeCallResult(result: StoredCallResult): Promise<void> {
           callId: result.callId,
           contactName: result.request.contactName || result.request.contactQuery,
           purpose: result.request.purpose,
-          outcome:
-            result.outcome.status === 'completed'
-              ? 'answered'
-              : (result.outcome.status as 'voicemail' | 'busy' | 'no_answer' | 'failed'),
+          outcome: result.outcome.status === 'completed' ? 'answered' : result.outcome.status, // 'unconfirmed' stays: never indexed as failed
           summary: result.outcome.transcriptSummary || result.outcome.outcome,
           nextSteps: result.outcome.actionItems?.join('; '),
           capturedAt: result.capturedAt,
@@ -100,18 +109,17 @@ async function storeCallResult(result: StoredCallResult): Promise<void> {
 
       log.debug({ callId: result.callId }, 'Call result stored in Firestore');
     } else {
-      // Fallback to in-memory
       callResultStore.set(result.callId, result);
       log.debug({ callId: result.callId }, 'Call result stored in memory');
     }
   } catch (error) {
-    // Store in memory as fallback
     callResultStore.set(result.callId, result);
     log.warn(
       { error: String(error), callId: result.callId },
       'Firestore unavailable, stored in memory'
     );
   }
+  return true;
 }
 
 /** Get a stored call result */
@@ -153,50 +161,40 @@ export async function getCallResult(
 // ============================================================================
 
 /**
- * Inject call result into active LiveKit session
- *
- * If the user is still connected to their session, this sends the result
- * directly to them via LiveKit data channel, providing instant feedback.
+ * Inject call result into active LiveKit session: if the user is still in the requesting call's
+ * room, the result goes to them on the data channel. CALL_LIVE_RELAY on: the owner's own room
+ * only, to the owner only (owner-room.ts); off: by the session id, as on main.
  */
 async function injectToActiveSession(
-  sessionId: string,
   outcome: CallOutcome,
   request: OnBehalfCallRequest
 ): Promise<boolean> {
-  if (!sessionId) return false; // no requesting call (an empty name is no room)
+  const room = resultRoomName(request);
+  const { callId } = outcome;
+  if (!room) return false; // no requesting call (an empty name is no room)
   try {
     // Dynamic import to avoid circular deps and allow graceful degradation
     const livekitSdk = await import('livekit-server-sdk').catch(() => null);
 
-    if (!livekitSdk) {
-      log.debug({ sessionId }, 'LiveKit SDK not available for active session injection');
+    if (!livekitSdk?.RoomServiceClient) {
+      log.debug({ callId }, 'LiveKit SDK not available for active session injection');
       return false;
     }
-
     const { RoomServiceClient, DataPacket_Kind } = livekitSdk;
-
-    if (!RoomServiceClient) {
-      log.debug({ sessionId }, 'LiveKit SDK not available for active session injection');
-      return false;
-    }
 
     const livekitUrl = process.env.LIVEKIT_URL;
     const livekitApiKey = process.env.LIVEKIT_API_KEY;
     const livekitApiSecret = process.env.LIVEKIT_API_SECRET;
 
     if (!livekitUrl || !livekitApiKey || !livekitApiSecret) {
-      log.debug({ sessionId }, 'LiveKit credentials not configured');
+      log.debug({ callId }, 'LiveKit credentials not configured');
       return false;
     }
 
     const roomService = new RoomServiceClient(livekitUrl, livekitApiKey, livekitApiSecret);
 
-    // Check if the room still exists (user still connected)
-    const rooms = await roomService.listRooms([sessionId]);
-    if (!rooms || rooms.length === 0) {
-      log.debug({ sessionId }, 'Session room not found, user likely disconnected');
-      return false;
-    }
+    const target = await roomToTell(roomService, room, request, callId);
+    if (!target) return false; // the room is gone, or (flag on) not the owner's own
 
     // Build the data message
     const contactName = request.resolvedContact?.name || request.contactQuery;
@@ -207,24 +205,25 @@ async function injectToActiveSession(
       status: outcome.status,
       objectiveAchieved: outcome.objectiveAchieved,
       outcome: outcome.outcome,
-      callbackRequired: outcome.callbackRequired || false,
+      callbackRequired: callbackAsked(outcome),
+      ...(retryWanted(outcome) ? { retryOffered: true } : {}), // the web keeps it high priority
       actionItems: outcome.actionItems || [],
       timestamp: Date.now(),
     };
 
     // Send data to the room
     const dataBytes = new TextEncoder().encode(JSON.stringify(dataMessage));
-    await roomService.sendData(sessionId, dataBytes, DataPacket_Kind.RELIABLE, {});
+    await roomService.sendData(target.room, dataBytes, DataPacket_Kind.RELIABLE, target.options);
 
     log.info(
-      { sessionId, callId: outcome.callId, hasContactName: Boolean(contactName) },
+      { callId: outcome.callId, hasContactName: Boolean(contactName) },
       'Injected call result into active session'
     );
     return true;
   } catch (error) {
     // Log but don't fail - this is a nice-to-have, not critical
     log.debug(
-      { error: String(error), sessionId },
+      { error: String(error), callId: outcome.callId },
       'Could not inject to active session (user may have disconnected)'
     );
     return false;
@@ -244,8 +243,8 @@ function createFollowUpActions(
 ): void {
   const actions: FollowUpAction[] = [];
 
-  // If callback is required, schedule it
-  if (outcome.callbackRequired) {
+  // A call back they asked for, or a retry to offer: either way the user has one to decide
+  if (callbackFollowUp(outcome)) {
     actions.push({
       id: `${callId}-callback`,
       callId,
@@ -314,9 +313,11 @@ function createFollowUpActions(
  */
 export async function captureCallResult(
   callId: string,
-  outcome: CallOutcome,
+  produced: CallOutcome,
   request: OnBehalfCallRequest
 ): Promise<void> {
+  // Every channel and both stores get one wording: a missed call in Ferni's words (#4468).
+  const outcome = spokenOutcome(produced, request.resolvedContact?.name || request.contactQuery);
   const { status, objectiveAchieved } = outcome;
   log.info(
     { callId, status, objectiveAchieved, hasContactName: Boolean(request.resolvedContact?.name) },
@@ -328,7 +329,7 @@ export async function captureCallResult(
   // such result shared one bucket the next lookup read. Tell a live session, store nothing.
   if (!isMemberIdentity(request.userId?.trim())) {
     log.warn({ callId }, 'Call result has no member to report to; nothing stored or sent');
-    await injectToActiveSession(request.originalSessionId, outcome, request);
+    await injectToActiveSession(outcome, request);
     return;
   }
 
@@ -350,7 +351,7 @@ export async function captureCallResult(
     };
 
     // 2. Store the result, 3. follow-up actions (keyed by callId, so a second capture rewrites them)
-    await storeCallResult(result);
+    if (!(await storeCallResult(result))) return; // the call already reported (call-result-watchdog.ts)
     createFollowUpActions(request.userId, callId, outcome, request);
 
     // 4. Tell the owner, each channel once per call (call-result-once.ts): live (CALL_RESULT_LIVE_REPORT),
@@ -359,7 +360,7 @@ export async function captureCallResult(
     const { push, email: mailSent } = await tellOwnerOnce(
       { userId: request.userId, callId, outcome, contactName },
       {
-        live: async () => callResultLiveReportOn() ? reportCallResultLive(request, outcome) : injectToActiveSession(request.originalSessionId, outcome, request), // prettier-ignore
+        live: async () => callResultLiveReportOn() ? reportCallResultLive(request, outcome) : injectToActiveSession(outcome, request), // prettier-ignore
         push: async (lead) => sendCallResultPushNotification(request, outcome, callId, lead),
         email: async () => sendCallResultEmail(request, outcome, callId),
         calendar: async () => createCallbackCalendarEvent(request, outcome, callId),
@@ -412,7 +413,7 @@ async function sendCallResultPushNotification(
       body = voicemailWords(outcome.voicemailLeft, contactName).pushBody;
     } else if (outcome.status === 'no_answer' || outcome.status === 'busy') {
       title = `📞 Couldn't reach ${contactName}`;
-      body = outcome.callbackRequired ? 'Want me to try again later?' : outcome.outcome;
+      body = callbackFollowUp(outcome) ? 'Want me to try again later?' : outcome.outcome;
     } else {
       title = `📞 Call update: ${contactName}`;
       body = outcome.outcome;
@@ -429,7 +430,7 @@ async function sendCallResultPushNotification(
         callId,
         status: outcome.status,
         objectiveAchieved: String(outcome.objectiveAchieved),
-        callbackRequired: String(outcome.callbackRequired || false),
+        callbackRequired: String(callbackAsked(outcome)),
       },
       priority: 'high',
       clickAction: '/calls', // Navigate to call history
@@ -474,7 +475,10 @@ async function sendCallResultEmail(
 
     // Warm, human, and what they said: Ferni's crisis line first when the call carried one
     const words = ownerEmailWords(contactName, outcome);
-    const { subject, body } = buildCallResultEmailContent(contactName, outcome, request.purpose, completedAt, words); // prettier-ignore
+    const who = { name: contactName, relationship: request.resolvedContact?.relationship };
+    const offer = retryOfferLine(who, outcome, outcome.outcome); // asked once
+    const asked = askedLine(who, 'They mentioned wanting a callback.');
+    const { subject, body } = buildCallResultEmailContent(contactName, outcome, request.purpose, completedAt, { ...words, offer, asked }); // prettier-ignore
 
     const sent = await sendEmail({
       to: email,
@@ -502,7 +506,7 @@ function buildCallResultEmailContent(
   outcome: CallOutcome,
   purpose: string,
   completedAt: string,
-  words: { lead?: string; details?: string } = {}
+  words: { lead?: string; details?: string; offer?: string; asked: string }
 ): { subject: string; body: string } {
   // Build subject based on outcome
   let subject: string;
@@ -522,16 +526,14 @@ function buildCallResultEmailContent(
   lines.push(`Hey! Just wanted to let you know about the call to ${contactName}.`);
   lines.push('');
 
-  // What happened
+  // What happened (on, #4468: a missed call is said once, by name, under "What happened")
   if (outcome.objectiveAchieved) {
-    lines.push(
-      `Great news - I was able to ${purpose.toLowerCase().replace(/^(say|tell|wish|let them know)/i, 'pass along your message to')}`
-    );
+    lines.push(...emailAchievedLines(purpose)); // CALL_REPORT_HONEST on: none; see What happened
   } else if (outcome.status === 'voicemail') {
     lines.push(voicemailWords(outcome.voicemailLeft, contactName).emailLine);
-  } else if (outcome.status === 'no_answer') {
+  } else if (outcome.status === 'no_answer' && !callbackMeansAskedOn()) {
     lines.push(`I tried calling ${contactName} but couldn't get through. No answer.`);
-  } else if (outcome.status === 'busy') {
+  } else if (outcome.status === 'busy' && !callbackMeansAskedOn()) {
     lines.push(`I tried calling ${contactName} but the line was busy.`);
   }
 
@@ -549,155 +551,19 @@ function buildCallResultEmailContent(
   }
 
   // Callback needed
-  if (outcome.callbackRequired) {
-    lines.push('**Heads up:** They mentioned wanting a callback.');
+  if (callbackAsked(outcome)) {
+    lines.push(`**Heads up:** ${words.asked}`);
     if (outcome.callbackTime) {
       lines.push(`Best time to call back: ${outcome.callbackTime}`);
     }
     lines.push('');
+  } else if (words.offer) {
+    lines.push(words.offer, '');
   }
 
   if (completedAt) lines.push(`*Completed: ${completedAt}*`);
 
   return { subject, body: lines.join('\n') };
-}
-
-/** Create calendar event for callback if needed */
-async function createCallbackCalendarEvent(
-  request: OnBehalfCallRequest,
-  outcome: CallOutcome,
-  callId: string
-): Promise<void> {
-  // Only create calendar event if callback is required
-  if (!outcome.callbackRequired) {
-    return;
-  }
-
-  try {
-    const { createEvent, hasAnyProviderConnected } = await import('../calendar/index.js');
-
-    // Check if user has any calendar connected
-    const hasCalendar = await hasAnyProviderConnected(request.userId);
-    if (!hasCalendar) {
-      log.debug({ callId }, 'No calendar connected, skipping callback event');
-      return;
-    }
-
-    const contactName = request.resolvedContact?.name || request.contactQuery;
-    const contactPhone = request.resolvedContact?.phone;
-
-    // Determine when to schedule the callback
-    let callbackDate = new Date();
-    if (outcome.callbackTime) {
-      // Try to parse the callback time hint
-      const parsed = parseCallbackTimeHint(outcome.callbackTime);
-      if (parsed) {
-        callbackDate = parsed;
-      } else {
-        // Default: tomorrow at 10am
-        callbackDate.setDate(callbackDate.getDate() + 1);
-        callbackDate.setHours(10, 0, 0, 0);
-      }
-    } else {
-      // Default: tomorrow at 10am
-      callbackDate.setDate(callbackDate.getDate() + 1);
-      callbackDate.setHours(10, 0, 0, 0);
-    }
-
-    const description = [
-      `Follow up on your earlier call with ${contactName}.`,
-      '',
-      `📞 Original purpose: ${request.purpose}`,
-      `📝 What happened: ${outcome.outcome}`,
-      '',
-      contactPhone ? `Phone: ${contactPhone}` : '',
-      '',
-      `Created by Ferni`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    await createEvent(request.userId, {
-      title: `📞 Call ${contactName} back`,
-      description,
-      startTime: callbackDate,
-      endTime: new Date(callbackDate.getTime() + 15 * 60 * 1000), // 15 min
-      reminders: [{ method: 'popup', minutesBefore: 10 }],
-      color: '#FF9800', // Tangerine - stands out
-    });
-
-    log.info(
-      { callId, userId: request.userId, scheduledFor: callbackDate.toISOString() },
-      'Created calendar event for callback'
-    );
-  } catch (error) {
-    // Don't fail the whole capture if calendar fails
-    log.warn({ error: String(error), callId }, 'Failed to create callback calendar event');
-  }
-}
-
-/**
- * Parse callback time hint into a Date
- * Handles things like "tomorrow morning", "this afternoon", "next week"
- */
-function parseCallbackTimeHint(hint: string): Date | null {
-  const now = new Date();
-  const lowerHint = hint.toLowerCase();
-
-  // Handle common patterns
-  if (lowerHint.includes('tomorrow')) {
-    const date = new Date(now);
-    date.setDate(date.getDate() + 1);
-
-    if (lowerHint.includes('morning')) {
-      date.setHours(9, 0, 0, 0);
-    } else if (lowerHint.includes('afternoon')) {
-      date.setHours(14, 0, 0, 0);
-    } else if (lowerHint.includes('evening')) {
-      date.setHours(18, 0, 0, 0);
-    } else {
-      date.setHours(10, 0, 0, 0);
-    }
-    return date;
-  }
-
-  if (lowerHint.includes('this afternoon') || lowerHint.includes('later today')) {
-    const date = new Date(now);
-    date.setHours(14, 0, 0, 0);
-    if (date <= now) {
-      date.setHours(now.getHours() + 2);
-    }
-    return date;
-  }
-
-  if (lowerHint.includes('next week')) {
-    const date = new Date(now);
-    date.setDate(date.getDate() + 7);
-    date.setHours(10, 0, 0, 0);
-    return date;
-  }
-
-  // Try to extract a time like "3pm" or "3:30pm"
-  const timeMatch = lowerHint.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
-  if (timeMatch) {
-    let hours = parseInt(timeMatch[1], 10);
-    const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
-    const isPM = timeMatch[3].toLowerCase() === 'pm';
-
-    if (isPM && hours < 12) hours += 12;
-    if (!isPM && hours === 12) hours = 0;
-
-    const date = new Date(now);
-    date.setHours(hours, minutes, 0, 0);
-
-    // If the time is in the past, assume tomorrow
-    if (date <= now) {
-      date.setDate(date.getDate() + 1);
-    }
-    return date;
-  }
-
-  return null;
 }
 
 /** Get user's email address from Firestore */
@@ -718,6 +584,42 @@ async function getUserEmail(userId: string): Promise<string | null> {
   } catch (error) {
     log.debug({ error: String(error), userId }, 'Failed to get user email');
     return null;
+  }
+}
+
+/**
+ * Add the "Call them back" event (callback-calendar-event.ts) to the user's calendar, only
+ * when the person on the call asked and a calendar is connected. With CALLBACK_MEANS_ASKED
+ * on it needs the user's saved zone; none, no event. Never throws.
+ */
+async function createCallbackCalendarEvent(
+  request: OnBehalfCallRequest,
+  outcome: CallOutcome,
+  callId: string
+): Promise<void> {
+  const now = new Date();
+  if (!callbackAsked(outcome)) return;
+  try {
+    const on = callbackMeansAskedOn();
+    const zone = on ? await userTimezone(request.userId) : undefined;
+    if (on && !zone) {
+      log.info({ callId, hasZone: false }, 'No user time zone, skipping callback event');
+      return;
+    }
+    const { createEvent, hasAnyProviderConnected } = await import('../calendar/index.js');
+    if (!(await hasAnyProviderConnected(request.userId))) {
+      log.debug({ callId }, 'No calendar connected, skipping callback event');
+      return;
+    }
+    const event = callbackEventFor(request, outcome, zone, now);
+    await createEvent(request.userId, event);
+    log.info(
+      { callId, userId: request.userId, scheduledFor: event.startTime.toISOString() },
+      'Created calendar event for callback'
+    );
+  } catch (error) {
+    // Don't fail the whole capture if calendar fails
+    log.warn({ error: String(error), callId }, 'Failed to create callback calendar event');
   }
 }
 
@@ -743,7 +645,9 @@ async function storeInUnifiedResults(
 
     // Build human-readable summary
     let summary: string;
-    if (outcome.objectiveAchieved) {
+    if (callbackMeansAskedOn() && !outcome.objectiveAchieved) {
+      summary = outcome.outcome; // #4468: Ferni's own sentence, by name, never "- no answer"
+    } else if (outcome.objectiveAchieved) {
       summary = `Called ${contactName} - ${outcome.outcome}`;
     } else if (outcome.status === 'voicemail') {
       summary = voicemailWords(outcome.voicemailLeft, contactName).summary;
@@ -769,15 +673,16 @@ async function storeInUnifiedResults(
       type: 'on_behalf_call',
       status,
       summary,
-      priority: outcome.callbackRequired ? 'high' : 'normal',
+      priority: callbackFollowUp(outcome) ? 'high' : 'normal',
       initiatedBy: 'ferni', // Calls are typically initiated by Ferni
       sessionId: request.originalSessionId,
       contactName,
       contactId: request.resolvedContact?.id,
       details: callResultDetails(contactName, outcome),
       actionItems: outcome.actionItems,
-      requiresCallback: outcome.callbackRequired || false,
+      requiresCallback: callbackAsked(outcome),
       callbackTime: outcome.callbackTime,
+      callFollowUp: callbackFields(outcome), // its readers derive the ask (#4468)
       relatedTaskId: callId,
       specificData: {
         callId,
@@ -788,6 +693,7 @@ async function storeInUnifiedResults(
       // a second push on every call and a second email for a callback (audit 2026-10-29, C).
       skipPush: true,
       skipEmail: true,
+      expireAt: callResultExpireAt(), // the copy goes when the call result does
     });
 
     log.debug({ callId }, 'Call result stored in unified background results');

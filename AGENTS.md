@@ -153,7 +153,8 @@ against:
 
 ## Code conventions that aren't obvious from the code
 
-- **Logging**: `createLogger` from `src/utils/logger.js`, never `console.*`.
+- **Logging**: `createLogger` from `src/utils/safe-logger.js` (the web app's
+  is `apps/web/src/utils/logger.ts`), never `console.*`.
   Never swallow an error (`.catch(() => {})`); log it with context.
   A linked account's token read calls `noteLinkedTokenUse(provider, uid, state)`
   (`src/utils/linked-token-use.ts`; the shared `user-oauth-store` already does),
@@ -164,6 +165,10 @@ against:
 - **Layers** point inward (L5 → L4 → L3 contexts → L2; L1 adapters implement ports).
   Which folder is in which layer or context: [ARCHITECTURE.md](ARCHITECTURE.md), generated
   from `architecture-layers.ts`. `pnpm quality:arch` fails new violations.
+- **One owner per capability** (crisis risk, voice, handoff, tool registry, outreach
+  scheduling, ...): the owner folder's `AGENTS.md` names it and the entry to import,
+  generated from `apps/cli/src/commands/quality/decisions.ts`. A second owner-shaped
+  function fails `pnpm quality:decisions`; call the owner instead.
 - **Names**: files are kebab-case. Name by function, not acronym or version
   (`tool-classifier.ts`, not `ftis-v2.ts`). No persona names in tool files.
 - **Classifiers on user text** match whole words, never substrings
@@ -171,7 +176,7 @@ against:
 - **Frontend**: colors, durations and shadows come from design tokens
   (`var(--color-*)`); edit `design-system/tokens/*.json` and run
   `pnpm tokens:sync`. Never edit `*.generated.*`.
-- **Flags**: `pnpm flags:new NAME --default off --owner <area> --kind experiment`
+- **Flags**: `pnpm flags:new NAME --default off --owner <area> --kind experiment --issue '#123'` (an experiment needs a real issue)
   writes `src/config/flags/NAME.ts`; commit only that file. The flag barrel and
   the env-name list (`src/config/**/*.generated.ts`) are gitignored: install,
   typecheck, build and tests regenerate them (`pnpm gen:lists` by hand).

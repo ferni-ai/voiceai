@@ -7,10 +7,9 @@
  * - Self-questioning refinement (ProMem pattern)
  * - Three-layer memory (STM, Working, Long-Term)
  *
- * Three paths:
+ * Two paths:
  * 1. L1: STM Buffer (in-memory) - Session context, O(1) access
  * 2. L2: Fast Capture (< 50ms) + Firestore - Working memory
- * 3. L3: Deep Extraction → Spanner Graph - Long-term relationships
  *
  * @see docs/architecture/DYNAMIC-MEMORY-ARCHITECTURE.md
  */
@@ -81,19 +80,6 @@ export {
   type PromotedTopicPattern,
 } from './stm-promotion.js';
 
-// L2 → L3: Firestore → Spanner background sync
-export {
-  runSyncCycle,
-  startSyncService,
-  stopSyncService,
-  getSyncStats,
-  isSyncServiceRunning,
-  configureSyncService,
-  type SyncConfig,
-  type SyncResult,
-  type SyncStats,
-} from './firestore-spanner-sync.js';
-
 // Observability metrics
 export {
   getDynamicMemoryMetrics,
@@ -141,6 +127,17 @@ export {
   type VoiceCaptureResult,
   type VoiceCaptureConfig,
 } from './voice-context-capture.js';
+
+// FACT_SUBJECT_GUARD: the sweep reads both sides of the call, tagged
+export { factSubjectGuardOn, type CallLine } from './fact-subject.js';
+
+// MEMORY_VALIDITY: dated facts get validAt / invalidAt and nightly past transition (#4664)
+export { memoryValidityOn } from './fact-validity.js';
+export {
+  planPastTransitions,
+  type PastTransition,
+  type ValidityFactRecord,
+} from './fact-validity-transition.js';
 
 // Dependency Injection configuration (services layer injects AsyncEvents)
 export {

@@ -196,7 +196,6 @@ async function main() {
     purpose
   );
   const script = buildCallScript(scriptTemplate, {
-    agentName: 'Ferni',
     userName,
     contactName: resolvedName,
     purpose,
@@ -248,10 +247,6 @@ async function main() {
 
     orchestrator.on('call-answered', (call) => {
       console.log('   ✅ ANSWERED!');
-    });
-
-    orchestrator.on('voicemail-detected', (call) => {
-      console.log('   📬 VOICEMAIL DETECTED');
     });
 
     orchestrator.on('call-completed', (call) => {

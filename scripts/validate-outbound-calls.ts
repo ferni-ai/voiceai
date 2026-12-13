@@ -228,7 +228,6 @@ async function testScriptGeneration(): Promise<void> {
     for (const { contact, purpose } of testCases) {
       const { script: template, type } = selectScript(contact, purpose);
       const script = buildCallScript(template, {
-        agentName: 'Ferni',
         userName: 'Test User',
         contactName: contact.name,
         purpose,
@@ -379,7 +378,6 @@ async function testConversationalCall(): Promise<void> {
 
       orchestrator.on('call-ringing', () => console.log('   📞 RINGING...'));
       orchestrator.on('call-answered', () => console.log('   ✅ ANSWERED'));
-      orchestrator.on('voicemail-detected', () => console.log('   📬 VOICEMAIL'));
       orchestrator.on('call-completed', (call) => {
         console.log(`   ✅ COMPLETED: ${call.status}`);
         recordTest({

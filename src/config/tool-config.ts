@@ -28,7 +28,7 @@ import { countMenuPinned, isMenuPinnedTool } from './menu-tools-pinned.js';
 import { isPrivacyTool, PRIVACY_TOOLS } from './privacy-tools.js';
 import {
   isLeanAlwaysOnTool,
-  LEAN_ALWAYS_ON_TOOLS,
+  leanAlwaysOnTools,
   sameTurnToolsEnabled,
 } from './same-turn-tools-config.js';
 import { isVoiceTicTacToeTool } from './voice-tictactoe.js';
@@ -397,6 +397,7 @@ export function isEssentialTool(toolName: string): boolean {
     listed ||
     isPrivacyTool(toolName) || // forgetMemory, updateMemory: never capped out
     (CALL_JOURNAL_TOOLS.includes(toolName) && callJournalToolsOn()) ||
+    (toolName === 'setCallCaptureConsent' && flagOn('CALL_CAPTURE_CONSENT')) ||
     isVoiceTicTacToeTool(toolName) ||
     isChiefOfStaffTool(toolName) || // ALEX_CHIEF_OF_STAFF=on (multi-agent/chief-of-staff-tools.ts)
     isMenuPinnedTool(toolName) || // MENU_TOOLS_PINNED=on, and they take no slot (below)
@@ -410,7 +411,7 @@ export function isEssentialTool(toolName: string): boolean {
  * Get the essential tools list
  */
 export function getEssentialTools(): readonly string[] {
-  if (sameTurnToolsEnabled()) return Object.keys(LEAN_ALWAYS_ON_TOOLS);
+  if (sameTurnToolsEnabled()) return Object.keys(leanAlwaysOnTools());
   return getToolConfig().essentialTools;
 }
 

@@ -8,14 +8,19 @@
  */
 
 import { log } from '@livekit/agents';
-import { resetDJController, resetDJTimingEngine } from '../../audio/index.js';
+import {
+  getDJController,
+  isDJControllerInitialized,
+  resetDJController,
+  resetDJTimingEngine,
+} from '../../audio/index.js';
 import {
   flushLearningSignals,
   onDeepUnderstandingSessionEnd as saveDeepUnderstandingProfiles,
 } from '../../intelligence/index.js';
 import type { PersonaConfig } from '../../personas/types.js';
 import { recordSessionEnd as recordUserSessionEnd } from '../../services/analytics/user-analytics.js';
-import { memoryHeld, minorHeld, sexualReadsSettled } from '../../utils/minor-care.js';
+import { heldReadsSettled, memoryHeld, minorHeld, userHeld } from '../../utils/minor-care.js';
 import { ownerWritesBlocked } from '../../services/identity/owner-write-gate.js';
 import { purgeHeldUser } from './minor-care-purge.js';
 import { emitConversationEnd } from '../../services/async-events/index.js';
@@ -33,13 +38,8 @@ import {
 import { cleanupSpeechSession } from '../../speech/session-cleanup.js';
 // 🌊 Naturalness Engine - voice pattern persistence
 import { persistNaturalnessData } from '../../speech/naturalness/index.js';
-// FIX AUDIT: Merged handoff imports to avoid duplicate import warning
-import { getDJController } from '../../audio/dj-controller.js';
-import {
-  handoffEvents,
-  resetHandoffState,
-  resetMetPersonas,
-} from '../../tools/handoff/index.js';
+import { resetSessionConversationManager } from '../../services/conversation-manager.js';
+import { handoffEvents, removeSessionState } from '../../tools/handoff/index.js';
 // 🎭 Unified conversation session cleanup - loaded dynamically to avoid startup timeout
 // import { cleanupConversationSession } from '../integrations/conversation-session-integration.js';
 // FIX AUDIT: Import from service layer instead of API routes (clean architecture)
@@ -362,6 +362,7 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
   // GROUP 1: SYNCHRONOUS EVENT LISTENER CLEANUP (immediate, prevents memory leaks)
   // ================================================================
   if (dataChannelCleanup) dataChannelCleanup();
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
   if (handoffHandler) handoffEvents.off('voiceSwitch', handoffHandler);
   if (cameoCleanup) cameoCleanup();
   if (stopPeriodicSync) stopPeriodicSync();
@@ -392,10 +393,10 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
     });
   }
 
-  // memoryUserId: undefined when held (MINOR_CARE, or a sexual topic once its read settles) or an
-  // on-behalf call's id. Raw userId: in-memory clears, trial time, A/B, tallies; seeds held.
-  await sexualReadsSettled(sessionId);
-  const [held, unowned] = [memoryHeld(sessionId), ownerWritesBlocked(userId)];
+  // memoryUserId: undefined when held (MINOR_CARE, a sexual topic or a crisis; reads settle first)
+  // or an on-behalf call's id. Raw userId: in-memory clears, trial time, A/B, tallies; seeds held.
+  await heldReadsSettled(sessionId);
+  const [held, unowned] = [memoryHeld(sessionId) || userHeld(userId), ownerWritesBlocked(userId)];
   const memoryUserId = held || unowned ? undefined : userId;
   // Async event for background processing (the trust and predictions workers persist on it)
   emitConversationEnd({
@@ -427,7 +428,7 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
 
       // Reset memory session state
       const unifiedMemory = getUnifiedMemoryService();
-      await unifiedMemory.resetSession(userId);
+      unifiedMemory.resetSession(userId);
 
       // Reset proactive surfacing state
       resetProactiveSession(userId);
@@ -535,7 +536,7 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
       : Promise.resolve(),
 
     // DJ integration summary
-    cleanupDJIntegration(services),
+    cleanupDJIntegration(services, sessionId),
 
     // Utilities cleanup
     utilitiesCleanup ? cleanupUtilities(utilitiesCleanup) : Promise.resolve(),
@@ -1144,10 +1145,10 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
       resetSessionState(sessionId);
     })(),
 
-    // Music cleanup (musicCleanup now disposes the singleton to prevent pollution)
+    // Music cleanup (session-scoped disposal without affecting concurrent calls)
     (async () => {
       if (musicCleanup) await musicCleanup();
-      cleanupDJBooth();
+      cleanupDJBooth(sessionId);
       await cleanupMusic(sessionId);
     })(),
 
@@ -1183,7 +1184,7 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
     (async () => {
       const { cleanupConversationSession } =
         await import('../integrations/conversation-session-integration.js');
-      cleanupConversationSession(sessionId);
+      await cleanupConversationSession(sessionId);
     })(),
 
     // Predictive Intelligence cleanup + ML state flush
@@ -1348,9 +1349,9 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
   // End session services
   await services.endSession();
 
-  // Reset handoff state for next session
-  resetHandoffState();
-  resetMetPersonas();
+  // Dispose session-scoped handoff & conversation state without affecting concurrent calls
+  removeSessionState(sessionId);
+  resetSessionConversationManager(sessionId);
 
   // Flush optimization data
   cleanupOptimization(sessionId, patternAnalyzer, autoOptimizer, feedbackCollector);
@@ -1486,36 +1487,27 @@ async function cleanupCognitiveSession(
   }
 }
 
-async function cleanupDJIntegration(_services: SessionServices): Promise<void> {
+async function cleanupDJIntegration(_services: SessionServices, sessionId: string): Promise<void> {
   try {
-    const djController = getDJController();
-
-    // Get session state for logging
-    const state = djController.getState();
-
-    // Log DJ session summary
+    if (!isDJControllerInitialized(sessionId)) return;
+    const state = getDJController(sessionId).getState();
     diag.session('🎧 DJ session summary', {
+      sessionId,
       finalState: state.state,
       hadMusic: state.currentTrack !== null || state.trackStartTime !== null,
       wasExplicitlyStopped: state.wasExplicitlyStopped,
     });
-
-    // Music preferences are now persisted via music-learning-persistence.ts
-    // The music-user-learning.ts module handles Thompson Sampling for preferences
-    // and music-memory-integration.ts handles music helped memories
-    // No manual preference merging needed here - it's all automatic now!
-
     diag.session('🎧 DJ Controller cleanup complete');
   } catch (djErr) {
     diag.warn('🎧 DJ summary save failed (non-fatal)', { error: String(djErr) });
   }
 }
 
-function cleanupDJBooth(): void {
+function cleanupDJBooth(sessionId: string): void {
   try {
-    resetDJController();
-    resetDJTimingEngine();
-    diag.session('🎧 DJ Controller cleaned up');
+    resetDJController(sessionId);
+    resetDJTimingEngine(sessionId);
+    diag.session('🎧 DJ Controller cleaned up', { sessionId });
   } catch (boothErr) {
     diag.warn('🎧 DJ Controller cleanup failed (non-fatal)', { error: String(boothErr) });
   }

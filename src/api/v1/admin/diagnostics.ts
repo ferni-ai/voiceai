@@ -14,8 +14,9 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
+import { readHandoffSummaryFromBq } from '../../../services/analytics/bq-admin-reader.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { rateLimit, requireAuth } from '../../auth-middleware.js';
+import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 import { recordActivity } from './dashboard.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
@@ -77,12 +78,12 @@ export async function handleAdminDiagnosticsRoutes(
   }
 
   // Rate limiting
-  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000 })) {
+  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000, keyPrefix: 'admin-diagnostics' })) {
     return true;
   }
 
-  // All diagnostics routes require auth (allow dev mode)
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // All diagnostics routes require admin auth
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   // Get the path after the base path
@@ -105,11 +106,22 @@ export async function handleAdminDiagnosticsRoutes(
       return true;
     }
 
-    // ========================================================================
     // HANDOFF METRICS
-    // ========================================================================
     if (subPath === '/handoff/metrics' && method === 'GET') {
       const metrics = calculateHandoffMetrics();
+      if (metrics.totalHandoffs === 0) {
+        const bq = await readHandoffSummaryFromBq();
+        if (bq) {
+          sendJSON(res, {
+            ...metrics,
+            totalHandoffs: bq.totalHandoffs,
+            callsWithHandoffs: bq.callsWithHandoffs,
+            totalCalls: bq.totalCalls,
+            dataSource: 'bigquery',
+          });
+          return true;
+        }
+      }
       sendJSON(res, metrics);
       return true;
     }

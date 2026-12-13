@@ -37,10 +37,22 @@ import {
   type ClipPicker,
 } from './presence-clips.js';
 import type { HumPlayer } from './tool-hum.js';
-import { recordedWhistleId, takeTuneId, tuneAudio, tuneKind } from './presence-tune.js';
+import {
+  createPresenceSignatureSelector,
+  personaSignatureQuirksEnabled,
+  recordedWhistleId,
+  takeTuneId,
+  tuneAudio,
+  tuneKind,
+  type MotifScarcityPort,
+  type PresenceSignatureSelector,
+  type SignaturePresenceResult,
+} from './presence-tune.js';
+import type { PlayfulGateSnapshot } from './quirk-gate.js';
 import { namedTuneFor, presenceSoundsHeld, tunePlayed } from '../../services/session/tune-state.js';
 import { presenceCallEnding } from './presence-closing.js';
 import { presenceSilenceIsHeavy } from './presence-heavy.js';
+import { heavyCallSticky } from './heavy-call-sticky.js';
 import type { ConductedSound, SoundGate } from './sound-conductor.js';
 import { flagOn } from '../../config/env-flag.js';
 import { recordQuirk, type QuirkKind } from '../../services/session/quirk-log.js';
@@ -148,6 +160,10 @@ export interface VoicedPresenceOptions {
   env?: Record<string, string | undefined>;
   rng?: () => number;
   now?: () => Date;
+  /** Optional playfulness gate snapshot + scarcity port for PERSONA_SIGNATURE_QUIRKS=on. */
+  playfulGate?: () => PlayfulGateSnapshot | null | undefined;
+  motifPort?: MotifScarcityPort;
+  signatureSelector?: PresenceSignatureSelector;
 }
 
 /** Start voiced presence for a call; null unless VOICED_PRESENCE=on and the direct track is up. */
@@ -190,20 +206,61 @@ function shared(opts: VoicedPresenceOptions, direct: VoicedTrack) {
   const env = opts.env ?? process.env; // NAMED_TUNE
   const onSound = opts.onSound ?? (() => {});
   const busy = opts.mixerBusy;
-  const base = { session, direct, picker, rng, caller, play, mood, getTake, env, busy, onSound };
+  const signatures = personaSignatureQuirksEnabled(env)
+    ? (opts.signatureSelector ?? createPresenceSignatureSelector(opts.motifPort))
+    : undefined;
+  signatures?.beginCall();
+  const base = {
+    session,
+    direct,
+    picker,
+    rng,
+    caller,
+    play,
+    mood,
+    getTake,
+    env,
+    busy,
+    onSound,
+    playfulGate: opts.playfulGate,
+    signatures,
+  };
   return { ...base, gate, personaId: opts.personaId };
 }
 type Voiced = ReturnType<typeof shared>;
 
 function toolHum(v: Voiced): VoicedHum {
   const picked = new WeakMap<ArrayBuffer, Take>();
+  const signaturePicked = new WeakMap<ArrayBuffer, SignaturePresenceResult>();
   return {
     next: () => {
+      if (v.signatures && v.playfulGate) {
+        const res = v.signatures.selectThinkingTexture({
+          personaId: v.personaId(),
+          snapshot: v.playfulGate(),
+          getTake: v.getTake,
+          rng: v.rng,
+          env: v.env,
+        });
+        if (res.played && res.pcm) {
+          signaturePicked.set(res.pcm, res);
+          return res.pcm;
+        }
+      }
       const take = v.picker.take('thinking-hum');
       if (take) picked.set(take.pcm, take);
       return take?.pcm ?? null;
     },
     play: (pcm, volume = 1) => {
+      const sig = signaturePicked.get(pcm);
+      const sigLabel = sig?.label;
+      if (sigLabel) {
+        return v.gate(
+          'tool_hum',
+          sigLabel,
+          () => !v.busy() && v.direct.play(pcm, volume, sigLabel)
+        );
+      }
       const take = picked.get(pcm);
       return take !== undefined && v.play(take, volume, 'tool_hum');
     },
@@ -253,6 +310,29 @@ function watchQuiet(
   };
 }
 
+/** PERSONA_SIGNATURE_QUIRKS: real 4-note Ferni motif on the direct track (1-per-10-calls cap). */
+function playFerniMotif(
+  v: Voiced,
+  quietMs: number,
+  onPlayed: (clipLabel: string, endsAtMs: number) => void
+): boolean {
+  if (!v.signatures || !v.playfulGate) return false;
+  const res = v.signatures.selectMotif({
+    personaId: v.personaId(),
+    snapshot: v.playfulGate(),
+    getTake: v.getTake,
+    env: v.env,
+  });
+  const { played, pcm, label: clipLabel, tuneId } = res;
+  if (!played || !pcm || !clipLabel || !tuneId) return false;
+  const go = (): boolean => !v.busy() && v.direct.play(pcm, IDLE_VOLUME, clipLabel);
+  if (!v.gate('presence', clipLabel, go)) return false;
+  onPlayed(clipLabel, Date.now() + pcm.byteLength / 48);
+  tunePlayed(sessionIdOf(v), tuneId, 'hum', v.env);
+  recordVoiced(v, 'hum', tuneId, quietMs);
+  return true;
+}
+
 /** The quiet window, on presence-watcher.ts's rules. */
 function startIdle(v: Voiced, now: () => Date, whistles: ClipPicker | null): () => void {
   let yawned = false;
@@ -276,7 +356,7 @@ function startIdle(v: Voiced, now: () => Date, whistles: ClipPicker | null): () 
   /** NAMED_TUNE: the tune this caller named, if it can play. */
   const named = (quietMs: number): boolean => {
     const id = namedTuneFor(sessionId(), v.env);
-    const tune = id ? tuneAudio(id, v.getTake) : null;
+    const tune = id ? tuneAudio(id, v.getTake, v.env) : null;
     if (!id || !tune) return false;
     const go = () => !v.busy() && v.direct.play(tune.pcm, IDLE_VOLUME, tune.label);
     if (!v.gate('presence', tune.label, go)) return false;
@@ -285,6 +365,16 @@ function startIdle(v: Voiced, now: () => Date, whistles: ClipPicker | null): () 
     tunePlayed(sessionId(), id, tuneKind(id), v.env);
     recordVoiced(v, tuneKind(id), id, quietMs);
     return true;
+  };
+  const setMotifState = (clipLabel: string, endsAtMs: number): void => {
+    label = clipLabel;
+    endsAt = endsAtMs;
+  };
+  const trySpecialSound = (category: VoicedCategory, quietMs: number): boolean => {
+    if (category === 'morning-yawn') return false;
+    if (named(quietMs)) return true;
+    if (whistles && v.rng() < WHISTLE_SHARE && whistle(quietMs)) return true;
+    return category === 'sung-hum' && playFerniMotif(v, quietMs, setMotifState);
   };
   // Report what started (sound-signal.ts): only a yawn flips `yawned`.
   const report =
@@ -302,10 +392,7 @@ function startIdle(v: Voiced, now: () => Date, whistles: ClipPicker | null): () 
       // Never the profile's own zone: a phone caller gets one only as its verified owner (phone-parity.ts).
       const tz = v.caller()?.callerTimezone;
       const category = idleCategory(callerHour(now(), tz), yawned, v.rng);
-      if (category !== 'morning-yawn' && named(quietMs)) return true;
-      // The morning yawn keeps its slot; otherwise, sometimes one of Seth's whistles
-      if (whistles && category !== 'morning-yawn' && v.rng() < WHISTLE_SHARE && whistle(quietMs))
-        return true;
+      if (trySpecialSound(category, quietMs)) return true;
       const pick = v.picker.take(category);
       const take = pick ?? v.picker.take('thinking-hum');
       if (!take || !v.play(take, IDLE_VOLUME, 'presence')) return false;
@@ -355,12 +442,17 @@ function startSnore(v: Voiced): () => void {
   return watchQuiet(v, { play, stop }, LONG_QUIET);
 }
 
-/** Live reactions: the plain clip or one of its takes, not the one just played. */
+/**
+ * Live reactions: the plain clip or one of its takes, not the one just played.
+ * A heavy tone, or (HEAVY_CALL_STICKY) a call that has had a hard moment, gets
+ * the plain clip: a soft "Mm-hmm" never turns into the happy "Mmhm!" take.
+ */
 function variants(v: Voiced): (play: PlayClip) => PlayClip {
   const last = new Map<VoicedCategory, string>();
   return (playClip) => (text, clipOpts) => {
     const category = REACTION_VARIANTS[text];
-    if (category === undefined || isHeavyMood(v.mood())) return playClip(text, clipOpts);
+    if (category === undefined || isHeavyMood(v.mood()) || heavyCallSticky(v.session, v.env))
+      return playClip(text, clipOpts);
     const pool = [text, ...VOICED_TAKES[category]].filter((t) => t !== last.get(category));
     const choice = pool[Math.floor(v.rng() * pool.length)] ?? text;
     const variant = choice !== text && playClip(choice, clipOpts);

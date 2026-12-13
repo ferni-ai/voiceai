@@ -16,6 +16,9 @@
  */
 import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer.js';
 import type { TurnHoldKind, TurnTimingKind } from '../../speech/output-control/turn-timing.js';
+import type { TurnSpanDurations } from '../../observability/tracing/outbound-trace-headers.js';
+import { isVoiceTracingEnabled } from '../../observability/tracing/voice-trace-context.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { llmReady, type EouMetric, type LlmMetric } from './turn-metrics.js';
 import type { StepKind } from './turn-receipt-tool-timing.js';
 
@@ -35,6 +38,8 @@ export interface TimedTurn {
   llm?: LlmMetric;
   ttsTtfbMs?: number;
   ttsPushMs?: number;
+  /** The reply's first full sentence in at the gateway ('replySentence', turn-timing.ts). */
+  ttsSentenceMs?: number;
   thinkingAt?: number;
   speakingAt?: number;
   att: TurnAttribution;
@@ -42,14 +47,18 @@ export interface TimedTurn {
 
 export const newAttribution = (): TurnAttribution => ({ holds: {} });
 
-/** A hold or an opening clip on the open turn; holds after Ferni was heard don't count. */
+/**
+ * A hold, an opening clip or the reply's first sentence on the open turn; holds after Ferni
+ * was heard don't count. The first sentence counts whenever it comes: the turn's first reply's.
+ */
 export function noteTiming(
   turn: TimedTurn,
   kind: Exclude<TurnTimingKind, 'unfinishedTurn' | StepKind>,
   heldMs: number,
   now: number
 ): void {
-  if (kind === 'openerAudio') turn.att.openerAudioAt ??= now + Math.max(0, heldMs);
+  if (kind === 'replySentence') turn.ttsSentenceMs ??= Math.max(0, heldMs);
+  else if (kind === 'openerAudio') turn.att.openerAudioAt ??= now + Math.max(0, heldMs);
   else if (turn.speakingAt === undefined) turn.att.holds[kind] = Math.max(0, heldMs);
 }
 
@@ -93,6 +102,8 @@ export function timingField(turn: TimedTurn, replyDone?: number): Record<string,
     ttsTtfbMs: ms(turn.ttsTtfbMs),
     /** Gateway: first text sent to the provider, from the start of the TTS node. */
     ttsPushMs: ms(turn.ttsPushMs),
+    /** Gateway: the reply's first full sentence in from the model, on ttsPushMs's clock. */
+    ttsSentenceMs: ms(turn.ttsSentenceMs),
     /** Commit (thinking) to Ferni's first audio, as REPLY_GAP measures it. */
     commitToAudioMs: since(thinkingAt ?? 0, speakingAt),
     /** End of the caller's speech to Ferni's first audio. */
@@ -129,4 +140,62 @@ export function attributionFields(turn: TimedTurn) {
       providerTtfbMs: providerTtfb(turn),
     },
   };
+}
+
+/** Monotonic non-negative per-stage durations for server pipeline span stitching. */
+function turnSpanDurations(turn: TimedTurn): TurnSpanDurations {
+  const { eou, llm, speakingAt } = turn;
+  const firstReply = sinceStop(turn, speakingAt);
+  const ready = eou && llm ? ms(llmReady(eou, llm)) : null;
+  const ttfb = ms(turn.ttsTtfbMs);
+  const wirePush =
+    firstReply !== null && ready !== null
+      ? Math.max(0, firstReply - ready - (ttfb ?? 0))
+      : turn.ttsPushMs !== undefined
+        ? Math.max(0, Math.round(turn.ttsPushMs))
+        : null;
+  return {
+    vadEotMs: ms(eou?.endOfUtteranceDelayMs),
+    sttFinalMs: ms(eou?.transcriptionDelayMs),
+    llmTtftMs: ms(llm?.ttftMs),
+    ttsTtfbMs: ttfb,
+    livekitWirePushMs: wirePush,
+  };
+}
+
+export interface ReceiptSpanSummary {
+  readonly sessionId: string;
+  readonly turn: number;
+  readonly personaId: string | null;
+  readonly callerPath: string;
+  readonly preemptive: string;
+  readonly tokens: {
+    readonly prompt: number;
+    readonly promptCached: number;
+    readonly completion: number;
+  } | null;
+  readonly reply: { readonly interrupted: boolean } | null;
+}
+
+/** Stitch per-turn spans from a completed turn receipt (NOOP when VOICE_DISTRIBUTED_TRACING=off). */
+export function stitchReceiptSpans(
+  turn: TimedTurn,
+  receipt: ReceiptSpanSummary,
+  env?: Record<string, string | undefined>
+): void {
+  if (!isVoiceTracingEnabled(env)) return;
+  pipelineSpanStitcher.stitchTurnSpans({
+    sessionId: receipt.sessionId,
+    turnSeq: receipt.turn,
+    durations: turnSpanDurations(turn),
+    persona: receipt.personaId,
+    platform: receipt.callerPath === 'unknown' ? undefined : receipt.callerPath,
+    model: turn.llm?.metadata?.modelName ?? undefined,
+    tokenCount:
+      receipt.tokens !== null ? receipt.tokens.prompt + receipt.tokens.completion : undefined,
+    cachedTokenCount: receipt.tokens?.promptCached ?? undefined,
+    isPreemptive: receipt.preemptive === 'reused',
+    isInterrupted: receipt.reply?.interrupted ?? false,
+    env,
+  });
 }

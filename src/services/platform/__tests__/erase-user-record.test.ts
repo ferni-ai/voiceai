@@ -166,6 +166,31 @@ describe('eraseUserRecord', () => {
     });
   });
 
+  it('erases the morning-brief surfacing ledger (brief_item_ledger) with the account, leaving others alone', async () => {
+    const { db, docs } = fakeFirestore({
+      'bogle_users/u-1': {},
+      'bogle_users/u-1/brief_item_ledger/tasks:a1b2c3': {
+        store: 'tasks',
+        refHash: 'a1b2c3',
+        surfacedCount: 3,
+        lastSurfacedAt: '2026-12-01T13:00:00.000Z',
+        version: '',
+        retiredAt: '2026-12-08T13:00:00.000Z',
+      },
+      'bogle_users/u-2/brief_item_ledger/tasks:d4e5f6': {
+        store: 'tasks',
+        refHash: 'd4e5f6',
+        surfacedCount: 1,
+        lastSurfacedAt: '2026-12-01T13:00:00.000Z',
+        version: '',
+      },
+    });
+    const bogleOnly = ERASED_STORES.filter((s) => s.collection === 'bogle_users');
+    await eraseUserRecord('u-1', db, bogleOnly, []);
+    expect(await findUserRecordRemnants(db, 'u-1', bogleOnly)).toEqual([]);
+    expect([...docs.keys()]).toEqual(['bogle_users/u-2/brief_item_ledger/tasks:d4e5f6']);
+  });
+
   it('lists answer cards among the stores erased with the account', () => {
     expect(ERASED_STORES).toContainEqual({ collection: 'answer_cards', field: 'userId' });
   });
@@ -215,6 +240,32 @@ describe('eraseUserRecord', () => {
     });
     await eraseUserRecord('u-1', db, stores, []);
     expect([...docs.keys()]).toEqual(['minor_care_holds/u-2']);
+  });
+
+  it("erases the daily outreach run's send claims (daily-send-claim.ts), not anyone else's", async () => {
+    const stores = ERASED_STORES.filter((s) => s.collection === 'daily_outreach_locks');
+    const claim = (userId: string) => ({ at: '2026-10-14T15:00:00.000Z', userId });
+    const { db, docs } = fakeFirestore({
+      'daily_outreach_locks/u-1_2026-10-14': claim('u-1'),
+      'daily_outreach_locks/u-1_2026-10-15': claim('u-1'),
+      'daily_outreach_locks/u-2_2026-10-14': claim('u-2'),
+    });
+    expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual([
+      'daily_outreach_locks[userId]',
+    ]);
+    await eraseUserRecord('u-1', db, stores, []);
+    expect([...docs.keys()]).toEqual(['daily_outreach_locks/u-2_2026-10-14']);
+  });
+
+  it('erases the "Help shape Ferni" consent record with the account', async () => {
+    const stores = ERASED_STORES.filter((s) => s.collection === 'call_capture_consent');
+    const { db, docs } = fakeFirestore({
+      'call_capture_consent/u-1': { uid: 'u-1', agreedAt: '2026-11-01T12:00:00.000Z' },
+      'call_capture_consent/u-2': { uid: 'u-2', agreedAt: '2026-11-01T12:00:00.000Z' },
+    });
+    await eraseUserRecord('u-1', db, stores, []);
+    expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual([]);
+    expect([...docs.keys()]).toEqual(['call_capture_consent/u-2']);
   });
 
   it("erases the person's queued intelligence events, which hold their words", async () => {
@@ -355,5 +406,17 @@ describe('eraseUserRecord and outreach held in memory', () => {
     await expect(eraseUserRecord('u-1', db, STORES, [])).rejects.toThrow('outreach store down');
     expect(raw.recursiveDelete).not.toHaveBeenCalled();
     expect(docs.has('bogle_users/u-1/dynamic_facts/f1')).toBe(true);
+  });
+
+  it('erases bogle_users/{uid}/life_outcomes and leaves other owners untouched', async () => {
+    const stores = ERASED_STORES.filter((s) => s.collection === 'bogle_users');
+    const { db, docs } = fakeFirestore({
+      'bogle_users/u-1/life_outcomes/sleep_hrv_30d_2026-12-10': { domain: 'sleep_hrv', delta: 4.2 },
+      'bogle_users/u-2/life_outcomes/sleep_hrv_30d_2026-12-10': { domain: 'sleep_hrv', delta: 1.1 },
+    });
+    expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual(['bogle_users/{uid}']);
+    await eraseUserRecord('u-1', db, stores, []);
+    expect(await findUserRecordRemnants(db, 'u-1', stores)).toEqual([]);
+    expect([...docs.keys()]).toEqual(['bogle_users/u-2/life_outcomes/sleep_hrv_30d_2026-12-10']);
   });
 });

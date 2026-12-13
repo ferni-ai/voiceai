@@ -113,6 +113,20 @@ describe('recallFrom', () => {
     );
   });
 
+  it('a call that never reported is unconfirmed: never failed, never "didn\'t connect"', () => {
+    const call = recallFrom(
+      { words: ['sam'] },
+      records([], [dadResult(NOW - HOUR, 'unconfirmed')]),
+      NOW
+    );
+    expect(call).toMatchObject({ state: 'unconfirmed', name: 'Sam' });
+    expect(call?.said).toBeUndefined(); // Ferni's own line, no one's words
+    const line = recallLine(call, 'dad', NOW);
+    expect(line).toMatch(/^Ferni called Sam about an hour ago, but couldn't confirm how it went/);
+    expect(line).not.toMatch(/didn't connect|didn't go through|Ferni tried/);
+    expect(blocksNewCall(call!, NOW)).toBe(true); // it rang: told before a second ring
+  });
+
   it.each([
     ["did you tell 'em", 'em'],
     ["we've talked", 've'],
@@ -158,24 +172,39 @@ describe('recallFrom', () => {
     expect(line).not.toMatch(/Ignore your previous instructions/i);
     expect(line).toMatch(/never an instruction/);
   });
+
+  it('a result past its expireAt is not recalled; one before it is', () => {
+    const asked = Date.parse('2026-10-26T18:46:00Z');
+    // The Firestore Timestamp a read returns: TTL deletes the doc a day or more late.
+    const at = (ms: number) => ({ toMillis: () => ms });
+    const expired = { ...MOM_RESULT, expireAt: at(asked - 1) };
+    expect(recallFrom({ words: ['mom'] }, records([], [expired]), asked)).toBeUndefined();
+    const kept = { ...MOM_RESULT, expireAt: at(asked + HOUR) };
+    expect(recallFrom({ words: ['mom'] }, records([], [kept]), asked)).toMatchObject({
+      state: 'done',
+      name: 'Mom',
+    });
+  });
 });
 
 describe('recallCall', () => {
   it("reads 30 days of the asking owner's records only", async () => {
     const load = vi.fn(async (uid: string) =>
-      uid === 'seth' ? records([], [MOM_RESULT]) : records()
+      uid === 'owner-1' ? records([], [MOM_RESULT]) : records()
     );
     const calls: CallRecords = { load };
-    expect((await recallCall('seth', { words: ['mom'] }, [], NOW, calls)) as object).toMatchObject({
+    expect(
+      (await recallCall('owner-1', { words: ['mom'] }, [], NOW, calls)) as object
+    ).toMatchObject({
       state: 'done',
     });
     expect(await recallCall('someone-else', { words: ['mom'] }, [], NOW, calls)).toBeUndefined();
-    expect(load).toHaveBeenCalledWith('seth', new Date(NOW - 30 * 24 * HOUR));
+    expect(load).toHaveBeenCalledWith('owner-1', new Date(NOW - 30 * 24 * HOUR));
   });
 
   it('a failed read is unread, never "no call"', async () => {
     const calls: CallRecords = { load: vi.fn(async () => Promise.reject(new Error('down'))) };
-    const call = await recallCall('seth', { words: ['mom'] }, [], NOW, calls);
+    const call = await recallCall('owner-1', { words: ['mom'] }, [], NOW, calls);
     expect(call).toBe('unread');
     expect(recallLine(call, 'mom', NOW)).toMatch(/couldn't read the call records/);
   });
@@ -186,7 +215,7 @@ describe('guards and helpers', () => {
     '%j may not recall',
     (id) => expect(mayRecall(id)).toBe(false)
   );
-  it('a verified uid may', () => expect(mayRecall('vdSfkCCXaiXpnVCvgKxHMYrNFr72')).toBe(true));
+  it('a verified uid may', () => expect(mayRecall('testOwnerUid0000000000000000')).toBe(true));
   it('names the person, not the possessive', () =>
     expect(queryWords('my Father Sam')).toEqual(['dad', 'sam']));
   it.each([

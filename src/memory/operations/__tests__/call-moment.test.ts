@@ -60,6 +60,24 @@ describe('callMomentLine', () => {
     expect(line).toContain('Thursday, 2026-12-31, at night (00:00 Asia/Tokyo)');
     expect(line).toContain('tomorrow 2027-01-01');
   });
+
+  it('writes year 1000 where the caller is already in it, though UTC is still in 999', () => {
+    // 20:00 UTC on 999-12-31 is 10am on Jan 1, 1000 at UTC+14: the oldest day the line writes.
+    // A fixed-offset zone, since named zones used local mean time then (Kiritimati was UTC-10:29).
+    const line = callMomentLine(new Date('0999-12-31T20:00:00Z'), 'Etc/GMT-14');
+    expect(line).toContain('Wednesday, 1000-01-01, in the morning (10:00 Etc/GMT-14)');
+    expect(line).toContain('tomorrow 1000-01-02');
+  });
+});
+
+describe('callMomentLine with an instant that is not a time', () => {
+  it('throws RangeError rather than date the call at some other time', () => {
+    for (const at of [new Date(Number.NaN), new Date(Number.POSITIVE_INFINITY), new Date('x')]) {
+      for (const zone of ['America/Denver', undefined]) {
+        expect(() => callMomentLine(at, zone)).toThrow(RangeError);
+      }
+    }
+  });
 });
 
 describe('caller zone per session', () => {

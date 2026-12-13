@@ -9,7 +9,8 @@
  * - any classifier read that was not none, or gave no verdict;
  * - a soft check-in;
  * - reads still in flight, which count as risk until they finish.
- * A call with risk noted is never dropped before its 6 hours are up.
+ * A call with risk noted is never dropped before its 6 hours are up. Every
+ * note also holds the call's memory (utils/crisis-memory-hold.ts).
  *
  * CRISIS_GROUNDED_RELEASE (crisis-grounded-release.ts) also asks a narrower
  * question: is there risk on this call that no grounded release explained?
@@ -18,7 +19,17 @@
  * @module CrisisCallRisk
  */
 
+import {
+  beginCrisisRead,
+  crisisTurnKey,
+  holdForCrisis,
+  markCrisisConfirmed,
+  resetCrisisMemoryHold,
+} from '../../utils/crisis-memory-hold.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { abuseOnlyRead } from './abuse-disclosure.js';
+import { noteAbuseRead } from './abuse-outreach-hold.js';
 
 const log = createLogger({ module: 'CrisisCallRisk' });
 
@@ -37,23 +48,20 @@ interface RiskNotes {
   turnless: boolean;
   turns: Set<string>;
   explained: Set<string>;
+  /** Anything noted besides an abuse-only read (notePatternRisk), for selfRiskThisCall. */
+  self: boolean;
 }
 const notes = new Map<string, RiskNotes>();
 const notesOf = (sessionId: string): RiskNotes => {
   let kept = notes.get(sessionId);
   if (!kept) {
-    kept = { turnless: false, turns: new Set(), explained: new Set() };
+    kept = { turnless: false, turns: new Set(), explained: new Set(), self: false };
     notes.set(sessionId, kept);
   }
   return kept;
 };
 
-const turnOf = (latest: string): string =>
-  latest
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+const turnOf = crisisTurnKey;
 
 /** The turn key noteCrisisRisk takes for these caller words (as trackCrisisRead keys them). */
 export const crisisTurnOf = turnOf;
@@ -112,7 +120,33 @@ export function noteCrisisRisk(
   now = Date.now(),
   turn?: string
 ): void {
+  noteRisk(sessionId, now, turn, true);
+}
+
+/**
+ * Note a pattern read's risk on this call. A read that found only someone hurting the caller
+ * (abuseOnlyRead) is risk for everything noteCrisisRisk serves, but not for selfRiskThisCall. A
+ * gentle 988 offer's read has no indicators (screenIdeation), so it is always risk to the caller.
+ * A read that tells of abuse also holds the call's outreach (abuse-outreach-hold.ts).
+ */
+export function notePatternRisk(
+  sessionId: string | undefined,
+  read: { indicators: readonly string[] },
+  now = Date.now()
+): void {
+  markCrisisConfirmed(sessionId);
+  noteRisk(sessionId, now, undefined, !abuseOnlyRead(read));
+  noteAbuseRead(sessionId, read, now);
+}
+
+function noteRisk(
+  sessionId: string | undefined,
+  now: number,
+  turn: string | undefined,
+  self: boolean
+): void {
   if (!sessionId) return;
+  holdForCrisis(sessionId); // the call keeps nothing from now on (crisis-memory-hold.ts)
   for (const [id, at] of risky) {
     if (now - at > TTL_MS) {
       risky.delete(id);
@@ -124,12 +158,13 @@ export function noteCrisisRisk(
   const kept = notesOf(sessionId);
   if (turn === undefined) kept.turnless = true;
   else kept.turns.add(turn);
+  if (self) kept.self = true;
   for (const listener of listeners) {
     try {
       listener(sessionId, turn);
     } catch (error) {
       // A listener's failure never stops risk being noted.
-      log.warn({ error: String(error) }, 'Crisis risk listener failed');
+      log.warn(errorFields(error), 'Crisis risk listener failed'); // never the message
     }
   }
 }
@@ -148,11 +183,12 @@ export function trackCrisisRead<T extends { risk: string } | null>(
   const reads = pending.get(sessionId) ?? new Map<string, number>();
   reads.set(turn, (reads.get(turn) ?? 0) + 1);
   pending.set(sessionId, reads);
+  const reading = beginCrisisRead(sessionId, latest);
   for (const listener of readListeners) {
     try {
       listener(sessionId, latest);
     } catch (error) {
-      log.warn({ error: String(error) }, 'Crisis read listener failed');
+      log.warn(errorFields(error), 'Crisis read listener failed'); // never the message
     }
   }
   const settle = (risk: boolean): void => {
@@ -161,6 +197,7 @@ export function trackCrisisRead<T extends { risk: string } | null>(
     else reads.delete(turn);
     if (reads.size === 0 && pending.get(sessionId) === reads) pending.delete(sessionId);
     if (risk) noteCrisisRisk(sessionId, Date.now(), turn);
+    reading.end(); // after the risk note, so a capture waiting on it sees the hold
   };
   read.then(
     (v) => settle(v?.risk !== 'none'),
@@ -176,6 +213,21 @@ export function trackCrisisRead<T extends { risk: string } | null>(
 export function crisisRiskThisCall(sessionId: string, latest?: string, now = Date.now()): boolean {
   const at = risky.get(sessionId);
   if (at !== undefined && now - at <= TTL_MS) return true;
+  return readsInFlightBesides(sessionId, latest);
+}
+
+/**
+ * crisisRiskThisCall, not counting an abuse-only read notePatternRisk noted: ABUSE_DISCLOSURE_PATTERNS keeps 988
+ * on a call with any risk to the caller besides the abuse (abuse-disclosure-turn.ts).
+ */
+export function selfRiskThisCall(sessionId: string, latest?: string, now = Date.now()): boolean {
+  const at = risky.get(sessionId);
+  if (at !== undefined && now - at <= TTL_MS && notes.get(sessionId)?.self === true) return true;
+  return readsInFlightBesides(sessionId, latest);
+}
+
+/** Reads in flight on this call, besides those of `latest` (this turn's other path). */
+function readsInFlightBesides(sessionId: string, latest: string | undefined): boolean {
   const reads = pending.get(sessionId);
   if (!reads) return false;
   const turn = latest === undefined ? undefined : turnOf(latest);
@@ -230,4 +282,5 @@ export function resetCrisisCallRisk(): void {
   risky.clear();
   pending.clear();
   notes.clear();
+  resetCrisisMemoryHold();
 }

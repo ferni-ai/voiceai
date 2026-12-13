@@ -31,17 +31,14 @@ import { personaLayer, restingToneTags } from './ferni-resting-voice.js';
 import { carriedPace } from './key-phrase.js';
 import { leverModes, speechDirectorMode } from './gate.js';
 import { laughterGuard } from './heavy-laughter-guard.js';
+import { deriveOntologyVoiceDirective } from './ontology-affect.js';
 import { RawCues } from './raw-cues.js';
 import { directorSessions, type DirectorSessions } from './session-state.js';
 import type { DirectorMode, LeverModes, SpeechPlan, TurnContext } from './types.js';
 
 const log = createLogger({ module: 'SpeechDirector' });
 
-/**
- * Longest a phrasing hold may keep text from Cartesia (review M5). Cartesia
- * runs with max_buffer_delay_ms=0, so a hold longer than the audio already
- * queued would be heard as a gap.
- */
+/** Longest a phrasing hold may keep text from Cartesia (review M5). */
 export const HOLD_RELEASE_MS = 250;
 
 /** Timer seam so tests can fire the hold release deterministically. */
@@ -87,6 +84,7 @@ export interface PlanSummary {
   /** VOICE_ATTUNE: the caller state answered and the reply's loudness (attune.ts). */
   attune?: string;
   volume?: number;
+  ontologySoftened?: boolean;
   /** The caller layer's pace under the resting layers (attune.ts layerDelivery), when it differs. */
   relativeSpeed?: number;
   /** Pace/loudness after each layer, in order, when a resting layer applies: "persona 0.85/0.92 > ...". */
@@ -208,8 +206,15 @@ class DirectedReply implements ReplyStream {
           : undefined,
       ferniNudge: ferniSpeedNudge(opts.sessionId),
       attune: attuneContext(opts),
-      persona: personaLayer(opts.personaId, opts.env), // Ferni: FERNI_VOICE_SPEED; teammates: TEAM_VOICES
+      ontologyDirective: deriveOntologyVoiceDirective(opts.turnContext?.ontologyAffect, opts.env),
+      persona: personaLayer(opts.personaId, opts.env),
       lateNight: porchLightOn(opts.sessionId) ? LATE_NIGHT : undefined,
+      personaId: opts.personaId,
+      turnNumber: opts.turnContext?.turnNumber,
+      playfulGate: opts.turnContext?.playfulGate,
+      verifiedEmotionIntent: opts.turnContext?.verifiedEmotionIntent,
+      comedicCadence: opts.sessionId ? sessions.getComedicBeatCadence(opts.sessionId) : undefined,
+      env: opts.env,
       laughter: {
         sessionId: opts.sessionId,
         personaId: opts.personaId,
@@ -223,11 +228,7 @@ class DirectedReply implements ReplyStream {
     });
   }
 
-  /**
-   * Hand this reply's Stage 2 plan to the post-TTS stage, once, as soon as the
-   * opening is decided and before its text goes to Cartesia (so the plan is
-   * there before any of the reply's audio). Never throws.
-   */
+  /** Hand this reply's Stage 2 plan to post-TTS once opening is decided. Never throws. */
   private planStage2(): void {
     if (this.planned || this.mode !== 'live' || this.failed || !this.engine.decided) return;
     this.planned = true;
@@ -240,15 +241,13 @@ class DirectedReply implements ReplyStream {
     }
   }
 
-  /**
-   * The opening was decided after the plan went out (a long first sentence):
-   * update the plan once, merged with what it already carries (the tempo).
-   * Stage 2 plays it only if it arrives before the first speech frame.
-   */
-  private updateStage2(): void {
-    if (!this.planned || this.updated || this.mode !== 'live' || this.failed) return;
-    if (this.engine.openingRevision === this.plannedRevision) return;
-    this.updated = true;
+  /** Merge a late opening or comedic beat into the pending Stage 2 plan. */
+  private updateStage2(forceBeat = false): void {
+    if (!this.planned || this.mode !== 'live' || this.failed) return;
+    const lateOpening = !this.updated && this.engine.openingRevision !== this.plannedRevision;
+    const lateBeat = forceBeat && this.engine.comedicBeat !== undefined;
+    if (!lateOpening && !lateBeat) return;
+    if (lateOpening) this.updated = true;
     try {
       const plan = this.engine.audioPlan();
       if (plan) mergeReplyAudioPlan(this.opts.sessionId, this.opts.replyId, plan);
@@ -309,6 +308,7 @@ class DirectedReply implements ReplyStream {
     this.stopHoldTimer();
     const rest = this.direct(() => this.engine.finish()) ?? this.engine.releaseHeld();
     this.planStage2();
+    this.updateStage2(true);
     if (this.mode === 'live') for (const piece of rest) this.inner.push(piece);
     this.report(false);
     this.inner.end();
@@ -335,13 +335,7 @@ class DirectedReply implements ReplyStream {
     this.holdHandle = undefined;
   }
 
-  /**
-   * No new piece within HOLD_RELEASE_MS: let Cartesia have the held text.
-   * Runs from a timer, so nothing may escape it: a throw here would be an
-   * uncaught exception, not an error the reply's caller handles. On a throw
-   * the reply stops being directed (later pushes go out verbatim) and the
-   * rest of what was released is still offered to Cartesia, once.
-   */
+  /** No new piece within HOLD_RELEASE_MS: release held text to Cartesia. */
   private releaseHold(): void {
     this.holdHandle = undefined;
     if (this.done || this.failed || this.mode !== 'live') return;
@@ -394,7 +388,11 @@ class DirectedReply implements ReplyStream {
       ...callerReading(engine.callerProsody),
       speed: engine.speed,
       attune: engine.attunement?.state,
-      volume: engine.attunement?.volume,
+      volume:
+        engine.attunement?.volume ?? (engine.replyVolume === 1 ? undefined : engine.replyVolume),
+      ...(engine.replyVolume < 1 &&
+        opts.turnContext?.ontologyAffect &&
+        flagOn('ONTOLOGY_COMPOUNDING_WIRES', opts.env) && { ontologySoftened: true }),
       ...layered(engine.delivery),
       tempo: engine.tempo,
       tagsStripped: this.stripProsody,
@@ -409,13 +407,13 @@ class DirectedReply implements ReplyStream {
       failed: this.failed,
     };
     if (opts.sessionId && engine.stats.pushesIn > 0) {
-      (opts.sessions ?? directorSessions).update(opts.sessionId, opts.personaId, {
-        // The Director's own picks: the persona's tone and rest are reapplied each reply.
+      const store = opts.sessions ?? directorSessions;
+      store.update(opts.sessionId, opts.personaId, {
         emotion: engine.directorEmotion ?? engine.emotion.emotion,
-        // The caller layer only: the resting layers are reapplied each reply, never compounded.
         ...carriedPace(engine),
         ...engine.nonverbalCarry(),
       });
+      store.updateComedicBeatCadence(opts.sessionId, engine.comedicCadence);
     }
     // LAUGH_CAP: a laugh the Director voiced is one of the call's laughs.
     if (engine.laughter && this.modes.laughter === 'live') opts.turnContext?.laughGate?.laughed();

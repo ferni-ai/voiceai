@@ -25,6 +25,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import type { FlagName } from '../../config/flag-manifest.js';
 import { personFlagOn } from '../../config/person-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { buildProvenanceSpan, type ProvenanceSpan } from '../domain/provenance.js';
 import { isSingleValued, type FactAttribute } from '../facts/fact.js';
 import { proposeFact, type FactProposal, type ProposeResult } from './memory-writer.js';
 
@@ -59,16 +60,42 @@ const isoOrUndefined = (x: unknown): Date | undefined => {
   const d = typeof x === 'string' ? new Date(x) : undefined;
   return d && !Number.isNaN(d.getTime()) ? d : undefined;
 };
+const isoString = (x: unknown): string | undefined => {
+  if (typeof x !== 'string' || !x.includes('T')) return undefined;
+  return Number.isNaN(Date.parse(x)) ? undefined : x;
+};
+const quoteSpan = (
+  quote: unknown,
+  opts: {
+    speaker: 'caller' | 'system_inference';
+    sessionId: string | null;
+    turnId?: string;
+    at?: Date;
+  }
+): ProvenanceSpan | undefined => {
+  if (typeof quote !== 'string' || !quote.trim()) return undefined;
+  const hasTurn = typeof opts.turnId === 'string' && opts.turnId.trim().length > 0;
+  return buildProvenanceSpan({
+    speaker: opts.speaker,
+    sourceKind: 'backfill',
+    utteredAt: (opts.at ?? new Date()).toISOString(),
+    kind: opts.speaker === 'caller' && hasTurn ? 'evidence' : 'claim',
+    sessionId: opts.sessionId,
+    turnId: hasTurn ? opts.turnId!.trim() : null,
+    quote: quote.trim(),
+  });
+};
 const opFor = (attribute: FactAttribute): 'add' | 'update' =>
   isSingleValued(attribute) ? 'update' : 'add';
 const confidence = (x: unknown): number | undefined =>
   typeof x === 'number' && x >= 0 && x <= 1 ? x : undefined;
 
 // prettier-ignore
-const DYNAMIC_KEYS: ReadonlyArray<[RegExp, FactAttribute | 'contact']> = [
+const DYNAMIC_KEYS: ReadonlyArray<[RegExp, FactAttribute | 'contact' | 'now']> = [
   [/^(phone|phone_number|mobile|cell|email|email_address|address|home_address)$/, 'contact'],
   [/^(birthday|birth_date|birthdate|date_of_birth|dob)$/, 'birthday'],
-  [/^(city|location|lives_in|hometown|home_town|residence|current_city)$/, 'city'],
+  [/^(city|home|location|lives_in|hometown|home_town|residence|current_city)$/, 'city'],
+  [/^current_location$/, 'now'], // where they are right now: never their city (right-moment §5.3)
   [/^(employer|company|works_at|workplace)$/, 'employer'],
   [/^(job|role|occupation|profession|job_title|title|position)$/, 'role'],
   [/^(relation|relationship|relationship_to_user)$/, 'relation'],
@@ -91,11 +118,21 @@ export function mapDynamicFact(
   const subjectId = subjectOf(entityName, 'entity');
   if (!subjectId) return noop('subject');
   const slot = rawKey.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  let attribute: FactAttribute | 'contact' =
+  let attribute: FactAttribute | 'contact' | 'now' =
     DYNAMIC_KEYS.find(([re]) => re.test(slot))?.[1] ??
     (factType === 'preference' ? 'preference' : 'other');
-  if (attribute === 'contact') return noop('contact');
+  if (attribute === 'contact' || attribute === 'now') return noop(attribute);
   if (attribute === 'relation' && subjectId === 'self') attribute = 'other';
+  const at = isoOrUndefined(doc.extractedAt);
+  const episodeId = key(sessionId) || null;
+  const provenanceSpan = quoteSpan(doc.quote ?? doc.sourceQuote, {
+    speaker: 'system_inference',
+    sessionId: episodeId,
+    at,
+  });
+  const validFrom = isoString(doc.validAt);
+  const validTo = isoString(doc.invalidAt);
+  const refId = key(factId);
   return {
     op: opFor(attribute),
     proposal: {
@@ -106,10 +143,14 @@ export function mapDynamicFact(
       provenance: 'inferred',
       relationship: relationship ?? null,
       sourceKey: key(`${sessionId}:${factId}`),
-      sourceEpisodeId: key(sessionId) || null,
+      sourceEpisodeId: episodeId,
       confidence: confidence(doc.confidence),
       sensitive: attribute === 'health_note',
-      at: isoOrUndefined(doc.extractedAt),
+      at,
+      ...(validFrom ? { validFrom } : {}),
+      ...(validTo ? { validTo } : {}),
+      ...(refId ? { sourceRefs: [`dynamic_facts:${refId}`] } : {}),
+      ...(provenanceSpan ? { provenanceSpan } : {}),
     },
   };
 }
@@ -143,10 +184,12 @@ export interface WorldFactShape {
   validTo: string | null;
   observedAt: string;
   confidence: number;
-  source: { sessionId: string };
+  source: { sessionId: string; quote?: string };
   by?: 'caller' | 'ferni';
   forgottenAt?: string;
   wrong?: boolean;
+  validAt?: string;
+  invalidAt?: string;
 }
 // prettier-ignore
 const WORLD_ATTRIBUTES: Readonly<Record<string, FactAttribute>> = {
@@ -161,21 +204,33 @@ export function mapWorldFact(f: WorldFactShape): MappedFact[] {
   const subjectId = subjectOf(f.subject, f.subjectKind);
   if (!subjectId) return [noop('subject')];
   const attribute = WORLD_ATTRIBUTES[f.attribute];
+  const at = isoOrUndefined(f.observedAt);
+  const episodeId = key(f.source.sessionId) || null;
+  const refId = key(f.id);
+  const provenanceSpan = quoteSpan(f.source.quote, {
+    speaker: f.by === 'caller' ? 'caller' : 'system_inference',
+    sessionId: episodeId,
+    at,
+  });
+  const validTo = isoString(f.invalidAt);
   const base = {
     subjectId,
     source: 'world_facts' as const,
     provenance: f.by === 'caller' ? ('user_said' as const) : ('inferred' as const),
     relationship: f.relation ?? null,
-    sourceEpisodeId: key(f.source.sessionId) || null,
+    sourceEpisodeId: episodeId,
     confidence: confidence(f.confidence),
-    at: isoOrUndefined(f.observedAt),
+    at,
+    ...(refId ? { sourceRefs: [`world_facts:${refId}`] } : {}),
+    ...(provenanceSpan ? { provenanceSpan } : {}),
   };
   const out: MappedFact[] = [];
   if (!attribute) out.push(noop('event'));
   else {
     // prettier-ignore
     out.push({ op: opFor(attribute), proposal: {
-      ...base, attribute, sourceKey: key(f.id), validFrom: f.validFrom,
+      ...base, attribute, sourceKey: key(f.id), validFrom: f.validFrom ?? f.validAt,
+      ...(validTo ? { validTo } : {}),
       value: attribute === 'other' ? `${f.attribute}: ${f.value}` : f.value,
       sensitive: attribute === 'health_note',
     } });

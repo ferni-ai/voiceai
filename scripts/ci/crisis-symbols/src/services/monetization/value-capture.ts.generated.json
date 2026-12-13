@@ -1,0 +1,12 @@
+{
+  "exported": [
+    "detect",
+    "getPrompt",
+    "getUserEvents",
+    "recordContribution",
+    "shouldShow",
+    "valueCapture"
+  ],
+  "screened": ["detect", "getPrompt", "recordContribution", "shouldShow", "valueCapture"],
+  "previouslyScreened": ["detect", "getPrompt", "recordContribution", "shouldShow", "valueCapture"]
+}

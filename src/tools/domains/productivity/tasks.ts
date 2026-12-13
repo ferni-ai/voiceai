@@ -20,13 +20,14 @@ import {
   type TaskData,
 } from '../../../services/stores/productivity-store.js';
 import { getLogger, generateId } from '../../utils/tool-helpers.js';
-import { formatStoredLocalTime, WallClock } from '../../../utils/time-zone.js';
+import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { runContextTimeZone } from '../../../utils/caller-time-zone.js';
-import { getToolDescription } from '../../utils/tool-descriptions.js';
-import {
-  syncTaskToCalendar,
-  removeCalendarSyncedItem,
-} from '../../../services/calendar/calendar-bridge.js';
+import { localDayKey } from '../../../utils/calendar-days.js';
+import { flagOn } from '../../../config/env-flag.js';
+import { parseNaturalDueDate, putDueTaskOnCalendar } from './task-due-date.js';
+import { taskEditsOn, taskToolDescription, UPDATE_TASK_DESCRIPTION } from './task-tool-text.js';
+import { runTaskUpdate, UPDATE_TASK_PARAMETERS, type TaskEditStore } from './update-task.js';
+import { removeCalendarSyncedItem } from '../../../services/calendar/calendar-bridge.js';
 // Bridge function to convert TaskData to Task
 function taskDataToTask(data: TaskData & { userId?: string }, userId: string): Task {
   return {
@@ -87,23 +88,10 @@ function taskToTaskData(task: Task): TaskData {
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 export type TaskCategory =
-  | 'personal'
-  | 'work'
-  | 'home'
-  | 'health'
-  | 'finance'
-  | 'family'
-  | 'errands'
-  | 'other';
+  'personal' | 'work' | 'home' | 'health' | 'finance' | 'family' | 'errands' | 'other';
 
 export type RecurrencePattern =
-  | 'daily'
-  | 'weekdays'
-  | 'weekly'
-  | 'biweekly'
-  | 'monthly'
-  | 'quarterly'
-  | 'yearly';
+  'daily' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 
 export interface Task {
   id: string;
@@ -205,63 +193,16 @@ export function getUserTasks(userId: string): Task[] {
     });
 }
 
-/** A due date in the user's zone ("tomorrow" ends at 23:59 where they are); unknown zone = UTC. */
-function parseNaturalDueDate(expression: string, zone?: string, now = new Date()): Date | null {
-  const lower = expression.toLowerCase().trim();
-
-  if (lower === 'today' || lower === 'tomorrow') {
-    const day = new WallClock(now, zone);
-    day.setDate(day.getDate() + (lower === 'tomorrow' ? 1 : 0));
-    day.setHours(23, 59, 0, 0);
-    return day.toDate();
-  }
-
-  if (lower === 'this week' || lower === 'end of week') {
-    const endOfWeek = new WallClock(now, zone);
-    const daysUntilSunday = 7 - endOfWeek.getDay();
-    endOfWeek.setDate(endOfWeek.getDate() + daysUntilSunday);
-    endOfWeek.setHours(23, 59, 0, 0);
-    return endOfWeek.toDate();
-  }
-
-  if (lower === 'next week') {
-    const nextWeek = new WallClock(now, zone);
-    nextWeek.setDate(nextWeek.getDate() + 7);
-    return nextWeek.toDate();
-  }
-
-  // Handle "in X days"
-  const inDaysMatch = lower.match(/in\s+(\d+)\s+days?/);
-  if (inDaysMatch) {
-    const days = parseInt(inDaysMatch[1]);
-    const target = new WallClock(now, zone);
-    target.setDate(target.getDate() + days);
-    return target.toDate();
-  }
-
-  // Handle day names
-  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  for (let i = 0; i < days.length; i++) {
-    if (lower.includes(days[i])) {
-      const target = new WallClock(now, zone);
-      const currentDay = target.getDay();
-      const daysUntil = (i - currentDay + 7) % 7 || 7;
-      target.setDate(target.getDate() + daysUntil);
-      target.setHours(23, 59, 0, 0);
-      return target.toDate();
-    }
-  }
-
-  // Try parsing as date string
-  const parsed = new Date(expression);
-  if (!isNaN(parsed.getTime())) {
-    return parsed;
-  }
-
-  return null;
+/**
+ * TASKS_TODAY_USER_ZONE (on by default): the caller's zone for "today" and "tomorrow"
+ * (undefined = UTC, as before). Off: undefined, so every reader keeps the server clock.
+ */
+function taskDayZone(ctx: unknown): string | undefined {
+  return flagOn('TASKS_TODAY_USER_ZONE') ? runContextTimeZone(ctx) : undefined;
 }
 
-function formatTaskForSpeech(task: Task): string {
+/** Due dates read in `zone` when given; the server's zone otherwise. */
+function formatTaskForSpeech(task: Task, zone?: string): string {
   const priorityEmoji = { urgent: '🔴', high: '🟠', medium: '🟡', low: '🟢' }[task.priority];
   const statusEmoji = { pending: '☐', in_progress: '🔄', completed: '✅', cancelled: '❌' }[
     task.status
@@ -276,6 +217,7 @@ function formatTaskForSpeech(task: Task): string {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
+      timeZone: zone,
     });
     result += isOverdue ? ` ⚠️ OVERDUE (${dateStr})` : ` - Due: ${dateStr}`;
   }
@@ -395,36 +337,19 @@ export async function createTask(params: {
   tasksCache.set(task.id, task);
   persistTask(params.userId, task);
 
-  // Sync task with due date to calendar
   if (dueDate) {
-    try {
-      // If there's a specific time, use it; otherwise use end of day
-      const scheduledFor = new WallClock(dueDate, params.timeZone);
-      if (params.dueTime) {
-        const [hours, minutes] = params.dueTime.split(':').map(Number);
-        scheduledFor.setHours(hours, minutes, 0, 0);
-      } else {
-        // Default to 9 AM if no specific time
-        scheduledFor.setHours(9, 0, 0, 0);
-      }
-
-      await syncTaskToCalendar(
-        params.userId,
-        task.id,
-        sanitizedTitle,
-        scheduledFor.toDate(),
-        30 // Default 30 min duration
-      );
-    } catch (calendarError) {
-      getLogger().warn(
-        { error: calendarError, taskId: task.id },
-        'Failed to sync task to calendar'
-      );
-    }
+    await putDueTaskOnCalendar({
+      userId: params.userId,
+      id: task.id,
+      title: sanitizedTitle,
+      dueDate,
+      dueTime: params.dueTime,
+      timeZone: params.timeZone,
+    });
   }
 
   getLogger().info(
-    { taskId: task.id, title: sanitizedTitle, dueDate: dueDate?.toISOString() },
+    { taskId: task.id, titleLength: sanitizedTitle.length, dueDate: dueDate?.toISOString() },
     'Task created'
   );
 
@@ -467,7 +392,7 @@ export async function completeTask(
     }
   }
 
-  getLogger().info({ taskId, title: task.title, hasNext: !!nextInstance }, 'Task completed');
+  getLogger().info({ taskId, hasNext: !!nextInstance }, 'Task completed');
 
   return { task, nextInstance };
 }
@@ -535,15 +460,54 @@ export function getOverdueTasks(userId: string): Task[] {
   return getUserTasks(userId).filter((t) => t.status === 'pending' && t.dueDate && t.dueDate < now);
 }
 
-export function getTodaysTasks(userId: string): Task[] {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+/**
+ * Pending tasks due today. TASKS_TODAY_USER_ZONE (on by default): due on the user's
+ * calendar day in `timeZone` (UTC when unknown, logged with counts only). Off: due
+ * between the server's midnights, as before. Never the undated ones (getUndatedTasks).
+ */
+export function getTodaysTasks(userId: string, timeZone?: string, now = new Date()): Task[] {
+  if (!flagOn('TASKS_TODAY_USER_ZONE')) {
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
 
-  return getUserTasks(userId).filter(
-    (t) => t.status === 'pending' && t.dueDate && t.dueDate >= today && t.dueDate < tomorrow
+    return getUserTasks(userId).filter(
+      (t) => t.status === 'pending' && t.dueDate && t.dueDate >= today && t.dueDate < tomorrow
+    );
+  }
+  const day = localDayKey(now, timeZone);
+  const dated = getUserTasks(userId).filter(
+    (t) => t.status === 'pending' && t.dueDate && localDayKey(t.dueDate, timeZone) === day
   );
+  if (!timeZone) {
+    getLogger().info(
+      { reason: 'caller_zone_unknown', dated: dated.length },
+      "Tasks today: caller's zone unknown, using UTC"
+    );
+  }
+  return dated;
+}
+
+/** Open tasks with no due date: their own line, never counted as today (flag off: none). */
+export function getUndatedTasks(userId: string): Task[] {
+  if (!flagOn('TASKS_TODAY_USER_ZONE')) return [];
+  return getUserTasks(userId).filter((t) => t.status === 'pending' && !t.dueDate);
+}
+
+/** "Plus 25 with no date: a, b, c, and 22 more" (`plus` false: "25 with no date: ..."); '' for none. */
+export function noDateLine(undated: Task[], cap: number, plus = true): string {
+  if (undated.length === 0) return '';
+  const titles = undated.slice(0, cap).map((t) => t.title);
+  const more = undated.length > cap ? `, and ${undated.length - cap} more` : '';
+  return `${plus ? 'Plus ' : ''}${undated.length} with no date: ${titles.join(', ')}${more}`;
+}
+
+/** getTasks(today) with nothing due: say so and list the undated, or "all caught up" when none. */
+function nothingDueToday(undated: Task[]): string {
+  return undated.length > 0
+    ? `✨ Nothing is due today.\n\n${noDateLine(undated, 10, false)}`
+    : `✨ No tasks for today! You're all caught up. Want to add something?`;
 }
 
 export function getUpcomingTasks(userId: string, days = 7): Task[] {
@@ -563,7 +527,7 @@ export function getUpcomingTasks(userId: string, days = 7): Task[] {
 export function createTaskTools() {
   return {
     addTask: llm.tool({
-      description: getToolDescription('addTask'),
+      description: taskToolDescription('addTask'),
       parameters: z.object({
         title: z.string().describe('What needs to be done'),
         dueDate: z
@@ -626,7 +590,7 @@ export function createTaskTools() {
     }),
 
     completeTask: llm.tool({
-      description: getToolDescription('completeTask'),
+      description: taskToolDescription('completeTask'),
       parameters: z.object({
         taskTitle: z.string().describe('Which task to complete (partial match OK)'),
         notes: z.string().optional().describe('Any completion notes'),
@@ -671,7 +635,7 @@ export function createTaskTools() {
     }),
 
     getTasks: llm.tool({
-      description: getToolDescription('getTasks'),
+      description: taskToolDescription('getTasks'),
       parameters: z.object({
         filter: z
           .enum(['all', 'today', 'overdue', 'upcoming', 'completed'])
@@ -688,13 +652,16 @@ export function createTaskTools() {
         const userId = userData?.userId || 'default';
 
         await ensureUserTasksLoaded(userId);
+        const timeZone = taskDayZone(ctx);
 
         let taskList: Task[];
+        let undated: Task[] = [];
         let title: string;
 
         switch (filter) {
           case 'today':
-            taskList = getTodaysTasks(userId);
+            taskList = getTodaysTasks(userId, timeZone);
+            undated = getUndatedTasks(userId);
             title = "📋 Today's Tasks";
             break;
           case 'overdue':
@@ -716,19 +683,18 @@ export function createTaskTools() {
 
         if (category) {
           taskList = taskList.filter((t) => t.category === category);
+          undated = undated.filter((t) => t.category === category);
           title += ` (${category})`;
         }
 
         if (taskList.length === 0) {
-          if (filter === 'today') {
-            return `✨ No tasks for today! You're all caught up. Want to add something?`;
-          }
+          if (filter === 'today') return nothingDueToday(undated);
           return `No ${filter} tasks found. ${filter === 'overdue' ? '🎉 Great job staying on top of things!' : ''}`;
         }
 
         const formatted = taskList
           .slice(0, 10)
-          .map((t, i) => `${i + 1}. ${formatTaskForSpeech(t)}`)
+          .map((t, i) => `${i + 1}. ${formatTaskForSpeech(t, timeZone)}`)
           .join('\n');
 
         let response = `${title} (${taskList.length}):\n\n${formatted}`;
@@ -736,6 +702,7 @@ export function createTaskTools() {
         if (taskList.length > 10) {
           response += `\n\n...and ${taskList.length - 10} more.`;
         }
+        if (undated.length > 0) response += `\n\n${noDateLine(undated, 10)}`;
 
         // Add overdue warning if showing today's tasks
         if (filter === 'today') {
@@ -748,141 +715,26 @@ export function createTaskTools() {
         return response;
       },
     }),
+    ...updateTaskTools(),
+  };
+}
 
-    updateTaskPriority: llm.tool({
-      description: getToolDescription('updateTaskPriority'),
-      parameters: z.object({
-        taskTitle: z.string().describe('Which task'),
-        priority: z.enum(['low', 'medium', 'high', 'urgent']).describe('New priority'),
-      }),
-      execute: async ({ taskTitle, priority }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
-
-        await ensureUserTasksLoaded(userId);
-        const userTasks = getUserTasks(userId);
-        const task = userTasks.find((t) => t.title.toLowerCase().includes(taskTitle.toLowerCase()));
-
-        if (!task) {
-          return `Couldn't find "${taskTitle}". Want me to show your tasks?`;
-        }
-
-        const updated = updateTask(task.id, { priority });
-        if (!updated) return `Couldn't update that task. Want to try again?`;
-
-        const emoji = { low: '🟢', medium: '🟡', high: '🟠', urgent: '🔴' }[priority];
-        return `${emoji} Updated "${updated.title}" to ${priority} priority.`;
-      },
-    }),
-
-    rescheduleTask: llm.tool({
-      description: getToolDescription('rescheduleTask'),
-      parameters: z.object({
-        taskTitle: z.string().describe('Which task'),
-        newDueDate: z.string().describe('New due date (e.g., "tomorrow", "next Monday")'),
-      }),
-      execute: async ({ taskTitle, newDueDate }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
-
-        await ensureUserTasksLoaded(userId);
-        const userTasks = getUserTasks(userId);
-        const task = userTasks.find((t) => t.title.toLowerCase().includes(taskTitle.toLowerCase()));
-
-        if (!task) {
-          return `Couldn't find "${taskTitle}".`;
-        }
-
-        const parsedDate = parseNaturalDueDate(newDueDate);
-        if (!parsedDate) {
-          return `I couldn't understand "${newDueDate}". Try "tomorrow", "Friday", or "in 3 days".`;
-        }
-
-        const updated = updateTask(task.id, { dueDate: parsedDate });
-        if (!updated) return `Couldn't reschedule that task. Try again?`;
-
-        const dateStr = parsedDate.toLocaleDateString('en-US', {
-          weekday: 'long',
-          month: 'short',
-          day: 'numeric',
-        });
-
-        return `📅 Moved "${updated.title}" to ${dateStr}.`;
-      },
-    }),
-
-    deleteTask: llm.tool({
-      description: getToolDescription('deleteTask'),
-      parameters: z.object({
-        taskTitle: z.string().describe('Which task to delete'),
-        confirm: z.boolean().describe('User has confirmed deletion'),
-      }),
-      execute: async ({ taskTitle, confirm }, { ctx }) => {
-        if (!confirm) {
-          return `Are you sure you want to delete "${taskTitle}"? This can't be undone. Say "yes, delete it" to confirm.`;
-        }
-
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
-
-        await ensureUserTasksLoaded(userId);
-        const userTasks = getUserTasks(userId);
-        const task = userTasks.find((t) => t.title.toLowerCase().includes(taskTitle.toLowerCase()));
-
-        if (!task) {
-          return `Couldn't find "${taskTitle}".`;
-        }
-
-        deleteTask(task.id);
-        return `🗑️ Deleted "${task.title}" from your list.`;
-      },
-    }),
-
-    getTaskSummary: llm.tool({
-      description: getToolDescription('getTaskSummary'),
-      parameters: z.object({}),
-      execute: async (_, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
-
-        await ensureUserTasksLoaded(userId);
-        const allTasks = getUserTasks(userId);
-        const pending = allTasks.filter((t) => t.status === 'pending');
-        const overdue = getOverdueTasks(userId);
-        const today = getTodaysTasks(userId);
-        const completedToday = allTasks.filter((t) => {
-          if (t.status !== 'completed' || !t.completedAt) return false;
-          const todayStart = new Date();
-          todayStart.setHours(0, 0, 0, 0);
-          return t.completedAt >= todayStart;
-        });
-
-        let response = `📊 **Task Summary**\n\n`;
-        response += `**Today:** ${today.length} task${today.length !== 1 ? 's' : ''}\n`;
-        response += `**Completed Today:** ${completedToday.length}\n`;
-        response += `**Total Pending:** ${pending.length}\n`;
-
-        if (overdue.length > 0) {
-          response += `**⚠️ Overdue:** ${overdue.length}\n`;
-        }
-
-        // Top priorities
-        const urgent = pending.filter((t) => t.priority === 'urgent' || t.priority === 'high');
-        if (urgent.length > 0) {
-          response += `\n🔴 **High Priority:**\n`;
-          urgent.slice(0, 3).forEach((t) => {
-            response += `• ${t.title}\n`;
-          });
-        }
-
-        if (pending.length === 0) {
-          response += `\n✨ You're all caught up! Nice work.`;
-        }
-
-        return response;
-      },
+/** updateTask while TASK_EDITS is on: rename, move, reprioritise or remove one task (update-task.ts). */
+function updateTaskTools() {
+  if (!taskEditsOn()) return {};
+  return {
+    updateTask: llm.tool({
+      description: UPDATE_TASK_DESCRIPTION,
+      parameters: UPDATE_TASK_PARAMETERS,
+      execute: (args, { ctx }) => runTaskUpdate(TASK_EDIT_STORE, args, ctx),
     }),
   };
 }
 
-export default createTaskTools;
+/** The task list as updateTask sees it. */
+const TASK_EDIT_STORE: TaskEditStore = {
+  load: ensureUserTasksLoaded,
+  list: getUserTasks,
+  update: updateTask,
+  remove: deleteTask,
+};

@@ -9,8 +9,10 @@ import path from 'path';
 import zlib from 'zlib';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
+import { createFirebaseWebConfigRoute, FIREBASE_INIT_PATH } from './firebase-web-config.js';
 
 const log = createLogger({ module: 'StaticFiles' });
+const serveFirebaseWebConfig = createFirebaseWebConfigRoute();
 
 /**
  * MIME type mapping
@@ -158,6 +160,17 @@ export function denyFraming(res: ServerResponse): void {
 }
 
 /**
+ * The answer card, approval and connect pages are never framed (clickjacking),
+ * and the connect page sends no Referer to the provider it hands off to.
+ */
+function protectStandalonePage(res: ServerResponse, pathname: string): void {
+  if (pathname.startsWith('/a/') || pathname.startsWith('/p/') || pathname === '/connect') {
+    denyFraming(res);
+  }
+  if (pathname === '/connect') res.setHeader('Referrer-Policy', 'no-referrer');
+}
+
+/**
  * Handle static file routes (SPA routing)
  */
 export function handleStaticRoutes(
@@ -165,8 +178,13 @@ export function handleStaticRoutes(
   res: ServerResponse,
   pathname: string
 ): boolean {
-  // The answer card and approval pages are never framed (clickjacking)
-  if (pathname.startsWith('/a/') || pathname.startsWith('/p/')) denyFraming(res);
+  protectStandalonePage(res, pathname);
+
+  // Hosting serves this in prod; the dev UI is reached directly (see firebase-web-config.ts)
+  if (pathname === FIREBASE_INIT_PATH) {
+    void serveFirebaseWebConfig(res);
+    return true;
+  }
 
   // Serve index.html for root
   if (pathname === '/' || pathname === '') {
@@ -174,8 +192,8 @@ export function handleStaticRoutes(
     return true;
   }
 
-  // Serve admin page (same SPA, JS handles routing)
-  if (pathname === '/admin') {
+  // Serve admin page and the avatar lab it frames (same SPA, JS handles routing)
+  if (pathname === '/admin' || pathname === '/avatar-lab') {
     serveStaticFile('index.html', res, req);
     return true;
   }

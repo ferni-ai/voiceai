@@ -15,16 +15,17 @@ import { prewarmContent, type ContentType } from '../../../services/llm-dynamic-
 import { getClientIp } from '../../../utils/client-ip.js';
 import { requestLanguages } from './token-locale.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { DEMO_DEVICE_ID_PREFIX } from '../../../utils/synthetic-user.js';
 import * as demoSessions from '../services/demo-sessions.js';
 import { prefetchUserData } from './user-data-prefetch.js';
 import { refuseUnownedRoom } from './token-room-owner.js';
+import { refuseCallWithoutLiveKit } from '../call-availability.js';
 import { refuseUnadmitted } from '../../../api/admission.js';
 import { demoPersonaFor, personaForCaller } from './token-persona-owner.js';
 import { callLaunchFor, launchPersona } from './call-launch-param.js';
 import { handleDemoClaim } from './demo-claim.js';
 import { handleDemoSessionUpdate } from './demo-session-update.js';
-
-// Import shared rate limiting from token server module (single source of truth)
+import { requireSignedDispatchIdentity } from '../../../api/auth/dispatch-session-signature.js';
 import {
   DEMO_CONFIG,
   startRateLimitCleanup as startSharedRateLimitCleanup,
@@ -138,18 +139,16 @@ async function getDemoStatus(ip: string): Promise<{
   };
 }
 
-/**
- * Handle token routes
- */
 export async function handleTokenRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (refuseCallWithoutLiveKit(res, pathname)) return true;
   // LiveKit URL endpoint - rate limit: 100/min (simple read-only endpoint)
   if (pathname === '/token-url') {
-    if (rateLimit(req, res, { maxRequests: 100, windowMs: 60000 })) {
+    if (rateLimit(req, res, { maxRequests: 100, windowMs: 60000, keyPrefix: 'token-url' })) {
       return true;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -159,7 +158,7 @@ export async function handleTokenRoutes(
 
   // Demo status endpoint - rate limit: 60/min (prevent status polling abuse)
   if (pathname === '/demo-status') {
-    if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000 })) {
+    if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000, keyPrefix: 'demo-status' })) {
       return true;
     }
     const ip = getClientIp(req);
@@ -185,16 +184,14 @@ export async function handleTokenRoutes(
     }
 
     try {
-      // Generate unique demo identifiers
-      const demoId = `demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      // Generate unique demo identifiers. The agent stores nothing for this device id
+      // (isAnonymousDemoUser): the visitor is told no account is needed.
+      const demoId = `${DEMO_DEVICE_ID_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const roomName = `demo-${demoId}`;
       const username = `guest-${Math.random().toString(36).slice(2, 8)}`;
 
       // Create demo session for "I remember you" experience (async - persists to Firestore)
-      const demoSession = await demoSessions.createDemoSession(roomName, demoId, {
-        ip,
-        userAgent: req.headers['user-agent'],
-      });
+      const demoSession = await demoSessions.createDemoSession(roomName, demoId);
 
       // Pre-warm LLM content cache for the requested persona (fire-and-forget)
       prewarmLLMContentForPersona(personaId);
@@ -388,14 +385,17 @@ export async function handleTokenRoutes(
         res.end(JSON.stringify({ error: 'Authentication service unavailable' }));
         return true;
       }
-      // WAITLIST_GATE=on: only admitted people get a voice session (the demo route stays open)
       if (await refuseUnadmitted({ uid: firebaseUid, email: verifiedEmail, isAdmin }, res))
         return true;
-      if (await refuseUnownedRoom(room, firebaseUid, res)) return true; // never join another's room
-      // CALL_LAUNCH_CONTEXT: where the call was started from; a practice run asks for Alex.
+      if (await refuseUnownedRoom(room, firebaseUid, res)) return true;
+      if (
+        (req.headers['x-dispatch-session-token'] !== undefined ||
+          req.headers['x-dispatch-account-claim'] !== undefined) &&
+        !requireSignedDispatchIdentity(req, res, { expectedSub: firebaseUid }).ok
+      )
+        return true;
       const launch = await callLaunchFor(parsedUrl.searchParams.get('from'), firebaseUid);
       const persona = launchPersona(launch, requestedPersona);
-      // A custom agent id must be the caller's own, else the call is with Ferni.
       const selectedPersona = await personaForCaller(persona, firebaseUid);
 
       log.info(
@@ -410,16 +410,9 @@ export async function handleTokenRoutes(
         '🧠 [MEMORY-AUDIT] Token endpoint identity chain'
       );
 
-      // Accent: the explicit parameter, then the saved profile preference, then geo, then 'american'
       let savedAccent: string | undefined;
       let savedLocation:
-        | {
-            city?: string;
-            regionCode?: string;
-            countryCode?: string;
-            source?: string;
-          }
-        | undefined;
+        { city?: string; regionCode?: string; countryCode?: string; source?: string } | undefined;
 
       if (firebaseUid && !preferred_accent) {
         try {

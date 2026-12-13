@@ -29,6 +29,7 @@ import {
   type CallerMove,
 } from './caller-move.js';
 import { playfulLine, playfulOpen, SUBSTANCE_FIRST } from './ferni-playful.js';
+import { GREETED_BACK } from './greeted-back.js';
 import { biasShapeOdds, NEUTRAL_STYLE, scaled, type StyleProfile } from './style-profile.js';
 import { stanceFor } from './turn-candor.js';
 import {
@@ -48,6 +49,7 @@ import {
   textureLine,
 } from './turn-length.js';
 import { quietLineFor } from './quiet-caller.js';
+import { shortAskLine } from './short-ask.js';
 
 export { callerMove, opinionAsk, type CallerMove } from './caller-move.js';
 export type Shape = 'react' | 'one' | 'answer' | 'full';
@@ -211,6 +213,9 @@ export const QUESTION_LINE = {
   /** FERNI_STATE=on: a word about himself is followed by turning to them. */
   noneUnlessOwn:
     'No question this time, unless you said something about yourself: then end by asking them one about their world.',
+  /** SELF_SHARE_STAYS=on, asked about him: no turn-back, but a check-in if they sound low. */
+  stays:
+    'No question back this time, unless something they said sounds low or hard: then check on them.',
 };
 
 /**
@@ -225,6 +230,7 @@ function noQuestion(ownStory: boolean | undefined): string {
 /** The no-question line; during a trouble (TROUBLES_TALK=on) it invites nothing of his own. */
 function noQuestionFor(sig: TurnSignals): string {
   if (sig.exitsHeld) return ''; // a turn whose exits are held bars no question (exits-held.ts)
+  if (sig.selfStays) return QUESTION_LINE.stays; // SELF_SHARE_STAYS: no "then ask them one"
   return sig.trouble ? QUESTION_LINE.noneOnThem : noQuestion(sig.ownStory);
 }
 
@@ -295,6 +301,16 @@ const FIT_THE_MOMENT =
 /** FIT_THE_MOMENT without its fixed length rule, for TURN_LENGTH=learned (the length line says it). */
 const FIT_THE_MOMENT_LEARNED = FIT_THE_MOMENT.replace(/ Most replies are .*$/, '');
 
+/**
+ * The note for a hello back (#4535) or a question about him, shared by both shape paths.
+ * A call with crisis risk is shaped as before.
+ */
+function helloOrAboutYou(sig: TurnSignals): string | undefined {
+  if (sig.greetedBack && !sig.crisisRisk) return GREETED_BACK;
+  if (sig.move === 'about_ferni' && !sig.selfBrief) return ABOUT_YOU;
+  return undefined;
+}
+
 function modelChosenShape(
   userText: string,
   rng: () => number,
@@ -311,7 +327,8 @@ function modelChosenShape(
   // 2.87 -> 2.63, replies grew 17 -> 24 words and question endings 13% -> 21%
   // (dev A/B, 15 calls per arm, judge.mjs, 2026-10-10).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  const opener = helloOrAboutYou(sig);
+  if (opener) parts.push(opener);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   else if (
     move === 'share' &&
@@ -345,7 +362,7 @@ function modelChosenShape(
   if (texture) parts.push(texture.line);
   else if (rng() < scaled(0.5, style.filler))
     parts.push(ROUGH_FORMS[Math.floor(rng() * ROUGH_FORMS.length)]);
-  const asks = rng() < 0.25;
+  const asks = rng() < 0.25 && !sig.selfStays; // SELF_SHARE_STAYS: no question allowance
   const extras = extrasFor(userText, move, 'answer', asks, rng, process.env, sig, style);
   parts.push(...extras.lines, learn.length ? FIT_THE_MOMENT_LEARNED : FIT_THE_MOMENT);
   // No longer than what they just told: carried by the learned length line when that is on.
@@ -355,6 +372,8 @@ function modelChosenShape(
   else if (cap) parts.push(tellingLengthLine(cap));
   if (sig.quiet) parts.push(...[quietLineFor()].filter(Boolean));
   parts.push(extras.questionLine ?? (asks ? QUESTION_LINE.allowed : noQuestionFor(sig)));
+  const short = shortAskLine(userText); // SHORT_ASK=on: they asked for less (short-ask.ts)
+  if (short) parts.push(short);
   const learned = [
     learn.length ? `length_${target}` : '',
     learn.length && sig.substance ? `substance_${sig.substance}` : '',
@@ -387,7 +406,8 @@ export function turnShapeFor(
   // The shape goes last, nearest the reply: first, behind the register lines,
   // it was diluted (replay: 5% of replies 6 words or fewer).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  const opener = helloOrAboutYou(sig);
+  if (opener) parts.push(opener);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   // Not while they're venting: a friend stays with them instead of telling a story.
   else if (
@@ -410,13 +430,14 @@ export function turnShapeFor(
   parts.push(...stance.lines);
   if (shape !== 'react' && rng() < scaled(0.5, style.filler))
     parts.push(ROUGH_FORMS[Math.floor(rng() * ROUGH_FORMS.length)]);
-  const asks = questionAllowed(shape, rng);
+  const asks = questionAllowed(shape, rng) && !sig.selfStays;
   const extras = extrasFor(userText, move, shape, asks, rng, process.env, sig, style);
   parts.push(...extras.lines);
   if (sig.quiet) parts.push(...[quietLineFor()].filter(Boolean));
   parts.push(extras.shapeLine ?? SHAPE_LINE[shape]);
   if (sharing && telling(userText, move)) parts.push(tellingLengthLine(lengthCap(userText)));
   parts.push(extras.questionLine ?? (asks ? QUESTION_LINE.allowed : noQuestionFor(sig)));
+  parts.push(shortAskLine(userText) ?? ''); // SHORT_ASK=on; '' is dropped by the filter below
   return {
     move,
     shape,
@@ -454,9 +475,4 @@ export function rngFor(text: string): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** The replay harness's entry point (scripts/humanness-eval/replay.ts). */
-export function reminderForTurn(userText: string): string {
-  return turnShapeFor(userText).reminder;
 }

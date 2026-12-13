@@ -27,7 +27,13 @@ function run(script: string, args: string[], env: Record<string, string>) {
 describe('real-call CLIs check before reading anything', () => {
   it('build-private-cases rejects a bad --calls before reading any call', () => {
     // GOOGLE_CLOUD_PROJECT is unset too: the argument error must come first.
-    const { status, stderr } = run('build-private-cases.ts', ['--calls', '0'], {});
+    // The uid is fictional and listed only here, so the allowlist check passes.
+    const uid = 'testOwnerUid0000000000000000';
+    const { status, stderr } = run(
+      'build-private-cases.ts',
+      ['--uid', uid, '--name', 'Quinlan', '--calls', '0'],
+      { MEMORY_EVAL_ALLOWED_UIDS: uid }
+    );
     expect(status).toBe(1);
     expect(stderr).toContain('--calls must be a positive integer: 0');
     expect(stderr).not.toContain('refusing to run on real calls');
@@ -42,6 +48,28 @@ describe('real-call CLIs check before reading anything', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('refusing to run on real calls');
     expect(stderr).not.toContain('ENOENT');
+  }, 30_000);
+});
+
+describe('longmem checks its arguments before writing any memory', () => {
+  it('rejects an unknown recall arm', () => {
+    const { status, stderr } = run('longmem.ts', ['--arms', 'off,maybe'], {});
+    expect(status).toBe(1);
+    expect(stderr).toContain('bad --arms: off,maybe');
+  }, 30_000);
+
+  it('rejects an arm given twice', () => {
+    const { status, stderr } = run('longmem.ts', ['--arms', 'on,on'], {});
+    expect(status).toBe(1);
+    expect(stderr).toContain('duplicate --arms: on,on');
+  }, 30_000);
+
+  it('rejects a --date that disagrees with the saved memory', () => {
+    const memory = join(mkdtempSync(join(tmpdir(), 'longmem-args-')), 'memory.json');
+    writeFileSync(memory, JSON.stringify({ runDate: '2026-03-02', histories: {} }));
+    const { status, stderr } = run('longmem.ts', ['--memory', memory, '--date', '2026-03-01'], {});
+    expect(status).toBe(1);
+    expect(stderr).toContain('dates disagree: 2026-03-02, 2026-03-01');
   }, 30_000);
 });
 

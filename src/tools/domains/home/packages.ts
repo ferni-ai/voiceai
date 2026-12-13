@@ -16,6 +16,7 @@ import { sanitizePlainText } from '../../validation.js';
 import { getLogger, generateId } from '../../utils/tool-helpers.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { packageDate, packageDateZone, packageDay } from './package-dates.js';
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -23,12 +24,7 @@ import { getToolDescription } from '../../utils/tool-descriptions.js';
 export type Carrier = 'ups' | 'fedex' | 'usps' | 'amazon' | 'dhl' | 'other';
 
 export type PackageStatus =
-  | 'label_created'
-  | 'in_transit'
-  | 'out_for_delivery'
-  | 'delivered'
-  | 'exception'
-  | 'returned';
+  'label_created' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'exception' | 'returned';
 
 export interface TrackingEvent {
   timestamp: Date;
@@ -239,7 +235,7 @@ function getActivePackages(userId: string): Package[] {
   return getUserPackages(userId).filter((p) => p.status !== 'delivered');
 }
 
-function formatPackageForSpeech(pkg: Package): string {
+function formatPackageForSpeech(pkg: Package, zone?: string): string {
   const statusEmoji: Record<PackageStatus, string> = {
     label_created: '📦',
     in_transit: '🚚',
@@ -259,12 +255,7 @@ function formatPackageForSpeech(pkg: Package): string {
   if (pkg.status === 'delivered') {
     result += ' - Delivered';
     if (pkg.deliveredAt) {
-      const date = pkg.deliveredAt.toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      });
-      result += ` on ${date}`;
+      result += ` on ${packageDate(pkg.deliveredAt, 'short', zone)}`;
     }
   } else if (pkg.status === 'out_for_delivery') {
     result += ' - Out for delivery today! 🎉';
@@ -417,6 +408,7 @@ export function createPackageTools() {
       execute: async ({ trackingNumber, description, carrier, sender }, { ctx }) => {
         const userData = ctx?.userData as { userId?: string } | undefined;
         const userId = userData?.userId || 'default';
+        const zone = packageDateZone(ctx);
 
         const { pkg, tracking } = await addPackage({
           userId,
@@ -438,12 +430,7 @@ export function createPackageTools() {
           : `Status: no updates from the carrier yet\n`;
 
         if (pkg.expectedDelivery) {
-          const date = pkg.expectedDelivery.toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-          });
-          response += `Expected: ${date}\n`;
+          response += `Expected: ${packageDate(pkg.expectedDelivery, 'long', zone)}\n`;
         }
 
         const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber);
@@ -463,6 +450,7 @@ export function createPackageTools() {
       execute: async ({ includeDelivered }, { ctx }) => {
         const userData = ctx?.userData as { userId?: string } | undefined;
         const userId = userData?.userId || 'default';
+        const zone = packageDateZone(ctx);
 
         const userPackages = includeDelivered ? getUserPackages(userId) : getActivePackages(userId);
 
@@ -478,7 +466,7 @@ export function createPackageTools() {
         if (active.length > 0) {
           response += `**Not Delivered Yet:**\n`;
           active.forEach((pkg) => {
-            response += `• ${formatPackageForSpeech(pkg)}\n`;
+            response += `• ${formatPackageForSpeech(pkg, zone)}\n`;
           });
           response += '\n';
         }
@@ -486,7 +474,7 @@ export function createPackageTools() {
         if (delivered.length > 0 && includeDelivered) {
           response += `**Recently Delivered:**\n`;
           delivered.slice(0, 3).forEach((pkg) => {
-            response += `• ${formatPackageForSpeech(pkg)}\n`;
+            response += `• ${formatPackageForSpeech(pkg, zone)}\n`;
           });
         }
 
@@ -508,6 +496,7 @@ export function createPackageTools() {
       execute: async ({ packageDescription }, { ctx }) => {
         const userData = ctx?.userData as { userId?: string } | undefined;
         const userId = userData?.userId || 'default';
+        const zone = packageDateZone(ctx);
 
         const userPackages = getUserPackages(userId);
         const pkg = userPackages.find((p) =>
@@ -539,22 +528,11 @@ export function createPackageTools() {
         response += `**Tracking:** ${refreshed.trackingNumber}\n`;
 
         if (refreshed.expectedDelivery && refreshed.status !== 'delivered') {
-          const date = refreshed.expectedDelivery.toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-          });
-          response += `**Expected:** ${date}\n`;
+          response += `**Expected:** ${packageDate(refreshed.expectedDelivery, 'long', zone)}\n`;
         }
 
         if (refreshed.deliveredAt) {
-          const date = refreshed.deliveredAt.toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-          });
+          const date = packageDate(refreshed.deliveredAt, 'at', zone);
           response += `**Delivered:** ${date}\n`;
         }
 
@@ -562,11 +540,7 @@ export function createPackageTools() {
         if (refreshed.events.length > 0) {
           response += `\n**Recent Activity:**\n`;
           refreshed.events.slice(-3).forEach((event) => {
-            const date = event.timestamp.toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric',
-            });
-            response += `• ${date}: ${event.description}\n`;
+            response += `• ${packageDate(event.timestamp, 'day', zone)}: ${event.description}\n`;
           });
         }
 
@@ -633,6 +607,7 @@ export function createPackageTools() {
       execute: async (_, { ctx }) => {
         const userData = ctx?.userData as { userId?: string } | undefined;
         const userId = userData?.userId || 'default';
+        const zone = packageDateZone(ctx);
 
         const active = getActivePackages(userId);
 
@@ -641,26 +616,14 @@ export function createPackageTools() {
         }
 
         const outForDelivery = active.filter((p) => p.status === 'out_for_delivery');
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const nextWeek = new Date(today);
-        nextWeek.setDate(nextWeek.getDate() + 7);
-
-        const expectedToday = active.filter((p) => {
-          if (!p.expectedDelivery) return false;
-          const exp = new Date(p.expectedDelivery);
-          exp.setHours(0, 0, 0, 0);
-          return exp.getTime() === today.getTime() && p.status !== 'out_for_delivery';
-        });
-
-        const expectedTomorrow = active.filter((p) => {
-          if (!p.expectedDelivery) return false;
-          const exp = new Date(p.expectedDelivery);
-          exp.setHours(0, 0, 0, 0);
-          return exp.getTime() === tomorrow.getTime();
-        });
+        // Today and tomorrow are the caller's days (#4727); the host's with no zone, as before.
+        const now = new Date();
+        const dayOf = (p: Package) =>
+          p.expectedDelivery ? packageDay(new Date(p.expectedDelivery), now, zone) : 'later';
+        const expectedToday = active.filter(
+          (p) => dayOf(p) === 'today' && p.status !== 'out_for_delivery'
+        );
+        const expectedTomorrow = active.filter((p) => dayOf(p) === 'tomorrow');
 
         let response = `📅 **Delivery Expectations**\n\n`;
 
@@ -699,11 +662,7 @@ export function createPackageTools() {
           response += `📦 **Later:**\n`;
           later.forEach((p) => {
             const exp = p.expectedDelivery
-              ? p.expectedDelivery.toLocaleDateString('en-US', {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                })
+              ? packageDate(p.expectedDelivery, 'short', zone)
               : 'no delivery estimate yet';
             response += `• ${p.description} - ${exp}\n`;
           });

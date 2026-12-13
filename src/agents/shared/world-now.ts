@@ -20,6 +20,7 @@
  */
 
 import { cachedHomeWeather } from '../../services/world-awareness/index.js';
+import { formatInZone } from '../../utils/time-zone.js';
 import { honestActionsEnabled } from './honest-actions.js';
 import { HOUR_SAID, leaveTheHourOut, type CallTalk } from './hour-once.js';
 import { FERNI_HOME_TIME_ZONE, localClockEnabled } from './local-clock.js';
@@ -34,8 +35,9 @@ export const WORLD_NOW_RULE =
   "The time in each turn's 'Right now' line is current; it beats the time above. " +
   "You don't know today's news, scores or weather unless a tool tells you: when they come up, look them up (getNews, getSports, getWeather) instead of guessing, and never make one up.";
 
+// Formatters kept per zone and option set (formatInZone): the line is built on every turn
 const fmt = (now: Date, timeZone: string, o: Intl.DateTimeFormatOptions): string =>
-  new Intl.DateTimeFormat('en-US', { ...o, timeZone }).format(now);
+  formatInZone(now, timeZone, o);
 
 /** The nth (1-based; -1 = last) weekday (0 = Sunday) of a month, as a day of the month. */
 function nthWeekday(year: number, month: number, weekday: number, n: number): number {

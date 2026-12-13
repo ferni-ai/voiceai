@@ -34,6 +34,9 @@ env:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -58,14 +61,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 2  # Need previous commit for comparison
 
       - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
-
-      - name: Build
-        run: pnpm build:fast
-        continue-on-error: true
 
       # These steps used continue-on-error and pointed at src/services/bth-validation,
       # which moved to better-than-human-validation long ago; the benchmark found
@@ -198,6 +198,7 @@ jobs:
     name: Notify Results
     needs: benchmark
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # !cancelled(): the benchmark job fails on a regression, and that is when
     # the regression alert below has to run.
     if: ${{ !cancelled() && (vars.OPTIONAL_CI != 'off' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.notify_on_success == 'true')) }}
@@ -329,11 +330,14 @@ jobs:
     name: Store Benchmark History
     needs: benchmark
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: ${{ (vars.OPTIONAL_CI != 'off' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name == 'schedule' && needs.benchmark.outputs.has_regressions != 'true') }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download benchmark results
         uses: actions/download-artifact@v8

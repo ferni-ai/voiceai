@@ -22,14 +22,16 @@ import {
   generateComplianceScript,
 } from '../../tools/domains/telephony/compliance.js';
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
+import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
 import { noteDialled } from './dial-marker.js';
-import { onBehalfDispatchFor, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { onBehalfDispatchFor, onBehalfRoom, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { withPriorCalls } from './prior-calls.js';
 import { holdForCallHours } from './deferred-calls.js';
 import { assertNotOptedOut } from './first-dial-opt-out.js';
+import { awaitAgent, endCallWithNoAgent, isAgentNotJoined } from './agent-join.js';
 import {
   enrichMessage,
-  enrichVoicemailMessage,
   type EnrichedMessage,
   type EnrichmentContext,
 } from './message-enrichment.js';
@@ -61,7 +63,6 @@ export interface OnBehalfCall {
   // Call metadata
   script: string;
   complianceScript: string;
-  enrichedMessage?: EnrichedMessage;
 
   // Twilio data
   twilioCallSid?: string;
@@ -172,23 +173,20 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     // ==========================================================================
     let enrichedMessage: EnrichedMessage | undefined;
 
-    // Only enrich for personal calls with brief purposes
-    if (request.callType === 'personal' && this.shouldEnrichMessage(request.purpose)) {
+    // Only enrich for personal calls with brief purposes. CALL_VOICEMAIL_THEIR_WORDS: nothing reads
+    // it (the voicemail words the user's message itself), so no model call before dialing.
+    if (
+      request.callType === 'personal' &&
+      !flagOn('CALL_VOICEMAIL_THEIR_WORDS') &&
+      this.shouldEnrichMessage(request.purpose)
+    ) {
       log.info({ chars: request.purpose.length }, 'Enriching the message for delivery');
 
       const enrichmentContext: EnrichmentContext = {
         originalMessage: request.purpose,
-        relationship: {
-          contactName: contact.name,
-          relationship: contact.relationship || 'friend',
-        },
-        sender: {
-          userName: request.userName,
-        },
-        settings: {
-          isVoicemail: false,
-          maxLength: 'medium',
-        },
+        relationship: { contactName: contact.name, relationship: contact.relationship || 'friend' },
+        sender: { userName: request.userName },
+        settings: { isVoicemail: false, maxLength: 'medium' },
       };
 
       enrichedMessage = await enrichMessage(enrichmentContext);
@@ -202,15 +200,15 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       );
     }
 
-    // Build script with enriched or original purpose
-    const effectivePurpose = enrichedMessage?.message || request.purpose;
-    const { script: scriptTemplate, type: scriptType } = selectScript(contact, effectivePurpose);
+    // The user's own request, relayed in the third person (outbound-call-context.ts); the enriched
+    // message ("Hey Alex! It's Sam...") is in their voice, so nothing on the call ever gets it.
+    const { script: scriptTemplate, type: scriptType } = selectScript(contact, request.purpose);
 
     const script = buildCallScript(scriptTemplate, {
-      agentName: 'Ferni',
+      callingPersonaId: request.callingPersonaId, // CALL_AS_PERSONA; unset, Ferni
       userName: request.userName,
       contactName: contact.name,
-      purpose: effectivePurpose,
+      purpose: request.purpose,
       objective: request.objective,
       additionalContext: request.userPreferences?.additionalContext,
       preferredTimes: request.userPreferences?.preferredTimes,
@@ -227,7 +225,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       status: 'pending',
       script,
       complianceScript,
-      enrichedMessage,
       createdAt: new Date(),
     };
 
@@ -243,6 +240,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
 
       // Step 2: Spawn agent into the room
       await this.spawnOnBehalfAgent(roomName, callId, request, script);
+      await awaitAgent(this.config, roomName, callId); // an accepted dispatch can reach no worker
 
       // Step 3: Initiate call via LiveKit SIP (preferred) or Twilio (fallback)
       call.status = 'initiating';
@@ -273,6 +271,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     } catch (error) {
       call.status = 'failed';
       log.error({ error: String(error), callId }, 'Failed to initiate on-behalf call');
+      if (isAgentNotJoined(error)) await endCallWithNoAgent(this.config, call); // nothing rang
       this.emit('call-failed', call, error);
       throw error;
     }
@@ -287,7 +286,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     request: OnBehalfCallRequest,
     script: string
   ): Promise<string> {
-    const roomName = `onbehalf-${callId}`;
+    const roomName = onBehalfRoom(callId);
 
     // Store rich metadata for the agent
     const metadata = JSON.stringify({
@@ -342,8 +341,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     );
 
     try {
-      // CRITICAL FIX: Actually dispatch an agent instead of just emitting an event!
-      // The agent will join the room and handle the outbound call
       const { AgentDispatchClient } = await import('livekit-server-sdk');
 
       const agentDispatch = new AgentDispatchClient(
@@ -355,12 +352,11 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       // Determine agent name based on environment
       const agentName = process.env.AGENT_NAME || 'voice-agent';
 
-      // Dispatch the agent with full call context in metadata
+      // Dispatch the agent with full call context in metadata, signed whole (earlier calls too)
       // The agent will read this metadata and behave as an outbound caller
+      const dispatch = await withPriorCalls(onBehalfDispatchFor(callId, request, script));
       await agentDispatch.createDispatch(roomName, agentName, {
-        metadata: JSON.stringify(
-          signOnBehalfDispatch(onBehalfDispatchFor(callId, request, script))
-        ),
+        metadata: JSON.stringify(signOnBehalfDispatch(dispatch)),
       });
 
       log.info({ roomName, callId, agentName }, '✅ On-behalf agent dispatched successfully');
@@ -592,122 +588,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     activeCallsStore.set(callId, call);
   }
 
-  /**
-   * Handle machine detection (voicemail)
-   */
-  async handleMachineDetection(callId: string, machineResult: string): Promise<string | null> {
-    const call = activeCallsStore.get(callId);
-    if (!call) {
-      return null;
-    }
-
-    log.info({ callId, machineResult }, 'Machine detection result for on-behalf call');
-
-    if (machineResult === 'human') {
-      return null; // Continue with conversation
-    }
-
-    if (machineResult.startsWith('machine_')) {
-      call.status = 'voicemail';
-      activeCallsStore.set(callId, call);
-
-      // Generate enriched voicemail message (async for LLM enrichment)
-      const voicemailMessage = await this.generateVoicemailMessageAsync(call);
-
-      this.emit('voicemail-detected', call);
-
-      return `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say voice="Polly.Joanna">${this.escapeXml(voicemailMessage)}</Say>
-</Response>`;
-    }
-
-    return null;
-  }
-
-  /**
-   * Generate voicemail message with "Better Than Human" enrichment
-   *
-   * Instead of a robotic template, we generate a warm, natural message
-   * that sounds like it came from someone who truly cares.
-   */
-  private async generateVoicemailMessageAsync(call: OnBehalfCall): Promise<string> {
-    const contact = call.request.resolvedContact!;
-
-    // If we already have an enriched message with components, use those
-    if (call.enrichedMessage?.components) {
-      const { opening, personalContext, mainMessage, close } = call.enrichedMessage.components;
-      const parts = [opening];
-      if (personalContext) parts.push(personalContext);
-      parts.push(mainMessage);
-      parts.push(close);
-      return parts.join(' ');
-    }
-
-    // Otherwise, enrich specifically for voicemail
-    try {
-      const enrichmentContext: EnrichmentContext = {
-        originalMessage: call.request.purpose,
-        relationship: {
-          contactName: contact.name,
-          relationship: contact.relationship || 'friend',
-        },
-        sender: {
-          userName: call.request.userName,
-        },
-        settings: {
-          isVoicemail: true,
-          maxLength: 'medium',
-        },
-      };
-
-      const enrichedVoicemail = await enrichVoicemailMessage(enrichmentContext);
-      return enrichedVoicemail.message;
-    } catch (error) {
-      log.warn({ error: String(error) }, 'Voicemail enrichment failed, using fallback');
-      return this.generateVoicemailMessageFallback(call);
-    }
-  }
-
-  /**
-   * Fallback voicemail for when enrichment fails
-   * Still warmer than the old template, but doesn't require LLM
-   */
-  private generateVoicemailMessageFallback(call: OnBehalfCall): string {
-    const contact = call.request.resolvedContact!;
-    const purpose = call.request.purpose;
-    const userName = call.request.userName;
-
-    // Determine relationship depth for tone
-    const relationship = (contact.relationship || '').toLowerCase();
-    const isClose = [
-      'mother',
-      'mom',
-      'father',
-      'dad',
-      'spouse',
-      'wife',
-      'husband',
-      'partner',
-    ].includes(relationship);
-
-    if (isClose) {
-      return (
-        `Hey ${contact.name}, it's Ferni calling for ${userName}. ` +
-        `${userName} wanted me to ${purpose}... ` +
-        `Just know they're thinking of you. ` +
-        `Love you. Bye.`
-      );
-    }
-
-    return (
-      `Hi ${contact.name}, this is Ferni, calling on behalf of ${userName}. ` +
-      `${userName} wanted me to ${purpose}. ` +
-      `They wanted to make sure you got this message. ` +
-      `Take care, and talk soon.`
-    );
-  }
-
   // =========================================================================
   // CALL COMPLETION
   // =========================================================================
@@ -734,15 +614,15 @@ class OnBehalfCallOrchestrator extends EventEmitter {
 
   private async notifyOriginalSession(call: OnBehalfCall): Promise<void> {
     try {
-      // Dynamic import to avoid circular dependencies
-      const { captureCallResult } = await import('./call-result-capture.js');
+      const { captureCallResult } = await import('./call-result-capture.js'); // dynamic: circular
+      const { retryOffer } = await import('../background-agents/call-follow-up/index.js');
 
       const outcome: CallOutcome = {
         callId: call.id,
         status: call.status as CallOutcome['status'],
         objectiveAchieved: call.status === 'completed',
         outcome: this.generateOutcomeSummary(call),
-        callbackRequired: call.status === 'no_answer' || call.status === 'busy',
+        ...retryOffer(call.status === 'no_answer' || call.status === 'busy'), // #4468
       };
 
       await captureCallResult(call.id, outcome, call.request);
@@ -868,15 +748,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
   private maskPhone(phone: string): string {
     return phone.replace(/.(?=.{4})/g, '*');
   }
-
-  private escapeXml(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
-  }
 }
 
 // ============================================================================
@@ -894,9 +765,3 @@ export function getOnBehalfCallOrchestrator(
   }
   return orchestratorInstance;
 }
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
-
-// Types are already exported inline above (lines 30, 43, 69)

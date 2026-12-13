@@ -14,6 +14,7 @@
 import { t } from '../i18n/index.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { isNoStreaksOn } from '../config/no-streaks.js';
+import { readRenamedKey } from '../config/storage-keys.js';
 import { outreachService } from '../services/outreach.service.js';
 import { showNotification } from '../services/push-notifications.service.js';
 import { createLogger } from '../utils/logger.js';
@@ -26,6 +27,7 @@ import { soundUI } from './sound.ui.js';
 import { isToastRegionEnabled } from './overlay/toast-flag.js';
 import { showToast } from './overlay/toast-region.js';
 import { getCategoryIcon } from './ferni-milestone-icons.js';
+import { crisisAffectAllows, onCrisisHoldStart } from './face/crisis-face-hold.js';
 
 const log = createLogger('FerniMilestones');
 
@@ -427,6 +429,7 @@ let progress: MilestoneProgress = {
 
 let isInitialized = false;
 const celebrationQueue: Milestone[] = [];
+onCrisisHoldStart(() => celebrationQueue.splice(0)); // queued before a crisis hold: dropped as it starts
 let isCelebrating = false;
 
 // ============================================================================
@@ -728,15 +731,12 @@ function checkAndCelebrate(milestoneId: MilestoneType): void {
 
   milestone.celebrated = true;
   milestone.celebratedAt = Date.now();
-
-  celebrationQueue.push(milestone);
-  processQueue();
-
-  window.dispatchEvent(
-    new CustomEvent('ferni:milestone-celebrated', {
-      detail: { milestone },
-    })
-  );
+  // Crossed during a crisis hold: dropped, so it never celebrates, then or later
+  if (crisisAffectAllows('celebration')) {
+    celebrationQueue.push(milestone);
+    processQueue();
+    window.dispatchEvent(new CustomEvent('ferni:milestone-celebrated', { detail: { milestone } }));
+  }
 
   // Send push notification - Better than human: we celebrate even when you're away
   sendMilestoneNotification(milestone);
@@ -815,6 +815,7 @@ function sendMilestoneNotification(milestone: Milestone): void {
 }
 
 function processQueue(): void {
+  if (!crisisAffectAllows('celebration')) celebrationQueue.length = 0; // queued before the hold: dropped
   if (isCelebrating || celebrationQueue.length === 0) return;
 
   // Don't land on the call's opening or while Ferni speaks: wait and try again
@@ -1264,9 +1265,8 @@ function loadState(): void {
         };
       }
     }
-    // One-time: milestones celebrated before outreach was confirmed by the server count as
-    // sent, so the retry below only ever applies to ones celebrated after this point
-    if (!localStorage.getItem(OUTREACH_MIGRATION_KEY)) {
+    // One-time: ones celebrated before server-confirmed outreach count as sent; later ones retry
+    if (!readRenamedKey(OUTREACH_MIGRATION_KEY)) {
       for (const m of milestones) if (m.celebrated) m.outreachDone = true;
       localStorage.setItem(OUTREACH_MIGRATION_KEY, new Date().toISOString());
       saveState();
@@ -1275,7 +1275,7 @@ function loadState(): void {
     // Storage unavailable or corrupted
   }
 }
-const OUTREACH_MIGRATION_KEY = 'milestoneOutreachMigratedAt';
+const OUTREACH_MIGRATION_KEY = 'ferni-milestone-outreach-migrated-at';
 
 // ============================================================================
 // PUBLIC API

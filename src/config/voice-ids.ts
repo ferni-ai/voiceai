@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../utils/safe-logger.js';
+import { flagOn, type Env } from './env-flag.js';
 
 const log = createLogger({ module: 'VoiceIds' });
 
@@ -125,8 +126,6 @@ export const VOICE_IDS = {
   // (2026-10-11). The constant names are the persona ids, which predate them.
   // Nate Holloway (joel-dickson): "Ben - Helpful Man", warm, slightly raspy, middle-aged
   JOEL_DICKSON: 'bbee10a8-4f08-4c5c-8282-e69299115055',
-  // Tom Brannigan (peter-lynch): "Hugh - Confident Veteran", seasoned, lively
-  PETER_LYNCH: '4cf80313-54dc-4ca9-a17c-3e5b8f68a78c',
   // Henry Caldwell (john-bogle): "Carl - Steady Storyteller", mature, calm, measured
   JOHN_BOGLE: 'ed82c17b-4704-4d34-be43-5d19065acdf1',
 
@@ -159,11 +158,27 @@ export const LESTER_PRO_V3_VOICE_ID = 'ebaf7477-b6ae-417e-be54-19e6176777ea';
  * override that names one is ignored (the clones stay in the Cartesia account;
  * nothing here deletes them).
  */
-export const RETIRED_CLONE_VOICE_IDS: ReadonlySet<string> = new Set([
-  '3ebcd114-d280-4eed-a238-b9323a6b8e52', // "joel"
-  '85680374-8d94-43a1-bb15-5eea7a8bdbb8', // "Peter"
-  '9c10dc48-8799-42f9-a72a-0c7dfe13a06d', // "john 2" (bogle)
-]);
+export const RETIRED_CLONES = {
+  joel: '3ebcd114-d280-4eed-a238-b9323a6b8e52', // "joel"
+  peter: '85680374-8d94-43a1-bb15-5eea7a8bdbb8', // "Peter"
+  bogle: '9c10dc48-8799-42f9-a72a-0c7dfe13a06d', // "john 2" (bogle)
+} as const;
+export const RETIRED_CLONE_VOICE_IDS: ReadonlySet<string> = new Set(Object.values(RETIRED_CLONES));
+
+/**
+ * The setting that holds Seth's own cloned voice id (his consent record in
+ * personas/roster names the same setting; this file can't import the roster).
+ * The id is never in code.
+ */
+const SETH_VOICE_SETTING = 'ROSTER_VOICE_SETH';
+
+/**
+ * Seth's cloned voice id from its setting, trimmed, or null when it is unset or
+ * blank. The seth-teammate gate reads it (seth-teammate.ts).
+ */
+export function sethVoiceId(env: Env = process.env): string | null {
+  return env[SETH_VOICE_SETTING]?.trim() || null;
+}
 
 /**
  * Alias for backwards compatibility with cartesia-core.ts
@@ -182,6 +197,11 @@ export const DEFAULT_VOICE_IDS = VOICE_IDS;
 export function getVoiceIdForPersona(personaId: string): string {
   const normalized = personaId.toLowerCase();
 
+  // Seth speaks only in his own clone, and only while SETH_TEAMMATE is on. Off or
+  // unset means no voice: '' rather than the unknown-persona fallback below,
+  // which would give him Ferni's.
+  if (normalized === 'seth') return (flagOn('SETH_TEAMMATE') && sethVoiceId()) || '';
+
   // Check environment variable override first
   // Canonical names (preferred) with fallback to legacy names
   // Every Ferni alias, and the unknown-persona fallback below, honours the override.
@@ -199,7 +219,6 @@ export function getVoiceIdForPersona(personaId: string): string {
     'nayan-patel': process.env.NAYAN_PATEL_VOICE_ID || process.env.NAYAN_VOICE_ID,
     'joel-dickson': process.env.JOEL_DICKSON_VOICE_ID,
     // Financial Legends
-    'peter-lynch': process.env.PETER_LYNCH_VOICE_ID,
     'john-bogle': process.env.JOHN_BOGLE_VOICE_ID,
     'generic-advisor': process.env.GENERIC_ADVISOR_VOICE_ID,
   };
@@ -253,13 +272,6 @@ export function getVoiceIdForPersona(personaId: string): string {
     holloway: VOICE_IDS.JOEL_DICKSON,
     'nate-holloway': VOICE_IDS.JOEL_DICKSON,
     'life-mentor': VOICE_IDS.JOEL_DICKSON,
-
-    // Tom Brannigan aliases (id peter-lynch)
-    'peter-lynch': VOICE_IDS.PETER_LYNCH,
-    tom: VOICE_IDS.PETER_LYNCH,
-    brannigan: VOICE_IDS.PETER_LYNCH,
-    'tom-brannigan': VOICE_IDS.PETER_LYNCH,
-    'stock-picker': VOICE_IDS.PETER_LYNCH,
 
     // Henry Caldwell aliases (id john-bogle)
     'john-bogle': VOICE_IDS.JOHN_BOGLE,
@@ -332,7 +344,6 @@ export function logVoiceIdAssignments(): void {
     'jordan-taylor',
     'nayan-patel',
     'joel-dickson',
-    'peter-lynch',
     'john-bogle',
   ];
 

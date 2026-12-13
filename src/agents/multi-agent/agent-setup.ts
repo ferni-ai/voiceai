@@ -26,7 +26,7 @@ import type { ConversationManager } from '../../services/conversation-manager.js
 import { diag } from '../../services/diagnostic-logger.js';
 import { modelConfig } from '../../services/model-config.js';
 import type { SessionServices } from '../../services/types.js';
-import { getLogger } from '../../utils/safe-logger.js';
+import { getLogger, replyForLog } from '../../utils/safe-logger.js';
 import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
 import type { UserData } from '../shared/types.js';
 import { getRealtimeModel } from '../../config/gemini-config.js';
@@ -54,6 +54,8 @@ import {
   stopHealthMonitoring,
 } from '../shared/openai-health-monitor.js';
 import * as forgotten from '../../memory/recall/forget-every-reader.js';
+import { setupProfileReader } from './setup-profile.js';
+import { startCallSheet } from './call-sheet/index.js';
 
 // ============================================================================
 // CRITICAL PATH IMPORTS - Hoisted to module level for faster startup
@@ -71,6 +73,7 @@ import { startNameLift } from '../realtime/name-lift.js';
 import { sendRecall } from '../personas/context-packet/turn-packet.js';
 import { loadModelBaseInstructions, loadSystemPrompt } from '../personas/prompt-loader.js';
 import { withChiefOfStaffRole } from '../personas/chief-of-staff-role.js';
+import { earlierCallNote } from '../personas/earlier-call-honest.js';
 // Tool loading - hoisted for faster initial agent startup
 import {
   buildEssentialToolSet,
@@ -101,7 +104,7 @@ import { composeAgentInstructions } from './agent-instructions.js';
 const USE_TOOL_GATEWAY = process.env.USE_TOOL_GATEWAY !== 'false';
 // Handler imports - hoisted for faster handler wiring
 import { createSessionToolLoader } from '../../tools/dynamic-loader/index.js';
-import { withAlwaysOnTools } from './everyday-basics.js';
+import { withAlwaysOnTools, withCaptureConsentTool } from './everyday-basics.js';
 import { withCallJournalTools } from './call-journal-tools.js';
 import {
   createFindToolsTool,
@@ -150,8 +153,7 @@ import { initConversationSession } from '../integrations/conversation-session-in
 import { callerHistory, firstTalkNote, rememberCallerHistory } from './greeting-direction.js';
 import { isUnplacedCaller, unsavedCallerNote } from './unknown-caller-honest.js';
 import { lastMoodNote } from '../../services/session/last-mood-note.js';
-import { lastTalkedAwareness } from './welcome-back.js';
-import { calendarDaysSince } from '../../utils/calendar-days.js';
+import { lastCallAwareness } from './welcome-back.js';
 import { outboundCallerAwareness, outboundPartiesFor } from '../shared/outbound-opener.js';
 import { recentTextsBlock } from './recent-texts-awareness.js';
 import { callerCardText, whoYoureTalkingTo } from './caller-card/index.js';
@@ -324,25 +326,23 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     personaCleanups.push(fn);
   };
 
-  // =========================================================================
-  // BUILD SYSTEM PROMPTS - Two levels for optimal instruction following
-  // FIX: Previously used buildAgentSystemPrompt which missed function-calling instructions
-  // =========================================================================
+  // BUILD SYSTEM PROMPTS - two levels for optimal instruction following
   // TWO-LEVEL INSTRUCTION ARCHITECTURE:
   // Model-level: Foundational rules (tool format, honesty, platform context)
   //   - These are active from the VERY FIRST MOMENT of connection
   //   - Concise, critical rules that must never be forgotten
   // Agent-level: Full persona prompt (identity, detailed tools, personality)
   //   - Sent via updateInstructions() after session starts: full identity and tool catalog
-
   let systemPrompt: string;
   let modelBaseInstructions: string;
   // The model-level text before this call's date, time and caller are added.
   let stableBase = '';
+  const callSheet = startCallSheet(sessionId, services.userId, { phoneCall: config.phoneCaller });
   try {
     mark('load_prompts_start');
     // Both levels in parallel; ALEX_CHIEF_OF_STAFF=on adds Alex's role (chief-of-staff-role.ts)
     forgotten.prefetchForgotten(services.userId); // FORGET_EVERY_READER: read it alongside
+    const readProfile = setupProfileReader(services, sessionId); // waits for the deferred load
     const callerCard = callerCardText(sessionId, services, config.phoneCaller); // CALLER_CARD
     const [baseInstructions, loadedSystemPrompt, texts] = await Promise.all([
       loadModelBaseInstructions(),
@@ -352,7 +352,6 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     mark('load_prompts_done');
 
     systemPrompt = loadedSystemPrompt;
-    stableBase = baseInstructions;
 
     // DATE/TIME AWARENESS: in the model-level instructions so the agent knows the date and
     // time from the VERY FIRST MOMENT (including greeting)
@@ -369,17 +368,17 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     // CALLER_CITY_CONTEXT=on: the city their device reported (caller-city.ts)
     const cityContext = callerCityContext(userData?.userLocation, Boolean(outboundAwareness));
     const who = outboundAwareness || unsavedCallerNote(userId, sessionId); // UNKNOWN_CALLER_HONEST
-    modelBaseInstructions =
-      baseInstructions + dateTimeContext + worldNowRule + cityContext + who + texts;
+    stableBase = baseInstructions + earlierCallNote(outboundPartiesFor(sessionId)); // cached prefix
+    modelBaseInstructions = stableBase + dateTimeContext + worldNowRule + cityContext + who + texts;
 
     // USER AWARENESS: who's on the line (on a call placed for the user, not the sponsor)
-    const userProfile = outboundAwareness ? undefined : await forgotten.profileForPrompt(services);
+    const userProfile = outboundAwareness ? undefined : await readProfile();
     if (userProfile) {
       // Days since the last call count in the zone this call settled (phone-parity.ts)
       const callZone = userData?.callerTimezone ?? callerTimeZoneFor(sessionId);
       rememberCallerHistory(sessionId, callerHistory(userProfile, new Date(), callZone));
       const userAwareness: string[] = [];
-      const sessionStartTime = new Date();
+      const lastCall = { at: userProfile.lastContact, now: new Date(), zone: callZone };
       const displayName = userProfile.preferredName || userProfile.name || userData?.userName;
 
       if (displayName) userAwareness.push(`You're talking to ${displayName}.`);
@@ -406,8 +405,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
 
         // Last conversation, in calendar days where they live ("yesterday" is the calendar day)
         if (userProfile.lastContact) {
-          const daysSince = calendarDaysSince(userProfile.lastContact, sessionStartTime, callZone);
-          userAwareness.push(...lastTalkedAwareness(daysSince)); // welcome-back.ts
+          userAwareness.push(...lastCallAwareness(lastCall, userProfile.lastCallerSummary)); // welcome-back.ts
         }
       } else if (!isReturningUser) {
         userAwareness.push(firstTalkNote(sessionId, isUnplacedCaller(userId, false)));
@@ -432,7 +430,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
       // Ferni remembers EXACTLY what you talked about
       // =========================================================================
       if (isReturningUser && userProfile.lastCallerSummary) {
-        userAwareness.push(lastTalkedAbout(!!teammate, userProfile.lastCallerSummary));
+        userAwareness.push(lastTalkedAbout(!!teammate, userProfile.lastCallerSummary, lastCall));
       }
 
       // =========================================================================
@@ -982,7 +980,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
   // Before the cap, so it keeps them: every path above (handoff, first agent, fallback)
   const toolsCtx = { userId: userId || 'anonymous', sessionId, agentId: persona.id };
   const named = { ...toolsCtx, agentDisplayName: persona.name || persona.id };
-  const withJournal = await withCallJournalTools(loadedTools, named); // CALL_JOURNAL=on
+  const withJournal = await withCallJournalTools(withCaptureConsentTool(loadedTools, named), named); // CALL_JOURNAL=on
   const withAlwaysOn = await withAlwaysOnTools(withJournal, named, isHandoff === true);
   const orchestratorTools = await toolPolicy.applyPersonaToolPolicy(withAlwaysOn, persona.id);
 
@@ -1074,16 +1072,6 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
       `\n🎯 TOOL CAP: ${toolCount} → ${cappedCount} tools (limit: ${effectiveLimit})\n` +
         `   Dropped: ${droppedCount} tools\n\n`
     );
-
-    // Write diagnostic log to file for debugging (stderr may not be captured)
-    try {
-      const fs = await import('node:fs');
-      const diagPath = '/tmp/ferni-tool-cap.log';
-      const diagEntry = `[${new Date().toISOString()}] ${persona.id}: ${toolCount} → ${cappedCount} tools (limit: ${effectiveLimit})\n`;
-      fs.appendFileSync(diagPath, diagEntry);
-    } catch {
-      // Non-critical
-    }
   }
 
   // Live tool retrieval sends each request only the tools its words point to;
@@ -1125,10 +1113,8 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
   // See: https://github.com/livekit/agents/issues/4423
   // See: https://github.com/googleapis/python-genai/issues/1780
   //
-  // For TEXT modality + Cartesia TTS, use standard models like:
-  // - gemini-2.0-flash-live-preview-04-09 (WORKING on Vertex AI Live API)
-  // - gemini-2.0-flash-exp (NOT supported by Live API)
-  //
+  // For TEXT modality + Cartesia TTS use a standard model: gemini-2.0-flash-live-preview-04-09
+  // works on the Vertex AI Live API; gemini-2.0-flash-exp is not supported there.
   const VOICE_MODEL = getRealtimeModel();
 
   log.info(
@@ -1136,6 +1122,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     `${modelProvider.getLogPrefix()} Creating LLM model via ${modelProvider.displayName}`
   );
 
+  if (callSheet) modelBaseInstructions += callSheet.take(); // PERSON_MODEL_READ, never awaited
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const llmModel: any = await modelProvider.createLLMModel({
     model: VOICE_MODEL,
@@ -1465,7 +1452,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
       // Track agent speech (when audio is played)
       const agentSpeechHandler = (event: unknown) => {
         const evt = event as { text?: string };
-        process.stderr.write(`\n🔊 [AGENT SPEECH] "${evt.text?.slice(0, 100) || '(no text)'}"\n`);
+        process.stderr.write(`\n🔊 [AGENT SPEECH] ${replyForLog(evt.text)}\n`);
       };
       sessionWithEvents.on('agent_speech', agentSpeechHandler);
       sessionEventHandlers.push({ event: 'agent_speech', handler: agentSpeechHandler });
@@ -1499,16 +1486,14 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
       // Track text output
       const textDeltaHandler = (event: unknown) => {
         const evt = event as { delta?: string };
-        process.stderr.write(`📝 [TEXT DELTA] "${evt.delta || ''}"`);
+        process.stderr.write(`📝 [TEXT DELTA] "${replyForLog(evt.delta)}"`);
       };
       sessionWithEvents.on('response.text.delta', textDeltaHandler);
       sessionEventHandlers.push({ event: 'response.text.delta', handler: textDeltaHandler });
 
       const textDoneHandler = (event: unknown) => {
         const evt = event as { text?: string };
-        process.stderr.write(
-          `\n📝 [TEXT DONE] Full text: "${evt.text?.slice(0, 200) || '(empty)'}"\n`
-        );
+        process.stderr.write(`\n📝 [TEXT DONE] Full text: ${replyForLog(evt.text)}\n`);
       };
       sessionWithEvents.on('response.text.done', textDoneHandler);
       sessionEventHandlers.push({ event: 'response.text.done', handler: textDoneHandler });
@@ -2212,7 +2197,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
         {
           personaId: persona.id,
           sessionId,
-          textPreview: text.slice(0, 60),
+          textPreview: replyForLog(text),
           allowInterruptions: options?.allowInterruptions ?? true,
         },
         '🎭 [SAY] Agent speaking via coordinatedSay...'
