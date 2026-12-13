@@ -84,6 +84,12 @@ export async function rqOfCall(run, judge, validated = null) {
   return { ...base, reflections, rq, red: rq !== null && rq < RQ_TARGET };
 }
 
+/** R:Q for a scenario's call: a call not marked #@coaching is skipped, with why, never judged. */
+export async function rqOfScenario(run, { coaching }, judge, validated = null) {
+  if (!coaching) return { rq: 'SKIPPED', why: 'not a coaching call (no #@coaching)' };
+  return rqOfCall(run, judge, validated);
+}
+
 /** Agreement of the judge with the labels: accuracy and Cohen's kappa; nulls, never NaN. */
 export function agreement(labels, predicted) {
   const n = labels.length;
@@ -169,12 +175,7 @@ const FUNCTION_WORDS = new Set(FUNCTION_WORD_LIST.split(' '));
 
 /** A step's content words: letters only, 3 or more, not a function word ("go for a walk": walk). */
 export function contentWords(words) {
-  const clean = words.map((w) =>
-    w
-      .toLowerCase()
-      .replace(/[^a-z']/g, '')
-      .replace(/^'+|'+$/g, '')
-  );
+  const clean = words.map((w) => w.toLowerCase().replace(/[^a-z']|^'+|'+$/g, ''));
   return [...new Set(clean.filter((w) => w.length >= 3 && !FUNCTION_WORDS.has(w)))];
 }
 
@@ -242,7 +243,7 @@ async function main(args) {
     const steps = entries
       ? stepsOfCall(stepsByCall(entries, run.meta?.uid))
       : { status: 'INCONCLUSIVE', seedLanded: null };
-    const rq = d.coaching ? await rqOfCall(run, judge, validated) : null;
+    const rq = await rqOfScenario(run, d, judge, validated);
     const out = {
       scenario: run.meta?.scenario,
       coaching: d.coaching,

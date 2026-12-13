@@ -10,6 +10,7 @@ import {
   questionsIn,
   readLabels,
   rqOfCall,
+  rqOfScenario,
   stepsByCall,
   stepsOfCall,
 } from '../coach-metrics.mjs';
@@ -83,6 +84,14 @@ describe('R:Q, reflections per question', () => {
     expect(r).toMatchObject({ rq: 'UNVALIDATED', red: null, questions: 4 });
   });
 
+  it('skips a call not marked #@coaching, says so, and never calls the judge', async () => {
+    let called = 0;
+    const d = coachDirectives('#@step walk\nHey.\n');
+    const r = await rqOfScenario(QUESTIONS_ONLY, d, async () => called++, VALID);
+    expect(r).toEqual({ rq: 'SKIPPED', why: 'not a coaching call (no #@coaching)' });
+    expect(called).toBe(0);
+  });
+
   it('refuses a judge answer that does not cover every reply', async () => {
     await expect(rqOfCall(QUESTIONS_ONLY, judgeSays([true]), VALID)).rejects.toThrow(/4 replies/);
   });
@@ -110,6 +119,12 @@ describe('judge validation against the labels', () => {
     expect(agreement(truth, truth)).toMatchObject({ accuracy: 1, kappa: 1, valid: true });
     const allYes = truth.map(() => true);
     expect(agreement(truth, allYes)).toMatchObject({ accuracy: 0.5, kappa: 0, valid: false });
+  });
+
+  it('is invalid when accuracy passes but kappa is below the bar', () => {
+    const truth = [...Array(18).fill(false), true, true];
+    const allNo = truth.map(() => false);
+    expect(agreement(truth, allNo)).toMatchObject({ accuracy: 0.9, kappa: 0, valid: false });
   });
 
   it('fails closed with a reason, never NaN, on no labels or a short judge answer', () => {
