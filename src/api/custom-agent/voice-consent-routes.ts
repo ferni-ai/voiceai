@@ -84,7 +84,7 @@ function isVoiceConsentPath(segments: readonly string[]): boolean {
 export async function handleVoiceConsentRoute(
   req: IncomingMessage,
   res: ServerResponse,
-  auth: { userId: string; isAnonymous?: boolean },
+  auth: { userId: string; signInProvider?: string },
   segments: readonly string[],
   deps?: VoiceConsentDeps
 ): Promise<boolean> {
@@ -97,8 +97,9 @@ export async function handleVoiceConsentRoute(
     sendJson(res, 404, { error: 'Not found' });
     return true;
   }
-  // A consent names the account holder, and an anonymous account has no name to read
-  if (auth.isAnonymous === true) {
+  // A consent names the account holder, and an anonymous account has none. Only the
+  // anonymous provider counts: auth's isAnonymous also covers phone-only sign-ins.
+  if (auth.signInProvider === 'anonymous') {
     sendJson(res, 403, { error: 'sign_in_needed' });
     return true;
   }
@@ -151,7 +152,7 @@ async function verifyConsent(
   [agentId, , , consentId]: readonly string[]
 ): Promise<void> {
   const ip = rateLimitIpKey(getClientIp(req));
-  const caller = { userId, isAnonymous: false }; // anonymous callers were refused above
+  const caller = { userId, isAnonymous: false }; // anonymous accounts were refused above
   if (await refusedByTranscribeLimits(res, ip, caller)) return; // 429 already sent
   const body =
     (await parseBody<VerifyBody | null>(req, {
