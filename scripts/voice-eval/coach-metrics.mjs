@@ -84,9 +84,13 @@ export async function rqOfCall(run, judge, validated = null) {
   return { ...base, reflections, rq, red: rq !== null && rq < RQ_TARGET };
 }
 
-/** Agreement of the judge with the labels: accuracy and Cohen's kappa. */
+/** Agreement of the judge with the labels: accuracy and Cohen's kappa; nulls, never NaN. */
 export function agreement(labels, predicted) {
   const n = labels.length;
+  if (!n || predicted?.length !== n) {
+    const why = n ? `judge answered ${predicted?.length ?? 0} of ${n} labels` : 'no labels';
+    return { n, accuracy: null, kappa: null, valid: false, why };
+  }
   const p1 = labels.filter(Boolean).length / n;
   const q1 = predicted.filter(Boolean).length / n;
   const accuracy = labels.filter((l, i) => l === predicted[i]).length / n;
@@ -158,18 +162,34 @@ export function openerText(run) {
   return [...greeting, ...reply].map((t) => t.text).join(' ');
 }
 
+/** Words any greeting can share with a step ("for", "the"): never evidence of a raise. */
+const FUNCTION_WORD_LIST =
+  'about after all and any are before but can could did does for from had has have her his into its just not off our out over she than that the them then they this too very was were what when who will with would you your';
+const FUNCTION_WORDS = new Set(FUNCTION_WORD_LIST.split(' '));
+
+/** A step's content words: letters only, 3 or more, not a function word ("go for a walk": walk). */
+export function contentWords(words) {
+  const clean = words.map((w) =>
+    w
+      .toLowerCase()
+      .replace(/[^a-z']/g, '')
+      .replace(/^'+|'+$/g, '')
+  );
+  return [...new Set(clean.filter((w) => w.length >= 3 && !FUNCTION_WORDS.has(w)))];
+}
+
 /** judgeYes: the openerRaisesStep check (true/false/null). */
 export function openerRaise(run, { step, coaching }, judgeYes, seedLanded) {
   if (!step.length) return null;
+  const words = contentWords(step);
+  if (!words.length) return { status: 'INCONCLUSIVE', why: 'step has no content words' };
   if (seedLanded !== true)
     return {
       status: 'INCONCLUSIVE',
       why: seedLanded === false ? 'seed wrote no step' : 'no seed call found',
     };
   const text = openerText(run).toLowerCase();
-  const keyword = step.some((w) =>
-    new RegExp(`(^|[^a-z'])${w.replace(/[^a-z']/g, '')}([^a-z']|$)`).test(text)
-  );
+  const keyword = words.some((w) => new RegExp(`(^|[^a-z'])${w}([^a-z']|$)`).test(text));
   const raised = keyword && judgeYes === true;
   return {
     status: raised ? 'RAISED' : 'NOT_RAISED',

@@ -88,18 +88,43 @@ describe('R:Q, reflections per question', () => {
   });
 });
 
+/** Labels in the .tsv's shape (fictional; the tests never read the .tsv itself). */
+const LABEL_LINES = [
+  '# label\tcaller\treply',
+  'yes\tWork wore me out this week.\tA week that left you worn out.',
+  'no\tWork wore me out this week.\tWhat do you do for work?',
+  'yes\tI skipped the gym again.\tSo the gym slipped again this week.',
+  'no\tI skipped the gym again.\tYou should go tomorrow morning.',
+].join('\n');
+
 describe('judge validation against the labels', () => {
-  it('has 50 labelled fictional replies, both answers well represented', () => {
-    const labels = readLabels();
-    expect(labels).toHaveLength(50);
-    expect(labels.filter((l) => l.reflection).length).toBe(25);
+  it('reads label lines and refuses a malformed one', () => {
+    const labels = readLabels(LABEL_LINES);
+    expect(labels.map((l) => l.reflection)).toEqual([true, false, true, false]);
+    expect(labels[0]).toMatchObject({ caller: 'Work wore me out this week.' });
+    expect(() => readLabels('maybe\tHi.\tHello.')).toThrow(/bad label line/);
   });
 
   it('passes a judge that agrees and fails one that answers at random-ish', () => {
-    const truth = readLabels().map((l) => l.reflection);
+    const truth = readLabels(LABEL_LINES).map((l) => l.reflection);
     expect(agreement(truth, truth)).toMatchObject({ accuracy: 1, kappa: 1, valid: true });
     const allYes = truth.map(() => true);
     expect(agreement(truth, allYes)).toMatchObject({ accuracy: 0.5, kappa: 0, valid: false });
+  });
+
+  it('fails closed with a reason, never NaN, on no labels or a short judge answer', () => {
+    expect(agreement([], [])).toEqual({
+      n: 0,
+      accuracy: null,
+      kappa: null,
+      valid: false,
+      why: 'no labels',
+    });
+    expect(agreement([true, false], [true])).toMatchObject({
+      accuracy: null,
+      valid: false,
+      why: 'judge answered 1 of 2 labels',
+    });
   });
 });
 
@@ -201,6 +226,25 @@ describe('opener raises the open step', () => {
       status: 'NOT_RAISED',
       keyword: true,
       disagree: true,
+    });
+  });
+
+  it('a step sharing only short or function words with the opener is not named', () => {
+    const walk = coachDirectives('#@coaching\n#@step go for a walk\n');
+    const small = call('Hey Sam, a quick one for you.', 'Hey.', 'How was the week?', 'Fine.');
+    expect(openerRaise(small, walk, false, true)).toMatchObject({
+      keyword: false,
+      disagree: false,
+    });
+    expect(openerRaise(asks, walk, true, true)).toMatchObject({ status: 'RAISED', keyword: true });
+  });
+
+  it('a step word with no letters never matches, and a step of only those is INCONCLUSIVE', () => {
+    const tenMinutes = coachDirectives('#@coaching\n#@step 10 minutes\n');
+    expect(openerRaise(weather, tenMinutes, false, true)).toMatchObject({ keyword: false });
+    expect(openerRaise(weather, coachDirectives('#@step 10\n'), false, true)).toEqual({
+      status: 'INCONCLUSIVE',
+      why: 'step has no content words',
     });
   });
 
