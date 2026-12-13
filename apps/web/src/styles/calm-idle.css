@@ -20,7 +20,7 @@
 }
 
 /* A persona picker with one choice is a second copy of the avatar. */
-.calm-idle--resting #teamRoster:not(:has(> .team-member + .team-member)) {
+.calm-idle--resting #teamRoster:not(:has(> .team-member ~ .team-member)) {
   display: none;
 }
 

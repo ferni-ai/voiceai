@@ -53,8 +53,27 @@ describe('calm idle screen', () => {
     expect(selectors.length).toBe(3);
     for (const selector of selectors) expect(selector.startsWith(`.${RESTING_CLASS}`)).toBe(true);
     expect(rules).toMatch(/\.unified-indicator:not\(/);
-    expect(rules).toContain('#teamRoster:not(:has(> .team-member + .team-member))');
+    expect(rules).toContain('#teamRoster:not(:has(> .team-member ~ .team-member))');
     expect(rules).toContain('#engagementBadge');
     expect(html).toContain('href="/src/styles/calm-idle.css"');
+  });
+
+  it('hides the roster only when it has one member, even with a divider after Ferni', () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rosterRule = [...rules.matchAll(/([^{}]+)\{/g)]
+      .map((m) => m[1].trim())
+      .find((selector) => selector.includes('#teamRoster'));
+    expect(rosterRule).toBeDefined();
+    const member = '<button class="team-member"></button>';
+    const divider = '<span class="team-divider"></span>';
+    const hidden = (roster: string): boolean => {
+      document.body.innerHTML = `<div id="teamRoster">${roster}</div>`;
+      document.body.classList.add(RESTING_CLASS);
+      return document.querySelector(rosterRule ?? '') !== null;
+    };
+    expect(hidden(member)).toBe(true);
+    // roster-builder.ts puts a .team-divider after Ferni, so two people are not adjacent.
+    expect(hidden(member + divider + member)).toBe(false);
+    expect(hidden(member + divider + member + member)).toBe(false);
   });
 });
