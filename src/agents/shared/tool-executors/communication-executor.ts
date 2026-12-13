@@ -33,6 +33,14 @@ const HANDLED_TOOLS = [
   'analyzemessage',
 ] as const;
 
+/** The voice-message request log line: the contact's name shape, never the name. */
+function logVoiceRequest(contactName: string, persona: string, ctx: ToolExecutionContext): void {
+  log.info(
+    { ...nameShape(contactName), persona, userId: ctx.userId },
+    '🎤 Voice message requested'
+  );
+}
+
 /**
  * Execute communication-related tools with real backend integration.
  */
@@ -63,10 +71,7 @@ async function execute(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info(
-      { ...nameShape(contactName), persona, userId: ctx.userId },
-      '🎤 Voice message requested'
-    );
+    logVoiceRequest(contactName, persona, ctx);
 
     if (!ctx.userId) {
       return 'I need to know who you are to send voice messages.';
