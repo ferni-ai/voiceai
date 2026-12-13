@@ -35,12 +35,12 @@ vi.mock('child_process', async (importOriginal) => ({
   ),
 }));
 
-vi.mock('../../services/analytics/latency-tracker.js', () => ({
-  getAverageLatency: () => {
+vi.mock('../../services/analytics/bq-admin-reader.js', () => ({
+  readConversationCountsFromBq: vi.fn(async () => null),
+  readVoiceAgentOpsMetricsFromBq: async () => {
     if (latency.down) throw new Error('latency store down');
-    return 420;
+    return { latencyMs: { p50: 420, p95: 800, p99: 1200 }, turnCount: 10, canaryErrorRate: null };
   },
-  getLatencySummary: () => ({ services: [] }),
 }));
 vi.mock('../../services/admin-activity.js', () => ({
   getActivityByType: vi.fn(async () => []),

@@ -265,16 +265,11 @@ async function checkLiveKitHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('livekit');
-
     return {
       name: 'LiveKit',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} calls tracked` : 'Configured',
+      details: 'Configured',
     };
   } catch {
     return { name: 'LiveKit', status: 'down', lastCheck: new Date(), details: 'Connection failed' };
@@ -293,19 +288,11 @@ async function checkGeminiHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('gemini');
-
     return {
       name: 'Gemini',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details:
-        stats.totalCalls > 0
-          ? `${stats.totalCalls} calls, ${stats.avgLatencyMs}ms avg`
-          : 'Available',
+      details: 'Available',
     };
   } catch {
     return { name: 'Gemini', status: 'down', lastCheck: new Date(), details: 'Connection failed' };
@@ -324,16 +311,11 @@ async function checkCartesiaHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('cartesia');
-
     return {
       name: 'Cartesia',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} TTS calls` : 'TTS available',
+      details: 'TTS available',
     };
   } catch {
     return {
@@ -358,16 +340,11 @@ async function checkFirestoreHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('firestore');
-
     return {
       name: 'Firestore',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} queries` : 'Connected',
+      details: 'Connected',
     };
   } catch {
     return {
