@@ -50,6 +50,12 @@ export async function createGuardedCalendarEvent(
   options: GuardedCalendarWriteOptions = {}
 ): Promise<CalendarEvent | null> {
   const calendarId = options.calendarId ?? DEFAULT_CALENDAR_ID;
+  const invokeCreate = async () => {
+    const svc = await loadCalendarService();
+    return options.calendarId !== undefined
+      ? svc.createEvent(userId, event, options.calendarId)
+      : svc.createEvent(userId, event);
+  };
   const bridged = await bridgeConfirmedOutboundExecution(
     {
       toolId: options.toolId ?? 'createCalendarEvent',
@@ -66,7 +72,7 @@ export async function createGuardedCalendarEvent(
       gate: options.gate,
       env: options.env,
     },
-    async () => (await loadCalendarService()).createEvent(userId, event, calendarId)
+    invokeCreate
   );
 
   if (bridged.delegated) {
@@ -80,7 +86,7 @@ export async function createGuardedCalendarEvent(
     return bridged.value ?? null;
   }
 
-  return (await loadCalendarService()).createEvent(userId, event, calendarId);
+  return invokeCreate();
 }
 
 /**
