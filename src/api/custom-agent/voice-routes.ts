@@ -24,6 +24,7 @@ import { isStockCustomAgentVoiceId } from '../../services/custom-agent/custom-ag
 import { CUSTOM_AGENT_VOICE_CATALOG } from '../../services/custom-agent/custom-agent-voice-catalog.js';
 import type { VoiceUploadBody, VoiceCloneBody } from './types.js';
 import { sendJson, getQualityFeedback } from './helpers.js';
+import { openConsentGate, refusedClone, refusedSamples } from './voice-consent-gate.js';
 
 const log = createLogger({ module: 'CustomAgentVoiceRoutes' });
 
@@ -65,6 +66,8 @@ export async function handleVoiceUpload(
     sendJson(res, 404, { error: 'Agent not found' });
     return true;
   }
+  const gate = openConsentGate(res, body.consentId);
+  if (!gate || (await refusedSamples(res, gate, userId, agentId))) return true;
 
   try {
     // Decode base64 audio
@@ -87,6 +90,8 @@ export async function handleVoiceUpload(
       ],
       userId
     );
+
+    if (gate.on) await gate.store.attachUpload(userId, gate.consentId, uploadResult.uploadId);
 
     // processVoiceUpload holds the only copy of the sample, privately. This is a
     // reference to that upload, never a URL anyone can fetch.
@@ -137,13 +142,16 @@ export async function handleVoiceClone(
     sendJson(res, 404, { error: 'Agent not found' });
     return true;
   }
+  const uploadId = body.uploadId || `upload_${agentId}`;
+  const gate = openConsentGate(res, body.consentId);
+  if (!gate || (await refusedClone(res, gate, userId, agentId, uploadId))) return true;
 
   try {
     // Call Cartesia API via our voice clone service
     const cloneResult = await createCartesiaVoiceClone(
       agentId,
       userId,
-      body.uploadId || `upload_${agentId}`,
+      uploadId,
       `${body.userName}_${agent.name}`
     );
 

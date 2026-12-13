@@ -1,0 +1,90 @@
+/**
+ * With TWIN_VOICE_CONSENT on, no voice is cloned without a spoken consent passed in the
+ * same sitting (voice-consent-routes.ts records it):
+ *
+ * - upload takes a `consentId`: the consent must be verified, for this agent, unspent and
+ *   at most 30 minutes old, and the samples are recorded against it.
+ * - clone takes the same `consentId` and the `uploadId` recorded under it, and spends the
+ *   consent (one consent, one clone) before the provider is called.
+ *
+ * A refusal answers 403 with its reason. With the flag off, nothing here runs.
+ *
+ * @module api/custom-agent/voice-consent-gate
+ */
+
+import type { ServerResponse } from 'http';
+import { flagOn } from '../../config/env-flag.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { firestoreVoiceConsentStore } from '../../services/stores/voice-consent-store.js';
+import type { VoiceConsentStore } from '../../services/custom-agent/index.js';
+import { sendJson } from './helpers.js';
+
+const log = createLogger({ module: 'VoiceConsentGate' });
+
+/** The consent store on Firestore, or null with no database. Tests hand in their own. */
+function consentStore(): VoiceConsentStore | null {
+  const db = getFirestoreDb();
+  return db ? firestoreVoiceConsentStore(db) : null;
+}
+
+/** What the clone routes need to check a consent: off, or the store and the consent's id. */
+export type ConsentGate = { on: false } | { on: true; store: VoiceConsentStore; consentId: string };
+
+/**
+ * The gate for one request: off with the flag off. With it on, a missing consentId or no
+ * store answers 403 or 503 here and returns null, so the route stops.
+ */
+export function openConsentGate(
+  res: ServerResponse,
+  consentId: unknown,
+  store: VoiceConsentStore | null = consentStore()
+): ConsentGate | null {
+  if (!flagOn('TWIN_VOICE_CONSENT')) return { on: false };
+  if (typeof consentId !== 'string' || consentId.length === 0 || consentId.length > 64) {
+    sendJson(res, 403, { error: 'consent_required' });
+    return null;
+  }
+  if (!store) {
+    sendJson(res, 503, { error: 'Busy right now, try again soon.' });
+    return null;
+  }
+  return { on: true, store, consentId };
+}
+
+/** True, with a 403 sent, when the consent doesn't allow recording samples now. */
+export async function refusedSamples(
+  res: ServerResponse,
+  gate: ConsentGate,
+  userId: string,
+  agentId: string
+): Promise<boolean> {
+  if (!gate.on) return false;
+  const refusal = await gate.store.sampleRefusal(userId, gate.consentId, agentId, Date.now());
+  if (!refusal) return false;
+  log.info({ userId, agentId, refusal }, 'Voice samples refused: no usable consent');
+  sendJson(res, 403, { error: refusal });
+  return true;
+}
+
+/** True, with a 403 sent, when the consent can't be spent on cloning these samples. */
+export async function refusedClone(
+  res: ServerResponse,
+  gate: ConsentGate,
+  userId: string,
+  agentId: string,
+  uploadId: string
+): Promise<boolean> {
+  if (!gate.on) return false;
+  const refusal = await gate.store.spendOnClone(
+    userId,
+    gate.consentId,
+    agentId,
+    uploadId,
+    Date.now()
+  );
+  if (!refusal) return false;
+  log.info({ userId, agentId, refusal }, 'Voice clone refused: no usable consent');
+  sendJson(res, 403, { error: refusal });
+  return true;
+}

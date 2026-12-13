@@ -16,6 +16,7 @@ import { isErasedOrErasing } from '../../utils/erasing-mark.js';
 import { safeUpdate } from '../../utils/safe-firestore.js';
 import {
   claimOutcome,
+  cloneRefusal,
   type VoiceConsentRecord,
 } from '../custom-agent/domain/voice-consent-record.js';
 import type { VoiceConsentStore } from '../custom-agent/ports/voice-consent-store.js';
@@ -27,6 +28,16 @@ const consents = (db: Firestore, uid: string): CollectionReference =>
 async function refuseErased(db: Firestore, tx: Transaction, uid: string): Promise<void> {
   if (isErasedOrErasing(await tx.get(db.collection('bogle_users').doc(uid)))) {
     throw new Error('Voice consent not written: the account is erased or being erased');
+  }
+}
+
+/**
+ * The same check for a single update: update can't recreate a deleted record, so an erasure
+ * landing between this read and the write only makes the write fail.
+ */
+async function refuseErasedNow(db: Firestore, uid: string): Promise<void> {
+  if (isErasedOrErasing(await db.collection('bogle_users').doc(uid).get())) {
+    throw new Error('Voice consent not changed: the account is erased or being erased');
   }
 }
 
@@ -57,11 +68,30 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
     },
 
     async markVerified(uid, id, verifiedAt, transcript) {
-      const account = await db.collection('bogle_users').doc(uid).get();
-      if (isErasedOrErasing(account)) {
-        throw new Error('Voice consent not verified: the account is erased or being erased');
-      }
+      await refuseErasedNow(db, uid);
       await safeUpdate(consents(db, uid).doc(id), { status: 'verified', verifiedAt, transcript });
+    },
+
+    async sampleRefusal(uid, id, agentId, now) {
+      const snap = await consents(db, uid).doc(id).get();
+      return cloneRefusal(snap.exists ? (snap.data() as VoiceConsentRecord) : null, agentId, now);
+    },
+
+    async attachUpload(uid, id, uploadId) {
+      await refuseErasedNow(db, uid);
+      await safeUpdate(consents(db, uid).doc(id), { uploadId });
+    },
+
+    async spendOnClone(uid, id, agentId, uploadId, now) {
+      const ref = consents(db, uid).doc(id);
+      return db.runTransaction(async (tx) => {
+        await refuseErased(db, tx, uid);
+        const snap = await tx.get(ref);
+        const record = snap.exists ? (snap.data() as VoiceConsentRecord) : null;
+        const refusal = cloneRefusal(record, agentId, now, uploadId);
+        if (!refusal) tx.update(ref, { usedAt: now });
+        return refusal;
+      });
     },
   };
 }
