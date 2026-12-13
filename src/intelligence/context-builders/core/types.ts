@@ -293,7 +293,7 @@ export interface ContextBuilderInput {
 
 export type ContextPriority = 'critical' | 'high' | 'standard' | 'hint';
 
-export interface ContextBuilderInjection {
+interface ContextBuilderInjection {
   /** Unique ID */
   id: string;
   /** Source builder name */

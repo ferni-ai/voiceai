@@ -67,7 +67,7 @@ import {
 // TYPES
 // ============================================================================
 
-export interface HumanizingContextInjection {
+interface HumanizingContextInjection {
   content: string;
   priority: 'critical' | 'high' | 'medium' | 'low';
   source: string;
