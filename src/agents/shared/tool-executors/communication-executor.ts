@@ -122,6 +122,7 @@ async function execute(
         return `Voice message ready! Here's the preview: ${voiceMessage.audioUrl}\n\nBut I can't send it yet - messaging isn't fully configured.`;
       }
       if (!mmsRes.ok) {
+        if (mmsRes.blocked && mmsRes.error) return mmsRes.error;
         log.error({ status: mmsRes.status, error: mmsRes.error }, '📱 MMS send failed');
         return `I generated the voice message but had trouble sending it. ${voiceMessage.audioUrl}`;
       }
@@ -187,6 +188,7 @@ async function execute(
         return `I'd send "${message}" to ${contact.name}, but messaging isn't set up yet. Want me to help you draft it for copy-paste?`;
       }
       if (!smsRes.ok) {
+        if (smsRes.blocked && smsRes.error) return smsRes.error;
         log.error({ status: smsRes.status, error: smsRes.error }, '📱 SMS send failed');
         return `Couldn't send the text to ${contact.name}. Want me to try again?`;
       }

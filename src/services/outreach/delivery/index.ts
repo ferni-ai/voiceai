@@ -382,7 +382,7 @@ async function runGated<T>(
     execute
   );
   if (!bridged.delegated) return { ok: true, value: await execute() };
-  if (bridged.executed && bridged.value !== undefined) return { ok: true, value: bridged.value };
+  if (bridged.executed) return { ok: true, value: bridged.value as T };
   return { ok: false, refusal: bridged.refusal ?? 'Blocked by ActionGate' };
 }
 
@@ -416,8 +416,7 @@ export async function sendGatedSms(
   return res.ok ? res.value : { success: false, error: res.refusal };
 }
 
-/** Routes direct Twilio SMS/MMS REST sends through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
-/** Routes Twilio SMS/MMS sends through UnifiedActionGate and the official twilio-sms owner. */
+/** Routes Twilio SMS/MMS REST sends through UnifiedActionGate and the official twilio-sms owner. */
 export async function sendGatedTwilioMessage(
   params: { to: string; body: string; mediaUrl?: string; userId: string },
   gate?: OutboundGateContext
@@ -426,6 +425,7 @@ export async function sendGatedTwilioMessage(
   sid?: string;
   status?: number;
   notConfigured?: boolean;
+  blocked?: boolean;
   error?: string;
 }> {
   const env = gate?.env ?? process.env;
@@ -437,16 +437,15 @@ export async function sendGatedTwilioMessage(
     params.userId,
     { hasRecipient: Boolean(params.to), hasMedia: Boolean(params.mediaUrl) },
     async () => {
-      const { sendSMS: sendViaTwilio } = await import('../../external-apis/twilio-sms.js');
-      const sid = await sendViaTwilio(params.to, params.body, {
-        userId: params.userId,
-        mediaUrl: params.mediaUrl,
-      });
-      return sid ? { ok: true, sid } : { ok: false, error: 'Twilio send failed' };
+      const { postTwilioRestMessage } = await import('../../external-apis/twilio-sms.js');
+      return postTwilioRestMessage(
+        { to: params.to, body: params.body, mediaUrl: params.mediaUrl },
+        env
+      );
     },
     { ...gate, env }
   );
-  return res.ok ? res.value : { ok: false, error: res.refusal };
+  return res.ok ? res.value : { ok: false, blocked: true, error: res.refusal };
 }
 
 /** Routes LiveKit SIP participant dialing through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */

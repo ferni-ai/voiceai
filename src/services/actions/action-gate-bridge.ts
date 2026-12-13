@@ -446,7 +446,7 @@ export const gatedCalendarCreate = (
   runCalendarGate(
     'createCalendarEvent',
     userId,
-    { hasTitle: Boolean(event.title), calendarId: calendarId ?? 'primary' },
+    { hasTitle: Boolean(event.title), isPrimaryCalendar: !calendarId || calendarId === 'primary' },
     async () =>
       (await import('../calendar/calendar-service.js')).createEvent(userId, event, calendarId),
     null,
@@ -463,7 +463,7 @@ export const gatedCalendarUpdate = (
   runCalendarGate(
     'updateCalendarEvent',
     userId,
-    { eventId, calendarId: calendarId ?? 'primary' },
+    { eventId, isPrimaryCalendar: !calendarId || calendarId === 'primary' },
     async () =>
       (await import('../calendar/calendar-service.js')).updateEvent(
         userId,
@@ -484,7 +484,7 @@ export const gatedCalendarDelete = (
   runCalendarGate(
     'deleteCalendarEvent',
     userId,
-    { eventId, calendarId: calendarId ?? 'primary' },
+    { eventId, isPrimaryCalendar: !calendarId || calendarId === 'primary' },
     async () =>
       (await import('../calendar/calendar-service.js')).deleteEvent(userId, eventId, calendarId),
     false,
