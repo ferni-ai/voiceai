@@ -15,7 +15,6 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import { onCalendarEventChange } from '../data-layer/hooks/calendar-hooks.js';
-import { recordCalendarSignal } from '../data-layer/domain-signals.js';
 import { calendarLoadFailed } from './calendar-load-state.js';
 import { withOutlookEvents } from './providers/outlook-state.js';
 import type {
@@ -291,7 +290,7 @@ export async function createEvent(
   // Persist to Firestore
   await persistEvent(userId, event);
 
-  // Record domain signal for cross-domain intelligence
+  const { recordCalendarSignal } = await import('../data-layer/domain-signals.js');
   recordCalendarSignal(userId, 'meeting_scheduled', {
     title: event.title,
     duration: event.endTime
