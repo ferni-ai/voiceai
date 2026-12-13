@@ -9,12 +9,13 @@ vi.mock('../../slack-notifications.js', () => ({
   })),
 }));
 vi.mock('../../predictive-alerting.js', () => ({ recordMetricValue: vi.fn() }));
+const warn = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/safe-logger.js', () => ({
-  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }),
 }));
 
 import { FLAG_MANIFEST, type FlagName } from '../../../config/flag-manifest.js';
-import { bqHash, flushBqEvents, refusedRowCounts, setBqTransportForTests } from '../bq-events.js';
+import { bqHash, flushBqEvents, setBqTransportForTests } from '../bq-events.js';
 import { callSummary, onExperimentFlags } from '../bq-call-events.js';
 import {
   endCall,
@@ -100,10 +101,14 @@ describe('call_events from the call-quality monitor', () => {
 
     it('201 or more flags still write the row: the first 200 names, sorted', async () => {
       expect(experiments.length).toBeGreaterThan(210);
+      const from = warn.mock.calls.length;
       await endWith('RM_CAP0', experiments.slice(0, 210).reverse());
       expect(rows).toHaveLength(1);
       expect(rows[0]?.flags).toEqual(experiments.slice(0, 200));
-      expect(refusedRowCounts().call_events).toBeUndefined();
+      const refused = warn.mock.calls
+        .slice(from)
+        .filter(([, msg]) => String(msg).startsWith('BigQuery events: row refused'));
+      expect(refused).toEqual([]);
     });
 
     it('exactly 200 flags are kept whole', async () => {
