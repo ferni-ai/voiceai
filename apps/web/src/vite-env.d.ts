@@ -32,6 +32,8 @@ interface ImportMetaEnv {
   readonly VITE_REACH_OUT_ACTIONS?: string;
   /** "true" shows "The sound didn't start" when Ferni's audio never plays (config/audio-start-watch-flag.ts). */
   readonly VITE_WEB_AUDIO_START_WATCH?: string;
+  /** "true" hangs up a call Ferni has left for 2 minutes (config/leave-empty-room-flag.ts). */
+  readonly VITE_WEB_LEAVE_EMPTY_ROOM?: string;
   /** "true" sends the agent this call's start moments (config/client-timing-send-flag.ts). */
   readonly VITE_CLIENT_TIMING_SEND?: string;
   /** "true" enables custom agent creation/management UI (config/custom-agents-ui-flag.ts). */

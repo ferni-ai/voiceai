@@ -408,6 +408,7 @@ jobs:
             --build-arg VITE_APPLE_WEB_SIGNIN="${{ vars.VITE_APPLE_WEB_SIGNIN }}" \
             --build-arg VITE_CALL_WRAP_UP="${{ vars.VITE_CALL_WRAP_UP }}" \
             --build-arg VITE_WEB_AUDIO_START_WATCH="${{ vars.VITE_WEB_AUDIO_START_WATCH }}" \
+            --build-arg VITE_WEB_LEAVE_EMPTY_ROOM="${{ vars.VITE_WEB_LEAVE_EMPTY_ROOM }}" \
             --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL || 'true' }}" \
             --build-arg VITE_TOAST_REGION="${{ vars.VITE_TOAST_REGION }}" \
             --build-arg VITE_CALM_IDLE="${{ vars.VITE_CALM_IDLE }}" \

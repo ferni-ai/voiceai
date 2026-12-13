@@ -5,8 +5,7 @@
  * Handles token fetching, room creation, and connection lifecycle.
  */
 
-// Use global LiveKit from UMD script (better iOS compatibility)
-// The UMD script is loaded in index.html before this module
+// LiveKit is the global from the UMD script index.html loads first (better iOS compatibility)
 declare global {
   interface Window {
     LiveKit: {
@@ -61,6 +60,7 @@ import type { RoomState, TokenRequest } from '../types/livekit.js';
 import { createLogger } from '../utils/logger.js';
 import { agentAudioTrackKind } from './agent-audio-track.js';
 import { watchAgentDrop, type AgentLostReason } from './agent-drop-watch.js';
+import { leaveEmptyRoom } from './empty-room-leave.js';
 import { watchCallAudio, type AudioStartDeps } from './audio-start-watch.js';
 import { clientTimingSender } from './client-timing.js';
 import {
@@ -667,10 +667,10 @@ class ConnectionService {
 
     // 🔄 Re-enable the mic after reconnects, foregrounding and native resume (unless muted)
     this.cleanupFunctions.push(registerMicRestoreHandlers(this.room as unknown as MicRoom));
-    // Ferni's side ended with the caller still here: offer to reconnect (flag-gated)
+    // Ferni's side ended with the caller still here: offer to reconnect; leave if he stays gone
     const onAgentLost = (reason: AgentLostReason): void => this.callbacks.onAgentLost?.(reason);
-    const userHangingUp = (): boolean => this.isDisconnecting;
-    this.cleanupFunctions.push(watchAgentDrop(this.room, { userHangingUp, onAgentLost }));
+    const watch = { userHangingUp: (): boolean => this.isDisconnecting, onAgentLost };
+    this.cleanupFunctions.push(watchAgentDrop(this.room, watch), leaveEmptyRoom(this.room, watch));
 
     // Participant connected (agent joins)
     // During connect(), waitForAgent reports the arrival instead (including an agent already here).
