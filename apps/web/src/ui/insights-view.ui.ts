@@ -658,7 +658,7 @@ export class InsightsView {
         font-family: var(--font-body);
         font-size: var(--text-xs, 0.75rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--persona-primary, var(--color-accent-primary));
+        color: var(--color-accent-text);
         text-transform: uppercase;
         letter-spacing: var(--tracking-wider, 0.1em);
       }
@@ -760,7 +760,7 @@ export class InsightsView {
       }
 
       .insights-presence__icon.energy-medium {
-        color: var(--persona-primary, var(--color-accent-primary));
+        color: var(--color-accent-text);
         background: var(--persona-tint, var(--color-accent-subtle));
       }
 
@@ -849,11 +849,11 @@ export class InsightsView {
         height: 16px;
       }
 
-      .insights-notice__icon--pattern { color: var(--persona-primary, var(--color-accent-primary)); }
+      .insights-notice__icon--pattern { color: var(--color-accent-text); }
       .insights-notice__icon--growth { color: var(--color-semantic-success); }
       .insights-notice__icon--concern { color: var(--color-semantic-warning); }
       .insights-notice__icon--celebration { color: var(--color-semantic-success); }
-      .insights-notice__icon--memory { color: var(--persona-primary, var(--color-accent-primary)); }
+      .insights-notice__icon--memory { color: var(--color-accent-text); }
 
       .insights-notice__content {
         display: flex;
@@ -900,7 +900,7 @@ export class InsightsView {
       .insights-chapter__badge {
         font-size: var(--text-xs);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--persona-primary, var(--color-accent-primary));
+        color: var(--color-accent-text);
         background: var(--color-background-elevated);
         padding: 2px var(--space-2, 8px);
         border-radius: var(--radius-full);
@@ -964,7 +964,7 @@ export class InsightsView {
       }
 
       .insights-holding__bullet {
-        color: var(--persona-primary, var(--color-accent-primary));
+        color: var(--color-accent-text);
         font-weight: var(--font-weight-bold, 700);
         flex-shrink: 0;
       }
@@ -1064,7 +1064,7 @@ export class InsightsView {
         display: inline-block;
         font-size: var(--text-2xs, 0.625rem);
         font-weight: var(--font-weight-semibold, 600);
-        color: var(--persona-primary, var(--color-accent-primary));
+        color: var(--color-accent-text);
         text-transform: uppercase;
         letter-spacing: var(--tracking-wider, 0.1em);
         margin-bottom: var(--space-2, 8px);
@@ -1241,7 +1241,7 @@ export class InsightsView {
 
       .insights-empty__cap-icon--memory {
         background: linear-gradient(135deg, rgba(74, 103, 65, 0.15), rgba(74, 103, 65, 0.05));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .insights-empty__cap-icon--pattern {
@@ -1303,7 +1303,7 @@ export class InsightsView {
         gap: var(--space-2, 8px);
         font-size: var(--text-xs, 0.75rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .insights-empty__invitation-icon {

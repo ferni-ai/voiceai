@@ -30,6 +30,11 @@ const OUTSIDE_READERS: Readonly<Record<string, { file: string; needle: string }>
     file: 'apps/web/src/config/audio-start-watch-flag.ts',
     needle: "import.meta.env.VITE_WEB_AUDIO_START_WATCH === 'true'",
   },
+  // The iOS app reads it as FerniEmotionalHaptics from Info.plist (EmotionalHapticsFlag).
+  IOS_EMOTIONAL_HAPTICS: {
+    file: 'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Haptics.swift',
+    needle: 'public static let infoKey = "FerniEmotionalHaptics"',
+  },
 };
 const BASELINE = join(__dirname, 'flag-readers.baseline.json');
 
@@ -39,7 +44,7 @@ const NOT_A_READER = [
   /\.(test|spec|d)\.ts$/,
   /\.generated\.ts$/,
   /^config\/flags\//,
-  /^config\/(flag-manifest|flag-manifest-entries|flag-manifest-blocks|flag-lifecycle-backfill|env-classification)\.ts$/,
+  /^config\/(flag-manifest|flag-manifest-entries|flag-manifest-blocks|flag-lifecycle-backfill|flag-graduation-manifest|env-classification)\.ts$/,
 ];
 
 interface SourceFile {
@@ -97,6 +102,11 @@ describe('flagsWithoutReader', () => {
     ['a generated file', 'config/env-read-names.generated.ts', NAME],
     ['its flag file', `config/flags/${NAME}.ts`, `export const ${NAME} = {}`],
     ['the manifest', 'config/flag-manifest.ts', `${NAME}: { default: 'off' }`],
+    [
+      'the graduation manifest',
+      'config/flag-graduation-manifest.ts',
+      `retire('${NAME}', 'Zero live callers')`,
+    ],
     [
       'an SDK patch context line (SDK code we did not add)',
       'patches/sdk.patch',

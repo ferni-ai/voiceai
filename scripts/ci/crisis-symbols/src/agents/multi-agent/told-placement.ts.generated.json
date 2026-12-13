@@ -1,0 +1,5 @@
+{
+  "exported": ["PlacedTold", "ToldThisTurn", "placeTold", "toldApart"],
+  "screened": ["PlacedTold", "ToldThisTurn", "placeTold", "toldApart"],
+  "previouslyScreened": ["PlacedTold", "ToldThisTurn", "placeTold", "toldApart"]
+}

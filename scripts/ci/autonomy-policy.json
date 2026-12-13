@@ -118,6 +118,8 @@
         "src/tools/handoff/handoff-consent.ts",
         "src/tools/handoff/locked-teammates.ts",
         "src/tools/registry/loader.ts",
+        "src/tools/semantic-router/domain-bridge/fallbacks.ts",
+        "src/tools/semantic-router/domain-bridge/mappings-productivity.ts",
         "src/tools/semantic-router/tool-definitions/index.ts",
         "src/utils/safety-whole-word.ts",
         "src/utils/dialable-number.ts",
@@ -249,8 +251,9 @@
         "scripts/voice-eval/scenarios/minor-care-*",
         "scripts/voice-eval/release-check.mjs",
         "scripts/ci/autonomy-policy.json",
-        "scripts/ci/autonomy-crisis-symbols.generated.json",
-        "scripts/ci/crisis-symbols.ts"
+        "scripts/ci/crisis-symbols/**",
+        "scripts/ci/crisis-symbols.ts",
+        "scripts/ci/crisis-symbols-store.ts"
       ],
       "changedLinePatterns": [
         "\\b988\\b",
@@ -263,7 +266,7 @@
       ],
       "joinedLinePatterns": ["(?<!\\d)988(?!\\d)", "(?<!\\d)9\\W{0,3}8\\W{0,3}8(?!\\d)"],
       "importFallbackPattern": "(?:/safety/|crisis|safety-note|human-transfer|minor-care|ai-notice)",
-      "symbolsFile": "autonomy-crisis-symbols.generated.json",
+      "symbolsDir": "crisis-symbols",
       "alwaysScreen": [
         "addSafetyNote",
         "detectCrisis",
@@ -277,7 +280,7 @@
     },
     "privacy": {
       "paths": ["src/**", "apps/**", "!**/*.md"],
-      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|opener-reason|opening-line|outbound-call-context)"
+      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context)"
     },
     "evaluator": {
       "paths": [

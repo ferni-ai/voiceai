@@ -1,0 +1,30 @@
+{
+  "exported": [
+    "ALWAYS_HOLD",
+    "EVENTS",
+    "EVERYDAY",
+    "allEveryday",
+    "alwaysHold",
+    "deleet",
+    "eventTopics",
+    "wordsOf"
+  ],
+  "screened": [
+    "ALWAYS_HOLD",
+    "EVENTS",
+    "EVERYDAY",
+    "allEveryday",
+    "alwaysHold",
+    "deleet",
+    "eventTopics"
+  ],
+  "previouslyScreened": [
+    "ALWAYS_HOLD",
+    "EVENTS",
+    "EVERYDAY",
+    "allEveryday",
+    "alwaysHold",
+    "deleet",
+    "eventTopics"
+  ]
+}

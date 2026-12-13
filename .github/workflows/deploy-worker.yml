@@ -63,7 +63,8 @@ env:
   PROJECT_ID: johnb-2025
   REGION: us-central1
   SERVICE_NAME: ferni-worker
-  IMAGE: gcr.io/johnb-2025/ferni-worker
+  REGISTRY: us-docker.pkg.dev
+  IMAGE: us-docker.pkg.dev/johnb-2025/gcr.io/ferni-worker
 
 jobs:
   build:
@@ -117,7 +118,7 @@ jobs:
 
       - name: Build and push
         run: |
-          gcloud auth configure-docker gcr.io --quiet
+          gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
           docker build -f Dockerfile.worker -t ${{ env.IMAGE }}:${{ github.sha }} .
           docker push ${{ env.IMAGE }}:${{ github.sha }}
 

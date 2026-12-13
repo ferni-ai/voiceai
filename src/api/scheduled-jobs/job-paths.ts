@@ -32,6 +32,7 @@ export const JOB_PATHS: ReadonlySet<string> = new Set([
   '/api/jobs/memory-decay',
   '/api/jobs/memory-deduplication',
   '/api/jobs/memory-health-check',
+  '/api/jobs/memory-validity',
   '/api/jobs/deliver-reminders',
   '/api/jobs/deliver-scheduled-actions',
   '/api/jobs/execute-scheduled-outreach',

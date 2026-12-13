@@ -44,6 +44,7 @@
  */
 
 import { flagOn } from '../../config/env-flag.js';
+import { fullDuplexOverlapArbiterOn } from '../../speech/turn-taking/index.js';
 
 export interface InterruptionOverrides {
   mode: 'adaptive' | 'vad';
@@ -76,13 +77,22 @@ export function interruptionOverrides(
   opts: { phone?: boolean } = {}
 ): InterruptionOverrides {
   const overrides = guardedOverrides(env);
-  if (!phoneInterruptTuningOn(opts.phone, env)) return overrides;
-  return {
-    ...overrides,
-    minDuration: GUARD_MIN_SPEECH_MS,
-    falseInterruptionTimeout: GUARD_RESUME_AFTER_MS,
-    resumeFalseInterruption: true,
-  };
+  if (phoneInterruptTuningOn(opts.phone, env)) {
+    return {
+      ...overrides,
+      minDuration: GUARD_MIN_SPEECH_MS,
+      falseInterruptionTimeout: GUARD_RESUME_AFTER_MS,
+      resumeFalseInterruption: true,
+    };
+  }
+  if (fullDuplexOverlapArbiterOn(env) && overrides.mode === 'adaptive') {
+    return {
+      ...overrides,
+      falseInterruptionTimeout: GUARD_RESUME_AFTER_MS,
+      resumeFalseInterruption: true,
+    };
+  }
+  return overrides;
 }
 
 function guardedOverrides(env: Record<string, string | undefined>): InterruptionOverrides {

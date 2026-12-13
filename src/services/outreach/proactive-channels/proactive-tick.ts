@@ -39,6 +39,7 @@ import {
   alreadySent,
   claimOutreach,
   lastTextOf,
+  recentTextsOf,
   writeOutreachLog,
   type OutreachLogEntry,
 } from './outreach-log.js';
@@ -247,6 +248,7 @@ async function send(
     trigger,
     channel: choice.channel,
     lastText: lastTextOf(policy.recent),
+    recentTexts: recentTextsOf(policy.recent),
     rotation: policy.recent.length,
   });
   // OWNER_OUTREACH_STORED_TEXT_SCREEN: the model wrote from stored words, so its line is

@@ -173,12 +173,32 @@ const NOT_LIVE_2026_11_29 = [
   'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
 ];
 
+/** Declared in firestore.indexes.json for AD-07 compound queries, pending live index creation. */
+const NOT_LIVE_AD07 = [
+  'composite action_executions (COLLECTION): ruleId ASCENDING, status ASCENDING, createdAt ASCENDING',
+  'composite audit_log (COLLECTION): status ASCENDING, canUndo ASCENDING, executedAt DESCENDING',
+  'composite causal_timeseries (COLLECTION): variable ASCENDING, timestamp ASCENDING',
+  'composite concierge_requests (COLLECTION): userId ASCENDING, status ASCENDING, createdAt DESCENDING',
+  'composite feature_votes (COLLECTION): userId ASCENDING, createdAt DESCENDING',
+  'composite founder_stories (COLLECTION): approved ASCENDING, createdAt DESCENDING',
+  'composite future_self_letters (COLLECTION): timeframe ASCENDING, generatedAt DESCENDING',
+  'composite gift_history (COLLECTION): contactId ASCENDING, date DESCENDING',
+  'composite items (COLLECTION): status ASCENDING, endDate DESCENDING',
+  'composite items (COLLECTION): toolType ASCENDING, createdAt DESCENDING',
+  'composite life_theses (COLLECTION): domain ASCENDING, createdAt DESCENDING',
+  'composite meeting_interactions (COLLECTION): personEmail ASCENDING, date DESCENDING',
+  'composite meeting_outcomes (COLLECTION): processedAt ASCENDING, endTime ASCENDING',
+  'composite publisher_errors (COLLECTION): publisherId ASCENDING, timestamp DESCENDING',
+  'composite publisher_usage (COLLECTION): publisherId ASCENDING, date ASCENDING',
+  'composite scheduled_outreach (COLLECTION): status ASCENDING, updatedAt ASCENDING',
+  'composite sessions (COLLECTION): userId ASCENDING, startTime DESCENDING',
+  'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
+];
+
 /** Life ledger recall by persona (ledger-recall-query.ts): LEDGER_RECALL_BY_PERSONA stays off until it is live. */
 const NOT_LIVE_LEDGER_RECALL = [
   'composite persona_told (COLLECTION): personaId ASCENDING, saidAt DESCENDING',
 ];
-
-const NOT_LIVE = [...NOT_LIVE_2026_11_29, ...NOT_LIVE_LEDGER_RECALL];
 
 /**
  * Per database: composites the file declares that are not live yet. Creating them is the
@@ -187,14 +207,22 @@ const NOT_LIVE = [...NOT_LIVE_2026_11_29, ...NOT_LIVE_LEDGER_RECALL];
  * reads one of these must not be turned on in that database until the entry is gone.
  */
 export const PENDING_INDEXES: Record<string, PendingIndexes> = {
-  '(default)': { owner: 'sethford', tracking: '#4609', indexes: NOT_LIVE },
+  '(default)': {
+    owner: 'sethford',
+    tracking: '#4609',
+    indexes: [...NOT_LIVE_2026_11_29, ...NOT_LIVE_AD07, ...NOT_LIVE_LEDGER_RECALL],
+  },
   // The 2026-11-29 dev fixture has activity, bth_production_events and waitlist live.
   'ferni-dev': {
     owner: 'sethford',
     tracking: '#4609',
-    indexes: NOT_LIVE.filter(
-      (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
-    ),
+    indexes: [
+      ...NOT_LIVE_2026_11_29.filter(
+        (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
+      ),
+      ...NOT_LIVE_AD07,
+      ...NOT_LIVE_LEDGER_RECALL,
+    ],
   },
 };
 
