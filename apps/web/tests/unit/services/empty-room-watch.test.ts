@@ -129,6 +129,16 @@ describe('watchEmptyRoom', () => {
     expect(room.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('stops, and schedules nothing more, once the room is already disconnected', () => {
+    const room = createRoom(true);
+    watchEmptyRoom(room, on);
+    room.agentLeaves();
+    room.state = 'disconnected';
+    vi.advanceTimersByTime(EMPTY_ROOM_LIMIT_MS);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(room.disconnect).not.toHaveBeenCalled();
+  });
+
   it('does nothing once the user is hanging up, or after cleanup', () => {
     const hangingUp = createRoom(true);
     watchEmptyRoom(hangingUp, { ...on, userHangingUp: () => true });

@@ -12,7 +12,8 @@
  * Starts counting when the watch is installed with no agent in the room (the
  * connect attempt's own 15 s wait normally ends that case first) and whenever
  * the agent leaves; an agent arriving stops the count. While the room is
- * reconnecting the count restarts, since LiveKit gives up on its own. Leaving
+ * reconnecting the count restarts, since LiveKit gives up on its own; a room
+ * already disconnected stops the watch. Leaving
  * is a plain `room.disconnect()`: the connection service's unexpected-drop
  * path then cleans up and the app shows its "call dropped" notice.
  * Off unless the empty-room hang-up flag is on.
@@ -66,6 +67,10 @@ export function watchEmptyRoom(room: EmptyRoomRoom, deps: EmptyRoomDeps): () => 
   function expire(): void {
     timer = null;
     if (done || deps.userHangingUp() || findAgentParticipant(room)) return;
+    if (room.state === 'disconnected') {
+      done = true; // already left the room: nothing more to watch
+      return;
+    }
     if (room.state !== 'connected') return start(); // reconnecting: LiveKit ends it or we recheck
     done = true;
     log.warn('Ferni has been gone from the call; leaving the room', { limitMs });
