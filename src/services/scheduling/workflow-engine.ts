@@ -14,10 +14,13 @@ import { EventEmitter } from 'events';
 
 import { getLogger } from '../../utils/safe-logger.js';
 import {
+  executeBrowserErrand,
   executeErrandThroughDurableRunner,
   getSharedDurableWorkflowRunner,
+  isBrowserErrandWorkerEnabled,
   isDurableWorkflowEngineEnabled,
   isSagaCompensatingRollbackEnabled,
+  type BrowserErrandRequest,
   type DurableWorkflowRunner,
 } from '../../execution/index.js';
 import type { Errand, Signal, StepContext } from '../errands/index.js';
@@ -240,6 +243,20 @@ export class WorkflowEngine extends EventEmitter {
   // ============================================================================
 
   private async runWorkflowDurably(workflow: Workflow): Promise<void> {
+    if (isBrowserErrandWorkerEnabled() && workflow.context.browserErrand) {
+      const browserReq = workflow.context.browserErrand as BrowserErrandRequest;
+      const outcome = await executeBrowserErrand(browserReq);
+      workflow.status = outcome.ok
+        ? 'completed'
+        : outcome.status === 'paused_for_checkpoint'
+          ? 'paused'
+          : 'failed';
+      workflow.updatedAt = new Date();
+      this.markDirty(workflow.userId);
+      this.emit('workflow_completed', workflow);
+      return;
+    }
+
     const runner = this.durableRunner ?? getSharedDurableWorkflowRunner();
     const maybeErrand = workflow.context.errand as Errand | undefined;
     const maybeSignal = workflow.context.errandSignal as Signal | undefined;

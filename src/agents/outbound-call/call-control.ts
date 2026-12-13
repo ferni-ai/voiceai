@@ -18,8 +18,22 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isCallOpeningAmdEnabled } from '../../config/call-opening-flag.js';
+import {
+  createLiveKitSipConferencePort,
+  isThreeWayWarmPatchEnabled,
+  WarmConferenceCallManager,
+} from '../../services/outreach/conference-call-manager.js';
 import { forgetVoicemailSpoken } from '../../services/outreach/voicemail-outcome.js';
 import { deleteRoom } from '../shared/phone-goodbye.js';
+import { DtmfIvrNavigator, isTelephonyV2IvrHoldEnabled } from './dtmf-ivr-navigator.js';
+import { HoldMusicDetector } from './hold-music-detector.js';
+import {
+  auditCalleeSessionCapabilities,
+  detectCalleePromptInjection,
+  evaluateNegotiationProposal,
+  guardCalleeToolInvocation,
+  stripCalleeCapabilities,
+} from './mandate-contract.js';
 
 const log = createLogger({ module: 'outbound-call-control' });
 
@@ -147,4 +161,59 @@ export function createEndCallTool(sessionId: string, hangUp: HangUp = deleteRoom
         : "The line didn't drop. Stay quiet; the call will end when they hang up.";
     },
   });
+}
+
+/**
+ * Strips all owner-scoped tools from an outbound callee session when
+ * TELEPHONY_V2_IVR_HOLD is enabled. Byte-identical passthrough when off.
+ */
+export function sanitizeOutboundCallTools<T>(
+  sessionId: string,
+  tools: Readonly<Record<string, T>>
+): Record<string, T> {
+  const call = sessions.get(sessionId);
+  if (!call || !isTelephonyV2IvrHoldEnabled()) return { ...tools };
+  const stripped = stripCalleeCapabilities(tools, {
+    callId: call.callId,
+    isCalleeSession: true,
+  });
+  auditCalleeSessionCapabilities(Object.keys(stripped.safeTools), call.callId);
+  return stripped.safeTools;
+}
+
+/**
+ * Creates a session-scoped Telephony v2 controller (IVR navigator, hold-music
+ * detector, mandate evaluator, callee guard, and optional 3-way warm patch-in
+ * manager) when either Telephony v2 flag is enabled. Returns null when off.
+ */
+export function createOutboundCallTelephonyV2(sessionId: string) {
+  const call = sessions.get(sessionId);
+  if (!call) return null;
+  const ivrHoldOn = isTelephonyV2IvrHoldEnabled();
+  const warmPatchOn = isThreeWayWarmPatchEnabled();
+  if (!ivrHoldOn && !warmPatchOn) return null;
+
+  const ivrNavigator = new DtmfIvrNavigator({ callId: call.callId });
+  const holdDetector = new HoldMusicDetector({ callId: call.callId });
+  const conferenceManager = warmPatchOn
+    ? new WarmConferenceCallManager({
+        sipPort: createLiveKitSipConferencePort({
+          livekitUrl: process.env.LIVEKIT_URL ?? '',
+          livekitApiKey: process.env.LIVEKIT_API_KEY ?? '',
+          livekitApiSecret: process.env.LIVEKIT_API_SECRET ?? '',
+        }),
+      })
+    : null;
+
+  return {
+    callId: call.callId,
+    roomName: call.roomName,
+    ivrNavigator,
+    holdDetector,
+    conferenceManager,
+    evaluateProposal: evaluateNegotiationProposal,
+    detectInjection: (utterance: string) => detectCalleePromptInjection(utterance, call.callId),
+    guardTool: (toolName: string, utterance?: string) =>
+      guardCalleeToolInvocation(toolName, call.callId, utterance),
+  };
 }
