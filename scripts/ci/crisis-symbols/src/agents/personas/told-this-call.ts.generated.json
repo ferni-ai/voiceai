@@ -1,0 +1,18 @@
+{
+  "exported": [
+    "Told",
+    "formatTold",
+    "keptTold",
+    "toldThisCall",
+    "toldThisCallEnabled",
+    "toldThisCallNote"
+  ],
+  "screened": ["formatTold", "keptTold", "toldThisCall", "toldThisCallEnabled", "toldThisCallNote"],
+  "previouslyScreened": [
+    "formatTold",
+    "keptTold",
+    "toldThisCall",
+    "toldThisCallEnabled",
+    "toldThisCallNote"
+  ]
+}

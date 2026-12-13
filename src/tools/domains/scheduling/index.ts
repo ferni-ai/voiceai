@@ -536,7 +536,7 @@ Returns the ML-learned optimal time slot and day with confidence level.`,
       execute: async (params) => {
         const userId = ctx.userId || 'unknown';
 
-        log.info({ userId, contactName: params.contactName }, '🧠 Getting optimal send time');
+        log.info({ userId }, '🧠 Getting optimal send time');
 
         try {
           // Use contactId if provided, otherwise generate from name
@@ -622,10 +622,7 @@ Picks the time from the contact's learned response patterns.`,
         const userId = ctx.userId || 'unknown';
         const personaId = ctx.agentId || 'ferni';
 
-        log.info(
-          { userId, contactName: params.contactName, channel: params.channel },
-          '🧠 Scheduling at optimal time'
-        );
+        log.info({ userId, channel: params.channel }, '🧠 Scheduling at optimal time');
 
         try {
           // Get optimal timing

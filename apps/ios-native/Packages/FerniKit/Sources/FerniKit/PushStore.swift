@@ -19,11 +19,18 @@ public struct PushBinding: Codable, Equatable, Sendable {
     /// extension drops pushes whose tag doesn't match.
     public var recipientTag: String?
 
-    public init(token: String? = nil, owner: String? = nil, maybeOwners: Set<String> = [], optedIn: Set<String> = []) {
+    public init(
+        token: String? = nil,
+        owner: String? = nil,
+        maybeOwners: Set<String> = [],
+        optedIn: Set<String> = [],
+        recipientTag: String? = nil
+    ) {
         self.token = token
         self.owner = owner
         self.maybeOwners = maybeOwners
         self.optedIn = optedIn
+        self.recipientTag = recipientTag
     }
 
     public init(from decoder: any Decoder) throws {
@@ -126,7 +133,15 @@ public final class PushStore {
     @discardableResult
     public func unbindBeforeSignOut(uid: String) async -> Bool {
         await serially {
-            defer { self.binding.optedIn.remove(uid); self.save() }
+            // Clear the active recipientTag immediately on sign-out even if the
+            // server DELETE fails offline, so the notification service extension
+            // drops any in-flight push for the departing account while `owner`
+            // stays recorded for the next account to finish unbinding on the server.
+            defer {
+                self.binding.optedIn.remove(uid)
+                self.binding.recipientTag = nil
+                self.save()
+            }
             // This person might own it: DELETE (a no-op on the server for anyone else).
             guard self.binding.token != nil, self.binding.owner == uid || self.binding.maybeOwners.contains(uid) else { return true }
             for attempt in 0..<2 {
@@ -152,6 +167,14 @@ public final class PushStore {
     }
 
     private func settle(uid: String?) async {
+        // Never keep a prior account's recipientTag active after sign-out, an
+        // account switch, or opting out — even before network reconciliation finishes.
+        if uid == nil || binding.owner != uid || !hasOptedIn(uid) {
+            if binding.recipientTag != nil {
+                binding.recipientTag = nil
+                save()
+            }
+        }
         guard binding.token != nil else { return }
         guard let uid else {
             if binding.mightBeBound { log.info("Push unbind waits for an account") }
@@ -163,7 +186,7 @@ public final class PushStore {
             if binding.owner == nil && !wanted { return }
         }
         if binding.owner != uid || !binding.maybeOwners.isEmpty {
-            guard await register(as: uid) else {
+            guard await register(as: uid, keepRecipientTag: wanted) else {
                 // Signed in as someone else by the time it answered: settle as them.
                 if let now = currentUID(), now != uid { await settle(uid: now) }
                 return
@@ -177,7 +200,7 @@ public final class PushStore {
     /// POST as `uid`. True only when the server confirmed it for `uid`.
     /// Nobody leaves `maybeOwners` here except on a confirmed registration,
     /// which moved the token away from all of them.
-    private func register(as uid: String) async -> Bool {
+    private func register(as uid: String, keepRecipientTag: Bool) async -> Bool {
         guard let token = binding.token else { return false }
         let before = binding.maybeOwners
         binding.maybeOwners.insert(uid)
@@ -199,7 +222,7 @@ public final class PushStore {
             }
             binding.owner = uid
             binding.maybeOwners = []
-            binding.recipientTag = tag
+            binding.recipientTag = keepRecipientTag ? tag : nil
             save()
             return true
         }
@@ -260,33 +283,113 @@ public final class PushStore {
     private func save() { vault.save(binding) }
 }
 
-/// The binding in the Keychain (this device only, available after first unlock).
+/// The binding in the shared App Group Keychain (this device only, available
+/// after first unlock), mirroring `recipientTag` into `KeychainPushRecipientTagStore`
+/// so `FerniNotificationService` can filter pushes in the background.
 public struct KeychainPushVault: PushVault {
-    private let account = "ferni.push.binding"
+    private let service: String
+    private let account: String
+    private let accessGroup: String?
+    private let ops: any KeychainOperations
+    private let tagStore: any PushRecipientTagStore
 
-    public init() {}
+    public init(accessGroup: String? = PushKeychainConfig.accessGroup) {
+        let ops = LiveKeychainOperations()
+        self.service = PushKeychainConfig.service
+        self.account = PushKeychainConfig.bindingAccount
+        self.accessGroup = accessGroup
+        self.ops = ops
+        self.tagStore = KeychainPushRecipientTagStore(
+            service: PushKeychainConfig.service,
+            account: PushKeychainConfig.recipientTagAccount,
+            accessGroup: accessGroup,
+            ops: ops
+        )
+    }
+
+    init(
+        service: String = PushKeychainConfig.service,
+        account: String = PushKeychainConfig.bindingAccount,
+        accessGroup: String? = PushKeychainConfig.accessGroup,
+        ops: any KeychainOperations,
+        tagStore: (any PushRecipientTagStore)? = nil
+    ) {
+        self.service = service
+        self.account = account
+        self.accessGroup = accessGroup
+        self.ops = ops
+        self.tagStore = tagStore ?? KeychainPushRecipientTagStore(
+            service: service,
+            account: PushKeychainConfig.recipientTagAccount,
+            accessGroup: accessGroup,
+            ops: ops
+        )
+    }
 
     public func load() -> PushBinding {
-        var query = base()
-        query[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
-              let binding = try? JSONDecoder().decode(PushBinding.self, from: data) else { return PushBinding() }
-        return binding
+        if let binding = readBinding(accessGroup: accessGroup) {
+            tagStore.save(binding.recipientTag)
+            return binding
+        }
+        // Migrate legacy binding saved before App Group Keychain sharing was enabled.
+        if accessGroup != nil, let legacy = readBinding(accessGroup: nil) {
+            if writeBinding(legacy, accessGroup: accessGroup) == errSecSuccess {
+                _ = ops.delete(base(accessGroup: nil))
+            }
+            tagStore.save(legacy.recipientTag)
+            return legacy
+        }
+        return PushBinding()
     }
 
     public func save(_ binding: PushBinding) {
-        guard let data = try? JSONEncoder().encode(binding) else { return }
-        let update = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary
-        if SecItemUpdate(base() as CFDictionary, update) == errSecItemNotFound {
-            var add = base()
-            add[kSecValueData as String] = data
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(add as CFDictionary, nil)
+        let status = writeBinding(binding, accessGroup: accessGroup)
+        // Unsigned simulator runs lack App Group entitlements (-34018); fall back
+        // to the default app Keychain there while signed builds use the shared group.
+        if status == errSecMissingEntitlement, accessGroup != nil {
+            _ = writeBinding(binding, accessGroup: nil)
         }
+        tagStore.save(binding.recipientTag)
     }
 
-    private func base() -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.sethdford.ferni", kSecAttrAccount as String: account]
+    private func readBinding(accessGroup: String?) -> PushBinding? {
+        var query = base(accessGroup: accessGroup)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        let result = ops.copyMatching(query)
+        guard result.status == errSecSuccess,
+              let data = result.data,
+              let binding = try? JSONDecoder().decode(PushBinding.self, from: data)
+        else { return nil }
+        return binding
+    }
+
+    @discardableResult
+    private func writeBinding(_ binding: PushBinding, accessGroup: String?) -> OSStatus {
+        guard let data = try? JSONEncoder().encode(binding) else { return errSecParam }
+        let update: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let updateStatus = ops.update(base(accessGroup: accessGroup), attributes: update)
+        if updateStatus == errSecItemNotFound {
+            var add = base(accessGroup: accessGroup)
+            add[kSecValueData as String] = data
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            return ops.add(add)
+        }
+        return updateStatus
+    }
+
+    private func base(accessGroup: String?) -> [String: Any] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        if let accessGroup {
+            query[kSecAttrAccessGroup as String] = accessGroup
+        }
+        return query
     }
 }

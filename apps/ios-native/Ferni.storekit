@@ -1,7 +1,21 @@
 {
   "identifier" : "8A74B28E-0C5D-4C5C-9F8B-7F6B8A5E4D3C",
   "nonRenewingSubscriptions" : [
-
+    {
+      "displayPrice" : "7.99",
+      "familyShareable" : false,
+      "internalID" : "6739614212",
+      "localizations" : [
+        {
+          "description" : "Add one bounded-budget family member seat to Core Companion or Pro Life-Board",
+          "displayName" : "Family Seat Add-On (Monthly)",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.ferni.addon.family_seat.monthly",
+      "referenceName" : "Family Seat Add-On Monthly",
+      "type" : "NonRenewingSubscription"
+    }
   ],
   "products" : [
 
@@ -176,6 +190,106 @@
           "productID" : "com.ferni.subscription.partner.yearly",
           "recurringSubscriptionPeriod" : "P1Y",
           "referenceName" : "Partner Yearly",
+          "subscriptionGroupID" : "21513247",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "12.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6739614208",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Core Companion: everyday voice coaching, full memory, and core team access",
+              "displayName" : "Core Companion",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.ferni.subscription.core.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Core Companion Monthly",
+          "subscriptionGroupID" : "21513247",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "129.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6739614209",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Core Companion (Annual): everyday voice coaching, full memory, and core team access",
+              "displayName" : "Core Companion (Annual)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.ferni.subscription.core.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Core Companion Yearly",
+          "subscriptionGroupID" : "21513247",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "24.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "6739614210",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Pro Life-Board: full six-persona council, deep reasoning, and priority compute",
+              "displayName" : "Pro Life-Board",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.ferni.subscription.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro Life-Board Monthly",
+          "subscriptionGroupID" : "21513247",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "249.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "6739614211",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Pro Life-Board (Annual): full six-persona council, deep reasoning, and priority compute",
+              "displayName" : "Pro Life-Board (Annual)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.ferni.subscription.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro Life-Board Yearly",
           "subscriptionGroupID" : "21513247",
           "type" : "RecurringSubscription"
         }

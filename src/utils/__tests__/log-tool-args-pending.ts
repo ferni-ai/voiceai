@@ -179,7 +179,6 @@ export const PENDING_4619: Record<string, string[]> = {
     'trigger',
     'action',
     'topic',
-    'objective',
   ],
   'src/tools/domains/procrastination/index.ts': [
     'task',

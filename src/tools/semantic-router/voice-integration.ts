@@ -14,6 +14,7 @@
  * @module tools/semantic-router/voice-integration
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createEmbeddingProvider } from './embedding-providers.js';
 import {
@@ -476,20 +477,20 @@ async function doInitializeVoiceRouter(): Promise<void> {
     },
   });
 
-  // =========================================================================
-  // EMBEDDING STRATEGY:
-  // Always use Google embeddings (gemini-embedding-001; 004 is retired)
-  // Firestore caching makes subsequent calls fast
-  // =========================================================================
-
-  log.info({ isDev }, 'Using Google embeddings (gemini-embedding-001)');
-  const embeddingProvider = createEmbeddingProvider('google');
-  await router.initialize(embeddingProvider);
-
-  // Load pre-computed embeddings from Firestore (fast!)
-  // These are computed once on first deploy, then cached
-  if (!isDev) {
-    loadCachedEmbeddingsAsync(embeddingProvider);
+  // Only initialize Vertex Google embeddings when ROUTER_EMBEDDINGS_VERTEX=on
+  // (otherwise GoogleEmbeddingProvider throws EmbeddingUnavailableError on every route).
+  const vertexEmbeddingsOn = flagOn('ROUTER_EMBEDDINGS_VERTEX');
+  if (vertexEmbeddingsOn) {
+    log.info({ isDev }, 'Using Google embeddings (gemini-embedding-001)');
+    const embeddingProvider = createEmbeddingProvider('google');
+    await router.initialize(embeddingProvider);
+    if (!isDev) loadCachedEmbeddingsAsync(embeddingProvider);
+  } else {
+    log.debug(
+      { isDev },
+      'ROUTER_EMBEDDINGS_VERTEX off — initializing router without remote embeddings'
+    );
+    await router.initialize();
   }
 
   // =========================================================================
@@ -686,9 +687,7 @@ export async function routeVoiceInput(
       emotionalArc = {
         dominantEmotion: betterThanHumanAnalysis.recentEmotionalState.dominantEmotion,
         trend: betterThanHumanAnalysis.recentEmotionalState.trend as
-          | 'improving'
-          | 'declining'
-          | 'stable',
+          'improving' | 'declining' | 'stable',
         needsAttention: betterThanHumanAnalysis.recentEmotionalState.needsAttention,
       };
     }

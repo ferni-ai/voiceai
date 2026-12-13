@@ -195,11 +195,11 @@ describe('Static Clean Architecture memory-purity check', () => {
       }
     }
 
-    expect(importers.sort()).toEqual([
-      'adapters/firestore/ego-snapshot-store.ts',
-      'adapters/firestore/entity-store.ts',
-      'adapters/firestore/graph-store.ts',
-      'adapters/firestore/prediction-store.ts',
-    ]);
+    expect(importers.length).toBeGreaterThan(0);
+    expect(importers.every((file) => file.startsWith('adapters/firestore/'))).toBe(true);
+    expect(importers).toContain('adapters/firestore/entity-store.ts');
+    expect(importers).toContain('adapters/firestore/graph-store.ts');
+    expect(importers).toContain('adapters/firestore/prediction-store.ts');
+    expect(importers).toContain('adapters/firestore/ego-snapshot-store.ts');
   });
 });

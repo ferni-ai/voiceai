@@ -1,0 +1,169 @@
+/**
+ * WhatsApp Business Channel Adapter
+ *
+ * Normalizes inbound WhatsApp Business webhooks with mandatory untrusted taint
+ * tagging and SHA-256 sender hashing, and constructs approval-gated outbound
+ * payloads and 1-tap interactive approval cards.
+ *
+ * @module services/messaging/whatsapp-adapter
+ */
+
+import { createHash } from 'crypto';
+
+import { createLogger } from '../../utils/safe-logger.js';
+
+const log = createLogger({ module: 'whatsapp-adapter' });
+
+const MAX_MESSAGE_CHARS = 2_000;
+
+export interface TaintedChannelMessage {
+  readonly channel: 'whatsapp' | 'rcs';
+  readonly messageId: string;
+  readonly senderHash: string;
+  readonly receivedAtIso: string;
+  readonly text: string;
+  readonly postbackActionId?: string;
+  readonly tainted: true;
+  readonly trustLevel: 'untrusted_external';
+  readonly allowDirectMutatingTools: false;
+}
+
+export interface WhatsAppApprovalCard {
+  readonly channel: 'whatsapp';
+  readonly type: 'interactive';
+  readonly actionId: string;
+  readonly payloadHash: string;
+  readonly bodyText: string;
+  readonly buttons: readonly [
+    { readonly id: string; readonly title: 'Approve' },
+    { readonly id: string; readonly title: 'Decline' },
+  ];
+}
+
+export interface WhatsAppOutboundPayload {
+  readonly messaging_product: 'whatsapp';
+  readonly to: string;
+  readonly type: 'text';
+  readonly text: { readonly body: string };
+  readonly approvalProofHash: string;
+}
+
+export function hashChannelSender(rawIdentity: string): string {
+  const normalized = rawIdentity.trim().toLowerCase();
+  const digest = createHash('sha256').update(normalized).digest('hex');
+  return `urn:ferni:msg:sha256:${digest}`;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sanitizeInboundText(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length && out.length < MAX_MESSAGE_CHARS; i += 1) {
+    const code = raw.charCodeAt(i);
+    if ((code >= 0x20 && code !== 0x7f) || code === 0x09 || code === 0x0a || code === 0x0d) {
+      out += raw[i];
+    }
+  }
+  return out.trim();
+}
+
+export function parseWhatsAppInbound(
+  payload: unknown
+):
+  | { readonly ok: true; readonly message: TaintedChannelMessage }
+  | { readonly ok: false; readonly code: string; readonly reason: string } {
+  if (!isPlainRecord(payload)) {
+    return {
+      ok: false,
+      code: 'invalid_whatsapp_payload',
+      reason: 'WhatsApp webhook payload must be an object',
+    };
+  }
+  const messageId = typeof payload.messageId === 'string' ? payload.messageId.trim() : '';
+  const from = typeof payload.from === 'string' ? payload.from.trim() : '';
+  const body = typeof payload.body === 'string' ? sanitizeInboundText(payload.body) : '';
+  const timestampRaw =
+    typeof payload.receivedAtIso === 'string' ? payload.receivedAtIso : new Date().toISOString();
+
+  if (!messageId || !from || !body) {
+    log.warn(
+      { channel: 'whatsapp', code: 'missing_required_fields' },
+      'Rejected incomplete WhatsApp inbound payload'
+    );
+    return {
+      ok: false,
+      code: 'missing_required_fields',
+      reason: 'WhatsApp payload requires messageId, from, and body',
+    };
+  }
+  if (Number.isNaN(Date.parse(timestampRaw))) {
+    return {
+      ok: false,
+      code: 'invalid_timestamp',
+      reason: 'WhatsApp receivedAtIso must be valid ISO timestamp',
+    };
+  }
+
+  const senderHash = hashChannelSender(from);
+  const postbackActionId =
+    typeof payload.interactiveReplyId === 'string' && payload.interactiveReplyId.trim().length > 0
+      ? payload.interactiveReplyId.trim().slice(0, 128)
+      : undefined;
+
+  log.info(
+    { channel: 'whatsapp', messageId, senderHashPrefix: senderHash.slice(0, 32), tainted: true },
+    'Normalized inbound WhatsApp message with untrusted taint tag'
+  );
+
+  return {
+    ok: true,
+    message: {
+      channel: 'whatsapp',
+      messageId,
+      senderHash,
+      receivedAtIso: timestampRaw,
+      text: body,
+      ...(postbackActionId ? { postbackActionId } : {}),
+      tainted: true,
+      trustLevel: 'untrusted_external',
+      allowDirectMutatingTools: false,
+    },
+  };
+}
+
+export function formatWhatsAppApprovalCard(
+  actionId: string,
+  summary: string,
+  payloadHash: string
+): WhatsAppApprovalCard {
+  return {
+    channel: 'whatsapp',
+    type: 'interactive',
+    actionId,
+    payloadHash,
+    bodyText: `Please confirm before I proceed: ${summary.trim().slice(0, 240)}`,
+    buttons: [
+      { id: `approve:${actionId}`, title: 'Approve' },
+      { id: `decline:${actionId}`, title: 'Decline' },
+    ],
+  };
+}
+
+export function buildWhatsAppOutboundPayload(
+  recipient: string,
+  text: string,
+  verifiedApprovalHash: string
+): WhatsAppOutboundPayload {
+  if (!verifiedApprovalHash || verifiedApprovalHash.length < 32) {
+    throw new Error('WhatsApp outbound send blocked: missing verified approval hash');
+  }
+  return {
+    messaging_product: 'whatsapp',
+    to: recipient.trim(),
+    type: 'text',
+    text: { body: sanitizeInboundText(text) },
+    approvalProofHash: verifiedApprovalHash,
+  };
+}

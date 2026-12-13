@@ -20,6 +20,10 @@
 
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
 import {
+  bridgeOutboundToolCheck,
+  isUnifiedActionGateEnabled,
+} from '../../services/actions/index.js';
+import {
   isOutreachConfirmOn,
   testAccountReply,
   withOutreachConfirmation,
@@ -156,6 +160,90 @@ async function canonTargetRefusal(
 
 /** Marks a definition already wrapped by withCallerChecks. */
 const CHECKED = Symbol.for('ferni.outbound-caller-checks');
+/** Tracks definitions already wrapped by withUnifiedActionGate. */
+const actionGatedDefs = new WeakSet<ToolDefinition>();
+
+/**
+ * External send/write tools outside OUTBOUND_TOOLS that are gated when
+ * UNIFIED_ACTION_GATE=on (calendar provider writes, family check-ins,
+ * automations, owner outreach/scheduling, OpenClaw channels, smart locks).
+ */
+const ACTION_GATE_EXTRA_TOOLS: ReadonlySet<string> = new Set([
+  'createCalendarEvent',
+  'updateCalendarEvent',
+  'deleteCalendarEvent',
+  'scheduleEventNatural',
+  'blockRecoveryTime',
+  'sendMeetingInvite',
+  'scheduleFamilyCheckin',
+  'triggerAutomation',
+  'sendImmediateOutreach',
+  'callUser',
+  'sendMessageNow',
+  'scheduleMessage',
+  'scheduleCall',
+  'scheduleEmail',
+  'sendWhatsApp',
+  'sendTelegram',
+  'sendDiscord',
+  'sendSlack',
+  'sendMessageChannel',
+  'controlLock',
+]);
+
+const ACTION_GATE_EXTRA_LOWER: ReadonlySet<string> = new Set(
+  [...ACTION_GATE_EXTRA_TOOLS].map((id) => id.toLowerCase())
+);
+
+/**
+ * Generic spoken-confirmation spec for Class B external write/send tools
+ * (`ACTION_GATE_EXTRA_TOOLS`) activated only when `UNIFIED_ACTION_GATE=on`.
+ */
+function extraActionGateConfirmSpec(toolId: string): ConfirmSpec {
+  return {
+    prepare: async (args) => {
+      const label =
+        typeof args.title === 'string' && args.title.trim()
+          ? `${toolId}: "${args.title.trim()}"`
+          : typeof args.summary === 'string' && args.summary.trim()
+            ? `${toolId}: "${args.summary.trim()}"`
+            : toolId;
+      return { args, readBack: label };
+    },
+  };
+}
+
+/**
+ * Wraps a Class B external write/send tool so legacy execution is byte-identical
+ * when `UNIFIED_ACTION_GATE` is off (zero extra `def.create(ctx)` work), and lazily
+ * activates `withCallerChecks` + `withOutreachConfirmation` (including `UnifiedActionGate`)
+ * only when `UNIFIED_ACTION_GATE=on`.
+ */
+function withExtraActionGate(def: ToolDefinition): ToolDefinition {
+  if (actionGatedDefs.has(def)) return def;
+  const spec = extraActionGateConfirmSpec(def.id);
+  const gatedDef = withCallerChecks(withOutreachConfirmation(def, spec));
+  const wrapped: ToolDefinition = {
+    ...def,
+    create: (ctx: ToolContext): Tool => {
+      const rawTool = def.create(ctx);
+      type Execute = (a: unknown, o?: unknown) => Promise<unknown>;
+      const rawExec = (rawTool as { execute: Execute }).execute.bind(rawTool);
+      let gatedExec: Execute | null = null;
+      const run = async (args: Record<string, unknown>, opts?: unknown): Promise<unknown> => {
+        if (!isUnifiedActionGateEnabled()) return rawExec(args, opts);
+        if (!gatedExec) {
+          const gatedTool = gatedDef.create(ctx);
+          gatedExec = (gatedTool as { execute: Execute }).execute.bind(gatedTool);
+        }
+        return gatedExec(args, opts);
+      };
+      return { ...rawTool, execute: run } as Tool;
+    },
+  };
+  actionGatedDefs.add(wrapped);
+  return wrapped;
+}
 
 /**
  * Before the confirm gate: a caller with no account reaches nobody, and no one
@@ -192,9 +280,15 @@ function withCallerChecks(def: ToolDefinition): ToolDefinition {
 
 /** The definition, wrapped to wait for the caller's yes if it reaches a third party. */
 export function gateOutboundTool(def: ToolDefinition): ToolDefinition {
-  if ((def as unknown as Record<symbol, unknown>)[CHECKED]) return def;
+  if ((def as unknown as Record<symbol, unknown>)[CHECKED] || actionGatedDefs.has(def)) return def;
   const spec = Object.hasOwn(OUTBOUND_TOOLS, def.id) ? OUTBOUND_TOOLS[def.id] : undefined;
-  return spec ? withCallerChecks(withOutreachConfirmation(def, spec)) : def;
+  if (spec) {
+    return withCallerChecks(withOutreachConfirmation(def, spec));
+  }
+  if (ACTION_GATE_EXTRA_TOOLS.has(def.id)) {
+    return withExtraActionGate(def);
+  }
+  return def;
 }
 
 /** Names the executor path (agents/shared/tool-executors) runs that reach a third party. */
@@ -216,12 +310,20 @@ export function outboundDispatchRefusal(
   userId: string | undefined,
   args: Record<string, unknown> = {}
 ): string | null {
-  if (!DISPATCH_OUTBOUND.has(fn.toLowerCase())) return null;
-  const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === fn.toLowerCase());
-  if (spec?.[1].applies && !spec[1].applies(args)) return null; // e.g. a reminder to the owner
+  const lower = fn.toLowerCase();
+  const inDispatch = DISPATCH_OUTBOUND.has(lower);
+  const gateOn = isUnifiedActionGateEnabled();
+  const isSetReminder = gateOn && lower === 'setreminder';
+  const inExtraGate = gateOn && ACTION_GATE_EXTRA_LOWER.has(lower);
+  if (!inDispatch && !inExtraGate && !isSetReminder) return null;
+  const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === lower);
+  const appliesSpec = spec?.[1] ?? (isSetReminder ? reminderConfirm : undefined);
+  if (appliesSpec?.applies && !appliesSpec.applies(args)) return null; // e.g. a reminder to the owner
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;
+  const bridged = bridgeOutboundToolCheck({ toolId: fn, userId: userId ?? '', args });
+  if (bridged.delegated) return bridged.refusal;
   if (!isOutreachConfirmOn()) return null;
   return 'Nothing was sent: I can only call, text or email someone after the caller says yes on a live call.';
 }

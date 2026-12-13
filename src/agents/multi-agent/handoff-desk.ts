@@ -32,11 +32,13 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { containsContactData } from '../../memory/index.js';
 import { pendingFor } from '../../tools/domains/communication/outreach/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { silentWhisperBusEnabled } from '../cognition/whisper-bus/index.js';
 import { TOOL_REFUSAL } from '../personas/action-claims.js';
 import { toSecondPerson } from './arrival-reason.js';
 import { topicWords } from './caller-words.js';
 import { arrivalLine, personaFirstName, readConversation } from './handoff-brief.js';
 import { preBriefSpecialist } from './handoff-fast-arrival.js';
+import { writeLivePreBriefing } from './pre-briefing-writer.js';
 
 const log = createLogger({ module: 'HandoffDesk' });
 
@@ -287,8 +289,28 @@ export function arrivalFromDesk(
 export async function briefFromDesk(
   desk: HandoffDesk | null,
   userId: string | undefined,
-  request: { targetPersonaId: string; conversationSummary?: string }
+  request: { targetPersonaId: string; conversationSummary?: string },
+  from?: { personaId?: string; session?: unknown; env?: Env }
 ): ReturnType<typeof preBriefSpecialist> {
+  if (silentWhisperBusEnabled(from?.env)) {
+    const live = await writeLivePreBriefing({
+      userId,
+      fromPersonaId: desk?.fromPersonaId ?? from?.personaId ?? 'ferni',
+      targetPersonaId: request.targetPersonaId,
+      desk,
+      conversationSummary: request.conversationSummary,
+      session: from?.session as object | undefined,
+      sanitizeText: withoutContactData,
+      env: from?.env,
+    });
+    if (live) {
+      const summary =
+        [desk ? formatDesk(desk) : undefined, live.whisperBlock, request.conversationSummary]
+          .filter(Boolean)
+          .join('\n\n') || undefined;
+      return { preBriefing: live.preBriefing, summary };
+    }
+  }
   if (!desk) {
     return preBriefSpecialist(userId, request.targetPersonaId, request.conversationSummary);
   }
