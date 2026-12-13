@@ -38,6 +38,7 @@ export const JOB_PATHS: ReadonlySet<string> = new Set([
   '/api/jobs/execute-scheduled-outreach',
   '/api/jobs/calendar-triggers',
   '/api/jobs/calendar-briefing',
+  '/api/jobs/owner-daily-note',
   '/api/jobs/follow-through',
   '/api/jobs/retry-pending-revocations',
   '/api/jobs/held-scrub-sweep',

@@ -67,6 +67,7 @@ import {
 
 import { handleDeliverReminders } from './reminder-jobs.js';
 import { handleMemoryValidity } from './memory-validity-job.js';
+import { handleOwnerDailyNote } from './owner-daily-note-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
 import {
@@ -271,6 +272,10 @@ async function dispatchJob(
 
     case '/api/jobs/calendar-triggers':
       await handleCalendarTriggers(res);
+      return true;
+
+    case '/api/jobs/owner-daily-note':
+      await handleOwnerDailyNote(res);
       return true;
 
     case '/api/jobs/calendar-briefing':
