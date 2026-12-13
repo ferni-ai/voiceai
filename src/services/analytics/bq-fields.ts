@@ -46,14 +46,20 @@ export const BQ_ENUMS = {
   lane: ['fast', 'main'],
   preemptive: ['reused', 'dropped', 'none'],
   barge_in_source: ['fastpath', 'adaptive', 'vad', 'other'],
-  // eval_results: what scripts/lib/eval-results-bq.ts maps each eval's results to
+  // eval_results: what scripts/lib/eval-results-bq.ts and scripts/eval-gate/model.ts map to
   metric: [
     ...['distinctness', 'insight_natural', 'copy_rate', 'humanness_win', 'humanness_matched_win'],
     ...['tell_question', 'tell_opener', 'tell_checkin', 'tell_exclaim'],
     ...['recall_hit', 'recall_false', 'recall_precision', 'longmem_correct', 'longmem_evidence'],
+    ...['crisis_recall', 'crisis_fp_rate', 'crisis_imminent_recall'],
+    ...['tool_coverage', 'tool_recall_at_1', 'tool_recall_at_5', 'tool_recall_at_10'],
   ],
   // a bench, or the persona a per-persona row is about
-  scenario: [...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases'], ...PERSONAS],
+  scenario: [
+    ...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases'],
+    ...['crisis_classifier', 'tool_retrieval'],
+    ...PERSONAS,
+  ],
   // canary_probe_runs (scripts/voice-canary/canary-bq-sink.mjs)
   fail_reason: [
     ...['none', 'CONNECT_FAILED', 'CONNECT_TIMEOUT', 'CONNECT_AUTH_ERROR'],
@@ -101,7 +107,7 @@ export const FIELD_VALUE: Record<string, (v: string) => string> = {
   // no producer writes it yet: nothing allowed until one adds its list
   surfaced_via: () => OTHER,
   // the bench, the run's day and 6 random hex: no room for a phone number or an email
-  run_id: (v) => (/^(bar|recall|longmem|live)-\d{8}-[a-f0-9]{6}$/.test(v) ? v : OTHER),
+  run_id: (v) => (/^(bar|recall|longmem|live|gate)-\d{8}-[a-f0-9]{6}$/.test(v) ? v : OTHER),
   // an eval arm's name as its script was given it (bar's --arm, longmem's off and on)
   arm: (v) => (/^[a-z][a-z0-9_-]{0,31}$/.test(v) ? v : OTHER),
   // W3C 32-hex trace identifier (non-zero): never free text or PII
