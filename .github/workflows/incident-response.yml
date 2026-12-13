@@ -35,6 +35,12 @@ on:
           - medium
           - low
 
+permissions: {}
+
+concurrency:
+  group: incident-response-${{ inputs.service }}
+  cancel-in-progress: false
+
 env:
   GCP_REGION: us-central1
 
@@ -42,6 +48,7 @@ jobs:
   triage:
     name: Incident Triage
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       action: ${{ steps.triage.outputs.action }}
 
@@ -96,6 +103,7 @@ jobs:
     name: Execute Response
     needs: triage
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Its own group (shared with rollback.yml), not deploy-production's: GitHub
     # keeps one pending run per group, so a later deploy would replace (cancel)
     # a pending rollback. A rollback freezes deploys instead.
@@ -279,6 +287,7 @@ jobs:
     name: Verify Resolution
     needs: [triage, respond]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Wait for changes to propagate

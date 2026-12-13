@@ -18,12 +18,18 @@
  */
 
 import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
+import {
+  assembleCacheStablePrompt,
+  cacheWarmPrimaryEnabled,
+} from '../model-provider/prefix-cache.js';
 import type { PromptModuleConfig } from '../model-provider/types.js';
 
 type Env = Record<string, string | undefined>;
 
 export function stablePrefixEnabled(env: Env = process.env): boolean {
-  return env.PROMPT_STABLE_PREFIX === 'on' || llmContextCacheEnabled(env);
+  return (
+    env.PROMPT_STABLE_PREFIX === 'on' || llmContextCacheEnabled(env) || cacheWarmPrimaryEnabled(env)
+  );
 }
 
 /**
@@ -41,6 +47,9 @@ export function composeAgentInstructions(
   // The prompt-load fallback sets both levels to the same text.
   if (!base || base === personaPrompt.trim()) return personaPrompt;
   const { stableBase, env = process.env } = options;
+  if (cacheWarmPrimaryEnabled(env)) {
+    return assembleCacheStablePrompt(personaPrompt, modelBaseInstructions, stableBase).prompt;
+  }
   if (stableBase && stablePrefixEnabled(env) && modelBaseInstructions.startsWith(stableBase)) {
     const callSpecific = modelBaseInstructions.slice(stableBase.length).trim();
     const head = `${stableBase.trim()}\n\n---\n\n${personaPrompt}`;

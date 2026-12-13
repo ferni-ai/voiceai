@@ -23,6 +23,7 @@ import {
   beginCrisisRead,
   crisisTurnKey,
   holdForCrisis,
+  markCrisisConfirmed,
   resetCrisisMemoryHold,
 } from '../../utils/crisis-memory-hold.js';
 import { errorFields } from '../../utils/error-class.js';
@@ -133,6 +134,7 @@ export function notePatternRisk(
   read: { indicators: readonly string[] },
   now = Date.now()
 ): void {
+  markCrisisConfirmed(sessionId);
   noteRisk(sessionId, now, undefined, !abuseOnlyRead(read));
   noteAbuseRead(sessionId, read, now);
 }
