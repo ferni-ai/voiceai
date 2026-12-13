@@ -7,8 +7,16 @@
  * Two caller turns run through the real retrieveForTurn, hybridSearch, searchMemories, embed(),
  * FirestoreVectorStore and its search cache. Only the embedding model, Firestore's findNearest
  * and the keyword legs are fakes. Fictional caller and facts.
+ *
+ * The modules under test are imported fresh for each test (vi.resetModules, then import()), so
+ * the mocks below apply even when another test file already loaded the real modules in the same
+ * module space (vitest --no-isolate), and the module-level state (the search cache, the
+ * embedding provider, the surfacing history) starts empty. afterAll drops the mocked instances
+ * so the next file in that space does not get them.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EmbeddingProvider } from '../../embeddings.js';
+import type { FirestoreVectorStore } from '../../firestore-vector-store/core.js';
 import type { TurnMemoryLogFields, TurnMemoryLogInput } from '../turn-memory-log.js';
 
 const fake = vi.hoisted(() => ({
@@ -57,10 +65,22 @@ vi.mock('../turn-memory-log.js', async (importOriginal) => {
   };
 });
 
-import { FirestoreVectorStore } from '../../firestore-vector-store/core.js';
-import { resetVectorSearchCache } from '../../firestore-vector-store/search-cache.js';
-import { EmbeddingProvider, setEmbeddingProvider } from '../../embeddings.js';
-import { clearSessionSurfacingHistory, retrieveForTurn } from '../turn-memory-retrieval.js';
+/** The modules under test, imported fresh for each test after vi.resetModules(). */
+async function loadModules() {
+  const [core, cache, embeddings, retrieval] = await Promise.all([
+    import('../../firestore-vector-store/core.js'),
+    import('../../firestore-vector-store/search-cache.js'),
+    import('../../embeddings.js'),
+    import('../turn-memory-retrieval.js'),
+  ]);
+  return {
+    FirestoreVectorStore: core.FirestoreVectorStore,
+    resetVectorSearchCache: cache.resetVectorSearchCache,
+    setEmbeddingProvider: embeddings.setEmbeddingProvider,
+    clearSessionSurfacingHistory: retrieval.clearSessionSurfacingHistory,
+    retrieveForTurn: retrieval.retrieveForTurn,
+  };
+}
 
 const CALLER = 'caller-4845';
 const SESSION = 'call-4845';
@@ -81,7 +101,7 @@ const FIXTURE_DIMENSIONS = 3;
 const FIXTURE_MODEL = 'fixture-3d';
 
 /** The embedding model: a fixed vector per fixture text, and every text it was asked for. */
-class FixtureEmbeddings extends EmbeddingProvider {
+class FixtureEmbeddings implements EmbeddingProvider {
   readonly seen: string[] = [];
   get dimensions(): number {
     return FIXTURE_DIMENSIONS;
@@ -101,8 +121,8 @@ class FixtureEmbeddings extends EmbeddingProvider {
 }
 
 /** The real store over a fake Firestore whose findNearest records each query vector. */
-function storeOverFacts(): FirestoreVectorStore {
-  const store = new FirestoreVectorStore({ embeddingDimension: 3 });
+function storeOverFacts(Store: typeof FirestoreVectorStore): FirestoreVectorStore {
+  const store = new Store({ embeddingDimension: 3 });
   const collection = {
     where: function () {
       return this;
@@ -119,27 +139,34 @@ function storeOverFacts(): FirestoreVectorStore {
   return store;
 }
 
-const turn = (transcript: string, turnNumber: number) =>
-  retrieveForTurn({ userId: CALLER, sessionId: SESSION, transcript, turnNumber });
-
 describe('per-turn memory recall searches with each turn (#4845)', () => {
+  let mod: Awaited<ReturnType<typeof loadModules>>;
   let model: FixtureEmbeddings;
+  const turn = (transcript: string, turnNumber: number) =>
+    mod.retrieveForTurn({ userId: CALLER, sessionId: SESSION, transcript, turnNumber });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
     vi.stubEnv('TURN_MEMORY_RRF_SCALE', 'on');
-    resetVectorSearchCache();
+    mod = await loadModules();
+    mod.resetVectorSearchCache();
     model = new FixtureEmbeddings();
-    setEmbeddingProvider(model);
-    fake.store = storeOverFacts();
+    mod.setEmbeddingProvider(model);
+    fake.store = storeOverFacts(mod.FirestoreVectorStore);
     fake.queryVectors = [];
     fake.lines = [];
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
-    setEmbeddingProvider(null);
-    resetVectorSearchCache();
-    clearSessionSurfacingHistory(SESSION);
+    mod.setEmbeddingProvider(null);
+    mod.resetVectorSearchCache();
+    mod.clearSessionSurfacingHistory(SESSION);
+  });
+
+  afterAll(() => {
+    fake.store = null;
+    vi.resetModules();
   });
 
   it('a later turn searches with its own words and retrieves the fact it names', async () => {
