@@ -1146,8 +1146,8 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       if (handled) return;
     }
 
-    // Cognitive memories routes
-    if (pathname.startsWith('/api/cognitive')) {
+    // Cognitive memories & Memory Lane routes
+    if (pathname.startsWith('/api/cognitive') || pathname.startsWith('/api/memories')) {
       const handled = await handleMemoriesRoutes(req, res, pathname, parsedUrl);
       if (handled) return;
     }

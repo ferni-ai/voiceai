@@ -81,13 +81,11 @@ import {
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parsePositiveInt, sendError, sendJSON } from './helpers.js';
+import { handleObservabilitySreRoutes, isAdminPath } from './observability-sre-routes.js';
 
 const log = createLogger({ module: 'ObservabilityAPI' });
 
-// ============================================================================
-// TOOL INTELLIGENCE OBSERVABILITY
-// Buffer for tool selection events (for dashboard and debugging)
-// ============================================================================
+// Tool intelligence event ring buffer (for dashboard and debugging)
 
 interface ToolIntelligenceEvent {
   type: string;
@@ -512,10 +510,9 @@ export async function handleObservabilityRoutes(
     return true;
   }
 
-  // Writes (clear) and the routing dashboard (every caller's routes) require admin access;
-  // other reads require a sign-in, and `viewer` decides what per-caller rows they may see
+  // Writes and admin-only observability routes require requireAdmin; others require requireAuth
   const viewer =
-    req.method === 'POST' || pathname === '/api/observability/routing-dashboard'
+    req.method === 'POST' || isAdminPath(pathname)
       ? await requireAdmin(req, res)
       : await requireAuth(req, res, { allowDevMode: true });
   if (!viewer) return true;
@@ -524,6 +521,8 @@ export async function handleObservabilityRoutes(
   const windowMinutes = getWindowMinutes(url);
 
   try {
+    if (await handleObservabilitySreRoutes(req, res, pathname, url)) return true;
+
     // GET /api/observability - Full snapshot
     if (pathname === '/api/observability' && req.method === 'GET') {
       const snapshot = observabilityHub.getSnapshot(windowMinutes);

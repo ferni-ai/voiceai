@@ -17,7 +17,7 @@ public struct AliveUniforms: Equatable, Sendable {
     public var gaze = SIMD4<Float>(0, 0, 0, 0)         // left eye gaze xy, right eye gaze xy
     public var eyes = SIMD4<Float>(1, 1, 1, 1)         // left eye scale xy, right eye scale xy
     public var arch = SIMD4<Float>(0, 0, 0.2, 0)       // arch left, arch right, halo, shear
-    public var ring = SIMD4<Float>(0, 1, 0, 0)         // ring y offset, ring scale, guest arch, -
+    public var ring = SIMD4<Float>(0, 1, 0, 0)         // ring y offset, ring scale, guest arch, rain shimmer
     public var fly = SIMD4<Float>(0, 0, 0, 0)          // firefly position, glow
     public var guest = SIMD4<Float>(0, 0, 0, 0)        // teammate position xy, scale, visible
     public var guestEye = SIMD4<Float>(0, 0, 0, 1)     // teammate gaze xy, blink, squash
@@ -25,10 +25,11 @@ public struct AliveUniforms: Equatable, Sendable {
     public var lids = SIMD4<Float>(0.1, 0.1, 0.06, 0.06) // top left, top right, bottom left, bottom right
     public var poke = SIMD4<Float>(0, 0.3, 0.95, 0)    // where Ferni was touched (dir), amount
     public var tear = SIMD4<Float>(0, 0, 0, 0)         // tear progress left/right, alpha left/right
+    public var atmosphere = SIMD4<Float>(0, 0, 0, 0)   // weather/circadian tint (linear rgb), strength
 
     public init() {}
 
-    static let slots = 21
+    static let slots = 22
 }
 
 /// The ray-marched Ferni from the owner's alive prototype (WebGL), in Metal:
@@ -45,7 +46,7 @@ public enum AliveShader {
 using namespace metal;
 
 struct U {
-  float4 res, body, bg0, bg1, glowCol, key, rim, fill, pos, lean, gaze, eyes, arch, ring, fly, guest, guestEye, guestCol, lids, poke, tear;
+  float4 res, body, bg0, bg1, glowCol, key, rim, fill, pos, lean, gaze, eyes, arch, ring, fly, guest, guestEye, guestCol, lids, poke, tear, atmosphere;
 };
 
 struct Ctx {
@@ -172,6 +173,12 @@ fragment float4 aliveFragment(VOut in [[stage_in]], constant U& u [[buffer(0)]])
   // scaled down until it shows no more than in light mode: never a target outline (gap 8).
   light += u.glowCol.xyz * u.arch.z * (0.55 * exp(-pow((dr - ringR) / 0.028, 2.0)) * mix(0.8, 0.1, dark)
                                        + 0.18 * exp(-pow((dr - ringR) / 0.12, 2.0)) * mix(0.8, 0.25, dark));
+  if (u.atmosphere.w > 0.001) {
+    float shimmer = u.ring.w > 0.001
+      ? 1.0 + 0.14 * sin(uv.x * 11.0 + u.res.z * 0.9) * cos(uv.y * 9.0 - u.res.z * 0.7) * u.ring.w
+      : 1.0;
+    light += u.atmosphere.xyz * (0.04 + 0.12 * exp(-d0 * d0 * 0.28)) * u.atmosphere.w * shimmer * mix(0.65, 1.0, dark);
+  }
   float shade = 0.0;
   float floorY = -1.18;
   if (rd.y < 0.0) {

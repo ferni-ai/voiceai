@@ -346,6 +346,25 @@ const RELATIONSHIP_FLAVORS = {
   ],
 };
 
+/** Fold a normalized first name into the opener phrase when triggered, with no extra breaks/tags. */
+function maybeFoldName(openerText: string, rawName: string | undefined, chance: number): string {
+  const first = rawName && Math.random() < chance ? (rawName.trim().split(/\s+/)[0] ?? '') : '';
+  if (!first) return openerText;
+  const name =
+    first !== first.toLowerCase() && first !== first.toUpperCase()
+      ? first
+      : first
+          .toLowerCase()
+          .replace(/(^|['’-])(\p{L})/gu, (_, p: string, c: string) => p + c.toUpperCase());
+  if (/\b(?:hey|hi|hiya|hello)[.!]$/i.test(openerText))
+    return openerText.replace(/([.!])$/, ` ${name}$1`);
+  if (/,\s*friend([.!?])$/i.test(openerText))
+    return openerText.replace(/,\s*friend([.!?])$/i, `, ${name}$1`);
+  return /[.!?]$/.test(openerText)
+    ? openerText.replace(/([.!?])$/, `, ${name}$1`)
+    : `${openerText}, ${name}`;
+}
+
 /**
  * Get time period from hour
  */
@@ -450,8 +469,7 @@ function buildDynamicFerniGreeting(ctx?: GreetingContext): string {
   // Maybe add flavor based on relationship depth
   const flavors = RELATIONSHIP_FLAVORS[relationshipStage] || [];
   const flavor = flavors.find((f) => Math.random() < (f as { chance: number }).chance) as
-    | { text: string; speed?: number; emotion?: string }
-    | undefined;
+    { text: string; speed?: number; emotion?: string } | undefined;
 
   // =========================================================================
   // SIMPLE MODE: Minimal SSML, let Cartesia shine
@@ -518,11 +536,16 @@ function buildDynamicFerniGreeting(ctx?: GreetingContext): string {
     greeting += `<speed ratio="${openerSpeed}"/>`;
   }
 
-  // Apply emotion
-  greeting += `<emotion value="${openerEmotion}"/>`;
-
-  // The opener word itself
-  greeting += opener.text;
+  // Apply emotion and opener (folding the user's name inline avoids a standalone context-reset chunk)
+  const nameChance =
+    relationshipStage === 'trusted_advisor'
+      ? 0.45
+      : relationshipStage === 'friend'
+        ? 0.35
+        : relationshipStage === 'acquaintance'
+          ? 0.25
+          : 0;
+  greeting += `<emotion value="${openerEmotion}"/>${maybeFoldName(opener.text, context.userName, nameChance)}`;
 
   // 3. BREATHING PAUSE after opener
   // Longer for half-started openers (feels like gathering thought)
@@ -558,25 +581,7 @@ function buildDynamicFerniGreeting(ctx?: GreetingContext): string {
     }
   }
 
-  // 5. NAME RECOGNITION - Special warmth when we know their name
-  // Higher chance for trusted relationships, with recognition-style pacing
-  const nameChance =
-    relationshipStage === 'trusted_advisor'
-      ? 0.45
-      : relationshipStage === 'friend'
-        ? 0.35
-        : relationshipStage === 'acquaintance'
-          ? 0.25
-          : 0;
-  if (context.userName && Math.random() < nameChance) {
-    // The pause before the name creates recognition feel
-    greeting += '<break time="60ms"/>';
-    // Name with slight warmth - not rushed
-    greeting += `<speed ratio="0.92"/><emotion value="affectionate"/>${context.userName}.<break time="100ms"/>`;
-    greeting += '<speed ratio="1.0"/>';
-  }
-
-  // 6. MICRO-HESITATION before question (~20%)
+  // 5. MICRO-HESITATION before question (~20%)
   // Makes it feel like gathering thought, not scripted
   if (middle.text && Math.random() < 0.2 && !middle.hasHesitation) {
     greeting += pick(MICRO_HESITATIONS.beforeQuestion);
@@ -685,9 +690,12 @@ function buildHumanizedGreeting(
   const volume = opener.volume ?? (isLateNight ? 0.9 : 1.0);
   const emotion = opener.emotion || options.defaultEmotion;
 
+  const relationshipStage = ctx.relationshipStage || 'friend';
+  const adjustedNameChance =
+    relationshipStage === 'trusted_advisor' ? options.nameChance * 1.5 : options.nameChance;
   if (volume !== 1.0) greeting += `<volume ratio="${volume}"/>`;
   if (speed !== 1.0) greeting += `<speed ratio="${speed}"/>`;
-  greeting += `<emotion value="${emotion}"/>${opener.text}`;
+  greeting += `<emotion value="${emotion}"/>${maybeFoldName(opener.text, ctx.userName, adjustedNameChance)}`;
 
   // Breathing pause
   const breathingPause = opener.halfStarted ? 140 : 100;
@@ -696,14 +704,6 @@ function buildHumanizedGreeting(
   // Reset to normal pace
   if (speed !== 1.0) greeting += '<speed ratio="1.0"/>';
   if (volume !== 1.0) greeting += '<volume ratio="1.0"/>';
-
-  // Name recognition
-  const relationshipStage = ctx.relationshipStage || 'friend';
-  const adjustedNameChance =
-    relationshipStage === 'trusted_advisor' ? options.nameChance * 1.5 : options.nameChance;
-  if (ctx.userName && Math.random() < adjustedNameChance) {
-    greeting += `<break time="50ms"/>${ctx.userName}.<break time="80ms"/>`;
-  }
 
   // Question
   if (middle) {
@@ -1070,7 +1070,7 @@ function buildDynamicJoelGreeting(ctx?: GreetingContext): string {
   const openers = {
     earlyMorning: [
       { text: 'Hey!', emotion: 'happy', energy: 'warm', speed: 0.92 },
-      { text: 'Morning.', emotion: 'affectionate', energy: 'calm', speed: 0.90 },
+      { text: 'Morning.', emotion: 'affectionate', energy: 'calm', speed: 0.9 },
       { text: 'Oh— hey.', emotion: 'curious', energy: 'warm', speed: 0.92, halfStarted: true },
     ],
     morning: [
@@ -1084,37 +1084,37 @@ function buildDynamicJoelGreeting(ctx?: GreetingContext): string {
       { text: 'Oh, good.', emotion: 'happy', energy: 'warm', speed: 0.94, halfStarted: true },
     ],
     evening: [
-      { text: 'Hey.', emotion: 'affectionate', energy: 'calm', speed: 0.90 },
+      { text: 'Hey.', emotion: 'affectionate', energy: 'calm', speed: 0.9 },
       { text: '...hey.', emotion: 'affectionate', energy: 'calm', speed: 0.88, halfStarted: true },
       { text: 'Evening.', emotion: 'affectionate', energy: 'calm', speed: 0.88 },
     ],
     lateNight: [
-      { text: 'Hey.', emotion: 'affectionate', energy: 'calm', speed: 0.86, volume: 0.90 },
-      { text: '...hey.', emotion: 'sympathetic', energy: 'calm', speed: 0.84, volume: 0.88, halfStarted: true },
-      { text: 'Can\'t sleep either, huh?', emotion: 'affectionate', energy: 'calm', speed: 0.84, volume: 0.88 },
+      { text: 'Hey.', emotion: 'affectionate', energy: 'calm', speed: 0.86, volume: 0.9 },
+      {
+        text: '...hey.',
+        emotion: 'sympathetic',
+        energy: 'calm',
+        speed: 0.84,
+        volume: 0.88,
+        halfStarted: true,
+      },
+      {
+        text: "Can't sleep either, huh?",
+        emotion: 'affectionate',
+        energy: 'calm',
+        speed: 0.84,
+        volume: 0.88,
+      },
     ],
   };
 
   const middles = {
-    neutral: [
-      'What\'s on your mind?',
-      'How are you doing?',
-      'What\'s going on?',
-      'Talk to me.',
-    ],
-    hadHardTime: [
-      'What\'s going on?',
-      'Talk to me.',
-      'How are you holding up?',
-    ],
-    lateNight: [
-      'Something weighing on you?',
-      'What\'s keeping you up?',
-      'What\'s on your mind?',
-    ],
+    neutral: ["What's on your mind?", 'How are you doing?', "What's going on?", 'Talk to me.'],
+    hadHardTime: ["What's going on?", 'Talk to me.', 'How are you holding up?'],
+    lateNight: ['Something weighing on you?', "What's keeping you up?", "What's on your mind?"],
     returningAfterLongTime: [
-      'I\'ve been thinking about you.',
-      'It\'s good to hear from you.',
+      "I've been thinking about you.",
+      "It's good to hear from you.",
       'How have you been?',
     ],
   };
@@ -1132,8 +1132,8 @@ function buildDynamicJoelGreeting(ctx?: GreetingContext): string {
 
   return buildHumanizedGreeting('joel-dickson', opener, middle, context, {
     defaultEmotion: 'happy',
-    nameChance: 0.30,
-    breathChance: 0.20,
+    nameChance: 0.3,
+    breathChance: 0.2,
     landingDuration: { min: 380, max: 520 },
   });
 }
@@ -1259,9 +1259,10 @@ function buildDynamicNayanGreeting(ctx?: GreetingContext): string {
   const volume = opener.volume ?? (isLateNight ? 0.85 : 0.92);
   const emotion = opener.emotion || 'affectionate';
 
+  const nameChance = (context.relationshipStage || 'friend') === 'trusted_advisor' ? 0.3 : 0;
   if (volume !== 1.0) greeting += `<volume ratio="${volume}"/>`;
   greeting += `<speed ratio="${speed}"/>`;
-  greeting += `<emotion value="${emotion}"/>${opener.text}`;
+  greeting += `<emotion value="${emotion}"/>${maybeFoldName(opener.text, context.userName, nameChance)}`;
 
   // Longer breathing pause - Nayan takes his time
   const breathingPause = opener.halfStarted ? 220 : 180;
@@ -1270,12 +1271,6 @@ function buildDynamicNayanGreeting(ctx?: GreetingContext): string {
   // Reset to slightly slow (Nayan never rushes)
   greeting += '<speed ratio="0.9"/>';
   if (volume !== 1.0) greeting += '<volume ratio="0.95"/>';
-
-  // Name recognition - extra warm for Nayan
-  const relationshipStage = context.relationshipStage || 'friend';
-  if (context.userName && relationshipStage === 'trusted_advisor' && Math.random() < 0.3) {
-    greeting += `<break time="80ms"/><emotion value="affectionate"/>${context.userName}.<break time="150ms"/>`;
-  }
 
   // Question (if any)
   if (middle) {

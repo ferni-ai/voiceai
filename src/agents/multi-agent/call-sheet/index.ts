@@ -24,6 +24,7 @@ import { flagOn } from '../../../config/env-flag.js';
 import { renderPersonModel } from '../../../intelligence/person-model/index.js';
 import { isMemberIdentity } from '../../../services/identity/member-identity.js';
 import { isUnverifiedUserId } from '../../../services/identity/unverified-user-id.js';
+import { PERSON_MODEL_STALE_DAYS } from '../../../services/stores/person-model-store.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { outboundPartiesFor } from '../../shared/outbound-opener.js';
 import { ownerProvenHere } from '../recent-texts-awareness.js';
@@ -34,16 +35,13 @@ const log = createLogger({ module: 'call-sheet' });
 
 /** How long the reads may run before the load gives up (logged as late). */
 const SHEET_BUDGET_MS = 1500;
-/**
- * The job rebuilds every sheet daily (its hash includes the UTC day), so a sheet this old
- * missed two nightly runs or more: dates and open items have drifted. Stricter than the
- * render's per-section rule, which keeps a quiet caller's sections for a week.
- */
-const STALE_DAYS = 3;
 /** The in-call cap: whole sections drop from the bottom of the sheet past it. */
 const MAX_SHEET_CHARS = 1500;
 
 const DAY_MS = 86_400_000;
+
+const isValidGeneration = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 type Skip =
   | 'not_member'
@@ -85,12 +83,16 @@ async function load(userId: string, ports: CallSheetPorts, now: () => Date): Pro
   ]);
   if (minorCare) return { skip: 'minor_care' };
   if (crisis) return { skip: 'crisis' };
+  if (forgotten.topics === null || !isValidGeneration(forgotten.generation)) {
+    return { skip: 'forgotten_unreadable' };
+  }
   if (!sheet) return { skip: 'no_sheet' };
-  if (forgotten.topics === null) return { skip: 'forgotten_unreadable' };
-  if (forgotten.generation > sheet.forgetGeneration) return { skip: 'forgotten_since_build' };
+  if (!isValidGeneration(sheet.forgetGeneration) || forgotten.generation > sheet.forgetGeneration) {
+    return { skip: 'forgotten_since_build' };
+  }
   const at = now();
   const age = at.getTime() - Date.parse(sheet.builtAt);
-  if (!(age >= 0 && age < STALE_DAYS * DAY_MS)) return { skip: 'stale' };
+  if (!(age >= 0 && age < PERSON_MODEL_STALE_DAYS * DAY_MS)) return { skip: 'stale' };
   const text = renderPersonModel(sheet, {
     now: at,
     forgottenTopics: forgotten.topics,
@@ -107,7 +109,8 @@ function bounded(work: Promise<Loaded>): Promise<Loaded> {
     timer.unref?.();
   });
   const done = work.catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'PERSON_MODEL_READ read failed');
+    const errorName = error instanceof Error ? error.name : 'unknown';
+    log.warn({ event: 'PERSON_MODEL_READ_ERROR', errorName }, 'PERSON_MODEL_READ read failed');
     return { skip: 'failed' } as const;
   });
   return Promise.race([done, late]).finally(() => clearTimeout(timer));
@@ -153,8 +156,12 @@ export function startCallSheet(
       let reason: Skip | 'hit' = 'text' in outcome ? 'hit' : outcome.skip;
       // A hold or a forget since the load started ends it.
       if (text && ports.heldNow(sessionId)) [text, reason] = ['', 'held'];
-      if (text && 'generation' in outcome && ports.generationSeen(id) > outcome.generation)
-        [text, reason] = ['', 'forgotten_since_build'];
+      if (text && 'generation' in outcome) {
+        const seen = ports.generationSeen(id);
+        if (!isValidGeneration(seen) || seen > outcome.generation) {
+          [text, reason] = ['', 'forgotten_since_build'];
+        }
+      }
       const facts = { outcome: reason, ms: settled ? settledMs : Date.now() - started };
       log.info({ event: 'PERSON_MODEL_READ', ...facts, chars: text.length }, 'PERSON_MODEL_READ');
       return text ? callSheetBlock(text) : '';

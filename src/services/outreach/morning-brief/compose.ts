@@ -33,6 +33,13 @@ export interface MorningBriefInput {
   readonly reminders: readonly string[];
   readonly tasks: readonly string[];
   readonly commitments: readonly string[];
+  /** True when at least one open task/commitment is on its 3rd (final) check before auto-retire. */
+  readonly finalCheck?: boolean;
+  /**
+   * True when every remaining task/commitment was already surfaced and none is fresh/due today:
+   * with no events and no reminders, compose returns null (prefer silence over a nag).
+   */
+  readonly allOpenPreviouslySurfaced?: boolean;
 }
 
 /** "I'm going to send Mindy the photos" reads as "send Mindy the photos". */
@@ -169,11 +176,22 @@ export function composeMorningBriefSegments(input: MorningBriefInput): BriefSegm
     open: unique([...input.tasks, ...input.commitments].map(textItem)),
   };
   if (!lists.today.length && !lists.due.length && !lists.open.length) return null;
+  if (
+    !lists.today.length &&
+    !lists.due.length &&
+    input.allOpenPreviouslySurfaced === true &&
+    !input.finalCheck
+  ) {
+    return null;
+  }
 
   const hello = input.name ? `Morning ${input.name}, it's Alex.` : "Morning, it's Alex.";
-  const close = lists.today.length
-    ? 'Call me if you want to move anything.'
-    : 'Call me if you want a hand with any of it.';
+  const close =
+    input.finalCheck && lists.open.length
+      ? "Still on your list, or reply 'drop'?"
+      : lists.today.length
+        ? 'Call me if you want to move anything.'
+        : 'Call me if you want a hand with any of it.';
   const shown = {
     today: Math.min(lists.today.length, FIRST_TRY.today),
     due: Math.min(lists.due.length, FIRST_TRY.due),

@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "GRIEF_PATTERNS",
+    "LIFE_EVENT_PATTERNS",
+    "MARKET_PANIC_PATTERNS",
+    "buildCrisisContext"
+  ],
+  "screened": [
+    "GRIEF_PATTERNS",
+    "LIFE_EVENT_PATTERNS",
+    "MARKET_PANIC_PATTERNS",
+    "buildCrisisContext"
+  ],
+  "previouslyScreened": [
+    "GRIEF_PATTERNS",
+    "LIFE_EVENT_PATTERNS",
+    "MARKET_PANIC_PATTERNS",
+    "buildCrisisContext"
+  ]
+}

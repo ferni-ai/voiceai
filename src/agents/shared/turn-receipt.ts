@@ -392,7 +392,6 @@ export class TurnReceiptRecorder {
       log.warn({ error: String(error) }, 'turn receipt not emitted');
     }
   }
-
   private finish(endedBy: EndedBy): void {
     const turn = this.turn;
     this.turn = null;
@@ -403,6 +402,7 @@ export class TurnReceiptRecorder {
       return;
     }
     const receipt = this.build(turn, endedBy);
+    timed.stitchReceiptSpans(turn, receipt, this.opts.env);
     if (receipt.tools.handoff.result === 'stayed' && endedBy === 'listening') {
       this.warn(receipt);
       this.heldHandoff = { receipt, from: turn.personaAtStart };
@@ -410,7 +410,6 @@ export class TurnReceiptRecorder {
     }
     this.report(receipt);
   }
-
   private warn(receipt: TurnReceipt): void {
     const at = { sessionId: this.opts.sessionId, turn: receipt.turn };
     // Prod 2026-10-12: after a cut-off, LiveKit stopped adding Ferni's replies to the

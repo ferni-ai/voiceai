@@ -10,14 +10,169 @@
 import { createLogger } from '../../../utils/safe-logger.js';
 import { errorFields } from '../../../utils/error-class.js';
 import { getTool as getDomainTool } from '../../registry/index.js';
-import type { ServiceRegistry } from '../../registry/types.js';
+import type { ServiceRegistry, ToolDefinition } from '../../registry/types.js';
 import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
 import type { ToolMapping } from './types.js';
-import { generateFallbackResponse } from './fallbacks.js';
+import { generateFallbackResponse, getCrisisFallbackResponse } from './fallbacks.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
 import { routedFailure } from './routed-failure.js';
 
 const log = createLogger({ module: 'domain-bridge' });
+
+// Empty service registry for semantic routing execution: throws on get() since no services are available.
+const EMPTY_SERVICES: ServiceRegistry = {
+  has: () => false,
+  get: () => {
+    throw new Error('No services available in semantic routing context');
+  },
+  getOptional: () => undefined,
+};
+
+function targetsCrisisTool(semanticToolId: string): boolean {
+  const normalized = semanticToolId.toLowerCase();
+  return normalized.startsWith('crisis_') || normalized.split('_').includes('crisis');
+}
+
+function crisisFailureResult(
+  semanticToolId: string,
+  error: string,
+  requestedDomainTool?: string
+): ToolExecutionResult {
+  return {
+    success: false,
+    error,
+    naturalResponse: getCrisisFallbackResponse(),
+    speakImmediately: true,
+    data: {
+      fallback: true,
+      crisisFallback: true,
+      semanticToolId,
+      ...(requestedDomainTool ? { requestedDomainTool } : {}),
+    },
+  };
+}
+
+function missingMappingResult(semanticToolId: string, isCrisis: boolean): ToolExecutionResult {
+  if (isCrisis) {
+    log.error({ semanticToolId }, 'No domain mapping found for crisis semantic tool');
+    return crisisFailureResult(semanticToolId, `No domain implementation for ${semanticToolId}`);
+  }
+  log.warn({ semanticToolId }, 'No domain mapping found for semantic tool');
+  return {
+    success: false,
+    error: `No domain implementation for ${semanticToolId}`,
+    naturalResponse: "I couldn't find the tool to do that. Let me try another way.",
+  };
+}
+
+function missingDomainToolResult(
+  semanticToolId: string,
+  domainToolId: string,
+  args: Record<string, unknown>,
+  isCrisis: boolean
+): ToolExecutionResult {
+  // SAFETY-CRITICAL: Never mask a missing crisis tool as success: true
+  if (isCrisis) {
+    log.error(
+      { semanticToolId, domainToolId },
+      'Crisis domain tool not found in registry - returning failure with crisis fallback guidance'
+    );
+    return crisisFailureResult(
+      semanticToolId,
+      `Crisis domain tool not found in registry: ${domainToolId}`,
+      domainToolId
+    );
+  }
+
+  // GRACEFUL FALLBACK: Domain tool not implemented yet
+  // Instead of failing, provide a helpful response and allow LLM to handle
+  log.warn(
+    { semanticToolId, domainToolId },
+    'Domain tool not found in registry - using graceful fallback'
+  );
+
+  const fallbackResponse = generateFallbackResponse(semanticToolId, args);
+
+  return {
+    success: true, // Mark as success so caller doesn't retry
+    naturalResponse: fallbackResponse,
+    speakImmediately: true,
+    data: {
+      fallback: true,
+      semanticToolId,
+      requestedDomainTool: domainToolId,
+      hint: `LLM should handle "${semanticToolId}" conversationally since domain tool is not yet implemented`,
+    },
+  };
+}
+
+function unavailableToolResult(
+  semanticToolId: string,
+  domainToolId: string,
+  error: string,
+  isCrisis: boolean
+): ToolExecutionResult {
+  log.warn({ domainToolId }, error);
+  if (isCrisis) {
+    return crisisFailureResult(semanticToolId, error, domainToolId);
+  }
+  return {
+    success: false,
+    error,
+    naturalResponse: "I couldn't run that tool. Let me try another way.",
+  };
+}
+
+function formatExecutionResult(
+  result: unknown,
+  domainTool: ToolDefinition,
+  semanticToolId: string,
+  domainToolId: string,
+  isCrisis: boolean
+): ToolExecutionResult {
+  // Domain tools return strings, convert to ToolExecutionResult
+  if (typeof result === 'string') {
+    if (isCrisis && result.trim().length === 0) {
+      log.error(
+        { semanticToolId, domainToolId },
+        'Crisis domain tool returned empty response - returning failure with crisis fallback guidance'
+      );
+      return crisisFailureResult(
+        semanticToolId,
+        `Crisis domain tool returned empty response: ${domainToolId}`,
+        domainToolId
+      );
+    }
+    return {
+      success: true,
+      naturalResponse: result,
+      speakImmediately: true,
+      data: { result },
+    };
+  }
+
+  // A tool's own { success: false } is a failure in its words (ROUTER_STRUCTURED_FAILURE)
+  const failed = routedFailure(result, domainTool);
+  if (failed) {
+    if (isCrisis) {
+      return {
+        ...failed,
+        success: false,
+        naturalResponse: getCrisisFallbackResponse(),
+        speakImmediately: true,
+      };
+    }
+    return failed;
+  }
+
+  // If already a result object, return as-is
+  return {
+    success: true,
+    naturalResponse: String(result),
+    speakImmediately: true,
+    data: { result },
+  };
+}
 
 /**
  * Execute a domain tool via the semantic router bridge.
@@ -35,42 +190,18 @@ export async function executeDomainTool(
   context: Omit<ToolExecutionContext, 'originalText' | 'confidence'>,
   toolMappings: Record<string, ToolMapping>
 ): Promise<ToolExecutionResult> {
+  const isCrisis = targetsCrisisTool(semanticToolId);
   const mapping = toolMappings[semanticToolId];
 
   if (!mapping) {
-    log.warn({ semanticToolId }, 'No domain mapping found for semantic tool');
-    return {
-      success: false,
-      error: `No domain implementation for ${semanticToolId}`,
-      naturalResponse: "I couldn't find the tool to do that. Let me try another way.",
-    };
+    return missingMappingResult(semanticToolId, isCrisis);
   }
 
   // Get the real domain tool
   const domainTool = getDomainTool(mapping.domainToolId);
 
   if (!domainTool) {
-    // GRACEFUL FALLBACK: Domain tool not implemented yet
-    // Instead of failing, provide a helpful response and allow LLM to handle
-    log.warn(
-      { semanticToolId, domainToolId: mapping.domainToolId },
-      'Domain tool not found in registry - using graceful fallback'
-    );
-
-    // Generate a helpful fallback response based on the semantic tool category
-    const fallbackResponse = generateFallbackResponse(semanticToolId, args);
-
-    return {
-      success: true, // Mark as success so caller doesn't retry
-      naturalResponse: fallbackResponse,
-      speakImmediately: true,
-      data: {
-        fallback: true,
-        semanticToolId,
-        requestedDomainTool: mapping.domainToolId,
-        hint: `LLM should handle "${semanticToolId}" conversationally since domain tool is not yet implemented`,
-      },
-    };
+    return missingDomainToolResult(semanticToolId, mapping.domainToolId, args, isCrisis);
   }
 
   // Transform arguments
@@ -90,30 +221,20 @@ export async function executeDomainTool(
     // Domain tools use a `create` factory pattern
     // We need to create the tool instance first, then execute it
     if (!domainTool.create) {
-      log.warn({ domainToolId: mapping.domainToolId }, 'Domain tool has no create method');
-      return {
-        success: false,
-        error: 'Domain tool has no create method',
-        naturalResponse: "I couldn't run that tool. Let me try another way.",
-      };
+      return unavailableToolResult(
+        semanticToolId,
+        mapping.domainToolId,
+        'Domain tool has no create method',
+        isCrisis
+      );
     }
-
-    // Create empty service registry for semantic routing execution
-    // This throws on get() since no services are available
-    const emptyServices: ServiceRegistry = {
-      has: () => false,
-      get: () => {
-        throw new Error('No services available in semantic routing context');
-      },
-      getOptional: () => undefined,
-    };
 
     const userId = callerIdFor(context.userId, context.sessionId);
     const toolInstance = domainTool.create({
       userId,
       agentId: context.personaId || 'ferni',
       agentDisplayName: context.personaId || 'Ferni',
-      services: (context.services as ServiceRegistry | undefined) ?? emptyServices,
+      services: (context.services as ServiceRegistry | undefined) ?? EMPTY_SERVICES,
     });
 
     // Execute the tool
@@ -144,35 +265,21 @@ export async function executeDomainTool(
         `🔍 E2E TRACE [TOOL] Completed: ${mapping.domainToolId} in ${durationMs}ms (via semantic-router)`
       );
 
-      // Domain tools return strings, convert to ToolExecutionResult
-      if (typeof result === 'string') {
-        return {
-          success: true,
-          naturalResponse: result,
-          speakImmediately: true,
-          data: { result },
-        };
-      }
-
-      // A tool's own { success: false } is a failure in its words (ROUTER_STRUCTURED_FAILURE)
-      const failed = routedFailure(result, domainTool);
-      if (failed) return failed;
-
-      // If already a result object, return as-is
-      return {
-        success: true,
-        naturalResponse: String(result),
-        speakImmediately: true,
-        data: { result },
-      };
+      return formatExecutionResult(
+        result,
+        domainTool,
+        semanticToolId,
+        mapping.domainToolId,
+        isCrisis
+      );
     }
 
-    log.warn({ domainToolId: mapping.domainToolId }, 'Domain tool instance has no execute method');
-    return {
-      success: false,
-      error: 'Domain tool instance has no execute method',
-      naturalResponse: "I couldn't run that tool. Let me try another way.",
-    };
+    return unavailableToolResult(
+      semanticToolId,
+      mapping.domainToolId,
+      'Domain tool instance has no execute method',
+      isCrisis
+    );
   } catch (error) {
     log.error(
       {
@@ -182,6 +289,10 @@ export async function executeDomainTool(
       },
       'Domain tool execution failed'
     );
+
+    if (isCrisis) {
+      return crisisFailureResult(semanticToolId, String(error), mapping.domainToolId);
+    }
 
     return {
       success: false,

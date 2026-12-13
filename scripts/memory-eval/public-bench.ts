@@ -47,12 +47,13 @@ async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const budget = wholeNumber(flag(argv, '--budget'), '--budget') ?? 2000;
   const perType = wholeNumber(flag(argv, '--per-type'), '--per-type');
+  const semantic = argv.includes('--semantic');
   const bench = benchOf(argv);
   const files = perType === undefined ? bench.cases : firstPerType(bench.cases, perType);
   const provider = providerOf(argv);
   const answers: Record<RecallArm, BenchAnswer[]> = { ours: [], keyword: [], full: [] };
   await runStages(files, {
-    ...depsOf(provider.model, budget),
+    ...depsOf(provider.model, budget, process.env, { semantic }),
     // The runner hands back the very cases it was given, so each is a BenchCase.
     onAnswer: (c, arm, gold, answer) =>
       answers[arm].push({ category: c.category, type: (c as BenchCase).type, gold, answer }),
