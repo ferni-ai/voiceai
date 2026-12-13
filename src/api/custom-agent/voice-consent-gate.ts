@@ -5,7 +5,8 @@
  * - upload takes a `consentId`: the consent must be verified, for this agent, unspent and
  *   at most 30 minutes old, and the samples are recorded against it.
  * - clone takes the same `consentId` and the `uploadId` recorded under it, and spends the
- *   consent (one consent, one clone) before the provider is called.
+ *   consent (one consent, one clone) before the provider is called. If the provider then
+ *   fails, the consent is released so the person can try again within its 30 minutes.
  *
  * A refusal answers 403 with its reason. With the flag off, nothing here runs.
  *
@@ -87,4 +88,14 @@ export async function refusedClone(
   log.info({ userId, agentId, refusal }, 'Voice clone refused: no usable consent');
   sendJson(res, 403, { error: refusal });
   return true;
+}
+
+/** After the provider failed to clone: give the spent consent back. Logged, never thrown. */
+export async function releaseFailedClone(gate: ConsentGate, userId: string): Promise<void> {
+  if (!gate.on) return;
+  try {
+    await gate.store.releaseClone(userId, gate.consentId);
+  } catch (error) {
+    log.error({ error: String(error), userId }, 'Voice consent not released after a failed clone');
+  }
 }

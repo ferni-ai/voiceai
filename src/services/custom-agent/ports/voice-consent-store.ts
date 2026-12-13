@@ -42,4 +42,6 @@ export interface VoiceConsentStore {
     uploadId: string,
     now: number
   ) => Promise<CloneRefusal | null>;
+  /** Unspends the consent when the provider failed to clone, so it can be tried again. */
+  releaseClone: (uid: string, id: string) => Promise<void>;
 }

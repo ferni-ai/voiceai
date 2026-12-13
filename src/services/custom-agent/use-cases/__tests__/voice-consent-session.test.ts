@@ -36,6 +36,7 @@ function memoryStore(): VoiceConsentStore & { docs: Map<string, VoiceConsentReco
     sampleRefusal: vi.fn(async () => 'no_consent' as const),
     attachUpload: vi.fn(async () => undefined),
     spendOnClone: vi.fn(async () => 'no_consent' as const),
+    releaseClone: vi.fn(async () => undefined),
   };
 }
 

@@ -27,7 +27,7 @@ export interface VoiceConsentRecord {
   /** The voice samples recorded under this consent (the latest upload). */
   uploadId?: string;
   /** When a voice was cloned from it: one consent makes one clone. */
-  usedAt?: number;
+  usedAt?: number | null;
 }
 
 /** Why a try can't be claimed, or the record it was claimed on (attempts already counted). */
@@ -70,7 +70,7 @@ export function cloneRefusal(
   // Another agent's consent is the same as none
   if (!record || record.agentId !== agentId) return 'no_consent';
   if (record.status !== 'verified' || record.verifiedAt === undefined) return 'not_verified';
-  if (record.usedAt !== undefined) return 'consent_used';
+  if (typeof record.usedAt === 'number') return 'consent_used';
   if (now - record.verifiedAt > CONSENT_SESSION_MS) return 'consent_stale';
   if (uploadId !== undefined && record.uploadId !== uploadId) return 'wrong_sample';
   return null;

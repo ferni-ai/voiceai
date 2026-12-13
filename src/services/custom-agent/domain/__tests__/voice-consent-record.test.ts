@@ -53,6 +53,10 @@ describe('cloneRefusal', () => {
     );
   });
 
+  it('allows a consent given back after a failed clone', () => {
+    expect(cloneRefusal({ ...passed, usedAt: null }, 'agent-1', VERIFIED_AT + 10)).toBeNull();
+  });
+
   it('refuses to clone samples that were not recorded under it', () => {
     expect(cloneRefusal(passed, 'agent-1', VERIFIED_AT + 10, 'upload_other')).toBe('wrong_sample');
     const noSamples = { ...passed, uploadId: undefined };

@@ -13,6 +13,7 @@
 
 import type { CollectionReference, Firestore, Transaction } from '@google-cloud/firestore';
 import { isErasedOrErasing } from '../../utils/erasing-mark.js';
+import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { safeUpdate } from '../../utils/safe-firestore.js';
 import {
   claimOutcome,
@@ -91,6 +92,14 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
         const refusal = cloneRefusal(record, agentId, now, uploadId);
         if (!refusal) tx.update(ref, { usedAt: now });
         return refusal;
+      });
+    },
+
+    async releaseClone(uid, id) {
+      const ref = consents(db, uid).doc(id);
+      await db.runTransaction(async (tx) => {
+        await refuseErased(db, tx, uid);
+        if ((await tx.get(ref)).exists) tx.update(ref, cleanForFirestore({ usedAt: null }));
       });
     },
   };

@@ -24,7 +24,12 @@ import { isStockCustomAgentVoiceId } from '../../services/custom-agent/custom-ag
 import { CUSTOM_AGENT_VOICE_CATALOG } from '../../services/custom-agent/custom-agent-voice-catalog.js';
 import type { VoiceUploadBody, VoiceCloneBody } from './types.js';
 import { sendJson, getQualityFeedback } from './helpers.js';
-import { openConsentGate, refusedClone, refusedSamples } from './voice-consent-gate.js';
+import {
+  openConsentGate,
+  refusedClone,
+  refusedSamples,
+  releaseFailedClone,
+} from './voice-consent-gate.js';
 
 const log = createLogger({ module: 'CustomAgentVoiceRoutes' });
 
@@ -186,6 +191,7 @@ export async function handleVoiceClone(
     });
   } catch (error) {
     log.error({ error: String(error), userId, agentId }, 'Voice clone creation failed');
+    await releaseFailedClone(gate, userId);
     sendJson(res, 500, { error: 'Failed to create voice clone' });
   }
   return true;

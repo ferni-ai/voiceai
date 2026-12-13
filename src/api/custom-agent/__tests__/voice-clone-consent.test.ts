@@ -56,6 +56,9 @@ vi.mock('../../../services/stores/voice-consent-store.js', async () => {
         if (!refusal) consents.set(id, { ...consents.get(id), usedAt: now });
         return refusal;
       },
+      releaseClone: async (_uid: string, id: string) => {
+        consents.set(id, { ...consents.get(id), usedAt: null });
+      },
     }),
   };
 });
@@ -175,6 +178,20 @@ describe('voice cloning with TWIN_VOICE_CONSENT on', () => {
       body: { error: 'consent_used' },
     });
     expect(cartesiaCalls()).toHaveLength(1);
+  });
+
+  it('gives the consent back when Cartesia fails, so the same samples can be tried again', async () => {
+    passedConsent();
+    const uploaded = await upload({ consentId: 'consent-1' });
+    vi.stubEnv('NODE_ENV', 'production'); // outside production a failed call is simulated
+    fetchSpy.mockResolvedValueOnce(new Response('{"error":"busy"}', { status: 503 }));
+    const failed = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
+    expect(failed.status).toBe(500);
+    expect(cartesiaCalls()).toHaveLength(1);
+
+    const retried = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
+    expect(retried.status).toBe(200);
+    expect(cartesiaCalls()).toHaveLength(2);
   });
 
   it('refuses a clone without a consent before calling Cartesia', async () => {
