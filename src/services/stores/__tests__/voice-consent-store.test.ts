@@ -118,5 +118,8 @@ describe('firestoreVoiceConsentStore', () => {
       reason: 'not_found',
     });
     expect(docs.get(CONSENT)?.attempts).toBe(0);
+    docs.set('bogle_users/uid-2', { name: 'y' });
+    await expect(store.markVerified('uid-2', 'consent-1', 5, 'heard')).rejects.toThrow(/NOT_FOUND/);
+    expect(docs.get(CONSENT)?.status).toBe('pending');
   });
 });

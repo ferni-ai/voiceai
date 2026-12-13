@@ -36,6 +36,7 @@ import { refusedBySharedPools, refusedByTranscribeLimits } from '../journal-tran
 import { sentTranscribeRefusal, transcribePrincipal } from '../transcribe-refusal.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { firestoreVoiceConsentStore } from '../../services/stores/voice-consent-store.js';
+import { isSignedInAccount } from '../../services/identity/verified-caller.js';
 import { sendJson } from './helpers.js';
 
 interface StartBody {
@@ -97,9 +98,9 @@ export async function handleVoiceConsentRoute(
     sendJson(res, 404, { error: 'Not found' });
     return true;
   }
-  // A consent names the account holder, and an anonymous account has none. Only the
-  // anonymous provider counts: auth's isAnonymous also covers phone-only sign-ins.
-  if (auth.signInProvider === 'anonymous') {
+  // A consent names the account holder, so it needs a real sign-in (phone counts). Not
+  // auth's isAnonymous: that is also true for a phone-only sign-in with no email.
+  if (!isSignedInAccount(auth.signInProvider)) {
     sendJson(res, 403, { error: 'sign_in_needed' });
     return true;
   }
@@ -152,7 +153,9 @@ async function verifyConsent(
   [agentId, , , consentId]: readonly string[]
 ): Promise<void> {
   const ip = rateLimitIpKey(getClientIp(req));
-  const caller = { userId, isAnonymous: false }; // anonymous accounts were refused above
+  // Signed-in only (checked above), so per-account limits, phone sign-ins included: a
+  // phone uid costs an SMS to make, unlike an anonymous one.
+  const caller = { userId, isAnonymous: false };
   if (await refusedByTranscribeLimits(res, ip, caller)) return; // 429 already sent
   const body =
     (await parseBody<VerifyBody | null>(req, {

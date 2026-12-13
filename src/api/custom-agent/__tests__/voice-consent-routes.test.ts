@@ -163,19 +163,19 @@ describe('voice consent routes', () => {
     expect(spent.result().status).toBe(503);
   });
 
-  it('refuse an anonymous account before any lookup or transcription', async () => {
+  it('refuse an anonymous or provider-less caller before any lookup or transcription', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const d = deps();
-    for (const segments of [START, VERIFY]) {
-      const { req, res, result } = post({ forWhom: 'self', audio: 'YQ==' });
-      await handleVoiceConsentRoute(
-        req,
-        res,
-        { userId: 'anon-1', signInProvider: 'anonymous' },
-        segments,
-        d
-      );
-      expect(result()).toEqual({ status: 403, body: { error: 'sign_in_needed' } });
+    const callers = [
+      { userId: 'anon-1', signInProvider: 'anonymous', isAnonymous: true },
+      { userId: 'api-user', isAnonymous: false }, // an API key or dev mode: no sign-in
+    ];
+    for (const caller of callers) {
+      for (const segments of [START, VERIFY]) {
+        const { req, res, result } = post({ forWhom: 'self', audio: 'YQ==' });
+        await handleVoiceConsentRoute(req, res, caller, segments, d);
+        expect(result()).toEqual({ status: 403, body: { error: 'sign_in_needed' } });
+      }
     }
     expect(d.accountName).not.toHaveBeenCalled();
     expect(d.transcribe).not.toHaveBeenCalled();
@@ -183,14 +183,10 @@ describe('voice consent routes', () => {
 
   it('let a phone-only sign-in start a consent', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
+    // what requireAuth really gives a phone sign-in: no email, so isAnonymous is true
+    const phone = { userId: 'uid-phone', signInProvider: 'phone', isAnonymous: true };
     const { req, res, result } = post({ forWhom: 'self' });
-    await handleVoiceConsentRoute(
-      req,
-      res,
-      { userId: 'uid-phone', signInProvider: 'phone' },
-      START,
-      deps()
-    );
+    await handleVoiceConsentRoute(req, res, phone, START, deps());
     expect(result().status).toBe(200);
   });
 
