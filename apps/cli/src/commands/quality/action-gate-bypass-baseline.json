@@ -1,5 +1,5 @@
 {
-  "totalBypasses": 58,
+  "totalBypasses": 53,
   "files": {
     "src/agents/group-conversation/conference-call-manager.ts": [
       "pkg:twilio"
@@ -31,17 +31,8 @@
     "src/services/background-agents/unified-result-capture.ts": [
       "mod:src/services/outreach/delivery/email-delivery.ts"
     ],
-    "src/services/calendar/event-confirmation.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
-    ],
     "src/services/calendar/index.ts": [
       "mod:src/services/calendar/calendar-service.ts"
-    ],
-    "src/services/calendar/meeting-followup-automation.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
-    ],
-    "src/services/calendar/recovery-protection.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
     ],
     "src/services/communication-service.ts": [
       "mod:src/services/email-transport/index.ts",
@@ -70,9 +61,6 @@
     ],
     "src/services/index.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
-    ],
-    "src/services/milestones/milestone-calendar-sync.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
     ],
     "src/services/outreach-admin.ts": [
       "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
@@ -105,9 +93,6 @@
     ],
     "src/services/self-healing/circuit-alerting.ts": [
       "mod:src/services/email-transport/index.ts"
-    ],
-    "src/services/superhuman/commitment-calendar-integration.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
     ],
     "src/services/trust-and-identity/human-first-2fa.ts": [
       "mod:src/services/twilio-sms.ts"

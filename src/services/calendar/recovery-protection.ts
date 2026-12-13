@@ -11,11 +11,11 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { createGuardedCalendarEvent } from './guarded-calendar-gateway.js';
 import {
   getDayOverview,
   getWeekOverview,
   findFreeTimeSlots,
-  createEvent,
   type CalendarEvent,
   type TimeSlot,
   type CreateEventInput,
@@ -29,12 +29,7 @@ const log = createLogger({ module: 'recovery-protection' });
 // ============================================================================
 
 export type RecoveryType =
-  | 'block_time'
-  | 'decline_meeting'
-  | 'delegate'
-  | 'reschedule'
-  | 'shorten'
-  | 'add_break';
+  'block_time' | 'decline_meeting' | 'delegate' | 'reschedule' | 'shorten' | 'add_break';
 
 export interface RecoveryRecommendation {
   type: RecoveryType;
@@ -243,7 +238,7 @@ export async function autoBlockRecoveryTime(
       durationMinutes: recoveryDuration,
     };
 
-    const event = await createEvent(userId, eventInput);
+    const event = await createGuardedCalendarEvent(userId, eventInput);
 
     if (event) {
       log.info(

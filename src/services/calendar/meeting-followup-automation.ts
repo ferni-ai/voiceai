@@ -1,18 +1,9 @@
-/**
- * Meeting Follow-up Automation Service
- *
- * Automatically creates tasks and reminders based on recorded meeting outcomes.
- * This is "Better Than Human" because:
- * - No human assistant consistently captures and tracks all commitments
- * - Automatically links follow-ups to people and original meetings
- * - Proactively reminds before deadlines
- *
- * @module calendar/meeting-followup-automation
- */
+/** Meeting Follow-up Automation Service — creates follow-up tasks and calendar blocks. @module calendar/meeting-followup-automation */
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb, cleanForFirestore } from '../superhuman/firestore-utils.js';
-import { createEvent, type CreateEventInput } from './calendar-service.js';
+import { createGuardedCalendarEvent } from './guarded-calendar-gateway.js';
+import type { CreateEventInput } from './calendar-service.js';
 import type { CalendarEvent } from './types.js';
 import { onCommitmentKeeperChange } from '../data-layer/hooks/superhuman-hooks.js';
 
@@ -397,7 +388,7 @@ async function createFollowUpReminder(
   };
 
   try {
-    const event = await createEvent(userId, eventInput);
+    const event = await createGuardedCalendarEvent(userId, eventInput);
 
     const task = await saveFollowUpTask(userId, {
       commitmentId: commitment.id,

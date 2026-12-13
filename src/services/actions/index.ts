@@ -25,3 +25,10 @@ export {
   type DraftStagingStore,
   type StagedDraftCard,
 } from './draft-staging.js';
+
+export {
+  createGuardedCalendarEvent,
+  deleteGuardedCalendarEvent,
+  updateGuardedCalendarEvent,
+  type GuardedCalendarWriteOptions,
+} from '../calendar/guarded-calendar-gateway.js';

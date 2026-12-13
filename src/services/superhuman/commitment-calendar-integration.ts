@@ -11,10 +11,10 @@
  */
 
 import { createLogger, replyForLog, repliesForLog } from '../../utils/safe-logger.js';
+import { createGuardedCalendarEvent } from '../actions/index.js';
 import {
   getWeekOverview,
   findFreeTimeSlots,
-  createEvent,
   type CalendarEvent,
   type TimeSlot,
   type CreateEventInput,
@@ -259,7 +259,7 @@ export async function createCalendarBlocksForCommitment(
     };
 
     try {
-      const event = await createEvent(userId, eventInput);
+      const event = await createGuardedCalendarEvent(userId, eventInput);
       if (event) {
         eventIds.push(event.id);
         totalMinutes += duration;
