@@ -200,5 +200,6 @@ describe('Static Clean Architecture memory-purity check', () => {
     expect(importers).toContain('adapters/firestore/entity-store.ts');
     expect(importers).toContain('adapters/firestore/graph-store.ts');
     expect(importers).toContain('adapters/firestore/prediction-store.ts');
+    expect(importers).toContain('adapters/firestore/ego-snapshot-store.ts');
   });
 });

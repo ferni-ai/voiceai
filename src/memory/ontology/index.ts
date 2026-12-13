@@ -243,3 +243,9 @@ export {
   ontologyPredictionDoc,
   ontologyPredictionsCollection,
 } from './adapters/firestore/prediction-store.js';
+
+export { firestoreEgoSnapshotStore } from './adapters/firestore/ego-snapshot-store.js';
+
+export type { EgoSnapshotStore } from './ports/ego-snapshot-store.js';
+
+export * from './retrieval/index.js';

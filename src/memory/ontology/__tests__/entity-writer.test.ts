@@ -608,5 +608,6 @@ describe('Clean Architecture memory-purity invariant', () => {
     expect(firestoreImporters).toContain('adapters/firestore/entity-store.ts');
     expect(firestoreImporters).toContain('adapters/firestore/graph-store.ts');
     expect(firestoreImporters).toContain('adapters/firestore/prediction-store.ts');
+    expect(firestoreImporters).toContain('adapters/firestore/ego-snapshot-store.ts');
   });
 });
