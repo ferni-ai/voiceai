@@ -2595,7 +2595,6 @@
   "src/servers/api/routes/agents.ts -> src/personas/registry/unified-registry.ts",
   "src/servers/api/routes/agents.ts -> src/services/custom-agent/custom-agent-persistence-service.ts",
   "src/servers/api/routes/google-calendar.ts -> src/services/calendar/webhooks/google-webhook.ts",
-  "src/servers/api/routes/health.ts -> src/services/superhuman/firestore-utils.ts",
   "src/servers/api/routes/health.ts -> src/tools/registry/loader.ts",
   "src/servers/api/routes/health.ts -> src/tools/registry/types.ts",
   "src/servers/api/routes/intelligent-routing.ts -> src/tools/semantic-router/advanced/intelligent/ab-testing.ts",
