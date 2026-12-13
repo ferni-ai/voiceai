@@ -10,6 +10,7 @@ export * from './emotion-event-dispatcher.js';
 export {
   CLIENT_AUDIO_TELEMETRY_TOPIC,
   ClientAudioTelemetryCoordinator,
+  airpodsHeadMotionOn,
   attachClientAudioTelemetryReceiver,
   computeRouteTuning,
   parseClientAudioTelemetry,
@@ -18,5 +19,6 @@ export {
   type ClientAudioRoute,
   type ClientAudioTelemetryPacket,
   type DataChannelRoomLike,
+  type HeadGestureCue,
   type TelemetryTuningTargets,
 } from './client-audio-telemetry.js';

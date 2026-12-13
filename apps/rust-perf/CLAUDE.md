@@ -39,7 +39,8 @@ apps/rust-perf/
     ├── token_counter.rs    # Fast word/token counting
     ├── turn_analyzer.rs    # Turn boundary detection (Aho-Corasick)
     ├── speaker_verifier.rs # Live caller voiceprint & side-talk detection (ONNX + Mel-cepstral)
-    └── acoustic_eot.rs     # Audio-native end-of-turn engine (ONNX + prosody/inhale + RTT grace)
+    ├── acoustic_eot.rs     # Audio-native end-of-turn engine (ONNX + prosody/inhale + RTT grace)
+    └── vap_engine.rs       # 50 Hz dual-channel Voice Activity Projection (256 futures, ONNX + causal)
 ```
 
 ## TypeScript Integration

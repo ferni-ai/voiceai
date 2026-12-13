@@ -25,6 +25,8 @@ public struct ClientAudioTelemetryPacket: Sendable, Equatable, Codable {
     public let webrtcRttMs: Int?
     public let jitterMs: Int?
     public let packetLossPct: Double?
+    public let headGesture: HeadGestureCue?
+    public let headYawDeg: Int?
     public let timestampMs: Int64
 
     public init(
@@ -34,6 +36,8 @@ public struct ClientAudioTelemetryPacket: Sendable, Equatable, Codable {
         webrtcRttMs: Int? = nil,
         jitterMs: Int? = nil,
         packetLossPct: Double? = nil,
+        headGesture: HeadGestureCue? = nil,
+        headYawDeg: Int? = nil,
         timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
         self.type = "client_audio_telemetry"
@@ -43,6 +47,8 @@ public struct ClientAudioTelemetryPacket: Sendable, Equatable, Codable {
         self.webrtcRttMs = webrtcRttMs
         self.jitterMs = jitterMs
         self.packetLossPct = packetLossPct
+        self.headGesture = headGesture
+        self.headYawDeg = headYawDeg
         self.timestampMs = timestampMs
     }
 
@@ -94,12 +100,13 @@ public actor AudioTelemetryEmitter {
     private weak var room: (any VoiceRoom)?
     private var lastSentRoute: ClientAudioRoute?
     private var lastSentMuted: Bool?
+    private var lastSentGesture: HeadGestureCue?
 
     public init(room: any VoiceRoom) {
         self.room = room
     }
 
-    /// Publish a telemetry packet if route/mute changed or `force == true`.
+    /// Publish a telemetry packet if route/mute/gesture changed or `force == true`.
     public func publish(
         route: ClientAudioRoute,
         osAecActive: Bool = true,
@@ -107,21 +114,31 @@ public actor AudioTelemetryEmitter {
         webrtcRttMs: Int? = nil,
         jitterMs: Int? = nil,
         packetLossPct: Double? = nil,
+        headGesture: HeadGestureCue? = nil,
+        headYawDeg: Int? = nil,
         force: Bool = false
     ) async {
         guard let room else { return }
-        if !force && route == lastSentRoute && micMuted == lastSentMuted && webrtcRttMs == nil {
+        if !force
+            && route == lastSentRoute
+            && micMuted == lastSentMuted
+            && headGesture == lastSentGesture
+            && webrtcRttMs == nil
+        {
             return
         }
         lastSentRoute = route
         lastSentMuted = micMuted
+        lastSentGesture = headGesture
         let packet = ClientAudioTelemetryPacket(
             audioRoute: route,
             osAecActive: osAecActive,
             micMuted: micMuted,
             webrtcRttMs: webrtcRttMs,
             jitterMs: jitterMs,
-            packetLossPct: packetLossPct
+            packetLossPct: packetLossPct,
+            headGesture: headGesture,
+            headYawDeg: headYawDeg
         )
         guard let data = try? packet.encodeJSON() else { return }
         try? await room.sendLossy(data, topic: ClientAudioTelemetryPacket.topic)
