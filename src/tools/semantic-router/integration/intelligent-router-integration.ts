@@ -333,6 +333,7 @@ async function convertToTurnRouterResult(
       attempted: true,
       executed: result.success,
       output: result.naturalResponse,
+      spokenFailure: result.spokenFailure,
       routeResult: createRouteResultFromDecision(decision),
       routingPath: 'semantic_auto_execute',
       intelligentDecision: decision,
@@ -367,7 +368,7 @@ async function executeToolForResult(
   toolId: string,
   args: Record<string, unknown>,
   context: RoutingContext
-): Promise<{ success: boolean; naturalResponse: string; error?: string }> {
+): Promise<{ success: boolean; naturalResponse: string; error?: string; spokenFailure?: string }> {
   try {
     const { hasDomainMapping, executeDomainTool } = await import('../domain-bridge/index.js');
 
@@ -387,8 +388,8 @@ async function executeToolForResult(
 
       const result = await executeDomainTool(toolId, args, execContext);
 
-      // 🚫 DEDUPLICATION: Mark tool as executed to prevent JSON workaround from re-executing
-      if (result.success && context.sessionId) {
+      // 🚫 DEDUPLICATION: Mark tool as executed (or its safety failure spoken) so JSON can't re-run it
+      if ((result.success || result.spokenFailure) && context.sessionId) {
         try {
           const { markToolExecutedBySemanticRouter } =
             await import('../../../agents/shared/sanitizer/index.js');
@@ -398,11 +399,7 @@ async function executeToolForResult(
         }
       }
 
-      return {
-        success: result.success,
-        naturalResponse: result.naturalResponse ?? '',
-        error: result.error,
-      };
+      return { ...result, naturalResponse: result.naturalResponse ?? '' };
     }
 
     // Fallback to semantic tool execution
