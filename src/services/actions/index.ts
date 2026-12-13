@@ -28,5 +28,5 @@ export {
 
 export {
   cancelGuardedReminder,
-  createGuardedReminder,
+  dispatchGuardedReminder,
 } from '../scheduling/guarded-reminder-gateway.js';

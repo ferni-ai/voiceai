@@ -19,7 +19,7 @@ const reminderMocks = vi.hoisted(() => ({
 vi.mock('../reminder-scheduler.js', () => reminderMocks);
 
 import { UnifiedActionGate } from '../../actions/action-gate.js';
-import { cancelGuardedReminder, createGuardedReminder } from '../guarded-reminder-gateway.js';
+import { cancelGuardedReminder, dispatchGuardedReminder } from '../guarded-reminder-gateway.js';
 
 const sampleParams = {
   userId: 'user-1',
@@ -37,7 +37,7 @@ describe('guarded-reminder-gateway', () => {
   it('delegates directly to reminder-scheduler when UNIFIED_ACTION_GATE is off', async () => {
     const env = { UNIFIED_ACTION_GATE: 'off' };
 
-    const created = await createGuardedReminder(sampleParams, { env });
+    const created = await dispatchGuardedReminder(sampleParams, { env });
     expect(created.id).toBe('rem-1');
     expect(reminderMocks.createReminder).toHaveBeenCalledTimes(1);
 
@@ -51,7 +51,7 @@ describe('guarded-reminder-gateway', () => {
     const gate = new UnifiedActionGate();
 
     await expect(
-      createGuardedReminder(sampleParams, {
+      dispatchGuardedReminder(sampleParams, {
         env,
         gate,
         safety: { speakerVerified: false, actorKind: 'unverified' },
@@ -73,7 +73,7 @@ describe('guarded-reminder-gateway', () => {
     const env = { UNIFIED_ACTION_GATE: 'on' };
     const gate = new UnifiedActionGate();
 
-    const created = await createGuardedReminder(sampleParams, {
+    const created = await dispatchGuardedReminder(sampleParams, {
       env,
       gate,
       confirmed: true,

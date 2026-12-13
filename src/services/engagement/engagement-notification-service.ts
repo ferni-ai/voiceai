@@ -10,7 +10,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 
 import { EventEmitter } from 'events';
 import { createPersistenceStore, type PersistenceStore } from '../persistence/index.js';
-import { createGuardedReminder } from '../actions/index.js';
+import { dispatchGuardedReminder } from '../actions/index.js';
 import type { ScheduledReminder } from '../scheduling/reminder-scheduler.js';
 import { getProductivityStore } from '../stores/productivity-store.js';
 import { isUserBusy, getNextOutreachWindow } from '../scheduling/calendar-busy-detection.js';
@@ -317,7 +317,7 @@ class MayaNotificationService extends EventEmitter {
     const message = this.generateMessage(request);
 
     // Create the reminder
-    const reminder = await createGuardedReminder({
+    const reminder = await dispatchGuardedReminder({
       userId: request.userId,
       message,
       subject: this.getSubject(request.type),

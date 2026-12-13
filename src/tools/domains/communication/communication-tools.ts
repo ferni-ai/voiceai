@@ -12,7 +12,7 @@ import {
   sendEmail,
   sendSMS,
 } from '../../../services/communication-service.js';
-import { cancelGuardedReminder, createGuardedReminder } from '../../../services/actions/index.js';
+import { cancelGuardedReminder, dispatchGuardedReminder } from '../../../services/actions/index.js';
 import {
   createVoiceMessage,
   getPendingReminders,
@@ -276,7 +276,7 @@ async function scheduleReminderReal(params: {
   }
 
   try {
-    const reminder = await createGuardedReminder({
+    const reminder = await dispatchGuardedReminder({
       userId: params.userId,
       message: params.message,
       subject: `⏰ Reminder: ${params.message.slice(0, 50)}...`,
@@ -717,7 +717,7 @@ export function createCommunicationTools() {
 
         if (userPhone) {
           const reminderTime = new Date(scheduledTime.getTime() - 15 * 60000); // 15 min before
-          const reminder = await createGuardedReminder({
+          const reminder = await dispatchGuardedReminder({
             userId,
             message: `Call with ${contact} in 15 minutes! Purpose: ${purpose}`,
             scheduledFor: reminderTime,

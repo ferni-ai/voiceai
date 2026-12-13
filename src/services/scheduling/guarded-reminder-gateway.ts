@@ -44,7 +44,7 @@ function defaultOwnerSafety(): ActionSafetyState {
  * Schedule a reminder through `UnifiedActionGate` (when `UNIFIED_ACTION_GATE=on`).
  * Throws a refusal error when blocked by policy.
  */
-export async function createGuardedReminder(
+export async function dispatchGuardedReminder(
   params: CreateReminderParams,
   options: GuardedReminderOptions = {}
 ): Promise<ScheduledReminder> {

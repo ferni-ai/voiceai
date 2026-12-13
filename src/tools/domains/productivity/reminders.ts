@@ -15,7 +15,7 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import type { ToolResult } from '../../utils/tool-wrapper.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
-import { cancelGuardedReminder, createGuardedReminder } from '../../../services/actions/index.js';
+import { cancelGuardedReminder, dispatchGuardedReminder } from '../../../services/actions/index.js';
 import {
   getPendingReminders,
   parseNaturalTime,
@@ -59,7 +59,7 @@ const REMINDER_NOT_SAVED: ToolResult<never> = {
   code: 'NOT_SAVED',
 };
 
-type SavedReminder = Awaited<ReturnType<typeof createGuardedReminder>>;
+type SavedReminder = Awaited<ReturnType<typeof dispatchGuardedReminder>>;
 
 /**
  * The bookkeeping after a reminder is stored: the promise record, cancelling the earlier one a
@@ -228,7 +228,7 @@ const setReminderDef: ToolDefinition = {
         // Only the save itself decides "not saved": once it is stored, the reminder will fire.
         let reminder: SavedReminder;
         try {
-          reminder = await createGuardedReminder({
+          reminder = await dispatchGuardedReminder({
             userId: ctx.userId,
             message,
             scheduledFor,

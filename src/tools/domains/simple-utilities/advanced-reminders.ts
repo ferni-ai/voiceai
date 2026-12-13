@@ -7,7 +7,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
-import { createGuardedReminder } from '../../../services/actions/index.js';
+import { dispatchGuardedReminder } from '../../../services/actions/index.js';
 import { userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
 import { formatStoredLocalTime, WallClock } from '../../../utils/time-zone.js';
 import { trustedUserId } from '../../registry/user-id-guard.js';
@@ -368,7 +368,7 @@ const recurringReminderDef: ToolDefinition = ownerMessageTool({
 
         // Nothing delivers from recurring_reminders, so only the first occurrence is a
         // real reminder (the store the delivery job fires); say exactly that.
-        await createGuardedReminder({
+        await dispatchGuardedReminder({
           userId,
           message,
           scheduledFor: new Date(nextOccurrence),

@@ -6,7 +6,7 @@ import { lengthsOf } from '../../utils/reply-for-log.js';
 import { toolCallerId } from '../registry/per-caller-tool.js';
 import { z } from 'zod';
 import { validatePhone, sanitizePhoneForLog } from '../validation.js';
-import { createGuardedReminder } from '../../services/actions/index.js';
+import { dispatchGuardedReminder } from '../../services/actions/index.js';
 import { parseNaturalTime } from '../../services/scheduling/reminder-scheduler.js';
 import { runContextTimeZone } from '../../utils/caller-time-zone.js';
 import { formatStoredLocalTime } from '../../utils/time-zone.js';
@@ -574,7 +574,7 @@ export function createAppointmentTools() {
         }
 
         try {
-          await createGuardedReminder({
+          await dispatchGuardedReminder({
             userId,
             message: `⏰ Reminder: ${appointmentDescription}`,
             subject: `Appointment Reminder: ${appointmentDescription}`,

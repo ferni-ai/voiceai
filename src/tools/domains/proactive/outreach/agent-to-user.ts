@@ -22,7 +22,7 @@ import { createLogger } from '../../../../utils/safe-logger.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../../registry/types.js';
 
 // Services
-import { createGuardedReminder } from '../../../../services/actions/index.js';
+import { dispatchGuardedReminder } from '../../../../services/actions/index.js';
 import type { ReminderDeliveryMethod } from '../../../../services/scheduling/reminder-scheduler.js';
 import { recordReminderPromise } from '../../../../services/superhuman/semantic-intelligence/promise-keeper.js';
 import { sendEmail } from '../../../../services/communication-service.js';
@@ -283,7 +283,7 @@ Use for: follow-ups, accountability check-ins, celebrations, and scheduled remin
 
         // Create the reminder
         const personaName = getPersonaDisplayName(ctx.agentId || 'ferni');
-        const reminder = await createGuardedReminder({
+        const reminder = await dispatchGuardedReminder({
           userId: ctx.userId,
           personaId: ctx.agentId || 'ferni',
           message: `${personaName}: ${message}`,
