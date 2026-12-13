@@ -153,11 +153,13 @@ export async function handleCalendarBriefing(res: ServerResponse): Promise<void>
       { defaultMorningBriefDeps },
       { checkAndSendMorningBriefings },
       { isSavedQuietNow },
+      { compileOutreachMessage, isOutreachVoiceCompilerOn },
     ] = await Promise.all([
       import('../../services/outreach/morning-brief/brief-job.js'),
       import('../../services/outreach/morning-brief/default-deps.js'),
       import('../../tasks/scheduled/calendar-briefing-job.js'),
       import('../../services/outreach/quiet-hours.js'),
+      import('../../services/outreach/outreach-voice-compiler.js'),
     ]);
     const brief = await runMorningBriefs(await defaultMorningBriefDeps(), new Date()).catch(
       (error: unknown) => {
@@ -168,6 +170,15 @@ export async function handleCalendarBriefing(res: ServerResponse): Promise<void>
     const push = await checkAndSendMorningBriefings({
       skipUsers: brief.recipients,
       quietNow: isSavedQuietNow, // the menu's quiet hours (QUIET_HOURS_FROM_PREFS)
+      compileBody: isOutreachVoiceCompilerOn()
+        ? (draft) =>
+            compileOutreachMessage({
+              personaId: 'alex-chen',
+              channel: 'push',
+              surface: 'calendar-briefing-job',
+              draft,
+            }).text
+        : undefined,
     });
     return { ...push, morningBrief: brief.report };
   });

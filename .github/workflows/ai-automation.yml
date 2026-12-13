@@ -74,6 +74,9 @@ env:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -90,6 +93,7 @@ jobs:
     # takes nothing from the merge queue's runners (#1366).
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       pull-requests: write
       contents: read
@@ -151,6 +155,7 @@ jobs:
     name: 📡 API Contract Check
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # The repo's default token is read-only; this job's PR comment step needs write.
     permissions:
       contents: read
@@ -201,6 +206,7 @@ jobs:
     name: 📦 Bundle Size Check
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Read-only: the ratchet reports to the job summary, not a PR comment.
     permissions:
       contents: read
@@ -234,6 +240,7 @@ jobs:
     name: ✍️ Brand Voice Check
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -254,6 +261,7 @@ jobs:
     name: 📝 Generate Release Notes
     if: ${{ vars.OPTIONAL_CI != 'off' && (startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -304,6 +312,7 @@ jobs:
     name: 📦 Dependency Check
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.task == 'all' || github.event.inputs.task == 'deps'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # The repo's default token is read-only; this job's issue step needs write.
     permissions:
       contents: read
@@ -349,6 +358,7 @@ jobs:
     # Weekly whatever OPTIONAL_CI says (#1366): one hosted job, no runner pressure.
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.task == 'all' || github.event.inputs.task == 'flags')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -365,6 +375,7 @@ jobs:
     name: 🔄 Refactoring Suggestions
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.task == 'all' || github.event.inputs.task == 'refactor'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -386,6 +397,7 @@ jobs:
     name: 🌍 Translation Scan
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (github.event.inputs.task == 'all' || github.event.inputs.task == 'translate'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -406,6 +418,7 @@ jobs:
     name: 💰 Cost Forecast
     if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 

@@ -132,3 +132,12 @@ Every other finding was fixed, or accepted per element with the measured
 contrast or a screenshot (`AccessibilityAuditTests.accepted`).
 - [ ] Screenshots from the UI-test lane: 6.9" (iPhone 17 Pro Max), 6.3" (iPhone 17), iPad 13".
 - [ ] The China storefront excluded in App Store Connect (owner decision for 1.0).
+
+## Native CI test reporting
+
+| Target | Workflow & job | What runs & how results report |
+|---|---|---|
+| iOS unit & app-hosted tests | `.github/workflows/build-apps.yml` (`build-ios`) | `apps/ios-native/scripts/ci-test.sh` builds once and runs package tests (`FerniTests.xcresult`) + app-hosted `FerniAppTests`; uploads `.xcresult` + logs as `ios-test-results` on failure. |
+| iOS accessibility & UI tests (iPhone) | `.github/workflows/build-apps.yml` (`build-ios`) | `apps/ios-native/scripts/ui-audit.sh gate "iPhone 17 Pro Max"` runs `AccessibilityAuditTests`, `TalkButtonTests`, `AvatarTouchTests`, `ConsentSheetTests`, `DeepLinkUITests`, `HelpLinksUITests`, `SignInUITests`, and `CallProblemUITests` (gating). |
+| iOS accessibility & UI tests (iPad) | `.github/workflows/build-apps.yml` (`audit-ipad`) | `apps/ios-native/scripts/ui-audit.sh report "iPad Pro 13-inch (M5)"` posts warning annotations for audit findings without gating and uploads `ios-ipad-audit-results` on failure. |
+| macOS shared package & menubar | `.github/workflows/app-checks.yml` (`swift`) | Downloads `MetalToolchain` if missing, runs `swift test` in `apps/shared`, and runs `swift build` in `apps/macos-menubar` on PRs touching `apps/shared/**` or `apps/macos-menubar/**`. |

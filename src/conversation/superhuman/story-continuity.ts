@@ -198,7 +198,7 @@ export function getOrCreatePerson(userId: string, partial: Partial<PersonInLife>
   peopleStore.set(userId, people);
 
   log.info(
-    { userId, personId: person.id, name: person.name, relationship: person.relationship },
+    { userId, personId: person.id, relationship: person.relationship },
     "👥 New person in user's life tracked"
   );
 
@@ -224,7 +224,8 @@ export function addPersonDetail(
     addedAt: new Date(),
   });
 
-  log.debug({ userId, personId, detail: detail.detail }, 'Added detail about person');
+  // The detail is what the user said about them: its kind only
+  log.debug({ userId, personId, type: detail.type }, 'Added detail about person');
 }
 
 /**
@@ -262,7 +263,7 @@ export function updateStoryline(
     person.activeStorylines.push(storyline);
   }
 
-  log.debug({ userId, personId, storyline: storylineSummary }, 'Storyline updated');
+  log.debug({ userId, personId, storylineId: storyline.id }, 'Storyline updated');
 }
 
 // ============================================================================

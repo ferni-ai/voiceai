@@ -46,6 +46,9 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 ENV NODE_ENV=production
 ENV PORT=8080
 
+RUN chown -R node:node /app
+USER node
+
 EXPOSE 8080
 
 CMD ["node", "dist/services/context-service/server.js"]

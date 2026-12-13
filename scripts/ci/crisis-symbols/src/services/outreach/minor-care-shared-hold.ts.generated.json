@@ -1,0 +1,53 @@
+{
+  "exported": [
+    "CACHE_MS",
+    "HOLDS_COLLECTION",
+    "HoldRecord",
+    "HoldStore",
+    "STRICT_READ_MS",
+    "firestoreHoldStore",
+    "quietHoldUntil",
+    "readHoldDocStrict",
+    "recordQuietHold",
+    "recordSharedHold",
+    "setHoldStore",
+    "sharedHeld",
+    "sharedHeldStrict",
+    "sharedHoldOn",
+    "sharedRecordHeldStrict"
+  ],
+  "screened": [
+    "CACHE_MS",
+    "HOLDS_COLLECTION",
+    "HoldRecord",
+    "HoldStore",
+    "STRICT_READ_MS",
+    "firestoreHoldStore",
+    "quietHoldUntil",
+    "readHoldDocStrict",
+    "recordQuietHold",
+    "recordSharedHold",
+    "setHoldStore",
+    "sharedHeld",
+    "sharedHeldStrict",
+    "sharedHoldOn",
+    "sharedRecordHeldStrict"
+  ],
+  "previouslyScreened": [
+    "CACHE_MS",
+    "HOLDS_COLLECTION",
+    "HoldRecord",
+    "HoldStore",
+    "STRICT_READ_MS",
+    "firestoreHoldStore",
+    "quietHoldUntil",
+    "readHoldDocStrict",
+    "recordQuietHold",
+    "recordSharedHold",
+    "setHoldStore",
+    "sharedHeld",
+    "sharedHeldStrict",
+    "sharedHoldOn",
+    "sharedRecordHeldStrict"
+  ]
+}

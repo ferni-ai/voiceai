@@ -28,6 +28,7 @@ import {
   unmeasuredService,
   type ServiceMetrics,
 } from '../../../services/observability/index.js';
+import { readVoiceAgentOpsMetricsFromBq } from '../../../services/analytics/bq-admin-reader.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAuth } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
@@ -296,20 +297,38 @@ async function checkAllServices(fresh = false): Promise<ServiceStatus[]> {
   return results;
 }
 
-/** UI server request metrics from Cloud Monitoring; the voice agent's are not measured here. */
+/** UI server request metrics from Cloud Monitoring; voice agent metrics from BigQuery ferni_events when available. */
 async function getMetrics(fresh = false): Promise<OperationsMetrics> {
   if (!fresh && cache.metrics && Date.now() - cache.metrics.timestamp < CACHE_TTL) {
     return cache.metrics.data;
   }
   const windowMinutes = 60;
-  const metrics: OperationsMetrics = {
-    windowMinutes,
-    uiServer: await readCloudRunMetrics({
+  const [uiServer, bqVoice] = await Promise.all([
+    readCloudRunMetrics({
       projectId: GCP_PROJECT,
       service: UI_SERVICE,
       windowMinutes,
     }),
-    voiceAgent: unmeasuredService(VOICE_AGENT_UNMEASURED),
+    readVoiceAgentOpsMetricsFromBq(windowMinutes),
+  ]);
+  const voiceAgent: ServiceMetrics = bqVoice
+    ? {
+        latencyMs: bqVoice.latencyMs,
+        errorRate: bqVoice.canaryErrorRate,
+        requestCount: bqVoice.turnCount,
+        instances: null,
+        missing: {
+          ...(bqVoice.canaryErrorRate === null
+            ? { errorRate: 'no canary_probe_runs in window' }
+            : {}),
+          instances: 'livekit cloud manages agent workers externally',
+        },
+      }
+    : unmeasuredService(VOICE_AGENT_UNMEASURED);
+  const metrics: OperationsMetrics = {
+    windowMinutes,
+    uiServer,
+    voiceAgent,
   };
   cache.metrics = { data: metrics, timestamp: Date.now() };
   return metrics;
