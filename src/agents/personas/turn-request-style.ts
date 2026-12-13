@@ -10,6 +10,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
 import { latestUserText } from '../../tools/retrieval/turn-tool-retrieval.js';
 import { asAnswer } from './answer-turn.js';
+import { greetsBack } from './greeted-back.js';
 import { listeningReply } from './listen-first-turn.js';
 import { callerTurnsOf } from './happy-exits.js';
 import { withPlayful } from './ferni-playful-turn.js';
@@ -58,7 +59,11 @@ export function styleFor(
   const { signals, source } = signalsFor(session, said);
   const held = withSupportHold(session, said, signals, source);
   const sig = answering ? asAnswer(held ?? regexSignals(said, callerMove(said))) : held;
-  const told = withRecent(withOwnStory(sig, said, state), said, chatCtx);
+  // GREETED_BACK_NOTE: only a hello back to his question, so not his own to answer (#4535).
+  const greeted = greetsBack(chatCtx.items, said)
+    ? { ...(sig ?? regexSignals(said, callerMove(said))), greetedBack: true }
+    : sig;
+  const told = withRecent(withOwnStory(greeted, said, state), said, chatCtx);
   const quiet = withQuiet(told, said, chatCtx);
   const marked = withHeavyMoment(withPlayful(session, said, quiet), chatCtx);
   const shaped = withLaughCap(session, said, marked); // LAUGH_CAP: no laugh line it would strip

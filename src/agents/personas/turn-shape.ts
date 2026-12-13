@@ -145,6 +145,9 @@ export const ABOUT_YOU =
  */
 export const TAKE_UP_ANSWER =
   'They just answered what you asked: take up their answer first, the way a friend would, rather than anything from your own life.';
+/** GREETED_BACK_NOTE (kill switch, on): they only said hello back to his question (greeted-back.ts, #4535). */
+export const GREETED_BACK =
+  "They only said hello back: they haven't asked about you or answered your question yet. Don't answer it yourself or say how you are; say hi back in a few words and let your question stand, or ask it again lightly.";
 
 /**
  * judge.mjs on dev calls (2026-10-10): "that long drive down from the north"
@@ -316,7 +319,9 @@ function modelChosenShape(
   // 2.87 -> 2.63, replies grew 17 -> 24 words and question endings 13% -> 21%
   // (dev A/B, 15 calls per arm, judge.mjs, 2026-10-10).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  // A hello back is not his to answer (#4535); a call with crisis risk is shaped as before.
+  if (sig.greetedBack && !sig.crisisRisk) parts.push(GREETED_BACK);
+  else if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   else if (
     move === 'share' &&
@@ -394,7 +399,9 @@ export function turnShapeFor(
   // The shape goes last, nearest the reply: first, behind the register lines,
   // it was diluted (replay: 5% of replies 6 words or fewer).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  // A hello back is not his to answer (#4535); a call with crisis risk is shaped as before.
+  if (sig.greetedBack && !sig.crisisRisk) parts.push(GREETED_BACK);
+  else if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   // Not while they're venting: a friend stays with them instead of telling a story.
   else if (
