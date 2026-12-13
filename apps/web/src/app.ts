@@ -36,6 +36,7 @@ import {
   openReferral,
   openRitualBuilder,
   openSanctuary,
+  setSanctuaryPersona,
   openSupportFerni,
   openYourPeople,
   openYourYear,
@@ -223,13 +224,7 @@ import { shouldUseDemoData } from './utils/environment.js';
 // New Feature UIs (v2)
 import accentSettingsUI from './ui/accent-settings.ui.js';
 import { initActivityUI, showActivity } from './ui/activity.ui.js';
-import { initAnalyticsDashboardUI } from './ui/analytics-dashboard.ui.js';
-import { initCognitiveInsightsUI } from './ui/cognitive-insights.ui.js';
 import { getCommandsPanelUI, setCommandsPersonaId } from './ui/commands.ui.js';
-import { initConversationHistoryUI } from './ui/conversation-history.ui.js';
-import { initDataExportUI } from './ui/data-export.ui.js';
-import { initPredictionTrackerUI } from './ui/prediction-tracker.ui.js';
-import { getSanctuaryUI } from './ui/sanctuary.ui.js';
 import { getSettingsMenuUI, initSettingsMenuUI } from './ui/settings-menu.ui.js';
 // Services for feature persistence
 import {
@@ -1482,11 +1477,8 @@ class VoiceAIApp {
     // 🔔 Notifications UI - Proactive engagement notifications
     this.safeInit('NotificationsUI', () => initNotificationsUI());
 
-    // 🆕 New Feature UIs (v2)
-    this.safeInit('ConversationHistoryUI', () => initConversationHistoryUI());
+    // 🆕 New Feature UIs (v2) — heavy modal panels lazy-init on first open in panel-methods.ts
     this.safeInit('ActivityUI', () => initActivityUI());
-    this.safeInit('AnalyticsDashboardUI', () => initAnalyticsDashboardUI());
-    this.safeInit('CognitiveInsightsUI', () => initCognitiveInsightsUI());
 
     // 🔥 Ritual Builder - with persistence callbacks
     this.safeInit('RitualsService', () => initRitualsService());
@@ -1534,10 +1526,7 @@ class VoiceAIApp {
       });
     });
 
-    this.safeInit('PredictionTrackerUI', () => initPredictionTrackerUI());
-
-    // 📦 Data Export - callbacks are set by showDataExport (app/panel-methods.ts) on open
-    this.safeInit('DataExportUI', () => initDataExportUI());
+    // PredictionTrackerUI & DataExportUI lazy-init on first open in app/panel-methods.ts
     this.safeInit('OnboardingUI', () => initOnboardingUI());
     this.safeInit('PersonaTransitionUI', () => initPersonaTransitionUI());
     // 🎬 Cameo Roster - Team member pop-in/out in the roster
@@ -1838,7 +1827,7 @@ class VoiceAIApp {
       getSettingsMenuUI().show();
     });
     this.addTrackedListener(window, 'ferni:open-practices', () => {
-      void getSanctuaryUI().open();
+      void openSanctuary();
     });
     this.addTrackedListener(window, 'ferni:open-notifications', () => {
       void openNotificationSettings();
@@ -1947,7 +1936,7 @@ class VoiceAIApp {
     });
     this.addTrackedListener(window, 'ferni:open-sanctuary', () => {
       // The Sanctuary - immersive guided practices experience
-      void getSanctuaryUI().open();
+      void openSanctuary();
     });
     this.addTrackedListener(window, 'ferni:start-practice', async (e: Event) => {
       // Practice started from Sanctuary
@@ -2200,7 +2189,7 @@ class VoiceAIApp {
     thinkingUI.setPersona(personaId); // Persona-specific thinking messages
     avatarFeedback.setPersona(personaId); // Persona-specific idle behaviors
     setCommandsPersonaId(personaId); // Update guided practices for new persona
-    getSanctuaryUI().setPersonaId(personaId); // Update sanctuary for new persona
+    setSanctuaryPersona(personaId); // Update sanctuary for new persona
 
     // Play sound
     soundUI.play('switch');
@@ -2815,7 +2804,7 @@ class VoiceAIApp {
       gesturesUI.setCurrentPersona(newPersona.id);
       statsUI.setPersona(newPersona.name);
       setCommandsPersonaId(newPersona.id); // Update guided practices for new persona
-      getSanctuaryUI().setPersonaId(newPersona.id); // Update sanctuary for new persona
+      setSanctuaryPersona(newPersona.id); // Update sanctuary for new persona
       // Particles disabled for cleaner look
       // void agentParticlesUI.setPersona(newPersona.id);
 

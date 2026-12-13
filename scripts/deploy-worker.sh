@@ -6,22 +6,24 @@
 #
 # This script:
 # 1. Builds the worker Docker image
-# 2. Pushes to Google Container Registry
+# 2. Pushes to Artifact Registry (us-docker.pkg.dev)
 # 3. Deploys to Cloud Run
 # 4. Creates/updates Pub/Sub subscriptions
 #
 
 set -e
 
-PROJECT_ID="${GOOGLE_CLOUD_PROJECT:-ferni-prod}"
+PROJECT_ID="${GOOGLE_CLOUD_PROJECT:-johnb-2025}"
 REGION="${CLOUD_RUN_REGION:-us-central1}"
+REGISTRY="us-docker.pkg.dev"
 SERVICE_NAME="ferni-worker"
-IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}"
+IMAGE_NAME="${REGISTRY}/${PROJECT_ID}/gcr.io/${SERVICE_NAME}"
 
 echo "🔨 Building Pub/Sub Worker..."
 docker build -f Dockerfile.worker -t "${IMAGE_NAME}:latest" .
 
-echo "📤 Pushing to Container Registry..."
+echo "📤 Pushing to Artifact Registry..."
+gcloud auth configure-docker "${REGISTRY}" --quiet
 docker push "${IMAGE_NAME}:latest"
 
 echo "🚀 Deploying to Cloud Run..."
