@@ -1,19 +1,8 @@
 {
-  "totalBypasses": 77,
+  "totalBypasses": 58,
   "files": {
     "src/agents/group-conversation/conference-call-manager.ts": [
       "pkg:twilio"
-    ],
-    "src/agents/shared/tool-executors/calendar-executor.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
-    ],
-    "src/agents/shared/tool-executors/communication-executor.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts",
-      "url:twilio-messages"
-    ],
-    "src/agents/shared/tool-executors/legacy-fallback-executor.ts": [
-      "mod:src/services/calendar/calendar-service.ts",
-      "url:twilio-messages"
     ],
     "src/agents/shared/tool-executors/productivity-time-bridge.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
@@ -21,31 +10,13 @@
     "src/agents/shared/tool-executors/scheduling-executor.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
-    "src/agents/shared/tool-executors/telephony-executor.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
     "src/agents/voice-agent/session-init-handler.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
-    ],
-    "src/api/admin-routes.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
     ],
     "src/api/automation-routes.ts": [
       "mod:src/services/automation/calendar-on-behalf.ts"
     ],
-    "src/api/calendar-routes/schedule-handlers.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent"
-    ],
     "src/api/custom-agent-features.routes.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
-    "src/api/review-queue.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
-    "src/api/routes/marketplace-admin.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
-    "src/api/scheduled-jobs/maintenance-jobs.ts": [
       "mod:src/services/outreach/delivery/email-delivery.ts"
     ],
     "src/api/waitlist-routes.ts": [
@@ -59,11 +30,6 @@
     ],
     "src/services/background-agents/unified-result-capture.ts": [
       "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
-    "src/services/calendar/calendar-bridge.ts": [
-      "sym:src/services/calendar/calendar-service.ts#createEvent",
-      "sym:src/services/calendar/calendar-service.ts#deleteEvent",
-      "sym:src/services/calendar/calendar-service.ts#updateEvent"
     ],
     "src/services/calendar/event-confirmation.ts": [
       "sym:src/services/calendar/calendar-service.ts#createEvent"
@@ -111,9 +77,6 @@
     "src/services/outreach-admin.ts": [
       "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
     ],
-    "src/services/outreach/call-result-capture.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
     "src/services/outreach/conversational-calls.ts": [
       "pkg:twilio"
     ],
@@ -125,21 +88,9 @@
     "src/services/outreach/index.ts": [
       "mod:src/services/outreach/sip-bridge.ts"
     ],
-    "src/services/outreach/on-behalf-call-orchestrator.ts": [
-      "call:createSipParticipant"
-    ],
-    "src/services/outreach/proactive-channels/self-call.ts": [
-      "call:createSipParticipant"
-    ],
-    "src/services/outreach/scheduled-outreach-executor.ts": [
-      "mod:src/services/outreach/delivery/email-delivery.ts"
-    ],
     "src/services/outreach/unified-delivery.ts": [
       "mod:src/services/email-transport/index.ts",
       "pkg:twilio"
-    ],
-    "src/services/outreach/urgent-alert.ts": [
-      "mod:src/services/outreach/delivery/sms-delivery.ts"
     ],
     "src/services/outreach/user-contact.ts": [
       "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"

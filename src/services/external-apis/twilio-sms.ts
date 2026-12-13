@@ -69,7 +69,7 @@ export function isTwilioConfigured(): boolean {
 export async function sendSMS(
   to: string,
   body: string,
-  opts: { userId?: string; askedNow?: boolean } = {}
+  opts: { userId?: string; askedNow?: boolean; mediaUrl?: string } = {}
 ): Promise<string | null> {
   const client = await getTwilioClient();
   const from = process.env.TWILIO_PHONE_NUMBER;
@@ -102,6 +102,7 @@ export async function sendSMS(
         body,
         to: formattedTo,
         from,
+        ...(opts.mediaUrl ? { mediaUrl: [opts.mediaUrl] } : {}),
       });
 
       log.info(
