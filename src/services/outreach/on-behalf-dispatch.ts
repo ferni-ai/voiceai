@@ -53,6 +53,8 @@ export interface OnBehalfDispatch {
   userPreferences?: unknown;
   /** The missed call this one retries; a retry is never retried. Signed with the rest. */
   retryOf?: string;
+  /** How the last calls to this number ended (ON_BEHALF_PRIOR_CALLS); signed with the rest. */
+  lastCalls?: LastCall[];
   /** When signDispatch signed it (epoch ms); covered by the signature. */
   signedAt?: number;
   /** HMAC from a trusted dispatcher; see signOnBehalfDispatch. */
@@ -374,6 +376,74 @@ function preferencesIn(signed: Record<string, unknown>): CallPreferences {
  */
 export function callPreferencesOf(rawJobMetadata: string): CallPreferences {
   return preferencesIn(signedObjectOf(rawJobMetadata));
+}
+
+/** How an earlier call to the same number ended, as the next call may know it. */
+export type LastCallStatus = 'answered' | 'voicemail' | 'no_answer';
+const LAST_CALL_STATUSES: readonly LastCallStatus[] = ['answered', 'voicemail', 'no_answer'];
+
+/**
+ * One earlier call to the same number (ON_BEHALF_PRIOR_CALLS). The owner's decision
+ * (2026-11-29) is the whole contract: when it was, how it ended, whether a voicemail was
+ * left, and what the requester asked Ferni to pass on or ask. Never anything the person
+ * called said, and never a contact note.
+ */
+export interface LastCall {
+  at: number;
+  status: LastCallStatus;
+  voicemailLeft?: true;
+  /** The requester's own words for that call, one line, capped. */
+  ownerPurpose?: string;
+}
+
+/** The most earlier calls a dispatch carries. */
+export const MAX_LAST_CALLS = 2;
+const OWNER_PURPOSE_MAX_CHARS = 160;
+
+/**
+ * The one allowlist a LastCall is built through, by the server from a stored result
+ * (prior-calls.ts) and by the agent from a signed dispatch (priorCallsIn): these four
+ * fields, each checked, and nothing else. Undefined when the time or status is not one.
+ */
+export function lastCallFrom(fields: {
+  at: unknown;
+  status: unknown;
+  voicemailLeft: unknown;
+  ownerPurpose: unknown;
+}): LastCall | undefined {
+  const status = LAST_CALL_STATUSES.find((s) => s === fields.status);
+  const at = typeof fields.at === 'number' && Number.isFinite(fields.at) ? fields.at : 0;
+  if (!status || at <= 0) return undefined;
+  const purpose = str(fields.ownerPurpose).replace(/\s+/g, ' ').trim();
+  const left = status === 'voicemail' && fields.voicemailLeft === true;
+  return {
+    at,
+    status,
+    ...(left && { voicemailLeft: true as const }),
+    ...(purpose && { ownerPurpose: purpose.slice(0, OWNER_PURPOSE_MAX_CHARS) }),
+  };
+}
+
+/**
+ * The earlier calls a dispatch carries (ON_BEHALF_PRIOR_CALLS), from the job metadata exactly
+ * as dispatched, each rebuilt through lastCallFrom, and the requester's zone to say their days
+ * in. The caller checks the signature first: room metadata merged into the parsed object is not
+ * signed. Like callBackgroundOf, read here and never kept by parseOnBehalfDispatch.
+ */
+export function priorCallsIn(rawJobMetadata: string): { lastCalls: LastCall[]; timezone: string } {
+  const signed = signedObjectOf(rawJobMetadata);
+  const listed: unknown[] = Array.isArray(signed.lastCalls) ? signed.lastCalls : [];
+  const lastCalls = listed.slice(0, MAX_LAST_CALLS).flatMap((entry) => {
+    const c = asObject(entry);
+    const call = lastCallFrom({
+      at: c.at,
+      status: c.status,
+      voicemailLeft: c.voicemailLeft,
+      ownerPurpose: c.ownerPurpose,
+    });
+    return call ? [call] : [];
+  });
+  return { lastCalls, timezone: str(asObject(signed.requester).timezone) || 'UTC' };
 }
 
 /** How long this process keeps a verified call: call-retry.ts's dispatches, and its words below. */

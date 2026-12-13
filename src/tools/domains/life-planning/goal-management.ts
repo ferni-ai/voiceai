@@ -13,11 +13,11 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import {
-  getLifeDataStore,
-  type LifeGoal as StoredGoal,
-  type LifePortfolio as StoredPortfolio,
-} from '../../../services/stores/life-data-store.js';
-import { sanitizePlainText, parseAmount, isValidAmount } from '../../validation.js';
+  hydrateUserGoalCache,
+  persistGoalRecord,
+  persistPortfolioRecord,
+} from './goal-persistence.js';
+import { sanitizePlainText } from '../../validation.js';
 import { getLogger, generateId } from '../../utils/tool-helpers.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
@@ -25,67 +25,11 @@ import {
   syncGoalToCalendar,
   removeCalendarSyncedItem,
 } from '../../../services/calendar/calendar-bridge.js';
-// ============================================================================
-// VALIDATION HELPERS
-// ============================================================================
-
-const MAX_TITLE_LENGTH = 200;
-const MAX_DESCRIPTION_LENGTH = 2000;
-const MAX_NOTES_LENGTH = 5000;
-const MAX_TARGET_VALUE = 100_000_000; // $100M max for financial goals
-
-function validateGoalTitle(title: unknown): { valid: boolean; sanitized?: string; error?: string } {
-  if (!title || typeof title !== 'string') {
-    return { valid: false, error: 'Goal title is required' };
-  }
-  const sanitized = sanitizePlainText(title, MAX_TITLE_LENGTH);
-  if (sanitized.length < 2) {
-    return { valid: false, error: 'Goal title must be at least 2 characters' };
-  }
-  return { valid: true, sanitized };
-}
-
-function validateGoalDescription(desc: unknown): {
-  valid: boolean;
-  sanitized?: string;
-  error?: string;
-} {
-  if (!desc) {
-    return { valid: true, sanitized: '' };
-  }
-  if (typeof desc !== 'string') {
-    return { valid: false, error: 'Description must be a string' };
-  }
-  return { valid: true, sanitized: sanitizePlainText(desc, MAX_DESCRIPTION_LENGTH) };
-}
-
-function validateTargetValue(value: unknown): {
-  valid: boolean;
-  sanitized?: number;
-  error?: string;
-} {
-  if (value === undefined || value === null) {
-    return { valid: true }; // Optional
-  }
-  const parsed = parseAmount(value as string | number);
-  if (parsed === null || !isValidAmount(parsed, 0, MAX_TARGET_VALUE)) {
-    return {
-      valid: false,
-      error: `Invalid target value: must be between 0 and ${MAX_TARGET_VALUE.toLocaleString()}`,
-    };
-  }
-  return { valid: true, sanitized: parsed };
-}
-
-function validateGoalNotes(notes: unknown): { valid: boolean; sanitized?: string; error?: string } {
-  if (!notes) {
-    return { valid: true, sanitized: '' };
-  }
-  if (typeof notes !== 'string') {
-    return { valid: false, error: 'Notes must be a string' };
-  }
-  return { valid: true, sanitized: sanitizePlainText(notes, MAX_NOTES_LENGTH) };
-}
+import {
+  validateGoalDescription,
+  validateGoalTitle,
+  validateTargetValue,
+} from './goal-validation.js';
 
 // ============================================================================
 // TYPES
@@ -185,9 +129,15 @@ export interface PortfolioCategory {
   notes?: string;
 }
 
-// In-memory storage
+// In-memory cache (hydrated from LifeDataStore per user)
 const goals = new Map<string, Goal>();
 const portfolios = new Map<string, LifePortfolio>();
+const hydratedUsers = new Set<string>();
+
+async function hydrateUserGoals(userId: string): Promise<Goal[]> {
+  await hydrateUserGoalCache(userId, goals, portfolios, hydratedUsers);
+  return getUserGoals(userId);
+}
 
 // ============================================================================
 // GOAL TEMPLATES
@@ -408,14 +358,7 @@ export async function createGoal(
   };
 
   goals.set(id, goal);
-
-  // Persist to LifeDataStore
-  try {
-    const store = getLifeDataStore();
-    await store.saveGoal(userId, goal as unknown as StoredGoal);
-  } catch (error) {
-    getLogger().warn({ error, goalId: id }, 'Failed to persist goal to store');
-  }
+  await persistGoalRecord(goal);
 
   getLogger().info({ goalId: id, titleLength: title.length, category, timeframe }, 'Goal created');
 
@@ -438,7 +381,7 @@ export async function createGoal(
   return goal;
 }
 
-export function updateGoalProgress(
+function applyGoalProgress(
   goalId: string,
   progressPercent?: number,
   currentValue?: number,
@@ -466,15 +409,25 @@ export function updateGoalProgress(
 
   goal.updatedAt = new Date();
   goals.set(goalId, goal);
-
   return goal;
 }
 
-export function addGoalMilestone(
+export function updateGoalProgress(
+  goalId: string,
+  progressPercent?: number,
+  currentValue?: number,
+  status?: GoalStatus
+): Goal | undefined {
+  const goal = applyGoalProgress(goalId, progressPercent, currentValue, status);
+  if (goal) void persistGoalRecord(goal);
+  return goal;
+}
+
+function applyGoalMilestone(
   goalId: string,
   title: string,
   targetDate?: Date
-): GoalMilestone | undefined {
+): { goal: Goal; milestone: GoalMilestone } | undefined {
   const goal = goals.get(goalId);
   if (!goal) return undefined;
 
@@ -488,15 +441,25 @@ export function addGoalMilestone(
   goal.milestones.push(milestone);
   goal.updatedAt = new Date();
   goals.set(goalId, goal);
-
-  return milestone;
+  return { goal, milestone };
 }
 
-export function addGoalReflection(
+export function addGoalMilestone(
+  goalId: string,
+  title: string,
+  targetDate?: Date
+): GoalMilestone | undefined {
+  const res = applyGoalMilestone(goalId, title, targetDate);
+  if (!res) return undefined;
+  void persistGoalRecord(res.goal);
+  return res.milestone;
+}
+
+function applyGoalReflection(
   goalId: string,
   type: GoalReflection['type'],
   content: string
-): GoalReflection | undefined {
+): { goal: Goal; reflection: GoalReflection } | undefined {
   const goal = goals.get(goalId);
   if (!goal) return undefined;
 
@@ -510,8 +473,18 @@ export function addGoalReflection(
   goal.reflections.push(reflection);
   goal.updatedAt = new Date();
   goals.set(goalId, goal);
+  return { goal, reflection };
+}
 
-  return reflection;
+export function addGoalReflection(
+  goalId: string,
+  type: GoalReflection['type'],
+  content: string
+): GoalReflection | undefined {
+  const res = applyGoalReflection(goalId, type, content);
+  if (!res) return undefined;
+  void persistGoalRecord(res.goal);
+  return res.reflection;
 }
 
 export function getOrCreatePortfolio(userId: string): LifePortfolio {
@@ -559,7 +532,7 @@ export function getOrCreatePortfolio(userId: string): LifePortfolio {
   return portfolio;
 }
 
-export function updatePortfolioSatisfaction(
+function applyPortfolioSatisfaction(
   userId: string,
   category: GoalCategory,
   satisfaction: number,
@@ -576,6 +549,17 @@ export function updatePortfolioSatisfaction(
     Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10;
 
   portfolios.set(userId, portfolio);
+  return portfolio;
+}
+
+export function updatePortfolioSatisfaction(
+  userId: string,
+  category: GoalCategory,
+  satisfaction: number,
+  focus?: 'maintain' | 'improve' | 'transform'
+): LifePortfolio {
+  const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
+  void persistPortfolioRecord(portfolio);
   return portfolio;
 }
 
@@ -829,7 +813,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ goalTitle, progressPercent, currentValue, status, userId }) => {
-        const userGoals = getUserGoals(userId);
+        const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
         if (!goal) {
@@ -837,8 +821,9 @@ export function createGoalManagementTools() {
         }
 
         const previousProgress = goal.progressPercent;
-        const updated = updateGoalProgress(goal.id, progressPercent, currentValue, status);
+        const updated = applyGoalProgress(goal.id, progressPercent, currentValue, status);
         if (!updated) return `Had trouble updating that goal. Give it another shot?`;
+        await persistGoalRecord(updated);
 
         let response = `📊 **Goal Updated: "${updated.title}"**\n\n`;
         response += `**Progress:** ${updated.progressPercent}%`;
@@ -897,7 +882,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ category = 'all', timeframe = 'all', userId }) => {
-        let userGoals = getUserGoals(userId);
+        let userGoals = await hydrateUserGoals(userId);
 
         if (category !== 'all') {
           userGoals = userGoals.filter((g) => g.category === category);
@@ -960,7 +945,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ goalTitle, milestoneTitle, targetDate, userId }) => {
-        const userGoals = getUserGoals(userId);
+        const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
         if (!goal) {
@@ -968,9 +953,10 @@ export function createGoalManagementTools() {
         }
 
         const parsedDate = targetDate ? new Date(targetDate) : undefined;
-        const milestone = addGoalMilestone(goal.id, milestoneTitle, parsedDate);
+        const added = applyGoalMilestone(goal.id, milestoneTitle, parsedDate);
 
-        if (!milestone) return `Couldn't add that milestone. Want to try again?`;
+        if (!added) return `Couldn't add that milestone. Want to try again?`;
+        await persistGoalRecord(added.goal);
 
         let response = `✨ **Milestone Added to "${goal.title}"**\n\n`;
         response += `**New Milestone:** ${milestoneTitle}\n`;
@@ -993,6 +979,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ userId }) => {
+        await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
         let response = `🌟 **Your Life Portfolio**\n\n`;
@@ -1053,7 +1040,9 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ category, satisfaction, focus, userId }) => {
-        const portfolio = updatePortfolioSatisfaction(userId, category, satisfaction, focus);
+        await hydrateUserGoals(userId);
+        const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
+        await persistPortfolioRecord(portfolio);
 
         let response = `📊 **${category.toUpperCase()} Updated**\n\n`;
         response += `**Satisfaction:** ${satisfaction}/10\n`;
@@ -1117,7 +1106,7 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ userId }) => {
-        const userGoals = getUserGoals(userId);
+        const userGoals = await hydrateUserGoals(userId);
         const portfolio = getOrCreatePortfolio(userId);
 
         const completed = userGoals.filter((g) => g.status === 'completed');
@@ -1187,15 +1176,16 @@ export function createGoalManagementTools() {
         userId: z.string().optional().default('default').describe('User identifier'),
       }),
       execute: async ({ goalTitle, type, content, userId }) => {
-        const userGoals = getUserGoals(userId);
+        const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
 
         if (!goal) {
           return `Couldn't find a goal matching "${goalTitle}".`;
         }
 
-        const reflection = addGoalReflection(goal.id, type, content);
-        if (!reflection) return `Couldn't save that reflection. Want to try again?`;
+        const added = applyGoalReflection(goal.id, type, content);
+        if (!added) return `Couldn't save that reflection. Want to try again?`;
+        await persistGoalRecord(added.goal);
 
         const typeEmoji: Record<string, string> = {
           'check-in': '📝',

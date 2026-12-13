@@ -24,6 +24,9 @@ import {
   type OutgoingEmail,
 } from './email-transport/index.js';
 
+/** Email and SMS text: angle brackets out, cut at 10,000 after cleaning, as before #4900. */
+const COMMS_TEXT = { maxLength: 10000, stripAngleBrackets: true, capAfterStrip: true } as const;
+
 // API Keys from environment
 const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID || '';
 const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
@@ -186,8 +189,8 @@ export async function sendEmail(
     );
   }
 
-  const sanitizedBody = isHtml ? body : sanitizePlainText(body);
-  const sanitizedSubject = sanitizePlainText(subject);
+  const sanitizedBody = isHtml ? body : sanitizePlainText(body, COMMS_TEXT);
+  const sanitizedSubject = sanitizePlainText(subject, COMMS_TEXT);
 
   // The Gmail transport retries and backs off itself; it never throws.
   const metadata = Object.fromEntries(
@@ -283,7 +286,7 @@ export async function sendSMS(to: string, message: string, opts: SmsOptions = {}
   const refused = await consentBlocks(to, 'sms', true);
   if (refused) throw new Error(`SMS not sent: ${refused}`);
 
-  const sanitizedMessage = sanitizePlainText(message);
+  const sanitizedMessage = sanitizePlainText(message, COMMS_TEXT);
 
   return withRetry(async () => {
     const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Messages.json`;

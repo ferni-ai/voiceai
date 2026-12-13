@@ -32,7 +32,7 @@ import {
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { takeRecentTextFacts } from './recent-texts-awareness.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
-import { calendarDaysSince, daysAgoInWords } from '../../utils/calendar-days.js';
+import { lastCallTimes, lastTalkedWords, type LastCallTimes } from './greeting-time.js';
 import * as notYet from './greeting-not-yet.js';
 import {
   MAX_TOPIC_CHARS,
@@ -52,6 +52,7 @@ import { launchDirection, takeCallLaunch } from '../shared/call-launch-hint.js';
 import { callNewsFor } from './call-news-opener.js';
 import { dateFor } from './greeting-date.js';
 import { firstThread } from './first-thread.js';
+import { firstNameOf } from '../../utils/caller-name.js';
 
 // Low-key on purpose: "warm" produced "Hey Sam! Good morning! So good
 // to hear your voice!" every call, and the exclamations made the voice
@@ -216,15 +217,15 @@ export function partOfDayFor(hour: number): string {
 /** A greeting without exclamation marks: they make the voice sound hyped. */
 export function calmGreeting(text: string): string {
   return text
+    .replace(/,\s*!+/g, '.')
     .replace(/!+/g, '.')
     .replace(/\.\s*\?/g, '?')
     .replace(/\.{2,}/g, '.');
 }
 
 /** What the greeting knows about a returning caller. */
-export interface CallerHistory {
+export interface CallerHistory extends LastCallTimes {
   calls: number;
-  daysSince?: number;
   lastTopic?: string;
   /** Their first call (ISO), for the friendship anniversary. */
   firstContact?: string;
@@ -258,7 +259,7 @@ export function callerHistory(
     // Calendar days in their zone: "yesterday" means the calendar day, not 24-48 hours ago
     const last = new Date(profile.lastContact).getTime();
     if (Number.isFinite(last) && last <= now.getTime()) {
-      history.daysSince = calendarDaysSince(last, now, timeZone);
+      Object.assign(history, lastCallTimes(last, now, timeZone));
     }
   }
   const fc = profile.firstContact;
@@ -288,15 +289,15 @@ export function greetingFacts(
 ): Record<string, string> {
   // No time zone, no time of day: guessing it wrong is worse than leaving it out.
   const facts: Record<string, string> = partOfDay ? { 'time of day': partOfDay } : {};
-  if (userName) facts['their name'] = userName;
+  if (userName) facts['their name'] = firstNameOf(userName) ?? userName;
   if (checkIn) facts['something they said they would do'] = checkIn.slice(0, MAX_TOPIC_CHARS);
   if (win) facts['something they said they would do, and did'] = win.slice(0, MAX_TOPIC_CHARS);
   if (ponder)
     facts['something to ask about from an earlier call'] = ponder.slice(0, MAX_TOPIC_CHARS);
   if (!history) return facts;
   facts['how well you know each other'] = `${history.calls} calls so far`;
-  if (history.daysSince !== undefined)
-    facts['last time you talked'] = daysAgoInWords(history.daysSince);
+  const lastTalked = lastTalkedWords(history);
+  if (lastTalked !== undefined) facts['last time you talked'] = lastTalked;
   if (history.lastTopic) facts['what you talked about last time'] = history.lastTopic;
   return facts;
 }

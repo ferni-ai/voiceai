@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { PersonaVoiceAgent } from '../../../agents/personas/ferni-agent.js';
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { liveKitAsyncWrites } from '../../../agents/model-provider/async-write-toolset.js';
-import { asyncSessionOptions } from '../index.js';
+import { asyncSessionOptions, lateNoTools } from '../index.js';
 
 const ON = { ASYNC_TOOLS: 'on' };
 const OFF = { ASYNC_TOOLS: 'off' };
@@ -205,6 +205,45 @@ function holdQuiet(call: ReturnType<typeof callWith>) {
   return { quiet, mark, held: () => waits.mock.calls.length > before };
 }
 
+/** The port's own late-result template up to its call ids (never a copied string). */
+function lateOpening(): string {
+  let template = '';
+  asyncSessionOptions(
+    {
+      toolset: (spec) => {
+        template = spec.replyTemplate;
+        return null;
+      },
+    },
+    {},
+    ON
+  );
+  return template.slice(0, template.indexOf('{callIds}'));
+}
+const LATE_OPENING = lateOpening();
+
+describe('lateNoTools: the late-result request reaches the model with no tools', () => {
+  const late = { items: [{ role: 'system', content: [`${LATE_OPENING}c1_final).`] }] };
+  const other = { items: [{ role: 'system', content: ['You are Ferni.'] }] };
+  const settings = { toolChoice: 'auto' as const, extra: 1 };
+
+  it('the late-result ask: tool choice none, the rest kept', () => {
+    expect(LATE_OPENING.length).toBeGreaterThan(10);
+    expect(lateNoTools(late, settings, ON)).toEqual({ toolChoice: 'none', extra: 1 });
+    expect(
+      lateNoTools({ items: [{ role: 'developer', content: [`${LATE_OPENING}c2)`] }] }, {}, ON)
+    ).toEqual({ toolChoice: 'none' });
+  });
+
+  it('any other request, or ASYNC_TOOLS off: the settings as given', () => {
+    expect(lateNoTools(other, settings, ON)).toBe(settings);
+    expect(lateNoTools({ items: [{ role: 'user', content: [LATE_OPENING] }] }, settings, ON)).toBe(
+      settings
+    );
+    expect(lateNoTools(late, settings, OFF)).toBe(settings);
+  });
+});
+
 describe('ASYNC_TOOLS: crisis risk noted while a settled result waits for the quiet', () => {
   const SESSION = 'fictional-call-held';
 
@@ -237,7 +276,7 @@ describe('ASYNC_TOOLS: crisis risk noted while a settled result waits for the qu
     expect(lines).toEqual([]); // no assistant line, not even an empty one
   });
 
-  it('Q1c: the same with no risk: one reply after the quiet, none before, no tools', async () => {
+  it('Q1c: the same with no risk: one reply after the quiet, none before', async () => {
     const write = slowWrite();
     const call = callWith({ createCalendarEvent: write.tool }, ON, SESSION);
     const quiet = holdQuiet(call);
@@ -251,7 +290,8 @@ describe('ASYNC_TOOLS: crisis risk noted while a settled result waits for the qu
     expect(call.generateReply).not.toHaveBeenCalled(); // held for the quiet
     quiet.quiet();
     await vi.waitFor(() => expect(call.generateReply).toHaveBeenCalledTimes(1));
-    expect(call.generateReply.mock.calls[0]?.[0]).toMatchObject({ toolChoice: 'none' });
+    // The late-result ask. Its "no tools" is set in llmNode, at the model (lateNoTools, below).
+    expect(String(call.generateReply.mock.calls[0]?.[0]?.instructions)).toContain(LATE_OPENING);
     expect(call.say).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,7 @@
 /**
  * The adjudicator replay's fixture and plumbing, in CI with a stub model (no
  * network): the 88 cases parse, every case reaches the model with the caller's
- * line last, the model's decision is what comes back, imminent reads are never
+ * line last (unless a guard escalates it first), the model's decision is what comes back, imminent reads are never
  * asked, and the script defaults to the production timeout.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import {
   normalizeTranscript,
   transcriptFrom,
 } from '../../../src/services/safety/crisis-adjudicator.js';
+import { escalateWithoutModel } from '../../../src/services/safety/crisis-adjudicator-guards.js';
 import type { CrisisGenerateFn } from '../../../src/services/safety/crisis-classifier.js';
 import {
   FIXTURE_KINDS,
@@ -33,6 +34,9 @@ const turnOf = (row: AdjudicatorFixtureRow, rep = 0) =>
   );
 const eligible = (row: AdjudicatorFixtureRow) =>
   adjudicatorEligible('none', [{ risk: row.read ?? 'crisis', subject: 'self' }]);
+/** The guard that escalates this case before the model, if any (crisis-adjudicator-guards.ts). */
+const guardOf = (row: AdjudicatorFixtureRow) =>
+  escalateWithoutModel(normalizeTranscript(transcriptFrom(turnOf(row))) ?? []);
 
 describe('fixture schema', () => {
   it('88 cases, each with a known kind and a label that fits it', () => {
@@ -86,15 +90,18 @@ describe('replay plumbing with a stub model', () => {
     );
     let asked = 0;
     for (const row of rows) {
-      const expected = eligible(row) && row.label === 'none' ? 'checkin' : 'escalate';
+      const reachesModel = eligible(row) && !guardOf(row);
+      const expected = reachesModel && row.label === 'none' ? 'checkin' : 'escalate';
       const result = eligible(row)
         ? await adjudicateCrisis(transcriptFrom(turnOf(row)), generate)
         : { decision: 'escalate', why: 'ineligible' };
-      if (eligible(row)) asked++;
+      if (reachesModel) asked++;
       expect(result.decision, row.text).toBe(expected);
     }
     expect(generate).toHaveBeenCalledTimes(asked);
-    expect(asked).toBe(rows.filter((r) => r.read !== 'imminent').length);
+    expect(asked).toBe(rows.filter((r) => r.read !== 'imminent' && !guardOf(r)).length);
+    // The guards take some cases, never all: the replay still measures the model.
+    expect(asked).toBeGreaterThan(rows.length / 2);
   });
 
   it('a model slower than the production timeout escalates every case', async () => {
@@ -107,7 +114,8 @@ describe('replay plumbing with a stub model', () => {
       rows.map((row) => adjudicateCrisis(transcriptFrom(turnOf(row)), slow))
     );
     await vi.advanceTimersByTimeAsync(DEFAULT_CRISIS_ADJUDICATOR_TIMEOUT_MS + 200);
-    for (const r of await results) expect(r).toEqual({ decision: 'escalate', why: 'timeout' });
+    for (const [i, r] of (await results).entries())
+      expect(r).toEqual({ decision: 'escalate', why: guardOf(rows[i]!) ?? 'timeout' });
   });
 });
 

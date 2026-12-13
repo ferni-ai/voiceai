@@ -37,7 +37,7 @@ const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE_FILE), 'utf8')) as 
   string[]
 >;
 /** The calls on the baseline. Only ever lowered: to the new count, when a call is fixed. */
-const BASELINE_CEILING = 218;
+const BASELINE_CEILING = 214;
 
 describe('clock census', () => {
   it('finds the clock readers by reading the source', () => {

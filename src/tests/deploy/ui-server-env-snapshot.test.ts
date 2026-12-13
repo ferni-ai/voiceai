@@ -11,6 +11,7 @@ import { uiServerEnv, uiServerSecrets } from './ui-deploy-env.js';
 
 const ENV = [
   'ALLOWED_ORIGINS=https://app.ferni.ai,https://ferni.ai,https://ferni-prod.web.app',
+  'BQ_EVENTS=on',
   'BUILD_SHA=$DEPLOY_SHA',
   'CALL_HOURS_GUARD=on',
   'COHORT_FLAGS=on',
@@ -31,7 +32,7 @@ const ENV = [
   'ON_BEHALF_DNC_CHECK=on',
   'PONDERING=on',
   'PROACTIVE_CHANNELS=on',
-  'PROMISES_PANEL=off',
+  'PROMISES_PANEL=on',
   'SIP_TRUNK_ID=ST_AEE6NnKE84XP',
   'SMS_CRISIS_SCREEN=on',
   'TEAM_BY_NEED=on',

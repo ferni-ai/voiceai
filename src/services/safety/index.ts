@@ -28,6 +28,7 @@ export {
   detectCrisis as scoreCrisisLanguage,
   IN_DANGER_NOW,
 } from './crisis-guard.js';
+export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
@@ -82,6 +83,8 @@ export {
 // CRISIS_GRADED_RESPONSE=shadow: the graded crisis response, measured first (crisis-graded-shadow.ts).
 export { mainOf } from './crisis-graded-response.js';
 export { noteSpokenLifeline, shadowGrade, shadowPipelineGrade } from './crisis-graded-shadow.js';
+// Log-only: what each rule would do on a lone classifier imminent read (#4566).
+export { logLoneImminentShadow } from './crisis-lone-imminent-shadow.js';
 
 export type {
   CrisisDetectionResult,
@@ -95,11 +98,13 @@ export { crisisGuidedTurn, markCrisisTurn, unmarkCrisisTurn } from './crisis-tur
 // A caller under 18 telling of sexual harm (MINOR_ABUSE_DISCLOSURE, turn-crisis.ts, turn-handler.ts).
 export {
   minorAbuseGuidance,
+  minorHarmScript,
   withMinorAbuseDisclosure,
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
 export { SOFT_CRISIS_CHECK } from './crisis-agreement.js';
-// Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts).
+// Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts),
+// and the spoken AI notice waits out calm turns (ai-notice-wiring.ts).
 export { onCrisisRiskNoted } from './crisis-call-risk.js';
 
 // ============================================================================
@@ -122,6 +127,13 @@ export type {
 export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
+export {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from './crisis-tool-args.js';
 // Someone hurting the caller (ABUSE_DISCLOSURE_PATTERNS, turn-crisis.ts and turn-handler.ts).
 export {
   abuseCallRisk,

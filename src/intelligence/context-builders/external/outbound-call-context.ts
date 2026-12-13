@@ -10,6 +10,7 @@
  * - Call script with greeting and guidelines
  * - Compliance requirements (AI disclosure, recording consent)
  * - Must-confirm and must-not-do guardrails
+ * - How the last calls to the same number ended (ON_BEHALF_PRIOR_CALLS, prior-call-lines.ts)
  *
  * @module intelligence/context-builders/external/outbound-call-context
  */
@@ -27,6 +28,7 @@ import { outboundOpener, partiesOf } from '../../../services/outreach/opening-li
 import type { RelationGroup } from '../../../memory/domain/index.js';
 import { isCallOpeningAmdEnabled } from '../../../config/call-opening-flag.js';
 import { flagOn } from '../../../config/env-flag.js';
+import { priorCallLines, priorCallRule, type PriorCallsContext } from './prior-call-lines.js';
 
 const log = createLogger({ module: 'context:outbound-call' });
 
@@ -49,7 +51,7 @@ export interface FullCallContext {
   background?: string;
 }
 
-interface OutboundCallContext extends Partial<FullCallContext> {
+interface OutboundCallContext extends Partial<FullCallContext>, Partial<PriorCallsContext> {
   callId: string;
   recipientName: string;
   recipientPhone: string;
@@ -259,8 +261,10 @@ function firstReplyRule(context: OutboundCallContext): string {
  * GROUNDED_CLAIMS (#3008). Prod 2026-10-28: on a call placed for the owner, asked
  * whether Ferni had passed on a message "last time", he said "I forgot, but I will
  * tell him." He had no record of an earlier call, so he made up a relay and a failure.
+ * With an earlier call in front of him (ON_BEHALF_PRIOR_CALLS), that call's own rule.
  */
 function earlierCallRule(context: OutboundCallContext): string {
+  if (context.lastCalls?.length) return priorCallRule(context.userName); // a real earlier call
   if (!flagOn('GROUNDED_CLAIMS')) return '';
   return `- If they ask about an earlier call or message you can't see here, say you don't have it in
   front of you and offer to pass it on to ${context.userName} now. Never say you forgot, or that you
@@ -320,9 +324,10 @@ function relationshipLine(context: OutboundCallContext): string | undefined {
 }
 
 /**
- * Who the person is to the user and what the user said about the call, both
- * from a signed dispatch. The background is for Ferni to know, not a second
- * message: "don't tell her about the party" must never be passed on.
+ * Who the person is to the user, what the user said about the call, and the
+ * earlier calls to them, all from a signed dispatch. The background is for Ferni
+ * to know, not a second message: "don't tell her about the party" must never be
+ * passed on.
  */
 function backgroundLines(context: OutboundCallContext): string {
   const who = context.userName;
@@ -330,6 +335,7 @@ function backgroundLines(context: OutboundCallContext): string {
     relationshipLine(context),
     context.background &&
       `What ${who} told you about this call (background for you, not a message to pass on unless it says to): "${context.background}"`,
+    priorCallLines(context, calledAs(context), Date.now()),
   ].filter(Boolean);
   return lines.length ? `\n\n${lines.join('\n')}` : '';
 }

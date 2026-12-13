@@ -23,7 +23,7 @@ ARG NODE_VERSION=22
 
 # LiveKit agents SDK version - update this when upgrading @livekit/agents packages
 # Check latest: https://www.npmjs.com/package/@livekit/agents
-ARG LIVEKIT_AGENTS_VERSION=1.0.31
+ARG LIVEKIT_AGENTS_VERSION=1.11.1
 
 # ============================================================================
 # Stage 0: Build Rust native modules (SIMD-accelerated audio processing)
@@ -343,7 +343,15 @@ ENV PERSONA_ID=ferni
 # - --no-deprecation: Disable deprecation warnings
 ENV NODE_OPTIONS="--max-old-space-size=3072 --max-semi-space-size=128 --no-warnings --dns-result-order=ipv4first --no-deprecation"
 
+# Run as non-root user in production
+RUN useradd --system --uid 1001 --create-home ferni && \
+    chown -R ferni:ferni /app
+USER ferni
+
 EXPOSE 8080
 
-# Run the voice agent
-CMD ["node", "dist/agent.js", "dev"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD sh -c 'curl -fsS "http://127.0.0.1:${PORT:-8080}/health" >/dev/null || exit 1'
+
+# Run the voice agent in production mode
+CMD ["node", "dist/agent.js", "start"]

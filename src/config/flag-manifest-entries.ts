@@ -101,16 +101,11 @@ export const FLAGS_MOVE_TO_PHONE_AUDIO = {
   MULTI_AGENT_SINGLE_SESSION: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   MUSIC_CONTINUE_AS_ASKED: { default: 'off', owner: 'voice', kind: 'experiment' },
   MUSIC_ENABLED: { default: 'on', owner: 'platform', kind: 'kill-switch' },
-  // on: every writer of the caller's name takes it from utils/caller-name.ts (capitalised, not a stopword or teammate)
-  NAME_CAPTURE_STRICT: { default: 'off', owner: 'memory', kind: 'experiment' },
-  NAME_CORRECTION: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: an opening "Hey Seth, ..." is voiced as "Hey Seth." so the name falls (speech/tts-gateway/name-intonation.ts);
   // a name kept later in a reply ends its sentence the same way (agents/personas/name-gate.ts)
   NAME_FALLING_INTONATION: { default: 'off', owner: 'voice', kind: 'experiment' },
   // off: the caller's name may follow every reply again (agents/personas/name-gate.ts)
   NAME_GATE: { default: 'on', owner: 'voice', kind: 'kill-switch' },
-  // sends the app a name lift when the caller names someone remembered
-  NAME_LIFT: { default: 'off', owner: 'memory', kind: 'experiment' },
   NAME_MISHEAR_NORMALIZE: { default: 'off', owner: 'voice', kind: 'experiment' },
   // only with NAME_MISHEAR_NORMALIZE=on: "transfer me to Fern" asks for Ferni on any persona
   NAME_MISHEAR_HANDOFF: { default: 'on', owner: 'voice', kind: 'kill-switch' },
@@ -125,11 +120,8 @@ export const FLAGS_MOVE_TO_PHONE_AUDIO = {
   ON_BEHALF_DNC_CHECK: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // off: texts to someone else skip the STOP, quiet-hours and 10-minute guards (guarded-text.ts); rollback only
   ON_BEHALF_TEXT_GUARD: { default: 'on', owner: 'outreach', kind: 'kill-switch' },
-  OPENER_FOLLOW_UP: { default: 'off', owner: 'memory', kind: 'experiment' },
   OPENER_GATE: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   OPENER_GATE_EARLY: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // on: open loops and Ferni's own promises join a call's recall note, once a call (agents/multi-agent/open-loops-recall.ts)
-  OPEN_LOOPS_IN_CONTEXT: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: getSleepSummary reads how the caller slept from their connected Oura ring (tools/domains/wellness/sleep-summary.ts)
   OURA_SLEEP_TOOL: { default: 'off', owner: 'tools', kind: 'experiment' },
   OUTBOUND_CONFIRM: { default: 'on', owner: 'outreach', kind: 'kill-switch' },
@@ -146,13 +138,14 @@ export const FLAGS_MOVE_TO_PHONE_AUDIO = {
   PACE_MATCHING: { default: 'on', owner: 'voice', kind: 'config' },
   PAUSE_HOLD: { default: 'off', owner: 'voice', kind: 'experiment' },
   PAYWALL: { default: 'off', owner: 'billing', kind: 'kill-switch' },
+  // prettier-ignore
+  PERSIST_AGENT_PROFILES: { default: 'off', owner: 'memory', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Extended ahead of 2027-01-15 flag-expiry lock while profile persistence consolidates.' },
   PERSONA_BEATS: { default: 'off', owner: 'voice', kind: 'experiment' },
   // character-spark.md after the character sheet, one "!" on bright turns (agents/personas/prompt-loader.ts, turn-shape.ts)
   PERSONA_SPARK: { default: 'off', owner: 'voice', kind: 'experiment' },
   // one fixed set of 40 tools or fewer per persona, changed only at a handoff (multi-agent/persona-toolsets.ts)
   PERSONA_TOOLSETS: { default: 'off', owner: 'tools', kind: 'experiment' },
   PERSONA_VOICE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  PERSIST_AGENT_PROFILES: { default: 'off', owner: 'memory', kind: 'experiment' },
   PERSONA_MOOD_NOT_CALLERS: { default: 'on', owner: 'memory', kind: 'kill-switch' },
   PHONE_AUDIO_MODE: { default: 'off', owner: 'voice', kind: 'experiment' },
 } as const satisfies Record<string, FlagSpec>;
@@ -162,8 +155,6 @@ export const FLAGS_SHORT_GOODBYE_TO_SMS = {
   // once the caller said bye, Ferni's goodbye is one or two short sentences (short-goodbye.ts)
   SHORT_GOODBYE: { default: 'off', owner: 'voice', kind: 'experiment' },
   SILENCE_REMARK_GUARD: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // a call with no caller turn is not counted in the profile (services/session/silent-call.ts)
-  SILENT_CALL_SKIP_PROFILE: { default: 'off', owner: 'memory', kind: 'experiment' },
   SILENT_LINE_HANGUP: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   SKIP_CONVERSATIONAL_PREWARM: { default: 'off', owner: 'voice', kind: 'config' },
   SKIP_GEMINI_PREWARM: { default: 'off', owner: 'voice', kind: 'config' },

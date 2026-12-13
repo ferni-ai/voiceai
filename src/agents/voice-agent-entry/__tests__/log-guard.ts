@@ -54,6 +54,9 @@ export const CONTENT = new RegExp(
     String.raw`\benriched(?:Message|Text|Purpose|Content)?\b(?!\??\.(?:metadata|primary|mismatch|confidence))`,
     String.raw`\b(?:region|country)(?:Code)?\b`,
     String.raw`\brequest\??\.reason\b`,
+    // #4469: what a call was for (ownerPurpose, callPurpose), what the person called said in a
+    // stored outcome, and the earlier-calls entries whole.
+    String.raw`\w*Purpose\b|\boutcome\??\.(?:message|summary|transcript|notes?|text|reason|quote)\b|\b(?:lastCalls|priorCalls)\b`,
     String.raw`\.(?:slice|substring|substr|join)\(`,
     String.raw`JSON\.stringify\(`,
     String.raw`new \w*Error\(\s*\``,

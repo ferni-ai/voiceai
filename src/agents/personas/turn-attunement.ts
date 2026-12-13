@@ -208,7 +208,7 @@ export function readCaller(
     const read = ledgerRead(turns, voice, ledger.baselineWords, {
       stockSarcasm: ledger.sarcasm === true,
     });
-    return statesFromWords(turns, read.sarcastic === true) ?? read.state ?? 'neutral';
+    return statesFromWords(turns, read.sarcastic === true, true) ?? read.state ?? 'neutral';
   }
   return fromWords(turns) ?? fromVoice(voice) ?? 'neutral';
 }
@@ -220,12 +220,17 @@ function fromWords(turns: string[]): CallerState | undefined {
 /**
  * Every state but energy: laughing, happy news, hurting, hurried, distracted,
  * playful. `sarcastic` (SARCASM_READ): the latest turn is sarcasm, so its "best
- * day" is not happy news.
+ * day" is not happy news. `excitedNow` (ATTUNE_LEDGER): only the latest turn is news (#3856).
  */
-function statesFromWords(turns: string[], sarcastic = false): CallerState | undefined {
+function statesFromWords(
+  turns: string[],
+  sarcastic = false,
+  excitedNow = false
+): CallerState | undefined {
   const now = turns.slice(-2).join(' ');
   const recent = turns.slice(-4).join(' ');
-  const excited = !sarcastic && (EXCITED.test(now) || (now.match(/!/g) ?? []).length >= 2);
+  const news = excitedNow ? (turns.at(-1) ?? '') : now;
+  const excited = !sarcastic && (EXCITED.test(news) || (news.match(/!/g) ?? []).length >= 2);
   // Laughing, or happy news with tears in it, is not grief.
   if (callerLaughed(now)) return 'playful';
   if (excited && !hardNews(now)) return 'excited';
@@ -438,7 +443,7 @@ export function attunementLine(
   return (
     `[Meet them where they are: ${READ[t.state]}${count}. ` +
     `This reply: ${parts.filter(Boolean).join('; ')}. ` +
-    `This outranks any ${cap ? 'length or ' : ''}extras above.]`
+    `This outranks any ${cap ? 'length or ' : ''}extras above, but not how the persona sounds.]`
   );
 }
 

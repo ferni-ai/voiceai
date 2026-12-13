@@ -24,12 +24,26 @@ export { forgetTokens, isForgotten, isForgottenPassage, storedTopic } from '../d
 import { MIN_WEIGHTED_OVERLAP, rareWordsEnabled, weighWords } from './rare-words.js';
 export { rareWordsEnabled } from './rare-words.js';
 
-import { flagOn } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
+import {
+  memoryOneStoreMode,
+  readCanonicalRecallFacts,
+  runShadowCanonicalRead,
+  startShadowCanonicalRead,
+  type RawCanonicalFactDoc,
+} from './one-store-reader.js';
 import { peopleOf } from './people.js';
+import {
+  asksAboutPast,
+  isClosed,
+  validityFields,
+  validityMark,
+  type FactValidity,
+} from './fact-validity-recall.js';
 
-export interface RecallFact {
+export interface RecallFact extends FactValidity {
   entity: string;
   key: string;
   value: string;
@@ -161,9 +175,12 @@ export function recallForTurn(
 ): RecallFact[] {
   const words = contentWords(userText);
   const scored: Array<{ fact: RecallFact; score: number }> = [];
+  const now = blend?.now ?? Date.now();
   for (const fact of snapshot.facts) {
     const id = factId(fact);
     if (surfaced.has(id)) continue;
+    // MEMORY_VALIDITY: no longer true, kept for a turn about how things were.
+    if (isClosed(fact, now) && !asksAboutPast(userText)) continue;
     const named = !SELF_ENTITY.test(fact.entity) && mentions(userText, fact.entity);
     let overlap = 0;
     for (const w of contentWords(`${fact.entity} ${fact.key} ${fact.value}`)) {
@@ -286,7 +303,7 @@ export function formatRecall(
   for (const f of facts) {
     const subject = SELF_ENTITY.test(f.entity) ? who : f.entity;
     // "baker at Rise and Grind" read as his job after he'd moved to Northwind (benchmark, 2026-10-11).
-    const was = f.supersededAt ? ' [no longer true: how things were before]' : '';
+    const was = f.supersededAt ? ' [no longer true: how things were before]' : validityMark(f, now);
     lines.push(
       `- ${subject}: ${f.key.replace(/_/g, ' ')} = ${f.value}${age(f.extractedAt, now)}${was}`
     );
@@ -312,6 +329,8 @@ export interface RecallStore {
   summaries(userId: string): Promise<Array<Record<string, unknown>>>;
   /** Topics the caller asked to forget (forget.ts); nothing about them is recalled. */
   forgotten?(userId: string): Promise<string[] | null>;
+  /** Canonical bogle_users/{uid}/facts documents (MEMORY_ONE_STORE=shadow|on). */
+  canonicalFacts?(userId: string): Promise<RawCanonicalFactDoc[]>;
 }
 
 const MAX_FACTS = 300;
@@ -378,10 +397,22 @@ function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
 export async function loadRecallSnapshot(
   store: RecallStore,
   userId: string,
-  maxFollowUps = MAX_FOLLOW_UPS
+  maxFollowUps = MAX_FOLLOW_UPS,
+  env: Env = process.env
 ): Promise<RecallSnapshot> {
-  const [rawFacts, rawSummaries, forgotten] = await Promise.all([
-    store.facts(userId).catch(() => []),
+  const mode = memoryOneStoreMode(env);
+  const useCanonical = mode === 'on' && typeof store.canonicalFacts === 'function';
+  const useShadow = mode === 'shadow' && typeof store.canonicalFacts === 'function';
+  const shadowLoader = useShadow
+    ? startShadowCanonicalRead(() => store.canonicalFacts!(userId))
+    : undefined;
+  const [rawFacts, rawCanonical, rawSummaries, forgotten] = await Promise.all([
+    useCanonical
+      ? Promise.resolve<Array<Record<string, unknown>>>([])
+      : store.facts(userId).catch(() => []),
+    useCanonical
+      ? store.canonicalFacts!(userId).catch((): RawCanonicalFactDoc[] => [])
+      : Promise.resolve<RawCanonicalFactDoc[]>([]),
     store
       .summaries(userId)
       .then((all) => all.map(undisputed))
@@ -392,27 +423,39 @@ export async function loadRecallSnapshot(
   ]);
   // Topics that can't be read: nothing that might be about one is recalled
   // (fails closed, like episode quotes). Facts, threads and jokes alike.
-  if (forgotten === null) return { facts: [], followUps: [], insideJokes: [] };
-  const facts = withoutPersonaSubjects(
-    dedupeFacts(
-      rawFacts
-        // Marked by forget.ts, or a miss the caller corrected (friend-repair.ts): kept, never recalled.
-        .filter((d) => typeof d.forgottenAt !== 'string' && typeof d.correctedAt !== 'string')
-        .slice(0, MAX_FACTS)
-        .map((d): RecallFact => ({
-          entity: String(d.entityName ?? ''),
-          key: String(d.key ?? ''),
-          value: String(d.value ?? ''),
-          confidence: confidenceOf(d.confidence),
-          ...(typeof d.extractedAt === 'string' ? { extractedAt: d.extractedAt } : {}),
-          ...(typeof d.factType === 'string' ? { factType: d.factType } : {}),
-          ...(typeof d.temporalContext === 'string' ? { temporalContext: d.temporalContext } : {}),
-          ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
-        }))
-        .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)
-        .filter((f) => !isForgotten(`${f.entity} ${f.key} ${f.value}`, forgotten))
-    )
-  );
+  if (forgotten === null) {
+    return { facts: [], followUps: [], insideJokes: [] };
+  }
+  const facts = useCanonical
+    ? withoutPersonaSubjects(
+        dedupeFacts(readCanonicalRecallFacts(rawCanonical, forgotten, { env }).facts)
+      )
+    : withoutPersonaSubjects(
+        dedupeFacts(
+          rawFacts
+            // Marked by forget.ts, or a miss the caller corrected (friend-repair.ts): kept, never recalled.
+            .filter((d) => typeof d.forgottenAt !== 'string' && typeof d.correctedAt !== 'string')
+            .slice(0, MAX_FACTS)
+            .map((d): RecallFact => ({
+              entity: String(d.entityName ?? ''),
+              key: String(d.key ?? ''),
+              value: String(d.value ?? ''),
+              confidence: confidenceOf(d.confidence),
+              ...(typeof d.extractedAt === 'string' ? { extractedAt: d.extractedAt } : {}),
+              ...(typeof d.factType === 'string' ? { factType: d.factType } : {}),
+              ...(typeof d.temporalContext === 'string'
+                ? { temporalContext: d.temporalContext }
+                : {}),
+              ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
+              ...validityFields(d, env),
+            }))
+            .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)
+            .filter((f) => !isForgotten(`${f.entity} ${f.key} ${f.value}`, forgotten))
+        )
+      );
+  if (shadowLoader) {
+    await runShadowCanonicalRead(facts, shadowLoader, forgotten, env);
+  }
   const followUps: string[] = [];
   for (const s of rawSummaries) {
     // A thread is theirs only if the summary checked it against their own lines

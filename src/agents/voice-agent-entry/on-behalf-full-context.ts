@@ -18,7 +18,7 @@ import type { FullCallContext } from '../../intelligence/context-builders/extern
 const BACKGROUND_MAX_CHARS = 600;
 
 /** Read from metadata the parser only casts: room metadata is not signed and may carry anything. */
-interface OnBehalfContextFields {
+export interface OnBehalfContextFields {
   recipientName: unknown;
   script: unknown;
   userName: string;

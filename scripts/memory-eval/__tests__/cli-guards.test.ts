@@ -51,6 +51,28 @@ describe('real-call CLIs check before reading anything', () => {
   }, 30_000);
 });
 
+describe('longmem checks its arguments before writing any memory', () => {
+  it('rejects an unknown recall arm', () => {
+    const { status, stderr } = run('longmem.ts', ['--arms', 'off,maybe'], {});
+    expect(status).toBe(1);
+    expect(stderr).toContain('bad --arms: off,maybe');
+  }, 30_000);
+
+  it('rejects an arm given twice', () => {
+    const { status, stderr } = run('longmem.ts', ['--arms', 'on,on'], {});
+    expect(status).toBe(1);
+    expect(stderr).toContain('duplicate --arms: on,on');
+  }, 30_000);
+
+  it('rejects a --date that disagrees with the saved memory', () => {
+    const memory = join(mkdtempSync(join(tmpdir(), 'longmem-args-')), 'memory.json');
+    writeFileSync(memory, JSON.stringify({ runDate: '2026-03-02', histories: {} }));
+    const { status, stderr } = run('longmem.ts', ['--memory', memory, '--date', '2026-03-01'], {});
+    expect(status).toBe(1);
+    expect(stderr).toContain('dates disagree: 2026-03-02, 2026-03-01');
+  }, 30_000);
+});
+
 describe('grade-human', () => {
   it('counts an answer that is not text as no answer, says so, and does not crash', () => {
     const answers = mkdtempSync(join(tmpdir(), 'grade-human-'));

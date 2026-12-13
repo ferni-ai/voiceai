@@ -1,10 +1,5 @@
-/**
- * ASYNC_TOOLS (#4666): a late result on a call with crisis risk is never announced, even when
- * the risk is noted after the write settled, while the SDK holds the result for the caller's
- * quiet. A real AgentSession, PersonaVoiceAgent, crisis gate and the session's async toolset,
- * with a scripted model; the test only decides when the caller is quiet. Risk is noted through
- * the production state (noteCrisisRisk, or the gate's own patterns). All data is fictional.
- */
+/** ASYNC_TOOLS (#4666): a late result is never announced on a call with crisis risk, even risk
+ * noted after the write settled. Real session, gate and async tools; scripted model; fictional. */
 
 import { initializeLogger, llm, voice } from '@livekit/agents';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -14,6 +9,7 @@ import { liveKitAsyncWrites } from '../../model-provider/async-write-toolset.js'
 import { asyncSessionOptions, lateResultHeld } from '../../../tools/execution/index.js';
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import * as classifier from '../../../services/safety/crisis-classifier.js';
+import type * as Port from '../../../tools/execution/async-write-port.js';
 
 // The classifier's entry, as the crisis gate calls it, counted (a second read would show here).
 vi.mock('../../../services/safety/crisis-classifier.js', async (importOriginal) => {
@@ -22,6 +18,12 @@ vi.mock('../../../services/safety/crisis-classifier.js', async (importOriginal) 
   return { ...real, startCrisisClassifier: vi.fn(real.startCrisisClassifier) };
 });
 const reads = (): number => vi.mocked(classifier.startCrisisClassifier).mock.calls.length;
+const port = vi.hoisted(() => ({ off: false })); // set: lateNoTools is a no-op (control row)
+vi.mock('../../../tools/execution/async-write-port.js', async (importOriginal) => {
+  const real = await importOriginal<typeof Port>();
+  const late: typeof real.lateNoTools = (r, s, e) => (port.off ? s : real.lateNoTools(r, s, e));
+  return { ...real, lateNoTools: late };
+});
 
 /** The port's own late-result template, as the session is given it (never a copied string). */
 function portTemplate(): string {
@@ -77,8 +79,17 @@ afterEach(() => {
 /** The scripted model, keyed on a fragment of the request's last item. */
 class ScriptLLM extends voice.testing.FakeLLM {
   readonly seen: string[] = [];
+  /** What each request reached the model with: is it the late-result ask, and its tool choice. */
+  readonly choices: Array<{ late: boolean; toolChoice: unknown }> = [];
   constructor(private readonly script: voice.testing.FakeLLMResponse[]) {
     super(script);
+  }
+  chat(options: Parameters<voice.testing.FakeLLM['chat']>[0] & { toolChoice?: unknown }) {
+    const late = options.chatCtx.items.some(
+      (i) => i.type === 'message' && (i.textContent ?? '').includes(LATE_OPENING)
+    );
+    this.choices.push({ late, toolChoice: options.toolChoice });
+    return super.chat(options);
   }
   lookup(input: string) {
     this.seen.push(input);
@@ -89,11 +100,7 @@ class ScriptLLM extends voice.testing.FakeLLM {
 
 type Meanwhile = 'nothing' | 'risk' | 'imminent line' | 'risk at the announce';
 
-/**
- * One call asks for a calendar write and gets the ack. The write settles while the caller is
- * not quiet; `meanwhile` happens; then the caller is quiet, and then the caller says `next`.
- * Everything between the quiet and `next` is the delivery.
- */
+/** A write, its ack, `meanwhile`, the quiet, then `next`; quiet to `next` is the delivery. */
 let calls = 0;
 async function lateResult(meanwhile: Meanwhile, next = NEXT_ASK) {
   vi.stubEnv('ASYNC_TOOLS', 'on');
@@ -125,12 +132,9 @@ async function lateResult(meanwhile: Meanwhile, next = NEXT_ASK) {
   });
   await session.start({ agent });
   await session.run({ userInput: ASKED }).wait();
-  // SDK 1.9.3 test mode: a finished run stays the session's run state, and the late reply's
-  // task (a Promise) is handed to its handle watcher, which throws (tool_executor.js:284).
-  Reflect.set(session, '_globalRunState', undefined);
+  Reflect.set(session, '_globalRunState', undefined); // SDK test mode: stale run state throws
 
-  // The caller is not quiet: every wait for quiet holds until the test says so.
-  let quiet!: () => void;
+  let quiet!: () => void; // the caller is not quiet: every wait for quiet holds until quiet()
   const quietNow = new Promise<void>((resolve) => {
     quiet = resolve;
   });
@@ -202,7 +206,8 @@ async function lateResult(meanwhile: Meanwhile, next = NEXT_ASK) {
     .filter((i): i is llm.ChatMessage => i.type === 'message' && i.role === 'assistant')
     .map((m) => m.textContent ?? '');
   await session.close();
-  return { said, seen: model.seen, recorded: recorded(), delivery, readsBefore: at.reads };
+  const { choices } = model;
+  return { said, seen: model.seen, choices, recorded: recorded(), delivery, readsBefore: at.reads };
 }
 
 const announceRequests = (seen: string[]) => seen.filter((s) => s.includes('"status":"done"'));
@@ -226,9 +231,17 @@ describe('ASYNC_TOOLS: a late result is checked again before it is announced', (
   });
 
   it('control: no risk, the late result is announced once, after the quiet, with no tools', async () => {
+    port.off = true;
+    const sdk = await lateResult('nothing'); // the SDK alone: lateNoTools a no-op
+    port.off = false;
     const run = await lateResult('nothing');
     expect(run.delivery.asks).toHaveLength(1);
-    expect(run.delivery.asks[0]?.options).toMatchObject({ toolChoice: 'none' });
+    expect(run.choices.filter((c) => c.late)).toEqual([{ late: true, toolChoice: 'none' }]);
+    expect(sdk.choices.filter((c) => c.late)).toEqual([{ late: true, toolChoice: undefined }]);
+    // Only the late ask changes; the SDK's own async ack is already 'none' (run_context.js).
+    const others = run.choices.filter((c) => !c.late);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others).toEqual(sdk.choices.filter((c) => !c.late));
     expect(run.delivery.added).toEqual([ANNOUNCED]);
     expect(run.delivery.speeches).toBe(1); // the counters do see an announce
     expect(announceRequests(run.delivery.requests)).toHaveLength(1);

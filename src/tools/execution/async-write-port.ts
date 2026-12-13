@@ -23,7 +23,8 @@
  * crisis risk the filler is not played and the late result is not spoken at all. Risk is
  * read from the call's crisis state (no classifier read) when the write settles, again when
  * the caller is quiet (the moment the SDK would ask for the announce), and once more inside
- * the reply itself (lateResultHeld, from llmNode). A held outcome is still recorded.
+ * the reply itself (lateResultHeld, from llmNode). A held outcome is still recorded. The
+ * late reply goes to the model with no tools (lateNoTools, from llmNode).
  *
  * @module tools/execution/async-write-port
  */
@@ -208,6 +209,20 @@ export function lateResultHeld(
   if (!crisisOnCall(userData)) return false;
   log.info({ stage: 'delivery' }, 'ASYNC_TOOL_RESULT_HELD_CRISIS');
   return true;
+}
+
+/**
+ * The model settings for a request: the late-result reply gets no tools, whatever the SDK
+ * asked with. @livekit/agents 1.11 asks for that reply with no tool choice
+ * (voice/tool_executor.js), so the guarantee lives here, in llmNode, not in the SDK.
+ */
+export function lateNoTools<S extends { toolChoice?: unknown }>(
+  request: { readonly items: readonly unknown[] },
+  settings: S,
+  env: Env = process.env
+): S {
+  if (!flagOn('ASYNC_TOOLS', env) || !request.items.some(asksLateResult)) return settings;
+  return { ...settings, toolChoice: 'none' };
 }
 
 /** AgentSession options carrying the async toolset `adapter` builds; empty with the flag off. */

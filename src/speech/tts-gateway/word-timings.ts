@@ -15,6 +15,12 @@
 
 import { USERDATA_TIMED_TRANSCRIPT, voice } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
+import type { WordTimingEntry } from '../turn-taking/index.js';
+
+export interface WordTimingObserver {
+  onWordTimings(timings: readonly WordTimingEntry[]): void;
+  onPlaybackMs(emittedMs: number): void;
+}
 
 export interface WordTiming {
   word: string;
@@ -50,7 +56,10 @@ interface WordSource {
 /** One reply's word timings, placed on its frames in reply time. */
 export class ReplyWordTimings {
   /** Disabled (TTS_ALIGNED_TRANSCRIPT off), it leaves the frames exactly as they were. */
-  constructor(private readonly enabled = true) {}
+  constructor(
+    private readonly enabled = true,
+    private readonly observer?: WordTimingObserver
+  ) {}
 
   private pending: voice.TimedString[] = [];
   private emittedS = 0;
@@ -73,25 +82,37 @@ export class ReplyWordTimings {
   }
 
   add(words: readonly WordTiming[]): void {
+    const ledgerBatch: WordTimingEntry[] = [];
     for (const w of words) {
       // Cartesia's docs do not say whether a continuation restarts the clock; if
       // one does, carry on from the context's last word rather than go backwards.
       if (w.start < this.lastStart) this.base += this.lastEnd;
       this.lastStart = w.start;
       this.lastEnd = w.end;
+      const startTime = Math.max(0, this.base + w.start);
+      const endTime = Math.max(0, this.base + w.end);
       this.pending.push(
         voice.createTimedString({
           text: `${w.word} `, // spaced like the plugin's words
-          startTime: Math.max(0, this.base + w.start),
-          endTime: Math.max(0, this.base + w.end),
+          startTime,
+          endTime,
         })
       );
+      if (this.observer) {
+        ledgerBatch.push({
+          word: w.word,
+          startMs: Math.round(startTime * 1000),
+          endMs: Math.round(endTime * 1000),
+        });
+      }
     }
+    if (this.observer && ledgerBatch.length > 0) this.observer.onWordTimings(ledgerBatch);
   }
 
   /** The frames of `bytes` of s16 PCM, with the timings so far on the first. */
   *place(frames: Iterable<AudioFrame>, bytes: number, sampleRate = 24000): Generator<AudioFrame> {
     this.emittedS += bytes / 2 / sampleRate;
+    this.observer?.onPlaybackMs(Math.round(this.emittedS * 1000));
     for (const frame of frames) {
       if (this.pending.length > 0) {
         frame.userdata[USERDATA_TIMED_TRANSCRIPT] = this.pending;

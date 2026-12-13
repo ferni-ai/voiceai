@@ -26,7 +26,7 @@
   {
     "name": "callerHistory",
     "file": "src/agents/multi-agent/greeting-direction.ts",
-    "kinds": ["day-count", "call-history"],
+    "kinds": ["call-history"],
     "sources": ["clock", "caller zone"]
   },
   {
@@ -118,18 +118,6 @@
     "file": "src/agents/personas/commitment-invite.ts",
     "kinds": ["world-facts"],
     "sources": ["clock", "session", "flag"]
-  },
-  {
-    "name": "packetReminder",
-    "file": "src/agents/personas/context-packet/turn-packet.ts",
-    "kinds": ["date", "memory"],
-    "sources": ["clock", "caller zone", "session"]
-  },
-  {
-    "name": "sendRecall",
-    "file": "src/agents/personas/context-packet/turn-packet.ts",
-    "kinds": ["memory"],
-    "sources": ["session", "flag"]
   },
   {
     "name": "friendNotes",
@@ -231,7 +219,7 @@
     "name": "withTurnStyleReminder",
     "file": "src/agents/personas/turn-style.ts",
     "kinds": ["world-facts"],
-    "sources": []
+    "sources": ["session", "flag"]
   },
   {
     "name": "newsNote",

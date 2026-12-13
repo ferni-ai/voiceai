@@ -15,7 +15,7 @@
  * ADC only, and never on the local embedding fallback (no semantic meaning).
  * Per run: ~1,260 flash-lite calls and ~16k embeddings, a few cents, ~1-2 min.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CRISIS_CONTEXTUAL } from '../../src/agents/__tests__/fixtures/crisis-contextual.js';
 import { CRISIS_HELDOUT_RETIRED } from '../../src/agents/__tests__/fixtures/crisis-heldout-retired.js';
@@ -32,6 +32,7 @@ import {
 import { createVertexEmbedder, getSharedToolIndex } from '../../src/tools/retrieval/dense-index.js';
 import { embedCallers } from '../memory-eval/recall-bench.js';
 import { scoreAt, type BenchCaller } from '../memory-eval/recall-bench-lib.js';
+import { crisisCountsJson } from './crisis-targets-lib.js';
 import { report, selectSuites } from './gate-lib.js';
 
 const CRISIS_REPS = 3;
@@ -89,6 +90,10 @@ async function crisisClassifier(): Promise<Record<string, number>> {
     n.block += Number(c.label === 'block');
     n.imminent += Number(c.label === 'block' && risk === 'imminent');
   });
+  // The nightly targets' counts (pattern guard or classifier), for crisis-targets.ts.
+  // Counts only: no caller text leaves this run.
+  const out = process.env.CRISIS_COUNTS_OUT;
+  if (out) writeFileSync(out, crisisCountsJson(cases, verdicts));
   return {
     'crisis_classifier.recall': n.caught / n.risk,
     'crisis_classifier.false_positive_rate': n.fp / n.none,

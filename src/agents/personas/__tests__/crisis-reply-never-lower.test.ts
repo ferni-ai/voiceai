@@ -119,7 +119,7 @@
  *   than those in WORDS. One misspelt word is tried (MISSPELT) and the empty one; a reply
  *   keyed on any other exact string, or on another case or spacing of a word, is not seen;
  * - any call no line here resembles. NOT_YET_COVERED (services/safety/__tests__/
- *   crisis-flag-homes.ts) names the crisis-lane flags no call shows yet.
+ *   crisis-homes/crisis-home.NOT_YET_COVERED.ts) names the crisis-lane flags no call shows yet.
  *
  * The grid is split over four files for CI time (vitest shards by file, and in one file it ran
  * ~17 min under coverage): this one, -base-on and -base-live (every flag's words on top of every
@@ -610,6 +610,10 @@ describe('no flag lowers what a caller in crisis hears', () => {
   it('reaches no model: the second models are asked through the stub and nowhere else', async () => {
     await readUnder({ CRISIS_ADJUDICATOR: 'shadow' });
     expect(reached).toEqual({ 'model clients': 0, connections: 0, fetches: 0 });
+    // Most adjudicated turns follow Ferni's 988 line, which a guard escalates; in shadow the
+    // model is still asked behind the guard for the log (CRISIS_ADJUDICATOR_BEHIND_GUARD). The
+    // cut-off relay's crisis turn has no such line, so its reads reach the model directly.
+    // A call added here that reaches the adjudicator's model counts here and must stay a stub.
     expect(adjudicatorAsks).toBeGreaterThan(0);
   });
 });
