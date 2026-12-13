@@ -26,9 +26,4 @@ export {
   type StagedDraftCard,
 } from './draft-staging.js';
 
-export {
-  createGuardedCalendarEvent,
-  deleteGuardedCalendarEvent,
-  updateGuardedCalendarEvent,
-  type GuardedCalendarWriteOptions,
-} from '../calendar/guarded-calendar-gateway.js';
+export { createGuardedCalendarEvent } from '../calendar/guarded-calendar-gateway.js';
