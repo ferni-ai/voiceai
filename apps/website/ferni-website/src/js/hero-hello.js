@@ -15,6 +15,11 @@
   const TTS_ENDPOINT = 'https://app.ferni.ai/api/landing/tts';
   const GREETING =
     "Hi, I'm Ferni. I'm here whenever you want to talk, about anything at all. Tap talk to Ferni now and say hello back.";
+  // A zero-length WAV. Playing it inside the tap unlocks the audio element, so
+  // iOS Safari and mobile Chrome still let it play once the voice has loaded
+  // (they refuse play() that no longer runs inside the user's gesture).
+  const SILENCE =
+    'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
   const LABELS = {
     idle: 'Hear Ferni say hello',
     loading: 'One moment',
@@ -42,6 +47,13 @@
 
   async function play(button) {
     setState(button, 'loading');
+    const element = new Audio(SILENCE);
+    audio = element;
+    element.play().catch((error) => {
+      // The unlock is best effort; the real play() below reports a failure.
+      // eslint-disable-next-line no-console -- report in the browser console
+      console.debug('[hero-hello] audio unlock refused', error);
+    });
     try {
       const response = await fetch(TTS_ENDPOINT, {
         method: 'POST',
@@ -50,10 +62,12 @@
       });
       if (!response.ok) throw new Error(`TTS ${response.status}`);
       audioUrl = URL.createObjectURL(await response.blob());
-      audio = new Audio(audioUrl);
-      audio.addEventListener('ended', () => stop(button));
+      element.src = audioUrl;
+      element.addEventListener('ended', () => {
+        if (element.currentSrc === audioUrl) stop(button);
+      });
       setState(button, 'playing');
-      await audio.play();
+      await element.play();
     } catch (error) {
       // eslint-disable-next-line no-console -- report failures in the browser console
       console.warn('[hero-hello] could not play the greeting', error);
