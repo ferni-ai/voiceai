@@ -16,8 +16,8 @@ import type { URL } from 'url';
 import {
   generatePersonaEmailHTML,
   isEmailDeliveryAvailable,
-  sendEmail,
-} from '../services/outreach/delivery/email-delivery.js';
+  sendGuardedEmail as sendEmail,
+} from '../services/outreach/delivery/guarded-email-gateway.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';
 import {

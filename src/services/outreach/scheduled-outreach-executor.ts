@@ -21,7 +21,7 @@ import {
 import { isOwnVerifiedPhone, ON_BEHALF_GAP_MS, textOnBehalf } from './guarded-text.js';
 import { thirdPartyRefusal } from '../messaging/consent-reach.js';
 import { flagOn } from '../../config/env-flag.js';
-import { sendEmail } from './delivery/email-delivery.js';
+import { sendGuardedEmail as sendEmail } from './delivery/guarded-email-gateway.js';
 import { callWithPersonaVoice } from '../voice/voice-call.js';
 import { makeConversationalCall } from './conversational-calls.js';
 import type { OutboundCallContext } from './conversational-calls.js';

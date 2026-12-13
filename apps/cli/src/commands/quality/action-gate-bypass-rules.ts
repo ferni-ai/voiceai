@@ -16,6 +16,7 @@ export const APPROVED_GATEWAY_FILES: ReadonlySet<string> = new Set([
   'src/services/outreach/delivery/index.ts',
   'src/services/outreach/delivery/sms-delivery.ts',
   'src/services/outreach/delivery/email-delivery.ts',
+  'src/services/outreach/delivery/guarded-email-gateway.ts',
   'src/services/outreach/delivery/workspace-email.ts',
   'src/services/outreach/sip-bridge.ts',
   'src/services/outreach/guarded-text-store.ts',

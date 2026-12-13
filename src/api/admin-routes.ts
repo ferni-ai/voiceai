@@ -230,7 +230,8 @@ async function handleTriggerReport(res: ServerResponse): Promise<void> {
     const { generateDailyReport } = await import('../services/admin/daily-report.js');
     const { generateDailyReportHTML, generateDailyReportPlainText } =
       await import('../services/admin/daily-report-template.js');
-    const { sendEmail } = await import('../services/outreach/delivery/email-delivery.js');
+    const { sendGuardedEmail: sendEmail } =
+      await import('../services/outreach/delivery/guarded-email-gateway.js');
 
     const reportData = await generateDailyReport();
     const html = generateDailyReportHTML(reportData);

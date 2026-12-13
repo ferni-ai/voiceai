@@ -272,7 +272,8 @@ async function execute(
       }
 
       // Use the email delivery service
-      const { sendEmail } = await import('../../../services/outreach/delivery/email-delivery.js');
+      const { sendGuardedEmail: sendEmail } =
+        await import('../../../services/outreach/delivery/guarded-email-gateway.js');
 
       const result = await sendEmail({
         to: contact.email,

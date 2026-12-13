@@ -1,10 +1,6 @@
 /**
- * Call Result Capture Service
- *
- * Handles capturing and storing the outcomes of on-behalf calls:
- * - Stores results in Firestore for history
- * - Notifies the original session of the outcome
- * - Creates follow-up actions if needed
+ * Call Result Capture Service — persists on-behalf call outcomes, notifies the
+ * original session, and schedules follow-up actions.
  *
  * @module services/outreach/call-result-capture
  */
@@ -463,7 +459,8 @@ async function sendCallResultEmail(
       return 'skipped';
     }
 
-    const { sendEmail, isEmailDeliveryAvailable } = await import('./delivery/email-delivery.js');
+    const { sendGuardedEmail: sendEmail, isEmailDeliveryAvailable } =
+      await import('./delivery/guarded-email-gateway.js');
 
     if (!isEmailDeliveryAvailable()) {
       log.debug({ callId }, 'Email delivery not available, skipping');

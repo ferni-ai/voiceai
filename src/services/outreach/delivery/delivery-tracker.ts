@@ -14,10 +14,10 @@ import {
   type DeliveryRecord as SMSRecord,
 } from './sms-delivery.js';
 import {
-  emailDelivery,
+  sendGuardedEmail,
   type EmailDeliveryResult,
   type EmailDeliveryRecord,
-} from './email-delivery.js';
+} from './guarded-email-gateway.js';
 
 const log = getLogger().child({ module: 'delivery-tracker' });
 
@@ -242,7 +242,7 @@ async function processDeliveryItem(item: DeliveryQueueItem): Promise<void> {
         break;
 
       case 'email':
-        result = await emailDelivery.send({
+        result = await sendGuardedEmail({
           to: item.payload.to,
           subject: item.payload.subject || 'A message from Ferni',
           body: item.payload.body,
