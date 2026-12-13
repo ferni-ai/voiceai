@@ -56,6 +56,8 @@ export {
 
 // The read-back still waiting on the caller's yes (agents/multi-agent/handoff-desk.ts)
 export { pendingFor } from './outreach-confirm.js';
+// Why a live call's speaker can't confirm a send (agents/multi-agent/not-owner-reason.ts)
+export type { NotOwnerReason } from './not-owner-reply.js';
 
 // Combined tool definitions for easy registration
 import { getUnifiedOutreachDefinition } from './unified-outreach.js';

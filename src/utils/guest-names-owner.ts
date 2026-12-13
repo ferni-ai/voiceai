@@ -25,6 +25,13 @@
  * words count ("Samantha" is not "Sam"). Still missed: a guest who names
  * nobody ("I'm Raj, his roommate"); see room-guests.ts.
  *
+ * GUEST_OWNER_RECLAIM=on (kill switch): a mention inside words the caller is
+ * dictating for someone else is the owner's, possessive or not ("tell her Sam
+ * says hi", "say Sam says hi", "text Mia that Sam's running late", "love,
+ * Sam"). Prod 2026-12-13: one such line on the owner's own app call made every
+ * later send that call refuse. Still a guest: the name as the one addressed
+ * ("remind Sam to...", "say hi to Sam", "send this to Sam").
+ *
  * @module utils/guest-names-owner
  */
 
@@ -33,6 +40,11 @@ import { createLogger } from './safe-logger.js';
 
 export function guestNamesOwnerEnabled(env: Env = process.env): boolean {
   return flagOn('NAME_GUEST_NAMES_OWNER', env);
+}
+
+/** GUEST_OWNER_RECLAIM (kill switch, default on): dictation, the owner's yes, the reason said. */
+export function guestOwnerReclaimOn(env: Env = process.env): boolean {
+  return flagOn('GUEST_OWNER_RECLAIM', env);
 }
 
 let guestCheck: ((userData: object) => boolean) | undefined;
@@ -102,14 +114,61 @@ const POSSESSIVE = /^'s?(?![\p{L}\p{N}])/u;
 const ALONE_BEFORE = /^[\s\p{P}]*(?:(?:yes|yeah|yep|yup|hi|hey|hello)[\s\p{P}]+)?$/u;
 const ALONE_AFTER = /^[\s\p{P}]*$/u;
 
+/** A verb that hands Ferni words to pass on ("tell her...", "text Mia that..."), in folded text. */
+const RELAY =
+  /(?:^|[^\p{L}'])(say(?:ing)?|tell|text|message|email|write|remind|send|let\s+\p{L}+\s+know)(?![\p{L}'])/gu;
+/** Told to Ferni or the speaker, not passed on: "tell me about Sam", "can you tell us...". */
+const RELAYED_TO_US = /^\s+(?:me|us|you|ferni)(?![\p{L}])/u;
+/** The name is who the words go to, not inside them: "say hi to Sam", "send this to Sam". */
+const ADDRESSEE = /(?:^|[^\p{L}'])(?:to|about|for|at)\s*$/u;
+/** Just before the name: a sign-off or a "from" line of the dictated words. */
+const SIGN_OFF =
+  /(?:^|[^\p{L}'])(?:love|signed|sign\s+(?:it|off)|cheers|xo(?:xo)?|(?:message|note|text|hi|hello|hugs?)\s+from)[\s,:-]*$/u;
+
+/** GUEST_OWNER_RECLAIM: the name sits inside words the caller is dictating for someone else. */
+function dictated(before: string): boolean {
+  const clause = before.split(/[.?!;]/).pop() ?? '';
+  if (SIGN_OFF.test(clause)) return true;
+  for (const m of clause.matchAll(RELAY)) {
+    const rest = clause.slice((m.index ?? 0) + m[0].length);
+    if (RELAYED_TO_US.test(rest) || ADDRESSEE.test(rest)) continue;
+    // "say Sam says hi" puts the name right after the verb; any other verb needs a recipient first.
+    if (m[1].startsWith('say') ? /^\s*$|^\s+(?:that|it's)\s/u.test(rest) : /\p{L}/u.test(rest)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Whether this mention of the account holder speaks of them as someone else. */
-function thirdPerson(text: string, start: number, end: number): boolean {
+function thirdPerson(text: string, start: number, end: number, env: Env): boolean {
   const before = text.slice(0, start);
   const after = text.slice(end);
   if (SELF_AFTER.test(after) || (ALONE_BEFORE.test(before) && ALONE_AFTER.test(after))) {
     return false;
   }
+  if (guestOwnerReclaimOn(env) && dictated(before)) return false;
   return POSSESSIVE.test(after) || !SELF_BEFORE.test(before);
+}
+
+/**
+ * GUEST_OWNER_RECLAIM: a plain yes to "am I talking to Sam?": "yes", "yeah, it's me",
+ * "this is Sam", "Sam speaking". Any "no", "not" or "-n't" in the line is not a yes.
+ */
+export function ownerSaysYes(words: string, accountNames: readonly string[]): boolean {
+  const text = fold(words)
+    .replace(/[^\p{L}\p{N}'\s-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text || /(?:^|\s)(?:no|nope|nah|not)(?:\s|$)|n't/u.test(text)) return false;
+  const names = accountNames.map(firstWord).filter((n) => n.length > 1);
+  const me = ['me', ...names.map((n) => escaped(n).replace(/-/g, String.raw`[-\s]`))].join('|');
+  const self = String.raw`(?:it's|it is|this is|that's|that is|i'm|i am) (?:${me})`;
+  const yes = String.raw`(?:yes|yeah|yep|yup|sure|correct|right|that's right)`;
+  return new RegExp(
+    String.raw`^(?:${yes}(?: ${self}| it is| i am| speaking)?|${self}|speaking|(?:${me}) (?:here|speaking))$`,
+    'u'
+  ).test(text);
 }
 
 /**
@@ -120,7 +179,8 @@ function thirdPerson(text: string, start: number, end: number): boolean {
 export function guestNamesOwner(
   words: string,
   accountNames: readonly string[],
-  claimed: string
+  claimed: string,
+  env: Env = process.env
 ): boolean {
   const text = fold(words);
   const own = firstWord(claimed);
@@ -130,7 +190,7 @@ export function guestNamesOwner(
     const word = new RegExp(String.raw`(?<![\p{L}\p{N}])${spoken}(?![\p{L}\p{N}])`, 'gu');
     for (const m of text.matchAll(word)) {
       const start = m.index ?? 0;
-      if (thirdPerson(text, start, start + m[0].length)) return true;
+      if (thirdPerson(text, start, start + m[0].length, env)) return true;
     }
   }
   return false;

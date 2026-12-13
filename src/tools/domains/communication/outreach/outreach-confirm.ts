@@ -54,6 +54,7 @@ import {
   type ConfirmState,
 } from './consent-window.js';
 import { notSentYetReply, serverConfirmOn, type Kin } from './outreach-confirm-family.js';
+import { notOwnerReply, type NotOwnerReason } from './not-owner-reply.js';
 import {
   gateInFamily,
   settleThenSend,
@@ -133,6 +134,7 @@ export interface SessionLog {
   events: ConfirmEvent[];
   pending?: PendingAction;
   speakerIsOwner?: () => boolean; // false: the person on the line is not the account owner
+  notOwnerReason?: () => NotOwnerReason; // why, for the refusal (not-owner-reply.ts)
   // OUTREACH_SERVER_CONFIRM: the action last sent on a yes, the yes waiting to settle, and how
   // the model hears what the server did (the live call installs it).
   sent?: Kin & { readBack: string; expiresAt: number };
@@ -251,13 +253,16 @@ function continues(
  * Listeners for a live AgentSession: the caller's final transcripts and tool
  * outputs. If `speakerIsOwner` returns false, no reply on this call confirms.
  * `note` tells the model what the server sent on a yes (OUTREACH_SERVER_CONFIRM).
+ * `whyNotOwner` says why, when the owner check refuses a send (not-owner-reply.ts).
  */
 export function outreachConfirmListeners(
   session: { agentState?: string },
   speakerIsOwner?: () => boolean,
-  note?: (text: string) => void
+  note?: (text: string) => void,
+  whyNotOwner?: () => NotOwnerReason
 ) {
   if (speakerIsOwner) logFor(session).speakerIsOwner = speakerIsOwner;
+  if (whyNotOwner) logFor(session).notOwnerReason = whyNotOwner;
   if (note) logFor(session).note = note;
   return {
     onTranscript: (event: unknown) => {
@@ -419,7 +424,7 @@ export function withOutreachConfirmation(def: ToolDefinition, spec: ConfirmSpec)
         const entry = logFor(session);
         if (speakerIsNotOwner(session)) {
           log.warn({ toolId: def.id }, 'OUTREACH_CONFIRM: speaker is not the owner, nothing sent');
-          return "Nothing was sent: only the account owner can confirm this, and they aren't on the line.";
+          return notOwnerReply(entry.notOwnerReason?.());
         }
         if (serverConfirmOn())
           return gateInFamily({ ...gate, session, entry, args, opts, callId, userId: ctx.userId });
