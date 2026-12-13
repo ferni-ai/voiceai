@@ -248,7 +248,7 @@
     },
     // Default - powerful brand statement
     'default': {
-      tagline: 'BETTER THAN HUMAN.',
+      tagline: 'A FRIEND WHO ACTUALLY LISTENS.',
       headline: "Finally, someone who <span class='hero__headline-accent'>gets it.</span>",
       subhead: 'Someone who remembers your whole story, hears what you\'re not saying, and shows up at 2am with the same presence as noon.',
       cta: 'Meet Ferni',
