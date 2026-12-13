@@ -84,7 +84,7 @@ async function execute(
 
     if (!fact) return 'Please specify what you want me to remember.';
 
-    log.info({ fact, category, importance, userId: ctx.userId }, '💾 Remembering fact');
+    log.info({ len: fact.length, category, importance, userId: ctx.userId }, '💾 Remembering fact');
 
     if (ctx.userId && !callerHeld(ctx)) {
       try {
@@ -164,7 +164,7 @@ async function execute(
       return 'What would you like me to recall?';
     }
 
-    log.info({ topic, userId: ctx.userId }, '🧠 Recalling from memory');
+    log.info({ len: topic.length, userId: ctx.userId }, '🧠 Recalling from memory');
 
     if (ctx.userId) {
       const guard = await loadRecallForgetGuard(ctx.userId); // recall-forget-guard.ts
@@ -175,7 +175,7 @@ async function execute(
           const { getCachedMemoryResult } = await import('../performance/session-optimizations.js');
           const cached = getCachedMemoryResult(ctx.sessionId, topic);
           if (cached && !guard.hides(String(cached.result))) {
-            log.debug({ topic }, '💾 Memory recall from cache');
+            log.debug({ len: topic.length }, '💾 Memory recall from cache');
             return cached.result as string;
           }
         } catch {
@@ -319,7 +319,7 @@ async function execute(
     const memory = args.memory as string;
     if (!memory || !ctx.userId || callerHeld(ctx)) return '';
 
-    log.info({ memory, userId: ctx.userId }, '💪 Reinforcing memory');
+    log.info({ len: memory.length, userId: ctx.userId }, '💪 Reinforcing memory');
 
     try {
       const { getAdminFirestore } = await import('../../../utils/firebase-admin-app.js');
@@ -367,7 +367,7 @@ async function execute(
       return 'Please specify both the old memory and the updated information.';
     }
 
-    log.info({ oldFact, newFact, userId: ctx.userId }, '✏️ Updating memory');
+    log.info({ len: [oldFact.length, newFact.length], userId: ctx.userId }, '✏️ Updating memory');
 
     if (ctx.userId && !callerHeld(ctx)) {
       try {
