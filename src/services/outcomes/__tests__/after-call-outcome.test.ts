@@ -508,7 +508,7 @@ describe('attachMicroCheckinHook', () => {
     expect(writes).toHaveLength(0);
     expect(persisted).toHaveLength(0);
 
-    // 3. "four out of five" + decimal "3.5" must NOT fabricate Q2=5
+    // 3. "one-to-five", "4 / 5", "four out of five", and decimal "3.5" must NOT fabricate Q2
     markCheckinPrompted('sess-scale-echo', 3.0);
     await recordLifeOutcomeAfterCall(
       {
@@ -520,7 +520,8 @@ describe('attachMicroCheckinHook', () => {
             role: 'assistant',
             content: 'Quick check-in: on a one-to-five scale, how steady has your week felt?',
           },
-          { role: 'user', content: 'On a one to five scale, four out of five, maybe 3.5.' },
+          { role: 'user', content: 'On a one-to-five scale, 4 / 5, maybe 3.5.' },
+          { role: 'user', content: 'Actually make that 3.' },
         ],
       },
       {

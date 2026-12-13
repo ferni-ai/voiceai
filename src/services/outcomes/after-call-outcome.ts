@@ -59,7 +59,8 @@ const CHECKIN_ASSISTANT_RE =
   /one[- ]to[- ]five|steady and grounded|connected have you felt|quick check-?in/i;
 const REFUSAL_RE =
   /\b(?:not right now|maybe another time|another time|need to run|have to run|got to go|gotta go|skip(?:\s+that|\s+it)?|pass\s+on|rather not)\b/i;
-const SCALE_PHRASE_RE = /\b(?:one|1)\s*(?:-|to)\s*(?:five|5)\b|\b(?:out\s+of|\/)\s*(?:five|5)\b/gi;
+const SCALE_PHRASE_RE =
+  /\b(?:one|1)(?:\s*-\s*to\s*-\s*|\s+to\s+|\s*[-–—]\s*)(?:five|5)\b|(?:\bout\s+of|\/)\s*(?:five|5)\b/gi;
 const DECIMAL_RE = /\b\d+\.\d+\b/g;
 const IDIOM_ONE_RE = /\b(?:no|that|this|another|good|which|every|some|any)\s+one\b|\bone\s+of\b/gi;
 const UNIT_NUMBER_RE =
@@ -102,13 +103,13 @@ function parseMicroCheckin(turns: readonly AfterCallTurn[]): ParsedCheckin {
   if (startIdx < 0) return { asked: false, ratings: null };
 
   const scores: number[] = [];
-  let awaitingQuestion = 1;
+  let sawAssistantAfterQ1 = false;
   for (let i = startIdx + 1; i < turns.length; i++) {
     const turn = turns[i];
     const text = turn?.content?.trim();
     if (!turn || !text) continue;
     if (turn.role !== 'user') {
-      if (scores.length >= 1 && CHECKIN_ASSISTANT_RE.test(text)) awaitingQuestion = 2;
+      if (scores.length === 1) sawAssistantAfterQ1 = true;
       continue;
     }
     if (REFUSAL_RE.test(text)) return { asked: true, ratings: null };
@@ -120,7 +121,9 @@ function parseMicroCheckin(turns: readonly AfterCallTurn[]): ParsedCheckin {
         return { asked: true, ratings: { wellbeingScore: first, socialVitalityScore: second } };
       }
       scores.push(first);
-    } else if (awaitingQuestion === 2 || scores.length === 1) {
+    } else if (!sawAssistantAfterQ1) {
+      scores[0] = first;
+    } else {
       const wellbeingScore = scores[0];
       if (wellbeingScore !== undefined) {
         return { asked: true, ratings: { wellbeingScore, socialVitalityScore: first } };
