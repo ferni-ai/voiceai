@@ -7,16 +7,9 @@
  */
 import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { greetsBack } from '../greeted-back.js';
+import { GREETED_BACK, greetsBack } from '../greeted-back.js';
 import { styleFor } from '../turn-request-style.js';
-import {
-  ABOUT_YOU,
-  GREETED_BACK,
-  SECOND_STORY,
-  callerMove,
-  rngFor,
-  turnShapeFor,
-} from '../turn-shape.js';
+import { ABOUT_YOU, SECOND_STORY, callerMove, rngFor, turnShapeFor } from '../turn-shape.js';
 import { regexSignals } from '../turn-extras.js';
 
 const OPENER = "Hey Sam! How's your afternoon going?";

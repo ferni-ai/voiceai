@@ -29,6 +29,7 @@ import {
   type CallerMove,
 } from './caller-move.js';
 import { playfulLine, playfulOpen, SUBSTANCE_FIRST } from './ferni-playful.js';
+import { GREETED_BACK } from './greeted-back.js';
 import { biasShapeOdds, NEUTRAL_STYLE, scaled, type StyleProfile } from './style-profile.js';
 import { stanceFor } from './turn-candor.js';
 import {
@@ -145,9 +146,6 @@ export const ABOUT_YOU =
  */
 export const TAKE_UP_ANSWER =
   'They just answered what you asked: take up their answer first, the way a friend would, rather than anything from your own life.';
-/** GREETED_BACK_NOTE (kill switch, on): they only said hello back to his question (greeted-back.ts, #4535). */
-export const GREETED_BACK =
-  "They only said hello back: they haven't asked about you or answered your question yet. Don't answer it yourself or say how you are; say hi back in a few words and let your question stand, or ask it again lightly.";
 
 /**
  * judge.mjs on dev calls (2026-10-10): "that long drive down from the north"

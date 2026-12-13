@@ -23,6 +23,10 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { endsOnQuestion, lastFerniLine } from './answer-turn.js';
 import { onlyGreets } from './caller-greeting.js';
 
+/** The shape's line on such a turn (turn-shape.ts): they only said hello back to his question. */
+export const GREETED_BACK =
+  "They only said hello back: they haven't asked about you or answered your question yet. Don't answer it yourself or say how you are; say hi back in a few words and let your question stand, or ask it again lightly.";
+
 /**
  * "Good" or "fine" on its own answers "how's it going?"; caller-greeting.ts counts
  * "good" as a greeting word for "good morning".
