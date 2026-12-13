@@ -10,9 +10,12 @@
 
 FROM node:22-slim
 
+ENV COREPACK_HOME=/usr/local/share/corepack
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \
-    && corepack enable && corepack prepare pnpm@10.29.3 --activate
+    && mkdir -p "$COREPACK_HOME" \
+    && corepack enable && corepack prepare pnpm@10.29.3 --activate \
+    && chmod -R a+rX "$COREPACK_HOME"
 
 WORKDIR /app
 
