@@ -12,9 +12,40 @@ import { requireAdmin } from '../../../api/auth-middleware.js';
 import { parseRawBody } from '../../../api/helpers.js';
 import { getAllStats as getPersistenceStats } from '../../../services/persistence/index.js';
 import { persistenceMetrics } from '../../../services/analytics/persistence-metrics.js';
+import { getFirestoreDatabase } from '../../../config/environment.js';
 import { useVertexAI } from '../../../config/vertex-flag.js';
+import { sharedFirestore, type Firestore } from '../../../utils/shared-firestore.js';
 
 const log = createLogger({ module: 'HealthRoutes' });
+
+type ReadyCheckStatus = 'ok' | 'degraded' | 'error';
+interface ReadyCheckResult {
+  status: ReadyCheckStatus;
+  latencyMs?: number;
+  details?: string;
+}
+
+function makeReadyCheck(
+  status: ReadyCheckStatus,
+  start: number,
+  details?: string
+): ReadyCheckResult {
+  return details !== undefined
+    ? { status, latencyMs: Date.now() - start, details }
+    : { status, latencyMs: Date.now() - start };
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown, pretty = false): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(pretty ? JSON.stringify(body, null, 2) : JSON.stringify(body));
+}
+
+function getHealthFirestore(): Firestore {
+  return sharedFirestore({
+    projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
+    databaseId: getFirestoreDatabase(),
+  });
+}
 
 // Configuration
 const LIVEKIT_URL = process.env.LIVEKIT_URL || '';
@@ -31,17 +62,14 @@ export async function handleHealthRoutes(
 ): Promise<boolean> {
   // Basic health check
   if (pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({ status: 'ok', service: 'ferni-ui', timestamp: new Date().toISOString() })
-    );
+    sendJson(res, 200, { status: 'ok', service: 'ferni-ui', timestamp: new Date().toISOString() });
     return true;
   }
 
   // Unified readiness check - aggregates all critical subsystems
   if (pathname === '/health/ready') {
     try {
-      const checks: Record<string, { status: 'ok' | 'degraded' | 'error'; latencyMs?: number; details?: string }> = {};
+      const checks: Record<string, ReadyCheckResult> = {};
       const alerts: Array<{ level: 'warn' | 'error'; message: string }> = [];
       let overallStatus: 'ready' | 'degraded' | 'not_ready' = 'ready';
 
@@ -54,16 +82,16 @@ export async function handleHealthRoutes(
 
         if (!initialized || stats.totalTools === 0) {
           // Tools run in the voice agent, not this API server: informational only.
-          checks.tools = { status: 'ok', latencyMs: Date.now() - toolStart, details: 'Not loaded here (voice agent)' };
+          checks.tools = makeReadyCheck('ok', toolStart, 'Not loaded here (voice agent)');
         } else if (stats.totalTools < 50) {
-          checks.tools = { status: 'degraded', latencyMs: Date.now() - toolStart, details: `${stats.totalTools} tools` };
+          checks.tools = makeReadyCheck('degraded', toolStart, `${stats.totalTools} tools`);
           if (overallStatus === 'ready') overallStatus = 'degraded';
           alerts.push({ level: 'warn', message: `Only ${stats.totalTools} tools loaded` });
         } else {
-          checks.tools = { status: 'ok', latencyMs: Date.now() - toolStart, details: `${stats.totalTools} tools` };
+          checks.tools = makeReadyCheck('ok', toolStart, `${stats.totalTools} tools`);
         }
       } catch (err) {
-        checks.tools = { status: 'error', latencyMs: Date.now() - toolStart, details: (err as Error).message };
+        checks.tools = makeReadyCheck('error', toolStart, (err as Error).message);
         overallStatus = 'not_ready';
         alerts.push({ level: 'error', message: 'Tool registry check failed' });
       }
@@ -71,18 +99,14 @@ export async function handleHealthRoutes(
       // 2. Firestore Check
       const fsStart = Date.now();
       try {
-        const { Firestore } = await import('@google-cloud/firestore');
-        const db = new Firestore({
-          projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-          databaseId: process.env.FIRESTORE_DATABASE || '(default)',
-        });
+        const db = getHealthFirestore();
         const timeoutPromise = new Promise<never>((_, reject) => {
           setTimeout(() => reject(new Error('Timeout')), 3000);
         });
         await Promise.race([db.listCollections().then((c) => c.slice(0, 1)), timeoutPromise]);
-        checks.firestore = { status: 'ok', latencyMs: Date.now() - fsStart };
+        checks.firestore = makeReadyCheck('ok', fsStart);
       } catch (err) {
-        checks.firestore = { status: 'error', latencyMs: Date.now() - fsStart, details: (err as Error).message };
+        checks.firestore = makeReadyCheck('error', fsStart, (err as Error).message);
         overallStatus = 'not_ready';
         alerts.push({ level: 'error', message: 'Firestore not connected' });
       }
@@ -92,9 +116,9 @@ export async function handleHealthRoutes(
       const hasOpenAI = !!process.env.OPENAI_API_KEY;
       const hasGemini = !!process.env.GOOGLE_API_KEY || useVertexAI(); // Vertex: service account
       if (hasOpenAI || hasGemini) {
-        checks.llm = { status: 'ok', latencyMs: Date.now() - llmStart, details: hasOpenAI ? 'OpenAI' : 'Gemini' };
+        checks.llm = makeReadyCheck('ok', llmStart, hasOpenAI ? 'OpenAI' : 'Gemini');
       } else {
-        checks.llm = { status: 'error', latencyMs: Date.now() - llmStart, details: 'No API key' };
+        checks.llm = makeReadyCheck('error', llmStart, 'No API key');
         overallStatus = 'not_ready';
         alerts.push({ level: 'error', message: 'No LLM API key configured' });
       }
@@ -103,9 +127,9 @@ export async function handleHealthRoutes(
       const ttsStart = Date.now();
       const hasCartesia = !!process.env.CARTESIA_API_KEY;
       if (hasCartesia) {
-        checks.tts = { status: 'ok', latencyMs: Date.now() - ttsStart, details: 'Cartesia' };
+        checks.tts = makeReadyCheck('ok', ttsStart, 'Cartesia');
       } else {
-        checks.tts = { status: 'error', latencyMs: Date.now() - ttsStart, details: 'No API key' };
+        checks.tts = makeReadyCheck('error', ttsStart, 'No API key');
         overallStatus = 'not_ready';
         alerts.push({ level: 'error', message: 'No TTS API key configured' });
       }
@@ -114,9 +138,13 @@ export async function handleHealthRoutes(
       const lkStart = Date.now();
       const hasLiveKit = !!(LIVEKIT_URL && LIVEKIT_API_KEY && LIVEKIT_API_SECRET);
       if (hasLiveKit) {
-        checks.livekit = { status: 'ok', latencyMs: Date.now() - lkStart, details: LIVEKIT_URL.includes('dev') ? 'dev' : 'prod' };
+        checks.livekit = makeReadyCheck(
+          'ok',
+          lkStart,
+          LIVEKIT_URL.includes('dev') ? 'dev' : 'prod'
+        );
       } else {
-        checks.livekit = { status: 'error', latencyMs: Date.now() - lkStart, details: 'Not configured' };
+        checks.livekit = makeReadyCheck('error', lkStart, 'Not configured');
         overallStatus = 'not_ready';
         alerts.push({ level: 'error', message: 'LiveKit not configured' });
       }
@@ -126,23 +154,27 @@ export async function handleHealthRoutes(
       // - Semantic router for pre-filtering tools
       // - LLM native function calling for selection
       const routingStart = Date.now();
-      checks.toolRouting = {
-        status: 'ok',
-        latencyMs: Date.now() - routingStart,
-        details: 'Semantic router + LLM native function calling'
-      };
+      checks.toolRouting = makeReadyCheck(
+        'ok',
+        routingStart,
+        'Semantic router + LLM native function calling'
+      );
 
       // 7. Persistence Layer Check
       const persistStart = Date.now();
       try {
         const stats = getPersistenceStats();
         const storeCount = Object.keys(stats).length;
-        checks.persistence = { status: storeCount > 0 ? 'ok' : 'degraded', latencyMs: Date.now() - persistStart, details: `${storeCount} stores` };
+        checks.persistence = makeReadyCheck(
+          storeCount > 0 ? 'ok' : 'degraded',
+          persistStart,
+          `${storeCount} stores`
+        );
         if (storeCount === 0 && overallStatus === 'ready') {
           overallStatus = 'degraded';
         }
       } catch (err) {
-        checks.persistence = { status: 'degraded', latencyMs: Date.now() - persistStart, details: (err as Error).message };
+        checks.persistence = makeReadyCheck('degraded', persistStart, (err as Error).message);
         if (overallStatus === 'ready') overallStatus = 'degraded';
       }
 
@@ -159,19 +191,15 @@ export async function handleHealthRoutes(
       };
 
       const httpStatus = overallStatus === 'not_ready' ? 503 : 200;
-      res.writeHead(httpStatus, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(readyResponse, null, 2));
+      sendJson(res, httpStatus, readyResponse, true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'Readiness check error');
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ready: false,
-          status: 'error',
-          timestamp: new Date().toISOString(),
-          error: (err as Error).message,
-        })
-      );
+      sendJson(res, 503, {
+        ready: false,
+        status: 'error',
+        timestamp: new Date().toISOString(),
+        error: (err as Error).message,
+      });
     }
     return true;
   }
@@ -213,8 +241,7 @@ export async function handleHealthRoutes(
       },
     };
 
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(dashboard, null, 2));
+    sendJson(res, 200, dashboard, true);
     return true;
   }
 
@@ -231,11 +258,7 @@ export async function handleHealthRoutes(
       let firestoreConnected = false;
       const FIRESTORE_HEALTH_TIMEOUT_MS = 5000;
       try {
-        const { Firestore } = await import('@google-cloud/firestore');
-        const db = new Firestore({
-          projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-          databaseId: process.env.FIRESTORE_DATABASE || '(default)',
-        });
+        const db = getHealthFirestore();
         // Quick check with timeout - list collections limit 1
         const firestoreCheck = db.listCollections().then((cols) => cols.slice(0, 1));
         const timeoutPromise = new Promise<never>((_, reject) => {
@@ -282,18 +305,14 @@ export async function handleHealthRoutes(
         });
       }
 
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(persistenceHealth, null, 2));
+      sendJson(res, 200, persistenceHealth, true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'Persistence health check error');
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'error',
-          timestamp: new Date().toISOString(),
-          error: (err as Error).message,
-        })
-      );
+      sendJson(res, 500, {
+        status: 'error',
+        timestamp: new Date().toISOString(),
+        error: (err as Error).message,
+      });
     }
     return true;
   }
@@ -345,18 +364,14 @@ export async function handleHealthRoutes(
         })),
       };
 
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(circuitHealth, null, 2));
+      sendJson(res, 200, circuitHealth, true);
     } catch {
       // Self-healing module not available yet
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'unavailable',
-          message: 'Self-healing module not loaded yet',
-          timestamp: new Date().toISOString(),
-        })
-      );
+      sendJson(res, 200, {
+        status: 'unavailable',
+        message: 'Self-healing module not loaded yet',
+        timestamp: new Date().toISOString(),
+      });
     }
     return true;
   }
@@ -426,19 +441,15 @@ export async function handleHealthRoutes(
         });
       }
 
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(semanticHealth, null, 2));
+      sendJson(res, 200, semanticHealth, true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'Semantic store health check error');
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'error',
-          timestamp: new Date().toISOString(),
-          error: (err as Error).message,
-          alerts: [{ level: 'error', message: `Semantic store error: ${(err as Error).message}` }],
-        })
-      );
+      sendJson(res, 500, {
+        status: 'error',
+        timestamp: new Date().toISOString(),
+        error: (err as Error).message,
+        alerts: [{ level: 'error', message: `Semantic store error: ${(err as Error).message}` }],
+      });
     }
     return true;
   }
@@ -509,14 +520,10 @@ export async function handleHealthRoutes(
   if (pathname === '/api/semantic-store/dashboard') {
     try {
       const { getDashboardData } = await import('../../../services/data-layer/observability.js');
-      const dashboard = await getDashboardData();
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(dashboard, null, 2));
+      sendJson(res, 200, await getDashboardData(), true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'Semantic store dashboard error');
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: (err as Error).message }));
+      sendJson(res, 500, { error: (err as Error).message });
     }
     return true;
   }
@@ -526,14 +533,10 @@ export async function handleHealthRoutes(
     try {
       const { getSemanticStoreDiagnostics } =
         await import('../../../services/data-layer/observability.js');
-      const diagnostics = await getSemanticStoreDiagnostics();
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(diagnostics, null, 2));
+      sendJson(res, 200, await getSemanticStoreDiagnostics(), true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'Semantic store diagnostics error');
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: (err as Error).message }));
+      sendJson(res, 500, { error: (err as Error).message });
     }
     return true;
   }
@@ -542,14 +545,10 @@ export async function handleHealthRoutes(
   if (pathname === '/api/semantic-store/ttl-statistics') {
     try {
       const { getTTLStatistics } = await import('../../../services/data-layer/ttl-cleanup.js');
-      const stats = getTTLStatistics();
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(stats, null, 2));
+      sendJson(res, 200, getTTLStatistics(), true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'TTL statistics error');
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: (err as Error).message }));
+      sendJson(res, 500, { error: (err as Error).message });
     }
     return true;
   }
@@ -558,14 +557,10 @@ export async function handleHealthRoutes(
   if (pathname === '/api/semantic-store/queue') {
     try {
       const { getQueueMetrics } = await import('../../../services/data-layer/store-hooks.js');
-      const queueMetrics = getQueueMetrics();
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(queueMetrics, null, 2));
+      sendJson(res, 200, getQueueMetrics(), true);
     } catch (err) {
       log.error({ error: (err as Error).message }, 'Queue metrics error');
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: (err as Error).message }));
+      sendJson(res, 500, { error: (err as Error).message });
     }
     return true;
   }
@@ -573,11 +568,11 @@ export async function handleHealthRoutes(
   // Superhuman services health (Better than Human capabilities)
   if (pathname === '/health/superhuman') {
     try {
-      const { getSuperhmanHealth, SUPERHUMAN_SERVICES, getFirestoreDb } =
-        await import('../../../services/superhuman/firestore-utils.js');
+      const firestore = await import('../../../utils/firestore-utils.js');
+      const { SUPERHUMAN_SERVICES } = await import('../../../api/health/superhuman-services.js');
 
-      const healthStatus = getSuperhmanHealth();
-      const dbCheck = getFirestoreDb(); // Trigger initialization if not already done
+      const healthStatus = firestore.getFirestoreHealth();
+      const dbCheck = firestore.getFirestoreDb(); // Trigger initialization if not already done
 
       interface HealthAlert {
         level: 'warn' | 'error';
@@ -888,7 +883,8 @@ export async function handleHealthRoutes(
   if (pathname === '/health/tools' || pathname === '/api/health/tools') {
     try {
       const { toolRegistry } = await import('../../../tools/registry/index.js');
-      const { getLoadedDomains, isDomainLoaded } = await import('../../../tools/registry/loader.js');
+      const { getLoadedDomains, isDomainLoaded } =
+        await import('../../../tools/registry/loader.js');
       const { ALL_TOOL_DOMAINS } = await import('../../../tools/registry/types.js');
 
       const stats = toolRegistry.getStats();
@@ -1002,7 +998,9 @@ export async function handleHealthRoutes(
           status: 'error',
           timestamp: new Date().toISOString(),
           error: (err as Error).message,
-          alerts: [{ level: 'error', message: `Tool health check failed: ${(err as Error).message}` }],
+          alerts: [
+            { level: 'error', message: `Tool health check failed: ${(err as Error).message}` },
+          ],
         })
       );
     }

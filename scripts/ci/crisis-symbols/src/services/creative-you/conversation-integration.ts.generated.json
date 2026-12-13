@@ -1,0 +1,38 @@
+{
+  "exported": [
+    "ContentSuggestion",
+    "ConversationContentContext",
+    "getEndOfConversationSuggestion",
+    "getPersonalizedCreativeYouContent",
+    "getTopicFrequency",
+    "getUserTopTopics",
+    "getUserTopTopicsSync",
+    "recordConversationTopics",
+    "shouldSuggestContent",
+    "userTopicHistory"
+  ],
+  "screened": [
+    "ContentSuggestion",
+    "ConversationContentContext",
+    "getEndOfConversationSuggestion",
+    "getPersonalizedCreativeYouContent",
+    "getTopicFrequency",
+    "getUserTopTopics",
+    "getUserTopTopicsSync",
+    "recordConversationTopics",
+    "shouldSuggestContent",
+    "userTopicHistory"
+  ],
+  "previouslyScreened": [
+    "ContentSuggestion",
+    "ConversationContentContext",
+    "getEndOfConversationSuggestion",
+    "getPersonalizedCreativeYouContent",
+    "getTopicFrequency",
+    "getUserTopTopics",
+    "getUserTopTopicsSync",
+    "recordConversationTopics",
+    "shouldSuggestContent",
+    "userTopicHistory"
+  ]
+}

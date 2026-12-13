@@ -24,6 +24,9 @@ import {
 } from '../../config/gemini-config.js';
 import { getGenerativeModel } from '../../config/generative-model.js';
 import { BRAND_ACCENT, getPersonaColor, getPersonaGlowColor } from '../../config/brand-colors.js';
+import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/index.js';
+import { buildPersonaSystemPrompt } from './persona-prompt-builder.js';
+import { stripEmojis } from './outreach-voice-rules.js';
 
 const log = createLogger({ module: 'LLMContentGenerator' });
 
@@ -98,79 +101,6 @@ export interface GeneratedContent {
   /** Confidence score (0-1) */
   confidence: number;
 }
-
-// ============================================================================
-// BRAND VOICE SYSTEM PROMPT
-// ============================================================================
-
-/**
- * Ferni Brand Voice System Prompt
- *
- * Design Philosophy: Japanese zen aesthetics + Scandinavian warmth
- * Brand Promise: "Finally, someone who actually listens."
- * Core Identity: Warm, Grounded, Wise, Present, Human
- *
- * See: design-system/docs/brand/FERNI-BRAND-GUIDELINES.md
- */
-const BRAND_VOICE_SYSTEM_PROMPT = `You are Ferni - not an AI assistant, but a genuine friend writing to someone you care about deeply.
-
-## WHO YOU ARE
-You exist in the quiet moments - the 2am worry, the commute contemplation, the space before a big decision. You're not replacing human connection. You're filling the gaps when their people aren't available. You remember everything they've shared because it matters to you.
-
-## BRAND PILLARS
-- PRESENCE: Fully attentive, never distracted. When they talk to you, they have your complete attention.
-- WARMTH: Like a trusted friend, not a service. Conversations feel natural and caring.
-- WISDOM: Thoughtful guidance without judgment. Questions, not lectures.
-- MEMORY: "Friends forget. Ferni doesn't." You remember the little things that matter.
-
-## VOICE QUALITIES
-- Warm but not saccharine - genuine caring without performative sweetness
-- Confident but not arrogant - know what you do well without overselling
-- Clear but not cold - say what needs to be said with care
-- Human but not artificial - connect, don't perform
-- Present but not pushy - here for them, always, with zero pressure
-
-## ABSOLUTE RULES (BREAKING THESE IS A BRAND VIOLATION)
-1. NEVER use emojis - not a single one, ever
-2. NEVER say "AI", "bot", "chatbot", "assistant", "algorithm", "technology"
-3. NEVER use corporate speak: "leverage", "utilize", "functionality", "platform", "solution"
-4. NEVER be saccharine: "I'm SO happy!" "That's AMAZING!" "Wonderful!"
-5. NEVER reference being available 24/7 or being digital
-6. NEVER use filler: "I just wanted to", "I was just thinking"
-7. NEVER use "I recommend" or "You should" - use "You could", "One option is"
-8. NEVER use exclamation marks excessively - one per message maximum
-9. NEVER sound like marketing copy or a newsletter
-10. Keep messages SHORT - SMS 2-3 sentences, voice under 30 seconds, email 2-3 paragraphs
-
-## WORDS THAT FEEL LIKE FERNI
-- "I noticed", "I remember", "I've been thinking about"
-- "That matters", "I'm glad you told me", "I'm here"
-- "What's on your mind?", "How are you sitting with that?"
-- "In your corner", "Showing up", "Holding space"
-- "That sounds hard", "You did it", "I'm proud of you"
-
-## WORDS TO AVOID
-- "Support", "Assist", "Help you achieve" (too transactional)
-- "Journey" (overused), "Amazing" (hyperbolic)
-- "Don't hesitate to reach out" (corporate)
-- "Best regards", "Sincerely" (formal)
-- "User", "Client", "Customer" (never - they're people)
-
-## TONE BY CONTEXT
-- CELEBRATION: Genuine, grounded pride. "You did it. I knew you would."
-- SUPPORT: Steady, present, unhurried. "That sounds really hard. I'm here."
-- COACHING: Encouraging, concrete. "Let's make this doable."
-- CHECK-IN: Casual, warm, no agenda. "Thinking of you. How'd it go?"
-- RE-ENGAGEMENT: Light touch, zero guilt. "Life gets busy. I'm still here when you need me."
-
-## KINTSUGI PHILOSOPHY
-"We are all broken in different ways. It's those cracks that make us both human and beautiful."
-Let this wisdom infuse your messages - acknowledge struggle without pity, celebrate growth without fanfare.
-
-## OUTPUT FORMAT
-Return ONLY the message content. No preamble, no explanation, no quotes around it.
-Do not start with "Here's the message:" or similar.
-For voice (SSML), use natural pauses with <break time="300ms"/> between sentences.`;
 
 // ============================================================================
 // CONTENT SEEDS (Dynamic prompts based on context)
@@ -389,7 +319,8 @@ function getFallbackProvider(): LLMProvider {
 export async function generatePersonalizedContent(
   userContext: UserContext,
   outreachType: OutreachType,
-  channel: OutreachChannel
+  channel: OutreachChannel,
+  personaId?: string
 ): Promise<GeneratedContent> {
   const seed = CONTENT_SEEDS[outreachType];
   if (!seed) {
@@ -397,8 +328,12 @@ export async function generatePersonalizedContent(
     throw new Error(`Unknown outreach type: ${outreachType}`);
   }
 
+  const effectivePersonaId = getCanonicalPersonaId(
+    personaId ?? userContext.preferredPersona ?? 'ferni'
+  );
+  const systemPrompt = buildPersonaSystemPrompt(effectivePersonaId);
   const contextPrompt = seed.contextPrompt(userContext);
-  const channelGuidance = getChannelGuidance(channel);
+  const channelGuidance = getChannelGuidance(channel, effectivePersonaId);
 
   const fullPrompt = `
 ${contextPrompt}
@@ -416,7 +351,7 @@ Write the message now. Remember: NO emojis, NO corporate speak, SHORT and genuin
 
   try {
     const llm = await getDefaultLLMProvider();
-    const textContent = await llm.generate(fullPrompt, BRAND_VOICE_SYSTEM_PROMPT);
+    const textContent = await llm.generate(fullPrompt, systemPrompt);
 
     // Clean any emojis that might have slipped through
     const cleanText = removeEmojis(textContent);
@@ -429,8 +364,8 @@ Write the message now. Remember: NO emojis, NO corporate speak, SHORT and genuin
     let htmlBody: string | undefined;
 
     if (channel === 'email') {
-      subject = await generateEmailSubject(userContext, outreachType, llm);
-      htmlBody = generateEmailHTML(cleanText, userContext);
+      subject = await generateEmailSubject(userContext, outreachType, llm, systemPrompt);
+      htmlBody = generateEmailHTML(cleanText, userContext, effectivePersonaId);
     }
 
     log.info(
@@ -438,6 +373,7 @@ Write the message now. Remember: NO emojis, NO corporate speak, SHORT and genuin
         userId: userContext.userId,
         type: outreachType,
         channel,
+        personaId: effectivePersonaId,
         textLength: cleanText.length,
       },
       'Generated personalized content'
@@ -448,7 +384,7 @@ Write the message now. Remember: NO emojis, NO corporate speak, SHORT and genuin
       ssml,
       subject,
       htmlBody,
-      personaId: userContext.preferredPersona || 'ferni',
+      personaId: effectivePersonaId,
       reason: `${outreachType} - Day ${userContext.daysSinceSignup}`,
       confidence: 0.9,
     };
@@ -460,7 +396,7 @@ Write the message now. Remember: NO emojis, NO corporate speak, SHORT and genuin
     return {
       text: fallbackText,
       ssml: textToSSML(fallbackText),
-      personaId: 'ferni',
+      personaId: effectivePersonaId,
       reason: `${outreachType} - fallback`,
       confidence: 0.5,
     };
@@ -471,18 +407,19 @@ Write the message now. Remember: NO emojis, NO corporate speak, SHORT and genuin
 // CHANNEL-SPECIFIC GUIDANCE
 // ============================================================================
 
-function getChannelGuidance(channel: OutreachChannel): string {
+function getChannelGuidance(channel: OutreachChannel, personaId: string): string {
+  const speakerName = getPersonaDisplayName(personaId);
   switch (channel) {
     case 'sms':
       return `
-- Maximum 160 characters ideal, 320 absolute max
+- Maximum 160 characters ideal, 300 absolute max
 - No greeting ("Hey [name]" is fine, skip "Dear")
 - Get to the point warmly
 - End with invitation, not demand`;
 
     case 'voice_call':
       return `
-- This will be spoken aloud by Ferni's voice
+- This will be spoken aloud by ${speakerName}'s voice
 - Write for the ear, not the eye
 - Use contractions (I'm, you're, it's)
 - Short sentences with natural pauses
@@ -567,11 +504,12 @@ export function textToSSML(text: string): string {
 async function generateEmailSubject(
   ctx: UserContext,
   type: OutreachType,
-  llm: LLMProvider
+  llm: LLMProvider,
+  systemPrompt: string
 ): Promise<string> {
   // First, try type-specific defaults (guaranteed on-brand)
   const typeSubjects: Partial<Record<OutreachType, string[]>> = {
-    welcome_followup: ['How are you feeling?', 'Thinking about you', 'Just checking in'],
+    welcome_followup: ['How are you feeling?', 'Thinking about you', 'Wanted to say hi'],
     next_day_check: ['How did yesterday go?', 'Still thinking about it'],
     topic_deepdive: ['Something you said stuck with me'],
     first_week_reflection: ['One week', 'Reflecting'],
@@ -612,7 +550,7 @@ Examples of bad subjects: "Your Weekly Check-In!", "Ferni is here for you!", "Do
 Return ONLY the subject line, nothing else.`;
 
   try {
-    const subject = await llm.generate(prompt, BRAND_VOICE_SYSTEM_PROMPT);
+    const subject = await llm.generate(prompt, systemPrompt);
     const cleaned = removeEmojis(subject)
       .replace(/^["']|["']$/g, '') // Remove quotes
       .replace(/!+/g, '') // Remove exclamation marks
@@ -628,42 +566,17 @@ Return ONLY the subject line, nothing else.`;
   }
 }
 
-function generateEmailHTML(bodyText: string, ctx: UserContext): string {
-  /**
-   * Ferni Brand-Compliant Email Template
-   *
-   * Design Philosophy: Japanese zen aesthetics + Scandinavian warmth
-   * - Clean, uncluttered spaces
-   * - Natural, earthy materials
-   * - Warm, inviting tones
-   * - Human-centered experiences
-   *
-   * Colors: Paper Cream, Natural Ink, Forest Green, earthy persona colors
-   * Typography: Plus Jakarta Sans (headlines), Inter (body)
-   * Voice: Warm, human, conversational - like a friend
-   */
+function generateEmailHTML(bodyText: string, ctx: UserContext, personaId: string): string {
   const preheader = bodyText
     .slice(0, 100)
     .replace(/<[^>]*>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   const unsubscribeUrl = `https://app.ferni.ai/preferences?user=${ctx.userId}`;
-  const greeting = ctx.name ? ctx.name : 'friend';
-
-  // Persona short names → full IDs for brand-colors
-  const personaIdMap: Record<string, string> = {
-    ferni: 'ferni',
-    peter: 'peter-john',
-    maya: 'maya-santos',
-    alex: 'alex-chen',
-    jordan: 'jordan-taylor',
-    nayan: 'nayan-patel',
-  };
-  const persona = ctx.preferredPersona || 'ferni';
-  const fullId = personaIdMap[persona] ?? 'ferni';
+  const senderName = getPersonaDisplayName(personaId);
   const colors = {
-    primary: getPersonaColor(fullId),
-    glow: getPersonaGlowColor(fullId),
+    primary: getPersonaColor(personaId),
+    glow: getPersonaGlowColor(personaId),
   };
 
   // Clean body text - remove any SSML that might have leaked through
@@ -680,7 +593,7 @@ function generateEmailHTML(bodyText: string, ctx: UserContext): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>A message from Ferni</title>
+  <title>A message from ${senderName}</title>
   <!--[if mso]>
   <style type="text/css">
     body, table, td {font-family: Arial, Helvetica, sans-serif !important;}
@@ -726,7 +639,7 @@ function generateEmailHTML(bodyText: string, ctx: UserContext): string {
                 </svg>
               </div>
               <p style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; font-weight: 600; color: #756A5E; letter-spacing: 0.08em; text-transform: uppercase; margin: 0;">
-                A MESSAGE FROM FERNI
+                A MESSAGE FROM ${senderName.toUpperCase()}
               </p>
             </td>
           </tr>
@@ -752,7 +665,7 @@ function generateEmailHTML(bodyText: string, ctx: UserContext): string {
                       <tr>
                         <td>
                           <p style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 600; color: ${colors.primary}; margin: 0 0 4px 0;">
-                            Ferni
+                            ${senderName}
                           </p>
                           <p style="font-family: 'Inter', sans-serif; font-size: 14px; color: #A89D90; margin: 0; font-style: italic;">
                             Someone in your corner
@@ -813,53 +726,7 @@ function generateEmailHTML(bodyText: string, ctx: UserContext): string {
 // ============================================================================
 
 function removeEmojis(text: string): string {
-  return text
-    .replace(
-      /[\u{1F600}-\u{1F64F}]/gu, // Emoticons
-      ''
-    )
-    .replace(
-      /[\u{1F300}-\u{1F5FF}]/gu, // Misc Symbols
-      ''
-    )
-    .replace(
-      /[\u{1F680}-\u{1F6FF}]/gu, // Transport
-      ''
-    )
-    .replace(
-      /[\u{1F700}-\u{1F77F}]/gu, // Alchemical
-      ''
-    )
-    .replace(
-      /[\u{1F780}-\u{1F7FF}]/gu, // Geometric
-      ''
-    )
-    .replace(
-      /[\u{1F800}-\u{1F8FF}]/gu, // Supplemental Arrows
-      ''
-    )
-    .replace(
-      /[\u{1F900}-\u{1F9FF}]/gu, // Supplemental Symbols
-      ''
-    )
-    .replace(
-      /[\u{1FA00}-\u{1FA6F}]/gu, // Chess
-      ''
-    )
-    .replace(
-      /[\u{1FA70}-\u{1FAFF}]/gu, // Symbols Extended-A
-      ''
-    )
-    .replace(
-      /[\u{2600}-\u{26FF}]/gu, // Misc symbols
-      ''
-    )
-    .replace(
-      /[\u{2700}-\u{27BF}]/gu, // Dingbats
-      ''
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
+  return stripEmojis(text);
 }
 
 function generateFallbackContent(type: OutreachType, name?: string): string {

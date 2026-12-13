@@ -11,7 +11,9 @@ import type { ServerResponse } from 'http';
 import { logJobRun, type JobRunCounts } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { readCallSummaries } from '../../memory/storage/call-summaries.js';
+import { flagOn } from '../../config/env-flag.js';
 import { sendJson } from './helpers.js';
+import { runNightlyOntologyWires } from './ontology-wires-hook.js';
 import type { PonderJobResult } from '../../intelligence/pondering/ponder-job.js';
 
 const log = createLogger({ module: 'IntelligenceJobs' });
@@ -297,9 +299,28 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
     if (!db) throw new Error('Firestore is not available');
     const llm = async (prompt: string): Promise<string | null> =>
       callLLM(prompt, { maxTokens: 1500, temperature: 0.4 });
-    const { results: _results, ...stats } = await runPonderingJob(db, llm, {
+    const { results, ...stats } = await runPonderingJob(db, llm, {
       holders: () => usersWithFlag('PONDERING'),
     });
+    if (flagOn('ONTOLOGY_COMPOUNDING_WIRES')) {
+      await import('../../services/outreach/minor-care-background-read.js');
+      const [{ backgroundHeld }, { loadActiveOntologyMoments }] = await Promise.all([
+        import('../../utils/minor-care-background-hold.js'),
+        import('./ontology-job-mappers.js'),
+      ]);
+      for (const item of results) {
+        try {
+          const minorHeld = await backgroundHeld(item.uid);
+          const predictions = minorHeld ? [] : await loadActiveOntologyMoments(db, item.uid);
+          await runNightlyOntologyWires({ userId: item.uid, predictions, minorHeld });
+        } catch (wireErr) {
+          log.warn(
+            { error: wireErr instanceof Error ? wireErr.message : 'unknown' },
+            'Skipped nightly ontology wires for user after error'
+          );
+        }
+      }
+    }
     const durationMs = Date.now() - startTime;
     log.info({ ...stats, durationMs }, 'Pondering poll completed');
     logJobRun(log, 'PONDERING', ponderingRunCounts(stats), { status: stats.status });

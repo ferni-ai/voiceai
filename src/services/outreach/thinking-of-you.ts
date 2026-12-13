@@ -138,7 +138,7 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
   ferni: {
     signaturePhrases: ['Hey!', 'Just thinking about you', 'No agenda', 'How are you really doing?'],
     openers: ['Hey', 'Just thinking about you', 'No agenda - just wanted to say'],
-    emojiStyle: ['🌱', '💚', '🌟'],
+    emojiStyle: [],
     closingStyle: 'Rooting for you, Ferni',
     toneDescription: 'warm, coach-like, grounded',
   },
@@ -150,7 +150,7 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
       'Keeping momentum',
     ],
     openers: ['Quick check-in', 'Thinking about you', 'Hey'],
-    emojiStyle: ['✅', '💪', '🌅'],
+    emojiStyle: [],
     closingStyle: 'Cheering you on, Maya',
     toneDescription: 'supportive, practical, routine-focused',
   },
@@ -161,7 +161,7 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
       'You might find this useful',
     ],
     openers: ['Hey', 'Something made me think of you', 'I found something'],
-    emojiStyle: ['🔍', '📚'],
+    emojiStyle: [],
     closingStyle: 'Happy exploring, Peter',
     toneDescription: 'intellectually curious, enthusiastic about ideas',
   },
@@ -172,7 +172,7 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
       "Here's what you need to know",
     ],
     openers: ['Quick heads up', 'Just wanted to check', 'Hey'],
-    emojiStyle: ['📅', '✉️'],
+    emojiStyle: [],
     closingStyle: 'Best, Alex',
     toneDescription: 'professional, polished, helpful',
   },
@@ -183,7 +183,7 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
       "Everything's coming together",
     ],
     openers: ['Hey!', 'Exciting things ahead', 'I was just thinking'],
-    emojiStyle: ['🎉', '🗓️', '✨'],
+    emojiStyle: [],
     closingStyle: "Let's make it memorable! Jordan",
     toneDescription: 'enthusiastic, detail-oriented, celebratory',
   },
@@ -191,12 +191,12 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
     signaturePhrases: [
       'Been thinking about what you said',
       'Something occurred to me',
-      'The market reminded me of our chat',
+      'A quiet moment brought our chat to mind',
     ],
-    openers: ['Been thinking about you', 'Something occurred to me', 'Ah'],
-    emojiStyle: ['📈', '🎯'],
-    closingStyle: 'Stay the course, Nayan',
-    toneDescription: 'wise, measured, grandfatherly',
+    openers: ['Been thinking about you', 'Something occurred to me', 'Hello, friend'],
+    emojiStyle: [],
+    closingStyle: 'With warmth, Nayan',
+    toneDescription: 'wise, measured, calm',
   },
 };
 
@@ -207,13 +207,13 @@ const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
 const TEMPLATES: Record<ThinkingOfYouTrigger, Array<(ctx: UserOutreachContext) => string>> = {
   random_kindness: [
     () =>
-      'Hey! No agenda - just wanted to say hi and hope your day is going well. No need to respond. 🌱',
+      'Hey! No agenda - just wanted to say hi and hope your day is going well. No need to respond.',
     () =>
-      "Random thought: I'm really glad we get to talk. You're putting in the work, and it shows. 💚",
+      "Random thought: I'm really glad we get to talk. You're putting in the work, and it shows.",
     (ctx) =>
       `Just thinking about you, ${ctx.profile.name || 'friend'}. Hope you're being kind to yourself today.`,
     () =>
-      "You crossed my mind today. No reason - just wanted you to know someone's in your corner. 🌟",
+      "You crossed my mind today. No reason - just wanted you to know someone's in your corner.",
   ],
   relevant_content: [
     (ctx) =>
@@ -223,7 +223,7 @@ const TEMPLATES: Record<ThinkingOfYouTrigger, Array<(ctx: UserOutreachContext) =
   anniversary: [
     (ctx) => {
       const months = Math.floor(ctx.daysSinceLastContact / 30);
-      return `Hey! Just realized it's been ${months} months since we started talking. I've really enjoyed getting to know you. Here's to many more conversations! 🎉`;
+      return `Hey! Just realized it's been ${months} months since we started talking. I've really enjoyed getting to know you. Here's to many more conversations!`;
     },
     () =>
       "I was just thinking about how far we've come together. Thank you for trusting me. It means more than you know.",
@@ -232,11 +232,11 @@ const TEMPLATES: Record<ThinkingOfYouTrigger, Array<(ctx: UserOutreachContext) =
     () =>
       "The days are getting shorter. How are you handling the change? Remember, it's okay to slow down.",
     () => 'New season, new energy. What are you looking forward to?',
-    () => "Hope you're finding moments of peace this time of year. 🌟",
+    () => "Hope you're finding moments of peace this time of year.",
   ],
   after_silence: [
     (ctx) =>
-      `Hey ${ctx.profile.name || 'friend'}! It's been a minute. No pressure to catch up, but I've been thinking about you. Hope life is treating you well. 💚`,
+      `Hey ${ctx.profile.name || 'friend'}! It's been a minute. No pressure to catch up, but I've been thinking about you. Hope life is treating you well.`,
     () =>
       "Miss you! No need to respond - just wanted you to know you're not forgotten. Life gets busy; I get it.",
     (ctx) =>
@@ -260,15 +260,13 @@ const TEMPLATES: Record<ThinkingOfYouTrigger, Array<(ctx: UserOutreachContext) =
   appreciation: [
     (ctx) =>
       `${ctx.profile.name || 'Hey'} - random thought: I'm really proud of you. Not for any specific thing, just... you keep showing up. That matters.`,
-    () =>
-      "Wanted you to know: the effort you're putting in? I see it. It's not going unnoticed. 💚",
+    () => "Wanted you to know: the effort you're putting in? I see it. It's not going unnoticed.",
     () => "Quick appreciation moment: you're doing better than you think. Really.",
   ],
   humor: [
     () =>
-      "Okay, random question that I've been thinking about: if you could only eat one cuisine for the rest of your life, what would it be? 😄",
-    () =>
-      'Just saw the most relatable meme and thought of you. The universe has a sense of humor. 😂',
+      "Okay, random question that I've been thinking about: if you could only eat one cuisine for the rest of your life, what would it be?",
+    () => 'Just saw the most relatable joke and thought of you. The universe has a sense of humor.',
   ],
   pending_followup: [
     (ctx) => {
@@ -285,20 +283,20 @@ const TEMPLATES: Record<ThinkingOfYouTrigger, Array<(ctx: UserOutreachContext) =
       return `Quick check-in: that ${pendingTopic} you were dealing with? I haven't forgotten. How are you doing with it?`;
     },
     () =>
-      "Something you told me has been on my mind. Just wanted you to know I'm thinking about you. 💚",
+      "Something you told me has been on my mind. Just wanted you to know I'm thinking about you.",
   ],
   hard_date_approaching: [
     (ctx) => {
       const event = ctx.upcomingEvents[0];
       return event
-        ? `Hey - ${event.description} is coming up. I remembered. I'm thinking of you. 💚`
+        ? `Hey - ${event.description} is coming up. I remembered. I'm thinking of you.`
         : "I know what day is coming up. You're not alone in this.";
     },
     () =>
       "I know this time of year is hard for you. Just wanted to reach out. No words needed - I'm just here.",
     (ctx) =>
       `Tomorrow's going to be a big day for you${ctx.upcomingEvents[0] ? ` - ${ctx.upcomingEvents[0].description}` : ''}. You've got this. And I'm here if you need someone after.`,
-    () => "I remembered the date. I'm thinking of you. That's all. 💚",
+    () => "I remembered the date. I'm thinking of you. That's all.",
   ],
 };
 
@@ -613,24 +611,12 @@ export class ThinkingOfYouEngine {
    */
   generateMessage(
     trigger: ThinkingOfYouTrigger,
-    persona: PersonaId,
+    _persona: PersonaId,
     context: UserOutreachContext
   ): string {
     const templates = TEMPLATES[trigger];
     const template = templates[Math.floor(Math.random() * templates.length)];
-    const voice = PERSONA_VOICES[persona];
-
-    let message = template(context);
-
-    // Add persona flavor occasionally
-    if (Math.random() < 0.3) {
-      const emoji = voice.emojiStyle[Math.floor(Math.random() * voice.emojiStyle.length)];
-      if (!message.includes(emoji)) {
-        message = message.replace(/\.$/, ` ${emoji}`);
-      }
-    }
-
-    return message;
+    return template(context);
   }
 
   /**
@@ -711,15 +697,7 @@ export class ThinkingOfYouEngine {
       const openers = voice.openers;
       if (openers.length > 0 && Math.random() < 0.4) {
         const opener = openers[Math.floor(Math.random() * openers.length)];
-        message = `${opener}... ${message}`;
-      }
-
-      // Add emoji occasionally
-      if (Math.random() < 0.3) {
-        const emoji = voice.emojiStyle[Math.floor(Math.random() * voice.emojiStyle.length)];
-        if (!message.includes(emoji)) {
-          message = `${message} ${emoji}`;
-        }
+        message = `${opener} - ${message}`;
       }
 
       return message;
