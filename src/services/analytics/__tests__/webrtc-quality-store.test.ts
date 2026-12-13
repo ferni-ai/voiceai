@@ -37,4 +37,29 @@ describe('webrtc-quality-store', () => {
     recordWebRtcQualitySample({});
     expect(getWebRtcQualitySummary().sampleCount).toBe(before);
   });
+
+  it('rejects NaN, Infinity, negative latencies/packet counts, and null without poisoning summaries', () => {
+    const before = getWebRtcQualitySummary();
+    recordWebRtcQualitySample({
+      roundTripTime: -1,
+      jitter: -0.5,
+      packetsReceived: -50,
+      packetsLost: 100,
+      fractionLost: Number.NaN,
+      concealmentRatio: Number.POSITIVE_INFINITY,
+      jitterBufferDelayMs: -10,
+    });
+    recordWebRtcQualitySample({
+      packetsReceived: 100,
+      packetsLost: Number.POSITIVE_INFINITY,
+      fractionLost: null,
+      roundTripTime: null,
+    });
+    const after = getWebRtcQualitySummary();
+    expect(after.sampleCount).toBe(before.sampleCount);
+    expect(after.degradedSessions).toBe(before.degradedSessions);
+    expect(Number.isNaN(after.avgPacketLossRate ?? 0)).toBe(false);
+    expect(after.p50RttMs === null || after.p50RttMs >= 0).toBe(true);
+    expect(after.p95JitterMs === null || after.p95JitterMs >= 0).toBe(true);
+  });
 });

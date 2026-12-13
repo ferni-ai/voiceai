@@ -40,6 +40,10 @@ function mean(values: number[]): number | null {
   return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10_000) / 10_000;
 }
 
+function nonNegFinite(v: number | null | undefined): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
 export function recordWebRtcQualitySample(rtcStats?: {
   packetsLost?: number | null;
   packetsReceived?: number | null;
@@ -50,30 +54,29 @@ export function recordWebRtcQualitySample(rtcStats?: {
   jitterBufferDelayMs?: number | null;
 }): void {
   if (!rtcStats) return;
-  const rttMs =
-    typeof rtcStats.roundTripTime === 'number' && Number.isFinite(rtcStats.roundTripTime)
-      ? Math.round(rtcStats.roundTripTime * 1000 * 100) / 100
+  const rttRaw = nonNegFinite(rtcStats.roundTripTime);
+  const rttMs = rttRaw !== undefined ? Math.round(rttRaw * 1000 * 100) / 100 : undefined;
+  const jitterRaw = nonNegFinite(rtcStats.jitter);
+  const jitterMs = jitterRaw !== undefined ? Math.round(jitterRaw * 1000 * 100) / 100 : undefined;
+
+  const pktsReceived = nonNegFinite(rtcStats.packetsReceived);
+  const pktsLost =
+    typeof rtcStats.packetsLost === 'number' && Number.isFinite(rtcStats.packetsLost)
+      ? rtcStats.packetsLost
       : undefined;
-  const jitterMs =
-    typeof rtcStats.jitter === 'number' && Number.isFinite(rtcStats.jitter)
-      ? Math.round(rtcStats.jitter * 1000 * 100) / 100
-      : undefined;
-  const totalPkts = (rtcStats.packetsReceived ?? 0) + (rtcStats.packetsLost ?? 0);
+  const totalPkts =
+    pktsReceived !== undefined && pktsLost !== undefined ? pktsReceived + pktsLost : 0;
+  const fracLost = nonNegFinite(rtcStats.fractionLost);
   const packetLossRate =
-    totalPkts > 0 && typeof rtcStats.packetsLost === 'number'
-      ? Math.max(0, Math.min(1, rtcStats.packetsLost / totalPkts))
-      : typeof rtcStats.fractionLost === 'number'
-        ? Math.max(0, Math.min(1, rtcStats.fractionLost))
+    pktsReceived !== undefined && pktsLost !== undefined && totalPkts > 0
+      ? Math.max(0, Math.min(1, pktsLost / totalPkts))
+      : fracLost !== undefined
+        ? Math.min(1, fracLost)
         : undefined;
-  const concealmentRatio =
-    typeof rtcStats.concealmentRatio === 'number' && Number.isFinite(rtcStats.concealmentRatio)
-      ? Math.max(0, Math.min(1, rtcStats.concealmentRatio))
-      : undefined;
-  const jitterBufferDelayMs =
-    typeof rtcStats.jitterBufferDelayMs === 'number' &&
-    Number.isFinite(rtcStats.jitterBufferDelayMs)
-      ? Math.max(0, rtcStats.jitterBufferDelayMs)
-      : undefined;
+
+  const concealmentRaw = nonNegFinite(rtcStats.concealmentRatio);
+  const concealmentRatio = concealmentRaw !== undefined ? Math.min(1, concealmentRaw) : undefined;
+  const jitterBufferDelayMs = nonNegFinite(rtcStats.jitterBufferDelayMs);
 
   if (
     rttMs === undefined &&
