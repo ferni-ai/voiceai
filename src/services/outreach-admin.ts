@@ -24,7 +24,8 @@ import {
   generateSummaryReport,
   getOptimizationRecommendations,
 } from './analytics/outreach-analytics.js';
-import { getPendingReminders, cancelReminder } from './scheduling/reminder-scheduler.js';
+import { cancelGuardedReminder } from './actions/index.js';
+import { getPendingReminders } from './scheduling/reminder-scheduler.js';
 
 // ============================================================================
 // TYPES
@@ -171,7 +172,7 @@ export function getScheduledOutreach(userId: string): ScheduledOutreach[] {
  * Cancel a scheduled outreach
  */
 export async function cancelScheduledOutreach(reminderId: string): Promise<boolean> {
-  const success = await cancelReminder(reminderId);
+  const success = await cancelGuardedReminder(reminderId);
 
   if (success) {
     getLogger().info({ reminderId }, '❌ Scheduled outreach cancelled');

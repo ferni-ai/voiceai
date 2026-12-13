@@ -46,9 +46,9 @@ import {
 import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
 import { userTimeZone } from '../../../utils/caller-time-zone.js';
 import * as recipient from './schedule-call-recipient.js'; // SCHEDULE_CALL_WHO
+import { cancelGuardedReminder } from '../../../services/actions/index.js';
 import {
   getPendingReminders,
-  cancelReminder,
   parseNaturalTime,
 } from '../../../services/scheduling/reminder-scheduler.js';
 
@@ -415,7 +415,7 @@ If multiple items exist, asks which one to cancel.`,
 
         // If only one item, cancel it
         if (pending.length === 1) {
-          const cancelled = await cancelReminder(pending[0].id);
+          const cancelled = await cancelGuardedReminder(pending[0].id);
           if (cancelled) {
             return `Cancelled: "${pending[0].message.slice(0, 50)}..."`;
           }
@@ -427,7 +427,7 @@ If multiple items exist, asks which one to cancel.`,
           const num = parseInt(params.which);
           if (!isNaN(num) && num >= 1 && num <= pending.length) {
             const item = pending[num - 1];
-            const cancelled = await cancelReminder(item.id);
+            const cancelled = await cancelGuardedReminder(item.id);
             if (cancelled) {
               return `Cancelled #${num}: "${item.message.slice(0, 50)}..."`;
             }
@@ -440,7 +440,7 @@ If multiple items exist, asks which one to cancel.`,
               r.deliveryMethod.includes(params.which!.toLowerCase())
           );
           if (match) {
-            const cancelled = await cancelReminder(match.id);
+            const cancelled = await cancelGuardedReminder(match.id);
             if (cancelled) {
               return `Cancelled: "${match.message.slice(0, 50)}..."`;
             }
