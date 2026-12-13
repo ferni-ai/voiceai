@@ -306,6 +306,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
 
     steps:
       - name: Checkout
@@ -416,7 +417,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-deploy@johnb-2025.iam.gserviceaccount.com
 
       - name: Forward-only guard
         id: guard
@@ -677,6 +679,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
 
     steps:
       - name: Checkout
@@ -727,7 +730,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-deploy@johnb-2025.iam.gserviceaccount.com
 
       - name: Forward-only guard
         id: guard
