@@ -18,13 +18,19 @@ import {
   type OverlapArbiterDecision,
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
+import { getSessionHumanAudioPlane } from './self-voice-gate/session-gate.js';
 
 export function overlapArbiterForSession(
   sessionId: string,
-  env: Env = process.env
+  env: Env = process.env,
+  session?: object
 ): ((signal: OverlapSignal) => OverlapArbiterDecision) | undefined {
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
-  return (signal) => classifyOverlap({ ...signal, sessionId });
+  return (signal) => {
+    const plane = session ? getSessionHumanAudioPlane(session) : undefined;
+    if (plane) return plane.arbitrateOverlap({ ...signal, sessionId });
+    return classifyOverlap({ ...signal, sessionId });
+  };
 }
 
 export function installTurnTakingExperiments(

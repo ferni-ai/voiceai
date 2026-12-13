@@ -6,13 +6,19 @@
  *
  * @module agents/multi-agent/self-voice-gate/session-gate
  */
+import { getJobContext } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
 import { chainAudioSource, type Queued } from '../resume-buffer.js';
+import {
+  attachClientAudioTelemetryReceiver,
+  type DataChannelRoomLike,
+} from '../../realtime/client-audio-telemetry.js';
 import { GateV0 } from './gate-v0.js';
 import { MediaClock } from './media-clock.js';
 import { RefRing, tapAudioSource } from './reference-tap.js';
+import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plane.js';
 
 const log = getLogger();
 
@@ -36,7 +42,13 @@ interface GateState {
 }
 
 const states = new WeakMap<object, GateState>();
+const humanPlanes = new WeakMap<object, HumanAudioPlane>();
 const now = (): number => performance.now();
+
+/** Retrieve the session's low-level Rust human-audio plane, if any flag enabled it. */
+export function getSessionHumanAudioPlane(session: object): HumanAudioPlane | undefined {
+  return humanPlanes.get(session);
+}
 
 function ensureState(session: object, sessionId?: string): GateState {
   let state = states.get(session);
@@ -75,6 +87,14 @@ export function micFrameTap(
   backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
 ): void {
   backchannel?.processAudioFrame(frame);
+  const plane = humanPlanes.get(session);
+  if (plane) {
+    try {
+      plane.ingestMicFrame(frame, now());
+    } catch (error) {
+      log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
+    }
+  }
   const state = states.get(session);
   if (!state) return;
   try {
@@ -94,6 +114,29 @@ export function tapClipSource(session: object, source: unknown, env: Env = proce
 
 /** Tap the room output now and whenever the room replaces it (never-silent-install triggers). */
 export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = process.env): void {
+  try {
+    const plane = createHumanAudioPlane({ env, sessionId: input.sessionId });
+    if (plane) {
+      humanPlanes.set(input.session, plane);
+      try {
+        const room = getJobContext().room as unknown as DataChannelRoomLike | undefined;
+        if (room && typeof room.on === 'function' && typeof room.off === 'function') {
+          input.cleanupFunctions.push(
+            attachClientAudioTelemetryReceiver(room, (payload) => {
+              plane.ingestClientTelemetry(payload);
+            })
+          );
+        }
+      } catch {
+        // No active LiveKit job context (unit tests or offline harness)
+      }
+    }
+  } catch (error) {
+    log.warn(
+      { sessionId: input.sessionId, error: String(error) },
+      'human-audio-plane install failed'
+    );
+  }
   if (selfVoiceGateMode(env) === 'off') return;
   const { session, sessionId, sessionEventHandlers } = input;
   // Shadow must never break call setup: a failure here only loses the shadow logs.
@@ -102,8 +145,9 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
     const onClear = (): void => logSelfVoiceShadow(session, 'output-cleared');
     const tapRoom = (): void => {
       try {
-        const audio: unknown = session.output.audio; // Queued's fields are all optional
-        const output = typeof audio === 'object' && audio ? (audio as Queued) : undefined;
+        const { audio } = session.output; // Queued's fields are all optional
+        const output =
+          typeof audio === 'object' && audio ? (audio as unknown as Queued) : undefined;
         tapAudioSource(chainAudioSource(output), state.room, { now, onClear });
       } catch (error) {
         log.warn({ sessionId, error: String(error) }, 'self-voice room tap failed');

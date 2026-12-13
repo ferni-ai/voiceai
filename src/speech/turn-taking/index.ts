@@ -30,3 +30,14 @@ export {
   type ProvenanceSpan,
   type WordTimingEntry,
 } from './delivered-boundary-ledger.js';
+
+export {
+  RustHumanPerceptionSession,
+  rustAcousticEotOn,
+  type AcousticEotEvaluation,
+  type AcousticSceneCue,
+  type EntrainmentSnapshot,
+  type HumanPerceptionOptions,
+  type NativePerceptionBindings,
+  type PerceptionFrameReport,
+} from './rust-human-perception.js';
