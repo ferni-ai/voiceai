@@ -173,9 +173,11 @@ const FUNCTION_WORD_LIST =
   'about after all and any are before but can could did does for from had has have her his into its just not off our out over she than that the them then they this too very was were what when who will with would you your';
 const FUNCTION_WORDS = new Set(FUNCTION_WORD_LIST.split(' '));
 
+// Trims quotes only after punctuation is stripped, so "'walk'." is walk.
+const trimQuotes = (w) => w.replace(/^'+|'+$/g, '');
 /** A step's content words: letters only, 3 or more, not a function word ("go for a walk": walk). */
 export function contentWords(words) {
-  const clean = words.map((w) => w.toLowerCase().replace(/[^a-z']|^'+|'+$/g, ''));
+  const clean = words.map((w) => trimQuotes(w.toLowerCase().replace(/[^a-z']/g, '')));
   return [...new Set(clean.filter((w) => w.length >= 3 && !FUNCTION_WORDS.has(w)))];
 }
 

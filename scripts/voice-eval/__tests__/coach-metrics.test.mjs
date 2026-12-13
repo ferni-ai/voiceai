@@ -254,6 +254,12 @@ describe('opener raises the open step', () => {
     expect(openerRaise(asks, walk, true, true)).toMatchObject({ status: 'RAISED', keyword: true });
   });
 
+  it('a quoted step word is RAISED by an opener naming it', () => {
+    const quoted = coachDirectives("#@coaching\n#@step take a 'walk'.\n");
+    const opener = call('Hey Sam.', 'Hey.', 'Did the walk happen this week?', 'It did.');
+    expect(openerRaise(opener, quoted, true, true).status).toBe('RAISED');
+  });
+
   it('a step word with no letters never matches, and a step of only those is INCONCLUSIVE', () => {
     const tenMinutes = coachDirectives('#@coaching\n#@step 10 minutes\n');
     expect(openerRaise(weather, tenMinutes, false, true)).toMatchObject({ keyword: false });
