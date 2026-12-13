@@ -4,7 +4,12 @@
  * @module services/outcomes
  */
 export { LIFE_OUTCOME_TASK, recordLifeOutcomeAfterCall } from './after-call-outcome.js';
-export { markCheckinPrompted, readCheckinState, type CheckinState } from './checkin-state-store.js';
+export {
+  hasCheckinPrompted,
+  markCheckinPrompted,
+  readCheckinState,
+  type CheckinState,
+} from './checkin-state-store.js';
 export {
   evaluateMicroCheckinSchedule,
   type CheckinReadinessSnapshot,

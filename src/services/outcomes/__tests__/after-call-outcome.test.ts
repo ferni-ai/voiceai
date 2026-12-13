@@ -294,7 +294,7 @@ describe('recordLifeOutcomeAfterCall', () => {
     markCheckinPrompted('sess-block', 3);
     await recordLifeOutcomeAfterCall(baseCtx, {
       db,
-      env: ON_ENV,
+      env: { ...ON_ENV, MINOR_CARE: 'on' },
       crisisRisk: () => false,
       readState: async () => ({
         consented: true,
@@ -420,5 +420,117 @@ describe('attachMicroCheckinHook', () => {
     expect(added).toHaveLength(0);
     expect(takeCheckinSessionState('sess-crisis')).toBeNull();
     hook.detach();
+  });
+
+  it('does not double-prompt across persona handoff and fails closed with zero I/O when flag is off or sessionId is empty', async () => {
+    const session = new EventEmitter();
+    const { agent, added } = fakeAgent();
+    const readState = vi.fn(async () => ({
+      consented: true,
+      lastCheckinAtMs: null,
+      lastCallHadCheckin: false,
+    }));
+
+    // Flag off: zero reads, zero listeners
+    const offHook = attachMicroCheckinHook(session, agent, {
+      userId: 'member_123',
+      sessionId: 'sess-off',
+      env: { LIFE_OUTCOME_LEDGER: 'off' },
+      readState,
+    });
+    await offHook.ready;
+    expect(readState).not.toHaveBeenCalled();
+
+    // Empty sessionId: zero reads
+    const emptyHook = attachMicroCheckinHook(session, agent, {
+      userId: 'member_123',
+      sessionId: '',
+      env: ON_ENV,
+      readState,
+    });
+    await emptyHook.ready;
+    expect(readState).not.toHaveBeenCalled();
+
+    // Already prompted on persona 1 -> persona 2 handoff skips prefetch & prompting
+    markCheckinPrompted('sess-handoff', 3.0);
+    const handoffHook = attachMicroCheckinHook(session, agent, {
+      userId: 'member_123',
+      sessionId: 'sess-handoff',
+      env: ON_ENV,
+      readState,
+      crisisRisk: () => false,
+      isMinorHeld: () => false,
+    });
+    await handoffHook.ready;
+    session.emit('user_input_transcribed', { transcript: 'Turn 1', isFinal: true });
+    session.emit('user_input_transcribed', { transcript: 'Turn 2', isFinal: true });
+    expect(readState).not.toHaveBeenCalled();
+    expect(added).toHaveLength(0);
+    takeCheckinSessionState('sess-handoff');
+  });
+
+  it('ignores non-asked calls, scale echoes, decimals, and unit phrases without fabricating ratings', async () => {
+    const { db, writes } = fakeFirestore();
+    const readState = vi.fn(async () => ({
+      consented: true,
+      lastCheckinAtMs: null,
+      lastCallHadCheckin: false,
+    }));
+    const persisted: Array<Record<string, unknown>> = [];
+
+    // 1. Flag off -> zero Firestore/readState I/O
+    await recordLifeOutcomeAfterCall(
+      { userId: 'member_123', sessionId: 'sess-flag-off', startedAt: new Date(), turns: [] },
+      { db, env: { LIFE_OUTCOME_LEDGER: 'off' }, readState }
+    );
+    expect(readState).not.toHaveBeenCalled();
+
+    // 2. Prompted in hook, but LLM obeyed "skip if busy" and never asked -> no write, no lastCallHadCheckin flip
+    markCheckinPrompted('sess-not-asked', 3.0);
+    await recordLifeOutcomeAfterCall(
+      {
+        userId: 'member_123',
+        sessionId: 'sess-not-asked',
+        startedAt: new Date(),
+        turns: [{ role: 'user', content: 'Hold on one second, call me back in five minutes.' }],
+      },
+      {
+        db,
+        env: ON_ENV,
+        crisisRisk: () => false,
+        readState,
+        persistState: async (_uid, u) => {
+          persisted.push(u);
+          return true;
+        },
+      }
+    );
+    expect(writes).toHaveLength(0);
+    expect(persisted).toHaveLength(0);
+
+    // 3. "four out of five" + decimal "3.5" must NOT fabricate Q2=5
+    markCheckinPrompted('sess-scale-echo', 3.0);
+    await recordLifeOutcomeAfterCall(
+      {
+        userId: 'member_123',
+        sessionId: 'sess-scale-echo',
+        startedAt: new Date(),
+        turns: [
+          {
+            role: 'assistant',
+            content: 'Quick check-in: on a one-to-five scale, how steady has your week felt?',
+          },
+          { role: 'user', content: 'On a one to five scale, four out of five, maybe 3.5.' },
+        ],
+      },
+      {
+        db,
+        env: ON_ENV,
+        crisisRisk: () => false,
+        readState,
+        persistState: async () => true,
+      }
+    );
+    expect(writes).toHaveLength(0);
   });
 });

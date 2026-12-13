@@ -127,6 +127,11 @@ export function markCheckinPrompted(
   });
 }
 
+/** Returns whether this session has already surfaced a micro check-in. */
+export function hasCheckinPrompted(sessionId: string): boolean {
+  return Boolean(sessionId && promptedSessions.has(sessionId));
+}
+
 /** Consumes and returns the prompt record for `sessionId`, if this call surfaced a check-in. */
 export function takeCheckinSessionState(sessionId: string): CheckinPromptRecord | null {
   if (!sessionId) return null;

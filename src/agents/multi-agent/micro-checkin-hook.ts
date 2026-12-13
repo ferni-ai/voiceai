@@ -9,8 +9,10 @@
  * @module agents/multi-agent/micro-checkin-hook
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import {
   evaluateMicroCheckinSchedule,
+  hasCheckinPrompted,
   markCheckinPrompted,
   readCheckinState,
   type CheckinReadinessSnapshot,
@@ -29,8 +31,8 @@ import {
 const log = createLogger({ module: 'micro-checkin-hook' });
 
 interface SessionEvents {
-  on(event: string, listener: (event: unknown) => void): unknown;
-  off?(event: string, listener: (event: unknown) => void): unknown;
+  on: (event: string, listener: (event: unknown) => void) => unknown;
+  off?: (event: string, listener: (event: unknown) => void) => unknown;
 }
 
 export interface MicroCheckinHookDeps {
@@ -62,6 +64,15 @@ export function attachMicroCheckinHook(
   deps: MicroCheckinHookDeps
 ): { ready: Promise<void>; detach: () => void } {
   const env = deps.env ?? process.env;
+  if (
+    !lifeOutcomeLedgerOn(env) ||
+    !isMemberIdentity(deps.userId) ||
+    !deps.sessionId ||
+    hasCheckinPrompted(deps.sessionId)
+  ) {
+    return { ready: Promise.resolve(), detach: () => undefined };
+  }
+
   let state: CheckinState | null = null;
   let turnsInCurrentCall = 0;
   let prompted = false;
@@ -81,17 +92,19 @@ export function attachMicroCheckinHook(
       );
     });
 
-  const onTranscript = (event: unknown) => {
-    if (detached || prompted || !state) return;
+  const onTranscript = (event: unknown): void => {
+    if (detached || prompted || !state || hasCheckinPrompted(deps.sessionId)) return;
     const evt = event as { transcript?: string; isFinal?: boolean };
     const transcript = evt.transcript?.trim();
-    if (!transcript || evt.isFinal === false) return;
+    if (!transcript || evt.isFinal !== true) return;
     turnsInCurrentCall += 1;
 
     const crisis = deps.crisisRisk
       ? deps.crisisRisk(deps.sessionId)
       : crisisSignalOnCall(deps.sessionId, transcript);
-    const minorHeld = (deps.isMinorHeld ?? writeHeld)(deps.userId, deps.sessionId);
+    const minorHeld = deps.isMinorHeld
+      ? deps.isMinorHeld(deps.userId, deps.sessionId)
+      : writeHeld(deps.userId, deps.sessionId, env);
     const readiness: CheckinReadinessSnapshot = {
       state: crisis ? 'active' : 'none',
       distressed: crisis,
@@ -114,7 +127,7 @@ export function attachMicroCheckinHook(
     prompted = true;
     markCheckinPrompted(deps.sessionId, state.priorCompositeBaseline, nowMs);
     const note = buildCheckinGuidanceNote(decision.questions);
-    addRecallNotes(agent, [callerMemoryNote(note)], transcript); // CRISIS_NO_MEMORY_RECALL
+    addRecallNotes(agent, [callerMemoryNote(note, undefined, env)], transcript); // CRISIS_NO_MEMORY_RECALL
   };
 
   session.on('user_input_transcribed', onTranscript);
