@@ -13,8 +13,8 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { recordResponseEvent } from '../analytics.js';
 import { getOutreachDecisionEngine } from '../decision-engine.js';
 import { markResponded, updateDeliveryStatus } from '../delivery/delivery-tracker.js';
-import { handleSMSStatus } from '../delivery/sms-delivery.js';
-import { handleCallStatus, handleMachineDetection } from '../sip-bridge.js';
+import { handleSMSStatus } from '../delivery/guarded-sms-gateway.js';
+import { handleCallStatus, handleMachineDetection } from '../guarded-sip-gateway.js';
 import { findContactByPhone, markContactResponded } from '../../contacts/optimal-timing.js';
 // Bidirectional engagement - route replies to the right agent
 import { handleInboundSMS as routeInboundSMS } from '../../conversation-thread/inbound-router.js';

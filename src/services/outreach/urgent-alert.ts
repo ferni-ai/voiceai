@@ -15,7 +15,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { sendSMS } from './delivery/sms-delivery.js';
+import { sendGuardedSMS as sendSMS } from './delivery/guarded-sms-gateway.js';
 import { getOutreachOrchestrator } from './outreach-orchestrator.js';
 import { userReach } from './user-reach.js';
 

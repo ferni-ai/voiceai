@@ -18,6 +18,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { dialGuardedSipParticipant } from '../guarded-sip-gateway.js';
 import { dispatchSigningSecret, signDispatch } from '../on-behalf-dispatch.js';
 import type { OutreachOutcome } from './outreach-log.js';
 import type { ProactiveTrigger } from './types.js';
@@ -114,14 +115,21 @@ async function livekitSip(): Promise<SipApi> {
       await new AgentDispatchClient(url, key, secret).createDispatch(room, agentName, { metadata });
     },
     async dial(trunkId, phone, room, callId) {
-      await new SipClient(url, key, secret).createSipParticipant(trunkId, phone, room, {
-        participantIdentity: `phone_${callId}`,
-        participantName: 'You',
-        playDialtone: false,
-        ringingTimeout: RING_SECONDS,
-        waitUntilAnswered: true,
-        timeout: RING_SECONDS + 10,
-      });
+      await dialGuardedSipParticipant(
+        new SipClient(url, key, secret),
+        trunkId,
+        phone,
+        room,
+        {
+          participantIdentity: `phone_${callId}`,
+          participantName: 'You',
+          playDialtone: false,
+          ringingTimeout: RING_SECONDS,
+          waitUntilAnswered: true,
+          timeout: RING_SECONDS + 10,
+        },
+        { userId: callId, toolId: 'callOnBehalf' }
+      );
     },
     async answeredBy(room) {
       const people = await new RoomServiceClient(url, key, secret).listParticipants(room);

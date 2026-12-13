@@ -1,12 +1,4 @@
-/**
- * On-Behalf Call Orchestrator
- *
- * Orchestrates phone calls made ON BEHALF of users to third parties.
- * Handles the full lifecycle: room creation, agent spawning, Twilio bridging,
- * and result capture.
- *
- * @module services/outreach/on-behalf-call-orchestrator
- */
+/** On-Behalf Call Orchestrator — room creation, agent spawning, Twilio bridging, and result capture. */
 
 import { EventEmitter } from 'events';
 import { getLogger } from '../../utils/safe-logger.js';
@@ -24,6 +16,7 @@ import {
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
 import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
+import { dialGuardedSipParticipant } from './guarded-sip-gateway.js';
 import { noteDialled } from './dial-marker.js';
 import { onBehalfDispatchFor, onBehalfRoom, signOnBehalfDispatch } from './on-behalf-dispatch.js';
 import { withPriorCalls } from './prior-calls.js';
@@ -401,18 +394,19 @@ class OnBehalfCallOrchestrator extends EventEmitter {
         this.config.livekitApiSecret
       );
 
-      // Create SIP participant - this makes LiveKit call out to the phone number
-      const sipParticipant = await sipClient.createSipParticipant(
+      const sipParticipant = await dialGuardedSipParticipant(
+        sipClient,
         this.config.sipTrunkId!,
         e164Phone,
         roomName,
         {
           participantIdentity: `phone_${callId}`,
           participantName: contact.name || 'Contact',
-          playDialtone: false, // Agent should speak, not dialtone
+          playDialtone: false,
           hidePhoneNumber: false,
-          ...callOpeningDialOptions(), // CALL_OPENING_AMD: ring until voicemail picks up
-        }
+          ...callOpeningDialOptions(),
+        },
+        { userId: request.userId }
       );
       noteDialled(request); // it rings now: a later throw never re-arms a held call (dial-marker.ts)
       log.info(

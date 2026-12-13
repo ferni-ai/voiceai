@@ -9,10 +9,10 @@
 
 import { getLogger } from '../../../utils/safe-logger.js';
 import {
-  smsDelivery,
+  sendGuardedSMS,
   type SMSDeliveryResult,
   type DeliveryRecord as SMSRecord,
-} from './sms-delivery.js';
+} from './guarded-sms-gateway.js';
 import {
   emailDelivery,
   type EmailDeliveryResult,
@@ -228,7 +228,7 @@ async function processDeliveryItem(item: DeliveryQueueItem): Promise<void> {
 
     switch (item.channel) {
       case 'sms':
-        result = await smsDelivery.send({
+        result = await sendGuardedSMS({
           to: item.payload.to,
           body: item.payload.body,
           personaId: item.personaId,
