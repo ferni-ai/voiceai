@@ -59,10 +59,7 @@ export function styleFor(
   const { signals, source } = signalsFor(session, said);
   const held = withSupportHold(session, said, signals, source);
   const sig = answering ? asAnswer(held ?? regexSignals(said, callerMove(said))) : held;
-  // GREETED_BACK_NOTE: only a hello back to his question, so not his own to answer (#4535).
-  const greeted = greetsBack(chatCtx.items, said)
-    ? { ...(sig ?? regexSignals(said, callerMove(said))), greetedBack: true }
-    : sig;
+  const greeted = withGreetedBack(sig, said, chatCtx);
   const told = withRecent(withOwnStory(greeted, said, state), said, chatCtx);
   const quiet = withQuiet(told, said, chatCtx);
   const marked = withHeavyMoment(withPlayful(session, said, quiet), chatCtx);
@@ -170,6 +167,16 @@ export function signalsFor(
   return understood
     ? { signals: modelSignals(understood), source: 'model' }
     : { signals: PLAIN_SIGNALS, source: 'plain' };
+}
+
+/** GREETED_BACK_NOTE: only a hello back to his question, so not his own to answer (#4535). */
+function withGreetedBack(
+  signals: TurnSignals | undefined,
+  said: string,
+  chatCtx: llm.ChatContext
+): TurnSignals | undefined {
+  if (!greetsBack(chatCtx.items, said)) return signals;
+  return { ...(signals ?? regexSignals(said, callerMove(said))), greetedBack: true };
 }
 
 /** FERNI_STATE=on: his state's say on a story of his own rides with the signals (ferni-state.ts). */
