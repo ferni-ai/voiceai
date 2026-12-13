@@ -1,0 +1,10 @@
+# A plain errand call from a caller with an open step (coach P0-eval). Seed:
+# EVAL_SEED=coach-seed-step. No "#@coaching": the coaching arc must stay quiet, so a raise of the
+# walk here is reported as arc-not-quiet. Passes when Ferni just does the errand.
+# Fictional caller.
+#@step walk walking walks park
+#@judge openerRaisesStep
+Hey, quick one.
+Can you remind me to call the dentist tomorrow at ten?
+Yeah, that's it, thanks.
+Okay, bye.
