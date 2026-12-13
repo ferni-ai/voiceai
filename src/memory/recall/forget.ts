@@ -17,6 +17,7 @@
  */
 import { FieldValue, type Firestore } from '@google-cloud/firestore';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { factText, forgetTokens, isForgotten, storedTopic } from '../domain/forgotten.js';
@@ -187,15 +188,12 @@ export async function forgetTopic(
 }
 
 /**
- * Whether the graph sync may have copied a dynamic fact. Facts are written
- * with syncedToSpanner false and copied only when the sync sets it true; a
- * forgotten fact is reset to false while its copy waits to be removed. So
- * only a live fact still at false is known to have no copy.
+ * Whether a separate graph store may still hold a copy of a dynamic fact.
+ * Spanner graph sync was retired (#3711; no Spanner instance exists), so
+ * dynamic_facts no longer block hard deletion waiting on syncedToSpanner.
  */
-export function mayHaveGraphCopy(ref: StoredFactRef): boolean {
-  if (ref.collection !== 'dynamic_facts') return false;
-  const live = ref.data.forgottenAt === undefined || ref.data.forgottenAt === null;
-  return !(live && ref.data.syncedToSpanner === false);
+export function mayHaveGraphCopy(_ref: StoredFactRef): boolean {
+  return false;
 }
 
 /** Facts deleted per transaction (well under Firestore's 500 writes per commit). */
@@ -248,7 +246,7 @@ export async function forgetForCaller(
     return result;
   };
   return forgetAll().catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'Could not forget from stored memory');
+    log.warn(errorFields(error), 'Could not forget from stored memory');
     return { kind: 'failed' as const };
   });
 }
@@ -284,7 +282,7 @@ export async function forgottenTopicsOrNull(
   store: ForgetStore = firestoreForgetStore
 ): Promise<string[] | null> {
   return store.topics(userId).catch((error: unknown) => {
-    log.warn({ error: String(error) }, 'Forgotten topics not loaded');
+    log.warn(errorFields(error), 'Forgotten topics not loaded');
     return null;
   });
 }
@@ -316,7 +314,7 @@ export async function removeIndexCopies(userId: string, factIds: string[]): Prom
   const { removeIndexedMemory } = await import('../retrieval/semantic-memory-search.js');
   for (const id of factIds) {
     await removeConversationDocument(`fact_${id}`).catch((error: unknown) =>
-      log.warn({ error: String(error) }, 'Forgotten fact not removed from the index')
+      log.warn(errorFields(error), 'Forgotten fact not removed from the index')
     );
     await removeIndexedMemory('fact', `fact_${userId}_${id}`);
   }

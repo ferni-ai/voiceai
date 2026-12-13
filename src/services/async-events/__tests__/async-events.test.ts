@@ -122,8 +122,6 @@ describe('AsyncEvents', () => {
       const summarizationEvents: EventType[] = [
         'summarization:conversation',
         'summarization:memory-consolidation',
-        'summarization:topic-threading',
-        'summarization:emotional-journey',
       ];
 
       summarizationEvents.forEach((type) => {
@@ -432,8 +430,6 @@ describe('AsyncEvents', () => {
         'embedding:cache-warmup',
         'summarization:conversation',
         'summarization:memory-consolidation',
-        'summarization:topic-threading',
-        'summarization:emotional-journey',
         'context:warmup',
         'prediction:observation',
         'prediction:pattern-update',
@@ -441,7 +437,7 @@ describe('AsyncEvents', () => {
         'prediction:surface',
       ];
 
-      expect(allEventTypes.length).toBe(27);
+      expect(allEventTypes.length).toBe(25);
 
       allEventTypes.forEach((type) => {
         expect(type).toContain(':');

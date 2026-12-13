@@ -40,6 +40,9 @@ COPY ${LANDING_DIR}/ ./public/
 ENV PORT=8080
 ENV NODE_ENV=production
 
+RUN chown -R node:node /app
+USER node
+
 EXPOSE 8080
 
 CMD ["node", "token-server.js"]

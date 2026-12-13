@@ -9,7 +9,8 @@
     "registerAfterCallTask",
     "registeredAfterCallTasks",
     "runAfterCall",
-    "runAfterCallTasks"
+    "runAfterCallTasks",
+    "trackAfterCallWork"
   ],
   "screened": [
     "AfterCallContext",
@@ -21,7 +22,8 @@
     "registerAfterCallTask",
     "registeredAfterCallTasks",
     "runAfterCall",
-    "runAfterCallTasks"
+    "runAfterCallTasks",
+    "trackAfterCallWork"
   ],
   "previouslyScreened": [
     "AfterCallContext",
@@ -33,6 +35,7 @@
     "registerAfterCallTask",
     "registeredAfterCallTasks",
     "runAfterCall",
-    "runAfterCallTasks"
+    "runAfterCallTasks",
+    "trackAfterCallWork"
   ]
 }

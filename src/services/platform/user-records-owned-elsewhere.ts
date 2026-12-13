@@ -21,6 +21,7 @@ export const OWNED_ELSEWHERE: ReadonlyArray<
   { collection: 'households', doc: 'uid' },
   { collection: 'call_capture_consent', doc: 'uid' }, // Help shape Ferni: version and times only
   { collection: 'ios_sensor_sync_state', doc: 'uid' }, // W7 iOS sensor sync connection state (daily totals only)
+  { collection: 'sms_rate_limits', doc: 'uid' }, // SMS_RATE_LIMIT_FIRESTORE: reply timestamps & counts only
   // People You've Told Me About: the person's own account of their people, from their calls
   // Its schema is known (ContactRelationship), so its fields are allowlisted too.
   {
