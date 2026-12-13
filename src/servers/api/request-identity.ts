@@ -23,7 +23,9 @@
  *   its body must resolve it against the verified caller itself.
  *
  * Only NODE_ENV=development keeps the old behavior, so an unset NODE_ENV fails
- * closed. A verified admin keeps the target user it names.
+ * closed. A verified admin keeps the target user it names; an admin naming
+ * themselves (the web client sends its own uid as X-User-Id on every call) is
+ * bound to their own uid like any user.
  *
  * @module servers/api/request-identity
  */
@@ -87,11 +89,13 @@ export async function bindVerifiedIdentity(
 
   // A verified admin (admin API key or admin claim) may act for a target user
   // named in ?userId= or x-user-id; rewriting that to the admin's own id would
-  // turn an admin action into a wrong-user action.
+  // turn an admin action into a wrong-user action. A target that is the admin's
+  // own uid names no one else: bind it, or every route reading x-firebase-uid
+  // answers an admin's own web session 401 (a blank people panel).
   if (auth?.isAdmin) {
     rememberVerifiedAdmin(req);
     const target = url.searchParams.get('userId') || req.headers['x-user-id'];
-    if (!target && uid) req.headers['x-firebase-uid'] = uid;
+    if (uid && (!target || target === uid)) req.headers['x-firebase-uid'] = uid;
     return uid;
   }
 

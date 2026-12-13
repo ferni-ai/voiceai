@@ -108,6 +108,41 @@ describe('bindVerifiedIdentity', () => {
     expect(r.headers['x-firebase-uid']).toBe('admin-uid');
   });
 
+  // The web client sends the signed-in uid as X-User-Id on every call, so an
+  // admin's own session always names a target: it is themselves.
+  it("binds an admin whose x-user-id is their own uid (the web client's header)", async () => {
+    optionalAuthAsync.mockResolvedValue({ userId: 'admin-uid', isAdmin: true });
+    const r = req('/api/contacts', { authorization: 'Bearer t', 'x-user-id': 'admin-uid' });
+    expect(await bindVerifiedIdentity(r, PROD)).toBe('admin-uid');
+    expect(r.headers['x-firebase-uid']).toBe('admin-uid');
+  });
+
+  it('binds an admin whose ?userId= is their own uid', async () => {
+    optionalAuthAsync.mockResolvedValue({ userId: 'admin-uid', isAdmin: true });
+    const r = req('/api/contacts?userId=admin-uid', { authorization: 'Bearer t' });
+    await bindVerifiedIdentity(r, PROD);
+    expect(r.headers['x-firebase-uid']).toBe('admin-uid');
+  });
+
+  it("keeps an admin's x-user-id naming another user as the target, unbound", async () => {
+    optionalAuthAsync.mockResolvedValue({ userId: 'admin-uid', isAdmin: true });
+    const r = req('/api/contacts', { authorization: 'Bearer t', 'x-user-id': 'target-user' });
+    await bindVerifiedIdentity(r, PROD);
+    expect(r.headers['x-firebase-uid']).toBeUndefined();
+    expect(r.headers['x-user-id']).toBe('target-user');
+  });
+
+  it("an admin's ?userId= naming another user wins over their own x-user-id", async () => {
+    optionalAuthAsync.mockResolvedValue({ userId: 'admin-uid', isAdmin: true });
+    const r = req('/api/export?userId=target-user', {
+      authorization: 'Bearer t',
+      'x-user-id': 'admin-uid',
+    });
+    await bindVerifiedIdentity(r, PROD);
+    expect(r.url).toBe('/api/export?userId=target-user');
+    expect(r.headers['x-firebase-uid']).toBeUndefined();
+  });
+
   it('leaves the query alone outside production', async () => {
     const r = req('/api/export?userId=dev-user');
     await bindVerifiedIdentity(r, { NODE_ENV: 'development' });
