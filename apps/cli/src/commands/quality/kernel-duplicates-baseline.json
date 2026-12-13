@@ -21,24 +21,7 @@
   "src/types/branded.ts"
  ],
  "RelationshipStage": [
-  "src/agents/core/types.ts",
-  "src/api/routes/relationship.ts",
-  "src/conversation/superhuman/types.ts",
-  "src/intelligence/context-builders/relationship/arc/types.ts",
-  "src/intelligence/relationship/types.ts",
-  "src/personality/domain/model/value-objects/relationship-depth.ts",
-  "src/personas/bundles/types/extensions.ts",
-  "src/services/outreach/engagement/personalization-engine.ts",
-  "src/services/outreach/persona-outreach-formatter.ts",
-  "src/services/outreach/relationship-adapter.ts",
-  "src/services/personal-journey/journey-orchestrator.ts",
-  "src/services/social/team-unlocks.ts",
-  "src/services/trust-systems/response-tuning.ts",
-  "src/tools/execution/semantic-tool-presence.ts",
-  "src/types/humanizing-types.ts",
-  "src/types/profile/relationship.ts",
-  "src/types/relationship-stages.ts",
-  "src/types/user-profile.ts"
+  "src/types/relationship-stages.ts"
  ],
  "ConversationTurn": [
   "src/agents/shared/conversation-priming.ts",

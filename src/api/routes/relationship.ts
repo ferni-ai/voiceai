@@ -29,7 +29,7 @@ const log = createLogger({ module: 'RelationshipAPI' });
 // UNIFIED STAGE SYSTEM (matches frontend/src/services/relationship-stage.service.ts)
 // ============================================================================
 
-type RelationshipStage =
+type RelationshipRouteStage =
   | 'first-meeting'
   | 'getting-started'
   | 'building-trust'
@@ -37,7 +37,7 @@ type RelationshipStage =
   | 'deep-partnership';
 
 const STAGE_THRESHOLDS: Record<
-  RelationshipStage,
+  RelationshipRouteStage,
   { minConversations: number; minDays: number; minStreak: number }
 > = {
   'first-meeting': { minConversations: 0, minDays: 0, minStreak: 0 },
@@ -47,7 +47,7 @@ const STAGE_THRESHOLDS: Record<
   'deep-partnership': { minConversations: 60, minDays: 45, minStreak: 14 },
 };
 
-const STAGE_ORDER: RelationshipStage[] = [
+const STAGE_ORDER: RelationshipRouteStage[] = [
   'first-meeting',
   'getting-started',
   'building-trust',
@@ -63,7 +63,7 @@ function calculateStage(metrics: {
   daysSinceFirstMeeting: number;
   currentStreak: number;
   longestStreak: number;
-}): RelationshipStage {
+}): RelationshipRouteStage {
   // Check stages from highest to lowest
   for (let i = STAGE_ORDER.length - 1; i >= 0; i--) {
     const stage = STAGE_ORDER[i];
@@ -86,14 +86,14 @@ function calculateStage(metrics: {
  * Calculate progress toward the next stage
  */
 function calculateProgress(
-  currentStage: RelationshipStage,
+  currentStage: RelationshipRouteStage,
   metrics: {
     totalConversations: number;
     daysSinceFirstMeeting: number;
     currentStreak: number;
     longestStreak: number;
   }
-): { nextStage: RelationshipStage | null; progress: number; requirement: string } {
+): { nextStage: RelationshipRouteStage | null; progress: number; requirement: string } {
   const currentIndex = STAGE_ORDER.indexOf(currentStage);
 
   if (currentIndex >= STAGE_ORDER.length - 1) {
@@ -225,7 +225,7 @@ export async function handleGetRelationshipProgress(
  */
 interface RelationshipProgressPayload {
   userId?: string;
-  stage?: RelationshipStage;
+  stage?: RelationshipRouteStage;
   metrics?: {
     totalConversations?: number;
     daysSinceFirstMeeting?: number;
