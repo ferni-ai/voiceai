@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EMPTY_ROOM_LEAVE_MS,
+  EMPTY_ROOM_RECHECK_MS,
   leaveEmptyRoom,
   type EmptyRoom,
 } from '../../../src/services/empty-room-leave.js';
@@ -106,6 +107,35 @@ describe('leaveEmptyRoom', () => {
     expect(room.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('waits two minutes', () => {
+    expect(EMPTY_ROOM_LEAVE_MS).toBe(120_000);
+  });
+
+  it('a room reconnecting when the wait ends is left once it is back, not given up on', () => {
+    const { room } = watch();
+    room.agentLeaves();
+    room.state = 'reconnecting';
+    vi.advanceTimersByTime(EMPTY_ROOM_LEAVE_MS);
+    expect(room.disconnect).not.toHaveBeenCalled();
+    room.state = 'connected';
+    vi.advanceTimersByTime(EMPTY_ROOM_RECHECK_MS);
+    expect(room.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('the wait starts when the last agent leaves, not the first', () => {
+    const { room } = watch();
+    const other = { identity: 'agent-2', isAgent: true };
+    room.remoteParticipants.set('agent-2', other);
+    room.agentLeaves();
+    vi.advanceTimersByTime(EMPTY_ROOM_LEAVE_MS - 10_000);
+    room.remoteParticipants.delete('agent-2');
+    room.emit('participantDisconnected', other);
+    vi.advanceTimersByTime(EMPTY_ROOM_LEAVE_MS - 1);
+    expect(room.disconnect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(room.disconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('stays when an agent comes back before the wait ends', () => {
     const { room } = watch();
     room.agentLeaves();
@@ -155,6 +185,7 @@ describe('leaveEmptyRoom', () => {
     room.state = 'disconnected';
     vi.advanceTimersByTime(EMPTY_ROOM_LEAVE_MS);
     expect(room.disconnect).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0); // and stops checking
   });
 
   it('does nothing after its cleanup runs', () => {

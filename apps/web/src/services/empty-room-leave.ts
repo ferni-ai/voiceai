@@ -9,9 +9,11 @@
  * When the last agent leaves and none is back within EMPTY_ROOM_LEAVE_MS, the
  * room is disconnected without the hang-up mark, so the connection service
  * treats it exactly like a room the server closed: the usual cleanup, then the
- * app's "call dropped" notice with Try again. An agent joining (a re-dispatch,
- * a Reconnect) cancels it, and it never acts once the user is hanging up or the
- * room is already down.
+ * app's "call dropped" notice with Try again. The wait starts when the last
+ * agent leaves; an agent back in the room when it ends (a re-dispatch, a
+ * Reconnect) keeps the call. It never acts once the user is hanging up or the
+ * room is down, and a room that is reconnecting when the wait ends is checked
+ * again until it settles.
  *
  * Off unless WEB_LEAVE_EMPTY_ROOM is on (config/leave-empty-room-flag.ts).
  */
@@ -24,14 +26,20 @@ const log = createLogger('EmptyRoomLeave');
 
 /** How long the room may be without Ferni before the call hangs up. */
 export const EMPTY_ROOM_LEAVE_MS = 120_000;
-
-type ParticipantEvent = 'participantConnected' | 'participantDisconnected';
+/** A room still reconnecting when the wait ends is checked again this often. */
+export const EMPTY_ROOM_RECHECK_MS = 5_000;
 
 export interface EmptyRoom {
   state: string;
   remoteParticipants: Map<string, PresenceParticipant>;
-  on(event: ParticipantEvent, callback: (participant: PresenceParticipant) => void): unknown;
-  off(event: ParticipantEvent, callback: (participant: PresenceParticipant) => void): unknown;
+  on(
+    event: 'participantDisconnected',
+    callback: (participant: PresenceParticipant) => void
+  ): unknown;
+  off(
+    event: 'participantDisconnected',
+    callback: (participant: PresenceParticipant) => void
+  ): unknown;
   disconnect(): Promise<void>;
 }
 
@@ -58,24 +66,24 @@ export function leaveEmptyRoom(room: EmptyRoom, deps: EmptyRoomDeps): () => void
   const agentHere = (): boolean => [...room.remoteParticipants.values()].some(isAgentParticipant);
   const leave = (): void => {
     timer = null;
-    if (deps.userHangingUp() || room.state !== 'connected' || agentHere()) return;
+    if (deps.userHangingUp() || room.state === 'disconnected' || agentHere()) return;
+    if (room.state !== 'connected') {
+      timer = setTimeout(leave, EMPTY_ROOM_RECHECK_MS);
+      return;
+    }
     log.warn('Ferni has been gone from the call; leaving the room', { leaveAfterMs });
     room.disconnect().catch((err: unknown) => log.warn('Leaving the empty room failed', err));
   };
 
   const onLeave = (participant: PresenceParticipant): void => {
-    if (!isAgentParticipant(participant) || timer) return;
+    if (!isAgentParticipant(participant) || agentHere()) return;
+    cancelTimer();
     timer = setTimeout(leave, leaveAfterMs);
-  };
-  const onJoin = (participant: PresenceParticipant): void => {
-    if (isAgentParticipant(participant)) cancelTimer();
   };
 
   room.on('participantDisconnected', onLeave);
-  room.on('participantConnected', onJoin);
   return () => {
     cancelTimer();
     room.off('participantDisconnected', onLeave);
-    room.off('participantConnected', onJoin);
   };
 }
