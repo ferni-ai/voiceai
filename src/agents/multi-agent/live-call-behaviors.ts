@@ -55,7 +55,7 @@ import {
   followThroughReplyListeners,
 } from './follow-through-opener.js';
 import { guestOnCall } from '../personas/room-guests.js';
-import { notOwnerReason } from './not-owner-reason.js';
+import { notOwnerReason, type CallSession } from './not-owner-reason.js';
 import { installNeverSilent } from './never-silent-install.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
@@ -305,7 +305,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   // Texts, calls and emails wait for the caller's own yes (outreach-confirm.ts).
   if (isOutreachConfirmOn()) {
     const owner = () => speakerIsAccountOwner(sessionId);
-    const why = (): ReturnType<typeof notOwnerReason> => whyNotOwner(sessionId); // GUEST_OWNER_RECLAIM
+    const why = (): ReturnType<typeof notOwnerReason> => whyNotOwner(sessionId, session); // GUEST_OWNER_RECLAIM
     const confirm = outreachConfirmListeners(session, owner, confirmNote(session, sessionId), why);
     const handlers = [
       { event: 'user_input_transcribed', handler: confirm.onTranscript },
@@ -350,12 +350,15 @@ export function speakerIsAccountOwner(sessionId: string): boolean {
 }
 
 /** GUEST_OWNER_RECLAIM: why the speaker can't confirm a send (not-owner-reason.ts). */
-export function whyNotOwner(sessionId: string): ReturnType<typeof notOwnerReason> {
+export function whyNotOwner(
+  sessionId: string,
+  call?: CallSession
+): ReturnType<typeof notOwnerReason> {
   const dispatchOwner =
     callerRecognitionFor(sessionId) === undefined &&
     !onPlacedCallSession(sessionId) &&
     ownerProvenOnLine(sessionId, false);
-  return notOwnerReason(sessionId, dispatchOwner);
+  return notOwnerReason(sessionId, dispatchOwner, call);
 }
 
 /** What the barge-in model decided about each overlap (see interruption-config.ts). */

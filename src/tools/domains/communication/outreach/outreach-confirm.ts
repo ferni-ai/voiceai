@@ -424,7 +424,7 @@ export function withOutreachConfirmation(def: ToolDefinition, spec: ConfirmSpec)
         const entry = logFor(session);
         if (speakerIsNotOwner(session)) {
           log.warn({ toolId: def.id }, 'OUTREACH_CONFIRM: speaker is not the owner, nothing sent');
-          return notOwnerReply(entry.notOwnerReason?.());
+          return notOwnerReply(entry.notOwnerReason);
         }
         if (serverConfirmOn())
           return gateInFamily({ ...gate, session, entry, args, opts, callId, userId: ctx.userId });

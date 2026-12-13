@@ -115,7 +115,7 @@ function confirmGate(call: { session: Call; id: string }) {
     call.session,
     () => speakerIsAccountOwner(call.id),
     undefined,
-    () => whyNotOwner(call.id)
+    () => whyNotOwner(call.id, call.session)
   );
   let n = 0;
   return async (): Promise<string> => {
@@ -183,14 +183,15 @@ describe('GUEST_OWNER_RECLAIM on (its default)', () => {
   });
 
   it('R3: a no, a "not him", or a yes after the minute leaves it locked', async () => {
-    for (const answer of ['No.', 'Not him, sorry.', "Yes, but I'm not Sam."]) {
+    const answers = ['No.', 'Not him, sorry.', "Yes, but I'm not Sam."].map(async (answer) => {
       const call = samCall();
       const send = confirmGate(call);
       roomGuestsNote(call.session, GUESTS[1]);
       await send();
       roomGuestsNote(call.session, answer);
       expect({ answer, owner: speakerIsAccountOwner(call.id) }).toEqual({ answer, owner: false });
-    }
+    });
+    await Promise.all(answers); // each answer on its own call: no order between them
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 13, 2) });
     const call = samCall();
     const send = confirmGate(call);
@@ -213,7 +214,7 @@ describe('GUEST_OWNER_RECLAIM on (its default)', () => {
       ],
       ['no dispatch', () => undefined],
     ];
-    for (const [kind, phone] of phones) {
+    const calls = phones.map(async ([kind, phone]) => {
       const call = samCall(kind === 'phone caller in the room');
       phone(call.id);
       const send = confirmGate(call);
@@ -226,7 +227,8 @@ describe('GUEST_OWNER_RECLAIM on (its default)', () => {
       roomGuestsNote(call.session, "Yes, it's me.");
       expect({ kind, guest: hasGuests(call.id) }).toEqual({ kind, guest: true });
       expect(speakerIsAccountOwner(call.id)).toBe(false);
-    }
+    });
+    await Promise.all(calls); // each kind on its own call: no order between them
   });
 
   it('R5: the refusal names the reason, and what Ferni says is plain speech', async () => {

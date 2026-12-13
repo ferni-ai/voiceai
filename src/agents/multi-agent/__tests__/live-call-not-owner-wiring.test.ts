@@ -6,7 +6,8 @@
  *
  * A phone caller is noted when they join (noteCallerJoined, called by both entry paths before
  * the agent session starts), so the call is marked a phone call before the caller's first words
- * and the reclaim question is never asked on it.
+ * and the reclaim question is never asked on it. Nor is it on a call Ferni placed, with or
+ * without PLACED_CALL_NOT_OWNER_PROOF: anyone may have answered.
  */
 import { EventEmitter } from 'node:events';
 
@@ -14,7 +15,7 @@ import { ParticipantKind } from '@livekit/rtc-node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { withOutreachConfirmation } from '../../../tools/domains/communication/outreach/outreach-confirm.js';
-import { roomGuestsNote } from '../../personas/room-guests.js';
+import { hasGuests, roomGuestsNote } from '../../personas/room-guests.js';
 import { isPhoneListener } from '../../shared/performance/phone-voice-profile.js';
 import { rememberDispatchIdentity } from '../../voice-agent-entry/caller-recognition.js';
 import { noteCallerJoined } from '../../voice-agent-entry/sip-caller.js';
@@ -32,8 +33,11 @@ const GATED = withOutreachConfirmation(
   { prepare: async (args) => ({ args, readBack: 'Text Mia: running late' }) }
 );
 
-/** A signed-in app call on Sam's account with live-call behaviors installed. */
-function liveCall(sessionId: string) {
+/**
+ * A signed-in app call on Sam's account with live-call behaviors. `callType`: the dispatch's job
+ * type; a call Ferni placed gets the placedCall mark voice-agent-entry records (callerVerification).
+ */
+function liveCall(sessionId: string, callType?: string) {
   const session = {
     on: () => undefined,
     interrupt: vi.fn(),
@@ -47,7 +51,8 @@ function liveCall(sessionId: string) {
       services: { sessionId, userProfile: { name: 'Sam Rivera', preferredName: 'Sam' } },
     },
   };
-  rememberDispatchIdentity(sessionId, 'web_auth');
+  if (callType === 'proactive_outreach') Object.assign(session.userData, { placedCall: true });
+  rememberDispatchIdentity(sessionId, 'web_auth', callType && JSON.stringify({ type: callType }));
   installLiveCallBehaviors({
     session: session as never,
     sessionWithEvents: session,
@@ -100,7 +105,7 @@ describe('the live call hands the confirm gate its reason', () => {
       ['inbound', { kind: ParticipantKind.SIP, identity: 'sip_+15550100123' }],
       ['placed', { kind: ParticipantKind.SIP, identity: 'phone_call-7' }],
     ] as const;
-    for (const [kind, participant] of joins) {
+    const calls = joins.map(async ([kind, participant]) => {
       const id = `wiring-phone-${kind}`;
       noteCallerJoined({ participant, room: new EventEmitter(), sessionId: id });
       expect({ kind, phone: isPhoneListener(id) }).toEqual({ kind, phone: true });
@@ -111,6 +116,41 @@ describe('the live call hands the confirm gate its reason', () => {
       const after = await send(session, `w3-${kind}-2`);
       expect({ kind, asks: asked.includes('am I talking to') }).toEqual({ kind, asks: false });
       expect({ kind, refused: /^Nothing was sent/.test(after) }).toEqual({ kind, refused: true });
+    });
+    await Promise.all(calls); // each call is its own session: no order between them
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  /** A call Ferni placed, signed-in dispatch, no phone caller noted: asked, then "yes, it's me". */
+  async function placedCall(flag: 'off' | 'on') {
+    vi.stubEnv('PLACED_CALL_NOT_OWNER_PROOF', flag);
+    const id = `wiring-placed-${flag}`;
+    const session = liveCall(id, 'proactive_outreach');
+    roomGuestsNote(session, 'Hey Ferni, this is Raj, a friend of Sam.');
+    const asked = await send(session, `w4-${flag}-1`);
+    roomGuestsNote(session, "Yes, it's me.");
+    const after = await send(session, `w4-${flag}-2`);
+    const asks = asked.includes('am I talking to');
+    return {
+      flag,
+      phone: isPhoneListener(id),
+      asks,
+      refused: /^Nothing was sent/.test(after),
+      guest: hasGuests(id),
+    };
+  }
+
+  it('a call Ferni placed is never asked and a yes never clears the guest, whatever PLACED_CALL_NOT_OWNER_PROOF says', async () => {
+    const off = await placedCall('off'); // the flag's default, and unset in dev and prod
+    const on = await placedCall('on');
+    for (const row of [off, on]) {
+      expect(row).toEqual({
+        flag: row.flag,
+        phone: false,
+        asks: false,
+        refused: true,
+        guest: true,
+      });
     }
     expect(sent).not.toHaveBeenCalled();
   });

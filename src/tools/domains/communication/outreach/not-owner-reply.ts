@@ -36,8 +36,13 @@ export const NOT_OWNER_BEFORE =
 
 const NEVER_CANT = "Don't say you can't make calls or send messages.";
 
-export function notOwnerReply(reason: NotOwnerReason | undefined, env: Env = process.env): string {
+/** The refusal to a speaker who isn't the owner; `reasonFor` is called only with the reclaim on. */
+export function notOwnerReply(
+  reasonFor: (() => NotOwnerReason) | undefined,
+  env: Env = process.env
+): string {
   if (!guestOwnerReclaimOn(env)) return NOT_OWNER_BEFORE;
+  const reason = reasonFor?.();
   const owner = reason?.owner ?? 'the account owner';
   if (!reason?.guest) {
     return (
