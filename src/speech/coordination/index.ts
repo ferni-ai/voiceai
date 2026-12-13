@@ -20,9 +20,9 @@ export {
   SpeechPriority,
   CoordinatorState,
   type SpeechRequest,
-  type AdaptiveTiming,
   type CoordinatorStats,
 } from './speech-coordinator.js';
+export type { AdaptiveTiming } from './adaptive-timing-calculator.js';
 
 // Stream state machine
 export {
