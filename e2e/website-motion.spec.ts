@@ -1,8 +1,9 @@
 /**
  * Built ferni.ai home page: motion never hides what a visitor needs.
  *
- * - With reduced motion, the showcase phone shows its conversation. Its
- *   bubbles only had a reveal animation, which reduced motion switches off.
+ * - With reduced motion, the showcase phone (now on /story-brand/, since the
+ *   home page cut) shows its conversation. Its bubbles only had a reveal
+ *   animation, which reduced motion switches off.
  * - With motion on, the hero's Start Free and Call Now buttons stay visible
  *   from first paint. hero-sequence.js used to hide them after paint and
  *   bring them back seconds later.
@@ -44,7 +45,7 @@ test.describe('ferni.ai motion keeps content visible', () => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     await keepOffProdApi(context);
     const page = await context.newPage();
-    await page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await page.goto(`${SITE}/story-brand/`, { waitUntil: 'load' });
     const bubbles = page.locator('.showcase__app-bubble');
     await bubbles.first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(1500);
