@@ -70,8 +70,6 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src', 'L4', ['context', 'runtime', 'handoff', 'intelligence/context-builders']),
   ...under('src/services', 'L4', [
     'session',
-    'session-manager',
-    'session-ext',
     'di',
     'outreach',
     'messaging',

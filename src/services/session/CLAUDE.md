@@ -163,7 +163,7 @@ session-manager/__tests__/
 
 Run tests:
 ```bash
-pnpm vitest run src/services/session-manager/__tests__/
+pnpm vitest run src/services/session/__tests__/
 ```
 
 ---
