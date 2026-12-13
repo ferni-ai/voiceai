@@ -29,7 +29,7 @@ import { onlyGreets } from './caller-greeting.js';
  */
 const ANSWERS_HOW = /\b(?:good|fine)\b(?!\s+(?:morning|afternoon|evening|night)\b)/i;
 
-export function greetedBackNoteEnabled(env: Env = process.env): boolean {
+function greetedBackNoteEnabled(env: Env = process.env): boolean {
   return flagOn('GREETED_BACK_NOTE', env);
 }
 
