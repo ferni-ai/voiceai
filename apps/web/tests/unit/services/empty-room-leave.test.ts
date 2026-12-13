@@ -172,6 +172,15 @@ describe('leaveEmptyRoom', () => {
     expect(room.disconnect).not.toHaveBeenCalled();
   });
 
+  it('a guest leaving during the wait does not start it over', () => {
+    const { room } = watch();
+    room.agentLeaves();
+    vi.advanceTimersByTime(EMPTY_ROOM_LEAVE_MS - 20_000);
+    room.emit('participantDisconnected', { identity: 'guest', isAgent: false });
+    vi.advanceTimersByTime(20_000);
+    expect(room.disconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing when the user is already hanging up', () => {
     const { room } = watch({ hangingUp: true });
     room.agentLeaves();
