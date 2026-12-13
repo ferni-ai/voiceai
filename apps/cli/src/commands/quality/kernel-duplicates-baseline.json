@@ -40,19 +40,7 @@
   "src/types/relationship-stages.ts",
   "src/types/user-profile.ts"
  ],
- "ConversationTurn": [
-  "src/agents/shared/conversation-priming.ts",
-  "src/conversation/conversational-repair.ts",
-  "src/memory/interfaces/index.ts",
-  "src/memory/operations/summarizer.ts",
-  "src/memory/signals/human-signal-extractor/types.ts",
-  "src/services/memory/realtime-memory.ts",
-  "src/services/memory/voice-conversation-memory.ts",
-  "src/services/observability/ux-quality.ts",
-  "src/services/outreach/session-integration.ts",
-  "src/tools/domains/life-coaching-shared/types.ts",
-  "src/tools/semantic-router/types.ts"
- ],
+ "ConversationTurn": [],
  "ContextInjection": [
   "src/intelligence/context-builders/core/types.ts",
   "src/intelligence/context-builders/humanization/humanizing.ts",

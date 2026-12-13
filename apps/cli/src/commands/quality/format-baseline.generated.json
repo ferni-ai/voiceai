@@ -240,7 +240,6 @@
   "src/memory/entity-store/__tests__/entity-resolver.test.ts",
   "src/memory/entity-store/integration.ts",
   "src/memory/entity-store/types.ts",
-  "src/memory/interfaces/index.ts",
   "src/memory/knowledge-graph/extractors/llm-entity-extractor.ts",
   "src/memory/knowledge-graph/index.ts",
   "src/memory/knowledge-graph/services/knowledge-capture.ts",
