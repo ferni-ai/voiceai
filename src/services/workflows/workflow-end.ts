@@ -27,7 +27,12 @@ function workflowEndLine(name: string, failed: boolean): string {
 }
 
 /** The store's completeExecution, handed in by the engine (workflows can't import stores). */
-type RecordEnd = (userId: string, executionId: string, status: 'completed' | 'failed', error?: string) => Promise<void>; // prettier-ignore
+type RecordEnd = (
+  userId: string,
+  executionId: string,
+  status: 'completed' | 'failed',
+  error?: string
+) => Promise<void>;
 
 export async function endExecution(
   record: RecordEnd,

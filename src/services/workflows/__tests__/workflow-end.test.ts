@@ -10,7 +10,8 @@ const { endExecution } = await import('../workflow-end.js');
 const workflow = { name: 'Morning   lights' };
 
 async function end(triggeredBy: string, error?: string, name = workflow.name) {
-  await endExecution(completeExecution, 'user-1', { workflow: { name }, executionId: 'exec-1', triggeredBy }, error); // prettier-ignore
+  const run = { workflow: { name }, executionId: 'exec-1', triggeredBy };
+  await endExecution(completeExecution, 'user-1', run, error);
 }
 
 function headline(): string {
