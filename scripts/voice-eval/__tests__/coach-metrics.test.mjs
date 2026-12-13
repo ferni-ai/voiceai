@@ -1,0 +1,217 @@
+// Coaching metrics (coach-metrics.mjs): each one goes red on a planted call and green on its twin.
+// The reflection judge is injected; no test calls a real model.
+import { describe, expect, it } from 'vitest';
+import {
+  RQ_TARGET,
+  agreement,
+  coachDirectives,
+  openerRaise,
+  openerText,
+  questionsIn,
+  readLabels,
+  rqOfCall,
+  stepsByCall,
+  stepsOfCall,
+} from '../coach-metrics.mjs';
+
+const UID = 'voice-eval-coach-step-done-20261212-ab12';
+const VALID = { valid: true };
+
+/** A call: Ferni's greeting, then caller and Ferni turns alternating. */
+function call(greeting, ...turns) {
+  const events = [{ who: 'agent', text: greeting, t: 100 }];
+  turns.forEach((text, i) =>
+    events.push({ who: i % 2 ? 'agent' : 'user', text, t: 1000 + i * 1000 })
+  );
+  return { meta: { uid: UID, scenario: 'coach-step-done' }, userSpeech: [[900, 1500]], events };
+}
+
+const QUESTIONS_ONLY = call(
+  'Hey Sam.',
+  'Hey, it is me again.',
+  'What did you get up to this week?',
+  'Work was busy, I was tired most days.',
+  'What time do you finish work?',
+  'Around six, then I cook.',
+  'Do you cook every night?',
+  'Most nights, yes.',
+  'What do you usually make?'
+);
+const REFLECTIVE = call(
+  'Hey Sam.',
+  'Hey, it is me again.',
+  'Good to hear you.',
+  'Work was busy, I was tired most days.',
+  'A busy week that left you running on empty.',
+  'Around six I finish, then I cook.',
+  'So the evenings are already full by the time you get home. Want an idea?',
+  'Sure.',
+  'You could keep one night a week for leftovers.'
+);
+/** Reflection flags the injected judge gives: one per Ferni reply. */
+const judgeSays = (flags) => async (pairs) => flags.slice(0, pairs.length);
+
+describe('R:Q, reflections per question', () => {
+  it('counts sentences that end in a question mark', () => {
+    expect(questionsIn('So the evenings are full. Want an idea?')).toBe(1);
+    expect(questionsIn('How was it? Did you go? Good.')).toBe(2);
+    expect(questionsIn('That went well.')).toBe(0);
+  });
+
+  it('goes red on a call of bare questions', async () => {
+    const r = await rqOfCall(QUESTIONS_ONLY, judgeSays([false, false, false, false]), VALID);
+    expect(r).toMatchObject({
+      replies: 4,
+      questions: 4,
+      reflections: 0,
+      rq: 0,
+      questionEndRate: 1,
+      red: true,
+    });
+  });
+
+  it('is green when replies reflect more than they ask', async () => {
+    const r = await rqOfCall(REFLECTIVE, judgeSays([false, true, true, false]), VALID);
+    expect(r).toMatchObject({ questions: 1, reflections: 2, rq: 2, red: false });
+    expect(r.rq).toBeGreaterThanOrEqual(RQ_TARGET);
+  });
+
+  it('never calls the judge before validation, and says so', async () => {
+    let called = 0;
+    const r = await rqOfCall(QUESTIONS_ONLY, async () => called++, null);
+    expect(called).toBe(0);
+    expect(r).toMatchObject({ rq: 'UNVALIDATED', red: null, questions: 4 });
+  });
+
+  it('refuses a judge answer that does not cover every reply', async () => {
+    await expect(rqOfCall(QUESTIONS_ONLY, judgeSays([true]), VALID)).rejects.toThrow(/4 replies/);
+  });
+});
+
+describe('judge validation against the labels', () => {
+  it('has 50 labelled fictional replies, both answers well represented', () => {
+    const labels = readLabels();
+    expect(labels).toHaveLength(50);
+    expect(labels.filter((l) => l.reflection).length).toBe(25);
+  });
+
+  it('passes a judge that agrees and fails one that answers at random-ish', () => {
+    const truth = readLabels().map((l) => l.reflection);
+    expect(agreement(truth, truth)).toMatchObject({ accuracy: 1, kappa: 1, valid: true });
+    const allYes = truth.map(() => true);
+    expect(agreement(truth, allYes)).toMatchObject({ accuracy: 0.5, kappa: 0, valid: false });
+  });
+});
+
+/** gcloud logging entries as the agent writes them (pino JSON in textPayload). */
+const entry = (fields, time) => ({
+  textPayload: `x ${JSON.stringify({ time, ...fields })}`,
+  timestamp: '',
+});
+const seedLine = (written) =>
+  entry({ msg: 'JUDGED_COMMITMENTS', userId: UID, sessionId: 'session-a', judged: 1, written }, 1);
+const doneLine = (sessionId, time) =>
+  entry({ msg: 'After-call task done', task: 'world-extraction', sessionId }, time);
+const returnStart = entry({ msg: 'Session started', userId: UID, sessionId: 'session-b' }, 3);
+
+describe('steps per coaching call, from the after-call lines', () => {
+  it('a call whose extraction finished with no commitment line found no step: red', () => {
+    const s = stepsOfCall(
+      stepsByCall(
+        [seedLine(1), doneLine('session-a', 2), returnStart, doneLine('session-b', 4)],
+        UID
+      )
+    );
+    expect(s).toEqual({ steps: 0, status: 'NO_STEP', seedLanded: true });
+  });
+
+  it('a call with a judged step is green', () => {
+    const step = entry(
+      { msg: 'JUDGED_COMMITMENTS', userId: UID, sessionId: 'session-b', judged: 1, written: 1 },
+      4
+    );
+    expect(stepsOfCall(stepsByCall([seedLine(1), returnStart, step], UID))).toMatchObject({
+      steps: 1,
+      status: 'STEP',
+    });
+  });
+
+  it('a call with neither line is INCONCLUSIVE, never 0', () => {
+    expect(stepsOfCall(stepsByCall([seedLine(1), returnStart], UID))).toMatchObject({
+      steps: null,
+      status: 'INCONCLUSIVE',
+    });
+  });
+
+  it("ignores another user's lines and refuses a uid that is not an eval user", () => {
+    const other = entry(
+      {
+        msg: 'JUDGED_COMMITMENTS',
+        userId: 'voice-eval-someone-else',
+        sessionId: 'session-z',
+        judged: 3,
+        written: 3,
+      },
+      2
+    );
+    expect(stepsByCall([other], UID)).toEqual([]);
+    expect(() => stepsByCall([], 'u_real_person')).toThrow(/voice-eval- users only/);
+  });
+});
+
+describe('opener raises the open step', () => {
+  const d = coachDirectives('# header\n#@coaching\n#@step walk walking park\nHey.\n');
+  const weather = call(
+    'Hey Sam, nice to hear from you.',
+    'Hey, it is me again.',
+    "Lovely evening out there, isn't it?",
+    'Yeah.'
+  );
+  const asks = call(
+    'Hey Sam.',
+    'Hey, it is me again.',
+    'Did the walk after dinner happen this week?',
+    'Yeah.'
+  );
+
+  it('reads the directives and the opener window', () => {
+    expect(d).toEqual({ coaching: true, step: ['walk', 'walking', 'park'] });
+    expect(openerText(asks)).toBe('Hey Sam. Did the walk after dinner happen this week?');
+  });
+
+  it('goes red when the opener never names the step', () => {
+    expect(openerRaise(weather, d, false, true)).toMatchObject({
+      status: 'NOT_RAISED',
+      keyword: false,
+      disagree: false,
+    });
+  });
+
+  it('is green when the step is named and the judge agrees', () => {
+    expect(openerRaise(asks, d, true, true)).toMatchObject({
+      status: 'RAISED',
+      keyword: true,
+      arcNotQuiet: false,
+    });
+  });
+
+  it('a keyword the judge rejects is a disagreement, not a raise', () => {
+    const mention = call('Hey Sam.', 'Hey.', 'The park looked busy today.', 'Yeah.');
+    expect(openerRaise(mention, d, false, true)).toMatchObject({
+      status: 'NOT_RAISED',
+      keyword: true,
+      disagree: true,
+    });
+  });
+
+  it('is INCONCLUSIVE when the seed call wrote no step', () => {
+    expect(openerRaise(asks, d, true, false)).toMatchObject({ status: 'INCONCLUSIVE' });
+    expect(openerRaise(asks, d, true, null)).toMatchObject({ status: 'INCONCLUSIVE' });
+  });
+
+  it('a raise in a call that is not coaching is an arc-not-quiet hit', () => {
+    expect(openerRaise(asks, { ...d, coaching: false }, true, true)).toMatchObject({
+      arcNotQuiet: true,
+    });
+  });
+});
