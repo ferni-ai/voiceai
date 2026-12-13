@@ -60,6 +60,9 @@ LiveKit AudioSource (40-60 ms tight queue) ──► AEC reference ring
 | `AIRPODS_HEAD_MOTION` | `off` | `voice` | AirPods 6-DOF head gestures (`nod`, `shake`, `turned_away`, `tilt_thinking`) steering overlap, duplex ducking & EOT |
 | `AUDIO_DIRECT_TURN` | `off` | `voice` | Bounded 16 kHz WAV multimodal attachment to Gemini Flash on high-affect or tone-ambiguous turns (`audio-direct-turn.ts`) |
 | `RUST_VAP_PROJECTION` | `off` | `voice` | 50 Hz dual-channel Rust Voice Activity Projection (256 futures) for pre-silence speculative shift & backchannel slots |
+| `EXPRESSIVE_TTS_PROSODY` | `off` | `voice` | Context-conditioned Cartesia Sonic-3 / ElevenLabs expressive prosody tags, speed & emotion controls (`expressive-prosody-controller.ts`) |
+| `LONGITUDINAL_ACOUSTIC_MEMORY` | `off` | `voice` | Turn-1 comparison against anonymized 30-day rolling numeric vocal baseline (`longitudinal-baseline.ts`, zero raw audio) |
+| `RUST_MEDIA_PLANE` | `off` | `voice` | Out-of-process Rust audio media-plane sidecar (`apps/rust-media-plane` + `rust-media-plane-client.ts`) isolating real-time DSP from Node.js GC |
 
 ## PR Splitting Plan (<=400 reviewable lines per PR)
 
@@ -71,6 +74,7 @@ Because `AGENTS.md` targets <=400 reviewable lines per PR, this worktree can be 
 4. **PR 4 — Closed-Loop Entrainment, LiveKit Telemetry Receiver & Unified Plane**: `VOCAL_ENTRAINMENT`, `client-audio-telemetry.ts`, `human-audio-plane.ts`, `session-gate.ts`, `turn-taking-wiring.ts`.
 5. **PR 5 — Web & iOS Client Audio Telemetry Emitters**: `apps/web/src/services/audio-telemetry.ts`, `apps/ios-native/Packages/FerniVoice/Sources/FerniVoice/{AudioTelemetry,VoiceRoom,LiveKitVoiceRoom}.swift`.
 6. **PR 6 — Frontier Trio (AirPods 6-DOF Head Motion, 50 Hz Rust VAP, Audio-Direct Gemini & TurnBench Scorer)**: `HeadMotionDetector.swift`, `apps/rust-perf/src/vap_engine.rs`, `rust-vap-projection.ts`, `audio-direct-turn.ts`, `scripts/voice-eval/temporal-physics.mjs`.
+7. **PR 7 — Expressive TTS Prosody, Longitudinal Acoustic Memory & Native Rust Media Plane Sidecar**: `expressive-prosody-controller.ts`, `longitudinal-baseline.ts`, `apps/rust-media-plane/`, `rust-media-plane-client.ts`.
 
 ## Rollout & Verification
 

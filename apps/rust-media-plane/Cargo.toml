@@ -1,0 +1,17 @@
+[package]
+name = "ferni-media-plane"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic Rust LiveKit Media Plane sidecar (50Hz VAP, Speaker ID, Acoustic EOT, 4-layer Duplex Mixer over UDS)"
+license = "MIT"
+
+[dependencies]
+ferni-perf = { path = "../rust-perf", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64 = "0.22"
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
