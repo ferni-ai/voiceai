@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { PersonaVoiceAgent } from '../ferni-agent.js';
 import { liveKitAsyncWrites } from '../../model-provider/async-write-toolset.js';
 import { asyncSessionOptions, lateResultHeld } from '../../../tools/execution/index.js';
+/* eslint-disable no-restricted-imports -- no tsconfig path alias for services */
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import * as classifier from '../../../services/safety/crisis-classifier.js';
 import type * as Port from '../../../tools/execution/async-write-port.js';
@@ -182,9 +183,8 @@ async function lateResult(meanwhile: Meanwhile, next = NEXT_ASK) {
   const asks = reply.mock.calls.flatMap(([o], i) =>
     String(o?.instructions ?? '').includes(LATE_OPENING) ? [{ options: o, i }] : []
   );
-  for (const handle of speeches) {
-    await vi.waitFor(() => expect(handle.done()).toBe(true), { timeout: 3000 }); // no hang
-  }
+  const pending = (): number => speeches.filter((handle) => !handle.done()).length;
+  await vi.waitFor(() => expect(pending()).toBe(0), { timeout: 3000 }); // no speech hangs
   session.off(voice.AgentSessionEventTypes.SpeechCreated, onSpeech);
   session.off(voice.AgentSessionEventTypes.AgentStateChanged, onState);
   const delivery = {

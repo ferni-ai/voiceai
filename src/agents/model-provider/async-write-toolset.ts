@@ -39,7 +39,10 @@ async function keepOutcome(ctx: RunCtx, outcome: unknown): Promise<void> {
   ctx.session.history.insert([call, output]);
 }
 
-/** `tool` run async under `name`, its run handed to the port. */
+/**
+ * `tool` run async under `name`, its run handed to the port. The cast only restores `tool`'s own
+ * argument type: the SDK infers a raw schema's arguments as `any` (InferToolInput).
+ */
 function asyncTool(name: string, tool: llm.FunctionTool, spec: AsyncToolsetSpec): llm.FunctionTool {
   return llm.tool({
     name,
@@ -50,15 +53,15 @@ function asyncTool(name: string, tool: llm.FunctionTool, spec: AsyncToolsetSpec)
         name,
         args,
         userData: opts.ctx.userData,
-        ack: (text) => opts.ctx.update(text),
-        whileWaiting: (filler, delay, work) => opts.ctx.filler(filler, { delay }, work),
-        write: () => tool.execute(args, opts),
+        ack: async (text) => opts.ctx.update(text),
+        whileWaiting: async (filler, delay, work) => opts.ctx.filler(filler, { delay }, work),
+        write: async (): Promise<unknown> => tool.execute(args, opts) as Promise<unknown>,
         quiet: async () => {
           await opts.ctx.session.waitForIdle();
         },
         keep: async (outcome) => keepOutcome(opts.ctx, outcome),
       }),
-  });
+  }) as llm.FunctionTool;
 }
 
 /** The LiveKit async toolset for the port's session spec. */

@@ -10,6 +10,7 @@ import { initializeLogger, llm, voice } from '@livekit/agents';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { PersonaVoiceAgent } from '../../../agents/personas/ferni-agent.js';
+// eslint-disable-next-line no-restricted-imports -- no tsconfig path alias for services
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { liveKitAsyncWrites } from '../../../agents/model-provider/async-write-toolset.js';
 import { asyncSessionOptions, lateNoTools } from '../index.js';

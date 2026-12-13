@@ -30,6 +30,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- no tsconfig path alias for services
 import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -75,19 +76,19 @@ interface AsyncWriteRun {
   /** The call's session data (its session id is read for the crisis check). */
   userData: unknown;
   /** Send the tool's first output, so the turn returns. */
-  ack(text: string): Promise<void>;
+  ack: (text: string) => Promise<void>;
   /** Run `work`; once it has waited `delayMs`, say what `filler()` returns (null: nothing). */
-  whileWaiting(
+  whileWaiting: (
     filler: () => string | null,
     delayMs: number,
     work: () => Promise<PromiseSettledResult<unknown>>
-  ): Promise<PromiseSettledResult<unknown>>;
+  ) => Promise<PromiseSettledResult<unknown>>;
   /** The original tool's own run. */
-  write(): Promise<unknown>;
+  write: () => Promise<unknown>;
   /** Resolves when the caller is quiet: the wait the SDK makes before asking for the reply. */
-  quiet(): Promise<void>;
+  quiet: () => Promise<void>;
   /** Record a held outcome in the call's history and the persona's context, with no reply. */
-  keep(outcome: AsyncOutcome): Promise<void>;
+  keep: (outcome: AsyncOutcome) => Promise<void>;
 }
 
 /** What a session toolset needs from the SDK side. */
@@ -103,7 +104,7 @@ export interface AsyncToolsetSpec {
 
 /** The SDK side: builds the session entry, or null when none of the named tools are there. */
 export interface AsyncWriteAdapter<Entry> {
-  toolset(spec: AsyncToolsetSpec): Entry | null;
+  toolset: (spec: AsyncToolsetSpec) => Entry | null;
 }
 
 /** A settled write as the model reads it: done only on the tool's own success words. */
@@ -131,9 +132,9 @@ function normalisedArgs(value: unknown): string {
 /** Crisis risk on this call (patterns, a confirmed read, or a read still in flight). */
 function crisisOnCall(userData: unknown): boolean {
   if (typeof userData !== 'object' || userData === null || !('services' in userData)) return false;
-  const services = userData.services;
+  const { services } = userData;
   if (typeof services !== 'object' || services === null || !('sessionId' in services)) return false;
-  const sessionId = services.sessionId;
+  const { sessionId } = services;
   return typeof sessionId === 'string' && sessionId !== '' && crisisRiskThisCall(sessionId);
 }
 
@@ -239,7 +240,7 @@ export function asyncSessionOptions<Entry>(
     replyTemplate: REPLY,
     run: writeRunner(),
   });
-  return entry ? { tools: [entry] } : {};
+  return entry === null ? {} : { tools: [entry] };
 }
 
 /** A function tool's name: it has an id and runs (toolsets and provider tools don't run). */
@@ -254,13 +255,13 @@ function functionToolName(entry: unknown): string | undefined {
 /** The parts of a tool list read and rebuilt here; the SDK's ToolContext has them. */
 export interface AsyncToolList<T> {
   readonly tools: readonly T[];
-  copy(): this;
-  updateTools(tools: readonly T[]): void;
+  copy: () => this;
+  updateTools: (tools: readonly T[]) => void;
 }
 
 /** The parts of the session's tool list read here. */
 interface SessionToolsets {
-  readonly toolsets: readonly { readonly id: string; readonly tools: readonly unknown[] }[];
+  readonly toolsets: ReadonlyArray<{ readonly id: string; readonly tools: readonly unknown[] }>;
 }
 
 /** A persona's tools without the ones the session toolset holds (a duplicate name throws). */

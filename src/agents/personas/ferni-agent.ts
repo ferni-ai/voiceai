@@ -35,6 +35,7 @@ import { getModelProvider } from '../model-provider/index.js';
 import { withLane } from '../model-provider/lane-request.js';
 import { sttChain } from './stt-chain.js';
 import { sttReusableAcrossHandoff } from './stt-handoff-reuse.js';
+import { frontendDataSender } from './frontend-data-message.js';
 import { gatedReply, noReply } from './crisis-gate.js';
 import { OpenerGate } from './opener-gate.js';
 import { emergencyTruncate, estimateTokens } from './emergency-truncate.js';
@@ -626,18 +627,7 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
     const sessionId = (userData?.services as { sessionId?: string } | undefined)?.sessionId ?? '';
     const userId = userData?.userId as string | undefined;
 
-    const sendDataMessage = async (
-      type: string,
-      payload: Record<string, unknown>
-    ): Promise<void> => {
-      try {
-        const { getFrontendPublisher } = await import('../realtime/index.js');
-        const pub = getFrontendPublisher(sessionId || undefined);
-        if (pub?.isConnected()) await pub.sendData(type, payload);
-      } catch {
-        // Non-critical — frontend publisher may not be initialized yet
-      }
-    };
+    const sendDataMessage = frontendDataSender(sessionId); // see frontend-data-message.ts
 
     // Background audio processing — populates userData.voiceEmotion and userData.voiceBiomarkers
     void processAudioStream(audioForProcessor, {
