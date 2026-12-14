@@ -23,7 +23,7 @@ import {
   startDDoSMonitoring,
 } from '../../utils/ddos-protection.js';
 import { notifyDDoSAlert } from '../../services/slack-notifications.js';
-import { rateLimit, optionalAuthAsync } from '../../api/auth-middleware.js';
+import { rateLimit, optionalAuthAsync, requireAdmin } from '../../api/auth-middleware.js';
 import { limitServerRequest } from '../../api/global-rate-limit.js';
 import { bindVerifiedIdentity } from './request-identity.js';
 import { respondOnRejection } from './request-failure.js';
@@ -282,9 +282,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   // token/demo/Plaid routes outside it each have their own bucket
   if (limitServerRequest(req, res, pathname)) return;
 
-  // ============================================================================
   // LOCAL ROUTES (TypeScript modules)
-  // ============================================================================
 
   if (handleAppConfigIos(req, res, pathname) || (await handleHealthRoutes(req, res, pathname)))
     return;
@@ -382,10 +380,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       return;
   }
 
-  // ============================================================================
-  // "BETTER THAN HUMAN" ROUTES
-  // Visual Memory, Ambient Mode - superhuman awareness & recall
-  // ============================================================================
+  // "Better Than Human" routes (Visual Memory, Ambient Mode)
 
   // 🌙 Ambient Mode routes (continuous background presence)
   if (pathname.startsWith('/api/ambient-mode')) {
@@ -677,10 +672,15 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       if (handled) return;
     }
 
-    // FTIS (Tool Intelligence) dedicated routes - health, metrics, stats
+    // FTIS (Tool Intelligence) dedicated routes - health (public), metrics/reset (admin only)
     if (pathname.startsWith('/api/ftis')) {
-      const handled = await handleFTISRoutes(req, res, pathname);
-      if (handled) return;
+      if (
+        pathname !== '/api/ftis/health' &&
+        req.method !== 'OPTIONS' &&
+        !(await requireAdmin(req, res))
+      )
+        return;
+      if (await handleFTISRoutes(req, res, pathname)) return;
     }
 
     // FinOps routes (admin)
