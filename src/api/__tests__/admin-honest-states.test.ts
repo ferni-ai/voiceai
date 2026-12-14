@@ -22,6 +22,7 @@ vi.mock('../auth-middleware.js', () => ({
 const latency = vi.hoisted(() => ({ down: true }));
 // Cloud Billing REST API mock: by default ADC fails, so every billing lookup falls back.
 const billing = vi.hoisted(() => ({ budgets: null as unknown[] | null }));
+// outbound-guard: own-refusing-mock (billing auth throws or returns a test token without network)
 vi.mock('google-auth-library', () => ({
   GoogleAuth: class {
     async getClient() {

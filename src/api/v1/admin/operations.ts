@@ -1,17 +1,4 @@
-/**
- * Admin Operations API Routes (v1)
- *
- * Infrastructure monitoring data from GCP and direct health checks.
- * Provides unified ops view for the admin dashboard.
- *
- * Routes:
- * - GET  /api/v1/admin/operations/services  - Cloud Run service status
- * - GET  /api/v1/admin/operations/metrics   - GCP metrics (latency, errors)
- * - GET  /api/v1/admin/operations/budget    - Budget usage status
- * - GET  /api/v1/admin/operations           - All operations data
- *
- * @module AdminOperationsAPI
- */
+/** Admin Operations API Routes (v1): GCP monitoring, health checks, and Cloud Billing budgets. */
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
@@ -39,21 +26,14 @@ const BILLING_TIMEOUT_MS = 5_000;
 let billingAuthClient: GoogleAuth | null = null;
 
 async function getBillingAccessToken(): Promise<string | null> {
-  if (!billingAuthClient) {
-    billingAuthClient = new GoogleAuth({ scopes: [BILLING_SCOPE] });
-  }
+  if (!billingAuthClient) billingAuthClient = new GoogleAuth({ scopes: [BILLING_SCOPE] });
   const client = await billingAuthClient.getClient();
   const { token } = await client.getAccessToken();
   return token ?? null;
 }
 
-// GCP Configuration
 const GCP_PROJECT = process.env.GCP_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
-
-// Base path for these routes
 const BASE_PATH = '/api/v1/admin/operations';
-
-/** The UI server's Cloud Run service, whose request metrics Cloud Monitoring holds */
 const UI_SERVICE = 'john-bogle-ui';
 const VOICE_AGENT_UNMEASURED = 'not measured: the voice agent runs on LiveKit Cloud';
 
@@ -494,9 +474,5 @@ async function getBudgetStatus(): Promise<BudgetStatus> {
 
   return result;
 }
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
 
 export default { handleAdminOperationsRoutes };
