@@ -166,18 +166,41 @@ describe('flags read with flagModeOf', () => {
 });
 
 describe('flags read straight from env', () => {
-  /** Per-file flags some source file reads straight from env: env.NAME, process.env.NAME, env['NAME']. */
+  /**
+   * Names one source reads straight from env: env.NAME, process.env.NAME, env['NAME']. A value
+   * handed to flagValueOn (env-flag-value.ts) is not one: flagValueOn is flagOn's own parser, so
+   * that flag is read in flagOn's vocabulary, as resolvedValue reports it.
+   */
+  function directReads(source: string): string[] {
+    const pattern = /\benv(?:\.([A-Z][A-Z0-9_]*)\b|\[\s*['"`]([A-Z][A-Z0-9_]*)['"`]\s*\])/g;
+    const viaFlagValueOn = /\bflagValueOn\(\s*(?:process\.)?$/;
+    return [...source.matchAll(pattern)]
+      .filter((m) => !viaFlagValueOn.test(source.slice(0, m.index)))
+      .map((m) => m[1] ?? m[2])
+      .filter((name): name is string => Boolean(name));
+  }
+
+  /** Per-file flags some source file reads straight from env. */
   function readDirectly(): Set<string> {
     const read = new Set<string>();
-    const pattern = /\benv(?:\.([A-Z][A-Z0-9_]*)\b|\[\s*['"`]([A-Z][A-Z0-9_]*)['"`]\s*\])/g;
     for (const file of sourceFiles(SRC)) {
-      for (const m of readSource(file).matchAll(pattern)) {
-        const name = m[1] ?? m[2];
-        if (name && FILE_NAMES.has(name)) read.add(name);
+      for (const name of directReads(readSource(file))) {
+        if (FILE_NAMES.has(name)) read.add(name);
       }
     }
     return read;
   }
+
+  it('counts a value handed to flagValueOn as read through flagOn, and still catches a raw read', () => {
+    expect(directReads('flagValueOn(env.SOME_FLAG, SOME_FLAG.default)')).toEqual([]);
+    expect(directReads('flagValueOn( process.env.SOME_FLAG, d)')).toEqual([]);
+    expect(directReads("flagValueOn(env['SOME_FLAG'], d)")).toEqual([]);
+    expect(directReads("process.env.SOME_FLAG === 'on'")).toEqual(['SOME_FLAG']);
+    expect(directReads("env['SOME_FLAG'] === 'live'")).toEqual(['SOME_FLAG']);
+    // only the first argument: a raw read beside the call is still a raw read
+    expect(directReads("flagValueOn(env.A, d) || env.B === 'on'")).toEqual(['B']);
+    expect(directReads('otherFlagValueOn(env.SOME_FLAG, d)')).toEqual(['SOME_FLAG']);
+  });
 
   it("resolve with their reader's own words, not flagOn's vocabulary", () => {
     const read = readDirectly();
