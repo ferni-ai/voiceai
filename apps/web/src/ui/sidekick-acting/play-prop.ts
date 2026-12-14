@@ -83,19 +83,37 @@ function addAct(tl: gsap.core.Timeline, el: Element, act: PropAct, at: number, s
       });
       break;
     case 'bob':
-      tl.to(el, { y: -3, rotation: -8 * side, duration: 0.3, ease: 'sine.inOut', yoyo: true, repeat: 3 }, at);
+      tl.to(
+        el,
+        { y: -3, rotation: -8 * side, duration: 0.3, ease: 'sine.inOut', yoyo: true, repeat: 3 },
+        at
+      );
       break;
     case 'tumble':
       tl.to(el, { rotation: 360 * side, duration: 0.6, ease: 'power3.out' }, at)
         .set(el, { rotation: 0 })
         .to(el, { scaleX: 1.1, scaleY: 0.9, duration: 0.08, ease: 'power2.out' })
-        .to(el, { scaleX: 1, scaleY: 1, duration: s(DISC_SPRING.durationMs), ease: DISC_SPRING.ease });
+        .to(el, {
+          scaleX: 1,
+          scaleY: 1,
+          duration: s(DISC_SPRING.durationMs),
+          ease: DISC_SPRING.ease,
+        });
       break;
     case 'scribble':
-      tl.to(el, { rotation: 9, x: 1.5, duration: 0.09, ease: 'sine.inOut', yoyo: true, repeat: 5 }, at);
+      tl.to(
+        el,
+        { rotation: 9, x: 1.5, duration: 0.09, ease: 'sine.inOut', yoyo: true, repeat: 5 },
+        at
+      );
       break;
     case 'glow':
-      if (halo) tl.to(halo, { opacity: 0.85, duration: 0.15, ease: 'power2.out' }, at).to(halo, { opacity: 0.3, duration: 0.6, ease: 'sine.out' });
+      if (halo)
+        tl.to(halo, { opacity: 0.85, duration: 0.15, ease: 'power2.out' }, at).to(halo, {
+          opacity: 0.3,
+          duration: 0.6,
+          ease: 'sine.out',
+        });
       break;
     case 'sway':
       tl.to(el, { rotation: -12, duration: 0.5, ease: 'sine.inOut' }, at)
@@ -122,8 +140,11 @@ export function playActedProp(opts: ActOptions): ActedProp {
 
   if (opts.reducedMotion) {
     const fade = s(DURATION.NORMAL);
-    tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: fade })
-      .to(el, { opacity: 0, duration: fade }, s(Math.max(opts.durationMs, 600)) - fade);
+    tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: fade }).to(
+      el,
+      { opacity: 0, duration: fade },
+      s(Math.max(opts.durationMs, 600)) - fade
+    );
     return { element: el, timeline: tl };
   }
 
@@ -140,15 +161,38 @@ export function playActedProp(opts: ActOptions): ActedProp {
   tl.set(disc, { scale: 0.6, rotation: -10 * side });
   tl.set(shapes, { attr: { 'stroke-dasharray': 1, 'stroke-dashoffset': 1 } });
   tl.to(el, { opacity: 1, duration: s(DURATION.FAST), ease: 'power1.out' }, lead);
-  tl.to(disc, { scale: 1, rotation: 0, duration: s(DISC_SPRING.durationMs), ease: DISC_SPRING.ease }, lead);
-  tl.to(shapes, { attr: { 'stroke-dashoffset': 0 }, duration: drawEach, ease: 'power2.out', stagger }, lead + 0.08);
-  if (word) tl.fromTo(word, { opacity: 0, y: 4 }, { opacity: 1, y: 0, duration: s(DURATION.SLOW) }, lead + 0.3);
+  tl.to(
+    disc,
+    { scale: 1, rotation: 0, duration: s(DISC_SPRING.durationMs), ease: DISC_SPRING.ease },
+    lead
+  );
+  tl.to(
+    shapes,
+    { attr: { 'stroke-dashoffset': 0 }, duration: drawEach, ease: 'power2.out', stagger },
+    lead + 0.08
+  );
+  if (word)
+    tl.fromTo(
+      word,
+      { opacity: 0, y: 4 },
+      { opacity: 1, y: 0, duration: s(DURATION.SLOW) },
+      lead + 0.3
+    );
 
   const drawnAt = lead + 0.08 + drawEach + stagger * (shapes.length - 1);
   addAct(tl, disc, prop.act, drawnAt, side);
 
   const exitAt = Math.max(s(opts.durationMs) - s(DURATION.SLOW), tl.duration() + 0.4);
-  tl.to(shapes, { attr: { 'stroke-dashoffset': 1 }, duration: s(DURATION.SLOW), ease: 'power2.in', stagger: { each: 0.05, from: 'end' } }, exitAt);
+  tl.to(
+    shapes,
+    {
+      attr: { 'stroke-dashoffset': 1 },
+      duration: s(DURATION.SLOW),
+      ease: 'power2.in',
+      stagger: { each: 0.05, from: 'end' },
+    },
+    exitAt
+  );
   tl.to(disc, { scale: 0.85, duration: s(DURATION.SLOW), ease: 'power2.in' }, exitAt + 0.1);
   tl.to(el, { opacity: 0, duration: s(DURATION.SLOW), ease: 'power2.in' }, exitAt + 0.1);
   return { element: el, timeline: tl };

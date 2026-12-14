@@ -32,7 +32,8 @@ export interface ActingProp {
 }
 
 const BOOKMARK = '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>';
-const NOTE = '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>';
+const NOTE =
+  '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>';
 const DICE =
   '<rect width="16" height="16" x="4" y="4" rx="3"/><path d="M9 9h.01"/><path d="M15 15h.01"/><path d="M12 12h.01"/>';
 const PEN =

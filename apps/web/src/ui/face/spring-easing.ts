@@ -59,7 +59,10 @@ export function springEasing(p: SpringParams): SpringEasing {
  * The same spring as an ease function (progress 0..1 to value), for GSAP
  * timelines, with the time it takes to settle. Play it over `durationMs`.
  */
-export function springEaseFn(p: SpringParams): { ease: (progress: number) => number; durationMs: number } {
+export function springEaseFn(p: SpringParams): {
+  ease: (progress: number) => number;
+  durationMs: number;
+} {
   const { samples, seconds } = sampleSpring(p);
   const last = samples.length - 1;
   const ease = (progress: number): number => {

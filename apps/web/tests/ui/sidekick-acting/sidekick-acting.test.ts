@@ -16,9 +16,14 @@ import { gsap } from 'gsap';
 
 import { dispose, initAvatarSidekicks, showSidekick } from '../../../src/ui/avatar-sidekicks.ui.js';
 import { AVATAR_GLANCE_EVENT } from '../../../src/ui/avatar-motion/gaze.js';
-import { PROP_GAP_MS, SAME_PROP_GAP_MS, propAllowed } from '../../../src/ui/sidekick-acting/props.js';
+import {
+  PROP_GAP_MS,
+  SAME_PROP_GAP_MS,
+  propAllowed,
+} from '../../../src/ui/sidekick-acting/props.js';
 
-const props = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.sidekick-prop'));
+const props = (): HTMLElement[] =>
+  Array.from(document.querySelectorAll<HTMLElement>('.sidekick-prop'));
 const oldIcons = (): Element[] => Array.from(document.querySelectorAll('.sidekick-icon'));
 const cue = (type: string, detail?: unknown): void => {
   document.dispatchEvent(new CustomEvent(type, { detail }));
@@ -118,11 +123,12 @@ describe('acting a sidekick out', () => {
     expect(prop.querySelector('.sidekick-prop__word')?.textContent).toBe('Journal');
     advance(1000);
     const disc = prop.querySelector<HTMLElement>('.sidekick-prop__disc');
-    for (const moved of [prop, disc]) expect(moved?.style.transform ?? '').not.toMatch(/scale|rotate/);
+    for (const moved of [prop, disc])
+      expect(moved?.style.transform ?? '').not.toMatch(/scale|rotate/);
     expect(prop.querySelector('svg > *')?.getAttribute('stroke-dashoffset')).toBeNull(); // no draw-on
   });
 
-  it('switch off: today\'s floating icon, no glance, no prop', () => {
+  it("switch off: today's floating icon, no glance, no prop", () => {
     localStorage.setItem('ferni:sidekick-acting', 'off');
     showSidekick({ icon: 'music' });
     expect(oldIcons()).toHaveLength(1);
