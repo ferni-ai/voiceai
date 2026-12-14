@@ -3,7 +3,7 @@
   "poll_interval": 30,
   "max_parallel": 2,
   "pipeline_template": "autonomous",
-  "skip_gates": true,
+  "skip_gates": false,
   "model": "opus",
   "base_branch": "main",
   "on_success": {
