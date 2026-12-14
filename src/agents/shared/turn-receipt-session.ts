@@ -13,7 +13,7 @@ import {
   interruptionModeInUse,
   speechPausedForCaller,
 } from '../multi-agent/interruption-config.js';
-import type { ItemView, ReminderNote } from './prompt-sections.js';
+import type { ReminderNote } from './prompt-sections.js';
 import {
   logReceipt,
   TurnReceiptRecorder,
@@ -31,6 +31,7 @@ import { watchToolRuns } from './turn-receipt-tool-timing.js';
 import { noteOfferedTools, withTurnMetricsBq } from './turn-receipt-bq.js';
 import { turnDetectionInUse } from './turn-patience.js';
 import { timelineFor } from './call-timeline.js';
+import { preemptiveCause } from './preemptive-cause.js';
 
 // One recorder per AgentSession, so llmNode and withTurnReminder can find it.
 const recorders = new WeakMap<object, TurnReceiptRecorder>();
@@ -57,9 +58,7 @@ export function noteRequest(
   const functionTools = tools.functionTools ?? {};
   const schemaChars = measuringTokens.has(session) ? toolSchemaChars(functionTools) : undefined;
   noteOfferedTools(Object.keys(functionTools));
-  recorders
-    .get(session)
-    ?.onRequest(request.items as ItemView[], Object.keys(functionTools).length, schemaChars);
+  recorders.get(session)?.onRequest(request, Object.keys(functionTools).length, schemaChars);
 }
 
 interface EventSource {
@@ -101,6 +100,7 @@ export function attachTurnReceipts(session: EventSource, opts: TurnReceiptOption
       (ev) => watchToolRuns((ev as { speechHandle?: never })?.speechHandle, rec.onToolRun),
     ],
     ['eot_prediction', (ev) => rec.onEot(eotCallFrom(ev, session))],
+    ['user_state_changed', (ev) => rec.onUserState((ev as { newState?: string })?.newState)],
     [
       'agent_state_changed',
       (ev) => {
@@ -113,9 +113,10 @@ export function attachTurnReceipts(session: EventSource, opts: TurnReceiptOption
       },
     ],
     // Our LiveKit patch: the PREEMPTIVE_DECISION, just before this turn's eou_metrics.
+    // Its cause is read now, while LiveKit still holds the reply (preemptive-cause.ts).
     [
       'ferni_preemptive_decision',
-      (ev) => rec.onPreemptive(Boolean((ev as { used?: boolean })?.used)),
+      (ev) => rec.onPreemptive(Boolean((ev as { used?: boolean })?.used), preemptiveCause(session)),
     ],
     ['close', () => rec.flush()],
   ];

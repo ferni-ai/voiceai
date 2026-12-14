@@ -15,13 +15,25 @@ import {
   handleSMSStatusWebhook,
   handleInboundSMSWebhook,
   handleCallStatusWebhook,
+  isSignedInboundSms,
 } from '../services/outreach/webhooks/index.js';
 import { handlePushInteraction } from '../services/outreach/delivery/push-notifications.js';
 import { recordCheckinReply } from '../services/outreach/checkin-replies.js';
 import { recordInboundSmsConsent } from '../services/messaging/consent.js';
+import { inboundKeyword } from '../services/messaging/sms-keywords.js';
 import { recordContactYes } from '../services/messaging/consent-grants.js';
 import { recordHolderCode } from '../services/messaging/holder-verification.js';
-import { smsCrisisReply, withCrisisReply } from '../services/outreach/sms-crisis-screen.js';
+import {
+  smsCrisisReply,
+  smsCrisisReplyFor,
+  smsReplyTwiml,
+  withCrisisReply,
+} from '../services/outreach/sms-crisis-screen.js';
+import {
+  startHeldMinorLookup,
+  withHeldMinorAiReminder,
+} from '../services/outreach/sms-ai-reminder.js';
+import { smsUnverifiedReply } from '../services/outreach/sms-reply/sms-unverified.js';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { isSignedByTwilio, twilioSignedUrl } from './twilio-callback-signature.js';
 
@@ -83,6 +95,53 @@ function signedUrl(req: IncomingMessage, pathname: string, body: Record<string, 
 function sendTwiML(res: ServerResponse, twiml: string): void {
   res.writeHead(200, { 'Content-Type': 'application/xml' });
   res.end(twiml);
+}
+
+type InboundSms = Parameters<typeof handleInboundSMSWebhook>[0];
+
+/**
+ * One step after the crisis screen: a throw is logged (the step and the error's
+ * class only, never a number or the words) and the text is still answered.
+ */
+async function afterScreen<T>(
+  step: string,
+  crisis: boolean,
+  run: () => Promise<T>
+): Promise<T | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    const errorClass = error instanceof Error ? error.name : typeof error;
+    log.warn({ step, crisis, errorClass }, 'Inbound SMS step failed; the reply still goes out');
+    return undefined;
+  }
+}
+
+/**
+ * The four records a signed inbound text writes, each caught on its own (afterScreen).
+ * MESSAGING_PIPELINE: STOP/START from any text lands in the one consent record. A crisis
+ * text never grants consent (no START, resume or YES to the last ask); a STOP in it lands.
+ * True when a check-in, contact YES or holder code record used the text (or a step threw).
+ */
+async function recordSignedInbound(
+  body: Record<string, unknown>,
+  text: string,
+  crisisRead: boolean
+): Promise<boolean> {
+  const { From, Body, MessageSid } = body;
+  const said = crisisRead ? inboundKeyword(text)?.kind : undefined;
+  const checkin = await afterScreen('checkin', crisisRead, () =>
+    recordCheckinReply(From, Body, MessageSid)
+  );
+  if (!crisisRead || said === 'opt-out' || said === 'maybe-opt-out') {
+    await afterScreen('consent', crisisRead, () => recordInboundSmsConsent(From, Body));
+  }
+  // A YES to the last text, an ask.
+  const yes = crisisRead
+    ? null
+    : await afterScreen('contactYes', false, () => recordContactYes(From, Body, MessageSid));
+  const code = await afterScreen('holderCode', crisisRead, () => recordHolderCode(From, Body));
+  return checkin !== null || yes !== null || code !== false;
 }
 
 // ============================================================================
@@ -159,29 +218,43 @@ export async function handleOutreachWebhookRoutes(
       const signature = req.headers['x-twilio-signature'] as string;
       const fullUrl = signedUrl(req, pathname, body);
 
-      const result = await handleInboundSMSWebhook(
-        body as unknown as Parameters<typeof handleInboundSMSWebhook>[0],
-        signature,
-        fullUrl
+      const payload = body as unknown as InboundSms;
+      const text = String(body.Body ?? '');
+      // SMS_CRISIS_SCREEN: only a signed text reaches the (paid) classifier. The
+      // screen runs first and never rejects, so a crisis reply never waits on, or
+      // is lost to, anything below: each later step is caught and the reply is sent.
+      const signed = isSignedInboundSms(payload, signature, fullUrl);
+      // The screen never rejects by contract; if it ever did, the text is still answered.
+      const crisis = signed
+        ? ((await afterScreen('screen', false, () => smsCrisisReply(text))) ?? null)
+        : null;
+      let twiml = crisis ? smsReplyTwiml(crisis) : undefined;
+      // SB 243: the held-minor lookup runs beside the handler, not after it (2 s at most).
+      const heldMinor = crisis ? startHeldMinorLookup(String(body.From ?? '')) : undefined;
+      const result = await afterScreen('handler', !!crisis, () =>
+        handleInboundSMSWebhook(payload, signature, fullUrl, { crisis: !!crisis })
       );
-      // SMS_CRISIS_SCREEN: only a signed text reaches the (paid) classifier; never rejects.
-      const crisis = result.success ? await smsCrisisReply(String(body.Body ?? '')) : null;
-      if (crisis) result.twiml = withCrisisReply(result.twiml, crisis, String(body.Body ?? ''));
-      // success is false only when the Twilio signature failed; never throws.
-      if (result.success) {
-        await recordCheckinReply(body.From, body.Body, body.MessageSid);
-        // MESSAGING_PIPELINE: STOP/START from any text lands in the one consent record.
-        await recordInboundSmsConsent(body.From, body.Body);
-        await recordContactYes(body.From, body.Body, body.MessageSid); // a YES to the last text, an ask
-        await recordHolderCode(body.From, body.Body); // a sponsored holder confirming their phone
+      if (result) twiml = result.twiml;
+      // A "call me" text keeps its call; the one crisis text says so (Seth, 2026-11-06).
+      // The handler's own TwiML only: `twiml` already holds the crisis reply when it threw.
+      if (crisis) {
+        const reply = withCrisisReply(result?.twiml, smsCrisisReplyFor(result?.called), text);
+        // SB 243: a held minor's crisis reply, whole and in order, then the AI reminder.
+        const reminded = async () => withHeldMinorAiReminder(reply, await heldMinor);
+        twiml = (await afterScreen('aiReminder', true, reminded)) ?? reply;
+      }
+      // SMS_REPLY: the reply's own crisis read counts too (no START or YES from that text).
+      const read = !!crisis || result?.crisis === true;
+      const used = signed && (await recordSignedInbound(body, text, read));
+      // SMS_REPLY_UNVERIFIED: a stranger's text that no crisis read or record answered.
+      if (signed && !used && !crisis && result?.unverified) {
+        const from = String(body.From ?? '');
+        const reply = await afterScreen('unverified', false, () => smsUnverifiedReply(from));
+        if (reply) twiml = smsReplyTwiml(reply);
       }
 
-      if (result.twiml) {
-        sendTwiML(res, result.twiml);
-      } else {
-        // Empty TwiML response (no reply)
-        sendTwiML(res, '<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
-      }
+      // Empty TwiML: no reply.
+      sendTwiML(res, twiml ?? '<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
       return true;
     }
 

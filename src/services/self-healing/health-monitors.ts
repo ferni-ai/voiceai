@@ -17,8 +17,11 @@ import { createCircuitBreaker } from './circuit-breaker.js';
 import { recordLatency, recordSuccessRate } from './anomaly-detection.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { CARTESIA_API_VERSION } from '../../config/voice-ids.js';
+import { criticalDown } from '../performance/provider-status.js';
 import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
 import { useVertexAI } from '../../config/vertex-flag.js';
+import { withTimeout } from '../../utils/async.js';
+import type { GoogleGenAI } from '@google/genai';
 
 const log = createLogger({ module: 'health-monitors' });
 
@@ -180,25 +183,23 @@ async function checkCartesia(): Promise<HealthCheckResult> {
 async function checkGemini(): Promise<HealthCheckResult> {
   const start = Date.now();
 
-  // On Vertex the agent never uses GOOGLE_API_KEY, so checking that key
-  // reported Gemini down (every check, with Slack alerts) while every reply
-  // was being served. Ask the client the agent actually uses for the model's
-  // metadata instead: no tokens spent.
+  // Vertex: the agent never uses GOOGLE_API_KEY. countTokens on its client and model is free and is
+  // served where generateContent is (models.get isn't: 200 on us-central1, where both 404). The
+  // timer, not the abort signal, bounds the check, so a call ignoring the signal can't stall it.
   if (useVertexAI()) {
+    const controller = new AbortController();
     try {
       const { getGeminiClient, GEMINI_MODEL } = await import('../../config/gemini-config.js');
-      const client = (await getGeminiClient()) as {
-        models: { get(req: { model: string }): Promise<unknown> };
-      } | null;
+      const client = (await getGeminiClient()) as GoogleGenAI | null;
       if (!client) return { healthy: false, latencyMs: 0, error: 'Vertex client unavailable' };
-      await client.models.get({ model: GEMINI_MODEL });
-      return { healthy: true, latencyMs: Date.now() - start, details: 'Vertex model reachable' };
+      const config = { abortSignal: controller.signal };
+      const probe = client.models.countTokens({ model: GEMINI_MODEL, contents: 'ping', config });
+      await withTimeout(probe, 5000, 'Vertex probe');
+      return { healthy: true, latencyMs: Date.now() - start, details: 'Vertex model serving' };
     } catch (error) {
-      return {
-        healthy: false,
-        latencyMs: Date.now() - start,
-        error: error instanceof Error ? error.message : String(error),
-      };
+      controller.abort(); // a timed-out request stops instead of running on
+      const message = error instanceof Error ? error.message : String(error);
+      return { healthy: false, latencyMs: Date.now() - start, error: message };
     }
   }
 
@@ -246,7 +247,9 @@ async function checkGemini(): Promise<HealthCheckResult> {
 }
 
 /**
- * Firestore health check - verify database connectivity
+ * Firestore health check - one document read, bounded at 5 s so a hung read can't stall the
+ * health loop. DocumentReference.get() takes no abort signal, so a timed-out read is not
+ * cancelled; it is only no longer waited on.
  */
 async function checkFirestore(): Promise<HealthCheckResult> {
   const start = Date.now();
@@ -255,31 +258,14 @@ async function checkFirestore(): Promise<HealthCheckResult> {
     // Dynamic import to avoid loading Firebase unless needed
     const { initializeApp, getApps } = await import('firebase-admin/app');
     const { getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
+    if (getApps().length === 0) initializeApp();
 
-    // Initialize if not already
-    if (getApps().length === 0) {
-      initializeApp();
-    }
-
-    const db = getAdminFirestore();
-
-    // Simple read operation to verify connectivity
-    const testRef = db.collection('_health_check').doc('test');
-    await testRef.get();
-
-    const latencyMs = Date.now() - start;
-
-    return {
-      healthy: true,
-      latencyMs,
-      details: 'Connected to Firestore',
-    };
+    const read = getAdminFirestore().collection('_health_check').doc('test').get();
+    await withTimeout(read, 5000, 'Firestore probe');
+    return { healthy: true, latencyMs: Date.now() - start, details: 'Connected to Firestore' };
   } catch (error) {
-    return {
-      healthy: false,
-      latencyMs: Date.now() - start,
-      error: error instanceof Error ? error.message : String(error),
-    };
+    const message = error instanceof Error ? error.message : String(error);
+    return { healthy: false, latencyMs: Date.now() - start, error: message };
   }
 }
 
@@ -678,11 +664,8 @@ export async function runAllHealthChecks(): Promise<HealthStatus> {
   // Determine overall status
   let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
 
-  // Critical if any voice services are down
-  const criticalServices = ['livekit', 'cartesia', 'gemini'];
-  const criticalDown = criticalServices.some((s) => !monitorResults[s]?.healthy);
-
-  if (criticalDown) {
+  // Critical if a service the configured pipeline depends on is down
+  if (criticalDown(monitorResults)) {
     overall = 'critical';
   } else if (unhealthyServices.length > 0) {
     overall = 'degraded';
@@ -738,11 +721,8 @@ export function getCachedHealthStatus(): HealthStatus {
     }
   }
 
-  const criticalServices = ['livekit', 'cartesia', 'gemini'];
-  const criticalDown = criticalServices.some((s) => !monitorResults[s]?.healthy);
-
   let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
-  if (criticalDown) {
+  if (criticalDown(monitorResults)) {
     overall = 'critical';
   } else if (unhealthyServices.length > 0) {
     overall = 'degraded';
@@ -833,7 +813,7 @@ export function getMonitors(): readonly HealthMonitor[] {
 const HEALTH_MONITOR_INTERVAL = 'health-monitor-all';
 const CRITICAL_HEALTH_MONITOR_INTERVAL = 'health-monitor-critical';
 
-/** Critical services that get more frequent health checks */
+/** The services polled every 15 s: a poll set, not the critical-overall list (criticalDown) */
 const CRITICAL_SERVICES = ['livekit', 'gemini', 'firestore'];
 
 /**

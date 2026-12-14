@@ -20,6 +20,19 @@
     "switchAccount": "Use another account",
     "seeSources": "Why I picked it, and where I found it"
   },
+  "connectInvite": {
+    "title": "Let Alex keep an eye on your calendar",
+    "lead": "Connect Google Calendar so plans don't sneak up on you. Here's what it shares:",
+    "account": "Connecting to Alex for {account}",
+    "sees": "Sees event times, titles and places",
+    "changes": "Adds or changes events only when you ask",
+    "never": "Never sees your emails or attachments",
+    "undo": "Undo any time in Settings > Calendar, or just tell Alex",
+    "connect": "Connect Google Calendar",
+    "opening": "Opening Google...",
+    "expired": "This link has expired or was already used. Ask on your next call and I'll send a fresh one.",
+    "failed": "Couldn't open Google just now. Ask on your next call and I'll send a new link."
+  },
   "meta": {
     "locale": "en-US",
     "name": "English (US)",
@@ -1402,6 +1415,8 @@
     "errorVerifyFailed": "Couldn't verify. Want another code?",
     "errorSave": "Couldn't save that. Try again?",
     "errorLoad": "Couldn't load your contact details. Try again?",
+    "quietUnavailable": "I couldn't load your quiet hours, so I've left them just as they were. Open this again to change them.",
+    "quietNotSaved": "Saved your details, but not your quiet hours. Try again?",
     "savedCodeSent": "Almost there! I texted a code to {phone}. Pop it in below and I can reach you there.",
     "errorPhoneFormat": "Hmm, that number doesn't look quite right. Mind adding the area code?",
     "codeLabel": "Your 6-digit code",
@@ -1808,6 +1823,7 @@
     "okay": "Okay",
     "oneWordSong": "One Word Song",
     "openDailyPractice": "Open daily practice",
+    "openWhatImNoticing": "Open What I'm Noticing",
     "openInsights": "Open Insights",
     "openPredictions": "Open predictions",
     "openSettings": "Open settings",
@@ -2600,8 +2616,6 @@
     "getIosApp": "Don't have the app? Get it from the App Store!",
     "giftRecorded": "Gift recorded!",
     "hmmmTryAgain": "Hmm, that didn't work. Want to try again?",
-    "homeKitConnected": "HomeKit is connected!",
-    "homeKitNotConnected": "HomeKit not connected yet. Open the iOS app first.",
     "hueConnected": "Hue connected!",
     "imageMustBeLessThan5mb": "Image must be less than 5MB",
     "importFailed": "Import failed",
@@ -4301,6 +4315,11 @@
     "reschedule": "Reschedule",
     "scheduledFor": "Scheduled for {time}",
     "confirmCancel": "Are you sure you want to cancel this check-in?",
+    "cancelled": "Cancelled. I won't reach out about this one.",
+    "moved": "Moved to {time}.",
+    "actionFailed": "That didn't go through, so nothing changed. Want to try again?",
+    "actionTooLate": "That one is already on its way, so it couldn't be changed.",
+    "moveBadTime": "I can't reach out then. Try another time.",
     "todayAt": "Today at {time}",
     "tomorrowAt": "Tomorrow at {time}",
     "channelSms": "SMS",
@@ -7881,22 +7900,15 @@
     "sonosDescription": "Speakers & music",
     "speakers": "Speakers",
     "nowPlaying": "Now Playing",
-    "homekit": "HomeKit",
-    "homekitDescription": "Apple home & Siri",
-    "home": "Home",
-    "devices": "Devices",
-    "scenes": "Scenes",
     "apiKeyPlaceholder": "Paste your API key here...",
     "tokenPlaceholder": "Paste your token here...",
     "checkingDevices": "Checking your devices...",
     "welcome": "Connect your home and I can help set the perfect atmosphere: dimming lights for movie night, warming things up when you're chilly, or creating calm when you need to focus.",
     "defaultThermostat": "My Thermostat",
     "idle": "Idle",
-    "defaultHome": "My Home",
     "setUp": "Set up",
     "connectHue": "Connect Philips Hue",
     "connectSonos": "Connect Sonos",
-    "connectHomeKit": "Connect HomeKit",
     "ecobeeSetup": {
       "getKeyTitle": "Get your Ecobee API Key",
       "getKeyText": "First, we need a key from Ecobee's developer portal. Don't worry, it's quick!",
@@ -7943,14 +7955,6 @@
       "hint": "You'll be redirected to Sonos to sign in, then brought back here automatically.",
       "connectFailed": "Couldn't connect to Sonos. Try again?",
       "connectSonosFailed": "Couldn't connect Sonos. Try again?"
-    },
-    "homekitSetup": {
-      "title": "Connect via iOS app",
-      "text": "HomeKit connects through the Ferni iOS app. Open the app on your iPhone to link your Apple Home.",
-      "openApp": "Open Ferni iOS App",
-      "getApp": "Don't have the app? Get it from the App Store!",
-      "hint": "Once connected, say \"Hey Siri, tell Ferni to set the vibe to relax\" and your whole home responds.",
-      "alreadyConnected": "I've already connected"
     },
     "setupDone": "You're all set! Just ask me to set the mood, like \"dim the lights\" or \"make it cozy\", and I'll take care of it.",
     "settingsTitle": "Smart Home Settings",
@@ -8908,6 +8912,13 @@
     "exportFailed": "Couldn't export your data. Try again?",
     "deleteDataFailed": "Couldn't delete your data. Nothing was removed. Try again?",
     "deleteAccountFailed": "Couldn't delete your account. Try again?",
+    "deleteRefusedSignIn": "Your sign-in wasn't accepted, so this request deleted nothing. Sign in again, then try once more.",
+    "deleteDataUnknown": "Couldn't confirm whether your data was deleted. It may still be finishing, so check again in a few minutes.",
+    "deleteDataStillUnknown": "Still couldn't confirm whether your data was deleted. Try again in a few minutes.",
+    "deleteAccountUnknown": "Couldn't confirm whether your account was deleted. It may still be finishing, so check again in a few minutes.",
+    "accountStillOpen": "Your account is still open. If you still want it closed, you can delete it again.",
+    "accountSignInRefused": "Your sign-in is no longer accepted, which happens when an account is closing. If you didn't delete it, sign in again to check.",
+    "authSlow": "Couldn't check your sign-in in time, so nothing was sent. Try again?",
     "accountDeletedPartial": "Your account is deleted, but a few records didn't clear. Contact us to finish.",
     "categoryConversations": "All conversation transcripts and metadata",
     "categoryInsights": "What Ferni has learned about you",
@@ -9422,6 +9433,8 @@
   },
   "dataExport": {
     "title": "Privacy & your data",
+    "loadFailed": "I couldn't load what I've saved for you just now. Nothing has changed.",
+    "checkAgain": "Check again",
     "intro": {
       "one": "You have {count} item across {categories}. Select what to export.",
       "other": "You have {count} items across {categories}. Select what to export."
@@ -9578,7 +9591,6 @@
       "communicationCoach": "Communication coach",
       "wisdomGuide": "Wisdom guide",
       "investingMentor": "Investing mentor",
-      "stockPickingGuide": "Stock-picking guide",
       "lifeMentor": "Life mentor",
       "friend": "Friend"
     }
@@ -9599,7 +9611,12 @@
     "pushAskDone": "Done. Notes from Ferni will come to this device.",
     "pushAskLater": "No problem. You can change this in Settings later.",
     "pushAskHomeScreen": "To get notes from Ferni here, add Ferni to your Home Screen: tap Share, then Add to Home Screen.",
-    "pushAskGotIt": "Got it"
+    "pushAskGotIt": "Got it",
+    "notQuite": "Not quite",
+    "notQuiteLabel": "Not quite: {item}",
+    "forgetLabel": "Forget: {item}",
+    "saveFailed": "Couldn't save that. Try again?",
+    "forgetFailed": "Couldn't forget that. Try again?"
   },
   "moments": {
     "streakTitle": {
@@ -10026,6 +10043,7 @@
     "network": "Couldn't reach Ferni. Check your internet and retry?",
     "dropped": "Lost the connection. Reconnect?",
     "agentLeft": "Ferni dropped off the line. Reconnect?",
+    "audioNotStarted": "The sound didn't start. Try again in a moment.",
     "unknown": "Couldn't connect. Try again?",
     "waitlisted": "You’re on the list. I’ll email you the moment your spot opens."
   },
@@ -10692,6 +10710,18 @@
     "shareProgress": {
       "one": "{celebrated}/{count} milestone",
       "other": "{celebrated}/{count} milestones"
+    }
+  },
+  "relationshipFacts": {
+    "loading": "Gathering our story.",
+    "unavailable": "I can't reach our story right now.",
+    "days": {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
+    "conversations": {
+      "one": "{count} conversation",
+      "other": "{count} conversations"
     }
   },
   "progressIndicator": {

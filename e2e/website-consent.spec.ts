@@ -62,7 +62,7 @@ async function watch(
   return { hits, idRequests, prodCalls };
 }
 
-/** The banner's Accept and Decline sit under the chat bubble, so click them in the DOM. */
+/** Click the banner's Accept and Decline in the DOM, so no floating element can cover them. */
 async function choose(page: Page, label: 'Accept' | 'Decline'): Promise<void> {
   const button = page.locator(`#cookieBanner button:has-text("${label}")`);
   await expect(page.locator('#cookieBanner.is-visible')).toBeVisible({ timeout: 5000 });
@@ -89,8 +89,8 @@ test.describe('ferni.ai consent and content', () => {
     expect(hits).toEqual([]);
     expect(idRequests).toEqual([]);
     // Backend-flagged features look the same as before consent existed: with
-    // no experiments service, the flags fall through to on, chat bubble included.
-    await expect(page.locator('.ferni-chat-trigger')).toHaveCount(1);
+    // no experiments service, the flags fall through to on, hover previews included.
+    await expect(page.locator('.ferni-hover-preview')).toHaveCount(1);
     const consentDefault = await page.evaluate(
       () =>
         (window as unknown as { dataLayer: unknown[][] }).dataLayer.find(
@@ -115,6 +115,29 @@ test.describe('ferni.ai consent and content', () => {
     // a beacon to app.ferni.ai (that one had no visitor id and got a 400).
     expect(prodCalls.filter((url) => url.includes('/experiments/track/batch'))).toEqual([]);
     await expect(page.locator('#cookieBanner.is-visible')).toHaveCount(0);
+  });
+
+  test('makes no visitor id and calls no landing AI before Accept', async ({ context, page }) => {
+    await watch(context);
+    const landingCalls: string[] = [];
+    context.on('request', (request) => {
+      const url = request.url();
+      if (/\/api\/landing\/(optimize|ai\/|chat-greeting|track)/.test(url)) {
+        landingCalls.push(url);
+      }
+    });
+    await page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await page.mouse.wheel(0, 3000);
+    await page.waitForTimeout(4000);
+
+    expect(landingCalls).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('ferni_visitor_id'))).toBeNull();
+
+    await choose(page, 'Accept');
+    await page.reload({ waitUntil: 'load' });
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('ferni_visitor_id')))
+      .toMatch(/^fv_/);
   });
 
   test('sends nothing after Decline, on this page or the next', async ({ context, page }) => {

@@ -6,9 +6,20 @@ import {
   isolateGcpCredentials,
   setGcpGuardTestPath,
 } from './gcp-test-guard.js';
+import {
+  assertNoOutboundAttempts,
+  clearModelSettings,
+  countClient,
+  guardClient,
+  resetOutboundGuard,
+} from './outbound-guard.js';
 
 // Load test environment variables
 dotenv.config({ path: '.env.test', quiet: true });
+
+// Tests take no model settings from the shell (outbound-guard.ts). First, so
+// the Google Cloud guard below sees the environment the tests will.
+clearModelSettings();
 
 // No test reaches real Google Cloud: no credentials resolve (which also stops
 // the metadata-server probe that stalled CI's integration job until its
@@ -18,12 +29,51 @@ isolateGcpCredentials();
 guardRealFirestore();
 setGcpGuardTestPath(expect.getState().testPath);
 
+// No test builds a real model client through the five packages as production
+// imports them: each is itself, except that `new` on a model client class
+// records the attempt and throws, and `new GoogleAuth()` is counted (building
+// one sends nothing). Production swallows the throw and falls back, so the
+// afterAll below is what fails the file. A client a LiveKit plugin builds from
+// inside node_modules is not reached here. See outbound-guard.ts.
+resetOutboundGuard(expect.getState().testPath);
+vi.mock('@google-cloud/vertexai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@google-cloud/vertexai')>();
+  return { ...actual, VertexAI: guardClient('vertex', 'VertexAI', actual.VertexAI) };
+});
+vi.mock('openai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('openai')>();
+  const OpenAI = guardClient('openai', 'OpenAI', actual.OpenAI);
+  return { ...actual, default: OpenAI, OpenAI };
+});
+vi.mock('@google/genai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@google/genai')>();
+  return { ...actual, GoogleGenAI: guardClient('gemini', 'GoogleGenAI', actual.GoogleGenAI) };
+});
+vi.mock('@google/generative-ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@google/generative-ai')>();
+  const GoogleGenerativeAI = guardClient('gemini', 'GoogleGenerativeAI', actual.GoogleGenerativeAI);
+  return { ...actual, GoogleGenerativeAI };
+});
+vi.mock('google-auth-library', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('google-auth-library')>();
+  return { ...actual, GoogleAuth: countClient('auth', 'GoogleAuth', actual.GoogleAuth) };
+});
+
+// Background reply generation (services/llm/llm-dynamic-content.ts) starts on
+// a random roll and outlives the turn that started it, so it would build a
+// client in whichever test runs next. Off for every test, through the switch
+// production already has. Written to process.env, not with vi.stubEnv: a
+// file's vi.unstubAllEnvs() must not turn it back on. A test of the generation
+// itself stubs the switch to 'true' and stubs the model call.
+process.env.LLM_DYNAMIC_CONTENT_ENABLED = 'false';
+
 // ============================================================================
 // GLOBAL FIRESTORE MOCKS
 // ============================================================================
 // Many services import getFirestoreDb from various paths. The superhuman services
 // use a re-export from src/services/superhuman/firestore-utils.ts which re-exports
-// from src/utils/firestore-utils.js. We mock the canonical location globally.
+// from src/utils/firestore-utils.js. We mock only the canonical location: the real
+// re-export then hands out this mock (or a test's own utils mock), as in production.
 
 // Create mock Firestore collection/doc structure
 const createMockFirestore = () => {
@@ -104,6 +154,10 @@ const isFirestoreFieldValueImpl = (value: unknown): boolean => {
 const cleanForFirestoreImpl = <T>(obj: T): T => {
   if (obj === null || obj === undefined) return obj;
   if (obj instanceof Date) return obj.toISOString() as T;
+  // Like the real one, keep Timestamps (anything with toDate()) as they are.
+  if (typeof obj === 'object' && typeof (obj as { toDate?: unknown }).toDate === 'function') {
+    return obj;
+  }
   if (isFirestoreFieldValueImpl(obj)) return obj;
   if (Array.isArray(obj)) return obj.map((item) => cleanForFirestoreImpl(item)) as T;
   if (typeof obj === 'object') {
@@ -216,8 +270,12 @@ const mockLogger = {
   child: vi.fn(() => mockLogger),
 };
 
-// Mock safe-logger globally - must export ALL functions used across codebase
-vi.mock('../utils/safe-logger.js', () => {
+// Mock safe-logger globally - must export ALL functions used across codebase.
+// replyForLog, repliesForLog and isFullLoggingEnabled are the REAL ones: with no
+// FIRESTORE_DATABASE set a test sees the prod answer, a length (guarded by
+// utils/__tests__/reply-for-log-setup-mock.test.ts).
+vi.mock('../utils/safe-logger.js', async () => {
+  const { realReplyForLog } = await import('./helpers/real-reply-for-log.js');
   const createMockLogger = () => ({
     debug: vi.fn(),
     info: vi.fn(),
@@ -238,7 +296,7 @@ vi.mock('../utils/safe-logger.js', () => {
       }
       return error;
     }),
-    isFullLoggingEnabled: vi.fn(() => false),
+    ...(await realReplyForLog()),
     setErrorLogSink: vi.fn(),
     truncateForLog: vi.fn((value: unknown, maxLength?: number) =>
       typeof value === 'string' && maxLength ? value.slice(0, maxLength) : value
@@ -300,23 +358,6 @@ vi.mock('@google-cloud/firestore', async (importOriginal) => {
   return { ...actual, Firestore, default: { ...actual, Firestore } };
 });
 
-// The namespaced API (the default `admin` export, in the files not yet
-// moved to utils/firebase-admin-app.ts) builds Firestore through Node's require,
-// which the mocks above never reach, so its admin.firestore() returned a real
-// client. It returns the mock too; app.firestore() on a real app stays real and
-// is refused by guardRealFirestore().
-vi.mock('firebase-admin', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('firebase-admin')>();
-  if (process.env.FIRESTORE_EMULATOR_HOST) return actual;
-  const admin = actual.default;
-  const firestore = new Proxy(admin.firestore, { apply: () => mockFirestoreDb });
-  const mocked = new Proxy(admin, {
-    get: (target, prop, receiver) =>
-      prop === 'firestore' ? firestore : Reflect.get(target, prop, receiver),
-  });
-  return { ...actual, default: mocked };
-});
-
 vi.mock('firebase-admin/app', () => ({
   initializeApp: vi.fn(),
   getApp: vi.fn(() => ({
@@ -331,33 +372,6 @@ vi.mock('firebase-admin/app', () => ({
   applicationDefault: vi.fn(),
 }));
 
-// Mock the superhuman re-export location
-vi.mock('../services/superhuman/firestore-utils.js', () => ({
-  getFirestoreDb: vi.fn(() => mockFirestoreDb),
-  cleanForFirestore: vi.fn((obj: unknown) => cleanForFirestoreImpl(obj)),
-  removeUndefined: vi.fn((obj: unknown) => removeUndefinedImpl(obj as object)),
-  deepRemoveUndefined: vi.fn((obj: unknown) => cleanForFirestoreImpl(obj)),
-  recordDegradation: vi.fn(),
-  getFirestoreHealth: vi.fn(() => ({
-    dbAvailable: true,
-    initialized: true,
-    initializationError: null,
-    degradationCount: 0,
-    recentDegradations: [],
-    lastDegradationAt: null,
-  })),
-  getSuperhmanHealth: vi.fn(() => ({
-    dbAvailable: true,
-    initialized: true,
-    initializationError: null,
-    degradationCount: 0,
-    recentDegradations: [],
-    lastDegradationAt: null,
-  })),
-  resetFirestoreInstance: vi.fn(),
-  SUPERHUMAN_SERVICES: [],
-}));
-
 // Global test setup
 beforeAll(() => {
   // Set test environment
@@ -369,9 +383,9 @@ beforeAll(() => {
   initializeLogger({ pretty: false });
 });
 
-// Cleanup after all tests
+// A test file that tried to build a real model client fails here.
 afterAll(() => {
-  // Cleanup any global resources
+  assertNoOutboundAttempts();
 });
 
 // Reset state before each test

@@ -21,6 +21,8 @@ export interface GenerationConfig {
   topP?: number;
   topK?: number;
   responseMimeType?: string;
+  responseJsonSchema?: Record<string, unknown>;
+  thinkingConfig?: Record<string, unknown>;
 }
 
 export type GenerateRequest = string | { contents: unknown; generationConfig?: GenerationConfig };

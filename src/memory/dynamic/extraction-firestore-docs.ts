@@ -10,11 +10,9 @@
 import { createHash } from 'node:crypto';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import type { FallbackLogger } from '../../utils/safe-logger.js';
-import type {
-  DeepExtractionJob,
-  ExtractionResult,
-} from './deep-extraction-worker.js';
+import type { DeepExtractionJob, ExtractionResult } from './deep-extraction-worker.js';
 import { sanitizeExtractionResult } from './extraction-vector-docs.js';
+import type { ValidityReader } from './fact-validity.js';
 
 type DebugLogger = Pick<FallbackLogger, 'debug'>;
 
@@ -31,8 +29,15 @@ export interface ExtractionFirestoreWritePayloads {
  * call stored "sister | pregnancy = Pregnant" as 63 rows, 2026-10-04).
  */
 export function factDocId(entityName: string, key: string, value: string): string {
-  const norm = (s: string) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-  return `f_${createHash('sha1').update(`${norm(entityName)}|${norm(key)}|${norm(value)}`).digest('hex').slice(0, 24)}`;
+  const norm = (s: string) =>
+    String(s ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  return `f_${createHash('sha1')
+    .update(`${norm(entityName)}|${norm(key)}|${norm(value)}`)
+    .digest('hex')
+    .slice(0, 24)}`;
 }
 
 /**
@@ -42,8 +47,14 @@ export function factDocId(entityName: string, key: string, value: string): strin
 export function buildExtractionFirestoreWritePayloads(
   userId: string,
   result: Pick<ExtractionResult, 'entities' | 'facts' | 'relationships'>,
-  /** `writer` names who writes, for the spoken-credential drop count (default extraction). */
-  job: Pick<DeepExtractionJob, 'sessionId' | 'turnNumber'> & { writer?: string },
+  /**
+   * `writer` names who writes, for the spoken-credential drop count (default
+   * extraction). `validity` (MEMORY_VALIDITY): when each fact holds (fact-validity.ts).
+   */
+  job: Pick<DeepExtractionJob, 'sessionId' | 'turnNumber'> & {
+    writer?: string;
+    validity?: ValidityReader;
+  },
   extractedAt: string,
   log: DebugLogger
 ): ExtractionFirestoreWritePayloads {
@@ -75,6 +86,7 @@ export function buildExtractionFirestoreWritePayloads(
       value: fact.value,
       confidence: fact.confidence,
       temporalContext: fact.temporalContext,
+      ...job.validity?.(fact),
     })
   );
 

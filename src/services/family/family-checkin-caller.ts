@@ -10,6 +10,7 @@
  * @module services/family/family-checkin-caller
  */
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createLogger } from '../../utils/safe-logger.js';
 import { checkDialableNumber } from '../../utils/dialable-number.js';
 import { isSyntheticUserId } from '../../utils/synthetic-user.js';
@@ -23,7 +24,7 @@ import {
   type CheckinCallRecord,
   type CheckinCallStatus,
 } from './proactive-family-checkin.js';
-import { analyzeCheckinCall, generateUrgentNotification } from './family-checkin-summary.js';
+import { analyzeCheckinCall } from './family-checkin-summary.js';
 import { getSponsoredIdentity } from '../identity/sponsored-identity.js';
 import { getFirestoreDb } from '../superhuman/firestore-utils.js';
 import { deferredOutsideCallHours } from './checkin-call-hours.js';
@@ -105,18 +106,16 @@ export async function runFamilyCheckinJob(
           log.info(
             {
               scheduleId: schedule.id,
-              familyMember: schedule.familyMemberName,
               callId: callResult.callId,
             },
             '✅ Check-in call initiated'
           );
         } else {
           result.callsFailed++;
-          result.errors.push(`${schedule.familyMemberName}: ${callResult.error}`);
+          result.errors.push(`${schedule.id}: ${callResult.error}`);
           log.warn(
             {
               scheduleId: schedule.id,
-              familyMember: schedule.familyMemberName,
               error: callResult.error,
             },
             '❌ Check-in call failed'
@@ -124,7 +123,7 @@ export async function runFamilyCheckinJob(
         }
       } catch (error) {
         result.callsFailed++;
-        result.errors.push(`${schedule.familyMemberName}: ${String(error)}`);
+        result.errors.push(`${schedule.id}: ${String(error)}`);
         log.error(
           { scheduleId: schedule.id, error: String(error) },
           'Exception processing schedule'
@@ -357,7 +356,6 @@ async function initiateViaLiveKitSip(
         callId,
         roomName,
         sipParticipantId: sipParticipant.participantId,
-        familyMember: schedule.familyMemberName,
       },
       '📞 Family check-in call initiated via LiveKit SIP'
     );
@@ -427,7 +425,6 @@ async function initiateViaTwilio(
       {
         callId,
         twilioSid: data.sid,
-        familyMember: schedule.familyMemberName,
       },
       '📞 Family check-in call initiated via Twilio'
     );
@@ -511,6 +508,7 @@ export async function handleCheckinCallComplete(
         sponsorBriefed: false,
       };
 
+      const { generateUrgentNotification } = await import('../outreach/urgent-alert.js');
       const urgentNotification = generateUrgentNotification(record);
 
       if (urgentNotification) {
@@ -569,10 +567,6 @@ export async function sendUrgentNotificationToSponsor(
       'Failed to send urgent notification'
     );
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // ============================================================================

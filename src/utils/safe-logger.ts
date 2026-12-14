@@ -33,6 +33,8 @@ import pino from 'pino';
 
 import { redactLogDestination, redactPinoLogger } from './log-redaction.js';
 import { redactErrorValue } from './error-text.js';
+import { redactLogValues } from './redacted-log-values.js';
+import { isFullLoggingEnabled } from './reply-for-log.js';
 import { redactUrlField } from './url-redaction.js';
 
 /**
@@ -87,6 +89,37 @@ const MAX_LOG_DEPTH = 5;
 const MAX_LOG_STRING = 1000;
 const MAX_LOG_ARRAY = 30;
 
+/**
+ * Log fields that hold where a person is: their IP address or their city. Logged as
+ * `[redacted]`, like a URL's credentials, so a log line can't place a visitor (the demo
+ * route logged both for every try-first call). Region and country are kept.
+ */
+const LOCATION_KEYS = new Set([
+  'ip',
+  'ips',
+  'ipaddress',
+  'ipaddr',
+  'remoteaddress',
+  'remoteaddr',
+  'forwardedfor',
+  'xforwardedfor',
+  'xrealip',
+  'city',
+  'cityname',
+]);
+/** clientIp, callerIP, userIpAddress, detectedCity, user_city: matched as written, so velocity isn't. */
+const LOCATION_SUFFIX =
+  /(?:[a-z\d](?:Ips?|IPs?|IpAddress|IPAddress|City|CityName)|_(?:ip|ip_address|city))$/;
+const REDACTED_LOCATION = '[redacted]';
+
+/** A log field's value, redacted if the field holds an IP address or a city. */
+function redactLocationField(key: string, value: unknown): unknown {
+  if (value === undefined || value === null || value === '') return value;
+  const located =
+    LOCATION_KEYS.has(key.toLowerCase().replace(/[^a-z]/g, '')) || LOCATION_SUFFIX.test(key);
+  return located ? REDACTED_LOCATION : value;
+}
+
 function sanitizeForLog(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
   if (typeof value === 'string') {
     if (value.length <= MAX_LOG_STRING || isFullLoggingEnabled()) return value;
@@ -119,8 +152,13 @@ function sanitizeForLog(value: unknown, depth = 0, seen = new WeakSet<object>())
 
   const result: Record<string, unknown> = {};
   for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-    // url / endpoint / *Url fields: an API key or token in the query string never reaches a log
-    result[key] = sanitizeForLog(redactUrlField(key, nested), depth + 1, seen);
+    // url / endpoint / *Url fields: an API key or token in the query string never reaches a log;
+    // ip / city fields: where a person is never reaches one either
+    result[key] = sanitizeForLog(
+      redactLocationField(key, redactUrlField(key, nested)),
+      depth + 1,
+      seen
+    );
   }
   return result;
 }
@@ -191,8 +229,14 @@ let appSink: pino.Logger | null = null;
  */
 function appStream(): pino.DestinationStream {
   if (process.env.VITEST) return process.stderr;
+  appDest = pino.destination({ dest: 2, sync: false, maxWrite: 4096 });
   // Writes to fd 2 itself, past process.stderr, so it needs the phone redaction of its own
-  return redactLogDestination(pino.destination({ dest: 2, sync: false, maxWrite: 4096 }));
+  return redactLogDestination(appDest);
+}
+let appDest: (ReturnType<typeof pino.destination> & { _writing?: boolean }) | null = null;
+interface FlushedDest {
+  once: (event: 'drain', listener: () => void) => unknown;
+  _writing?: boolean; // SonicBoom's, not public: a version without it gets the bounded wait
 }
 
 function appLogger(): pino.Logger {
@@ -201,6 +245,8 @@ function appLogger(): pino.Logger {
       {
         level: process.env.LOG_LEVEL || 'info',
         serializers: { error: redactErrorValue, err: redactErrorValue },
+        // The whole line, bindings and message included: a consented clone's voice id never leaves
+        hooks: { streamWrite: redactLogValues },
       },
       appStream()
     )
@@ -266,6 +312,28 @@ let droppedLines = 0;
 /** How many log lines were dropped because writing them failed (see lazyLogger). */
 export function droppedLogLines(): number {
   return droppedLines;
+}
+
+/**
+ * Writes out what the stderr sink holds, for a process about to exit on purpose; resolves even if
+ * the flush fails, after saying so on stderr. SonicBoom's flush answers at once with a write in
+ * flight, so this waits (up to waitMs) for it to land or fail: a closed reader's EPIPE turns off
+ * pino's exit flushSync, which else retries the dead pipe forever (#3320). No 'error' listener.
+ */
+export function flushLogs(waitMs = 1_000, dest: FlushedDest | null = appDest): Promise<void> {
+  const sink = appSink;
+  if (!sink) return Promise.resolve();
+  return new Promise((resolve) => {
+    sink.flush((error) => {
+      if (error) process.stderr.write(`log flush failed: ${String(error)}\n`);
+      if (!dest || dest._writing === false) return void resolve();
+      const timer = setTimeout(resolve, waitMs);
+      dest.once('drain', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  });
 }
 
 /** Test helper: start the dropped-line count again. */
@@ -378,18 +446,6 @@ export function createLogger(bindings: Record<string, unknown>): FallbackLogger 
 // ============================================================================
 
 /**
- * Check if full (non-truncated) logging is enabled.
- *
- * Set LOG_FULL_RESPONSES=true to see complete LLM responses, TTS text,
- * and other long strings in logs without truncation.
- *
- * WARNING: This can produce very large log output. Only use for debugging.
- */
-export function isFullLoggingEnabled(): boolean {
-  return process.env.LOG_FULL_RESPONSES === 'true';
-}
-
-/**
  * Truncate a string for logging, respecting LOG_FULL_RESPONSES env var.
  *
  * @param text - The text to potentially truncate
@@ -440,3 +496,5 @@ export function logPreview(
 
 // Default export for convenience
 export default safeLog;
+
+export { isFullLoggingEnabled, repliesForLog, replyForLog } from './reply-for-log.js';

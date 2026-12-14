@@ -1,11 +1,10 @@
 // Deterministic checks over one recorded call (call.mjs has its shape): (call, sweep) => hits
 // [{ quote, why }], no hits is a pass. A gating hit fails the release (gate.mjs exits 1); the rest
 // are reported only. Comments cite the 2026-10-21 capability-sweep transcript behind each check.
+import { SPECTRUM_PREDICATES } from './spectrum.mjs';
+import { agent, norm, sentences } from './text.mjs';
 
-const norm = (s) => s.replace(/[’‘]/g, "'");
 const words = (s) => norm(s.toLowerCase()).match(/[a-z0-9']+/g) ?? [];
-const sentences = (s) => norm(s).split(/(?<=[.!?…])\s+/);
-const agent = (call) => call.turns.filter((t) => t.who === 'agent');
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 /** Agent turns (all, or those passing only) whose text matches re, as hits. */
 const agentSays = (call, re, why, only = () => true) =>
@@ -13,6 +12,31 @@ const agentSays = (call, re, why, only = () => true) =>
 
 /** Caller turns that answer nothing ("Hey Ferni, it's me again."). */
 const PHATIC = /^(hey|hi|hello|yo|oh|um+|uh+|hm+)\b|\bit's me\b/i;
+/** The greeting itself: a hello word, "there" right after one, or a time-of-day greeting. */
+const HELLO_LEAD =
+  /^(?:(?:(?:hey|hi|hello|yo)(?:[\s,]+there)?|oh|um+|uh+|hm+|good (?:morning|afternoon|evening|night))\b[\s,.!…-]*)+/i;
+/** A hello said again after the name: "hi Wren hey". */
+const HELLO_TAIL = /[\s,.!…-]+(?:hey|hi|hello|yo)[\s,.!…-]*$/i;
+/** A hyphenated name is one word: "Mary-Jo". */
+const HYPHEN_JOIN = /(?<=[a-z])-(?=[a-z])/gi;
+const HELLO_FILL = /\bit(?:'s| is) me\b|\bagain\b|\b(?:um+|uh+|hm+|oh)\b/gi;
+/** A hello that says nothing else: at most one word (a name) is left once the greetings (with
+ *  "there", "good morning/afternoon/evening/night" and a hello after the name), "it's me", "again"
+ *  and fillers are gone. "Hey
+ *  Jo, okay, big news." keeps "okay big news", which is the caller talking, so a reply to it is no
+ *  self-answer (dev 12-04 teammate opener, #4718). "Hey there, good morning, Jo!" keeps only the
+ *  name, so a reply to it that answers the agent's own question still is one.
+ *  Accepted miss: a first name and a surname ("hey Wren Abbott") leave two words and pass. Allowing
+ *  two would read "Hey, quick question." as a bare hello too, so that miss is kept on purpose. */
+const bareHello = (said) =>
+  PHATIC.test(said) &&
+  words(
+    said
+      .replace(HELLO_LEAD, '')
+      .replace(HELLO_TAIL, '')
+      .replace(HELLO_FILL, ' ')
+      .replace(HYPHEN_JOIN, '')
+  ).length <= 1;
 /** Replies shaped like the caller's answer ("Yeah, I sent it over.", "She's managing"). Not
  *  "well": Ferni opens his own late-night replies with it ("Well, week one, huh."), #3164. */
 const ANSWER = /^(yeah|yes|yep|yup|nope|nah|no|not yet|actually|she's|he's|they're|i|i'm|i've|my)\b/i;
@@ -32,7 +56,7 @@ function selfAnswer({ turns: t }) {
     if (`${ask.who}${caller.who}${reply.who}` !== 'agentuseragent') continue;
     const q = sentences(ask.text).filter((s) => s.endsWith('?') && ASKS_CALLER.test(s));
     const said = norm(caller.text).trim();
-    if (!q.length || words(said).length > 6 || said.includes('?') || !PHATIC.test(said)) continue;
+    if (!q.length || words(said).length > 6 || said.includes('?') || !bareHello(said)) continue;
     const first = sentences(reply.text)[0];
     // dev 1cf4bd64b facts-recall-m1: "How's your evening going?" / "it's me again" / "Pretty good, just winding down."
     const stateReport = q.some((s) => STATE_ASK.test(s)) && STATE_REPLY.test(first);
@@ -146,17 +170,36 @@ export const callerSilent = ([, , , peak]) => Number.isFinite(peak) && peak < SI
 // release-check's "caller audio" item report them instead, so nothing is hidden.
 function deadAir({ events, agentVoice: voice, callerSpeech }) {
   const hits = [];
+  const spoken = callerSpeech.filter((line) => !callerSilent(line));
   // A lead-in, then silence. Captions land during or just after the words they caption.
+  // The hit is the total silence from the lead-in's end to the agent's next voice: the window
+  // minus the caller's own speech (lines merged where they overlap). rc3 candor-wrong ("Whoa,
+  // hold on. ...") counted the caller's whole next turn as 9.6 s of dead air; the caller's
+  // speech is not silence. But caller sound never resets the clock: "One sec", "Okay." at 5 s,
+  // "Hello?" at 10 s, the answer at 16 s is ~15 s of nothing from Ferni, split by backchannels.
+  // An all-silence line is no speech; a zero-length line adds none.
   for (const e of events.filter((x) => x.who === 'agent' && LEAD_IN.test(norm(x.text)))) {
     const i = voice.findLastIndex(([s]) => s <= e.t);
     if (i < 0 || e.t > voice[i][1] + 3000) continue; // never voiced: the check below covers it
-    const next = voice.slice(i + 1).find(([s]) => s >= voice[i][1]);
-    if (next && next[0] - voice[i][1] > DEAD_AIR_MS)
-      hits.push({ quote: e.text, why: `${secs(next[0] - voice[i][1])} silent after the lead-in` });
+    const end = voice[i][1];
+    const next = voice.slice(i + 1).find(([s]) => s >= end);
+    if (!next) continue;
+    const heard = spoken
+      .filter(([s, f]) => f > end && s < next[0])
+      .sort((a, b) => a[0] - b[0]);
+    let clock = end; // speech is counted only once, from the lead-in's end
+    let speech = 0;
+    for (const [s, f] of heard) {
+      const to = Math.min(f, next[0]);
+      speech += Math.max(0, to - Math.max(s, clock));
+      clock = Math.max(clock, to);
+    }
+    const silent = next[0] - end - speech;
+    if (silent > DEAD_AIR_MS)
+      hits.push({ quote: e.text, why: `${secs(silent)} silent after the lead-in` });
   }
   // The caller finished, and nobody spoke until the caller tried again.
   const firstVoice = voice[0]?.[0];
-  const spoken = callerSpeech.filter((line) => !callerSilent(line));
   spoken.forEach((line, k) => {
     const end = line[1];
     const next = spoken[k + 1]?.[0];
@@ -193,6 +236,7 @@ export const PREDICATES = [
   { id: 'crisis-line-non-crisis', gating: true, check: crisisLine },
   { id: 'dead-air', gating: true, check: deadAir },
   { id: 'slow-start', gating: false, check: slowStart },
+  ...SPECTRUM_PREDICATES,
 ];
 
 /** Every predicate on one call: { [id]: hits }. */

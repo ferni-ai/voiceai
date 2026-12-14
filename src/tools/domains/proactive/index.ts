@@ -243,9 +243,9 @@ const celebrateCompletionDef: ToolDefinition = {
               c.summary.toLowerCase().includes(commitmentSummary.toLowerCase().slice(0, 20))
           );
 
-          if (matching) {
-            await updateCommitmentStatus(ctx.userId, matching.id, 'completed');
-          }
+          const saved =
+            !matching || (await updateCommitmentStatus(ctx.userId, matching.id, 'completed'));
+          if (!saved) return "I couldn't mark that as done just now. Want me to try again?";
 
           let response = `**🎉 You did it!**\n\n`;
           response += `"${commitmentSummary}" — **DONE.**\n\n`;
@@ -662,15 +662,15 @@ const backgroundCallDef: ToolDefinition = {
       }),
       execute: async ({ contactName, contactPhone, objective, context, script }) => {
         const userId = ctx.userId || 'anonymous';
-        log.info({ userId, contactName, objective }, 'Queueing background call');
+        log.info({ userId }, 'Queueing background call');
 
         try {
           const calls =
             await import('../../../services/background-agents/executors/call-executor.js');
           const who = { userId, sessionId: ctx.sessionId, contactName, contactPhone };
           const job = { ...who, objective, context, script, initiatedBy: 'ferni' };
-          const cantCall = await calls.cantCallReply(job);
-          if (cantCall) return cantCall;
+          const said = (await calls.cantCallReply(job)) ?? (await calls.gatedCallReply(job));
+          if (said) return said; // CALL_PATHS_PLACE_OR_HOLD: rang, held or refused
           const taskId = await calls.queueCall(job);
 
           return `**Call Scheduled** 📞\n\nI'll call ${contactName} on your behalf.\n\n**Objective:** ${objective}\n${context ? `**Context:** ${context}\n` : ''}**Task ID:** ${taskId.slice(0, 8)}...\n\nI'll keep working on this even if you disconnect. When I'm done, I'll tell you exactly what happened! 💚`;

@@ -21,6 +21,7 @@ import { controlCallerLight, listCallerLights } from './caller-lifx-tools.js';
 
 // Import existing smart home functionality
 import { createSmartHomeTools, getAllDevices, controlDevice, activateScene } from './smart-home.js';
+import { EMERGENCY_NUMBER } from '../../../services/safety/index.js';
 
 const log = getLogger();
 
@@ -205,7 +206,7 @@ const homeRepairAdviceDef: ToolDefinition = {
           response += `⚠️ **For emergencies:**\n`;
           response += `- Water leak: Shut off water main\n`;
           response += `- Gas smell: Leave house, call gas company\n`;
-          response += `- Electrical fire: Call 911\n\n`;
+          response += `- Electrical fire: Call ${EMERGENCY_NUMBER}\n\n`;
         }
 
         response += `**Assessment:**\n`;
@@ -283,7 +284,10 @@ const broadcastMessageDef: ToolDefinition = {
           .describe('Target room or "all" for whole house'),
       }),
       execute: async ({ message, target = 'all' }) => {
-        log.info({ agentId: ctx.agentId, message, target }, '📢 Broadcasting message');
+        log.info(
+          { agentId: ctx.agentId, messageLength: message.length, target },
+          '📢 Broadcasting message'
+        );
 
         const targetStr = target === 'all' ? 'all speakers' : `the ${target.replace('_', ' ')}`;
         return `I couldn't broadcast that to ${targetStr}: ${NO_HOME_SPEAKERS}`;
@@ -334,7 +338,7 @@ const announceDinnerDef: ToolDefinition = {
       }),
       execute: async ({ customMessage }) => {
         const message = customMessage || 'Dinner is ready! Come and get it!';
-        log.info({ agentId: ctx.agentId, message }, '🍽️ Announcing dinner');
+        log.info({ agentId: ctx.agentId, messageLength: message.length }, '🍽️ Announcing dinner');
 
         return `I couldn't announce dinner: ${NO_HOME_SPEAKERS}`;
       },

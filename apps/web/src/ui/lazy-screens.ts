@@ -19,7 +19,14 @@ import { createLogger } from '../utils/logger.js';
 import { isPatternInsightsOn } from '../config/pattern-insights-flag.js';
 import { isPanelVisible } from '../config/menu-visibility.js';
 import { openWithLoadingShell } from './components/panel-loading-shell.js';
-import { getSanctuaryUI } from './sanctuary.ui.js';
+
+let loadedSanctuary: typeof import('./sanctuary.ui.js') | null = null;
+let pendingSanctuaryPersonaId: string | null = null;
+
+export function setSanctuaryPersona(personaId: string): void {
+  pendingSanctuaryPersonaId = personaId;
+  loadedSanctuary?.getSanctuaryUI().setPersonaId(personaId);
+}
 
 const log = createLogger('LazyScreens');
 
@@ -242,8 +249,15 @@ export async function openSanctuary(): Promise<void> {
   await openWithLoadingShell({
     label: t('menu.items.guidedPractices'),
     readySelector: '.sanctuary-overlay',
-    open: () => getSanctuaryUI().open(),
-    close: () => void getSanctuaryUI().close(),
+    open: async () => {
+      const m = await loadScreen('menu.items.guidedPractices', () => import('./sanctuary.ui.js'));
+      if (!m) return;
+      loadedSanctuary = m;
+      const ui = m.getSanctuaryUI();
+      if (pendingSanctuaryPersonaId) ui.setPersonaId(pendingSanctuaryPersonaId);
+      await ui.open();
+    },
+    close: () => void loadedSanctuary?.getSanctuaryUI().close(),
   });
 }
 

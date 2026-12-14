@@ -102,7 +102,8 @@ function activityWithPreemptive(agentSession: EventEmitter, sameContext: boolean
     },
     _preemptiveGeneration: {
       speechHandle: preemptiveHandle,
-      userMessage: { content: [] },
+      // 1.10.1: reusing the reply merges the final message's extra into this one
+      userMessage: { content: [], extra: {} },
       info: { newTranscript: words },
       chatCtx: { isEquivalent: () => sameContext },
       tools: { equals: () => true },
@@ -118,7 +119,7 @@ function activityWithPreemptive(agentSession: EventEmitter, sameContext: boolean
 }
 
 describe('preemptive: LiveKit kept or dropped the reply it started early', () => {
-  // The PREEMPTIVE_DECISION line is ours (patches/@livekit__agents@1.9.3.patch); the
+  // The PREEMPTIVE_DECISION line is ours (patches/@livekit__agents@1.11.1.patch); the
   // patch also emits it on the session, just before the commit's eou_metrics.
   it.each([
     [true, 'reused'],

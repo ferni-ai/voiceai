@@ -21,9 +21,14 @@ import {
   type ActivityEvent,
 } from '../../../services/admin-activity.js';
 import { getBetterThanHumanTelemetry } from '../../../services/analytics/better-than-human-telemetry.js';
+import { readConversationCountsFromBq } from '../../../services/analytics/bq-admin-reader.js';
+import {
+  readEvalDriftFromBq,
+  type EvalDriftSummary,
+} from '../../../services/analytics/bq-eval-drift.js';
 import { calculatePeriodAnalytics } from '../../../services/outreach/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { rateLimit, requireAuth } from '../../auth-middleware.js';
+import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 
 const log = createLogger({ module: 'AdminDashboardAPI' });
@@ -88,12 +93,12 @@ export async function handleAdminDashboardRoutes(
   }
 
   // Rate limiting
-  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000 })) {
+  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000, keyPrefix: 'admin-dashboard' })) {
     return true;
   }
 
-  // All dashboard routes require auth (allow dev mode)
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // All dashboard routes require admin auth
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   // Get the path after the base path
@@ -211,8 +216,8 @@ interface AggregatedStats {
     active: number;
   };
   conversations: {
-    today: number;
-    thisWeek: number;
+    today: number | null;
+    thisWeek: number | null;
     trend: 'up' | 'down' | 'neutral';
   };
   evalops: {
@@ -225,10 +230,11 @@ interface AggregatedStats {
     avgTrustScore: number;
     activeRelationships: number;
   };
+  // null: not measured (the request failed or nothing was sampled), never a stand-in zero
   system: {
     uptime: number;
-    responseTime: number;
-    errorRate: number;
+    responseTime: number | null;
+    errorRate: number | null;
   };
   betterThanHuman: {
     outreach: {
@@ -236,16 +242,20 @@ interface AggregatedStats {
       last30Days: { totalOutreach: number; responseRate: number };
     };
   };
+  evalDrift: EvalDriftSummary | null;
 }
 
 async function getAggregatedStats(): Promise<AggregatedStats> {
   // Fetch from various sources (all async now)
-  const [agentStats, evalStats, trustStats, systemStats] = await Promise.all([
-    getAgentStats(),
-    getEvalOpsStats(),
-    getTrustStats(),
-    getSystemStats(),
-  ]);
+  const [agentStats, evalStats, trustStats, systemStats, bqConversations, evalDrift] =
+    await Promise.all([
+      getAgentStats(),
+      getEvalOpsStats(),
+      getTrustStats(),
+      getSystemStats(),
+      readConversationCountsFromBq(),
+      readEvalDriftFromBq(),
+    ]);
 
   const outreach7 = calculatePeriodAnalytics(7);
   const outreach30 = calculatePeriodAnalytics(30);
@@ -253,11 +263,8 @@ async function getAggregatedStats(): Promise<AggregatedStats> {
 
   return {
     agents: agentStats,
-    conversations: {
-      today: systemStats.activeSessions * 10, // Estimate from sessions
-      thisWeek: systemStats.activeSessions * 50,
-      trend: 'up',
-    },
+    // Backed by BigQuery ferni_events (turn_metrics + call_events); honest null when BQ unavailable.
+    conversations: bqConversations ?? { today: null, thisWeek: null, trend: 'neutral' },
     evalops: evalStats,
     trust: trustStats,
     system: systemStats,
@@ -270,6 +277,7 @@ async function getAggregatedStats(): Promise<AggregatedStats> {
         },
       },
     },
+    evalDrift,
   };
 }
 
@@ -325,9 +333,9 @@ async function getTrustStats(): Promise<{
 
 async function getSystemStats(): Promise<{
   uptime: number;
-  responseTime: number;
-  errorRate: number;
-  activeSessions: number;
+  responseTime: number | null;
+  errorRate: number | null;
+  activeSessions: number | null;
 }> {
   try {
     const { getAverageLatency } = await import('../../../services/analytics/latency-tracker.js');
@@ -342,17 +350,13 @@ async function getSystemStats(): Promise<{
 
     return {
       uptime: process.uptime(),
-      responseTime: avgLatency > 0 ? avgLatency : 0,
-      errorRate: 0.02, // Would need to track actual errors
+      responseTime: avgLatency > 0 ? avgLatency : null,
+      errorRate: null, // no error counter feeds this yet (plan row 5): not measured
       activeSessions,
     };
-  } catch {
-    return {
-      uptime: process.uptime(),
-      responseTime: 0,
-      errorRate: 0,
-      activeSessions: 0,
-    };
+  } catch (error) {
+    log.warn({ error }, 'System stats unavailable');
+    return { uptime: process.uptime(), responseTime: null, errorRate: null, activeSessions: null };
   }
 }
 

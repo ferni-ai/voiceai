@@ -5,6 +5,7 @@
  * integration into persona responses.
  */
 
+import { hostCalendarDaysBetween } from '../../utils/calendar-days.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { thanksgivingDay } from '../../utils/us-holidays.js';
 import { loadPersonaBehaviors } from '../persona/persona-behavior-manager.js';
@@ -157,9 +158,9 @@ function findCurrentOrUpcomingHoliday(): { current?: Holiday; upcoming?: Holiday
   let upcoming: Holiday | undefined;
 
   for (const holiday of holidays) {
-    const diffDays = Math.floor((holiday.date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = hostCalendarDaysBetween(now, holiday.date);
 
-    // Current if within 1 day
+    // Current from the day before to the day after
     if (Math.abs(diffDays) <= 1) {
       current = holiday;
     }
@@ -212,7 +213,7 @@ export function getUpcomingHolidayMention(): string | null {
 
   if (!upcoming) return null;
 
-  const daysUntil = Math.floor((upcoming.date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  const daysUntil = hostCalendarDaysBetween(new Date(), upcoming.date);
 
   const mentions = [
     `${upcoming.name} is coming up in ${daysUntil} days!`,

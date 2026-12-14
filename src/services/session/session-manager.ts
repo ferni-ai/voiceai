@@ -20,7 +20,8 @@ import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import { runAfterCall } from './after-call-tasks.js';
-import { memoryHeld } from '../../utils/minor-care.js';
+import { memoryHeld, userHeld } from '../../utils/minor-care.js';
+import { wordsNeverLogged } from '../identity/owner-write-gate.js';
 // 🦀 Rust-accelerated word counting
 import { countWordsRust, isTokenCountingAvailable } from '../../memory/rust-accelerator.js';
 
@@ -45,9 +46,11 @@ import { trackDeferredProfileLoad, trackJsonReply, withTimeout } from './utils.j
 import { shouldSkipProfileForSilentCall } from './silent-call.js';
 import { validateUserId } from './validation.js';
 import { loadSessionProfile, savable } from './load-session-profile.js';
+import { keepCallName } from './call-name-on-end.js';
 
 // Real-time memory - persist turns as they happen, never lose data
 import * as realtimeMemory from '../memory/realtime-memory.js';
+import { lastCallSummary } from '../memory/index.js';
 
 // Voice authentication - household identification
 import { getActiveSession, startHouseholdSession } from '../voice/voice-household.js';
@@ -296,14 +299,11 @@ export async function createSessionServices(
         }
       }, 0);
 
-      // Enrich with realtime memory context (background)
-      realtimeMemory
-        .getLastConversationContext(validatedUserId)
-        .then((lastContext) => {
-          if (lastContext && userProfile && userProfile.lastConversationSummary === undefined) {
-            const summary =
-              lastContext.summary || realtimeMemory.buildQuickSummary(lastContext.turns);
-            if (summary) userProfile.lastConversationSummary = summary;
+      // A missing "last time" from realtime memory, never a forgotten topic (background).
+      lastCallSummary(validatedUserId)
+        .then((summary) => {
+          if (summary && userProfile && userProfile.lastConversationSummary === undefined) {
+            userProfile.lastConversationSummary = summary;
           }
         })
         .catch(() => {
@@ -662,7 +662,7 @@ export async function createSessionServices(
       const startTime = Date.now();
       try {
         const current = savable(services.userProfile); // a stand-in (failed read) never saves
-        if (current && !memoryHeld(sessionId)) {
+        if (current && !(memoryHeld(sessionId) || userHeld(uid))) {
           const updatedProfile = applyIntelligenceToProfile(current, uid); // + intelligence state
           services.userProfile = updatedProfile;
           await saveSessionProfile(updatedProfile, uid);
@@ -820,12 +820,9 @@ export async function createSessionServices(
 
       learningEngine.processUserTurn(
         message,
-        {
-          emotion: analysis.emotion,
-          intent: analysis.intent,
-          state: analysis.state,
-        },
-        userProfile
+        { emotion: analysis.emotion, intent: analysis.intent, state: analysis.state },
+        userProfile,
+        { logsWords: !wordsNeverLogged(userId) }
       );
 
       // Memory pipeline diagnostics - log what was analyzed
@@ -928,11 +925,11 @@ export async function createSessionServices(
         );
       }
 
-      // Persist the turn to Firestore now, in the background.
-      if (validatedUserId && realtimeConversationId && !memoryHeld(sessionId)) {
+      // Persist the turn to Firestore now, in the background: never for a held call or caller.
+      const held = memoryHeld(sessionId) || userHeld(validatedUserId); // read on every turn
+      if (validatedUserId && realtimeConversationId && !held) {
         const now = turn.timestamp || new Date();
-        // 🧹 ISSUE-005 FIX: Strip SSML from assistant turns before persisting
-        // Raw SSML tags like <break time="200ms"/> should not appear in memory
+        // ISSUE-005: strip SSML (like <break time="200ms"/>) from assistant turns before saving
         const cleanContent = role === 'assistant' ? stripSSML(content) : content;
         realtimeMemory
           .persistTurn(validatedUserId, realtimeConversationId, {
@@ -1486,9 +1483,9 @@ export async function createSessionServices(
      * not the stale closure variable, which missed endSession's updates (BUG #memory-audit-2).
      */
     saveProfile: async () => {
-      // CRITICAL FIX: services.userProfile, not the stale closure (it misses endSession updates)
       const profileToSave = savable(services.userProfile); // never a stand-in (failed read)
-      if (profileToSave && validatedUserId && !memoryHeld(sessionId)) {
+      const held = memoryHeld(sessionId) || userHeld(validatedUserId); // this call or this caller
+      if (profileToSave && validatedUserId && !held) {
         try {
           const history = historyTracker.getSessionHistory();
           const state = stateMachine.getState();
@@ -1569,7 +1566,7 @@ export async function createSessionServices(
         getLogger().debug({ userId: validatedUserId }, 'Stopped auto-save at session start');
       }
 
-      if (validatedUserId && userProfile && !memoryHeld(sessionId)) {
+      if (validatedUserId && userProfile && !(memoryHeld(sessionId) || userHeld(validatedUserId))) {
         try {
           const turns = historyTracker.getSimpleTurns();
 
@@ -1731,7 +1728,6 @@ export async function createSessionServices(
           const beforeKeyMoments = userProfile.keyMoments?.length || 0;
           const beforeEmotionalPatterns = userProfile.emotionalPatterns?.length || 0;
 
-          // Apply learning to profile
           let updatedProfile = UserLearningEngine.applyLearningToProfile(userProfile, learningData);
 
           // Memory pipeline diagnostics - log what was applied
@@ -1998,7 +1994,7 @@ export async function createSessionServices(
           // NOTE: totalConversations, totalMinutesTalked, lastContact, updatedAt are all
           // handled by updateProfileFromSession() inside saveProfile(). Never increment here.
 
-          services.userProfile = updatedProfile;
+          services.userProfile = keepCallName(updatedProfile, services.userProfile);
 
           // Memory pipeline diagnostics - profile save attempt
           diagnosticProfileSaveAttempt(sessionId, validatedUserId || 'unknown');
@@ -2205,15 +2201,15 @@ export async function createSessionServices(
         try {
           await realtimeMemory.endConversation(validatedUserId, realtimeConversationId);
 
-          // Fire-and-forget async summarization (won't block session end)
-          realtimeMemory
-            .summarizeConversationAsync(validatedUserId, realtimeConversationId)
-            .catch((err) => {
-              getLogger().warn(
-                { error: String(err), conversationId: realtimeConversationId },
-                'Async summarization failed (turns are still persisted)'
-              );
-            });
+          // Fire-and-forget async summary (writes the profile): never for a held call or caller
+          if (!(memoryHeld(sessionId) || userHeld(validatedUserId))) {
+            realtimeMemory
+              .summarizeConversationAsync(validatedUserId, realtimeConversationId)
+              .catch((err) => {
+                const fields = { error: String(err), conversationId: realtimeConversationId };
+                getLogger().warn(fields, 'Async summarization failed (turns are still persisted)');
+              });
+          }
 
           getLogger().info(
             { userId: validatedUserId, conversationId: realtimeConversationId },
@@ -2275,13 +2271,10 @@ export async function createSessionServices(
             // Non-critical
           }
 
-          void realtimeMemory
-            .getLastConversationContext(validatedUserId)
-            .then((lastContext) => {
-              if (lastContext && services.userProfile && !services.userProfile.lastConversationSummary) {
-                const summary =
-                  lastContext.summary || realtimeMemory.buildQuickSummary(lastContext.turns);
-                if (summary) services.userProfile.lastConversationSummary = summary;
+          void lastCallSummary(validatedUserId)
+            .then((summary) => {
+              if (summary && services.userProfile && !services.userProfile.lastConversationSummary) {
+                services.userProfile.lastConversationSummary = summary;
               }
             })
             .catch(() => {

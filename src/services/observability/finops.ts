@@ -14,84 +14,15 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { PRICING } from './finops-prices.js';
+import { finopsSettings, type FinOpsThresholds } from './finops-settings/index.js';
 
 const log = createLogger({ module: 'FinOps' });
 
-// ============================================================================
-// PRICING CONSTANTS (Updated Dec 2024)
-// ============================================================================
-
-/**
- * Cost per unit for each service provider.
- * Keep these updated as pricing changes!
- */
-export const PRICING = {
-  // Gemini 2.0 Flash (our primary model)
-  llm: {
-    'gemini-2.0-flash-exp': { inputPer1KTokens: 0.000075, outputPer1KTokens: 0.0003 },
-    'gemini-2.0-flash-live-001': { inputPer1KTokens: 0.000075, outputPer1KTokens: 0.0003 },
-    'gemini-1.5-flash': { inputPer1KTokens: 0.000075, outputPer1KTokens: 0.0003 },
-    'gemini-1.5-pro': { inputPer1KTokens: 0.00125, outputPer1KTokens: 0.005 },
-    // Fallback for unknown models
-    default: { inputPer1KTokens: 0.000075, outputPer1KTokens: 0.0003 },
-  },
-
-  // Cartesia TTS (primary voice synthesis)
-  tts: {
-    cartesia: { perCharacter: 0.000015 }, // $15/1M chars
-    elevenlabs: { perCharacter: 0.00003 },
-    default: { perCharacter: 0.000015 },
-  },
-
-  // Deepgram STT (primary transcription)
-  stt: {
-    deepgram: { perMinute: 0.0043 },
-    whisper: { perMinute: 0.006 },
-    default: { perMinute: 0.0043 },
-  },
-
-  // LiveKit (voice transport)
-  livekit: {
-    perMinute: 0.004, // Approximate
-  },
-
-  // Infrastructure (amortized)
-  infrastructure: {
-    gcePerHour: 0.1, // n1-standard-2 ~$73/mo = $0.10/hr
-    firestorePerRead: 0.0000006, // $0.06/100K
-    firestorePerWrite: 0.0000018, // $0.18/100K
-    firestorePerGB: 0.18,
-  },
-
-  // ============================================================================
-  // OPERATING OVERHEAD - The "true cost" beyond API calls
-  // ============================================================================
-  // This captures all the invisible costs that make Ferni possible:
-  // - Cloud infrastructure (Firebase, Cloud Run, monitoring, storage)
-  // - Development & maintenance time
-  // - Support & operations
-  // - Error handling, retries, redundancy
-  overhead: {
-    // Multiplier on API costs for cloud infrastructure overhead
-    // API costs are typically 30-40% of total cloud bill
-    // (networking, storage, monitoring, logging, build, etc.)
-    cloudInfraMultiplier: 1.5, // 1.5x = API + 50% cloud overhead
-
-    // Fixed per-minute overhead for session infrastructure
-    // (LiveKit rooms, Firestore writes, monitoring, etc.)
-    perMinuteInfra: 0.002, // $0.002/min = $0.12/hr session overhead
-
-    // Operator cost - your time, monitoring, support
-    // Small bootstrapped operation: ~$0.01 per conversation minute
-    // This represents the human element keeping Ferni running
-    operatorPerMinute: 0.01, // $0.01/min = $0.60/hr of your time
-
-    // Minimum floor per conversation (covers fixed costs for very short convos)
-    // Even a 1-minute call has setup/teardown costs
-    minimumPerSession: 0.02, // $0.02 minimum per conversation
-  },
-} as const;
+// Prices live in finops-prices.ts, each with its source and date. The figures an admin
+// types in and the thresholds are saved in Firestore (finops-settings/), read through
+// finopsSettings.current(), which the routes refresh before they read a snapshot.
+export { PRICING };
 
 // ============================================================================
 // TYPES
@@ -233,24 +164,9 @@ export interface FinOpsAlert {
   id: string;
   severity: 'info' | 'warning' | 'critical';
   type:
-    | 'high_burn_rate'
-    | 'unprofitable_user'
-    | 'cost_spike'
-    | 'margin_warning'
-    | 'budget_exceeded';
+    'high_burn_rate' | 'unprofitable_user' | 'cost_spike' | 'margin_warning' | 'budget_exceeded';
   message: string;
   data?: Record<string, unknown>;
-}
-
-export interface FinOpsThresholds {
-  maxCostPerFreeSession: number; // Alert if free session exceeds this
-  maxMonthlyBurn: number; // Alert if monthly burn exceeds
-  minGrossMargin: number; // Alert if margin drops below
-  maxUnprofitableUsers: number; // Alert if too many users are unprofitable
-  maxLTVCACRatio: number; // Target LTV:CAC ratio (3.0 is healthy)
-  minLTVCACRatio: number; // Alert if LTV:CAC drops below (1.0 = breakeven)
-  maxFreeTierCostPercent: number; // Alert if free tier > X% of total cost
-  powerUserSessionThreshold: number; // Sessions/month to flag as power user
 }
 
 // ============================================================================
@@ -317,26 +233,6 @@ const costEvents: CostEvent[] = [];
 const sessionCosts = new Map<string, SessionCost>();
 const MAX_EVENTS = 50000;
 const MAX_SESSIONS = 10000;
-
-const DEFAULT_THRESHOLDS: FinOpsThresholds = {
-  maxCostPerFreeSession: 0.15, // $0.15 max for 7-min free session
-  maxMonthlyBurn: 5000, // $5K/mo warning
-  minGrossMargin: 0.3, // 30% margin minimum
-  maxUnprofitableUsers: 100, // Alert if >100 unprofitable users
-  maxLTVCACRatio: 5.0, // Target (3.0 is healthy SaaS)
-  minLTVCACRatio: 1.5, // Alert if below (1.0 = breakeven)
-  maxFreeTierCostPercent: 0.6, // Alert if free tier > 60% of total cost
-  powerUserSessionThreshold: 50, // Flag users with >50 sessions/month
-};
-
-let thresholds = { ...DEFAULT_THRESHOLDS };
-let monthlyRevenue = 0; // Set via setMonthlyRevenue()
-let cashReserve: number | null = null;
-
-// LTV:CAC inputs (set via API)
-let customerAcquisitionCost = 0; // CAC - set from marketing spend
-let avgCustomerLifetimeMonths = 12; // Default 12 months
-let churnRateMonthly = 0.05; // 5% monthly churn
 
 // User cost tracking for power user detection
 const userMonthlyCosts = new Map<string, { cost: number; sessions: number; tier: string }>();
@@ -427,7 +323,7 @@ export function recordSTTCost(params: {
   sessionId?: string;
   tier?: 'free' | 'friend' | 'partner';
 }): void {
-  const { provider = 'deepgram', durationSeconds, userId, sessionId, tier = 'free' } = params;
+  const { provider = 'cartesia', durationSeconds, userId, sessionId, tier = 'free' } = params;
 
   const pricing = PRICING.stt[provider as keyof typeof PRICING.stt] || PRICING.stt.default;
   const cost = (durationSeconds / 60) * pricing.perMinute;
@@ -642,6 +538,7 @@ function trimSessions(): void {
  * Get a comprehensive FinOps snapshot.
  */
 export function getSnapshot(): FinOpsSnapshot {
+  const { monthlyRevenue, cashReserve, thresholds, ...ltvInputs } = finopsSettings.current();
   const now = Date.now();
   const last24h = now - 24 * 60 * 60 * 1000;
   const monthStart = new Date();
@@ -742,9 +639,9 @@ export function getSnapshot(): FinOpsSnapshot {
     avgRevenuePerPaidUser,
     avgCostPerPaidUser,
     paidUserCount,
-    churnRate: churnRateMonthly,
-    cac: customerAcquisitionCost,
-    lifetimeMonths: avgCustomerLifetimeMonths,
+    churnRate: ltvInputs.churnRateMonthly,
+    cac: ltvInputs.customerAcquisitionCost,
+    lifetimeMonths: ltvInputs.avgCustomerLifetimeMonths,
   });
 
   // ============== UNIT ECONOMICS ==============
@@ -944,6 +841,7 @@ function generateAlerts(data: {
   freeTierCostPercent: number;
   powerUsers: PowerUser[];
 }): FinOpsAlert[] {
+  const { thresholds } = finopsSettings.current();
   const alerts: FinOpsAlert[] = [];
 
   // High burn rate
@@ -1043,76 +941,18 @@ function generateAlerts(data: {
 // CONFIGURATION
 // ============================================================================
 
-/**
- * Set monthly recurring revenue (from Stripe metrics).
- */
-export function setMonthlyRevenue(revenue: number): void {
-  monthlyRevenue = revenue;
-  log.info({ revenue }, 'MRR updated');
-}
-
-/**
- * Set cash reserve for runway calculations.
- */
-export function setCashReserve(amount: number): void {
-  cashReserve = amount;
-  log.info({ amount }, 'Cash reserve updated');
-}
-
-/**
- * Update alert thresholds.
- */
-export function setThresholds(newThresholds: Partial<FinOpsThresholds>): void {
-  thresholds = { ...thresholds, ...newThresholds };
-  log.info({ thresholds }, 'Thresholds updated');
-}
-
-/**
- * Get current thresholds.
- */
+/** The saved alert thresholds (finops-settings/; PUT /api/finops/thresholds saves them). */
 export function getThresholds(): FinOpsThresholds {
-  return { ...thresholds };
+  return { ...finopsSettings.current().thresholds };
 }
 
-/**
- * Set Customer Acquisition Cost (for LTV:CAC calculation).
- * Calculate this from: Marketing spend / New paying customers acquired
- */
-export function setCAC(amount: number): void {
-  customerAcquisitionCost = amount;
-  log.info({ cac: amount }, 'CAC updated');
-}
-
-/**
- * Set expected customer lifetime in months.
- * Can also calculate from: 1 / monthly churn rate
- */
-export function setCustomerLifetime(months: number): void {
-  avgCustomerLifetimeMonths = months;
-  log.info({ lifetimeMonths: months }, 'Customer lifetime updated');
-}
-
-/**
- * Set monthly churn rate (0-1).
- * Calculate from: Churned customers / Total customers at month start
- */
-export function setChurnRate(rate: number): void {
-  churnRateMonthly = Math.max(0, Math.min(1, rate));
-  log.info({ churnRate: churnRateMonthly }, 'Churn rate updated');
-}
-
-/**
- * Get current LTV:CAC inputs for debugging.
- */
-export function getLTVCACInputs(): {
-  cac: number;
-  lifetimeMonths: number;
-  churnRate: number;
-} {
+/** The saved LTV:CAC inputs (PUT /api/finops/ltv-cac saves them). */
+export function getLTVCACInputs(): { cac: number; lifetimeMonths: number; churnRate: number } {
+  const s = finopsSettings.current();
   return {
-    cac: customerAcquisitionCost,
-    lifetimeMonths: avgCustomerLifetimeMonths,
-    churnRate: churnRateMonthly,
+    cac: s.customerAcquisitionCost,
+    lifetimeMonths: s.avgCustomerLifetimeMonths,
+    churnRate: s.churnRateMonthly,
   };
 }
 
@@ -1134,16 +974,8 @@ export const finops = {
   getSessionCost,
   getSessionCostByUserId,
 
-  // Configuration - Basic
-  setMonthlyRevenue,
-  setCashReserve,
-  setThresholds,
+  // Configuration, saved in finops-settings/
   getThresholds,
-
-  // Configuration - LTV:CAC
-  setCAC,
-  setCustomerLifetime,
-  setChurnRate,
   getLTVCACInputs,
 
   // Constants

@@ -60,6 +60,7 @@ export const LOOKUP_TOOLS: ReadonlySet<string> = new Set([
   'getPositiveNewsOnly',
   'getSports',
   'getCommuteTime',
+  'getDriveTime', // transportation's getCommuteTime under TOOL_ID_OWNERS
   'getDirections',
   'searchWeb',
   'searchWikipedia',
@@ -72,6 +73,7 @@ export const LOOKUP_TOOLS: ReadonlySet<string> = new Set([
   'searchHotels',
   'getFlightPrice',
   'searchRecipes',
+  'searchMyRecipes', // meal-planning's searchRecipes under TOOL_ID_OWNERS
   'searchBooks',
   'searchPodcasts',
 ]);
@@ -129,6 +131,7 @@ export const WIDE_ACTION_TOOLS: ReadonlySet<string> = new Set([
   'manageContact',
   'saveContact',
   'saveContactInfo',
+  'saveOutreachContact', // proactive's saveContactInfo under TOOL_ID_OWNERS
   'recordContactInteraction',
   'setContactFollowUp',
   'completeContactFollowUp',
@@ -196,17 +199,24 @@ function leadInBefore(
   if (typeof chunk === 'string') return chunk.trim() ? 'none' : undefined;
   const delta = (chunk as llm.ChatChunk | undefined)?.delta;
   if (delta?.content?.trim()) return 'none';
-  const first = delta?.toolCalls?.[0];
-  if (!first) return undefined;
-  if (
-    LOOKUP_TOOLS.has(first.name) ||
-    (extra && EXTRA_LOOKUP_TOOLS.has(first.name)) ||
-    (wider.lookups && WIDE_LOOKUP_TOOLS.has(first.name))
-  ) {
-    return 'lookup';
+  const calls = delta?.toolCalls;
+  if (!calls || calls.length === 0) return undefined;
+  let best: LeadIn = 'none';
+  for (const call of calls) {
+    if (
+      LOOKUP_TOOLS.has(call.name) ||
+      (extra && EXTRA_LOOKUP_TOOLS.has(call.name)) ||
+      (wider.lookups && WIDE_LOOKUP_TOOLS.has(call.name))
+    ) {
+      return 'lookup';
+    }
+    if (asked && ACTION_TOOLS.has(call.name)) {
+      best = 'action';
+    } else if (asked && wider.actions && WIDE_ACTION_TOOLS.has(call.name) && best === 'none') {
+      best = 'underway';
+    }
   }
-  if (asked && ACTION_TOOLS.has(first.name)) return 'action';
-  return asked && wider.actions && WIDE_ACTION_TOOLS.has(first.name) ? 'underway' : 'none';
+  return best;
 }
 
 /** The words left once one of `lines` opening `text` is cut, or undefined if none opens it. */

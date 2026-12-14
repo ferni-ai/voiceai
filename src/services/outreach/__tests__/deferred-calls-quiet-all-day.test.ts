@@ -29,6 +29,7 @@ vi.mock('../user-contact.js', () => ({
 vi.mock('livekit-server-sdk', () => ({
   RoomServiceClient: class {
     createRoom = vi.fn(async () => ({}));
+    listParticipants = vi.fn(async () => [{ kind: 4 }]); // the agent is in (agent-join.ts)
   },
   AgentDispatchClient: class {
     createDispatch = vi.fn(async () => ({}));
@@ -37,7 +38,9 @@ vi.mock('livekit-server-sdk', () => ({
     createSipParticipant = vi.fn(async () => ({ participantId: 'PA_1' }));
   },
 }));
-vi.mock('@livekit/agents', () => ({
+// The real package under the stubs: telephony scripts reach the personas index, which loads audio.
+vi.mock('@livekit/agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@livekit/agents')>()),
   llm: { tool: (config: Record<string, unknown>) => config },
   log: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));

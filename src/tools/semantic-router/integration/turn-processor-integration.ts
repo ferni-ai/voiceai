@@ -27,14 +27,10 @@ import type {
   HolisticContextSummary,
 } from '../types.js';
 import { DEFAULT_ROUTER_CONFIG, isToolExecutionResult } from '../types.js';
-import {
-  recordLLMBypass,
-  recordHintAdded,
-  recordConversation,
-  recordRoutingError,
-} from './metrics.js';
-import { recordRoutingEvent, recordRoutingOutcome } from './routing-analytics.js';
+import { recordRoutingOutcome } from './routing-analytics.js';
+import { recordRoutedTurn, startRoutedTurn } from './routed-turn.js';
 import { isSemanticRoutingEnabled as isRoutingEnabledFromConfig } from '../config.js';
+import { autoExecuteHeld, type AutoExecuteGate } from './auto-execute-hold.js';
 
 // Phase 5: Adversarial Defense - sanitize inputs before routing
 import { sanitizeInput, shouldBlockInput, recordDefenseStats } from '../defense/index.js';
@@ -48,9 +44,6 @@ import {
   type SOTARoutingContext,
   type SOTARoutingResult,
 } from './sota-integration.js';
-
-// Phase 3: Implicit correction capture for learning loop closure
-import { recordRoutingPrediction } from '../learning/implicit-correction-capture.js';
 
 const log = createLogger({ module: 'semantic-router-integration' });
 
@@ -124,6 +117,8 @@ export interface TurnRouterResult {
 
   /** Error if execution failed */
   error?: string;
+  /** A failing safety tool's own words (988 line kept), spoken in place of a result */
+  spokenFailure?: string;
 
   /** Analytics event ID for outcome tracking */
   analyticsEventId?: string;
@@ -149,7 +144,7 @@ export interface TurnRouterResult {
 }
 
 /** Context for routing decision */
-export interface RoutingContext {
+export interface RoutingContext extends AutoExecuteGate {
   userId: string;
   sessionId: string;
   personaId: string;
@@ -163,6 +158,9 @@ export interface RoutingContext {
   // SOTA: Optional complexity signals
   inputComplexity?: number;
   urgencySignal?: number;
+
+  /** hasCrisisSignal on the turn's pattern read: a crisis turn leaves only a count */
+  crisisTurn?: boolean;
 }
 
 // ============================================================================
@@ -218,6 +216,7 @@ export async function startSemanticRouting(
   userText: string,
   context: RoutingContext
 ): Promise<TurnRouterResult> {
+  const metrics = startRoutedTurn(context); // none on a crisis turn, which is only counted
   log.info(
     { userTextLength: userText.length, enabled: isRoutingEnabled() },
     '🎯 Semantic routing started'
@@ -248,9 +247,7 @@ export async function startSemanticRouting(
       },
       '🛡️ INPUT BLOCKED by adversarial defense (high threat detected)'
     );
-    recordRoutingError(
-      context.userId,
-      context.sessionId,
+    metrics.error(
       userText,
       `Input blocked: ${sanitizationResult.threats.map((t) => t.type).join(', ')}`,
       latencyMs
@@ -359,21 +356,19 @@ export async function startSemanticRouting(
     );
     const latencyMs = Math.round(performance.now() - startTime);
 
-    // Phase 3: Record prediction for implicit correction tracking
-    recordRoutingPrediction(context.sessionId, userText, routeResult);
-
-    // Record to advanced analytics (Firestore persistence + outcome tracking)
-    const analyticsEventId = recordRoutingEvent(routeResult, {
+    // The prediction for implicit correction tracking, and the analytics event (Firestore
+    // persistence + outcome tracking). A crisis turn leaves only a count.
+    const analyticsEventId = recordRoutedTurn(routeResult, {
       userId: context.userId,
       sessionId: context.sessionId,
       personaId: context.personaId,
       inputText: userText,
+      crisisTurn: context.crisisTurn,
     });
 
     // If no match or conversation, don't execute
     if (!routeResult.action || routeResult.action.type === 'conversation') {
-      // Record conversation metric
-      recordConversation(context.userId, context.sessionId, userText, latencyMs);
+      metrics.conversation(userText, latencyMs);
 
       log.info(
         { userTextLength: userText.length, confidence: topMatch?.confidence || 0 },
@@ -392,19 +387,17 @@ export async function startSemanticRouting(
       };
     }
 
-    // For auto-execute, run the tool directly
-    if (routeResult.action.type === 'execute' && routeResult.matches.length > 0) {
+    // Auto-execute runs the tool directly, unless held (ROUTER_EXEC_AFTER_CRISIS_READ)
+    const autoExecute = routeResult.action.type === 'execute' && routeResult.matches.length > 0;
+    if (autoExecute && !(await autoExecuteHeld(context, 'semantic'))) {
       const topMatch = routeResult.matches[0];
       try {
-        // Execute the tool using the router
         const executeResult = await executeMatchedTool(topMatch, context);
         const totalLatencyMs = Math.round(performance.now() - startTime);
 
         if (executeResult.success) {
           // Record successful LLM bypass
-          recordLLMBypass(
-            context.userId,
-            context.sessionId,
+          metrics.bypass(
             userText,
             topMatch.toolId,
             topMatch.confidence,
@@ -413,7 +406,6 @@ export async function startSemanticRouting(
             false // TODO: track cache hits
           );
 
-          // Record outcome to advanced analytics
           recordRoutingOutcome(analyticsEventId, {
             toolExecuted: topMatch.toolId,
             executionSuccess: true,
@@ -485,6 +477,7 @@ export async function startSemanticRouting(
           executed: executeResult.success,
           output: executeResult.success ? executeResult.naturalResponse : undefined,
           error: executeResult.success ? undefined : executeResult.error,
+          spokenFailure: executeResult.spokenFailure,
           analyticsEventId,
           routingPath: executeResult.success ? 'semantic_auto_execute' : 'json_fallback',
           sotaResult,
@@ -496,13 +489,7 @@ export async function startSemanticRouting(
           errorFields(execError),
           '❌ SEMANTIC → EXECUTION ERROR (falling back to JSON workaround)'
         );
-        recordRoutingError(
-          context.userId,
-          context.sessionId,
-          userText,
-          String(execError),
-          latencyMs
-        );
+        metrics.error(userText, String(execError), latencyMs);
 
         // Record execution error to advanced analytics
         recordRoutingOutcome(analyticsEventId, {
@@ -528,9 +515,7 @@ export async function startSemanticRouting(
     // For hint/confirm/clarify, record and pass through to LLM with guidance
     if (routeResult.matches.length > 0) {
       const topMatch = routeResult.matches[0];
-      recordHintAdded(
-        context.userId,
-        context.sessionId,
+      metrics.hint(
         userText,
         topMatch.toolId,
         topMatch.confidence,
@@ -577,7 +562,7 @@ export async function startSemanticRouting(
   } catch (error) {
     const latencyMs = Math.round(performance.now() - startTime);
     log.warn(errorFields(error), '❌ SEMANTIC → ROUTING ERROR (falling back to JSON workaround)');
-    recordRoutingError(context.userId, context.sessionId, userText, String(error), latencyMs);
+    metrics.error(userText, String(error), latencyMs);
     // No analytics event ID in error case since we failed before recording
     // sotaResult may be undefined if error occurred before SOTA pre-routing
     return {
@@ -601,7 +586,7 @@ export async function startSemanticRouting(
 async function executeMatchedTool(
   match: ToolMatch,
   context: RoutingContext
-): Promise<{ success: boolean; naturalResponse: string; error?: string }> {
+): Promise<{ success: boolean; naturalResponse: string; error?: string; spokenFailure?: string }> {
   const toolId = match.toolId;
   // ==========================================================================
   // DOMAIN BRIDGE: Execute real domain tool if mapping exists
@@ -628,8 +613,8 @@ async function executeMatchedTool(
     // Execute via domain bridge
     const result = await executeDomainTool(toolId, match.extractedArgs, execContext);
 
-    // 🚫 DEDUPLICATION: Mark tool as executed to prevent JSON workaround from re-executing
-    if (result.success && context.sessionId) {
+    // 🚫 DEDUPLICATION: Mark tool as executed (or its safety failure spoken) so JSON can't re-run it
+    if ((result.success || result.spokenFailure) && context.sessionId) {
       try {
         const { markToolExecutedBySemanticRouter } =
           await import('../../../agents/shared/sanitizer/index.js');
@@ -648,11 +633,7 @@ async function executeMatchedTool(
       '🔗 Domain bridge execution complete'
     );
 
-    return {
-      success: result.success,
-      naturalResponse: result.naturalResponse ?? '',
-      error: result.error,
-    };
+    return { ...result, naturalResponse: result.naturalResponse ?? '' };
   }
 
   // ==========================================================================
@@ -806,19 +787,20 @@ export function applyRoutingResult(
     };
   }
 
-  const { routeResult, executed, output } = routerResult;
+  const { routeResult, executed, output, spokenFailure } = routerResult;
   const topMatch = routeResult.matches[0];
+  const spoken = executed ? output : spokenFailure;
 
-  // Tool executed successfully - bypass LLM
-  if (executed && output && topMatch) {
+  // Tool executed successfully, or a safety tool failed with words of its own - bypass LLM
+  if (spoken && topMatch) {
     return {
       routed: true,
       bypassLLM: true,
       toolResult: {
         toolId: topMatch.toolId,
-        output,
-        success: true,
-        speakableResponse: output,
+        output: spoken,
+        success: executed,
+        speakableResponse: spoken,
       },
       metrics: {
         latencyMs: options.latencyMs,

@@ -5,29 +5,39 @@
  *
  * @module agents/multi-agent/live-call-behaviors
  */
-import { voice } from '@livekit/agents';
+import { getJobContext, voice } from '@livekit/agents';
 import type { Room } from '@livekit/rtc-node';
 import { registerVoiceCallbackHandler } from '../../tools/domains/simple-utilities/voice-callbacks.js';
 import { installCallUserPort } from '../../services/outreach/call-user-adapter.js';
 import { installQuietHoursWriter } from '../../services/messaging/voice-quiet-hours.js';
 import { installConfirmThreadPort } from '../../services/outreach/confirm-thread-adapter.js';
 import { installCallRecallPort } from '../../services/outreach/call-recall.js';
+import { installGatedCallPort } from '../../services/outreach/gated-call-paths.js';
+import { installMissedCallOffersPort } from '../../services/outreach/call-retry-offer.js';
 import { installForgetFollowUpsPort } from '../../services/outreach/forget-follow-ups-adapter.js';
+import { installForgetOpenLoopsPort } from '../../services/superhuman/semantic-intelligence/index.js';
+import { installToolErrorPort } from './tool-error-adapter.js';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import {
   createBargeInJudge,
   registerBargeInJudge,
 } from '../../speech/graceful-interrupt/barge-in-judge.js';
 import { createCallAlertSpeaker } from '../shared/call-alerts.js';
-import { noteLiveSession } from '../../tools/registry/live-session.js';
+import { noteLiveSession, type LiveRoom } from '../../tools/registry/live-session.js';
 import { installMoveLog, noteMove } from '../personas/move-log.js';
 import {
   createBargeInFastPath,
   installBackchannelHook,
   setBargeInFastPath,
 } from './barge-in-fastpath.js';
-import { liveCallSoftPause, onBargeInVerdict } from './barge-in-soft-pause.js';
+import {
+  cancelHoldOnBackchannel,
+  liveCallSoftPause,
+  onBargeInVerdict,
+} from './barge-in-soft-pause.js';
+import { installCrisisCallProbe } from './crisis-resume-bypass.js';
 import {
   isOutreachConfirmOn,
   outreachConfirmListeners,
@@ -39,7 +49,7 @@ import {
   followThroughOpenerEnabled,
   followThroughReplyListeners,
 } from './follow-through-opener.js';
-import { hasGuests, roomGuestsEnabled } from '../personas/room-guests.js';
+import { guestOnCall } from '../personas/room-guests.js';
 import { installNeverSilent } from './never-silent-install.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
@@ -54,10 +64,13 @@ import {
   sessionTurnDetector,
   SOLE_STANDS_DOWN,
 } from '../shared/turn-detector-sole.js';
+import { stripTurnLabel } from '../group-conversation/turn-label.js';
 import { noteBargeIn } from '../shared/turn-receipt-session.js';
 import { attachCallTimeline } from '../shared/call-timeline-session.js';
 import { attachCutReplyHistory } from '../shared/cut-reply-history.js';
 import { addRecallNote, type RecallAgent } from './recall-note.js';
+import { installLateWriteResultPort } from './late-write-result.js';
+import { installTurnTakingExperiments, overlapArbiterForSession } from './turn-taking-wiring.js';
 
 const log = getLogger();
 
@@ -78,7 +91,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   const { session, sessionEventHandlers, cleanupFunctions, sessionId, userId } = input;
   // CALL_TIMELINE: the whole call in order, sounds and cut replies too (call-timeline.ts)
   cleanupFunctions.push(attachCallTimeline(session as never, { sessionId, userId }));
-  // CUT_REPLY_IN_HISTORY: a cut reply stays in the chat, marked (cut-reply-history.ts, #2422)
+  // CUT_REPLY_IN_HISTORY / TASTE2_BOUNDARY_TRUNCATION: cut reply & exact playback boundary
   cleanupFunctions.push(attachCutReplyHistory(session as never, { sessionId }));
   const sessionWithEvents = input.sessionWithEvents as {
     on: (event: string, handler: Handler) => void;
@@ -101,9 +114,10 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         const src = await fs.readFile(file, 'utf8');
         log.info({ patched: src.includes('PREEMPTIVE_DECISION') }, 'LK_PATCH_CHECK');
       })
-      .catch((error: unknown) => log.warn({ error: String(error) }, 'LK_PATCH_CHECK failed'));
+      .catch((error: unknown) => log.warn(errorFields(error), 'LK_PATCH_CHECK failed'));
   }
 
+  const unlabel = (t: string): string => stripTurnLabel(session, t); // GROUP_CALL turn labels
   // Stop Ferni within ~a second of a clear interruption (barge-in-fastpath.ts);
   // LiveKit's barge-in model still handles backchannels and short overlaps.
   if (process.env.BARGE_IN_FASTPATH !== 'off') {
@@ -116,7 +130,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
           session.interrupt();
           return true;
         } catch (error) {
-          log.warn({ sessionId, error: String(error) }, 'barge-in fast path: interrupt failed');
+          log.warn({ sessionId, ...errorFields(error) }, 'barge-in fast path: interrupt failed');
           return false;
         }
       },
@@ -125,8 +139,11 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         logSelfVoiceShadow(session, 'fastpath'); // SELF_VOICE_GATE=shadow: was it Ferni's echo?
       },
       softPause,
+      classifyOverlap: overlapArbiterForSession(sessionId),
+      unlabel,
     });
     if (softPause) onBargeInVerdict(input, bargeIn.onOverlapDecision);
+    cancelHoldOnBackchannel(input); // BARGE_IN_PAUSE_HOLD
     setBargeInFastPath(session, bargeIn);
     sessionWithEvents.on('user_input_transcribed', bargeIn.onTranscript);
     sessionWithEvents.on('agent_state_changed', bargeIn.onAgentState);
@@ -149,8 +166,17 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   installConfirmThreadPort();
   // "Did you call my dad?": callStatus reads the owner's call records (call-status-tool.ts).
   installCallRecallPort();
+  // CALL_PATHS_PLACE_OR_HOLD: backgroundCall and referral calls go through placeOrHold.
+  installGatedCallPort();
+  // CALL_RETRY_ASKS_FIRST: retryMissedCall schedules a missed call's retry on the owner's yes.
+  installMissedCallOffersPort();
   // "Forget that" also closes open follow-ups about it (forget-follow-ups.ts).
   installForgetFollowUpsPort();
+  installForgetOpenLoopsPort();
+  // TOOL_RESULT_ERRORS: a tool's { success: false } reaches the model as an error (result-errors.ts).
+  installToolErrorPort();
+  // LATE_WRITE_RESULT_KEPT: a write that lands after a barge-in still reaches the model.
+  installLateWriteResultPort();
 
   // Timers and other callbacks the caller asked for ring in this call, at a
   // pause, in Ferni's words (call-alerts.ts). Nothing registered a handler
@@ -163,7 +189,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
     )
   );
   // A call placed from this one reports back here by its real id (tools/registry/live-session.ts).
-  cleanupFunctions.push(noteLiveSession(session, sessionId));
+  cleanupFunctions.push(noteLiveSession(session, sessionId, jobRoom()));
 
   // Answer a caller turn that was left hanging (turn-keeper.ts).
   if (process.env.TURN_KEEPER !== 'off') {
@@ -177,12 +203,12 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
             try {
               session.clearUserTurn();
             } catch (error) {
-              log.debug({ sessionId, error: String(error) }, 'turn keeper: clearUserTurn failed');
+              log.debug({ sessionId, ...errorFields(error) }, 'turn keeper: clearUserTurn failed');
             }
           }
           session.generateReply(userInput ? { userInput } : undefined);
         } catch (error) {
-          log.warn({ sessionId, error: String(error) }, 'turn keeper: generateReply failed');
+          log.warn({ sessionId, ...errorFields(error) }, 'turn keeper: generateReply failed');
         }
       },
       log: (fields) => log.info({ sessionId, ...fields }, 'TURN_KEEPER_RECOVERED'),
@@ -212,13 +238,15 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   // the model already waits through unfinished thoughts (turn-detector-sole.ts).
   const sole = holdsStandDown(session);
   if (!sole) {
-    if (installUnfinishedTurnHold(session)) reportUnfinishedTurnHolds(session, sessionId);
+    const held = installUnfinishedTurnHold(session, process.env, unlabel);
+    if (held) reportUnfinishedTurnHolds(session, sessionId);
     // ...and answer a clearly finished sentence sooner (ENDPOINT_FAST_FINISHED=on).
     const detach = installFinishedTurnEndpointing(
       session as unknown as Parameters<typeof installFinishedTurnEndpointing>[0],
       endpointingDelays().minEndpointingDelay,
       process.env,
-      (minDelayMs) => log.info({ sessionId, minDelayMs }, 'ENDPOINT_FLOOR')
+      (minDelayMs) => log.info({ sessionId, minDelayMs }, 'ENDPOINT_FLOOR'),
+      unlabel
     );
     if (detach) cleanupFunctions.push(detach);
   }
@@ -241,8 +269,12 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
       )
     );
   }
+  installTurnTakingExperiments(input, unlabel);
   // One backchannel list for the patched LiveKit and the barge-in fast path.
   installBackchannelHook();
+  // Whether this call has crisis risk on record, for BACKCHANNEL_CRISIS_GUARD in the patched
+  // LiveKit: a yes during a paused reply is then answered, not dropped (crisis-resume-bypass.ts).
+  installCrisisCallProbe(session, sessionId);
 
   // Open the next reply softly only after a real barge-in, not after any
   // overlap (barge-in-judge.ts). BARGE_IN_ACK=any keeps the old behavior.
@@ -298,15 +330,15 @@ function confirmNote(session: { currentAgent: unknown }, sessionId: string) {
     try {
       addRecallNote(session.currentAgent as RecallAgent, text);
     } catch (error) {
-      log.warn({ sessionId, error: String(error) }, 'OUTREACH_SERVER_CONFIRM: note not added');
+      log.warn({ sessionId, ...errorFields(error) }, 'OUTREACH_SERVER_CONFIRM: note not added');
     }
   };
 }
 
 /** Whether the person on the line is the account owner, whose yes may confirm a send. */
 export function speakerIsAccountOwner(sessionId: string): boolean {
-  // ROOM_GUESTS=on: with a guest on the same mic, the yes may not be the owner's.
-  if (roomGuestsEnabled() && hasGuests(sessionId)) return false;
+  // ROOM_GUESTS or NAME_GUEST_NAMES_OWNER: a guest is on the line, so the yes may be theirs.
+  if (guestOnCall(sessionId)) return false;
   return !outboundPartiesFor(sessionId) && sessionIsVerifiedOwner(sessionId);
 }
 
@@ -365,6 +397,7 @@ export async function startTurnSounds(input: TurnSoundsInput) {
     const { replyAudioSince, replyTextSince, holdReplyAudio, clearReplyActivity } =
       await import('../../speech/output-control/reply-activity.js');
     const { forgetLaughs, noteTurnOpened } = await import('../personas/laugh-ledger.js');
+    const { pauseHoldHolding } = await import('../../speech/output-control/index.js');
     cleanupFunctions.push(() => clearReplyActivity(sessionId));
     cleanupFunctions.push(() => forgetLaughs(sessionId));
     const earlyWaitMs = earlyOpeningWaitMs();
@@ -398,6 +431,9 @@ export async function startTurnSounds(input: TurnSoundsInput) {
                 clipMs: (text) =>
                   (getCachedAudioForPersona(text, input.personaId())?.byteLength ?? 0) / 48,
                 holdReply: (ms) => holdReplyAudio(sessionId, ms),
+                // PAUSE_HOLD: no "Mm" into the pause a held reply is waiting out.
+                replyHeld: () => pauseHoldHolding(sessionId),
+                sessionId,
               }
         )
       );
@@ -429,4 +465,16 @@ export async function startTurnSounds(input: TurnSoundsInput) {
     };
   }
   return clips;
+}
+
+/** This job's room: where the owner's app hears a data message (call-result-capture.ts). */
+export function jobRoom(): LiveRoom | undefined {
+  try {
+    const ctx = getJobContext();
+    const { name } = ctx.room;
+    // The sid is LiveKit's, from the job it assigned: no client sets it.
+    return name ? { name, sid: ctx.job.room?.sid || undefined } : undefined;
+  } catch {
+    return undefined; // no job running (tests, tools outside a call)
+  }
 }

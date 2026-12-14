@@ -26,6 +26,7 @@ import {
 import { about, firestoreCallRecords, personWord, type CallRecords } from './call-status.js';
 import { aboutPurpose, callStatusByPurposeOn, purposeWords } from './call-purpose.js';
 import { spokenWhen } from './held-call-clocks.js';
+import { isCallResultExpired } from './call-result-expiry.js';
 import {
   setCallRecallPort,
   type CallQuery,
@@ -44,6 +45,10 @@ const LATE_AFTER_MS = 12 * 60 * 60 * 1000;
 
 function callStatusRecallOn(env: Env = process.env): boolean {
   return flagOn('CALL_STATUS_RECALL', env);
+}
+
+function strongestMatchOn(env: Env = process.env): boolean {
+  return flagOn('CALL_STATUS_STRONGEST_MATCH', env);
 }
 
 /** Only a verified member's own records: never an onbehalf:, anon:, phone: or device: id. */
@@ -73,11 +78,61 @@ function samePhone(phone: string | undefined, ...stored: unknown[]): boolean {
   return want.length >= 7 && stored.some((p) => lastTen(p) === want);
 }
 
+const phonesOf = (doc: Doc): unknown[] => {
+  const r = (doc.request ?? {}) as Doc;
+  return [((r.resolvedContact ?? {}) as Doc).phone, r.contactPhone];
+};
+const phoneOf = (doc: Doc): string => phonesOf(doc).map(lastTen).find(Boolean) ?? '';
+
 function matches(doc: Doc, q: CallQuery): boolean {
   const r = (doc.request ?? {}) as Doc;
   const c = (r.resolvedContact ?? {}) as Doc;
   return samePhone(q.phone, c.phone, r.contactPhone) || q.words.some((w) => about(doc, w));
 }
+
+type Match = { match: (d: Doc) => boolean; seen: (c: SeenCall) => RecalledCall[] };
+
+/**
+ * CALL_STATUS_STRONGEST_MATCH (#3163): the strongest evidence of who the words mean. A
+ * contact's number, when any call has it, beats a shared word ("my dad" is Sam: never Sam's
+ * Club). Words alone that fit calls to two different people or places ask which one.
+ */
+function strongest(q: CallQuery, input: Records, now: number): Match | RecalledCall {
+  const calls = [...input.deferred.filter((d) => d.kind === 'on_behalf'), ...input.results];
+  const byPhone = (d: Doc): boolean => samePhone(q.phone, ...phonesOf(d));
+  if (calls.some(byPhone) || (input.awaiting ?? []).some((c) => samePhone(q.phone, c.phone))) {
+    // A newer record of that contact saved without a number is still theirs (#4807): the whole
+    // name it is to, compared as the callee join below does, is one a numbered record has. A
+    // shared word never joins, nor does a record with any other number.
+    const names = new Set(calls.filter(byPhone).map(contactNameOf).filter(Boolean));
+    const sameContact = (d: Doc): boolean =>
+      byPhone(d) || (phoneOf(d) === '' && names.has(contactNameOf(d)));
+    return { match: sameContact, seen: awaitingAs({ words: [], phone: q.phone }) };
+  }
+  const byWords = (d: Doc): boolean => q.words.some((w) => about(d, w));
+  // One callee per number or name: a record that shares either with an earlier one joins it.
+  const [people, calleeOf] = [new Map<string, string>(), new Map<string, string>()];
+  for (const d of calls.filter(byWords)) {
+    const [name, phone] = [nameOf(d), phoneOf(d)];
+    const lower = name.toLowerCase();
+    const key = calleeOf.get(phone) ?? calleeOf.get(lower) ?? (phone || lower);
+    if (phone) calleeOf.set(phone, key);
+    calleeOf.set(lower, key);
+    people.set(key, people.get(key) ?? name);
+  }
+  if (people.size > 1) return { state: 'which', name: [...new Set(people.values())].join(' or '), at: now }; // prettier-ignore
+  return { match: byWords, seen: awaitingAs({ words: q.words }) };
+}
+
+/** Who a record is to, as nameOf reads it, lower-cased; '' when it names no one ("them"). */
+const contactNameOf = (doc: Doc): string => {
+  const r = (doc.request ?? {}) as Doc;
+  const c = (r.resolvedContact ?? {}) as Doc;
+  const named = [c.name, r.contactName, r.contactQuery].find(
+    (n) => typeof n === 'string' && n.trim() !== ''
+  );
+  return typeof named === 'string' ? named.trim().toLowerCase() : '';
+};
 
 const nameOf = (doc: Doc): string => {
   const r = (doc.request ?? {}) as Doc;
@@ -100,6 +155,7 @@ const HOW: Readonly<Record<string, string>> = {
 function fromResult(doc: Doc): RecalledCall {
   const o = (doc.outcome ?? {}) as Doc;
   const [name, at, status] = [nameOf(doc), time(doc.capturedAt), String(o.status)];
+  if (status === 'unconfirmed') return { state: 'unconfirmed', name, at }; // never "didn't connect"
   if (!HOW[status]) return { state: 'failed', name, at, detail: "the call didn't connect" };
   const left =
     status === 'voicemail' && o.voicemailLeft === true ? ' and Ferni left a message' : '';
@@ -127,8 +183,17 @@ const noReadBacks = (): RecalledCall[] => [];
  * Where the latest call to this person stands, from the records; undefined when there is none.
  * None to the person, and CALL_STATUS_BY_PURPOSE on: the call whose purpose the words name.
  */
-export function recallFrom(q: CallQuery, input: Records, now: number): RecalledCall | undefined {
-  return latestCall(input, now, (d) => matches(d, q), awaitingAs(q)) ?? byPurpose(q, input, now);
+export function recallFrom(q: CallQuery, records: Records, now: number): RecalledCall | undefined {
+  // Firestore's TTL deletes an expired result late: past its expireAt it is gone already.
+  const input = {
+    ...records,
+    results: records.results.filter((d) => !isCallResultExpired(d, now)),
+  };
+  const by = strongestMatchOn()
+    ? strongest(q, input, now)
+    : { match: (d: Doc) => matches(d, q), seen: awaitingAs(q) };
+  if ('state' in by) return by;
+  return latestCall(input, now, by.match, by.seen) ?? byPurpose(q, input, now);
 }
 
 const aboutOf = (d: Doc): string =>
@@ -180,19 +245,60 @@ function latestCall(
     return { state: 'set', name: nameOf(waiting), at, detail };
   }
   const events: RecalledCall[] = input.results.filter(match).map(fromResult);
-  for (const d of deferred) {
-    const at = time(d.placedAt ?? d.claimedAt ?? d.scheduledFor);
-    if (d.status === 'placing' || d.status === 'placed')
-      events.push({ state: 'in_progress', name: nameOf(d), at });
-    const reason = DEFERRED_FAILED[String(d.status)];
-    if (reason) events.push({ state: 'failed', name: nameOf(d), at, detail: reason });
-  }
+  events.push(...deferred.flatMap(deferredEvents));
   events.push(...(input.awaiting ?? []).flatMap(seen));
-  // Newest first; at the same instant a result beats the "placed" it closes.
+  return newestFirst(events, now)[0];
+}
+
+/** A held call's event once it left 'pending': under way, or why it never rang. */
+function deferredEvents(d: Doc): RecalledCall[] {
+  const at = time(d.placedAt ?? d.claimedAt ?? d.scheduledFor);
+  if (d.status === 'placing' || d.status === 'placed')
+    return [{ state: 'in_progress', name: nameOf(d), at }];
+  const reason = DEFERRED_FAILED[String(d.status)];
+  return reason ? [{ state: 'failed', name: nameOf(d), at, detail: reason }] : [];
+}
+
+/** Within the window, newest first; at the same instant a result beats the "placed" it closes. */
+function newestFirst<T extends RecalledCall>(events: T[], now: number): T[] {
   const rank = (e: RecalledCall): number => (e.state === 'done' || e.state === 'failed' ? 1 : 0);
   return events
     .filter((e) => e.at > 0 && now - e.at <= RECALL_WINDOW_MS)
-    .sort((a, b) => b.at - a.at || rank(b) - rank(a))[0];
+    .sort((a, b) => b.at - a.at || rank(b) - rank(a));
+}
+
+/** One call in the owner's history, with who it was to (relationship words when known). */
+export interface CallHistoryEntry extends RecalledCall {
+  readonly relationship?: string;
+}
+
+const relationshipOf = (d: Doc): string | undefined => {
+  const r = (d.request ?? {}) as Doc;
+  const c = (r.resolvedContact ?? {}) as Doc;
+  const said =
+    String(c.relationship ?? '').trim() || /^my\s+(.+)$/i.exec(String(r.contactQuery ?? ''))?.[1];
+  return said ? callerText(said, 30) : undefined;
+};
+
+/**
+ * Every call Ferni was asked to make in the window, newest first (RECALL_ACTIVITY): held ones
+ * still to ring ('set'), under way, done and failed. Callee words are screened reported speech.
+ */
+export function callHistory(records: Records, now: number): CallHistoryEntry[] {
+  const results = records.results.filter((d) => !isCallResultExpired(d, now));
+  const deferred = records.deferred.filter((d) => d.kind === 'on_behalf');
+  const tagged = (d: Doc, e: RecalledCall): CallHistoryEntry => {
+    const relationship = relationshipOf(d);
+    return relationship ? { ...e, relationship } : e;
+  };
+  const events: CallHistoryEntry[] = [
+    ...results.map((d) => tagged(d, fromResult(d))),
+    ...deferred.flatMap((d) => deferredEvents(d).map((e) => tagged(d, e))),
+  ];
+  const ahead = deferred
+    .filter((d) => d.status === 'pending' && now - time(d.scheduledFor) <= LATE_AFTER_MS)
+    .map((d) => tagged(d, { state: 'set', name: nameOf(d), at: time(d.scheduledFor) }));
+  return [...ahead.sort((a, b) => a.at - b.at), ...newestFirst(events, now)];
 }
 
 /** One read of the owner's records, 30 days back. 'unread' when the read failed. Never throws. */
@@ -218,10 +324,30 @@ export async function recallCall(
   }
 }
 
+/**
+ * The owner's results for calls to this number, newest first: the same records, window and
+ * phone match as callStatus, and none past its expiry (ON_BEHALF_PRIOR_CALLS, prior-calls.ts).
+ * Throws when the read fails.
+ */
+export async function resultsToPhone(
+  userId: string,
+  phone: string,
+  now = Date.now(),
+  records: CallRecords = firestoreCallRecords
+): Promise<Doc[]> {
+  const { results } = await records.load(userId, new Date(now - RECALL_WINDOW_MS));
+  return results
+    .filter((d) => !isCallResultExpired(d, now) && matches(d, { phone, words: [] }))
+    .sort((a, b) => time(b.capturedAt) - time(a.capturedAt));
+}
+
 /** Whether a new read-back should wait for this status to be told first. */
 export function blocksNewCall(call: RecalledCall, now: number): boolean {
   const told =
-    call.state === 'awaiting_yes' || call.state === 'in_progress' || call.state === 'done';
+    call.state === 'awaiting_yes' ||
+    call.state === 'in_progress' ||
+    call.state === 'done' ||
+    call.state === 'unconfirmed';
   return told && now - call.at <= RECENT_CALL_MS;
 }
 
@@ -248,6 +374,8 @@ export function recallLine(
     return `No call to ${person} in the last 30 days: Ferni hasn't called them. Say "not yet" plainly; offer to call only if the caller wants it.`;
   if (call.about !== undefined) return purposeLine(call, person, now);
   const { name } = call;
+  if (call.state === 'which')
+    return `Ferni has calls to more than one match for ${person}: ${name}. Ask which one they mean; don't guess, and don't offer a new call.`;
   const when = ago(call.at, now);
   if (call.state === 'awaiting_yes')
     return `Not called: Ferni read back a call to ${name} ${when} and never got the caller's yes, so nothing was dialed. Say that plainly; read a call back only if they want it now.`;
@@ -257,6 +385,8 @@ export function recallLine(
     return `The call to ${name} went out ${when}, and there's no word yet on how it went. Say it's under way; don't offer a new call or guess how it went.`;
   if (call.state === 'failed')
     return `Ferni tried to call ${name} ${when}, but ${call.detail ?? "it didn't go through"}. Say so honestly, once.`;
+  if (call.state === 'unconfirmed')
+    return `Ferni called ${name} ${when}, but couldn't confirm how it went: no report came back. Say just that, once, and don't guess how it went.`;
   const head = `Ferni called ${name} ${when}, and ${call.detail ?? 'it went through'}. Answer from this; don't offer a new call unless the caller asks for one.`;
   if (!call.said) return head;
   return [head, CALLER_TEXT_GUARD, ...reportedFromCall(name, [call.said])].join('\n');
@@ -271,6 +401,12 @@ const callRecallAdapter: CallRecallPort = {
   line: recallLine,
   blocksNewCall,
   windowMs: RECALL_WINDOW_MS,
+  activity: async (userId, now) => {
+    const { recallActivityOn, activityText } = await import('./activity-recall.js');
+    if (!recallActivityOn()) return undefined;
+    const { loadActivity } = await import('./activity-records.js'); // imports this module
+    return activityText(await loadActivity(userId, now), now);
+  },
 };
 
 /** Install the adapter; safe to call on every call. */
@@ -284,6 +420,7 @@ function placeStatus(call: RecalledCall, now: number): string {
   if (call.state === 'set') return `It hasn't happened yet: it is set for ${call.detail ?? 'later'} their time.`; // prettier-ignore
   if (call.state === 'in_progress') return `It went out ${when}, with no word yet on how it went.`;
   if (call.state === 'failed') return `It was tried ${when}, but ${call.detail ?? "it didn't go through"}.`; // prettier-ignore
+  if (call.state === 'unconfirmed') return `It was placed ${when}, but no report came back, so how it went isn't known.`; // prettier-ignore
   return `It went through ${when}: ${call.detail ?? 'it was answered'}.`;
 }
 

@@ -19,6 +19,8 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { captureCallResult } from '../../../services/outreach/call-result-capture.js';
 import { userTimezone } from '../../../services/outreach/call-hours-guard.js';
 import { voicemailWords } from '../../../services/outreach/voicemail-outcome.js';
+import { agentNeverJoinedOutcome } from '../../../services/outreach/agent-join.js';
+import { retryOffer } from '../../../services/background-agents/call-follow-up/index.js';
 import { isSignedByTwilio } from '../../../api/twilio-callback-signature.js';
 import type { CallOutcome } from '../../../tools/domains/telephony/types.js';
 import {
@@ -89,6 +91,11 @@ export function twilioStatusToOutcome(
     callbackRequired: false,
   };
 
+  // Our agent never joined: whatever Twilio reports, the call failed and it was our fault.
+  if (pendingCall.dispatchFailed) {
+    return agentNeverJoinedOutcome(pendingCall.callId, pendingCall.contactName);
+  }
+
   switch (CallStatus) {
     case 'completed':
       // A machine answer is a voicemail with no message on record: this webhook
@@ -99,7 +106,7 @@ export function twilioStatusToOutcome(
           ...baseOutcome,
           status: 'voicemail',
           outcome: voicemailWords(false, pendingCall.contactName).outcome,
-          callbackRequired: true,
+          ...retryOffer(),
           voicemailLeft: false,
           recordingUrl: RecordingUrl,
         };
@@ -118,7 +125,7 @@ export function twilioStatusToOutcome(
         ...baseOutcome,
         status: 'busy',
         outcome: `${pendingCall.contactName}'s line was busy`,
-        callbackRequired: true,
+        ...retryOffer(),
         callbackTime: 'in 15 minutes',
       };
 
@@ -127,7 +134,7 @@ export function twilioStatusToOutcome(
         ...baseOutcome,
         status: 'no_answer',
         outcome: `${pendingCall.contactName} didn't answer`,
-        callbackRequired: true,
+        ...retryOffer(),
         callbackTime: 'in 30 minutes',
       };
 
@@ -136,7 +143,7 @@ export function twilioStatusToOutcome(
         ...baseOutcome,
         status: 'failed',
         outcome: ErrorMessage || `Call to ${pendingCall.contactName} failed`,
-        callbackRequired: true,
+        ...retryOffer(),
       };
 
     case 'canceled':
@@ -260,7 +267,7 @@ export async function handleTwilioCallStatus(
         // The owner's saved zone, never a guess: with none, call-result-text holds the text (no-time-zone).
         userTimezone: (await userTimezone(pendingCall.userId).catch(() => undefined)) ?? '',
         userName: 'the user',
-        recordingConsent: true,
+        recordingConsent: false,
       });
 
       // Remove from pending tracking

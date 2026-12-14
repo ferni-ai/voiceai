@@ -24,6 +24,7 @@ import { learnTemporalPattern } from '../../intelligence/context-builders/intell
 import { recordSharedMoment } from '../../intelligence/context-builders/relationship/deep-relationship.js';
 import { questionShapeOf, safeTopic } from '../../intelligence/collective/community-labels.js';
 import { recordTrustSystemsData } from './index.js';
+import { ownerLearningContext } from './learning-owner.js';
 
 // Capability learning - track engagement with surfaced capabilities
 import {
@@ -79,6 +80,8 @@ export interface LearningContext {
   lastStoryId?: string;
   /** Whether a story was told in the previous turn */
   wasStoryTold?: boolean;
+  /** The crisis read guided, replaced or soft-checked this turn (crisis-turn-memory.ts) */
+  crisisTurn: boolean;
 }
 
 export interface LearningResult {
@@ -105,12 +108,12 @@ export async function recordTurnTrustData(ctx: LearningContext): Promise<boolean
   if (!ctx.userId) {
     return false;
   }
-
   try {
     await recordTrustSystemsData({
       userId: ctx.userId,
       userText: ctx.userText,
       result: ctx.turnResult,
+      crisisTurn: ctx.crisisTurn,
     });
     return true;
   } catch {
@@ -304,14 +307,11 @@ function calculateEngagementScore(
 // ============================================================================
 
 /**
- * Record all learning data (trust systems + collective learning + temporal patterns).
- *
- * This is the main entry point for recording learning data during turn processing.
- * Also triggers:
- * - Temporal pattern learning (when the user engages, what topics at what times)
- * - Shared moment detection (inside jokes, meaningful phrases, callbacks)
+ * Record all learning for a turn: trust, collective, corrections, preferences, temporal patterns,
+ * shared moments (never of a crisis turn). None for an id nothing is kept for (learning-owner).
  */
-export async function recordAllLearningData(ctx: LearningContext): Promise<LearningResult> {
+export async function recordAllLearningData(turn: LearningContext): Promise<LearningResult> {
+  const ctx = ownerLearningContext(turn);
   const logger = log();
 
   // Core learning (existing)
@@ -320,8 +320,7 @@ export async function recordAllLearningData(ctx: LearningContext): Promise<Learn
     recordCollectiveLearning(ctx),
   ]);
 
-  // Better Than Human learning (new) - fire and forget to not block turn processing
-  // PERFORMANCE: Rate-limited writes to avoid Firestore costs and latency
+  // Better Than Human learning: fire and forget, rate-limited to keep Firestore writes down
   if (ctx.userId) {
     // 🔧 User Correction Detection - learn from mistakes (every turn)
     void detectAndRecordCorrections(ctx).catch((err) => {
@@ -334,8 +333,7 @@ export async function recordAllLearningData(ctx: LearningContext): Promise<Learn
         logger.debug({ error: String(err) }, 'Implicit preference detection (non-critical)');
       });
     }
-    // Learn temporal patterns every 5 turns (saves 80% of writes)
-    // Patterns are aggregated, so we don't need every single turn
+    // Learn temporal patterns every 5 turns: patterns are aggregated (saves 80% of writes)
     if (ctx.turnCount % 5 === 0) {
       void learnTemporalPattern(ctx.userId, {
         emotion: ctx.emotionalResult.primary || 'neutral',
@@ -345,7 +343,7 @@ export async function recordAllLearningData(ctx: LearningContext): Promise<Learn
       });
     }
 
-    // Shared moments (phrases, jokes, meaningful exchanges): high-emotion turns, every 3rd turn
+    // Shared moments, breakthroughs, Our Songs: high-emotion turns, every 3rd, never a crisis turn
     const isHighEmotionTurn =
       ctx.emotionalResult.intensity > 0.6 ||
       ctx.injections.some(
@@ -355,7 +353,7 @@ export async function recordAllLearningData(ctx: LearningContext): Promise<Learn
           i.content.includes('meaningful')
       );
 
-    if (isHighEmotionTurn && ctx.turnCount % 3 === 0) {
+    if (isHighEmotionTurn && ctx.turnCount % 3 === 0 && ctx.crisisTurn === false) {
       void recordSharedMoment(ctx.userId, {
         type: 'callback_moment',
         content: ctx.emotionalResult.primary || 'connection',
@@ -495,7 +493,7 @@ function detectCapabilityEngagement(userText: string): {
 async function detectAndRecordCorrections(ctx: LearningContext): Promise<void> {
   const logger = log();
 
-  if (!ctx.userId) return;
+  if (!ctx.userId || ctx.crisisTurn !== false) return; // a crisis turn keeps no caller line
 
   const lower = ctx.userText.toLowerCase();
 
@@ -552,7 +550,7 @@ async function detectAndRecordCorrections(ctx: LearningContext): Promise<void> {
 async function detectImplicitPreferences(ctx: LearningContext): Promise<void> {
   const logger = log();
 
-  if (!ctx.userId) return;
+  if (!ctx.userId || ctx.crisisTurn !== false) return; // a crisis turn keeps no caller phrase
 
   const lower = ctx.userText.toLowerCase();
 

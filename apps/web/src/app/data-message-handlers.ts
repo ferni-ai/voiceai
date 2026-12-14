@@ -31,6 +31,7 @@ import {
   normalizeMusicMessage,
 } from '../types/events.js';
 import { setLocale, SUPPORTED_LOCALES, t, type SupportedLocale } from '../i18n/index.js';
+import { callFollowUpOf, type CallFollowUp } from './call-follow-up.js';
 import { cameoService } from '../services/cameo.service.js';
 import { conversationTracker } from '../services/conversation-tracker.service.js';
 import { delightService } from '../services/delight.service.js';
@@ -47,6 +48,8 @@ import { handleAgentAckMessage } from './agent-ack-handlers.js';
 import { handleMomentMessage } from './moment-messages.js';
 import { routeExpressionMessage } from './expression-routes.js';
 import { observeListenSignal } from './backchannel-signal.js';
+import { observeCrisisSignal } from './crisis-face.js';
+import { crisisAffectAllows } from '../ui/face/crisis-face-hold.js';
 import { avatarFeedback } from '../ui/avatar-feedback.ui.js';
 import { celebrationsUI } from '../ui/celebrations.ui.js';
 import { coachUI } from '../ui/coach.ui.js';
@@ -143,12 +146,10 @@ export function clearLastAgentResponse(): void {
   lastAgentResponse = null;
 }
 
-/**
- * Handle incoming data messages from the agent.
- * Routes to appropriate handler based on message type.
- */
+/** Handle a data message: every observer sees it, then the first handler that takes it. */
 export function handleDataMessage(message: DataMessage): void {
   observeListenSignal(message); // avatar listen nods (ferni:listen-nods); observes, never consumes
+  observeCrisisSignal(message); // crisis: calm faces only until the call ends; observes, never consumes
   void handoffService.processDataMessage(message); // handoff: async, fire and forget
 
   // 🎬 Try to process as cameo (team member pop-in)
@@ -1567,7 +1568,7 @@ export function handleCelebration(event: CelebrationEvent): void {
   // Milestone/achievement - warm acknowledgement with held pose
   if (event.celebrationType === 'milestone' || event.celebrationType === 'achievement') {
     celebrationsUI.warmthGlow({ intensity: 'warm' });
-    delightService.haptic('light');
+    if (crisisAffectAllows('celebration')) delightService.haptic('light'); // no buzz in a crisis
     waveformUI.celebrate();
 
     // 🎬 Pixar: Held pose at peak excitement
@@ -1583,9 +1584,8 @@ export function handleCelebration(event: CelebrationEvent): void {
   if (event.celebrationType === 'aha_moment' || event.celebrationType === 'good_news') {
     celebrationsUI.gentleBounce();
     celebrationsUI.warmthGlow({ intensity: 'gentle' });
-    delightService.haptic('light');
+    if (crisisAffectAllows('celebration')) delightService.haptic('light'); // no buzz in a crisis
     presenceUI.bounce();
-    // Flash encouraging emotion for aha moments
     presenceUI.flashEmotion('encouraging', 800);
 
     // 🎬 Pixar: Double-take for "aha!" moments (like WALL-E noticing something)
@@ -2531,14 +2531,13 @@ export function handleConversationEnd(event: ConversationEndEvent): void {
  * On-behalf call complete event from backend
  * Sent when an on-behalf call (calling someone on behalf of the user) completes.
  */
-interface OnBehalfCallCompleteEvent extends DataMessage {
+interface OnBehalfCallCompleteEvent extends DataMessage, CallFollowUp {
   type: 'on_behalf_call_complete';
   callId: string;
   contactName: string;
   status: 'completed' | 'voicemail' | 'no_answer' | 'busy' | 'failed';
   objectiveAchieved: boolean;
   outcome: string;
-  callbackRequired: boolean;
   actionItems?: string[];
   timestamp: number;
 }
@@ -2613,7 +2612,7 @@ function handleOnBehalfCallComplete(event: OnBehalfCallCompleteEvent): void {
         status: event.status,
         outcome: event.outcome,
         objectiveAchieved: event.objectiveAchieved,
-        callbackRequired: event.callbackRequired,
+        ...callFollowUpOf(event),
         actionItems: event.actionItems,
       },
     })

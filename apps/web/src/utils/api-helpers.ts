@@ -15,6 +15,15 @@
 
 import { getLocale } from '../i18n/index.js';
 import { getAuthToken, getFirebaseUid, initAuth } from '../services/firebase-auth.service.js';
+import {
+  API_REQUEST_TIMEOUT_MS,
+  AUTH_READY_TIMEOUT_MS,
+  fetchWithDeadline,
+  valueWithin,
+} from './request-deadline.js';
+import { createLogger } from './logger.js';
+
+const log = createLogger('API');
 
 // Track if we've ensured auth is ready
 let authReadyPromise: Promise<void> | null = null;
@@ -22,21 +31,40 @@ let authReadyPromise: Promise<void> | null = null;
 /**
  * Ensure Firebase Auth is initialized before making API calls.
  * This prevents race conditions where API calls happen before auth is ready.
- * 
+ * The one copy for utils/api.ts and this file.
+ *
  * - First call initializes auth (if not already)
  * - Subsequent calls return immediately
  * - Safe to call multiple times
+ * - Waits at most AUTH_READY_TIMEOUT_MS: auth that fails or never starts leaves
+ *   API calls on the X-User-Id fallback instead of holding them up. The timer
+ *   is cleared once auth answers, so the warning means auth really was late
+ *   (an uncleared timer here logged it 5 s into every load, signed in or not).
  */
-async function ensureAuthReady(): Promise<void> {
+export async function ensureAuthReady(): Promise<void> {
   if (!authReadyPromise) {
-    authReadyPromise = initAuth().then(() => {
-      // Auth is now ready
-    }).catch(() => {
-      // Auth failed to initialize - continue without it
-      // API calls will use X-User-Id fallback
+    const started = initAuth().then(
+      () => true,
+      (error: unknown) => {
+        log.warn('Auth init failed - continuing without auth', error);
+        return true;
+      }
+    );
+    authReadyPromise = valueWithin(started, AUTH_READY_TIMEOUT_MS, false).then((answered) => {
+      if (!answered) log.warn(`Auth init timed out after ${AUTH_READY_TIMEOUT_MS / 1000}s - continuing without auth`);
     });
   }
   return authReadyPromise;
+}
+
+/**
+ * The signed-in person's Firebase uid once auth has answered, else null.
+ * For per-person work started at app load: the device id names no one the
+ * server knows, so a signed-out visitor gets null rather than a stand-in.
+ */
+export async function getSignedInUid(): Promise<string | null> {
+  await ensureAuthReady();
+  return getFirebaseUid();
 }
 
 /**
@@ -97,7 +125,7 @@ export function getApiHeaders(additionalHeaders?: Record<string, string>): Recor
 /**
  * Get headers for API calls with Firebase auth token (async version).
  * This is the preferred method for authenticated API calls.
- * 
+ *
  * IMPORTANT: This ensures Firebase Auth is initialized before getting the token.
  * This prevents 401 errors from race conditions during app startup.
  */
@@ -107,12 +135,13 @@ export async function getApiHeadersAsync(
   // Ensure auth is ready before trying to get the token
   // This prevents race conditions where API calls happen before auth initializes
   await ensureAuthReady();
-  
+
   const headers = getApiHeaders(additionalHeaders);
 
   // Get Firebase auth token
   try {
-    const token = await getAuthToken();
+    // A token refresh that never answers is treated as no token
+    const token = await valueWithin(getAuthToken(), AUTH_READY_TIMEOUT_MS, null);
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
@@ -141,17 +170,27 @@ export function getApiFetchOptions(options?: RequestInit): RequestInit {
 /**
  * Make an authenticated API call.
  * Automatically adds Firebase auth token and dev headers.
+ * Rejects with RequestTimeoutError when the server hasn't answered within
+ * `timeoutMs`, so a caller's loading state always ends.
  */
-export async function apiFetch(url: string, options?: RequestInit): Promise<Response> {
+export async function apiFetch(
+  url: string,
+  options?: RequestInit,
+  timeoutMs = API_REQUEST_TIMEOUT_MS
+): Promise<Response> {
   const headers = await getApiHeadersAsync();
 
-  return fetch(url, {
-    ...options,
-    headers: {
-      ...headers,
-      ...((options?.headers as Record<string, string>) || {}),
+  return fetchWithDeadline(
+    url,
+    {
+      ...options,
+      headers: {
+        ...headers,
+        ...((options?.headers as Record<string, string>) || {}),
+      },
     },
-  });
+    timeoutMs
+  );
 }
 
 /**

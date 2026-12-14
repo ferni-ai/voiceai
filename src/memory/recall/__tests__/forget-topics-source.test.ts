@@ -37,9 +37,12 @@ import {
   aboutForgotten,
   forgottenCheck,
   forgottenCheckNow,
+  forgottenPassageWithin,
   forgottenWithin,
+  profileForPrompt,
   snapshotTopics,
 } from '../forget-every-reader.js';
+import { forgetTopic, type ForgetStore } from '../forget.js';
 
 const U = 'member-topics-source';
 
@@ -185,5 +188,101 @@ describe('forgottenWithin: bounded, and unflagged', () => {
       { reader: 'last-summary', why: 'timeout' },
       { reader: 'recent-context', why: 'failed' },
     ]);
+  });
+});
+
+describe('forgottenPassageWithin: the passage match, fresh reads only', () => {
+  it('any distinctive word of a topic counts, as the passage readers read', async () => {
+    read.fn.mockResolvedValue(['the Denver job']);
+    const check = await forgottenPassageWithin(U);
+    expect(check?.('the offer from the Denver office')).toBe(true);
+    expect(check?.('a weekend in Boston')).toBe(false);
+    // The fact readers' match needs more of the topic, so it keeps this passage.
+    expect((await forgottenCheck(U))?.('the offer from the Denver office')).toBe(false);
+  });
+
+  it('a failed read after a good one fails closed, never the old list (#2623)', async () => {
+    vi.useFakeTimers({ now: 4_000_000 });
+    read.fn.mockResolvedValueOnce([]); // read before: nothing forgotten yet
+    expect((await forgottenPassageWithin(U))?.('the Denver job')).toBe(false);
+    vi.setSystemTime(4_000_000 + 60_000); // stale
+    read.fn.mockResolvedValueOnce(null); // forgotten elsewhere since; this read fails
+    expect(await forgottenPassageWithin(U)).toBeNull();
+    expect(forgetReadStats()).toMatchObject({ fallbacks: 0, failClosed: 1 });
+  });
+
+  it('a check held for a call counts a topic forgotten in this process after it was made', async () => {
+    const user = 'member-held-check'; // its own: this process's forgets outlive the test
+    read.fn.mockResolvedValue([]);
+    const check = await forgottenPassageWithin(user);
+    expect(check?.('plant the tomatoes this weekend')).toBe(false);
+    const store: ForgetStore = {
+      facts: async () => [],
+      markForgotten: async () => undefined,
+      addTopic: async () => 1,
+      topics: async () => [],
+    };
+    await forgetTopic(user, 'the tomatoes', store, new Date(), {});
+    expect(check?.('plant the tomatoes this weekend')).toBe(true);
+  });
+
+  it('uncached reads the store past a fresh cached list (#2755)', async () => {
+    read.fn.mockResolvedValueOnce([]);
+    expect((await forgottenPassageWithin(U))?.('the Denver job')).toBe(false); // cached, fresh
+    read.fn.mockResolvedValueOnce(['the Denver job']); // forgotten in another process
+    expect((await forgottenPassageWithin(U))?.('the Denver job')).toBe(false);
+    read.fn.mockResolvedValueOnce(['the Denver job']);
+    expect((await forgottenPassageWithin(U, 'r', process.env, true))?.('the Denver job')).toBe(
+      true
+    );
+  });
+
+  it('null with the flag off or no member, and nothing is read', async () => {
+    vi.stubEnv('FORGET_EVERY_READER', 'off');
+    expect(await forgottenPassageWithin(U)).toBeNull();
+    vi.stubEnv('FORGET_EVERY_READER', 'on');
+    expect(await forgottenPassageWithin(undefined)).toBeNull();
+    expect(read.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('FORGET_FRESH_READ: the call-start profile reads the store (#2755)', () => {
+  type Events = { lifeEvents: Array<{ id: string; title: string }> };
+  const profile = (): Events => ({
+    lifeEvents: [
+      { id: 'l1', title: 'Biscuit is sick' },
+      { id: 'l2', title: 'moving to Denver' },
+    ],
+  });
+  const titles = (p: Events | null) => (p?.lifeEvents ?? []).map((e) => e.title);
+  const atCallStart = async () =>
+    titles(await profileForPrompt({ userId: U, userProfile: profile() }));
+
+  it('on: a forget another process stored is scrubbed, inside the 15 s cache', async () => {
+    vi.stubEnv('FORGET_FRESH_READ', 'on');
+    read.fn.mockResolvedValue([]);
+    expect(await readTopics(U)).toEqual([]); // another reader warmed the shared cache
+    read.fn.mockResolvedValue(['Biscuit']); // written by another pod or the web app
+    expect(await atCallStart()).toEqual(['moving to Denver']);
+  });
+
+  it('off: the shared cached list, as before', async () => {
+    read.fn.mockResolvedValue([]);
+    await readTopics(U);
+    read.fn.mockResolvedValue(['Biscuit']);
+    expect(await atCallStart()).toEqual(['Biscuit is sick', 'moving to Denver']);
+    expect(read.fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('on: a late store read falls back to the last topics read, never to none', async () => {
+    vi.stubEnv('FORGET_FRESH_READ', 'on');
+    vi.useFakeTimers({ now: 6_000_000 });
+    read.fn.mockResolvedValueOnce(['Biscuit']);
+    await readTopics(U);
+    read.fn.mockImplementationOnce(() => new Promise<never>(() => {})); // never answers
+    const seen = atCallStart();
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + 1);
+    expect(await seen).toEqual(['moving to Denver']);
+    expect(forgetReadStats()).toMatchObject({ timeouts: 1, fallbacks: 1, failClosed: 0 });
   });
 });

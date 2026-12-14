@@ -62,6 +62,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
@@ -123,7 +125,8 @@ jobs:
         working-directory: apps/web
         # Only the variables deploy-firebase.yml builds with (prod-web-flags.mjs checks the
         # list both ways); never toJSON(vars), since a step's env is printed in a public log.
-        # The Venmo handle never enters the job: only whether it is set; the walk uses a placeholder.
+        # The Venmo handle and the Stripe key never enter the job: only whether each is set;
+        # the walk uses a placeholder.
         env:
           PROD_VAR_VITE_VENMO_CHIP_IN: ${{ vars.VITE_VENMO_CHIP_IN }}
           PROD_VAR_VITE_VENMO_HANDLE_SET: ${{ vars.VITE_VENMO_HANDLE != '' }}
@@ -133,9 +136,49 @@ jobs:
           PROD_VAR_VITE_MEMORY_VIEW: ${{ vars.VITE_MEMORY_VIEW }}
           PROD_VAR_VITE_PROMISES_PANEL: ${{ vars.VITE_PROMISES_PANEL }}
           PROD_VAR_VITE_TOAST_REGION: ${{ vars.VITE_TOAST_REGION }}
+          PROD_VAR_VITE_GATE_FIRST: ${{ vars.VITE_GATE_FIRST }}
           PROD_VAR_VITE_TRY_FIRST: ${{ vars.VITE_TRY_FIRST }}
           PROD_VAR_VITE_APPLE_WEB_SIGNIN: ${{ vars.VITE_APPLE_WEB_SIGNIN }}
           PROD_VAR_VITE_CALL_WRAP_UP: ${{ vars.VITE_CALL_WRAP_UP }}
+          PROD_VAR_VITE_WEB_AUDIO_START_WATCH: ${{ vars.VITE_WEB_AUDIO_START_WATCH }}
+          PROD_VAR_VITE_CALM_IDLE: ${{ vars.VITE_CALM_IDLE }}
+          PROD_VAR_VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
+          PROD_VAR_VITE_EMPTY_ROOM_HANGUP: ${{ vars.VITE_EMPTY_ROOM_HANGUP }}
+          PROD_VAR_VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
+          PROD_VAR_VITE_NO_STREAKS: ${{ vars.VITE_NO_STREAKS }}
+          PROD_VAR_VITE_REPORT_REPLY: ${{ vars.VITE_REPORT_REPLY }}
+          PROD_VAR_VITE_STRIPE_PUBLISHABLE_KEY_SET: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY != '' }}
+          PROD_VAR_VITE_NATURAL_BLINK: ${{ vars.VITE_NATURAL_BLINK }}
+          PROD_VAR_VITE_LID_BLEND: ${{ vars.VITE_LID_BLEND }}
+          PROD_VAR_VITE_GAZE: ${{ vars.VITE_GAZE }}
+          PROD_VAR_VITE_LISTEN_NODS: ${{ vars.VITE_LISTEN_NODS }}
+          PROD_VAR_VITE_SPRING_BODY: ${{ vars.VITE_SPRING_BODY }}
+          PROD_VAR_VITE_WEIGHTED_EASING: ${{ vars.VITE_WEIGHTED_EASING }}
+          PROD_VAR_VITE_SPEECH_BEATS: ${{ vars.VITE_SPEECH_BEATS }}
+          PROD_VAR_VITE_THINKING_GLANCE: ${{ vars.VITE_THINKING_GLANCE }}
+          PROD_VAR_VITE_TURN_GESTURES: ${{ vars.VITE_TURN_GESTURES }}
+          PROD_VAR_VITE_FACE_ENGINE: ${{ vars.VITE_FACE_ENGINE }}
+          PROD_VAR_VITE_EXPRESSION_ARBITER: ${{ vars.VITE_EXPRESSION_ARBITER }}
+          PROD_VAR_VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE }}
+          PROD_VAR_VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
+          PROD_VAR_VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
+          PROD_VAR_VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
+          PROD_VAR_VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
+          PROD_VAR_VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}
+          PROD_VAR_VITE_JOURNAL_CAPTURE: ${{ vars.VITE_JOURNAL_CAPTURE }}
+          PROD_VAR_VITE_LEGACY_SHARING: ${{ vars.VITE_LEGACY_SHARING }}
+          PROD_VAR_VITE_MEMORY_CONTROL: ${{ vars.VITE_MEMORY_CONTROL }}
+          PROD_VAR_VITE_OVERLAY_HOST: ${{ vars.VITE_OVERLAY_HOST }}
+          PROD_VAR_VITE_PATTERN_INSIGHTS: ${{ vars.VITE_PATTERN_INSIGHTS }}
+          PROD_VAR_VITE_PERSONALIZE_EXTRAS: ${{ vars.VITE_PERSONALIZE_EXTRAS }}
+          PROD_VAR_VITE_PORCH_LIGHT: ${{ vars.VITE_PORCH_LIGHT }}
+          PROD_VAR_VITE_REACH_OUT_ACTIONS: ${{ vars.VITE_REACH_OUT_ACTIONS }}
+          PROD_VAR_VITE_ROSTER_STABLE: ${{ vars.VITE_ROSTER_STABLE }}
+          PROD_VAR_VITE_SANCTUARY_CHAT: ${{ vars.VITE_SANCTUARY_CHAT }}
+          PROD_VAR_VITE_SEEDS: ${{ vars.VITE_SEEDS }}
+          PROD_VAR_VITE_SPEAKER_CUES: ${{ vars.VITE_SPEAKER_CUES }}
+          PROD_VAR_VITE_VOICE_CLONE_CREATION: ${{ vars.VITE_VOICE_CLONE_CREATION }}
+          PROD_VAR_VITE_WAITLIST_SCREEN: ${{ vars.VITE_WAITLIST_SCREEN }}
         run: |
           cat > .env.development.local <<'EOF'
           VITE_USE_FIREBASE_EMULATORS=true

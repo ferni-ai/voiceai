@@ -16,13 +16,16 @@
  * (session-recall.ts). A cursor per caller covers facts whose extraction
  * finished after the call ended: they are read on the next run.
  *
- * Off by default; FACT_SUPERSESSION=on turns it on.
+ * Off by default; FACT_SUPERSESSION=on turns it on. With MEMORY_VALIDITY on
+ * as well, a mark also closes the older fact: invalidAt, when it stopped
+ * being true (fact-validity.ts closingTime). Still never deleted.
  *
  * @module memory/dynamic/fact-supersession
  */
 import { createLogger } from '../../utils/safe-logger.js';
 import { isCallerName } from '../domain/person-key.js';
 import { contentWords } from '../recall/session-recall.js';
+import { closingTime } from './fact-validity.js';
 
 const log = createLogger({ module: 'fact-supersession' });
 
@@ -39,16 +42,22 @@ export interface StoredFact {
   value: string;
   extractedAt: string;
   supersededAt?: string;
+  /** MEMORY_VALIDITY (fact-validity.ts): when it started and stopped being true. */
+  validAt?: string;
+  invalidAt?: string;
+}
+
+/** An older fact a newer one replaces; `invalidAt` only with MEMORY_VALIDITY on. */
+interface SupersessionMark {
+  id: string;
+  by: string;
+  invalidAt?: string;
 }
 
 export interface SupersessionStore {
   /** The caller's facts, newest first. */
   facts: (userId: string) => Promise<StoredFact[]>;
-  markSuperseded: (
-    userId: string,
-    marks: Array<{ id: string; by: string }>,
-    at: string
-  ) => Promise<void>;
+  markSuperseded: (userId: string, marks: SupersessionMark[], at: string) => Promise<void>;
   cursor: (userId: string) => Promise<string | undefined>;
   setCursor: (userId: string, at: string) => Promise<void>;
 }
@@ -67,21 +76,40 @@ function subject(entity: string): string {
 
 const line = (f: StoredFact) => `${f.entityName} | ${f.key.replace(/_/g, ' ')} = ${f.value}`;
 
+/** Where they live and where they are right now (right-moment memory §5.3): one never
+ * replaces the other, whatever the model replies. Whole keys, any case, space or underscore. */
+const PLACE_KEYS = new Set(['home', 'current location']);
+const keyOf = (f: StoredFact) =>
+  f.key
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, ' ');
+const otherPlace = (a: StoredFact, b: StoredFact): boolean =>
+  keyOf(a) !== keyOf(b) && PLACE_KEYS.has(keyOf(a)) && PLACE_KEYS.has(keyOf(b));
+
 /**
  * Older facts that could be about the same thing as a newer one: the same
- * subject, or a content word in common. The rest can't be replaced by them.
+ * subject, or a content word in common, and not the other place key (home and
+ * current location). The rest can't be replaced by them.
  */
 export function candidates(
   newer: readonly StoredFact[],
   older: readonly StoredFact[]
 ): StoredFact[] {
-  const subjects = new Set(newer.map((f) => subject(f.entityName)));
-  const words = new Set(newer.flatMap((f) => [...contentWords(line(f))]));
+  const keyed = newer.map((n) => ({
+    n,
+    subject: subject(n.entityName),
+    words: contentWords(line(n)),
+  }));
   return older
-    .filter(
-      (f) =>
-        subjects.has(subject(f.entityName)) || [...contentWords(line(f))].some((w) => words.has(w))
-    )
+    .filter((f) => {
+      const words = [...contentWords(line(f))];
+      return keyed.some(
+        (k) =>
+          !otherPlace(k.n, f) &&
+          (k.subject === subject(f.entityName) || words.some((w) => k.words.has(w)))
+      );
+    })
     .slice(0, MAX_OLDER);
 }
 
@@ -129,19 +157,38 @@ export function parseSupersession(
   for (const p of parsed as Array<{ older?: unknown; newer?: unknown }>) {
     const o = index(p.older, 'O', older);
     const n = index(p.newer, 'N', newer);
-    if (o && n) marks.set(o.id, n.id);
+    if (o && n && !otherPlace(o, n)) marks.set(o.id, n.id);
   }
   return [...marks].map(([id, by]) => ({ id, by }));
+}
+
+/** The marks with when each older fact stopped being true (MEMORY_VALIDITY). */
+function closed(
+  marks: Array<{ id: string; by: string }>,
+  facts: readonly StoredFact[]
+): SupersessionMark[] {
+  const byId = new Map(facts.map((f) => [f.id, f]));
+  return marks.map((m) => {
+    const [older, newer] = [byId.get(m.id), byId.get(m.by)];
+    return older && newer ? { ...m, invalidAt: closingTime(older, newer) } : m;
+  });
 }
 
 /**
  * Reads the facts written since the last run against older ones and marks
  * those replaced. `since` stands in for a missing cursor (the first run):
- * facts from the call that just ended. Returns how many were marked.
+ * facts from the call that just ended. `validity` (MEMORY_VALIDITY) also
+ * closes each replaced fact. Returns how many were marked.
  */
 export async function supersedeNewFacts(
   userId: string,
-  deps: { store: SupersessionStore; llm: SupersessionLLM; since: Date; now?: Date }
+  deps: {
+    store: SupersessionStore;
+    llm: SupersessionLLM;
+    since: Date;
+    now?: Date;
+    validity?: boolean;
+  }
 ): Promise<number> {
   const { store } = deps;
   const cursor = (await store.cursor(userId)) ?? deps.since.toISOString();
@@ -158,7 +205,8 @@ export async function supersedeNewFacts(
   );
   const latest = newer.reduce((m, f) => (f.extractedAt > m ? f.extractedAt : m), cursor);
   if (older.length > 0) {
-    const marks = parseSupersession(await deps.llm(supersessionPrompt(newer, older)), newer, older);
+    const read = parseSupersession(await deps.llm(supersessionPrompt(newer, older)), newer, older);
+    const marks = deps.validity ? closed(read, [...newer, ...older]) : read;
     if (marks.length > 0) {
       await store.markSuperseded(userId, marks, (deps.now ?? new Date()).toISOString());
       log.info(

@@ -1,14 +1,4 @@
-/**
- * User Data Export UI
- *
- * GDPR-compliant data export functionality.
- * Allows users to download all their data.
- *
- * DESIGN PRINCIPLES:
- *   - Transparency about what data exists
- *   - Clear export options
- *   - Privacy-focused messaging
- */
+/** GDPR-compliant user data export UI. */
 
 import { t } from '../i18n/index.js';
 import { asModalDialog } from '../utils/accessibility.js';
@@ -52,7 +42,10 @@ class DataExportUI {
   private selectedCategories: Set<string> = new Set();
 
   initialize(): void {
-    if (this.panel) return;
+    if (this.panel) {
+      if (!this.panel.isConnected) document.body.appendChild(this.panel);
+      return;
+    }
     this.injectStyles();
     this.createPanel();
   }
@@ -62,11 +55,19 @@ class DataExportUI {
   }
 
   show(data: ExportableData[]): void {
+    this.selectedCategories = new Set(data.filter(d => d.exportable).map(d => d.category));
+    this.reveal(() => this.renderContent(data));
+  }
+
+  /** Open with a status in place of the categories: loading, or why they're missing. */
+  showStatus(status: HTMLElement): void {
+    this.reveal(() => this.wrapper?.replaceChildren(status));
+  }
+
+  private reveal(render: () => void): void {
     this.initialize();
     if (!this.panel || !this.wrapper) return;
-
-    this.selectedCategories = new Set(data.filter(d => d.exportable).map(d => d.category));
-    this.renderContent(data);
+    render();
     this.panel.classList.add('data-export--visible');
     this.isVisible = true;
   }
@@ -485,10 +486,6 @@ export function getDataExportUI(): DataExportUI {
 
 export function initDataExportUI(): void {
   getDataExportUI().initialize();
-}
-
-export function showDataExport(data: ExportableData[]): void {
-  getDataExportUI().show(data);
 }
 
 export default DataExportUI;

@@ -149,6 +149,7 @@ log('✅ Ops orchestrator started');
 
 // Start Call Quality Monitor (disconnect patterns, connection success rates)
 import { flushBqEvents } from '../services/analytics/bq-events.js';
+import { stopBTHTelemetry } from '../services/better-than-human-validation/index.js';
 import { startCallQualityMonitor } from '../services/analytics/call-quality-monitor.js';
 startCallQualityMonitor({
   connectionSuccessRateWarning: 0.95,
@@ -171,8 +172,6 @@ log('✅ Call quality monitor started');
 log('Phase 2: Loading modules');
 const moduleLoadStart = Date.now();
 
-import { initializeLogger } from '@livekit/agents';
-
 // Import extracted GCE modules
 import {
   warmupResources,
@@ -188,6 +187,7 @@ import {
   stopPendingJobsCleanup,
 } from './gce/index.js';
 
+import { getWorkerInstanceId, isStaleWorkerCleanupEnabled } from './gce/livekit-connection.js';
 import { markLivekitDisconnected, signalPrewarmComplete } from './shared/worker-readiness.js';
 
 // Crash analytics, memory event workers, knowledge capture, orphan cleanups.
@@ -201,8 +201,10 @@ import {
   startJobRunner,
 } from './gce/job-runner.js';
 import { drainTimeoutMs } from './gce/drain.js';
+import { drainMemoryWork } from './gce/drain-memory-work.js';
+import { exitAfterFlush, holdEventLoop } from './gce/exit-worker.js';
 import { startWorkerRecycle } from './gce/worker-recycle.js';
-import { sdkLoggerOptions } from './gce/sdk-logger-options.js';
+import { initializeSdkLogger } from './gce/sdk-logger-options.js';
 log('Phase 2.5: Starting async background workers');
 const processRuntime = startProcessRuntime(log);
 
@@ -211,7 +213,7 @@ log('Modules loaded', { moduleLoadTimeMs: moduleLoadTime });
 
 // Initialize LiveKit SDK logger: JSON lines when deployed, pretty locally.
 // LOG_LEVEL=debug for verbose turn monitoring and startup logging.
-initializeLogger(sdkLoggerOptions());
+initializeSdkLogger();
 
 // Initialize LiveKit connection module
 initLiveKitConnection(
@@ -244,9 +246,17 @@ async function main(): Promise<void> {
     }
   }
 
-  // Phase 4: Clean up stale workers from previous crashes, then connect
-  log('Phase 4: Cleaning up stale workers and connecting to LiveKit');
-  await cleanupStaleWorkers();
+  // Phase 4: Connect to LiveKit (only run stale worker cleanup when explicitly opted in)
+  if (isStaleWorkerCleanupEnabled()) {
+    log('Phase 4: Cleaning up stale workers and connecting to LiveKit', {
+      workerId: getWorkerInstanceId(),
+    });
+    await cleanupStaleWorkers();
+  } else {
+    log('Phase 4: Connecting to LiveKit', {
+      workerId: getWorkerInstanceId(),
+    });
+  }
   await connectToLiveKit();
 
   // Signal that prewarm is complete and worker is ready
@@ -297,25 +307,10 @@ async function main(): Promise<void> {
 
 let isShuttingDown = false;
 
-/** Deep extraction and knowledge capture batch turns; run what's pending before exit. */
+/** Memory work a call left running (drain-memory-work.ts); run it before exit. */
 async function drainBatchedMemoryWork(timeoutMs: number): Promise<void> {
   try {
-    const { getDeepExtractionWorker } = await import('../memory/dynamic/index.js');
-    const { drainTurnCaptures } = await import('../memory/knowledge-graph/index.js');
-    const worker = getDeepExtractionWorker();
-    worker.stop(); // flushes batched turns into its queue
-    const deadline = Date.now() + timeoutMs;
-    const extractionIdle = (async (): Promise<void> => {
-      while (Date.now() < deadline) {
-        const { queueDepth, isProcessing } = worker.getHealthStatus();
-        if (queueDepth === 0 && !isProcessing) return;
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 250);
-        });
-      }
-    })();
-    await Promise.all([extractionIdle, drainTurnCaptures(timeoutMs)]);
-    log('Batched memory work drained', { extractionQueue: worker.getHealthStatus().queueDepth });
+    log('Batched memory work drained', { ...(await drainMemoryWork(timeoutMs)) });
   } catch (error) {
     log('Batched memory drain failed (continuing shutdown)', { error: String(error) });
   }
@@ -327,6 +322,7 @@ const shutdown = async (signal: string): Promise<void> => {
     return;
   }
   isShuttingDown = true;
+  holdEventLoop(); // Node must not end the process before step 7 (exit-worker.ts)
 
   log(`Received ${signal}, shutting down...`, { activeJobs: activeJobCount() });
 
@@ -357,10 +353,12 @@ const shutdown = async (signal: string): Promise<void> => {
   stopPendingJobsCleanup();
   closeConnection();
 
-  // 6. Run memory work still waiting for its batch (deep extraction, knowledge capture), max 10s
+  // 6. Run memory work the calls left (deep extraction, knowledge capture: max 10 s; after-call tasks: max 30 s)
   await drainBatchedMemoryWork(10_000);
   // 6b. Send buffered analytics rows (bq-events.ts; nothing when BQ_EVENTS is off), max 5s
   await flushBqEvents(5_000);
+  // 6c. Send buffered BTH capability events (nothing when BTH_TELEMETRY_FLUSH is off), max 5s
+  await stopBTHTelemetry(5_000);
 
   const metrics = getJobMetrics();
   log('Shutdown complete', {
@@ -373,8 +371,8 @@ const shutdown = async (signal: string): Promise<void> => {
     setTimeout(resolve, GCE_WORKER_READINESS_DELAY_MS);
   });
 
-  // 7. Exit cleanly
-  process.exit(0);
+  // 7. Exit cleanly, once the logs above are written out
+  await exitAfterFlush(0);
 };
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));

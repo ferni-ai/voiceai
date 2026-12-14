@@ -5,21 +5,16 @@
  * A premium experience that rivals Apple and Google.
  */
 
-import { isLegendId, isValidPersonaId, type PersonaId, type SpeakerId } from './types/persona.js';
+import { type PersonaId } from './types/persona.js';
 
-// Theme system
-import {
-  initTheme,
-  onThemeChange,
-  setPersona as setThemePersona,
-  startAmbientCycle,
-  toggleTheme,
-  watchSystemTheme,
-} from './theme/index.js';
+// Theme system (shared with the avatar lab)
+import { applyPersonaTheme, initializeTheme } from './app/app-theme.js';
+import { isAvatarLab, openAvatarLab } from './avatar-lab/lab-mode.js';
 // Theme & Language Settings panel
 import { showThemeLanguageSettings } from './ui/theme-language-settings.ui.js';
 import { devPanelMayEnable } from './ui/dev-panel-gate.js';
 import { holdUntilFirstCall } from './app/calm-boot.js';
+import { openAdminRoute } from './app/admin-route.js';
 import {
   openCalendarView,
   openChronicle,
@@ -41,6 +36,7 @@ import {
   openReferral,
   openRitualBuilder,
   openSanctuary,
+  setSanctuaryPersona,
   openSupportFerni,
   openYourPeople,
   openYourYear,
@@ -101,9 +97,10 @@ import { requireAccessForRestoredSession } from './ui/restored-session-access.js
 import { roadmapService } from './services/roadmap.service.js';
 
 // Core UI Components
-import { coachUI, initCoachUI } from './ui/coach.ui.js';
+import { coachUI } from './ui/coach.ui.js';
 import { controlsUI, initControlsUI } from './ui/controls.ui.js';
-import { expressiveEyes, initExpressiveEyes } from './ui/expressive-eyes.ui.js';
+import { expressiveEyes } from './ui/expressive-eyes.ui.js';
+import { bootAvatarNow, scheduleAvatar, type AvatarBootRunner } from './ui/avatar-boot.js';
 import { initMessageUI, messageUI } from './ui/message.ui.js';
 import { openEverythingConnected } from './ui/everything-connected.js';
 import { initTeamUI, teamUI } from './ui/team.ui.js';
@@ -132,13 +129,13 @@ import { disposeMobileDelights } from './ui/mobile-delights.ui.js';
 // 📱 Mobile Bottom Sheet - Zen Mode settings access
 import { disposeMobileBottomSheet } from './ui/mobile-bottom-sheet.ui.js';
 // import { keyboardUI, initKeyboardUI } from './ui/keyboard.ui.js'; // Disabled for now
-import { avatarFeedback, initAvatarFeedback } from './ui/avatar-feedback.ui.js';
+import { avatarFeedback } from './ui/avatar-feedback.ui.js';
 import { connectionQualityUI, initConnectionQualityUI } from './ui/connection-quality.ui.js';
 import { greetingUI } from './ui/greeting.ui.js';
 import { initMoodUI, moodUI } from './ui/mood.ui.js';
 // DISABLED: No skeleton loading - everything visible immediately
 // import { initSkeletonUI, skeletonUI } from './ui/skeleton.ui.js';
-import { initThinkingUI, thinkingUI } from './ui/thinking.ui.js';
+import { thinkingUI } from './ui/thinking.ui.js';
 import { initAvatarTurns, trackTurnFallback } from './ui/avatar-motion/turn-driver.js';
 import { initTranscriptUI, transcriptUI } from './ui/transcript.ui.js';
 import {
@@ -227,13 +224,7 @@ import { shouldUseDemoData } from './utils/environment.js';
 // New Feature UIs (v2)
 import accentSettingsUI from './ui/accent-settings.ui.js';
 import { initActivityUI, showActivity } from './ui/activity.ui.js';
-import { initAnalyticsDashboardUI } from './ui/analytics-dashboard.ui.js';
-import { initCognitiveInsightsUI } from './ui/cognitive-insights.ui.js';
 import { getCommandsPanelUI, setCommandsPersonaId } from './ui/commands.ui.js';
-import { initConversationHistoryUI } from './ui/conversation-history.ui.js';
-import { initDataExportUI } from './ui/data-export.ui.js';
-import { initPredictionTrackerUI } from './ui/prediction-tracker.ui.js';
-import { getSanctuaryUI } from './ui/sanctuary.ui.js';
 import { getSettingsMenuUI, initSettingsMenuUI } from './ui/settings-menu.ui.js';
 // Services for feature persistence
 import {
@@ -283,8 +274,8 @@ import { cancelConnectAttempt, connectWithTimeout } from './app/call-connect.js'
 import { onCallEnded, onCallStarted } from './app/call-end.js';
 import { wrapUpOwnsAgentLeaving, afterConversationEnd, playEndSound } from './app/call-end-paths.js';
 import { watchGoodbyeCeremony } from './app/conversation-continue.js';
-import { connectFailure } from './services/connect-failure.js';
-import { showAgentLostPrompt } from './app/agent-lost-prompt.js';
+import { connectFailure, type ConnectFailure } from './services/connect-failure.js';
+import { showAgentLostPrompt, showAudioNotStartedPrompt } from './app/agent-lost-prompt.js';
 import { buildConversationUsageBody } from './services/call-payloads.js';
 import { connectGate, type ConnectGate } from './services/paywall.service.js';
 // Moments System - Unified feedback system (whisper, notice, celebration, milestone)
@@ -324,9 +315,6 @@ import { getPersona } from './config/personas.js';
 
 // Platform Detection
 import { initPlatform, platform } from './utils/platform.js';
-
-// Magnetic hover effect
-import { initMagneticHover } from './ui/magnetic-hover.ui.js';
 
 // 🌟 Soul System - The living presence that makes people fall in love
 // 🎬 Narrative Director - Cinematic story beats for connection moments
@@ -390,6 +378,7 @@ import {
 
 // Data message handlers (extracted for file size)
 import { handleDataMessage, handleEngagementTrigger } from './app/data-message-handlers.js';
+import { createCallOrchestrator } from './app/call/call-orchestrator.js';
 
 // ============================================================================
 // APPLICATION CLASS
@@ -402,6 +391,7 @@ import { handleDataMessage, handleEngagementTrigger } from './app/data-message-h
 class VoiceAIApp {
   private isInitialized = false;
   private audioCleanup: (() => void) | null = null;
+  private callOrchestrator = createCallOrchestrator();
 
   // 🎵 Track connection/handoff time to filter out system sounds (stingers)
 
@@ -465,8 +455,12 @@ class VoiceAIApp {
       void this.initializeAdmin();
       return;
     }
+    if (isAvatarLab()) {
+      this.isInitialized = true; // first: a second initialize() must not boot the lab again
+      return openAvatarLab(); // the real avatar alone, framed by the admin; logs its own failure
+    }
 
-    // Pages opened from a text link that replace the app (/a/:id)
+    // Pages opened from a text link that replace the app (/a/:id, /connect#i=…)
     const { openStandalonePage } = await import('./app/standalone-pages.js');
     if (await openStandalonePage(window.location.pathname)) return;
 
@@ -502,7 +496,7 @@ class VoiceAIApp {
       await initI18n(); // before any UI renders
 
       // Initialize theme system (affects all UI)
-      this.initializeTheme();
+      initializeTheme((target, type, handler) => this.addTrackedListener(target, type, handler));
 
       bindStaticDom(); // index.html text marked with data-i18n
       bindLocaleRefresh(); // a no-reload language change finishes with a reload
@@ -514,7 +508,7 @@ class VoiceAIApp {
       // theme picker. Production builds set import.meta.env.DEV to false.
       const allowDevE2E =
         import.meta.env.DEV && new URLSearchParams(window.location.search).get('e2e') === '1';
-      // Gate-first paint (off by default): show #app now, or once the sign-in gate has faded in
+      // Gate-first paint: show #app now, or let the sign-in gate take the copy's place
       settleGateFirst(authState.isAuthenticated, authState.isAuthenticated || allowDevE2E);
       if (!authState.isAuthenticated && !allowDevE2E) {
         log.info('User not authenticated, showing sign-in gate');
@@ -590,12 +584,12 @@ class VoiceAIApp {
   }
 
   /**
-   * Connect to the AI coach with timeout handling.
+   * Connect to the AI coach with timeout handling. `tapAt`: the start-call tap (client-timing.ts).
    *
    * Philosophy: Gating should feel like natural breaks, not walls.
    * We check subscription limits but present them warmly.
    */
-  async connect(): Promise<void> {
+  async connect(tapAt = performance.now()): Promise<void> {
     // Cancel One-Tap if showing - never interrupt voice connection
     cancelOneTap();
 
@@ -639,11 +633,15 @@ class VoiceAIApp {
       log.debug('AudioContext pre-init:', e);
     }
 
-    // Play connect sound (soundUI only - has debouncing for mobile)
-    try {
-      soundUI.play('connect');
-    } catch (e) {
-      log.debug('Sound play failed (OK on iOS):', e);
+    this.callOrchestrator.onCallTap(persona.id);
+
+    // Play connect sound only in legacy fallback (conductor holds sound until arrival)
+    if (!this.callOrchestrator.isActive()) {
+      try {
+        soundUI.play('connect');
+      } catch (e) {
+        log.debug('Sound play failed (OK on iOS):', e);
+      }
     }
 
     // One connecting status: the button says it (and cancels); the avatar waits
@@ -658,27 +656,10 @@ class VoiceAIApp {
 
     // Resolves once the agent is in the room; a 30s limit (or a tap) cancels it
     clearCallNotice();
-    const outcome = await connectWithTimeout(connectionService);
+    const outcome = await connectWithTimeout(connectionService, { tapAt });
 
     if (!outcome.ok) {
-      log.error('Connection failed:', outcome.failure.kind);
-      thinkingUI.hide();
-      waveformUI.setThinking(false);
-      messageUI.clear();
-      if (outcome.failure.kind === 'cancelled') return;
-
-      // One explanation with the action that fixes it (retry, sign in, allow mic)
-      // No failure sound: it isn't the person's fault
-      showCallNotice(outcome.failure, { onRetry: () => void this.connect() });
-
-      // Error recovery animation - shake the connect button
-      const connectBtn = document.getElementById('connectBtn');
-      if (connectBtn) {
-        connectBtn.classList.remove('error-shake');
-        void connectBtn.offsetWidth; // Force reflow
-        connectBtn.classList.add('error-shake');
-        setTimeout(() => connectBtn.classList.remove('error-shake'), 400);
-      }
+      this.handleConnectFailure(outcome.failure);
       return;
     }
 
@@ -711,9 +692,11 @@ class VoiceAIApp {
     // 📝 Start tracking this conversation for history
     conversationTracker.startSession(persona.id, persona.name);
 
-    // Celebrate the connection! 🎉
-    delightService.celebrateConnection();
-    delightService.haptic('medium');
+    // Celebrate the connection only when conductor is not driving arrival
+    if (!this.callOrchestrator.isActive()) {
+      delightService.celebrateConnection();
+      delightService.haptic('medium');
+    }
 
     // First connection gets extra celebration
     // Minimal, zen aesthetic - no celebration effects on connection
@@ -741,6 +724,27 @@ class VoiceAIApp {
         const message = greetingUI.getMilestoneMessage('conversations', convCount);
         messageUI.show(message, 'success', 4000);
       }, 5000);
+    }
+  }
+
+  private handleConnectFailure(failure: ConnectFailure): void {
+    log.error('Connection failed:', failure.kind);
+    thinkingUI.hide();
+    waveformUI.setThinking(false);
+    messageUI.clear();
+    if (failure.kind === 'cancelled') {
+      this.callOrchestrator.onHangUp();
+      this.callOrchestrator.onConnectionState('disconnected');
+      return;
+    }
+    this.callOrchestrator.onConnectFailed(failure.kind);
+    showCallNotice(failure, { onRetry: () => void this.connect() });
+    const connectBtn = document.getElementById('connectBtn');
+    if (connectBtn) {
+      connectBtn.classList.remove('error-shake');
+      void connectBtn.offsetWidth;
+      connectBtn.classList.add('error-shake');
+      setTimeout(() => connectBtn.classList.remove('error-shake'), 400);
     }
   }
 
@@ -811,7 +815,9 @@ class VoiceAIApp {
   private async performStandardDisconnect(skipSound = false): Promise<void> {
     // Close the room first so hang-up is instant; nothing below may block it.
     clearCallNotice();
+    this.callOrchestrator.onHangUp();
     await connectionService.disconnect();
+    this.callOrchestrator.onConnectionState('disconnected');
 
     // Stop waveform visualization
     waveformUI.stop();
@@ -905,111 +911,11 @@ class VoiceAIApp {
   // PRIVATE METHODS
   // ============================================================================
 
-  /**
-   * Initialize admin dashboard (alternate route).
-   * Uses the new unified Admin Portal for centralized management.
-   */
+  /** /admin, whatever its query string: the unified Admin Portal. */
   private async initializeAdmin(): Promise<void> {
     log.info('Initializing Admin Portal...');
-
-    // Check for legacy admin route (backwards compatibility)
-    const useLegacyAdmin = window.location.search.includes('legacy');
-
-    if (useLegacyAdmin) {
-      // Legacy admin dashboard (for backward compatibility)
-      const appContent = document.getElementById('app') || document.body;
-      // Set body to allow scrolling for admin dashboard
-      document.body.style.overflow = 'auto';
-      document.body.style.height = 'auto';
-      appContent.innerHTML = `
-        <div id="adminDashboard" style="min-height: 100vh; background: var(--color-background-surface, #0d0d1a); color: var(--color-text-primary, #fff); overflow-y: auto; padding-bottom: 2rem;"></div>
-        <a href="/" style="position: fixed; top: 1rem; left: 1rem; color: var(--color-ferni-on-surface); text-decoration: none; font-size: 0.875rem; z-index: var(--z-dropdown);">
-          ← Back to App
-        </a>
-      `;
-      const { injectAdminStyles, initAdminDashboard } = await import('./ui/admin.ui.js');
-      injectAdminStyles();
-      await initAdminDashboard();
-    } else {
-      // New unified Admin Portal
-      const { initAdminPortal } = await import('./admin/index.js');
-      await initAdminPortal();
-    }
-
+    await openAdminRoute();
     this.isInitialized = true;
-  }
-
-  /**
-   * Initialize the theme system.
-   * Sets up theme from localStorage/system preference and wires up toggle button.
-   */
-  private initializeTheme(): void {
-    // Initialize theme from stored preference or system
-    initTheme();
-    watchSystemTheme();
-
-    // ========================================================================
-    // AMBIENT EXPERIENCE SYSTEM (Better than Apple/Google)
-    // Layered theming: Circadian (time) + Warmth (relationship) + Persona
-    // ========================================================================
-
-    // 1. Circadian: Time-aware theming (dawn warmth, midday clarity, night intimacy)
-    circadianManager.injectStyles();
-    circadianManager.init();
-
-    // 2. Warmth: Relationship-based visual evolution (deepens as bond grows)
-    warmthManager.injectStyles();
-    warmthManager.init();
-
-    // 3. Persona Aura: Ambient glow reflecting the active team member
-    personaAura.injectStyles();
-    personaAura.init();
-
-    // Start ambient warmth cycle (WALL-E style time-aware lighting)
-    startAmbientCycle();
-
-    // Initialize magnetic hover effect (WALL-E curiosity)
-    initMagneticHover();
-
-    // Wire up theme toggle button
-    const toggleBtn = document.getElementById('themeToggle');
-    if (toggleBtn) {
-      this.addTrackedListener(toggleBtn, 'click', () => {
-        toggleTheme();
-      });
-
-      // Add keyboard shortcut (T) for theme toggle
-      this.addTrackedListener(document, 'keydown', ((e: KeyboardEvent) => {
-        if (e.key === 't' || e.key === 'T') {
-          // Don't toggle if user is typing in an input
-          if (
-            document.activeElement?.tagName !== 'INPUT' &&
-            document.activeElement?.tagName !== 'TEXTAREA'
-          ) {
-            toggleTheme();
-          }
-        }
-      }) as EventListener);
-    }
-
-    // Listen for theme changes (for analytics or other systems)
-    onThemeChange((_newTheme) => {
-      // Reserved for future analytics/telemetry
-    });
-
-    // Set initial persona theme
-    const persona = appState.get('selectedPersona');
-    if (persona?.id) {
-      this.updatePersonaTheme(persona.id);
-    }
-  }
-
-  /**
-   * Update the persona theme colors.
-   */
-  private updatePersonaTheme(personaId: SpeakerId): void {
-    // Canonical ids, and a Legend while one speaks (their colours: setActivePersona)
-    setThemePersona(isValidPersonaId(personaId) || isLegendId(personaId) ? personaId : 'ferni');
   }
 
   /**
@@ -1193,8 +1099,11 @@ class VoiceAIApp {
     // Core UI - Initialize in order of dependency (these are critical)
     this.safeInit('MessageUI', () => initMessageUI());
     this.safeInit('WaveformUI', () => initWaveformUI());
-    this.safeInit('CoachUI', () => initCoachUI());
-    this.safeInit('ExpressiveEyes', () => initExpressiveEyes()); // 👀 Pixar-style eye expressions
+    const avatarRunner: AvatarBootRunner = {
+      now: (name, fn) => this.safeInit(name, fn),
+      later: (name, delayMs, fn) => this.deferredInit(name, delayMs, async () => fn()),
+    };
+    bootAvatarNow(avatarRunner); // coach + expressive eyes; the rest of the avatar is scheduled below
     this.safeInit('RosterPreferences', () => initRosterPreferences()); // saved teammates, before the bar renders
     this.safeInit('TeamUI', () => initTeamUI());
     this.safeInit('ControlsUI', () =>
@@ -1229,11 +1138,13 @@ class VoiceAIApp {
     this.deferredInit('TranscriptUI', 100, async () => {
       initTranscriptUI();
     });
-    this.deferredInit('ThinkingUI', 100, async () => {
-      initThinkingUI();
-      (await import('./ui/speaker-cues.ui.js')).initSpeakerCues(); // off unless VITE_SPEAKER_CUES or ferni:speaker-cues
-      (await import('./ui/avatar-motion/turn-gestures.js')).initTurnGestures(initAvatarTurns()); // turns on unless ferni:avatar-turns=off; gestures need ferni:turn-gestures
-      (await import('./ui/avatar-motion/natural-blink.js')).initNaturalBlink(); // off unless ferni:natural-blink
+    // Every deferred avatar init (ThinkingUI, AvatarFeedback ... AmbientLife), shared with the avatar lab
+    scheduleAvatar(avatarRunner, {
+      startCues: async () => {
+        (await import('./ui/speaker-cues.ui.js')).initSpeakerCues(); // off unless VITE_SPEAKER_CUES or ferni:speaker-cues
+      },
+      startTurns: () => initAvatarTurns(),
+      listen: (target, type, handler) => this.addTrackedListener(target, type, handler),
     });
     this.deferredInit('ConnectionQualityUI', 100, async () => {
       initConnectionQualityUI();
@@ -1241,9 +1152,6 @@ class VoiceAIApp {
     });
     this.deferredInit('MoodUI', 100, async () => {
       initMoodUI();
-    });
-    this.deferredInit('AvatarFeedback', 100, async () => {
-      initAvatarFeedback();
     });
 
     // Premium features - load after 300ms (nice to have)
@@ -1290,10 +1198,6 @@ class VoiceAIApp {
       const { initStatsUI } = await import('./ui/stats.ui.js');
       initStatsUI();
     });
-    this.deferredInit('PresenceUI', 300, async () => {
-      const { initPresenceUI } = await import('./ui/presence.ui.js');
-      initPresenceUI();
-    });
     this.deferredInit('RippleUI', 300, async () => {
       const { initRippleUI } = await import('./ui/ripple.ui.js');
       initRippleUI();
@@ -1315,11 +1219,6 @@ class VoiceAIApp {
     this.deferredInit('MoodBackgroundsUI', 200, async () => {
       const { initMoodBackgroundsUI } = await import('./ui/mood-backgrounds.ui.js');
       initMoodBackgroundsUI();
-    });
-    // 👆 Avatar Tap Reactions - tap avatar for laugh/wink reactions
-    this.deferredInit('AvatarTapReactionsUI', 400, async () => {
-      const { initAvatarTapReactionsUI } = await import('./ui/avatar-tap-reactions.ui.js');
-      initAvatarTapReactionsUI();
     });
     // 😴 Sleep Mode - gentle resting animation when idle
     this.deferredInit('SleepModeUI', 1000, async () => {
@@ -1440,27 +1339,6 @@ class VoiceAIApp {
       initUnifiedIndicator();
     });
 
-    // 🎬 Ferni Expressions - load after 300ms
-    this.deferredInit('FerniExpressions', 300, async () => {
-      const { initFerniExpressions } = await import('./ui/ferni-expressions.ui.js');
-      initFerniExpressions();
-    });
-
-    // 🔗 Emotion ↔ Expression Bridge - load after 400ms
-    this.deferredInit('EmotionExpressionBridge', 400, async () => {
-      const { enableEmotionExpressionBridge } =
-        await import('./emotion/emotion-expression-bridge.js');
-      enableEmotionExpressionBridge();
-    });
-
-    // 🎨 Logo Expressions - load after 400ms
-    this.deferredInit('LogoExpressions', 400, async () => {
-      const { initLogoExpressions, hookIntoAvatarFeedback } =
-        await import('./ui/logo-expressions.ui.js');
-      initLogoExpressions();
-      hookIntoAvatarFeedback();
-    });
-
     // 🎉 Celebration Service - load after 600ms
     this.deferredInit('CelebrationService', 600, async () => {
       const { initCelebrationService } = await import('./services/celebration.service.js');
@@ -1479,9 +1357,7 @@ class VoiceAIApp {
       const { initHumanizationBridge } = await import('./services/humanization-bridge.service.js');
       const { initProactiveOutreachUI } = await import('./ui/proactive-outreach.ui.js');
       const { initTeamInsightsUI } = await import('./ui/team-insights.ui.js');
-      const { initCrossTeamNotifications } =
-        await import('./services/cross-team-notifications.service.js');
-      const { initVoiceEvents } = await import('./services/voice-events.service.js');
+      const { startPerPersonStreams } = await import('./app/per-person-streams.js');
 
       initFerniEQ();
       initHumanizationBridge();
@@ -1493,12 +1369,8 @@ class VoiceAIApp {
       const { initVisualSystems } = await import('./app/visual-systems.js');
       initVisualSystems(appState.get('activePersona').id);
 
-      // Initialize cross-team notifications with userId if available
-      const userId = appState.get('deviceId');
-      if (userId) {
-        initCrossTeamNotifications(userId);
-        initVoiceEvents(userId);
-      }
+      // Insights and voice events wait for sign-in and use the authed uid, never the device id
+      startPerPersonStreams().catch((error) => log.warn('Per-person streams did not start', error));
 
       // Set up gentle check-in handler for significant concern detection
       this.addTrackedListener(document, 'ferni:gentle-checkin', ((e: CustomEvent) => {
@@ -1514,30 +1386,6 @@ class VoiceAIApp {
           messageUI.show(t('app.hereWithYou'), 'info', 3000);
         }
       }) as EventListener);
-    });
-
-    // ✨ Avatar Soul - load after 600ms
-    this.deferredInit('AvatarSoul', 600, async () => {
-      const { initAvatarSoul, avatarSoul } = await import('./ui/avatar-soul.ui.js');
-      initAvatarSoul();
-      this.addTrackedListener(document, 'ferni:conversation-turn', () => {
-        avatarSoul.recordInteraction(0.5);
-      });
-    });
-
-    // 🎬 Avatar Lamp - load after 700ms
-    this.deferredInit('AvatarLamp', 700, async () => {
-      const { initAvatarLamp, avatarLamp } = await import('./ui/avatar-lamp.ui.js');
-      initAvatarLamp();
-      if (typeof window !== 'undefined') {
-        (window as unknown as Record<string, unknown>).__avatarLamp = avatarLamp;
-      }
-    });
-
-    // 🌿 Ambient Life - load after 800ms
-    this.deferredInit('AmbientLife', 800, async () => {
-      const { initAmbientLife } = await import('./ui/ambient-life.ui.js');
-      initAmbientLife();
     });
 
     // 🌅 Mood Context - load after 400ms
@@ -1629,11 +1477,8 @@ class VoiceAIApp {
     // 🔔 Notifications UI - Proactive engagement notifications
     this.safeInit('NotificationsUI', () => initNotificationsUI());
 
-    // 🆕 New Feature UIs (v2)
-    this.safeInit('ConversationHistoryUI', () => initConversationHistoryUI());
+    // 🆕 New Feature UIs (v2) — heavy modal panels lazy-init on first open in panel-methods.ts
     this.safeInit('ActivityUI', () => initActivityUI());
-    this.safeInit('AnalyticsDashboardUI', () => initAnalyticsDashboardUI());
-    this.safeInit('CognitiveInsightsUI', () => initCognitiveInsightsUI());
 
     // 🔥 Ritual Builder - with persistence callbacks
     this.safeInit('RitualsService', () => initRitualsService());
@@ -1681,10 +1526,7 @@ class VoiceAIApp {
       });
     });
 
-    this.safeInit('PredictionTrackerUI', () => initPredictionTrackerUI());
-
-    // 📦 Data Export - callbacks are set by showDataExport (app/panel-methods.ts) on open
-    this.safeInit('DataExportUI', () => initDataExportUI());
+    // PredictionTrackerUI & DataExportUI lazy-init on first open in app/panel-methods.ts
     this.safeInit('OnboardingUI', () => initOnboardingUI());
     this.safeInit('PersonaTransitionUI', () => initPersonaTransitionUI());
     // 🎬 Cameo Roster - Team member pop-in/out in the roster
@@ -1985,7 +1827,7 @@ class VoiceAIApp {
       getSettingsMenuUI().show();
     });
     this.addTrackedListener(window, 'ferni:open-practices', () => {
-      void getSanctuaryUI().open();
+      void openSanctuary();
     });
     this.addTrackedListener(window, 'ferni:open-notifications', () => {
       void openNotificationSettings();
@@ -2094,7 +1936,7 @@ class VoiceAIApp {
     });
     this.addTrackedListener(window, 'ferni:open-sanctuary', () => {
       // The Sanctuary - immersive guided practices experience
-      void getSanctuaryUI().open();
+      void openSanctuary();
     });
     this.addTrackedListener(window, 'ferni:start-practice', async (e: Event) => {
       // Practice started from Sanctuary
@@ -2336,7 +2178,7 @@ class VoiceAIApp {
     setSelectedPersona(personaId);
 
     // Update theme persona colors
-    this.updatePersonaTheme(personaId);
+    applyPersonaTheme(personaId);
 
     // Update UI
     coachUI.updatePersona(persona);
@@ -2347,7 +2189,7 @@ class VoiceAIApp {
     thinkingUI.setPersona(personaId); // Persona-specific thinking messages
     avatarFeedback.setPersona(personaId); // Persona-specific idle behaviors
     setCommandsPersonaId(personaId); // Update guided practices for new persona
-    getSanctuaryUI().setPersonaId(personaId); // Update sanctuary for new persona
+    setSanctuaryPersona(personaId); // Update sanctuary for new persona
 
     // Play sound
     soundUI.play('switch');
@@ -2654,8 +2496,13 @@ class VoiceAIApp {
    */
   private setupServiceCallbacks(): void {
     // Connection service callbacks
+    const liveCall = {
+      endCall: () => this.performStandardDisconnect(),
+      connect: () => this.connect(),
+    };
     connectionService.setCallbacks({
       onStateChange: (state) => {
+        this.callOrchestrator.onConnectionState(state);
         // Update presence and waveform based on connection state
         if (state === 'connecting') {
           waveformUI.setThinking(true);
@@ -2675,25 +2522,17 @@ class VoiceAIApp {
 
       onAgentConnected: () => {
         const persona = appState.get('activePersona');
-        // No "{name} joined" toast: the face and the End call button announce him.
-
-        // Avatar reaction
-        presenceUI.bounce();
-
-        // 🎵 Play dramatic entrance sound when Ferni joins
-        soundUI.play('enter', 'arrival');
-
-        // 🎬 Expression: Excited greeting expression
-        ferniExpressions.heldPose('happy', 400);
-
-        // 🎭 NARRATIVE MAGIC: Trigger the full connection sequence!
-        // This orchestrates: glow pulse, haptics, celebration visual, ritual audio
         const isFirstConnection = !localStorage.getItem('voiceai_has_connected');
         if (isFirstConnection) {
           localStorage.setItem('voiceai_has_connected', 'true');
         }
+        // Single-writer arrival via call-machine + conductor (latched once per attempt).
+        if (this.callOrchestrator.onAgentConnected(persona.id, connectionService.getRoom())) return;
 
-        // Update narrative context with current persona
+        // Legacy fallback when the conductor has fallen back after repeated adapter errors
+        presenceUI.bounce();
+        soundUI.play('enter', 'arrival');
+        ferniExpressions.heldPose('happy', 400);
         updateNarrativeContext({
           personaId: persona.id as
             | 'ferni'
@@ -2705,29 +2544,22 @@ class VoiceAIApp {
             | 'nayan',
           totalConversations: isFirstConnection ? 0 : 1,
         });
-
-        // Play the appropriate story beat
-        // first_launch: Full welcome with ritual, haptics, glow
-        // connected: Standard connection celebration
         void playBeat(isFirstConnection ? 'first_launch' : 'connected');
-
-        // 🎭 Dispatch ferni:connected for Ritual Engine and other listeners
         document.dispatchEvent(new CustomEvent('ferni:connected'));
       },
 
       onAgentDisconnected: () => {
         if (wrapUpOwnsAgentLeaving()) return presenceUI.setSpeaking(false); // the goodbye or the reconnect prompt
-        messageUI.show(t('app.seeYouNextTime'), 'info', 2000);
         presenceUI.setSpeaking(false);
+        if (this.callOrchestrator.onAgentDisconnected()) return;
 
-        // 🎬 Expression: Warm farewell expression (soft, lingering)
+        messageUI.show(t('app.seeYouNextTime'), 'info', 2000);
         ferniExpressions.setExpression('empathetic', 400, 2000);
-
-        // 🎭 Dispatch ferni:disconnected for Ritual Engine
         document.dispatchEvent(new CustomEvent('ferni:disconnected'));
       },
 
       onDataMessage: (message) => {
+        this.callOrchestrator.onDataMessage(message);
         handleDataMessage(message);
         statsUI.incrementMessages();
       },
@@ -2851,11 +2683,6 @@ class VoiceAIApp {
         }
       },
 
-      // Connection quality monitoring disabled for clean UI
-      // onConnectionQuality: (latencyMs) => {
-      //   connectionQualityUI.updateFromLatency(latencyMs);
-      // },
-
       // connect() reports a failed attempt itself (one classified notice), so this only logs.
       onError: (error) => {
         log.error('Connection error:', error);
@@ -2867,6 +2694,7 @@ class VoiceAIApp {
         if (afterConversationEnd()) return void this.disconnect();
         log.warn('Call dropped unexpectedly', { reason });
         noteCallDropped();
+        this.callOrchestrator.onCallDropped(reason);
         void this.performStandardDisconnect().then(() =>
           showCallNotice(connectFailure('dropped'), { onRetry: () => void this.connect() })
         );
@@ -2874,11 +2702,11 @@ class VoiceAIApp {
       // Ferni's side ended with the caller still here (services/agent-drop-watch.ts)
       onAgentLost: () => {
         noteCallDropped();
-        showAgentLostPrompt({
-          endCall: () => this.performStandardDisconnect(),
-          connect: () => this.connect(),
-        });
+        showAgentLostPrompt(liveCall);
+        this.callOrchestrator.onAgentLost('agent_lost');
       },
+      // Ferni is here but none of his audio plays (services/audio-start-watch.ts)
+      onAudioNotStarted: () => showAudioNotStartedPrompt(liveCall),
     });
 
     // Handoff service callbacks
@@ -2887,17 +2715,13 @@ class VoiceAIApp {
     // FIX BUG: Store timeout ID for cleanup
     let handoffUITimeout: ReturnType<typeof setTimeout> | null = null;
 
-    handoffService.onHandoffStart((toPersona, _fromPersona) => {
+    handoffService.onHandoffStart((toPersona, fromPersona) => {
       log.debug('onHandoffStart:', { toPersona });
-
-      // Show shimmer effect on waveform
+      this.callOrchestrator.onHandoffStart(toPersona, fromPersona);
       waveformUI.setTransitioning(true);
-
-      // 🎬 Expression: Curious "thinking" expression during handoff
-      ferniExpressions.contemplation(1500);
-      // The progress indicator itself is ui/handoff-presence.ui.ts (heartbeat-driven).
-
-      // FIX BUG: Safety timeout - force hide UI after 20 seconds max
+      if (!this.callOrchestrator.isActive()) {
+        ferniExpressions.contemplation(1500);
+      }
       if (handoffUITimeout) clearTimeout(handoffUITimeout);
       handoffUITimeout = setTimeout(() => {
         log.warn('Safety timeout - forcing handoff UI cleanup');
@@ -2906,59 +2730,50 @@ class VoiceAIApp {
       }, 20000);
     });
 
-    // When handoff completes - agent is ready to speak
+    handoffService.onSoftOpenComplete((toPersona, fromPersona) => {
+      this.callOrchestrator.onHandoffSoftOpen(toPersona, fromPersona);
+    });
+
     handoffService.onHandoffComplete((toPersona) => {
       log.debug('onHandoffComplete:', { toPersona });
-
-      // FIX BUG: Clear safety timeout
+      this.callOrchestrator.onHandoffComplete(toPersona);
       if (handoffUITimeout) {
         clearTimeout(handoffUITimeout);
         handoffUITimeout = null;
       }
-
-      // End shimmer, return to normal
       waveformUI.setTransitioning(false);
-
-      // 🎬 Expression: New persona arrives with excited greeting
-      ferniExpressions.heldPose('happy', 500);
-
-      // Also make sure thinking is hidden
+      if (!this.callOrchestrator.isActive()) {
+        ferniExpressions.heldPose('happy', 500);
+      }
       thinkingUI.hide();
     });
 
-    // When handoff fails: hide indicator, restore persona (rollbackTo), show the error or decline
     handoffService.onHandoffFailed((error, targetPersona, rollbackTo, userMessage) => {
       log.error('onHandoffFailed:', { error, targetPersona, rollbackTo });
-      // FIX BUG: Clear safety timeout
+      this.callOrchestrator.onHandoffFailed(rollbackTo);
       if (handoffUITimeout) {
         clearTimeout(handoffUITimeout);
         handoffUITimeout = null;
       }
-
       waveformUI.setTransitioning(false);
-
-      // FIX AUDIT GAP #1: Restore waveform and other UI to rollback persona
       if (rollbackTo) {
         log.info('Restoring UI systems to rollback persona:', rollbackTo);
         waveformUI.setPersona(rollbackTo);
         gesturesUI.setCurrentPersona(rollbackTo);
-        this.updatePersonaTheme(rollbackTo);
+        applyPersonaTheme(rollbackTo);
       }
-
       thinkingUI.hide();
       if (userMessage) toast.show({ message: userMessage, duration: 6000 });
       else messageUI.show(t('app.handoffFailed'), 'error', 3000);
     });
 
-    // When handoff is cancelled - hide indicator
     handoffService.onHandoffCancelled((targetPersona, reason) => {
       log.info('onHandoffCancelled:', { targetPersona, reason });
-      // FIX BUG: Clear safety timeout
+      this.callOrchestrator.onHandoffCancelled();
       if (handoffUITimeout) {
         clearTimeout(handoffUITimeout);
         handoffUITimeout = null;
       }
-
       waveformUI.setTransitioning(false);
       thinkingUI.hide();
     });
@@ -2982,19 +2797,20 @@ class VoiceAIApp {
       // the motion and animated filter, which repaints every frame.
 
       // Update theme persona colors
-      this.updatePersonaTheme(newPersona.id);
+      applyPersonaTheme(newPersona.id);
 
       // Update all UI systems
       waveformUI.setPersona(newPersona.id);
       gesturesUI.setCurrentPersona(newPersona.id);
       statsUI.setPersona(newPersona.name);
       setCommandsPersonaId(newPersona.id); // Update guided practices for new persona
-      getSanctuaryUI().setPersonaId(newPersona.id); // Update sanctuary for new persona
+      setSanctuaryPersona(newPersona.id); // Update sanctuary for new persona
       // Particles disabled for cleaner look
       // void agentParticlesUI.setPersona(newPersona.id);
 
-      // Play switch sound
-      soundUI.play('switch');
+      if (!this.callOrchestrator.isActive()) {
+        soundUI.play('switch');
+      }
 
       // Show entrance phrase or welcome message
       if (enhanced.isFirstMeeting && enhanced.entrancePhrase) {
@@ -3202,6 +3018,7 @@ class VoiceAIApp {
     disposeSpeechEventDispatcher();
     disposeMoodContext();
     disposeWeatherEffects();
+    this.callOrchestrator.dispose();
     ferniExpressions.dispose();
 
     // Dispose ambient experience managers

@@ -81,13 +81,11 @@ import {
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parsePositiveInt, sendError, sendJSON } from './helpers.js';
+import { handleObservabilitySreRoutes, isAdminPath } from './observability-sre-routes.js';
 
 const log = createLogger({ module: 'ObservabilityAPI' });
 
-// ============================================================================
-// TOOL INTELLIGENCE OBSERVABILITY
-// Buffer for tool selection events (for dashboard and debugging)
-// ============================================================================
+// Tool intelligence event ring buffer (for dashboard and debugging)
 
 interface ToolIntelligenceEvent {
   type: string;
@@ -232,18 +230,8 @@ function getSemanticRoutingMetrics() {
   const aggregate = getAggregateMetrics();
   const { hourly } = getSemanticDashboardData();
 
-  // Learning metrics (corrections, etc.)
-  // Note: This is a simplified version - could be expanded with Firestore data
-  const learning = {
-    totalCorrections: 0,
-    correctionRate: 0,
-    recentCorrections: [] as Array<{
-      query: string;
-      predicted: string;
-      actual: string;
-      timestamp: string;
-    }>,
-  };
+  // No corrections store exists, so no correction counts are sent (#4069): the
+  // admin shows "not measured" rather than a zero.
 
   // A/B test status from agent evolution
   const evolution = getAgentEvolution();
@@ -252,7 +240,6 @@ function getSemanticRoutingMetrics() {
     id: string;
     name: string;
     status: string;
-    variants: number;
   }> = [];
 
   for (const state of evolutionStates.values()) {
@@ -261,7 +248,6 @@ function getSemanticRoutingMetrics() {
         id: exp.id,
         name: exp.name,
         status: exp.status,
-        variants: 2, // control + treatment
       });
     }
   }
@@ -310,7 +296,6 @@ function getSemanticRoutingMetrics() {
   return {
     aggregate,
     routingPaths,
-    learning,
     abTests,
     proactive,
     community,
@@ -521,14 +506,13 @@ export async function handleObservabilityRoutes(
   }
 
   // Rate limiting
-  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000 })) {
+  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60000, keyPrefix: 'observability' })) {
     return true;
   }
 
-  // Writes (clear) and the routing dashboard (every caller's routes) require admin access;
-  // other reads require a sign-in, and `viewer` decides what per-caller rows they may see
+  // Writes and admin-only observability routes require requireAdmin; others require requireAuth
   const viewer =
-    req.method === 'POST' || pathname === '/api/observability/routing-dashboard'
+    req.method === 'POST' || isAdminPath(pathname)
       ? await requireAdmin(req, res)
       : await requireAuth(req, res, { allowDevMode: true });
   if (!viewer) return true;
@@ -537,6 +521,8 @@ export async function handleObservabilityRoutes(
   const windowMinutes = getWindowMinutes(url);
 
   try {
+    if (await handleObservabilitySreRoutes(req, res, pathname, url)) return true;
+
     // GET /api/observability - Full snapshot
     if (pathname === '/api/observability' && req.method === 'GET') {
       const snapshot = observabilityHub.getSnapshot(windowMinutes);
@@ -593,7 +579,6 @@ export async function handleObservabilityRoutes(
           getHumanSignalMetrics,
           getAttributionMetrics,
         } = await import('../memory/dynamic/index.js');
-        const { getSyncStats } = await import('../memory/dynamic/firestore-spanner-sync.js');
         const { getDeepExtractionWorker } =
           await import('../memory/dynamic/deep-extraction-worker.js');
         const { isKnowledgeCaptureReady, isEntityStorePersistenceReady } =
@@ -601,7 +586,6 @@ export async function handleObservabilityRoutes(
 
         const dynamicMetrics = getDynamicMemoryMetrics();
         const stmStats = getSTMStats();
-        const syncStats = getSyncStats();
         const worker = getDeepExtractionWorker();
         const workerStats = worker?.getStats() ?? null;
         const workerHealth = worker?.getHealthStatus() ?? null;
@@ -617,7 +601,6 @@ export async function handleObservabilityRoutes(
           // Core dynamic memory metrics
           dynamicMemory: dynamicMetrics,
           stmBuffer: stmStats,
-          syncService: syncStats,
 
           // Deep extraction worker
           deepExtractionWorker: {
@@ -800,16 +783,6 @@ export async function handleObservabilityRoutes(
             percentage: aggregate.totalRoutes > 0 ? (count / aggregate.totalRoutes) * 100 : 0,
           }));
 
-        // Build corrections list (learning opportunities)
-        const corrections: Array<{
-          query: string;
-          predicted: string;
-          actual: string;
-          timestamp: string;
-        }> = [];
-        // Note: Corrections would come from a dedicated corrections store
-        // For now, this is a placeholder - corrections are tracked in the learning loop
-
         sendJSON(res, {
           // Summary cards
           summary: {
@@ -818,10 +791,8 @@ export async function handleObservabilityRoutes(
             avgLatencyMs: aggregate.avgLatencyMs,
             p95LatencyMs: aggregate.p95LatencyMs,
             cacheHitRate: `${(aggregate.cacheHitRate * 100).toFixed(1)}%`,
-            correctionRate:
-              learning.pendingExamples > 0
-                ? `${((learning.pendingExamples / Math.max(1, aggregate.totalRoutes)) * 100).toFixed(1)}%`
-                : '0%',
+            // A count of examples waiting to train on, not a correction rate
+            pendingLearningExamples: learning.pendingExamples,
             threatsBlocked: defense.inputsBlocked,
           },
 
@@ -855,9 +826,6 @@ export async function handleObservabilityRoutes(
 
           // Top routed tools
           topTools: toolCounts,
-
-          // Top corrections (learning opportunities)
-          topCorrections: corrections,
 
           // Defense system status
           defense: {

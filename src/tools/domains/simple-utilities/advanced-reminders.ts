@@ -4,7 +4,6 @@
  * Extended reminder capabilities beyond basic time-based reminders:
  * - Location-based reminders (geofencing)
  * - Recurring reminders with patterns
- * - Smart reminders that learn optimal timing
  *
  * These fill gaps identified in synthetic LLM testing.
  *
@@ -21,6 +20,7 @@ import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 import { createReminder, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
 import { formatStoredLocalTime, WallClock } from '../../../utils/time-zone.js';
 import { trustedUserId } from '../../registry/user-id-guard.js';
+import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
 
 const log = getLogger();
 
@@ -217,7 +217,7 @@ const locationReminderDef: ToolDefinition = {
       }),
       execute: async ({ message, locationName, address, triggerOn }, opts) => {
         const userId = trustedUserId(ctx, opts); // never a shared placeholder bucket (#2651)
-        log.info({ userId, locationName, triggerOn }, 'Creating location reminder');
+        log.info({ userId, triggerOn }, 'Creating location reminder'); // no place name (#4322)
         trackCapabilityUsage(userId, 'locationReminder');
 
         const reminder: LocationReminder = {
@@ -288,7 +288,7 @@ const listLocationRemindersDef: ToolDefinition = {
 // RECURRING REMINDER
 // ============================================================================
 
-const recurringReminderDef: ToolDefinition = {
+const recurringReminderDef: ToolDefinition = ownerMessageTool({
   id: 'recurringReminder',
   name: 'Recurring Reminder',
   description: 'Set a reminder that repeats on a schedule',
@@ -316,7 +316,7 @@ const recurringReminderDef: ToolDefinition = {
       }),
       execute: async ({ message, pattern, dayOfWeek, dayOfMonth, time }, opts) => {
         const userId = trustedUserId(ctx, opts);
-        log.info({ userId, pattern, time }, 'Creating recurring reminder');
+        log.info({ userId, pattern, timeLength: time.length }, 'Creating recurring reminder');
         trackCapabilityUsage(userId, 'recurringReminder');
 
         const parsedTime = parseTime(time);
@@ -391,7 +391,7 @@ const recurringReminderDef: ToolDefinition = {
       },
     });
   },
-};
+});
 
 // ============================================================================
 // LIST RECURRING REMINDERS
@@ -453,7 +453,7 @@ const cancelReminderDef: ToolDefinition = {
       }),
       execute: async ({ type, searchTerm }, opts) => {
         const userId = trustedUserId(ctx, opts);
-        log.info({ userId, type, searchTerm }, 'Cancelling reminder');
+        log.info({ userId, type, searchTermLength: searchTerm.length }, 'Cancelling reminder');
         trackCapabilityUsage(userId, 'cancelRecurringReminder');
 
         const searchLower = searchTerm.toLowerCase();

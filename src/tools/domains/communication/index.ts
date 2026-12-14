@@ -39,6 +39,7 @@ import type { ExternalService, ToolContext, ToolDefinition } from '../../registr
 
 // New rationalized outreach module
 import { getOutreachToolDefinitions } from './outreach/index.js';
+import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
 
 // Import distinct tool modules (kept separate)
 import { createCommunicationCoachingTools } from './communication-coaching.js';
@@ -90,7 +91,7 @@ function getSchedulingToolDefinitions(): ToolDefinition[] {
   const legacyTools = createCommunicationTools();
 
   return [
-    {
+    ownerMessageTool({
       id: 'scheduleReminder',
       name: 'Schedule Reminder',
       description:
@@ -110,7 +111,10 @@ function getSchedulingToolDefinitions(): ToolDefinition[] {
             contact: z.string().optional().describe('Phone/email for reminder'),
           }),
           execute: async (params) => {
-            log.info({ type: params.type, title: params.title }, '⏰ Schedule tool called');
+            log.info(
+              { type: params.type, titleLength: params.title.length },
+              '⏰ Schedule tool called'
+            );
 
             try {
               if (params.type === 'event') {
@@ -141,7 +145,7 @@ function getSchedulingToolDefinitions(): ToolDefinition[] {
             }
           },
         }),
-    },
+    }),
   ];
 }
 
@@ -313,7 +317,7 @@ const backgroundFollowUpDef: ToolDefinition = {
       }),
       execute: async ({ recipientName, recipientEmail, subject, message, context, channel }) => {
         const userId = ctx.userId || 'anonymous';
-        log.info({ userId, recipientName, channel }, 'Queueing background follow-up');
+        log.info({ userId, channel }, 'Queueing background follow-up');
 
         try {
           const { queueFollowup, followupBlocker } =

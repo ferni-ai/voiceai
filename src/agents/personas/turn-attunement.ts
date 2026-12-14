@@ -35,12 +35,14 @@
  */
 import type { llm } from '@livekit/agents';
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 import { ledgerRead } from './attune-ledger.js';
 import { hardNews } from './turn-candor.js';
 import { callerLaughed } from './turn-extras.js';
 import { lengthLearned } from './turn-length.js';
+import { pauseRequestNote } from './pause-request.js';
 import { callerMove, opinionAsk } from './turn-shape.js';
 
 const log = createLogger({ module: 'Attunement' });
@@ -193,16 +195,20 @@ function confident(voice: VoiceCue | undefined): VoiceCue | undefined {
  * until a turn that isn't low), their short answers or a flat voice. The voice
  * only ever breaks a tie with neutral; it never overrides what they said.
  * With `ledger` (ATTUNE_LEDGER) low, upbeat and mixed come from the evidence
- * ledger instead, and the voice never sets a state by itself.
+ * ledger instead, and the voice never sets a state by itself. With
+ * `ledger.sarcasm` (SARCASM_READ) a sarcastic latest turn is never read as
+ * excited: hurting words still win, else the ledger's read (mixed, or low).
  */
 export function readCaller(
   turns: string[],
   voice?: VoiceCue,
-  ledger?: { baselineWords?: number }
+  ledger?: { baselineWords?: number; sarcasm?: boolean }
 ): CallerState {
   if (ledger) {
-    const energy = ledgerRead(turns, voice, ledger.baselineWords).state;
-    return statesFromWords(turns) ?? energy ?? 'neutral';
+    const read = ledgerRead(turns, voice, ledger.baselineWords, {
+      stockSarcasm: ledger.sarcasm === true,
+    });
+    return statesFromWords(turns, read.sarcastic === true, true) ?? read.state ?? 'neutral';
   }
   return fromWords(turns) ?? fromVoice(voice) ?? 'neutral';
 }
@@ -211,11 +217,20 @@ function fromWords(turns: string[]): CallerState | undefined {
   return statesFromWords(turns) ?? energyFromWords(turns);
 }
 
-/** Every state but energy: laughing, happy news, hurting, hurried, distracted, playful. */
-function statesFromWords(turns: string[]): CallerState | undefined {
+/**
+ * Every state but energy: laughing, happy news, hurting, hurried, distracted,
+ * playful. `sarcastic` (SARCASM_READ): the latest turn is sarcasm, so its "best
+ * day" is not happy news. `excitedNow` (ATTUNE_LEDGER): only the latest turn is news (#3856).
+ */
+function statesFromWords(
+  turns: string[],
+  sarcastic = false,
+  excitedNow = false
+): CallerState | undefined {
   const now = turns.slice(-2).join(' ');
   const recent = turns.slice(-4).join(' ');
-  const excited = EXCITED.test(now) || (now.match(/!/g) ?? []).length >= 2;
+  const news = excitedNow ? (turns.at(-1) ?? '') : now;
+  const excited = !sarcastic && (EXCITED.test(news) || (news.match(/!/g) ?? []).length >= 2);
   // Laughing, or happy news with tears in it, is not grief.
   if (callerLaughed(now)) return 'playful';
   if (excited && !hardNews(now)) return 'excited';
@@ -428,7 +443,7 @@ export function attunementLine(
   return (
     `[Meet them where they are: ${READ[t.state]}${count}. ` +
     `This reply: ${parts.filter(Boolean).join('; ')}. ` +
-    `This outranks any ${cap ? 'length or ' : ''}extras above.]`
+    `This outranks any ${cap ? 'length or ' : ''}extras above, but not how the persona sounds.]`
   );
 }
 
@@ -444,13 +459,18 @@ export function attunementNote(
   session: object,
   options: { careful?: boolean; env?: Env } = {}
 ): string {
-  if (!attunementEnabled(options.env) || options.careful) return '';
+  if (options.careful) return '';
   const turns = callerTurns(chatCtx.items);
+  // PAUSE_REQUEST_WAIT=on: "hold on, let me think" gets the moment, not a question (pause-request.ts).
+  const pause = pauseRequestNote(turns.at(-1), options.env);
+  if (pause) return pause;
+  if (!attunementEnabled(options.env)) return '';
   if (turns.length === 0) return '';
   const { userData } = session as { userData?: { voiceEmotion?: VoiceCue } };
   const env = options.env ?? process.env;
   const ledger = attuneLedgerOn(env);
-  const state = readCaller(turns, userData?.voiceEmotion, ledger ? {} : undefined);
+  const sarcasm = flagOn('SARCASM_READ', env); // #4054, off: unchanged
+  const state = readCaller(turns, userData?.voiceEmotion, ledger ? { sarcasm } : undefined);
   if (env.ATTUNE !== 'all' && !(ledger ? LEDGER_STATES : ON_STATES).has(state)) return '';
   const target = targetFor(state, turns, ferniAskedLast(chatCtx.items));
   const withLength = attunedLengthOn(env);

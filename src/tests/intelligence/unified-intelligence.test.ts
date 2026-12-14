@@ -13,24 +13,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// Mock Firestore before importing modules
-vi.mock('firebase-admin', () => ({
-  apps: [],
-  initializeApp: vi.fn(),
-  firestore: vi.fn(() => ({
-    collection: vi.fn(() => ({
-      doc: vi.fn(() => ({
-        get: vi.fn(() => Promise.resolve({ exists: false, data: () => null })),
-        set: vi.fn(() => Promise.resolve()),
-        update: vi.fn(() => Promise.resolve()),
-      })),
-      where: vi.fn(() => ({
-        get: vi.fn(() => Promise.resolve({ empty: true, docs: [] })),
-      })),
-    })),
-  })),
-}));
-
 // Mock embeddings
 vi.mock('../../memory/embeddings.js', () => ({
   embed: vi.fn(async (text: string) => new Array(768).fill(0)),
@@ -50,7 +32,6 @@ import {
   initializeIntelligence,
   cleanupIntelligenceSession,
   getUnifiedIntelligence,
-  processTurnLearning,
   recordSignal,
   markProactiveInsightSurfaced,
 } from '../../agents/integrations/unified-intelligence-integration.js';
@@ -218,37 +199,6 @@ describe('Unified Intelligence System', () => {
   });
 
   // ============================================================================
-  // TURN LEARNING TESTS
-  // ============================================================================
-
-  describe('Turn Learning', () => {
-    it('should process turn learning without errors', () => {
-      expect(() => {
-        processTurnLearning({
-          userId: TEST_USER_ID,
-          sessionId: TEST_SESSION_ID,
-          turnNumber: 3,
-          transcript: 'I completed my morning routine today',
-          topics: ['routine', 'morning'],
-          emotion: 'satisfied',
-        });
-      }).not.toThrow();
-    });
-
-    it('should record insight reaction', () => {
-      expect(() => {
-        processTurnLearning({
-          userId: TEST_USER_ID,
-          sessionId: TEST_SESSION_ID,
-          turnNumber: 4,
-          transcript: "That's a great insight, thank you!",
-          reactionToInsight: 'positive',
-        });
-      }).not.toThrow();
-    });
-  });
-
-  // ============================================================================
   // PROACTIVE INSIGHT TESTS (Level 5)
   // ============================================================================
 
@@ -329,15 +279,6 @@ describe('Unified Intelligence System', () => {
 
       expect(turn1).toBeDefined();
       expect(turn1.context).toBeDefined();
-
-      // 3. Process learning from turn 1
-      processTurnLearning({
-        userId: TEST_USER_ID,
-        sessionId: TEST_SESSION_ID,
-        turnNumber: 1,
-        transcript: 'Good morning!',
-        emotion: 'neutral',
-      });
 
       // 4. Record domain signals from user activity
       recordHabitSignal(TEST_USER_ID, 'Morning Meditation', 'completed', {

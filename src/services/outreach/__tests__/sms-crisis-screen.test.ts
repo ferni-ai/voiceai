@@ -75,7 +75,16 @@ describe('readSmsCrisis: either read is enough, none is lowered', () => {
 });
 
 describe('smsCrisisReply: the flag', () => {
-  it('off (the default): no read, no reply', async () => {
+  it('off (pinned): no read, no reply', async () => {
+    vi.stubEnv('SMS_CRISIS_SCREEN', 'off');
+    const r = read(true);
+    expect(await smsCrisisReply('I want to kill myself', r)).toBeNull();
+    expect(r).not.toHaveBeenCalled();
+  });
+
+  it('the default (env unset): no read, no reply', async () => {
+    // Deleted, not set to '': the manifest default decides, not the suite's environment.
+    vi.stubEnv('SMS_CRISIS_SCREEN', undefined);
     const r = read(true);
     expect(await smsCrisisReply('I want to kill myself', r)).toBeNull();
     expect(r).not.toHaveBeenCalled();
@@ -184,6 +193,17 @@ describe('Twilio keywords (verify of 5ee374736)', () => {
     const sent = withCrisisReply(handler, SMS_CRISIS_REPLY, body);
     expect(sent.match(/<Message>/g)).toHaveLength(2);
     expect(sent.indexOf('unsubscribed')).toBeLessThan(sent.indexOf('988'));
+  });
+
+  it('with no handler reply (it threw), an opt-out still gets its confirmation, an opt-in does not', () => {
+    const optOut = withCrisisReply(undefined, SMS_CRISIS_REPLY, 'stop texting me. i want to die');
+    expect(optOut.match(/<Message>/g)).toHaveLength(2);
+    expect(optOut.indexOf('unsubscribed')).toBeLessThan(optOut.indexOf('988'));
+    // A crisis turn records no opt-in, so "resubscribed" would not be true.
+    // "Start!" is not Twilio's own START, so the app would confirm it.
+    expect(keywordReply(inboundKeyword('Start!'))).toMatch(/resubscribed/);
+    const optIn = withCrisisReply(undefined, SMS_CRISIS_REPLY, 'Start!');
+    expect(optIn).toBe(smsReplyTwiml(SMS_CRISIS_REPLY));
   });
 
   it('any other reply is replaced by 988', () => {

@@ -12,12 +12,23 @@ import { restaurantScript } from './restaurant.js';
 import { businessScript } from './business.js';
 import { personalScript } from './personal.js';
 import type { CallScriptTemplate, CallObjective, ResolvedContact } from '../types.js';
+import { callingPersonaName } from './calling-persona.js';
+
+export {
+  askingPersonaRecord,
+  callingPersonaName,
+  callingPersonaOf,
+  callingLead,
+} from './calling-persona.js';
 
 // ============================================================================
 // SCRIPT SELECTION
 // ============================================================================
 
 export type ScriptType = 'healthcare' | 'restaurant' | 'business' | 'personal';
+
+/** Marks a script that asks to pass things along; only such a call can decline (pass-along-declined). */
+export const PASS_ALONG_ASK_HEADING = '### Ask before passing it along';
 
 /**
  * Select the appropriate script based on contact and purpose
@@ -116,7 +127,8 @@ export function selectScript(
 export function buildCallScript(
   template: CallScriptTemplate,
   params: {
-    agentName: string;
+    /** The persona placing the call (calling-persona.ts); Ferni when unset. */
+    callingPersonaId?: string;
     userName: string;
     contactName: string;
     purpose: string;
@@ -126,7 +138,7 @@ export function buildCallScript(
   }
 ): string {
   const {
-    agentName,
+    callingPersonaId,
     userName,
     contactName,
     purpose,
@@ -135,6 +147,7 @@ export function buildCallScript(
     preferredTimes,
   } = params;
 
+  const agentName = callingPersonaName(callingPersonaId);
   const parts: string[] = [];
 
   // -------------------------------------------------------------------------
@@ -157,10 +170,17 @@ export function buildCallScript(
     template.identityDisclosure.replace('{agentName}', agentName).replace('{userName}', userName)
   );
 
-  // Recording consent if applicable
-  if (template.recordingConsentScript) {
-    parts.push('\n### Recording Consent');
-    parts.push(template.recordingConsentScript);
+  // Nothing is recorded: Ferni says what it passes on. Personal calls ask and honour a no;
+  // business calls just say it (owner, 2026-11-02).
+  if (template.passAlongScript) {
+    parts.push(template.passAlongAsks ? `\n${PASS_ALONG_ASK_HEADING}` : '\n### Passing it along');
+    parts.push(template.passAlongScript.replaceAll('{userName}', userName));
+    parts.push(
+      template.passAlongAsks
+        ? `If they say no, that's fine: still give them ${userName}'s message, kindly, and don't ` +
+            `press. ${userName} will only hear that they asked you not to pass anything along.`
+        : "Say it as a heads-up, not a question: don't ask if it's okay."
+    );
   }
 
   // HIPAA note if applicable
@@ -183,7 +203,8 @@ export function buildCallScript(
 
   // Additional context
   if (additionalContext) {
-    parts.push('\n### Additional Context');
+    // The user's own words: their "I" is them, never Ferni (outbound-call-context.ts)
+    parts.push(`\n### Additional Context (from ${userName}; their "I" means ${userName})`);
     parts.push(additionalContext);
   }
 
@@ -198,17 +219,17 @@ export function buildCallScript(
   // -------------------------------------------------------------------------
   parts.push('\n### Information to Gather');
   template.informationToGather.forEach((item) => {
-    parts.push(`- ${item}`);
+    parts.push(`- ${item.replaceAll('{userName}', userName)}`);
   });
 
   parts.push('\n### You MUST Confirm');
   template.mustConfirm.forEach((item) => {
-    parts.push(`- ${item}`);
+    parts.push(`- ${item.replaceAll('{userName}', userName)}`);
   });
 
   parts.push('\n### You MUST NOT');
   template.mustNotDo.forEach((item) => {
-    parts.push(`- ${item}`);
+    parts.push(`- ${item.replaceAll('{userName}', userName)}`);
   });
 
   // -------------------------------------------------------------------------

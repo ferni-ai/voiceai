@@ -153,7 +153,9 @@ async function updateStored(
     const list = capped(next);
     const pending = list.filter((w) => !w.scrubbed).map((w) => w.end);
     const keepUntil = pending.length ? null : Math.max(...list.map((w) => w.end + KEEP_MS));
-    const expireAt = keepUntil === null ? null : new Date(keepUntil);
+    // Never before a crisis quietUntil (CRISIS_QUIET_FROM_GATE, minor-care-shared-hold.ts)
+    const quiet = typeof data?.quietUntil === 'number' ? data.quietUntil : 0;
+    const expireAt = keepUntil === null ? null : new Date(Math.max(keepUntil, quiet));
     const unscrubbedSince = pending.length ? Math.min(...pending) : null;
     tx.set(ref, { windows: list, keepUntil, expireAt, unscrubbedSince }, { merge: true });
   });
@@ -208,6 +210,14 @@ export async function loadStoredHeldWindows(userId: string): Promise<{ unscrubbe
   const stored = storedWindows((await holdRef(userId).get()).data(), Date.now());
   for (const w of stored) noteHeldWindow(userId, w.start, w.end);
   return { unscrubbed: stored.some((w) => !w.scrubbed) };
+}
+
+/** Note the windows stored in a hold doc already read (readHoldDocStrict). No read here. */
+export function noteStoredHeldWindows(
+  userId: string,
+  data: Record<string, unknown> | undefined
+): void {
+  for (const w of storedWindows(data, Date.now())) noteHeldWindow(userId, w.start, w.end);
 }
 
 /** Purges of this doc's windows still unscrubbed (stored data; no read). */

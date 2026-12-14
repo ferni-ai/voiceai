@@ -12,7 +12,7 @@ final class AccessibilityAuditTests: XCTestCase {
         try XCTContext.runActivity(named: "\(screen) at \(size)") { _ in
             try app.performAccessibilityAudit(for: .all) { Self.handle($0, on: "\(screen) \(size)") }
         }
-        app.terminate()
+        app.quit()
     }
 
     /// Audit findings checked by hand and found not to be problems, each for one
@@ -34,9 +34,13 @@ final class AccessibilityAuditTests: XCTestCase {
         ("home|call", .contrast, "What Ferni remembers", "iPad sidebar row: #000000 on #faf7f2, 19.7:1."),
         ("home|call", .contrast, "Settings", "iPad sidebar row: #000000 on #faf7f2, 19.7:1."),
         ("call", .contrast, "Ferni · ", "Name chip: #5c544a on #f7f5ee, 6.8:1 (caption text needs 4.5)."),
+        ("consent", .contrast, "Terms",
+         "Consent link row: #3d5a45 on #faf8f5, 7.21:1; one short word in a full-width 44-pt row (0.8% text pixels) misleads the sampler (2026-11-06). ContrastTests guards the colour."),
         ("home|call", .textClipped, "Talk", "iPad sidebar row: the AX5 screenshot shows the full word."),
         ("home|call", .textClipped, "What Ferni remembers", "iPad sidebar row: wraps to three full lines at AX5 (screenshot)."),
         ("settings", .dynamicType, "Try again", "A system List button row; it scales at AX5 like the other rows."),
+        ("settings", .dynamicType, "Get help with your account",
+         "Account footer link; HelpLinksUITests.testAccountHelpGrowsWithTextSize proves it grows at AX5 (pinned, it stays 34 pt and fails)."),
     ]
 
     /// Every issue fails the test, named with its element so the log says what
@@ -62,7 +66,7 @@ final class AccessibilityAuditTests: XCTestCase {
         let plain = XCUIApplication.ferni(.call)
         XCTAssertTrue(Screen.call.ready(in: plain).waitForExistence(timeout: 20))
         XCTAssertEqual(plain.receivedSettings, "reduceMotion=false reduceTransparency=false")
-        plain.terminate()
+        plain.quit()
 
         for (motion, transparency) in [(true, false), (false, true)] {
             for screen in [Screen.call, .home] {
@@ -71,7 +75,7 @@ final class AccessibilityAuditTests: XCTestCase {
                 XCTAssertEqual(app.receivedSettings, "reduceMotion=\(motion) reduceTransparency=\(transparency)")
                 attachScreenshot("\(screen)-\(motion ? "reduce-motion" : "reduce-transparency")")
                 try app.performAccessibilityAudit(for: .all) { Self.handle($0, on: "\(screen) motion=\(motion) transparency=\(transparency)") }
-                app.terminate()
+                app.quit()
             }
         }
     }

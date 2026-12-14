@@ -9,6 +9,7 @@ import { coachFollowThroughMode } from '../../services/superhuman/commitment-fol
 import { markWinSurfaced, winForOpener, type Win } from '../../services/superhuman/wins.js';
 import { checkInsWithCalls } from '../../services/outreach/call-status.js';
 import { claimIfAsked, lineAsks } from './greeting-claim.js';
+import { markTopicRaised, raisesTopic, topicAlreadyRaised } from './greeting-topic-once.js';
 import { isPonderingOn } from '../../intelligence/pondering/pondering.js';
 import { markSurfaced } from '../../intelligence/pondering/pondering-reader.js';
 import { ponderingForOpener } from '../../intelligence/pondering/pondering-opener.js';
@@ -31,7 +32,7 @@ import {
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { takeRecentTextFacts } from './recent-texts-awareness.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
-import { calendarDaysSince, daysAgoInWords } from '../../utils/calendar-days.js';
+import { lastCallTimes, lastTalkedWords, type LastCallTimes } from './greeting-time.js';
 import * as notYet from './greeting-not-yet.js';
 import {
   MAX_TOPIC_CHARS,
@@ -51,6 +52,7 @@ import { launchDirection, takeCallLaunch } from '../shared/call-launch-hint.js';
 import { callNewsFor } from './call-news-opener.js';
 import { dateFor } from './greeting-date.js';
 import { firstThread } from './first-thread.js';
+import { firstNameOf } from '../../utils/caller-name.js';
 
 // Low-key on purpose: "warm" produced "Hey Sam! Good morning! So good
 // to hear your voice!" every call, and the exclamations made the voice
@@ -81,15 +83,21 @@ export const PLAYFUL_GREETING_DIRECTION = GREETING_DIRECTION.replace(
 export function greetingDirection(
   personaId: string,
   env: Env = process.env,
-  last: { topic?: string; tender?: boolean; firstCall?: boolean; unplaced?: boolean } = {},
+  last: {
+    topic?: string;
+    tender?: boolean;
+    firstCall?: boolean;
+    unplaced?: boolean;
+    locales?: readonly string[];
+  } = {},
   introAs?: string
 ): string {
   const playful = personaId === 'ferni' && flagOn('FERNI_PLAYFUL', env);
   const careful = last.tender === true || isHeavyMoment([last.topic]);
   const base = last.firstCall
-    ? stranger.STRANGER_GREETING_DIRECTION
+    ? stranger.easyStrangerDirection(stranger.STRANGER_GREETING_DIRECTION, env, last.locales)
     : last.unplaced
-      ? stranger.UNPLACED_GREETING_DIRECTION
+      ? stranger.easyStrangerDirection(stranger.UNPLACED_GREETING_DIRECTION, env, last.locales)
       : playful && !careful
         ? PLAYFUL_GREETING_DIRECTION
         : GREETING_DIRECTION;
@@ -209,18 +217,25 @@ export function partOfDayFor(hour: number): string {
 /** A greeting without exclamation marks: they make the voice sound hyped. */
 export function calmGreeting(text: string): string {
   return text
+    .replace(/,\s*!+/g, '.')
     .replace(/!+/g, '.')
     .replace(/\.\s*\?/g, '?')
     .replace(/\.{2,}/g, '.');
 }
 
 /** What the greeting knows about a returning caller. */
-export interface CallerHistory {
+export interface CallerHistory extends LastCallTimes {
   calls: number;
-  daysSince?: number;
   lastTopic?: string;
   /** Their first call (ISO), for the friendship anniversary. */
   firstContact?: string;
+}
+
+/** The history without last call's topic (LAST_TOPIC_ONCE: a hello already raised it). */
+function withoutTopic(history: CallerHistory | undefined): CallerHistory | undefined {
+  if (!history) return history;
+  const { lastTopic: _raised, ...rest } = history;
+  return rest;
 }
 
 /** The caller's history from their profile, or undefined for a first call. */
@@ -244,7 +259,7 @@ export function callerHistory(
     // Calendar days in their zone: "yesterday" means the calendar day, not 24-48 hours ago
     const last = new Date(profile.lastContact).getTime();
     if (Number.isFinite(last) && last <= now.getTime()) {
-      history.daysSince = calendarDaysSince(last, now, timeZone);
+      Object.assign(history, lastCallTimes(last, now, timeZone));
     }
   }
   const fc = profile.firstContact;
@@ -274,20 +289,20 @@ export function greetingFacts(
 ): Record<string, string> {
   // No time zone, no time of day: guessing it wrong is worse than leaving it out.
   const facts: Record<string, string> = partOfDay ? { 'time of day': partOfDay } : {};
-  if (userName) facts['their name'] = userName;
+  if (userName) facts['their name'] = firstNameOf(userName) ?? userName;
   if (checkIn) facts['something they said they would do'] = checkIn.slice(0, MAX_TOPIC_CHARS);
   if (win) facts['something they said they would do, and did'] = win.slice(0, MAX_TOPIC_CHARS);
   if (ponder)
     facts['something to ask about from an earlier call'] = ponder.slice(0, MAX_TOPIC_CHARS);
   if (!history) return facts;
   facts['how well you know each other'] = `${history.calls} calls so far`;
-  if (history.daysSince !== undefined)
-    facts['last time you talked'] = daysAgoInWords(history.daysSince);
+  const lastTalked = lastTalkedWords(history);
+  if (lastTalked !== undefined) facts['last time you talked'] = lastTalked;
   if (history.lastTopic) facts['what you talked about last time'] = history.lastTopic;
   return facts;
 }
 
-export { firstTalkNote } from '../../services/identity/returning-caller.js';
+export { firstTalkNote } from './first-call-stranger.js';
 
 /** Agent setup knows the profile, the greeting needs it: handed over per session. */
 const pendingHistory = new Map<string, CallerHistory>();
@@ -304,6 +319,8 @@ export function takeCallerHistory(sessionId: string): CallerHistory | undefined 
 
 export interface GreetingUserData {
   callerTimezone?: string;
+  /** The call's language tags (metadata-parser.ts callLocales): STRANGER_GREETING_EASY is English-only. */
+  callerLocales?: readonly string[];
   userName?: string;
   userId?: string;
   isReturningUser?: unknown;
@@ -345,6 +362,8 @@ export async function directedGreeting(
     });
     return calmGreeting(directed.text);
   }
+  // LAST_TOPIC_ONCE: an earlier hello already raised last time's topic (greeting-topic-once.ts).
+  const raised = inTime(topicAlreadyRaised(userData?.userId, history?.lastTopic));
   // Not gated on history: the profile behind it can still be loading.
   const [openCheckIn, openWin, pondered, anniversary, isNew, introName, letter, news, date] =
     await Promise.all([
@@ -379,7 +398,8 @@ export async function directedGreeting(
   const introAs = unknown ? undefined : introName;
   if (introAs) log.info({ sessionId, personaId }, 'First call: the hello says who is calling');
   // Nothing still ahead, and nothing from before on a same-day return (greeting-not-yet.ts).
-  const hold = notYet.openingRestraint(history, userData?.callerTimezone);
+  const told = (await raised) ? withoutTopic(history) : history;
+  const hold = notYet.openingRestraint(told, userData?.callerTimezone);
   const dueCheckIn = hold.allows(openCheckIn) ? openCheckIn : undefined;
   const launched = launchDirection(takeCallLaunch(sessionId)); // CALL_LAUNCH_CONTEXT: their reason
   // What decides the call, if anything (first-thread.ts): their reason, news, a letter, a date.
@@ -400,10 +420,11 @@ export async function directedGreeting(
         personaId,
         process.env,
         {
-          topic: history?.lastTopic,
+          topic: told?.lastTopic,
           tender: careful,
           firstCall,
           unplaced,
+          locales: userData?.callerLocales,
         },
         introAs
       )) +
@@ -430,22 +451,26 @@ export async function directedGreeting(
         win?.text
       ),
       ...(unknown ? {} : takeRecentTextFacts(sessionId)), // not for a caller not recognised
-      ...(firstCall ? stranger.FIRST_CALL_FACTS : {}),
+      ...(firstCall ? stranger.firstCallFacts() : {}),
       ...newsNow?.facts,
       ...dateNow?.facts,
     },
     fallback: introAs ? firstCallFallback(userData?.userName, introAs) : scripted,
     urgency: 'now',
     maxChars: 140,
-    rejectIf: unplaced ? greetsAsFriend : firstCall ? stranger.impliesSharedPast : undefined,
+    rejectIf: unplaced ? greetsAsFriend : firstCall ? stranger.strangerHelloRejects : undefined,
   });
   const spoken = unknown ? directed.text : afterAsking(directed, scripted, ask);
   if (party && directed.source === 'actor' && lineSaysAnniversary(spoken, party)) party.mark();
   if (letterNow && directed.source === 'actor' && lineOffersLetter(spoken)) letterNow.mark();
   // One follow-up per call opener (greeting-claim.ts): the first recall note won't ask it again.
   if (!unknown && userData?.userId && directed.source === 'actor' && spoken === directed.text) {
-    const threads = { checkIn, pondered: ask?.text, lastTopic: history?.lastTopic };
-    claimIfAsked(userData.userId, spoken, { ...threads, userName: userData.userName });
+    const threads = { checkIn, pondered: ask?.text, lastTopic: told?.lastTopic };
+    claimIfAsked(userData.userId, spoken, { ...threads, userName: userData.userName }, sessionId);
+    // Only a topic the hello was given: a same-day return or a date still ahead holds it back.
+    const given = hold.history?.lastTopic;
+    if (given && raisesTopic(spoken, given, userData.userName))
+      void markTopicRaised(userData.userId, given);
   }
   if (dateNow && directed.source === 'actor') dateNow.commit(spoken); // the winner, if it said it
   return calmGreeting(spoken);
