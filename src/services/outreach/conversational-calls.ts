@@ -200,7 +200,7 @@ export async function scheduleProactiveCall(request: ProactiveCallRequest): Prom
     if (quiet) log.info({ userId, callId }, 'Call delayed due to quiet hours');
     const scheduledFor = quiet && hours ? hours.until : requestedFor;
     const later = await handoff.deferLater(request, scheduledFor); // PENDING_CALLS_VIA_DEFERRED
-    if (later) return { success: true, callId: later, status: 'scheduled' };
+    if (later) return later;
     const enhancedSSML = enhanceSSMLForCall(ssml, personaId);
 
     const scheduledCall: ScheduledCall = {
@@ -213,33 +213,34 @@ export async function scheduleProactiveCall(request: ProactiveCallRequest): Prom
       reason,
       scheduledFor: scheduledFor.toISOString(),
       status: 'pending',
-      attempts: request.attempts ?? 0,
+      attempts: handoff.priorAttempts(request),
       maxAttempts: 3,
       createdAt: new Date().toISOString(),
       retry: handoff.retryOptions(request),
     };
     carryOwnCallMe(request, scheduledCall); // the dial re-check (initiateCall) knows it too
     await saveScheduledCall(scheduledCall);
-
-    // If scheduled for now or past, initiate immediately
-    if (!quiet && scheduledFor.getTime() <= Date.now()) {
-      return await initiateCall(scheduledCall, {
-        maxDuration,
-        enableConversation,
-        voicemailFallback,
-      });
-    }
-
-    log.info(
-      { userId, callId, scheduledFor: scheduledFor.toISOString() },
-      'Proactive call scheduled'
-    );
-
-    return { success: true, callId, status: 'scheduled' };
+    const options = { maxDuration, enableConversation, voicemailFallback };
+    return await dialNowOrLater(scheduledCall, scheduledFor, quiet, options);
   } catch (error) {
     log.error({ error: String(error), userId }, 'Failed to schedule proactive call');
     return { success: false, error: String(error) };
   }
+}
+
+/** A saved call due now (and not held for quiet hours) is dialled now; otherwise it stays scheduled. */
+async function dialNowOrLater(
+  call: ScheduledCall,
+  scheduledFor: Date,
+  quiet: boolean,
+  options: Parameters<typeof initiateCall>[1]
+): Promise<CallResult> {
+  if (!quiet && scheduledFor.getTime() <= Date.now()) return initiateCall(call, options);
+  log.info(
+    { userId: call.userId, callId: call.id, scheduledFor: scheduledFor.toISOString() },
+    'Proactive call scheduled'
+  );
+  return { success: true, callId: call.id, status: 'scheduled' };
 }
 
 /** Initiate an outbound call using Twilio + LiveKit */

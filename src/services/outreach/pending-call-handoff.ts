@@ -17,7 +17,7 @@
  */
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ProactiveCallRequest, ScheduledCall } from './conversational-calls.js';
+import type { CallResult, ProactiveCallRequest, ScheduledCall } from './conversational-calls.js';
 import { markedCrisisCallMe } from './held-call.js';
 import { deferredCallRequest } from './outreach-pause.js';
 
@@ -64,14 +64,17 @@ async function handOff(request: ProactiveCallRequest, at: Date): Promise<string>
   return (await deferCall(request.userId, call, decision)).id;
 }
 
-/** Flag on: a call due later waits in deferred_calls (its id), never as a 'pending' row. */
+/** Flag on: a call due later waits in deferred_calls (scheduled, under the deferral's id), never as a 'pending' row. */
 export async function deferLater(
   request: ProactiveCallRequest,
   at: Date
-): Promise<string | undefined> {
+): Promise<CallResult | undefined> {
   if (!handoffEnabled() || at.getTime() <= Date.now()) return undefined;
-  return handOff(request, at);
+  return { success: true, callId: await handOff(request, at), status: 'scheduled' };
 }
+
+/** The dials that already failed: a retry carries them, a new call has none. */
+export const priorAttempts = (request: ProactiveCallRequest): number => request.attempts ?? 0;
 
 async function fail(
   call: ScheduledCall,
