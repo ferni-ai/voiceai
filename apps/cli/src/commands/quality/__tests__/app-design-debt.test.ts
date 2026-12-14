@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   appDesignDebtRegressions,
-  loweredAppDesignDebt,
   measureAppSources,
   type AppDesignDebt,
 } from '../app-design-debt.js';
+import { loweredCounters } from '../counter-ratchet.js';
 
 const CSS = `
 /* #123456 and !important in a comment do not count */
@@ -57,7 +57,7 @@ describe('app design debt', () => {
 
   it('only ever lowers the baseline', () => {
     const base = debt();
-    const next = loweredAppDesignDebt(base, { ...base, colourLiterals: 1, importantTotal: 9 });
+    const next = loweredCounters(base, { ...base, colourLiterals: 1, importantTotal: 9 });
     expect(next.colourLiterals).toBe(1);
     expect(next.importantTotal).toBe(2);
   });

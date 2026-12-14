@@ -21,6 +21,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { dirname, join, relative } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 
+import { loweredCounters, risenCounters } from './counter-ratchet.js';
 import { colourLiterals, stripComments, type Source } from './website-theme-debt.js';
 
 const BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'app-design-debt-baseline.json');
@@ -107,20 +108,10 @@ export function measureAppDesignDebt(repoRoot = process.cwd()): AppDesignDebt {
 
 /** What rose above the baseline. Empty when the change may land. */
 export function appDesignDebtRegressions(base: AppDesignDebt, now: AppDesignDebt): string[] {
-  return (Object.keys(now) as Array<keyof AppDesignDebt>)
-    .filter((k) => now[k] > (base[k] ?? 0))
-    .map(
-      (k) =>
-        `App design debt "${k}" rose ${base[k] ?? 0} → ${now[k]}: use a design token (see app-design-debt.ts).`
-    );
-}
-
-/** The baseline lowered to wherever things now stand better; never raised. */
-export function loweredAppDesignDebt(base: AppDesignDebt, now: AppDesignDebt): AppDesignDebt {
-  const out = { ...base };
-  for (const k of Object.keys(base) as Array<keyof AppDesignDebt>)
-    out[k] = Math.min(base[k], now[k]);
-  return out;
+  return risenCounters<keyof AppDesignDebt>(base, now).map(
+    ({ key, from, to }) =>
+      `App design debt "${key}" rose ${from} → ${to}: use a design token (see app-design-debt.ts).`
+  );
 }
 
 /** The ratchet's check: measures, prints one line, and returns the regressions. */
@@ -139,7 +130,7 @@ function main(): void {
     const base = args.includes('--init')
       ? now
       : (JSON.parse(readFileSync(BASELINE, 'utf8')) as AppDesignDebt);
-    const next = loweredAppDesignDebt(base, now);
+    const next = loweredCounters<keyof AppDesignDebt>(base, now);
     writeFileSync(BASELINE, `${JSON.stringify(next, null, 1)}\n`);
     process.stdout.write(`App design debt baseline: ${JSON.stringify(next)}\n`);
     return;
