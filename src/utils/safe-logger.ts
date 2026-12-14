@@ -304,7 +304,9 @@ export function flushLogs(
   return new Promise((resolve) => {
     sink.flush((error) => {
       if (error) process.stderr.write(`log flush failed: ${String(error)}\n`);
-      void Promise.all(dests.map((d) => drained(d, waitMs))).then(() => resolve());
+      const waits: Array<Promise<void>> = [];
+      for (const d of dests) waits.push(drained(d, waitMs));
+      void Promise.all(waits).then(() => resolve());
     });
   });
 }

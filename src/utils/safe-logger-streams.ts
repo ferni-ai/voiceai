@@ -93,9 +93,9 @@ export interface FlushedDest {
 }
 
 /** Resolves once `dest` has no write in flight, or after waitMs. */
-export function drained(dest: FlushedDest, waitMs: number): Promise<void> {
-  if (dest._writing === false) return Promise.resolve();
-  return new Promise((resolve) => {
+export async function drained(dest: FlushedDest, waitMs: number): Promise<void> {
+  if (dest._writing === false) return;
+  await new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, waitMs);
     dest.once('drain', () => {
       clearTimeout(timer);
