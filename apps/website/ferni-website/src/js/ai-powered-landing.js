@@ -105,6 +105,24 @@
     return id;
   }
 
+  /**
+   * An element holding `text` as plain text. What the server sends back can come from the
+   * model, which writes whatever a visitor's question steers it to, so it is never parsed as
+   * HTML: a `<script>` or `<img onerror>` in an answer shows as those characters (#3694).
+   */
+  function textElement(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    el.textContent = text === undefined || text === null ? '' : String(text);
+    return el;
+  }
+
+  /** Replaces what `el` shows with `children` (built with textElement or static markup). */
+  function showOnly(el, children) {
+    el.textContent = '';
+    children.forEach((child) => el.appendChild(child));
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // OFFLINE-FIRST FALLBACKS
   // World-class experience: works beautifully without backend, better with it
@@ -357,14 +375,15 @@
       });
 
       if (result) {
-        responseArea.innerHTML = `
-          <blockquote class="team-card__preview-quote">
-            <p>"${result.response}"</p>
-          </blockquote>
-          <div class="team-card__preview-traits">
-            ${result.traits.map((t) => `<span class="trait">${t}</span>`).join('')}
-          </div>
-        `;
+        const quote = document.createElement('blockquote');
+        quote.className = 'team-card__preview-quote';
+        quote.appendChild(textElement('p', '', `"${result.response ?? ''}"`));
+        const traits = document.createElement('div');
+        traits.className = 'team-card__preview-traits';
+        (Array.isArray(result.traits) ? result.traits : []).forEach((t) =>
+          traits.appendChild(textElement('span', 'trait', t))
+        );
+        showOnly(responseArea, [quote, traits]);
       } else {
         responseArea.innerHTML =
           '<p class="team-card__preview-error">Could not get response. Try again?</p>';
@@ -753,36 +772,38 @@
       });
 
       if (result) {
-        responseEl.innerHTML = `
-          <div class="smart-faq__answer">
-            <p>${result.answer}</p>
-            ${
-              result.confidence < 0.7
-                ? '<p class="smart-faq__disclaimer">Not sure about this one? <a href="https://app.ferni.ai">Ask me directly in the app</a>.</p>'
-                : ''
-            }
-          </div>
-          ${
-            result.relatedQuestions?.length
-              ? `
-            <div class="smart-faq__related">
-              <p>Related questions:</p>
-              <ul>
-                ${result.relatedQuestions.map((q) => `<li><button class="smart-faq__related-btn">${q}</button></li>`).join('')}
-              </ul>
-            </div>
-          `
-              : ''
-          }
-        `;
-
-        // Bind related question buttons
-        responseEl.querySelectorAll('.smart-faq__related-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            input.value = btn.textContent;
-            this.askQuestion(input, responseEl);
+        const answer = document.createElement('div');
+        answer.className = 'smart-faq__answer';
+        answer.appendChild(textElement('p', '', result.answer));
+        if (result.confidence < 0.7) {
+          // Our own fixed text and link, not the model's: the link stays a link.
+          const disclaimer = textElement('p', 'smart-faq__disclaimer', 'Not sure about this one? ');
+          const link = textElement('a', '', 'Ask me directly in the app');
+          link.href = 'https://app.ferni.ai';
+          disclaimer.append(link, '.');
+          answer.appendChild(disclaimer);
+        }
+        const shown = [answer];
+        const related = Array.isArray(result.relatedQuestions) ? result.relatedQuestions : [];
+        if (related.length) {
+          const box = document.createElement('div');
+          box.className = 'smart-faq__related';
+          box.appendChild(textElement('p', '', 'Related questions:'));
+          const list = document.createElement('ul');
+          related.forEach((q) => {
+            const btn = textElement('button', 'smart-faq__related-btn', q);
+            btn.addEventListener('click', () => {
+              input.value = btn.textContent;
+              this.askQuestion(input, responseEl);
+            });
+            const item = document.createElement('li');
+            item.appendChild(btn);
+            list.appendChild(item);
           });
-        });
+          box.appendChild(list);
+          shown.push(box);
+        }
+        showOnly(responseEl, shown);
       } else {
         responseEl.innerHTML =
           '<p class="smart-faq__error">Could not get an answer. Try rephrasing?</p>';
