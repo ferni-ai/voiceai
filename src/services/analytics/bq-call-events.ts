@@ -45,7 +45,7 @@ export function adoptCallerId(session: CallSession, userId?: string, env: Env = 
 
 /**
  * The first MAX_LIST names, sorted, so more experiment flags on than the flags column holds
- * still writes the row. Uncapped, a call with 201 flags on lost its whole row (#4402).
+ * still writes the row. Uncapped, a call with more than MAX_LIST flags on lost its whole row (#4402).
  */
 function fitColumn(names: string[]): string[] {
   return [...names].sort().slice(0, MAX_LIST);

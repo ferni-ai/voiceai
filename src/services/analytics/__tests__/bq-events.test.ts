@@ -21,6 +21,7 @@ import { GoogleAuth } from 'google-auth-library';
 
 import {
   BQ_TABLES,
+  MAX_LIST,
   bqEnv,
   bqHash,
   buildRow,
@@ -131,9 +132,10 @@ describe('buildRow (the allowlist)', () => {
       const built = buildRow('call_events', { event_type: 'e', flags });
       return 'refused' in built ? built.refused : 'built';
     };
-    expect(refusedWhy(Array.from({ length: 201 }, () => 'WRAP_UP'))).toBe(
-      'value of flags (array of 201)'
+    expect(refusedWhy(Array.from({ length: MAX_LIST + 1 }, () => 'WRAP_UP'))).toBe(
+      `value of flags (array of ${MAX_LIST + 1})`
     );
+    expect(refusedWhy(Array.from({ length: 260 }, () => 'WRAP_UP'))).toBe('built');
     expect(refusedWhy(['WRAP_UP', { secret: 'pat@example.com' }])).toBe(
       'value of flags (array of 2, has a object)'
     );
@@ -334,7 +336,7 @@ describe('emitEvent and flushing', () => {
       .slice(from)
       .filter(([, msg]) => msg === `BigQuery events: row refused (${table})`)
       .map(([ctx]) => ctx as { table: string; why: string; refused: number });
-  const tooMany = Array.from({ length: 201 }, () => 'WRAP_UP');
+  const tooMany = Array.from({ length: MAX_LIST + 1 }, () => 'WRAP_UP');
   const refuseCallEvent = () =>
     expect(emitEvent('call_events', { event_type: 'call_end', flags: tooMany }, {}, ON)).toBe(
       false
@@ -351,7 +353,7 @@ describe('emitEvent and flushing', () => {
     expect(lines.map((l) => l.refused)).toEqual([1, 4]);
     expect(lines[0]).toEqual({
       table: 'call_events',
-      why: 'value of flags (array of 201)',
+      why: `value of flags (array of ${MAX_LIST + 1})`,
       refused: 1,
     });
     expect(refusedLines('turn_metrics', from).map((l) => l.refused)).toEqual([1]);

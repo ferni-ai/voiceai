@@ -15,7 +15,7 @@ vi.mock('../../../utils/safe-logger.js', () => ({
 }));
 
 import { FLAG_MANIFEST, type FlagName } from '../../../config/flag-manifest.js';
-import { bqHash, flushBqEvents, setBqTransportForTests } from '../bq-events.js';
+import { bqHash, flushBqEvents, MAX_LIST, setBqTransportForTests } from '../bq-events.js';
 import { callSummary, onExperimentFlags } from '../bq-call-events.js';
 import {
   endCall,
@@ -99,21 +99,21 @@ describe('call_events from the call-quality monitor', () => {
       await flushBqEvents();
     };
 
-    it('201 or more flags still write the row: the first 200 names, sorted', async () => {
-      expect(experiments.length).toBeGreaterThan(210);
+    it(`${MAX_LIST + 1} or more flags still write the row: the first ${MAX_LIST} names, sorted`, async () => {
+      expect(experiments.length).toBeGreaterThan(MAX_LIST + 10);
       const from = warn.mock.calls.length;
-      await endWith('RM_CAP0', experiments.slice(0, 210).reverse());
+      await endWith('RM_CAP0', experiments.slice(0, MAX_LIST + 10).reverse());
       expect(rows).toHaveLength(1);
-      expect(rows[0]?.flags).toEqual(experiments.slice(0, 200));
+      expect(rows[0]?.flags).toEqual(experiments.slice(0, MAX_LIST));
       const refused = warn.mock.calls
         .slice(from)
         .filter(([, msg]) => String(msg).startsWith('BigQuery events: row refused'));
       expect(refused).toEqual([]);
     });
 
-    it('exactly 200 flags are kept whole', async () => {
-      await endWith('RM_CAP1', experiments.slice(0, 200).reverse());
-      expect(rows[0]?.flags).toEqual(experiments.slice(0, 200));
+    it(`exactly ${MAX_LIST} flags are kept whole`, async () => {
+      await endWith('RM_CAP1', experiments.slice(0, MAX_LIST).reverse());
+      expect(rows[0]?.flags).toEqual(experiments.slice(0, MAX_LIST));
     });
 
     it('a short list is kept, sorted', async () => {
