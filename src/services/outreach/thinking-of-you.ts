@@ -452,7 +452,10 @@ export class ThinkingOfYouEngine {
   /**
    * Select the best persona for this outreach
    */
-  private selectPersona(trigger: ThinkingOfYouTrigger, context: UserOutreachContext): ThinkingOfYouPersonaId {
+  private selectPersona(
+    trigger: ThinkingOfYouTrigger,
+    context: UserOutreachContext
+  ): ThinkingOfYouPersonaId {
     // Default mapping - Ferni handles most care-based outreach
     const triggerPersonaMap: Record<ThinkingOfYouTrigger, ThinkingOfYouPersonaId> = {
       random_kindness: 'ferni',

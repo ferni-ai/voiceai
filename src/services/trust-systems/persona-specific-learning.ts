@@ -202,7 +202,10 @@ function getOrCreateMemory(userId: string, personaId: TrustLearningPersonaId): P
   return memory;
 }
 
-export function getPersonaMemory(userId: string, personaId: TrustLearningPersonaId): PersonaMemory | null {
+export function getPersonaMemory(
+  userId: string,
+  personaId: TrustLearningPersonaId
+): PersonaMemory | null {
   return personaMemories.get(getMemoryKey(userId, personaId)) || null;
 }
 
@@ -423,7 +426,10 @@ function receiveSharedInsight(
 /**
  * Get insights shared with a persona
  */
-export function getSharedInsights(userId: string, personaId: TrustLearningPersonaId): ShareableInsight[] {
+export function getSharedInsights(
+  userId: string,
+  personaId: TrustLearningPersonaId
+): ShareableInsight[] {
   const memory = getPersonaMemory(userId, personaId);
   if (!memory) return [];
 
