@@ -25,7 +25,7 @@ const log = createLogger({ module: 'PendingCallHandoff' });
 
 const MINUTE_MS = 60 * 1000;
 /** The wait before the second and the third dial. */
-export const RETRY_BACKOFF_MS = [10 * MINUTE_MS, 30 * MINUTE_MS] as const;
+const RETRY_BACKOFF_MS = [10 * MINUTE_MS, 30 * MINUTE_MS] as const;
 
 export type TwilioCallStatus =
   'queued' | 'ringing' | 'in-progress' | 'completed' | 'busy' | 'failed' | 'no-answer' | 'canceled';
