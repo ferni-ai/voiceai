@@ -91,10 +91,8 @@ const PENDING_3215B: Record<string, string[]> = {
   ],
   'src/memory/knowledge-graph/storage/thread-store.ts': ['topic: thread.topic'],
   'src/personas/bundles/ferni/superhuman-memory-integration.ts': ['topic: insight.topic'],
-  'src/services/concierge/outreach/phone-caller.ts': ['summary: result.summary'],
   'src/services/creative-you/intelligent-curator.ts': ['this.userContext.recentTopics.slice('],
   'src/services/goal-outreach-integration.ts': ['title: goal.title'],
-  'src/services/identity/google-calendar-oauth.ts': ['summary: event.summary'],
   'src/services/outreach/context-aggregator.ts': [
     'description: win.description',
     'description: struggle.description',
@@ -122,10 +120,6 @@ const PENDING_3215B: Record<string, string[]> = {
     'event: event.description',
   ],
   'src/services/persona/per-persona-relationship.ts': ['data?.frequentTopics.slice('],
-  'src/services/superhuman/commitment-keeper.ts': [
-    'commitment: commitment.summary',
-    'summary: commitment.summary',
-  ],
   'src/services/superhuman/relationship-network.ts': ['personName: newPerson.name'],
   'src/services/superhuman/semantic-intelligence/relationship-graph.ts': ['person: person.name'],
   'src/tools/domains/communication/outreach/multi-outreach.ts': [

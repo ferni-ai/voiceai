@@ -173,13 +173,7 @@ export const PENDING_4619: Record<string, string[]> = {
     'genre',
   ],
   'src/tools/domains/proactive/coaching/proactive-coaching.ts': ['reason', 'details'],
-  'src/tools/domains/proactive/index.ts': [
-    'summary',
-    'commitmentSummary',
-    'trigger',
-    'action',
-    'topic',
-  ],
+  'src/tools/domains/proactive/index.ts': ['trigger', 'action', 'topic'],
   'src/tools/domains/procrastination/index.ts': [
     'task',
     'task',
