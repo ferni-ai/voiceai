@@ -70,8 +70,14 @@ describe('Developer Platform E2E', () => {
 
   describe('API Route Registration', () => {
     it('should have v2 developers routes registered in server', () => {
-      const serverPath = path.join(process.cwd(), 'src/servers/api/index.ts');
-      const serverContent = fs.readFileSync(serverPath, 'utf-8');
+      const serverContent = [
+        'src/servers/api/index.ts',
+        'src/servers/api/api-routes-engagement.ts',
+        'src/servers/api/api-routes-core.ts',
+        'src/servers/api/api-routes-platform.ts',
+      ]
+        .map((f) => fs.readFileSync(path.join(process.cwd(), f), 'utf-8'))
+        .join('\n');
 
       // Check v2 routes are imported and registered
       expect(serverContent).toContain('handleV2Routes');

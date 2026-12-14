@@ -197,9 +197,7 @@ const SAMPLES: Record<string, string> = { provider: 'oura', platform: 'oura' };
 
 function stripComments(src: string): string {
   // A block comment starts after whitespace or punctuation, so `image/*` in markup isn't one.
-  return src
-    .replace(/(^|[\s;{}(),])\/\*[\s\S]*?\*\//g, '$1')
-    .replace(/^\s*\/\/.*$/gm, '');
+  return src.replace(/(^|[\s;{}(),])\/\*[\s\S]*?\*\//g, '$1').replace(/^\s*\/\/.*$/gm, '');
 }
 
 function resolveTemplate(raw: string, src: string): string {
@@ -322,7 +320,16 @@ async function isServed(method: string, path: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 describe('web → UI server route contract', () => {
-  const serverIndex = readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8');
+  const serverIndex = [
+    'src/servers/api/index.ts',
+    'src/servers/api/local-route-mounts.ts',
+    'src/servers/api/api-routes-engagement.ts',
+    'src/servers/api/api-routes-core.ts',
+    'src/servers/api/api-routes-platform.ts',
+    'src/servers/api/api-routes-billing.ts',
+  ]
+    .map((f) => readFileSync(resolve(ROOT, f), 'utf8'))
+    .join('\n');
 
   it.each(ROUTERS.map((r) => [r.prefix, r] as const))(
     '%s handler is mounted by the UI server and rejects unknown paths',

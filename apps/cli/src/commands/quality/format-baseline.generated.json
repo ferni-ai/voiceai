@@ -346,7 +346,6 @@
   "src/personas/shared/persona-building-blocks.ts",
   "src/servers/api/routes/__tests__/semantic-cleanup-admin.test.ts",
   "src/servers/api/routes/__tests__/smart-home-caller-only.test.ts",
-  "src/servers/api/routes/__tests__/web-route-contract.test.ts",
   "src/servers/api/routes/plaid.ts",
   "src/servers/api/static.ts",
   "src/servers/gateway.ts",
