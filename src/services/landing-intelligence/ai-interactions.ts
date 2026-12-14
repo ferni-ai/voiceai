@@ -11,8 +11,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { landingAiEnabled } from './landing-ai-flag.js';
-import { LANDING_CRISIS_LINE } from '../safety/index.js';
-import { landingCrisisReply } from './landing-ai-guard.js';
+import { LANDING_CRISIS_LINE, landingCrisisReply } from './landing-ai-guard.js';
 
 const log = createLogger({ module: 'LandingAIInteractions' });
 
