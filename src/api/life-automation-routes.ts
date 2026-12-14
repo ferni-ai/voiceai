@@ -12,6 +12,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
+import { lengthsOf } from '../utils/reply-for-log.js';
 import { requireAuth } from './auth-middleware.js';
 import {
   getWorkflowData,
@@ -710,10 +711,9 @@ async function executeAction(
   variables: Record<string, unknown>
 ): Promise<unknown> {
   log.debug({ actionId: action.id, type: action.type }, 'Executing action');
-
   // Interpolate variables in params
   const params = interpolateParams(action.params, variables);
-
+  const { messageLength, queryLength } = lengthsOf(params);
   switch (action.type) {
     // ========================================================================
     // NOTIFICATIONS
@@ -731,7 +731,7 @@ async function executeAction(
         priority: 'normal',
       });
       const sent = result.some((r) => r.success);
-      log.info({ userId, sent, message: params.message }, '💬 Speak message sent');
+      log.info({ userId, sent, messageLength }, '💬 Speak message sent');
       return { spoken: sent, message: params.message };
     }
 
@@ -803,7 +803,7 @@ async function executeAction(
             body: String(params.message),
             priority: 'high',
           });
-          log.info({ userId, message: params.message }, '⏰ Reminder sent immediately');
+          log.info({ userId, messageLength }, '⏰ Reminder sent immediately');
           return { created: true, sentImmediately: true };
         }
       }
@@ -820,7 +820,7 @@ async function executeAction(
         const query = String(params.query || params.genre || params.playlist || 'relaxing music');
         const room = String(params.room || params.device || 'default');
         const result = await playInRoom(userId, room, { query });
-        log.info({ userId, query, room, success: result.success }, '🎵 Music played');
+        log.info({ userId, queryLength, room, success: result.success }, '🎵 Music played');
         return { playing: result.success, query, room, error: result.error };
       } catch (error) {
         log.warn({ userId, error: String(error) }, 'Music playback failed, continuing');
@@ -886,7 +886,7 @@ async function executeAction(
         }
       }
       // Custom actions - delegate to integration or tool
-      log.info({ userId, integration: params.integration, query: params.query }, 'Custom action');
+      log.info({ userId, integration: params.integration, queryLength }, 'Custom action');
       return { executed: true, params };
     }
 
