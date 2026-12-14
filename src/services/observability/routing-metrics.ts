@@ -1,22 +1,11 @@
 /**
- * FTIS V3 Metrics and Observability
- *
- * Comprehensive metrics collection for the FTIS V3 system including:
- * - Classification accuracy
- * - Open intent detection recall
- * - Expected Calibration Error (ECE)
- * - False positive rate
- * - Latency percentiles
- * - Fallback rate
- * - Routing tier distribution
- *
- * Exports Prometheus-compatible metrics and JSON summaries.
- *
+ * FTIS V3 Metrics and Observability — accuracy, open intent, ECE, latency, and routing tier stats.
  * @module services/observability/routing-metrics
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
+import { getDistributedMetricsStore } from './distributed-metrics-store.js';
 
 const log = createLogger({ module: 'routing-metrics' });
 
@@ -119,6 +108,9 @@ export class FTISMetricsCollector {
    */
   recordOutcome(outcome: ClassificationOutcome): void {
     this.outcomes.push(outcome);
+    const metrics = getDistributedMetricsStore();
+    metrics.incrementCounter('routing', `tier_${outcome.routingTier}`);
+    metrics.recordSample('routing_latency_ms', outcome.latencyMs);
 
     // Prune old outcomes
     this.pruneOldOutcomes();
