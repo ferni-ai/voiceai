@@ -77,6 +77,11 @@ body.call-room .btn-mute[aria-pressed='true'] {
   border-color: var(--color-text-primary);
 }
 
+body.call-room .controls .ferni-captions-toggle .engagement-trigger-btn__icon {
+  width: 20px;
+  height: 20px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .call-room-state,
   body.call-room .btn-mute {

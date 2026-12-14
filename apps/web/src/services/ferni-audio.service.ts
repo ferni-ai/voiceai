@@ -7,7 +7,13 @@
  * @module @ferni/audio
  */
 
+import { DURATION } from '../config/animation-constants.js';
 import { createLogger } from '../utils/logger.js';
+import {
+  isBrandSoundAllowed,
+  synthesizeBrandSound,
+  type SynthSoundId,
+} from './brand-sound-synth.js';
 import { soundGate } from './sound-director.js';
 
 const log = createLogger('FerniAudio');
@@ -28,6 +34,7 @@ export type SoundCategory =
 
 export interface SoundDefinition {
   file: string;
+  synth?: SynthSoundId;
   duration: number;
   volume: number;      // dB
   preload: boolean;
@@ -84,12 +91,12 @@ const SOUND_DEFINITIONS: Record<string, SoundDefinition> = {
   // Note: thinking sound not available - use ambient instead
   'system.thinking': { file: 'ambient/forest-loop.mp3', duration: 3000, volume: -24, preload: false, loop: true, category: 'system' },
   
-  // Celebration - use dramatic entrance for now (TODO: create proper celebration sounds)
-  'celebration.small': { file: 'dramatic-entrance.mp3', duration: 1000, volume: -6, preload: false, category: 'celebration' },
-  'celebration.big': { file: 'dramatic-entrance.mp3', duration: 1000, volume: -3, preload: false, category: 'celebration' },
-  'celebration.milestone': { file: 'dramatic-entrance.mp3', duration: 1000, volume: -3, preload: false, category: 'celebration' },
-  'celebration.streak': { file: 'dramatic-entrance.mp3', duration: 1000, volume: -6, preload: false, category: 'celebration' },
-  'celebration.teamUnlock': { file: 'dramatic-entrance.mp3', duration: 1000, volume: -3, preload: false, category: 'celebration' },
+  // Celebration - synthesized pentatonic chimes (brand-sound-synth.ts)
+  'celebration.small': { file: '', synth: 'celebration.small', duration: DURATION.MODERATE, volume: -6, preload: false, category: 'celebration' },
+  'celebration.big': { file: '', synth: 'celebration.big', duration: DURATION.CELEBRATION, volume: -3, preload: false, category: 'celebration' },
+  'celebration.milestone': { file: '', synth: 'celebration.milestone', duration: DURATION.DRAMATIC, volume: -3, preload: false, category: 'celebration' },
+  'celebration.streak': { file: '', synth: 'celebration.streak', duration: DURATION.SLOWEST, volume: -6, preload: false, category: 'celebration' },
+  'celebration.teamUnlock': { file: '', synth: 'celebration.teamUnlock', duration: DURATION.EXPRESSION_HEAVY, volume: -3, preload: false, category: 'celebration' },
   
   // Notification - use connect sound
   'notification.gentle': { file: 'connect.mp3', duration: 500, volume: -12, preload: true, category: 'notification' },
@@ -98,11 +105,11 @@ const SOUND_DEFINITIONS: Record<string, SoundDefinition> = {
   // Error - use disconnect sound
   'error.graceful': { file: 'disconnect.mp3', duration: 500, volume: -12, preload: true, category: 'error' },
   
-  // UI - use connect sound at lower volume (TODO: create proper UI sounds)
-  'ui.buttonPress': { file: 'connect.mp3', duration: 500, volume: -18, preload: false, category: 'ui' },
-  'ui.toggleOn': { file: 'connect.mp3', duration: 500, volume: -15, preload: false, category: 'ui' },
-  'ui.toggleOff': { file: 'disconnect.mp3', duration: 500, volume: -15, preload: false, category: 'ui' },
-  'ui.messageSent': { file: 'connect.mp3', duration: 500, volume: -15, preload: false, category: 'ui' },
+  // UI - synthesized soft tactile tones (brand-sound-synth.ts)
+  'ui.buttonPress': { file: '', synth: 'ui.buttonPress', duration: DURATION.MICRO, volume: -14, preload: false, category: 'ui' },
+  'ui.toggleOn': { file: '', synth: 'ui.toggleOn', duration: DURATION.FASTER, volume: -12, preload: false, category: 'ui' },
+  'ui.toggleOff': { file: '', synth: 'ui.toggleOff', duration: DURATION.FASTER, volume: -12, preload: false, category: 'ui' },
+  'ui.messageSent': { file: '', synth: 'ui.messageSent', duration: DURATION.FAST, volume: -12, preload: false, category: 'ui' },
   
   // Handoff - use existing handoff sounds
   'handoff.toFerni': { file: 'handoff-to-ferni.mp3', duration: 800, volume: -6, preload: false, category: 'handoff' },
@@ -268,64 +275,58 @@ export class FerniAudioEngine {
       log.warn('Audio context not initialized');
       return;
     }
+    if (this.failedSounds.has(soundId)) return;
 
-    // Skip sounds that already failed - don't retry
-    if (this.failedSounds.has(soundId)) {
-      return;
+    if (definition.synth) {
+      const synthBuffer = synthesizeBrandSound(this.audioContext, definition.synth);
+      if (synthBuffer) {
+        this.loadedSounds.set(soundId, { buffer: synthBuffer, definition });
+        return;
+      }
     }
 
     try {
       const url = `${this.config.basePath}${definition.file}`;
       const response = await fetch(url);
-
       if (!response.ok) {
-        // Mark as failed and log only once at debug level
         this.failedSounds.add(soundId);
         log.debug('Sound file not found (expected in dev)', { soundId, file: definition.file });
         return;
       }
-
-      // Check content type - Vite returns HTML for 404s
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('audio') && !contentType.includes('octet-stream')) {
         this.failedSounds.add(soundId);
         log.debug('Sound file not valid audio (expected in dev)', { soundId, contentType });
         return;
       }
-
       const arrayBuffer = await response.arrayBuffer();
       const audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
-
       this.loadedSounds.set(soundId, { buffer: audioBuffer, definition });
       log.debug('Sound loaded', { soundId, duration: audioBuffer.duration });
-
-    } catch (error) {
-      // Mark as failed so we don't spam the console
+    } catch {
       this.failedSounds.add(soundId);
-      // Only log at debug level - missing sounds are expected in development
       if (import.meta.env?.DEV) {
         log.debug('Sound unavailable (expected in dev)', { soundId });
       }
     }
   }
-  
-  // ==========================================================================
-  // PLAYBACK
-  // ==========================================================================
-  
-  /**
-   * Play a sound by ID
-   */
+
   async play(soundId: string, options: PlayOptions = {}): Promise<void> {
-    if (!this.config.enabled || !soundGate('brand', soundId)) return;
+    if (!this.config.enabled || !isBrandSoundAllowed() || !soundGate('brand', soundId)) return;
     if (!this.audioContext || !this.masterGain) {
       log.warn('Audio not initialized, call initialize() first');
       return;
     }
-    
-    // Resume context if suspended
+
+    // Respect browser autoplay policy: resume quietly, bail if still blocked
     if (this.audioContext.state === 'suspended') {
-      await this.audioContext.resume();
+      try {
+        await this.audioContext.resume();
+      } catch {
+        log.debug('AudioContext resume blocked by autoplay policy', { soundId });
+        return;
+      }
+      if (this.audioContext.state === 'suspended') return;
     }
     
     // Load if needed
@@ -567,12 +568,8 @@ export class FerniAudioEngine {
 // ============================================================================
 // SINGLETON EXPORT
 // ============================================================================
-
 let audioEngineInstance: FerniAudioEngine | null = null;
 
-/**
- * Get the audio engine singleton
- */
 export function getFerniAudioEngine(config?: Partial<AudioConfig>): FerniAudioEngine {
   if (!audioEngineInstance) {
     audioEngineInstance = new FerniAudioEngine(config);
@@ -580,9 +577,6 @@ export function getFerniAudioEngine(config?: Partial<AudioConfig>): FerniAudioEn
   return audioEngineInstance;
 }
 
-/**
- * Reset the audio engine (for testing)
- */
 export function resetFerniAudioEngine(): void {
   if (audioEngineInstance) {
     audioEngineInstance.stopAll();

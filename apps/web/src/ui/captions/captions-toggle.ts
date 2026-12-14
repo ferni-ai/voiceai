@@ -11,8 +11,10 @@
  * @module ui/captions/captions-toggle
  */
 
+import { isCallRoomEnabled } from '../../config/call-room-flag.js';
 import { PREFERENCE_KEYS } from '../../config/storage-keys.js';
-import { t } from '../../i18n/index.js';
+import { onLocaleChange, t } from '../../i18n/index.js';
+import { appState } from '../../state/app.state.js';
 import { transcriptUI } from '../transcript.ui.js';
 
 const ICON =
@@ -28,30 +30,51 @@ export function captionsOn(): boolean {
 }
 
 /**
- * Add the switch to the in-call quick actions (the row of round buttons under
- * the call controls, shown only while connected), so it sits with the other
- * call tools and never crowds Disconnect or Mute. The row is built lazily, so
- * this retries when a call connects. `onChange` runs after each flip.
+ * Add the switch to the call controls. When Call Room is on, `.engagement-triggers`
+ * is hidden during calls, so the switch joins `.controls` as a round icon button
+ * beside Mute (shown only while connected). Otherwise it joins `.engagement-triggers`,
+ * which is built lazily and retried on connection-state changes.
  */
 export function mountCaptionsToggle(onChange: () => void): void {
+  const callRoom = isCallRoomEnabled();
   const mount = (): boolean => {
-    const row = document.querySelector('.engagement-triggers');
-    if (!row) return false;
-    if (row.querySelector('.ferni-captions-toggle')) return true;
+    const host = document.querySelector(callRoom ? '.controls' : '.engagement-triggers');
+    if (!host) return false;
+    if (host.querySelector('.ferni-captions-toggle')) return true;
     document.querySelectorAll('.ferni-captions-toggle').forEach((el) => el.remove()); // HMR
-    row.prepend(createToggle(onChange));
+    const button = createToggle(onChange, callRoom);
+    if (callRoom) {
+      const syncVisibility = (): void => {
+        const live = appState.get('connection') === 'connected';
+        button.hidden = !live;
+        button.style.display = live ? '' : 'none'; // .btn sets display, which beats [hidden]
+      };
+      host.append(button);
+      syncVisibility();
+      appState.subscribe('connection', syncVisibility);
+    } else {
+      host.prepend(button);
+    }
     return true;
   };
   if (mount()) return;
   window.addEventListener('ferni:connection-state', () => void mount());
 }
 
-function createToggle(onChange: () => void): HTMLButtonElement {
+function createToggle(onChange: () => void, callRoom: boolean): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'engagement-trigger-btn ferni-captions-toggle';
-  button.setAttribute('aria-label', t('transcript.captionsToggle'));
-  button.title = t('transcript.captionsToggle');
+  button.className = callRoom
+    ? 'btn btn-secondary btn-mute ferni-captions-toggle'
+    : 'engagement-trigger-btn ferni-captions-toggle';
+  const syncLabel = (): void => {
+    const resolved = t('transcript.captionsToggle');
+    const label = resolved === 'transcript.captionsToggle' ? 'Captions' : resolved;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  };
+  syncLabel();
+  onLocaleChange(syncLabel);
   button.innerHTML = ICON;
   const sync = (): void => {
     const on = captionsOn();

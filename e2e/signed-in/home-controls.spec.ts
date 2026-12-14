@@ -19,10 +19,13 @@ import {
 } from './support';
 
 /** Home-screen buttons that open a screen of their own */
-const OPENERS: Record<string, string> = {
-  journey: 'button.unified-indicator',
-  'daily practice': '#engagementTriggerBtn',
-  'team insights': '#insightsTriggerBtn',
+const OPENERS: Record<string, { selector: string; breathes?: boolean }> = {
+  // Mounted inside .avatar-container, which breathes continuously (presence.ui.ts).
+  // Under VITE_CALM_IDLE=true, EasterEggsUI defers until first call so its 45s
+  // daydream animation no longer freezes .avatar-container mid-test.
+  journey: { selector: 'button.unified-indicator', breathes: true },
+  'daily practice': { selector: '#engagementTriggerBtn' },
+  'team insights': { selector: '#insightsTriggerBtn' },
   // No "add more agents" or Predictions: both are hidden (apps/web/src/config/menu-visibility.ts)
 };
 
@@ -36,13 +39,19 @@ test('home: no Predictions button while Predictions is hidden', async ({ page })
   await expect(page.locator('#predictionsTriggerBtn')).toHaveCount(0);
 });
 
-for (const [name, selector] of Object.entries(OPENERS)) {
+for (const [name, { selector, breathes }] of Object.entries(OPENERS)) {
   test(`home: "${name}" opens and closes cleanly`, async ({ page }) => {
     const button = page.locator(selector);
     test.skip(!(await button.isVisible()), `${name} isn't on this screen size`);
     const problems = watchProblems(page);
     const before = await shownDialogs(page);
-    await button.click();
+    if (breathes) {
+      // The avatar container breathes continuously, so verify enabled and skip Playwright's stability wait
+      await expect(button).toBeEnabled();
+      await button.click({ force: true });
+    } else {
+      await button.click();
+    }
 
     const panel = await newPanel(page, before, name);
     const id = (await panel.getAttribute('data-e2e-dialog')) as string;

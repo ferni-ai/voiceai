@@ -39,6 +39,7 @@ export interface ConversationSession {
 
 class ConversationTrackerService {
   private currentSession: ConversationSession | null = null;
+  private lastEndedSession: ConversationSession | null = null;
   private messageBuffer: ConversationMessage[] = [];
 
   /**
@@ -46,6 +47,7 @@ class ConversationTrackerService {
    */
   startSession(personaId: string, personaName: string): void {
     const sessionId = `session_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    this.lastEndedSession = null;
     
     this.currentSession = {
       id: sessionId,
@@ -142,6 +144,7 @@ class ConversationTrackerService {
       duration: this.getSessionDuration(),
     });
 
+    this.lastEndedSession = this.currentSession;
     this.currentSession = null;
     this.messageBuffer = [];
   }
@@ -151,6 +154,13 @@ class ConversationTrackerService {
    */
   getCurrentSession(): ConversationSession | null {
     return this.currentSession;
+  }
+
+  /**
+   * Get the session that just ended (preserved for post-call recap until the next call starts).
+   */
+  getLastEndedSession(): ConversationSession | null {
+    return this.lastEndedSession;
   }
 
   /**

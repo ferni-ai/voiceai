@@ -180,28 +180,21 @@ class ProceduralSoundsService {
   /** Where notes go: the speakers, or the sound director's earcon gain (routeTo). */
   private output: AudioNode | null = null;
 
-  /**
-   * Initialize the audio context (must be called after user interaction).
-   */
   async initialize(): Promise<boolean> {
     if (this.initialized && this.audioContext) return true;
-
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioContextClass();
+    this.audioContext = ctx;
     try {
-      const AudioContextClass =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-
-      this.audioContext = new AudioContextClass();
-
-      // Resume if suspended (browser autoplay policy)
-      if (this.audioContext.state === 'suspended') {
-        await this.audioContext.resume();
-      }
-
+      if (ctx.state === 'suspended') await ctx.resume();
       this.initialized = true;
       log.info('Procedural sounds initialized');
       return true;
     } catch (error) {
+      // routeTo() (sound director) may have replaced & closed ctx while resume() awaited
+      if (this.audioContext && this.audioContext !== ctx) return true;
       log.error('Failed to initialize procedural sounds:', error);
       return false;
     }
