@@ -260,7 +260,7 @@ describe('declared but not live (#4609)', () => {
     expect(out.text).toContain(
       'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
     );
-    expect(out.text).toContain('FAIL: 30 declared index(es) are not live in (default)');
+    expect(out.text).toContain('FAIL: 31 declared index(es) are not live in (default)');
   });
 
   it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
