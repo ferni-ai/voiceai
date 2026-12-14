@@ -13,7 +13,7 @@
  */
 
 import { voice } from '@livekit/agents';
-import type { AudioFrame } from '@livekit/rtc-node';
+import { AudioFrame } from '@livekit/rtc-node';
 import { createLogger } from '../../utils/safe-logger.js';
 import { currentReplyInterruptible } from './barge-in-soft-pause.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
@@ -26,6 +26,8 @@ const GENUINE_SPEECH_THRESHOLD = 0.65;
 const MIN_VOICE_RMS_DB = -38;
 const MIN_INTERRUPT_CONFIRM_MS = 480;
 const INTERRUPT_COOLDOWN_MS = 600;
+const RAMP_MS = 40;
+const DUCK_LINEAR_GAIN = 0.398; // -8 dB
 
 interface LiveSessionLike {
   agentState?: string;
@@ -34,13 +36,15 @@ interface LiveSessionLike {
 }
 
 /**
- * `voice.AudioOutput` wrapper routing TTS frames through Rust `NativeDuplexMixer`
- * with duck-then-yield barge-in physics and live AEC reference tapping.
+ * `voice.AudioOutput` wrapper applying sample-accurate 40 ms duck-then-yield gain ramps
+ * and closed-loop entrainment trim directly onto outbound TTS frames while preserving
+ * exact 1:1 sampleRate, channels, and samplesPerChannel for LiveKit caption alignment.
  */
 export class DuplexMixerOutput extends voice.AudioOutput {
   private readonly inner: voice.AudioOutput;
   private readonly plane: HumanAudioPlane;
-  private activeSegment = false;
+  private currentGain = 1.0;
+  private targetGain = 1.0;
 
   constructor(inner: voice.AudioOutput, plane: HumanAudioPlane) {
     super(inner.sampleRate, inner, { pause: inner.canPause });
@@ -48,59 +52,75 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.plane = plane;
   }
 
+  private applyEnvelope(frame: AudioFrame): AudioFrame {
+    const entDb = this.plane.flags.vocalEntrainment
+      ? (this.plane.perception?.getLatestReport()?.entrainment.gainTrimDb ?? 0)
+      : 0;
+    const entGain = Math.pow(10, Math.max(-5, Math.min(2.5, entDb)) / 20);
+    const needRamp = Math.abs(this.currentGain - this.targetGain) > 1e-4;
+    const unity = !needRamp && Math.abs(this.currentGain * entGain - 1.0) < 1e-3;
+    if (unity) return frame;
+
+    const sr = Math.max(1, frame.sampleRate);
+    const ch = Math.max(1, frame.channels);
+    const step = 1 / Math.max(1, (RAMP_MS * sr) / 1000);
+    const out = new Int16Array(frame.data.length);
+    for (let s = 0; s < frame.samplesPerChannel; s++) {
+      if (this.currentGain < this.targetGain) {
+        this.currentGain = Math.min(this.targetGain, this.currentGain + step);
+      } else if (this.currentGain > this.targetGain) {
+        this.currentGain = Math.max(this.targetGain, this.currentGain - step);
+      }
+      const g = this.currentGain * entGain;
+      for (let c = 0; c < ch; c++) {
+        const idx = s * ch + c;
+        const scaled = Math.round((frame.data[idx] ?? 0) * g);
+        out[idx] = Math.max(-32768, Math.min(32767, scaled));
+      }
+    }
+    return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
+  }
+
   async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame);
-    const { mixer } = this.plane;
-    if (!mixer || !mixer.isNativeActive) {
-      this.plane.pushReferenceFrame(frame);
-      await this.inner.captureFrame(frame);
-      return;
-    }
-
-    if (!this.activeSegment) {
-      this.activeSegment = true;
-      mixer.beginReply();
-    }
-
-    const expectedTicks = Math.max(
-      1,
-      Math.round((frame.samplesPerChannel * 1000) / Math.max(1, frame.sampleRate) / 20)
-    );
-    mixer.pushSpeechFrame(frame);
-    for (let i = 0; i < expectedTicks; i++) {
-      // eslint-disable-next-line no-await-in-loop
-      const tick = await mixer.renderNextTick();
-      if (!tick) break;
-      this.plane.pushReferenceFrame(tick.frame);
-      // eslint-disable-next-line no-await-in-loop
-      await this.inner.captureFrame(tick.frame);
-    }
+    const shaped = this.applyEnvelope(frame);
+    this.plane.pushReferenceFrame(shaped);
+    await this.inner.captureFrame(shaped);
   }
 
   flush(): void {
-    this.activeSegment = false;
     super.flush();
     this.inner.flush();
   }
 
   pause(): void {
+    this.targetGain = DUCK_LINEAR_GAIN;
     this.plane.setOverlapState('uncertain_overlap');
     this.inner.pause();
   }
 
   resume(): void {
+    this.targetGain = 1.0;
     this.plane.setOverlapState('clear');
     this.inner.resume();
   }
 
   clearBuffer(): void {
-    this.activeSegment = false;
+    this.targetGain = 1.0;
+    this.currentGain = 1.0;
     this.plane.setOverlapState('confirmed_interrupt');
     this.inner.clearBuffer();
   }
 
+  setOverlapTarget(mode: 'clear' | 'ducked' | 'yield'): void {
+    if (mode === 'ducked') this.targetGain = DUCK_LINEAR_GAIN;
+    else if (mode === 'yield') this.targetGain = 0.0;
+    else this.targetGain = 1.0;
+  }
+
   onPlaybackFinished(ev: voice.PlaybackFinishedEvent): void {
-    this.activeSegment = false;
+    this.targetGain = 1.0;
+    this.currentGain = 1.0;
     super.onPlaybackFinished(ev);
   }
 }
@@ -170,12 +190,18 @@ export function createMicBargeInActuator(
   let ducked = false;
   let lastInterruptAt = -Infinity;
 
+  const setDuckTarget = (mode: 'clear' | 'ducked' | 'yield'): void => {
+    const out = session.output?.audio;
+    if (out instanceof DuplexMixerOutput) out.setOverlapTarget(mode);
+  };
+
   const reset = (): void => {
     speechAccumMs = 0;
     quietAccumMs = 0;
     if (ducked) {
       ducked = false;
       plane.setOverlapState('clear');
+      setDuckTarget('clear');
     }
   };
 
@@ -198,6 +224,7 @@ export function createMicBargeInActuator(
       if (!ducked && speechAccumMs >= DUCK_ONSET_MS) {
         ducked = true;
         plane.setOverlapState('uncertain_overlap');
+        setDuckTarget('ducked');
       }
 
       const tuning = plane.telemetry.getCurrentTuning();
@@ -212,6 +239,7 @@ export function createMicBargeInActuator(
         speechAccumMs = 0;
         ducked = false;
         plane.setOverlapState('confirmed_interrupt');
+        setDuckTarget('yield');
         try {
           session.interrupt?.();
           log.info({ sessionId, confirmMs, route: tuning.route }, 'DUPLEX_ACOUSTIC_BARGE_IN_YIELD');
