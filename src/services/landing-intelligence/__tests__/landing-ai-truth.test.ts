@@ -51,7 +51,15 @@ describe('crisis words on the landing page', () => {
   it('the smart FAQ gets the 988 reply and the model is never asked', async () => {
     const result = await answerSmartFAQ({ question: CRISIS });
     expect(result.answer).toBe(LANDING_CRISIS_REPLY);
+    expect(result.answer).toContain('call or text 988');
     expect(generateContent).not.toHaveBeenCalled();
+  });
+
+  it('the FAQ fallback on therapy names 988', async () => {
+    vi.stubEnv('LANDING_AI', undefined);
+    const result = await answerSmartFAQ({ question: 'Is this therapy?' });
+    expect(result.answer).toMatch(/not a substitute for professional help/);
+    expect(result.answer).toContain('call or text 988, any hour');
   });
 
   it('an everyday question still reaches the model', async () => {
