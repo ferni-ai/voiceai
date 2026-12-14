@@ -192,7 +192,6 @@
   "src/intelligence/context-builders/behavioral/__tests__/integration-directive.test.ts",
   "src/intelligence/context-builders/coaching/coaching-context.ts",
   "src/intelligence/context-builders/continuous-prosody.ts",
-  "src/intelligence/context-builders/core/types.ts",
   "src/intelligence/context-builders/emotional/laughter-contagion.ts",
   "src/intelligence/context-builders/external/macos-context.ts",
   "src/intelligence/context-builders/personality-context.ts",

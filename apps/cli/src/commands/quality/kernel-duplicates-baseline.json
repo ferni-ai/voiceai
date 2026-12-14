@@ -54,10 +54,6 @@
   "src/tools/semantic-router/types.ts"
  ],
  "ContextInjection": [
-  "src/intelligence/context-builders/core/types.ts",
-  "src/intelligence/context-builders/humanization/humanizing.ts",
-  "src/services/context-service/index.ts",
-  "src/speech/naturalness/types.ts",
   "src/types/context-injection-types.ts"
  ]
 }
