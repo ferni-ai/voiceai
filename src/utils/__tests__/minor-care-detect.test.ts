@@ -189,6 +189,10 @@ describe('statesUnder18: a trailing filler after the age (#3281)', () => {
     expect(statesUnder18(said)).toBe(false);
   });
 
+  it("someone else's belief closed by an aside does not flag, even as the answer to an age question", () => {
+    expect(statesUnder18('he thinks im 14 by the way', ASKED)).toBe(false);
+  });
+
   // Without one of those asides closing the age, someone else's belief or guess still counts, as on
   // main: btw always closed an age.
   it.each([
