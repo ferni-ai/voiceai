@@ -12,7 +12,7 @@
 /**
  * Relationship stage with the AI
  */
-export type RelationshipStage =
+type ProfileRelationshipStage =
   | 'new_acquaintance'
   | 'getting_to_know'
   | 'trusted_advisor'
@@ -78,7 +78,7 @@ export interface SharedStory {
  * Relationship context with a user
  */
 export interface RelationshipContext {
-  stage: RelationshipStage;
+  stage: ProfileRelationshipStage;
   familyMembers: FamilyMember[];
   keyMoments: KeyMoment[];
   sharedStories: SharedStory[];
@@ -109,7 +109,7 @@ export function calculateRelationshipStage(
   totalConversations: number,
   totalMinutesTalked: number,
   keyMoments: KeyMoment[]
-): RelationshipStage {
+): ProfileRelationshipStage {
   const deepMoments = keyMoments.filter((m) => m.emotionalWeight === 'heavy').length;
 
   if (totalConversations <= 2) {
