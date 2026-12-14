@@ -31,12 +31,12 @@ const log = createLogger({ module: 'StuckCallSweep' });
 
 const HOUR_MS = 60 * 60 * 1000;
 /** A call Twilio took: its callbacks refresh updatedAt, so this is an hour of silence. */
-export const STUCK_WITH_SID_MS = HOUR_MS;
+const STUCK_WITH_SID_MS = HOUR_MS;
 /** A dial Twilio never confirmed: left longer, in case the second write was only slow. */
-export const STUCK_WITHOUT_SID_MS = 3 * HOUR_MS;
+const STUCK_WITHOUT_SID_MS = 3 * HOUR_MS;
 const BATCH = 100;
 
-export const stuckCallSweepOn = (): boolean => flagOn('STUCK_CALL_SWEEP');
+const stuckCallSweepOn = (): boolean => flagOn('STUCK_CALL_SWEEP');
 
 export interface StuckCallSweep {
   /** Rows settled this run. */
@@ -46,7 +46,7 @@ export interface StuckCallSweep {
 }
 
 /** The outcome a stuck row is settled with, or none while it may still report. */
-export function stuckOutcome(row: Record<string, unknown>, now: Date): string | undefined {
+function stuckOutcome(row: Record<string, unknown>, now: Date): string | undefined {
   if (row.status !== 'in_progress' || typeof row.updatedAt !== 'string') return undefined;
   const age = now.getTime() - Date.parse(row.updatedAt);
   if (typeof row.twilioSid === 'string' && row.twilioSid !== '') {
