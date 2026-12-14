@@ -19,6 +19,8 @@ import {
 const log = createLogger('VoiceConsentStep');
 
 const STYLE_ID = 'voice-consent-step-styles';
+/** The statement takes under half a minute; a reading left running stops itself here. */
+const MAX_READING_MS = 90_000;
 const STYLES = `
   .vcs-body { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-lg); }
   .vcs-lead { margin: 0; color: var(--color-text-secondary); }
@@ -165,6 +167,7 @@ export function askVoiceConsent(agentId: string, agentName: string): Promise<str
       }
       show(readAloudBody(started.text));
       const button = root.querySelector<HTMLButtonElement>('[data-action="record"]');
+      if (!button) return;
       const onRecordClick = async (): Promise<void> => {
         if (!recording) {
           try {
@@ -174,6 +177,10 @@ export function askVoiceConsent(agentId: string, agentName: string): Promise<str
             status(t('toasts.couldNotAccessMicrophone'), 'error');
             return;
           }
+          const take = recording;
+          setTimeout(() => {
+            if (recording === take) void onRecordClick();
+          }, MAX_READING_MS);
           button.textContent = t('voiceConsent.doneReading');
           status(t('voiceConsent.listening'));
           return;
@@ -192,7 +199,7 @@ export function askVoiceConsent(agentId: string, agentName: string): Promise<str
         button.disabled = !canRetry;
         button.textContent = t('voiceConsent.startReading');
       };
-      button?.addEventListener('click', () => void onRecordClick());
+      button.addEventListener('click', () => void onRecordClick());
     };
 
     show(whoseVoiceBody());

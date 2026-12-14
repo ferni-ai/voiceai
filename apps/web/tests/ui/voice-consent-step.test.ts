@@ -132,7 +132,7 @@ describe('voice consent step', () => {
     );
   });
 
-  it("names the other person, and needs their name before asking", async () => {
+  it('names the other person, and needs their name before asking', async () => {
     fetchMock.mockResolvedValueOnce(json(200, STARTED));
     void askVoiceConsent('agent-1', 'Grandpa');
     await click('[data-action="other"]');
@@ -154,6 +154,26 @@ describe('voice consent step', () => {
     await settle();
     expect(statusText()).toBe(t('voiceConsent.errors.signInNeeded'));
     expect(document.querySelector('.vcs-statement')).toBeNull();
+  });
+
+  it('stops and checks a reading left running for 90 seconds', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, STARTED))
+      .mockResolvedValueOnce(json(200, { ok: true, verified: true, consentId: 'consent-1' }));
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const consent = askVoiceConsent('agent-1', 'Grandpa');
+      await click('[data-action="self"]');
+      await vi.advanceTimersByTimeAsync(0);
+      await click('[data-action="record"]');
+      await vi.advanceTimersByTimeAsync(89_000);
+      expect(calls().filter((url) => url.endsWith('/verify'))).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await consent).toBe('consent-1');
+      expect(trackStop).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('resolves null when closed, with the microphone released', async () => {
