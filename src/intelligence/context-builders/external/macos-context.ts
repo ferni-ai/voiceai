@@ -19,7 +19,6 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
-  registerContextBuilder,
   type ContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
@@ -487,5 +486,3 @@ const macOSContextBuilder: ContextBuilder = {
   },
 };
 
-// Register builder on module load
-registerContextBuilder(macOSContextBuilder);

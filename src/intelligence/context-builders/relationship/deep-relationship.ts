@@ -28,7 +28,6 @@ import {
   createStandardInjection,
   createHighInjection,
   createHintInjection,
-  registerContextBuilder,
 } from '../index.js';
 import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
@@ -465,13 +464,5 @@ async function markMilestoneCelebrated(userId: string, milestoneKey: string): Pr
 // ============================================================================
 // REGISTRATION
 // ============================================================================
-
-registerContextBuilder({
-  name: 'deep-relationship',
-  description: 'Surfaces shared history, milestones, inside jokes (Better Than Human)',
-  priority: 30, // After safety, with other humanizing builders
-  category: BuilderCategory.HUMANIZING,
-  build: buildDeepRelationshipContext,
-});
 
 export { buildDeepRelationshipContext, recordSharedMoment };

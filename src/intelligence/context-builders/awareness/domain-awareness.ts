@@ -19,7 +19,6 @@
  */
 
 import {
-  registerContextBuilder,
   createInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -1174,6 +1173,3 @@ const domainFluencyBuilder: ContextBuilder = {
     return injections;
   },
 };
-
-// Register on module load
-registerContextBuilder(domainFluencyBuilder);
