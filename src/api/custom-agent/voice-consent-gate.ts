@@ -23,6 +23,9 @@ import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'VoiceConsentGate' });
 
+/** What a consent id looks like (a UUID today): no '/', so it can't name another path. */
+const CONSENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 /** The consent store on Firestore, or null with no database. Tests hand in their own. */
 function consentStore(): VoiceConsentStore | null {
   const db = getFirestoreDb();
@@ -42,7 +45,7 @@ export function openConsentGate(
   store: VoiceConsentStore | null = consentStore()
 ): ConsentGate | null {
   if (!flagOn('TWIN_VOICE_CONSENT')) return { on: false };
-  if (typeof consentId !== 'string' || consentId.length === 0 || consentId.length > 64) {
+  if (typeof consentId !== 'string' || !CONSENT_ID.test(consentId)) {
     sendJson(res, 403, { error: 'consent_required' });
     return null;
   }

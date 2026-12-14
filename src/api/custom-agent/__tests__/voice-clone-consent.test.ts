@@ -199,6 +199,10 @@ describe('voice cloning with TWIN_VOICE_CONSENT on', () => {
       status: 403,
       body: { error: 'consent_required' },
     });
+    expect(await clone({ consentId: 'consent-1/x/y', uploadId: 'upload_1' })).toEqual({
+      status: 403,
+      body: { error: 'consent_required' },
+    });
     expect(cartesiaCalls()).toHaveLength(0);
   });
 });
