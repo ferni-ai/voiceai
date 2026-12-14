@@ -14,7 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getEmailSender } from '../email-transport/index.js';
+import { getAppEmailTransportInfo, sendGatedAppEmail } from '../gated-outbound.js';
 import type { CircuitState } from './circuit-breaker.js';
 
 const log = createLogger({ module: 'circuit-alerting' });
@@ -246,13 +246,12 @@ async function sendEmailAlert(event: CircuitEvent, severity: AlertSeverity): Pro
     return false;
   }
 
-  // The app transport: the ferni.ai Workspace mailbox
-  const mail = getEmailSender();
-  if (!mail.isConfigured()) {
+  // The ActionGate-wrapped app transport: the ferni.ai Workspace mailbox
+  if (!getAppEmailTransportInfo().configured) {
     return false;
   }
 
-  const res = await mail.send({
+  const res = await sendGatedAppEmail({
     to: config.alertEmail,
     fromName: 'Ferni Alerts',
     subject: `🚨 Circuit Breaker OPEN: ${event.circuitName}`,
