@@ -79,9 +79,9 @@ import {
   getUnhealthyClients,
 } from '../services/self-healing/index.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parsePositiveInt, sendError, sendJSON } from './helpers.js';
-import { handleObservabilitySreRoutes, isAdminPath } from './observability-sre-routes.js';
+import { handleObservabilitySreRoutes } from './observability-sre-routes.js';
 
 const log = createLogger({ module: 'ObservabilityAPI' });
 
@@ -510,11 +510,8 @@ export async function handleObservabilityRoutes(
     return true;
   }
 
-  // Writes and admin-only observability routes require requireAdmin; others require requireAuth
-  const viewer =
-    req.method === 'POST' || isAdminPath(pathname)
-      ? await requireAdmin(req, res)
-      : await requireAuth(req, res, { allowDevMode: true });
+  // All observability routes expose internal operational metrics and require admin auth
+  const viewer = await requireAdmin(req, res);
   if (!viewer) return true;
 
   const url = new URL(req.url || '', `http://${req.headers.host}`);

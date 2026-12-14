@@ -248,6 +248,7 @@
 /src/services/data/realtime-persistence.ts @sethdford
 /src/services/feedback/conversation-feedback-store.ts @sethdford
 /src/services/games/game-store.ts @sethdford
+/src/services/landing-intelligence/landing-ai-guard.ts @sethdford
 /src/services/memory-lane/highlight-scorer.ts @sethdford
 /src/services/memory-lane/kept-commitments.ts @sethdford
 /src/services/memory-lane/memory-collector.ts @sethdford
