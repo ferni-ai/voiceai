@@ -22,6 +22,7 @@ import {
   getSpeechCoordinator,
   resetSpeechCoordinator,
 } from '../../../../speech/coordination/speech-coordinator.js';
+// eslint-disable-next-line no-restricted-imports -- no absolute-import route to services in this repo
 import {
   noteCrisisRisk,
   resetCrisisCallRisk,
