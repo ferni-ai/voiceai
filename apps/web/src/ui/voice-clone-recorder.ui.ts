@@ -1305,6 +1305,7 @@ export function closeVoiceCloneRecorder(): void {
     recorderModal?.remove();
     recorderModal = null;
     currentAgent = null;
+    consentId = null;
   }, DURATION.SLOW);
 
   soundUI.play('close');
