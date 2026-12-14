@@ -29,11 +29,8 @@ const log = getLogger().child({ module: 'realtime-memory' });
 
 // ============================================================================
 // TYPES
-// ============================================================================
-
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
+import type { ConversationTurn as KernelConversationTurn } from '../../types/conversation-turn.js';
+export interface RealtimeConversationTurn extends KernelConversationTurn {
   timestamp: Date;
   metadata?: {
     emotion?: string;
@@ -41,6 +38,7 @@ export interface ConversationTurn {
     durationMs?: number;
   };
 }
+export type { RealtimeConversationTurn as ConversationTurn };
 
 export interface ConversationMetadata {
   id: string;
@@ -159,7 +157,7 @@ export async function startConversation(userId: string, personaId: string): Prom
 export async function persistTurn(
   userId: string,
   conversationId: string,
-  turn: ConversationTurn
+  turn: RealtimeConversationTurn
 ): Promise<void> {
   // 🧠 MEMORY AUDIT: Log every persist attempt
   log.info(
@@ -314,7 +312,7 @@ export async function getConversationTurns(
   userId: string,
   conversationId: string,
   limit = 50
-): Promise<ConversationTurn[]> {
+): Promise<RealtimeConversationTurn[]> {
   const firestore = await getFirestore();
   if (!firestore) return [];
 
@@ -337,7 +335,7 @@ export async function getConversationTurns(
         timestamp:
           (data.timestamp as { toDate?: () => Date })?.toDate?.() ||
           new Date(data.timestamp as string),
-        metadata: data.metadata as ConversationTurn['metadata'],
+        metadata: data.metadata as RealtimeConversationTurn['metadata'],
       };
     });
   } catch (error) {
@@ -351,7 +349,7 @@ export async function getConversationTurns(
  * This is the key function for returning users
  */
 export async function getLastConversationContext(userId: string): Promise<{
-  turns: ConversationTurn[];
+  turns: RealtimeConversationTurn[];
   personaId: string;
   date: Date;
   summary?: string;
@@ -739,7 +737,7 @@ export async function getConversationsWithTurnsForAPI(
     endedAt: Date | undefined;
     summary: string | undefined;
     topics: string[];
-    turns: ConversationTurn[];
+    turns: RealtimeConversationTurn[];
     turnCount: number;
     voiceVerified: boolean;
   }>
