@@ -411,6 +411,7 @@ jobs:
             --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL || 'true' }}" \
             --build-arg VITE_TOAST_REGION="${{ vars.VITE_TOAST_REGION }}" \
             --build-arg VITE_CALM_IDLE="${{ vars.VITE_CALM_IDLE }}" \
+            --build-arg VITE_MENU_REGROUP="${{ vars.VITE_MENU_REGROUP }}" \
             --build-arg VITE_AGENT_DROP_PROMPT="${{ vars.VITE_AGENT_DROP_PROMPT }}" \
             --build-arg VITE_EMPTY_ROOM_HANGUP="${{ vars.VITE_EMPTY_ROOM_HANGUP }}" \
             --build-arg VITE_AFTER_CALL_CARD="${{ vars.VITE_AFTER_CALL_CARD }}" \
