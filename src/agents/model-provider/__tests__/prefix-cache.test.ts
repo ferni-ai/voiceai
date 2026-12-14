@@ -242,4 +242,48 @@ describe('Cache-stable prompt & tool prefix ordering (CACHE_WARM_PRIMARY)', () =
       }
     }
   });
+
+  it('keeps per-caller city, recent texts, call-sheet notes, and --- dividers out of staticPrefix across callers', () => {
+    const sharedCore = 'You are Ferni, a warm voice companion.\nAlways stay grounded and concise.';
+    const callerA = [
+      sharedCore,
+      '## Current Date & Time',
+      'Saturday evening, Dec 12',
+      '---',
+      '## Where They Are',
+      'Austin, TX',
+      '## Texts you sent them before this call',
+      'Sent reminder about dentist.',
+      '---',
+      '## Your Notes On This Caller',
+      'Training for a half marathon in spring.',
+    ].join('\n\n');
+    const callerB = [
+      sharedCore,
+      '## Current Date & Time',
+      'Sunday morning, Dec 13',
+      '---',
+      '## Where They Are',
+      'Seattle, WA',
+      '## Texts you sent them before this call',
+      'Checked in on mom.',
+      '---',
+      '## Your Notes On This Caller',
+      'Starting a new pottery studio.',
+    ].join('\n\n');
+
+    const splitA = splitStablePrefixAndVolatileSuffix(callerA);
+    const splitB = splitStablePrefixAndVolatileSuffix(callerB);
+
+    expect(splitA.staticPrefix).toBe(sharedCore);
+    expect(splitB.staticPrefix).toBe(sharedCore);
+    expect(splitA.volatileSuffix).toContain('Austin, TX');
+    expect(splitA.volatileSuffix).toContain('Training for a half marathon');
+    expect(splitB.volatileSuffix).toContain('Seattle, WA');
+    expect(splitB.volatileSuffix).toContain('pottery studio');
+
+    const fpA = computePrefixFingerprint({ staticPrefix: splitA.staticPrefix, declarations: [] });
+    const fpB = computePrefixFingerprint({ staticPrefix: splitB.staticPrefix, declarations: [] });
+    expect(fpA.prefixSha256).toBe(fpB.prefixSha256);
+  });
 });

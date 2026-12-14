@@ -8,10 +8,16 @@
  */
 
 export {
+  bridgeConfirmedOutboundExecution,
   bridgeOutboundToolCheck,
   bridgeTrustLevelCheck,
+  gatedCalendarCreate,
+  gatedCalendarDelete,
+  gatedCalendarUpdate,
   isUnifiedActionGateEnabled,
 } from './action-gate-bridge.js';
+
+export type { ActionSafetyState } from './action-policy.js';
 
 export {
   stageReadOnlyDraft,

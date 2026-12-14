@@ -8,6 +8,12 @@ const DEFAULT_EXPANDED_SECTIONS = [
   'yourPeople',
   'connectedLife',
   'settings',
+  // The regrouped layout's groups (groups.ts, menu regroup flag)
+  'checkIns',
+  'whatIRemember',
+  'yourDay',
+  'yourJourney',
+  'groupedSettings',
 ];
 
 export function getPinnedItems(): Set<string> {

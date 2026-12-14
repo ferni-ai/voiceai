@@ -29,6 +29,27 @@ export const STARTUP_REFUSAL_SHOWN_ON: Readonly<Record<string, readonly MemoryOn
       ],
     },
   ],
+  AUDIO_CRISIS_GOVERNOR: [
+    {
+      file: 'src/config/__tests__/audio-crisis-governor-gate.test.ts',
+      rows: [
+        'flags default off and REALTIME_WITHOUT_CRISIS_GATE remains off and fail-closed',
+        'gemini-native-audio fails closed on startup when AUDIO_CRISIS_GOVERNOR=off',
+        'persona-plex fails closed on startup when AUDIO_CRISIS_GOVERNOR=off',
+        'native/hybrid S2S providers start ONLY when AUDIO_CRISIS_GOVERNOR=on and health-verified',
+      ],
+    },
+  ],
+  HYBRID_NATIVE_AUDIO_PIPELINE: [
+    {
+      file: 'src/config/__tests__/audio-crisis-governor-gate.test.ts',
+      rows: [
+        'flags default off and REALTIME_WITHOUT_CRISIS_GATE remains off and fail-closed',
+        'HYBRID_NATIVE_AUDIO_PIPELINE=on hard-requires AUDIO_CRISIS_GOVERNOR=on and fails closed otherwise',
+        'native/hybrid S2S providers start ONLY when AUDIO_CRISIS_GOVERNOR=on and health-verified',
+      ],
+    },
+  ],
 };
 
 export default STARTUP_REFUSAL_SHOWN_ON;

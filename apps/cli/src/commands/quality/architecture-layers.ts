@@ -102,6 +102,7 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src', 'L3:agency', ['tools', 'tasks', 'marketplace']),
   ...under('src/services', 'L3:agency', ['calendar', 'scheduling', 'email', 'gmail', 'smart-home', 'actions', 'action-tracker']),
   ...under('src/services', 'L3:agency', ['workflows', 'automation', 'background-agents', 'concierge', 'integrations', 'games']),
+  ...under('src/services', 'L3:agency', ['owner-reports']),
   ...under('src/services', 'L3:agency', ['music', 'books', 'podcasts', 'finance', 'meals', 'page-generator', 'sharing']),
   ...under('src', 'L3:growth', ['tools/habit-coaching', 'tools/financial-habits', 'intelligence/coaching']),
   ...under('src/services', 'L3:growth', ['superhuman', 'coaching', 'habits', 'personal-journey', 'life-thesis', 'rituals', 'journal']),

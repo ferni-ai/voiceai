@@ -8,6 +8,13 @@
  * @module tools/semantic-router/domain-bridge/mappings-productivity
  */
 
+import {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from '../../../services/safety/index.js';
 import type { ToolMapping } from './types.js';
 
 export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
@@ -205,19 +212,28 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // 🆘 CRISIS & SAFETY (6 tools)
   // ==========================================================================
   crisis_detect: {
-    domainToolId: 'detectCrisis',
-    transformArgs: (args) => ({ text: args.text }),
+    domainToolId: 'provideCrisisResources',
+    transformArgs: normalizeCrisisResourceArgs,
   },
-  crisis_resources: { domainToolId: 'getCrisisResources' },
-  crisis_safety_plan: { domainToolId: 'getSafetyPlan' },
+  crisis_resources: {
+    domainToolId: 'provideCrisisResources',
+    transformArgs: normalizeCrisisResourceArgs,
+  },
+  crisis_safety_plan: {
+    domainToolId: 'createSafetyPlan',
+    transformArgs: normalizeSafetyPlanArgs,
+  },
   crisis_grounding: {
-    domainToolId: 'crisisGrounding',
-    transformArgs: (args) => ({ intensity: args.intensity }),
+    domainToolId: 'guideGroundingExercise',
+    transformArgs: normalizeGroundingArgs,
   },
-  crisis_check_in: { domainToolId: 'crisisCheckIn' },
+  crisis_check_in: {
+    domainToolId: 'deEscalateAnxiety',
+    transformArgs: normalizeDeEscalateAnxietyArgs,
+  },
   crisis_professional: {
-    domainToolId: 'findProfessionalHelp',
-    transformArgs: (args) => ({ need: args.need, location: args.location }),
+    domainToolId: 'findSafeResources',
+    transformArgs: normalizeSafeResourceArgs,
   },
 
   // ==========================================================================
