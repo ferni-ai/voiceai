@@ -21,17 +21,12 @@ export const FLAGS_DISABLE_TO_EOT = {
   DISABLE_RUST_ACCELERATOR: { default: 'off', owner: 'memory', kind: 'config' },
   DISABLE_USER_SEGMENTATION: { default: 'off', owner: 'tools', kind: 'config' },
   DISABLE_VAD: { default: 'off', owner: 'voice', kind: 'config' },
-  DISPUTE_DENIED_FACTS: { default: 'off', owner: 'memory', kind: 'experiment' },
   // Ferni rests calm and lifts on bright words (director/emotion-lift.ts)
   EMOTION_LIFT: { default: 'off', owner: 'voice', kind: 'experiment' },
   ENABLE_EMBEDDING_WORKER: { default: 'off', owner: 'platform', kind: 'experiment' },
   ENABLE_INTELLIGENT_ROUTING: { default: 'on', owner: 'tools', kind: 'kill-switch' },
   ENABLE_PROFILING: { default: 'off', owner: 'voice', kind: 'config' },
   ENDPOINT_FAST_FINISHED: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // on: extracted entities that are numbers, placeholders, the team or requests to Ferni are not stored (memory/entity-hygiene.ts)
-  ENTITY_HYGIENE: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // with ENTITY_HYGIENE: role labels for Ferni ("Assistant", "user's interlocutor") are not stored (entity-hygiene.ts)
-  ENTITY_ROLE_LABELS: { default: 'off', owner: 'memory', kind: 'experiment' },
   // late turn-1 words join that turn instead of opening a new one
   EOT_CONTINUED_MERGE: { default: 'off', owner: 'voice', kind: 'experiment' },
 } as const satisfies Record<string, FlagSpec>;
@@ -47,15 +42,7 @@ export const FLAGS_PUBSUB_TO_REQUIRE = {
   // direct: reaction clips play on this track, as VOICED_PRESENCE requires (direct-clip-track.ts)
   REACTION_SIDETRACK: { default: 'off', owner: 'voice', kind: 'experiment' },
   RECALL_BRIDGE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  RECALL_EPISODES: { default: 'off', owner: 'memory', kind: 'experiment' },
-  RECALL_PEOPLE: { default: 'off', owner: 'memory', kind: 'experiment' },
-  RECALL_RARE_WORDS: { default: 'off', owner: 'memory', kind: 'experiment' },
-  RECALL_SUMMARIES: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // on (with SEMANTIC_RECALL): facts are stored with their vectors, and recall finds older ones by meaning (stored-fact-vectors.ts)
-  RECALL_VECTOR_INDEX: { default: 'off', owner: 'memory', kind: 'experiment' },
   RECENT_CALL_RESTRAINT: { default: 'on', owner: 'voice', kind: 'kill-switch' },
-  // shows "I'll remember" in the app after a fact is stored
-  REMEMBER_MOMENT: { default: 'off', owner: 'memory', kind: 'experiment' },
   // on: a reminder saved to the app's inbox also gets a push (reminder-reach.ts)
   REMINDER_IN_APP_PUSH: { default: 'off', owner: 'outreach', kind: 'experiment' },
   REMINDER_SCHEDULER_IN_PROCESS: { default: 'off', owner: 'platform', kind: 'experiment' },
@@ -75,15 +62,12 @@ export const FLAGS_STYLE_TO_TOOL = {
   STYLE_PROFILE: { default: 'off', owner: 'voice', kind: 'experiment' },
   TAP_INTERRUPT: { default: 'off', owner: 'voice', kind: 'experiment' },
   TEAMMATE_IDENTITY_NOTE: { default: 'on', owner: 'voice', kind: 'kill-switch' },
-  // on: talk to a teammate is not stored as the caller's life (utils/teammate-talk.ts, #1507)
-  TEAMMATE_TALK_FILTER: { default: 'off', owner: 'memory', kind: 'experiment' },
   // off: teammates unlock with conversations and streaks; on: every teammate is on every team (team-by-need-flag.ts)
   TEAM_BY_NEED: { default: 'off', owner: 'tools', kind: 'experiment' },
   TEAM_VOICES: { default: 'off', owner: 'voice', kind: 'experiment' },
   // on: the hello reads a commitment's or topic's day with the deterministic resolver
   // ("on the 30th", "in two weeks") instead of word lists (understanding/temporal, #2452)
   TEMPORAL_RESOLVER: { default: 'off', owner: 'voice', kind: 'experiment' },
-  THEORY_OF_MIND: { default: 'off', owner: 'memory', kind: 'experiment' },
   // a call or text read back and waiting for the owner's yes is kept as a follow-up (outreach/confirm-thread.ts)
   THREADS_PENDING_CONFIRM: { default: 'off', owner: 'outreach', kind: 'experiment' },
   TOLD_THIS_CALL: { default: 'on', owner: 'voice', kind: 'kill-switch' },

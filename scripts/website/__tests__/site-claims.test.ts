@@ -87,9 +87,7 @@ function section(html: string, opening: RegExp): string {
 describe('claims true today (#1455 #1457 #1446 #1454)', () => {
   it.each([
     ['index.njk', /class="section two-am"/],
-    ['index.njk', /class="showcase"/],
     ['index.njk', /class="section memory-demo"/],
-    ['index.njk', /class="section assistant"/],
     ['story-brand.njk', /class="section two-am"/],
     ['story-brand.njk', /class="showcase"/],
     ['story-brand.njk', /class="section memory-demo"/],
@@ -111,8 +109,12 @@ describe('claims true today (#1455 #1457 #1446 #1454)', () => {
     expect(privacy).toMatch(/explicit consent/);
   });
 
-  it.each(['index.njk', 'features.njk'])('%s says calendar connection is not available yet', (file) => {
-    expect(site(file)).toMatch(/Connecting your calendar isn't available yet/);
+  it('features.njk says calendar connection is not available yet', () => {
+    expect(site('features.njk')).toMatch(/Connecting your calendar isn't available yet/);
+  });
+
+  it('index.njk makes no calendar claim', () => {
+    expect(site('index.njk')).not.toMatch(/calendar/i);
   });
 
   it.each([

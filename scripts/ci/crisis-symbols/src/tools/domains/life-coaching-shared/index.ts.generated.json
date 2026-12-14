@@ -1,0 +1,41 @@
+{
+  "exported": [
+    "Assessment",
+    "DomainResearch",
+    "Expert",
+    "PersonaMethodology",
+    "ResearchFramework",
+    "Technique",
+    "adaptForTendencyResearch",
+    "enrichResponse",
+    "formatFrameworkReference",
+    "getAttachmentInfo",
+    "getCBTDistortions",
+    "getDomainResearch",
+    "getEnrichedToolContext",
+    "getHandoffNotes",
+    "getPersonaPhrases",
+    "getRandomInsight",
+    "getRelationshipWarnings",
+    "getResearchFramework",
+    "getResearchFrameworks",
+    "getSpecificResearchFramework",
+    "getTendencyApproach",
+    "loadPersonaMethodology",
+    "loadResearchBase"
+  ],
+  "screened": [
+    "ResearchFramework",
+    "adaptForTendencyResearch",
+    "getResearchFramework",
+    "getResearchFrameworks",
+    "getSpecificResearchFramework"
+  ],
+  "previouslyScreened": [
+    "ResearchFramework",
+    "adaptForTendencyResearch",
+    "getResearchFramework",
+    "getResearchFrameworks",
+    "getSpecificResearchFramework"
+  ]
+}

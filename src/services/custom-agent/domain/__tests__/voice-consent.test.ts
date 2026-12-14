@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConsentStatement,
-  CHECK_WORDS,
   type ConsentStatement,
   scoreConsentTranscript,
 } from '../voice-consent.js';
@@ -70,7 +69,8 @@ describe('buildConsentStatement', () => {
     for (let i = 0; i < 20; i++) {
       const s = buildConsentStatement({ subjectName: 'A', creatorName: null, spokenDate: 'today' });
       s.checkWords.forEach((w) => seen.add(w));
-      expect(s.checkWords.every((w) => CHECK_WORDS.includes(w))).toBe(true);
+      // The scorer refuses check words outside its pool, so a verbatim reading proves they're in it
+      expect(scoreConsentTranscript(s, s.text).verified).toBe(true);
     }
     expect(seen.size).toBeGreaterThan(3);
   });

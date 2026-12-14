@@ -13,6 +13,7 @@ import { OpenAIRealtimeProvider } from './openai-realtime.js';
 import { CartesiaCascadeProvider } from './cartesia-cascade.js';
 import { GeminiNativeAudioProvider } from './gemini-native-audio.js';
 import { GeminiLiveProvider } from './gemini-live.js';
+import { PersonaPlexProvider } from './persona-plex-provider.js';
 import { voicePipeline } from '../../config/model-provider-config.js';
 import { realtimeCrisisGateOrFail } from '../../config/realtime-crisis-gate.js';
 
@@ -79,6 +80,12 @@ export function getModelProvider(): ModelProvider {
       );
     } else if (pipeline === 'gemini-native-audio') {
       cachedProvider = new GeminiNativeAudioProvider();
+      log.info(
+        { providerId: cachedProvider.id },
+        `${cachedProvider.getLogPrefix()} Model provider initialized: ${cachedProvider.displayName}`
+      );
+    } else if (pipeline === 'persona-plex') {
+      cachedProvider = new PersonaPlexProvider();
       log.info(
         { providerId: cachedProvider.id },
         `${cachedProvider.getLogPrefix()} Model provider initialized: ${cachedProvider.displayName}`
@@ -203,6 +210,8 @@ export function createProvider(id: ModelProviderId): ModelProvider {
       return new CartesiaCascadeProvider();
     case 'gemini-native-audio':
       return new GeminiNativeAudioProvider();
+    case 'persona-plex':
+      return new PersonaPlexProvider();
     case 'openai-realtime':
       return new OpenAIRealtimeProvider();
     case 'gemini-live':

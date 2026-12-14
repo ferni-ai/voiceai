@@ -27,6 +27,21 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { runFirestoreQuery } from '../../utils/firestore-query.js';
 import { ScheduledJob, type BaseJobConfig, type JobContext } from './base-job.js';
 
+type AdminFirestore = ReturnType<
+  typeof import('../../utils/firebase-admin-app.js').getAdminFirestore
+>;
+
+interface UserOwnedDocRef {
+  path?: string;
+  parent: { parent: { id: string; parent: { id: string } } | null };
+}
+
+function daysAgo(now: Date, days: number): Date {
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - days);
+  return cutoff;
+}
+
 export interface TranscriptCleanupJobConfig extends BaseJobConfig {
   /** Retention period for transcripts in days (default: from env or 90) */
   transcriptRetentionDays: number;
@@ -43,6 +58,7 @@ export interface TranscriptCleanupJobConfig extends BaseJobConfig {
 export interface TranscriptCleanupJobResult extends Record<string, unknown> {
   transcriptsDeleted: number;
   summariesDeleted: number;
+  liveSummariesDeleted: number;
   groupTranscriptsDeleted: number;
   usersProcessed: number;
   bytesRecovered: number;
@@ -94,6 +110,7 @@ export class TranscriptCleanupJob extends ScheduledJob<
       return {
         transcriptsDeleted: 0,
         summariesDeleted: 0,
+        liveSummariesDeleted: 0,
         groupTranscriptsDeleted: 0,
         usersProcessed: 0,
         bytesRecovered: 0,
@@ -112,6 +129,7 @@ export class TranscriptCleanupJob extends ScheduledJob<
 
     let transcriptsDeleted = 0;
     let summariesDeleted = 0;
+    let liveSummariesDeleted = 0;
     let groupTranscriptsDeleted = 0;
     let usersProcessed = 0;
 
@@ -121,14 +139,9 @@ export class TranscriptCleanupJob extends ScheduledJob<
 
       // Calculate cutoff dates
       const now = new Date();
-      const transcriptCutoff = new Date(now);
-      transcriptCutoff.setDate(transcriptCutoff.getDate() - config.transcriptRetentionDays);
-
-      const summaryCutoff = new Date(now);
-      summaryCutoff.setDate(summaryCutoff.getDate() - config.summaryRetentionDays);
-
-      const groupCutoff = new Date(now);
-      groupCutoff.setDate(groupCutoff.getDate() - config.groupTranscriptRetentionDays);
+      const transcriptCutoff = daysAgo(now, config.transcriptRetentionDays);
+      const summaryCutoff = daysAgo(now, config.summaryRetentionDays);
+      const groupCutoff = daysAgo(now, config.groupTranscriptRetentionDays);
 
       ctx.log.info(
         {
@@ -249,17 +262,22 @@ export class TranscriptCleanupJob extends ScheduledJob<
         }
       }
 
-      // Count unique users processed (approximate from docs)
-      const userIdsProcessed = new Set<string>();
-      for (const doc of [...conversationsSnapshot.docs, ...groupSessionsSnapshot.docs]) {
-        const parentPath = doc.ref.parent.parent?.id;
-        if (parentPath) {
-          userIdsProcessed.add(parentPath);
-        }
-      }
-      usersProcessed = userIdsProcessed.size;
+      // 4. Clean up old live call summaries from bogle_users/{userId}/summaries (365-day retention)
+      const liveSummaryPass = await this.cleanupLiveSummaries(db, summaryCutoff, config, ctx);
+      liveSummariesDeleted = liveSummaryPass.deleted;
+      summariesDeleted += liveSummariesDeleted;
+
+      usersProcessed = countUniqueUsers([
+        ...conversationsSnapshot.docs,
+        ...groupSessionsSnapshot.docs,
+        ...summariesSnapshot.docs,
+        ...liveSummaryPass.docs,
+      ]);
     } catch (error) {
-      ctx.log.error({ error: String(error) }, 'Transcript cleanup failed');
+      ctx.log.error(
+        { error: error instanceof Error ? error.name : 'unknown' },
+        'Transcript cleanup failed'
+      );
       ctx.counters.errors++;
     }
 
@@ -267,6 +285,7 @@ export class TranscriptCleanupJob extends ScheduledJob<
       {
         transcriptsDeleted,
         summariesDeleted,
+        liveSummariesDeleted,
         groupTranscriptsDeleted,
         usersProcessed,
         dryRun: config.dryRun,
@@ -277,10 +296,98 @@ export class TranscriptCleanupJob extends ScheduledJob<
     return {
       transcriptsDeleted,
       summariesDeleted,
+      liveSummariesDeleted,
       groupTranscriptsDeleted,
       usersProcessed,
       bytesRecovered: 0, // Would need document size tracking to calculate
       enabled: true,
     };
   }
+
+  /**
+   * Expire live call summaries under bogle_users/{uid}/summaries past summaryRetentionDays.
+   * Uses the summaries.timestamp COLLECTION_GROUP index and checks both ISO string and
+   * Timestamp values under a single maxDeletesPerRun bound, logging zero PII.
+   */
+  private async cleanupLiveSummaries(
+    db: AdminFirestore,
+    summaryCutoff: Date,
+    config: TranscriptCleanupJobConfig,
+    ctx: JobContext
+  ): Promise<{ deleted: number; docs: Array<{ id: string; ref: UserOwnedDocRef }> }> {
+    const budget = Math.max(0, config.maxDeletesPerRun);
+    if (budget === 0) return { deleted: 0, docs: [] };
+
+    const isoSnap = await runFirestoreQuery(
+      db
+        .collectionGroup('summaries')
+        .where('timestamp', '<', summaryCutoff.toISOString())
+        .limit(budget),
+      { context: 'TranscriptCleanupJob summaries (iso)' }
+    );
+
+    const seen = new Set<string>();
+    const docs: typeof isoSnap.docs = [];
+    const docKey = (d: (typeof isoSnap.docs)[number]): string =>
+      d.ref.path ?? `${d.ref.parent.parent?.id ?? ''}/${d.id}`;
+
+    for (const d of isoSnap.docs) {
+      const k = docKey(d);
+      if (!seen.has(k)) {
+        seen.add(k);
+        docs.push(d);
+      }
+    }
+
+    const remaining = Math.max(0, budget - docs.length);
+    if (remaining > 0) {
+      const tsSnap = await runFirestoreQuery(
+        db.collectionGroup('summaries').where('timestamp', '<', summaryCutoff).limit(remaining),
+        { context: 'TranscriptCleanupJob summaries (timestamp)' }
+      );
+      for (const d of tsSnap.docs) {
+        const k = docKey(d);
+        if (!seen.has(k)) {
+          seen.add(k);
+          docs.push(d);
+        }
+      }
+    }
+
+    let deleted = 0;
+    for (const doc of docs) {
+      if (!underUser(doc.ref)) continue;
+      ctx.counters.processed++;
+      if (config.dryRun) {
+        ctx.log.debug({ docId: doc.id }, 'DRY RUN: Would delete old live summary');
+        ctx.counters.skipped++;
+        continue;
+      }
+
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await doc.ref.delete();
+        deleted++;
+        ctx.counters.success++;
+      } catch (error) {
+        ctx.counters.errors++;
+        ctx.log.warn(
+          { error: error instanceof Error ? error.name : 'unknown', docId: doc.id },
+          'Failed to delete live summary'
+        );
+      }
+    }
+
+    return { deleted, docs };
+  }
+}
+
+function countUniqueUsers(docs: ReadonlyArray<{ ref: UserOwnedDocRef }>): number {
+  const userIds = new Set<string>();
+  for (const doc of docs) {
+    if (!underUser(doc.ref)) continue;
+    const parentId = doc.ref.parent.parent?.id;
+    if (parentId) userIds.add(parentId);
+  }
+  return userIds.size;
 }

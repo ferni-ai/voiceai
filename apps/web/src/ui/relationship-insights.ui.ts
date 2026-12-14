@@ -182,7 +182,7 @@ function injectStyles(): void {
     }
 
     .ri-icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .ri-eyebrow {
@@ -190,7 +190,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
 
@@ -290,7 +290,7 @@ function injectStyles(): void {
 
     .ri-spinner {
       animation: ri-spin 1s linear infinite;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-3, 0.75rem);
     }
 
@@ -340,7 +340,7 @@ function injectStyles(): void {
     }
 
     .ri-stat.highlight .ri-stat-value {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .ri-stat.warning {
@@ -517,7 +517,7 @@ function injectStyles(): void {
 
     .ri-insight-contact {
       font-size: var(--text-xs, 0.75rem);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 500;
       margin-top: var(--space-1, 0.25rem);
     }

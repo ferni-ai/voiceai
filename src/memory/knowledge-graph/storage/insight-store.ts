@@ -22,6 +22,10 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 import type { Insight, InsightType } from '../types.js';
 import { getFirestoreDatabase } from '../../../config/environment.js';
+import { forgottenPassageCheck, remembered } from '../../recall/forget-every-reader.js';
+
+const insightText = (i: Insight): string =>
+  [i.title, i.description, i.suggestedAction, ...(i.evidence ?? [])].filter(Boolean).join(' ');
 
 const log = createLogger({ module: 'InsightStore' });
 
@@ -173,7 +177,13 @@ export async function getInsight(userId: string, insightId: string): Promise<Ins
   if (!ref) return null;
 
   const doc = await ref.doc(insightId).get();
-  return doc.exists ? (doc.data() as Insight) : null;
+  if (!doc.exists) return null;
+  const kept = remembered(
+    [doc.data() as Insight],
+    await forgottenPassageCheck(userId, 'kg-insights'),
+    insightText
+  );
+  return kept[0] ?? null;
 }
 
 /**
@@ -219,7 +229,7 @@ export async function getAllInsights(
     insights = insights.filter((i) => i.confidence >= options.minConfidence!);
   }
 
-  return insights;
+  return remembered(insights, await forgottenPassageCheck(userId, 'kg-insights'), insightText);
 }
 
 /**

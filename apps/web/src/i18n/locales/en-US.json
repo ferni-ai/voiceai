@@ -383,7 +383,14 @@
     "ariaLabel": "Settings menu",
     "collapseSection": "Collapse {title}",
     "expandSection": "Expand {title}",
-    "languageCurrent": "{language} (current)"
+    "languageCurrent": "{language} (current)",
+    "groups": {
+      "checkIns": "Check-ins",
+      "whatIRemember": "What I remember",
+      "yourDay": "Your day",
+      "yourJourney": "Your journey",
+      "settings": "Settings"
+    }
   },
   "session": {
     "connecting": "Connecting…",
@@ -9611,7 +9618,12 @@
     "pushAskDone": "Done. Notes from Ferni will come to this device.",
     "pushAskLater": "No problem. You can change this in Settings later.",
     "pushAskHomeScreen": "To get notes from Ferni here, add Ferni to your Home Screen: tap Share, then Add to Home Screen.",
-    "pushAskGotIt": "Got it"
+    "pushAskGotIt": "Got it",
+    "notQuite": "Not quite",
+    "notQuiteLabel": "Not quite: {item}",
+    "forgetLabel": "Forget: {item}",
+    "saveFailed": "Couldn't save that. Try again?",
+    "forgetFailed": "Couldn't forget that. Try again?"
   },
   "moments": {
     "streakTitle": {
@@ -11295,5 +11307,11 @@
     "badgeNoWave": "Founding member",
     "enter": "Come in",
     "notNow": "Not now"
+  },
+  "sidekicks": {
+    "remembering": "Remembering",
+    "journal": "Journal",
+    "breathe": "Breathe",
+    "handingOff": "Handing off"
   }
 }
