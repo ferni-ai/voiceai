@@ -12,10 +12,22 @@ const { relationshipStageService } =
   await import('../../src/services/relationship-stage.service.js');
 const { getSettingsMenuUI, initSettingsMenuUI } = await import('../../src/ui/settings-menu.ui.js');
 
-const LEGACY = ["Let's Practice", 'Our Story', "Let's Do Something", 'Your World', 'How This Works'];
+const LEGACY = [
+  "Let's Practice",
+  'Our Story',
+  "Let's Do Something",
+  'Your World',
+  'How This Works',
+];
 const GROUPED = ['Check-ins', 'What I remember', 'Your day', 'Your journey', 'Settings'];
 
-function render(regrouped: boolean): { headings: string[]; actions: Map<string, string[]> } {
+interface Rendered {
+  headings: string[];
+  actions: Map<string, string[]>;
+  collapsed: string[];
+}
+
+function render(regrouped: boolean): Rendered {
   if (regrouped) localStorage.setItem(MENU_REGROUP_STORAGE_KEY, 'on');
   else localStorage.removeItem(MENU_REGROUP_STORAGE_KEY);
   initSettingsMenuUI({});
@@ -26,16 +38,21 @@ function render(regrouped: boolean): { headings: string[]; actions: Map<string, 
     ),
   ].filter((s) => s.querySelector('h3')?.textContent !== 'Admin');
   const actions = new Map<string, string[]>();
+  const collapsed = sections
+    .filter((s) => !s.classList.contains('settings-menu__section--expanded'))
+    .map((s) => s.querySelector('h3')?.textContent?.trim() ?? '');
   const headings = sections.map((section) => {
     const title = section.querySelector('h3')?.textContent?.trim() ?? '';
     actions.set(
       title,
-      [...section.querySelectorAll<HTMLElement>('[data-action]')].map((el) => el.dataset.action ?? '')
+      [...section.querySelectorAll<HTMLElement>('[data-action]')].map(
+        (el) => el.dataset.action ?? ''
+      )
     );
     return title;
   });
   getSettingsMenuUI().destroy();
-  return { headings, actions };
+  return { headings, actions, collapsed };
 }
 
 const allRows = (actions: Map<string, string[]>): string[] => [...actions.values()].flat().sort();
@@ -62,6 +79,12 @@ describe('menu regroup flag', () => {
     expect(grouped.headings).toEqual(GROUPED);
     expect(allRows(grouped.actions)).toEqual(allRows(legacy.actions));
     expect(allRows(grouped.actions).length).toBeGreaterThan(15);
+  });
+
+  it('on: a first-time menu opens every group, as the legacy layout does', () => {
+    localStorage.removeItem('ferni_menu_expanded');
+    expect(render(false).collapsed).toEqual([]);
+    expect(render(true).collapsed).toEqual([]);
   });
 
   it('on: check-in and calendar settings leave "Let\'s Practice" for Check-ins', () => {
