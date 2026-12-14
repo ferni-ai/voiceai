@@ -139,7 +139,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         logSelfVoiceShadow(session, 'fastpath'); // SELF_VOICE_GATE=shadow: was it Ferni's echo?
       },
       softPause,
-      classifyOverlap: overlapArbiterForSession(sessionId),
+      classifyOverlap: overlapArbiterForSession(sessionId, process.env, session),
       unlabel,
     });
     if (softPause) onBargeInVerdict(input, bargeIn.onOverlapDecision);

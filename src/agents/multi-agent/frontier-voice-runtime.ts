@@ -27,6 +27,7 @@ import {
   expressiveTtsProsodyOn,
   type ExpressiveTtsDirective,
 } from '../../speech/tts-gateway/index.js';
+import { directorSessions } from '../../speech/tts-gateway/director/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { AudioDirectTriggerInput, GeminiInlineAudioPart } from './audio-direct-turn.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
@@ -39,6 +40,7 @@ interface SessionFrontierState {
   openingRead: OpeningVocalRead | null;
   openingNoteConsumed: boolean;
   lastDirective: ExpressiveTtsDirective | null;
+  pendingAudioPart: GeminiInlineAudioPart | null;
   mediaPlaneClient: RustMediaPlaneClient | null;
 }
 
@@ -57,6 +59,7 @@ function ensureFrontierState(sessionId: string): SessionFrontierState {
       openingRead: null,
       openingNoteConsumed: false,
       lastDirective: null,
+      pendingAudioPart: null,
       mediaPlaneClient: null,
     };
     sessionStates.set(sessionId, state);
@@ -108,6 +111,7 @@ export function resolveSessionExpressiveDirective(
   opts: {
     readonly isCrisisTurn?: boolean;
     readonly baseEmotion?: string;
+    readonly personaId?: string;
     readonly preserveSsmContext?: boolean;
     readonly env?: Env;
   } = {}
@@ -130,16 +134,38 @@ export function resolveSessionExpressiveDirective(
   if (plane?.mixer) {
     plane.mixer.setEntrainmentGainDb(directive.mixerGainTrimDb);
   }
+  // Push live speed/volume/emotion into the Speech Director carry-over read by Cartesia Sonic-3
+  const prev = directorSessions.get(sessionId, opts.personaId);
+  directorSessions.update(sessionId, opts.personaId, {
+    ...prev,
+    emotion: directive.sonicEmotion ?? undefined,
+    speed: directive.sonicSpeed,
+    volume: directive.sonicVolume,
+  });
   return directive;
 }
 
 /** Build a selective Gemini Flash 16 kHz WAV inlineData part from the session's audio plane. */
 export function buildSessionAudioDirectPart(
   plane: HumanAudioPlane | null | undefined,
-  input: AudioDirectTriggerInput
+  input: AudioDirectTriggerInput,
+  sessionId?: string
 ): GeminiInlineAudioPart | null {
   if (!plane?.flags.audioDirectTurn) return null;
-  return plane.maybeBuildGeminiAudioPart(input);
+  const part = plane.maybeBuildGeminiAudioPart(input);
+  if (part && sessionId) {
+    ensureFrontierState(sessionId).pendingAudioPart = part;
+  }
+  return part;
+}
+
+/** Consume the latest triggered Audio-Direct WAV clip once on the outgoing LLM turn. */
+export function consumeSessionAudioDirectPart(sessionId: string): GeminiInlineAudioPart | null {
+  const state = sessionStates.get(sessionId);
+  if (!state?.pendingAudioPart) return null;
+  const part = state.pendingAudioPart;
+  state.pendingAudioPart = null;
+  return part;
 }
 
 /** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */

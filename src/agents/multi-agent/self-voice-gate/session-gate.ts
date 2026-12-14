@@ -27,7 +27,17 @@ import {
   resolveSessionExpressiveDirective,
 } from '../frontier-voice-runtime.js';
 import { expressiveTtsProsodyOn } from '../../../speech/tts-gateway/index.js';
+import { endpointingDelays } from '../../shared/turn-patience.js';
+import {
+  createMicBargeInActuator,
+  ensureDuplexMixerOutput,
+  type MicBargeInActuator,
+} from '../duplex-mixer-output.js';
 import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
+import {
+  createVapEndpointingActuator,
+  type VapEndpointingActuator,
+} from '../vap-endpointing-actuator.js';
 
 const log = getLogger();
 
@@ -52,11 +62,18 @@ interface GateState {
 
 const states = new WeakMap<object, GateState>();
 const humanPlanes = new WeakMap<object, HumanAudioPlane>();
+const bargeInActuators = new WeakMap<object, MicBargeInActuator>();
+const endpointingActuators = new WeakMap<object, VapEndpointingActuator>();
 const now = (): number => performance.now();
 
 /** Retrieve the session's low-level Rust human-audio plane, if any flag enabled it. */
 export function getSessionHumanAudioPlane(session: object): HumanAudioPlane | undefined {
   return humanPlanes.get(session);
+}
+
+/** Retrieve the session's live VAP + Acoustic EOT endpointing actuator, if installed. */
+export function getSessionEndpointingActuator(session: object): VapEndpointingActuator | undefined {
+  return endpointingActuators.get(session);
 }
 
 function ensureState(session: object, sessionId?: string): GateState {
@@ -99,7 +116,19 @@ export function micFrameTap(
   const plane = humanPlanes.get(session);
   if (plane) {
     try {
-      const res = plane.ingestMicFrame(frame, now());
+      const at = now();
+      const res = plane.ingestMicFrame(frame, at);
+      const actuator = bargeInActuators.get(session);
+      if (actuator && frame.sampleRate > 0) {
+        const frameDurationMs = (frame.samplesPerChannel * 1000) / frame.sampleRate;
+        actuator.onMicFrame({
+          frameDurationMs,
+          pGenuine: res.pGenuine,
+          wouldSuppress: res.wouldSuppress,
+          isSecondarySpeaker: res.report?.isSecondarySpeaker ?? false,
+          nowMs: at,
+        });
+      }
       const sid = states.get(session)?.sessionId;
       const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
       if (sidecar && res.report) {
@@ -148,17 +177,67 @@ function isDataChannelRoom(val: unknown): val is DataChannelRoomLike {
   );
 }
 
+function attachPlaneActuators(
+  input: LiveCallBehaviorsInput,
+  plane: HumanAudioPlane,
+  endpointActuator: VapEndpointingActuator,
+  env: Env
+): void {
+  const events = input.sessionWithEvents as {
+    on?: (event: string, h: (ev: unknown) => void) => void;
+  };
+  if (plane.flags.duplexAudioMixer) {
+    const mountMixer = (): void => {
+      ensureDuplexMixerOutput(input.session, plane);
+    };
+    mountMixer();
+    bargeInActuators.set(
+      input.session,
+      createMicBargeInActuator(input.session, plane, input.sessionId)
+    );
+    if (events.on) {
+      for (const event of ['speech_created', 'agent_state_changed', 'user_state_changed']) {
+        events.on(event, mountMixer);
+        input.sessionEventHandlers.push({ event, handler: mountMixer });
+      }
+    }
+  }
+  if (events.on && (plane.flags.rustVapProjection || plane.flags.rustAcousticEot)) {
+    const onAgentState = (ev: unknown): void => {
+      const st = (ev as { newState?: string } | undefined)?.newState;
+      if (st === 'speaking') endpointActuator.restoreBaseDelay();
+    };
+    events.on('agent_state_changed', onAgentState);
+    input.sessionEventHandlers.push({ event: 'agent_state_changed', handler: onAgentState });
+  }
+  if (input.sessionId && (plane.flags.audioDirectTurn || expressiveTtsProsodyOn(env))) {
+    const sid = input.sessionId;
+    const onFinal = (ev: unknown): void => {
+      const t = (ev as { transcript?: string; isFinal?: boolean }) ?? {};
+      if (!t.isFinal || !t.transcript) return;
+      buildSessionAudioDirectPart(plane, { transcript: t.transcript }, sid);
+      resolveSessionExpressiveDirective(sid, plane, { env });
+    };
+    if (events.on) {
+      events.on('user_input_transcribed', onFinal);
+      input.sessionEventHandlers.push({ event: 'user_input_transcribed', handler: onFinal });
+    }
+  }
+}
+
 /** Tap the room output now and whenever the room replaces it (never-silent-install triggers). */
 export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = process.env): void {
   try {
+    const endpointActuator = createVapEndpointingActuator(
+      input.session,
+      endpointingDelays(env).minEndpointingDelay,
+      input.sessionId
+    );
     const plane = createHumanAudioPlane({
       env,
       sessionId: input.sessionId,
       onSpeculativeTurnShift: (proj) => {
-        log.debug(
-          { sessionId: input.sessionId, pShift: proj.pShift, entropy: proj.entropy },
-          'VAP speculative turn-shift window'
-        );
+        endpointActuator.onSpeculativeTurnShift(proj);
       },
       onBackchannelWindow: (proj) => {
         log.debug(
@@ -169,6 +248,8 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
     });
     if (plane) {
       humanPlanes.set(input.session, plane);
+      endpointingActuators.set(input.session, endpointActuator);
+      attachPlaneActuators(input, plane, endpointActuator, env);
       try {
         const { room }: { room: unknown } = getJobContext();
         if (isDataChannelRoom(room)) {
@@ -185,21 +266,6 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
     if (input.sessionId) {
       void maybeStartSessionMediaPlane(input.sessionId, env);
       const sid = input.sessionId;
-      if (plane && (plane.flags.audioDirectTurn || expressiveTtsProsodyOn(env))) {
-        const events = input.sessionWithEvents as {
-          on?: (event: string, h: (ev: unknown) => void) => void;
-        };
-        const onFinal = (ev: unknown): void => {
-          const t = (ev as { transcript?: string; isFinal?: boolean }) ?? {};
-          if (!t.isFinal || !t.transcript) return;
-          buildSessionAudioDirectPart(plane, { transcript: t.transcript });
-          resolveSessionExpressiveDirective(sid, plane, { env });
-        };
-        if (events.on) {
-          events.on('user_input_transcribed', onFinal);
-          input.sessionEventHandlers.push({ event: 'user_input_transcribed', handler: onFinal });
-        }
-      }
       if (plane || rustMediaPlaneOn(env)) {
         input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
       }

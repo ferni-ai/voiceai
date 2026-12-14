@@ -18,15 +18,16 @@
  * @module agents/multi-agent/preemptive-tts
  */
 import { flagOn } from '../../config/env-flag.js';
+import { rustVapProjectionOn } from '../../speech/turn-taking/index.js';
 
 export interface PreemptiveGenerationOverrides {
   preemptiveGeneration?: { enabled: boolean; preemptiveTts: boolean };
 }
 
-/** turnHandling fields for preemptive generation: none unless PREEMPTIVE_TTS is on. */
+/** turnHandling fields for preemptive generation: active when PREEMPTIVE_TTS or RUST_VAP_PROJECTION is on. */
 export function preemptiveGenerationOverrides(
   env: Record<string, string | undefined> = process.env
 ): PreemptiveGenerationOverrides {
-  if (!flagOn('PREEMPTIVE_TTS', env)) return {};
+  if (!flagOn('PREEMPTIVE_TTS', env) && !rustVapProjectionOn(env)) return {};
   return { preemptiveGeneration: { enabled: true, preemptiveTts: true } };
 }
