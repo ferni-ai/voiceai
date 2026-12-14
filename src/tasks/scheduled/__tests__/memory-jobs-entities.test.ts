@@ -8,11 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryItem } from '../../../memory/index.js';
 import type { FakeRows } from '../../../memory/dynamic/__tests__/entity-store-fake.js';
 
-const h = vi.hoisted(() => ({
-  rows: {} as Record<string, unknown>,
-  decayed: [] as unknown[],
-  held: new Set<string>(),
-}));
+const h = vi.hoisted(() => {
+  const rows: Record<string, unknown> = {};
+  return { rows, decayed: [] as unknown[], held: new Set<string>() };
+});
 
 vi.mock('../../../utils/firebase-admin-app.js', async () => {
   const { fakeFirestore } = await import('../../../memory/dynamic/__tests__/entity-store-fake.js');

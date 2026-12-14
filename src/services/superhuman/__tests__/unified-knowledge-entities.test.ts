@@ -6,7 +6,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeRows } from '../../../memory/dynamic/__tests__/entity-store-fake.js';
 
-const h = vi.hoisted(() => ({ rows: {} as Record<string, unknown> }));
+const h = vi.hoisted(() => {
+  const rows: Record<string, unknown> = {};
+  return { rows };
+});
 
 vi.mock('../../../utils/firestore-utils.js', async (orig) => {
   const { fakeFirestore } = await import('../../../memory/dynamic/__tests__/entity-store-fake.js');
