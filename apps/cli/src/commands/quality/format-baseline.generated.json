@@ -204,7 +204,6 @@
   "src/intelligence/context-builders/relationship/__tests__/shared-moments-minor-care.emulator.test.ts",
   "src/intelligence/context-builders/safety/crisis.ts",
   "src/intelligence/context-builders/superhuman/superhuman-insights.ts",
-  "src/intelligence/data-capture/index.ts",
   "src/intelligence/deep-understanding/__tests__/persistence-read-failure.test.ts",
   "src/intelligence/detectors/topic.ts",
   "src/intelligence/memory-intelligence/__tests__/memory-intelligence.test.ts",
