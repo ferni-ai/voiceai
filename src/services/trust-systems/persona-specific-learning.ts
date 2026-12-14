@@ -25,12 +25,7 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 // ============================================================================
 
 type TrustLearningPersonaId =
-  | 'ferni'
-  | 'peter-john'
-  | 'alex-chen'
-  | 'maya-santos'
-  | 'jordan-taylor'
-  | 'nayan-patel';
+  'ferni' | 'peter-john' | 'alex-chen' | 'maya-santos' | 'jordan-taylor' | 'nayan-patel';
 export type { TrustLearningPersonaId as PersonaId };
 export interface PersonaMemory {
   personaId: TrustLearningPersonaId;
