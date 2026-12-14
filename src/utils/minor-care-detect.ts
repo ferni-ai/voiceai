@@ -39,11 +39,12 @@ const NO_UNIT = String.raw`(?!\s*-?\s*${UNIT})`;
 /** "I'm", not "I feel like I'm" or "as if I'm" (a joke or a comparison). */
 const ME = String.raw`(?<!\blike\s)(?<!\bas if\s)(?<!\bas though\s)\b(?:i'm|im|i am)\s+(?:only\s+|just\s+|still\s+)?`;
 /**
- * A stated age that is someone else's words: only a clear third-party subject right before
- * said/says/goes/told me ("she said I'm 14", "my mom goes I'm 14"). "I (just) said I'm 14" or an
- * unclear subject counts as the caller's own words.
+ * A stated age that is someone else's words or belief: only a clear third-party subject right before
+ * said/says/goes/told me or thinks/thought/guesses ("she said I'm 14", "my mom goes I'm 14", "he
+ * thinks I'm 14"). "I (just) said I'm 14", "I think I'm 14" or an unclear subject counts as the
+ * caller's own words.
  */
-const NOT_REPORTED = String.raw`(?<!\b(?:she|he|they|(?:the|this|that|my|his|her|their|our|your|some|a|an)\s+[a-z']+)\s+(?:said|says|goes|told me|tells me|keeps?\s+(?:saying|telling\s+(?:me|everyone|people|them)))[,:]?\s+(?:that\s+)?["“”']?)`;
+const NOT_REPORTED = String.raw`(?<!\b(?:she|he|they|(?:the|this|that|my|his|her|their|our|your|some|a|an)\s+[a-z']+)\s+(?:said|says|goes|told me|tells me|thinks?|thought|guess(?:es|ed)?|keeps?\s+(?:saying|telling\s+(?:me|everyone|people|them)))[,:]?\s+(?:that\s+)?["“”']?)`;
 /** "I'm" in an age rule: the caller's own, unless clearly reported. */
 const ME_AGE = `${NOT_REPORTED}${ME}`;
 /** The start of what they said, after a filler: "um, 16 years old", "yeah, junior in high school". */

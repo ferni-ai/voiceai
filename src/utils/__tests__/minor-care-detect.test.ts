@@ -157,6 +157,10 @@ describe('statesUnder18: a trailing filler after the age (#3281)', () => {
     'im thirteen for the record',
     "I'm 15 in case you're wondering",
     'im 15 if youre wondering',
+    "I'm like 15 by the way",
+    'i am 12 just so you know',
+    // the caller's own belief still counts
+    'i think im 14 by the way',
   ])('flags %j', (said) => {
     expect(statesUnder18(said)).toBe(true);
   });
@@ -174,6 +178,10 @@ describe('statesUnder18: a trailing filler after the age (#3281)', () => {
     "I'm only 14 minutes away by the way",
     "I'm 15 minutes late fyi",
     'im 14 by the way lol',
+    // someone else's belief or guess about their age, not the caller stating it
+    'he thinks im 14 by the way',
+    'my mom says im 12 fyi',
+    'they guessed im 15 btw',
   ])('does not flag %j', (said) => {
     expect(statesUnder18(said)).toBe(false);
   });
