@@ -357,7 +357,6 @@
   "src/services/analytics/__tests__/fixtures/ferni_events/followthrough_outcomes.json",
   "src/services/analytics/__tests__/fixtures/ferni_events/outreach_events.json",
   "src/services/analytics/__tests__/fixtures/ferni_events/turn_metrics.json",
-  "src/services/analytics/outreach-analytics.ts",
   "src/services/automation/audit-log.ts",
   "src/services/better-than-human-validation/production-telemetry.ts",
   "src/services/better-than-human-validation/types.ts",
