@@ -9,19 +9,18 @@
  *
  * Drives the real room (roomGuestsNote, as turn-request.ts runs it each turn), the
  * real owner check (speakerIsAccountOwner) and the real confirm gate
- * (withOutreachConfirmation) with the reason live-call-behaviors.ts hands it
- * (whyNotOwner). Only the sent action is a stub.
+ * (withOutreachConfirmation) as installLiveCallBehaviors wires it, with its reason for
+ * the refusal. Only the sent action is a stub.
  */
 import { llm } from '@livekit/agents';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ToolDefinition } from '../../../tools/registry/types.js';
+import { withOutreachConfirmation } from '../../../tools/domains/communication/outreach/outreach-confirm.js';
 import {
-  outreachConfirmListeners,
-  withOutreachConfirmation,
-} from '../../../tools/domains/communication/outreach/outreach-confirm.js';
-import { NOT_OWNER_BEFORE } from '../../../tools/domains/communication/outreach/not-owner-reply.js';
-import { speakerIsAccountOwner, whyNotOwner } from '../../multi-agent/live-call-behaviors.js';
+  installLiveCallBehaviors,
+  speakerIsAccountOwner,
+} from '../../multi-agent/live-call-behaviors.js';
 import { notePhoneListener } from '../../shared/performance/phone-voice-profile.js';
 import {
   rememberCallerRecognition,
@@ -29,7 +28,7 @@ import {
   type CallerRecognition,
 } from '../../voice-agent-entry/caller-recognition.js';
 import { nameCorrectionNote } from '../name-correction.js';
-import { hasGuests, OWNER_YES_WINDOW_MS, roomGuestsNote } from '../room-guests.js';
+import { hasGuests, roomGuestsNote } from '../room-guests.js';
 
 vi.mock('../../../memory/firestore-store.js', () => ({
   getFirestoreStore: () => ({ atomicProfileUpdate: vi.fn(async () => null) }),
@@ -57,6 +56,10 @@ const GUESTS = [
   'Say hi to Sam for me.',
 ];
 const SPOKEN = /"([^"]*)"/;
+// Main's refusal (kept with the reclaim off), and the minute in which a yes counts.
+const NOT_OWNER_BEFORE =
+  "Nothing was sent: only the account owner can confirm this, and they aren't on the line.";
+const OWNER_YES_WINDOW_MS = 60_000;
 
 let seq = 0;
 interface Call {
@@ -70,7 +73,12 @@ interface Call {
 /** A live call on Sam's account; `app` makes it a signed-in app session (web_auth dispatch). */
 function samCall(app = true): { session: Call; id: string } {
   const id = `reclaim-${++seq}`;
-  const session: Call = {
+  const session: Call & Record<string, unknown> = {
+    on: () => undefined,
+    interrupt: vi.fn(),
+    clearUserTurn: vi.fn(),
+    generateReply: vi.fn(),
+    currentAgent: {},
     agentState: 'listening',
     userData: {
       userId: 'user-1',
@@ -109,14 +117,16 @@ const GATED = withOutreachConfirmation(DEF, {
   prepare: async (args) => ({ args, readBack: 'Text Mia: running late' }),
 });
 
-/** The confirm gate as live-call-behaviors.ts installs it, and one send through it. */
+/** The live call's behaviors (the confirm gate among them), and one send through the gate. */
 function confirmGate(call: { session: Call; id: string }) {
-  outreachConfirmListeners(
-    call.session,
-    () => speakerIsAccountOwner(call.id),
-    undefined,
-    () => whyNotOwner(call.id, call.session)
-  );
+  installLiveCallBehaviors({
+    session: call.session as never,
+    sessionWithEvents: call.session as never,
+    sessionEventHandlers: [],
+    cleanupFunctions: [],
+    sessionId: call.id,
+    userId: 'user-1',
+  });
   let n = 0;
   return async (): Promise<string> => {
     const tool = GATED.create({ userId: 'user-1', agentId: 'ferni' } as never) as {
@@ -134,6 +144,7 @@ beforeEach(() => {
   vi.stubEnv('ROOM_GUESTS', 'off');
   vi.stubEnv('CALL_CONSENT_CLASSIFIER', 'off');
   vi.stubEnv('OUTREACH_SERVER_CONFIRM', 'off');
+  vi.stubEnv('INTERRUPT_TRACE', 'off');
   sent.mockClear();
 });
 afterEach(() => {

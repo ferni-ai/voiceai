@@ -117,7 +117,7 @@ interface CallStart {
 const callStarts = new Map<string, CallStart>();
 /** GUEST_OWNER_RECLAIM: when Ferni asked "am I talking to <owner>?", per session. */
 const ownerAsks = new Map<string, number>();
-export const OWNER_YES_WINDOW_MS = 60_000;
+const OWNER_YES_WINDOW_MS = 60_000;
 
 /** The account holder's names: the call's starting name and the profile's names. */
 function ownerNamesOf(sessionId: string, user: SessionUser): { names: string[]; start: CallStart } {

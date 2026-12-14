@@ -15,7 +15,6 @@ import type { NotOwnerReason } from '../../tools/domains/communication/outreach/
 import { callStartFirstName, guestOnCall, noteOwnerCheckAsked } from '../personas/room-guests.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { isPhoneListener } from '../shared/performance/phone-voice-profile.js';
-import { onPlacedCall } from '../../services/identity/verified-caller.js';
 
 /**
  * A signed-in app session proven by its dispatch (web_auth, firebase or sponsored), never a
@@ -23,7 +22,7 @@ import { onPlacedCall } from '../../services/identity/verified-caller.js';
  * live-call-behaviors.ts whyNotOwner, because caller-recognition.ts is a layer up; this adds
  * the phone (SIP) caller in the room and a call Ferni placed (placedByFerni below).
  */
-export function appSessionProvenOwner(
+function appSessionProvenOwner(
   sessionId: string,
   dispatchOwner: boolean,
   call?: CallSession
@@ -37,13 +36,17 @@ export interface CallSession {
 }
 
 /**
- * Ferni placed this call (onPlacedCall), whatever PLACED_CALL_NOT_OWNER_PROOF says: the flag
- * gates only caller-recognition.ts's own record. A session with no userData (AgentSession
- * throws) counts as placed, so the question is never asked on a call nobody can vouch for.
+ * Ferni placed this call, whatever PLACED_CALL_NOT_OWNER_PROOF says: the flag gates only
+ * caller-recognition.ts's own record. A session with no userData (AgentSession throws) counts
+ * as placed, so the question is never asked on a call nobody can vouch for.
  */
 function placedByFerni(call: CallSession | undefined): boolean {
   try {
-    return call === undefined || onPlacedCall(call.userData);
+    // Source of truth: verified-caller.ts onPlacedCall, read here by shape (no services import).
+    return (
+      call === undefined ||
+      (call.userData as { placedCall?: unknown } | null | undefined)?.placedCall === true
+    );
   } catch {
     return true;
   }

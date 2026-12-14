@@ -31,7 +31,7 @@ export interface NotOwnerReason {
 }
 
 /** The reply before GUEST_OWNER_RECLAIM, and with it off. */
-export const NOT_OWNER_BEFORE =
+const NOT_OWNER_BEFORE =
   "Nothing was sent: only the account owner can confirm this, and they aren't on the line.";
 
 const NEVER_CANT = "Don't say you can't make calls or send messages.";

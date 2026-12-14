@@ -350,10 +350,7 @@ export function speakerIsAccountOwner(sessionId: string): boolean {
 }
 
 /** GUEST_OWNER_RECLAIM: why the speaker can't confirm a send (not-owner-reason.ts). */
-export function whyNotOwner(
-  sessionId: string,
-  call?: CallSession
-): ReturnType<typeof notOwnerReason> {
+function whyNotOwner(sessionId: string, call?: CallSession): ReturnType<typeof notOwnerReason> {
   const dispatchOwner =
     callerRecognitionFor(sessionId) === undefined &&
     !onPlacedCallSession(sessionId) &&
