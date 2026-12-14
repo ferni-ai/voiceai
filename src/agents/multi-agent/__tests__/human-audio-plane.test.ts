@@ -5,11 +5,8 @@ import { join, resolve } from 'node:path';
 import { AudioFrame } from '@livekit/rtc-node';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  CLIENT_AUDIO_TELEMETRY_TOPIC,
   ClientAudioTelemetryCoordinator,
   attachClientAudioTelemetryReceiver,
-  computeRouteTuning,
-  parseClientAudioTelemetry,
   type DataChannelRoomLike,
 } from '../../realtime/client-audio-telemetry.js';
 import {
@@ -22,8 +19,10 @@ import { RustSubbandAecBridge } from '../self-voice-gate/rust-aec-bridge.js';
 import {
   createDeliveredBoundaryLedger,
   RustHumanPerceptionSession,
-  type NativePerceptionBindings,
+  type HumanPerceptionOptions,
 } from '../../../speech/turn-taking/index.js';
+
+type NativePerceptionBindings = NonNullable<HumanPerceptionOptions['bindings']>;
 
 const require = createRequire(import.meta.url);
 
@@ -45,20 +44,20 @@ describe('low-level human audio plane', () => {
   });
 
   it('computes route-specific AEC aggression and cellular RTT endpointing bonus', () => {
-    const airpods = parseClientAudioTelemetry({
+    const coord = new ClientAudioTelemetryCoordinator();
+    const airpodsTuning = coord.ingestDataPayload({
       type: 'client_audio_telemetry',
       audioRoute: 'airpods',
       osAecActive: true,
       webrtcRttMs: 35,
       jitterMs: 4,
     });
-    if (!airpods) throw new Error('expected airpods telemetry');
-    const airpodsTuning = computeRouteTuning(airpods);
+    if (!airpodsTuning) throw new Error('expected airpods telemetry');
     expect(airpodsTuning.aecAggression).toBeLessThan(0.65);
     expect(airpodsTuning.bargeInMinSpeechMs).toBe(150);
     expect(airpodsTuning.networkEndpointingBonusMs).toBe(0);
 
-    const car = parseClientAudioTelemetry({
+    const carTuning = coord.ingestDataPayload({
       type: 'client_audio_telemetry',
       audioRoute: 'car_bluetooth',
       osAecActive: false,
@@ -66,8 +65,7 @@ describe('low-level human audio plane', () => {
       jitterMs: 55,
       packetLossPct: 4,
     });
-    if (!car) throw new Error('expected car telemetry');
-    const carTuning = computeRouteTuning(car);
+    if (!carTuning) throw new Error('expected car telemetry');
     expect(carTuning.aecAggression).toBeGreaterThanOrEqual(1.35);
     expect(carTuning.bargeInMinSpeechMs).toBeGreaterThanOrEqual(450);
     expect(carTuning.networkEndpointingBonusMs).toBeGreaterThan(200);
@@ -114,7 +112,7 @@ describe('low-level human audio plane', () => {
     expect(setAggression).not.toHaveBeenCalled();
 
     // Matching topic updates AEC aggression immediately
-    for (const fn of listeners) fn(packet, {}, 1, CLIENT_AUDIO_TELEMETRY_TOPIC);
+    for (const fn of listeners) fn(packet, {}, 1, 'ferni.audio_telemetry');
     expect(setAggression).toHaveBeenCalledWith(0.55);
 
     detach();

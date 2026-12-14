@@ -18,10 +18,9 @@ export function expressiveTtsProsodyOn(env: Env = process.env): boolean {
   return flagOn('EXPRESSIVE_TTS_PROSODY', env);
 }
 
-export type ExpressiveEmotion =
-  'neutral' | 'content' | 'calm' | 'sympathetic' | 'curious' | 'excited';
+type ExpressiveEmotion = 'neutral' | 'content' | 'calm' | 'sympathetic' | 'curious' | 'excited';
 
-export interface LongitudinalRegisterHint {
+interface LongitudinalRegisterHint {
   readonly state:
     'baseline_normal' | 'flat_or_fatigued' | 'strained_or_tense' | 'elevated_or_wired';
   readonly tempoScale: number;
@@ -50,7 +49,7 @@ export interface ExpressiveProsodyInput {
   readonly isCrisisTurn?: boolean;
 }
 
-export interface ReflexOverlayPlan {
+interface ReflexOverlayPlan {
   readonly kind: 'breath' | 'sigh';
   readonly durationMs: number;
   readonly intensity: number;

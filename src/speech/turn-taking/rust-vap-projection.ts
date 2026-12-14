@@ -23,7 +23,7 @@ export function rustVapProjectionOn(env: Env = process.env): boolean {
   return flagOn('RUST_VAP_PROJECTION', env);
 }
 
-export interface VapStepSignal {
+interface VapStepSignal {
   readonly callerActivity: number;
   readonly agentActivity: number;
   readonly terminalF0SlopeHzPerS: number;
@@ -73,7 +73,7 @@ interface NativeVapEngineLike {
   reset: () => void;
 }
 
-export type NativeVapEngineCtor = new (
+type NativeVapEngineCtor = new (
   speculativeThreshold?: number,
   backchannelThreshold?: number,
   onnxModelPath?: string

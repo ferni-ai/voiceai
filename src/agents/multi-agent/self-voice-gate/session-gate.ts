@@ -20,9 +20,13 @@ import { MediaClock } from './media-clock.js';
 import { RefRing, tapAudioSource } from './reference-tap.js';
 import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plane.js';
 import {
+  buildSessionAudioDirectPart,
   cleanupSessionFrontierRuntime,
+  getSessionMediaPlaneClient,
   maybeStartSessionMediaPlane,
+  resolveSessionExpressiveDirective,
 } from '../frontier-voice-runtime.js';
+import { expressiveTtsProsodyOn } from '../../../speech/tts-gateway/index.js';
 
 const log = getLogger();
 
@@ -94,7 +98,19 @@ export function micFrameTap(
   const plane = humanPlanes.get(session);
   if (plane) {
     try {
-      plane.ingestMicFrame(frame, now());
+      const res = plane.ingestMicFrame(frame, now());
+      const sid = states.get(session)?.sessionId;
+      const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
+      if (sidecar && res.report) {
+        void sidecar
+          .pushMicPcm(res.report.cleanedPcm, {
+            terminalF0SlopeHzPerS: res.report.terminalF0SlopeHzPerS,
+            energyTrendDbPerS: res.report.energyTrendDbPerS,
+            finalSyllableLengthening: res.report.finalSyllableLengthening,
+            hasTrailingInhale: res.report.hasTrailingInhale,
+          })
+          .catch(() => {});
+      }
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }
@@ -168,7 +184,24 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
     if (input.sessionId) {
       void maybeStartSessionMediaPlane(input.sessionId, env);
       const sid = input.sessionId;
-      input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
+      if (plane && (plane.flags.audioDirectTurn || expressiveTtsProsodyOn(env))) {
+        const events = input.sessionWithEvents as {
+          on?: (event: string, h: (ev: unknown) => void) => void;
+        };
+        const onFinal = (ev: unknown): void => {
+          const t = (ev as { transcript?: string; isFinal?: boolean }) ?? {};
+          if (!t.isFinal || !t.transcript) return;
+          buildSessionAudioDirectPart(plane, { transcript: t.transcript });
+          resolveSessionExpressiveDirective(sid, plane, { env });
+        };
+        if (events.on) {
+          events.on('user_input_transcribed', onFinal);
+          input.sessionEventHandlers.push({ event: 'user_input_transcribed', handler: onFinal });
+        }
+      }
+      if (plane || env.RUST_MEDIA_PLANE === 'on') {
+        input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
+      }
     }
   } catch (error) {
     log.warn(

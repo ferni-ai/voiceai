@@ -32,7 +32,7 @@ export interface AudioDirectTriggerInput {
   readonly mode?: 'selective' | 'always';
 }
 
-export interface AudioDirectTriggerDecision {
+interface AudioDirectTriggerDecision {
   readonly shouldAttach: boolean;
   readonly reason: string;
 }
@@ -56,9 +56,7 @@ const HIGH_AFFECT_SCENE_EVENTS = new Set<AcousticSceneCue['kind']>([
 ]);
 
 /** Decide whether attaching raw turn audio to Gemini adds real paralinguistic understanding. */
-export function shouldAttachAudioToTurn(
-  input: AudioDirectTriggerInput
-): AudioDirectTriggerDecision {
+function shouldAttachAudioToTurn(input: AudioDirectTriggerInput): AudioDirectTriggerDecision {
   if (input.mode === 'always') {
     return { shouldAttach: true, reason: 'mode_always' };
   }
@@ -82,7 +80,7 @@ export function shouldAttachAudioToTurn(
 }
 
 /** Encode 16-bit mono signed PCM into a standard 44-byte-header WAV Uint8Array. */
-export function encodePcm16ToWav(pcm: Int16Array, sampleRate = 16_000): Uint8Array {
+function encodePcm16ToWav(pcm: Int16Array, sampleRate = 16_000): Uint8Array {
   const dataBytes = pcm.length * 2;
   const buf = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buf);

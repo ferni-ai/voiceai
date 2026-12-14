@@ -453,9 +453,5 @@ export {
 export {
   computeExpressiveTtsDirective,
   expressiveTtsProsodyOn,
-  type ExpressiveEmotion,
-  type ExpressiveProsodyInput,
   type ExpressiveTtsDirective,
-  type LongitudinalRegisterHint,
-  type ReflexOverlayPlan,
 } from './expressive-prosody-controller.js';

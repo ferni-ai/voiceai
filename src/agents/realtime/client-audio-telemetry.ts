@@ -20,7 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ClientAudioTelemetry' });
 
-export const CLIENT_AUDIO_TELEMETRY_TOPIC = 'ferni.audio_telemetry';
+const CLIENT_AUDIO_TELEMETRY_TOPIC = 'ferni.audio_telemetry';
 
 export function vocalEntrainmentOn(env: Env = process.env): boolean {
   return flagOn('VOCAL_ENTRAINMENT', env);
@@ -30,12 +30,12 @@ export function airpodsHeadMotionOn(env: Env = process.env): boolean {
   return flagOn('AIRPODS_HEAD_MOTION', env);
 }
 
-export type HeadGestureCue = 'neutral' | 'nod' | 'shake' | 'turned_away' | 'tilt_thinking';
+type HeadGestureCue = 'neutral' | 'nod' | 'shake' | 'turned_away' | 'tilt_thinking';
 
-export type ClientAudioRoute =
+type ClientAudioRoute =
   'airpods' | 'headset' | 'handset' | 'speakerphone' | 'car_bluetooth' | 'unknown';
 
-export interface ClientAudioTelemetryPacket {
+interface ClientAudioTelemetryPacket {
   readonly type: 'client_audio_telemetry';
   readonly audioRoute?: ClientAudioRoute;
   readonly osAecActive?: boolean;
@@ -98,7 +98,7 @@ function optionalClamped(value: unknown, min: number, max: number): number | und
 }
 
 /** Parse and validate an untrusted LiveKit data-channel packet. Returns null if unrelated. */
-export function parseClientAudioTelemetry(raw: unknown): ClientAudioTelemetryPacket | null {
+function parseClientAudioTelemetry(raw: unknown): ClientAudioTelemetryPacket | null {
   if (raw === null || raw === undefined || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   if (obj.type !== 'client_audio_telemetry') return null;
@@ -152,7 +152,7 @@ function routeAcousticProfile(
 }
 
 /** Compute deterministic low-level audio & endpointing tuning from physical telemetry. */
-export function computeRouteTuning(packet: ClientAudioTelemetryPacket): AudioRouteTuning {
+function computeRouteTuning(packet: ClientAudioTelemetryPacket): AudioRouteTuning {
   const route = packet.audioRoute ?? 'unknown';
   const { aecAggression, bargeInMinSpeechMs } = routeAcousticProfile(
     route,

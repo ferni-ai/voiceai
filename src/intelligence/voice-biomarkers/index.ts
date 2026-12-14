@@ -34,5 +34,4 @@ export {
   evaluateOpeningVocalRead,
   longitudinalAcousticMemoryOn,
   type OpeningVocalRead,
-  type OpeningVocalState,
 } from './longitudinal-baseline.js';

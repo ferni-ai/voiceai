@@ -16,7 +16,7 @@ export function longitudinalAcousticMemoryOn(env: Env = process.env): boolean {
   return flagOn('LONGITUDINAL_ACOUSTIC_MEMORY', env);
 }
 
-export type OpeningVocalState =
+type OpeningVocalState =
   'baseline_normal' | 'flat_or_fatigued' | 'strained_or_tense' | 'elevated_or_wired';
 
 export interface OpeningVocalRead {

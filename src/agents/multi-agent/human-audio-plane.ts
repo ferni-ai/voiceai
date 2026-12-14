@@ -37,12 +37,7 @@ import {
 } from './human-audio-plane-helpers.js';
 import { RustSubbandAecBridge } from './self-voice-gate/rust-aec-bridge.js';
 
-export {
-  resolveHumanAudioPlaneFlags,
-  type HumanAudioPlane,
-  type HumanAudioPlaneFlags,
-  type HumanAudioPlaneOptions,
-};
+export { type HumanAudioPlane, type HumanAudioPlaneOptions };
 
 function processMicWithPerception(
   perception: RustHumanPerceptionSession,

@@ -86,11 +86,6 @@ export function recordOpeningVocalObservation(
   return state.openingRead;
 }
 
-/** Read the latest longitudinal Turn-1 vocal assessment for a session, if evaluated. */
-export function getSessionOpeningVocalRead(sessionId: string): OpeningVocalRead | null {
-  return sessionStates.get(sessionId)?.openingRead ?? null;
-}
-
 /**
  * Consume the subtle non-clinical Turn-1 opening tone note once (never repeats on Turn 2+).
  */
@@ -148,7 +143,7 @@ export function buildSessionAudioDirectPart(
 }
 
 /** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */
-export function resolveMediaPlaneBinaryPath(env: Env = process.env): string | null {
+function resolveMediaPlaneBinaryPath(env: Env = process.env): string | null {
   const explicit = env.RUST_MEDIA_PLANE_BIN?.trim();
   if (explicit && existsSync(explicit)) return explicit;
   const candidates = [

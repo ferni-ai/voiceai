@@ -36,17 +36,13 @@ export {
   rustAcousticEotOn,
   type AcousticEotEvaluation,
   type AcousticSceneCue,
-  type EntrainmentSnapshot,
   type HumanPerceptionOptions,
-  type NativePerceptionBindings,
   type PerceptionFrameReport,
 } from './rust-human-perception.js';
 
 export {
   RustVapProjectionSession,
   rustVapProjectionOn,
-  type NativeVapEngineCtor,
   type VapProjectionOptions,
   type VapProjectionReport,
-  type VapStepSignal,
 } from './rust-vap-projection.js';

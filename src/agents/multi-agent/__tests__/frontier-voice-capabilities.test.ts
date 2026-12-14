@@ -4,18 +4,17 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { AudioFrame } from '@livekit/rtc-node';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  AudioDirectTurnBuffer,
-  encodePcm16ToWav,
-  shouldAttachAudioToTurn,
-} from '../audio-direct-turn.js';
+import { AudioDirectTurnBuffer } from '../audio-direct-turn.js';
 import type { DuplexAudioControllerOptions } from '../duplex-audio-output.js';
 import { createHumanAudioPlane } from '../human-audio-plane.js';
 import type {
-  NativePerceptionBindings,
-  NativeVapEngineCtor,
+  HumanPerceptionOptions,
+  VapProjectionOptions,
 } from '../../../speech/turn-taking/index.js';
 import { scoreTemporalPhysics } from '../../../../scripts/voice-eval/temporal-physics.mjs';
+
+type NativePerceptionBindings = NonNullable<HumanPerceptionOptions['bindings']>;
+type NativeVapEngineCtor = NonNullable<VapProjectionOptions['ctor']>;
 
 const require = createRequire(import.meta.url);
 
@@ -74,29 +73,28 @@ describe('frontier capability #1: AirPods 6-DOF head-motion steering', () => {
 
 describe('frontier capability #2: Audio-Direct Gemini turn input & TurnBench temporal physics', () => {
   it('selectively attaches valid 16 kHz WAV inlineData on tone-ambiguous and high-affect turns', () => {
-    expect(
-      shouldAttachAudioToTurn({ transcript: 'What time is my 3pm meeting?' }).shouldAttach
-    ).toBe(false);
-    expect(shouldAttachAudioToTurn({ transcript: "I'm fine." })).toEqual({
-      shouldAttach: true,
-      reason: 'tone_ambiguous_short_reply',
-    });
-    expect(
-      shouldAttachAudioToTurn({ transcript: 'Sounds great', voiceMismatch: true }).shouldAttach
-    ).toBe(true);
-
     const buf = new AudioDirectTurnBuffer({ sampleRate: 16_000, maxDurationMs: 2_000 });
     const samples = new Int16Array(8_000).fill(1200); // 500 ms
     buf.pushSamples(samples);
-    const wav = encodePcm16ToWav(samples, 16_000);
-    expect(String.fromCharCode(wav[0] ?? 0, wav[1] ?? 0, wav[2] ?? 0, wav[3] ?? 0)).toBe('RIFF');
-    expect(wav.byteLength).toBe(44 + samples.length * 2);
 
-    const part = buf.maybeBuildGeminiAudioPart({ transcript: "I'm fine" });
+    expect(
+      buf.maybeBuildGeminiAudioPart({ transcript: 'What time is my 3pm meeting?' })
+    ).toBeNull();
+
+    const part = buf.maybeBuildGeminiAudioPart({ transcript: "I'm fine." });
     expect(part).not.toBeNull();
+    expect(part?.reason).toBe('tone_ambiguous_short_reply');
     expect(part?.inlineData.mimeType).toBe('audio/wav');
     expect(part?.durationMs).toBe(500);
-    expect(Buffer.from(part?.inlineData.data ?? '', 'base64').byteLength).toBe(wav.byteLength);
+    const wavBytes = Buffer.from(part?.inlineData.data ?? '', 'base64');
+    expect(wavBytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(wavBytes.byteLength).toBe(44 + samples.length * 2);
+
+    const mismatchPart = buf.maybeBuildGeminiAudioPart({
+      transcript: 'Sounds great',
+      voiceMismatch: true,
+    });
+    expect(mismatchPart?.inlineData.mimeType).toBe('audio/wav');
   });
 
   it('scores human-cadence full-duplex calls significantly higher than robotic half-duplex calls', () => {

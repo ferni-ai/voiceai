@@ -26,7 +26,6 @@ import {
 } from './rust-media-plane-protocol.js';
 
 export type {
-  MediaPlaneEotDecision,
   MediaPlaneEventMessage,
   MediaPlaneLiveKitStatus,
   MediaPlaneMicReport,

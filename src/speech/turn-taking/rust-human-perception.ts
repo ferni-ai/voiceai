@@ -37,9 +37,7 @@ import {
 export type {
   AcousticEotEvaluation,
   AcousticSceneCue,
-  EntrainmentSnapshot,
   HumanPerceptionOptions,
-  NativePerceptionBindings,
   PerceptionFrameReport,
 };
 

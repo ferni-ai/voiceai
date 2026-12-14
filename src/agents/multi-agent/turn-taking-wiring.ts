@@ -19,7 +19,6 @@ import {
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
 import { getSessionHumanAudioPlane } from './self-voice-gate/session-gate.js';
-import { cleanupSessionFrontierRuntime } from './frontier-voice-runtime.js';
 
 export function overlapArbiterForSession(
   sessionId: string,
@@ -55,7 +54,6 @@ export function installTurnTakingExperiments(
       )
     );
   }
-  opts.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(opts.sessionId));
   if (livekitEotV11On(env) && opts.sessionWithEvents.on) {
     const eot = createMultimodalEotEvaluator();
     const onItem = (ev: unknown): void => {
