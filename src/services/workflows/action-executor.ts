@@ -10,8 +10,7 @@
  * @module services/workflows/action-executor
  */
 
-import { createLogger } from '../../utils/safe-logger.js';
-import { lengthsOf } from '../../utils/reply-for-log.js';
+import { createLogger, lengthsOf } from '../../utils/safe-logger.js';
 import type { WorkflowAction } from '../stores/workflow-store.js';
 
 const log = createLogger({ module: 'action-executor' });

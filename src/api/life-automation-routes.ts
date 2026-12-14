@@ -11,8 +11,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { createLogger } from '../utils/safe-logger.js';
-import { lengthsOf } from '../utils/reply-for-log.js';
+import { createLogger, lengthsOf } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
 import {
   getWorkflowData,
