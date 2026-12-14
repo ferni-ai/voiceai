@@ -106,6 +106,50 @@ export function logSelfVoiceShadow(session: object, trigger: 'fastpath' | 'outpu
   }
 }
 
+function frameRmsDb(samples: Int16Array): number {
+  if (samples.length === 0) return -96;
+  let sumSq = 0;
+  for (const sample of samples) {
+    const s = sample / 32768;
+    sumSq += s * s;
+  }
+  const rms = Math.sqrt(sumSq / samples.length);
+  return rms > 1e-5 ? 20 * Math.log10(rms) : -96;
+}
+
+function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): void {
+  const at = now();
+  const res = plane.ingestMicFrame(frame, at);
+  const actuator = bargeInActuators.get(session);
+  if (actuator && frame.sampleRate > 0) {
+    const frameDurationMs = (frame.samplesPerChannel * 1000) / frame.sampleRate;
+    const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
+    const rmsDb = frameRmsDb(cleanedSamples);
+    const hasVoiceActivity = res.report ? res.report.silenceMs <= 40 : rmsDb >= -38;
+    actuator.onMicFrame({
+      frameDurationMs,
+      pGenuine: res.pGenuine,
+      rmsDb,
+      hasVoiceActivity,
+      wouldSuppress: res.wouldSuppress,
+      isSecondarySpeaker: res.report?.isSecondarySpeaker ?? false,
+      nowMs: at,
+    });
+  }
+  const sid = states.get(session)?.sessionId;
+  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
+  if (sidecar && res.report) {
+    void sidecar
+      .pushMicPcm(res.report.cleanedPcm, {
+        terminalF0SlopeHzPerS: res.report.terminalF0SlopeHzPerS,
+        energyTrendDbPerS: res.report.energyTrendDbPerS,
+        finalSyllableLengthening: res.report.finalSyllableLengthening,
+        hasTrailingInhale: res.report.hasTrailingInhale,
+      })
+      .catch(() => {});
+  }
+}
+
 /** Every inbound mic frame (agent-setup.ts): the backchannel gets it as before, then the gate. */
 export function micFrameTap(
   session: object,
@@ -116,31 +160,7 @@ export function micFrameTap(
   const plane = humanPlanes.get(session);
   if (plane) {
     try {
-      const at = now();
-      const res = plane.ingestMicFrame(frame, at);
-      const actuator = bargeInActuators.get(session);
-      if (actuator && frame.sampleRate > 0) {
-        const frameDurationMs = (frame.samplesPerChannel * 1000) / frame.sampleRate;
-        actuator.onMicFrame({
-          frameDurationMs,
-          pGenuine: res.pGenuine,
-          wouldSuppress: res.wouldSuppress,
-          isSecondarySpeaker: res.report?.isSecondarySpeaker ?? false,
-          nowMs: at,
-        });
-      }
-      const sid = states.get(session)?.sessionId;
-      const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
-      if (sidecar && res.report) {
-        void sidecar
-          .pushMicPcm(res.report.cleanedPcm, {
-            terminalF0SlopeHzPerS: res.report.terminalF0SlopeHzPerS,
-            energyTrendDbPerS: res.report.energyTrendDbPerS,
-            finalSyllableLengthening: res.report.finalSyllableLengthening,
-            hasTrailingInhale: res.report.hasTrailingInhale,
-          })
-          .catch(() => {});
-      }
+      feedPlaneMicFrame(session, plane, frame);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }

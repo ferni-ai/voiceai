@@ -76,13 +76,12 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     expect(inner.cleared).toBe(1);
   });
 
-  it('ducks on 60ms overlap, survives brief mm-hmm backchannels, ignores side-talk, and yields on sustained interrupt', () => {
+  it('ignores silence, ignores side-talk, ducks on 80ms overlap, survives mm-hmm backchannels, and yields at >=480ms', () => {
     const plane = createHumanAudioPlane({
       env: { DUPLEX_AUDIO_MIXER: 'on', AIRPODS_HEAD_MOTION: 'on' },
       sessionId: 'sess-act-1',
     });
     if (!plane) throw new Error('expected plane');
-    // AirPods route sets bargeInMinSpeechMs = 150 ms
     plane.ingestClientTelemetry({
       type: 'client_audio_telemetry',
       audioRoute: 'airpods',
@@ -98,12 +97,30 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     };
     const actuator = createMicBargeInActuator(session, plane, 'sess-act-1');
 
+    // 0. Pure silence with pGenuine=1.0 (AEC "not echo") -> NEVER ducks or interrupts!
+    for (let t = 0; t < 1000; t += 20) {
+      expect(
+        actuator.onMicFrame({
+          frameDurationMs: 20,
+          pGenuine: 1.0,
+          rmsDb: -90,
+          hasVoiceActivity: false,
+          wouldSuppress: false,
+          isSecondarySpeaker: false,
+          nowMs: t,
+        })
+      ).toBe('clear');
+    }
+    expect(interrupt).not.toHaveBeenCalled();
+
     // 1. Secondary speaker side-talk -> 100% ignored (0 ducks, 0 interrupts)
-    for (let t = 0; t < 400; t += 20) {
+    for (let t = 1000; t < 1600; t += 20) {
       expect(
         actuator.onMicFrame({
           frameDurationMs: 20,
           pGenuine: 0.95,
+          rmsDb: -20,
+          hasVoiceActivity: true,
           wouldSuppress: false,
           isSecondarySpeaker: true,
           nowMs: t,
@@ -112,54 +129,64 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     }
     expect(interrupt).not.toHaveBeenCalled();
 
-    // 2. Brief 100 ms "mm-hmm" backchannel -> ducks at 60 ms, then swells back to clear without interrupting!
-    expect(
-      actuator.onMicFrame({
-        frameDurationMs: 20,
-        pGenuine: 0.9,
-        wouldSuppress: false,
-        isSecondarySpeaker: false,
-        nowMs: 1000,
-      })
-    ).toBe('clear');
+    // 2. Realistic 320 ms "mm-hmm" backchannel -> ducks at 80 ms, swells back to clear without interrupting!
     expect(
       actuator.onMicFrame({
         frameDurationMs: 40,
         pGenuine: 0.9,
+        rmsDb: -22,
+        hasVoiceActivity: true,
         wouldSuppress: false,
         isSecondarySpeaker: false,
-        nowMs: 1040,
+        nowMs: 2000,
+      })
+    ).toBe('clear');
+    expect(
+      actuator.onMicFrame({
+        frameDurationMs: 280,
+        pGenuine: 0.9,
+        rmsDb: -22,
+        hasVoiceActivity: true,
+        wouldSuppress: false,
+        isSecondarySpeaker: false,
+        nowMs: 2280,
       })
     ).toBe('ducked');
     // Caller stops talking -> releases duck back to clear after 160 ms quiet
     expect(
       actuator.onMicFrame({
         frameDurationMs: 180,
-        pGenuine: 0.1,
+        pGenuine: 1.0,
+        rmsDb: -80,
+        hasVoiceActivity: false,
         wouldSuppress: false,
         isSecondarySpeaker: false,
-        nowMs: 1220,
+        nowMs: 2460,
       })
     ).toBe('clear');
     expect(interrupt).not.toHaveBeenCalled();
 
-    // 3. Sustained genuine primary-speaker interrupt (160 ms >= 150 ms on AirPods) -> immediate yield!
+    // 3. Sustained genuine primary-speaker interrupt (500 ms >= 480 ms) -> immediate yield!
     expect(
       actuator.onMicFrame({
-        frameDurationMs: 80,
+        frameDurationMs: 240,
         pGenuine: 0.92,
+        rmsDb: -18,
+        hasVoiceActivity: true,
         wouldSuppress: false,
         isSecondarySpeaker: false,
-        nowMs: 2000,
+        nowMs: 3000,
       })
     ).toBe('ducked');
     expect(
       actuator.onMicFrame({
-        frameDurationMs: 80,
+        frameDurationMs: 260,
         pGenuine: 0.92,
+        rmsDb: -18,
+        hasVoiceActivity: true,
         wouldSuppress: false,
         isSecondarySpeaker: false,
-        nowMs: 2080,
+        nowMs: 3260,
       })
     ).toBe('interrupted');
     expect(interrupt).toHaveBeenCalledTimes(1);

@@ -20,9 +20,11 @@ import type { HumanAudioPlane } from './human-audio-plane.js';
 
 const log = createLogger({ module: 'DuplexMixerOutput' });
 
-const DUCK_ONSET_MS = 60;
+const DUCK_ONSET_MS = 80;
 const QUIET_RELEASE_MS = 160;
 const GENUINE_SPEECH_THRESHOLD = 0.65;
+const MIN_VOICE_RMS_DB = -38;
+const MIN_INTERRUPT_CONFIRM_MS = 480;
 const INTERRUPT_COOLDOWN_MS = 600;
 
 interface LiveSessionLike {
@@ -123,6 +125,10 @@ export function ensureDuplexMixerOutput(
 interface MicBargeInObservation {
   readonly frameDurationMs: number;
   readonly pGenuine: number;
+  /** RMS level (dBFS) of echo-cleaned mic frame; silence (~-80 dBFS) must never trigger barge-in. */
+  readonly rmsDb: number;
+  /** True only when acoustic perception / VAD sees active caller voice (not silence). */
+  readonly hasVoiceActivity: boolean;
   readonly wouldSuppress: boolean;
   readonly isSecondarySpeaker: boolean;
   readonly nowMs: number;
@@ -137,6 +143,8 @@ function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlan
   const tuning = plane.telemetry.getCurrentTuning();
   const turnedAway = plane.flags.airpodsHeadMotion && tuning.headGesture === 'turned_away';
   return (
+    obs.hasVoiceActivity &&
+    obs.rmsDb >= MIN_VOICE_RMS_DB &&
     !obs.wouldSuppress &&
     obs.pGenuine >= GENUINE_SPEECH_THRESHOLD &&
     !obs.isSecondarySpeaker &&
@@ -193,7 +201,7 @@ export function createMicBargeInActuator(
       }
 
       const tuning = plane.telemetry.getCurrentTuning();
-      const confirmMs = Math.max(150, tuning.bargeInMinSpeechMs);
+      const confirmMs = Math.max(MIN_INTERRUPT_CONFIRM_MS, tuning.bargeInMinSpeechMs);
       const canInterrupt =
         speechAccumMs >= confirmMs &&
         obs.nowMs - lastInterruptAt >= INTERRUPT_COOLDOWN_MS &&
