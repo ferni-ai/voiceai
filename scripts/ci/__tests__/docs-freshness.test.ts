@@ -8,7 +8,8 @@
  *   4. CLAUDE.md size ratchet: no CLAUDE.md over 500 lines, and slimmed CLAUDE.md files stay <= 150 lines.
  *   5. SCRIPTS.md stays free of `npm run` and retired script names (`token-server`, `build:electron`).
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { generateScriptsDoc } from '../../docs/generate-scripts-doc.js';
@@ -16,30 +17,26 @@ import { generateScriptsDoc } from '../../docs/generate-scripts-doc.js';
 const REPO_ROOT = resolve(__dirname, '..', '..', '..');
 const read = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), 'utf8');
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.turbo', 'coverage']);
+const LOCAL_CLAUDE_FILE = /^\.claude\/(?:.*\.local\.[^/]+|launch\.json)$/;
 
+/**
+ * Tracked files plus untracked ones git does not ignore (matches held-sets-stay-off-repo.test.ts),
+ * using lstatSync so symlinks, worktrees, and local files under .claude/ are skipped.
+ */
 function walkFiles(relDir: string, predicate: (relPath: string) => boolean): string[] {
-  const absDir = join(REPO_ROOT, relDir);
-  if (!existsSync(absDir)) return [];
-  const results: string[] = [];
-  for (const entry of readdirSync(absDir)) {
-    const relPath = relDir ? join(relDir, entry) : entry;
-    const absPath = join(REPO_ROOT, relPath);
-    let st;
-    try {
-      st = statSync(absPath);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) {
-      if (!SKIP_DIRS.has(entry)) {
-        results.push(...walkFiles(relPath, predicate));
+  const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
+  if (relDir) args.push('--', relDir);
+  return execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 1 << 24 })
+    .split('\0')
+    .filter((relPath) => {
+      if (!relPath || LOCAL_CLAUDE_FILE.test(relPath) || !predicate(relPath)) return false;
+      try {
+        return lstatSync(join(REPO_ROOT, relPath)).isFile();
+      } catch {
+        return false;
       }
-    } else if (predicate(relPath)) {
-      results.push(relPath);
-    }
-  }
-  return results.sort();
+    })
+    .sort();
 }
 
 /** Extract relative file targets from markdown links `[label](target)` outside fenced code blocks. */
