@@ -38,7 +38,12 @@ import { gsap } from '../utils/gsap-setup.js';
 import { DURATION } from '../config/animation-constants.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
-import { isSidekickActingOn, playActedProp, resetActedPropHistory, takeActedPropTurn } from './sidekick-acting/index.js';
+import {
+  isSidekickActingOn,
+  playActedProp,
+  resetActedPropHistory,
+  takeActedPropTurn,
+} from './sidekick-acting/index.js';
 
 const log = createLogger('AvatarSidekicks');
 
@@ -1145,11 +1150,19 @@ function setupEventListeners(): void {
   window.addEventListener('ferni:conversation-start', quietForArrival, { signal });
 
   // eq/capabilities/anticipation.ts: "I remember!"
-  document.addEventListener('ferni:memory-callback', () => {
-    // A bookmark, not a lightbulb, once he acts: a bulb reads as "idea" (review 2026-12-05)
-    const acting = isSidekickActingOn();
-    showSidekick({ icon: acting ? 'bookmark' : 'lightbulb', position: 'right', duration: acting ? 2600 : 2000 });
-  }, { signal });
+  document.addEventListener(
+    'ferni:memory-callback',
+    () => {
+      // A bookmark, not a lightbulb, once he acts: a bulb reads as "idea" (review 2026-12-05)
+      const acting = isSidekickActingOn();
+      showSidekick({
+        icon: acting ? 'bookmark' : 'lightbulb',
+        position: 'right',
+        duration: acting ? 2600 : 2000,
+      });
+    },
+    { signal }
+  );
 
   // ─────────────────────────────────────────────────────────────────
   // MUSIC & MEDIA SIGNALS (data-message-handlers.ts)
