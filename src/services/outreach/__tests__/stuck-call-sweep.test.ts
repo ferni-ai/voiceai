@@ -16,18 +16,21 @@ let groupQueries = 0;
 let beforeTx: (() => void) | undefined;
 const db = () => {
   const base = fakeFirestore(rows);
-  // Query results whose refs can also update(), as the status callback calls.
-  const withUpdate = (q: ReturnType<typeof base.collectionGroup>): unknown => ({
-    where: (f: string, op: string, v: unknown) => withUpdate(q.where(f, op, v)),
-    orderBy: (f: string) => withUpdate(q.orderBy(f)),
-    limit: (k: number) => withUpdate(q.limit(k)),
+  // Query results whose refs can also update(), as the status callback calls. The shared fake
+  // sorts ascending only; here orderBy(f, 'desc') reverses it, and the limit applies after.
+  type Q = ReturnType<typeof base.collectionGroup>;
+  const withUpdate = (q: Q, desc = false, n = Infinity): unknown => ({
+    where: (f: string, op: string, v: unknown) => withUpdate(q.where(f, op, v), desc, n),
+    orderBy: (f: string, dir?: 'asc' | 'desc') => withUpdate(q.orderBy(f), dir === 'desc', n),
+    limit: (k: number) => withUpdate(q, desc, k),
     get: async () => {
       const snap = await q.get();
-      const docs = snap.docs.map((d) => ({
+      const ordered = desc ? [...snap.docs].reverse() : snap.docs;
+      const docs = ordered.slice(0, n).map((d) => ({
         ...d,
         ref: { ...d.ref, update: async (p: object) => void Object.assign(d.ref._row.data, p) },
       }));
-      return { ...snap, docs };
+      return { ...snap, docs, size: docs.length, empty: docs.length === 0 };
     },
   });
   return {
@@ -138,6 +141,14 @@ describe('stuck in_progress calls are settled', () => {
     expect(await sweepStuckCalls(NOW)).toEqual({ settled: 100, left: 0 });
     expect(rows.filter((r) => r.data.status === 'in_progress').map((r) => r.id)).toEqual(['c100']);
     expect(await sweepStuckCalls(NOW)).toEqual({ settled: 1, left: 0 });
+  });
+
+  it('oldest first even when the newest were written first: the newest stuck row waits', async () => {
+    // c0 is the newest (100 minutes), c100 the oldest (200): write order is newest first.
+    for (let i = 0; i < 101; i++)
+      call(`c${i}`, { twilioSid: `CA_${i}`, updatedAt: ago((100 + i) * MIN) });
+    expect(await sweepStuckCalls(NOW)).toEqual({ settled: 100, left: 0 });
+    expect(rows.filter((r) => r.data.status === 'in_progress').map((r) => r.id)).toEqual(['c0']);
   });
 
   it('a callback that comes after the sweep still lands: completed replaces the settled row', async () => {
