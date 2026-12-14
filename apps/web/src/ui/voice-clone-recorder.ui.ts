@@ -20,6 +20,7 @@ import { soundUI } from './sound.ui.js';
 import { getCustomAgent, type CustomAgent } from '../services/custom-agent.service.js';
 import { t } from '../i18n/index.js';
 import { apiPost } from '../utils/api.js';
+import { askVoiceConsent } from './voice-consent-step.ui.js';
 
 const log = createLogger('VoiceCloneRecorder');
 
@@ -157,6 +158,7 @@ let currentAgent: CustomAgent | null = null;
 let samples: VoiceSample[] = [];
 let currentPromptIndex = 0;
 let mediaRecorder: MediaRecorder | null = null;
+let consentId: string | null = null; // the spoken consent the samples and clone are made under
 let audioChunks: Blob[] = [];
 let isRecording = false;
 let recordingStartTime: number | null = null;
@@ -1171,6 +1173,7 @@ async function uploadSampleToBackend(
         audio: base64,
         mimeType: sample.audioBlob.type || 'audio/webm',
         filename: `voice-sample-${sample.id}.webm`,
+        consentId,
       }
     );
 
@@ -1200,7 +1203,7 @@ async function createVoiceClone(
   try {
     const response = await apiPost<{ voiceId: string; isSimulated?: boolean }>(
       `/api/custom-agents/${agentId}/voice/clone`,
-      { uploadId, userName }
+      { uploadId, userName, consentId }
     );
 
     if (!response.ok || !response.data) {
@@ -1314,12 +1317,10 @@ export async function openVoiceCloneRecorder(agentId: string): Promise<void> {
     return;
   }
 
-  // Reset state
   samples = [];
   currentPromptIndex = 0;
   isRecording = false;
 
-  // Add styles
   if (!document.querySelector('#voice-clone-recorder-styles')) {
     const styleEl = document.createElement('style');
     styleEl.id = 'voice-clone-recorder-styles';
@@ -1327,18 +1328,17 @@ export async function openVoiceCloneRecorder(agentId: string): Promise<void> {
     document.head.appendChild(styleEl);
   }
 
-  // Create modal
+  consentId = await askVoiceConsent(agentId, currentAgent.displayName || currentAgent.name);
+  if (!consentId) return void (currentAgent = null);
   recorderModal = document.createElement('div');
   recorderModal.innerHTML = render();
   document.body.appendChild(recorderModal);
 
-  // Animate in
   requestAnimationFrame(() => {
     const modal = recorderModal?.querySelector('.voice-clone-recorder-modal');
     modal?.classList.add('visible');
   });
 
-  // Set canvas size
   requestAnimationFrame(() => {
     const canvas = recorderModal?.querySelector('#vcr-visualizer') as HTMLCanvasElement;
     if (canvas) {
@@ -1350,7 +1350,6 @@ export async function openVoiceCloneRecorder(agentId: string): Promise<void> {
     }
   });
 
-  // Attach listeners
   attachListeners();
 
   soundUI.play('open');
