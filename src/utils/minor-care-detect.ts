@@ -24,8 +24,11 @@ const AGE = `(\\d{1,2}|${Object.keys(WORD_AGES).join('|')})`;
 const AT_HEART = String.raw`(?!\s+at heart\b)`;
 /** Without "I'm", a past age: "16 years old when I had her", "Sixteen years old is when I started". */
 const NOT_PAST = String.raw`(?![\s,]+(?:when i|is when|was when|at heart)\b)`;
-/** A spoken or typed filler that closes a stated age: "im fifteen btw", "I'm 14 lol" (no punctuation from speech-to-text). */
-const FILLER = String.raw`(?:btw|tho|though|lol+|lmf?ao|tbh|rn|right now|ok(?:ay)?|yeah|honestly|actually|you know|please)\b`;
+/**
+ * A spoken or typed filler that closes a stated age: "im fifteen btw", "I'm 14 lol" (no punctuation from
+ * speech-to-text), "I'm only 14 by the way", "im 15 fyi", "I'm 16 just so you know" (#3281).
+ */
+const FILLER = String.raw`(?:btw|by the way|fyi|just so you know|for the record|(?:in case|if) you(?:'?re| are) wondering|tho|though|lol+|lmf?ao|tbh|rn|right now|ok(?:ay)?|yeah|honestly|actually|you know|please)\b`;
 /** "years old", "yrs old", "yo", "y/o": the age-word unit after a number ("15yo" has no space). */
 const OLD = String.raw`(?:(?:years?|yrs?)[\s-]*old|years?\s+of\s+age|y\/?o)\b`;
 /** What may follow a stated age: the end, a pause, "years old", or a joining word. Not a unit ("16 minutes"). */

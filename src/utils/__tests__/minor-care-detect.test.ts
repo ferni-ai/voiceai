@@ -146,6 +146,39 @@ describe('statesUnder18: spoken and unpunctuated ages', () => {
   });
 });
 
+describe('statesUnder18: a trailing filler after the age (#3281)', () => {
+  it.each([
+    "I'm only 14 by the way",
+    'im 14 by the way',
+    'I am only 14 by the way',
+    "I'm 14 by the way and scared",
+    'im 15 fyi',
+    "I'm 16 just so you know",
+    'im thirteen for the record',
+    "I'm 15 in case you're wondering",
+    'im 15 if youre wondering',
+  ])('flags %j', (said) => {
+    expect(statesUnder18(said)).toBe(true);
+  });
+
+  it.each([
+    // the past is not a present age, whatever follows it
+    'I was 14 when my dad left by the way',
+    'I was 14 by the way',
+    'when I was fourteen by the way',
+    // an adult, someone else, reported speech, a unit, a laugh
+    "I'm 19 by the way",
+    'my son is 14 by the way',
+    'she said im 14 by the way',
+    "I'm only 14 dollars short",
+    "I'm only 14 minutes away by the way",
+    "I'm 15 minutes late fyi",
+    'im 14 by the way lol',
+  ])('does not flag %j', (said) => {
+    expect(statesUnder18(said)).toBe(false);
+  });
+});
+
 describe('statesUnder18: a laugh or a take-back means a joke, not an age (#3098 r2)', () => {
   // Main's rule, kept on purpose: after a laugh the age is mostly a joke, so these misses are
   // accepted ("I'm fourteen lol") rather than holding adults' memory on jokes.
