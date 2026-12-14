@@ -2203,7 +2203,7 @@ export async function createSessionServices(
           if (!(memoryHeld(sessionId) || userHeld(validatedUserId))) {
             realtimeMemory
               .summarizeConversationAsync(validatedUserId, realtimeConversationId)
-              .catch((err) => {
+              .catch((err: unknown) => {
                 getLogger().warn(
                   { err, conversationId: realtimeConversationId },
                   'Async summarization failed (turns are still persisted)'
