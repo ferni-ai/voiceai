@@ -150,6 +150,19 @@ export async function getAlarms(ctx: ToolExecutionContext): Promise<string> {
   return `Your alarms:\n${lines.join('\n')}`;
 }
 
+/** Deletes every alarm in turn; when any delete fails, says how many are still set. */
+async function deleteEveryAlarm(
+  userId: string,
+  alarms: ReadonlyArray<{ id: string }>,
+  removeAlarm: (userId: string, alarmId: string) => Promise<boolean>,
+  alarmsNotDeleted: (n: number) => string
+): Promise<string> {
+  let kept = 0;
+  for (const alarm of alarms) if (!(await removeAlarm(userId, alarm.id))) kept += 1;
+  if (kept > 0) return alarmsNotDeleted(kept);
+  return `Deleted all ${alarms.length} alarm${alarms.length > 1 ? 's' : ''}.`;
+}
+
 export async function deleteAlarm(
   args: Record<string, unknown>,
   ctx: ToolExecutionContext
@@ -161,10 +174,7 @@ export async function deleteAlarm(
   if (alarms.length === 0) return "You don't have any alarms to delete.";
   const query = String(args.query || args.time || args.label || 'all').toLowerCase();
   if (query === 'all' || query === 'everything') {
-    let kept = 0;
-    for (const alarm of alarms) if (!(await removeAlarm(ctx.userId, alarm.id))) kept += 1;
-    if (kept > 0) return alarmsNotDeleted(kept);
-    return `Deleted all ${alarms.length} alarm${alarms.length > 1 ? 's' : ''}.`;
+    return deleteEveryAlarm(ctx.userId, alarms, removeAlarm, alarmsNotDeleted);
   }
   const num = parseInt(query, 10);
   const sorted = [...alarms].sort((a, b) => a.time.localeCompare(b.time));

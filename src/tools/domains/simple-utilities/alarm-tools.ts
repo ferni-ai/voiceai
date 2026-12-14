@@ -418,7 +418,7 @@ const deleteAlarmDef: ToolDefinition = {
       }),
       execute: async ({ query }) => {
         const alarms = await loadAlarms(ctx.userId);
-        const removed = async (alarm: Alarm, done: string) =>
+        const removed = async (alarm: Alarm, done: string): Promise<string | typeof NOT_DELETED> =>
           (await deleteAlarm(ctx.userId, alarm.id)) ? done : NOT_DELETED;
 
         if (alarms.length === 0) {
