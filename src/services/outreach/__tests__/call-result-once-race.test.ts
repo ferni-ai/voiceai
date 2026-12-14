@@ -81,7 +81,7 @@ vi.mock('../../background-agents/unified-result-capture.js', () => ({
 }));
 
 const { captureCallResult } = await import('../call-result-capture.js');
-const { CRISIS_CLAIM_TTL_MS, resetToldClaimsForTests } = await import('../call-result-claims.js');
+const { resetToldClaimsForTests } = await import('../call-result-claims.js');
 const { crisisCallerLine, screenedCallerText } = await import('../caller-text.js');
 
 const NAME = 'Aunt Rosa';
@@ -217,11 +217,13 @@ describe.each(['off', 'on'])('CALL_RESULT_ONE_CHANNEL %s: one crisis push per ca
 });
 
 describe('a crisis claim left behind expires, so the push is never lost for good (#3116)', () => {
+  // The PR promises a 2-minute claim window: pin that value here, not the constant.
+  const TWO_MINUTES = 2 * 60 * 1000;
   const docOf = (): string => `bogle_users/u-race-${seq}/on_behalf_calls/race-${seq}`;
   /** Every clock read from here on is past the TTL; push latency (setTimeout) is unaffected. */
   let clock: { mockRestore: () => void } | undefined;
   const pastTtl = (): void => {
-    const later = Date.now() + CRISIS_CLAIM_TTL_MS + 1000;
+    const later = Date.now() + TWO_MINUTES + 1000;
     clock = vi.spyOn(Date, 'now').mockReturnValue(later);
   };
   afterEach(() => {

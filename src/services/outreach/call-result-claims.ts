@@ -29,7 +29,7 @@ export interface Claimed {
 }
 
 /** An unconfirmed crisis claim older than this is free again (#3116). */
-export const CRISIS_CLAIM_TTL_MS = 2 * 60 * 1000;
+const CRISIS_CLAIM_TTL_MS = 2 * 60 * 1000;
 
 /** Held in this process too (and alone when Firestore is off or fails): a day, at most 2000 calls. */
 const claimedHere = new Map<string, { at: number; told: ToldLevels }>();
