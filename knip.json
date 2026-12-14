@@ -135,7 +135,11 @@
     "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
     "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
-    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"]
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"],
+    // #4916 Horizon Life-Outcome Ledger: remaining constants/types/helpers are covered by unit
+    // tests and staged for stepped-wedge attribution & passive HealthKit/Oura/Plaid sync callers.
+    "src/services/outcomes/life-outcome-ledger.ts": ["exports", "types"],
+    "src/services/outcomes/outcome-micro-checkin.ts": ["exports", "types"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],

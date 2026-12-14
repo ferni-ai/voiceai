@@ -26,15 +26,16 @@ export const BQ_ENUMS = {
   kind: [
     ...['promise', 'follow_up', 'planned_checkin', 'hard_news', 'world_due', 'reminder'],
     ...['checkin', 'follow-up', 'message', 'on-behalf', 'morning-brief', 'call-result'],
-    ...['opt-in', 'proactive', 'coach-media'],
+    ...['opt-in', 'proactive', 'coach-media', 'done-report'],
   ],
   outcome: [
     ...['pending', 'sent', 'replied', 'ignored', 'failed'],
     ...['answered', 'no_answer', 'busy', 'declined'],
-    // followthrough_outcomes (bq-followthrough.ts)
-    ...['done', 'not_done', 'deflected', 'unanswered'],
+    // followthrough_outcomes (bq-followthrough.ts, bq-followthrough-sink.ts)
+    ...['done', 'not_done', 'deflected', 'unanswered', 'improved', 'steady'],
   ],
-  item_kind: ['commitment'],
+  item_kind: ['commitment', 'wellbeing_checkin', 'life_outcome'],
+  surfaced_via: ['voice_micro_checkin', 'after_call', 'passive_sync'],
   reason: [
     ...['no-hash-secret', 'no-verified-phone', 'recently-sent', 'sms-off', 'opted-out'],
     ...['send-failed', 'bad-number', 'quiet-hours', 'needs-consent'],
@@ -46,14 +47,20 @@ export const BQ_ENUMS = {
   lane: ['fast', 'main'],
   preemptive: ['reused', 'dropped', 'none'],
   barge_in_source: ['fastpath', 'adaptive', 'vad', 'other'],
-  // eval_results: what scripts/lib/eval-results-bq.ts maps each eval's results to
+  // eval_results: what scripts/lib/eval-results-bq.ts and scripts/eval-gate/model.ts map to
   metric: [
     ...['distinctness', 'insight_natural', 'copy_rate', 'humanness_win', 'humanness_matched_win'],
     ...['tell_question', 'tell_opener', 'tell_checkin', 'tell_exclaim'],
     ...['recall_hit', 'recall_false', 'recall_precision', 'longmem_correct', 'longmem_evidence'],
+    ...['crisis_recall', 'crisis_fp_rate', 'crisis_imminent_recall'],
+    ...['tool_coverage', 'tool_recall_at_1', 'tool_recall_at_5', 'tool_recall_at_10'],
   ],
   // a bench, or the persona a per-persona row is about
-  scenario: [...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases'], ...PERSONAS],
+  scenario: [
+    ...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases'],
+    ...['crisis_classifier', 'tool_retrieval'],
+    ...PERSONAS,
+  ],
   // canary_probe_runs (scripts/voice-canary/canary-bq-sink.mjs)
   fail_reason: [
     ...['none', 'CONNECT_FAILED', 'CONNECT_TIMEOUT', 'CONNECT_AUTH_ERROR'],
@@ -120,10 +127,8 @@ export const FIELD_VALUE: Record<string, (v: string) => string> = {
   agent_version: (v) => (/^(?=.*[a-f])[0-9a-f]{7,12}$/.test(v) ? v : OTHER),
   flags: (v) => (Object.hasOwn(FLAG_MANIFEST, v) ? v : OTHER),
   tools_called: (v) => (toolNames.has(v) ? v : OTHER),
-  // no producer writes it yet: nothing allowed until one adds its list
-  surfaced_via: () => OTHER,
   // the bench, the run's day and 6 random hex: no room for a phone number or an email
-  run_id: (v) => (/^(bar|recall|longmem|live)-\d{8}-[a-f0-9]{6}$/.test(v) ? v : OTHER),
+  run_id: (v) => (/^(bar|recall|longmem|live|gate)-\d{8}-[a-f0-9]{6}$/.test(v) ? v : OTHER),
   // an eval arm's name as its script was given it (bar's --arm, longmem's off and on)
   arm: (v) => (/^[a-z][a-z0-9_-]{0,31}$/.test(v) ? v : OTHER),
   // W3C trace / span identifiers (32-hex / 16-hex, non-zero): never free text or PII

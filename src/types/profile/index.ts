@@ -50,7 +50,6 @@ export {
   type FamilyMember,
   type KeyMoment,
   type RelationshipContext,
-  type RelationshipStage,
   type SharedStory,
 } from './relationship.js';
 

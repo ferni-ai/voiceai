@@ -13,7 +13,7 @@ vi.mock('../../../utils/safe-logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { bqHash, flushBqEvents, setBqTransportForTests } from '../bq-events.js';
+import { bqHash, flushBqEvents, MAX_LIST, setBqTransportForTests } from '../bq-events.js';
 import { callSummary, onExperimentFlags } from '../bq-call-events.js';
 import {
   endCall,
@@ -86,7 +86,7 @@ describe('call_events from the call-quality monitor', () => {
   });
 
   describe('more experiment flags on than the flags column holds (#4402)', () => {
-    const names = Array.from({ length: 210 }, (_, i) => `F${String(i).padStart(3, '0')}`);
+    const names = Array.from({ length: MAX_LIST + 10 }, (_, i) => `F${String(i).padStart(3, '0')}`);
     const endWith = async (id: string, flags: string[], cap: 'on' | 'off') => {
       vi.stubEnv('BQ_EVENTS', 'on');
       vi.stubEnv('BQ_FLAGS_COLUMN_CAP', cap);
@@ -100,10 +100,10 @@ describe('call_events from the call-quality monitor', () => {
       expect(rows).toHaveLength(0);
     });
 
-    it('keeps the row, with 200 flag names, when BQ_FLAGS_COLUMN_CAP is on', async () => {
+    it('keeps the row, capped at MAX_LIST flag names, when BQ_FLAGS_COLUMN_CAP is on', async () => {
       await endWith('RM_CAP1', [...names].reverse(), 'on');
       expect(rows).toHaveLength(1);
-      expect(rows[0]?.flags).toHaveLength(200);
+      expect(rows[0]?.flags).toHaveLength(MAX_LIST);
     });
 
     it('a short list is kept, sorted', async () => {

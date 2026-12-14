@@ -284,7 +284,7 @@ export interface DelightContext {
   recentGrowth: boolean;
 
   /** Relationship stage */
-  relationshipStage: RelationshipStage;
+  relationshipStage: SuperhumanRelationshipStage;
 
   /** Last delight turn */
   lastDelightTurn: number;
@@ -562,12 +562,12 @@ export interface TemporalInsight {
 /**
  * Commenting on the relationship itself
  */
-export type RelationshipStage =
+type SuperhumanRelationshipStage =
   | 'new_acquaintance' // Just met
   | 'getting_to_know' // Building rapport
   | 'trusted_advisor' // Established trust
   | 'old_friend'; // Deep connection
-
+export type { SuperhumanRelationshipStage as RelationshipStage };
 export interface RelationshipMilestone {
   /** When reached */
   date: Date;
@@ -587,7 +587,7 @@ export interface RelationshipMilestone {
 
 export interface MetaRelationshipContext {
   /** Current stage */
-  stage: RelationshipStage;
+  stage: SuperhumanRelationshipStage;
 
   /** Session count */
   sessionCount: number;
@@ -810,7 +810,7 @@ export interface BetterThanHumanContext {
   isSessionStart: boolean;
 
   /** Relationship stage */
-  relationshipStage: RelationshipStage;
+  relationshipStage: SuperhumanRelationshipStage;
 
   /** Persona ID */
   personaId: string;
