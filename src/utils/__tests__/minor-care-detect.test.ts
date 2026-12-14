@@ -178,12 +178,29 @@ describe('statesUnder18: a trailing filler after the age (#3281)', () => {
     "I'm only 14 minutes away by the way",
     "I'm 15 minutes late fyi",
     'im 14 by the way lol',
-    // someone else's belief or guess about their age, not the caller stating it
+    // someone else's belief or guess, closed by an aside: not the caller stating it
     'he thinks im 14 by the way',
     'my mom says im 12 fyi',
-    'they guessed im 15 btw',
+    'he thinks im 14 fyi',
+    'she guessed im 15 just so you know',
+    'my mom thinks im 13 for the record',
+    'they think im 14 in case youre wondering',
   ])('does not flag %j', (said) => {
     expect(statesUnder18(said)).toBe(false);
+  });
+
+  // Without one of those asides closing the age, someone else's belief or guess still counts, as on
+  // main: btw always closed an age.
+  it.each([
+    'my dad thinks im 15 and wont let me go',
+    'my mom thinks im 14',
+    'he thinks im turning 16 soon',
+    'he thought im 12',
+    'my teacher thinks im 14 years old and too young',
+    'my dad thinks im 15 honestly',
+    'they guessed im 15 btw',
+  ])('still flags %j', (said) => {
+    expect(statesUnder18(said)).toBe(true);
   });
 });
 
