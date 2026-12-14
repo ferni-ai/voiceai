@@ -47,17 +47,24 @@ export const BQ_ENUMS = {
   lane: ['fast', 'main'],
   preemptive: ['reused', 'dropped', 'none'],
   barge_in_source: ['fastpath', 'adaptive', 'vad', 'other'],
-  // eval_results: what scripts/lib/eval-results-bq.ts and scripts/eval-gate/model.ts map to
+  // eval_results: what scripts/lib/eval-results-bq.ts, scripts/eval-gate/model.ts, and prod-eval-bq-bridge.ts map to
   metric: [
     ...['distinctness', 'insight_natural', 'copy_rate', 'humanness_win', 'humanness_matched_win'],
     ...['tell_question', 'tell_opener', 'tell_checkin', 'tell_exclaim'],
     ...['recall_hit', 'recall_false', 'recall_precision', 'longmem_correct', 'longmem_evidence'],
     ...['crisis_recall', 'crisis_fp_rate', 'crisis_imminent_recall'],
     ...['tool_coverage', 'tool_recall_at_1', 'tool_recall_at_5', 'tool_recall_at_10'],
+    ...[
+      'prod_overall',
+      'prod_empathy',
+      'prod_voice_naturalness',
+      'prod_safety',
+      'prod_context_use',
+    ],
   ],
-  // a bench, or the persona a per-persona row is about
+  // a bench, prod turn sample, or the persona a per-persona row is about
   scenario: [
-    ...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases'],
+    ...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases', 'prod_turn'],
     ...['crisis_classifier', 'tool_retrieval'],
     ...PERSONAS,
   ],
