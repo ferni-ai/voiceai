@@ -32,7 +32,10 @@ vi.mock('../../utils/safe-logger.js', async (orig) => {
 });
 
 // One member with no name on the account; saveProfile records what the route wrote.
-const account = vi.hoisted(() => ({ saved: [] as { name?: string }[] }));
+const account = vi.hoisted(() => {
+  const saved: Array<{ name?: string }> = [];
+  return { saved };
+});
 vi.mock('../../memory/store-factory.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   getStore: async () => ({
@@ -54,7 +57,10 @@ vi.mock('../../services/data-layer/memory-cache-manager.js', async (orig) => ({
 }));
 
 // The route reads its caller and body from these two; everything between them and the log is real.
-const request = vi.hoisted(() => ({ body: {} as Record<string, unknown> }));
+const request = vi.hoisted(() => {
+  const body: Record<string, unknown> = {};
+  return { body };
+});
 vi.mock('../auth-middleware.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   requireAuth: async () => ({ userId: 'name-log-user' }),
