@@ -87,7 +87,6 @@
   "src/agents/shared/tool-executors/__tests__/calendar-executor.test.ts",
   "src/agents/shared/tool-executors/__tests__/legacy-not-connected.test.ts",
   "src/agents/shared/tool-executors/information-executor.ts",
-  "src/agents/shared/tool-executors/legacy-fallback-executor.ts",
   "src/agents/shared/tool-executors/openclaw-executor.ts",
   "src/agents/shared/tool-executors/productivity-time-bridge.ts",
   "src/agents/shared/tool-executors/settings-executor.ts",

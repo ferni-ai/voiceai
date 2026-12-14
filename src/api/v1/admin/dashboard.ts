@@ -22,6 +22,10 @@ import {
 } from '../../../services/admin-activity.js';
 import { getBetterThanHumanTelemetry } from '../../../services/analytics/better-than-human-telemetry.js';
 import { readConversationCountsFromBq } from '../../../services/analytics/bq-admin-reader.js';
+import {
+  readEvalDriftFromBq,
+  type EvalDriftSummary,
+} from '../../../services/analytics/bq-eval-drift.js';
 import { calculatePeriodAnalytics } from '../../../services/outreach/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from '../../auth-middleware.js';
@@ -238,17 +242,20 @@ interface AggregatedStats {
       last30Days: { totalOutreach: number; responseRate: number };
     };
   };
+  evalDrift: EvalDriftSummary | null;
 }
 
 async function getAggregatedStats(): Promise<AggregatedStats> {
   // Fetch from various sources (all async now)
-  const [agentStats, evalStats, trustStats, systemStats, bqConversations] = await Promise.all([
-    getAgentStats(),
-    getEvalOpsStats(),
-    getTrustStats(),
-    getSystemStats(),
-    readConversationCountsFromBq(),
-  ]);
+  const [agentStats, evalStats, trustStats, systemStats, bqConversations, evalDrift] =
+    await Promise.all([
+      getAgentStats(),
+      getEvalOpsStats(),
+      getTrustStats(),
+      getSystemStats(),
+      readConversationCountsFromBq(),
+      readEvalDriftFromBq(),
+    ]);
 
   const outreach7 = calculatePeriodAnalytics(7);
   const outreach30 = calculatePeriodAnalytics(30);
@@ -270,6 +277,7 @@ async function getAggregatedStats(): Promise<AggregatedStats> {
         },
       },
     },
+    evalDrift,
   };
 }
 
