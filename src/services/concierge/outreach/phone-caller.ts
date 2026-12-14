@@ -7,7 +7,7 @@
  * "Better Than Human" - calls multiple businesses, handles hold times, negotiates rates.
  */
 
-import { createLogger } from '../../../utils/safe-logger.js';
+import { createLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { ownerRefusal } from '../../../utils/consent-port.js';
 import type {
   ConciergeTarget,
@@ -79,7 +79,7 @@ export class PhoneCaller {
       return { success: false, error: 'Target has no phone number' };
     }
 
-    log.info({ targetName: target.name, phone: target.phone, domain }, 'Initiating outbound call');
+    log.info({ targetName: target.name, domain }, 'Initiating outbound call');
 
     // Get the appropriate script
     const script = options.script || getScript(domain, 'quote');
@@ -181,7 +181,7 @@ export class PhoneCaller {
       callDurationSeconds: Math.floor(Math.random() * 180) + 60, // 1-4 minutes
     };
 
-    log.info({ target: target.name, summary: result.summary }, 'Simulated call completed');
+    log.info({ target: target.name, summary: replyForLog(result.summary) }, 'Simulated call done');
 
     return { success: true, result };
   }

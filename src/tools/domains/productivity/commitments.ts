@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { llm } from '@livekit/agents';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import { getLogger } from '../../../utils/safe-logger.js';
+import { getLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
 import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
 import {
@@ -90,7 +90,10 @@ const recordCommitmentDef: ToolDefinition = {
           personInvolved,
         } = params;
 
-        log.info({ userId: ctx.userId, type, summary }, 'Recording commitment');
+        log.info(
+          { userId: ctx.userId, type, summary: replyForLog(summary) },
+          'Recording commitment'
+        );
 
         // "Call her tomorrow" becomes "call Mindy tomorrow" when the model named her;
         // a goodbye or pleasantry is not kept (utils/commitment-quality.ts).
@@ -131,11 +134,9 @@ const recordCommitmentDef: ToolDefinition = {
             // Asked for by name: still shown with COMMITMENT_SINGLE_WRITER on (as readers decide it).
             ...(await requestedFieldsFor(ctx.userId)),
           });
-
           if (writeHeld(ctx.userId)) return MINOR_CARE_NOT_SAVED; // the save held too: no promise
           // Build a human-friendly response
           let response = `Got it - I'll remember that you ${summary}`;
-
           if (targetDateMs) {
             const date = new Date(targetDateMs);
             const timeStr = formatCommitmentDate(date);
@@ -185,7 +186,6 @@ const getCommitmentsDef: ToolDefinition = {
       }),
       execute: async (params) => {
         const commitments = await loadUserCommitments(ctx.userId);
-
         if (commitments.length === 0) {
           return "You don't have any active commitments I'm tracking. When you say things like 'I'm going to...' or 'I promise to...', I'll remember and check in with you.";
         }

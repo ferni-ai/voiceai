@@ -89,6 +89,15 @@ const SURFACE = [
   'src/services/superhuman/commitment-calendar-integration.ts',
   'src/agents/multi-agent/handoff-brief.ts',
   'src/agents/processors/injection-builders/safety-coaching-builders.ts',
+  // The app's own logger redacts no key by name: a commitment, a call's outcome, a calendar
+  // event's title and the last conversation's summary are a length outside dev (replyForLog).
+  'src/tools/domains/productivity/commitments.ts',
+  'src/tools/domains/proactive/index.ts',
+  'src/services/superhuman/commitment-keeper.ts',
+  'src/services/action-tracker/tracker.ts',
+  'src/services/concierge/outreach/phone-caller.ts',
+  'src/services/identity/google-calendar-oauth.ts',
+  'src/services/session/session-manager.ts',
 ];
 
 /**

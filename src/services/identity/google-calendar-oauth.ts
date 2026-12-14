@@ -28,7 +28,7 @@ import {
   permanentGrantErrorClass,
   refreshWithRevocation,
 } from './oauth-revocation.js';
-import { getLogger } from '../../utils/safe-logger.js';
+import { getLogger, replyForLog } from '../../utils/safe-logger.js';
 import { errorClass } from '../../utils/error-class.js';
 import { noteLinkedTokenUse } from '../../utils/linked-token-use.js';
 import { GOOGLE_CALENDAR_SCOPES } from '../../config/google-calendar-scopes.js';
@@ -323,7 +323,6 @@ export async function listCalendars(accessToken: string): Promise<CalendarListEn
     const response = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-
     if (!response.ok) {
       const error = await response.text();
       throw new Error(`Failed to list calendars: ${error}`);
@@ -358,14 +357,16 @@ export async function createEvent(
         body: JSON.stringify(event),
       }
     );
-
     if (!response.ok) {
       const error = await response.text();
       throw new Error(`Failed to create event: ${error}`);
     }
 
     const created = (await response.json()) as CalendarEvent;
-    getLogger().info({ eventId: created.id, summary: event.summary }, 'Calendar event created');
+    getLogger().info(
+      { eventId: created.id, summary: replyForLog(event.summary) },
+      'Calendar event created'
+    );
     return created;
   });
 }
@@ -658,7 +659,6 @@ export async function getServiceAccountToken(credentials: {
         assertion: jwt,
       }),
     });
-
     if (!response.ok) {
       getLogger().error({ status: response.status }, 'Service account token exchange failed');
       return null;
