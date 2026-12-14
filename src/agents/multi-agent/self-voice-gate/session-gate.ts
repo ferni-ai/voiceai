@@ -27,6 +27,7 @@ import {
   resolveSessionExpressiveDirective,
 } from '../frontier-voice-runtime.js';
 import { expressiveTtsProsodyOn } from '../../../speech/tts-gateway/index.js';
+import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
 
 const log = getLogger();
 
@@ -199,7 +200,7 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
           input.sessionEventHandlers.push({ event: 'user_input_transcribed', handler: onFinal });
         }
       }
-      if (plane || env.RUST_MEDIA_PLANE === 'on') {
+      if (plane || rustMediaPlaneOn(env)) {
         input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
       }
     }
