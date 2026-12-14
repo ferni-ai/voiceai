@@ -1,8 +1,8 @@
 /**
  * The nightly memory jobs read a caller's dynamic_entities (getUserMemories in memory-jobs.ts).
  * They ordered by `importance`, which no writer sets, so Firestore returned nothing. Seen here
- * through MemoryDecayJob: the memories it hands the decay manager. Only Firestore, the memory
- * services and the hold check are fakes.
+ * through MemoryDecayJob (the memories it hands the decay manager) and MemoryDeduplicationJob (the
+ * memories it hands the LSH scan). Only Firestore, the memory services and the hold check are fakes.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryItem } from '../../../memory/index.js';
@@ -41,7 +41,8 @@ vi.mock('../../../memory/rust-accelerator.js', () => ({
   getRustInfo: vi.fn(() => ({ threads: 1 })),
 }));
 
-const { MemoryDecayJob } = await import('../memory-jobs.js');
+const { MemoryDecayJob, MemoryDeduplicationJob } = await import('../memory-jobs.js');
+const { findDuplicatesLSH } = await import('../../../memory/lsh-deduplication.js');
 
 const ENTITIES = 'bogle_users/u1/dynamic_entities';
 /** As the extraction writer stores them: name, type, extractedAt; no importance. */
@@ -62,6 +63,7 @@ async function decayedEntities(): Promise<MemoryItem[]> {
 }
 
 beforeEach(() => {
+  vi.mocked(findDuplicatesLSH).mockClear();
   h.decayed = [];
   h.held = new Set();
   h.rows = {
@@ -96,5 +98,26 @@ describe('nightly memory jobs read dynamic_entities as the writer stores them', 
     };
     h.held = new Set(['u1']);
     expect((await decayedEntities()).map((m) => m.id)).toEqual(['entity_free1']);
+  });
+
+  it('a held caller is skipped by dedup', async () => {
+    h.rows = {
+      bogle_users: [
+        { id: 'u1', data: {} },
+        { id: 'u2', data: {} },
+      ],
+      [ENTITIES]: [entity('held1', 'Maya', 'Person', 1), entity('held2', 'Tampa', 'location', 2)],
+      'bogle_users/u2/dynamic_entities': [
+        entity('free1', 'Sam', 'person', 1),
+        entity('free2', 'Ocala', 'location', 2),
+      ],
+    };
+    h.held = new Set(['u1']);
+    await new MemoryDeduplicationJob().run({ maxUsersPerRun: 5 });
+    const scanned = vi
+      .mocked(findDuplicatesLSH)
+      .mock.calls.flatMap(([items]) => items.map((m) => m.id))
+      .filter((id) => id.startsWith('entity_'));
+    expect(scanned).toEqual(['entity_free2', 'entity_free1']);
   });
 });
