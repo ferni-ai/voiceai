@@ -55,7 +55,7 @@ import {
   followThroughReplyListeners,
 } from './follow-through-opener.js';
 import { guestOnCall } from '../personas/room-guests.js';
-import { notOwnerReason, type CallSession } from './not-owner-reason.js';
+import { notOwnerReason } from './not-owner-reason.js';
 import { installNeverSilent } from './never-silent-install.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
@@ -304,9 +304,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
 
   // Texts, calls and emails wait for the caller's own yes (outreach-confirm.ts).
   if (isOutreachConfirmOn()) {
-    const owner = () => speakerIsAccountOwner(sessionId);
-    const why = (): ReturnType<typeof notOwnerReason> => whyNotOwner(sessionId, session); // GUEST_OWNER_RECLAIM
-    const confirm = outreachConfirmListeners(session, owner, confirmNote(session, sessionId), why);
+    const confirm = outreachGate(session, sessionId);
     const handlers = [
       { event: 'user_input_transcribed', handler: confirm.onTranscript },
       { event: 'function_tools_executed', handler: confirm.onToolsExecuted },
@@ -331,6 +329,20 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   }
 }
 
+type OutreachGate = ReturnType<typeof outreachConfirmListeners>;
+/** The outreach confirm gate. GUEST_OWNER_RECLAIM: whyNotOwner says why a send was refused. */
+function outreachGate(session: LiveCallBehaviorsInput['session'], sessionId: string): OutreachGate {
+  const owner = () => speakerIsAccountOwner(sessionId);
+  const whyNotOwner = (): ReturnType<typeof notOwnerReason> => {
+    const dispatchOwner =
+      callerRecognitionFor(sessionId) === undefined &&
+      !onPlacedCallSession(sessionId) &&
+      ownerProvenOnLine(sessionId, false);
+    return notOwnerReason(sessionId, dispatchOwner, session);
+  };
+  return outreachConfirmListeners(session, owner, confirmNote(session, sessionId), whyNotOwner);
+}
+
 /** OUTREACH_SERVER_CONFIRM: what the caller's yes sent reaches the model as a mid-call note. */
 function confirmNote(session: { currentAgent: unknown }, sessionId: string) {
   return (text: string): void => {
@@ -347,15 +359,6 @@ export function speakerIsAccountOwner(sessionId: string): boolean {
   // ROOM_GUESTS or NAME_GUEST_NAMES_OWNER: a guest is on the line, so the yes may be theirs.
   if (guestOnCall(sessionId)) return false;
   return !outboundPartiesFor(sessionId) && sessionIsVerifiedOwner(sessionId);
-}
-
-/** GUEST_OWNER_RECLAIM: why the speaker can't confirm a send (not-owner-reason.ts). */
-function whyNotOwner(sessionId: string, call?: CallSession): ReturnType<typeof notOwnerReason> {
-  const dispatchOwner =
-    callerRecognitionFor(sessionId) === undefined &&
-    !onPlacedCallSession(sessionId) &&
-    ownerProvenOnLine(sessionId, false);
-  return notOwnerReason(sessionId, dispatchOwner, call);
 }
 
 /** What the barge-in model decided about each overlap (see interruption-config.ts). */
