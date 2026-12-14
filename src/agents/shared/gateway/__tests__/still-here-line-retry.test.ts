@@ -98,4 +98,14 @@ describe('STILL_HERE_LINE is marked said only once the coordinator accepts it (#
 
     expect(first.lines()).toEqual([STILL_HERE_LINE]);
   });
+
+  it('two holds at once queue the still-here line only once', async () => {
+    const { sessionId, first } = callAtRisk();
+
+    // Neither exit is awaited first, so the second hold runs while the first say is pending
+    await Promise.all([triggerGracefulExit(sessionId), triggerGracefulExit(sessionId)]);
+    await lineEnds();
+
+    expect(first.lines()).toEqual([STILL_HERE_LINE]);
+  });
 });
