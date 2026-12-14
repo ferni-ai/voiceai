@@ -37,7 +37,7 @@ import { carriesCrisis, crisisCallerLine } from './caller-text.js';
 import { callResultDetails, type CallResultTold } from './call-result-text.js';
 import type { StepOutcome } from './call-result-words.js';
 import type { CallOutcome } from '../../tools/domains/telephony/types.js';
-import { claimTold, releaseTold, type Claimed, type ToldChannel } from './call-result-claims.js';
+import { claimTold, confirmTold, releaseTold, type Claimed, type ToldChannel } from './call-result-claims.js'; // prettier-ignore
 import { callbackFollowUp } from '../background-agents/call-follow-up/index.js';
 
 /** 0 status only, 1 their words, 2 a crisis line. */
@@ -125,7 +125,8 @@ function claimsFor(userId: string, callId: string, level: ToldLevel, unconfirmed
       const claimed = await claim(channel, also);
       if (!claimed) return 'skipped';
       const result = await run();
-      if (!went(result)) await releaseTold(userId, callId, claimed);
+      if (went(result)) await confirmTold(userId, callId, claimed);
+      else await releaseTold(userId, callId, claimed);
       return result;
     },
   };

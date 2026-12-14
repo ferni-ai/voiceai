@@ -81,7 +81,7 @@ vi.mock('../../background-agents/unified-result-capture.js', () => ({
 }));
 
 const { captureCallResult } = await import('../call-result-capture.js');
-const { resetToldClaimsForTests } = await import('../call-result-claims.js');
+const { CRISIS_CLAIM_TTL_MS, resetToldClaimsForTests } = await import('../call-result-claims.js');
 const { crisisCallerLine, screenedCallerText } = await import('../caller-text.js');
 
 const NAME = 'Aunt Rosa';
@@ -213,5 +213,77 @@ describe.each(['off', 'on'])('CALL_RESULT_ONE_CHANNEL %s: one crisis push per ca
     await c.capture(c.crisis);
     expect(crisisTried()).toBe(1);
     expect(push).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a crisis claim left behind expires, so the push is never lost for good (#3116)', () => {
+  const docOf = (): string => `bogle_users/u-race-${seq}/on_behalf_calls/race-${seq}`;
+  /** Every clock read from here on is past the TTL; push latency (setTimeout) is unaffected. */
+  let clock: { mockRestore: () => void } | undefined;
+  const pastTtl = (): void => {
+    const later = Date.now() + CRISIS_CLAIM_TTL_MS + 1000;
+    clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+  };
+  afterEach(() => {
+    clock?.mockRestore();
+    clock = undefined;
+  });
+  /** The first push fails, and the transaction after it (the give-back) fails too. */
+  function pushFailsThenGiveBackFails(): void {
+    let first = true;
+    push.mockImplementation(async (p: { body: string }) => {
+      await wait(40);
+      if (first) {
+        first = false;
+        store.tx.failNext = 1;
+        return [{ success: false, error: 'no device answered' }];
+      }
+      delivered.push(p.body);
+      return [{ success: true }];
+    });
+  }
+
+  it('the send and the give-back both fail: the claim stays, then a capture after the TTL sends it', async () => {
+    pushFailsThenGiveBackFails();
+    const c = call();
+    await c.capture(c.crisis);
+    const told = (store.docs.get(docOf())?.told ?? {}) as Record<string, number>;
+    expect(told.crisis).toBe(2); // the give-back failed: the claim is still on the doc
+    await c.capture(c.crisis);
+    expect(crisisTried()).toBe(1); // within the TTL it still dedupes
+    pastTtl();
+    await c.capture(c.crisis);
+    expect(crisisDelivered()).toBe(1);
+  });
+
+  it('a crash between claim and send (another process): a capture after the TTL sends it', async () => {
+    pushTakes(40);
+    const c = call();
+    store.docs.set(docOf(), { told: { crisis: 2, push: 2 }, claimedAt: { crisis: Date.now() } });
+    await c.capture(c.crisis);
+    expect(crisisTried()).toBe(0); // a fresh claim, within the TTL, still dedupes
+    pastTtl();
+    await c.capture(c.crisis);
+    expect(crisisDelivered()).toBe(1);
+  });
+
+  it('a crisis push that went is confirmed: no second push after the TTL', async () => {
+    pushTakes(40);
+    const c = call();
+    await c.capture(c.crisis);
+    expect(crisisDelivered()).toBe(1);
+    resetToldClaimsForTests(); // another process: only the doc remembers
+    pastTtl();
+    await c.capture(c.crisis);
+    expect(crisisTried()).toBe(1);
+  });
+
+  it('a claim with no stamp (another process, before this change) never expires', async () => {
+    pushTakes(40);
+    const c = call();
+    store.docs.set(docOf(), { told: { crisis: 2, push: 2 } });
+    pastTtl();
+    await c.capture(c.crisis);
+    expect(push).not.toHaveBeenCalled();
   });
 });
