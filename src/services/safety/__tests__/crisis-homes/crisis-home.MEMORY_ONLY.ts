@@ -87,6 +87,13 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'flag on: stores nothing on crisis-held or MINOR_CARE-held calls',
     ],
   },
+  LIFE_OUTCOME_LEDGER: {
+    file: 'src/services/outcomes/__tests__/after-call-outcome.test.ts',
+    rows: [
+      'fails closed when flag is off, user is unconsented, minor-held, or crisis occurred',
+      'suppresses prompt when crisis or back-to-back call is active',
+    ],
+  },
   // Logs where the fast lane would send a turn (TURN_RECEIPT prompt.laneShadow); only the receipt
   // builder reads it. Crisis half: the first three rows. Held half: the fourth. Reply unchanged:
   // the last (the request the model gets is left as it came, flag on or off).

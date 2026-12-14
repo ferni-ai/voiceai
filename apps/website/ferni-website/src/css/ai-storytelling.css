@@ -304,6 +304,13 @@ body.debug [data-ai-storytelling]:hover::after {
     transition: none !important;
     animation: none !important;
   }
+
+  /* With no animation to reveal them, the showcase chat starts shown. */
+  .showcase[data-ai-storytelling="showcase"] .showcase__app-chat,
+  .showcase[data-ai-storytelling="showcase"] .showcase__app-bubble {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 
@@ -317,9 +324,10 @@ body.debug [data-ai-storytelling]:hover::after {
   color: var(--color-dark-text);
 }
 
-/* White on the amber-to-cream badge and on Nayan's pale orb read at 1.4:1 and 2.8:1. */
+/* White on the amber-to-cream badge and on Nayan's and Jordan's orbs read at 1.4:1, 2.8:1 and 3:1. */
 .journey__stage-badge--premium,
-.persona-avatar--nayan .persona-avatar__text {
+.persona-avatar--nayan .persona-avatar__text,
+.persona-avatar--jordan .persona-avatar__text {
   color: var(--color-natural-ink);
   text-shadow: none;
 }

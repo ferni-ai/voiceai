@@ -192,6 +192,39 @@ function formatPhoneNumber(phone: string): string {
   return `+${digits}`;
 }
 
+/** Sends an SMS or MMS directly via Twilio's Messages REST endpoint (official sms-send owner). */
+export async function postTwilioRestMessage(
+  params: { to: string; body: string; mediaUrl?: string },
+  env: Record<string, string | undefined> = process.env
+): Promise<{
+  ok: boolean;
+  sid?: string;
+  status?: number;
+  notConfigured?: boolean;
+  error?: string;
+}> {
+  const accountSid = env.TWILIO_ACCOUNT_SID;
+  const authToken = env.TWILIO_AUTH_TOKEN;
+  const fromNumber = env.TWILIO_PHONE_NUMBER;
+  if (!accountSid || !authToken || !fromNumber) return { ok: false, notConfigured: true };
+  const form = new URLSearchParams({ To: params.to, From: fromNumber, Body: params.body });
+  if (params.mediaUrl) form.set('MediaUrl', params.mediaUrl);
+  const response = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+    }
+  );
+  if (!response.ok) return { ok: false, status: response.status, error: await response.text() };
+  const data = (await response.json()) as { sid?: string };
+  return { ok: true, sid: data.sid };
+}
+
 export default {
   sendSMS,
   sendVerificationCode,

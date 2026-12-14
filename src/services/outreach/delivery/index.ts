@@ -73,10 +73,7 @@ export {
   type DeliveryStats,
 } from './delivery-tracker.js';
 
-// ============================================================================
 // UNIFIED INITIALIZATION
-// ============================================================================
-
 import { initializeSMSDelivery, type SMSDeliveryConfig } from './sms-delivery.js';
 import { initializePushNotifications, type PushNotificationConfig } from './push-notifications.js';
 import { startQueueProcessor, stopQueueProcessor } from './delivery-tracker.js';
@@ -92,18 +89,12 @@ export interface DeliveryConfig {
 
 let initialized = false;
 
-/**
- * Initialize all delivery services
- */
 export function initializeDeliveryServices(config: DeliveryConfig): void {
   if (initialized) {
     log.warn('Delivery services already initialized');
     return;
   }
-
   log.info('🚀 Initializing delivery services');
-
-  // Initialize SMS if configured
   if (config.sms) {
     try {
       initializeSMSDelivery(config.sms);
@@ -111,10 +102,6 @@ export function initializeDeliveryServices(config: DeliveryConfig): void {
       log.warn({ error }, 'SMS delivery initialization failed');
     }
   }
-
-  // Email needs no init: it goes through the Workspace transport (email-transport).
-
-  // Initialize push notifications if configured
   if (config.push) {
     try {
       initializePushNotifications(config.push);
@@ -122,25 +109,32 @@ export function initializeDeliveryServices(config: DeliveryConfig): void {
       log.warn({ error }, 'Push notification initialization failed');
     }
   }
-
-  // Start queue processor
   startQueueProcessor(config.queueProcessorIntervalMs || 5000);
-
   initialized = true;
   log.info('✅ Delivery services initialized');
 }
 
-// ============================================================================
 // UNIFIED DELIVERY FUNCTION
-// ============================================================================
 
-import { sendSMS, isSMSDeliveryAvailable, type SMSMessage } from './sms-delivery.js';
-import { sendEmail, isEmailDeliveryAvailable } from './email-delivery.js';
+import {
+  sendSMS,
+  isSMSDeliveryAvailable,
+  type SMSMessage,
+  type SMSDeliveryResult,
+} from './sms-delivery.js';
+import {
+  sendEmail,
+  isEmailDeliveryAvailable,
+  type EmailMessage,
+  type EmailDeliveryResult,
+} from './email-delivery.js';
 import { sendPushNotification, isPushNotificationsAvailable } from './push-notifications.js';
 import { hasPushDevice } from './push-reach.js';
 import { getFirestoreClient } from '../firestore-persistence.js';
 import { sharedHeld } from '../minor-care-shared-hold.js';
 import { heldSender } from '../checkin-replies.js';
+import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../../actions/index.js';
+import type { Env } from '../../../config/env-flag.js';
 
 /** MINOR_CARE_SHARED_HOLD: the account, or the number, is held by a call (in any process). */
 const HELD = 'held (MINOR_CARE)';
@@ -357,4 +351,137 @@ export function shutdownDeliveryServices(): void {
   stopQueueProcessor();
   initialized = false;
   log.info('Delivery services shut down');
+}
+
+// ACTION-GATE WRAPPED OUTBOUND GATEWAYS (UNIFIED_ACTION_GATE=on)
+interface OutboundGateContext {
+  readonly toolId?: string;
+  readonly confirmed?: boolean;
+  readonly safety?: ActionSafetyState;
+  readonly env?: Env;
+}
+
+const DEFAULT_OWNER_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
+
+async function runGated<T>(
+  toolId: string,
+  userId: string,
+  args: Readonly<Record<string, unknown>>,
+  execute: () => Promise<T>,
+  gate?: OutboundGateContext
+): Promise<{ ok: true; value: T } | { ok: false; refusal: string }> {
+  const bridged = await bridgeConfirmedOutboundExecution(
+    {
+      toolId: gate?.toolId ?? toolId,
+      userId: userId || 'system',
+      args,
+      confirmed: gate?.confirmed ?? true,
+      safety: gate?.safety ?? DEFAULT_OWNER_SAFETY,
+      env: gate?.env,
+    },
+    execute
+  );
+  if (!bridged.delegated) return { ok: true, value: await execute() };
+  if (bridged.executed) return { ok: true, value: bridged.value as T };
+  return { ok: false, refusal: bridged.refusal ?? 'Blocked by ActionGate' };
+}
+
+/** Routes outbound email through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
+export async function sendGatedEmail(
+  message: EmailMessage,
+  gate?: OutboundGateContext
+): Promise<EmailDeliveryResult> {
+  const res = await runGated(
+    'sendEmail',
+    message.userId || 'system',
+    { hasRecipient: Boolean(message.to), subjectLength: message.subject.length },
+    async () => sendEmail(message),
+    gate
+  );
+  return res.ok ? res.value : { success: false, error: res.refusal };
+}
+
+/** Routes outbound SMS through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
+export async function sendGatedSms(
+  message: SMSMessage,
+  gate?: OutboundGateContext
+): Promise<SMSDeliveryResult> {
+  const res = await runGated(
+    'sendTextMessage',
+    message.userId || 'system',
+    { hasRecipient: Boolean(message.to), bodyLength: message.body.length },
+    async () => sendSMS(message),
+    gate
+  );
+  return res.ok ? res.value : { success: false, error: res.refusal };
+}
+
+/** Routes Twilio SMS/MMS REST sends through UnifiedActionGate and the official twilio-sms owner. */
+export async function sendGatedTwilioMessage(
+  params: { to: string; body: string; mediaUrl?: string; userId: string },
+  gate?: OutboundGateContext
+): Promise<{
+  ok: boolean;
+  sid?: string;
+  status?: number;
+  notConfigured?: boolean;
+  blocked?: boolean;
+  error?: string;
+}> {
+  const env = gate?.env ?? process.env;
+  if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN || !env.TWILIO_PHONE_NUMBER) {
+    return { ok: false, notConfigured: true };
+  }
+  const res = await runGated(
+    params.mediaUrl ? 'sendVoiceMessage' : 'sendTextMessage',
+    params.userId,
+    { hasRecipient: Boolean(params.to), hasMedia: Boolean(params.mediaUrl) },
+    async () => {
+      const { postTwilioRestMessage } = await import('../../external-apis/twilio-sms.js');
+      return postTwilioRestMessage(
+        { to: params.to, body: params.body, mediaUrl: params.mediaUrl },
+        env
+      );
+    },
+    { ...gate, env }
+  );
+  return res.ok ? res.value : { ok: false, blocked: true, error: res.refusal };
+}
+
+/** Routes LiveKit SIP participant dialing through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
+export async function dialGatedSipParticipant(
+  params: {
+    livekitUrl: string;
+    livekitApiKey: string;
+    livekitApiSecret: string;
+    trunkId: string;
+    phone: string;
+    roomName: string;
+    options: Record<string, unknown>;
+    userId: string;
+  },
+  gate?: OutboundGateContext
+): Promise<{ participantId: string }> {
+  const res = await runGated(
+    'makePhoneCall',
+    params.userId,
+    { roomName: params.roomName, hasTrunk: Boolean(params.trunkId) },
+    async () => {
+      const { SipClient } = await import('livekit-server-sdk');
+      const sipClient = new SipClient(
+        params.livekitUrl,
+        params.livekitApiKey,
+        params.livekitApiSecret
+      );
+      return sipClient.createSipParticipant(
+        params.trunkId,
+        params.phone,
+        params.roomName,
+        params.options as never
+      );
+    },
+    gate
+  );
+  if (res.ok) return res.value;
+  throw new Error(res.refusal);
 }

@@ -11,6 +11,7 @@
  */
 
 import type { IncomingMessage, Server, ServerResponse } from 'http';
+import { isValidAdminKey } from './admin-key-auth.js';
 import { createLogger } from './safe-logger.js';
 import { registerInterval, clearNamedInterval } from './interval-manager.js';
 import { getClientIp } from './client-ip.js';
@@ -631,21 +632,15 @@ export function startDDoSMonitoring(serverName: string, intervalMs = 30_000): ()
 // MONITORING ENDPOINT
 // ============================================================================
 
-/**
- * Handle security monitoring endpoint (admin only)
- */
 export function handleSecurityMonitoring(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string
 ): boolean {
-  if (pathname !== '/api/security/status') {
-    return false;
-  }
-
-  // Admin only
-  const adminKey = req.headers['x-admin-key'];
-  if (!adminKey) {
+  if (pathname !== '/api/security/status') return false;
+  const rawAdmin = req.headers['x-admin-key'] ?? req.headers['x-api-key'];
+  const candidate = Array.isArray(rawAdmin) ? rawAdmin[0] : rawAdmin;
+  if (!isValidAdminKey(candidate)) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Forbidden' }));
     return true;
