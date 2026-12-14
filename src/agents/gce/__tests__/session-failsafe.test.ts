@@ -9,11 +9,15 @@ import { DisconnectReason } from '@livekit/rtc-node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_CALL_MS, waitForSessionEnd } from '../../voice-agent/phases/session-end-watch.js';
-import { armSessionFailsafe, FAILSAFE_MS, LEGACY_FAILSAFE_MS } from '../session-failsafe.js';
+import { armSessionFailsafe } from '../session-failsafe.js';
 
 const ON = { SESSION_FAILSAFE_DISCONNECT: 'on' };
 const OFF = { SESSION_FAILSAFE_DISCONNECT: 'off' };
 const MINUTE = 60_000;
+// The caps session-failsafe.ts uses (not exported): FAILSAFE_MS = MAX_CALL_MS + 10 minutes,
+// LEGACY_FAILSAFE_MS = the 2 hours job-executor.ts always had.
+const FAILSAFE_MS = MAX_CALL_MS + 10 * MINUTE;
+const LEGACY_FAILSAFE_MS = 2 * 60 * MINUTE;
 
 /** A room whose disconnect fires 'disconnected', as @livekit/rtc-node's Room does. */
 class FakeRoom extends EventEmitter {
@@ -41,8 +45,11 @@ describe('session failsafe', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("on: one cap after the call's own 3-hour cap, never before it", () => {
-    expect(FAILSAFE_MS).toBe(MAX_CALL_MS + 10 * MINUTE);
+  it("on: one cap after the call's own 3-hour cap, never before it", async () => {
+    const j = job();
+    armSessionFailsafe(new FakeRoom(), j, ON);
+    await vi.advanceTimersByTimeAsync(MAX_CALL_MS);
+    expect(j.endRoom).not.toHaveBeenCalled();
   });
 
   it('off: at 2 hours it only emits the close event, as before', async () => {

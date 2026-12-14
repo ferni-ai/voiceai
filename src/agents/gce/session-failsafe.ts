@@ -16,9 +16,9 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { MAX_CALL_MS } from '../voice-agent/phases/session-end-watch.js';
 
 /** The cap with the flag off: what job-executor.ts always had. */
-export const LEGACY_FAILSAFE_MS = 2 * 60 * 60_000;
+const LEGACY_FAILSAFE_MS = 2 * 60 * 60_000;
 /** The cap with the flag on: after the session's own cap, never before it. */
-export const FAILSAFE_MS = MAX_CALL_MS + 10 * 60_000;
+const FAILSAFE_MS = MAX_CALL_MS + 10 * 60_000;
 
 /** The slice of the job's room the cap needs, so tests can pass a fake. */
 export interface FailsafeRoom {
