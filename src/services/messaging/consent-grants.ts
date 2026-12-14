@@ -52,12 +52,19 @@ const YES_WORDS: ReadonlySet<string> = new Set(['yes', 'y', 'ok', 'sure']);
 
 /**
  * Only plain letters (spaced letters too), then at most closing . ! , and a 👍, may be a yes.
- * An allowlist, not a list of question marks: "yes❓", "yes‽", "yes؟", "y.e.s" and any other
- * symbol are not consent. Then the letters must be YES, Y, OK or SURE, any case.
+ * The 👍 may carry a skin tone (U+1F3FB-U+1F3FF) and the emoji variation selector (U+FE0F),
+ * as iOS sends it. An allowlist, not a list of question marks: "yes❓", "yes‽", "yes؟",
+ * "y.e.s" and any other symbol are not consent. Then the letters must be YES, Y, OK or SURE,
+ * any case.
  */
-const PLAIN_REPLY = /^\s*[a-z]+(?:\s[a-z]+)*\s*[.!,]*\s*(?:\u{1F44D}\s*)?$/iu;
+const PLAIN_REPLY =
+  /^\s*[a-z]+(?:\s[a-z]+)*\s*[.!,]*\s*(?:\u{1F44D}[\u{1F3FB}-\u{1F3FF}]?\u{FE0F}?\s*)?$/iu;
+
+/** A yes is a few characters; anything longer is refused before the regex sees it. */
+const MAX_YES_LENGTH = 64;
 
 export function isConsentYes(body: string): boolean {
+  if (body.length > MAX_YES_LENGTH) return false;
   const raw = body.normalize('NFKC');
   return PLAIN_REPLY.test(raw) && YES_WORDS.has(normalizeSms(raw));
 }

@@ -132,6 +132,30 @@ describe('isConsentYes: a question or a spelled-out yes is not consent', () => {
   });
 });
 
+describe('isConsentYes: a thumbs-up as iOS sends it (#2810)', () => {
+  // Every Fitzpatrick tone, by code point, so the row titles stay plain text.
+  const tones = ['1F3FB', '1F3FC', '1F3FD', '1F3FE', '1F3FF'];
+  it.each(tones)('yes with the U+%s skin-tone thumbs-up is a yes', (code) =>
+    expect(isConsentYes(`yes \u{1F44D}${String.fromCodePoint(parseInt(code, 16))}`)).toBe(true)
+  );
+  it('a thumbs-up with the emoji variation selector is a yes', () => {
+    expect(isConsentYes('ok \u{1F44D}\u{FE0F}')).toBe(true);
+    expect(isConsentYes('yes \u{1F44D}\u{1F3FD}\u{FE0F}')).toBe(true);
+  });
+  it('a skin-tone thumbs-up does not make a non-yes a yes', () => {
+    expect(isConsentYes('no \u{1F44D}\u{1F3FD}')).toBe(false);
+    expect(isConsentYes('yes? \u{1F44D}\u{1F3FD}')).toBe(false);
+    expect(isConsentYes('\u{1F44D}\u{1F3FD}')).toBe(false);
+  });
+  it('a long body is refused before the regex, and fast', () => {
+    expect(isConsentYes(`yes${' '.repeat(70)}`)).toBe(false);
+    const long = `${' '.repeat(100_000)}x`;
+    const start = performance.now();
+    expect(isConsentYes(long)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+});
+
 describe('recordContactYes with MESSAGING_PIPELINE off', () => {
   it('a leftover ask and a "yes": no grant, and nothing read or written', async () => {
     await askFrom('owner-1');
