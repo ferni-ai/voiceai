@@ -58,6 +58,13 @@ export interface MediaPlaneEotDecision {
   readonly reason: string;
 }
 
+export interface MediaPlaneLiveKitStatus {
+  readonly event: 'live_kit_status';
+  readonly connected: boolean;
+  readonly transport: string;
+  readonly room: string;
+}
+
 export type MediaPlaneEventMessage =
   | {
       readonly event: 'ready';
@@ -70,6 +77,7 @@ export type MediaPlaneEventMessage =
   | MediaPlaneMicReport
   | MediaPlaneMixTick
   | MediaPlaneEotDecision
+  | MediaPlaneLiveKitStatus
   | { readonly event: 'error'; readonly message: string };
 
 interface PendingWaiter {
@@ -278,6 +286,23 @@ export class RustMediaPlaneClient {
     return ev as MediaPlaneMixTick;
   }
 
+  async connectLiveKit(
+    url: string,
+    room: string,
+    identity: string
+  ): Promise<MediaPlaneLiveKitStatus> {
+    const ev = await this.request({ cmd: 'connect_live_kit', url, room, identity });
+    return ev as MediaPlaneLiveKitStatus;
+  }
+
+  /** Synchronously tear down pipes and terminate any spawned sidecar process. */
+  close(): void {
+    this.closed = true;
+    this.writer.end();
+    this.reader.destroy();
+    this.child?.kill();
+  }
+
   async shutdown(): Promise<void> {
     try {
       if (!this.closed) {
@@ -286,9 +311,7 @@ export class RustMediaPlaneClient {
     } catch {
       // Already closed
     } finally {
-      this.writer.end();
-      this.reader.destroy();
-      this.child?.kill();
+      this.close();
     }
   }
 }

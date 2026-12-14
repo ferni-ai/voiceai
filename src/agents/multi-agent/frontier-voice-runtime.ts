@@ -1,0 +1,203 @@
+/**
+ * Live Call Loop Runtime Bridge for Frontier Human-Audio Capabilities.
+ *
+ * Connects the per-session `HumanAudioPlane` to:
+ * - `LONGITUDINAL_ACOUSTIC_MEMORY`: Turn-1 opening vocal read vs 30-day scalar baseline
+ * - `EXPRESSIVE_TTS_PROSODY`: Continuous Sonic-3 / TTS speed, volume, emotion & warmth shelf
+ * - `AUDIO_DIRECT_TURN`: Selective 16 kHz WAV inlineData attachment for Gemini Flash
+ * - `RUST_MEDIA_PLANE`: Optional out-of-process Rust sidecar (`ferni-media-plane --stdio`)
+ *
+ * Strictly gated behind off-by-default flags; zero overhead when all flags are off.
+ *
+ * @module agents/multi-agent/frontier-voice-runtime
+ */
+
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { Env } from '../../config/env-flag.js';
+import {
+  evaluateOpeningVocalRead,
+  longitudinalAcousticMemoryOn,
+  type OpeningVocalRead,
+  type VocalBaselineSnapshot,
+  type VocalBiomarkerObservation,
+} from '../../intelligence/voice-biomarkers/index.js';
+import {
+  computeExpressiveTtsDirective,
+  expressiveTtsProsodyOn,
+  type ExpressiveTtsDirective,
+} from '../../speech/tts-gateway/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import type { AudioDirectTriggerInput, GeminiInlineAudioPart } from './audio-direct-turn.js';
+import type { HumanAudioPlane } from './human-audio-plane.js';
+import { RustMediaPlaneClient, rustMediaPlaneOn } from './rust-media-plane-client.js';
+
+const log = createLogger({ module: 'FrontierVoiceRuntime' });
+
+interface SessionFrontierState {
+  readonly openingObservations: VocalBiomarkerObservation[];
+  openingRead: OpeningVocalRead | null;
+  openingNoteConsumed: boolean;
+  lastDirective: ExpressiveTtsDirective | null;
+  mediaPlaneClient: RustMediaPlaneClient | null;
+}
+
+const sessionStates = new Map<string, SessionFrontierState>();
+const MAX_TRACKED_SESSIONS = 256;
+
+function ensureFrontierState(sessionId: string): SessionFrontierState {
+  let state = sessionStates.get(sessionId);
+  if (!state) {
+    if (sessionStates.size >= MAX_TRACKED_SESSIONS) {
+      const oldest = sessionStates.keys().next().value;
+      if (oldest !== undefined) cleanupSessionFrontierRuntime(oldest);
+    }
+    state = {
+      openingObservations: [],
+      openingRead: null,
+      openingNoteConsumed: false,
+      lastDirective: null,
+      mediaPlaneClient: null,
+    };
+    sessionStates.set(sessionId, state);
+  }
+  return state;
+}
+
+/**
+ * Record an opening-turn acoustic observation and compute the caller's Turn-1 longitudinal read
+ * once enough voiced speech (~1.2s+) has been observed against their 30-day scalar baseline.
+ */
+export function recordOpeningVocalObservation(
+  sessionId: string,
+  observation: VocalBiomarkerObservation,
+  baseline: VocalBaselineSnapshot | null | undefined,
+  env: Env = process.env
+): OpeningVocalRead | null {
+  if (!longitudinalAcousticMemoryOn(env)) return null;
+  const state = ensureFrontierState(sessionId);
+  if (state.openingObservations.length < 8) {
+    state.openingObservations.push(observation);
+  }
+  const read = evaluateOpeningVocalRead(state.openingObservations, baseline);
+  if (read.confidence > 0) {
+    state.openingRead = read;
+  }
+  return state.openingRead;
+}
+
+/** Read the latest longitudinal Turn-1 vocal assessment for a session, if evaluated. */
+export function getSessionOpeningVocalRead(sessionId: string): OpeningVocalRead | null {
+  return sessionStates.get(sessionId)?.openingRead ?? null;
+}
+
+/**
+ * Consume the subtle non-clinical Turn-1 opening tone note once (never repeats on Turn 2+).
+ */
+export function consumeOpeningGentleNote(sessionId: string, env: Env = process.env): string | null {
+  if (!longitudinalAcousticMemoryOn(env)) return null;
+  const state = sessionStates.get(sessionId);
+  if (!state || state.openingNoteConsumed) return null;
+  const note = state.openingRead?.gentleOpeningNote ?? null;
+  if (note) state.openingNoteConsumed = true;
+  return note;
+}
+
+/**
+ * Compute continuous expressive TTS parameters from live Rust acoustic perception + longitudinal
+ * vocal read, and push the resulting warmth/gain trim back into the duplex mixer.
+ */
+export function resolveSessionExpressiveDirective(
+  sessionId: string,
+  plane: HumanAudioPlane | null | undefined,
+  opts: {
+    readonly isCrisisTurn?: boolean;
+    readonly baseEmotion?: string;
+    readonly preserveSsmContext?: boolean;
+    readonly env?: Env;
+  } = {}
+): ExpressiveTtsDirective | null {
+  const env = opts.env ?? process.env;
+  if (!expressiveTtsProsodyOn(env)) return null;
+
+  const state = ensureFrontierState(sessionId);
+  const lastReport = plane?.perception?.getLatestReport() ?? null;
+  const directive = computeExpressiveTtsDirective({
+    entrainment: lastReport?.entrainment,
+    sceneEvent: lastReport?.sceneEvent?.kind ?? null,
+    longitudinalHint: state.openingRead,
+    isCrisisTurn: opts.isCrisisTurn,
+    conversationEmotion: opts.baseEmotion,
+    preserveSsmContext: opts.preserveSsmContext,
+  });
+
+  state.lastDirective = directive;
+  if (plane?.mixer) {
+    plane.mixer.setEntrainmentGainDb(directive.mixerGainTrimDb);
+  }
+  return directive;
+}
+
+/** Build a selective Gemini Flash 16 kHz WAV inlineData part from the session's audio plane. */
+export function buildSessionAudioDirectPart(
+  plane: HumanAudioPlane | null | undefined,
+  input: AudioDirectTriggerInput
+): GeminiInlineAudioPart | null {
+  if (!plane?.flags.audioDirectTurn) return null;
+  return plane.maybeBuildGeminiAudioPart(input);
+}
+
+/** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */
+export function resolveMediaPlaneBinaryPath(env: Env = process.env): string | null {
+  const explicit = env.RUST_MEDIA_PLANE_BIN?.trim();
+  if (explicit && existsSync(explicit)) return explicit;
+  const candidates = [
+    '/usr/local/bin/ferni-media-plane',
+    resolve(process.cwd(), 'apps/rust-media-plane/target/release/ferni-media-plane'),
+    resolve(process.cwd(), 'apps/rust-media-plane/target/debug/ferni-media-plane'),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Start the out-of-process Rust LiveKit media-plane sidecar for a session when
+ * `RUST_MEDIA_PLANE=on` and the binary is present. Fails open cleanly if unavailable.
+ */
+export async function maybeStartSessionMediaPlane(
+  sessionId: string,
+  env: Env = process.env
+): Promise<RustMediaPlaneClient | null> {
+  if (!rustMediaPlaneOn(env)) return null;
+  const binaryPath = resolveMediaPlaneBinaryPath(env);
+  if (!binaryPath) {
+    log.debug({ sessionId }, 'RUST_MEDIA_PLANE=on but ferni-media-plane binary not found');
+    return null;
+  }
+  try {
+    const { client } = await RustMediaPlaneClient.spawnStdio({ binaryPath });
+    const state = ensureFrontierState(sessionId);
+    state.mediaPlaneClient?.close();
+    state.mediaPlaneClient = client;
+    log.info({ sessionId, binaryPath }, 'Started out-of-process ferni-media-plane sidecar');
+    return client;
+  } catch (error) {
+    log.warn({ sessionId, error: String(error) }, 'Failed to start ferni-media-plane sidecar');
+    return null;
+  }
+}
+
+/** Return the active out-of-process Rust media-plane client for a session, if started. */
+export function getSessionMediaPlaneClient(sessionId: string): RustMediaPlaneClient | null {
+  return sessionStates.get(sessionId)?.mediaPlaneClient ?? null;
+}
+
+/** Dispose all per-session frontier runtime state and stop any spawned Rust media-plane sidecar. */
+export function cleanupSessionFrontierRuntime(sessionId: string): void {
+  const state = sessionStates.get(sessionId);
+  if (!state) return;
+  state.mediaPlaneClient?.close();
+  sessionStates.delete(sessionId);
+}

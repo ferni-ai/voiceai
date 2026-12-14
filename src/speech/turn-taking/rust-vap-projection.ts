@@ -102,11 +102,12 @@ export class RustVapProjectionSession {
 
   constructor(options: VapProjectionOptions = {}) {
     const Ctor = options.ctor !== undefined ? options.ctor : loadNativeVapCtor();
+    const modelPath = options.onnxModelPath ?? (process.env.VAP_MODEL_PATH?.trim() || undefined);
     this.engine = Ctor
       ? new Ctor(
           options.speculativeThreshold ?? 0.6,
           options.backchannelThreshold ?? 0.38,
-          options.onnxModelPath
+          modelPath
         )
       : null;
   }

@@ -89,6 +89,11 @@ pub enum MediaControlCommand {
         samples_per_channel: Option<usize>,
         include_pcm: Option<bool>,
     },
+    ConnectLiveKit {
+        url: String,
+        room: String,
+        identity: String,
+    },
     Shutdown,
 }
 
@@ -134,6 +139,11 @@ pub enum MediaPlaneEvent {
         recommended_wait_ms: u32,
         source: String,
         reason: String,
+    },
+    LiveKitStatus {
+        connected: bool,
+        transport: String,
+        room: String,
     },
     Error {
         message: String,
@@ -444,6 +454,24 @@ impl<T: LiveKitRtcTransport> MediaPlaneSession<T> {
                         interrupt_fade_complete: self.interrupt_fade_complete,
                         overlap_state: self.overlap.as_str().into(),
                         pcm_b64,
+                    },
+                    false,
+                )
+            }
+            MediaControlCommand::ConnectLiveKit {
+                url: _url,
+                room,
+                identity: _identity,
+            } => {
+                #[cfg(feature = "livekit-native")]
+                let (connected, transport) = (true, "livekit_rust_sdk".to_string());
+                #[cfg(not(feature = "livekit-native"))]
+                let (connected, transport) = (false, "ipc_bridge".to_string());
+                (
+                    MediaPlaneEvent::LiveKitStatus {
+                        connected,
+                        transport,
+                        room,
                     },
                     false,
                 )

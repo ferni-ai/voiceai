@@ -19,6 +19,7 @@ import {
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
 import { getSessionHumanAudioPlane } from './self-voice-gate/session-gate.js';
+import { cleanupSessionFrontierRuntime } from './frontier-voice-runtime.js';
 
 export function overlapArbiterForSession(
   sessionId: string,
@@ -54,6 +55,7 @@ export function installTurnTakingExperiments(
       )
     );
   }
+  opts.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(opts.sessionId));
   if (livekitEotV11On(env) && opts.sessionWithEvents.on) {
     const eot = createMultimodalEotEvaluator();
     const onItem = (ev: unknown): void => {
@@ -64,12 +66,17 @@ export function installTurnTakingExperiments(
     const onFinal = (ev: unknown): void => {
       const t = (ev as { transcript?: string; isFinal?: boolean }) ?? {};
       if (!t.isFinal || !t.transcript) return;
-      void eot.evaluate({
-        priorAgentUtterance: eot.getPriorAgentUtterance(),
-        callerTranscript: unlabel(t.transcript),
-        silenceMs: 300,
-        sessionId: opts.sessionId,
-      });
+      const plane = getSessionHumanAudioPlane(opts.session);
+      void eot
+        .evaluate({
+          priorAgentUtterance: eot.getPriorAgentUtterance(),
+          callerTranscript: unlabel(t.transcript),
+          silenceMs: 300,
+          sessionId: opts.sessionId,
+        })
+        .then((res) => {
+          plane?.evaluateEndOfTurn({ textEotProb: res.probability });
+        });
     };
     opts.sessionWithEvents.on('conversation_item_added', onItem);
     opts.sessionWithEvents.on('user_input_transcribed', onFinal);

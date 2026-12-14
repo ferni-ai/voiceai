@@ -224,6 +224,12 @@ const DEFAULT_ENTRAINMENT: EntrainmentSnapshot = {
   callerSpeechRate: 4.2,
 };
 
+function resolveModelPath(explicit: string | undefined, envKey: string): string | undefined {
+  if (explicit) return explicit;
+  const fromEnv = process.env[envKey]?.trim();
+  return fromEnv ? fromEnv : undefined;
+}
+
 /**
  * Per-session low-level acoustic perception engine combining Rust AEC, prosody/inhale/scene
  * extraction, live speaker verification, and audio-native EOT evaluation.
@@ -242,6 +248,8 @@ export class RustHumanPerceptionSession {
   constructor(options: HumanPerceptionOptions = {}) {
     const bindings = options.bindings ?? loadDefaultBindings();
     const sr = options.sampleRate ?? 16_000;
+    const speakerModelPath = resolveModelPath(options.speakerOnnxModelPath, 'SPEAKER_MODEL_PATH');
+    const eotModelPath = resolveModelPath(options.eotOnnxModelPath, 'ACOUSTIC_EOT_MODEL_PATH');
 
     this.pipeline = bindings.NativeSessionAudioPipeline
       ? new bindings.NativeSessionAudioPipeline(sr, options.aecEnabled ?? true)
@@ -250,11 +258,11 @@ export class RustHumanPerceptionSession {
       ? new bindings.NativeSpeakerVerifier(
           options.speakerEnrollMs ?? 2000,
           options.secondarySpeakerThreshold ?? 0.62,
-          options.speakerOnnxModelPath
+          speakerModelPath
         )
       : null;
     this.acousticEot = bindings.NativeAcousticEot
-      ? new bindings.NativeAcousticEot(0.58, 0.65, options.eotOnnxModelPath)
+      ? new bindings.NativeAcousticEot(0.58, 0.65, eotModelPath)
       : null;
 
     // 500 ms rolling buffer (8000 samples @ 16 kHz) for speaker verification scoring

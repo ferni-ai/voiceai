@@ -19,6 +19,10 @@ import { GateV0 } from './gate-v0.js';
 import { MediaClock } from './media-clock.js';
 import { RefRing, tapAudioSource } from './reference-tap.js';
 import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plane.js';
+import {
+  cleanupSessionFrontierRuntime,
+  maybeStartSessionMediaPlane,
+} from '../frontier-voice-runtime.js';
 
 const log = getLogger();
 
@@ -115,7 +119,22 @@ export function tapClipSource(session: object, source: unknown, env: Env = proce
 /** Tap the room output now and whenever the room replaces it (never-silent-install triggers). */
 export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = process.env): void {
   try {
-    const plane = createHumanAudioPlane({ env, sessionId: input.sessionId });
+    const plane = createHumanAudioPlane({
+      env,
+      sessionId: input.sessionId,
+      onSpeculativeTurnShift: (proj) => {
+        log.debug(
+          { sessionId: input.sessionId, pShift: proj.pShift, entropy: proj.entropy },
+          'VAP speculative turn-shift window'
+        );
+      },
+      onBackchannelWindow: (proj) => {
+        log.debug(
+          { sessionId: input.sessionId, pBackchannel: proj.pBackchannel },
+          'VAP backchannel slot'
+        );
+      },
+    });
     if (plane) {
       humanPlanes.set(input.session, plane);
       try {
@@ -130,6 +149,11 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
       } catch {
         // No active LiveKit job context (unit tests or offline harness)
       }
+    }
+    if (input.sessionId) {
+      void maybeStartSessionMediaPlane(input.sessionId, env);
+      const sid = input.sessionId;
+      input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
     }
   } catch (error) {
     log.warn(
