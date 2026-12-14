@@ -22,6 +22,7 @@ vi.mock('../../../services/safety/crisis-confirmed-risk.js', async (importOrigin
   };
 });
 
+// eslint-disable-next-line no-restricted-imports -- no tsconfig path alias for services
 import {
   resetCrisisClassifierCache,
   type CrisisGenerateFn,
@@ -133,6 +134,7 @@ describe('CRISIS_TOOL_NEVER_SILENT on', () => {
     expect(WORDS).toContain('988'); // pre: the words name the line
     for (const env of [ON, GATE_OFF_ON]) {
       resetCrisisClassifierCache();
+      // eslint-disable-next-line no-await-in-loop -- sequential on purpose: each row resets the shared classifier cache first
       const turn = await replyAfter(
         afterTool(ASKED, 'provideCrisisResources', CRISIS_RESULT),
         env,
@@ -173,6 +175,7 @@ describe('CRISIS_TOOL_NEVER_SILENT on', () => {
       afterTool(ASKED, 'provideCrisisResources', '', { args: financial }),
     ]) {
       resetCrisisClassifierCache();
+      // eslint-disable-next-line no-await-in-loop -- sequential on purpose: each row resets the shared classifier cache first
       expect((await replyAfter(request, ON, [[]])).out).toEqual([]);
     }
   });

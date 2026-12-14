@@ -25,6 +25,7 @@
 
 import { TransformStream, type ReadableStream } from 'node:stream/web';
 import { flagOn, type Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- no tsconfig path alias for services
 import { names988, withMissingEnding } from '../../services/safety/index.js';
 import { getCrisisFallbackResponse } from '../../tools/semantic-router/domain-bridge/index.js';
 import { BRIDGES } from './lookup-bridge.js';
@@ -87,7 +88,7 @@ function failed(result: ToolItem): boolean {
 /** A crisis tool's result, naming 988 or failed, ends the request. */
 export function followsCrisisTool(request: { items: readonly unknown[] }): boolean {
   const trailing = trailingToolItems(request);
-  const callOf = (result: ToolItem) =>
+  const callOf = (result: ToolItem): ToolItem | undefined =>
     trailing.find((item) => item.type === 'function_call' && item.callId === result.callId);
   return trailing.some(
     (item) =>
