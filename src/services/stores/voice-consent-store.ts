@@ -14,7 +14,6 @@
 import type { CollectionReference, Firestore, Transaction } from '@google-cloud/firestore';
 import { isErasedOrErasing } from '../../utils/erasing-mark.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { safeUpdate } from '../../utils/safe-firestore.js';
 import {
   claimOutcome,
   cloneRefusal,
@@ -32,14 +31,18 @@ async function refuseErased(db: Firestore, tx: Transaction, uid: string): Promis
   }
 }
 
-/**
- * The same check for a single update: update can't recreate a deleted record, so an erasure
- * landing between this read and the write only makes the write fail.
- */
-async function refuseErasedNow(db: Firestore, uid: string): Promise<void> {
-  if (isErasedOrErasing(await db.collection('bogle_users').doc(uid).get())) {
-    throw new Error('Voice consent not changed: the account is erased or being erased');
-  }
+/** Updates one consent in a transaction with that check, so an erasure can't land between. */
+async function updateUnlessErased(
+  db: Firestore,
+  uid: string,
+  id: string,
+  data: Partial<VoiceConsentRecord>
+): Promise<void> {
+  const ref = consents(db, uid).doc(id);
+  await db.runTransaction(async (tx) => {
+    await refuseErased(db, tx, uid);
+    tx.update(ref, cleanForFirestore(data));
+  });
 }
 
 export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
@@ -69,8 +72,7 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
     },
 
     async markVerified(uid, id, verifiedAt, transcript) {
-      await refuseErasedNow(db, uid);
-      await safeUpdate(consents(db, uid).doc(id), { status: 'verified', verifiedAt, transcript });
+      await updateUnlessErased(db, uid, id, { status: 'verified', verifiedAt, transcript });
     },
 
     async sampleRefusal(uid, id, agentId, now) {
@@ -79,8 +81,7 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
     },
 
     async attachUpload(uid, id, uploadId) {
-      await refuseErasedNow(db, uid);
-      await safeUpdate(consents(db, uid).doc(id), { uploadId });
+      await updateUnlessErased(db, uid, id, { uploadId });
     },
 
     async spendOnClone(uid, id, agentId, uploadId, now) {
