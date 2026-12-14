@@ -803,46 +803,51 @@ export function createGoalManagementTools(built?: Pick<ToolContext, 'userId'>) {
           .optional()
           .describe('Current status'),
       }),
-      execute: forCaller(built, async (userId, { goalTitle, progressPercent, currentValue, status }) => {
-        const userGoals = await hydrateUserGoals(userId);
-        const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
+      execute: forCaller(
+        built,
+        async (userId, { goalTitle, progressPercent, currentValue, status }) => {
+          const userGoals = await hydrateUserGoals(userId);
+          const goal = userGoals.find((g) =>
+            g.title.toLowerCase().includes(goalTitle.toLowerCase())
+          );
 
-        if (!goal) {
-          return `Couldn't find a goal matching "${goalTitle}". Your goals:\n${userGoals.map((g) => `• ${g.title}`).join('\n')}`;
+          if (!goal) {
+            return `Couldn't find a goal matching "${goalTitle}". Your goals:\n${userGoals.map((g) => `• ${g.title}`).join('\n')}`;
+          }
+
+          const previousProgress = goal.progressPercent;
+          const updated = applyGoalProgress(goal.id, progressPercent, currentValue, status);
+          if (!updated) return `Had trouble updating that goal. Give it another shot?`;
+          await persistGoalRecord(updated);
+
+          let response = `📊 **Goal Updated: "${updated.title}"**\n\n`;
+          response += `**Progress:** ${updated.progressPercent}%`;
+          if (previousProgress !== updated.progressPercent) {
+            const change = updated.progressPercent - previousProgress;
+            response += ` (${change > 0 ? '+' : ''}${change}%)\n`;
+          } else {
+            response += '\n';
+          }
+
+          if (updated.targetValue && updated.currentValue !== undefined) {
+            response += `**Value:** ${updated.currentValue.toLocaleString()} / ${updated.targetValue.toLocaleString()} ${updated.unit || ''}\n`;
+          }
+          response += `**Status:** ${updated.status}\n`;
+
+          // Celebrations and encouragement
+          if (updated.status === 'completed') {
+            response += `\n🎉 **GOAL COMPLETED!** Amazing work! This is worth celebrating!\n`;
+          } else if (updated.progressPercent >= 75) {
+            response += `\n🔥 You're in the home stretch! Keep that momentum!\n`;
+          } else if (updated.progressPercent >= 50) {
+            response += `\n💪 Halfway there! You've got this!\n`;
+          } else if (updated.progressPercent >= 25) {
+            response += `\n👍 Making progress! Every step counts!\n`;
+          }
+
+          return response;
         }
-
-        const previousProgress = goal.progressPercent;
-        const updated = applyGoalProgress(goal.id, progressPercent, currentValue, status);
-        if (!updated) return `Had trouble updating that goal. Give it another shot?`;
-        await persistGoalRecord(updated);
-
-        let response = `📊 **Goal Updated: "${updated.title}"**\n\n`;
-        response += `**Progress:** ${updated.progressPercent}%`;
-        if (previousProgress !== updated.progressPercent) {
-          const change = updated.progressPercent - previousProgress;
-          response += ` (${change > 0 ? '+' : ''}${change}%)\n`;
-        } else {
-          response += '\n';
-        }
-
-        if (updated.targetValue && updated.currentValue !== undefined) {
-          response += `**Value:** ${updated.currentValue.toLocaleString()} / ${updated.targetValue.toLocaleString()} ${updated.unit || ''}\n`;
-        }
-        response += `**Status:** ${updated.status}\n`;
-
-        // Celebrations and encouragement
-        if (updated.status === 'completed') {
-          response += `\n🎉 **GOAL COMPLETED!** Amazing work! This is worth celebrating!\n`;
-        } else if (updated.progressPercent >= 75) {
-          response += `\n🔥 You're in the home stretch! Keep that momentum!\n`;
-        } else if (updated.progressPercent >= 50) {
-          response += `\n💪 Halfway there! You've got this!\n`;
-        } else if (updated.progressPercent >= 25) {
-          response += `\n👍 Making progress! Every step counts!\n`;
-        }
-
-        return response;
-      }),
+      ),
     }),
 
     // ========== GET GOALS SUMMARY ==========

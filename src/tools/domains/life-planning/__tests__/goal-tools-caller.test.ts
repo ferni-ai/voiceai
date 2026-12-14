@@ -29,8 +29,10 @@ vi.mock('../../../../services/stores/life-data-store.js', () => ({
   getLifeDataStore: () => mockStore,
 }));
 
-const withUserData = (userData: Record<string, unknown> | undefined) =>
-  ({ ctx: { userData } }) as never;
+const withUserData = (userData: Record<string, unknown> | undefined): never => {
+  const run = { ctx: { userData } };
+  return run as never;
+};
 const caller = (userId: string) => withUserData({ userId });
 
 type Tools = Record<string, { execute: (args: unknown, opts: never) => Promise<unknown> }>;
@@ -99,19 +101,17 @@ describe('goal tools act only for the caller in the run context (#4921)', () => 
     );
     expect(mockStore.saveGoal.mock.calls.map((c) => c[0]).sort()).toEqual(['user-ana', 'user-ben']);
 
-    for (const fresh of [false, true]) {
-      if (fresh) tools = await freshTools();
-      const ana = String(
-        await tools.getGoalsSummary.execute(ARGS.getGoalsSummary, caller('user-ana'))
-      );
-      const ben = String(
-        await tools.getGoalsSummary.execute(ARGS.getGoalsSummary, caller('user-ben'))
-      );
+    const expectSeparate = async (t: Tools) => {
+      const ana = String(await t.getGoalsSummary.execute(ARGS.getGoalsSummary, caller('user-ana')));
+      const ben = String(await t.getGoalsSummary.execute(ARGS.getGoalsSummary, caller('user-ben')));
       expect(ana).toContain('Learn to paint');
       expect(ana).not.toContain('Run a 10K');
       expect(ben).toContain('Run a 10K');
       expect(ben).not.toContain('Learn to paint');
-    }
+    };
+    await expectSeparate(tools);
+    tools = await freshTools();
+    await expectSeparate(tools);
   });
 
   it("one caller's portfolio score does not reach another caller", async () => {
