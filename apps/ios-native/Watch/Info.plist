@@ -20,6 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FerniWatchStandaloneLTE</key>
+	<string>$(IOS_SENSOR_PACK)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Ferni listens on Apple Watch when you tap to record a quick voice note.</string>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>

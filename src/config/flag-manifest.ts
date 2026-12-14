@@ -261,13 +261,6 @@ const LEGACY_FLAG_MANIFEST = {
   // share one read-back (tools/domains/communication/outreach/outreach-confirm-family.ts)
   OUTREACH_SERVER_CONFIRM: { default: 'off', owner: 'outreach', kind: 'experiment' },
   ...FLAGS_MOVE_TO_PHONE_AUDIO,
-  // on: a caller who says they're under 18 (and isn't a verified owner): nothing personal stored, a care note (minor-care.ts)
-  MINOR_CARE: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // on (with MINOR_CARE): a signed-in account owner who says they're under 18 is held too (minor-care.ts)
-  MINOR_CARE_OWNERS: { default: 'off', owner: 'memory', kind: 'experiment' },
-  // on (with MINOR_CARE): a held caller's hold is shared (minor_care_holds/{uid}, no words), so the
-  // API server and workers keep no inbound text from them and send them no outreach (minor-care-shared-hold.ts)
-  MINOR_CARE_SHARED_HOLD: { default: 'off', owner: 'memory', kind: 'experiment' },
   PHONE_GOODBYE: { default: 'off', owner: 'voice', kind: 'experiment' },
   PHONE_VOICE_PROFILE: { default: 'off', owner: 'voice', kind: 'experiment' },
   // Keep off: needs #1855, the privacy-page wording, and a legal read of the Maps terms for storing the place ID. #1760 merged with an unverified head.

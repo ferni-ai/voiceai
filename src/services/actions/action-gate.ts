@@ -6,6 +6,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import type { Env } from '../../config/env-flag.js';
+import { evaluateVoiceShield } from '../../security/voice-shield/index.js';
 import { ActionGateLedger, type PendingDraft } from './action-gate-store.js';
 import type {
   ActionConfirmInput,
@@ -29,6 +31,7 @@ import {
   type ActionAuditRecord,
   type ActionDecision,
   type ActionReasonCode,
+  type ActionSafetyState,
   type ActorKind,
 } from './action-policy.js';
 import {
@@ -45,6 +48,7 @@ export class UnifiedActionGate {
   private readonly tokenTtlMs: number;
   private readonly signingSecret: string;
   private readonly allowFinancial: boolean;
+  private readonly env: Env | undefined;
   private readonly budgets: ChannelBudgetTracker;
   private readonly ledger: ActionGateLedger;
 
@@ -53,8 +57,26 @@ export class UnifiedActionGate {
     this.tokenTtlMs = options.tokenTtlMs ?? DEFAULT_TOKEN_TTL_MS;
     this.signingSecret = options.signingSecret ?? createEphemeralSigningSecret();
     this.allowFinancial = options.allowFinancial ?? false;
+    this.env = options.env;
     this.budgets = new ChannelBudgetTracker(options.budgetLimits);
     this.ledger = new ActionGateLedger(this.now, options.onAudit);
+  }
+
+  private checkSafety(
+    tier: ActionTier,
+    userId: string,
+    safetyState: ActionSafetyState,
+    nowMs: number
+  ): { actorKind: ActorKind; blockReason?: ActionReasonCode } {
+    const safety = evaluateSafetyBlocks(tier, userId, safetyState);
+    if (safety.blocked) {
+      return {
+        actorKind: safety.actorKind,
+        blockReason: safety.reasonCode ?? 'BLOCKED_UNVERIFIED_SPEAKER',
+      };
+    }
+    const shieldErr = evaluateVoiceShield({ tier, ...safetyState, nowMs, env: this.env });
+    return { actorKind: safety.actorKind, blockReason: shieldErr ?? undefined };
   }
 
   private finishProposal(
@@ -65,14 +87,7 @@ export class UnifiedActionGate {
     expiresAt?: number
   ): ActionProposalResult {
     const audit = this.ledger.recordAudit({ ...base, decision, reasonCode, actorKind });
-    return {
-      allowed: decision === 'allow',
-      decision,
-      reasonCode,
-      ...base,
-      expiresAt,
-      audit,
-    };
+    return { allowed: decision === 'allow', decision, reasonCode, ...base, expiresAt, audit };
   }
 
   propose(request: ActionProposalRequest): ActionProposalResult {
@@ -86,22 +101,24 @@ export class UnifiedActionGate {
       payload: request.payload,
     });
     const base = { actionId, tier, channel: request.channel, actionHash };
-    const safety = evaluateSafetyBlocks(tier, request.userId, request.safety);
-    if (safety.blocked) {
-      const code = safety.reasonCode ?? 'BLOCKED_UNVERIFIED_SPEAKER';
-      return this.finishProposal(base, 'deny', code, safety.actorKind);
-    }
-    if (tier === 'T3_IRREVERSIBLE_OR_FINANCIAL' && !this.allowFinancial) {
-      return this.finishProposal(base, 'deny', 'BLOCKED_FINANCIAL_DISABLED', safety.actorKind);
-    }
     const nowMs = this.now();
+    const { actorKind, blockReason } = this.checkSafety(
+      tier,
+      request.userId,
+      request.safety,
+      nowMs
+    );
+    if (blockReason) return this.finishProposal(base, 'deny', blockReason, actorKind);
+    if (tier === 'T3_IRREVERSIBLE_OR_FINANCIAL' && !this.allowFinancial) {
+      return this.finishProposal(base, 'deny', 'BLOCKED_FINANCIAL_DISABLED', actorKind);
+    }
     if (!this.budgets.canSpend(request.userId, tier, request.channel, nowMs)) {
-      return this.finishProposal(base, 'deny', 'BLOCKED_RATE_LIMIT', safety.actorKind);
+      return this.finishProposal(base, 'deny', 'BLOCKED_RATE_LIMIT', actorKind);
     }
     if (!getTierPolicy(tier).requiresConfirmation && !request.requireConfirmation) {
       const code: ActionReasonCode =
         tier === 'T0_READ_ONLY' ? 'ALLOWED_T0_READ' : 'ALLOWED_T1_LOCAL';
-      return this.finishProposal(base, 'allow', code, safety.actorKind);
+      return this.finishProposal(base, 'allow', code, actorKind);
     }
     const expiresAt = nowMs + this.tokenTtlMs;
     this.ledger.saveDraft({ ...base, userId: request.userId, expiresAt });
@@ -109,7 +126,7 @@ export class UnifiedActionGate {
       base,
       'needs_confirmation',
       'NEEDS_CONFIRMATION',
-      safety.actorKind,
+      actorKind,
       expiresAt
     );
   }
@@ -146,29 +163,21 @@ export class UnifiedActionGate {
       this.ledger.deleteDraft(input.actionId);
       return this.denyConfirm(draft, 'BLOCKED_TOKEN_EXPIRED', actor, draft.actionHash);
     }
-    const safety = evaluateSafetyBlocks(draft.tier, input.userId, input.safety);
-    if (safety.blocked) {
-      const code = safety.reasonCode ?? 'BLOCKED_UNVERIFIED_SPEAKER';
-      return this.denyConfirm(draft, code, safety.actorKind, draft.actionHash);
-    }
+    const { actorKind, blockReason } = this.checkSafety(
+      draft.tier,
+      input.userId,
+      input.safety,
+      nowMs
+    );
+    if (blockReason) return this.denyConfirm(draft, blockReason, actorKind, draft.actionHash);
     if (!constantTimeEqualHex(draft.actionHash, input.actionHash)) {
-      return this.denyConfirm(draft, 'BLOCKED_HASH_MISMATCH', safety.actorKind, input.actionHash);
+      return this.denyConfirm(draft, 'BLOCKED_HASH_MISMATCH', actorKind, input.actionHash);
     }
     if (draft.tier === 'T3_IRREVERSIBLE_OR_FINANCIAL' && !this.allowFinancial) {
-      return this.denyConfirm(
-        draft,
-        'BLOCKED_FINANCIAL_DISABLED',
-        safety.actorKind,
-        draft.actionHash
-      );
+      return this.denyConfirm(draft, 'BLOCKED_FINANCIAL_DISABLED', actorKind, draft.actionHash);
     }
     if (getTierPolicy(draft.tier).requiresPasskey && input.method !== 'passkey') {
-      return this.denyConfirm(
-        draft,
-        'BLOCKED_PASSKEY_REQUIRED',
-        safety.actorKind,
-        draft.actionHash
-      );
+      return this.denyConfirm(draft, 'BLOCKED_PASSKEY_REQUIRED', actorKind, draft.actionHash);
     }
     this.ledger.deleteDraft(input.actionId);
     const token = issueConfirmationToken(
@@ -188,7 +197,7 @@ export class UnifiedActionGate {
       channel: draft.channel,
       decision: 'allow',
       reasonCode: 'ALLOWED_CONFIRMED',
-      actorKind: safety.actorKind,
+      actorKind,
       actionHash: draft.actionHash,
     });
     return { ok: true, reasonCode: 'ALLOWED_CONFIRMED', token, audit };
@@ -201,27 +210,21 @@ export class UnifiedActionGate {
     token: ConfirmationToken | undefined,
     nowMs: number
   ): { decision: ActionDecision; reasonCode: ActionReasonCode; actorKind: ActorKind } | null {
-    const safety = evaluateSafetyBlocks(tier, request.userId, request.safety);
-    if (safety.blocked) {
-      const code = safety.reasonCode ?? 'BLOCKED_UNVERIFIED_SPEAKER';
-      return { decision: 'deny', reasonCode: code, actorKind: safety.actorKind };
-    }
+    const { actorKind, blockReason } = this.checkSafety(
+      tier,
+      request.userId,
+      request.safety,
+      nowMs
+    );
+    if (blockReason) return { decision: 'deny', reasonCode: blockReason, actorKind };
     if (
       request.idempotencyKey &&
       this.ledger.hasIdempotencyKey(request.userId, request.idempotencyKey)
     ) {
-      return {
-        decision: 'duplicate',
-        reasonCode: 'DUPLICATE_IDEMPOTENCY_KEY',
-        actorKind: safety.actorKind,
-      };
+      return { decision: 'duplicate', reasonCode: 'DUPLICATE_IDEMPOTENCY_KEY', actorKind };
     }
     if (tier === 'T3_IRREVERSIBLE_OR_FINANCIAL' && !this.allowFinancial) {
-      return {
-        decision: 'deny',
-        reasonCode: 'BLOCKED_FINANCIAL_DISABLED',
-        actorKind: safety.actorKind,
-      };
+      return { decision: 'deny', reasonCode: 'BLOCKED_FINANCIAL_DISABLED', actorKind };
     }
     const needsToken =
       getTierPolicy(tier).requiresConfirmation || request.requireConfirmation === true;
@@ -237,11 +240,11 @@ export class UnifiedActionGate {
       if (tokenErr) {
         const decision: ActionDecision =
           tokenErr === 'NEEDS_CONFIRMATION' ? 'needs_confirmation' : 'deny';
-        return { decision, reasonCode: tokenErr, actorKind: safety.actorKind };
+        return { decision, reasonCode: tokenErr, actorKind };
       }
     }
     if (!this.budgets.consume(request.userId, tier, request.channel, nowMs)) {
-      return { decision: 'deny', reasonCode: 'BLOCKED_RATE_LIMIT', actorKind: safety.actorKind };
+      return { decision: 'deny', reasonCode: 'BLOCKED_RATE_LIMIT', actorKind };
     }
     return null;
   }

@@ -5,6 +5,11 @@
  * @module services/actions/action-policy
  */
 
+import type {
+  CadvAuditInput,
+  SasvTelemetry,
+  TaintContext,
+} from '../../security/voice-shield/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { getTierPolicy, type ActionChannel, type ActionTier } from './action-tiers.js';
 
@@ -17,6 +22,9 @@ export interface ActionSafetyState {
   readonly calleeSpeaker?: boolean;
   readonly speakerVerified?: boolean;
   readonly actorKind?: ActorKind;
+  readonly cadvInput?: CadvAuditInput;
+  readonly sasvTelemetry?: SasvTelemetry;
+  readonly taintContext?: TaintContext;
 }
 
 export type ActionDecision = 'allow' | 'deny' | 'needs_confirmation' | 'duplicate';
@@ -33,6 +41,10 @@ export type ActionReasonCode =
   | 'BLOCKED_ACTIVE_CRISIS'
   | 'BLOCKED_CALLEE_SPEAKER'
   | 'BLOCKED_UNVERIFIED_SPEAKER'
+  | 'BLOCKED_CADV_INJECTION'
+  | 'BLOCKED_SASV_SPOOF'
+  | 'BLOCKED_SASV_UNVERIFIED'
+  | 'BLOCKED_TAINTED_MODALITY'
   | 'BLOCKED_FINANCIAL_DISABLED'
   | 'BLOCKED_PASSKEY_REQUIRED'
   | 'BLOCKED_HASH_MISMATCH'

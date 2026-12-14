@@ -34,7 +34,7 @@ ARG BASE_REGISTRY=
 
 # LiveKit agents SDK version - update this when upgrading @livekit/agents packages
 # Check latest: https://www.npmjs.com/package/@livekit/agents
-ARG LIVEKIT_AGENTS_VERSION=1.0.31
+ARG LIVEKIT_AGENTS_VERSION=1.11.1
 
 # ============================================================================
 # Stage 1: Workspace dependencies (pnpm), shared by the backend and frontend
@@ -161,6 +161,9 @@ ENV VITE_CALM_IDLE=$VITE_CALM_IDLE
 # Reconnect / End call prompt (apps/web/src/config/agent-drop-prompt-flag.ts); off unless exactly "true".
 ARG VITE_AGENT_DROP_PROMPT=""
 ENV VITE_AGENT_DROP_PROMPT=$VITE_AGENT_DROP_PROMPT
+# Leave a call room Ferni has been gone from (apps/web/src/config/empty-room-hangup-flag.ts); off unless "true".
+ARG VITE_EMPTY_ROOM_HANGUP=""
+ENV VITE_EMPTY_ROOM_HANGUP=$VITE_EMPTY_ROOM_HANGUP
 # After-call card, no streaks, report a reply: each ON unless "false".
 ARG VITE_AFTER_CALL_CARD=""
 ARG VITE_NO_STREAKS=""
@@ -309,6 +312,11 @@ ENV NODE_ENV=production
 ENV PORT=8080
 # Cloud Run reaches the container from outside it; only development defaults to loopback.
 ENV API_LISTEN_HOST=0.0.0.0
+
+# Run as non-root user in production
+RUN useradd --system --uid 1001 --create-home ferni && \
+    chown -R ferni:ferni /app /models
+USER ferni
 
 EXPOSE 8080
 

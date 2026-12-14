@@ -604,6 +604,29 @@ describe('store allowlist', () => {
   });
 });
 
+describe('morning brief item ledger (brief_item_ledger)', () => {
+  it('is registered in EXPORTED_STORES and exported with zero-PII fields only', async () => {
+    expect(EXPORTED_STORES.bogle_users).toContain('brief_item_ledger');
+    expect(WITHHELD_STORES).not.toHaveProperty('brief_item_ledger');
+    const stored = {
+      store: 'tasks',
+      refHash: 'a1b2c3d4e5f60123456789ab',
+      surfacedCount: 3,
+      lastSurfacedAt: '2026-12-07T13:05:00.000Z',
+      version: '2026-11-30T10:00:00.000Z',
+      retiredAt: '2026-12-08T13:05:00.000Z',
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({ 'bogle_users/u-1/brief_item_ledger/tasks:a1b2c3d4e5f60123456789ab': stored })
+    );
+    expect(out['bogle_users/{uid}/brief_item_ledger']).toEqual([
+      { id: 'tasks:a1b2c3d4e5f60123456789ab', ...stored },
+    ]);
+  });
+});
+
 describe('booking preferences (BOOKING_PREFS)', () => {
   it('exports bogle_users/{uid}/booking_prefs with every field and who said it', async () => {
     const stored = {

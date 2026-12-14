@@ -478,7 +478,7 @@ export const FORGET_READERS: readonly ForgetReader[] = [
   {
     id: 'outbound.briefTasks',
     file: 'src/services/outreach/morning-brief/default-deps.ts',
-    site: 'kept(openTaskItems(user))',
+    site: 'kept(taskPartition.items)',
     reaches: 'outbound',
     check: 'flag',
     probe: PROBE_OUTBOUND,
@@ -565,6 +565,9 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
     'calls UnifiedStore.recall (prompt.unifiedRecall)',
   'src/intelligence/world-model/temporal/store.ts': 'store behind prompt.worldFacts',
   'src/memory/dynamic/deep-extraction-worker.ts': 'writer',
+  'src/memory/adapters/firestore/facts-backfill-store.ts':
+    'offline backfill adapter; checks readForgotten fail-closed and skips forgotten/minor/crisis records',
+  'src/memory/adapters/firestore/forget-cascade.ts': 'forget hard-delete cascade itself',
   'src/memory/facts/facts-store.ts': 'store; forgottenAt filtered on read',
   'src/memory/index.ts': 'comment only',
   'src/memory/unified-store/index.ts': 'comment only',

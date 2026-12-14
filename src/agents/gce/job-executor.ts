@@ -13,6 +13,7 @@ import { Room, RoomEvent, TrackKind } from '@livekit/rtc-node';
 import { EventEmitter } from 'node:events';
 
 import { InProcessInferenceExecutor } from '../core/inference-executor.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { traceCallMemory } from '../shared/call-memory-trace.js';
 import { watchCallLoop } from '../shared/loop-watch.js';
 import { watchTimeToFirstWord } from '../shared/time-to-first-word.js';
@@ -304,6 +305,7 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
   const onConnect = () => {
     connected = true;
     ttfw.agentJoined();
+    pipelineSpanStitcher.markLivekitIngest(jobId);
     log('Room connected', { jobId });
   };
 
@@ -340,17 +342,19 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
       }
     }, 10000);
 
-    await runWithJobContextAsync(ctx, async () => {
-      try {
-        await runFullVoiceAgentEntry(ctx);
-      } catch (sessionError) {
-        log('Session error', { jobId, error: String(sessionError) });
-        ending.sessionFailed = true;
-        throw sessionError;
-      } finally {
-        clearTimeout(unconnectedTimeout);
-      }
-    });
+    await pipelineSpanStitcher.runWithCall(jobId, () =>
+      runWithJobContextAsync(ctx, async () => {
+        try {
+          await runFullVoiceAgentEntry(ctx);
+        } catch (sessionError) {
+          log('Session error', { jobId, error: String(sessionError) });
+          ending.sessionFailed = true;
+          throw sessionError;
+        } finally {
+          clearTimeout(unconnectedTimeout);
+        }
+      })
+    );
 
     // Wait for graceful close
     await new Promise<void>((resolve) => {
@@ -396,6 +400,7 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
   } finally {
     finishLoopWatch();
     ttfw.finish();
+    pipelineSpanStitcher.endCall(jobId);
     runningContexts.delete(jobId);
     clearTimeout(sessionTimeout);
     if (emptyRoomTimer) clearTimeout(emptyRoomTimer);

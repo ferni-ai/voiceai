@@ -104,6 +104,10 @@ export const disconnectDiagnosticBodySchema = z.object({
       jitter: optNum,
       roundTripTime: optNum,
       fractionLost: optNum,
+      concealedSamples: optNum,
+      totalSamplesReceived: optNum,
+      concealmentRatio: optNum,
+      jitterBufferDelayMs: optNum,
     })
     .optional(),
   micEnabled: z.boolean().optional(),
