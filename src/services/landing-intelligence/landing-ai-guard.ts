@@ -7,10 +7,9 @@
  * @module services/landing-intelligence/landing-ai-guard
  */
 
-import { scoreCrisisLanguage } from '../safety/index.js';
+import { LANDING_CRISIS_REPLY, scoreCrisisLanguage } from '../safety/index.js';
 
-export const LANDING_CRISIS_REPLY =
-  "I'm really glad you said something. I'm not the right help for this, but people are, right now: in the US, call or text 988, any hour. Anywhere else, please call your local emergency number.";
+export { LANDING_CRISIS_REPLY };
 
 /** The fixed 988 reply when the visitor's words read as a crisis, else null. */
 export function landingCrisisReply(text: string): string | null {

@@ -11,6 +11,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { landingAiEnabled } from './landing-ai-flag.js';
+import { LANDING_CRISIS_LINE } from '../safety/index.js';
 import { landingCrisisReply } from './landing-ai-guard.js';
 
 const log = createLogger({ module: 'LandingAIInteractions' });
@@ -244,7 +245,7 @@ Price: free right now, no plans or contracts. People who want to can chip in at 
 Memory: remembers what you share when you talk in the app signed in; it can get things wrong, and you can see, correct or delete what it remembers. Phone calls start fresh for now.
 Privacy: saves conversations so it can remember you; never sells data; outside providers (like the models that write replies) process it; download anytime; deleting the account erases it.
 How to use: the app at app.ferni.ai (free, no account needed to try), or call the number on the site. Available 24/7.
-Not a therapist or a doctor, and not a substitute for professional help. In a crisis in the US, call or text 988, any hour.
+Not a therapist or a doctor, and not a substitute for professional help. ${LANDING_CRISIS_LINE}
 Never promise features not listed here (no calendar, smart home, music or predictions today).
 `;
 
@@ -322,8 +323,7 @@ function getFallbackFAQ(question: string): SmartFAQResponse {
   ) {
     return {
       question,
-      answer:
-        "Ferni is a friend to talk to, not a therapist or a doctor, and not a substitute for professional help. For mental health needs, please work with a licensed professional. If you're in crisis in the US, call or text 988, any hour.",
+      answer: `Ferni is a friend to talk to, not a therapist or a doctor, and not a substitute for professional help. For mental health needs, please work with a licensed professional. ${LANDING_CRISIS_LINE}`,
       relatedQuestions: ['What can I talk to Ferni about?', 'Is my data private?'],
       confidence: 0.95,
     };
