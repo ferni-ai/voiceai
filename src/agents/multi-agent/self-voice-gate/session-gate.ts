@@ -116,6 +116,21 @@ export function tapClipSource(session: object, source: unknown, env: Env = proce
   tapAudioSource(source, ensureState(session).clip, { now });
 }
 
+function isQueued(val: unknown): val is Queued {
+  return typeof val === 'object' && val !== null;
+}
+
+function isDataChannelRoom(val: unknown): val is DataChannelRoomLike {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    'on' in val &&
+    'off' in val &&
+    typeof val.on === 'function' &&
+    typeof val.off === 'function'
+  );
+}
+
 /** Tap the room output now and whenever the room replaces it (never-silent-install triggers). */
 export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = process.env): void {
   try {
@@ -138,8 +153,8 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
     if (plane) {
       humanPlanes.set(input.session, plane);
       try {
-        const room = getJobContext().room as unknown as DataChannelRoomLike | undefined;
-        if (room && typeof room.on === 'function' && typeof room.off === 'function') {
+        const { room }: { room: unknown } = getJobContext();
+        if (isDataChannelRoom(room)) {
           input.cleanupFunctions.push(
             attachClientAudioTelemetryReceiver(room, (payload) => {
               plane.ingestClientTelemetry(payload);
@@ -170,8 +185,7 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
     const tapRoom = (): void => {
       try {
         const { audio } = session.output; // Queued's fields are all optional
-        const output =
-          typeof audio === 'object' && audio ? (audio as unknown as Queued) : undefined;
+        const output = isQueued(audio) ? audio : undefined;
         tapAudioSource(chainAudioSource(output), state.room, { now, onClear });
       } catch (error) {
         log.warn({ sessionId, error: String(error) }, 'self-voice room tap failed');

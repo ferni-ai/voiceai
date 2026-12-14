@@ -66,7 +66,7 @@ function loadNativeAecCtor(): NativeSubbandAecCtor | null {
   }
 }
 
-function toInt16View(data: Int16Array): Int16Array {
+function toInt16View(data: ArrayBufferView): Int16Array {
   return new Int16Array(data.buffer, data.byteOffset, Math.floor(data.byteLength / 2));
 }
 
@@ -86,7 +86,7 @@ export class RustSubbandAecBridge {
   pushReferenceFrame(frame: AudioFrame): void {
     if (!this.native || this.failed) return;
     try {
-      const pcm = toInt16View(frame.data as unknown as Int16Array);
+      const pcm = toInt16View(frame.data);
       const mono = frame.channels > 1 ? downsampleToMono(pcm, frame.channels) : pcm;
       this.native.pushReference(mono, frame.sampleRate);
     } catch (error) {
@@ -120,7 +120,7 @@ export class RustSubbandAecBridge {
     }
 
     try {
-      const pcm = toInt16View(frame.data as unknown as Int16Array);
+      const pcm = toInt16View(frame.data);
       const mono = frame.channels > 1 ? downsampleToMono(pcm, frame.channels) : pcm;
       const res = this.native.processMicFrame(mono);
       const cleanedFrame = new AudioFrame(

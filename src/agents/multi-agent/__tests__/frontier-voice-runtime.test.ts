@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { AudioFrame } from '@livekit/rtc-node';
-import type { llm } from '@livekit/agents';
+import { AudioFrame } from '@livekit/rtc-node';
+import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildSessionAudioDirectPart,
@@ -36,12 +36,7 @@ const ALL_FRONTIER_ENV: Record<string, string> = {
 };
 
 function makeFakeFrame(samples: Int16Array, sampleRate = 16_000): AudioFrame {
-  return {
-    data: samples,
-    sampleRate,
-    channels: 1,
-    samplesPerChannel: samples.length,
-  } as unknown as AudioFrame;
+  return new AudioFrame(samples, sampleRate, 1, samples.length);
 }
 
 describe('frontier voice live-loop runtime wiring', () => {
@@ -97,24 +92,19 @@ describe('frontier voice live-loop runtime wiring', () => {
     expect(read?.state).toBe('flat_or_fatigued');
 
     // withFrontierTurnNote attaches the gentle non-clinical Turn-1 register note once
-    const added: Array<{ role: string; content: string }> = [];
-    const fakeCtx = {
-      items: [],
-      copy() {
-        return {
-          items: [],
-          addMessage(msg: { role: string; content: string }) {
-            added.push(msg);
-          },
-        };
-      },
-    } as unknown as llm.ChatContext;
-
-    withFrontierTurnNote(fakeCtx, 'sess-frontier-1', ALL_FRONTIER_ENV);
-    expect(added).toHaveLength(1);
-    expect(added[0]?.role).toBe('developer');
-    expect(added[0]?.content).toContain('unhurried');
-    expect(added[0]?.content.toLowerCase()).not.toContain('sensor');
+    const updatedCtx = withFrontierTurnNote(
+      llm.ChatContext.empty(),
+      'sess-frontier-1',
+      ALL_FRONTIER_ENV
+    );
+    expect(updatedCtx.items).toHaveLength(1);
+    const first = updatedCtx.items[0];
+    expect(first?.type).toBe('message');
+    if (first?.type === 'message') {
+      expect(first.role).toBe('developer');
+      expect(first.textContent ?? '').toContain('unhurried');
+      expect((first.textContent ?? '').toLowerCase()).not.toContain('sensor');
+    }
     // Second call is a no-op (consumed once)
     expect(consumeOpeningGentleNote('sess-frontier-1', ALL_FRONTIER_ENV)).toBeNull();
 

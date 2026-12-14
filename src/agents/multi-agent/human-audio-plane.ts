@@ -14,150 +14,35 @@
  */
 
 import type { AudioFrame } from '@livekit/rtc-node';
-import type { Env } from '../../config/env-flag.js';
 import {
   RustHumanPerceptionSession,
   RustVapProjectionSession,
-  rustAcousticEotOn,
-  rustVapProjectionOn,
-  type AcousticEotEvaluation,
-  type HumanPerceptionOptions,
   type OverlapArbiterDecision,
   type OverlapSignal,
-  type PerceptionFrameReport,
-  type VapProjectionOptions,
   type VapProjectionReport,
 } from '../../speech/turn-taking/index.js';
+import { ClientAudioTelemetryCoordinator } from '../realtime/client-audio-telemetry.js';
+import { AudioDirectTurnBuffer } from './audio-direct-turn.js';
+import type { DuplexAudioController, DuplexOverlapState } from './duplex-audio-output.js';
 import {
-  ClientAudioTelemetryCoordinator,
-  airpodsHeadMotionOn,
-  vocalEntrainmentOn,
-  type AudioRouteTuning,
-} from '../realtime/client-audio-telemetry.js';
-import {
-  AudioDirectTurnBuffer,
-  audioDirectTurnOn,
-  type AudioDirectTriggerInput,
-  type GeminiInlineAudioPart,
-} from './audio-direct-turn.js';
-import {
-  DuplexAudioController,
-  duplexAudioMixerOn,
-  personaStereoPan,
-  type DuplexAudioControllerOptions,
-  type DuplexMixTick,
-  type DuplexOverlapState,
-} from './duplex-audio-output.js';
-import { RustSubbandAecBridge, rustSubbandAecOn } from './self-voice-gate/rust-aec-bridge.js';
+  anyPlaneFlagEnabled,
+  buildPlaneMixer,
+  fallbackEot,
+  frameToInt16,
+  resolveHumanAudioPlaneFlags,
+  type HumanAudioPlane,
+  type HumanAudioPlaneFlags,
+  type HumanAudioPlaneOptions,
+  type IngestedMicResult,
+} from './human-audio-plane-helpers.js';
+import { RustSubbandAecBridge } from './self-voice-gate/rust-aec-bridge.js';
 
-export interface HumanAudioPlaneFlags {
-  readonly rustSubbandAec: boolean;
-  readonly duplexAudioMixer: boolean;
-  readonly rustAcousticEot: boolean;
-  readonly vocalEntrainment: boolean;
-  readonly airpodsHeadMotion: boolean;
-  readonly audioDirectTurn: boolean;
-  readonly rustVapProjection: boolean;
-}
-
-export function resolveHumanAudioPlaneFlags(env: Env = process.env): HumanAudioPlaneFlags {
-  return {
-    rustSubbandAec: rustSubbandAecOn(env),
-    duplexAudioMixer: duplexAudioMixerOn(env),
-    rustAcousticEot: rustAcousticEotOn(env),
-    vocalEntrainment: vocalEntrainmentOn(env),
-    airpodsHeadMotion: airpodsHeadMotionOn(env),
-    audioDirectTurn: audioDirectTurnOn(env),
-    rustVapProjection: rustVapProjectionOn(env),
-  };
-}
-
-export interface HumanAudioPlaneOptions {
-  readonly env?: Env;
-  readonly sessionId?: string;
-  readonly isSip?: boolean;
-  readonly personaIndex?: number;
-  readonly totalPersonas?: number;
-  readonly onInterruptDelivered?: (deliveredSpeechMs: number) => void;
-  readonly onFrameMixed?: (frame: AudioFrame) => void | Promise<void>;
-  readonly onSpeculativeTurnShift?: (projection: VapProjectionReport) => void;
-  readonly onBackchannelWindow?: (projection: VapProjectionReport) => void;
-  readonly perceptionOptions?: HumanPerceptionOptions;
-  readonly vapOptions?: VapProjectionOptions;
-  readonly mixerOptions?: Omit<
-    DuplexAudioControllerOptions,
-    'onInterruptDelivered' | 'onFrameMixed'
-  >;
-}
-
-export interface HumanAudioPlane {
-  readonly flags: HumanAudioPlaneFlags;
-  readonly perception: RustHumanPerceptionSession | null;
-  readonly vap: RustVapProjectionSession | null;
-  readonly audioDirect: AudioDirectTurnBuffer | null;
-  readonly aec: RustSubbandAecBridge | null;
-  readonly mixer: DuplexAudioController | null;
-  readonly telemetry: ClientAudioTelemetryCoordinator;
-  /** Feed an inbound 16 kHz mic frame through AEC + single-hop perception + VAP + entrainment. */
-  ingestMicFrame: (
-    frame: AudioFrame,
-    timestampMs: number,
-    agentActivity?: number
-  ) => {
-    readonly cleanedFrame: AudioFrame;
-    readonly report: PerceptionFrameReport | null;
-    readonly vapProjection: VapProjectionReport | null;
-    readonly pGenuine: number;
-    readonly isDoubleTalk: boolean;
-    readonly wouldSuppress: boolean;
-  };
-  /** Build a Gemini Flash inline WAV part if AUDIO_DIRECT_TURN triggers for this turn. */
-  maybeBuildGeminiAudioPart: (input: AudioDirectTriggerInput) => GeminiInlineAudioPart | null;
-  /** Feed an outbound reference frame (from LiveKit AudioSource) into AEC. */
-  pushReferenceFrame: (frame: AudioFrame) => void;
-  /** Handle a LiveKit Data Channel JSON payload for client route & WebRTC telemetry. */
-  ingestClientTelemetry: (payload: unknown) => AudioRouteTuning | null;
-  /** Classify concurrent speech and automatically drive duck-then-yield mixer physics. */
-  arbitrateOverlap: (signal: OverlapSignal) => OverlapArbiterDecision;
-  /** Set explicit overlap state on the duplex mixer. */
-  setOverlapState: (state: DuplexOverlapState) => void;
-  /** Evaluate acoustic + inhale + WebRTC-RTT end-of-turn finality. */
-  evaluateEndOfTurn: (opts?: {
-    textEotProb?: number;
-    trailingPcm?: Float32Array;
-  }) => AcousticEotEvaluation;
-  /** Render the next tightly paced 20 ms mixed outbound frame. */
-  renderNextOutputTick: () => Promise<DuplexMixTick | null>;
-}
-
-function frameToInt16(frame: AudioFrame): Int16Array {
-  return new Int16Array(
-    frame.data.buffer,
-    frame.data.byteOffset,
-    Math.floor(frame.data.byteLength / 2)
-  );
-}
-
-function anyPlaneFlagEnabled(flags: HumanAudioPlaneFlags): boolean {
-  return (
-    flags.rustSubbandAec ||
-    flags.duplexAudioMixer ||
-    flags.rustAcousticEot ||
-    flags.vocalEntrainment ||
-    flags.airpodsHeadMotion ||
-    flags.audioDirectTurn ||
-    flags.rustVapProjection
-  );
-}
-
-interface IngestedMicResult {
-  readonly cleanedFrame: AudioFrame;
-  readonly report: PerceptionFrameReport | null;
-  readonly vapProjection: VapProjectionReport | null;
-  readonly pGenuine: number;
-  readonly isDoubleTalk: boolean;
-  readonly wouldSuppress: boolean;
-}
+export {
+  resolveHumanAudioPlaneFlags,
+  type HumanAudioPlane,
+  type HumanAudioPlaneFlags,
+  type HumanAudioPlaneOptions,
+};
 
 function processMicWithPerception(
   perception: RustHumanPerceptionSession,
@@ -192,46 +77,6 @@ function processMicWithPerception(
     isDoubleTalk: report.isDoubleTalk,
     wouldSuppress: report.wouldSuppress,
   };
-}
-
-function fallbackEot(
-  textEotProb: number | undefined,
-  isSip: boolean | undefined,
-  netBonusMs: number
-): AcousticEotEvaluation {
-  const prob = textEotProb ?? 0.5;
-  const threshold = isSip ? 0.65 : 0.58;
-  return {
-    probability: prob,
-    threshold,
-    endTurn: prob >= threshold,
-    recommendedWaitMs: 350 + netBonusMs,
-    source: 'fallback',
-    reason: 'perception_disabled',
-  };
-}
-
-function buildMixer(
-  options: HumanAudioPlaneOptions,
-  perception: RustHumanPerceptionSession | null,
-  aec: RustSubbandAecBridge | null
-): DuplexAudioController {
-  const totalPersonas = options.totalPersonas ?? 1;
-  const channels: 1 | 2 = options.mixerOptions?.channels ?? (totalPersonas > 1 ? 2 : 1);
-  const mixer = new DuplexAudioController({
-    ...options.mixerOptions,
-    channels,
-    onInterruptDelivered: options.onInterruptDelivered,
-    onFrameMixed: async (frame) => {
-      perception?.pushReferenceAudio(frameToInt16(frame), frame.sampleRate);
-      aec?.pushReferenceFrame(frame);
-      await options.onFrameMixed?.(frame);
-    },
-  });
-  if (channels === 2) {
-    mixer.setStereoPan(personaStereoPan(options.personaIndex ?? 0, totalPersonas));
-  }
-  return mixer;
 }
 
 interface MicDispatchDeps {
@@ -354,7 +199,7 @@ function createCoreComponents(
   const vap = flags.rustVapProjection ? new RustVapProjectionSession(options.vapOptions) : null;
   const audioDirect = flags.audioDirectTurn ? new AudioDirectTurnBuffer() : null;
   const aec = flags.rustSubbandAec && !perception ? new RustSubbandAecBridge() : null;
-  const mixer = flags.duplexAudioMixer ? buildMixer(options, perception, aec) : null;
+  const mixer = flags.duplexAudioMixer ? buildPlaneMixer(options, perception, aec) : null;
   const telemetry = new ClientAudioTelemetryCoordinator({
     setAecAggression: (aggression) => {
       perception?.setAecAggression(aggression);
