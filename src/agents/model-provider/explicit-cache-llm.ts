@@ -234,6 +234,16 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
     }
 
     lastUsedCacheKey = cacheKey;
+    log.debug(
+      {
+        model: options.model,
+        cacheKeyPrefix: fp.prefixSha256.slice(0, 12),
+        staticChars: staticPrefix.length,
+        volatileChars: volatileSuffix.length,
+        toolCount: canonicalTools.length,
+      },
+      'Vertex explicit context cache hit'
+    );
     const cachedOpts: CacheChatOptions = {
       ...opts,
       chatCtx: buildCachedChatContext(opts.chatCtx, leadingCount, volatileSuffix),
