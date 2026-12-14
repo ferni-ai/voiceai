@@ -7,23 +7,12 @@ const calendarMocks = vi.hoisted(() => ({
     startTime: new Date('2026-12-13T15:00:00Z'),
     endTime: new Date('2026-12-13T16:00:00Z'),
   })),
-  updateEvent: vi.fn(async () => ({
-    id: 'evt-1',
-    title: 'Updated Block',
-    startTime: new Date('2026-12-13T15:00:00Z'),
-    endTime: new Date('2026-12-13T16:00:00Z'),
-  })),
-  deleteEvent: vi.fn(async () => true),
 }));
 
 vi.mock('../calendar-service.js', () => calendarMocks);
 
 import { UnifiedActionGate } from '../../actions/action-gate.js';
-import {
-  createGuardedCalendarEvent,
-  deleteGuardedCalendarEvent,
-  updateGuardedCalendarEvent,
-} from '../guarded-calendar-gateway.js';
+import { createGuardedCalendarEvent } from '../guarded-calendar-gateway.js';
 
 const sampleEvent = {
   title: 'Focus Block',
@@ -42,19 +31,6 @@ describe('guarded-calendar-gateway', () => {
     const created = await createGuardedCalendarEvent('user-1', sampleEvent, { env });
     expect(created?.id).toBe('evt-1');
     expect(calendarMocks.createEvent).toHaveBeenCalledTimes(1);
-
-    const updated = await updateGuardedCalendarEvent(
-      'user-1',
-      'evt-1',
-      { title: 'Updated Block' },
-      { env }
-    );
-    expect(updated?.title).toBe('Updated Block');
-    expect(calendarMocks.updateEvent).toHaveBeenCalledTimes(1);
-
-    const deleted = await deleteGuardedCalendarEvent('user-1', 'evt-1', { env });
-    expect(deleted).toBe(true);
-    expect(calendarMocks.deleteEvent).toHaveBeenCalledTimes(1);
   });
 
   it('blocks unverified or crisis-held writes before calendar-service executes when flag is on', async () => {
@@ -69,13 +45,13 @@ describe('guarded-calendar-gateway', () => {
     expect(unverified).toBeNull();
     expect(calendarMocks.createEvent).not.toHaveBeenCalled();
 
-    const crisisHeld = await deleteGuardedCalendarEvent('user-1', 'evt-1', {
+    const crisisHeld = await createGuardedCalendarEvent('user-1', sampleEvent, {
       env,
       gate,
       safety: { speakerVerified: true, actorKind: 'owner', activeCrisis: true },
     });
-    expect(crisisHeld).toBe(false);
-    expect(calendarMocks.deleteEvent).not.toHaveBeenCalled();
+    expect(crisisHeld).toBeNull();
+    expect(calendarMocks.createEvent).not.toHaveBeenCalled();
   });
 
   it('permits verified owner writes through UnifiedActionGate when flag is on', async () => {

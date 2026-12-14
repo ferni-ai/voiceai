@@ -8,7 +8,6 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '../../utils/safe-logger.js';
 import { sendError } from '../helpers.js';
 import { sendJson, formatEventForApi, readJsonBody } from './helpers.js';
-import { createGuardedCalendarEvent } from '../../services/actions/index.js';
 import {
   isConnected,
   getDayOverview,
@@ -155,7 +154,7 @@ export async function handleBlockFocus(
     const startTime = slot.start;
     const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
 
-    const event = await createGuardedCalendarEvent(userId, {
+    const event = await createEvent(userId, {
       title: 'Focus Time',
       description: 'Protected focus time blocked by Ferni',
       startTime,
