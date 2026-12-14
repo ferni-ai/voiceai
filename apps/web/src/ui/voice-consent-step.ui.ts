@@ -59,7 +59,7 @@ function shell(title: string, body: string): string {
   return `
     <div class="voice-clone-recorder-overlay">
       <div class="voice-clone-recorder-backdrop"></div>
-      <div class="voice-clone-recorder-modal visible" role="dialog" aria-labelledby="vcs-title">
+      <div class="voice-clone-recorder-modal visible" role="dialog" aria-modal="true" aria-labelledby="vcs-title">
         <header class="vcr-header">
           <div class="vcr-header-content">
             <span class="vcr-eyebrow">${t('voiceConsent.eyebrow')}</span>
@@ -98,7 +98,13 @@ function readAloudBody(statement: string): string {
 async function recordUntilStopped(): Promise<{ stop: () => Promise<Blob> }> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const type = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
-  const recorder = new MediaRecorder(stream, { mimeType: type });
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, { mimeType: type });
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw error;
+  }
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
@@ -123,6 +129,9 @@ function checkMessage(check: Exclude<ConsentCheck, { kind: 'passed' }>): string 
   return t(REFUSAL_KEYS[check.error] ?? 'voiceConsent.errors.generic');
 }
 
+/** Refusals after which this statement can't be read again: the person starts over. */
+const FINAL_REFUSALS = new Set(['expired', 'too_many_tries', 'not_found', 'already_verified']);
+
 /**
  * Walks the person through the consent. Resolves with the consent id once the reading
  * passes, or null if they close it or the server refuses.
@@ -146,21 +155,34 @@ export function askVoiceConsent(agentId: string, agentName: string): Promise<str
   };
 
   let recording: { stop: () => Promise<Blob> } | null = null;
+  let closed = false;
   return new Promise<string | null>((resolve) => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') finish(null);
+    };
     const finish = (consentId: string | null): void => {
+      if (closed) return;
+      closed = true;
       void recording?.stop(); // a closed step leaves no microphone open
       recording = null;
+      document.removeEventListener('keydown', onKey);
       root.remove();
       resolve(consentId);
     };
+    document.addEventListener('keydown', onKey);
     const show = (body: string): void => {
       root.innerHTML = shell(agentName, body);
       root.querySelector('[data-action="cancel"]')?.addEventListener('click', () => finish(null));
+      root.querySelector<HTMLElement>('.vcs-body button')?.focus();
     };
 
     const begin = async (forWhom: 'self' | 'other', name?: string): Promise<void> => {
+      const choices = root.querySelectorAll<HTMLButtonElement>('.vcs-choices button');
+      choices.forEach((b) => (b.disabled = true));
       status(t('voiceConsent.preparing'));
       const started = await startVoiceConsent(agentId, forWhom, name);
+      choices.forEach((b) => (b.disabled = false));
+      if (closed) return;
       if (started.kind === 'refused') {
         status(t(REFUSAL_KEYS[started.error] ?? 'voiceConsent.errors.generic'), 'error');
         return;
@@ -170,14 +192,22 @@ export function askVoiceConsent(agentId: string, agentName: string): Promise<str
       if (!button) return;
       const onRecordClick = async (): Promise<void> => {
         if (!recording) {
+          button.disabled = true; // one microphone at a time, even while its prompt is up
+          let take: { stop: () => Promise<Blob> };
           try {
-            recording = await recordUntilStopped();
+            take = await recordUntilStopped();
           } catch (error) {
             log.warn('Microphone unavailable for voice consent', { error });
             status(t('toasts.couldNotAccessMicrophone'), 'error');
+            button.disabled = false;
             return;
           }
-          const take = recording;
+          if (closed) {
+            void take.stop(); // closed while the microphone prompt was up
+            return;
+          }
+          button.disabled = false;
+          recording = take;
           setTimeout(() => {
             if (recording === take) void onRecordClick();
           }, MAX_READING_MS);
@@ -190,12 +220,14 @@ export function askVoiceConsent(agentId: string, agentName: string): Promise<str
         button.disabled = true;
         status(t('voiceConsent.checking'));
         const check = await verifyVoiceConsent(agentId, started.consentId, audio);
+        if (closed) return;
         if (check.kind === 'passed') {
           finish(started.consentId);
           return;
         }
         status(checkMessage(check), 'error');
-        const canRetry = check.kind === 'read_again' && check.attemptsLeft > 0;
+        const canRetry =
+          check.kind === 'read_again' ? check.attemptsLeft > 0 : !FINAL_REFUSALS.has(check.error);
         button.disabled = !canRetry;
         button.textContent = t('voiceConsent.startReading');
       };

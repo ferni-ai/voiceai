@@ -73,7 +73,7 @@ export async function startVoiceConsent(
   return { kind: 'refused', error: errorOf(body) };
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = '';
   // Chunks well under every engine's argument limit
   for (let i = 0; i < bytes.length; i += 0x2000) {

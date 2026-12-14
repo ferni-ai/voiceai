@@ -19,7 +19,7 @@ import { createLogger } from '../utils/logger.js';
 import { soundUI } from './sound.ui.js';
 import { getCustomAgent, type CustomAgent } from '../services/custom-agent.service.js';
 import { t } from '../i18n/index.js';
-import { apiPost } from '../utils/api.js';
+import { createVoiceClone, uploadSampleToBackend } from '../services/voice-clone-requests.js';
 import { askVoiceConsent } from './voice-consent-step.ui.js';
 
 const log = createLogger('VoiceCloneRecorder');
@@ -1153,74 +1153,6 @@ function attachListeners(): void {
   document.addEventListener('keydown', escHandler);
 }
 
-/**
- * Upload a single voice sample to the backend
- */
-async function uploadSampleToBackend(
-  agentId: string,
-  sample: VoiceSample
-): Promise<{ uploadId: string; quality: string } | null> {
-  try {
-    // Convert Blob to base64
-    const arrayBuffer = await sample.audioBlob.arrayBuffer();
-    const base64 = btoa(
-      new Uint8Array(arrayBuffer).reduce((data, byte) => data + String.fromCharCode(byte), '')
-    );
-
-    const response = await apiPost<{ uploadId: string; quality: string }>(
-      `/api/custom-agents/${agentId}/voice/upload`,
-      {
-        audio: base64,
-        mimeType: sample.audioBlob.type || 'audio/webm',
-        filename: `voice-sample-${sample.id}.webm`,
-        consentId,
-      }
-    );
-
-    if (!response.ok || !response.data) {
-      log.error('Upload failed:', response.error);
-      return null;
-    }
-
-    return {
-      uploadId: response.data.uploadId,
-      quality: response.data.quality,
-    };
-  } catch (err) {
-    log.error('Failed to upload sample:', err);
-    return null;
-  }
-}
-
-/**
- * Trigger voice cloning via Cartesia API
- */
-async function createVoiceClone(
-  agentId: string,
-  uploadId: string,
-  userName: string
-): Promise<{ voiceId: string; isSimulated: boolean } | null> {
-  try {
-    const response = await apiPost<{ voiceId: string; isSimulated?: boolean }>(
-      `/api/custom-agents/${agentId}/voice/clone`,
-      { uploadId, userName, consentId }
-    );
-
-    if (!response.ok || !response.data) {
-      log.error('Clone failed:', response.error);
-      return null;
-    }
-
-    return {
-      voiceId: response.data.voiceId,
-      isSimulated: response.data.isSimulated || false,
-    };
-  } catch (err) {
-    log.error('Failed to create voice clone:', err);
-    return null;
-  }
-}
-
 async function handleSave(): Promise<void> {
   if (!currentAgent || samples.length < MIN_SAMPLES_REQUIRED) return;
 
@@ -1247,7 +1179,7 @@ async function handleSave(): Promise<void> {
     let uploadedCount = 0;
     
     for (const sample of samples) {
-      const result = await uploadSampleToBackend(currentAgent.id, sample);
+      const result = await uploadSampleToBackend(currentAgent.id, sample.audioBlob, sample.id, consentId);
       if (result) {
         lastUploadId = result.uploadId;
         uploadedCount++;
@@ -1272,6 +1204,7 @@ async function handleSave(): Promise<void> {
     // Trigger voice cloning via Cartesia
     toast.info(t('toasts.creatingYourVoiceClone'));
     const cloneResult = await createVoiceClone(
+      consentId,
       currentAgent.id,
       lastUploadId,
       currentAgent.displayName || currentAgent.name || 'User'

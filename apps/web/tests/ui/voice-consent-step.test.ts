@@ -176,6 +176,51 @@ describe('voice consent step', () => {
     }
   });
 
+  it('lets a reading be tried again after a check that failed on our side', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, STARTED))
+      .mockResolvedValueOnce(json(502, { error: 'transcription_failed' }));
+    void askVoiceConsent('agent-1', 'Grandpa');
+    await click('[data-action="self"]');
+    await settle();
+    await click('[data-action="record"]');
+    await settle();
+    await click('[data-action="record"]');
+    await settle();
+    expect(statusText()).toBe(t('voiceConsent.errors.generic'));
+    expect(document.querySelector<HTMLButtonElement>('[data-action="record"]')?.disabled).toBe(
+      false
+    );
+  });
+
+  it('releases a microphone that arrives after the step was closed', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, STARTED));
+    let grant: (stream: unknown) => void = () => undefined;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: () => new Promise((resolve) => (grant = resolve)) },
+    });
+    const consent = askVoiceConsent('agent-1', 'Grandpa');
+    await click('[data-action="self"]');
+    await settle();
+    await click('[data-action="record"]'); // the permission prompt is up
+    expect(document.querySelector<HTMLButtonElement>('[data-action="record"]')?.disabled).toBe(
+      true
+    );
+    await click('[data-action="cancel"]');
+    expect(await consent).toBeNull();
+    grant({ getTracks: () => [{ stop: trackStop }] });
+    await settle();
+    expect(trackStop).toHaveBeenCalled();
+  });
+
+  it('closes on Escape', async () => {
+    const consent = askVoiceConsent('agent-1', 'Grandpa');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(await consent).toBeNull();
+    expect(document.querySelector('.voice-consent-step')).toBeNull();
+  });
+
   it('resolves null when closed, with the microphone released', async () => {
     fetchMock.mockResolvedValueOnce(json(200, STARTED));
     const consent = askVoiceConsent('agent-1', 'Grandpa');
