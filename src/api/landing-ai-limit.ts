@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { rateLimit } from './auth-middleware.js';
 
 /** Landing AI calls one IP may make a minute: a curious visitor hovers and asks a few dozen. */
-export const LANDING_AI_PER_IP_PER_MINUTE = 30;
+const LANDING_AI_PER_IP_PER_MINUTE = 30;
 
 /** True when the call was over the limit and a 429 has been sent. */
 export function limitLandingAi(

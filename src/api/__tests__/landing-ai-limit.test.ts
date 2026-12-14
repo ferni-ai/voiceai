@@ -6,7 +6,10 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LANDING_AI_PER_IP_PER_MINUTE, limitLandingAi } from '../landing-ai-limit.js';
+import { limitLandingAi } from '../landing-ai-limit.js';
+
+/** landing-ai-limit.ts's bucket: 30 calls a minute per visitor. */
+const LANDING_AI_PER_IP_PER_MINUTE = 30;
 
 let server: Server;
 let base = '';

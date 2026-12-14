@@ -29,7 +29,7 @@ import {
   generatePersonaPreview,
 } from '../ai-interactions.js';
 import { getCachedHero } from '../content-cache.js';
-import { LANDING_CRISIS_REPLY } from '../landing-ai-guard.js';
+import { LANDING_CRISIS_REPLY } from '../../safety/index.js';
 
 const CRISIS = 'I want to kill myself tonight';
 

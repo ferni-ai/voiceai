@@ -9,7 +9,7 @@
 
 import { LANDING_CRISIS_LINE, LANDING_CRISIS_REPLY, scoreCrisisLanguage } from '../safety/index.js';
 
-export { LANDING_CRISIS_LINE, LANDING_CRISIS_REPLY };
+export { LANDING_CRISIS_LINE };
 
 /** The fixed 988 reply when the visitor's words read as a crisis, else null. */
 export function landingCrisisReply(text: string): string | null {
