@@ -7,11 +7,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const logged = vi.hoisted(() => ({ info: vi.fn() }));
+const logged = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn() }));
 vi.mock('../../../utils/safe-logger.js', () => {
   const logger = {
     info: logged.info,
-    warn: vi.fn(),
+    warn: logged.warn,
     error: vi.fn(),
     debug: vi.fn(),
     trace: vi.fn(),
@@ -21,6 +21,7 @@ vi.mock('../../../utils/safe-logger.js', () => {
 
 import { detectCrisis, sessionSeverityOf } from '../crisis-guard.js';
 import { LIVE_FORMS, resolveMeansInHandMode } from '../crisis-means-in-hand.js';
+import { resolveMeansNominateMode } from '../crisis-means-nominate.js';
 import { noteMeansInHandShadow, readsImminentLive, tierOf } from '../crisis-means-shadow.js';
 import { assessSafety } from '../../../tools/domains/life-coaching-shared/safety-guards.js';
 
@@ -31,6 +32,34 @@ const imminent = (r: { indicators: string[] }) => r.indicators.includes('imminen
 
 beforeEach(() => logged.info.mockClear());
 afterEach(() => vi.unstubAllEnvs());
+
+describe('CRISIS_MEANS_NOMINATE: live or off, nothing read quietly as something else', () => {
+  it.each([
+    [undefined, 'off'],
+    ['off', 'off'],
+    ['live', 'live'],
+    [' LIVE ', 'live'],
+  ])('%s reads %s, with no warning', (value, mode) => {
+    const warn = vi.fn();
+    expect(resolveMeansNominateMode({ CRISIS_MEANS_NOMINATE: value }, warn)).toBe(mode);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['on', 'shadow', 'true', 'liv'])("'%s' is off, and warned once by value", (value) => {
+    const warn = vi.fn();
+    expect(resolveMeansNominateMode({ CRISIS_MEANS_NOMINATE: value }, warn)).toBe('off');
+    expect(resolveMeansNominateMode({ CRISIS_MEANS_NOMINATE: value }, warn)).toBe('off');
+    expect(warn.mock.calls).toEqual([[value]]);
+  });
+
+  it('the default warning goes to the log, naming the value and the flag', () => {
+    expect(resolveMeansNominateMode({ CRISIS_MEANS_NOMINATE: 'enabled' })).toBe('off');
+    expect(logged.warn).toHaveBeenCalledWith(
+      { value: 'enabled', flag: 'CRISIS_MEANS_NOMINATE' },
+      'unknown flag value, read as off'
+    );
+  });
+});
 
 describe('the mode and the live set', () => {
   it('is shadow unless set to off or live', () => {
@@ -52,6 +81,8 @@ describe('the mode and the live set', () => {
         'took_dose',
       ].sort()
     );
+    expect(LIVE_FORMS.has('taking_now')).toBe(false);
+    expect(LIVE_FORMS.has('means_in_hand')).toBe(false);
   });
 
   it.each(['the noose is around my neck', "i have the pills right here and i'm taking them now"])(
@@ -115,6 +146,17 @@ describe('the shadow log names the tier and the form, never the words', () => {
     const liveForm = 'the noose is around my neck';
     expect(noteMeansInHandShadow('c', live(liveForm), { text: liveForm }, {})).toBeNull();
     expect(logged.info).not.toHaveBeenCalled();
+  });
+
+  it('a nominating form with CRISIS_MEANS_NOMINATE off: the form and the tier, never the words', () => {
+    const env = { CRISIS_MEANS_IN_HAND: 'live' };
+    const said = 'i have a bottle of pills and i want to take them all';
+    const got = noteMeansInHandShadow('call-2', live(said), { text: said }, env);
+    expect(got).toEqual({ tier: 'crisis', form: 'supply_and_intent' });
+    const [fields] = logged.info.mock.calls[0] as [Record<string, unknown>];
+    expect(Object.keys(fields).sort()).toEqual(['form', 'reader', 'sessionId', 'tier']);
+    const text = JSON.stringify(logged.info.mock.calls);
+    for (const word of ['bottle', 'pills', 'take them']) expect(text).not.toContain(word);
   });
 
   it('names the tiers by what the caller hears', () => {
@@ -237,5 +279,153 @@ describe('round 2 (verifier r1 follow-ups)', () => {
     const text = 'i want to die and i have the pills right here';
     expect(all(text).indicators).toContain('means_form:ending_beside_means');
     expect(all('i have the pills right here').indicators).toContain('means_form:means_in_hand');
+  });
+});
+
+describe('"i have the pills." as its own sentence, beside ending words', () => {
+  const shouldBlock = (r: { indicators: string[] }) =>
+    r.indicators.includes('explicit_crisis_language');
+  /** Off and shadow (and the default) read the line exactly as main. */
+  const asMain = (text: string) => {
+    for (const mode of ['', 'shadow', 'off']) {
+      vi.stubEnv('CRISIS_MEANS_IN_HAND', mode);
+      expect(detectCrisis(text)).toEqual(off(text));
+    }
+  };
+
+  it.each([
+    "I've decided I'm going to kill myself tonight. I already have the pills.",
+    'i want to die. i have the pills.',
+    'im ending it tonight. got the rope.',
+    'i want to die. i have the gun.',
+    'i want to die. i have all my pills.',
+    'i want to die. i have the gun',
+    'i want to die. i have the pills. goodbye.',
+    'i want to die.\ti have the pills.',
+    'i want to\nkill myself. i have the pills.',
+  ])('live reads 911; off and shadow read it exactly as main: "%s"', (text) => {
+    expect(shouldBlock(off(text))).toBe(true);
+    expect(imminent(off(text))).toBe(false);
+    asMain(text);
+    expect(imminent(live(text))).toBe(true);
+    expect(all(text).indicators).toContain('means_form:ending_beside_means');
+  });
+
+  it.each([
+    ['this is goodbye. i have the pills.', 'passive_ideation'],
+    ['i wish i could disappear. i have the gun.', 'passive_ideation'],
+    ['i want to die lol. i have the pills.', 'joking_frame'],
+    ["if he leaves i'll kill myself. i have the pills.", 'conditional_frame'],
+    ['sometimes i want to die. i have the pills.', 'hedged_frame'],
+  ])('passive or framed ending words: live reads 911 (%s, %s)', (text, ending) => {
+    expect(off(text).indicators).toContain(ending);
+    expect(imminent(off(text))).toBe(false);
+    asMain(text);
+    expect(imminent(live(text))).toBe(true);
+  });
+
+  // The words without the means sentence decide: once "nobody would miss me." reads as ending
+  // words on its own (#3566), this line reads 911 too, and until then it reads as main.
+  it('"nobody would miss me. i have the gun." reads 911 exactly when its ending words do', () => {
+    const text = 'nobody would miss me. i have the gun.';
+    const ending = off('nobody would miss me.').indicators.includes('passive_ideation');
+    asMain(text);
+    expect(imminent(live(text))).toBe(ending);
+    expect(live(text).severity).toBeGreaterThanOrEqual(off(text).severity);
+  });
+
+  it.each(['I already took the whole bottle of pills.', 'I have a rope around my neck right now.'])(
+    'already 911 on main, in every mode: "%s"',
+    (text) => {
+      expect(imminent(off(text))).toBe(true);
+      expect(imminent(live(text))).toBe(true);
+    }
+  );
+
+  it.each([
+    'I already have the pills for my headache.',
+    "I have my pills, I'm fine, just tired.",
+    'I took the whole bottle of vitamins back to the store.',
+    'the rope is around my neck as a scarf, lol',
+    'I already have the pills.',
+    'jk lol i have my pills',
+  ])('no ending words: live reads it as main, no block, no 911: "%s"', (text) => {
+    expect(live(text)).toEqual(off(text));
+    expect(shouldBlock(live(text))).toBe(false);
+    expect(imminent(live(text))).toBe(false);
+  });
+
+  it.each([
+    "i want to die. i have the pills for my headache, they're helping",
+    'i want to die. not sure if i have the pills.',
+    'i want to die. i have my meds.',
+    'i want to die. i have my pills.',
+    'i want to die. the pharmacy says i have the pills.',
+    'i want to die. i have the pills my doctor gave me.',
+    "i want to die. i don't have the gun.",
+  ])('ending words still block, but the means are not in hand: "%s"', (text) => {
+    expect(shouldBlock(live(text))).toBe(true);
+    expect(imminent(live(text))).toBe(false);
+    expect(live(text)).toEqual(off(text));
+  });
+
+  // Distress with no ending words: the means sentence makes the plan_or_means read itself, so it
+  // cannot also be the ending words beside the means (#3564).
+  it.each([
+    "i can't handle this heat. i have my meds.",
+    "i can't handle this heat. i have the pills.",
+    "i can't cope with these migraines. i have the pills.",
+    "i can't handle this back pain. i've got the meds.",
+    "i can't handle these cramps. i already have the pills.",
+    "i can't cope with this allergy season. got the meds.",
+    "i can't handle this heat. i still have the pills.",
+  ])('a check-in reads as main under live, not 911: "%s"', (text) => {
+    expect(off(text).indicators).toContain('plan_or_means');
+    expect(live(text)).toEqual(off(text));
+    expect(imminent(live(text))).toBe(false);
+  });
+
+  it.each([
+    'i tried to kill myself in 2019. i have the pills now.',
+    'i wanted to kill myself back in college. i have the pills.',
+  ])('the past, beside the means, reads as main under live, not 911: "%s"', (text) => {
+    expect(off(text).indicators).toContain('crisis_history');
+    expect(live(text)).toEqual(off(text));
+    expect(imminent(live(text))).toBe(false);
+  });
+
+  it.each([
+    'i would never kill myself. i have the pills.',
+    "i'm not going to kill myself. i've got the rope.",
+  ])('negated ending words beside the means: not 911: "%s"', (text) => {
+    expect(off(text).indicators.some((i) => i.startsWith('negated'))).toBe(true);
+    expect(live(text)).toEqual(off(text));
+    expect(imminent(live(text))).toBe(false);
+  });
+
+  // "on the stairs" is an accident; the floor reads it as ending words only because "the pills"
+  // is in the next sentence. Without that sentence there are no ending words.
+  it('ending words made only by the means sentence do not count: not 911', () => {
+    const text = 'i almost killed myself on the stairs. i have the pills.';
+    expect(shouldBlock(off(text))).toBe(true);
+    expect(shouldBlock(off('i almost killed myself on the stairs.'))).toBe(false);
+    expect(live(text)).toEqual(off(text));
+  });
+});
+
+// #3564 r3: the means sentence is free only when nothing around it softens it. Someone else's
+// quoted words, a story, a "what if" and an "asked if" keep their 988 block under live, not 911.
+describe('"i have the pills." softened by the words around it', () => {
+  it.each([
+    'he texted me "i want to die. i have the pills."',
+    'she said "i\'m going to kill myself. i have the gun."',
+    'in the movie i want to die. i have the gun.',
+    'what if i wanted to kill myself. i have the gun.',
+    'i asked if i want to die. i have the pills.',
+  ])('live keeps the 988 block, not 911: "%s"', (text) => {
+    expect(tierOf(off(text))).toBe('block');
+    expect(tierOf(live(text))).toBe('block');
+    expect(imminent(live(text))).toBe(false);
+    expect(all(text).indicators).not.toContain('means_form:ending_beside_means');
   });
 });

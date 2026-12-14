@@ -11,6 +11,13 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { directSendHeld } from '../../../services/communication-service.js';
 import { rawSendRetired } from '../../../services/messaging/consent-reach.js';
 import { cleanForFirestore, toSafeDate } from '../../../utils/firestore-utils.js';
+import { gatedCalendarCreate } from '../../../services/actions/index.js';
+import {
+  findFreeTimeSlots,
+  getEventsForDay,
+  isConnected,
+} from '../../../services/calendar/calendar-service.js';
+import { sendGatedTwilioMessage } from '../../../services/outreach/delivery/index.js';
 import type { ToolExecutionContext } from './types.js';
 
 const log = createLogger({ module: 'LegacyFallbackExecutor' });
@@ -1017,7 +1024,7 @@ export async function executeLegacyFallback(
 
   if (fnLower === 'logmood') {
     const mood = args.mood as string;
-    log.info({ mood, intensity: args.intensity }, '😊 Mood noted');
+    log.info({ moodLength: mood?.length, intensity: args.intensity }, '😊 Mood noted');
     return mood
       ? `I hear you're feeling ${mood}. Thank you for sharing that with me.`
       : 'How are you feeling right now?';
@@ -1107,7 +1114,7 @@ export async function executeLegacyFallback(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info({ contactName, persona, userId: ctx.userId }, '🎤 Voice message requested');
+    log.info({ persona, userId: ctx.userId }, '🎤 Voice message requested');
 
     if (!ctx.userId) {
       return 'I need to know who you are to send voice messages.';
@@ -1153,40 +1160,22 @@ export async function executeLegacyFallback(
 
       const retired = rawSendRetired(); // MESSAGING_PIPELINE (MMS, media URL from GCS)
       if (retired) return retired;
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-      if (!accountSid || !authToken || !fromNumber) {
+      const mmsRes = await sendGatedTwilioMessage({
+        to: contact.phone,
+        body: `🎤 Voice message from ${persona === 'ferni' ? 'Ferni' : persona}`,
+        mediaUrl: voiceMessage.audioUrl,
+        userId: ctx.userId,
+      });
+      if (mmsRes.notConfigured) {
         log.warn('Twilio not configured for MMS');
         return `Voice message ready! Here's the preview: ${voiceMessage.audioUrl}\n\nBut I can't send it yet - messaging isn't fully configured.`;
       }
-
-      const response = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            To: contact.phone,
-            From: fromNumber,
-            Body: `🎤 Voice message from ${persona === 'ferni' ? 'Ferni' : persona}`,
-            MediaUrl: voiceMessage.audioUrl,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        log.error({ status: response.status, error: errorText }, '📱 MMS send failed');
+      if (!mmsRes.ok) {
+        if (mmsRes.blocked && mmsRes.error) return mmsRes.error;
+        log.error({ status: mmsRes.status }, '📱 MMS send failed');
         return `I generated the voice message but had trouble sending it. ${voiceMessage.audioUrl}`;
       }
-
-      const mmsData = (await response.json()) as { sid: string };
-      log.info({ sid: mmsData.sid, to: contact.phone }, '📱 Voice message sent via MMS');
+      log.info({ sid: mmsRes.sid, hasRecipient: true }, '📱 Voice message sent via MMS');
 
       return `I sent a voice message to ${contact.name}. They'll receive it as an audio message.`;
     } catch (err) {
@@ -1210,7 +1199,7 @@ export async function executeLegacyFallback(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info({ contactName, userId: ctx.userId }, '📱 Text message requested');
+    log.info({ userId: ctx.userId }, '📱 Text message requested');
 
     if (!ctx.userId) {
       return 'I need to know who you are to send messages.';
@@ -1234,39 +1223,21 @@ export async function executeLegacyFallback(
         return 'Not sent: held.'; // MINOR_CARE_SHARED_HOLD
       const retired = rawSendRetired(); // MESSAGING_PIPELINE
       if (retired) return retired;
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-      if (!accountSid || !authToken || !fromNumber) {
+      const smsRes = await sendGatedTwilioMessage({
+        to: contact.phone,
+        body: message,
+        userId: ctx.userId,
+      });
+      if (smsRes.notConfigured) {
         log.warn('Twilio not configured for SMS');
         return `I'd send "${message}" to ${contact.name}, but messaging isn't set up yet. Want me to help you draft it for copy-paste?`;
       }
-
-      const response = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            To: contact.phone,
-            From: fromNumber,
-            Body: message,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        log.error({ status: response.status, error: errorText }, '📱 SMS send failed');
+      if (!smsRes.ok) {
+        if (smsRes.blocked && smsRes.error) return smsRes.error;
+        log.error({ status: smsRes.status }, '📱 SMS send failed');
         return `Couldn't send the text to ${contact.name}. Want me to try again?`;
       }
-
-      const smsData = (await response.json()) as { sid: string };
-      log.info({ sid: smsData.sid, to: contact.phone }, '📱 SMS sent');
+      log.info({ sid: smsRes.sid, hasRecipient: true }, '📱 SMS sent');
 
       return `I sent your message to ${contact.name}.`;
     } catch (err) {
@@ -1291,7 +1262,7 @@ export async function executeLegacyFallback(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info({ contactName, userId: ctx.userId }, '📧 Email requested');
+    log.info({ userId: ctx.userId }, '📧 Email requested');
 
     if (!ctx.userId) {
       return 'I need to know who you are to send emails.';
@@ -1323,7 +1294,7 @@ export async function executeLegacyFallback(
         false // plain text
       );
 
-      log.info({ to: contact.email, result }, '📧 Email sent');
+      log.info({ hasRecipient: true, resultLength: result.length }, '📧 Email sent');
 
       return `I sent your email to ${contact.name}.`;
     } catch (err) {
@@ -1369,7 +1340,7 @@ export async function executeLegacyFallback(
       return 'I need to know who you are to schedule events. Try saying your name first.';
     }
 
-    log.info({ title, when, duration, userId: ctx.userId }, '📅 Scheduling event via voice');
+    log.info({ titleLength: title?.length, duration, userId: ctx.userId }, '📅 Scheduling event');
 
     if (!title) {
       return 'What would you like to schedule?';
@@ -1382,8 +1353,6 @@ export async function executeLegacyFallback(
     try {
       const { parseNaturalDate, isValidForScheduling, suggestClarification } =
         await import('../../../services/calendar/natural-date-parser.js');
-      const { createEvent, isConnected } =
-        await import('../../../services/calendar/calendar-service.js');
 
       // Check if user has calendar connected
       const hasAccess = await isConnected(ctx.userId);
@@ -1413,7 +1382,7 @@ export async function executeLegacyFallback(
 
       // Create the event
       const endTime = new Date(parsed.date.getTime() + duration * 60 * 1000);
-      const event = await createEvent(ctx.userId, {
+      const event = await gatedCalendarCreate(ctx.userId, {
         title,
         startTime: parsed.date,
         endTime,
@@ -1452,15 +1421,16 @@ export async function executeLegacyFallback(
     log.info({ dateArg, userId: ctx.userId }, '📅 Getting schedule via voice');
 
     try {
-      const { isConnected, getEventsForDay } =
-        await import('../../../services/calendar/calendar-service.js');
       const { parseNaturalDate } =
         await import('../../../services/calendar/natural-date-parser.js');
 
       const hasAccess = await isConnected(ctx.userId);
       if (!hasAccess) {
         const { ferniScheduleReply } = await import('../../../services/calendar/ferni-list.js');
-        return (await ferniScheduleReply(ctx.userId, dateArg)) ?? "Your calendar isn't connected yet. You can connect it in settings to see your schedule.";
+        return (
+          (await ferniScheduleReply(ctx.userId, dateArg)) ??
+          "Your calendar isn't connected yet. You can connect it in settings to see your schedule."
+        );
       }
       // Parse date or default to today
       let targetDate = new Date();
@@ -1560,8 +1530,6 @@ export async function executeLegacyFallback(
     log.info({ duration, dateArg, userId: ctx.userId }, '📅 Finding free time via voice');
 
     try {
-      const { isConnected, findFreeTimeSlots } =
-        await import('../../../services/calendar/calendar-service.js');
       const { parseNaturalDate } =
         await import('../../../services/calendar/natural-date-parser.js');
 
@@ -1614,8 +1582,6 @@ export async function executeLegacyFallback(
     log.info({ duration, when, userId: ctx.userId }, '📅 Blocking focus time via voice');
 
     try {
-      const { isConnected, createEvent, findFreeTimeSlots } =
-        await import('../../../services/calendar/calendar-service.js');
       const { parseNaturalDate } =
         await import('../../../services/calendar/natural-date-parser.js');
 
@@ -1647,7 +1613,7 @@ export async function executeLegacyFallback(
 
       const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
-      const event = await createEvent(ctx.userId, {
+      const event = await gatedCalendarCreate(ctx.userId, {
         title: '🎯 Focus Time',
         startTime,
         endTime,
@@ -1681,7 +1647,7 @@ export async function executeLegacyFallback(
   // ========================================
   if (fnLower === 'calculatetip') {
     const amount = args.amount as number;
-    const percentage = (args.percentage as number) || 20;
+    const percentage = (args.percentage as number | undefined) ?? 20;
     const split = (args.split as number) || 1;
 
     if (!amount || amount <= 0) {
@@ -1941,7 +1907,7 @@ export async function executeLegacyFallback(
       date?: string;
       duration?: number;
     };
-    log.info({ title, startTime, date }, '📅 Creating event via alias');
+    log.info({ hasTitle: !!title, hasDate: !!(startTime || date) }, '📅 Creating event via alias');
     return executeLegacyFallback(
       'scheduleevent',
       { title, when: startTime || date, duration: duration || 30 },
@@ -2140,7 +2106,7 @@ export async function executeLegacyFallback(
       split?: number;
     };
     if (!amount) return 'What was the bill amount?';
-    const tipPercent = percentage || 20;
+    const tipPercent = percentage ?? 20;
     const tip = amount * (tipPercent / 100);
     const total = amount + tip;
     log.info({ amount, tipPercent, split }, '💰 Calculate tip');

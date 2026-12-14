@@ -20,6 +20,13 @@ function frame(loud: boolean) {
   return { data, sampleRate: RATE, channels: 1 };
 }
 
+/** A frame whose energy sits between silence (0.02) and speech (0.05): soft mid-utterance audio. */
+function midFrame() {
+  const data = new Int16Array(FRAME);
+  for (let i = 0; i < FRAME; i++) data[i] = Math.round(1600 * Math.sin(i / 6));
+  return { data, sampleRate: RATE, channels: 1 };
+}
+
 /** Feed frames 10 ms apart in wall time from `wall`, or all at `burstAt`. */
 function feed(clock: PauseClock, loud: boolean, ms: number, t: { wall: number }, burstAt?: number) {
   for (let i = 0; i < ms / 10; i++) {
@@ -103,5 +110,45 @@ describe('PauseClock', () => {
     expect(clock.lagMs()).toBe(2000);
     feed(clock, true, 3100, t);
     expect(clock.lagMs()).toBe(0);
+  });
+
+  it('BACKCHANNEL_QUIET_PAUSE clears an in-progress pause on soft mid-utterance audio', () => {
+    const prev = process.env.BACKCHANNEL_QUIET_PAUSE;
+    try {
+      // Flag off (default): a soft frame between silence and speech keeps growing pauseMs.
+      delete process.env.BACKCHANNEL_QUIET_PAUSE;
+      const legacy = new PauseClock();
+      const tl = { wall: 0 };
+      feed(legacy, true, 1500, tl);
+      feed(legacy, false, 10, tl);
+      for (let i = 0; i < 25; i++) {
+        tl.wall += 10;
+        legacy.push(midFrame(), LEVELS, tl.wall);
+      }
+      expect(legacy.pauseMs()).toBe(260);
+      expect(legacy.isBreathPause()).toBe(true);
+
+      // Flag on: soft mid-utterance audio resets the pause, while real silence still counts.
+      process.env.BACKCHANNEL_QUIET_PAUSE = 'on';
+      const guarded = new PauseClock();
+      const tg = { wall: 0 };
+      feed(guarded, true, 1500, tg);
+      feed(guarded, false, 10, tg);
+      for (let i = 0; i < 25; i++) {
+        tg.wall += 10;
+        guarded.push(midFrame(), LEVELS, tg.wall);
+      }
+      expect(guarded.pauseMs()).toBe(0);
+      expect(guarded.isBreathPause()).toBe(false);
+      expect(guarded.userSpeaking()).toBe(true);
+
+      // Genuine continuous silence after speech still triggers a breath pause.
+      feed(guarded, false, 260, tg);
+      expect(guarded.pauseMs()).toBe(260);
+      expect(guarded.isBreathPause()).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.BACKCHANNEL_QUIET_PAUSE;
+      else process.env.BACKCHANNEL_QUIET_PAUSE = prev;
+    }
   });
 });

@@ -76,6 +76,7 @@ export const LAYER_MAP: Record<string, string> = {
 
   // L3 contexts. Dirs named for a quality ("superhuman") go to the closest context.
   ...under('src', 'L3:identity', ['personas', 'personality']),
+  'src/personas/identity': 'L3:identity', // a second public entry: ids and names, no audio (#4154)
   ...under('src/services', 'L3:identity', ['persona', 'persona-service', 'cameo', 'custom-agent']),
   ...under('src/speech', 'L3:perception', ['audio-prosody', 'fft-analyzer', 'voice-biomarkers', 'human-listening-pipeline']),
   ...under('src/speech', 'L3:perception', ['audio-processing', 'audio-dsp', 'ambient-reactivity']),
@@ -88,7 +89,7 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src/services', 'L3:understanding', ['context-awareness', 'semantic', 'cognitive-intelligence', 'intelligence', 'conversation-thread']),
   ...under('src/services', 'L3:understanding', ['world-awareness', 'language']),
   ...under('src/conversation', 'L3:affect', ['emotional-arc', 'concern-detection']),
-  ...under('src/services', 'L3:affect', ['emotion-analysis', 'wellbeing-tracking', 'somatic-intelligence', 'vibe']),
+  ...under('src/services', 'L3:affect', ['emotion-analysis', 'wellbeing-tracking', 'vibe']),
   ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'surfacing', 'pondering']),
   ...under('src', 'L3:judgment', ['conversation/response-mode', 'services/safety', 'services/principal-alignment']),
   ...under('src/services', 'L3:judgment', ['better-than-human-validation', 'message-validation']),
@@ -101,6 +102,7 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src', 'L3:agency', ['tools', 'tasks', 'marketplace']),
   ...under('src/services', 'L3:agency', ['calendar', 'scheduling', 'email', 'gmail', 'smart-home', 'actions', 'action-tracker']),
   ...under('src/services', 'L3:agency', ['workflows', 'automation', 'background-agents', 'concierge', 'integrations', 'games']),
+  ...under('src/services', 'L3:agency', ['owner-reports']),
   ...under('src/services', 'L3:agency', ['music', 'books', 'podcasts', 'finance', 'meals', 'page-generator', 'sharing']),
   ...under('src', 'L3:growth', ['tools/habit-coaching', 'tools/financial-habits', 'intelligence/coaching']),
   ...under('src/services', 'L3:growth', ['superhuman', 'coaching', 'habits', 'personal-journey', 'life-thesis', 'rituals', 'journal']),
@@ -114,12 +116,13 @@ export const LAYER_MAP: Record<string, string> = {
   // L1: adapters for storage, models, speech engines and telemetry.
   ...under('src', 'L1', ['agents/model-provider', 'diagnostics']),
   ...under('src/speech', 'L1', ['tts-gateway', 'providers', 'sonata', 'tts']),
-  ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store', 'spanner-graph']),
+  ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store']),
   ...under('src/services', 'L1', ['redis', 'cache', 'persistence', 'stores', 'data', 'data-layer', 'llm', 'tts', 'pubsub']),
   ...under('src/services', 'L1', ['external-apis', 'apple', 'linkedin', 'observability', 'analytics', 'performance']),
   ...under('src/services', 'L1', ['self-healing', 'async-events', 'webhooks', 'email-transport']),
   ...under('src/utils', 'L1', ['firebase-admin-app.ts', 'firestore-query.ts', 'firestore-utils.ts', 'safe-firestore.ts']),
   ...under('src/utils', 'L1', ['transformers-loader.ts', 'native-binding-guard.ts']),
+  'src/utils/dialable-number.ts': 'L3:judgment', // never-dial rule; carries the crisis-help clause
 
   // Unassigned: mixed dirs, reported but not checked until they are split.
   'src/services': 'unassigned', // 115 loose files, plus business/ops dirs (billing, gtm, ceo, admin, ...)

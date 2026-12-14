@@ -23,9 +23,22 @@ import {
   onBehalfRequestFromDispatch,
   type OnBehalfDispatch,
 } from '../../services/outreach/on-behalf-dispatch.js';
-import { screenedCallerText } from '../../services/outreach/caller-text.js';
-import { relayedMessage } from '../../services/outreach/relayed-message.js';
+import {
+  carriesCrisis,
+  crisisCallerLine,
+  crisisRead,
+  isRiskyCallerText,
+  riskyCallerLine,
+  screenedCallerText,
+} from '../../services/outreach/caller-text.js';
 import { isCallFollowthroughEnabled } from '../../services/outreach/call-retry.js';
+import { callReportHonestOn, noSummaryLine } from '../../services/outreach/call-report-honest.js';
+import {
+  callbackMeansAskedOn,
+  declinedWords,
+  retryOffer,
+  spokenOutcome,
+} from '../../services/background-agents/call-follow-up/index.js';
 import { noteCallRefinement } from '../../services/follow-through/index.js';
 import {
   isRecordedGreeting,
@@ -33,6 +46,10 @@ import {
   voicemailWords,
 } from '../../services/outreach/voicemail-outcome.js';
 import type { CallDisposition } from './call-control.js';
+import {
+  passAlongDeclined,
+  passAlongDeclinedLine,
+} from '../../services/outreach/pass-along-declined.js';
 
 const log = createLogger({ module: 'on-behalf-call-lifecycle' });
 
@@ -54,6 +71,8 @@ export interface CallLifecyclePorts {
   scheduleRetry?: (call: OnBehalfDispatch) => Promise<Date | null>;
   /** Puts the number on the do-not-call list when the person asks not to be called again. */
   recordOptOut?: (call: OnBehalfDispatch) => Promise<unknown>;
+  /** True when the no-agent watchdog recorded the call as never placed (agent-join.ts neverPlaced). */
+  neverPlaced?: (call: OnBehalfDispatch) => Promise<boolean>;
 }
 
 export const toOnBehalfCallRequest = onBehalfRequestFromDispatch;
@@ -92,11 +111,75 @@ export function classifyAnsweredCall(
 }
 
 /**
+ * Ferni's own fixed lines for what the person's words carried, never the words:
+ * crisis language (it always reaches the requester, #2861) and money, an account
+ * or a number. Empty when they carried neither.
+ */
+function flaggedLines(heard: string[], name: string): string {
+  const risky = isRiskyCallerText(heard.join(' '));
+  return [heardCrisis(heard) ? crisisCallerLine(name) : '', risky ? riskyCallerLine(name) : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+const withFlags = (said: string, flags: string): string => (flags ? `${said} ${flags}` : said);
+
+/** The crisis guard's read of their words, joined and line by line. */
+const heardCrisis = (heard: string[]): boolean =>
+  crisisRead(heard.join(' ')) || heard.some(crisisRead);
+
+/**
+ * With follow-through on, how the call went by what they said: a voicemail greeting,
+ * a no or an opt-out, a quick hang-up. Null when they talked.
+ */
+function heardOutcome(
+  call: OnBehalfDispatch,
+  heard: string[],
+  durationSeconds: number,
+  voicemailSpoken: boolean
+): CallOutcome | null {
+  const name = call.contact.name;
+  const how = classifyAnsweredCall(heard, durationSeconds);
+  if (how === 'voicemail') {
+    return {
+      callId: call.callId,
+      status: 'voicemail',
+      objectiveAchieved: false,
+      outcome: `I got ${name}'s voicemail. Want me to try again later?`,
+      ...retryOffer(),
+      voicemailLeft: voicemailSpoken,
+    };
+  }
+  if (how === 'opted_out' || how === 'declined') {
+    return {
+      callId: call.callId,
+      status: 'completed',
+      objectiveAchieved: false,
+      // Crisis words still reach the requester when they opt out (#2861); on, they lead.
+      outcome: declinedWords(call.contact, how, flaggedLines(heard, name), heardCrisis(heard)),
+    };
+  }
+  if (how === 'hung_up_early') {
+    return {
+      callId: call.callId,
+      status: 'completed',
+      objectiveAchieved: false,
+      outcome: withFlags(
+        `I reached ${name}, but they had to go before we really got to talk.`,
+        flaggedLines(heard, name)
+      ),
+    };
+  }
+  return null;
+}
+
+/**
  * What the requester is told. `turns` is the raw transcript (null if capture
  * never started); `analysis` is the LLM's read of it (null if that failed).
- * Everything that came from the call (the other person's words and the model's
- * read of them) is untrusted and goes through screenedCallerText before it
- * reaches the requester's prompt, push, email or calendar.
+ * The other person's own words are never kept: the stored result carries the
+ * call's status and the model's summary only, and with no summary it says so
+ * (summaryUnavailable). The model's read is untrusted and goes through
+ * screenedCallerText before it reaches the requester's prompt, push, email or calendar.
  */
 export function buildCallOutcome(
   call: OnBehalfDispatch,
@@ -117,7 +200,7 @@ export function buildCallOutcome(
       status: 'voicemail',
       objectiveAchieved: false,
       outcome: voicemailWords(voicemailSpoken, name).outcome,
-      callbackRequired: !voicemailSpoken,
+      ...retryOffer(!voicemailSpoken),
       voicemailLeft: voicemailSpoken,
     };
   }
@@ -127,7 +210,7 @@ export function buildCallOutcome(
       status: 'no_answer',
       objectiveAchieved: false,
       outcome: `I couldn't reach ${name}; their voicemail wasn't taking messages. Want me to try again later?`,
-      callbackRequired: true,
+      ...retryOffer(),
     };
   }
   if (disposition === 'wrong_number') {
@@ -144,8 +227,8 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'completed',
       objectiveAchieved: false,
-      outcome: `${name} picked up but didn't want to talk with me. It might be better coming from you.`,
-      callbackRequired: true,
+      outcome: declinedWords(call.contact, 'refused'),
+      ...retryOffer(!callbackMeansAskedOn()), // on: a no is handed back, never redialled
     };
   }
   if (turns === null) {
@@ -154,7 +237,7 @@ export function buildCallOutcome(
       status: 'failed',
       objectiveAchieved: false,
       outcome: `I called ${name}, but something went wrong on my end and I lost track of how it went. Want me to try again?`,
-      callbackRequired: true,
+      ...retryOffer(),
     };
   }
 
@@ -165,76 +248,60 @@ export function buildCallOutcome(
       status: 'no_answer',
       objectiveAchieved: false,
       outcome: `I called ${name} but couldn't reach them. Want me to try again later?`,
-      callbackRequired: true,
+      ...retryOffer(),
     };
   }
 
-  const quote = screenedCallerText(heard.slice(-2).join(' '), name, 200);
-  // What they asked to pass on, from their own words (the analysis may phrase it better below).
-  const message = relayedMessage(heard, call.requester.name, name);
-  if (isCallFollowthroughEnabled()) {
-    const how = classifyAnsweredCall(heard, durationSeconds);
-    if (how === 'voicemail') {
-      return {
-        callId: call.callId,
-        status: 'voicemail',
-        objectiveAchieved: false,
-        outcome: `I got ${name}'s voicemail. Want me to try again later?`,
-        callbackRequired: true,
-        voicemailLeft: voicemailSpoken,
-      };
-    }
-    if (how === 'opted_out' || how === 'declined') {
-      const promise =
-        how === 'opted_out' ? " and asked not to be called again, so I won't call them" : '';
-      return {
-        callId: call.callId,
-        status: 'completed',
-        objectiveAchieved: false,
-        outcome: `I reached ${name}, but they didn't want to talk${promise}.`,
-      };
-    }
-    if (how === 'hung_up_early') {
-      return {
-        callId: call.callId,
-        status: 'completed',
-        objectiveAchieved: false,
-        outcome: `I reached ${name}, but they had to go before we really got to talk. They said: "${quote}"`,
-        transcriptSummary: screenedCallerText(heard.join(' '), name, 600),
-        message,
-      };
-    }
+  // On a personal call they said no to having it passed along: before every other branch,
+  // so no path (a quick hang-up, a failed analysis) keeps what they said. A crisis still goes.
+  if (passAlongDeclined(call.script, turns)) {
+    const optedOut = isCallFollowthroughEnabled() && heard.some(isOptOutPhrase);
+    return {
+      callId: call.callId,
+      status: 'completed',
+      objectiveAchieved: false,
+      outcome: withFlags(passAlongDeclinedLine(name, optedOut), flaggedLines(heard, name)),
+    };
   }
+
+  const heardAs = isCallFollowthroughEnabled()
+    ? heardOutcome(call, heard, durationSeconds, voicemailSpoken)
+    : null;
+  if (heardAs) return heardAs;
 
   if (!analysis) {
     return {
       callId: call.callId,
       status: 'completed',
       objectiveAchieved: false,
-      outcome: `I talked with ${name}. I couldn't put together a proper summary, but the last thing they said was: "${quote}"`,
-      transcriptSummary: screenedCallerText(heard.join(' '), name, 600),
-      message,
+      outcome: withFlags(noSummaryLine(name), flaggedLines(heard, name)),
+      summaryUnavailable: true,
     };
   }
 
   const { insights, friendlyReport } = analysis;
   const clean = (items: string[] | undefined) =>
     (items ?? []).map((item) => screenedCallerText(item, name, 200)).filter(Boolean);
-  const actionItems = [
-    ...clean(insights.messagesForUser).map((m) => `${name} said: ${m}`),
-    ...clean(insights.actionItems),
-  ];
+  // CALL_REPORT_HONEST: their words are told once, as `message`, not again as "Linda said: ..."
+  const said: string[] = callReportHonestOn() ? [] : clean(insights.messagesForUser);
+  const actionItems = [...said.map((m) => `${name} said: ${m}`), ...clean(insights.actionItems)];
+  const outcome = screenedCallerText(friendlyReport || insights.summary, name, 500);
+  // Screened again once joined: clean pieces can join into a link, a number or an instruction.
+  const message = screenedCallerText(clean(insights.messagesForUser).join(' '), name, 200);
+  // Crisis words the model left out still reach the requester, in Ferni's words (#2861):
+  // in the outcome and in the message, the two the requester is told.
+  const safety =
+    heardCrisis(heard) && ![outcome, message].some(carriesCrisis) ? crisisCallerLine(name) : '';
   return {
     callId: call.callId,
     status: 'completed',
     objectiveAchieved: insights.objectiveAchieved,
-    outcome: screenedCallerText(friendlyReport || insights.summary, name, 500),
+    outcome: withFlags(outcome, safety),
     transcriptSummary: screenedCallerText(insights.detailedSummary || insights.summary, name, 600),
     callbackRequired: insights.callbackRequested,
     callbackTime: screenedCallerText(insights.callbackDetails, name, 100) || undefined,
     actionItems: actionItems.length > 0 ? actionItems : undefined,
-    // Screened again once joined: clean pieces can join into a link, a number or an instruction.
-    message: screenedCallerText(clean(insights.messagesForUser).join(' '), name, 200) || message,
+    message: [safety, message].filter(Boolean).join(' ') || undefined,
   };
 }
 
@@ -261,6 +328,7 @@ async function defaultPorts(): Promise<CallLifecyclePorts> {
   const transcripts = await import('../../services/outreach/call-transcript-intelligence.js');
   const { captureCallResult } = await import('../../services/outreach/call-result-capture.js');
   const control = await import('./call-control.js');
+  const { neverPlaced } = await import('../../services/outreach/agent-join.js');
   const { scheduleCallRetry, recordCallOptOut } =
     await import('../../services/outreach/call-retry.js');
   return {
@@ -270,6 +338,7 @@ async function defaultPorts(): Promise<CallLifecyclePorts> {
     analyze: transcripts.analyzeCompletedCall,
     report: captureCallResult,
     scheduleRetry: (call) => scheduleCallRetry(call),
+    neverPlaced: (call) => neverPlaced(call.callId, call.requester.userId),
     recordOptOut: (call) =>
       recordCallOptOut(call.contact.phone, {
         callId: call.callId,
@@ -338,11 +407,14 @@ async function reportCall(
     const voicemailSpoken = readVoicemailSpoken?.(sessionId) === true;
     const turns = readTranscript(call.callId);
     const heard = turns?.filter((t) => t.role === 'recipient').map((t) => t.content) ?? [];
+    if (heard.length === 0 && (await p.neverPlaced?.(call))) return null; // a late agent: nothing rang
     // Ferni's own read of how the call ended comes first; then, with follow-through,
     // what the person said (a voicemail greeting, a no, a quick hang-up).
     const talked =
       (disposition === undefined || disposition === 'completed') &&
       heard.length > 0 &&
+      // A no to passing it along keeps their words from the summary model too.
+      !passAlongDeclined(call.script, turns ?? []) &&
       (!isCallFollowthroughEnabled() ||
         classifyAnsweredCall(heard, durationSeconds) === 'answered');
     let analysis: SuperhumanCallResult | null = null;
@@ -362,13 +434,11 @@ async function reportCall(
     }
 
     const request = toOnBehalfCallRequest(call);
-    let outcome = buildCallOutcome(
-      call,
-      turns,
-      analysis,
-      disposition,
-      durationSeconds,
-      voicemailSpoken
+    // A missed call in Ferni's words (#4468) before "I'll try again tomorrow" can follow;
+    // captureCallResult rewords it again, to the same words.
+    let outcome = spokenOutcome(
+      buildCallOutcome(call, turns, analysis, disposition, durationSeconds, voicemailSpoken),
+      call.contact.name
     );
     const followthrough = isCallFollowthroughEnabled();
     const heardAs = followthrough ? classifyAnsweredCall(heard, durationSeconds) : 'answered';
@@ -392,7 +462,7 @@ async function reportCall(
         outcome = {
           ...outcome,
           outcome: `${said} I'll try again tomorrow.`,
-          callbackRequired: false,
+          ...retryOffer(false),
         };
       }
     }

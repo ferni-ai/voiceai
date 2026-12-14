@@ -1,17 +1,6 @@
 /**
- * Voice Agent Session Init Handler
- *
- * Handles session initialization:
- * - State resets (handoff, catchphrase, conversation)
- * - Session services creation
- * - Trust profiles loading
- * - Superhuman intelligence loading
- * - First taste trial status
- * - User data object creation
- * - A/B testing assignment
- * - Auto-optimizer session start
- *
- * Extracted from voice-agent.ts to reduce file size and improve maintainability.
+ * Voice Agent Session Init Handler — initializes per-session state, services,
+ * trust/superhuman profiles, trial status, userData, A/B assignment, and optimizer.
  *
  * @module voice-agent/session-init-handler
  */
@@ -33,7 +22,15 @@ import {
 import { onSessionStart as loadTrustProfiles } from '../../services/trust-systems/index.js';
 import { resetCatchphraseTracking } from '../../speech/response-naturalness.js';
 import { abTestingService } from '../../tools/ab-testing.js';
-import { resetHandoffState, resetMetPersonas, setCurrentAgent } from '../../tools/handoff/index.js';
+import {
+  clearSession as clearUnifiedHandoffSession,
+  setCurrentAgent as setUnifiedCurrentAgent,
+} from '../../handoff/unified-state.js';
+import {
+  getSessionState,
+  removeSessionState,
+  setCurrentAgentSession,
+} from '../../tools/handoff/index.js';
 import { autoOptimizer } from '../../tools/optimization/auto-optimizer.js';
 import { patternAnalyzer } from '../../tools/optimization/pattern-analyzer.js';
 import { startPeriodicSync } from './periodic-sync-handler.js';
@@ -225,15 +222,11 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
 
   diag.session('Step 2: Creating session services');
 
-  // ================================================================
-  // RESET STATE FOR NEW SESSION
-  // ================================================================
-  resetHandoffState();
-  resetMetPersonas(); // Reset "first meeting" tracking for natural greetings
-
-  // BUG FIX: Set the current agent to the requested persona, not default 'ferni'
-  // This ensures handoff state starts with the correct persona (e.g., Peter if user selected Peter)
-  setCurrentAgent(sessionPersona.id as AgentId);
+  // Session-scoped handoff init (isolated per call so concurrent calls never wipe each other)
+  clearUnifiedHandoffSession(sessionId);
+  setUnifiedCurrentAgent(sessionId, sessionPersona.id);
+  removeSessionState(sessionId);
+  setCurrentAgentSession(getSessionState(sessionId), sessionPersona.id as AgentId);
 
   // Notify frontend of state reset
   // Note: room may be a RoomAdapter (publishData at top level) or raw Room (publishData on localParticipant)
@@ -321,6 +314,7 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
     tier: subscriptionTier,
   });
 
+  if (userId) bindSessionUser(sessionId, userId); // before any write: every hold reads it
   // ================================================================
   // CREATE SESSION SERVICES
   // FIX: Pass userName so it gets saved to Firestore profile!
@@ -415,11 +409,11 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
         (async () => {
           try {
             // Use firebase-admin directly (same pattern as humanization/persistence.ts)
-            const admin = (await import('firebase-admin')).default;
+            const { getApps, initializeApp } = await import('firebase-admin/app');
 
             // Initialize Firebase Admin if not already done
-            if (admin.apps.length === 0) {
-              admin.initializeApp();
+            if (getApps().length === 0) {
+              initializeApp();
             }
             const db = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
 
@@ -661,7 +655,6 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
                     diag.session('🔮 Proactive insight: commitments due soon', {
                       userId,
                       dueCount: dueCommitments.length,
-                      commitments: dueCommitments.map((c) => c.description.slice(0, 50)),
                     });
                   }
                 }
@@ -685,7 +678,7 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
                   const frequentTopics = profile.recentTopics.filter((t) => t.frequency >= 3);
                   if (frequentTopics.length > 0) {
                     diag.debug('Frequent topics identified for conversation continuity', {
-                      topics: frequentTopics.map((t) => t.topic),
+                      topicCount: frequentTopics.length,
                     });
                   }
                 }
@@ -1210,7 +1203,6 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
   // ====== PERIODIC SYNC: deep understanding saved during long sessions (every 5 minutes) ======
   let stopSync: (() => void) | null = null;
   if (userId) {
-    bindSessionUser(sessionId, userId); // MINOR_CARE: userHeld(userId) follows this session's hold
     stopSync = startPeriodicSync(sessionId, userId);
     diag.session('🔄 Periodic deep understanding sync started', { sessionId, userId });
   }

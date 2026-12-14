@@ -126,6 +126,7 @@ export function callStatusOf(
     .sort((a, b) => time(b.capturedAt) - time(a.capturedAt))[0];
   if (result) {
     const status = (result.outcome as { status?: unknown } | undefined)?.status;
+    if (status === 'unconfirmed') return { state: 'unknown' }; // no word on how it went
     return { state: status === 'completed' ? 'completed' : 'failed' };
   }
   const last = calls.sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
@@ -138,7 +139,7 @@ export function callStatusOf(
  * where that call stands; completed calls are left out (they may be asked
  * about). One read, and only when a statement names a call. Never throws.
  */
-export async function ferniCallsFor(
+async function ferniCallsFor(
   userId: string,
   statements: readonly string[],
   now = Date.now(),
@@ -183,7 +184,7 @@ export async function requestedCallStatus(
 }
 
 /** What the model is told about a call it might otherwise ask how it went. */
-export function callStatusNote(call: FerniCall): string {
+function callStatusNote(call: FerniCall): string {
   if (call.state === 'held') {
     return `Ferni was asked to make this call and it has not happened yet: it is set for ${call.when ?? 'later'} their time. Do not ask how it went or talk as if it happened; at most say when it is set.`;
   }

@@ -1,34 +1,18 @@
-/**
- * Calendar Bridge Service
- *
- * Unified bridge that ensures ALL schedulable items appear on the user's calendar.
- * This is a "Better than Human" capability - no human assistant could consistently
- * sync reminders, tasks, appointments, and scheduled messages to a single calendar view.
- *
- * Supported item types:
- * - Reminders (from reminder-scheduler)
- * - Scheduled messages (text, email, call)
- * - Appointments (doctor, dentist, salon, etc.)
- * - Tasks (high-priority only)
- *
- * Each item creates a calendar event with appropriate:
- * - Title prefix (🔔 Reminder, 📱 Text, 📧 Email, 📞 Call, 🩺 Appointment, ✅ Task)
- * - Description with context
- * - Appropriate duration
- * - Category for filtering
- */
+/** Calendar Bridge Service: syncs reminders, tasks, appointments, and scheduled messages to calendar. */
 
 import { getLogger } from '../../utils/safe-logger.js';
 import {
-  createEvent,
-  deleteEvent,
-  updateEvent,
   findFreeTimeSlots,
   getEventsForDay,
   type CreateEventInput,
   type CalendarEvent,
   type TimeSlot,
 } from './calendar-service.js';
+import {
+  gatedCalendarCreate as createEvent,
+  gatedCalendarDelete as deleteEvent,
+  gatedCalendarUpdate as updateEvent,
+} from '../actions/index.js';
 
 const log = getLogger();
 
@@ -213,7 +197,7 @@ export async function createCalendarSyncedItem(
     {
       userId,
       type,
-      title,
+      titleLength: title.length,
       scheduledFor: scheduledFor.toISOString(),
       externalId,
     },
@@ -285,7 +269,7 @@ export async function createCalendarSyncedItem(
     const calendarEvent = await createEvent(userId, eventInput);
 
     if (!calendarEvent) {
-      log.error({ userId, type, title }, '❌ Calendar bridge: failed to create calendar event');
+      log.error({ userId, type, titleLength: title.length }, '❌ Calendar bridge: create failed');
       return {
         success: false,
         externalId,
@@ -316,7 +300,7 @@ export async function createCalendarSyncedItem(
     };
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : String(error);
-    log.error({ error: errorMsg, userId, type, title }, '❌ Calendar bridge: error');
+    log.error({ error: errorMsg, userId, type, titleLength: title.length }, 'Calendar sync failed');
     return {
       success: false,
       externalId,

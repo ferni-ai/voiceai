@@ -8,6 +8,7 @@
  */
 
 import type { ServerResponse } from 'http';
+import { ontologyConceptEvolutionEnabled } from '../../memory/ontology/use-cases/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 
@@ -19,6 +20,8 @@ export async function handleKnowledgeGraphInsights(res: ServerResponse): Promise
   try {
     log.info('Running knowledge graph insight generation job (Cloud Scheduler)');
 
+    // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
+    await import('../../services/outreach/minor-care-background-read.js');
     const { InsightGenerationJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
 
     const job = new InsightGenerationJob();
@@ -60,6 +63,8 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
   try {
     log.info('Running knowledge graph consolidation job (Cloud Scheduler)');
 
+    // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
+    await import('../../services/outreach/minor-care-background-read.js');
     const { ConsolidationJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
 
     const job = new ConsolidationJob();
@@ -70,8 +75,57 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
       archiveThreshold: 0.05,
     });
 
+    let conceptEvolution: {
+      readonly clustersEvaluated: number;
+      readonly promotedGlobalCount: number;
+      readonly mergedCount: number;
+    } | null = null;
+    if (ontologyConceptEvolutionEnabled()) {
+      try {
+        const [
+          { getAdminFirestore },
+          { firestoreOntologyConceptStore },
+          { runWeeklyConceptEvolution },
+          { loadUserConceptObservations },
+        ] = await Promise.all([
+          import('../../utils/firebase-admin-app.js'),
+          import('../../memory/ontology/adapters/firestore/index.js'),
+          import('../../memory/ontology/use-cases/index.js'),
+          import('./ontology-job-mappers.js'),
+        ]);
+        const adminDb = getAdminFirestore();
+        const conceptStore = firestoreOntologyConceptStore(adminDb);
+        const observations = [];
+        const userIds = Array.isArray(result.processedUserIds) ? result.processedUserIds : [];
+        for (const uid of userIds) {
+          try {
+            observations.push(...(await loadUserConceptObservations(adminDb, uid)));
+          } catch (userReadErr) {
+            log.warn(
+              { error: userReadErr instanceof Error ? userReadErr.message : 'unknown' },
+              'Skipped ontology concept observations for user after read error'
+            );
+          }
+        }
+        const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations });
+        if (evoResult.ok) {
+          conceptEvolution = {
+            clustersEvaluated: evoResult.clustersEvaluated,
+            promotedGlobalCount: evoResult.promotedGlobalCount,
+            mergedCount: evoResult.mergedCount,
+          };
+        }
+      } catch (evoError) {
+        log.warn(
+          { error: evoError instanceof Error ? evoError.message : 'unknown' },
+          'Ontology concept evolution hook skipped after error'
+        );
+      }
+    }
+
     const durationMs = Date.now() - startTime;
-    log.info({ ...result, durationMs }, 'Knowledge graph consolidation completed');
+    const { processedUserIds: _processedUserIds, ...logStats } = result;
+    log.info({ ...logStats, durationMs }, 'Knowledge graph consolidation completed');
 
     sendJson(res, 200, {
       success: true,
@@ -80,6 +134,7 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
         processedUsers: result.processedUsers,
         entitiesMerged: result.entitiesMerged,
         entitiesDecayed: result.entitiesDecayed,
+        ...(conceptEvolution ? { conceptEvolution } : {}),
       },
       durationMs,
       timestamp: new Date().toISOString(),
@@ -102,6 +157,8 @@ export async function handleKnowledgeGraphThreadMaintenance(res: ServerResponse)
   try {
     log.info('Running knowledge graph thread maintenance job (Cloud Scheduler)');
 
+    // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
+    await import('../../services/outreach/minor-care-background-read.js');
     const { ThreadMaintenanceJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
 
     const job = new ThreadMaintenanceJob();
@@ -143,6 +200,8 @@ export async function handleKnowledgeGraphEntityDecay(res: ServerResponse): Prom
   try {
     log.info('Running knowledge graph entity decay job (Cloud Scheduler)');
 
+    // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
+    await import('../../services/outreach/minor-care-background-read.js');
     const { EntityDecayJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
 
     const job = new EntityDecayJob();

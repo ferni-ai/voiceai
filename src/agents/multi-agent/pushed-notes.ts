@@ -6,7 +6,8 @@
  * correlations note) sat ahead of it.
  *
  * Safety notes are the ones marked by safety-note.ts (carriesSafety). They go
- * first, in full; the other notes keep their order and get what budget is
+ * last, in full, and the crisis override ("Do NOT deviate") is last of all, so
+ * nothing follows it. The other notes keep their order and get what budget is
  * left. A turn with no safety note is cut exactly as before.
  *
  * Nor is it lost later (#2642): safety notes still waiting are carried into the
@@ -14,6 +15,11 @@
  *
  * @module agents/multi-agent/pushed-notes
  */
+import {
+  memoryFreeText,
+  withoutMemoryFreeText,
+} from '../processors/turn-processor/crisis-memory-recall.js';
+import { carriesCrisisOverride, carriesSafety } from '../processors/turn-processor/safety-note.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { MAX_PUSHED_CONTEXT_CHARS } from './turn-context-header.js';
 
@@ -22,17 +28,41 @@ const log = createLogger({ module: 'PushedNotes' });
 export interface TurnNote {
   /** It carries crisis or safety guidance (safety-note.ts carriesSafety). */
   safety?: boolean;
+  /** It is the crisis override (safety-note.ts carriesCrisisOverride), which always goes last. */
+  override?: boolean;
   text: string;
+  /** Its text without recalled memory, when it carries some (CRISIS_NO_MEMORY_RECALL). */
+  bare?: string;
 }
 
-/** The safety guidance among these notes, whole, in order. */
+/** The notes a turn's context build wrote, in order, empty ones left out. */
+export function turnNotesOf(items: readonly unknown[]): TurnNote[] {
+  return items
+    .map((item) => {
+      const bare = memoryFreeText(item as never)?.trim();
+      return {
+        safety: carriesSafety(item as never),
+        override: carriesCrisisOverride(item as never),
+        text: (item as { textContent?: string }).textContent?.trim() ?? '',
+        ...(bare !== undefined && { bare }),
+      };
+    })
+    .filter((note) => note.text !== '');
+}
+
+/** The safety notes among these, in order, with the crisis override moved last. */
+const safetyNotes = (notes: readonly TurnNote[]): TurnNote[] => {
+  const safety = notes.filter((note) => note.safety);
+  return [...safety.filter((note) => !note.override), ...safety.filter((note) => note.override)];
+};
+
+/** The safety guidance among these notes, whole, the crisis override last. */
 export const safetyText = (notes: readonly TurnNote[]): string =>
-  notes
-    .filter((note) => note.safety)
+  safetyNotes(notes)
     .map((note) => note.text)
     .join('\n\n');
 
-/** The body of the pushed note: safety notes first and whole, the rest cut to the budget left. */
+/** The body of the pushed note: the rest cut to the budget left, then safety notes whole, override last. */
 export function pushedNotesText(
   notes: readonly TurnNote[],
   maxChars = MAX_PUSHED_CONTEXT_CHARS
@@ -51,14 +81,26 @@ export function pushedNotesText(
       'Safety notes exceed the pushed-note cap; kept whole'
     );
   }
-  return rest && room > 0 ? `${kept}\n\n${rest.slice(0, room)}` : kept;
+  return rest && room > 0 ? `${rest.slice(0, room)}\n\n${kept}` : kept;
+}
+
+/** The pushed note's body without recalled memory; undefined when no note carries any. */
+export function memoryFreeNotesText(
+  notes: readonly TurnNote[],
+  maxChars = MAX_PUSHED_CONTEXT_CHARS
+): string | undefined {
+  if (!notes.some((note) => note.bare !== undefined)) return undefined;
+  const bare = notes.map((note) => (note.bare === undefined ? note : { ...note, text: note.bare }));
+  return pushedNotesText(
+    bare.filter((note) => note.text !== ''),
+    maxChars
+  );
 }
 
 /** The safety notes still waiting go ahead of a later note's, each once (#2642). */
-export function withHeldSafety(held: readonly string[], notes: readonly TurnNote[]): TurnNote[] {
+export function withHeldSafety(held: readonly TurnNote[], notes: readonly TurnNote[]): TurnNote[] {
   const fresh = new Set(notes.filter((note) => note.safety).map((note) => note.text));
-  const carried = held.filter((text) => !fresh.has(text)).map((text) => ({ safety: true, text }));
-  return [...carried, ...notes];
+  return [...held.filter((note) => !fresh.has(note.text)), ...notes];
 }
 
 /** The key, in a pushed note's `extra`, of its safety guidance, whole. */
@@ -76,5 +118,7 @@ export function safetyOnlyNote<T extends { extra?: Record<string, unknown> }>(
   const safety = note.extra?.[TURN_CONTEXT_SAFETY];
   if (typeof safety !== 'string' || safety === '') return undefined;
   const copy = Object.create(Object.getPrototypeOf(note) as object) as T;
-  return Object.assign(copy, note, { content: [`${header}\n${safety}`] });
+  // Cut to its safety part, it no longer carries the memory-free text (crisis-memory-recall.ts).
+  const extra = withoutMemoryFreeText(note.extra);
+  return Object.assign(copy, note, { content: [`${header}\n${safety}`], extra });
 }

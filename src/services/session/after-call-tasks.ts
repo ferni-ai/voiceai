@@ -16,9 +16,10 @@
  * @module services/session/after-call-tasks
  */
 import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
+import { postCallCrisisHeld } from '../../utils/crisis-memory-hold.js';
+import { careHolds, heldReadsSettled, userHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { memoryHeld } from '../../utils/minor-care.js';
-import { sexualReadsSettled } from '../../utils/sexual-topic-hold.js';
+import { noteSessionEnded } from '../../utils/write-hold.js';
 
 const log = createLogger({ module: 'after-call-tasks' });
 
@@ -75,6 +76,22 @@ export function pendingAfterCallTasks(): number {
   return inFlight.size;
 }
 
+/**
+ * Track standalone post-call async work (such as life-ledger flush on Close) so
+ * pendingAfterCallTasks() and drainAfterCallTasks() wait for it before process exit (#4846).
+ */
+export function trackAfterCallWork(name: string, work: Promise<unknown>, sessionId?: string): void {
+  const settled = work.then(
+    () => undefined,
+    (error: unknown) => {
+      const errorKind = error instanceof Error ? error.name : typeof error;
+      log.warn({ task: name, sessionId, errorKind }, 'Tracked after-call work failed');
+    }
+  );
+  inFlight.add(settled);
+  void settled.finally(() => inFlight.delete(settled));
+}
+
 async function runOne(
   name: string,
   { task, timeoutMs }: Registered,
@@ -107,23 +124,39 @@ async function runOne(
 
 /**
  * Starts every registered task for this call and returns without waiting. A read of the last
- * turn still running (SEXUAL_TOPIC_BOUNDARY) is waited for first, counted as a pending task.
+ * turn still running (SEXUAL_TOPIC_BOUNDARY, crisis) is waited for first, as a pending task.
  */
 export function runAfterCallTasks(ctx: AfterCallContext): void {
-  const reading = sexualReadsSettled(ctx.sessionId);
+  // A crisis call's owner stays held for its grace (write-hold.ts). It must never stop the tasks.
+  try {
+    noteSessionEnded(ctx.sessionId, ctx.userId);
+  } catch (error) {
+    const kind = error instanceof Error ? error.name : typeof error;
+    log.warn({ errorKind: kind }, 'Write-hold call end not noted');
+  }
+  const reading = heldReadsSettled(ctx.sessionId);
   if (!reading) return startAfterCallTasks(ctx);
-  const p = reading.then(() => startAfterCallTasks(ctx));
+  const askedAt = Date.now();
+  const p = reading.then(() => startAfterCallTasks(ctx, Date.now() - askedAt));
   inFlight.add(p);
   void p.finally(() => inFlight.delete(p));
 }
 
-function startAfterCallTasks(ctx: AfterCallContext): void {
+/**
+ * Logs "After-call tasks started" with `afterReadMs` when they waited for the last turn's read
+ * (the late start a worker's shutdown must still wait for; drainAfterCallTasks), so it shows.
+ */
+function startAfterCallTasks(ctx: AfterCallContext, afterReadMs?: number): void {
+  const late = afterReadMs !== undefined ? { afterReadMs } : {};
   // MINOR_CARE=on: nothing about a caller under 18 (not a verified owner) is extracted or kept;
-  // SEXUAL_TOPIC_BOUNDARY=on: nor from a call held for a sexual topic.
-  if (memoryHeld(ctx.sessionId)) {
-    log.info({ sessionId: ctx.sessionId, skipped: tasks.size }, 'After-call tasks held');
+  // SEXUAL_TOPIC_BOUNDARY=on: nor from a call held for a sexual topic; nor after a crisis read
+  // (CRISIS_POST_CALL_CONFIRM=on allows benign eased/released lone reads to keep post-call tasks).
+  // A caller held on another call (userHeld) is held here too.
+  if (careHolds(ctx.sessionId) || postCallCrisisHeld(ctx.sessionId) || userHeld(ctx.userId)) {
+    log.info({ sessionId: ctx.sessionId, skipped: tasks.size, ...late }, 'After-call tasks held');
     return;
   }
+  log.info({ sessionId: ctx.sessionId, tasks: tasks.size, ...late }, 'After-call tasks started');
   for (const [name, reg] of tasks) {
     const p = runOne(name, reg, ctx);
     inFlight.add(p);

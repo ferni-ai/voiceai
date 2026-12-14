@@ -8,6 +8,7 @@
  * @module TurnCrisis
  */
 
+import { flagOn } from '../../../config/env-flag.js';
 import {
   agreementOutcome,
   resolveCrisisAgreementGate,
@@ -24,9 +25,10 @@ import {
   turnVerdicts,
   type CrisisGenerateFn,
 } from '../../../services/safety/crisis-classifier.js';
-import { noteCrisisRisk } from '../../../services/safety/crisis-call-risk.js';
+import { noteCrisisRisk, notePatternRisk } from '../../../services/safety/crisis-call-risk.js';
 import {
   afterCheckLoneRead,
+  readersAgree,
   noteConfirmedRisk,
   type LoneRead,
 } from '../../../services/safety/crisis-confirmed-risk.js'; // CRISIS_CONFIRMED_CALL_RISK
@@ -44,7 +46,17 @@ import {
 } from '../../../services/safety/crisis-grounded-screen.js';
 import { transferRequestIsEveryday } from '../../../services/safety/crisis-transfer-request.js';
 import { startWhoRead } from '../../../services/safety/crisis-who.js'; // THIRD_PARTY_SELF_HARM
-import { noteMeansInHandShadow } from '../../../services/safety/index.js';
+import {
+  abuseCallRisk,
+  abuseOnlyRead,
+  blockedReadGuidance,
+  noteMeansInHandShadow,
+  resolveCrisisClassifierTimeoutMs,
+  shadowPipelineGrade,
+  trackAbuseRead,
+  withAbuseRead,
+  withMinorAbuseRead,
+} from '../../../services/safety/index.js';
 import {
   resolveClassifierOnlyCheckin,
   shadowClassifierOnly,
@@ -66,6 +78,7 @@ import {
 } from '../../safety/crisis-guard.js';
 import { toGuardVoiceEmotion, type ProsodyEmotionLike } from '../../safety/crisis-shadow.js';
 import type { CrisisDetection } from '../types.js';
+import { markCrisisConfirmed, noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'TurnCrisis' });
@@ -92,6 +105,8 @@ export interface TurnCrisis {
    * soft check-in, which only the normal reply path carries.
    */
   bypassAllowed(): Promise<boolean>;
+  /** A live classifier read with no verdict (timeout, error, refusal): failed, never a none. */
+  classifierReadFailed(): Promise<boolean>;
 }
 
 /** What startTurnCrisis reads from the session's user data. */
@@ -101,13 +116,17 @@ export interface TurnCrisisUserData {
   lastAgentResponse?: string;
   /** The call's turn count: the second read's turn (crisis-second-read-turn.ts). */
   turnCount?: number;
+  /** False on the background turn's voice (turn-intelligence.ts): it never adds the caller check. */
+  voiceCallerCheck?: boolean;
 }
 
 type Settled = { crisis: CrisisDetectionResult; soft: boolean; guidance?: string };
 
 /**
  * CRISIS_CONFIRMED_CALL_RISK: a classifier-escalated turn, after the after-check read for a
- * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts).
+ * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts). A classifier crisis
+ * that stands, or steps down to crisis guidance, confirms the call, as the reply gate's stood
+ * escalation does (crisis-gate.ts): post-call memory stays held (crisis-memory-hold.ts).
  */
 async function afterCheckSettled(
   crisis: CrisisDetectionResult,
@@ -115,9 +134,11 @@ async function afterCheckSettled(
 ): Promise<Settled> {
   const read = { ...lone, source: 'pipeline' as const };
   const eased = crisis === lone.detection ? null : await afterCheckLoneRead(read);
-  if (!eased) return { crisis, soft: false };
-  if (eased.crisis) return { crisis: eased.crisis, soft: false };
-  return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  if (eased && !eased.crisis) {
+    return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  }
+  if (crisis !== lone.detection) markCrisisConfirmed(lone.call);
+  return { crisis: eased?.crisis ?? crisis, soft: false };
 }
 
 /**
@@ -162,7 +183,11 @@ export function startTurnCrisis(
   } = {}
 ): TurnCrisis {
   const voice = toGuardVoiceEmotion(userData?.voiceEmotion as ProsodyEmotionLike | undefined);
-  const crisisOptions = { recentMessages: userData?.recentTranscripts };
+  const crisisOptions = {
+    recentMessages: userData?.recentTranscripts,
+    env: options.env, // CRISIS_MEANS_IN_HAND from this turn's env, not process.env
+    ...(userData?.voiceCallerCheck === false ? { voiceCallerCheck: false } : {}),
+  };
   const found = detectCrisis(userText, voice, crisisOptions);
   // CRISIS_MEANS_IN_HAND (#2697): log the tier and form any means form would give; no read changes.
   noteMeansInHandShadow(options.sessionId, found, {
@@ -180,8 +205,13 @@ export function startTurnCrisis(
   const shouldBlock = guardFromDetection(patterns).shouldBlock;
   // A gentle 988 offer counts as a match: risk on this call, and both paths agree.
   const pattern = shouldBlock ? 'block' : patterns.isCrisis || gentle ? 'crisis' : 'none';
-  if (pattern !== 'none') noteCrisisRisk(options.sessionId); // risk on this call (crisis-call-risk.ts)
+  // ABUSE_DISCLOSURE_PATTERNS: call risk before this turn's own note (abuse-disclosure-turn.ts);
+  // someone hurting the caller and nothing else is no risk to the caller's own life.
+  const abuseOnly = abuseOnlyRead(patterns);
+  const abuseRisk = abuseCallRisk(options.sessionId, userText, pattern !== 'none' && !abuseOnly);
+  if (pattern !== 'none') notePatternRisk(options.sessionId, patterns);
   if (pattern !== 'none') noteConfirmedRisk(options.sessionId || undefined, options.env);
+  noteCrisisTurnRead(options.sessionId, userText); // read and any hold set: capture may go on
   const { env = process.env, generate } = options;
   // Only the agreement gate and a live adjudicator hold the turn for the turn's
   // other reads; a shadow adjudicator runs beside it and never delays it.
@@ -206,13 +236,20 @@ export function startTurnCrisis(
   // CRISIS_CLASSIFIER_SECOND_READ: the gate's decision for the turn (crisis-second-read-turn.ts).
   const secondRead = secondReadOf('pipeline', userData, patterns.subject);
   const run = { pattern, env, generate, scope, call, secondRead } as const;
-  const classifier = startCrisisClassifier(input, run);
+  // CRISIS_GATE_TURN_READS: the reply gate weighs this read too (crisis-gate-turn-reads.ts).
+  const readScope = scope ?? (flagOn('CRISIS_GATE_TURN_READS', env) ? call : undefined);
+  const classifier = startCrisisClassifier(input, { ...run, scope: readScope });
   const who = classifier?.mode === 'live' ? startWhoRead(input, patterns, { env, generate }) : null;
   let settled: Promise<Settled> | null = null;
   const settleTurn = (): Promise<Settled> =>
     (settled ??=
       classifier?.mode === 'live'
         ? classifier.verdict.then(async (verdict) => {
+            // CRISIS_CLASSIFIER_BLOCKED_SIGNAL: a read the provider refused is a check-in, never a
+            // quiet none, on a turn the patterns read as nothing (crisis-classifier-blocked.ts).
+            const blocked =
+              verdict || pattern !== 'none' ? null : blockedReadGuidance(call, input, env);
+            if (blocked) return { crisis: patterns, soft: true, guidance: blocked };
             // A gentle 988 offer (crisis-grounded-screen.ts), unless the classifier also reads risk.
             if (gentle && verdict?.risk !== 'imminent' && verdict?.risk !== 'crisis') {
               return { crisis: patterns, soft: true, guidance: SCREEN_GENTLE_OFFER };
@@ -238,7 +275,7 @@ export function startTurnCrisis(
               // The same light touch the reply gate gives (crisis-gate.ts): one text, one voice.
               return { crisis: patterns, soft: true, guidance: GROUNDED_LIGHT_TOUCH };
             }
-            const merged = applyClassifierVerdict(patterns, verdict);
+            const merged = applyClassifierVerdict(patterns, verdict, env);
             const crisis = who?.live
               ? await who.resolve(merged, verdict)
               : (who?.shadow(merged, verdict) ?? merged);
@@ -276,13 +313,14 @@ export function startTurnCrisis(
               log.info({ outcome, reads: verdicts.length }, 'CRISIS_AGREEMENT');
               return { crisis: patterns, soft: outcome === 'soft' };
             }
-            // Reads of this turn that agree on risk are never eased.
+            // Reads of this turn that agree on risk are never eased (every read counts here).
             if (
               verdicts.filter((v) => v?.risk === 'crisis' || v?.risk === 'imminent').length >= 2
             ) {
               softTransfer = false;
-              noteConfirmedRisk(call, env); // CRISIS_CONFIRMED_CALL_RISK: before any after-check
             }
+            // CRISIS_CONFIRMED_CALL_RISK, before any after-check: same-input runs are one reader.
+            if (readersAgree(verdicts, 'pipeline')) noteConfirmedRisk(call, env);
             // A classifier-only crisis gets a fuller second read (crisis-adjudicator.ts).
             const adjudicator = startCrisisAdjudicator(transcriptFrom(input), {
               pattern,
@@ -320,7 +358,19 @@ export function startTurnCrisis(
         env
       );
     }
-    return easingOn ? (eased ??= easeTurn(turn)) : turn;
+    const read = easingOn ? (eased ??= easeTurn(turn)) : turn;
+    // CRISIS_GRADED_RESPONSE=shadow: logs a grade; `read` passes on untouched, before the wrappers.
+    const graded = { classifier, scope: holdForReads ? scope : undefined, input, call };
+    if (first) shadowPipelineGrade(read, { ...graded, patterns, priorRisk, screened, voice }, env);
+    // MINOR_ABUSE_DISCLOSURE: a caller under 18 telling of sexual harm, after every read; no
+    // classifier read keeps 988 (minor-abuse-disclosure.ts).
+    const minorPrior = abuseOnly ? abuseRisk.riskBefore : priorRisk; // not this turn's own note
+    const minor = withMinorAbuseRead(read, call, input, { priorRisk: minorPrior, classifier }, env);
+    // ABUSE_DISCLOSURE_PATTERNS: someone hurting the caller is a safety turn, after every read,
+    // the minor's read included; its guidance yields to the minor's (turn-handler.ts).
+    const told = withAbuseRead(minor, input, abuseRisk, classifier, env);
+    // K1e: the call's outreach waits on this read, up to a first and a second classifier read.
+    return first ? trackAbuseRead(call, told, 2 * resolveCrisisClassifierTimeoutMs(env)) : told;
   };
   return {
     patterns,
@@ -329,6 +379,8 @@ export function startTurnCrisis(
     softCheck: () => settle().then((s) => s.soft),
     summary: () => settle().then((s) => crisisSummary(s.crisis, s.soft, s.guidance)),
     bypassAllowed: () => settle().then((s) => !s.soft && !hasCrisisSignal(s.crisis)),
+    classifierReadFailed: async () =>
+      classifier?.mode === 'live' && (await classifier.verdict) === null,
   };
 }
 

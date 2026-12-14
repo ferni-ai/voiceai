@@ -23,6 +23,7 @@ import type {
 } from './result-types.js';
 import { createBackgroundResult, sortResultsForDisplay } from './result-types.js';
 import { CALLER_TEXT_GUARD, reportedFromCall } from '../outreach/caller-text.js';
+import { resultFollowUp } from './call-follow-up/index.js';
 
 const log = createLogger({ module: 'UnifiedResultCapture' });
 
@@ -36,8 +37,8 @@ const resultStore = new Map<string, BackgroundResult[]>();
 // FIRESTORE OPERATIONS
 // ============================================================================
 
-/** Store a background result in Firestore */
-async function storeResult(result: BackgroundResult): Promise<void> {
+/** Store a background result in Firestore; expireAt is a Date, since a TTL policy reads only a Timestamp. */
+async function storeResult(result: BackgroundResult, expireAt?: Date): Promise<void> {
   try {
     const { getFirestoreDb } = await import('../superhuman/firestore-utils.js').catch(() => ({
       getFirestoreDb: null,
@@ -54,7 +55,7 @@ async function storeResult(result: BackgroundResult): Promise<void> {
         .doc(result.userId)
         .collection('background_results')
         .doc(result.id)
-        .set(cleanResult);
+        .set(expireAt ? { ...cleanResult, expireAt } : cleanResult);
 
       log.info(
         { userId: result.userId, resultId: result.id, type: result.type },
@@ -454,10 +455,12 @@ export async function captureBackgroundResult(params: {
   actionItems?: string[];
   requiresCallback?: boolean;
   callbackTime?: string;
+  callFollowUp?: BackgroundResult['callFollowUp']; // a call's own fields (#4468)
   relatedTaskId?: string;
   specificData?: Record<string, unknown>;
   skipPush?: boolean; // the caller tells the user its own way (one text)
   skipEmail?: boolean; // the caller sends its own; else urgent and high results are emailed
+  expireAt?: Date; // a Firestore TTL policy on background_results.expireAt deletes it then
 }): Promise<BackgroundResult> {
   const result = createBackgroundResult({
     userId: params.userId,
@@ -472,6 +475,7 @@ export async function captureBackgroundResult(params: {
     actionItems: params.actionItems || [],
     requiresCallback: params.requiresCallback || false,
     callbackTime: params.callbackTime,
+    callFollowUp: params.callFollowUp,
     relatedTaskId: params.relatedTaskId,
   });
 
@@ -486,8 +490,7 @@ export async function captureBackgroundResult(params: {
   );
 
   try {
-    // 1. Store the result
-    await storeResult(result);
+    await storeResult(result, params.expireAt); // 1. Store the result
 
     // 2. Try to send to active session
     let sentToActive = false;
@@ -555,11 +558,8 @@ export async function buildPendingResultsContext(userId: string): Promise<string
     lines.push(`### ${icon} ${result.type.replace(/_/g, ' ')}${priority}`);
     const body = [`**${result.summary}**`];
     if (result.details) body.push(result.details);
-    if (result.requiresCallback) {
-      body.push(
-        `⚠️ They want a callback${result.callbackTime ? ` around ${result.callbackTime}` : ''}`
-      );
-    }
+    const followUp = resultFollowUp(result); // a call's ask, or its retry offer (#4468)
+    if (followUp) body.push(`⚠️ ${followUp}`);
     if (result.actionItems && result.actionItems.length > 0) {
       body.push(`📝 Action items: ${result.actionItems.join(', ')}`);
     }

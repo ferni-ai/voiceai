@@ -173,11 +173,8 @@ export {
 } from './integration.js';
 
 // Advice detection (for response tracking)
-export {
-  detectAdvice,
-  trackAdviceInResponse,
-  type AdviceDetectionResult,
-} from './advice-detector.js';
+export { detectAdvice, trackAdviceInResponse } from './advice-detector.js';
+export type { AdviceDetectionResult } from './advice-patterns.js';
 
 // Enhanced person extraction (V3.1)
 export {
@@ -254,7 +251,7 @@ export {
   type OpenLoopType,
   type OpenLoopStatus,
 } from './open-loops.js';
-
+export { installForgetOpenLoopsPort } from './forget-open-loops-adapter.js';
 // Ferni Commitments - track Ferni's promises
 export {
   ferniCommitments,
@@ -283,9 +280,7 @@ export {
   findPersonByName,
   getAllPeople,
   getPeopleByRelationship,
-  getPeopleByImpact,
   getMostMentioned,
-  getRecentlyMentioned,
   recordConnection,
   getConnectionsForPerson,
   getConflicts,
@@ -308,16 +303,9 @@ export {
 export {
   temporalPatterns,
   recordSnapshot as recordTemporalSnapshot,
-  getHourlyPattern,
-  getDayPattern,
-  getSeasonalPattern,
   getTemporalContext,
-  detectAnomaly as detectTemporalAnomaly,
   formatTemporalContext,
   clearTemporalCache,
-  type HourlyPattern,
-  type DayOfWeekPattern,
-  type SeasonalPattern,
   type TemporalContext,
   type TemporalSnapshot,
 } from './temporal-patterns.js';
@@ -334,7 +322,6 @@ export {
   markPatternSurfaced,
   updateBaseline,
   getBaseline,
-  checkBaselineDeviation,
   recordTrigger,
   getTriggers,
   checkForTriggers,

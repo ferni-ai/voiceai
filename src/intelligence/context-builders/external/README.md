@@ -8,12 +8,10 @@ This folder contains builders that integrate external data - biometrics, calenda
 
 | Builder | Purpose |
 |---------|---------|
-| `biometrics.ts` | Health and biometric data |
-| `financial-prediction.ts` | Financial context and predictions |
-| `anticipation.ts` | Anticipatory awareness |
 | `personal-journey.ts` | Life journey tracking |
 | `macos-context.ts` | macOS menubar app desktop context |
 | `outbound-call-context.ts` | On-behalf call awareness |
+| `prior-call-lines.ts` | The earlier calls to that number, as the on-behalf prompt gives them (ON_BEHALF_PRIOR_CALLS) |
 | `pending-call-results.ts` | Results from pending calls |
 
 ## Integration Philosophy

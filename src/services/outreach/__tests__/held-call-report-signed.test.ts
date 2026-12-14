@@ -41,6 +41,7 @@ const createDispatch = vi.fn(
 vi.mock('livekit-server-sdk', () => ({
   RoomServiceClient: class {
     createRoom = vi.fn(async () => ({}));
+    listParticipants = vi.fn(async () => [{ kind: 4 }]); // the agent is in (agent-join.ts)
   },
   AgentDispatchClient: class {
     createDispatch = createDispatch;
@@ -49,7 +50,10 @@ vi.mock('livekit-server-sdk', () => ({
     createSipParticipant = vi.fn(async () => ({ participantId: 'PA_1' }));
   },
 }));
-vi.mock('@livekit/agents', () => ({
+// Only llm and log are stubbed; the rest is the real package, which the dispatch
+// path needs (metadata-parser -> personas -> audio -> voice.BackgroundAudioPlayer).
+vi.mock('@livekit/agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@livekit/agents')>()),
   llm: { tool: (config: Record<string, unknown>) => config },
   log: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
@@ -177,12 +181,14 @@ describe('a held on-behalf call placed by the deferred-calls job', () => {
     expect(captureCallResult).toHaveBeenCalledTimes(1);
     const [, outcome, request] = captureCallResult.mock.calls[0] as unknown as [
       string,
-      { status: string; transcriptSummary?: string },
+      { status: string; summaryUnavailable?: boolean },
       { userId: string },
     ];
     expect(request.userId).toBe('owner-1');
     expect(outcome.status).toBe('completed');
-    expect(outcome.transcriptSummary).toContain('go to church too');
+    // No model in this test: the report says so, and keeps none of their words.
+    expect(outcome.summaryUnavailable).toBe(true);
+    expect(JSON.stringify(outcome)).not.toContain('church');
     expect(callRecords()).toEqual([`owner-1/${String(JSON.parse(raw).callId)}`]);
   });
 

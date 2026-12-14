@@ -179,6 +179,14 @@ describe('Ferni resting voice: bad values fall back with a warning', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  it('treats off, none, and default sentinels as unset without warning', () => {
+    for (const sentinel of ['off', 'OFF', 'none', 'default']) {
+      expect(ferniRestingEmotion({ FERNI_VOICE_EMOTION: sentinel })).toBeUndefined();
+      expect(ferniRestingSpeed({ FERNI_VOICE_SPEED: sentinel })).toBeUndefined();
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('accepts any Sonic 3 emotion, case-insensitively', () => {
     expect(ferniRestingEmotion({ FERNI_VOICE_EMOTION: ' Excited ' })).toBe('excited');
     expect(ferniRestingEmotion({ FERNI_VOICE_EMOTION: 'grateful' })).toBe('grateful');

@@ -20,8 +20,15 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { callerText } from './caller-text.js';
 import {
+  callReportHonestOn,
+  fallbackInsights,
+  parseCallInsights,
+  summaryGuide,
+} from './call-report-honest.js';
+import {
   getOpenAIFallbackModel,
   getDefaultModel,
+  getGeminiClient,
   TEMP_REASONING,
   MAX_TOKENS_LONG,
 } from '../../config/gemini-config.js';
@@ -175,6 +182,16 @@ export async function analyzeCallTranscript(
   purpose: string,
   userName: string
 ): Promise<ConversationInsights> {
+  const insights = await readCallTranscript(transcript, purpose, userName);
+  return insights ?? fallbackInsights(transcript, purpose); // basic insights on failure
+}
+
+/** The model's read of the call, or null (logged) when no model gave one. */
+async function readCallTranscript(
+  transcript: CallTranscript,
+  purpose: string,
+  userName: string
+): Promise<ConversationInsights | null> {
   // Untrusted call content: one plain line per turn, the most recent 6000 characters
   const formattedTranscript = transcript.turns
     .map(
@@ -202,8 +219,7 @@ export async function analyzeCallTranscript(
     return insights;
   } catch (error) {
     log.error({ error: String(error), callId: transcript.callId }, 'Failed to analyze transcript');
-    // Return basic insights on failure
-    return buildFallbackInsights(transcript, purpose);
+    return null;
   }
 }
 
@@ -256,7 +272,7 @@ Focus on:
 4. Things ${userName} should follow up on
 5. Messages of love, care, or connection
 
-Be warm and human in your analysis - this is about relationships, not just information.`;
+Be warm and human in your analysis - this is about relationships, not just information.${summaryGuide(contactName, relationship, userName)}`;
 }
 
 /**
@@ -297,78 +313,33 @@ async function callLLMForAnalysis(prompt: string): Promise<ConversationInsights>
       };
       const content = data.choices[0]?.message?.content || '{}';
 
-      // Parse JSON response
-      const parsed = JSON.parse(content) as ConversationInsights;
-      return parsed;
+      // Parse JSON response (checked with CALL_REPORT_HONEST on)
+      return parseCallInsights(content);
     } catch (openaiError) {
       log.warn({ error: String(openaiError) }, 'OpenAI analysis failed, trying Gemini');
     }
   }
 
-  // Fallback to Gemini
-  const geminiKey = process.env.GOOGLE_API_KEY;
-  if (geminiKey) {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${getDefaultModel()}:generateContent?key=${geminiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: TEMP_REASONING },
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(`Gemini API error: ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      candidates: Array<{ content: { parts: Array<{ text: string }> } }>;
-    };
-    const content = data.candidates[0]?.content?.parts[0]?.text || '{}';
-
+  // Fallback: the shared Gemini client (Vertex on the configured location, not the API-key API)
+  const client = (await getGeminiClient()) as {
+    models: { generateContent: (req: unknown) => Promise<{ text?: string }> };
+  } | null;
+  if (client) {
+    const response = await client.models.generateContent({
+      model: getDefaultModel(),
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      config: { temperature: TEMP_REASONING, responseMimeType: 'application/json' },
+    });
     // Extract JSON from response (Gemini sometimes wraps in markdown)
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const jsonMatch = (response.text ?? '{}').match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       throw new Error('No JSON found in Gemini response');
     }
 
-    return JSON.parse(jsonMatch[0]) as ConversationInsights;
+    return parseCallInsights(jsonMatch[0]);
   }
 
-  throw new Error('No LLM API key available');
-}
-
-/**
- * Build fallback insights when LLM fails
- */
-function buildFallbackInsights(transcript: CallTranscript, purpose: string): ConversationInsights {
-  const turnCount = transcript.turns.length;
-  const hasRecipientTurns = transcript.turns.some((t) => t.role === 'recipient');
-
-  return {
-    summary: hasRecipientTurns
-      ? `Spoke with ${transcript.contactName} about ${purpose}.`
-      : `Called ${transcript.contactName} but couldn't have a full conversation.`,
-    detailedSummary: `Call to ${transcript.contactName} lasted ${Math.round(transcript.duration / 60)} minutes with ${turnCount} exchanges.`,
-    keyPoints: [purpose],
-    emotionalTone: {
-      recipientMood: 'unknown',
-      overallSentiment: 'neutral',
-      notableEmotions: [],
-    },
-    actionItems: [],
-    messagesForUser: [],
-    callbackRequested: false,
-    relationshipSignals: [],
-    topicsMentioned: [],
-    concernSignals: [],
-    warmthSignals: [],
-    objectiveAchieved: hasRecipientTurns,
-    callQuality: hasRecipientTurns ? 'good' : 'fair',
-  };
+  throw new Error('No LLM available for transcript analysis');
 }
 
 // ============================================================================
@@ -462,15 +433,18 @@ export async function analyzeCompletedCall(
     return null;
   }
 
-  // Analyze with LLM
-  const insights = await analyzeCallTranscript(transcript, purpose, userName);
+  // Analyze with LLM. CALL_REPORT_HONEST: no read of the call is no analysis (the lifecycle
+  // says it has no summary), and the report is the model's summary, never the template.
+  const honest = callReportHonestOn();
+  const insights = honest
+    ? await readCallTranscript(transcript, purpose, userName)
+    : await analyzeCallTranscript(transcript, purpose, userName);
+  if (!insights) return null;
 
   // Generate friendly report
-  const friendlyReport = generateFriendlyReport(
-    insights,
-    transcript.contactName,
-    transcript.relationship
-  );
+  const friendlyReport = honest
+    ? insights.summary
+    : generateFriendlyReport(insights, transcript.contactName, transcript.relationship);
 
   log.info(
     {

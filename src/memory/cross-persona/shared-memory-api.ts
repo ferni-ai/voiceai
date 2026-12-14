@@ -30,6 +30,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { rememberedSharedInsights, rememberedSharedMemories } from './remembered-shared.js';
 
 const log = createLogger({ module: 'SharedMemoryAPI' });
 
@@ -253,11 +254,10 @@ export async function getMemories(
       filtered = filtered.filter((m) => !m.lastSurfaced || m.lastSurfaced.getTime() < cutoff);
     }
 
-    // Apply limit
+    // Filter forgotten topics (FORGET_EVERY_READER) before applying limit
+    filtered = await rememberedSharedMemories(userId, filtered);
     const totalCount = filtered.length;
-    if (filters.limit && filters.limit > 0) {
-      filtered = filtered.slice(0, filters.limit);
-    }
+    if (filters.limit && filters.limit > 0) filtered = filtered.slice(0, filters.limit);
 
     return {
       memories: filtered,
@@ -397,13 +397,12 @@ export async function getInsightsForPersona(
   const key = `${userId}_${personaId}`;
   const queue = insightsQueue.get(key) || [];
 
-  // Filter out expired and already delivered
   const now = new Date();
-  const valid = queue.filter((i) => !i.delivered && (!i.expiresAt || i.expiresAt > now));
-
-  // Sort by priority (highest first)
+  const valid = await rememberedSharedInsights(
+    userId,
+    queue.filter((i) => !i.delivered && (!i.expiresAt || i.expiresAt > now))
+  );
   valid.sort((a, b) => b.priority - a.priority);
-
   return valid.slice(0, limit);
 }
 

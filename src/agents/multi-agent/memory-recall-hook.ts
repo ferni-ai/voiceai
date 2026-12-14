@@ -51,6 +51,7 @@ import {
   type RetrievalEmbedder,
   type SemanticIndex,
 } from '../../memory/recall/semantic-recall.js';
+import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
 import { firestoreRecallStore } from './recall-firestore-store.js';
 import {
   formatLedger,
@@ -70,6 +71,7 @@ import {
 } from '../personas/life-updates.js';
 import { loadRepairRecall, type RepairStore } from '../personas/friend-repair.js';
 import { growthRecallFor, withGrowth } from '../personas/persona-growth-recall.js';
+import { selfNoteSlot, type SelfNote } from './recall-note.js';
 import { checkInsWithCalls } from '../../services/outreach/call-status.js';
 import {
   coachFollowThroughMode,
@@ -83,7 +85,7 @@ import { formatPets, petsOf } from '../../memory/recall/pets.js';
 import { callLoopsRecallFor, type CallLoopsRecall } from './open-loops-recall.js';
 import { predictionCheckInFor, type PredictionCheckIn } from './prediction-check-in.js';
 import { OPENER_FOLLOW_UP_LINE, openerFollowUpEnabled } from '../../memory/recall/opener.js';
-import { takeOpenerClaim } from '../../memory/recall/opener-claim.js';
+import { openerAsked, threadInBudget } from './recall-thread-budget.js';
 import { followThroughOpenerFor, type FollowThroughOpener } from './follow-through-opener.js';
 import {
   createEpisodeRecall,
@@ -152,7 +154,8 @@ export interface MemoryRecall {
   ready: Promise<void>;
   /**
    * The recall note for this transcript, or null. Synchronous: never waits on
-   * the store. `final: false` marks an interim transcript.
+   * the store. `final: false` marks an interim transcript. FERNI_SELF_RECALL's
+   * note is not in it: takeSelfNote gives it, to send on its own.
    */
   noteFor(transcript: string, opts?: { final?: boolean }): string | null;
   /** The agent started replying: the next transcript belongs to a new user turn. */
@@ -161,6 +164,11 @@ export interface MemoryRecall {
   lastPick(): RecallPick | null;
   /** What was loaded at call start, once it is (for the name lift); undefined before. */
   snapshot(): RecallSnapshot | undefined;
+  /**
+   * FERNI_SELF_RECALL's note for the last transcript, sent on its own (turn-packet.ts
+   * sendRecall), and whether a crisis signal held it. Taken once: then empty.
+   */
+  takeSelfNote(): SelfNote;
 }
 
 /**
@@ -239,6 +247,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let allTold: LedgerFact[] = [];
   let canon: Record<string, string> = {};
   let selfNoteGiven = false;
+  const selfSlot = selfNoteSlot(deps.sessionId, selfRecall); // held on a crisis signal
   const ledger = loadLedger(
     deps.userId,
     personaId,
@@ -326,7 +335,9 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
         callerTurn++;
       }
       week.heard(text);
+      selfSlot.heard(text);
       if (!snapshot || !text) return null;
+      if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
       index?.observe(text);
       episodes?.observe(text);
       summaryRecall?.observe(text);
@@ -390,10 +401,9 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       }
       const checkIn = checkInOffered ? null : checkInNote;
       const dateNow = followUpsOffered || checkIn || flagOn('DATES_IN_HELLO') ? null : dates.note();
-      // One follow-up per call opener (opener-claim.ts): a check-in or a date in this note (with
-      // DATES_IN_HELLO only the hello's), or one the greeting already asked, leaves the thread out.
-      const greetingAsked = followUpsOffered ? undefined : takeOpenerClaim(deps.userId);
-      // The week's predictions come alone: never beside a check-in, a date or the greeting's ask.
+      // One follow-up per call opener (opener-claim.ts): a check-in, a date (with DATES_IN_HELLO
+      // only the hello's) or one already asked leaves out the week's predictions and the thread.
+      const greetingAsked = !followUpsOffered && openerAsked(deps.userId, deps.sessionId);
       const weekNow = checkIn || dateNow || greetingAsked ? null : week.note(opts.final);
       const opener =
         !followUpsOffered &&
@@ -402,15 +412,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
         !weekNow &&
         !greetingAsked &&
         threadsNow.length > 0 &&
-        (followThrough.threads() !== null || (deps.opener ?? openerFollowUpEnabled()))
+        (followThrough.threads() !== null || (deps.opener ?? openerFollowUpEnabled())) &&
+        threadInBudget(deps.sessionId) // PROACTIVE_BUDGET: last, so only a line it would ask claims
           ? OPENER_FOLLOW_UP_LINE
           : null;
-      // Once a turn, when they ask about him and something answers it.
+      // Once a turn, when they ask about him and something answers it; never on a crisis signal.
       const self =
-        selfRecall && !selfNoteGiven
+        selfRecall && !selfNoteGiven && !selfSlot.held()
           ? selfRecallNote(text, allTold, canon, { name: personaDisplayName(personaId) })
           : null;
-      if (self) selfNoteGiven = true;
+      if (selfSlot.set(self)) selfNoteGiven = true; // sent apart from the note (takeSelfNote)
       const [summary, episode] = [summaryRecall?.take(text) ?? null, episodes?.take() ?? null];
       const loopsNow = loops?.note() ?? null;
       // The same note with or without the facts: CONTEXT_PACKET labels those in the packet.
@@ -430,12 +441,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
             ? quietLedger(formatLedger(extraTold, deps.userName, Date.now(), { bridge }), text)
             : null,
           episode,
-          self,
         ]
           .filter(Boolean)
           .join('\n\n') || null;
       const note = noteWith(facts);
-      if (!note) return null;
+      if (!note && !self) return null;
       lastPick = { facts, userName: deps.userName, rest: noteWith([]) };
       followUpsOffered = true;
       if (insideJokes.length > 0) jokeOffered = true;
@@ -468,6 +478,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       );
       return note;
     },
+    takeSelfNote: () => selfSlot.take(),
     lastPick: () => lastPick,
     newTurn() {
       turnCounted = false;
@@ -483,5 +494,5 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   });
 }
 
-export { addRecallNote, type RecallAgent } from './recall-note.js';
+export { type RecallAgent } from './recall-note.js';
 export { firestoreRecallStore };

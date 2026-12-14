@@ -19,7 +19,8 @@ import type { UserProfile, VoiceSketch } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { anonymousSessionId } from './anonymous-session-id.js';
 import { phoneFromSignedDispatch } from './dispatch-phone.js';
-import { isSignedDispatch, signedClaim, trustedDeviceId } from './signed-dispatch-identity.js';
+import { formatPhoneForDisplay, isValidPhoneNumber, normalizePhoneNumber } from './phone-number.js';
+import { signedClaim, trustedDeviceId, trustedFirebaseUid } from './signed-dispatch-identity.js';
 import {
   authenticateNaturally,
   generateContextForLLM,
@@ -57,68 +58,8 @@ function getStore(): MemoryStore {
   return getDefaultStore();
 }
 
-// ============================================================================
-// PHONE NUMBER UTILITIES
-// ============================================================================
-
-/**
- * Normalize phone number to E.164 format for consistent lookup
- * Examples:
- *   +1 (555) 123-4567 → +15551234567
- *   555-123-4567 → +15551234567 (assumes US)
- *   +44 20 7946 0958 → +442079460958
- */
-export function normalizePhoneNumber(phone: string, defaultCountry = 'US'): string {
-  // Remove all non-digit characters except leading +
-  let normalized = phone.replace(/[^\d+]/g, '');
-
-  // If starts with +, it's already international
-  if (normalized.startsWith('+')) {
-    return normalized;
-  }
-
-  // Handle US numbers (default)
-  if (defaultCountry === 'US') {
-    // Remove leading 1 if present
-    if (normalized.length === 11 && normalized.startsWith('1')) {
-      normalized = normalized.substring(1);
-    }
-
-    // Add US country code
-    if (normalized.length === 10) {
-      return `+1${normalized}`;
-    }
-  }
-
-  // For other formats, just add + prefix if missing
-  return normalized.startsWith('+') ? normalized : `+${normalized}`;
-}
-
-/**
- * Validate phone number format
- */
-export function isValidPhoneNumber(phone: string): boolean {
-  const normalized = normalizePhoneNumber(phone);
-  // E.164 format: + followed by 7-15 digits
-  return /^\+\d{7,15}$/.test(normalized);
-}
-
-/**
- * Format phone number for display
- */
-export function formatPhoneForDisplay(phone: string): string {
-  const normalized = normalizePhoneNumber(phone);
-
-  // US format
-  if (normalized.startsWith('+1') && normalized.length === 12) {
-    const area = normalized.substring(2, 5);
-    const prefix = normalized.substring(5, 8);
-    const line = normalized.substring(8, 12);
-    return `(${area}) ${prefix}-${line}`;
-  }
-
-  return normalized;
-}
+// Phone helpers live in ./phone-number.ts; re-exported here for existing importers.
+export { formatPhoneForDisplay, isValidPhoneNumber, normalizePhoneNumber };
 
 // ============================================================================
 // USER IDENTIFICATION
@@ -356,77 +297,11 @@ export async function identifyFromMetadata(
     };
   }
 
-  // Priority 2: Firebase UID, verified by /token (primary identifier for web users)
-  const firebaseUid = metadata.firebase_uid || metadata.firebaseUid;
-  if (firebaseUid && typeof firebaseUid === 'string') {
+  // Priority 2: Firebase UID (verified by /token; #1212 requires signed dispatch when flag is on)
+  const firebaseUid = trustedFirebaseUid(metadata);
+  if (firebaseUid) {
     const store = getStore();
-    let profile = await store.getProfile(firebaseUid);
-
-    // AUTO-MIGRATION, signed dispatch only: /token copies device_id from its query string
-    const deviceId = metadata.device_id || metadata.deviceId;
-    if (!profile && deviceId && typeof deviceId === 'string' && isSignedDispatch(metadata)) {
-      const deviceUserId = `device:${deviceId}`;
-      const deviceProfile = await store.getProfile(deviceUserId);
-
-      if (deviceProfile && deviceProfile.totalConversations > 0) {
-        // Found a legacy device profile - migrate it!
-        getLogger().info(
-          {
-            firebaseUid: `${firebaseUid.slice(0, 8)}...`,
-            deviceId: `${deviceId.slice(0, 12)}...`,
-            conversations: deviceProfile.totalConversations,
-            name: deviceProfile.name || '(none)',
-          },
-          '🔄 AUTO-MIGRATION: Migrating device profile to Firebase UID'
-        );
-
-        try {
-          const { migrateUserData } = await import('../user-migration.js');
-          const result = await migrateUserData({
-            deviceId: deviceUserId,
-            firebaseUid,
-            displayName: deviceProfile.name,
-            email: deviceProfile.contactInfo?.email,
-          });
-
-          if (result.success) {
-            // Re-fetch the newly migrated profile
-            profile = await store.getProfile(firebaseUid);
-            getLogger().info(
-              {
-                firebaseUid: `${firebaseUid.slice(0, 8)}...`,
-                conversations: result.conversationsMigrated,
-                memories: result.memoriesMigrated,
-                action: result.profileAction,
-              },
-              '✅ AUTO-MIGRATION: Successfully migrated device profile'
-            );
-
-            // Also run comprehensive subcollection linking (catches any collections the old migration missed)
-            try {
-              const { autoLinkOnAuth } = await import('./identity-linking.js');
-              await autoLinkOnAuth(deviceId, firebaseUid);
-            } catch (linkError) {
-              // Non-fatal - old migration already handled the critical data
-              getLogger().debug(
-                { error: String(linkError) },
-                'Comprehensive identity linking failed (non-fatal)'
-              );
-            }
-          } else {
-            getLogger().warn(
-              { firebaseUid: `${firebaseUid.slice(0, 8)}...`, error: result.error },
-              '⚠️ AUTO-MIGRATION: Migration failed, continuing with new profile'
-            );
-          }
-        } catch (migrationError) {
-          getLogger().error(
-            { error: String(migrationError), firebaseUid: `${firebaseUid.slice(0, 8)}...` },
-            '❌ AUTO-MIGRATION: Error during migration (continuing with new profile)'
-          );
-        }
-      }
-    }
+    const profile = await store.getProfile(firebaseUid);
 
     return {
       userId: createUserId(firebaseUid),

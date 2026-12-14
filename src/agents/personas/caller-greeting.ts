@@ -28,6 +28,7 @@
  */
 
 import { contentWords } from '../../memory/recall/session-recall.js';
+import { listedNow } from '../../config/seth-teammate.js';
 import { DISPLAY_NAMES } from '../../personas/persona-ids.js';
 
 const GREETING_WORDS = new Set(
@@ -47,7 +48,11 @@ const NOT_A_NAME = new Set(
 const ASKS_WHO_OR_IF_THERE =
   /\bwho(?:'s| is| am i| are you)\b|\bis (?:that|this|it) you\b|\b(?:are )?you (?:back|there|still there|here)\b|\bwhat(?:'s| is) your name\b|\bwhat should i call you\b/i;
 
-const PERSONA_NAMES = Object.values(DISPLAY_NAMES).map((n) => n.split(' ')[0].toLowerCase());
+/** First names a caller can greet; Seth only while his gate is open, so "Seth." stays a caller's name. */
+const personaNames = (): string[] =>
+  Object.entries(DISPLAY_NAMES)
+    .filter(([id]) => listedNow(id))
+    .map(([, n]) => n.split(' ')[0].toLowerCase());
 
 /** One edit apart at most (a letter added, dropped or changed). */
 function nearly(a: string, b: string): boolean {
@@ -62,7 +67,7 @@ function nearly(a: string, b: string): boolean {
 export function isVocative(word: string): boolean {
   const w = word.toLowerCase();
   if (/^fern(?:i|ie|ee|ey|y|eh|ay)?$/.test(w)) return true; // STT's Ferni, two letters off too
-  return w.length >= 4 && PERSONA_NAMES.some((name) => nearly(w, name));
+  return w.length >= 4 && personaNames().some((name) => nearly(w, name));
 }
 
 /** The question's content words, without the name it greets ("Hey Sam, ..."). */
@@ -84,12 +89,16 @@ function ownName(words: string[], i: number, asked: Set<string>): boolean {
   );
 }
 
+/** Every word of `text` in order, short ones included: "a new job" -> a, new, job. */
+const wordsInOrder = (text: string): string[] =>
+  text.replace(/’/g, "'").match(/\p{L}[\p{L}']*/gu) ?? [];
+
 /** What a turn made only of hello words does: greet, say who it is, or neither (null). */
 function helloShape(
   said: string,
   asked: Set<string>
 ): { greets: boolean; saysWho: boolean } | null {
-  const words = said.replace(/’/g, "'").match(/\p{L}[\p{L}']*/gu) ?? [];
+  const words = wordsInOrder(said);
   let [greets, saysWho, fillers] = [false, false, 0];
   for (let i = 0; i < words.length; i++) {
     const w = words[i].toLowerCase();
@@ -136,6 +145,27 @@ export function sharedWords(a: string, b: string, exclude: string[] = []): strin
     !SMALL_WORDS.has(w) && !GREETING_WORDS.has(w) && !isVocative(w) && !skip.has(stem(w));
   const inB = new Set([...contentWords(b)].filter(keep).map(stem));
   return [...contentWords(a)].filter((w) => keep(w) && inB.has(stem(w)));
+}
+
+/**
+ * Two different words of `shared` stand side by side in both `a` and `b`: a phrase the
+ * lines share ("a new job" / "the new job"), not two words each uses apart ("start of a
+ * new month" / "started a new job"). Order doesn't matter ("start school" / "school start").
+ */
+export function sharePhrase(a: string, b: string, shared: string[]): boolean {
+  const wanted = new Set(shared.map((w) => stem(w.toLowerCase())));
+  const pairs = (text: string): Set<string> => {
+    const stems = wordsInOrder(text).map((w) => stem(w.toLowerCase().replace(/'s$/, '')));
+    const found = new Set<string>();
+    for (let i = 1; i < stems.length; i++) {
+      const [before, word] = [stems[i - 1], stems[i]];
+      if (before !== word && wanted.has(before) && wanted.has(word))
+        found.add([before, word].sort().join(' '));
+    }
+    return found;
+  };
+  const inB = pairs(b);
+  return [...pairs(a)].some((pair) => inB.has(pair));
 }
 
 /** How they say they are: "doing well", "I'm doing great" (#2414). */

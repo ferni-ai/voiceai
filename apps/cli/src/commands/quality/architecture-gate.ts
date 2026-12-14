@@ -23,6 +23,7 @@ import { dirname, join, relative, resolve } from 'path';
 import ts from 'typescript';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { CONTEXTS, LAYER_MAP, type Context, type Layer } from './architecture-layers.js';
+import { actionGateBypassGate } from './action-gate-bypass.js';
 import { kernelDuplicateGate } from './kernel-duplicates.js';
 import { basePathOf, diffAgainstBase, listAtBase, readAtBase, resolveBase, type BaseDiff } from './merge-base.js';
 
@@ -97,7 +98,7 @@ export function gitTree(base: string, root: string): SourceTree {
   return { files, read: (f) => texts.get(f) ?? '', isFile: (f) => present.has(f) };
 }
 
-function resolveSpec(root: string, from: string, spec: string, isFile: (file: string) => boolean): string | null {
+export function resolveSpec(root: string, from: string, spec: string, isFile: (file: string) => boolean): string | null {
   if (!spec.startsWith('.')) return null;
   const base = relative(root, resolve(root, dirname(from), spec)).replace(/\.(js|ts|mjs|cjs)$/, '');
   return [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`, base].find(isFile) ?? null;
@@ -406,6 +407,7 @@ function main(args: string[]): void {
   say(`${board}\n\nScanned ${graph.files.length} files, ${graph.edges.length} imports in ${Date.now() - started} ms.`);
   const isKernel = (f: string): boolean => placementOf(f)?.layer === 'L2';
   const kernelFailed = kernelDuplicateGate(root, graph.files, isKernel, args, say);
+  const bypassFailed = actionGateBypassGate(root, graph.files, args, say);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Architecture gate\n\n${board}\n`);
 
   const base = resolveBase(root);
@@ -436,7 +438,7 @@ function main(args: string[]): void {
     say('\nLayer map: apps/cli/src/commands/quality/architecture-layers.ts (owners review changes to it).');
     process.exit(1);
   }
-  if (kernelFailed) process.exit(1);
+  if (kernelFailed || bypassFailed) process.exit(1);
   const updated = args.includes('--update') && scored ? ` ${scored.fixed} fixed edge(s) removed from the scoreboard.` : '';
   say(`\n✅ No architecture violations added${warnings.length > 0 ? ' (warnings above)' : ''}.${updated}`);
 }

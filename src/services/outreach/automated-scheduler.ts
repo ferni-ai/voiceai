@@ -39,7 +39,9 @@ import {
 import { dailyCheckIn } from './proactive-channels/daily-checkin.js';
 import { blocksGenericCheckIns } from './grounded-checkin.js';
 import { pushInAppIfOn } from './in-app-push.js';
+import { claimDailySend, releaseDailySend } from './daily-send-claim.js';
 import { skipReasonCounts, type SchedulerResult } from './scheduler-report.js';
+import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
 
 const log = createLogger({ module: 'AutomatedScheduler' });
 
@@ -223,30 +225,36 @@ async function processCandidate(
   }
 
   // Generate personalized content (allowlisted users: the proactive writer)
-  const content = proactive
+  const rawContent = proactive
     ? await proactive.content()
     : await generatePersonalizedContent(userContext, outreachType, channel);
+  const compileCh = channel === 'voice_call' ? 'voicemail' : channel;
+  const content = isOutreachVoiceCompilerOn()
+    ? {
+        ...rawContent,
+        text: compileOutreachMessage({
+          personaId: rawContent.personaId,
+          channel: compileCh,
+          surface: 'daily-outreach',
+          draft: rawContent.text,
+          userName: name,
+        }).text,
+      }
+    : rawContent;
 
-  // Send the outreach
-  const deliveryResult = await deliver({
-    userId,
-    channel,
-    content,
-    email,
-    phone,
-    outreachType,
-  });
+  // A retried run must not send twice (daily-send-claim.ts).
+  const claim = await claimDailySend(userId, now);
+  if (claim !== 'claimed') return { sent: false, reason: claim };
 
-  await proactive?.done(outreachType, deliveryResult.success);
+  const deliveryResult = await deliver({ userId, channel, content, email, phone, outreachType });
+  // Recorded before any other await: a run cut off after this holds them on a retry.
+  const sent = deliveryResult.success;
+  if (sent) await recordOutreachSent(userId, channel, outreachType, candidate.unanswered + 1);
+  else await releaseDailySend(userId, now);
+
+  await proactive?.done(outreachType, sent);
   await pushInAppIfOn(userId, deliveryResult, { ...content, kind: outreachType });
-
-  if (deliveryResult.success) {
-    // Record that we sent outreach
-    await recordOutreachSent(userId, channel, outreachType, candidate.unanswered + 1);
-    return { sent: true, channel, outreachType };
-  }
-
-  return { sent: false, reason: deliveryResult.error };
+  return sent ? { sent, channel, outreachType } : { sent, reason: deliveryResult.error };
 }
 
 // ============================================================================
@@ -452,13 +460,7 @@ export function isInQuietHours(candidate: UserOutreachCandidate): boolean {
   return quietWithSaved(new Date(), window, [zone], candidate);
 }
 
-// ============================================================================
 // RECORD KEEPING
-// ============================================================================
-
-/**
- * Record that outreach was sent
- */
 async function recordOutreachSent(
   userId: string,
   channel: DeliveryChannel,
@@ -480,10 +482,7 @@ async function recordOutreachSent(
   }
 }
 
-// ============================================================================
 // CLOUD SCHEDULER ENDPOINT
-// ============================================================================
-
 /**
  * The scheduled daily run. Callers must have authenticated the request
  * (outreach.routes.ts accepts Cloud Scheduler's OIDC token or an admin); a

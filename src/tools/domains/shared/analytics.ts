@@ -21,7 +21,8 @@
  *   }
  */
 
-import admin from 'firebase-admin';
+import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
+import { errorFields } from '../../../utils/error-class.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
@@ -32,10 +33,10 @@ import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
 
 const EVENTS_COLLECTION = 'tool_analytics_events';
 const METRICS_COLLECTION = 'tool_analytics_metrics';
-let firestoreInstance: admin.firestore.Firestore | null = null;
+let firestoreInstance: Firestore | null = null;
 let firestoreInitAttempted = false;
 
-function getFirestore(): admin.firestore.Firestore | null {
+function getFirestore(): Firestore | null {
   if (firestoreInstance) return firestoreInstance;
   if (firestoreInitAttempted) return null;
 
@@ -72,10 +73,10 @@ async function sendToAnalyticsService(event: ToolUsageEvent): Promise<void> {
       cleanForFirestore({
         toolId: event.toolId,
         domain: event.domain,
-        totalCalls: admin.firestore.FieldValue.increment(1),
-        successCount: admin.firestore.FieldValue.increment(event.success ? 1 : 0),
-        errorCount: admin.firestore.FieldValue.increment(event.success ? 0 : 1),
-        totalDurationMs: admin.firestore.FieldValue.increment(event.durationMs),
+        totalCalls: FieldValue.increment(1),
+        successCount: FieldValue.increment(event.success ? 1 : 0),
+        errorCount: FieldValue.increment(event.success ? 0 : 1),
+        totalDurationMs: FieldValue.increment(event.durationMs),
         lastCalled: event.timestamp,
       }),
       { merge: true }
@@ -153,20 +154,20 @@ export function trackToolUsage(
 } {
   const startTime = Date.now();
 
-  const recordEvent = (success: boolean, errorMsg?: string, metadata?: Record<string, unknown>) => {
+  const recordEvent = (ok: boolean, err?: Error | string, meta?: Record<string, unknown>): void => {
+    const errorMsg = err instanceof Error ? err.message : err;
     const event: ToolUsageEvent = {
       toolId,
       domain,
-      success,
+      success: ok,
       durationMs: Date.now() - startTime,
       timestamp: new Date(),
       userId: options?.userId,
       agentId: options?.agentId,
       error: errorMsg,
-      metadata: { ...options?.metadata, ...metadata },
+      metadata: { ...options?.metadata, ...meta },
     };
 
-    // Store event
     usageStore.push(event);
 
     // Trim if too large
@@ -175,14 +176,14 @@ export function trackToolUsage(
     }
 
     // Log for observability
-    if (success) {
+    if (ok) {
       getLogger().debug(
         { toolId, domain, durationMs: event.durationMs },
         'Tool executed successfully'
       );
     } else {
       getLogger().warn(
-        { toolId, domain, durationMs: event.durationMs, error: errorMsg },
+        { toolId, domain, durationMs: event.durationMs, ...errorFields(err) },
         'Tool execution failed'
       );
     }
@@ -196,8 +197,7 @@ export function trackToolUsage(
       recordEvent(true, undefined, metadata);
     },
     error: (error: Error | string, metadata?: Record<string, unknown>) => {
-      const errorMsg = error instanceof Error ? error.message : error;
-      recordEvent(false, errorMsg, metadata);
+      recordEvent(false, error, metadata);
     },
   };
 }
@@ -243,7 +243,7 @@ export function trackToolError(
   };
   usageStore.push(event);
 
-  getLogger().warn({ toolId, domain, error }, 'Tool error tracked');
+  getLogger().warn({ toolId, domain, ...errorFields(error) }, 'Tool error tracked');
 }
 
 // ============================================================================
@@ -450,7 +450,7 @@ export async function queryEventsFromFirestore(options: {
   if (!db) return [];
 
   try {
-    let query: admin.firestore.Query = db.collection(EVENTS_COLLECTION);
+    let query: Query = db.collection(EVENTS_COLLECTION);
 
     if (options.toolId) {
       query = query.where('toolId', '==', options.toolId);

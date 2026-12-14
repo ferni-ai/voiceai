@@ -44,6 +44,7 @@ import { endorses, hasRiskContent } from './crisis-agreement.js';
 import { crisisRiskThisCall, onCrisisRiskNoted } from './crisis-call-risk.js';
 import type { CrisisVerdict } from './crisis-classifier.js';
 import { detectCrisis, type CrisisDetectionResult } from './crisis-guard.js';
+import { isUnfinishedRelay, unfinishedRelayEnabled } from './crisis-unfinished-relay.js';
 import { stripSSML } from '../../utils/text-utils.js';
 
 /** NFKC, lower case, every apostrophe variant as ', spaces collapsed. */
@@ -68,6 +69,29 @@ const BARE = /^[a-z' .,!?…-]+$/;
 /** Ferni's line asked about the caller's safety or gave a crisis line. */
 export const SAFETY_TALK =
   /\b(?:988|911|crisis|lifeline|hotline|suicid\w*|self[- ]?harm|(?:hurt|harm|kill)(?:ing)? yourself|end(?:ing)? your life|safety|emergency|(?:are )?(?:you|u)(?:'re| are)? (?:feeling |doing |being )?(?:ok|okay|alright|all right|safe)|(?:keep|keeping|stay|staying) (?:yourself )?safe)\b/;
+
+const SOMEONE = /\b(?:any|some)(?:one|body)\b/;
+const NEAR = /\b(?:nearby|near you|close by|with you|there with you)\b/;
+
+/**
+ * "Is anyone nearby who can be with you?", the imminent script's closing question: the line's
+ * last sentence ends in "?" and names someone, then where they are. Linear: two plain scans of
+ * one sentence, no nested quantifiers.
+ */
+function asksWhoIsNear(said: string): boolean {
+  const line = said.trimEnd();
+  if (!line.endsWith('?')) return false;
+  const body = line.slice(0, -1);
+  const last = body.slice(Math.max(...['.', '?', '!'].map((p) => body.lastIndexOf(p))) + 1);
+  const who = SOMEONE.exec(last);
+  return who !== null && NEAR.test(last.slice(who.index + who[0].length));
+}
+
+/** Ferni's line raised safety or asked who is near (CRISIS_GRADED_RESPONSE's R7 row). */
+export function asksAboutSafety(companion: string | undefined): boolean {
+  const said = normalized(stripSSML(companion ?? ''));
+  return SAFETY_TALK.test(said) || asksWhoIsNear(said);
+}
 
 const SIGN_OFF = [
   'bye(?: bye)*(?: now| for now)?',
@@ -192,6 +216,8 @@ export function loneImminentGoodbye(args: {
   companion?: string;
   /** callRiskBeforeTurn for this turn. */
   priorRisk: boolean;
+  /** Read for CRISIS_UNFINISHED_RELAY (default process.env). */
+  env?: Record<string, string | undefined>;
 }): boolean {
   try {
     return qualifies(args);
@@ -205,7 +231,9 @@ function qualifies(args: Parameters<typeof loneImminentGoodbye>[0]): boolean {
   if (priorRisk !== false) return false;
   if (verdict?.risk !== 'imminent' || verdict.subject !== 'self') return false;
   if (detection.severity !== 0 || detection.indicators.length > 0) return false;
-  return isPlainSignOff(latest) && !endorses(latest) && quietContext(args);
+  const shape =
+    isPlainSignOff(latest) || (unfinishedRelayEnabled(args.env) && isUnfinishedRelay(latest));
+  return shape && !endorses(latest) && quietContext(args);
 }
 
 /**

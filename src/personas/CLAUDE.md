@@ -131,6 +131,7 @@ personas/
 │
 ├── # Core Files
 ├── index.ts                      # Main exports
+├── identity/index.ts             # Light entry: ids + display names only, loads no audio
 ├── types.ts                      # Persona type definitions
 ├── persona-ids.ts                # Persona ID constants
 ├── agent-directory.ts            # Agent directory for handoffs
@@ -168,8 +169,7 @@ personas/
 ├── team/                         # Team coordination
 ├── generic-advisor/              # Generic advisor persona
 ├── wellness-coach/               # Wellness coach persona
-├── base-identity.ts              # Base identity template
-└── _archived/                    # Archived files
+└── base-identity.ts              # Base identity template
 ```
 
 ## Adding a New Persona

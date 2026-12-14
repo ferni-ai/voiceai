@@ -15,6 +15,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import { ScheduledJob, type BaseJobConfig, type JobContext } from './base-job.js';
+import { skipIfHeld } from './skip-if-held.js';
 
 const log = getLogger();
 
@@ -36,6 +37,7 @@ async function getKnowledgeGraphUsers(limit = 100): Promise<string[]> {
 
     const snapshot = await db
       .collection('bogle_users')
+      .select() // ids only: a profile doc carries stored preferences (MINOR_CARE)
       .where('lastContact', '>=', sevenDaysAgo.toISOString())
       .limit(limit)
       .get();
@@ -186,6 +188,7 @@ interface ConsolidationResult {
   processedUsers: number;
   entitiesMerged: number;
   entitiesDecayed: number;
+  processedUserIds?: string[];
   [key: string]: unknown;
 }
 
@@ -210,6 +213,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
     let processedUsers = 0;
     let entitiesMerged = 0;
     let entitiesDecayed = 0;
+    const processedUserIds: string[] = [];
 
     try {
       const { getConsolidationEngine } = await import('../../memory/knowledge-graph/index.js');
@@ -223,6 +227,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
       });
 
       for (const userId of users) {
+        if (await skipIfHeld(userId, ctx.counters)) continue;
         ctx.counters.processed++;
 
         try {
@@ -230,6 +235,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
           entitiesMerged += result.entitiesMerged;
           entitiesDecayed += result.memoriesDecayed;
           processedUsers++;
+          processedUserIds.push(userId);
           ctx.counters.success++;
         } catch (error) {
           ctx.counters.errors++;
@@ -250,7 +256,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
       throw error;
     }
 
-    return { processedUsers, entitiesMerged, entitiesDecayed };
+    return { processedUsers, entitiesMerged, entitiesDecayed, processedUserIds };
   }
 }
 
@@ -304,6 +310,7 @@ export class ThreadMaintenanceJob extends ScheduledJob<
       ctx.log.info({ userCount: users.length }, 'Starting thread maintenance job');
 
       for (const userId of users) {
+        if (await skipIfHeld(userId, ctx.counters)) continue; // MINOR_CARE
         ctx.counters.processed++;
 
         try {
@@ -385,6 +392,7 @@ export class EntityDecayJob extends ScheduledJob<EntityDecayConfig, EntityDecayR
       ctx.log.info({ userCount: users.length }, 'Starting entity decay job');
 
       for (const userId of users) {
+        if (await skipIfHeld(userId, ctx.counters)) continue; // MINOR_CARE
         ctx.counters.processed++;
 
         try {

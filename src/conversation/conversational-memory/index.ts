@@ -441,9 +441,7 @@ export class ConversationalMemoryEngine {
     };
   }
 
-  /**
-   * Reset for new conversation
-   */
+  /** Reset for new conversation (including quotedMemory to avoid cross-user leaks). */
   reset(): void {
     this.threadTracker.reset();
     this.topicDetector.reset();
@@ -452,28 +450,37 @@ export class ConversationalMemoryEngine {
     this.commitments = [];
     this.currentTurn = 0;
     this.notableQuotes = [];
-    // Note: quotedMemory is NOT reset here - persists for cross-session magic
+    this.quotedMemory.reset();
     log.debug('ConversationalMemoryEngine reset');
   }
 }
 
-// ============================================================================
-// SINGLETON
-// ============================================================================
-
 let instance: ConversationalMemoryEngine | null = null;
+const scopedInstances = new Map<string, ConversationalMemoryEngine>();
+const MAX_SCOPED_INSTANCES = 128;
 
-export function getConversationalMemory(): ConversationalMemoryEngine {
-  if (!instance) {
-    instance = new ConversationalMemoryEngine();
+export function getConversationalMemory(sessionKey?: string): ConversationalMemoryEngine {
+  if (sessionKey) {
+    const existing = scopedInstances.get(sessionKey);
+    if (existing) return existing;
+    if (scopedInstances.size >= MAX_SCOPED_INSTANCES) {
+      const oldest = scopedInstances.keys().next().value;
+      if (oldest !== undefined) scopedInstances.delete(oldest);
+    }
+    const created = new ConversationalMemoryEngine();
+    scopedInstances.set(sessionKey, created);
+    return created;
   }
-  return instance;
+  return (instance ??= new ConversationalMemoryEngine());
 }
 
-export function resetConversationalMemory(): void {
-  if (instance) {
-    instance.reset();
+export function resetConversationalMemory(sessionKey?: string): void {
+  if (sessionKey) {
+    scopedInstances.get(sessionKey)?.reset();
+    scopedInstances.delete(sessionKey);
+    return;
   }
+  instance?.reset();
   instance = null;
 }
 

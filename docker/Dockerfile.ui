@@ -34,7 +34,7 @@ ARG BASE_REGISTRY=
 
 # LiveKit agents SDK version - update this when upgrading @livekit/agents packages
 # Check latest: https://www.npmjs.com/package/@livekit/agents
-ARG LIVEKIT_AGENTS_VERSION=1.0.31
+ARG LIVEKIT_AGENTS_VERSION=1.11.1
 
 # ============================================================================
 # Stage 1: Workspace dependencies (pnpm), shared by the backend and frontend
@@ -149,9 +149,29 @@ ENV VITE_APPLE_WEB_SIGNIN=$VITE_APPLE_WEB_SIGNIN
 # Goodbye ceremony and reconnect prompt (apps/web/src/config/call-wrap-up-flag.ts); off unless "true".
 ARG VITE_CALL_WRAP_UP=""
 ENV VITE_CALL_WRAP_UP=$VITE_CALL_WRAP_UP
+# "The sound didn't start" notice (apps/web/src/config/audio-start-watch-flag.ts); off unless "true".
+ARG VITE_WEB_AUDIO_START_WATCH=""
+ENV VITE_WEB_AUDIO_START_WATCH=$VITE_WEB_AUDIO_START_WATCH
 # Toast region (apps/web/src/ui/overlay/toast-flag.ts): on unless set to "off".
 ARG VITE_TOAST_REGION=""
 ENV VITE_TOAST_REGION=$VITE_TOAST_REGION
+# Calm one-hero idle screen (apps/web/src/config/calm-idle.ts); off unless exactly "true".
+ARG VITE_CALM_IDLE=""
+ENV VITE_CALM_IDLE=$VITE_CALM_IDLE
+# Reconnect / End call prompt (apps/web/src/config/agent-drop-prompt-flag.ts); off unless exactly "true".
+ARG VITE_AGENT_DROP_PROMPT=""
+ENV VITE_AGENT_DROP_PROMPT=$VITE_AGENT_DROP_PROMPT
+# Leave a call room Ferni has been gone from (apps/web/src/config/empty-room-hangup-flag.ts); off unless "true".
+ARG VITE_EMPTY_ROOM_HANGUP=""
+ENV VITE_EMPTY_ROOM_HANGUP=$VITE_EMPTY_ROOM_HANGUP
+# After-call card, no streaks, report a reply: each ON unless "false".
+ARG VITE_AFTER_CALL_CARD=""
+ARG VITE_NO_STREAKS=""
+ARG VITE_REPORT_REPLY=""
+ENV VITE_AFTER_CALL_CARD=$VITE_AFTER_CALL_CARD VITE_NO_STREAKS=$VITE_NO_STREAKS VITE_REPORT_REPLY=$VITE_REPORT_REPLY
+# Stripe's browser key (apps/web/src/config/stripe-key.ts); unset means no card payments.
+ARG VITE_STRIPE_PUBLISHABLE_KEY=""
+ENV VITE_STRIPE_PUBLISHABLE_KEY=$VITE_STRIPE_PUBLISHABLE_KEY
 # Avatar motion switches (apps/web/src/config/motion-flags.ts); each off unless "on" or "true".
 ARG VITE_NATURAL_BLINK=""
 ARG VITE_LID_BLEND=""
@@ -166,12 +186,41 @@ ARG VITE_FACE_ENGINE=""
 ARG VITE_EXPRESSION_ARBITER=""
 ARG VITE_REPLY_TONE=""
 ARG VITE_SOUND_DIRECTOR=""
+ARG VITE_IDLE_LIFE=""
 ENV VITE_NATURAL_BLINK=$VITE_NATURAL_BLINK VITE_LID_BLEND=$VITE_LID_BLEND VITE_GAZE=$VITE_GAZE \
     VITE_LISTEN_NODS=$VITE_LISTEN_NODS VITE_SPRING_BODY=$VITE_SPRING_BODY \
     VITE_WEIGHTED_EASING=$VITE_WEIGHTED_EASING VITE_SPEECH_BEATS=$VITE_SPEECH_BEATS \
     VITE_THINKING_GLANCE=$VITE_THINKING_GLANCE VITE_TURN_GESTURES=$VITE_TURN_GESTURES \
     VITE_FACE_ENGINE=$VITE_FACE_ENGINE VITE_EXPRESSION_ARBITER=$VITE_EXPRESSION_ARBITER \
-    VITE_REPLY_TONE=$VITE_REPLY_TONE VITE_SOUND_DIRECTOR=$VITE_SOUND_DIRECTOR
+    VITE_REPLY_TONE=$VITE_REPLY_TONE VITE_SOUND_DIRECTOR=$VITE_SOUND_DIRECTOR \
+    VITE_IDLE_LIFE=$VITE_IDLE_LIFE
+# Product switches (each off by default when unset, so prod stays unchanged until opted in).
+ARG VITE_CALL_ROOM=""
+ARG VITE_CLIENT_TIMING_SEND=""
+ARG VITE_CUSTOM_AGENTS_UI=""
+ARG VITE_JOURNAL_CAPTURE=""
+ARG VITE_LEGACY_SHARING=""
+ARG VITE_MEMORY_CONTROL=""
+ARG VITE_OVERLAY_HOST=""
+ARG VITE_PATTERN_INSIGHTS=""
+ARG VITE_PERSONALIZE_EXTRAS=""
+ARG VITE_PORCH_LIGHT=""
+ARG VITE_REACH_OUT_ACTIONS=""
+ARG VITE_ROSTER_STABLE=""
+ARG VITE_SANCTUARY_CHAT=""
+ARG VITE_SEEDS=""
+ARG VITE_SPEAKER_CUES=""
+ARG VITE_VOICE_CLONE_CREATION=""
+ARG VITE_WAITLIST_SCREEN=""
+ENV VITE_CALL_ROOM=$VITE_CALL_ROOM VITE_CLIENT_TIMING_SEND=$VITE_CLIENT_TIMING_SEND \
+    VITE_CUSTOM_AGENTS_UI=$VITE_CUSTOM_AGENTS_UI VITE_JOURNAL_CAPTURE=$VITE_JOURNAL_CAPTURE \
+    VITE_LEGACY_SHARING=$VITE_LEGACY_SHARING VITE_MEMORY_CONTROL=$VITE_MEMORY_CONTROL \
+    VITE_OVERLAY_HOST=$VITE_OVERLAY_HOST VITE_PATTERN_INSIGHTS=$VITE_PATTERN_INSIGHTS \
+    VITE_PERSONALIZE_EXTRAS=$VITE_PERSONALIZE_EXTRAS VITE_PORCH_LIGHT=$VITE_PORCH_LIGHT \
+    VITE_REACH_OUT_ACTIONS=$VITE_REACH_OUT_ACTIONS VITE_ROSTER_STABLE=$VITE_ROSTER_STABLE \
+    VITE_SANCTUARY_CHAT=$VITE_SANCTUARY_CHAT VITE_SEEDS=$VITE_SEEDS \
+    VITE_SPEAKER_CUES=$VITE_SPEAKER_CUES VITE_VOICE_CLONE_CREATION=$VITE_VOICE_CLONE_CREATION \
+    VITE_WAITLIST_SCREEN=$VITE_WAITLIST_SCREEN
 RUN pnpm run build
 
 # ============================================================================
@@ -261,6 +310,13 @@ COPY --from=frontend-builder /app/apps/web/dist ./apps/web/dist/
 # Environment
 ENV NODE_ENV=production
 ENV PORT=8080
+# Cloud Run reaches the container from outside it; only development defaults to loopback.
+ENV API_LISTEN_HOST=0.0.0.0
+
+# Run as non-root user in production
+RUN useradd --system --uid 1001 --create-home ferni && \
+    chown -R ferni:ferni /app /models
+USER ferni
 
 EXPOSE 8080
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commitmentAhead, localYmd, namesDayAhead, openingRestraint } from '../greeting-not-yet.js';
+import { localDayKey } from '../../../utils/calendar-days.js';
+import { commitmentAhead, namesDayAhead, openingRestraint } from '../greeting-not-yet.js';
 
 const DAY = 86_400_000;
 const ON = { RECENT_CALL_RESTRAINT: undefined };
@@ -66,14 +67,14 @@ describe('ADV #2335', () => {
   it('A4 caller zone differs from UTC: "tonight" said Wed 10am PT, now Wed 8pm PT (Thu UTC)', () => {
     const now = Date.parse('2026-10-22T03:00:00Z');
     const c = { statement: 'my show tonight', createdAt: Date.parse('2026-10-21T17:00:00Z') };
-    expect(localYmd(now, 'America/Los_Angeles')).toBe('2026-10-21');
-    expect(localYmd(now)).toBe('2026-10-22');
+    expect(localDayKey(now, 'America/Los_Angeles')).toBe('2026-10-21');
+    expect(localDayKey(now)).toBe('2026-10-22');
     expect(commitmentAhead(c, now, 'America/Los_Angeles')).toBe(true);
   });
   it('A4b Tokyo: Monday said Sun 23:30 JST (Sun 14:30Z) is next day Monday; now Mon 08:00 JST (Sun 23:00Z) ahead', () => {
     const said = Date.parse('2026-10-25T14:30:00Z'); // Sun 23:30 JST
     const now = Date.parse('2026-10-25T23:00:00Z'); // Mon 08:00 JST, still Sunday UTC
-    expect(localYmd(now, 'Asia/Tokyo')).toBe('2026-10-26');
+    expect(localDayKey(now, 'Asia/Tokyo')).toBe('2026-10-26');
     expect(
       commitmentAhead({ statement: 'interview Monday', createdAt: said }, now, 'Asia/Tokyo')
     ).toBe(true);
@@ -122,9 +123,9 @@ describe('ADV #2335', () => {
   });
   it('A10 UTC boundary extremes: Kiritimati (+14) and Pago Pago (-11) same instant', () => {
     const t = Date.parse('2026-10-21T11:00:00Z');
-    expect(localYmd(t, 'Pacific/Kiritimati')).toBe('2026-10-22');
-    expect(localYmd(t, 'Pacific/Pago_Pago')).toBe('2026-10-21');
-    expect(localYmd(t, 'Not/AZone')).toBe('2026-10-21');
+    expect(localDayKey(t, 'Pacific/Kiritimati')).toBe('2026-10-22');
+    expect(localDayKey(t, 'Pacific/Pago_Pago')).toBe('2026-10-21');
+    expect(localDayKey(t, 'Not/AZone')).toBe('2026-10-21');
   });
   it('A11 same-day return: everything held, flag off restores', () => {
     const h = { calls: 4, daysSince: 0, lastTopic: 'the interview went great 2026-10-19' };

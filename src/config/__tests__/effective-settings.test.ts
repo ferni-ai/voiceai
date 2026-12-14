@@ -135,6 +135,46 @@ describe('effectiveSettings: contents and hash', () => {
     expect(settings.flags.ATTUNE).toBe('off');
   });
 
+  it('prints non-boolean PRINTABLE manifest flags and env knobs when values match their strict shape', () => {
+    const settings = effectiveSettings({
+      AGENT_JOB_EXECUTOR: 'process',
+      FERNI_VOICE_EMOTION: 'excited',
+      FERNI_VOICE_SPEED: '1.08',
+      MEMORY_STORE_TYPE: 'firestore',
+      OUTPUT_QUEUE_MS: '100',
+      PROMPT_MODE: 'compact',
+      REACTION_SIDETRACK: 'clips',
+      TURN_LENGTH: 'learned',
+      TURN_OPENING_SOUND: 'soft',
+      TURN_TEXTURE: 'learned',
+      WORKER_RECYCLE_RSS_MB: '4096',
+    });
+    expect(settings.flags.FERNI_VOICE_EMOTION).toBe('excited');
+    expect(settings.flags.FERNI_VOICE_SPEED).toBe('1.08');
+    expect(settings.flags.MEMORY_STORE_TYPE).toBe('firestore');
+    expect(settings.flags.OUTPUT_QUEUE_MS).toBe('100');
+    expect(settings.flags.PROMPT_MODE).toBe('compact');
+    expect(settings.flags.REACTION_SIDETRACK).toBe('clips');
+    expect(settings.flags.TURN_LENGTH).toBe('learned');
+    expect(settings.flags.TURN_OPENING_SOUND).toBe('soft');
+    expect(settings.flags.TURN_TEXTURE).toBe('learned');
+    expect(settings.flags.WORKER_RECYCLE_RSS_MB).toBe('4096');
+    expect(settings.env.AGENT_JOB_EXECUTOR).toBe('process');
+  });
+
+  it('still hides a PRINTABLE manifest flag whose value looks like a secret', () => {
+    const settings = effectiveSettings({
+      FERNI_VOICE_EMOTION: `https://u:${MARK}@host`,
+      FERNI_VOICE_SPEED: `${MARK}99`,
+      PROMPT_MODE: `sk-${MARK}`,
+      AGENT_JOB_EXECUTOR: `sk-${MARK}`,
+    });
+    expect(settings.flags.FERNI_VOICE_EMOTION).toBe(SET);
+    expect(settings.flags.FERNI_VOICE_SPEED).toBe(SET);
+    expect(settings.flags.PROMPT_MODE).toBe(SET);
+    expect(settings.env.AGENT_JOB_EXECUTOR).toBe(SET);
+  });
+
   it('shows a flag set to a word as that word, lower-cased', () => {
     expect(effectiveSettings({ ATTUNE: ' ON ' }).flags.ATTUNE).toBe('on');
   });

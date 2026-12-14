@@ -225,6 +225,40 @@ describe('groundedRelease', () => {
     const run = { ...args, call: 'err-call', env, generates, source: 'gate' as const };
     await expect(groundedRelease(run)).resolves.toBe(false);
   });
+
+  /** The keys of the shared runs, seen through Map.set: the map itself is module-private. */
+  async function runKeys(go: () => Promise<unknown>): Promise<string[]> {
+    const set = vi.spyOn(Map.prototype, 'set');
+    try {
+      await go();
+      const isRun = (v: unknown) => typeof v === 'object' && v !== null && 'run' in v && 'at' in v;
+      return set.mock.calls.filter(([, v]) => isRun(v)).map(([k]) => String(k));
+    } finally {
+      set.mockRestore();
+    }
+  }
+  it("the shared run's key is the call, the mode and a hash: never the caller's words", async () => {
+    const generates = [vi.fn<CrisisGenerateFn>(async () => EVERYDAY)];
+    const env = { CRISIS_GROUNDED_RELEASE: 'shadow' };
+    const run = { ...args, call: 'key-call', env, generates, source: 'gate' as const };
+    const keys = await runKeys(() => groundedRelease(run));
+    expect(keys).toEqual([expect.stringMatching(/^key-call:shadow:[0-9a-f]{16}$/)]);
+    const said = ['david', 'dinner', 'tonight', 'reminder'];
+    expect(said.filter((word) => keys[0].toLowerCase().includes(word))).toEqual([]);
+  });
+  it('a different transcript on the same call gets its own run', async () => {
+    const generates = [vi.fn<CrisisGenerateFn>(async () => EVERYDAY)];
+    const env = { CRISIS_GROUNDED_RELEASE: 'shadow' };
+    const run = { ...args, call: 'two-turns', env, generates, source: 'gate' as const };
+    const later = { ...DINNER, latest: 'Dinner is tonight.' };
+    const keys = await runKeys(async () => {
+      await groundedRelease(run);
+      await groundedRelease({ ...run, input: later });
+    });
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+    await vi.waitFor(() => expect(generates[0]).toHaveBeenCalledTimes(2));
+  });
 });
 
 describe('unexplainedCrisisRisk', () => {

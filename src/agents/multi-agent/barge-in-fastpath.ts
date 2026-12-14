@@ -22,6 +22,12 @@
  * @module agents/multi-agent/barge-in-fastpath
  */
 
+import { withoutTag } from '../group-conversation/turn-label.js';
+import type {
+  OverlapArbiterDecision,
+  OverlapClass,
+  OverlapSignal,
+} from '../../speech/turn-taking/index.js';
 import type { SoftPause } from './barge-in-soft-pause.js';
 
 /** Words that on their own signal "go on", not "stop". */
@@ -109,14 +115,14 @@ export function isBackchannel(ws: string[]): boolean {
 
 /**
  * Make the patched LiveKit (BACKCHANNEL_KEEPS_PAUSE / BACKCHANNEL_NOT_A_TURN in
- * patches/@livekit__agents@1.9.3.patch) use this list: the patch had its own,
+ * patches/@livekit__agents@1.11.1.patch) use this list: the patch had its own,
  * without "aha", "alright", "got it" or "I see", so those cut Ferni off.
  */
 export function installBackchannelHook(): void {
   (globalThis as { __FERNI_IS_BACKCHANNEL?: (text: string) => boolean }).__FERNI_IS_BACKCHANNEL = (
     text
   ) => {
-    const ws = words(text);
+    const ws = words(withoutTag(text)); // `[unclear] mm` is still a backchannel
     return ws.length <= 4 && isBackchannel(ws);
   };
 }
@@ -153,6 +159,66 @@ export interface BargeInFastPath {
   onOverlapDecision(event: unknown): void;
 }
 
+/**
+ * SOFT_PAUSE_CUT_DROPS_HELD: the cut reply's held audio goes now, not after LiveKit's 2 s wait.
+ * A throw is logged by name only (never its message) and the cut goes on as without the flag.
+ */
+function dropCutSafely(soft: SoftPause): void {
+  try {
+    soft.dropCut?.();
+  } catch (error) {
+    soft.log?.({ event: 'drop-failed', error: error instanceof Error ? error.name : typeof error });
+  }
+}
+
+function evaluateOverlapArbiter(
+  classify: (signal: OverlapSignal) => OverlapArbiterDecision,
+  event: unknown,
+  transcript: string,
+  spokenText: string,
+  overlapStartedAt: number | undefined,
+  pending: { heard: string } | undefined,
+  decide: (outcome: 'interrupted' | 'resumed', fields: Record<string, unknown>) => void,
+  fire: (fields: Record<string, unknown>) => void
+): void {
+  const ev = (event ?? {}) as {
+    vadSpeechProb?: number;
+    snrDb?: number;
+    primarySpeakerScore?: number;
+    isSecondarySpeaker?: boolean;
+    spatialAngleDeg?: number;
+  };
+  const elapsed = overlapStartedAt !== undefined ? Math.max(0, Date.now() - overlapStartedAt) : 0;
+  const verdict = classify({
+    transcript,
+    agentSpokenText: spokenText,
+    overlapDurationMs: elapsed,
+    vadSpeechProb: ev.vadSpeechProb,
+    snrDb: ev.snrDb,
+    primarySpeakerScore: ev.primarySpeakerScore,
+    isSecondarySpeaker: ev.isSecondarySpeaker,
+    spatialAngleDeg: ev.spatialAngleDeg,
+    elapsedSinceOnsetMs: elapsed,
+  });
+  const cls: OverlapClass = verdict.classification;
+  if (verdict.shouldInterrupt) {
+    if (pending) decide('interrupted', { why: cls, targetYieldMs: verdict.targetYieldMs });
+    else
+      fire({ reason: cls, words: words(transcript).length, targetYieldMs: verdict.targetYieldMs });
+  } else if (pending) {
+    pending.heard = cls;
+  }
+}
+
+function trySoftPause(soft: SoftPause | undefined): boolean {
+  try {
+    return soft?.pause() === true;
+  } catch (error) {
+    soft?.log?.({ event: 'pause-failed', error: String(error) });
+    return false; // the fast path cuts the reply, as without the flag
+  }
+}
+
 export function createBargeInFastPath(deps: {
   /** Cut the reply; false (or a throw) when it could not be cut. */
   interrupt: () => boolean | void;
@@ -162,11 +228,15 @@ export function createBargeInFastPath(deps: {
   clearTimer?: (t: ReturnType<typeof setTimeout>) => void;
   /** BARGE_IN_SOFT_PAUSE=on: sustained speech pauses Ferni until confirmed. */
   softPause?: SoftPause;
+  classifyOverlap?: (signal: OverlapSignal) => OverlapArbiterDecision;
+  /** The words of a transcript without its group call turn label (turn-label.ts). */
+  unlabel: (transcript: string) => string;
 }): BargeInFastPath {
   const setTimer = deps.setTimer ?? setTimeout;
   const clearTimer = deps.clearTimer ?? clearTimeout;
   let agentSpeaking = false;
   let callerSpeaking = false;
+  let overlapStartedAt: number | undefined;
   let spokenText = '';
   let firedThisReply = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -180,9 +250,11 @@ export function createBargeInFastPath(deps: {
   let resumedAt: number | undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   const stopTimer = (): void => {
+    overlapStartedAt = undefined;
     if (timer) clearTimer(timer);
     timer = undefined;
   };
+  /** Logs counts and enums only: never what the caller said (text logs are lengths only). */
   const fire = (fields: Record<string, unknown>): void => {
     if (firedThisReply) return;
     firedThisReply = true;
@@ -190,11 +262,14 @@ export function createBargeInFastPath(deps: {
     deps.log?.(fields);
     deps.interrupt();
   };
+  const stopWatchdog = (): void => {
+    if (watchdog) clearTimer(watchdog);
+    watchdog = undefined;
+  };
   /** Give Ferni's audio back. A throw is logged, never let into a timer or LiveKit's emit. */
   const release = (): void => {
     outputHeld = false;
-    if (watchdog) clearTimer(watchdog);
-    watchdog = undefined;
+    stopWatchdog();
     try {
       soft?.resume();
     } catch (error) {
@@ -218,6 +293,9 @@ export function createBargeInFastPath(deps: {
       // The output stays paused until the cut reply ends (releaseOutput).
       if (tryInterrupt()) {
         soft.log?.({ outcome, ...fields, pausedMs });
+        // SOFT_PAUSE_ONE_OUTCOME: the watchdog would play the cut reply's held frame (#3857).
+        if (soft.oneOutcome) stopWatchdog();
+        dropCutSafely(soft);
         return;
       }
       // An uninterruptible reply would otherwise stay paused, and "speaking", for good.
@@ -249,22 +327,14 @@ export function createBargeInFastPath(deps: {
       Math.max(0, ms)
     );
   };
-  const tryPause = (): boolean => {
-    try {
-      return soft?.pause() === true;
-    } catch (error) {
-      soft?.log?.({ event: 'pause-failed', error: String(error) });
-      return false; // the fast path cuts the reply, as without the flag
-    }
-  };
   const softPause = (): boolean => {
-    if (!soft || !tryPause()) return false;
+    if (!soft || !trySoftPause(soft)) return false;
     pausedThisReply = true;
     outputHeld = true;
     const at = Date.now();
     pending = { at, heard: 'no-words' };
     scheduleResume();
-    if (watchdog) clearTimer(watchdog);
+    stopWatchdog();
     watchdog = setTimer(
       () => {
         watchdog = undefined;
@@ -279,7 +349,9 @@ export function createBargeInFastPath(deps: {
     return true;
   };
   const armIfOverlapping = (): void => {
-    if (!agentSpeaking || !callerSpeaking || timer || firedThisReply || pausedThisReply) return;
+    if (!agentSpeaking || !callerSpeaking) return;
+    overlapStartedAt ??= Date.now();
+    if (timer || firedThisReply || pausedThisReply) return;
     const ms = deps.sustainedSpeechMs ?? SUSTAINED_SPEECH_MS;
     timer = setTimer(() => {
       timer = undefined;
@@ -326,7 +398,10 @@ export function createBargeInFastPath(deps: {
     },
     onTranscript(event) {
       if (firedThisReply) return;
-      const transcript = (event as { transcript?: string })?.transcript ?? '';
+      const heard = (event as { transcript?: string })?.transcript ?? '';
+      const transcript = deps.unlabel(heard);
+      if (deps.classifyOverlap && (agentSpeaking || pending))
+        return evaluateOverlapArbiter(deps.classifyOverlap, event, transcript, spokenText, overlapStartedAt, pending, decide, fire); // prettier-ignore
       if (pending) {
         const ws = words(transcript);
         const confirm = { transcript, agentSpeaking: true, spokenText };
@@ -342,7 +417,7 @@ export function createBargeInFastPath(deps: {
       const minWords = justResumed ? POST_RESUME_MIN_WORDS : MIN_INTERRUPT_WORDS;
       if (!shouldInterrupt({ transcript, agentSpeaking, spokenText, minWords })) return;
       const extra = justResumed ? { minWords } : {};
-      fire({ reason: 'transcript', transcript, words: words(transcript).length, ...extra });
+      fire({ reason: 'transcript', words: words(transcript).length, chars: transcript.length, ...extra }); // prettier-ignore
     },
   };
 }

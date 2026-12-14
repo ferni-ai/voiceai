@@ -165,7 +165,6 @@ export async function createShareableContext(params: {
     {
       id,
       type: params.type,
-      fromName: params.fromName,
       toUserId: params.toUserId,
     },
     '🔗 Created shareable family context'
@@ -259,24 +258,6 @@ export async function getPendingContexts(userId: string): Promise<ShareableConte
   } catch (error) {
     log.error({ error, userId }, 'Failed to get pending contexts');
     return [];
-  }
-}
-
-/**
- * Mark contexts as delivered.
- */
-export async function markContextsDelivered(ids: string[]): Promise<void> {
-  const db = getFirestore();
-  if (!db) return;
-
-  try {
-    const batch = db.batch();
-    for (const id of ids) {
-      batch.update(db.collection(COLLECTION_NAME).doc(id), { delivered: true });
-    }
-    await batch.commit();
-  } catch (error) {
-    log.error({ error, ids }, 'Failed to mark contexts as delivered');
   }
 }
 

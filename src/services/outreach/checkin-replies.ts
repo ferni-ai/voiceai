@@ -17,7 +17,7 @@
 import { createHmac } from 'node:crypto';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
-import { sharedHeld } from './minor-care-shared-hold.js';
+import { sharedHeld, sharedHeldStrict } from './minor-care-shared-hold.js';
 
 const log = createLogger({ module: 'checkin-replies' });
 
@@ -28,7 +28,7 @@ const HASH_PURPOSE = 'after-call-checkin/phone/v1';
 /** As in user-reach.ts. */
 const E164 = /^\+[1-9]\d{7,14}$/;
 const MESSAGE_SID = /^[A-Za-z0-9]{10,64}$/;
-export const ALREADY_EXISTS = 6; // Firestore/gRPC status for create() on an existing doc
+const ALREADY_EXISTS = 6; // Firestore/gRPC status for create() on an existing doc
 
 export type Env = Record<string, string | undefined>;
 
@@ -43,7 +43,8 @@ export type TextKind =
   | 'call-result'
   | 'opt-in'
   | 'proactive'
-  | 'coach-media';
+  | 'coach-media'
+  | 'done-report';
 
 export interface CheckinRecord {
   userId: string;
@@ -151,6 +152,19 @@ export async function heldSender(
   return sharedHeld(phoneHoldId(phone, env), env);
 }
 
+/**
+ * heldSender for what an inbound text keeps (the SMS thread, a check-in reply): a record that
+ * can't be read, or isn't read in time, means held (sharedHeldStrict). The text is still answered.
+ */
+export async function heldSenderStrict(
+  userId: string | undefined,
+  phone: string | undefined,
+  env: Env = process.env
+): Promise<boolean> {
+  const reads = [sharedHeldStrict(userId, env), sharedHeldStrict(phoneHoldId(phone, env), env)];
+  return (await Promise.all(reads)).some(Boolean);
+}
+
 /** The check-in a reply belongs to: the latest one sent to that phone within REPLY_WINDOW_MS. */
 export function matchCheckin(records: readonly StoredCheckin[], now: Date): StoredCheckin | null {
   let best: StoredCheckin | null = null;
@@ -185,7 +199,7 @@ export async function recordCheckinReply(
     const match = matchCheckin(await deps.store.forPhoneHash(hash), now);
     if (!match) return null;
     // MINOR_CARE_SHARED_HOLD: a caller held under 18 (in any process): their reply isn't kept
-    if (await heldSender(match.userId, from, deps.env)) {
+    if (await heldSenderStrict(match.userId, from, deps.env)) {
       log.info({ checkinId: match.id }, 'Check-in reply not kept: MINOR_CARE hold');
       return null;
     }
@@ -205,6 +219,23 @@ export function checkinDb(): NonNullable<ReturnType<typeof getFirestoreDb>> {
   return d;
 }
 
+/**
+ * The outreach create-only claim: true when this call made the doc, false when
+ * it was already there. Any other error throws, so a caller can fail closed.
+ */
+export async function createOnce(
+  ref: FirebaseFirestore.DocumentReference,
+  data: FirebaseFirestore.DocumentData
+): Promise<boolean> {
+  try {
+    await ref.create(data);
+    return true;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === ALREADY_EXISTS) return false;
+    throw error;
+  }
+}
+
 export function toStoredCheckin(id: string, data: Record<string, unknown>): StoredCheckin {
   return { ...(data as unknown as CheckinRecord), id };
 }
@@ -220,11 +251,7 @@ export const firestoreReplyStore: ReplyStore = {
       await replies.add(reply);
       return;
     }
-    try {
-      await replies.doc(replyId).create(reply);
-    } catch (error) {
-      if ((error as { code?: unknown }).code !== ALREADY_EXISTS) throw error;
-    }
+    await createOnce(replies.doc(replyId), reply);
   },
   async isOptedOut(hash) {
     return (await checkinDb().collection(OPTOUTS).doc(hash).get()).exists;

@@ -28,7 +28,7 @@ const isVerbose = process.argv.includes('--verbose');
 // Files to skip (already localized or dev-only)
 const SKIP_FILES = [
   'dev-panel.ui.ts',
-  'admin.ui.ts',
+  'marketplace-admin.ui.ts',
   'evalops-dashboard.ui.ts',
   'insights-debug-panel.ui.ts',
   'trigger-debug-panel.ui.ts',
@@ -84,7 +84,6 @@ const TOAST_KEY_MAP = {
   "Hue connected!": "hueConnected",
   "Ecobee connected!": "ecobeeConnected",
   "Sonos connected!": "sonosConnected",
-  "HomeKit is connected!": "homeKitConnected",
   "Apple Health disconnected": "appleHealthDisconnected",
   "LinkedIn disconnected": "linkedInDisconnected",
   "Voice clone created with Cartesia!": "voiceCloneCreated",
@@ -118,7 +117,6 @@ const TOAST_KEY_MAP = {
   "Enter a name and valid phone number": "enterNameAndPhone",
   "Press the link button and try again": "pressLinkButton",
   "Unlock this team member first": "unlockTeamMemberFirst",
-  "HomeKit not connected yet. Open the iOS app first.": "homeKitNotConnected",
   "Issues found (see console)": "issuesFoundConsole",
   "Transcription unavailable. Saving audio only.": "transcriptionUnavailable",
   "Voice journal is only available for Digital Twin agents": "voiceJournalTwinOnly",

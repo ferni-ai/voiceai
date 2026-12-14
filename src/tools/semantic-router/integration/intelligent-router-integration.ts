@@ -27,6 +27,7 @@ import {
 import { routeUserInput, createSemanticRouter } from '../router.js';
 import type { SemanticRouterResult } from '../types.js';
 import type { TurnRouterResult, RoutingContext } from './turn-processor-integration.js';
+import { autoExecuteHeld } from './auto-execute-hold.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'intelligent-router-integration' });
@@ -252,7 +253,6 @@ export async function startIntelligentRouting(
   const startTime = performance.now();
 
   try {
-    // Route through intelligent cascade
     const decision = await orchestrator.route(userText, {
       userId: context.userId,
       sessionId: context.sessionId,
@@ -278,7 +278,8 @@ export async function startIntelligentRouting(
       '🧠 Intelligent routing complete'
     );
 
-    return convertToTurnRouterResult(decision, userText, context, latencyMs);
+    // Awaited: a rejecting converter falls back too (#4116). Nothing may throw after its tool runs.
+    return await convertToTurnRouterResult(decision, userText, context, latencyMs);
   } catch (error) {
     log.error({ ...errorFields(error), textLength: userText.length }, 'Intelligent routing failed');
 
@@ -297,12 +298,13 @@ async function convertToTurnRouterResult(
   context: RoutingContext,
   latencyMs: number
 ): Promise<TurnRouterResult & { intelligentDecision?: RoutingDecision }> {
+  const held = () => autoExecuteHeld(context, 'intelligent'); // ROUTER_EXEC_AFTER_CRISIS_READ
   // Handle plan action
   if (decision.action === 'plan' && decision.plan) {
     // For now, execute first step of plan
     // TODO: Full plan execution with state management
     const firstStep = decision.plan.steps[0];
-    if (firstStep) {
+    if (firstStep && !(await held())) {
       log.info(
         {
           planSteps: decision.plan.steps.length,
@@ -310,8 +312,6 @@ async function convertToTurnRouterResult(
         },
         '📋 Executing first step of plan'
       );
-
-      // Execute first step
       const result = await executeToolForResult(firstStep.toolId, firstStep.args, context);
 
       return {
@@ -326,13 +326,14 @@ async function convertToTurnRouterResult(
   }
 
   // Handle execute action
-  if (decision.action === 'execute' && decision.toolId) {
+  if (decision.action === 'execute' && decision.toolId && !(await held())) {
     const result = await executeToolForResult(decision.toolId, decision.args, context);
 
     return {
       attempted: true,
       executed: result.success,
       output: result.naturalResponse,
+      spokenFailure: result.spokenFailure,
       routeResult: createRouteResultFromDecision(decision),
       routingPath: 'semantic_auto_execute',
       intelligentDecision: decision,
@@ -367,7 +368,7 @@ async function executeToolForResult(
   toolId: string,
   args: Record<string, unknown>,
   context: RoutingContext
-): Promise<{ success: boolean; naturalResponse: string; error?: string }> {
+): Promise<{ success: boolean; naturalResponse: string; error?: string; spokenFailure?: string }> {
   try {
     const { hasDomainMapping, executeDomainTool } = await import('../domain-bridge/index.js');
 
@@ -387,8 +388,8 @@ async function executeToolForResult(
 
       const result = await executeDomainTool(toolId, args, execContext);
 
-      // 🚫 DEDUPLICATION: Mark tool as executed to prevent JSON workaround from re-executing
-      if (result.success && context.sessionId) {
+      // 🚫 DEDUPLICATION: Mark tool as executed (or its safety failure spoken) so JSON can't re-run it
+      if ((result.success || result.spokenFailure) && context.sessionId) {
         try {
           const { markToolExecutedBySemanticRouter } =
             await import('../../../agents/shared/sanitizer/index.js');
@@ -398,11 +399,7 @@ async function executeToolForResult(
         }
       }
 
-      return {
-        success: result.success,
-        naturalResponse: result.naturalResponse ?? '',
-        error: result.error,
-      };
+      return { ...result, naturalResponse: result.naturalResponse ?? '' };
     }
 
     // Fallback to semantic tool execution

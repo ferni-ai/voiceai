@@ -4,7 +4,6 @@
  * Each persona has distinct animation personality:
  * - Ferni: Curious, warm, grounded presence
  * - Henry Caldwell (john-bogle): Wise, measured, contemplative (sage mentor)
- * - Tom Brannigan (peter-lynch): Quick, practical, energetic
  * - Alex Chen: Empathetic, warm presence
  * - Maya Santos: Precise, organized, methodical
  * - Jordan Taylor: Creative, enthusiastic, joyful
@@ -20,6 +19,7 @@ import { appState } from '../state/app.state.js';
 import { getElementById, setText, setClasses, addClass, removeClass } from '../utils/dom.js';
 import { safeAnimate } from '../config/animation-constants.js';
 import { showAiRoleLabel } from './ai-role-label.ui.js';
+import { headerName, subtitleBesideRole } from './persona-header-lines.js';
 import { animateNameHandoff, scrambleReveal } from './kinetic-typography.ui.js';
 import {
   getPersonaAnimationProfile,
@@ -31,6 +31,7 @@ import { relationshipStageService } from '../services/relationship-stage.service
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { isAvatarCompositorEnabled } from './avatar-motion/compositor.js';
+import { crisisAffectAllows, crisisFaceAllows } from './face/crisis-face-hold.js';
 
 const log = createLogger('CoachUI');
 
@@ -152,18 +153,16 @@ export function initCoachUI(): void {
       statusIndicator: getElementById('statusIndicator'),
     };
 
-    // Set up state subscriptions
     setupSubscriptions();
     
     // 🎭 Subscribe to dynamic Ferni subtitle changes
     subtitleUnsubscribe = relationshipStageService.onSubtitleChange((newSubtitle) => {
-      // Only update if currently showing Ferni
-      if (currentPersonaId === 'ferni' && elements?.subtitle) {
-        scrambleReveal(elements.subtitle, newSubtitle, { duration: 400 });
+      if (currentPersonaId === 'ferni' && elements?.subtitle) { // only while Ferni shows
+        const line = subtitleBesideRole(newSubtitle, appState.get('activePersona'));
+        scrambleReveal(elements.subtitle, line, { duration: 400 });
       }
     });
 
-    // Initial render
     const persona = appState.get('activePersona');
     updatePersonaDisplay(persona);
 
@@ -231,7 +230,7 @@ function startBreathingAnimation(): void {
  * Brand: warm, grounded, present.
  */
 function playReaction(type: 'bounce' | 'attention' | 'settle' | 'joy', maxDuration = Infinity): void {
-  if (!elements) return;
+  if (!elements || ((type === 'bounce' || type === 'joy') && !crisisAffectAllows('squash'))) return;
 
   const profile = getAnimationProfile();
 
@@ -302,11 +301,10 @@ export const PERSONA_SWAP_MAX_MS = 350;
 export function updatePersonaDisplay(persona: PersonaConfig): void {
   if (!elements) return;
   
-  // Update current persona ID for animation profile
   currentPersonaId = persona.id;
 
   // Ring sparkle (CSS) and the persona's entrance bounce, both starting now
-  addClass(elements.container, 'persona-transitioning');
+  if (crisisAffectAllows('sparkle')) addClass(elements.container, 'persona-transitioning');
   playReaction('bounce', PERSONA_SWAP_MAX_MS);
   trackedTimeout(() => {
     elements?.container && removeClass(elements.container, 'persona-transitioning');
@@ -314,17 +312,16 @@ export function updatePersonaDisplay(persona: PersonaConfig): void {
 
   showAiRoleLabel(elements.container.querySelector<HTMLElement>('.ai-companion-label'), persona);
 
-  // 🔤 Animate name change with kinetic typography
-  if (elements.name && elements.name.textContent !== persona.name) {
-    void animateNameHandoff(elements.name, persona.name, { duration: PERSONA_SWAP_MAX_MS - 100 });
+  const name = headerName(persona); // 🔤 kinetic typography on a name change
+  if (elements.name && elements.name.textContent !== name) {
+    void animateNameHandoff(elements.name, name, { duration: PERSONA_SWAP_MAX_MS - 100 });
   } else {
-    setText(elements.name, persona.name);
+    setText(elements.name, name);
   }
   
-  // 🎭 Get subtitle - dynamic for Ferni, static for others
-  const subtitle = persona.id === 'ferni' 
-    ? relationshipStageService.getSubtitle()
-    : persona.subtitle;
+  // 🎭 Subtitle: dynamic for Ferni, static for others, never the role again
+  const own = persona.id === 'ferni' ? relationshipStageService.getSubtitle() : persona.subtitle;
+  const subtitle = subtitleBesideRole(own, persona);
   
   // Fade, not scramble: a scramble rewrites the text (and re-runs layout) every frame
   const subtitleChanged = elements.subtitle.textContent !== subtitle;
@@ -336,7 +333,6 @@ export function updatePersonaDisplay(persona: PersonaConfig): void {
     });
   }
 
-  // Update theme class
   if (persona.themeClass) {
     // Remove other theme classes
     elements.container.className = elements.container.className
@@ -344,10 +340,9 @@ export function updatePersonaDisplay(persona: PersonaConfig): void {
       .trim();
     addClass(elements.container, persona.themeClass);
     // Re-add transition class since we just modified className
-    addClass(elements.container, 'persona-transitioning');
+    if (crisisAffectAllows('sparkle')) addClass(elements.container, 'persona-transitioning');
   }
 
-  // Apply persona-specific colors
   if (persona.colors) {
     elements.avatar.style.background = persona.colors.gradient;
     elements.avatarRing.style.borderColor = persona.colors.primary;
@@ -356,7 +351,6 @@ export function updatePersonaDisplay(persona: PersonaConfig): void {
     elements.container.style.setProperty('--persona-glow', persona.colors.glow);
   }
   
-  // Restart breathing animation with new persona timing
   startBreathingAnimation();
 }
 
@@ -483,18 +477,15 @@ let currentEmotionClass: string | null = null;
  * Character principle: emotions drive movement with warmth and presence.
  */
 export function setEmotion(emotion: VoiceEmotion): void {
-  if (!elements) return;
+  if (!elements || !crisisFaceAllows(emotion)) return; // no joy bounce during a crisis
 
-  // Remove previous emotion class
   if (currentEmotionClass) {
     removeClass(elements.container, currentEmotionClass);
   }
 
-  // Add new emotion class
   currentEmotionClass = EMOTION_CLASSES[emotion] || 'emotion-neutral';
   addClass(elements.container, currentEmotionClass);
   
-  // Play Pixar-style reaction animation
   const reaction = EMOTION_REACTIONS[emotion];
   if (reaction) {
     const profile = getAnimationProfile();
@@ -504,11 +495,18 @@ export function setEmotion(emotion: VoiceEmotion): void {
   }
 }
 
-/**
- * Bounce avatar - for positive moments
- */
+/** Bounce avatar - for positive moments */
 export function bounce(): void {
   playReaction('bounce');
+}
+
+/** The crisis hold began: the ring drops joy, excitement or a sparkle for its calm state. */
+export function resetRingToCalm(): void {
+  if (!elements) return;
+  if (currentEmotionClass) removeClass(elements.container, currentEmotionClass);
+  removeClass(elements.container, 'persona-transitioning');
+  currentEmotionClass = EMOTION_CLASSES.calm;
+  addClass(elements.container, currentEmotionClass);
 }
 
 /**
@@ -539,6 +537,7 @@ export const coachUI = {
   setDimmed,
   setEmotion,
   bounce,
+  resetRingToCalm,
   dispose,
   // Expose for advanced usage
   playReaction,

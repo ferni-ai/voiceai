@@ -8,7 +8,7 @@
  */
 
 import { CircuitOpenError, getCircuitBreaker } from '../../utils/circuit-breaker.js';
-import { createLogger, getLogger } from '../../utils/safe-logger.js';
+import { createLogger, getLogger, replyForLog } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'iTunes' });
 import { isDebugEnabled } from '../../config/feature-flags.js';
@@ -50,7 +50,15 @@ export interface iTunesTrack {
 export interface iTunesSearchResult {
   resultCount: number;
   results: iTunesTrack[];
+  /** Set when iTunes could not be asked (timeout, error, open circuit): no results, but not a not-found. */
+  unavailable?: true;
 }
+
+/** What the caller hears when the catalogue can't be reached, never a "couldn't find" (#4747). */
+export const MUSIC_UNREACHABLE =
+  "Music isn't reachable right now, so I couldn't get to that. Want to try again in a minute?";
+
+const unreachable = (): iTunesSearchResult => ({ resultCount: 0, results: [], unavailable: true });
 
 export interface MusicSearchResult {
   found: boolean;
@@ -69,6 +77,8 @@ export interface MusicSearchResult {
     previewUrl: string;
   }>;
   error?: string;
+  /** The search failed rather than found nothing; error is MUSIC_UNREACHABLE. */
+  unavailable?: true;
 }
 
 // ============================================================================
@@ -87,16 +97,19 @@ export async function searchItunes(query: string, limit = 5): Promise<iTunesSear
   // Check circuit breaker first
   if (!itunesCircuitBreaker.canRequest()) {
     log.warn(
-      { query, circuitState: 'OPEN' },
+      { query: replyForLog(query), circuitState: 'OPEN' },
       '🎵 [DIAG] iTunes circuit breaker is OPEN - skipping request! Music search will fail.'
     );
-    return { resultCount: 0, results: [] };
+    return unreachable();
   }
 
-  log.info({ query, circuitState: 'CLOSED' }, '🎵 [DIAG] iTunes circuit breaker allows request');
+  log.info(
+    { query: replyForLog(query), circuitState: 'CLOSED' },
+    '🎵 [DIAG] iTunes circuit breaker allows request'
+  );
 
   if (DEBUG_ITUNES) log.debug('searchItunes called', { query, limit, url });
-  log.info({ query, limit }, 'iTunes API searching');
+  log.info({ query: replyForLog(query), limit }, 'iTunes API searching');
 
   try {
     const data = await itunesCircuitBreaker.execute(async () => {
@@ -133,7 +146,7 @@ export async function searchItunes(query: string, limit = 5): Promise<iTunesSear
       });
     getLogger().info(
       {
-        query,
+        query: replyForLog(query),
         resultCount: data.resultCount,
         firstResult: data.results[0]?.trackName,
         hasPreview: !!data.results[0]?.previewUrl,
@@ -144,11 +157,11 @@ export async function searchItunes(query: string, limit = 5): Promise<iTunesSear
     return data;
   } catch (error) {
     if (error instanceof CircuitOpenError) {
-      log.debug({ query }, 'iTunes circuit breaker opened');
-      return { resultCount: 0, results: [] };
+      log.debug({ query: replyForLog(query) }, 'iTunes circuit breaker opened');
+      return unreachable();
     }
-    log.error({ error, query, url }, 'iTunes API exception');
-    return { resultCount: 0, results: [] };
+    log.error({ error, query: replyForLog(query), url: replyForLog(url) }, 'iTunes API exception');
+    return unreachable();
   }
 }
 
@@ -161,16 +174,14 @@ export async function findTrack(query: string): Promise<MusicSearchResult> {
   // If circuit is open, return a more informative error message
   if (!itunesCircuitBreaker.canRequest()) {
     log.warn(
-      { query, circuitState: 'OPEN' },
+      { query: replyForLog(query), circuitState: 'OPEN' },
       '🎵 [DIAG] iTunes circuit breaker OPEN - returning service unavailable message'
     );
-    return {
-      found: false,
-      error: 'Music search is temporarily having issues. Try again in a few seconds?',
-    };
+    return { found: false, unavailable: true, error: MUSIC_UNREACHABLE };
   }
 
   const results = await searchItunes(query, 5);
+  if (results.unavailable) return { found: false, unavailable: true, error: MUSIC_UNREACHABLE };
 
   if (results.resultCount === 0) {
     return {

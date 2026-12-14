@@ -60,7 +60,7 @@
       if (hour >= 8 && hour < 12) {
         return {
           period: 'morning',
-          tagline: 'Better than human.',
+          tagline: 'A friend who actually listens.',
         };
       }
       // Afternoon (12pm - 5pm)
@@ -80,7 +80,7 @@
       // Night (8pm - 11pm)
       return {
         period: 'night',
-        tagline: 'Better than human.',
+        tagline: 'A friend who actually listens.',
       };
     },
   };

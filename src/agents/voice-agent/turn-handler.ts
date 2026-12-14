@@ -23,7 +23,8 @@ import { getGracefulErrorResponse } from '../../intelligence/conversation-qualit
 import type { BundleRuntimeEngine } from '../../personas/bundles/index.js';
 import type { PersonaConfig } from '../../personas/types.js';
 import { diag } from '../../services/diagnostic-logger.js';
-import { SOFT_CRISIS_CHECK } from '../../services/safety/crisis-agreement.js';
+import { errorFields, errorFrames } from '../../utils/error-class.js';
+import { disclosureGuidance, SOFT_CRISIS_CHECK } from '../../services/safety/index.js';
 import { buildCrisisGuidance } from '../safety/crisis-guard.js';
 import type { SessionServices } from '../../services/index.js';
 import { getContextAwareThinkingFiller } from '../../speech/persona-phrases.js';
@@ -67,8 +68,6 @@ import {
 } from '../realtime/emotion-event-dispatcher.js';
 // Safe fire-and-forget pattern for non-critical async operations
 import { fireAndForget } from '../../utils/safe-fire-and-forget.js';
-// "AGI-like" action approval detection (voice confirmation for autonomous actions)
-import { handleActionApprovalIntent } from '../shared/action-approval-handler.js';
 // Centralized emotion thresholds (BTH refactor)
 import {
   STRESS_NEEDS_SPACE,
@@ -133,13 +132,14 @@ import {
 import { getMicroMomentDetector } from '../../intelligence/deep-understanding/micro-moments/engine.js';
 import { getPatternConnector } from '../../intelligence/deep-understanding/pattern-connector/engine.js';
 import { getRelationalMemory } from '../../services/superhuman/relational-memory/engine.js';
+import { momentRecorder, turnHold, writeInBackground, writeInPlace } from './crisis-turn-memory.js';
+import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
 import { getPrimaryPersonName } from '../../services/superhuman/semantic-intelligence/person-extractor.js';
 
 // NEW: Unified Intelligence System (Levels 2-5)
 import {
   getUnifiedIntelligence,
   markProactiveInsightSurfaced,
-  processTurnLearning,
 } from '../integrations/unified-intelligence-integration.js';
 
 // "Better Than Human" dynamic memory capture - LLM-powered extraction
@@ -199,7 +199,7 @@ export interface TurnHandlerContext {
   turnCtx: llm.ChatContext;
   /** User message text */
   userText: string;
-  /** Build context only: no tool routing, commands or action approvals (background run). */
+  /** Build context only: no tool routing or commands (background run). */
   contextOnly?: boolean;
   /** Current persona config */
   persona: PersonaConfig;
@@ -505,7 +505,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         }, primingConfig);
         diag.state('🏥 Session health: Context refresh applied (conversation priming)');
       } catch (err) {
-        diag.warn('Session health refresh failed', { error: String(err) });
+        diag.warn('Session health refresh failed', errorFields(err));
       }
     };
 
@@ -547,31 +547,9 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
     }
   }
 
-  // ================================================================
-  // AGI-LIKE: Check for action approval intent
-  // If user is responding to a pending action ("yes", "do it", etc.),
-  // handle it and skip normal turn processing
-  // ================================================================
-  if (services.userId && !contextOnly) {
-    try {
-      const approvalResult = await handleActionApprovalIntent(services.userId, userText);
-      if (approvalResult.handled) {
-        diag.state('🎯 Action approval handled', {
-          actionId: approvalResult.action?.id,
-          approved: approvalResult.approved,
-          actionType: approvalResult.action?.actionType,
-        });
-        return; // Action approval fully handled, skip normal processing
-      }
-    } catch (approvalErr) {
-      // Non-fatal - continue with normal turn processing
-      diag.warn('Action approval check failed (non-fatal)', { error: String(approvalErr) });
-    }
-  }
-
   try {
     // Import the turn processor (cached after first load)
-    const { processTurn, injectTurnContext, getCelebrationEvents, addSafetyNote } =
+    const { processTurn, injectTurnContext, getCelebrationEvents, addCrisisOverride } =
       await import('../processors/index.js');
 
     // Build turn context - cast userData to UserData for processor compatibility
@@ -820,17 +798,16 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
             : undefined,
           detectedTopics: [], // Will be populated from analysis
         }).catch((err) => {
-          diag.debug('Unified intelligence failed (non-fatal)', { error: String(err) });
+          diag.debug('Unified intelligence failed (non-fatal)', errorFields(err));
           return null;
         })
       : Promise.resolve(null);
 
     // ================================================================
-    // 🧠 BETTER THAN HUMAN: Memory Retrieval (Phase 9)
-    // Retrieve relevant memories to inject into the conversation
-    // This runs in parallel with turn processing for minimal latency (<100ms target)
+    // 🧠 BTH Memory Retrieval (Phase 9), beside turn processing; none on a crisis line (skipsRecall)
     // ================================================================
-    const memoryRetrievalPromise = services.userId
+    const recallsMemory = !!services.userId && !skipsRecall(services.sessionId, userText);
+    const memoryRetrievalPromise = recallsMemory
       ? buildMemoryRetrievalContext({
           userText,
           analysis: {
@@ -848,7 +825,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
           userProfile: services.userProfile || undefined,
           surfacedMemoryIds: getSurfacedMemoryIds(services.sessionId),
         } as unknown as MemoryRetrievalBuilderInput).catch((err) => {
-          diag.debug('Memory retrieval failed (non-fatal)', { error: String(err) });
+          diag.debug('Memory retrieval failed (non-fatal)', errorFields(err));
           return null;
         })
       : Promise.resolve(null);
@@ -874,6 +851,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
       // Record turn latency for future adaptive calculations
       completeTurnProfile(services.sessionId, turnNumber, !timesReply);
     });
+    const hold = turnHold(result.crisis, ctx); // crisis-turn-memory.ts
 
     // Get unified intelligence result (should be ready by now)
     const intelligence = await intelligencePromise;
@@ -958,7 +936,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         topic: result.analysis?.currentTopic,
         distressLevel: result.emotional?.distressLevel,
       }).catch((e) => {
-        diag.debug('Speculative TTS failed (non-critical)', { error: String(e) });
+        diag.debug('Speculative TTS failed (non-critical)', errorFields(e));
       });
     }
 
@@ -978,7 +956,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         },
         sendDataMessage
       ).catch((e) => {
-        diag.debug('Emotion dispatch failed (non-critical)', { error: String(e) });
+        diag.debug('Emotion dispatch failed (non-critical)', errorFields(e));
       });
 
       // ================================================================
@@ -993,7 +971,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         },
         sendDataMessage
       ).catch((e) => {
-        diag.debug('Expression dispatch failed (non-critical)', { error: String(e) });
+        diag.debug('Expression dispatch failed (non-critical)', errorFields(e));
       });
 
       // ================================================================
@@ -1028,20 +1006,20 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
 
       // ================================================================
       // 💞 BTH: EMOTIONAL BOND DEEPEN - Gratitude or vulnerability shared
-      // Detect when relationship is deepening through vulnerability/gratitude
+      // Relationship deepening through vulnerability/gratitude; never on a crisis turn
       // ================================================================
       const isGratitude = /thank(s| you)|grateful|appreciate/i.test(userText);
       const isVulnerable =
         result.emotional.distressLevel > 0.4 ||
         /i('m| am) (scared|afraid|worried|nervous|anxious)/i.test(userText);
-      if (isGratitude || isVulnerable) {
+      if (!hold.read && (isGratitude || isVulnerable)) {
         fireAndForget(async () => {
+          if (await hold()) return;
           await dispatchEmotionalBondDeepen(sendDataMessage, {
             trigger: isGratitude ? 'gratitude_expressed' : 'vulnerability_shared',
             intensity: isVulnerable ? 0.85 : 0.7,
             relationshipContext: isGratitude ? 'gratitude' : 'vulnerability',
           });
-          // Also trigger warmth micro-expression
           await dispatchMicroExpression('warmth_pulse', sendDataMessage, 0.75);
         }, 'bth-emotional-bond');
       }
@@ -1163,7 +1141,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         },
         sendDataMessage
       ).catch((e) => {
-        diag.debug('Holistic dispatch failed (non-critical)', { error: String(e) });
+        diag.debug('Holistic dispatch failed (non-critical)', errorFields(e));
       });
     }
 
@@ -1345,7 +1323,7 @@ Voice signals detected: ${allSignals.join(', ') || 'subtle vocal cues'}`,
         indicators: result.crisis.indicators,
       });
 
-      addSafetyNote(
+      addCrisisOverride(
         turnCtx,
         `[CRITICAL SAFETY OVERRIDE]
 The user appears to be in crisis. You MUST respond with the following crisis response.
@@ -1371,7 +1349,7 @@ ${result.crisis.suggestedResponse}`
 
       result.context.injections.unshift({
         category: 'crisis_response',
-        content: buildCrisisGuidance(result.crisis),
+        content: disclosureGuidance(result.crisis) ?? buildCrisisGuidance(result.crisis), // ABUSE + MINOR
         priority: 100,
       });
     } else if (result.crisis?.softCheck) {
@@ -1448,9 +1426,7 @@ ${result.crisis.suggestedResponse}`
             });
           }
         } catch (memoryErr) {
-          diag.debug('🧠 FTIS V2: Memory retrieval failed (non-fatal)', {
-            error: String(memoryErr),
-          });
+          diag.debug('🧠 FTIS V2: Memory retrieval failed (non-fatal)', errorFields(memoryErr));
         }
 
         const instructions = buildToolResponseInstructions({
@@ -1485,7 +1461,7 @@ ${result.crisis.suggestedResponse}`
         if (!replyResult.success) {
           diag.warn('🎯 DIRECT TOOL: generateReply failed, fallback was used', {
             toolId: toolResult.toolId,
-            error: replyResult.error,
+            // no error text: safeGenerateReply logs that failure's class itself
             usedFallback: replyResult.usedFallback,
           });
         }
@@ -1493,7 +1469,7 @@ ${result.crisis.suggestedResponse}`
         // Fallback: speak directly if generateReply completely fails
         diag.warn('🎯 DIRECT TOOL: generateReply threw, using coordinatedSay fallback', {
           toolId: toolResult.toolId,
-          error: String(replyError),
+          ...errorFields(replyError),
         });
 
         if (toolResult.speakableResponse) {
@@ -1585,7 +1561,7 @@ ${result.crisis.suggestedResponse}`
       }
     } catch (naturalnessError) {
       // Non-critical - continue without naturalness adjustments
-      diag.debug('Naturalness engine error (non-critical)', { error: String(naturalnessError) });
+      diag.debug('Naturalness engine error (non-critical)', errorFields(naturalnessError));
     }
 
     // ================================================================
@@ -1663,9 +1639,7 @@ ${result.crisis.suggestedResponse}`
             }
           }
         } catch (biomarkerError) {
-          diag.debug('Voice biomarker analysis failed (non-critical)', {
-            error: String(biomarkerError),
-          });
+          diag.debug('Voice biomarker analysis failed (non-critical)', errorFields(biomarkerError));
         }
       }, 'bth-v4-voice-biomarkers');
     }
@@ -1723,7 +1697,7 @@ ${result.crisis.suggestedResponse}`
       }
     } catch (feedbackError) {
       // Non-critical - continue without feedback context
-      diag.debug('Feedback context error (non-critical)', { error: String(feedbackError) });
+      diag.debug('Feedback context error (non-critical)', errorFields(feedbackError));
     }
 
     // ================================================================
@@ -1755,7 +1729,7 @@ ${result.crisis.suggestedResponse}`
           avatarHint: 'attentive',
         }).catch((e) => {
           diag.debug('Trust signal send failed (non-critical)', {
-            error: String(e),
+            ...errorFields(e),
             type: 'emotional_mismatch',
           });
         });
@@ -1768,7 +1742,7 @@ ${result.crisis.suggestedResponse}`
           avatarHint: 'thoughtful',
         }).catch((e) => {
           diag.debug('Trust signal send failed (non-critical)', {
-            error: String(e),
+            ...errorFields(e),
             type: 'growth_reflection',
           });
         });
@@ -1781,7 +1755,7 @@ ${result.crisis.suggestedResponse}`
           avatarHint: 'joyful',
         }).catch((e) => {
           diag.debug('Trust signal send failed (non-critical)', {
-            error: String(e),
+            ...errorFields(e),
             type: 'celebration',
           });
         });
@@ -1795,9 +1769,7 @@ ${result.crisis.suggestedResponse}`
           'proactive_outreach',
           buildProactiveOutreachPayload(proactiveOutreach, persona)
         ).catch((e) => {
-          diag.debug('Proactive outreach send failed (non-critical)', {
-            error: String(e),
-          });
+          diag.debug('Proactive outreach send failed (non-critical)', errorFields(e));
         });
 
         diag.info('💭 Proactive outreach sent to frontend', {
@@ -2154,13 +2126,10 @@ Just respond naturally to what the user said.`,
           }
         }
       } catch (calendarErr) {
-        logger.debug(
-          { error: String(calendarErr) },
-          '📅 Calendar ambient check failed (non-fatal)'
-        );
+        logger.debug(errorFields(calendarErr), '📅 Calendar ambient check failed (non-fatal)');
       }
     } catch (extHookErr) {
-      logger.warn({ error: String(extHookErr) }, 'Extensibility hook failed (non-fatal)');
+      logger.warn(errorFields(extHookErr), 'Extensibility hook failed (non-fatal)');
     }
 
     // ================================================================
@@ -2231,6 +2200,7 @@ IMPORTANT:
       emotionalResult: result.emotional,
       humanizingResult: result.context.humanizingResult as LearningContext['humanizingResult'],
       injections: result.context.injections,
+      crisisTurn: hold.read,
       turnResult: {
         emotional: result.emotional,
         context: {
@@ -2239,7 +2209,7 @@ IMPORTANT:
       },
     };
 
-    await recordAllLearningData(learningCtx);
+    await writeInPlace(hold, learningCtx, recordAllLearningData, 'learning-trust-recording');
 
     // ================================================================
     // 🧠 BTH v4: MICRO-MOMENT OUTCOME RECORDING
@@ -2278,6 +2248,8 @@ IMPORTANT:
       try {
         const { recordUnifiedMoment } =
           await import('../../personality/bridge/personality-bridge.js');
+        // Holds every moment on a crisis turn (crisis-turn-memory.ts).
+        const record = momentRecorder(recordUnifiedMoment, await hold());
 
         // Detect shared moments based on emotional intensity and content
         const emotionalAnalysis = result.analysis.analysis.emotion;
@@ -2305,7 +2277,7 @@ IMPORTANT:
           emotionalIntensity > 0.7 &&
           /realize|understand|get it|makes sense|aha|finally|never thought|see now/i.test(userText);
         if (isBreakthrough) {
-          await recordUnifiedMoment({
+          await record({
             userId: services.userId || '',
             personaId: persona.id,
             type: 'breakthrough',
@@ -2318,7 +2290,6 @@ IMPORTANT:
               significance: Math.min(0.9, emotionalIntensity),
             },
           });
-          diag.debug('💕 Unified: Recorded breakthrough moment');
         }
 
         // Detect first vulnerability (opening up about personal struggles)
@@ -2328,7 +2299,7 @@ IMPORTANT:
             userText
           );
         if (isVulnerable) {
-          await recordUnifiedMoment({
+          await record({
             userId: services.userId || '',
             personaId: persona.id,
             type: 'vulnerability',
@@ -2341,7 +2312,6 @@ IMPORTANT:
               significance: Math.min(0.85, emotionalIntensity),
             },
           });
-          diag.debug('💕 Unified: Recorded vulnerability moment');
         }
 
         // Detect celebration moments (achievements, wins)
@@ -2350,7 +2320,7 @@ IMPORTANT:
             userText
           );
         if (isCelebration) {
-          await recordUnifiedMoment({
+          await record({
             userId: services.userId || '',
             personaId: persona.id,
             type: 'celebration',
@@ -2363,7 +2333,6 @@ IMPORTANT:
               significance: 0.8,
             },
           });
-          diag.debug('💕 Unified: Recorded celebration moment');
         }
 
         // Detect crisis support (user in difficult time)
@@ -2371,7 +2340,7 @@ IMPORTANT:
           emotionalIntensity > 0.8 &&
           ['sad', 'anxious', 'afraid', 'angry', 'frustrated', 'hopeless'].includes(primaryEmotion);
         if (isCrisis) {
-          await recordUnifiedMoment({
+          await record({
             userId: services.userId || '',
             personaId: persona.id,
             type: 'crisis_support',
@@ -2383,14 +2352,13 @@ IMPORTANT:
               significance: 0.9,
             },
           });
-          diag.debug('💕 Unified: Recorded crisis support moment');
         }
 
         // Detect laughter / shared humor
         const isLaughter =
           /haha|lol|that's funny|you're funny|made me laugh|hilarious|cracking up/i.test(userText);
         if (isLaughter) {
-          await recordUnifiedMoment({
+          await record({
             userId: services.userId || '',
             personaId: persona.id,
             type: 'laughter',
@@ -2403,7 +2371,6 @@ IMPORTANT:
               significance: 0.6,
             },
           });
-          diag.debug('💕 Unified: Recorded laughter moment');
         }
 
         // Detect deep conversation (long, thoughtful engagement)
@@ -2415,7 +2382,7 @@ IMPORTANT:
             userText
           );
         if (isDeepConversation) {
-          await recordUnifiedMoment({
+          await record({
             userId: services.userId || '',
             personaId: persona.id,
             type: 'deep_conversation',
@@ -2428,7 +2395,6 @@ IMPORTANT:
               significance: 0.75,
             },
           });
-          diag.debug('💕 Unified: Recorded deep conversation moment');
         }
       } catch {
         // Non-critical - personality moment detection is enhancement
@@ -2565,9 +2531,8 @@ IMPORTANT:
     // ================================================================
     fireAndForget(async () => {
       try {
+        if (await hold()) return; // no trust milestone of any kind on a crisis turn
         const relMem = getRelationalMemory();
-
-        // Detect and record trust milestones
         if (/thank(s| you)|grateful|appreciate/i.test(userText)) {
           await relMem.addMilestone(services.userId || 'anonymous', {
             type: 'expressed-gratitude',
@@ -2626,23 +2591,12 @@ IMPORTANT:
         sessionCount: services.userProfile?.totalConversations,
         relationshipStage: services.userProfile?.relationshipStage,
         mentionedPerson, // V3.1: Enhanced person extraction
+        crisisTurn: hold.read,
       };
 
-      // Fire-and-forget to not block turn completion
-      fireAndForget(async () => processSemanticIntelligence(semanticData), 'semantic-intelligence');
-
-      // NEW: Unified intelligence turn learning (cross-domain correlation & pattern detection)
-      if (services.userId) {
-        processTurnLearning({
-          userId: services.userId,
-          sessionId: services.sessionId,
-          turnNumber,
-          transcript: userText,
-          emotion: result.emotional.primary,
-          topics: result.analysis.analysis.topics?.detected || [],
-          reactionToInsight: intelligence?.insightToSurface ? 'acknowledged' : undefined,
-        });
-      }
+      // Fire-and-forget to not block turn completion. The only semantic intelligence pass
+      // for the turn: a second one (processTurnLearning) saved every loop twice.
+      writeInBackground(hold, semanticData, processSemanticIntelligence, 'semantic-intelligence');
 
       // ================================================================
       // DYNAMIC MEMORY CAPTURE: LLM-powered extraction with temporal decoupling
@@ -2661,6 +2615,8 @@ IMPORTANT:
         });
 
         fireAndForget(async () => {
+          // A crisis turn's words reach no capture; no crisis read counts as one (fail closed).
+          if (await hold()) return void diag.info('🧠 Turn memory held', { site: 'turn-handler' });
           const captureResult = await fastCapture({
             userId: captureUserId,
             sessionId: services.sessionId,
@@ -2695,8 +2651,6 @@ IMPORTANT:
             persona.id,
             voiceEmotionSnapshot
           );
-
-          // voice-session-store removed during DDD cleanup
 
           // 🧠 MEMORY AUDIT: Log capture results (upgraded to info level)
           diag.info('🧠 [MEMORY-AUDIT] turn-handler memory capture DONE', {
@@ -2743,8 +2697,8 @@ IMPORTANT:
       'Turn processed successfully'
     );
   } catch (error) {
-    const stack = error instanceof Error ? error.stack : undefined; // code frames, no user text
-    logger.error({ error: String(error), stack }, 'Turn processing failed');
+    // Frames only: a stack's first line is the message, which can quote the caller.
+    logger.error({ ...errorFields(error), stack: errorFrames(error) }, 'Turn processing failed');
 
     // ================================================================
     // DEAD AIR FIX: Graceful error recovery
@@ -2760,7 +2714,7 @@ IMPORTANT:
           recoverable: gracefulError.recoverable,
         });
       } catch (sayError) {
-        logger.error({ error: String(sayError) }, 'Failed to speak error recovery');
+        logger.error(errorFields(sayError), 'Failed to speak error recovery');
       }
     }
   }
