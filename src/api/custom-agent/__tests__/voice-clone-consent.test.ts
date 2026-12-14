@@ -96,7 +96,6 @@ function post(body: unknown) {
 }
 
 /** About 18 s of estimated audio: over the 10 s of speech the service requires. */
-/** About 18 s of estimated audio: over the 10 s of speech the service requires. */
 const SAMPLE = Buffer.alloc(300_000, 7).toString('base64');
 
 const cartesiaCalls = (): unknown[][] =>
@@ -192,6 +191,19 @@ describe('voice cloning with TWIN_VOICE_CONSENT on', () => {
     const retried = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
     expect(retried.status).toBe(200);
     expect(cartesiaCalls()).toHaveLength(2);
+  });
+
+  it('keeps the consent spent when Cartesia made a voice but saving the agent failed', async () => {
+    passedConsent();
+    const uploaded = await upload({ consentId: 'consent-1' });
+    updateAgentVoice.mockRejectedValueOnce(new Error('firestore down'));
+    const failed = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
+    expect(failed.status).toBe(500);
+    expect(cartesiaCalls()).toHaveLength(1);
+
+    const retried = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
+    expect(retried.status).toBe(403);
+    expect(cartesiaCalls()).toHaveLength(1);
   });
 
   it('refuses a clone without a consent before calling Cartesia', async () => {

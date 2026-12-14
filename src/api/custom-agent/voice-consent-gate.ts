@@ -42,13 +42,14 @@ export type ConsentGate = { on: false } | { on: true; store: VoiceConsentStore; 
 export function openConsentGate(
   res: ServerResponse,
   consentId: unknown,
-  store: VoiceConsentStore | null = consentStore()
+  given?: VoiceConsentStore | null
 ): ConsentGate | null {
   if (!flagOn('TWIN_VOICE_CONSENT')) return { on: false };
   if (typeof consentId !== 'string' || !CONSENT_ID.test(consentId)) {
     sendJson(res, 403, { error: 'consent_required' });
     return null;
   }
+  const store = given === undefined ? consentStore() : given;
   if (!store) {
     sendJson(res, 503, { error: 'Busy right now, try again soon.' });
     return null;

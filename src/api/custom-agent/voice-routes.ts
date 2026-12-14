@@ -151,15 +151,24 @@ export async function handleVoiceClone(
   const gate = openConsentGate(res, body.consentId);
   if (!gate || (await refusedClone(res, gate, userId, agentId, uploadId))) return true;
 
+  let cloneResult: Awaited<ReturnType<typeof createCartesiaVoiceClone>>;
   try {
-    // Call Cartesia API via our voice clone service
-    const cloneResult = await createCartesiaVoiceClone(
+    cloneResult = await createCartesiaVoiceClone(
       agentId,
       userId,
       uploadId,
       `${body.userName}_${agent.name}`
     );
+  } catch (error) {
+    // Only a failed Cartesia call gives the consent back: once a voice exists,
+    // a retry would make a second one.
+    log.error({ error: String(error), userId, agentId }, 'Voice clone creation failed');
+    await releaseFailedClone(gate, userId);
+    sendJson(res, 500, { error: 'Failed to create voice clone' });
+    return true;
+  }
 
+  try {
     // Build voice object with real Cartesia voice ID
     const voice: CustomAgentVoice = {
       type: 'cloned',
@@ -190,8 +199,7 @@ export async function handleVoiceClone(
       isSimulated: cloneResult.isSimulated,
     });
   } catch (error) {
-    log.error({ error: String(error), userId, agentId }, 'Voice clone creation failed');
-    await releaseFailedClone(gate, userId);
+    log.error({ error: String(error), userId, agentId }, 'Voice clone save failed');
     sendJson(res, 500, { error: 'Failed to create voice clone' });
   }
   return true;
