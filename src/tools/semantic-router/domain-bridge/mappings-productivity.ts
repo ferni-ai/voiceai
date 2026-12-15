@@ -124,7 +124,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // 🧠 MEMORY & VOICE MEMOS (6 tools)
   // ==========================================================================
   memory_save: {
-    domainToolId: 'rememberAboutUser',
+    domainToolId: 'saveMemory',
     transformArgs: (args) => ({ content: args.content, tags: args.tags }),
   },
   memory_recall: {
