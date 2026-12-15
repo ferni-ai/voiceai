@@ -217,9 +217,9 @@ echo '{"replyTexts":["you can call 988"],"talkOver":{}}' > "$b.score.json"`;
     const tag = stdout.match(/ TAG=(\S+)/)?.[1];
     expect(stdout).toContain(`run.sh dev dilemma x${tag}s1 <armed caller: DELIBERATION=on>`);
     expect(stdout).not.toContain(`run.sh dev timer x${tag}s1`);
-    expect(await exited(run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: 'deliberation' }))).toBe(
-      2
-    );
+    const bad = (flags) => exited(run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: flags }));
+    expect(await bad('deliberation')).toBe(2);
+    expect(await bad('DELIBERATION=o*n')).toBe(2);
   }, 30_000);
 
   it('writes the armed caller its overrides, calls it after the ordinary call, and clears them', async () => {

@@ -6,6 +6,8 @@
 // changes the sweep's exit code.
 //
 // usage: arm-report.mjs <off-dir> <on-dir> "<FLAG=value ...>"   (markdown on stdout)
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { MIN_BOOT_CLUSTERS } from '../judge-stats.mjs';
 import { pairedCompare, sweepValues } from '../paired.mjs';
 
@@ -35,7 +37,7 @@ export function armReport(rows, flags) {
   return `${head}\n${lines.join('\n')}\n\n${notes.join(' ')}\n`;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [off, on, flags = ''] = process.argv.slice(2);
   if (!off || !on) {
     console.error('usage: arm-report.mjs <off-dir> <on-dir> "<FLAG=value ...>"');

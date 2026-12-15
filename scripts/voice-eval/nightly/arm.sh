@@ -19,6 +19,7 @@ arm_check() {
   for w in $ARM_FLAGS; do
     case $w in [A-Z]*=?*) ;; *) echo "run-nightly: NIGHTLY_ARM_FLAGS words are FLAG=value (got '$w')" >&2; return 1 ;; esac
     case ${w%%=*} in *[!A-Z0-9_]*) echo "run-nightly: bad flag name in '$w'" >&2; return 1 ;; esac
+    case ${w#*=} in *[!a-z0-9_-]*) echo "run-nightly: bad flag value in '$w'" >&2; return 1 ;; esac
   done
   [ "$DRY" = 1 ] && return 0
   ARM_DB=$(node "$EVAL/eval-database.mjs" dev) || return 1
@@ -28,13 +29,15 @@ arm_check() {
 # arm_uid SCENARIO: a fresh eval caller id for one arm call
 arm_uid() { printf 'voice-eval-arm-%s-%s-%s' "$1" "$(date +%Y%m%d%H%M%S)" "$(od -An -N2 -tx1 /dev/urandom | tr -d ' \n')"; }
 
-# arm_cohorts CMD UID [VALUE]: scripts/cohorts.ts override / clear-override for every armed flag
+# arm_cohorts CMD UID: scripts/cohorts.ts override / clear-override for every armed flag, on dev only
 arm_cohorts() {
-  local cmd=$1 uid=$2 w
+  local cmd=$1 uid=$2 w args
+  [ -n "$ARM_DB" ] && [ "$ARM_DB" != '(default)' ] || return 1
   for w in $ARM_FLAGS; do
-    # shellcheck disable=SC2046 # the value is one word, or none for clear-override
-    FIRESTORE_DATABASE=$ARM_DB npx tsx "$ROOT/scripts/cohorts.ts" "$cmd" "$uid" "${w%%=*}" \
-      $([ "$cmd" = override ] && printf '%s' "${w#*=}") --project "$GCP" --apply >> "$OUT/arm/cohorts.log" 2>&1 || return 1
+    args=("$cmd" "$uid" "${w%%=*}")
+    [ "$cmd" = override ] && args+=("${w#*=}")
+    FIRESTORE_DATABASE=$ARM_DB npx tsx "$ROOT/scripts/cohorts.ts" "${args[@]}" --project "$GCP" --apply \
+      >> "$OUT/arm/cohorts.log" 2>&1 || return 1
   done
 }
 
