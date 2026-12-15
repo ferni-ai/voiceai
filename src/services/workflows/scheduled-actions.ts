@@ -363,6 +363,7 @@ export async function deliverDueScheduledActions(
     else if (action.status === 'failed') result.failed++;
     else result.retrying++;
     if (opts.onFinished && (action.status === 'delivered' || action.status === 'failed')) {
+      // eslint-disable-next-line no-await-in-loop -- reported right after its own delivery, in claim order, like executeAction above
       await opts.onFinished({
         userId: action.userId,
         id: action.id,

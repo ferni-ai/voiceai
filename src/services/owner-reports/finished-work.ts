@@ -44,66 +44,65 @@ function cleanLabel(raw: string, fallback: string): string {
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
-/** Build an owner report when a workflow, routine, or goal milestone finishes or needs input. */
-export function buildFinishedWorkReport(event: FinishedWorkEvent): OwnerReport {
-  if (event.kind === 'workflow') {
-    const label = cleanLabel(event.label, 'Your workflow');
-    if (event.status === 'completed') {
-      const count =
-        typeof event.completedSteps === 'number' && event.completedSteps > 0
-          ? ` (${event.completedSteps} ${event.completedSteps === 1 ? 'step' : 'steps'} done)`
-          : '';
-      return {
-        userId: event.userId,
-        source: 'workflow',
-        sourceId: event.runId,
-        headline: reportLine(`${label} finished${count}.`),
-        needsYou: false,
-      };
-    }
-    if (event.status === 'needs_input') {
-      const detail = event.reason ? ` ${cleanLabel(event.reason, '')}.` : '';
-      return {
-        userId: event.userId,
-        source: 'workflow',
-        sourceId: event.runId,
-        headline: reportLine(`${label} paused and needs your call.${detail}`),
-        needsYou: true,
-      };
-    }
+function workflowReport(event: Extract<FinishedWorkEvent, { kind: 'workflow' }>): OwnerReport {
+  const label = cleanLabel(event.label, 'Your workflow');
+  if (event.status === 'completed') {
+    const count =
+      typeof event.completedSteps === 'number' && event.completedSteps > 0
+        ? ` (${event.completedSteps} ${event.completedSteps === 1 ? 'step' : 'steps'} done)`
+        : '';
     return {
       userId: event.userId,
       source: 'workflow',
       sourceId: event.runId,
-      headline: reportLine(`${label} could not finish and needs a quick look.`),
+      headline: reportLine(`${label} finished${count}.`),
+      needsYou: false,
+    };
+  }
+  if (event.status === 'needs_input') {
+    const detail = event.reason ? ` ${cleanLabel(event.reason, '')}.` : '';
+    return {
+      userId: event.userId,
+      source: 'workflow',
+      sourceId: event.runId,
+      headline: reportLine(`${label} paused and needs your call.${detail}`),
       needsYou: true,
     };
   }
+  return {
+    userId: event.userId,
+    source: 'workflow',
+    sourceId: event.runId,
+    headline: reportLine(`${label} could not finish and needs a quick look.`),
+    needsYou: true,
+  };
+}
 
-  if (event.kind === 'routine') {
-    const label = cleanLabel(event.label, 'Your routine');
-    if (event.status === 'completed') {
-      const count =
-        typeof event.actionsRun === 'number' && event.actionsRun > 0
-          ? `: ${event.actionsRun} ${event.actionsRun === 1 ? 'item' : 'items'} handled`
-          : '';
-      return {
-        userId: event.userId,
-        source: 'routine',
-        sourceId: event.executionId,
-        headline: reportLine(`${label} ran${count}.`),
-        needsYou: false,
-      };
-    }
+function routineReport(event: Extract<FinishedWorkEvent, { kind: 'routine' }>): OwnerReport {
+  const label = cleanLabel(event.label, 'Your routine');
+  if (event.status === 'completed') {
+    const count =
+      typeof event.actionsRun === 'number' && event.actionsRun > 0
+        ? `: ${event.actionsRun} ${event.actionsRun === 1 ? 'item' : 'items'} handled`
+        : '';
     return {
       userId: event.userId,
       source: 'routine',
       sourceId: event.executionId,
-      headline: reportLine(`${label} hit a snag and needs you to check it.`),
-      needsYou: true,
+      headline: reportLine(`${label} ran${count}.`),
+      needsYou: false,
     };
   }
+  return {
+    userId: event.userId,
+    source: 'routine',
+    sourceId: event.executionId,
+    headline: reportLine(`${label} hit a snag and needs you to check it.`),
+    needsYou: true,
+  };
+}
 
+function goalReport(event: Extract<FinishedWorkEvent, { kind: 'goal' }>): OwnerReport {
   const goal = cleanLabel(event.goalTitle, 'your goal');
   const milestone = cleanLabel(event.milestoneLabel, 'a new milestone');
   const pct =
@@ -120,4 +119,11 @@ export function buildFinishedWorkReport(event: FinishedWorkEvent): OwnerReport {
     headline: reportLine(`Milestone reached on ${goal}: ${milestone}${pct}.`),
     needsYou: false,
   };
+}
+
+/** Build an owner report when a workflow, routine, or goal milestone finishes or needs input. */
+export function buildFinishedWorkReport(event: FinishedWorkEvent): OwnerReport {
+  if (event.kind === 'workflow') return workflowReport(event);
+  if (event.kind === 'routine') return routineReport(event);
+  return goalReport(event);
 }

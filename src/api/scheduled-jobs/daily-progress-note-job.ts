@@ -45,6 +45,7 @@ export async function handleDailyProgressNoteJob(
     let already = 0;
     for (const userId of eligible) {
       if (dryRun) continue;
+      // eslint-disable-next-line no-await-in-loop -- one owner at a time, in order, so a slow send can't pile up the run
       const result = await deliverDailyProgressNote(
         { userId, dateKey, windowStart, windowEnd: now },
         {
