@@ -10,7 +10,7 @@ name: Site Health
 
 on:
   schedule:
-    - cron: '17 13 * * 1' # Mondays 13:17 UTC
+    - cron: '37 13 * * 1' # Mondays 13:37 UTC (staggered off flag-expiry.yml's 13:17 slot)
   workflow_dispatch:
   workflow_run:
     workflows: ['Deploy Developers Portal', 'Deploy Firebase Hosting']

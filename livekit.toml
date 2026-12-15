@@ -6,8 +6,7 @@
 # the DEV project on purpose, so a deploy without flags cannot reach
 # production. The production LiveKit Cloud agent record lives in
 # livekit.prod-cloud.toml and must be selected explicitly with
-# `--config livekit.prod-cloud.toml --project ferni-prod` (livekit.prod.toml
-# is the retired GCE record).
+# `--config livekit.prod-cloud.toml --project ferni-prod`.
 #
 # Deploying the voice agent to LiveKit Cloud (measured on ferni-dev, 2026-09-26):
 #   - lk builds ./Dockerfile; copy docker/Dockerfile.agent there first.
