@@ -67,6 +67,7 @@ import { handleDeliverReminders } from './reminder-jobs.js';
 import { handleMemoryValidity } from './memory-validity-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
+import { handleMonthlyBecomingLetterJob } from './keepsakes-jobs.js';
 import {
   handleCalendarTriggers,
   handleCalendarBriefing,
@@ -373,6 +374,10 @@ async function dispatchJob(
 
     case '/api/jobs/reply-reports-summary':
       await handleReplyReportSummaryJob(res);
+      return true;
+
+    case '/api/jobs/monthly-becoming-letter':
+      await handleMonthlyBecomingLetterJob(req, res);
       return true;
 
     default:

@@ -41,7 +41,7 @@ import {
   recallVectorIndexEnabled,
   type VectorRecallStore,
 } from '../../memory/recall/stored-fact-vectors.js';
-import { jokesForTurn } from '../../memory/recall/inside-jokes-recall.js';
+import { jokesForTurn, pickSafeLoreCallback } from '../../memory/recall/inside-jokes-recall.js';
 import {
   createSemanticIndex,
   estimateTokens,
@@ -378,11 +378,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? []
           : snapshot.followUps;
       const followUps = [...threadsNow, ...extras.flatMap((id) => laterFollowUps.get(id) ?? [])];
-      // Shared bits come once a call, and only on a turn that touches the line they came from.
-      const insideJokes = jokeOffered ? [] : jokesForTurn(snapshot.insideJokes ?? [], text);
-      // The ledger, like the follow-ups, comes once, with the first note. With
-      // RECALL_BRIDGE it waits like the threads, unless they ask about him: on
-      // "Still on there." alone it was read as his mail pile (6/8 replies).
+      const joke = jokeOffered
+        ? null
+        : pickSafeLoreCallback(jokesForTurn(snapshot.insideJokes ?? [], text), text);
+      const insideJokes = joke ? [joke] : [];
+      // Ledger arrives with the first note, or with RECALL_BRIDGE only when relevant.
       const tellNow = bridge
         ? !toldOffered &&
           (ASKS_ABOUT_YOU.test(text) || threadsForTurn([ledgerFacts], text, callerTurn).length > 0)

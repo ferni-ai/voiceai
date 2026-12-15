@@ -27,3 +27,21 @@ export function jokesForTurn(jokes: InsideJokeRef[], text: string): InsideJokeRe
     return shared.length >= 2 || shared.some((w) => jokeWords(j.bit).has(w));
   });
 }
+
+/**
+ * Pick at most one earned shared-lore callback for a light turn.
+ * Suppressed during crisis, heavy distress, or if already used in this call.
+ */
+export function pickSafeLoreCallback(
+  jokes: InsideJokeRef[],
+  text: string,
+  opts: {
+    crisisRisk?: boolean;
+    heavyDistress?: boolean;
+    usedBitsThisCall?: ReadonlySet<string>;
+  } = {}
+): InsideJokeRef | null {
+  if (opts.crisisRisk || opts.heavyDistress) return null;
+  const matches = jokesForTurn(jokes, text).filter((j) => !opts.usedBitsThisCall?.has(j.bit));
+  return matches[0] ?? null;
+}

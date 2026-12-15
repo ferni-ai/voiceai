@@ -37,6 +37,7 @@ import {
 import { peopleOf } from './people.js';
 import {
   asksAboutPast,
+  filterSupersededRecalls,
   isClosed,
   validityFields,
   validityMark,
@@ -155,14 +156,7 @@ function recency(extractedAt: string | undefined, now: number): number {
   return RECENCY_WEIGHT * Math.exp(-Math.max(0, now - t) / 86_400_000 / RECENCY_DAYS);
 }
 
-/**
- * The facts worth bringing to this turn, best first.
- *
- * A fact is relevant when the user names its entity, or shares content words
- * with it, or (with a blend) means something close to what they said. Facts
- * already surfaced this session are skipped so Ferni does not keep repeating
- * the same recollection.
- */
+/** The facts worth bringing to this turn, best first. */
 export function recallForTurn(
   snapshot: RecallSnapshot,
   userText: string,
@@ -176,11 +170,11 @@ export function recallForTurn(
   const words = contentWords(userText);
   const scored: Array<{ fact: RecallFact; score: number }> = [];
   const now = blend?.now ?? Date.now();
-  for (const fact of snapshot.facts) {
-    const id = factId(fact);
-    if (surfaced.has(id)) continue;
-    // MEMORY_VALIDITY: no longer true, kept for a turn about how things were.
-    if (isClosed(fact, now) && !asksAboutPast(userText)) continue;
+  // Keep closed facts only on past queries and collapse superseded duplicates.
+  const past = asksAboutPast(userText);
+  const candidates = snapshot.facts.map((fact) => ({ ...fact, fact, id: factId(fact) }));
+  for (const { fact, id } of filterSupersededRecalls(candidates, userText, now)) {
+    if (surfaced.has(id) || (!past && isClosed(fact, now))) continue;
     const named = !SELF_ENTITY.test(fact.entity) && mentions(userText, fact.entity);
     let overlap = 0;
     for (const w of contentWords(`${fact.entity} ${fact.key} ${fact.value}`)) {

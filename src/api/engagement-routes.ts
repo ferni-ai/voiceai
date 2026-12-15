@@ -62,6 +62,7 @@ import {
   isFollowThroughUpcomingRoute,
 } from './follow-through-upcoming-route.js';
 import { handleOnIt, isOnItRoute } from './on-it-route.js';
+import { handleKeepsakes, isKeepsakesRoute } from './keepsakes-route.js';
 
 // Route prefixes handled by this module (for early bailout)
 const ENGAGEMENT_ROUTE_PREFIXES = [
@@ -177,6 +178,11 @@ export async function handleEngagementRoutes(
 
   // What Ferni is holding and doing, "Ferni's on it" (on-it-route.ts)
   if (await handleOnIt(req, res, pathname)) {
+    return true;
+  }
+
+  // Keepsake artifacts: "What shifted today" cards & monthly becoming letters (keepsakes-route.ts)
+  if (await handleKeepsakes(req, res, pathname)) {
     return true;
   }
 
