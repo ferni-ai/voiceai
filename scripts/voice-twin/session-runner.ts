@@ -111,7 +111,7 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
     if (!isSilent) events.push({ type: 'vad_speech_end', turnIndex, timestampMs: clock.now(), speechDurationMs: speechMs });
 
     let transcript = '';
-    let sttMs = 0;
+    let sttMs: number;
     let usedFallback = false;
     const beforeSttMs = clock.now();
     try {
@@ -161,7 +161,7 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
     const bf = findMatchingFault(cfg.faults, 'tts', turnIndex, 'barge_in_mid_tts');
     const bargeAfter = turn.bargeInAfterMs ?? (bf ? (bf.bargeInOffsetMs ?? 200) : undefined);
     const bargeText = turn.bargeInText ?? bf?.bargeInText ?? 'Hold on, actually wait.';
-    let ttsTtfbMs = 0;
+    let ttsTtfbMs: number;
     let ttsDurationMs = 0;
     let spokenReply = '';
     let interrupted = false;

@@ -3,7 +3,7 @@
  * @module scripts/voice-twin/index
  */
 
-export * from './types.js';
+export type * from './types.js';
 export * from './twin-fakes.js';
 export * from './session-runner.js';
 export * from './scenarios.js';
