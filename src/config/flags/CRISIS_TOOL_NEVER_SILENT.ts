@@ -11,7 +11,7 @@ export const CRISIS_TOOL_NEVER_SILENT = {
   owner: 'intelligence',
   kind: 'experiment',
   expires: '2027-03-31',
-  issue: 'TBD',
+  issue: '#4806',
   context:
     'dev on first: a reply after a safety tool that came back empty says the tool fallback words once; prod on the owner yes',
 } as const satisfies FlagSpec;
