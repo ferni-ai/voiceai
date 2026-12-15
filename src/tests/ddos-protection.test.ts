@@ -539,19 +539,42 @@ describe('DDoS Protection', () => {
   });
 
   describe('Security Monitoring Endpoint', () => {
-    it('should require admin key', () => {
-      const req = createMockRequest();
-      const res = createMockResponse();
-
-      const handled = handleSecurityMonitoring(req, res, '/api/security/status');
-
-      expect(handled).toBe(true);
-      expect(res._statusCode).toBe(403);
+    afterEach(() => {
+      vi.unstubAllEnvs();
     });
 
-    it('should return security status with admin key', () => {
+    it('should require a configured admin key and reject missing or arbitrary keys', () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('ADMIN_KEY', 'real-secret-admin-key');
+
+      const missingReq = createMockRequest();
+      const missingRes = createMockResponse();
+      expect(handleSecurityMonitoring(missingReq, missingRes, '/api/security/status')).toBe(true);
+      expect(missingRes._statusCode).toBe(403);
+
+      const bogusReq = createMockRequest({
+        headers: { 'x-admin-key': '1' },
+      });
+      const bogusRes = createMockResponse();
+      expect(handleSecurityMonitoring(bogusReq, bogusRes, '/api/security/status')).toBe(true);
+      expect(bogusRes._statusCode).toBe(403);
+
+      const devBypassReq = createMockRequest({
+        headers: { 'x-admin-key': 'dev-mode' },
+      });
+      const devBypassRes = createMockResponse();
+      expect(handleSecurityMonitoring(devBypassReq, devBypassRes, '/api/security/status')).toBe(
+        true
+      );
+      expect(devBypassRes._statusCode).toBe(403);
+    });
+
+    it('should return security status with valid configured admin key', () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('ADMIN_KEY', 'real-secret-admin-key');
+
       const req = createMockRequest({
-        headers: { 'x-admin-key': 'admin-key' },
+        headers: { 'x-admin-key': 'real-secret-admin-key' },
       });
       const res = createMockResponse();
 

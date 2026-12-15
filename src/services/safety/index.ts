@@ -125,8 +125,11 @@ export type {
   CrisisResponseContext,
 } from './crisis-response.js';
 export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
+export { LANDING_CRISIS_LINE, LANDING_CRISIS_REPLY } from './landing-crisis-copy.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
+// A failed safety tool's fallback words, typed as a failure (CRISIS_TOOL_TYPED_FAILURE, #4744).
+export { safetyFailureWords, safetyFallback } from './crisis-tool-failure.js';
 export {
   normalizeCrisisResourceArgs,
   normalizeDeEscalateAnxietyArgs,

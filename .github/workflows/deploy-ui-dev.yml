@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: deploy-ui-dev
@@ -36,7 +37,8 @@ jobs:
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-actions-deploy@johnb-2025.iam.gserviceaccount.com
 
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
@@ -54,7 +56,13 @@ jobs:
         run: |
           IMAGE=us-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/gcr.io/ferni-ui-dev:${{ github.sha }}
           gcloud auth configure-docker us-docker.pkg.dev --quiet
-          docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 --tag "$IMAGE" .
+          # Web switches on in dev only, to try them before prod (Seth, 2026-12-14):
+          # calm idle (apps/web/src/config/calm-idle.ts) and the regrouped menu
+          # (apps/web/src/config/menu-regroup-flag.ts). Prod reads repo variables.
+          docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 \
+            --build-arg VITE_CALM_IDLE=true \
+            --build-arg VITE_MENU_REGROUP=true \
+            --tag "$IMAGE" .
           docker push "$IMAGE"
 
       # Runs as ferni-ui-dev@, whose Firestore grant is conditioned to the ferni-dev

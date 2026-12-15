@@ -550,12 +550,12 @@ export interface GameMemory {
 /**
  * Relationship stage with Jack
  */
-export type RelationshipStage =
+type UserProfileStage =
   | 'new_acquaintance' // First few conversations
   | 'getting_to_know' // Learning about each other
   | 'trusted_advisor' // Regular, trusted relationship
   | 'old_friend'; // Deep, long-term relationship
-
+export type { UserProfileStage as RelationshipStage };
 /**
  * Family member mentioned by user
  */
@@ -685,7 +685,7 @@ export interface UserProfile {
   humorAppreciation: 'high' | 'medium' | 'low'; // Do they enjoy Jack's jokes?
 
   // Relationship
-  relationshipStage: RelationshipStage;
+  relationshipStage: UserProfileStage;
   familyMembers: FamilyMember[];
   keyMoments: KeyMoment[];
   sharedStories: SharedStory[]; // Stories Jack has told them
@@ -1361,7 +1361,7 @@ export function createUserProfile(id: string, name?: string): UserProfile {
 /**
  * Update relationship stage based on interaction count and depth
  */
-export function calculateRelationshipStage(profile: UserProfile): RelationshipStage {
+export function calculateRelationshipStage(profile: UserProfile): UserProfileStage {
   const { totalConversations, totalMinutesTalked, keyMoments } = profile;
   const deepMoments = keyMoments.filter((m) => m.emotionalWeight === 'heavy').length;
 

@@ -71,6 +71,9 @@ COPY package.json ./
 ENV NODE_ENV=production
 ENV PORT=50051
 
+RUN chown -R node:node /app
+USER node
+
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD node -e "fetch('http://localhost:50051/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"

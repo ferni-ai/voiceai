@@ -89,7 +89,7 @@ const VOLATILE_PATTERNS: ReadonlyArray<{
 ];
 
 const VOLATILE_HEADING =
-  /^#{1,3}\s+(?:Current Date & Time|Who You(?:'re| Are) Talking To|Live Turn|Active Session|Turn (?:Context|State)|Live Metrics)\b/i;
+  /^#{1,3}\s+(?:Current Date & Time|Who You(?:'re| Are) Talking To|Where They Are|Texts you sent them before this call|Your Notes On This Caller|What You Keep From This Call|Live Turn|Active Session|Turn (?:Context|State)|Live Metrics)\b/i;
 const TURN_CONTEXT_PREFIX = '[Background on what they said just above';
 
 export function cacheWarmPrimaryEnabled(env: Env = process.env): boolean {
@@ -138,7 +138,9 @@ export function splitStablePrefixAndVolatileSuffix(text: string): PrefixSplitRes
     if (!block) continue;
     if (block === '---') {
       if (inVolatileSection) {
-        inVolatileSection = false;
+        // Keep volatile tail sticky across section dividers so unheaded per-caller
+        // context after a volatile heading never leaks back into staticPrefix.
+        volatileBlocks.push(block);
       } else if (staticBlocks.length > 0) {
         staticBlocks.push(block);
       }

@@ -35,10 +35,8 @@ const log = getLogger().child({ module: 'outreach-session-integration' });
 // TYPES
 // ============================================================================
 
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
-}
+import type { ConversationTurn } from '../../types/conversation-turn.js';
+export type { ConversationTurn };
 
 export interface ConversationSummary {
   mainTopics: string[];

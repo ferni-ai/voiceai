@@ -7,7 +7,6 @@
  * @module api/landing-optimization-handler
  */
 
-import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import {
@@ -19,7 +18,9 @@ import {
   type AgentReport,
   type AutomationConfig,
 } from '../services/landing-intelligence/optimization-agent.js';
+import { isValidAdminKey } from '../utils/admin-key-auth.js';
 import { getAdminFirestore } from '../utils/firebase-admin-app.js';
+import { requireAdmin } from './auth-middleware.js';
 import { parseBody } from './helpers.js';
 import { verifySchedulerRequest } from './scheduled-jobs/scheduler-auth.js';
 import {
@@ -33,13 +34,6 @@ const log = createLogger({ module: 'LandingOptimizationHandler' });
 // ============================================================================
 // HELPERS
 // ============================================================================
-
-function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
-}
 
 /**
  * Authorize a scheduled landing-optimization job.
@@ -112,20 +106,21 @@ export async function handleLandingOptimizationRoutes(
     return true;
   }
 
-  // Admin auth check with proper security
-  // SECURITY: Never accepts 'dev-mode' in production
-  const adminKey = req.headers['x-admin-key'];
-  const configuredAdminKey = process.env.ADMIN_KEY;
-  const isDev = process.env.NODE_ENV === 'development';
+  // Admin auth check with proper security (constant-time ADMIN_KEY/ADMIN_API_KEYS,
+  // or Firebase admin Bearer token for all non-scheduler routes).
+  const adminKeyHeader = req.headers['x-admin-key'];
+  const adminKey = Array.isArray(adminKeyHeader) ? adminKeyHeader[0] : adminKeyHeader;
+  const isAdminKey = isValidAdminKey(adminKey);
+  const isScheduledJobPath =
+    (pathname === '/api/landing/optimization/jobs/daily' ||
+      pathname === '/api/landing/optimization/jobs/weekly') &&
+    method === 'POST';
 
-  // Primary check: valid ADMIN_KEY from environment
-  // Dev mode bypass - ONLY works in development environment
-  const isAdmin =
-    typeof adminKey === 'string' &&
-    ((typeof configuredAdminKey === 'string' &&
-      configuredAdminKey.length > 0 &&
-      safeEqual(adminKey, configuredAdminKey)) ||
-      (isDev && adminKey === 'dev-mode'));
+  if (!isScheduledJobPath && !isAdminKey) {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return true;
+  }
+  const isAdmin = isAdminKey || !isScheduledJobPath;
 
   try {
     // ============================================================================
