@@ -86,7 +86,7 @@ function failed(result: ToolItem): boolean {
 }
 
 /** A crisis tool's result, naming 988 or failed, ends the request. */
-export function followsCrisisTool(request: { items: readonly unknown[] }): boolean {
+function followsCrisisTool(request: { items: readonly unknown[] }): boolean {
   const trailing = trailingToolItems(request);
   const callOf = (result: ToolItem): ToolItem | undefined =>
     trailing.find((item) => item.type === 'function_call' && item.callId === result.callId);

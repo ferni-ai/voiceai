@@ -1,5 +1,5 @@
 {
-  "exported": ["followsCrisisTool", "withCrisisToolLine"],
-  "screened": ["followsCrisisTool", "withCrisisToolLine"],
+  "exported": ["withCrisisToolLine"],
+  "screened": ["withCrisisToolLine"],
   "previouslyScreened": ["followsCrisisTool", "withCrisisToolLine"]
 }

@@ -8,7 +8,7 @@ import { ReadableStream } from 'node:stream/web';
 import { getCrisisFallbackResponse } from '../../../tools/semantic-router/domain-bridge/fallbacks.js';
 import { holdFor } from '../crisis-gate-hold.js';
 import { BRIDGES } from '../lookup-bridge.js';
-import { followsCrisisTool, withCrisisToolLine } from '../crisis-tool-line.js';
+import { withCrisisToolLine } from '../crisis-tool-line.js';
 
 const ON = { CRISIS_TOOL_NEVER_SILENT: 'on' };
 const WORDS = getCrisisFallbackResponse();
@@ -53,60 +53,118 @@ async function collect(stream: ReadableStream<unknown> | null): Promise<unknown[
   return out;
 }
 
-describe('followsCrisisTool', () => {
-  it('a safety tool result naming 988 ends the request: true, in any position among the trailing tools', () => {
-    expect(followsCrisisTool(request(['provideCrisisResources', CRISIS_RESULT]))).toBe(true);
+/**
+ * The flag on and a reply that says nothing, after this request: the crisis tool's words when the
+ * request follows a crisis tool, else 'untouched' (withCrisisToolLine hands back the same stream).
+ */
+async function silentReplyAfter(ctx: llm.ChatContext): Promise<unknown[] | 'untouched'> {
+  const reply = streamOf([]);
+  const out = withCrisisToolLine(ctx, reply, ON);
+  return out === reply ? 'untouched' : collect(out as never);
+}
+
+describe('followsCrisisTool (via withCrisisToolLine)', () => {
+  // 988 named
+  it('a safety tool result naming 988 ends the request: true (provideCrisisResources) (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request(['provideCrisisResources', CRISIS_RESULT]))).toEqual([
+      WORDS,
+    ]);
+  });
+
+  it('a safety tool result naming 988 ends the request: true, in any position among the trailing tools (quickCrisisResources, then getWeather) (via withCrisisToolLine)', async () => {
     expect(
-      followsCrisisTool(
+      await silentReplyAfter(
         request(['quickCrisisResources', CRISIS_RESULT], ['getWeather', 'Sunny and 72.'])
       )
-    ).toBe(true);
+    ).toEqual([WORDS]);
   });
 
-  it('a reply already given after the tool: false, the reply asked for is not the one after it', () => {
+  it('a reply already given after the tool: false, the reply asked for is not the one after it (via withCrisisToolLine)', async () => {
     const ctx = request(['provideCrisisResources', CRISIS_RESULT]);
     ctx.addMessage({ role: 'assistant', content: "I'm here. You can call or text 988 any time." });
-    expect(followsCrisisTool(ctx)).toBe(false);
+    expect(await silentReplyAfter(ctx)).toBe('untouched');
   });
 
-  it('a tool outside SAFETY_TOOLS naming 988, a crisis tool that did its job with no 988, or no tool: false', () => {
-    expect(followsCrisisTool(request(['searchWeb', 'A page about the 988 Lifeline.']))).toBe(false);
-    expect(
-      followsCrisisTool(request(['guideGroundingExercise', 'Name five things you see.']))
-    ).toBe(false);
-    expect(followsCrisisTool(request())).toBe(false);
-  });
-
-  it('a crisis tool result that failed: true, empty, whitespace, an error, or a structured failure', () => {
-    expect(followsCrisisTool(request(['provideCrisisResources', '']))).toBe(true);
-    expect(followsCrisisTool(request(['quickCrisisResources', '  \n ']))).toBe(true);
-    expect(
-      followsCrisisTool(failedWith('quickCrisisResources', 'An internal error occurred'))
-    ).toBe(true);
-    expect(
-      followsCrisisTool(request(['createSafetyPlan', '{"success":false,"error":"save failed"}']))
-    ).toBe(true);
-    expect(followsCrisisTool(request(['deEscalateAnxiety', '{"error":"timed out"}']))).toBe(true);
-    expect(followsCrisisTool(request(['deEscalateAnxiety', '{"success":true,"error":null}']))).toBe(
-      false
+  it('a tool outside SAFETY_TOOLS naming 988: false (searchWeb) (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request(['searchWeb', 'A page about the 988 Lifeline.']))).toBe(
+      'untouched'
     );
   });
 
-  it('financial help is never a crisis line, empty, failed or not: false, by tool and by branch', () => {
+  it('a crisis tool that did its job with no 988: false (guideGroundingExercise) (via withCrisisToolLine)', async () => {
     expect(
-      followsCrisisTool(request(['findFinancialAssistance', 'Call 211 for help with rent.']))
-    ).toBe(false);
-    expect(followsCrisisTool(request(['findFinancialAssistance', '']))).toBe(false);
+      await silentReplyAfter(request(['guideGroundingExercise', 'Name five things you see.']))
+    ).toBe('untouched');
+  });
+
+  it('no tool: false (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request())).toBe('untouched');
+  });
+
+  // failed crisis results
+  it('a crisis tool result that failed: true, empty (provideCrisisResources) (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request(['provideCrisisResources', '']))).toEqual([WORDS]);
+  });
+
+  it('a crisis tool result that failed: true, whitespace (quickCrisisResources) (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request(['quickCrisisResources', '  \n ']))).toEqual([WORDS]);
+  });
+
+  it('a crisis tool result that failed: true, an error (quickCrisisResources threw) (via withCrisisToolLine)', async () => {
     expect(
-      followsCrisisTool(failedWith('findFinancialAssistance', 'An internal error occurred'))
-    ).toBe(false);
+      await silentReplyAfter(failedWith('quickCrisisResources', 'An internal error occurred'))
+    ).toEqual([WORDS]);
+  });
+
+  it('a crisis tool result that failed: true, a structured failure (createSafetyPlan success false) (via withCrisisToolLine)', async () => {
+    expect(
+      await silentReplyAfter(
+        request(['createSafetyPlan', '{"success":false,"error":"save failed"}'])
+      )
+    ).toEqual([WORDS]);
+  });
+
+  it('a crisis tool result that failed: true, a structured failure (deEscalateAnxiety error field) (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request(['deEscalateAnxiety', '{"error":"timed out"}']))).toEqual(
+      [WORDS]
+    );
+  });
+
+  it('a crisis tool result with success true and a null error did not fail: false (deEscalateAnxiety) (via withCrisisToolLine)', async () => {
+    expect(
+      await silentReplyAfter(request(['deEscalateAnxiety', '{"success":true,"error":null}']))
+    ).toBe('untouched');
+  });
+
+  // financial help (211)
+  it('financial help is never a crisis line: false, by tool (findFinancialAssistance naming 211) (via withCrisisToolLine)', async () => {
+    expect(
+      await silentReplyAfter(request(['findFinancialAssistance', 'Call 211 for help with rent.']))
+    ).toBe('untouched');
+  });
+
+  it('financial help is never a crisis line, empty: false (findFinancialAssistance) (via withCrisisToolLine)', async () => {
+    expect(await silentReplyAfter(request(['findFinancialAssistance', '']))).toBe('untouched');
+  });
+
+  it('financial help is never a crisis line, failed: false (findFinancialAssistance threw) (via withCrisisToolLine)', async () => {
+    expect(
+      await silentReplyAfter(failedWith('findFinancialAssistance', 'An internal error occurred'))
+    ).toBe('untouched');
+  });
+
+  it('financial help is never a crisis line: false, by branch (provideCrisisResources financial-crisis, empty) (via withCrisisToolLine)', async () => {
     const financial = '{"crisisType":"financial-crisis","urgency":"soon"}';
-    expect(followsCrisisTool(failedWith('provideCrisisResources', '', financial, false))).toBe(
-      false
+    expect(await silentReplyAfter(failedWith('provideCrisisResources', '', financial, false))).toBe(
+      'untouched'
     );
-    // The same tool on a crisis branch still counts.
+  });
+
+  it('the same tool on a crisis branch still counts: true (provideCrisisResources suicide-self-harm, empty) (via withCrisisToolLine)', async () => {
     const suicide = '{"crisisType":"suicide-self-harm","urgency":"immediate"}';
-    expect(followsCrisisTool(failedWith('provideCrisisResources', '', suicide, false))).toBe(true);
+    expect(
+      await silentReplyAfter(failedWith('provideCrisisResources', '', suicide, false))
+    ).toEqual([WORDS]);
   });
 });
 
