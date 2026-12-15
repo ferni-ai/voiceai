@@ -80,6 +80,85 @@ function unwrap(e: ts.Expression): ts.Expression {
   return e;
 }
 
+const isSafeCall = (m: ts.Node): boolean =>
+  ts.isCallExpression(m) && ts.isIdentifier(m.expression) && SAFE.has(m.expression.text);
+
+/**
+ * A number, a boolean or a type name, whatever x holds: x.length, x.name (an error's class),
+ * !x, typeof x, x instanceof Y, x === y.
+ */
+function opaque(m: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(m) && (m.name.text === 'length' || m.name.text === 'name'))
+    return true;
+  if (ts.isPrefixUnaryExpression(m) && m.operator === ts.SyntaxKind.ExclamationToken) return true;
+  if (ts.isTypeOfExpression(m)) return true;
+  return ts.isBinaryExpression(m) && TESTS.has(m.operatorToken.kind);
+}
+
+/** A function's block body: its value is only what its own return statements return. */
+function blockBody(m: ts.Node): ts.Block | undefined {
+  if (!ts.isArrowFunction(m) && !ts.isFunctionExpression(m) && !ts.isFunctionDeclaration(m))
+    return undefined;
+  return m.body && ts.isBlock(m.body) ? m.body : undefined;
+}
+
+/** What a read of error text is checked against: the error variables and the holders. */
+interface Taint {
+  symbolOf: (id: ts.Identifier) => ts.Symbol | undefined;
+  errs: Set<ts.Symbol>;
+  holders: Set<ts.Symbol>;
+}
+
+/** An error variable, a holder passed whole, or .message / .stack / .error read at this node. */
+function readsError(m: ts.Node, t: Taint): boolean {
+  // A name being declared (the err in .catch((err) => ...)) is not a read of the error.
+  const p = m.parent;
+  const declared =
+    (ts.isParameter(p) || ts.isVariableDeclaration(p) || ts.isBindingElement(p)) && p.name === m;
+  if (ts.isIdentifier(m) && !declared) {
+    const s = t.symbolOf(m);
+    const field =
+      (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === m;
+    if (s && (t.errs.has(s) || (t.holders.has(s) && !field))) return true;
+  }
+  // .message / .stack of anything, and .error of a value, but not a call to a method named error.
+  const callee = ts.isCallExpression(p) && p.expression === m;
+  return (
+    ts.isPropertyAccessExpression(m) &&
+    !callee &&
+    ['message', 'stack', 'error'].includes(m.name.text)
+  );
+}
+
+/** Each log call is counted; a raw one lands in `raw`, or in `allowed` when ALLOW lists it. */
+function visitLogs(
+  n: ts.Node,
+  file: string,
+  src: ts.SourceFile,
+  mentionsRaw: (a: ts.Node) => boolean,
+  scan: LogScan
+): void {
+  if (
+    ts.isCallExpression(n) &&
+    ts.isPropertyAccessExpression(n.expression) &&
+    LEVELS.has(n.expression.name.text) &&
+    LOGGER.test(n.expression.expression.getText(src))
+  ) {
+    scan.calls++;
+    if (n.arguments.some((a) => mentionsRaw(a))) {
+      const message = n.arguments.filter(ts.isStringLiteralLike).at(-1)?.text ?? '';
+      const allow = ALLOW.find((a) => file.endsWith(a.file) && a.message === message);
+      const site: LogSite = {
+        line: src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1,
+        text: n.getText(src).replace(/\s+/g, ' ').slice(0, 140),
+      };
+      if (allow) scan.allowed.push({ ...site, reason: allow.reason });
+      else scan.raw.push(site);
+    }
+  }
+  ts.forEachChild(n, (c) => visitLogs(c, file, src, mentionsRaw, scan));
+}
+
 /** The log calls of one parsed file, split into raw and allowlisted sites. */
 export function scanFile(file: string, src: ts.SourceFile, checker: ts.TypeChecker): LogScan {
   const symbolOf = (id: ts.Identifier): ts.Symbol | undefined =>
@@ -107,57 +186,23 @@ export function scanFile(file: string, src: ts.SourceFile, checker: ts.TypeCheck
   // (err.message.slice(0, 80)): fetch(url, { body: message }) returns a response, not the text.
   const mentionsRaw = (n: ts.Node, stored = false): boolean => {
     let hit = false;
+    const returns = (s: ts.Node): void => {
+      if (hit || ts.isFunctionLike(s)) return;
+      if (ts.isReturnStatement(s) && s.expression) walk(s.expression);
+      else ts.forEachChild(s, returns);
+    };
     const walk = (m: ts.Node): void => {
-      if (hit) return;
-      if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && SAFE.has(m.expression.text))
-        return;
+      if (hit || isSafeCall(m) || opaque(m)) return;
       if (stored && ts.isCallExpression(m) && !KEEPS_TEXT.has(m.expression.getText(src))) {
         walk(m.expression);
         return;
       }
-      // A number, a boolean or a type name, whatever x holds: x.length, x.name (an error's class),
-      // !x, typeof x, x instanceof Y, x === y.
-      if (ts.isPropertyAccessExpression(m) && (m.name.text === 'length' || m.name.text === 'name'))
-        return;
-      if (ts.isPrefixUnaryExpression(m) && m.operator === ts.SyntaxKind.ExclamationToken) return;
-      if (ts.isTypeOfExpression(m)) return;
-      if (ts.isBinaryExpression(m) && TESTS.has(m.operatorToken.kind)) return;
       // A function's value is what it returns: a .catch((err) => { log(...); return null; })
       // yields null. Block bodies count only their own return statements.
-      if (
-        (ts.isArrowFunction(m) || ts.isFunctionExpression(m) || ts.isFunctionDeclaration(m)) &&
-        m.body &&
-        ts.isBlock(m.body)
-      ) {
-        const returns = (s: ts.Node): void => {
-          if (hit || ts.isFunctionLike(s)) return;
-          if (ts.isReturnStatement(s) && s.expression) walk(s.expression);
-          else ts.forEachChild(s, returns);
-        };
-        returns(m.body);
-        return;
-      }
-      // A name being declared (the err in .catch((err) => ...)) is not a read of the error.
-      const p = m.parent;
-      const declared =
-        (ts.isParameter(p) || ts.isVariableDeclaration(p) || ts.isBindingElement(p)) &&
-        p.name === m;
-      if (ts.isIdentifier(m) && !declared) {
-        const s = symbolOf(m);
-        const field =
-          (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) &&
-          p.expression === m;
-        if (s && (errs.has(s) || (holders.has(s) && !field))) hit = true;
-      }
-      // .message / .stack of anything, and .error of a value, but not a call to a method named error.
-      const callee = ts.isCallExpression(p) && p.expression === m;
-      if (
-        ts.isPropertyAccessExpression(m) &&
-        !callee &&
-        ['message', 'stack', 'error'].includes(m.name.text)
-      )
-        hit = true;
-      ts.forEachChild(m, walk);
+      const body = blockBody(m);
+      if (body) returns(body);
+      else if (readsError(m, { symbolOf, errs, holders })) hit = true;
+      else ts.forEachChild(m, walk);
     };
     walk(n);
     return hit;
@@ -193,28 +238,7 @@ export function scanFile(file: string, src: ts.SourceFile, checker: ts.TypeCheck
   }
 
   const scan: LogScan = { calls: 0, raw: [], allowed: [] };
-  (function visit(n: ts.Node): void {
-    if (
-      ts.isCallExpression(n) &&
-      ts.isPropertyAccessExpression(n.expression) &&
-      LEVELS.has(n.expression.name.text) &&
-      LOGGER.test(n.expression.expression.getText(src))
-    ) {
-      scan.calls++;
-      if (n.arguments.some((a) => mentionsRaw(a))) {
-        const strings = n.arguments.filter(ts.isStringLiteralLike);
-        const message = strings.length ? strings[strings.length - 1]!.text : '';
-        const allow = ALLOW.find((a) => file.endsWith(a.file) && a.message === message);
-        const site: LogSite = {
-          line: src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1,
-          text: n.getText(src).replace(/\s+/g, ' ').slice(0, 140),
-        };
-        if (allow) scan.allowed.push({ ...site, reason: allow.reason });
-        else scan.raw.push(site);
-      }
-    }
-    ts.forEachChild(n, visit);
-  })(src);
+  visitLogs(src, file, src, (a) => mentionsRaw(a), scan);
   return scan;
 }
 
@@ -237,6 +261,10 @@ export function scanSources(sources: Record<string, string>): Record<string, Log
   host.readFile = (f) => files.get(f)?.text;
   const checker = ts.createProgram([...files.keys()], options, host).getTypeChecker();
   const out: Record<string, LogScan> = {};
-  for (const f of Object.keys(sources)) out[f] = scanFile(f, files.get(key(f))!, checker);
+  for (const f of Object.keys(sources)) {
+    const sf = files.get(key(f));
+    if (!sf) throw new Error(`no source file for ${f}`);
+    out[f] = scanFile(f, sf, checker);
+  }
   return out;
 }

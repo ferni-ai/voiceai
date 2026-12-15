@@ -55,7 +55,7 @@ export function run(
   log: (line: string) => void = console.log,
   controlText = CONTROL
 ): number {
-  const control = scanSources({ 'control.ts': controlText })['control.ts']!;
+  const control = scanSources({ 'control.ts': controlText })['control.ts'];
   const lines = control.raw.map((s) => s.line).join(',');
   if (lines !== CONTROL_RAW_LINES.join(',') || control.calls !== 8) {
     log(
