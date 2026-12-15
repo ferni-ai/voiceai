@@ -80,7 +80,7 @@ export function thoughtTokens(m: LlmMetric): number | null {
  */
 function cacheHitRatio(m: LlmMetric): number | null {
   if (!(m.promptTokens > 0)) return null;
-  const cached = Math.max(0, m.promptCachedTokens ?? 0);
+  const cached = Number.isFinite(m.promptCachedTokens) ? Math.max(0, m.promptCachedTokens ?? 0) : 0;
   return Math.min(1, Math.round((cached / m.promptTokens) * 10_000) / 10_000);
 }
 

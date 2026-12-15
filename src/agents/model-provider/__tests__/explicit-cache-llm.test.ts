@@ -293,7 +293,10 @@ describe('attachExplicitContextCache', () => {
     let clock = 1_000_000;
     let resolveCreate!: (val: { name: string; expireTimeMs: number }) => void;
     const createCache = vi.fn(
-      () => new Promise<{ name: string; expireTimeMs: number }>((r) => void (resolveCreate = r))
+      () =>
+        new Promise<{ name: string; expireTimeMs: number }>((r) => {
+          resolveCreate = r;
+        })
     );
     const registry = new ExplicitContextCacheRegistry({
       maxEntries: 2,

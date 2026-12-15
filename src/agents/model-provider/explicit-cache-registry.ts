@@ -164,6 +164,9 @@ export class ExplicitContextCacheRegistry {
       input.createCache ?? this.cfg.createCache
     );
     this.inFlight.set(input.cacheKey, promise);
+    void promise.finally(() => {
+      if (this.inFlight.get(input.cacheKey) === promise) this.inFlight.delete(input.cacheKey);
+    });
     return promise;
   }
 
@@ -247,8 +250,6 @@ export class ExplicitContextCacheRegistry {
         'Vertex explicit context cache creation failed; continuing with implicit caching'
       );
       return fail();
-    } finally {
-      this.inFlight.delete(input.cacheKey);
     }
   }
 }
