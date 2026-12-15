@@ -72,7 +72,8 @@ export function speakerAt(run, first) {
 /**
  * The call as numbered lines for the judge. `name` is the judged persona's name,
  * `id` its persona id, `nameOf(id)` any persona's name. With `speakers`, a
- * teammate's lines read "NAYAN (teammate): ..." instead of the judged persona's.
+ * teammate's lines read "NAYAN (teammate): ..." instead of the judged persona's,
+ * and the caller's app taps (withTaps) get lines of their own.
  */
 export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
   const agent = name.toUpperCase();
@@ -80,7 +81,11 @@ export function transcriptLines(run, name, { id, nameOf, sounds, speakers }) {
   const label = (s) => (!s || s === id ? agent : `${nameOf(s).toUpperCase()} (teammate)`);
   const at = speakers && speakerAt(run, id);
   const nameAt = at ? (t) => (at(t) === id ? name : nameOf(at(t))) : undefined;
-  return turnsOf(withTaps(said, nameOf), { greeting: true, sounds: sounds && { name, nameAt } })
+  // Taps came with speakers (2026-12-12): off reads the call as verdicts before it did.
+  return turnsOf(speakers ? withTaps(said, nameOf) : said, {
+    greeting: true,
+    sounds: sounds && { name, nameAt },
+  })
     .map((t, i) => {
       if (t.who === 'sound' || t.who === 'tap') return `${i + 1}. ${t.text}`;
       const who =
