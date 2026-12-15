@@ -7,6 +7,7 @@
  *
  * @module agents/personas/grounded-addresses
  */
+import type { Env } from '../../config/env-flag.js';
 import { type HouseFacts } from '../../config/house-facts.js';
 import { SAFETY_CRISIS_RESOURCES } from '../../services/safety/index.js';
 import { CRISIS_RESOURCES as TOOL_CRISIS_RESOURCES } from '../../tools/domains/crisis/index.js';
@@ -133,7 +134,8 @@ export function houseAddresses(facts: HouseFacts): Addresses {
 export function groundedAddresses(
   chatCtx: { items: readonly unknown[] },
   facts: HouseFacts,
-  who: HouseFactsWho
+  who: HouseFactsWho,
+  env: Env = process.env
 ): { trusted: Addresses; online: Addresses } {
   const contact = who.userProfile?.contactInfo;
   const trusted = collectAddresses(
@@ -154,7 +156,7 @@ export function groundedAddresses(
     }
     if ((item as GroundingItem).name !== 'getContactInfo') continue;
     // CONTACT_INFO_SAVED_NUMBERS: the address book's own line, never the echoed arguments.
-    const savedText = savedContactLines(groundingText(item as GroundingItem));
+    const savedText = savedContactLines(groundingText(item as GroundingItem), env);
     const saved = collectAddresses(savedText, noAddresses());
     for (const key of ['hosts', 'emails', 'numbers'] as const) {
       for (const value of saved[key]) trusted[key].add(value);
