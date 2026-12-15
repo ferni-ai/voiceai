@@ -267,7 +267,6 @@ export const BUILDER_CATEGORIES: Record<string, BuilderCategory> = {
 
   // RELATIONSHIP MEMORY (Core Principle #2: Relationship Over Transaction)
   'relationship-stage': BuilderCategory.HUMANIZING, // Relationship stage awareness
-  'callback-opportunities': BuilderCategory.MEMORY, // Callbacks to past moments
 
   // PREDICTIVE INTELLIGENCE (Core Principle #5: Presence Over Performance)
   'persona-proactive': BuilderCategory.COGNITIVE, // Persona-specific proactive patterns
