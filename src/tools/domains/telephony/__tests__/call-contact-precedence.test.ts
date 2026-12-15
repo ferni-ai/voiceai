@@ -81,9 +81,11 @@ function liveCall() {
   const ctx: ToolContext = { userId: 'user-1', agentId: 'ferni', agentDisplayName: 'Ferni' };
   const session = { agentState: 'listening' };
   const on = outreachConfirmListeners(session, () => true);
+  const callOnBehalf = registry.get('callOnBehalf');
+  if (!callOnBehalf) throw new Error('callOnBehalf is not registered');
   return {
     call: async (args: Record<string, unknown>, callId: string) => {
-      const tool = registry.get('callOnBehalf')!.create(ctx);
+      const tool = callOnBehalf.create(ctx);
       const out = await tool.execute(args, { ctx: { session }, toolCallId: callId });
       on.onToolsExecuted({ functionCalls: [{ callId }] });
       return String(out);

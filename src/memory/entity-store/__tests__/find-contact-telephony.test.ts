@@ -59,11 +59,9 @@ describe('findContactForTelephony', () => {
     storage.findEntityByAlias.mockResolvedValue(
       mom({ phone: '+18015550142' }, { phone: '+18015550199' })
     );
-    for (const opts of [undefined, { captured: true }]) {
-      expect(await findContactForTelephony('u-1', 'my mom', opts)).toMatchObject({
-        phone: '+18015550142',
-      });
-    }
+    const saved = { phone: '+18015550142' };
+    expect(await findContactForTelephony('u-1', 'my mom')).toMatchObject(saved);
+    expect(await findContactForTelephony('u-1', 'my mom', { captured: true })).toMatchObject(saved);
   });
 
   it('T3 no number anywhere (or a blank one) is still no contact', async () => {

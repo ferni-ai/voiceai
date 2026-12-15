@@ -439,9 +439,7 @@ export async function findContactForTelephony(
   }
 
   const phone = entity?.contact?.phone || (captured ? attributePhone(entity?.attributes) : '');
-  if (!entity || !phone) {
-    return null;
-  }
+  if (!entity || !phone) return null;
 
   return {
     name: entity.canonicalName,
