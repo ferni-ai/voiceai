@@ -8,10 +8,11 @@
  * call, after 18-26 s of mutual quiet (LONG_QUIET), never on a heavy moment,
  * a handoff or a tool call; and every whistle, hum, yawn and snore is recorded
  * (quirk-log.ts) so his next reply can own it, the snore out loud on the
- * caller's next turn (quirk-note.ts). Under VOICED_REACTION_TRIGGERS=on, the
- * surprised (bright pitch jump) and content-sigh (post-relief exhale) takes
- * fire through voiced-reaction-triggers.ts, SOUND_CONDUCTOR, quirksAllowed(),
- * and QuirkBudgetLedger, alongside one-shot postLaughWarmth tracking
+ * caller's next turn (quirk-note.ts). VOICED_REACTION_TRIGGERS (library only,
+ * no production caller yet): the returned triggerReaction plays the surprised
+ * (bright pitch jump) and content-sigh (post-relief exhale) takes through
+ * voiced-reaction-triggers.ts, SOUND_CONDUCTOR, quirksAllowed() and
+ * QuirkBudgetLedger, alongside one-shot postLaughWarmth tracking
  * (voiced-presence-reactions.ts). All on the direct track (~56 ms to the wire,
  * against ~640 ms through the mixer), on the existing rules.
  *
