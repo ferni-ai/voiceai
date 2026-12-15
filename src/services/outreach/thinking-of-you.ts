@@ -333,9 +333,7 @@ export class ThinkingOfYouEngine {
   // OUTREACH DECISION
   // ==========================================================================
 
-  /**
-   * Decide whether to reach out and what to say
-   */
+  /** Decide whether to reach out and what to say */
   shouldReachOut(context: UserOutreachContext): {
     shouldSend: boolean;
     trigger?: ThinkingOfYouTrigger;
@@ -449,9 +447,7 @@ export class ThinkingOfYouEngine {
     return lightTriggers[Math.floor(Math.random() * lightTriggers.length)];
   }
 
-  /**
-   * Select the best persona for this outreach
-   */
+  /** Select the best persona for this outreach */
   private selectPersona(
     trigger: ThinkingOfYouTrigger,
     context: UserOutreachContext

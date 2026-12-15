@@ -418,9 +418,7 @@ function receiveSharedInsight(
   });
 }
 
-/**
- * Get insights shared with a persona
- */
+/** Get insights shared with a persona */
 export function getSharedInsights(
   userId: string,
   personaId: TrustLearningPersonaId
