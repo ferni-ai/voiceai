@@ -1,8 +1,9 @@
 /**
  * "Call my mom" with CONTACT_SAVE_ON_YES off, on the Firestore emulator: the real entity store
  * and the real findContact (call-on-behalf.ts). A number captured in conversation lands in the
- * person entity's attributes.phone only; the call must still find it, and a saved contact.phone
- * must still win. Reads only: nothing is written. Every number is fictional.
+ * person entity's attributes.phone only; the call must still find it, but only when no saved
+ * number exists: contact.phone, then the legacy saved contact, then attributes.phone (owner
+ * ruling 2026-12-15, #5240). Reads only: nothing is written. Every number is fictional.
  *
  * Needs FIRESTORE_EMULATOR_HOST; skips without it.
  */
@@ -53,6 +54,30 @@ async function seedMom(u: string, attrPhone: string, contactPhone?: string) {
   clearAllEntityCaches();
 }
 
+/** Mom saved the legacy way (contact_relationships), with her own number. */
+async function seedLegacyMom(u: string, phone: string) {
+  const at = new Date();
+  await db
+    .collection('contact_relationships')
+    .doc(`${u}-mom`)
+    .set({
+      id: `${u}-mom`,
+      userId: u,
+      contactId: phone,
+      name: 'Mom',
+      phone,
+      relationship: 'family',
+      notes: 'my mom',
+      topics: [],
+      recentContext: [],
+      interactionCount: 0,
+      firstInteraction: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+  clearCache();
+}
+
 beforeAll(async () => {
   if (emulator) await initializeEntityStore();
 });
@@ -77,6 +102,15 @@ describe.skipIf(!emulator)(
       await seedMom(u, '+18015550199', '+18015550142');
       const before = await stored(u);
       expect(await findContact('my mom', u)).toMatchObject({ phone: '+18015550142' });
+      expect(await stored(u)).toBe(before);
+    });
+
+    it('T4 a legacy saved number wins over a different attributes.phone', async () => {
+      const u = uid();
+      await seedMom(u, '+18015550155');
+      await seedLegacyMom(u, '+18015550177');
+      const before = await stored(u);
+      expect(await findContact('my mom', u)).toMatchObject({ phone: '+18015550177' });
       expect(await stored(u)).toBe(before);
     });
 

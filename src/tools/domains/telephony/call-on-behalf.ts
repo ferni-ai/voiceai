@@ -23,7 +23,7 @@ import { callOnBehalfSchema } from './call-on-behalf-schema.js';
 import { askingPersonaRecord, callingLead } from './scripts/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolContext, Tool } from '../../registry/types.js';
-import { pickFromTie, type PickRow } from './contact-pick.js';
+import { pickFromTie, savedThenCaptured, type PickRow } from './contact-pick.js';
 import { isAgentNotJoined, isCallNotStarted, NO_AGENT_REPLY, NOT_STARTED_REPLY as NO_CALL, requireCallId } from './call-not-placed.js'; // prettier-ignore
 import type {
   CallType,
@@ -119,10 +119,10 @@ async function findContact(
       return { id, name: c.name || contactQuery, phone: c.phone ?? '', relationship, notes };
     };
     log.info({ found: pick ? ('ask' in pick ? 'ask' : 'one') : 'none' }, '📇 Legacy lookup');
-    if (!pick) return null;
+    if (!pick) return await savedThenCaptured(userId, contactQuery, null);
     return 'ask' in pick
       ? { ...pick, choices: pick.choices.map(resolved) }
-      : resolved(pick.contact);
+      : await savedThenCaptured(userId, contactQuery, resolved(pick.contact));
   } catch (error) {
     log.error({ error: String(error), contactQuery }, 'Contact resolution failed');
     return null;

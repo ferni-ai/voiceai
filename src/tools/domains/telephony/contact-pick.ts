@@ -20,6 +20,8 @@ import {
   type PickRow,
 } from './contact-pick-v2.js';
 
+import type { ResolvedContact } from './types.js';
+
 export type { ContactPick, ContactStores, PickRow } from './contact-pick-v2.js';
 
 const hasPhone = (row: PickRow): boolean => digits(row.phone) !== '';
@@ -41,6 +43,26 @@ export async function findContactToCall<T extends PickRow>(
 ): Promise<ContactPick<T>> {
   if (flagOn('CONTACT_PICK_V2')) return findScored(stores, userId, said);
   return pickFirstOrDuplicate(await stores.search(userId, said));
+}
+
+/**
+ * The number a call rings when the legacy lookup answered `saved` (one contact, or none). A saved
+ * number always wins: the person's contact.phone (read before the legacy lookup), then the legacy
+ * contact's. Only when neither holds one does a number captured in conversation ring (the person
+ * entity's attributes.phone). Owner ruling 2026-12-15 (#5240).
+ */
+export async function savedThenCaptured(
+  userId: string,
+  said: string,
+  saved: ResolvedContact | null
+): Promise<ResolvedContact | null> {
+  if (digits(saved?.phone) !== '') return saved;
+  try {
+    const { findContactForTelephony } = await import('../../../memory/entity-store/integration.js');
+    return (await findContactForTelephony(userId, said, { captured: true })) ?? saved;
+  } catch {
+    return saved; // an unreadable entity store changes nothing: the legacy answer stands
+  }
 }
 
 /** The contact to call; for a question, the choice whose number was given, else the question. */

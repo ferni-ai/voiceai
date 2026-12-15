@@ -412,13 +412,13 @@ export async function captureMultiplePeople(
 // ============================================================================
 
 /**
- * Find a contact for telephony (call/text)
- *
- * This replaces the fragmented contact lookup used by telephony tools.
+ * A contact to call or text: the saved contact.phone only. `captured` also takes a number from
+ * conversation (attributes.phone) when none is saved; telephony asks last (savedThenCaptured).
  */
 export async function findContactForTelephony(
   userId: string,
-  query: string
+  query: string,
+  { captured = false }: { captured?: boolean } = {}
 ): Promise<{
   name: string;
   phone: string;
@@ -438,7 +438,7 @@ export async function findContactForTelephony(
     entity = results[0] || null;
   }
 
-  const phone = entity?.contact?.phone || attributePhone(entity?.attributes);
+  const phone = entity?.contact?.phone || (captured ? attributePhone(entity?.attributes) : '');
   if (!entity || !phone) {
     return null;
   }
