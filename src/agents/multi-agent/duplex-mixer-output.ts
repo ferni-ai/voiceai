@@ -14,6 +14,7 @@
 
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
+import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { currentReplyInterruptible } from './barge-in-soft-pause.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
@@ -234,7 +235,7 @@ export function createMicBargeInActuator(
   return {
     reset,
     onMicFrame(obs: MicBargeInObservation): 'clear' | 'ducked' | 'interrupted' {
-      if (session.agentState !== 'speaking') {
+      if (!agentAudible(session)) {
         reset();
         return 'clear';
       }

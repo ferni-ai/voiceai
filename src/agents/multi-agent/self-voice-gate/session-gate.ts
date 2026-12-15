@@ -8,6 +8,7 @@
  */
 import { getJobContext } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
+import { agentAudible } from '../../../utils/playing-through.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
 import { chainAudioSource, type Queued } from '../resume-buffer.js';
@@ -119,7 +120,8 @@ function frameRmsDb(samples: Int16Array): number {
 
 function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): void {
   const at = now();
-  const res = plane.ingestMicFrame(frame, at);
+  const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
+  const res = plane.ingestMicFrame(frame, at, agentActivity);
   const actuator = bargeInActuators.get(session);
   if (actuator && frame.sampleRate > 0) {
     const frameDurationMs = (frame.samplesPerChannel * 1000) / frame.sampleRate;

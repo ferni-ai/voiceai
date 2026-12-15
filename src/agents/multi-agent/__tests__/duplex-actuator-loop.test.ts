@@ -2,6 +2,7 @@ import { voice, llm } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { directorSessions } from '../../../speech/tts-gateway/director/index.js';
+import { setPlayingThrough } from '../../../utils/playing-through.js';
 import { withFrontierTurnNote } from '../../personas/caller-turn.js';
 import {
   createMicBargeInActuator,
@@ -181,7 +182,10 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     ).toBe('clear');
     expect(interrupt).not.toHaveBeenCalled();
 
-    // 3. Sustained genuine primary-speaker interrupt (500 ms >= 480 ms) -> immediate yield!
+    // 3. Sustained genuine primary-speaker interrupt (500 ms >= 480 ms) while BARGE_IN_PAUSE_HOLD
+    // holds playback through LiveKit's 'listening' state -> immediate yield!
+    session.agentState = 'listening';
+    setPlayingThrough(session, true);
     expect(
       actuator.onMicFrame({
         frameDurationMs: 240,
@@ -204,6 +208,7 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
         nowMs: 3260,
       })
     ).toBe('interrupted');
+    setPlayingThrough(session, false);
     expect(interrupt).toHaveBeenCalledTimes(1);
   });
 
