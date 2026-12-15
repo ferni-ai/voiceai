@@ -18,6 +18,7 @@ import { identifyHouseholdSpeaker } from '../../services/voice/voice-household.j
 import { registerRoomVoiceprintEnroller } from '../../tools/registry/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { setSessionActiveSpeakerCue } from './frontier-voice-runtime.js';
+import { loadPersistedHouseholdGallery, persistEnrolledVoiceprint } from './voiceprint-sync.js';
 
 const log = createLogger({ module: 'RoomVoiceprintTracker' });
 
@@ -67,9 +68,8 @@ function readRecentAudio(state: TrackerState, maxSamples = RING_SAMPLES): Float3
   const out = new Float32Array(count);
   if (count === 0) return out;
   const start = (state.writePos - count + RING_SAMPLES) % RING_SAMPLES;
-  if (start + count <= RING_SAMPLES) {
-    out.set(state.ring.subarray(start, start + count));
-  } else {
+  if (start + count <= RING_SAMPLES) out.set(state.ring.subarray(start, start + count));
+  else {
     const firstPart = RING_SAMPLES - start;
     out.set(state.ring.subarray(start), 0);
     out.set(state.ring.subarray(0, count - firstPart), firstPart);
@@ -122,14 +122,21 @@ export function installRoomVoiceprintTracker(
   };
   trackersBySessionId.set(sessionId, state);
   sessionIdBySessionObj.set(session, sessionId);
-  const unregisterPort = registerRoomVoiceprintEnroller(sessionId, async (params) =>
-    enrollLiveRoomVoiceprint(sessionId, params)
+  if (userId) {
+    void loadPersistedHouseholdGallery(userId).then((saved) => {
+      for (const e of saved) {
+        if (!state.gallery.some((g) => g.name.toLowerCase() === e.name.toLowerCase())) {
+          state.gallery.push(e);
+        }
+      }
+    });
+  }
+  const unregisterPort = registerRoomVoiceprintEnroller(sessionId, async (p) =>
+    enrollLiveRoomVoiceprint(sessionId, p)
   );
   return () => {
     unregisterPort();
-    if (trackersBySessionId.get(sessionId) === state) {
-      trackersBySessionId.delete(sessionId);
-    }
+    if (trackersBySessionId.get(sessionId) === state) trackersBySessionId.delete(sessionId);
     setSessionActiveSpeakerCue(sessionId, null);
   };
 }
@@ -240,6 +247,7 @@ export function feedRoomVoiceprintFrame(
     state.primaryStreakMs = 0;
     if (
       state.secondaryStreakMs >= 500 &&
+      state.filled >= MIN_EMBED_SAMPLES &&
       opts.nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS
     ) {
       state.lastIdentifyAt = opts.nowMs;
@@ -279,6 +287,7 @@ export async function enrollLiveRoomVoiceprint(
   };
   if (idx >= 0) state.gallery[idx] = entry;
   else state.gallery.push(entry);
+  void persistEnrolledVoiceprint(state.userId, entry);
   updateSpeakerCue(state, {
     label: cleanName,
     isOwner: entry.isOwner,

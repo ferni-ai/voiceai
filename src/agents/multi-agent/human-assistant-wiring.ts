@@ -11,8 +11,10 @@
 // eslint-disable-next-line no-restricted-imports -- L4 orchestration wiring to L4 outreach delivery
 import { dialGatedSipParticipant } from '../../services/outreach/delivery/index.js';
 import { registerGroupCallDialer } from '../../tools/registry/index.js';
+import { installIvrHoldAssistant } from './ivr-hold-assistant.js';
 import { installLiveAssistantUpdates } from './live-assistant-updates.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import { installMidCallWhispers } from './mid-call-whispers.js';
 import { installRoomVoiceprintTracker } from './room-voiceprint-tracker.js';
 
 let groupDialerInstalled = false;
@@ -24,10 +26,12 @@ export function installGroupCallDialerPort(): void {
   registerGroupCallDialer(async (req) => dialGatedSipParticipant(req));
 }
 
-/** Attach all human-assistant behaviors (live updates, voiceprint tracker, group dialer port). */
+/** Attach all human-assistant behaviors (live updates, voiceprints, IVR/DTMF, calendar whispers). */
 export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): void {
   installGroupCallDialerPort();
   installLiveAssistantUpdates(input);
+  installIvrHoldAssistant(input);
+  installMidCallWhispers(input);
   const detachVoiceprint = installRoomVoiceprintTracker(
     input.session,
     input.sessionId,

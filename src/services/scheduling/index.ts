@@ -5,3 +5,4 @@
  * @module services/scheduling
  */
 export { claimDueItems } from './due-items.js';
+export { getUpcomingEvents, type CalendarEvent } from './calendar-reminders.js';
