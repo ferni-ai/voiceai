@@ -435,6 +435,21 @@ function installHoldGuards(buffer: ResumeBufferOutput, session: object): void {
   target.once?.('close', () => buffer.dispose());
 }
 
+function nextAudioInChain(audio: voice.AudioOutput): voice.AudioOutput | undefined {
+  const next: unknown = Reflect.get(audio, 'nextInChain');
+  return next instanceof voice.AudioOutput ? next : undefined;
+}
+
+/** Walk an AudioOutput chain to find an existing ResumeBufferOutput wrapper. */
+export function findResumeBuffer(
+  audio: voice.AudioOutput | null | undefined
+): ResumeBufferOutput | null {
+  for (let o: voice.AudioOutput | undefined = audio ?? undefined; o; o = nextAudioInChain(o)) {
+    if (o instanceof ResumeBufferOutput) return o;
+  }
+  return null;
+}
+
 /**
  * Put a resume buffer in front of the session's audio output (again if the room replaced it).
  * Returns the session's output, or null when it has none (nothing to put a buffer in front of).
@@ -448,7 +463,7 @@ export function ensureResumeBuffer(
   const { output } = session;
   if (!output) return null;
   const audio = output.audio;
-  if (!audio || audio instanceof ResumeBufferOutput || !audio.canPause) return output;
+  if (!audio || findResumeBuffer(audio) || !audio.canPause) return output;
   const buffer = new ResumeBufferOutput(
     audio,
     session,

@@ -18,7 +18,10 @@ import {
   type OverlapArbiterDecision,
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
-import { getSessionHumanAudioPlane } from './self-voice-gate/session-gate.js';
+import {
+  getSessionEndpointingActuator,
+  getSessionHumanAudioPlane,
+} from './self-voice-gate/session-gate.js';
 
 export function overlapArbiterForSession(
   sessionId: string,
@@ -73,7 +76,10 @@ export function installTurnTakingExperiments(
           sessionId: opts.sessionId,
         })
         .then((res) => {
-          plane?.evaluateEndOfTurn({ textEotProb: res.probability });
+          const acoustic = plane?.evaluateEndOfTurn({ textEotProb: res.probability });
+          if (acoustic) {
+            getSessionEndpointingActuator(opts.session)?.onAcousticEot(acoustic);
+          }
         });
     };
     opts.sessionWithEvents.on('conversation_item_added', onItem);

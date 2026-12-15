@@ -215,4 +215,11 @@ describe('attachPauseHold', () => {
     // A tool call's follow-up reply: no caller turn is pending, so no wait.
     expect(await heldFor('b-1')).toBe(0);
   });
+
+  it('releases hesitant commits immediately when Rust VAP signals acoustic turn completion', async () => {
+    const s = session();
+    detach = attachPauseHold(s, 'v-1', ON, false, () => true);
+    turn(s, 'Tell me three gift ideas for my sister.', Date.now(), 650);
+    expect(await heldFor('v-1')).toBe(0);
+  });
 });

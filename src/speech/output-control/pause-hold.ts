@@ -288,15 +288,32 @@ async function holdFirstAudio(
 }
 
 /** At the commit: hold this turn's reply if ink hesitated over it. */
-function onCommit(st: HoldState, cfg: PauseHoldConfig, sessionId: string): void {
+function onCommit(
+  st: HoldState,
+  cfg: PauseHoldConfig,
+  sessionId: string,
+  acousticTurnComplete?: () => boolean
+): void {
   st.turnOpen = false;
   const leadMs = Date.now() - st.wordsAt;
   const stop = st.stoppedAt;
   st.stoppedAt = undefined;
-  const hold = stop !== undefined && hesitantCommit(st.words, leadMs, cfg);
+  const hesitant = stop !== undefined && hesitantCommit(st.words, leadMs, cfg);
+  const vapReleased = hesitant && acousticTurnComplete?.() === true;
+  const hold = hesitant && !vapReleased;
   st.armed = hold ? { stoppedAt: stop, at: Date.now(), words: st.words } : null;
   const stopToCommitMs = stop === undefined ? null : Date.now() - stop;
-  log.info({ sessionId, leadMs, hold, stopToCommitMs, ...callerFields(st) }, 'PAUSE_HOLD');
+  log.info(
+    {
+      sessionId,
+      leadMs,
+      hold,
+      ...(vapReleased ? { vapReleased: true } : {}),
+      stopToCommitMs,
+      ...callerFields(st),
+    },
+    'PAUSE_HOLD'
+  );
 }
 
 /** Install the hold on a live session. Returns a detach, or null when off. */
@@ -304,7 +321,8 @@ export function attachPauseHold(
   session: SessionEvents,
   sessionId: string,
   env: Env = process.env,
-  phone?: boolean
+  phone?: boolean,
+  acousticTurnComplete?: () => boolean
 ): (() => void) | null {
   const cfg = pauseHoldConfig(env);
   if (!cfg) return null;
@@ -358,7 +376,8 @@ export function attachPauseHold(
       st.releasedAt = undefined;
     }
     if (state === 'speaking') st.armed = null;
-    else if (state === 'thinking' && st.turnOpen) onCommit(st, cfg, sessionId);
+    else if (state === 'thinking' && st.turnOpen)
+      onCommit(st, cfg, sessionId, acousticTurnComplete);
   };
   const gate: Gate = {
     wait: async () => holdFirstAudio(st, cfg, sessionId),

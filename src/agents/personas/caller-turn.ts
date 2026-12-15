@@ -18,7 +18,11 @@
 import type { llm } from '@livekit/agents';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { consumeOpeningGentleNote } from '../multi-agent/frontier-voice-runtime.js';
+import {
+  consumeOpeningGentleNote,
+  consumeSessionAcousticReflexCue,
+  consumeSessionAudioDirectPart,
+} from '../multi-agent/frontier-voice-runtime.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 
 /** llmNode notes the caller's words each reply answers (reply-caller-turn.ts). */
@@ -86,9 +90,11 @@ export function withTrailingCallerTurn(chatCtx: llm.ChatContext): llm.ChatContex
 }
 
 /**
- * Append a subtle non-clinical Turn-1 register note when `LONGITUDINAL_ACOUSTIC_MEMORY=on`
- * detected a clear opening vocal shift against the caller's 30-day scalar baseline.
- * Consumed at most once per call; zero-cost no-op when flag is off.
+ * Append frontier voice context when active:
+ * - `LONGITUDINAL_ACOUSTIC_MEMORY=on`: one-shot non-clinical Turn-1 register note.
+ * - `AUDIO_DIRECT_TURN=on`: acoustic subtext cue when raw turn audio triggered on a
+ *   tone-ambiguous or high-affect turn (so the model reads delivery, not just literal text).
+ * Zero-cost no-op when both flags are off.
  */
 export function withFrontierTurnNote(
   chatCtx: llm.ChatContext,
@@ -97,8 +103,21 @@ export function withFrontierTurnNote(
 ): llm.ChatContext {
   if (!sessionId) return chatCtx;
   const note = consumeOpeningGentleNote(sessionId, env);
-  if (!note) return chatCtx;
+  const audioPart = consumeSessionAudioDirectPart(sessionId);
+  const reflexCue = consumeSessionAcousticReflexCue(sessionId);
+  if (!note && !audioPart && !reflexCue) return chatCtx;
   const ctx = chatCtx.copy();
-  ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
+  if (note) {
+    ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
+  }
+  if (audioPart) {
+    ctx.addMessage({
+      role: 'developer',
+      content: `[Audio-direct turn cue (${audioPart.reason}, ${Math.round(audioPart.durationMs)}ms clip): attend closely to vocal tone and subtext rather than taking brief literal phrasing at face value.]`,
+    });
+  }
+  if (reflexCue) {
+    ctx.addMessage({ role: 'developer', content: `[Acoustic reflex: ${reflexCue}]` });
+  }
   return ctx;
 }

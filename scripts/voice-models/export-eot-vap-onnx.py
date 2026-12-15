@@ -6,7 +6,7 @@ Mirrors `scripts/speaker/make-test-models.py` and `scripts/speaker/export-ecapa-
    - Input:  `features` float32 [1, 128] (prosodic + trailing mel summary)
    - Output: `eot_prob` float32 [1, 1]   (sigmoid end-of-turn probability in [0, 1])
 2. `vap-50hz.onnx` (consumed via `VAP_MODEL_PATH` by `NativeVapEngine`):
-   - Input:  `history` float32 [1, 100, 6] (last 2.0 s @ 50 Hz: caller/agent VAD + F0/energy/lengthening/inhale)
+   - Input:  `history` float32 [1, 100, 2] (last 2.0 s @ 50 Hz: dual-channel caller & agent activity)
    - Output: `logits`  float32 [1, 256]    (256 joint future activity states over next 2.0 s)
 
 Usage:
@@ -65,7 +65,7 @@ def build_eot_model(out_path: str) -> str:
 
 def build_vap_model(out_path: str) -> str:
     rng = np.random.default_rng(43)
-    w = rng.normal(0.0, 0.05, size=(6, 256)).astype(np.float32)
+    w = rng.normal(0.0, 0.05, size=(2, 256)).astype(np.float32)
     b = np.zeros((256,), dtype=np.float32)
 
     graph = helper.make_graph(
@@ -75,7 +75,7 @@ def build_vap_model(out_path: str) -> str:
             helper.make_node("Add", ["mm", "b"], ["logits"]),
         ],
         "ferni_vap_50hz",
-        [helper.make_tensor_value_info("history", TensorProto.FLOAT, [1, 100, 6])],
+        [helper.make_tensor_value_info("history", TensorProto.FLOAT, [1, 100, 2])],
         [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 256])],
         [numpy_helper.from_array(w, name="w"), numpy_helper.from_array(b, name="b")],
     )
