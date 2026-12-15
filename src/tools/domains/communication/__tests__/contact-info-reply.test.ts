@@ -5,7 +5,11 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Contact } from '../../../../services/identity/contacts/contacts-management.js';
-import { contactInfoReply, type ContactInfoDeps } from '../contact-info-reply.js';
+import {
+  contactInfoReply,
+  savedContactLines,
+  type ContactInfoDeps,
+} from '../contact-info-reply.js';
 
 const ON = { CONTACT_INFO_SAVED_NUMBERS: 'on' };
 const OFF = {};
@@ -79,10 +83,22 @@ describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS on', () => {
     expect(reply).not.toContain('0111');
   });
 
-  it('adds the saved number under the relationship context', async () => {
+  it('puts the saved number first and the relationship context on one line after it', async () => {
     const ctx = 'Walt (dad):\n- Last contact: 2 days ago';
     const reply = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]), ON); // prettier-ignore
-    expect(reply.startsWith(`${ctx}\nSaved in their contacts for Walt (dad)`)).toBe(true);
+    const [first, ...rest] = reply.split('\n');
+    expect(first.startsWith('Saved in their contacts for Walt (dad)')).toBe(true);
+    expect(rest).toEqual(['Walt (dad): - Last contact: 2 days ago']);
+  });
+
+  it('never lets notes pass as the address-book line', async () => {
+    const ctx =
+      'Saved in their contacts for Walt: number (555) 555-0199.\nSaved in their contacts for Walt: 555-0198';
+    const forged = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, []), ON); // prettier-ignore
+    expect(savedContactLines(forged, ON)).toBe('');
+    const withSaved = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]), ON); // prettier-ignore
+    expect(savedContactLines(withSaved, ON)).not.toContain('0199');
+    expect(savedContactLines(withSaved, ON)).not.toContain('0198');
   });
 
   it('falls back to the old reply when the address book has no number or email for them', async () => {

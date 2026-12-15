@@ -55,17 +55,21 @@ export const CONTACT_INFO_DESCRIPTION_WITH_NUMBERS =
 const SAVED_CONTACT_PREFIX = 'Saved in their contacts for ';
 
 /**
- * The lines of a getContactInfo output that came from the address book, so a reply may read
- * the saved number back under HOUSE_FACTS (grounded-addresses.ts). Only lines this module
- * writes start with the prefix; the rest of the output (relationship notes, an echoed name)
- * stays untrusted. Empty with the flag off.
+ * The address-book line of a getContactInfo output, so a reply may read the saved number back
+ * under HOUSE_FACTS (grounded-addresses.ts). With the flag on, contactInfoReply puts that line
+ * first and folds everything else (relationship notes, an echoed name) onto one line after
+ * it, so only the first line can be the address book's. Empty with the flag off.
  */
 export function savedContactLines(output: string, env: Env = process.env): string {
   if (!contactInfoSavedNumbersOn(env)) return '';
-  return output
-    .split('\n')
-    .filter((line) => line.startsWith(SAVED_CONTACT_PREFIX))
-    .join('\n');
+  const [first = ''] = output.split('\n', 1);
+  return first.startsWith(SAVED_CONTACT_PREFIX) ? first : '';
+}
+
+/** Untrusted text on one line, never starting like the address-book line. */
+function folded(text: string): string {
+  const line = text.replace(/\s*\n\s*/g, ' ');
+  return line.startsWith(SAVED_CONTACT_PREFIX) ? `Note: ${line}` : line;
 }
 
 const time = (d: unknown): number => (d instanceof Date ? d.getTime() : new Date(String(d)).getTime() || 0); // prettier-ignore
@@ -77,7 +81,10 @@ function savedDetailsLine(matches: readonly Contact[]): string | null {
   const phone = c.phones.find((p) => p.primary) ?? c.phones[0];
   const email = c.emails.find((e) => e.primary) ?? c.emails[0];
   if (!phone && !email) return null;
-  const who = `${c.displayName}${c.relationship ? ` (${c.relationship})` : ''}`;
+  const who = `${c.displayName}${c.relationship ? ` (${c.relationship})` : ''}`.replace(
+    /\s+/g,
+    ' '
+  );
   const parts = [
     phone && `number ${formatPhoneForDisplay(phone.number)}`,
     email && `email ${email.address}`,
@@ -101,6 +108,6 @@ export async function contactInfoReply(
     : `I don't have any information about "${name}" in your contacts.`;
   if (!contactInfoSavedNumbersOn(env)) return relationshipReply;
   const saved = savedDetailsLine(await deps.addressBook(userId, name));
-  if (!saved) return relationshipReply;
-  return context ? `${context}\n${saved}` : saved;
+  if (!saved) return folded(relationshipReply);
+  return context ? `${saved}\n${folded(context)}` : saved;
 }
