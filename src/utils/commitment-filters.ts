@@ -18,26 +18,37 @@ const SARCASM_INDICATORS = [
   /\(not\)$/i,
   /\bas if\b/i,
   /\byeah right\b/i,
-  /\bsure,? (yeah|right|okay|uh huh)/i,
+  /\bsure,? (yeah|right|okay|uh huh|jan)\b/i,
   /\boh (sure|yeah|definitely|absolutely)\b/i,
+  /\boh i('ll| will) definitely\b/i,
   /\bwhen (pigs fly|hell freezes)/i,
   /\b(totally|definitely|absolutely),? (not|never)/i,
-  /\b🙄|\/s$/i, // Eye roll emoji or /s tag
+  /🙄|\/s\b/i, // Eye roll emoji (non-word char, no \b) or /s tag
   /\blol as if\b/i,
   /\bsuuure\b/i, // Drawn out "sure"
 ];
 
 // External pressure - NOT the user's own commitment (P3 FIX)
 const EXTERNAL_PRESSURE_PATTERNS = [
-  /\b(everyone|they|people|my (mom|dad|parents|boss|friends)) (say|says|tell|tells|think|thinks) i should\b/i,
-  /\b(everyone|they) (want|wants) me to\b/i,
+  /\b(everyone|they|people|my (mom|dad|mother|father|parents|boss|partner|friends)) (keep|keeps|kept)?\s*(say|says|saying|tell|tells|telling|told|think|thinks) (me )?i should\b/i,
+  /\b(everyone|they|my (mom|dad|parents|boss|friends)) (want|wants) me to\b/i,
   /\bi('m| am) supposed to\b/i, // Obligation, not commitment
   /\bi('m| am) expected to\b/i,
 ];
 
-/** Sarcasm or someone else's expectation: nothing in the transcript is the caller's commitment. */
+// Non-committal stalling / indefinite deflection (not a commitment)
+const STALLING_DEFLECTION_PATTERNS = [
+  /\bi('ll| will| might) think about (maybe|possibly|perhaps)\b/i,
+  /\bmaybe i('ll| will) think about\b/i,
+];
+
+/** Sarcasm, stalling deflection, or someone else's expectation: not the caller's own commitment. */
 export function isNotOwnCommitment(transcript: string): boolean {
-  return [...SARCASM_INDICATORS, ...EXTERNAL_PRESSURE_PATTERNS].some((p) => p.test(transcript));
+  return [
+    ...SARCASM_INDICATORS,
+    ...EXTERNAL_PRESSURE_PATTERNS,
+    ...STALLING_DEFLECTION_PATTERNS,
+  ].some((p) => p.test(transcript));
 }
 
 const FUTURE_I = String.raw`\b(i('m| am) (going to|gonna)|i('ll| will)|imma)`;

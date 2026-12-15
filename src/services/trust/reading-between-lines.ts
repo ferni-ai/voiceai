@@ -40,6 +40,7 @@ import {
   getDeflectionStats as _getDeflectionStats,
   buildDeflectionContext as _buildDeflectionContext,
 } from './tone-analyzer.js';
+import { detectNuancedSubtext } from './subtext-detectors.js';
 
 const log = createLogger({ module: 'ReadingBetweenLines' });
 
@@ -323,6 +324,9 @@ export function detectUnsaidSignals(
   // 11. Minimizing pain
   const minimizing = detectMinimizing(lower, context);
   if (minimizing) { signals.push(minimizing); }
+
+  // 12. Nuanced subtext (stoic resignation, trauma-masking humor, indirect asks, unstated hurt, boundary tests)
+  signals.push(...detectNuancedSubtext(lower, userMessage));
 
   // Persist if profile was modified
   if (profileModified) { persistProfile(userId); }
