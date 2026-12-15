@@ -20,6 +20,7 @@ import { liveRoomFor, withLiveSessionId } from '../../registry/live-session.js';
 import {
   dialGroupCallGuest,
   enrollRoomVoiceprintForSession,
+  sendDtmfForSession,
 } from '../../registry/voiceprint-port.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
@@ -364,12 +365,59 @@ Use this when the user introduces someone in the room (e.g., "Hey Ferni, this is
 };
 
 // ============================================================================
+// PRESS PHONE KEY (IVR / DTMF KEYPAD NAVIGATION)
+// ============================================================================
+
+const pressPhoneKeyDef: ToolDefinition = {
+  id: 'pressPhoneKey',
+  name: 'Press Phone Key (DTMF)',
+  description:
+    'Send phone keypad digits (0-9, *, #) to navigate an automated IVR menu or extension',
+  domain: 'group-conversation',
+  tags: ['dtmf', 'ivr', 'keypad', 'phone', 'extension', 'menu'],
+
+  create: (ctx: ToolContext): Tool =>
+    withLiveSessionId(ctx, (liveCtx) =>
+      llm.tool({
+        description: `Send keypad tones (DTMF digits 0-9, *, #, or w for a brief pause) on the current phone call.
+Use this when an automated phone menu says "Press 1 for appointments", asks for an extension, or requests a numeric confirmation code.`,
+
+        parameters: z.object({
+          digits: z
+            .string()
+            .min(1)
+            .max(24)
+            .describe('Keypad digits to press (e.g., "2", "104#", "0")'),
+          reason: z.string().optional().describe('Why these keys are being pressed'),
+        }),
+
+        execute: async (params) => {
+          if (!flagOn('IVR_HOLD_ASSISTANT')) {
+            return 'Keypad tones are not enabled on this line yet.';
+          }
+          const res = await sendDtmfForSession(liveCtx.sessionId, params.digits);
+          if (res.sent) {
+            return `Pressed ${res.digitsSent} on the keypad.`;
+          }
+          return `Couldn't send keypad digits (${res.reason ?? 'unavailable'}).`;
+        },
+      })
+    ),
+};
+
+// ============================================================================
 // DOMAIN EXPORT
 // ============================================================================
 
 export const { getToolDefinitions, domain, definitions } = createDomainExport(
   'group-conversation',
-  [startRoundtableDef, inviteParticipantDef, endGroupConversationDef, rememberVoiceprintDef]
+  [
+    startRoundtableDef,
+    inviteParticipantDef,
+    endGroupConversationDef,
+    rememberVoiceprintDef,
+    pressPhoneKeyDef,
+  ]
 );
 
 export default getToolDefinitions;

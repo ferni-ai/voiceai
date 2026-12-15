@@ -44,7 +44,16 @@ export interface GroupCallDialResult {
 
 export type GroupCallDialer = (req: GroupCallDialRequest) => Promise<GroupCallDialResult>;
 
+export interface DtmfSendResult {
+  readonly sent: boolean;
+  readonly digitsSent?: string;
+  readonly reason?: string;
+}
+
+export type SessionDtmfSender = (digits: string) => Promise<DtmfSendResult>;
+
 const enrollersBySessionId = new Map<string, RoomVoiceprintEnroller>();
+const dtmfSendersBySessionId = new Map<string, SessionDtmfSender>();
 let activeGroupCallDialer: GroupCallDialer | null = null;
 
 /** Register the live session's voiceprint enroller. Returns an unregister callback. */
@@ -82,4 +91,25 @@ export async function dialGroupCallGuest(req: GroupCallDialRequest): Promise<Gro
     throw new Error('Group call SIP dialer not registered');
   }
   return activeGroupCallDialer(req);
+}
+
+/** Register the live session's SIP DTMF keypad sender. Returns an unregister callback. */
+export function registerDtmfSender(sessionId: string, sender: SessionDtmfSender): () => void {
+  dtmfSendersBySessionId.set(sessionId, sender);
+  return () => {
+    if (dtmfSendersBySessionId.get(sessionId) === sender) {
+      dtmfSendersBySessionId.delete(sessionId);
+    }
+  };
+}
+
+/** Send DTMF keypad digits (`0-9`, `*`, `#`, `w`) on the active SIP call. */
+export async function sendDtmfForSession(
+  sessionId: string | undefined,
+  digits: string
+): Promise<DtmfSendResult> {
+  if (!sessionId) return { sent: false, reason: 'no_active_session' };
+  const sender = dtmfSendersBySessionId.get(sessionId);
+  if (!sender) return { sent: false, reason: 'dtmf_not_active' };
+  return sender(digits);
 }

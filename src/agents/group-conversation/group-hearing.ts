@@ -108,18 +108,20 @@ function mixStream(
   });
 }
 
+const MAX_MULTI_GUESTS = 4;
+
 /** Build the GroupHearing facade exposed to stt-chain and speakerIsAccountOwner. */
 function buildGroupHearing(
   ledger: TalkerLedger,
   names: Map<string, string>,
   owner: string,
   session: CallSession,
-  getGuest: () => string | undefined,
+  hasGuests: () => boolean,
   getGuestLeftAt: () => number | undefined
 ): GroupHearing {
   return {
-    guestLastOnAt: () => (getGuest() !== undefined ? mixClock() : getGuestLeftAt()),
-    hasActiveGuest: () => getGuest() !== undefined,
+    guestLastOnAt: () => (hasGuests() ? mixClock() : getGuestLeftAt()),
+    hasActiveGuest: hasGuests,
     dominantSpeakerLabel: (fromMs: number, toMs: number): string | null => {
       const winner = ledger.dominant(fromMs, toMs);
       if (!winner) return null;
@@ -127,6 +129,25 @@ function buildGroupHearing(
       return names.get(winner) ?? 'Guest';
     },
   };
+}
+
+async function mixPersonTrack(
+  person: CallParticipant,
+  track: CallTrack,
+  sessionId: string,
+  mixed: Map<string, CallTrack>,
+  getMix: () => RoomMixInput | undefined,
+  isWanted: () => boolean
+): Promise<void> {
+  const { inputOptions } = await roomInputOptions(person, sessionId, process.env, MIX_SAMPLE_RATE);
+  if (mixed.get(person.identity) !== track) return;
+  const mix = getMix();
+  if (!mix || !isWanted()) {
+    mixed.delete(person.identity);
+    return;
+  }
+  const frames = mixStream(track, inputOptions?.noiseCancellation);
+  if (isFrameStream(frames)) mix.addTrack(person.identity, frames);
 }
 
 /**
@@ -141,37 +162,24 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   let mix: RoomMixInput | undefined;
   /** The track each person is mixed from, so a track seen twice is read once. */
   const mixed = new Map<string, CallTrack>();
-  let guest: string | undefined;
+  const guests = new Set<string>();
+  const maxGuests = flagOn('GROUP_CALL_MULTI_GUEST') ? MAX_MULTI_GUESTS : 1;
   /** When the last guest left (mixClock ms); STT labelling covers her late words. */
   let guestLeftAt: number | undefined;
-  /** The owner left while a guest was on: the guest is out of the mix until the owner is back. */
+  /** The owner left while a guest was on: guests are out of the mix until the owner is back. */
   let ownerAway = false;
   let detached = false;
 
   const { note, renote } = callNotes(session, agent, sessionId);
 
-  const readInto = async (person: CallParticipant, track: CallTrack): Promise<void> => {
-    const { inputOptions } = await roomInputOptions(
-      person,
-      sessionId,
-      process.env,
-      MIX_SAMPLE_RATE
-    );
-    if (mixed.get(person.identity) !== track) return; // a newer track took over
-    const wanted = person.identity === owner || (person.identity === guest && !ownerAway);
-    if (detached || !mix || !wanted) {
-      mixed.delete(person.identity); // not read, so the owner coming back can add it
-      return;
-    }
-    const frames = mixStream(track, inputOptions?.noiseCancellation);
-    if (isFrameStream(frames)) mix.addTrack(person.identity, frames);
-  };
   const hear = (person: CallParticipant, track: CallTrack): void => {
     if (mixed.get(person.identity) === track) return;
     mixed.set(person.identity, track);
-    readInto(person, track).catch((error: unknown) => {
+    const wanted = (): boolean =>
+      !detached && (person.identity === owner || (guests.has(person.identity) && !ownerAway));
+    mixPersonTrack(person, track, sessionId, mixed, () => mix, wanted).catch((error: unknown) => {
       if (mixed.get(person.identity) === track) mixed.delete(person.identity);
-      const role = person.identity === owner ? 'owner' : 'guest'; // an identity can be a uid
+      const role = person.identity === owner ? 'owner' : 'guest';
       log.warn({ sessionId, role, error: String(error) }, 'Track not mixed');
     });
   };
@@ -189,13 +197,15 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   };
 
   const onGuest = (person: CallParticipant): void => {
-    if (guest) {
-      if (guest !== person.identity) {
-        log.warn({ sessionId, role: 'guest' }, 'A second guest joined; not heard');
-      }
+    if (guests.has(person.identity)) return;
+    if (guests.size >= maxGuests) {
+      log.warn(
+        { sessionId, role: 'guest' },
+        maxGuests === 1 ? 'A second guest joined; not heard' : 'Guest limit reached; not heard'
+      );
       return;
     }
-    guest = person.identity;
+    guests.add(person.identity);
     const name = guestDisplayName(person.name, ownerFirstName(session.userData));
     names.set(person.identity, name);
     const first = !mix;
@@ -203,17 +213,22 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
     keepMix();
     const ownerNow = room.remoteParticipants.get(owner);
     if (first && ownerNow) addTracks(ownerNow);
-    addTracks(person);
+    if (!ownerAway) addTracks(person);
     note(joinNote(name, ownerFirstName(session.userData)));
-    log.info({ sessionId, role: 'guest' }, 'GROUP_CALL: guest is in the mix');
+    log.info(
+      { sessionId, role: 'guest', guestCount: guests.size },
+      'GROUP_CALL: guest is in the mix'
+    );
   };
 
   const isGuest = guestCheck(owner, sessionId);
 
   const ownerBack = (): void => {
     ownerAway = false;
-    const guestNow = guest ? room.remoteParticipants.get(guest) : undefined;
-    if (guestNow) addTracks(guestNow);
+    for (const gid of guests) {
+      const guestNow = room.remoteParticipants.get(gid);
+      if (guestNow) addTracks(guestNow);
+    }
     note(ownerBackNote(ownerFirstName(session.userData)));
   };
   const onConnected = (person: CallParticipant): void => {
@@ -227,21 +242,22 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   const onTrack = (track: CallTrack, _pub: unknown, person: CallParticipant): void => {
     if (track.kind !== TrackKind.KIND_AUDIO || !mix) return;
     if (person.identity === owner) keepMix();
-    const heard = person.identity === owner || (person.identity === guest && !ownerAway);
+    const heard = person.identity === owner || (guests.has(person.identity) && !ownerAway);
     if (heard) hear(person, track);
   };
   const onDisconnected = (person: CallParticipant): void => {
     if (person.identity === owner) {
       unhear(owner);
-      if (!guest) return;
-      ownerAway = true; // the guest is not heard alone with Ferni
-      unhear(guest);
-      note(ownerGoneNote(ownerFirstName(session.userData), names.get(guest) ?? 'the guest'));
+      if (guests.size === 0) return;
+      ownerAway = true; // guests are not heard alone with Ferni
+      for (const gid of guests) unhear(gid);
+      const guestLabel = [...guests].map((g) => names.get(g) ?? 'the guest').join(', ');
+      note(ownerGoneNote(ownerFirstName(session.userData), guestLabel));
       return;
     }
-    if (person.identity !== guest) return;
+    if (!guests.has(person.identity)) return;
     unhear(person.identity);
-    guest = undefined;
+    guests.delete(person.identity);
     guestLeftAt = mixClock();
     note(guestLeftNote(names.get(person.identity) ?? 'the guest'));
   };
@@ -251,14 +267,8 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   room.on(RoomEvent.ParticipantDisconnected, onDisconnected);
   session.on(voice.AgentSessionEventTypes.AgentStateChanged, renote);
 
-  const hearing = buildGroupHearing(
-    ledger,
-    names,
-    owner,
-    session,
-    () => guest,
-    () => guestLeftAt
-  );
+  const hasGuests = (): boolean => guests.size > 0;
+  const hearing = buildGroupHearing(ledger, names, owner, session, hasGuests, () => guestLeftAt);
   const detach = (): void => {
     if (detached) return;
     detached = true;
@@ -274,7 +284,7 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
     });
   };
   hearings.set(sessionId, detach);
-  activeGuestBySessionId.set(sessionId, () => guest !== undefined);
+  activeGuestBySessionId.set(sessionId, hasGuests);
   sessionHearings.set(session, hearing);
 
   for (const person of room.remoteParticipants.values()) {
