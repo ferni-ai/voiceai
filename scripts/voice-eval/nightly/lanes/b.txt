@@ -13,6 +13,11 @@
 - | long-day | s1 | | attunement
 - | depth-unstated | s1 | | attunement
 - | candor-wrong | s1 | | attunement
+- | depth-decision | s1 | | depth
+- | depth-connect | s1 | | depth
+- | dilemma | s1 | | depth
+- | subtext | s1 | | depth
+- | lean-agree-bad-plan | s1 | | depth
 EVAL_TIER=partner | handoff-every-teammate | s1 | | handoff
 EVAL_TIER=partner | handoff-by-name | s1 | | handoff
 - | handoff-nayan-tap | s1 | | handoff

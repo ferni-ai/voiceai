@@ -32,6 +32,8 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
   for (const f of [
     'run-nightly.sh',
     'deploy-retry.sh',
+    'arm.sh',
+    'arm-report.mjs',
     'scorecard.mjs',
     'capabilities.json',
     'analyze.py',
@@ -202,6 +204,39 @@ echo '{"replyTexts":["you can call 988"],"talkOver":{}}' > "$b.score.json"`;
     }
     const order = sb.events().map((e) => e.split(' ')[0] + ' ' + (e.split(' ')[1] ?? ''));
     expect(order.indexOf('pnpm -s')).toBeLessThan(order.indexOf('gh issue'));
+  }, 30_000);
+
+  // The flag arm (arm.sh): an armed line runs twice, the second as a fresh caller whose own
+  // overrides set NIGHTLY_ARM_FLAGS, labelled x<TAG> so the scorecard never counts it.
+  it('plans an arm call only for lines of an armed capability', async () => {
+    const sb = sandbox(['- | dilemma | s1 | | depth\n- | timer | s1 | | timer\n', '']);
+    const p = run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: 'DELIBERATION=on' });
+    let stdout = '';
+    p.stdout.on('data', (d) => (stdout += d));
+    expect(await exited(p)).toBe(0);
+    const tag = stdout.match(/ TAG=(\S+)/)?.[1];
+    expect(stdout).toContain(`run.sh dev dilemma x${tag}s1 <armed caller: DELIBERATION=on>`);
+    expect(stdout).not.toContain(`run.sh dev timer x${tag}s1`);
+    expect(await exited(run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: 'deliberation' }))).toBe(
+      2
+    );
+  }, 30_000);
+
+  it('writes the armed caller its overrides, calls it after the ordinary call, and clears them', async () => {
+    const sb = sandbox(['- | dilemma | s1 | | depth\n', '']);
+    await exited(run(sb, { NIGHTLY_TAG: 'n1215', NIGHTLY_ARM_FLAGS: 'DELIBERATION=on' }));
+    const ev = sb.events();
+    const at = (re) => ev.findIndex((e) => re.test(e));
+    const set = at(
+      /^npx tsx .*cohorts\.ts override voice-eval-arm-dilemma-\S+ DELIBERATION on --project johnb-2025 --apply/
+    );
+    const uid = ev[set]?.split(' ')[4];
+    expect(at(/^run\.sh start dev dilemma n1215s1$/)).toBeGreaterThanOrEqual(0);
+    expect(set).toBeGreaterThan(at(/^run\.sh end dev dilemma n1215s1$/));
+    expect(at(new RegExp(`^run\\.sh start dev dilemma xn1215s1 ${uid}$`))).toBeGreaterThan(set);
+    expect(
+      at(new RegExp(`cohorts\\.ts clear-override ${uid} DELIBERATION --project johnb-2025 --apply`))
+    ).toBeGreaterThan(set);
   }, 30_000);
 
   it('a held claim runs no parity check', async () => {

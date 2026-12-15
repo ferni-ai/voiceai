@@ -1,6 +1,9 @@
 # Nightly flag arms: let the nightly decide which flags graduate
 
 Status: proposed 2026-11-26 (thread "Raise Ferni's quality bar further"), for Seth.
+Design 1 (per-caller arm) built 2026-12-15 as `NIGHTLY_ARM_FLAGS` (`scripts/voice-eval/nightly/arm.sh`,
+`arm-report.mjs`), with per-person overrides instead of a `nightly-arm` cohort and the new `depth`
+capability as its default target ([smarter Ferni plan](2026-12-15-smarter-ferni.md)). Design 2 is not built.
 
 ## Why
 
