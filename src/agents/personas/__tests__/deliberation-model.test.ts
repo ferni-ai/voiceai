@@ -77,6 +77,19 @@ describe('deliberationModel, DELIBERATION_DEEP on', () => {
       maxOutputTokens: 4000,
     });
   });
+
+  it('never gives a 2.5 model a negative budget from a small cap', () => {
+    const env = {
+      ...on,
+      DELIBERATION_DEEP_MODEL: 'gemini-2.5-pro',
+      DELIBERATION_DEEP_MAX_TOKENS: '200',
+    };
+    expect(deliberationModel(env)).toEqual({
+      model: 'gemini-2.5-pro',
+      thinkingConfig: { thinkingBudget: 1024 },
+      maxOutputTokens: 1324,
+    });
+  });
 });
 
 describe('geminiThink sends the chosen model', () => {

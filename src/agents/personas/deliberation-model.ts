@@ -25,6 +25,8 @@ export interface DeliberationModel {
 const LEVELS = new Set(['LOW', 'MEDIUM', 'HIGH']);
 const DEEP_MODEL = 'gemini-3.1-pro-preview';
 const DEEP_MAX_TOKENS = 8192;
+/** The deep cap's floor: the off path's 1024 thinking plus 300 for the answer. */
+const DEEP_MIN_TOKENS = 1324;
 
 const isGemini25 = (model: string): boolean =>
   /^gemini-2\.5/.test(model.toLowerCase().replace(/^.*\//, ''));
@@ -42,7 +44,8 @@ export function deliberationModel(env: Env = process.env): DeliberationModel {
     return { model, thinkingConfig, maxOutputTokens: thinkingBudget + 300 };
   }
   const model = env.DELIBERATION_DEEP_MODEL || DEEP_MODEL;
-  const maxOutputTokens = positive(env.DELIBERATION_DEEP_MAX_TOKENS) ?? DEEP_MAX_TOKENS;
+  const cap = positive(env.DELIBERATION_DEEP_MAX_TOKENS) ?? DEEP_MAX_TOKENS;
+  const maxOutputTokens = Math.max(DEEP_MIN_TOKENS, cap);
   if (isGemini25(model)) return { model, thinkingConfig: { thinkingBudget: maxOutputTokens - 300 }, maxOutputTokens }; // prettier-ignore
   const level = env.DELIBERATION_THINKING_LEVEL?.trim().toUpperCase() ?? '';
   return { model, thinkingConfig: { thinkingLevel: LEVELS.has(level) ? level : 'HIGH' }, maxOutputTokens }; // prettier-ignore
