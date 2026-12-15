@@ -19,21 +19,19 @@ describe('Trust (TR3)', () => {
 
 describe('Dev Panel (DP1, DP3)', () => {
   const panel = source('src/ui/dev-panel.ui.ts');
+  const music = source('src/ui/dev-panel/handlers/music-diagnostics.ts');
 
   it('has no "Coming Soon" ideas list', () => {
     expect(panel).not.toMatch(/Coming Soon/i);
+    expect(music).not.toMatch(/Coming Soon/i);
   });
 
   it('music status says the API was unreachable rather than "Not Connected"', () => {
-    expect(panel).not.toContain('Not Connected');
-    expect(panel).toContain('Status API ${status.unavailable}');
+    expect(music).not.toContain('Not Connected');
+    expect(music).toContain('Status API ${status.unavailable}');
   });
 
   it('the music status and checks print no literal ${ICONS...} text', () => {
-    const music = panel.slice(
-      panel.indexOf('async function fetchMusicStatus'),
-      panel.indexOf('// VOICE MODE TESTING')
-    );
     expect(music.length).toBeGreaterThan(1000);
     expect(music).not.toMatch(/'[^'\n]*\$\{ICONS\.[^'\n]*'/);
   });
