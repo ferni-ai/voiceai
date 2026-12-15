@@ -8,7 +8,7 @@ export const DISTRIBUTED_METRICS_REDIS = {
   default: 'off',
   owner: 'platform',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-05-31',
   issue: 'https://github.com/ferni-ai/voiceai/issues/5189',
   context:
     'Wave 2 SOTA multi-replica architecture: share telemetry state across Cloud Run & LiveKit workers via Redis.',
