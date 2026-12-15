@@ -275,9 +275,11 @@ describe('no Maps caller reads a key env name directly', () => {
     /process\.env(\.|\[')(GOOGLE_API_KEY|GOOGLE_MAPS_API_KEY|GOOGLE_PLACES_API_KEY|GOOGLE_MAPS_SERVER_KEY)/;
   // Left as they are on main because held PRs delete them: maps-client.ts (#3108, unused)
   // and rideshare-booking.ts (#3103), which still reads GOOGLE_API_KEY itself.
+  // integrations-catalog.ts is static integration metadata (baseUrl only); calls happen in integration-hub.ts via googleMapsKey.
   const PENDING_REMOVAL = new Set([
     'src/services/integrations/google-maps/maps-client.ts',
     'src/services/integrations/rideshare-booking.ts',
+    'src/services/integrations/integrations-catalog.ts',
   ]);
 
   it('every src file that calls a Maps host imports googleMapsKey', () => {
