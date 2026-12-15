@@ -182,7 +182,7 @@ const LEGACY_FLAG_MANIFEST = {
   FUTURE_LETTER_OPENER: { default: 'off', owner: 'tools', kind: 'experiment' },
   GAME_STATE: { default: 'off', owner: 'platform', kind: 'experiment' },
   // read by the @google/genai SDK itself (getEnv), not by src/
-  GOOGLE_GENAI_USE_VERTEXAI: { default: 'off', owner: 'voice', kind: 'experiment' },
+  GOOGLE_GENAI_USE_VERTEXAI: { default: 'off', owner: 'voice', kind: 'config' },
   // on: a Google link without the calendar scope is stored as insufficient_scope, and Gmail reads say "not permitted" instead of an empty inbox (config/google-link-honest.ts)
   GOOGLE_LINK_HONEST: { default: 'off', owner: 'tools', kind: 'experiment' },
   // on: a goodbye (or "hang up") ends the call after Ferni's goodbye plays, app and phone; never on crisis risk (call-farewell.ts)

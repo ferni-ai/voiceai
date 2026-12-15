@@ -212,13 +212,10 @@ describe('flag lifecycle: the backfill file', () => {
     // The Flag expiry check compares against the merge base, and main has no backfill yet, so
     // nothing else stops a hand edit from pushing a group out by years.
     const PAST_90_ON_DAY_ONE = [
-      'GOOGLE_GENAI_USE_VERTEXAI',
       'INTELLIGENCE_PUBSUB_ENABLED',
       'PERSONA_VOICE',
-      'USE_RUNTIME',
       'USE_SMART_CONTEXT_ROUTING',
       'USE_SONATA_STT',
-      'VITEST',
     ];
     const DAY_MS = 24 * 60 * 60 * 1000;
     const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS;

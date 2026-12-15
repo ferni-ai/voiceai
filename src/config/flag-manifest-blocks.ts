@@ -102,8 +102,6 @@ export const FLAGS_STYLE_TO_TOOL = {
 export const FLAGS_USE_TO_VOICE = {
   USE_NATIVE_AUDIO: { default: 'on', owner: 'platform', kind: 'kill-switch' },
   USE_PRE_STT_PROCESSING: { default: 'on', owner: 'platform', kind: 'kill-switch' },
-  // SERVICE_MODE=remote also turns it on
-  USE_RUNTIME: { default: 'off', owner: 'platform', kind: 'experiment' },
   USE_SMART_CONTEXT_ROUTING: { default: 'off', owner: 'voice', kind: 'experiment' },
   USE_SONATA_STT: { default: 'off', owner: 'voice', kind: 'experiment' },
   USE_TOOL_GATEWAY: { default: 'on', owner: 'voice', kind: 'kill-switch' },
@@ -114,7 +112,7 @@ export const FLAGS_USE_TO_VOICE = {
   // not the user id's shape (identity/verified-caller.ts)
   VERIFIED_CALLER_ALLOWANCE: { default: 'off', owner: 'platform', kind: 'experiment' },
   VERTEX_KEEPALIVE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  VITEST: { default: 'off', owner: 'tools', kind: 'experiment' },
+  VITEST: { default: 'off', owner: 'tools', kind: 'config' },
   VOCAL_BURSTS: { default: 'off', owner: 'voice', kind: 'experiment' },
   VOICED_PRESENCE: { default: 'off', owner: 'voice', kind: 'experiment' },
   VOICEMAIL_DETECT: { default: 'off', owner: 'voice', kind: 'experiment' },
