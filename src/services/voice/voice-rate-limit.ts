@@ -263,8 +263,8 @@ export function createRateLimitMiddleware(
       status: (code: number) => { json: (body: unknown) => void };
     }
   ): boolean => {
-    const userId = req.userId || 'anonymous';
     const ipAddress = getClientIp(req);
+    const userId = req.userId || `ip:${ipAddress}`;
 
     const result = checkRateLimit(userId, endpoint, ipAddress, config);
 
