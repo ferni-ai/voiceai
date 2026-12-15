@@ -31,7 +31,7 @@ function helloBackHoldOn(env: Env = process.env): boolean {
 }
 
 /** No example reply: the model repeats examples word for word. */
-export const HELLO_BACK_LINE =
+const HELLO_BACK_LINE =
   'THIS REPLY: they have only said hello, so the question you just asked them is still open, and nobody has asked you anything. Greet them back in a few words, then leave your question with them or ask it again lightly. Never answer it yourself, never say how your own day is going, and never speak as if you were them.';
 
 interface Item {
@@ -41,7 +41,7 @@ interface Item {
 }
 
 /** The caller's words are only a hello after a Ferni line that asked them something. */
-export function helloAfterQuestion(items: readonly Item[], said: string): boolean {
+function helloAfterQuestion(items: readonly Item[], said: string): boolean {
   const asked = lastFerniLine(items);
   return endsOnQuestion(asked) && onlyGreets(said, asked);
 }
