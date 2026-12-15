@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { HELLO_BACK_LINE, helloAfterQuestion } from '../hello-back.js';
 import { styleFor } from '../turn-request-style.js';
+import { supportHeld } from '../turn-candor.js';
 
 const OPENER = "Hey Jess, good afternoon. How's your day going so far?";
 
@@ -35,6 +36,28 @@ describe('HELLO_BACK_HOLD', () => {
     vi.stubEnv('HELLO_BACK_HOLD', 'on');
     noteCrisisRisk('risk-call');
     const session = { userData: { services: { sessionId: 'risk-call' } } };
+    const { text } = styleFor(call("Hey Ferni, it's me again."), session, true);
+    expect(text).not.toBe(HELLO_BACK_LINE);
+    expect(text.endsWith(HELLO_BACK_LINE)).toBe(true);
+  });
+
+  it('on, hard news in the last few turns: the care lines stay, the hold goes after them', () => {
+    vi.stubEnv('HELLO_BACK_HOLD', 'on');
+    vi.stubEnv('TROUBLES_TALK', '');
+    const c = llm.ChatContext.empty();
+    c.addMessage({ role: 'user', content: 'My dad died last week.' });
+    c.addMessage({ role: 'assistant', content: "I'm so sorry, Jess. How are you holding up?" });
+    c.addMessage({ role: 'user', content: "Hey Ferni, it's me again." });
+    const { text } = styleFor(c, {}, true);
+    expect(text).not.toBe(HELLO_BACK_LINE);
+    expect(text.endsWith(HELLO_BACK_LINE)).toBe(true);
+  });
+
+  it('on, a trouble still held on the call: the care lines stay, the hold goes after them', () => {
+    vi.stubEnv('HELLO_BACK_HOLD', 'on');
+    vi.stubEnv('TROUBLES_TALK', 'on');
+    const session = {};
+    supportHeld(session, 'My mom is in the hospital.', false); // an earlier turn's hard news
     const { text } = styleFor(call("Hey Ferni, it's me again."), session, true);
     expect(text).not.toBe(HELLO_BACK_LINE);
     expect(text.endsWith(HELLO_BACK_LINE)).toBe(true);

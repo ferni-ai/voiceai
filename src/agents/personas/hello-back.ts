@@ -23,9 +23,10 @@
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { endsOnQuestion, lastFerniLine } from './answer-turn.js';
 import { onlyGreets } from './caller-greeting.js';
-import type { TurnSignals } from './turn-extras.js';
+import { regexSignals, type TurnSignals } from './turn-extras.js';
+import { callerMove } from './turn-shape.js';
 
-export function helloBackHoldOn(env: Env = process.env): boolean {
+function helloBackHoldOn(env: Env = process.env): boolean {
   return flagOn('HELLO_BACK_HOLD', env);
 }
 
@@ -40,12 +41,45 @@ interface Item {
 }
 
 /** The caller's words are only a hello after a Ferni line that asked them something. */
-export function helloAfterQuestion(items: ReadonlyArray<Item>, said: string): boolean {
+export function helloAfterQuestion(items: readonly Item[], said: string): boolean {
   const asked = lastFerniLine(items);
   return endsOnQuestion(asked) && onlyGreets(said, asked);
 }
 
-/** The hello's signals: an acknowledgement, with no advice ask or story of his own. */
-export function asHello(signals: TurnSignals): TurnSignals {
-  return { ...signals, move: 'ack', adviceFits: false, ownStory: false };
+/** The reminder text and the extras logged with it. */
+interface Reminder {
+  text: string;
+  extras: string[];
+}
+
+/** What HELLO_BACK_HOLD does to one turn. On any other turn, or off, it changes nothing. */
+interface HelloBack {
+  signals: TurnSignals | undefined;
+  /** The shape's reminder, given the signals the turn was shaped with. */
+  finish: (shape: Reminder, shaped: TurnSignals | undefined) => Reminder;
+}
+
+/**
+ * A hello after his question: its signals are an acknowledgement, with no advice ask or story of
+ * his own, and the reminder is only the hold, since the shape's question allowance and stance
+ * lines invited talk (dev 2026-12-11: 1 in 9 still answered "It's going well" with them on). On a
+ * call with crisis risk, hard news or a trouble the shape's care lines stay, with the hold after.
+ */
+export function helloBackFor(
+  items: readonly Item[],
+  said: string,
+  signals: TurnSignals | undefined
+): HelloBack {
+  if (!helloBackHoldOn() || !helloAfterQuestion(items, said)) return { signals, finish: (r) => r };
+  const base = signals ?? regexSignals(said, callerMove(said));
+  return {
+    signals: { ...base, move: 'ack', adviceFits: false, ownStory: false },
+    finish: (shape, shaped) =>
+      shaped?.crisisRisk || shaped?.heavy || shaped?.trouble
+        ? {
+            text: [shape.text, HELLO_BACK_LINE].filter(Boolean).join(' '),
+            extras: [...shape.extras, 'hello_back'],
+          }
+        : { text: HELLO_BACK_LINE, extras: ['hello_back'] },
+  };
 }
