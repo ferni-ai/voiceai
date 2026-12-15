@@ -55,6 +55,7 @@ mod post_tts_processor;
 mod pre_stt;
 mod session_pipeline;
 mod sola;
+mod spatial_living;
 mod stage_timing;
 mod subband_aec;
 mod tempo;
@@ -71,6 +72,7 @@ pub use acoustic_perception::{
 pub use duplex_mixer::{NativeDuplexMixer, NativeDuplexMixerConfig, NativeMixFrameResult};
 pub use entrainment::{NativeEntrainmentTargets, NativeVocalEntrainer};
 pub use session_pipeline::{NativeSessionAudioPipeline, NativeSessionFrameOutput};
+pub use spatial_living::{NativeBinauralSpatializer, synthesize_soft_inhale_pcm};
 pub use subband_aec::{NativeAecFrameResult, NativeSubbandAec};
 
 // Re-export Whisper STT (after pre-STT pipeline)

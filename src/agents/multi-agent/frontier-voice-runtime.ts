@@ -44,6 +44,8 @@ interface SessionFrontierState {
   pendingReflexCue: string | null;
   readonly pendingAssistantUpdates: string[];
   activeSpeakerCue: string | null;
+  rhythmCue: string | null;
+  acousticSceneCue: string | null;
   mediaPlaneClient: RustMediaPlaneClient | null;
 }
 
@@ -66,6 +68,8 @@ function ensureFrontierState(sessionId: string): SessionFrontierState {
       pendingReflexCue: null,
       pendingAssistantUpdates: [],
       activeSpeakerCue: null,
+      rhythmCue: null,
+      acousticSceneCue: null,
       mediaPlaneClient: null,
     };
     sessionStates.set(sessionId, state);
@@ -213,6 +217,26 @@ export function setSessionActiveSpeakerCue(sessionId: string, cue: string | null
 /** Read the current single-mic speaker attribution note (persists until speaker changes). */
 export function getSessionActiveSpeakerCue(sessionId: string): string | null {
   return sessionStates.get(sessionId)?.activeSpeakerCue ?? null;
+}
+
+/** Set or clear the conversational turn-length rhythm cue (`HUMAN_TURN_RHYTHM`). */
+export function setSessionRhythmCue(sessionId: string, cue: string | null): void {
+  ensureFrontierState(sessionId).rhythmCue = cue;
+}
+
+/** Read the current conversational rhythm cue. */
+export function getSessionRhythmCue(sessionId: string): string | null {
+  return sessionStates.get(sessionId)?.rhythmCue ?? null;
+}
+
+/** Set or clear the real-time acoustic scene mirror cue (`ACOUSTIC_SCENE_MIRROR`). */
+export function setSessionAcousticSceneCue(sessionId: string, cue: string | null): void {
+  ensureFrontierState(sessionId).acousticSceneCue = cue;
+}
+
+/** Read the current acoustic scene mirror cue. */
+export function getSessionAcousticSceneCue(sessionId: string): string | null {
+  return sessionStates.get(sessionId)?.acousticSceneCue ?? null;
 }
 
 /** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */
