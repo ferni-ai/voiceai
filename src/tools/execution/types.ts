@@ -30,6 +30,9 @@ export interface ProgressiveExecutionConfig {
 
   /** Maximum age of cached data to accept as fallback (ms) */
   cacheMaxAge: number;
+
+  /** Optional AbortSignal to cancel read-only execution cleanly (e.g. caller barge-in) */
+  signal?: AbortSignal;
 }
 
 /**
@@ -56,6 +59,9 @@ export interface ProgressiveResult<T> {
 
   /** Freshness indicator for cached data */
   freshness?: 'fresh' | 'stale' | 'expired';
+
+  /** True when execution was cancelled via AbortSignal before completion */
+  aborted?: boolean;
 }
 
 /**

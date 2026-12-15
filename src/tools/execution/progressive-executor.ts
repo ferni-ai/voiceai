@@ -30,6 +30,7 @@ const log = getLogger();
 // ============================================================================
 
 const TIMEOUT_SYMBOL = Symbol('TIMEOUT');
+const ABORT_SYMBOL = Symbol('ABORT');
 
 // ============================================================================
 // ACKNOWLEDGMENT PHRASES
@@ -83,13 +84,47 @@ function getPhrase(phrases: Record<string, string[]>, category: string): string 
   return categoryPhrases[Math.floor(Math.random() * categoryPhrases.length)];
 }
 
-/**
- * Create a timeout promise
- */
-function timeout(ms: number): Promise<typeof TIMEOUT_SYMBOL> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve(TIMEOUT_SYMBOL), ms);
-  });
+function abortedResult<T>(latency: number): ProgressiveResult<T> {
+  return {
+    success: false,
+    error: 'Tool execution aborted',
+    latency,
+    usedFallback: false,
+    source: 'fallback',
+    aborted: true,
+  };
+}
+
+async function raceWithTimeoutAndAbort<T>(
+  executor: () => Promise<T>,
+  ms: number,
+  signal?: AbortSignal
+): Promise<T | typeof TIMEOUT_SYMBOL | typeof ABORT_SYMBOL> {
+  if (signal?.aborted) return ABORT_SYMBOL;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const execPromise = Promise.resolve().then(async () => executor());
+  execPromise.catch(() => undefined);
+  const contenders: Array<Promise<T | typeof TIMEOUT_SYMBOL | typeof ABORT_SYMBOL>> = [
+    execPromise,
+    new Promise<typeof TIMEOUT_SYMBOL>((resolve) => {
+      timer = setTimeout(() => resolve(TIMEOUT_SYMBOL), ms);
+    }),
+  ];
+  if (signal) {
+    contenders.push(
+      new Promise<typeof ABORT_SYMBOL>((resolve) => {
+        onAbort = () => resolve(ABORT_SYMBOL);
+        signal.addEventListener('abort', onAbort, { once: true });
+      })
+    );
+  }
+  try {
+    return await Promise.race(contenders);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+  }
 }
 
 // ============================================================================
@@ -136,12 +171,12 @@ export async function executeWithProgressiveFeedback<T>(
   };
 
   const category = toolConfig.cacheCategory || 'default';
+  const { signal } = fullConfig;
+  if (signal?.aborted) return abortedResult<T>(0);
 
   // Check circuit breaker first
   if (circuitBreaker.shouldSkip(toolName)) {
     log.info({ toolName }, 'Circuit open, using cache fallback');
-
-    // Try to return cached data
     const cached = toolCache.get<T>(toolName, 'default-query');
     if (cached) {
       return {
@@ -153,8 +188,6 @@ export async function executeWithProgressiveFeedback<T>(
         freshness: cached.freshness,
       };
     }
-
-    // No cache, return failure
     return {
       success: false,
       error: 'Service temporarily unavailable',
@@ -203,12 +236,14 @@ export async function executeWithProgressiveFeedback<T>(
   };
 
   try {
-    // Race between execution and hard timeout
-    const result = await Promise.race([executor(), timeout(fullConfig.hardTimeout)]);
+    // Race between execution, hard timeout, and optional abort signal
+    const result = await raceWithTimeoutAndAbort(executor, fullConfig.hardTimeout, signal);
 
     cleanup();
 
     const latency = Date.now() - startTime;
+
+    if (result === ABORT_SYMBOL || signal?.aborted) return abortedResult<T>(latency);
 
     if (result === TIMEOUT_SYMBOL) {
       // Hard timeout reached
@@ -247,6 +282,7 @@ export async function executeWithProgressiveFeedback<T>(
     cleanup();
 
     const latency = Date.now() - startTime;
+    if (signal?.aborted) return abortedResult<T>(latency);
     const errorStr = String(error);
     const isTimeout = errorStr.includes('timeout') || errorStr.includes('AbortError');
 
