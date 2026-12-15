@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPORT_LINE_MAX, channelOrder, reportKey, reportLine } from '../index.js';
+import { REPORT_LINE_MAX, channelOrder, reportKey, reportLine } from '../owner-report.js';
 
 describe('reportKey', () => {
   it('gives the same key for the same finished thing, so it is told once', () => {

@@ -67,6 +67,7 @@ import { handleDeliverReminders } from './reminder-jobs.js';
 import { handleMemoryValidity } from './memory-validity-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
+import { handleDailyProgressNoteJob } from './daily-progress-note-job.js';
 import {
   handleCalendarTriggers,
   handleCalendarBriefing,
@@ -373,6 +374,10 @@ async function dispatchJob(
 
     case '/api/jobs/reply-reports-summary':
       await handleReplyReportSummaryJob(res);
+      return true;
+
+    case '/api/jobs/daily-progress-note':
+      await handleDailyProgressNoteJob(req, res);
       return true;
 
     default:
