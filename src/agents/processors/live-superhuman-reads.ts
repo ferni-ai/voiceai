@@ -151,8 +151,9 @@ async function loadEmotionalTrajectoryAsync(
 
 /**
  * Load recall triggers (Phase 10, S5).
- * Respects PROACTIVE_BUDGET (PROACTIVE_PER_CALL_MAX = 1) and records surfaced
- * triggers so the same reminder is never repeated on the same call.
+ * With PROACTIVE_BUDGET on, a surfacing trigger takes the call's one proactive slot
+ * (PROACTIVE_PER_CALL_MAX = 1) and records the engine's per-trigger cooldown. Off, the
+ * read is unchanged: no slot, and no cooldown recorded.
  */
 async function loadRecallTriggersAsync(
   ctx: LiveSuperhumanContext
@@ -172,14 +173,9 @@ async function loadRecallTriggersAsync(
       mentionedEntities: ctx.analysis.topics?.detected || [],
       turnNumber: ctx.turnCount,
     });
-    if (result?.shouldSurface && result.bestTrigger) {
-      if (budgetOn && ctx.sessionId) {
-        const claimed = claimProactiveSlot(ctx.sessionId, 'recall-trigger');
-        if (!claimed.ok) return null;
-      }
-      if ('recordTriggerSurfaced' in mod && typeof mod.recordTriggerSurfaced === 'function') {
-        mod.recordTriggerSurfaced(result.bestTrigger.id);
-      }
+    if (budgetOn && result?.shouldSurface && result.bestTrigger) {
+      if (ctx.sessionId && !claimProactiveSlot(ctx.sessionId, 'recall-trigger').ok) return null;
+      mod.recordTriggerSurfaced(result.bestTrigger.id);
     }
     return result;
   } catch {
