@@ -103,7 +103,9 @@ export async function executeDirectSemanticToolBypass(input: DirectToolBypassInp
     try {
       const memoryResult = await Promise.race([
         memoryRetrievalPromise,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 100)),
+        new Promise<null>((resolve) => {
+          setTimeout(() => resolve(null), 100);
+        }),
       ]);
       if (memoryResult?.injections?.[0]?.content) {
         memoryContextStr = memoryResult.injections[0].content;
