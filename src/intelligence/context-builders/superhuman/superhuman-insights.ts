@@ -33,7 +33,6 @@ import {
   createHighInjection,
   createHintInjection,
   createStandardInjection,
-  registerContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
@@ -417,11 +416,3 @@ async function buildSuperhumanInsights(input: ContextBuilderInput): Promise<Cont
 // REGISTER BUILDER
 // ============================================================================
 
-registerContextBuilder({
-  name: 'superhuman_insights',
-  description:
-    'Time-based memory, cross-session reflection, pattern recognition - the "better than human" moments',
-  priority: 80, // High priority - these are the magical moments
-  build: buildSuperhumanInsights,
-  category: BuilderCategory.MEMORY,
-});

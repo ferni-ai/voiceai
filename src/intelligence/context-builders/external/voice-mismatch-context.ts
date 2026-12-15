@@ -15,7 +15,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -323,8 +322,6 @@ Continue the conversation naturally with ${confirmedDifferentPerson}.
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(voiceMismatchContextBuilder);
 
 // ============================================================================
 // EXPORTS

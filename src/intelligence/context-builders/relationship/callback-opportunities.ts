@@ -16,12 +16,7 @@
  * @module intelligence/context-builders/relationship/callback-opportunities
  */
 
-import {
-  type ContextBuilderInput,
-  type ContextInjection,
-  createHintInjection,
-  registerContextBuilder,
-} from '../index.js';
+import { type ContextBuilderInput, type ContextInjection, createHintInjection } from '../index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
   getRelationshipEngine,
@@ -220,10 +215,3 @@ export function clearSessionCallbackCount(userId: string, sessionId: string): vo
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-
-registerContextBuilder({
-  name: 'callback-opportunities',
-  description: 'Natural callbacks to past shared moments and inside jokes',
-  priority: 65, // After topic analysis (55), before personality (70)
-  build: buildCallbackOpportunitiesContext,
-});

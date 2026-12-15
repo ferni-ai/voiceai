@@ -80,7 +80,6 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import {
   BuilderCategory,
   createHintInjection,
-  registerContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
@@ -627,12 +626,3 @@ function getPersonaStyle(personaId: string): 'warm' | 'thoughtful' | 'energetic'
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-
-registerContextBuilder({
-  name: 'conversational_superpowers',
-  description:
-    'Superhuman conversational features: quotes, milestones, micro-wins, jokes, names, people',
-  priority: 72, // After human_personality (75), before general engagement
-  build: buildConversationalSuperpowers,
-  category: BuilderCategory.PERSONA,
-});
