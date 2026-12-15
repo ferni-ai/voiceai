@@ -14,12 +14,7 @@
  * @module intelligence/context-builders/personality-context
  */
 
-import {
-  registerContextBuilder,
-  createHintInjection,
-  type ContextBuilderInput,
-  type ContextInjection,
-} from './index.js';
+import { createHintInjection, type ContextBuilderInput, type ContextInjection } from './index.js';
 import { createPersonalityService, type PersonalityService } from '../../personality/v2/index.js';
 import { getFirestorePersonalityRepository } from '../../personality/infrastructure/firestore-personality-repository.js';
 import { getVoiceAnalyzerAdapter } from '../../personality/infrastructure/adapters/voice-analyzer-adapter.js';
@@ -392,34 +387,6 @@ function storeMilestonesForDispatch(
     celebrationMessage: m.celebrationMessage,
   }));
 }
-
-// ============================================================================
-// REGISTRATION
-// ============================================================================
-
-/**
- * Register the personality v2 context builder
- *
- * Call this during application startup to enable v2 personality intelligence.
- */
-function registerPersonalityV2Builder(): void {
-  registerContextBuilder({
-    name: 'personality-context',
-    description:
-      'SUPERHUMAN personality intelligence - anticipation, timing, vulnerability, patterns, growth',
-    priority: 80, // High priority
-    build: buildPersonalityV2Context,
-  });
-
-  log.info('Registered personality-context builder');
-}
-
-// ============================================================================
-// AUTO-REGISTER ON IMPORT
-// ============================================================================
-
-// Register when module is imported (like other context builders)
-registerPersonalityV2Builder();
 
 // buildPersonalityV2Context is the main export (used by context builder registry)
 // PersonalityV2Signals is exported inline at its definition

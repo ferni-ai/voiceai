@@ -182,7 +182,7 @@ const LEGACY_FLAG_MANIFEST = {
   FUTURE_LETTER_OPENER: { default: 'off', owner: 'tools', kind: 'experiment' },
   GAME_STATE: { default: 'off', owner: 'platform', kind: 'experiment' },
   // read by the @google/genai SDK itself (getEnv), not by src/
-  GOOGLE_GENAI_USE_VERTEXAI: { default: 'off', owner: 'voice', kind: 'experiment' },
+  GOOGLE_GENAI_USE_VERTEXAI: { default: 'off', owner: 'voice', kind: 'config' },
   // on: a Google link without the calendar scope is stored as insufficient_scope, and Gmail reads say "not permitted" instead of an empty inbox (config/google-link-honest.ts)
   GOOGLE_LINK_HONEST: { default: 'off', owner: 'tools', kind: 'experiment' },
   // on: a goodbye (or "hang up") ends the call after Ferni's goodbye plays, app and phone; never on crisis risk (call-farewell.ts)
@@ -207,7 +207,8 @@ const LEGACY_FLAG_MANIFEST = {
   // on (web server): the hourly held-scrub-sweep job retries MINOR_CARE scrubs that failed (held-scrub-sweep.ts)
   HELD_SCRUB_SWEEP: { default: 'off', owner: 'memory', kind: 'kill-switch' },
   ...FLAGS_HONEST_TO_IDENTITY,
-  INTELLIGENCE_PUBSUB_ENABLED: { default: 'off', owner: 'platform', kind: 'experiment' },
+  // prettier-ignore
+  INTELLIGENCE_PUBSUB_ENABLED: { default: 'off', owner: 'platform', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Queued for retirement in RETIREMENT_CANDIDATE_MANIFEST (single legacy caller in intelligence-publisher.ts); extended ahead of 2027-01-15 lock.' },
   // on: the voice agent publishes intelligence events; nothing consumes intelligence_queue (intelligence-publisher.ts)
   INTELLIGENCE_QUEUE: { default: 'off', owner: 'platform', kind: 'experiment' },
   INTERRUPT_TRACE: { default: 'on', owner: 'voice', kind: 'kill-switch' },
@@ -398,7 +399,8 @@ const LEGACY_FLAG_MANIFEST = {
   // on: after a call, one wellbeing snapshot from what the caller said (wellbeing-tracking/after-call.ts)
   WELLBEING_AFTER_CALL: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   WORKER_DRAIN_TIMEOUT_MS: { default: '1800000', owner: 'platform', kind: 'config' },
-  WORKER_PUBSUB: { default: 'off', owner: 'platform', kind: 'experiment' },
+  // prettier-ignore
+  WORKER_PUBSUB: { default: 'off', owner: 'platform', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Extended ahead of 2027-01-15 flag-expiry lock while worker pubsub consolidation completes.' },
   WORLD_FACTS_IN_CALL: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   WORLD_MODEL_TEMPORAL: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   WORLD_NOW: { default: 'off', owner: 'voice', kind: 'experiment' },

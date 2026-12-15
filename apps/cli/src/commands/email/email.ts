@@ -118,7 +118,7 @@ async function executeTool(fn: string, args: Record<string, unknown>): Promise<{
       }),
     });
 
-    const data = await response.json();
+    const data = (await response.json()) as { success: boolean; result?: unknown; error?: string };
     return { success: data.success, result: data.result, error: data.error };
   } catch (error) {
     return { success: false, error: `API error: ${error}` };

@@ -49,10 +49,8 @@
     // R8: code-owned files whose exports only the R8 builders above, or tests, still use.
     // Remove with R8, by 2026-11-19.
     "src/intelligence/context-builders/coaching/scientific-coaching.ts": ["exports"],
-    "src/intelligence/context-builders/intelligence/predictive-context.ts": ["exports"],
     "src/intelligence/context-builders/relationship/arc/first-meeting-magic.ts": ["exports"],
     "src/intelligence/context-builders/safety/honesty-guardrail.ts": ["exports", "types"],
-    "src/personality/emotional-data-shape.ts": ["exports"],
     "src/services/principal-alignment/agent-transparency.ts": ["exports"],
     "src/services/principal-alignment/human-referral.ts": ["exports"],
     "src/services/principal-alignment/index.ts": ["exports", "types"],
@@ -96,7 +94,6 @@
     "src/services/coach-media/feedback.ts": ["exports"],
     "src/services/contacts/outreach-nudges.ts": ["exports"],
     "src/services/superhuman/commitment-checkin-cooldown.ts": ["exports"],
-    "src/types/user-profile.ts": ["types"],
     "src/utils/cognitive-metrics.ts": ["exports"],
     // The one owner-keyed write-hold check, built before its caller: only its tests call
     // writeHold until the held-write guard does. Remove this entry in that PR.

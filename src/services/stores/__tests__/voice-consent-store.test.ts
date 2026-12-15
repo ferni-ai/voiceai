@@ -122,4 +122,70 @@ describe('firestoreVoiceConsentStore', () => {
     await expect(store.markVerified('uid-2', 'consent-1', 5, 'heard')).rejects.toThrow(/NOT_FOUND/);
     expect(docs.get(CONSENT)?.status).toBe('pending');
   });
+
+  describe('cloning under a consent', () => {
+    const VERIFIED_AT = 1_000;
+    const NOW = VERIFIED_AT + 60_000;
+    async function passed(store: ReturnType<typeof setup>['store']) {
+      await store.create('uid-1', 'consent-1', RECORD);
+      await store.markVerified('uid-1', 'consent-1', VERIFIED_AT, 'heard');
+    }
+
+    it('lets samples be recorded only under a passed consent for this agent', async () => {
+      const { store } = setup();
+      await store.create('uid-1', 'consent-1', RECORD);
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW)).toBe('not_verified');
+      await store.markVerified('uid-1', 'consent-1', VERIFIED_AT, 'heard');
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW)).toBeNull();
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-2', NOW)).toBe('no_consent');
+      expect(await store.sampleRefusal('uid-2', 'consent-1', 'agent-1', NOW)).toBe('no_consent');
+    });
+
+    it('records the samples, then spends the consent once on exactly those', async () => {
+      const { docs, store } = setup();
+      await passed(store);
+      await store.attachUpload('uid-1', 'consent-1', 'upload-1');
+      expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-2', NOW)).toBe(
+        'wrong_sample'
+      );
+      expect(docs.get(CONSENT)?.usedAt).toBeUndefined();
+      expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBeNull();
+      expect(docs.get(CONSENT)?.usedAt).toBe(NOW);
+      expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBe(
+        'consent_used'
+      );
+    });
+
+    it('gives a spent consent back for another try', async () => {
+      const { store } = setup();
+      await passed(store);
+      await store.attachUpload('uid-1', 'consent-1', 'upload-1');
+      await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW);
+      await store.releaseClone('uid-1', 'consent-1');
+      expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBeNull();
+    });
+
+    it('records, spends and releases nothing once the account is being erased', async () => {
+      const { docs, store } = setup();
+      await passed(store);
+      await store.attachUpload('uid-1', 'consent-1', 'upload-1');
+      docs.set('bogle_users/uid-1', { erasing: true });
+      await expect(store.attachUpload('uid-1', 'consent-1', 'upload-9')).rejects.toThrow(/erased/);
+      await expect(
+        store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)
+      ).rejects.toThrow(/erased/);
+      expect(docs.get(CONSENT)).toMatchObject({ uploadId: 'upload-1' });
+      expect(docs.get(CONSENT)?.usedAt).toBeUndefined();
+    });
+
+    it('gives nothing back once the account is being erased', async () => {
+      const { docs, store } = setup();
+      await passed(store);
+      await store.attachUpload('uid-1', 'consent-1', 'upload-1');
+      await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW);
+      docs.set('bogle_users/uid-1', { erasing: true });
+      await expect(store.releaseClone('uid-1', 'consent-1')).rejects.toThrow(/erased/);
+      expect(docs.get(CONSENT)?.usedAt).toBe(NOW);
+    });
+  });
 });
