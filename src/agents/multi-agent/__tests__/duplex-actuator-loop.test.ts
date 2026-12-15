@@ -168,27 +168,27 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
         nowMs: 2280,
       })
     ).toBe('ducked');
-    // Caller stops talking -> releases duck back to clear after 160 ms quiet
+    // Caller stops talking -> releases duck back to clear after >=280 ms quiet
     expect(
       actuator.onMicFrame({
-        frameDurationMs: 180,
+        frameDurationMs: 300,
         pGenuine: 1.0,
         rmsDb: -80,
         hasVoiceActivity: false,
         wouldSuppress: false,
         isSecondarySpeaker: false,
-        nowMs: 2460,
+        nowMs: 2580,
       })
     ).toBe('clear');
     expect(interrupt).not.toHaveBeenCalled();
 
-    // 3. Sustained genuine primary-speaker interrupt (500 ms >= 480 ms) while BARGE_IN_PAUSE_HOLD
+    // 3. Sustained genuine primary-speaker interrupt (600 ms >= 580 ms) while BARGE_IN_PAUSE_HOLD
     // holds playback through LiveKit's 'listening' state -> immediate yield!
     session.agentState = 'listening';
     setPlayingThrough(session, true);
     expect(
       actuator.onMicFrame({
-        frameDurationMs: 240,
+        frameDurationMs: 300,
         pGenuine: 0.92,
         rmsDb: -18,
         hasVoiceActivity: true,
@@ -199,13 +199,13 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     ).toBe('ducked');
     expect(
       actuator.onMicFrame({
-        frameDurationMs: 260,
+        frameDurationMs: 300,
         pGenuine: 0.92,
         rmsDb: -18,
         hasVoiceActivity: true,
         wouldSuppress: false,
         isSecondarySpeaker: false,
-        nowMs: 3260,
+        nowMs: 3300,
       })
     ).toBe('interrupted');
     setPlayingThrough(session, false);

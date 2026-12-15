@@ -41,6 +41,7 @@ interface SessionFrontierState {
   openingNoteConsumed: boolean;
   lastDirective: ExpressiveTtsDirective | null;
   pendingAudioPart: GeminiInlineAudioPart | null;
+  pendingReflexCue: string | null;
   mediaPlaneClient: RustMediaPlaneClient | null;
 }
 
@@ -60,6 +61,7 @@ function ensureFrontierState(sessionId: string): SessionFrontierState {
       openingNoteConsumed: false,
       lastDirective: null,
       pendingAudioPart: null,
+      pendingReflexCue: null,
       mediaPlaneClient: null,
     };
     sessionStates.set(sessionId, state);
@@ -166,6 +168,20 @@ export function consumeSessionAudioDirectPart(sessionId: string): GeminiInlineAu
   const part = state.pendingAudioPart;
   state.pendingAudioPart = null;
   return part;
+}
+
+/** Record a one-shot persona acoustic reflex cue (e.g. caller laughter, sigh, or gasp). */
+export function recordSessionAcousticReflexCue(sessionId: string, cue: string): void {
+  ensureFrontierState(sessionId).pendingReflexCue = cue;
+}
+
+/** Consume the latest one-shot persona acoustic reflex cue on the outgoing LLM turn. */
+export function consumeSessionAcousticReflexCue(sessionId: string): string | null {
+  const state = sessionStates.get(sessionId);
+  if (!state?.pendingReflexCue) return null;
+  const cue = state.pendingReflexCue;
+  state.pendingReflexCue = null;
+  return cue;
 }
 
 /** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */

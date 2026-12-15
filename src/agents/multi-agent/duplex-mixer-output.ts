@@ -18,14 +18,15 @@ import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { currentReplyInterruptible } from './barge-in-soft-pause.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
+import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 
 const log = createLogger({ module: 'DuplexMixerOutput' });
 
 const DUCK_ONSET_MS = 80;
-const QUIET_RELEASE_MS = 160;
+const QUIET_RELEASE_MS = 280;
 const GENUINE_SPEECH_THRESHOLD = 0.65;
 const MIN_VOICE_RMS_DB = -38;
-const MIN_INTERRUPT_CONFIRM_MS = 480;
+const MIN_INTERRUPT_CONFIRM_MS = 580;
 const INTERRUPT_COOLDOWN_MS = 600;
 const RAMP_MS = 40;
 const DUCK_LINEAR_GAIN = 0.398; // -8 dB
@@ -44,13 +45,19 @@ interface LiveSessionLike {
 export class DuplexMixerOutput extends voice.AudioOutput {
   private readonly inner: voice.AudioOutput;
   private readonly plane: HumanAudioPlane;
+  private readonly personaFilter: PersonaAcousticFilter | null;
   private currentGain = 1.0;
   private targetGain = 1.0;
 
-  constructor(inner: voice.AudioOutput, plane: HumanAudioPlane) {
+  constructor(
+    inner: voice.AudioOutput,
+    plane: HumanAudioPlane,
+    personaFilter: PersonaAcousticFilter | null = null
+  ) {
     super(inner.sampleRate, inner, { pause: inner.canPause });
     this.inner = inner;
     this.plane = plane;
+    this.personaFilter = personaFilter;
   }
 
   private applyEnvelope(frame: AudioFrame): AudioFrame {
@@ -60,25 +67,30 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     const entGain = Math.pow(10, Math.max(-5, Math.min(2.5, entDb)) / 20);
     const needRamp = Math.abs(this.currentGain - this.targetGain) > 1e-4;
     const unity = !needRamp && Math.abs(this.currentGain * entGain - 1.0) < 1e-3;
-    if (unity) return frame;
+    if (unity && !this.personaFilter) return frame;
 
     const sr = Math.max(1, frame.sampleRate);
     const ch = Math.max(1, frame.channels);
     const step = 1 / Math.max(1, (RAMP_MS * sr) / 1000);
     const out = new Int16Array(frame.data.length);
-    for (let s = 0; s < frame.samplesPerChannel; s++) {
-      if (this.currentGain < this.targetGain) {
-        this.currentGain = Math.min(this.targetGain, this.currentGain + step);
-      } else if (this.currentGain > this.targetGain) {
-        this.currentGain = Math.max(this.targetGain, this.currentGain - step);
-      }
-      const g = this.currentGain * entGain;
-      for (let c = 0; c < ch; c++) {
-        const idx = s * ch + c;
-        const scaled = Math.round((frame.data[idx] ?? 0) * g);
-        out[idx] = Math.max(-32768, Math.min(32767, scaled));
+    if (unity) {
+      out.set(frame.data);
+    } else {
+      for (let s = 0; s < frame.samplesPerChannel; s++) {
+        if (this.currentGain < this.targetGain) {
+          this.currentGain = Math.min(this.targetGain, this.currentGain + step);
+        } else if (this.currentGain > this.targetGain) {
+          this.currentGain = Math.max(this.targetGain, this.currentGain - step);
+        }
+        const g = this.currentGain * entGain;
+        for (let c = 0; c < ch; c++) {
+          const idx = s * ch + c;
+          const scaled = Math.round((frame.data[idx] ?? 0) * g);
+          out[idx] = Math.max(-32768, Math.min(32767, scaled));
+        }
       }
     }
+    this.personaFilter?.processInPlace(out, sr, ch);
     return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
   }
 
@@ -119,6 +131,10 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     else this.targetGain = 1.0;
   }
 
+  applyReflexBloom(presenceDb: number, warmthDb: number, durationMs: number): void {
+    this.personaFilter?.triggerReflexBloom(presenceDb, warmthDb, durationMs);
+  }
+
   async waitForPlayout(): Promise<voice.PlaybackFinishedEvent> {
     this.inner.waitForPlayout().catch(() => undefined);
     const innerPending = this.inner.pendingPlayoutSegments;
@@ -143,7 +159,7 @@ function nextAudioInChain(audio: voice.AudioOutput): voice.AudioOutput | undefin
   return next instanceof voice.AudioOutput ? next : undefined;
 }
 
-function findDuplexMixerOutput(
+export function findDuplexMixerOutput(
   audio: voice.AudioOutput | null | undefined
 ): DuplexMixerOutput | null {
   for (let o: voice.AudioOutput | undefined = audio ?? undefined; o; o = nextAudioInChain(o)) {
@@ -152,20 +168,18 @@ function findDuplexMixerOutput(
   return null;
 }
 
-/**
- * Mount `DuplexMixerOutput` in front of `session.output.audio` when `DUPLEX_AUDIO_MIXER=on`.
- * Idempotent across wrapper chains (e.g. `ResumeBufferOutput`): never double-wraps.
- */
+/** Mount `DuplexMixerOutput` in front of `session.output.audio` when `DUPLEX_AUDIO_MIXER=on`. */
 export function ensureDuplexMixerOutput(
   session: LiveSessionLike,
-  plane: HumanAudioPlane
+  plane: HumanAudioPlane,
+  personaFilter: PersonaAcousticFilter | null = null
 ): DuplexMixerOutput | null {
   if (!plane.flags.duplexAudioMixer || !plane.mixer) return null;
   const { output } = session;
   if (!output?.audio) return null;
   const existing = findDuplexMixerOutput(output.audio);
   if (existing) return existing;
-  const wrapped = new DuplexMixerOutput(output.audio, plane);
+  const wrapped = new DuplexMixerOutput(output.audio, plane, personaFilter);
   output.audio = wrapped;
   return wrapped;
 }

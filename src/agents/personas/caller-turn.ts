@@ -20,6 +20,7 @@ import type { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   consumeOpeningGentleNote,
+  consumeSessionAcousticReflexCue,
   consumeSessionAudioDirectPart,
 } from '../multi-agent/frontier-voice-runtime.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
@@ -103,7 +104,8 @@ export function withFrontierTurnNote(
   if (!sessionId) return chatCtx;
   const note = consumeOpeningGentleNote(sessionId, env);
   const audioPart = consumeSessionAudioDirectPart(sessionId);
-  if (!note && !audioPart) return chatCtx;
+  const reflexCue = consumeSessionAcousticReflexCue(sessionId);
+  if (!note && !audioPart && !reflexCue) return chatCtx;
   const ctx = chatCtx.copy();
   if (note) {
     ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
@@ -113,6 +115,9 @@ export function withFrontierTurnNote(
       role: 'developer',
       content: `[Audio-direct turn cue (${audioPart.reason}, ${Math.round(audioPart.durationMs)}ms clip): attend closely to vocal tone and subtext rather than taking brief literal phrasing at face value.]`,
     });
+  }
+  if (reflexCue) {
+    ctx.addMessage({ role: 'developer', content: `[Acoustic reflex: ${reflexCue}]` });
   }
   return ctx;
 }
