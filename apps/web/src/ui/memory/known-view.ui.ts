@@ -62,9 +62,12 @@ function button(className: string, label: string, onClick: () => void): HTMLButt
 }
 
 const ACTION_LABEL: Record<KnownAction, string> = {
+  confirm: 'common.confirm',
   correct: 'ferniKnows.correctButton',
   wrong: 'memoryView.thatsWrong',
+  retract: 'memoryView.thatsWrong',
   forget: 'memoryView.forget',
+  hard_forget: 'memoryView.forget',
 };
 
 /** The inline correction: the item's words in a field, Save and Cancel. */
@@ -228,9 +231,12 @@ function openHost(content: HTMLElement): { dialog: HTMLDialogElement; close: () 
 }
 
 const DONE_TOAST: Record<KnownAction, string> = {
+  confirm: 'common.saved',
   correct: 'app.memoryCorrected',
   wrong: 'memoryView.wrongDone',
+  retract: 'memoryView.wrongDone',
   forget: 'app.memoryRemoved',
+  hard_forget: 'app.memoryRemoved',
 };
 
 /** Open the view and load it; every change re-reads what the server has. */

@@ -33,8 +33,47 @@ export function memoryViewEnabled(): boolean {
   return import.meta.env.VITE_MEMORY_VIEW === 'true';
 }
 
-export type KnownKind = 'fact' | 'world' | 'pattern' | 'sensitivity' | 'ponder';
-export type KnownAction = 'correct' | 'wrong' | 'forget';
+export type KnownKind =
+  'fact' | 'world' | 'pattern' | 'sensitivity' | 'ponder' | 'claim' | 'prediction';
+export type KnownAction = 'correct' | 'wrong' | 'forget' | 'confirm' | 'retract' | 'hard_forget';
+
+export type KnownProvenanceOrigin =
+  'user_confirmed' | 'caller_said' | 'external_source' | 'inferred' | 'callee_quarantined';
+
+export type KnownClaimStatus =
+  | 'confirmed'
+  | 'asserted'
+  | 'corroborated'
+  | 'hypothesized'
+  | 'contested'
+  | 'superseded'
+  | 'retracted'
+  | 'quarantined';
+
+export interface KnownEvidenceSpan {
+  readonly speaker: string;
+  readonly sessionId?: string | null;
+  readonly turnId?: string | null;
+  readonly charSpan?: readonly [number, number] | null;
+  readonly quoteHash?: string | null;
+  readonly quotePreview?: string | null;
+  readonly externalUri?: string | null;
+  readonly utteredAt: string;
+  readonly kind: 'evidence' | 'claim';
+}
+
+export interface KnownProvenanceMetadata {
+  readonly origin: KnownProvenanceOrigin;
+  readonly confidence: number;
+  readonly validFrom: string | null;
+  readonly validTo: string | null;
+  readonly evidenceSpan: KnownEvidenceSpan | null;
+  readonly status: KnownClaimStatus;
+  readonly scope?: readonly string[];
+  readonly attribute?: string;
+  readonly predictionKind?: 'anticipation' | 'risk' | 'opportunity' | 'prediction';
+  readonly horizon?: string;
+}
 
 /** One item as the server sends it (intelligence/memory-view/known.ts). */
 export interface KnownItem {
@@ -49,10 +88,11 @@ export interface KnownItem {
   day?: string;
   earlier?: boolean;
   fromYou?: boolean;
+  provenance?: KnownProvenanceMetadata;
 }
 
 export type SectionId =
-  'people' | 'lifeNow' | 'dates' | 'preferences' | 'readsYou' | 'thinkingAbout';
+  'people' | 'lifeNow' | 'dates' | 'preferences' | 'readsYou' | 'thinkingAbout' | 'predictions';
 
 export type KnownView = Partial<Record<SectionId, KnownItem[]>>;
 
@@ -71,6 +111,7 @@ const SECTIONS: ReadonlyArray<{ id: SectionId; title: string; note?: string }> =
   { id: 'preferences', title: 'ferniKnows.preferences' },
   { id: 'readsYou', title: 'memoryView.readsYou', note: 'memoryView.readsYouNote' },
   { id: 'thinkingAbout', title: 'memoryView.thinkingAbout', note: 'memoryView.thinkingAboutNote' },
+  { id: 'predictions', title: 'memoryView.thinkingAbout', note: 'memoryView.thinkingAboutNote' },
 ];
 
 /** The sections that have something in them, in reading order. */
@@ -108,6 +149,16 @@ export function dayLabel(day: string): string {
 
 /** What the caller can do to an item. Readings and Ferni's own thoughts can't be "corrected". */
 export function actionsFor(item: KnownItem): KnownAction[] {
+  if (item.kind === 'claim') {
+    const confirmed = item.provenance?.status === 'confirmed';
+    return confirmed
+      ? ['correct', 'retract', 'hard_forget']
+      : ['confirm', 'correct', 'retract', 'hard_forget'];
+  }
+  if (item.kind === 'prediction') {
+    const confirmed = item.provenance?.status === 'confirmed';
+    return confirmed ? ['retract', 'hard_forget'] : ['confirm', 'retract', 'hard_forget'];
+  }
   if (item.kind === 'fact' || item.kind === 'world') return ['correct', 'forget'];
   if (item.kind === 'pattern') return ['wrong', 'forget'];
   return ['forget'];

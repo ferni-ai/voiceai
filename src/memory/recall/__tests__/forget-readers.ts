@@ -578,6 +578,10 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/storage/episode-store.ts': 'store behind recall.episodes',
   'src/memory/storage/dispute-store.ts': 'writes disputes',
   'src/memory/storage/memory-control-store.ts': 'store behind web.remembered',
+  'src/memory/storage/canonical-memory-view-reader.ts':
+    'canonical claim & prediction reader behind web.known',
+  'src/memory/storage/canonical-memory-view-actions.ts':
+    'writes confirm, correct, retract, and hard_forget actions behind web.known',
   'src/memory/storage/remembered-fact-store.ts': 'writer',
   'src/memory/storage/revived-store.ts': 'store behind turn.revived',
   'src/memory/storage/fact-validity-store.ts':

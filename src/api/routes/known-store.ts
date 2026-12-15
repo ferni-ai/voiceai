@@ -8,6 +8,7 @@ import type { Firestore } from '@google-cloud/firestore';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { firestoreForgetStore } from '../../memory/recall/forget.js';
 import { listRemembered } from '../../memory/recall/memory-control.js';
+import { createCanonicalMemoryViewReader } from '../../memory/storage/canonical-memory-view-reader.js';
 import { firestoreMemoryControlStore } from '../../memory/storage/memory-control-store.js';
 import { MAX_OPEN_FACTS } from '../../intelligence/world-model/temporal/store.js';
 import type { TemporalFact } from '../../intelligence/world-model/temporal/types.js';
@@ -35,8 +36,11 @@ export function createFirestoreKnownStore(
 ): KnownStore {
   const user = (userId: string): FirebaseFirestore.DocumentReference | null =>
     getDb()?.collection('bogle_users').doc(userId) ?? null;
+  const canonicalReader = createCanonicalMemoryViewReader(getDb);
   return {
     facts: async (userId) => listRemembered(userId, firestoreMemoryControlStore),
+    canonicalClaims: canonicalReader.canonicalClaims,
+    canonicalPredictions: canonicalReader.canonicalPredictions,
     async forgotten(userId) {
       const topics = await firestoreForgetStore.topics(userId);
       if (topics === null) throw new Error('Forgotten topics unreadable');
