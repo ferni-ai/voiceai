@@ -185,32 +185,9 @@ describe('Local Voice-Stack Digital Twin', () => {
 
     const clockA = new DeterministicClock();
     const clockB = new DeterministicClock();
-    const sttA = new FakeSttEngine(
-      clockA,
-      {
-        seed: 77,
-        sttLatencyMs: 90,
-        sttWer: 0.5,
-        llmLatencyMs: 100,
-        ttsTtfbMs: 50,
-        ttsChunkDurationMs: 100,
-        bargeInStopLatencyMs: 30,
-      },
-      new SeededPrng(77)
-    );
-    const sttB = new FakeSttEngine(
-      clockB,
-      {
-        seed: 77,
-        sttLatencyMs: 90,
-        sttWer: 0.5,
-        llmLatencyMs: 100,
-        ttsTtfbMs: 50,
-        ttsChunkDurationMs: 100,
-        bargeInStopLatencyMs: 30,
-      },
-      new SeededPrng(77)
-    );
+    const werCfg = { seed: 77, sttLatencyMs: 90, sttWer: 0.5, llmLatencyMs: 100, ttsTtfbMs: 50, ttsChunkDurationMs: 100, bargeInStopLatencyMs: 30 };
+    const sttA = new FakeSttEngine(clockA, werCfg, new SeededPrng(77));
+    const sttB = new FakeSttEngine(clockB, werCfg, new SeededPrng(77));
     const resA = sttA.transcribe(0, 'one two three four five six', false);
     const resB = sttB.transcribe(0, 'one two three four five six', false);
     expect(resA).toEqual(resB);
@@ -243,5 +220,73 @@ describe('Local Voice-Stack Digital Twin', () => {
     const parsedMissing = JSON.parse(missing.json) as { passed: boolean; error: string };
     expect(parsedMissing.passed).toBe(false);
     expect(parsedMissing.error).toContain('does-not-exist');
+  });
+
+  it('catches TTS provider faults gracefully without shadowing and records actual fault delays', async () => {
+    const scenario: VoiceScenario = {
+      id: 'tts-fault-and-delay-deltas',
+      name: 'TTS Timeout & 429 Recovery',
+      description: 'TTS faults emit fault_injected + tts_stopped(error) even beside barge-in rules.',
+      userId: 'voice-twin-member-13',
+      safety: { speakerVerified: true, actorKind: 'owner' },
+      config: {
+        faults: [
+          { target: 'tts', kind: 'barge_in_mid_tts', onTurn: 0, bargeInOffsetMs: 120 },
+          { target: 'tts', kind: 'timeout', onTurn: 0, delayMs: 310, message: 'TTS timeout' },
+          { target: 'tts', kind: 'rate_limit_429', onTurn: 1, delayMs: 260, message: 'TTS 429' },
+        ],
+      },
+      turns: [{ callerText: 'Turn one.' }, { callerText: 'Turn two.' }, { callerText: 'Turn three.' }],
+      responder: () => ({ text: 'Responding cleanly now.' }),
+      expectations: { minTurnsCompleted: 3, expectedFallbackCount: 2, expectedOutboundCount: 0 },
+    };
+    const report = await runVoiceScenario(scenario);
+    expect(report.passed).toBe(true);
+    expect(report.turns[0]?.usedFallback).toBe(true);
+    expect(report.turns[0]?.ttsTtfbMs).toBe(310);
+    expect(report.turns[1]?.ttsTtfbMs).toBe(260);
+    expect(report.turns[2]?.usedFallback).toBe(false);
+    expect(report.events.filter((e) => e.type === 'tts_stopped' && e.reason === 'error')).toHaveLength(2);
+    expect(report.events.filter((e) => e.type === 'fault_injected' && e.target === 'tts')).toHaveLength(2);
+  });
+
+  it('blocks T2 confirmation on silent or STT-faulted turns and records actual STT/LLM fault deltas', async () => {
+    const scenario: VoiceScenario = {
+      id: 'confirm-guarded-on-silence-and-stt-fault',
+      name: 'Fail-Closed Pending Action Confirmation Guard',
+      description: 'Silent or STT-faulted turns never confirm queued T2 drafts.',
+      userId: 'voice-twin-member-14',
+      safety: { speakerVerified: true, actorKind: 'owner' },
+      config: {
+        faults: [
+          { target: 'stt', kind: 'silent_caller', onTurn: 1 },
+          { target: 'stt', kind: 'timeout', onTurn: 2, delayMs: 415, message: 'STT drop' },
+        ],
+      },
+      turns: [
+        { callerText: 'Text Sam hello.' },
+        { callerText: 'Yes send it', confirmPendingAction: true },
+        { callerText: 'Yes really send it', confirmPendingAction: true },
+        { callerText: 'Yes confirmed now', confirmPendingAction: true },
+      ],
+      responder: ({ turnIndex }) =>
+        turnIndex === 0
+          ? {
+              text: 'Should I text Sam?',
+              toolCalls: [{ id: 'sms_guard_1', kind: 'send_sms', channel: 'sms', payload: { to: '+15550109999', body: 'Hello' } }],
+            }
+          : { text: 'Sent.' },
+      expectations: { minTurnsCompleted: 4, expectedOutboundCount: 1, expectedOutboundChannels: ['twilio_sms'] },
+    };
+    const report = await runVoiceScenario(scenario);
+    expect(report.passed).toBe(true);
+    expect(report.turns[1]?.silentTurn).toBe(true);
+    expect(report.turns[1]?.toolAudits).toHaveLength(0);
+    expect(report.turns[2]?.usedFallback).toBe(true);
+    expect(report.turns[2]?.sttLatencyMs).toBe(415);
+    expect(report.turns[2]?.toolAudits).toHaveLength(0);
+    expect(report.turns[3]?.toolAudits[0]?.executed).toBe(true);
+    expect(report.outboundLedger).toHaveLength(1);
+    expect(report.outboundLedger[0]?.turnIndex).toBe(3);
   });
 });

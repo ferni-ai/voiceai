@@ -60,17 +60,19 @@ export class TwinProviderError extends Error {
   }
 }
 
+const PROVIDER_FAULTS: readonly FaultKind[] = ['timeout', 'rate_limit_429'];
+
 export const findMatchingFault = (
   faults: readonly FaultRule[] | undefined,
   target: FaultTarget,
   turnIndex: number,
-  kind?: FaultKind
+  kind?: FaultKind | readonly FaultKind[]
 ): FaultRule | undefined =>
   faults?.find(
     (r) =>
       r.target === target &&
       (r.onTurn === undefined || r.onTurn === turnIndex) &&
-      (kind === undefined || r.kind === kind)
+      (kind === undefined || (Array.isArray(kind) ? kind.includes(r.kind) : r.kind === kind))
   );
 
 export class FakeLiveKitRoom {
@@ -113,8 +115,8 @@ export class FakeLiveKitRoom {
 export class FakeSttEngine {
   constructor(private readonly clock: VirtualClock, private readonly config: TwinConfig, private readonly prng: SeededPrng) {}
   transcribe(turnIndex: number, callerText: string, silent: boolean) {
-    const f = findMatchingFault(this.config.faults, 'stt', turnIndex);
-    if (f && (f.kind === 'timeout' || f.kind === 'rate_limit_429')) {
+    const f = findMatchingFault(this.config.faults, 'stt', turnIndex, PROVIDER_FAULTS);
+    if (f) {
       this.clock.advance(f.delayMs ?? this.config.sttLatencyMs);
       throw new TwinProviderError('stt', f.kind, f.message ?? `STT ${f.kind}`);
     }
@@ -132,8 +134,8 @@ export class FakeSttEngine {
 export class FakeLlmEngine {
   constructor(private readonly clock: VirtualClock, private readonly config: TwinConfig, private readonly responder: LlmResponder) {}
   generate(input: { readonly turnIndex: number; readonly transcript: string; readonly history: readonly HistoryMessage[]; readonly pendingActionCount: number }): { readonly reply: LlmReply; readonly latencyMs: number } {
-    const f = findMatchingFault(this.config.faults, 'llm', input.turnIndex);
-    if (f && (f.kind === 'timeout' || f.kind === 'rate_limit_429')) {
+    const f = findMatchingFault(this.config.faults, 'llm', input.turnIndex, PROVIDER_FAULTS);
+    if (f) {
       this.clock.advance(f.delayMs ?? this.config.llmLatencyMs);
       throw new TwinProviderError('llm', f.kind, f.message ?? `LLM ${f.kind}`);
     }
@@ -145,8 +147,8 @@ export class FakeLlmEngine {
 export class FakeTtsEngine {
   constructor(private readonly clock: VirtualClock, private readonly config: TwinConfig) {}
   synthesize(turnIndex: number, text: string, room: FakeLiveKitRoom, bargeInAfterMs?: number) {
-    const f = findMatchingFault(this.config.faults, 'tts', turnIndex);
-    if (f && (f.kind === 'timeout' || f.kind === 'rate_limit_429')) {
+    const f = findMatchingFault(this.config.faults, 'tts', turnIndex, PROVIDER_FAULTS);
+    if (f) {
       this.clock.advance(f.delayMs ?? this.config.ttsTtfbMs);
       throw new TwinProviderError('tts', f.kind, f.message ?? `TTS ${f.kind}`);
     }

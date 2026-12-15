@@ -2,7 +2,7 @@
 # Hermetic devcontainer bootstrap (zero prod credentials or laptop-only hooks).
 set -euo pipefail
 
-node --version && rustc --version && cargo --version && java -version 2>&1 | head -n 1
+node --version && rustc --version && cargo --version && java -version 2>&1 | sed -n '1p'
 corepack enable && corepack prepare pnpm@10.29.3 --activate
 command -v firebase >/dev/null 2>&1 || npm install -g firebase-tools
 

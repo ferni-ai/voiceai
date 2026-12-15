@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyAutonomyLanes,
+  detectChangedFiles,
   discoverTargetedUnitTests,
   formatMarkdownReport,
   loadAutonomyPolicy,
@@ -179,5 +180,11 @@ describe('verify-local repo-portable verification runner', () => {
     const md = formatMarkdownReport(failing);
     expect(md).toContain('# Local Verification Report (FAIL)');
     expect(md).toContain('| `quality:arch` | FAIL |');
+  });
+
+  it('rejects option-like or empty git baseRef values to prevent option injection', () => {
+    expect(() => detectChangedFiles(process.cwd(), '--output=/tmp/x')).toThrow(/Invalid git baseRef/);
+    expect(() => detectChangedFiles(process.cwd(), '-n')).toThrow(/Invalid git baseRef/);
+    expect(() => detectChangedFiles(process.cwd(), '   ')).toThrow(/Invalid git baseRef/);
   });
 });

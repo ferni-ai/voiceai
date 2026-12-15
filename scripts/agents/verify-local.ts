@@ -130,6 +130,9 @@ export function discoverTargetedUnitTests(changedFiles: readonly string[], exist
 }
 
 export function detectChangedFiles(cwd: string, baseRef: string): string[] {
+  if (!baseRef.trim() || baseRef.startsWith('-')) {
+    throw new Error(`Invalid git baseRef (must not be empty or start with '-'): ${baseRef}`);
+  }
   const files = new Set<string>();
   for (const args of [['diff', '--name-only', `${baseRef}...HEAD`], ['diff', '--cached', '--name-only'], ['diff', '--name-only'], ['ls-files', '--others', '--exclude-standard']]) {
     const out = execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

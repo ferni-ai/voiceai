@@ -113,6 +113,7 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
     let transcript = '';
     let sttMs = 0;
     let usedFallback = false;
+    const beforeSttMs = clock.now();
     try {
       const s = stt.transcribe(turnIndex, turn.callerText, isSilent);
       transcript = s.text;
@@ -121,12 +122,12 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
     } catch (err) {
       if (!(err instanceof TwinProviderError)) throw err;
       usedFallback = true;
-      sttMs = cfg.sttLatencyMs;
+      sttMs = clock.now() - beforeSttMs;
       events.push({ type: 'fault_injected', turnIndex, timestampMs: clock.now(), target: err.target, kind: err.faultKind, detail: err.message });
     }
 
     const toolAudits: ToolAuditEntry[] = [];
-    if (turn.confirmPendingAction) {
+    if (turn.confirmPendingAction && !isSilent && !usedFallback) {
       while (drafts.length > 0) {
         const d = drafts.shift();
         if (!d) break;
@@ -139,6 +140,7 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
     let llmMs = 0;
     if (!isSilent && !usedFallback) {
       history.push({ role: 'caller', text: transcript });
+      const beforeLlmMs = clock.now();
       try {
         const res = llm.generate({ turnIndex, transcript, history, pendingActionCount: drafts.length });
         llmMs = res.latencyMs;
@@ -149,7 +151,7 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
       } catch (err) {
         if (!(err instanceof TwinProviderError)) throw err;
         usedFallback = true;
-        llmMs = cfg.llmLatencyMs;
+        llmMs = clock.now() - beforeLlmMs;
         agentReply = FALLBACK_LINE;
         events.push({ type: 'fault_injected', turnIndex, timestampMs: clock.now(), target: err.target, kind: err.faultKind, detail: err.message });
         events.push({ type: 'llm_response', turnIndex, timestampMs: clock.now(), text: agentReply, toolCalls: [], latencyMs: llmMs, usedFallback: true });
@@ -159,23 +161,42 @@ export async function runVoiceScenario(scenario: VoiceScenario): Promise<Scenari
     const bf = findMatchingFault(cfg.faults, 'tts', turnIndex, 'barge_in_mid_tts');
     const bargeAfter = turn.bargeInAfterMs ?? (bf ? (bf.bargeInOffsetMs ?? 200) : undefined);
     const bargeText = turn.bargeInText ?? bf?.bargeInText ?? 'Hold on, actually wait.';
-    const ttsRes = tts.synthesize(turnIndex, agentReply, room, bargeAfter);
-    for (const chunk of ttsRes.chunks) events.push({ type: 'tts_chunk', turnIndex, ...chunk });
-    if (ttsRes.interrupted) {
-      events.push({ type: 'barge_in', turnIndex, timestampMs: clock.now(), interruptText: bargeText, offsetIntoTtsMs: ttsRes.totalDurationMs });
-      events.push({ type: 'tts_stopped', turnIndex, timestampMs: clock.now(), reason: 'barge_in', stopLatencyMs: ttsRes.stopLatencyMs });
-      queue.unshift({ callerText: bargeText, speechDurationMs: 420 });
-    } else {
-      events.push({ type: 'tts_stopped', turnIndex, timestampMs: clock.now(), reason: 'completed', stopLatencyMs: 0 });
+    let ttsTtfbMs = 0;
+    let ttsDurationMs = 0;
+    let spokenReply = '';
+    let interrupted = false;
+    let stopLatencyMs = 0;
+    const beforeTtsMs = clock.now();
+    try {
+      const ttsRes = tts.synthesize(turnIndex, agentReply, room, bargeAfter);
+      ttsTtfbMs = ttsRes.ttfbMs;
+      ttsDurationMs = ttsRes.totalDurationMs;
+      spokenReply = ttsRes.spokenText;
+      interrupted = ttsRes.interrupted;
+      stopLatencyMs = ttsRes.stopLatencyMs;
+      for (const chunk of ttsRes.chunks) events.push({ type: 'tts_chunk', turnIndex, ...chunk });
+      if (interrupted) {
+        events.push({ type: 'barge_in', turnIndex, timestampMs: clock.now(), interruptText: bargeText, offsetIntoTtsMs: ttsDurationMs });
+        events.push({ type: 'tts_stopped', turnIndex, timestampMs: clock.now(), reason: 'barge_in', stopLatencyMs });
+        queue.unshift({ callerText: bargeText, speechDurationMs: 420 });
+      } else {
+        events.push({ type: 'tts_stopped', turnIndex, timestampMs: clock.now(), reason: 'completed', stopLatencyMs: 0 });
+      }
+    } catch (err) {
+      if (!(err instanceof TwinProviderError)) throw err;
+      usedFallback = true;
+      ttsTtfbMs = clock.now() - beforeTtsMs;
+      events.push({ type: 'fault_injected', turnIndex, timestampMs: clock.now(), target: err.target, kind: err.faultKind, detail: err.message });
+      events.push({ type: 'tts_stopped', turnIndex, timestampMs: clock.now(), reason: 'error', stopLatencyMs: 0 });
     }
 
-    history.push({ role: 'agent', text: ttsRes.spokenText });
+    history.push({ role: 'agent', text: spokenReply });
     turns.push({
-      turnIndex, callerTranscript: transcript, agentReply, spokenReply: ttsRes.spokenText,
-      sttLatencyMs: sttMs, llmLatencyMs: llmMs, ttsTtfbMs: ttsRes.ttfbMs,
-      perceivedE2eMs: sttMs + llmMs + ttsRes.ttfbMs, ttsDurationMs: ttsRes.totalDurationMs,
-      silentTurn: isSilent, bargeInTriggered: ttsRes.interrupted,
-      bargeInStopLatencyMs: ttsRes.interrupted ? ttsRes.stopLatencyMs : null, usedFallback, toolAudits,
+      turnIndex, callerTranscript: transcript, agentReply, spokenReply,
+      sttLatencyMs: sttMs, llmLatencyMs: llmMs, ttsTtfbMs,
+      perceivedE2eMs: sttMs + llmMs + ttsTtfbMs, ttsDurationMs,
+      silentTurn: isSilent, bargeInTriggered: interrupted,
+      bargeInStopLatencyMs: interrupted ? stopLatencyMs : null, usedFallback, toolAudits,
     });
   }
 
