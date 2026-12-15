@@ -106,6 +106,7 @@ export const replyPaused = (session: object): boolean => pausedSessions.has(sess
 export class ResumeBufferOutput extends voice.AudioOutput {
   private recent: AudioFrame[] = [];
   private recentMs = 0;
+  private forwardedMs = 0;
   private replay: AudioFrame[] = [];
   private paused = false;
   private gate: Promise<void> = Promise.resolve();
@@ -161,6 +162,40 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     touchPlayingThrough(this.owner); // still flowing: the playing-through lapse starts over
     this.keep(frame);
     await this.inner.captureFrame(frame);
+    this.forwardedMs += frameMs(frame);
+  }
+
+  private innerQueuedMs(): number {
+    return queuedMs(this.inner as unknown as Queued) ?? 0;
+  }
+
+  /**
+   * Audio (ms) actually delivered to the caller so far on the active reply:
+   * forwarded audio minus unheard audio still queued in the room output (or held in replay).
+   */
+  deliveredPlaybackMs(): number {
+    const unheard = this.paused
+      ? this.replay.reduce((a, f) => a + frameMs(f), 0)
+      : this.innerQueuedMs();
+    return Math.max(0, Math.round(this.forwardedMs - unheard));
+  }
+
+  /**
+   * Full-Duplex overlap arbiter judged the overlap non-interrupting (backchannel, side_talk,
+   * or background_noise): cancel any deferred pause hold or losslessly resume from replay.
+   */
+  holdFloorForOverlap(classification: 'backchannel' | 'side_talk' | 'background_noise'): boolean {
+    if (this.deferred) {
+      this.cancelHold();
+      this.log({ event: 'overlap_floor_held', classification, mode: 'cancel_hold' });
+      return true;
+    }
+    if (this.paused && !this.dropping) {
+      this.resume();
+      this.log({ event: 'overlap_floor_held', classification, mode: 'resume_replay' });
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -307,7 +342,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
         this.openGate = resolve;
       });
       // What the room output is about to clear: the newest `queued` ms we sent it.
-      const queued = queuedMs(this.inner as unknown as Queued) ?? 0;
+      const queued = this.innerQueuedMs();
       let ms = 0;
       const tail: AudioFrame[] = [];
       for (let i = this.recent.length - 1; i >= 0 && ms < queued; i--) {
@@ -395,6 +430,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     this.heldEv = undefined;
     this.cuts += 1;
     this.replay = [];
+    this.forwardedMs = 0;
     this.flushedWhilePaused = false;
     this.held = false;
     if (this.paused) {
@@ -419,6 +455,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     }
     this.held = false;
     this.heldEv = undefined;
+    this.forwardedMs = 0;
     this.stopRearm();
     setPlayingThrough(this.owner, false); // the reply's audio has ended, whatever the SDK says
     super.onPlaybackFinished(ev);

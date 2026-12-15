@@ -21,6 +21,8 @@ const log = createLogger({ module: 'ScheduledJobs' });
 
 // This server acts for many people: their own cohort flags, never process.env (person-flag.ts).
 usePersonFlagLookup(flagForUser);
+// Finished workflows tell their owner (services/owner-reports, DONE_REPORTS).
+import '../../services/outreach/owner-report-register.js';
 
 export { JOB_PATHS };
 

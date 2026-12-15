@@ -11313,5 +11313,28 @@
     "journal": "Journal",
     "breathe": "Breathe",
     "handingOff": "Handing off"
+  },
+  "voiceConsent": {
+    "eyebrow": "Before we record",
+    "whoseVoice": "Whose voice are we copying? Only the person whose voice it is can agree, out loud, right here.",
+    "mine": "My own voice",
+    "theirNamePlaceholder": "Their full name",
+    "theirs": "Someone with me, who will read it themselves",
+    "nameNeeded": "Add their full name first.",
+    "preparing": "Getting your statement ready.",
+    "readAloud": "Read this aloud, word for word, in a quiet spot. It also starts your recording session, which lasts 30 minutes.",
+    "startReading": "Start reading",
+    "doneReading": "I'm done reading",
+    "listening": "Listening. Read the whole statement, then tap done.",
+    "checking": "Checking what we heard.",
+    "readAgain": "We didn’t quite catch \"{part}\". Try once more ({left} tries left).",
+    "errors": {
+      "signInNeeded": "Sign in with your account first, so the consent has your name on it.",
+      "accountNameNeeded": "Add your full name to your profile first. The statement uses it.",
+      "nameNotSpeakable": "That name can’t go in the statement. Use just their full name.",
+      "expired": "That statement timed out. Close this and start again.",
+      "tooManyTries": "That was the last try for this statement. Close this and start again.",
+      "generic": "Something went wrong on our side. Try again in a minute."
+    }
   }
 }

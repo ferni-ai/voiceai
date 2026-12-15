@@ -258,13 +258,6 @@ export function getInsightsBroadcast(): InsightsBroadcast {
   return _instance;
 }
 
-/** @deprecated Use getInsightsBroadcast() instead. Kept for backward compatibility. */
-export const insightsBroadcast = new Proxy({} as InsightsBroadcast, {
-  get(_target, prop) {
-    return (getInsightsBroadcast() as unknown as Record<string | symbol, unknown>)[prop];
-  },
-});
-
 // ============================================================================
 // CONVENIENCE EXPORTS
 // ============================================================================
