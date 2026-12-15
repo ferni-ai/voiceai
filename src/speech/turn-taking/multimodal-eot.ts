@@ -1,14 +1,15 @@
 /**
  * Multimodal End-of-Turn (EOT) detector (LIVEKIT_EOT_V1_1, off by default).
  * Conditions LiveKit Turn Detector v1.1 on prior agent utterance + caller turn
- * state/waveform hints with Smart Turn v2 timeout fail-safe. Logs metrics only.
+ * state/waveform hints with Smart Turn v2 timeout fail-safe, feeding live
+ * recommendedWaitMs into unfinished-turn and pause-hold controllers.
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'MultimodalEOT' });
 
-interface EotInput {
+export interface EotInput {
   readonly priorAgentUtterance: string;
   readonly callerTranscript: string;
   readonly silenceMs: number;
@@ -23,7 +24,7 @@ interface EotInput {
   readonly sessionId?: string;
 }
 
-interface EotDecision {
+export interface EotDecision {
   readonly action: 'end_turn' | 'hold_turn';
   readonly probability: number;
   readonly threshold: number;
@@ -34,11 +35,13 @@ interface EotDecision {
   readonly reason: string;
 }
 
+export type MultimodalEotPredictor = (
+  input: EotInput,
+  signal: AbortSignal
+) => Promise<{ readonly probability: number }>;
+
 interface MultimodalEotConfig {
-  readonly primaryPredictor?: (
-    input: EotInput,
-    signal: AbortSignal
-  ) => Promise<{ readonly probability: number }>;
+  readonly primaryPredictor?: MultimodalEotPredictor;
   readonly timeoutMs?: number;
   readonly threshold?: number;
   readonly sipThreshold?: number;
@@ -88,7 +91,7 @@ function classifyPrompt(prior: string): 'closed_question' | 'open_question' | 's
   return CLOSED_Q.test(last) || /\bor\b.+\?$/i.test(last) ? 'closed_question' : 'open_question';
 }
 
-function scoreLocalConditioned(input: EotInput): { probability: number; reason: string } {
+export function scoreLocalConditioned(input: EotInput): { probability: number; reason: string } {
   const trimmed = input.callerTranscript.trim();
   const tokens = extractTokens(trimmed);
   if (tokens.length === 0) return { probability: 0.08, reason: 'empty_transcript' };

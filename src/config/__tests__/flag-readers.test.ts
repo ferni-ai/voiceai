@@ -30,6 +30,11 @@ const OUTSIDE_READERS: Readonly<Record<string, { file: string; needle: string }>
     file: 'apps/web/src/config/audio-start-watch-flag.ts',
     needle: "import.meta.env.VITE_WEB_AUDIO_START_WATCH === 'true'",
   },
+  // The web app reads it as VITE_EMPTY_ROOM_HANGUP, baked in at build time.
+  WEB_EMPTY_ROOM_HANGUP: {
+    file: 'apps/web/src/config/empty-room-hangup-flag.ts',
+    needle: "import.meta.env.VITE_EMPTY_ROOM_HANGUP === 'true'",
+  },
   // The iOS app reads it as FerniEmotionalHaptics from Info.plist (EmotionalHapticsFlag).
   IOS_EMOTIONAL_HAPTICS: {
     file: 'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Haptics.swift',

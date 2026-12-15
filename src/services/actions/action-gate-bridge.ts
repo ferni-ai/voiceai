@@ -1,17 +1,12 @@
 /**
- * Adapter bridge unifying Ferni's existing confirmation paths behind the
- * off-by-default UNIFIED_ACTION_GATE flag.
- *
- * When UNIFIED_ACTION_GATE is off (default), every bridge returns
- * `{ delegated: false }` so callers preserve legacy behavior byte-identically.
- * When on, outbound tools, ActionEngine confirmations, trust-level checks, and
- * errand side effects route through UnifiedActionGate with zero-PII audit logs.
- *
+ * Adapter bridge unifying Ferni's confirmation paths behind UNIFIED_ACTION_GATE.
+ * Off by default (`{ delegated: false }`); on, routes through UnifiedActionGate with zero-PII audit logs.
  * @module services/actions/action-gate-bridge
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import type { CalendarEvent, CreateEventInput } from '../calendar/calendar-service.js';
 import { computeActionHash, hashPrefix, type ConfirmationMethod } from './action-hash.js';
 import { getUnifiedActionGate, type UnifiedActionGate } from './action-gate.js';
 import type { ActionReasonCode, ActionSafetyState } from './action-policy.js';
@@ -163,21 +158,13 @@ interface ConfirmedOutboundBridgeResult<T> {
   readonly tier?: ActionTier;
 }
 
-/**
- * Full UnifiedActionGate lifecycle (`propose` -> `confirm` -> `authorizeAndExecute`)
- * for live voice tools when `UNIFIED_ACTION_GATE=on`.
- *
- * Fails closed on safety blocks (unverified/callee/crisis/erasing/minorHeld/VoiceShield),
- * T3 passkey requirements, rate limits, and unconfirmed T2 calls; allows verified owners
- * who completed live spoken confirmation to execute with signed-token audit logging.
- */
+/** Full UnifiedActionGate lifecycle (`propose` -> `confirm` -> `authorizeAndExecute`). */
 export async function bridgeConfirmedOutboundExecution<T>(
   input: ConfirmedOutboundBridgeInput,
   executor: () => Promise<T>
 ): Promise<ConfirmedOutboundBridgeResult<T>> {
-  if (!isUnifiedActionGateEnabled(input.env)) {
+  if (!isUnifiedActionGateEnabled(input.env))
     return { delegated: false, executed: false, refusal: null };
-  }
   const gate = input.gate ?? getUnifiedActionGate();
   const channel = inferChannel(input.toolId);
   const safety = input.safety ?? { speakerVerified: false, actorKind: 'unverified' };
@@ -299,16 +286,11 @@ interface ActionEngineConfirmBridgeResult {
   readonly error?: string;
 }
 
-/**
- * Prevents ActionEngine.confirmAction from mutating payload fields after
- * proposal (anti-TOCTOU) and checks safety hard blocks when UNIFIED_ACTION_GATE=on.
- */
+/** Prevents ActionEngine.confirmAction from mutating payload fields (anti-TOCTOU). */
 export function bridgeActionEngineConfirm(
   input: ActionEngineConfirmBridgeInput
 ): ActionEngineConfirmBridgeResult {
-  if (!isUnifiedActionGateEnabled(input.env)) {
-    return { delegated: false, allowed: true };
-  }
+  if (!isUnifiedActionGateEnabled(input.env)) return { delegated: false, allowed: true };
   const channel = inferChannel(input.actionType);
   const tier = classifyActionTier(input.actionType, channel);
   const originalHash = computeActionHash({
@@ -320,13 +302,12 @@ export function bridgeActionEngineConfirm(
   });
 
   if (input.modifiedPayload) {
-    const mergedPayload = { ...input.originalPayload, ...input.modifiedPayload };
     const mutatedHash = computeActionHash({
       userId: input.userId,
       kind: input.actionType,
       tier,
       channel,
-      payload: mergedPayload,
+      payload: { ...input.originalPayload, ...input.modifiedPayload },
     });
     if (mutatedHash !== originalHash) {
       log.warn(
@@ -349,8 +330,7 @@ export function bridgeActionEngineConfirm(
     }
   }
 
-  const gate = getUnifiedActionGate();
-  const proposal = gate.propose({
+  const proposal = getUnifiedActionGate().propose({
     actionId: input.actionId,
     userId: input.userId,
     kind: input.actionType,
@@ -426,3 +406,94 @@ export function bridgeTrustLevelCheck(input: TrustLevelBridgeInput): TrustLevelB
     actionHash: proposal.actionHash,
   };
 }
+
+interface CalendarGateOptions {
+  readonly confirmed?: boolean;
+  readonly safety?: ActionSafetyState;
+  readonly env?: Env;
+}
+const DEFAULT_CALENDAR_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
+
+async function runCalendarGate<T>(
+  toolId: string,
+  userId: string,
+  args: Readonly<Record<string, unknown>>,
+  execute: () => Promise<T>,
+  fallback: T,
+  gate?: CalendarGateOptions
+): Promise<T> {
+  const bridged = await bridgeConfirmedOutboundExecution(
+    {
+      toolId,
+      userId,
+      args,
+      confirmed: gate?.confirmed ?? true,
+      safety: gate?.safety ?? DEFAULT_CALENDAR_SAFETY,
+      env: gate?.env,
+    },
+    execute
+  );
+  if (!bridged.delegated) return execute();
+  return bridged.executed ? (bridged.value ?? fallback) : fallback;
+}
+
+export const gatedCalendarCreate = (
+  userId: string,
+  event: CreateEventInput,
+  calendarId?: string,
+  gate?: CalendarGateOptions
+): Promise<CalendarEvent | null> =>
+  runCalendarGate(
+    'createCalendarEvent',
+    userId,
+    { hasTitle: Boolean(event.title), isPrimaryCalendar: !calendarId || calendarId === 'primary' },
+    async () => {
+      const svc = await import('../calendar/calendar-service.js');
+      return calendarId === undefined
+        ? svc.createEvent(userId, event)
+        : svc.createEvent(userId, event, calendarId);
+    },
+    null,
+    gate
+  );
+
+export const gatedCalendarUpdate = (
+  userId: string,
+  eventId: string,
+  updates: Partial<CreateEventInput>,
+  calendarId?: string,
+  gate?: CalendarGateOptions
+): Promise<CalendarEvent | null> =>
+  runCalendarGate(
+    'updateCalendarEvent',
+    userId,
+    { eventId, isPrimaryCalendar: !calendarId || calendarId === 'primary' },
+    async () => {
+      const svc = await import('../calendar/calendar-service.js');
+      return calendarId === undefined
+        ? svc.updateEvent(userId, eventId, updates)
+        : svc.updateEvent(userId, eventId, updates, calendarId);
+    },
+    null,
+    gate
+  );
+
+export const gatedCalendarDelete = (
+  userId: string,
+  eventId: string,
+  calendarId?: string,
+  gate?: CalendarGateOptions
+): Promise<boolean> =>
+  runCalendarGate(
+    'deleteCalendarEvent',
+    userId,
+    { eventId, isPrimaryCalendar: !calendarId || calendarId === 'primary' },
+    async () => {
+      const svc = await import('../calendar/calendar-service.js');
+      return calendarId === undefined
+        ? svc.deleteEvent(userId, eventId)
+        : svc.deleteEvent(userId, eventId, calendarId);
+    },
+    false,
+    gate
+  );

@@ -9,7 +9,7 @@ import {
   analyzeConversationForOutreach,
   setPreferences,
   getPreferences,
-} from '../../../../../src/services/outreach-intelligence.js';
+} from '../../../../../src/services/outreach/outreach-intelligence.js';
 import { setUserContactInfo } from '../../../../../src/tools/domains/proactive/outreach/index.js';
 
 async function test() {

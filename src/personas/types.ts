@@ -481,10 +481,10 @@ export type PartialPersonaConfig = Partial<PersonaConfig> & Pick<PersonaConfig, 
  * Note: For the strict union type of canonical IDs, import from id-mapping.ts.
  * This generic string type is kept for backward compatibility with external code.
  */
-export type PersonaId = string;
-
+type PersonaIdString = string;
+export type { PersonaIdString as PersonaId };
 /** Alias for PersonaConfig - backward compatibility */
 export type Persona = PersonaConfig;
 
 /** Map of available personas */
-export type PersonaRegistry = Map<PersonaId, PersonaConfig>;
+export type PersonaRegistry = Map<PersonaIdString, PersonaConfig>;
