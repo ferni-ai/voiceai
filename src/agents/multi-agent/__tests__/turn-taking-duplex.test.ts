@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { llm, voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PROVENANCE_SPAN_EXTRA,
   attachDeliveredBoundaryLedger,
+  classifyOverlap,
   createDeliveredBoundaryLedger,
   type ProvenanceSpan,
 } from '../../../speech/turn-taking/index.js';
@@ -243,5 +244,87 @@ describe('Full-Duplex Overlap Arbitration + ResumeBufferOutput + TASTE2 Boundary
 
     detachCut();
     detachLedger();
+  });
+
+  describe('stale acoustic state expiry & defensive bounds', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('expires stale low-VAD cough state so a genuine transcript 1.5s later in the same reply still interrupts', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(200_000);
+      const onEnv = { FULL_DUPLEX_OVERLAP_ARBITER: 'on' };
+      const interrupt = vi.fn(() => true);
+      const fastPath = createBargeInFastPath({
+        interrupt,
+        classifyOverlap: overlapArbiterForSession('sess-stale-cough', onEnv),
+        unlabel: (t) => t,
+      });
+
+      fastPath.onAgentState({ newState: 'speaking' });
+      fastPath.onSpokenText('Let us review your whole week together.');
+      // Ambient cough / low-VAD impulse held without interrupting
+      fastPath.onVadSignal({ vadSpeechProb: 0.25, snrDb: 1.0, onsetDurationMs: 110 });
+      expect(interrupt).not.toHaveBeenCalled();
+
+      // 1.5s later in the same reply, caller genuinely barges in with no acoustic fields on STT event
+      vi.advanceTimersByTime(1500);
+      fastPath.onTranscript({ transcript: 'Wait stop talking actually', isFinal: false });
+      expect(interrupt).toHaveBeenCalledTimes(1);
+    });
+
+    it('resets acoustic state on fresh user speaking onset after a delayed low-SNR overlap decision and ignores agentEnded decisions', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(300_000);
+      const onEnv = { FULL_DUPLEX_OVERLAP_ARBITER: 'on' };
+      const interrupt = vi.fn(() => true);
+      const fastPath = createBargeInFastPath({
+        interrupt,
+        classifyOverlap: overlapArbiterForSession('sess-delayed-overlap', onEnv),
+        unlabel: (t) => t,
+      });
+
+      fastPath.onAgentState({ newState: 'speaking' });
+      fastPath.onSpokenText('Here is what is on your calendar for tomorrow.');
+
+      // Delayed low-SNR overlap decision arrives while caller is not speaking
+      fastPath.onOverlapDecision({
+        isInterruption: false,
+        probability: 0.2,
+        totalDurationInS: 0.15,
+        vadSpeechProb: 0.3,
+        snrDb: 0.5,
+      });
+      // Inconclusive agentEnded event must not poison state either
+      fastPath.onOverlapDecision({
+        agentEnded: true,
+        isInterruption: false,
+        probability: 0.05,
+        vadSpeechProb: 0.1,
+        snrDb: -5,
+      });
+      expect(interrupt).not.toHaveBeenCalled();
+
+      // Shortly after (within TTL), caller starts a fresh speaking onset and says "Wait"
+      vi.advanceTimersByTime(200);
+      fastPath.onUserState({ newState: 'speaking' });
+      fastPath.onTranscript({ transcript: 'Wait', isFinal: false });
+      expect(interrupt).toHaveBeenCalledTimes(1);
+    });
+
+    it('clamps negative or non-finite overlap durations safely without producing NaN', () => {
+      const verdict = classifyOverlap({
+        transcript: 'Wait, stop please',
+        agentSpokenText: 'Walking through your agenda.',
+        overlapDurationMs: -250,
+        onsetDurationMs: Number.NaN,
+        elapsedSinceOnsetMs: Number.POSITIVE_INFINITY,
+      });
+      expect(verdict.shouldInterrupt).toBe(true);
+      expect(Number.isFinite(verdict.targetYieldMs)).toBe(true);
+      expect(verdict.targetYieldMs).toBeGreaterThanOrEqual(0);
+      expect(verdict.targetYieldMs).toBeLessThan(120);
+    });
   });
 });

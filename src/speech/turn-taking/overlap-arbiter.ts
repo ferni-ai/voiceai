@@ -181,7 +181,8 @@ function decide(
   echoRatio: number
 ): OverlapArbiterDecision {
   const isInterrupt = classification === 'genuine_interrupt';
-  const elapsedForYield = signal.elapsedSinceOnsetMs ?? signal.onsetDurationMs ?? 80;
+  const rawElapsed = signal.elapsedSinceOnsetMs ?? signal.onsetDurationMs ?? 80;
+  const elapsedForYield = Number.isFinite(rawElapsed) ? rawElapsed : 80;
   const decision: OverlapArbiterDecision = {
     classification,
     action: isInterrupt ? 'yield_floor' : 'hold_floor',
@@ -229,7 +230,8 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   const trimmed = signal.transcript.trim();
   const tokens = normalizeWords(trimmed);
   const echoRatio = computeEchoRatio(tokens, signal.agentSpokenText);
-  const effectiveOnsetMs = signal.onsetDurationMs ?? signal.overlapDurationMs;
+  const rawOnset = signal.onsetDurationMs ?? signal.overlapDurationMs;
+  const effectiveOnsetMs = Number.isFinite(rawOnset) ? Math.max(0, rawOnset) : 0;
 
   if (NOISE_MARKER.test(trimmed)) {
     return decide('background_noise', 0.96, 'noise_marker', signal, 0, echoRatio);

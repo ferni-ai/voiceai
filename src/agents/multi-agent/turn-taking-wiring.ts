@@ -30,6 +30,8 @@ import { ResumeBufferOutput } from './resume-buffer.js';
 import { setMultimodalEotHoldHint } from './unfinished-turn.js';
 
 const VAD_HANGOVER_MS = 350;
+const finiteTs = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 
 export function overlapArbiterForSession(
   sessionId: string,
@@ -144,35 +146,30 @@ function buildEotHandlers(
   };
   const onEotPred = (ev: unknown): void => {
     const p = (ev ?? {}) as { probability?: unknown; threshold?: unknown; createdAt?: unknown };
-    if (typeof p.probability !== 'number' || !Number.isFinite(p.probability)) return;
+    const prob = finiteTs(p.probability);
+    if (prob === undefined) return;
+    const thr = finiteTs(p.threshold);
     st.latestAudioEot = {
-      probability: p.probability,
-      createdAt:
-        typeof p.createdAt === 'number' && Number.isFinite(p.createdAt) ? p.createdAt : now(),
-      ...(typeof p.threshold === 'number' && Number.isFinite(p.threshold)
-        ? { threshold: p.threshold }
-        : {}),
+      probability: prob,
+      createdAt: finiteTs(p.createdAt) ?? now(),
+      ...(thr !== undefined && { threshold: thr }),
     };
   };
   const onMetrics = (ev: unknown): void => {
-    const m = (ev as { metrics?: { type?: string; lastSpeakingTimeMs?: number } })?.metrics;
-    if (
-      m?.type === 'eou_metrics' &&
-      typeof m.lastSpeakingTimeMs === 'number' &&
-      m.lastSpeakingTimeMs > 0
-    )
-      st.speechEndedAt = m.lastSpeakingTimeMs;
+    const m = (ev as { metrics?: { type?: string; lastSpeakingTimeMs?: unknown } })?.metrics;
+    const at = finiteTs(m?.lastSpeakingTimeMs);
+    if (m?.type === 'eou_metrics' && at !== undefined && at > 0) st.speechEndedAt = at;
   };
   const onUser = (ev: unknown): void => {
-    const { newState, speechTimestamp, createdAt } = (ev ?? {}) as { newState?: string; speechTimestamp?: number; createdAt?: number }; // prettier-ignore
-    const ts = now();
-    if (newState === 'speaking') {
-      [st.callerSpeaking, st.speechStartedAt, st.speechEndedAt] = [true, speechTimestamp ?? createdAt ?? ts, undefined]; // prettier-ignore
+    const raw = (ev ?? {}) as { newState?: string; speechTimestamp?: unknown; createdAt?: unknown };
+    const [speechTs, createdTs, ts] = [finiteTs(raw.speechTimestamp), finiteTs(raw.createdAt), now()]; // prettier-ignore
+    if (raw.newState === 'speaking') {
+      [st.callerSpeaking, st.speechStartedAt, st.speechEndedAt] = [true, speechTs ?? createdTs ?? ts, undefined]; // prettier-ignore
       return;
     }
     const wasSpeaking = st.callerSpeaking;
     st.callerSpeaking = false;
-    st.speechEndedAt = speechTimestamp ?? (createdAt !== undefined ? Math.max(0, createdAt - VAD_HANGOVER_MS) : ts); // prettier-ignore
+    st.speechEndedAt = speechTs ?? (createdTs !== undefined ? Math.max(0, createdTs - VAD_HANGOVER_MS) : ts); // prettier-ignore
     if (wasSpeaking && st.lastTranscript) evaluateTurn(st.lastTranscript);
   };
   const onAgent = (ev: unknown): void => {
@@ -221,6 +218,7 @@ export function installTurnTakingExperiments(
   for (const { event, handler } of handlers) opts.sessionWithEvents.on(event, handler);
   opts.sessionEventHandlers.push(...handlers);
   opts.cleanupFunctions.push(() => {
+    st.evalSeq += 1;
     setMultimodalEotHoldHint(opts.session, null);
     updatePauseHoldEotHint(opts.sessionId, null);
   });

@@ -401,7 +401,9 @@ export function createBargeInFastPath(deps: {
       }
     },
     onUserState(event) {
+      const wasCallerSpeaking = callerSpeaking;
       callerSpeaking = (event as { newState?: string })?.newState === 'speaking';
+      if (!wasCallerSpeaking && callerSpeaking) acoustic.reset();
       if (pending) {
         pending.vadEndAt = callerSpeaking ? undefined : Date.now();
         scheduleResume();

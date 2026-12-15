@@ -495,5 +495,67 @@ describe('Multimodal EOT v1.1 (LIVEKIT_EOT_V1_1)', () => {
       for (const fn of cleanups) fn();
       detachPause?.();
     });
+
+    it('ignores non-finite timestamps and cancels in-flight EOT writes on teardown', async () => {
+      const seenInputs: EotInput[] = [];
+      const decisions: EotDecision[] = [];
+      let resolvePending!: (v: { probability: number }) => void;
+      const session = Object.assign(new EventEmitter(), {} as UnfinishedTurnHoldSession);
+      const handlers: Array<{ event: string; handler: (...args: unknown[]) => void }> = [];
+      const cleanups: Array<() => void> = [];
+      const onEnv = { LIVEKIT_EOT_V1_1: 'on' };
+
+      installUnfinishedTurnHold(session, onEnv, (t) => t);
+      installTurnTakingExperiments(
+        {
+          session,
+          sessionWithEvents: session,
+          sessionEventHandlers: handlers,
+          cleanupFunctions: cleanups,
+          sessionId: 'sess-teardown-eot',
+          primaryPredictor: async (input) => {
+            seenInputs.push(input);
+            return new Promise((resolve) => {
+              resolvePending = resolve;
+            });
+          },
+          onEotDecision: (d) => decisions.push(d),
+        },
+        (t) => t,
+        onEnv
+      );
+
+      session.emit('user_state_changed', {
+        newState: 'speaking',
+        speechTimestamp: Number.NaN,
+        createdAt: Number.POSITIVE_INFINITY,
+      });
+      session.emit('metrics_collected', {
+        metrics: { type: 'eou_metrics', lastSpeakingTimeMs: Number.POSITIVE_INFINITY },
+      });
+      session.emit('user_state_changed', {
+        newState: 'listening',
+        speechTimestamp: Number.NaN,
+        createdAt: Number.NaN,
+      });
+      session.emit('user_input_transcribed', {
+        transcript: 'Yeah just got back',
+        isFinal: true,
+      });
+
+      expect(seenInputs).toHaveLength(1);
+      expect(Number.isFinite(seenInputs[0]?.silenceMs)).toBe(true);
+      expect(Number.isFinite(seenInputs[0]?.waveformHints?.voicedMs ?? 0)).toBe(true);
+
+      // Teardown runs BEFORE the in-flight predictor resolves -> stale result must be discarded!
+      for (const fn of cleanups) fn();
+      resolvePending({ probability: 0.95 });
+      await new Promise<void>((r) => {
+        setTimeout(r, 0);
+      });
+
+      expect(decisions).toHaveLength(0);
+      expect(session.unfinishedTurnHoldMs?.('Yeah just got back')).toBe(UNPUNCTUATED_HOLD_MS);
+    });
   });
 });

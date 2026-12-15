@@ -74,9 +74,8 @@ async function tryPredict(
 export function createLiveKitEotPredictor(
   options: LiveKitEotPredictorOptions = {}
 ): MultimodalEotPredictor {
-  const maxAgeMs = Math.max(100, options.predictionMaxAgeMs ?? 1500);
-  const audioWeight = options.audioWeight ?? 0.65;
-  const now = options.now ?? Date.now;
+  // prettier-ignore
+  const [maxAgeMs, audioWeight, now] = [Math.max(100, options.predictionMaxAgeMs ?? 1500), options.audioWeight ?? 0.65, options.now ?? Date.now]; // prettier-ignore
   let [runnerChecked, loggedUnavailable] = [false, false];
   let localModPromise: Promise<LocalEotInferenceModule | null> | undefined;
   const logOnce = (sessionId: string | undefined, reason: string): void => {
@@ -88,20 +87,11 @@ export function createLiveKitEotPredictor(
     if (signal.aborted) throw new Error('eot_v1_1_aborted');
     if (!runnerChecked && options.ensureLocalRunner) {
       runnerChecked = true;
-      try {
-        options.ensureLocalRunner();
-      } catch {
-        /* heuristic fallback */
-      }
+      try { options.ensureLocalRunner(); } catch { /* heuristic fallback */ } // prettier-ignore
     }
     const { predictWithModel } = options;
     if (predictWithModel) {
-      const p = await tryPredict(
-        async () => predictWithModel(input, signal),
-        signal,
-        () =>
-        log.debug({ sessionId: input.sessionId, reason: 'model_predictor_fallback' }, 'MULTIMODAL_EOT_PREDICTOR_FALLBACK') // prettier-ignore
-      );
+      const p = await tryPredict(async () => predictWithModel(input, signal), signal, () => log.debug({ sessionId: input.sessionId, reason: 'model_predictor_fallback' }, 'MULTIMODAL_EOT_PREDICTOR_FALLBACK')); // prettier-ignore
       if (p !== undefined) return { probability: round3(clamp01(p)) };
     }
     const snap = options.latestEotPrediction?.();
