@@ -438,4 +438,94 @@ describe('hybridRrfRecall — Dense SemanticIndex fusion, RRF & 180-token budget
     expect(facts.some((f) => f.entity === 'Elena' && f.value === 'Chicago')).toBe(true);
     expect(elapsedMs).toBeLessThan(50);
   });
+
+  it('fails closed on edges and hyperedges pointing to omitted or pre-filtered entities', () => {
+    const elena = makeEntity('ent_elena', 'Elena', { aliases: ['my sister'] });
+    const omittedTargetId = asEntityId('ent_prefiltered_forgotten');
+    const danglingEdge = makeEdge('edge_dangling', elena.id, omittedTargetId, 'knows');
+    const danglingHyperedge = makeHyperedge(
+      'hyp_dangling',
+      'dinner',
+      'Dinner with a forgotten person',
+      [elena.id, omittedTargetId]
+    );
+    const res = hybridRrfRecall(
+      {
+        facts: [],
+        followUps: [],
+        ontologySnapshot: {
+          entities: [elena],
+          edges: [danglingEdge],
+          hyperedges: [danglingHyperedge],
+        },
+      },
+      'I am meeting my sister Elena for dinner',
+      { now: NOW }
+    );
+    expect(res.edges).toEqual([]);
+    expect(res.hyperedges).toEqual([]);
+    expect(res.items).toEqual([]);
+  });
+
+  it('guards NaN and non-finite dense scores, embeddings, timestamps, and now cleanly', () => {
+    const elena = makeEntity('ent_elena', 'Elena');
+    const badVecHyperedge = makeHyperedge(
+      'hyp_nan_vec',
+      'concert',
+      'Jazz concert with Elena',
+      [elena.id],
+      { embedding: [Number.NaN, 1, 0] }
+    );
+    const badTsEdge = makeEdge('edge_bad_ts', elena.id, elena.id, 'knows', {
+      temporal: makeWindow({ validFrom: 'not-a-timestamp' }),
+    });
+    const goodFact: RecallFact = {
+      entity: 'Biscuit',
+      key: 'breed',
+      value: 'golden retriever',
+      confidence: Number.NaN,
+    };
+    const otherFact: RecallFact = {
+      entity: 'Honda',
+      key: 'service',
+      value: 'oil change',
+      confidence: 0.9,
+    };
+    const snap: RecallSnapshot = {
+      facts: [goodFact, otherFact],
+      followUps: ['Ask about Biscuit'],
+      ontologySnapshot: {
+        entities: [elena],
+        edges: [badTsEdge],
+        hyperedges: [badVecHyperedge],
+      },
+    };
+
+    // Non-finite now fails closed completely
+    const badNow = hybridRrfRecall(snap, 'Biscuit golden retriever', { now: Number.NaN });
+    expect(badNow.items).toEqual([]);
+    expect(badNow.facts).toEqual([]);
+    expect(badNow.tokensUsed).toBe(0);
+
+    // NaN / Infinity in dense scores and NaN in embeddings never produce NaN scores or crash ranking
+    const nanDense = new Map<string, number>([
+      [factId(otherFact), Number.NaN],
+      [factId(goodFact), Number.POSITIVE_INFINITY],
+      [badVecHyperedge.id, Number.NaN],
+    ]);
+    const res = hybridRrfRecall(snap, 'Biscuit golden retriever Elena concert', {
+      now: NOW,
+      blend: { semantic: nanDense, now: NOW },
+      queryEmbedding: [1, 0, 0],
+    });
+    expect(res.edges).toEqual([]);
+    expect(res.items.length).toBeGreaterThan(0);
+    for (const item of res.items) {
+      expect(Number.isFinite(item.bm25Score)).toBe(true);
+      expect(Number.isFinite(item.denseScore)).toBe(true);
+      expect(Number.isFinite(item.graphScore)).toBe(true);
+      expect(Number.isFinite(item.rrfScore)).toBe(true);
+      expect(item.denseScore).toBe(0);
+    }
+  });
 });

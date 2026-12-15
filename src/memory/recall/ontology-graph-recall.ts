@@ -11,16 +11,13 @@ import type { BiTemporalWindow, EntityId } from '../ontology/domain/primitives.j
 import type { OntologyEdge } from '../ontology/domain/relationship.js';
 import type { RecallFact } from './session-recall.js';
 
-const MIN_DENSE_COSINE = 0.15;
-const MAX_REDIRECT_HOPS = 10;
-
+const [MIN_DENSE_COSINE, MAX_REDIRECT_HOPS] = [0.15, 10];
 export interface OntologyRecallSnapshot {
   readonly entities: readonly OntologyEntity[];
   readonly edges: readonly OntologyEdge[];
   readonly hyperedges: readonly OntologyHyperedge[];
 }
-
-export interface CandidateBase {
+export interface CandidateDraft {
   readonly id: string;
   readonly kind: 'fact' | 'edge' | 'hyperedge';
   readonly entityKey: string;
@@ -30,47 +27,39 @@ export interface CandidateBase {
   readonly hyperedge?: OntologyHyperedge;
   readonly denseScore: number;
   readonly graphScore: number;
-}
-
-export interface CandidateDraft extends CandidateBase {
   readonly historical: boolean;
   readonly confidence: number;
   readonly extractedAt?: string;
 }
-
 export interface OntologyIndex {
   readonly byId: ReadonlyMap<EntityId, OntologyEntity>;
   readonly canonicalByPhrase: ReadonlyMap<string, EntityId>;
   readonly seedIds: ReadonlySet<EntityId>;
 }
-
-interface CollectCtx {
-  readonly now: number;
-  readonly includePast: boolean;
-  readonly surfaced: ReadonlySet<string>;
-  readonly dense?: ReadonlyMap<string, number>;
-  readonly qVec?: readonly number[];
-}
-
+export const finitePos = (v: number | undefined): number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
 export function mentionsPhrase(text: string, phrase: string): boolean {
   const p = phrase.trim().toLowerCase();
   if (p.length < 2) return false;
-  const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-  return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`, 'i').test(text);
+  return new RegExp(
+    `(^|[^a-z0-9])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}($|[^a-z0-9])`,
+    'i'
+  ).test(text);
 }
 
 function cosineSim(a: readonly number[], b: readonly number[]): number {
   if (a.length === 0 || a.length !== b.length) return 0;
   let [dot, na, nb] = [0, 0, 0];
   for (let i = 0; i < a.length; i++) {
-    const [av, bv] = [a[i] ?? 0, b[i] ?? 0];
+    const [av, bv] = [a[i] ?? NaN, b[i] ?? NaN];
+    if (!Number.isFinite(av) || !Number.isFinite(bv)) return 0;
     dot += av * bv;
     na += av * av;
     nb += bv * bv;
   }
-  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
+  const sim = na > 0 && nb > 0 ? dot / Math.sqrt(na * nb) : 0;
+  return Number.isFinite(sim) ? sim : 0;
 }
-
 const temporalBounds = (
   t: BiTemporalWindow
 ): Pick<RecallFact, 'validAt' | 'invalidAt' | 'supersededAt'> => ({
@@ -78,18 +67,20 @@ const temporalBounds = (
   ...(t.validTo ? { invalidAt: t.validTo } : {}),
   ...(t.supersededAt ? { supersededAt: t.supersededAt } : {}),
 });
-
+const parseIso = (iso: string | null): number => (iso === null ? NaN : Date.parse(iso));
+const validBound = (iso: string | null, ok: (ms: number) => boolean): boolean =>
+  iso === null || (Number.isFinite(Date.parse(iso)) && ok(Date.parse(iso)));
 const isBiTemporalValidAt = (t: BiTemporalWindow, now: number, includePast: boolean): boolean =>
-  (t.validFrom === null || now >= Date.parse(t.validFrom)) &&
+  Number.isFinite(now) &&
+  validBound(t.validFrom, (s) => now >= s) &&
   (includePast ||
-    ((t.validTo === null || now < Date.parse(t.validTo)) &&
-      (t.supersededAt === null || now < Date.parse(t.supersededAt))));
-
+    (validBound(t.validTo, (e) => now < e) && validBound(t.supersededAt, (s) => now < s)));
 const isBiTemporalHistorical = (t: BiTemporalWindow, now: number): boolean =>
-  (t.validTo !== null && Date.parse(t.validTo) <= now) ||
-  (t.supersededAt !== null && Date.parse(t.supersededAt) <= now);
+  Number.isFinite(now) &&
+  ((Number.isFinite(parseIso(t.validTo)) && parseIso(t.validTo) <= now) ||
+    (Number.isFinite(parseIso(t.supersededAt)) && parseIso(t.supersededAt) <= now));
 
-function resolveRedirect(
+export function resolveRedirect(
   byId: ReadonlyMap<EntityId, OntologyEntity>,
   startId: EntityId
 ): OntologyEntity | null {
@@ -120,19 +111,24 @@ export function buildOntologyIndex(ont: OntologyRecallSnapshot, userText: string
     for (const raw of [e.canonicalName, ...e.aliases, target.canonicalName, ...target.aliases]) {
       const cleaned = raw.trim();
       if (!cleaned) continue;
-      phrases.add(cleaned);
-      canonicalByPhrase.set(cleaned.toLowerCase(), target.id);
-      const bare = /^my\s+/i.test(cleaned) ? cleaned.replace(/^my\s+/i, '').trim() : '';
-      if (bare.length >= 3) {
-        phrases.add(bare);
-        canonicalByPhrase.set(bare.toLowerCase(), target.id);
+      for (const p of [
+        cleaned,
+        ...(/^my\s+/i.test(cleaned) ? [cleaned.replace(/^my\s+/i, '').trim()] : []),
+      ]) {
+        if (p.length >= 2) {
+          phrases.add(p);
+          canonicalByPhrase.set(p.toLowerCase(), target.id);
+        }
       }
     }
   }
   const seedIds = new Set<EntityId>();
   for (const [cid, e] of canonicalById) {
-    const labels = [...(namesByCanonical.get(cid) ?? [])];
-    if (e.type !== 'self' && labels.some((p) => mentionsPhrase(userText, p))) seedIds.add(cid);
+    if (
+      e.type !== 'self' &&
+      [...(namesByCanonical.get(cid) ?? [])].some((p) => mentionsPhrase(userText, p))
+    )
+      seedIds.add(cid);
   }
   return { byId, canonicalByPhrase, seedIds };
 }
@@ -140,32 +136,52 @@ export function buildOntologyIndex(ont: OntologyRecallSnapshot, userText: string
 export function collectOntologyDrafts(
   ont: OntologyRecallSnapshot,
   idx: OntologyIndex,
-  ctx: CollectCtx
+  ctx: {
+    now: number;
+    includePast: boolean;
+    surfaced: ReadonlySet<string>;
+    dense?: ReadonlyMap<string, number>;
+    qVec?: readonly number[];
+  }
 ): { drafts: CandidateDraft[]; oneHop: Set<EntityId> } {
   const drafts: CandidateDraft[] = [];
   const oneHop = new Set<EntityId>();
+  const mkFact = (
+    entity: string,
+    key: string,
+    value: string,
+    confidence: number,
+    t: BiTemporalWindow,
+    factType?: string
+  ): RecallFact => ({
+    entity,
+    key,
+    value,
+    confidence,
+    extractedAt: t.lastConfirmedAt,
+    ...(factType ? { factType } : {}),
+    ...temporalBounds(t),
+  });
   for (const edge of ont.edges) {
-    if (edge.forgottenAt !== null || ctx.surfaced.has(edge.id)) continue;
-    if (!isBiTemporalValidAt(edge.temporal, ctx.now, ctx.includePast)) continue;
-    const src = resolveRedirect(idx.byId, edge.sourceId);
-    const dst = resolveRedirect(idx.byId, edge.targetId);
-    if ((idx.byId.has(edge.sourceId) && !src) || (idx.byId.has(edge.targetId) && !dst)) continue;
-    const sHit = src !== null && idx.seedIds.has(src.id);
-    const dHit = dst !== null && idx.seedIds.has(dst.id);
-    if (sHit && dst && dst.type !== 'self') oneHop.add(dst.id);
-    if (dHit && src && src.type !== 'self') oneHop.add(src.id);
-    const entity = src?.type === 'self' ? 'Speaker' : (src?.canonicalName ?? String(edge.sourceId));
-    const dstName = dst?.canonicalName ?? String(edge.targetId);
-    const value = edge.qualifier ? `${dstName} (${edge.qualifier})` : dstName;
-    const fact: RecallFact = {
-      entity,
-      key: edge.predicate,
-      value,
-      confidence: edge.belief.mean,
-      extractedAt: edge.temporal.lastConfirmedAt,
-      ...temporalBounds(edge.temporal),
-    };
-    const boost = sHit && dHit ? 1.3 : 1;
+    if (
+      edge.forgottenAt !== null ||
+      ctx.surfaced.has(edge.id) ||
+      !isBiTemporalValidAt(edge.temporal, ctx.now, ctx.includePast)
+    )
+      continue;
+    const [src, dst] = [
+      resolveRedirect(idx.byId, edge.sourceId),
+      resolveRedirect(idx.byId, edge.targetId),
+    ];
+    if (!src || !dst) continue;
+    const [sHit, dHit] = [idx.seedIds.has(src.id), idx.seedIds.has(dst.id)];
+    if (sHit && dst.type !== 'self') oneHop.add(dst.id);
+    if (dHit && src.type !== 'self') oneHop.add(src.id);
+    const entity = src.type === 'self' ? 'Speaker' : src.canonicalName;
+    const value = edge.qualifier ? `${dst.canonicalName} (${edge.qualifier})` : dst.canonicalName;
+    const conf = finitePos(edge.belief.mean);
+    const rawGraph = finitePos(edge.strength) * conf * (sHit && dHit ? 1.3 : 1);
+    const fact = mkFact(entity, edge.predicate, value, conf, edge.temporal);
     drafts.push({
       id: edge.id,
       kind: 'edge',
@@ -173,59 +189,56 @@ export function collectOntologyDrafts(
       text: `${entity} ${edge.predicate.replace(/_/g, ' ')} ${value}`,
       fact,
       edge,
-      denseScore: Math.max(0, ctx.dense?.get(edge.id) ?? 0),
-      graphScore: sHit || dHit ? Math.max(0.05, edge.strength * edge.belief.mean * boost) : 0,
+      denseScore: finitePos(ctx.dense?.get(edge.id)),
+      graphScore: sHit || dHit ? Math.max(0.05, rawGraph) : 0,
       historical: isBiTemporalHistorical(edge.temporal, ctx.now),
-      confidence: edge.belief.mean,
+      confidence: conf,
       extractedAt: edge.temporal.lastConfirmedAt,
     });
   }
   for (const h of ont.hyperedges) {
-    if (h.forgottenAt !== null || ctx.surfaced.has(h.id)) continue;
-    if (!isBiTemporalValidAt(h.temporal, ctx.now, ctx.includePast)) continue;
+    if (
+      h.forgottenAt !== null ||
+      ctx.surfaced.has(h.id) ||
+      !isBiTemporalValidAt(h.temporal, ctx.now, ctx.includePast)
+    )
+      continue;
     let [bad, direct, neighbor] = [false, 0, 0];
     const names: string[] = [];
     let primary = 'Speaker';
     for (const r of h.roles) {
       const res = resolveRedirect(idx.byId, r.entityId);
-      if (idx.byId.has(r.entityId) && !res) {
+      if (!res) {
         bad = true;
         break;
       }
-      if (res && res.type !== 'self') {
-        if (primary === 'Speaker') primary = res.canonicalName;
-        names.push(res.canonicalName);
-        if (idx.seedIds.has(res.id)) direct++;
-        else if (oneHop.has(res.id)) neighbor++;
-      }
+      if (res.type === 'self') continue;
+      if (primary === 'Speaker') primary = res.canonicalName;
+      names.push(res.canonicalName);
+      if (idx.seedIds.has(res.id)) direct++;
+      else if (oneHop.has(res.id)) neighbor++;
     }
     if (bad) continue;
+    const [conf, intensity] = [finitePos(h.belief.mean), finitePos(h.affect.intensity)];
     const cos = ctx.qVec && h.embedding ? cosineSim(ctx.qVec, h.embedding) : 0;
-    const gScore =
+    const graphScore =
       direct > 0
-        ? Math.max(0.05, h.belief.mean * (1 + 0.25 * direct + 0.15 * h.affect.intensity))
+        ? Math.max(0.05, conf * (1 + 0.25 * direct + 0.15 * intensity))
         : neighbor > 0
-          ? Math.max(0.05, 0.65 * h.belief.mean)
+          ? Math.max(0.05, 0.65 * conf)
           : 0;
+    const fact = mkFact(primary, h.trigger, h.summary, conf, h.temporal, 'event');
     drafts.push({
       id: h.id,
       kind: 'hyperedge',
       entityKey: primary.toLowerCase(),
       text: `${names.join(' ')} ${h.trigger} ${h.summary}`.trim(),
-      fact: {
-        entity: primary,
-        key: h.trigger,
-        value: h.summary,
-        confidence: h.belief.mean,
-        extractedAt: h.temporal.lastConfirmedAt,
-        factType: 'event',
-        ...temporalBounds(h.temporal),
-      },
+      fact,
       hyperedge: h,
-      denseScore: Math.max(0, ctx.dense?.get(h.id) ?? (cos >= MIN_DENSE_COSINE ? cos : 0)),
-      graphScore: gScore,
+      denseScore: finitePos(ctx.dense?.get(h.id) ?? (cos >= MIN_DENSE_COSINE ? cos : 0)),
+      graphScore,
       historical: isBiTemporalHistorical(h.temporal, ctx.now),
-      confidence: h.belief.mean,
+      confidence: conf,
       extractedAt: h.temporal.lastConfirmedAt,
     });
   }

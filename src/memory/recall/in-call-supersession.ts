@@ -1,15 +1,11 @@
 /**
  * Session-scoped in-call contradiction & life-update supersession overlay.
- *
- * Marks outdated facts and ontology relations `invalidAt = now` & `supersededAt = now`
- * mid-call without mutating stored history, suppressing stale facts on subsequent
- * turns while keeping them queryable when `asksAboutPast(userText)` is true.
  * Pure, synchronous, zero network calls, zero PII logging.
  *
  * @module memory/recall/in-call-supersession
  */
 
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   categoryOfKey,
   detectUtteranceUpdates,
@@ -30,13 +26,13 @@ import type { RecallFact, RecallSnapshot } from './session-recall.js';
 
 export interface InCallSupersessionOverlay {
   observeUtterance: (
-    snapshot: RecallSnapshot,
-    userText: string,
+    s: RecallSnapshot,
+    text: string,
     now?: number
   ) => readonly InCallSupersessionEntry[];
   supersedeFact: (
-    snapshot: RecallSnapshot,
-    update: InCallFactUpdate,
+    s: RecallSnapshot,
+    u: InCallFactUpdate,
     now?: number
   ) => readonly InCallSupersessionEntry[];
   supersedeOntology: (ontologyId: string, now?: number, category?: UpdateCategory) => void;
@@ -45,16 +41,14 @@ export interface InCallSupersessionOverlay {
   supersededOntologyIds: () => ReadonlySet<string>;
   entries: () => readonly InCallSupersessionEntry[];
 }
-
 interface OverlayState {
   readonly supFacts: Map<string, string>;
   readonly supOnt: Map<string, string>;
   readonly added: RecallFact[];
   readonly logEntries: InCallSupersessionEntry[];
 }
-
 export function inCallSupersessionEnabled(env: Env = process.env): boolean {
-  return env.IN_CALL_SUPERSESSION === 'on';
+  return flagOn('IN_CALL_SUPERSESSION', env);
 }
 
 function recordMark(
@@ -66,27 +60,22 @@ function recordMark(
   (kind === 'fact' ? state.supFacts : state.supOnt).set(id, meta.invalidAt);
   const entry: InCallSupersessionEntry = {
     ...(kind === 'fact' ? { supersededFactId: id } : { supersededOntologyId: id }),
-    invalidAt: meta.invalidAt,
-    category: meta.category,
-    ...(meta.replacement ? { replacement: meta.replacement } : {}),
+    ...meta,
   };
   state.logEntries.push(entry);
   return entry;
 }
-
-function addFactOnce(state: OverlayState, fact: RecallFact): void {
+const addFactOnce = (state: OverlayState, fact: RecallFact): void => {
   const id = factKeyOf(fact);
   if (!state.added.some((f) => factKeyOf(f) === id)) state.added.push(fact);
-}
-
+};
 function applyFactUpdate(
   state: OverlayState,
   snapshot: RecallSnapshot,
   u: InCallFactUpdate,
   now: number
 ): InCallSupersessionEntry[] {
-  const invalidAt = new Date(now).toISOString();
-  const category = u.category ?? categoryOfKey(u.key);
+  const [invalidAt, category] = [new Date(now).toISOString(), u.category ?? categoryOfKey(u.key)];
   const repl: RecallFact = {
     entity: u.entity,
     key: u.key,
@@ -95,8 +84,7 @@ function applyFactUpdate(
     extractedAt: invalidAt,
     validAt: invalidAt,
   };
-  const meta = { invalidAt, category, replacement: repl };
-  const newId = factKeyOf(repl);
+  const [meta, newId] = [{ invalidAt, category, replacement: repl }, factKeyOf(repl)];
   const out: InCallSupersessionEntry[] = [];
   if (u.supersedesFactId && u.supersedesFactId.toLowerCase() !== newId) {
     out.push(recordMark(state, 'fact', u.supersedesFactId.toLowerCase(), meta));
@@ -104,11 +92,15 @@ function applyFactUpdate(
     const [subj, key] = [normSubject(u.entity), normKey(u.key)];
     for (const f of [...snapshot.facts, ...state.added]) {
       const fid = factKeyOf(f);
-      if (fid === newId || state.supFacts.has(fid) || normSubject(f.entity) !== subj) continue;
-      if (otherPlaceKey(f.key, u.key)) continue;
-      if (normKey(f.key) === key || matchesTargetFact(f, category)) {
+      if (
+        fid === newId ||
+        state.supFacts.has(fid) ||
+        normSubject(f.entity) !== subj ||
+        otherPlaceKey(f.key, u.key)
+      )
+        continue;
+      if (normKey(f.key) === key || matchesTargetFact(f, category))
         out.push(recordMark(state, 'fact', fid, meta));
-      }
     }
   }
   if (u.supersedesOntologyId) out.push(recordMark(state, 'ont', u.supersedesOntologyId, meta));
@@ -170,30 +162,23 @@ function projectSnapshot(state: OverlayState, snapshot: RecallSnapshot): RecallS
   const ontologySnapshot = projectOntologyOverlay(snapshot.ontologySnapshot, state.supOnt);
   return { ...snapshot, facts, ...(ontologySnapshot ? { ontologySnapshot } : {}) };
 }
-
-/** Creates an isolated, session-scoped mid-call contradiction overlay. */
 export function createInCallOverlay(): InCallSupersessionOverlay {
-  const state: OverlayState = { supFacts: new Map(), supOnt: new Map(), added: [], logEntries: [] };
+  const s: OverlayState = { supFacts: new Map(), supOnt: new Map(), added: [], logEntries: [] };
   return {
-    observeUtterance: (snapshot, userText, now = Date.now()) => {
-      const at = new Date(now).toISOString();
-      return detectUtteranceUpdates(userText).flatMap((u) =>
-        applyUtteranceUpdate(state, snapshot, u, at)
-      );
-    },
-    supersedeFact: (snapshot, update, now = Date.now()) =>
-      applyFactUpdate(state, snapshot, update, now),
+    observeUtterance: (snap, text, now = Date.now()) =>
+      detectUtteranceUpdates(text).flatMap((u) =>
+        applyUtteranceUpdate(s, snap, u, new Date(now).toISOString())
+      ),
+    supersedeFact: (snap, update, now = Date.now()) => applyFactUpdate(s, snap, update, now),
     supersedeOntology: (id, now = Date.now(), category = 'general') => {
-      recordMark(state, 'ont', id, { invalidAt: new Date(now).toISOString(), category });
+      recordMark(s, 'ont', id, { invalidAt: new Date(now).toISOString(), category });
     },
-    project: (snapshot) => projectSnapshot(state, snapshot),
-    supersededFactIds: () => new Set(state.supFacts.keys()),
-    supersededOntologyIds: () => new Set(state.supOnt.keys()),
-    entries: () => [...state.logEntries],
+    project: (snap) => projectSnapshot(s, snap),
+    supersededFactIds: () => new Set(s.supFacts.keys()),
+    supersededOntologyIds: () => new Set(s.supOnt.keys()),
+    entries: () => [...s.logEntries],
   };
 }
-
-/** Observes optional turn text and projects a `RecallSnapshot` through the active in-call overlay. */
 export function applyInCallOverlay(
   snapshot: RecallSnapshot,
   overlay: InCallSupersessionOverlay,

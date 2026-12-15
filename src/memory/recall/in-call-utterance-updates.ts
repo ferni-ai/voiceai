@@ -1,18 +1,17 @@
 /**
  * Deterministic mid-call contradiction / life-update detector and slot-family matcher.
- * Pure, synchronous, zero network calls, zero PII logging.
- *
  * @module memory/recall/in-call-utterance-updates
  */
-
 import { STOPWORDS } from '../domain/forgotten.js';
 import { isCallerName } from '../domain/person-key.js';
+import type { OntologyEntity } from '../ontology/domain/entity.js';
+import type { EntityId } from '../ontology/domain/primitives.js';
 import { asksAboutPast } from './fact-validity-recall.js';
+import { resolveRedirect } from './ontology-graph-recall.js';
 import type { RecallFact, RecallSnapshot } from './session-recall.js';
 
 export type UpdateCategory =
   'job' | 'location' | 'schedule' | 'preference' | 'relationship' | 'general';
-
 export interface InCallSupersessionEntry {
   readonly supersededFactId?: string;
   readonly supersededOntologyId?: string;
@@ -20,7 +19,6 @@ export interface InCallSupersessionEntry {
   readonly replacement?: RecallFact;
   readonly category: UpdateCategory;
 }
-
 export interface InCallFactUpdate {
   readonly entity: string;
   readonly key: string;
@@ -30,7 +28,6 @@ export interface InCallFactUpdate {
   readonly supersedesFactId?: string;
   readonly supersedesOntologyId?: string;
 }
-
 export interface DetectedUtteranceUpdate {
   readonly category: UpdateCategory;
   readonly key: string;
@@ -38,7 +35,6 @@ export interface DetectedUtteranceUpdate {
   readonly newValue?: string;
   readonly predicate?: string;
 }
-
 const PLACE_KEYS = new Set(['home', 'current location']);
 const SLOT_FAMILIES: Record<Exclude<UpdateCategory, 'general'>, readonly string[]> = {
   job: 'job employer work company career role position occupation works'.split(' '),
@@ -47,30 +43,43 @@ const SLOT_FAMILIES: Record<Exclude<UpdateCategory, 'general'>, readonly string[
   preference: 'favorite prefer preference likes diet drink food hobby'.split(' '),
   relationship: 'partner spouse boyfriend girlfriend husband wife relationship status'.split(' '),
 };
-
 const QUESTION_START = /^(?:what|where|when|who|why|how|did|do|does|was|were|have|has|is|are)\b/i;
 const LIVE_CHANGE =
   /\b(?:now|anymore|moved|quit|left|switched|rescheduled|cancelled|canceled|started|stopped|changed)\b/i;
-const RE_JOB_NEW =
-  /\b(?:started|got|took|have)\s+(?:a\s+new\s+)?(?:job|role|position)\s+(?:at|with)\s+([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,3})|\b(?:i\s+work|i'm\s+working|working)\s+(?:at|for)\s+([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,3})\s+now\b/i;
-const RE_JOB_OLD =
-  /\b(?:quit|left|resigned\s+from|don't\s+work\s+at|no\s+longer\s+work\s+at)\s+(?:my\s+job\s+at\s+)?([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,3})/i;
-const RE_MOVED =
-  /\b(?:i|we)\s+(?:just\s+)?moved\s+(?:from\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\s+)?to\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)/i;
-const RE_LIVE_NOW = /\b(?:i|we)\s+live\s+in\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\s+now\b/i;
-const RE_LIVE_OLD = /\b(?:don't|no\s+longer)\s+live\s+in\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)/i;
+const NEGATED_UPDATE =
+  /\b(?:(?:didn't|did\s+not|haven't|have\s+not|hasn't|has\s+not|never|won't|will\s+not)\s+(?:just\s+|actually\s+)?(?:quit|left|leave|resign|resigned|move|moved|start|started|switch|switched|change|changed|reschedule|rescheduled|cancel|canceled|cancelled|postpone|postponed|push|pushed|stop|stopped|give|gave)|(?:wasn't|was\s+not|weren't|were\s+not|isn't|is\s+not|aren't|are\s+not|not)\s+(?:actually\s+)?(?:being\s+|getting\s+|got\s+)?(?:moved|rescheduled|pushed\s+back|postponed|cancelled|canceled|called\s+off|quitting|leaving|moving|switching))\b/i;
+const HYPOTHETICAL =
+  /\b(?:if|what\s+if|imagine|suppose|wish|would|wouldn't|might|could|couldn't|should|shouldn't|thinking\s+about|wonder\s+if|wondering\s+if|maybe\s+(?:i|we)|considering|hopefully|someday|one\s+day)\b/i;
+const P = String.raw`([A-Z][A-Za-z0-9&'.-]*(?:\s+(?:(?:and|of|&)\s+)?[A-Z][A-Za-z0-9&'.-]*){0,3})`;
+const FP = String.raw`\b(?:I|i|I've|i've|I'm|i'm|we|We|we've|We've|we're|We're)\b`;
+const RE_JOB_NEW = new RegExp(
+  `${FP}\\s+(?:just\\s+)?(?:started|got|took|have)\\s+(?:a\\s+new\\s+)?(?:job|role|position)\\s+(?:at|with)\\s+${P}|${FP}[^.!?]*\\band\\s+(?:just\\s+)?(?:started|got|took)\\s+(?:a\\s+new\\s+)?(?:job|role|position)\\s+(?:at|with)\\s+${P}|${FP}\\s+(?:(?:am|are)\\s+)?(?:work|working)\\s+(?:at|for)\\s+${P}\\s+now\\b`
+);
+const RE_JOB_OLD_EX = new RegExp(
+  `${FP}\\s+(?:(?:just\\s+)?(?:quit|left)\\s+my\\s+job\\s+at|resigned\\s+from|(?:don't|no\\s+longer)\\s+work\\s+at)\\s+${P}`
+);
+const RE_JOB_OLD_LEFT = new RegExp(`${FP}\\s+(?:just\\s+)?(?:quit|left)\\s+${P}`);
+const RE_JOB_SWITCH = new RegExp(`${FP}\\s+(?:just\\s+)?(?:changed|switched)\\s+jobs\\b`);
+const RE_MOVED = new RegExp(`${FP}\\s+(?:just\\s+)?moved\\s+(?:from\\s+${P}\\s+)?to\\s+${P}`);
+const RE_LIVE_NOW = new RegExp(
+  `${FP}\\s+(?:(?:am|are)\\s+)?(?:live|living)\\s+in\\s+${P}\\s+now\\b`
+);
+const RE_LIVE_OLD = new RegExp(`${FP}\\s+(?:don't|no\\s+longer)\\s+live\\s+in\\s+${P}`);
 const RE_RESCHED_A =
   /\b(?:the|my|our)\s+([a-z][\w\s-]{2,28}?)\s+(?:was\s+|got\s+)?(?:moved|rescheduled|pushed\s+back|postponed)\s+(?:from\s+\S+\s+)?to\s+([a-z0-9][\w\s,-]{1,24})/i;
 const RE_RESCHED_B =
-  /\b(?:rescheduled|moved|pushed\s+back|postponed)\s+(?:the|my|our)\s+([a-z][\w\s-]{2,28}?)\s+to\s+([a-z0-9][\w\s,-]{1,24})/i;
+  /\b(?:i|we)\s+(?:just\s+)?(?:rescheduled|moved|pushed\s+back|postponed)\s+(?:the|my|our)\s+([a-z][\w\s-]{2,28}?)\s+to\s+([a-z0-9][\w\s,-]{1,24})/i;
 const RE_CANCEL =
-  /\b(?:(?:the|my|our)\s+([a-z][\w\s-]{2,28}?)\s+(?:was\s+|got\s+)?(?:cancelled|canceled|called\s+off)\b|(?:cancelled|canceled)\s+(?:the|my|our)\s+([a-z][\w\s-]{2,28}))/i;
+  /\b(?:(?:the|my|our)\s+([a-z][\w\s-]{2,28}?)\s+(?:was\s+|got\s+)?(?:cancelled|canceled|called\s+off)\b|(?:i|we)\s+(?:just\s+)?(?:cancelled|canceled)\s+(?:the|my|our)\s+([a-z][\w\s-]{2,28}))/i;
 const RE_PREF_SW =
-  /\bswitched\s+(?:from\s+([a-z][\w\s-]{1,20}?)\s+)?to\s+([a-z][\w\s-]{1,24}?)(?:[.!,]|$)/i;
+  /\b(?:i|i've|we|we've)\s+(?:just\s+)?switched\s+(?:from\s+([a-z][\w\s-]{1,20}?)\s+)?to\s+([a-z][\w\s-]{1,24}?)(?:[.!,]|$)/i;
 const RE_PREF_STOP =
-  /\b(?:stopped\s+(?:drinking|eating)|gave\s+up|don't\s+like|no\s+longer\s+like)\s+([a-z][\w\s-]{1,24}?)(?:\s+anymore)?(?:[.!,]|$)/i;
-const RE_PREF_NOW = /\bactually,?\s+i\s+prefer\s+([a-z][\w\s-]{1,24}?)(?:[.!,]|$)/i;
+  /\b(?:i|i've|we|we've)\s+(?:just\s+)?(?:stopped\s+(?:drinking|eating)|gave\s+up|don't\s+like|no\s+longer\s+like)\s+([a-z][\w\s-]{1,24}?)(?:\s+anymore)?(?:[.!,]|$)/i;
+const RE_PREF_NOW = /\bactually,?\s+(?:i|we)\s+prefer\s+([a-z][\w\s-]{1,24}?)(?:[.!,]|$)/i;
 
+const TRAIL = /(?:\s+(?:today|yesterday|tonight|now|recently|already|and|so|but)|[.!,])+$/gi;
+const trimValue = (v: string | undefined): string | undefined =>
+  v?.trim().replace(TRAIL, '').trim() || undefined;
 export const normKey = (key: string): string =>
   key
     .trim()
@@ -83,81 +92,88 @@ export const normSubject = (entity: string): string => {
     ? 'self'
     : e.replace(/^(?:the|my) /, '');
 };
-export const otherPlaceKey = (a: string, b: string): boolean => {
-  const [ka, kb] = [normKey(a), normKey(b)];
-  return ka !== kb && PLACE_KEYS.has(ka) && PLACE_KEYS.has(kb);
-};
+export const otherPlaceKey = (a: string, b: string): boolean =>
+  normKey(a) !== normKey(b) && PLACE_KEYS.has(normKey(a)) && PLACE_KEYS.has(normKey(b));
 const wordsOf = (text: string): Set<string> =>
   new Set((text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []).filter((w) => !STOPWORDS.has(w)));
-
 export function categoryOfKey(key: string): UpdateCategory {
   const k = normKey(key);
-  for (const [cat, terms] of Object.entries(SLOT_FAMILIES) as Array<
-    [Exclude<UpdateCategory, 'general'>, readonly string[]]
-  >) {
-    if (terms.some((t) => k.includes(t))) return cat;
+  for (const [cat, terms] of Object.entries(SLOT_FAMILIES)) {
+    if (terms.some((t) => k.includes(t))) return cat as UpdateCategory;
   }
   return 'general';
 }
-
 export function specificHintWords(
   hint: string | undefined,
-  category: UpdateCategory
+  cat: UpdateCategory
 ): Set<string> | undefined {
   if (!hint) return undefined;
   const all = wordsOf(hint);
-  if (all.size === 0 || category === 'general') return all;
-  const generic = new Set(SLOT_FAMILIES[category]);
-  const specific = new Set([...all].filter((w) => !generic.has(w)));
+  if (all.size === 0 || cat === 'general') return all;
+  const specific = new Set([...all].filter((w) => !SLOT_FAMILIES[cat].includes(w)));
   return specific.size > 0 ? specific : all;
 }
-
 export function matchesTargetFact(
   fact: RecallFact,
-  category: UpdateCategory,
-  hintWords?: Set<string>
+  cat: UpdateCategory,
+  hints?: Set<string>
 ): boolean {
   const k = normKey(fact.key);
-  if (category === 'location' && k === 'current location') return false;
-  const hasHint = hintWords !== undefined && hintWords.size > 0;
+  if (cat === 'location' && k === 'current location') return false;
+  const hasHint = (hints?.size ?? 0) > 0;
   const fw = hasHint ? wordsOf(`${fact.entity} ${fact.key} ${fact.value}`) : null;
-  const hintHit = hintWords !== undefined && fw !== null && [...hintWords].some((w) => fw.has(w));
-  if (category === 'schedule' || category === 'preference') {
-    return hasHint ? hintHit : SLOT_FAMILIES[category].some((t) => k.includes(t));
-  }
-  return (category !== 'general' && SLOT_FAMILIES[category].some((t) => k.includes(t))) || hintHit;
+  const hintHit = hints !== undefined && fw !== null && [...hints].some((w) => fw.has(w));
+  if (cat === 'schedule' || cat === 'preference')
+    return hasHint ? hintHit : SLOT_FAMILIES[cat].some((t) => k.includes(t));
+  return (cat !== 'general' && SLOT_FAMILIES[cat].some((t) => k.includes(t))) || hintHit;
 }
 
 export function detectUtteranceUpdates(text: string): DetectedUtteranceUpdate[] {
   const t = text.trim();
   if (!t || t.endsWith('?') || (QUESTION_START.test(t) && !/\bactually\b/i.test(t))) return [];
-  if (asksAboutPast(t) && !LIVE_CHANGE.test(t)) return [];
+  if (NEGATED_UPDATE.test(t) || HYPOTHETICAL.test(t) || (asksAboutPast(t) && !LIVE_CHANGE.test(t)))
+    return [];
   const out: DetectedUtteranceUpdate[] = [];
-  const [jNew, jOld] = [t.match(RE_JOB_NEW), t.match(RE_JOB_OLD)];
-  if (jNew || jOld || /\b(?:changed|switched)\s+jobs\b/i.test(t)) {
-    const [oldHint, newValue] = [jOld?.[1], jNew?.[1] ?? jNew?.[2]];
-    out.push({ category: 'job', key: 'current_job', oldHint, newValue, predicate: 'works_at' });
-  }
+  const [jNew, jOld] = [
+    t.match(RE_JOB_NEW),
+    t.match(RE_JOB_OLD_EX) ??
+      (/\b(?:job|work|employer|company|role|position)\b/i.test(t)
+        ? t.match(RE_JOB_OLD_LEFT)
+        : null),
+  ];
+  if (jNew || jOld || RE_JOB_SWITCH.test(t))
+    out.push({
+      category: 'job',
+      key: 'current_job',
+      oldHint: trimValue(jOld?.[1]),
+      newValue: trimValue(jNew?.[1] ?? jNew?.[2] ?? jNew?.[3]),
+      predicate: 'works_at',
+    });
   const [moved, liveNow, liveOld] = [t.match(RE_MOVED), t.match(RE_LIVE_NOW), t.match(RE_LIVE_OLD)];
-  if (moved || liveNow || liveOld) {
-    const [oldHint, newValue] = [moved?.[1] ?? liveOld?.[1], moved?.[2] ?? liveNow?.[1]];
-    out.push({ category: 'location', key: 'home', oldHint, newValue, predicate: 'lives_in' });
-  }
-  const resched = t.match(RE_RESCHED_A) ?? t.match(RE_RESCHED_B);
-  const cancel = t.match(RE_CANCEL);
+  if (moved || liveNow || liveOld)
+    out.push({
+      category: 'location',
+      key: 'home',
+      oldHint: trimValue(moved?.[1] ?? liveOld?.[1]),
+      newValue: trimValue(moved?.[2] ?? liveNow?.[1]),
+      predicate: 'lives_in',
+    });
+  const [resched, cancel] = [t.match(RE_RESCHED_A) ?? t.match(RE_RESCHED_B), t.match(RE_CANCEL)];
   if (resched?.[1] && resched[2]) {
     const key = resched[1].trim();
-    const newValue = resched[2].trim().replace(/[.!,]+$/, '');
-    out.push({ category: 'schedule', key, oldHint: key, newValue });
-  } else if (cancel) {
-    const key = (cancel[1] ?? cancel[2])?.trim();
+    out.push({ category: 'schedule', key, oldHint: key, newValue: trimValue(resched[2]) });
+  } else if (cancel?.[1] || cancel?.[2]) {
+    const key = (cancel[1] ?? cancel[2] ?? '').trim();
     if (key) out.push({ category: 'schedule', key, oldHint: key });
   }
   const [pSw, pStop, pNow] = [t.match(RE_PREF_SW), t.match(RE_PREF_STOP), t.match(RE_PREF_NOW)];
-  if (pSw || pStop || pNow) {
-    const [oldHint, newValue] = [pSw?.[1] ?? pStop?.[1], (pSw?.[2] ?? pNow?.[1])?.trim()];
-    out.push({ category: 'preference', key: 'preference', oldHint, newValue });
-  }
+  if (pSw || pStop || pNow)
+    out.push({
+      category: 'preference',
+      key: 'preference',
+      oldHint: trimValue(pSw?.[1] ?? pStop?.[1]),
+      newValue: trimValue(pSw?.[2] ?? pNow?.[1]),
+    });
   return out;
 }
 
@@ -168,12 +184,26 @@ export function findMatchingOntologyIds(
   sup: ReadonlyMap<string, string>
 ): string[] {
   if (!ont) return [];
-  const ids: string[] = u.predicate
-    ? ont.edges.filter((e) => !sup.has(e.id) && e.predicate === u.predicate).map((e) => e.id)
-    : [];
-  if (u.category === 'schedule' && hints && hints.size > 0) {
+  const byId = new Map<EntityId, OntologyEntity>(ont.entities.map((e) => [e.id, e]));
+  const ids: string[] = [];
+  for (const e of u.predicate ? ont.edges : []) {
+    if (
+      e.forgottenAt === null &&
+      !sup.has(e.id) &&
+      e.predicate === u.predicate &&
+      resolveRedirect(byId, e.sourceId)?.type === 'self'
+    ) {
+      ids.push(e.id);
+    }
+  }
+  const activeHints = u.category === 'schedule' && hints && hints.size > 0 ? [...hints] : [];
+  if (activeHints.length > 0) {
     for (const h of ont.hyperedges) {
-      if (!sup.has(h.id) && [...hints].some((w) => wordsOf(`${h.trigger} ${h.summary}`).has(w))) {
+      if (
+        h.forgottenAt === null &&
+        !sup.has(h.id) &&
+        activeHints.some((w) => wordsOf(`${h.trigger} ${h.summary}`).has(w))
+      ) {
         ids.push(h.id);
       }
     }
