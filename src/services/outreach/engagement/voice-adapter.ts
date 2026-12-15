@@ -8,14 +8,13 @@
  */
 
 import { getLogger } from '../../../utils/safe-logger.js';
-import {
-  getPersonaOutreachVoice,
-  selectPhrase,
-  type OutreachContext,
-  type OutreachTone,
-  type PersonaOutreachVoice,
-  type RelationshipStage,
-} from './personalization-engine.js';
+import { getPersonaOutreachVoice, selectPhrase } from './persona-voices.js';
+import type {
+  OutreachContext,
+  OutreachTone,
+  PersonaOutreachVoice,
+  RelationshipStage,
+} from './outreach-voice-types.js';
 
 const log = getLogger().child({ service: 'voice-adapter' });
 
