@@ -14,7 +14,6 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getAppEmailTransportInfo, sendGatedAppEmail } from '../gated-outbound.js';
 import type { CircuitState } from './circuit-breaker.js';
 
 const log = createLogger({ module: 'circuit-alerting' });
@@ -246,7 +245,9 @@ async function sendEmailAlert(event: CircuitEvent, severity: AlertSeverity): Pro
     return false;
   }
 
-  // The ActionGate-wrapped app transport: the ferni.ai Workspace mailbox
+  // Lazily load the ActionGate-wrapped app transport so circuit-alerting does not
+  // eagerly pull in brand/gemini config modules at import time.
+  const { getAppEmailTransportInfo, sendGatedAppEmail } = await import('../gated-outbound.js');
   if (!getAppEmailTransportInfo().configured) {
     return false;
   }
