@@ -23,7 +23,7 @@ import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
-import { createLogger } from '../../../utils/safe-logger.js';
+import { createLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 
 import { requestedFieldsFor } from '../../../services/superhuman/index.js';
@@ -86,7 +86,10 @@ const trackCommitmentDef: ToolDefinition = {
         importance: z.enum(['low', 'medium', 'high']).optional(),
       }),
       execute: async ({ summary, type, context, targetDate, importance }) => {
-        log.info({ agentId: ctx.agentId, type, summary }, 'Tracking commitment');
+        log.info(
+          { agentId: ctx.agentId, type, summary: replyForLog(summary) },
+          'Tracking commitment'
+        );
 
         if (!ctx.userId) {
           return "I'd love to track this, but I need to know who you are first.";
@@ -160,7 +163,6 @@ const reviewCommitmentsDef: ToolDefinition = {
       }),
       execute: async ({ filter = 'active', includeFollowUps = true }) => {
         log.info({ agentId: ctx.agentId, filter }, 'Reviewing commitments');
-
         if (!ctx.userId) {
           return "I'd need to know who you are to recall your commitments.";
         }
@@ -168,7 +170,6 @@ const reviewCommitmentsDef: ToolDefinition = {
         try {
           const commitments = await loadUserCommitments(ctx.userId);
           const followUps = includeFollowUps ? await getFollowUpsForUser(ctx.userId) : [];
-
           const filtered =
             filter === 'all'
               ? commitments
@@ -183,7 +184,6 @@ const reviewCommitmentsDef: ToolDefinition = {
           }
 
           let response = `**Your Commitments** (${filter})\n\n`;
-
           for (const c of filtered.slice(0, 10)) {
             const daysAgo = Math.floor((Date.now() - c.createdAt) / (24 * 60 * 60 * 1000));
             const statusEmoji =
@@ -228,7 +228,10 @@ const celebrateCompletionDef: ToolDefinition = {
         howItWent: z.string().optional().describe('How they feel about completing it'),
       }),
       execute: async ({ commitmentSummary, howItWent }) => {
-        log.info({ agentId: ctx.agentId, commitmentSummary }, 'Celebrating completion');
+        log.info(
+          { agentId: ctx.agentId, commitmentSummary: replyForLog(commitmentSummary) },
+          'Celebrating completion'
+        );
 
         if (!ctx.userId) {
           return "Amazing! You did it! (Even though I can't record it right now.)";
@@ -242,14 +245,11 @@ const celebrateCompletionDef: ToolDefinition = {
               c.status === 'active' &&
               c.summary.toLowerCase().includes(commitmentSummary.toLowerCase().slice(0, 20))
           );
-
           const saved =
             !matching || (await updateCommitmentStatus(ctx.userId, matching.id, 'completed'));
           if (!saved) return "I couldn't mark that as done just now. Want me to try again?";
-
           let response = `**🎉 You did it!**\n\n`;
           response += `"${commitmentSummary}" — **DONE.**\n\n`;
-
           if (howItWent) {
             response += `You said: "${howItWent}"\n\n`;
           }

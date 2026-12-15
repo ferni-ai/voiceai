@@ -11,7 +11,7 @@
  */
 
 import { clearNamedInterval, hasInterval, registerInterval } from '../../utils/interval-manager.js';
-import { createLogger } from '../../utils/safe-logger.js';
+import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { cleanForFirestore, getFirestoreDb } from '../superhuman/firestore-utils.js';
 // Two-way integration: Close commitments when actions complete
 import { onActionCompleted as notifyCommitmentKeeperOfAction } from '../superhuman/commitment-keeper.js';
@@ -251,7 +251,7 @@ export class ActionTracker {
     });
 
     log.info(
-      { actionId, success: options.success, resultSummary: options.resultSummary },
+      { actionId, success: options.success, resultSummary: replyForLog(options.resultSummary) },
       'Action execution completed'
     );
 

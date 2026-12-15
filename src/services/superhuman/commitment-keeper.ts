@@ -6,7 +6,7 @@
  * @module services/superhuman/commitment-keeper
  */
 
-import { createLogger } from '../../utils/safe-logger.js';
+import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { writeHeld } from '../../utils/minor-care.js';
 import { abuseHoldsOutreach } from '../safety/index.js';
 import { judgeCommitment } from '../../utils/commitment-quality.js';
@@ -362,7 +362,7 @@ export async function saveCommitment(
         log.info(
           {
             userId: commitment.userId,
-            commitment: commitment.summary,
+            commitment: replyForLog(commitment.summary),
             score: feasibility.score,
             conflicts: feasibility.conflicts,
           },
@@ -908,7 +908,7 @@ export async function onActionCompleted(params: {
           commitmentId: commitment.id,
           actionType,
           target,
-          summary: commitment.summary,
+          summary: replyForLog(commitment.summary),
         },
         '🎉 Commitment closed via action completion'
       );

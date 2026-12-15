@@ -17,7 +17,7 @@
 import { createRepeatTurnGuard } from './turn-dedupe.js';
 import type { SpeechCharacteristics } from '../../personas/types.js';
 import type { UserProfile } from '../../types/user-profile.js';
-import { getLogger } from '../../utils/safe-logger.js';
+import { getLogger, replyForLog } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import { runAfterCall } from './after-call-tasks.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';
@@ -333,7 +333,7 @@ export async function createSessionServices(
     );
   } else if (userId) {
     getLogger().warn(
-      { providedUserId: userId?.slice(0, 20) },
+      { providedUserIdLength: userId.length },
       'Skipping profile operations due to invalid userId'
     );
   }
@@ -1422,7 +1422,6 @@ export async function createSessionServices(
       try {
         const history = historyTracker.getSessionHistory();
         const recentTopics = history.metadata?.topicsDiscussed || [];
-
         services.superhumanContext = buildSuperhumanContext(services.userProfile, {
           detectedEmotion: options?.detectedEmotion,
           detectedStressLevel: options?.detectedStressLevel,
@@ -1532,7 +1531,7 @@ export async function createSessionServices(
             }
 
             getLogger().info(
-              { userId: validatedUserId, summary: updated.lastConversationSummary },
+              { userId: validatedUserId, summary: replyForLog(updated.lastConversationSummary) },
               '🔒 SAFEGUARD: Set minimum lastConversationSummary in saveProfile()'
             );
           }
@@ -1608,7 +1607,6 @@ export async function createSessionServices(
               const { createSummarizationLLMCaller } = await import('../llm-utils.js');
               const { summarizeWithLLM } = await import('../../memory/index.js');
               const llmCaller = trackJsonReply(createSummarizationLLMCaller());
-
               summary = await withTimeout(
                 summarizeWithLLM(sessionId, turns, llmCaller.call),
                 SUMMARIZE_TIMEOUT_MS,
@@ -1711,7 +1709,7 @@ export async function createSessionServices(
               keyMoments: stats.keyMoments,
               insights: stats.insights,
               detailsCaptured: stats.detailsCaptured,
-              topicsDiscussed: stats.topicsDiscussed,
+              topicsDiscussed: stats.topicsDiscussed.length,
             },
             'Session learning stats'
           );
@@ -2117,7 +2115,7 @@ export async function createSessionServices(
             'Applied learning to user profile'
           );
         } catch (error) {
-          getLogger().warn(`Failed to save conversation summary/learning: ${error}`);
+          getLogger().warn({ err: error }, 'Failed to save conversation summary/learning');
         }
       }
 
@@ -2205,9 +2203,11 @@ export async function createSessionServices(
           if (!(memoryHeld(sessionId) || userHeld(validatedUserId))) {
             realtimeMemory
               .summarizeConversationAsync(validatedUserId, realtimeConversationId)
-              .catch((err) => {
-                const fields = { error: String(err), conversationId: realtimeConversationId };
-                getLogger().warn(fields, 'Async summarization failed (turns are still persisted)');
+              .catch((err: unknown) => {
+                getLogger().warn(
+                  { err, conversationId: realtimeConversationId },
+                  'Async summarization failed (turns are still persisted)'
+                );
               });
           }
 
