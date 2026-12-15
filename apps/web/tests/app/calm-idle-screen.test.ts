@@ -53,6 +53,7 @@ describe('calm idle screen', () => {
     expect(selectors.length).toBe(3);
     for (const selector of selectors) expect(selector.startsWith(`.${RESTING_CLASS}`)).toBe(true);
     expect(rules).toMatch(/\.unified-indicator:not\(/);
+    expect(rules).toMatch(/\.unified-indicator:not\([\s\S]*?\)\s*\{[^}]*visibility\s*:\s*hidden/);
     expect(rules).toContain('#teamRoster:not(:has(> .team-member ~ .team-member))');
     expect(rules).toContain('#engagementBadge');
     expect(html).toContain('href="/src/styles/calm-idle.css"');
