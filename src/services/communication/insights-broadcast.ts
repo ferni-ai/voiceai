@@ -15,11 +15,7 @@
 import { EventEmitter } from 'events';
 import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
-import {
-  scanForCrossPersonaInsights,
-  getProactiveInsights,
-  type CrossPersonaInsight,
-} from '../cross-persona-insights.js';
+import type { CrossPersonaInsight } from '../cross-persona/cross-persona-insights.js';
 
 const log = createLogger({ module: 'InsightsBroadcast' });
 
@@ -118,6 +114,7 @@ class InsightsBroadcast extends EventEmitter {
     // Throttle scans
     if (lastScan !== undefined && now - lastScan < this.minScanGapMs) {
       log.debug({ userId, lastScan, now }, 'Scan throttled');
+      const { getProactiveInsights } = await import('../cross-persona/cross-persona-insights.js');
       return getProactiveInsights(userId);
     }
 
@@ -132,6 +129,8 @@ class InsightsBroadcast extends EventEmitter {
 
     try {
       // Run the cross-persona insight scan
+      const { scanForCrossPersonaInsights, getProactiveInsights } =
+        await import('../cross-persona/cross-persona-insights.js');
       await scanForCrossPersonaInsights(userId);
 
       // Get current proactive insights

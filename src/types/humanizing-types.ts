@@ -31,7 +31,8 @@ export type MoodState =
 /**
  * Relationship stages for humanizing context
  */
-export type RelationshipStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor';
+type HumanizingStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor';
+export type { HumanizingStage as RelationshipStage };
 
 /**
  * Relationship stages from UserProfile (slightly different naming)
@@ -73,7 +74,7 @@ export interface HumanizingMood {
  */
 export interface HumanizingRelationship {
   /** Relationship stage with user */
-  stage: RelationshipStage | string;
+  stage: HumanizingStage | string;
   /** Behaviors based on relationship level */
   behaviors?: string[];
 }

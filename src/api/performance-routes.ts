@@ -23,7 +23,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import { z } from 'zod';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
 import { perfInstrumentation } from '../services/performance-instrumentation.js';
 import { getLoadedDomains, isDomainLoaded } from '../tools/index.js';
@@ -100,8 +100,8 @@ export async function handlePerformanceRoutes(
     return true;
   }
 
-  // All performance routes require auth (allow dev mode)
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // All performance routes require admin auth
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   // Get the path after the base path

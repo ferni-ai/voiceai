@@ -8,7 +8,8 @@ on:
   pull_request:
     paths: ['src/**', 'apps/**', 'scripts/**']
   schedule:
-    - cron: '41 6 * * *'
+    # Daily at 06:53 UTC (staggered off ci.yml's 06:41 slot)
+    - cron: '53 6 * * *'
   workflow_dispatch:
 
 permissions:

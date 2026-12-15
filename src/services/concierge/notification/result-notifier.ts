@@ -184,31 +184,40 @@ function formatEmailResults(request: ConciergeRequest): { subject: string; body:
 // ============================================================================
 
 /**
- * Send SMS notification via Twilio
+ * Send SMS notification via gated Twilio gateway
  */
-async function sendSms(phone: string, message: string): Promise<NotificationResult> {
-  const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID;
-  const TWILIO_TOKEN = process.env.TWILIO_AUTH_TOKEN;
-  const TWILIO_NUMBER = process.env.TWILIO_PHONE_NUMBER;
-
-  if (!TWILIO_SID || !TWILIO_TOKEN || !TWILIO_NUMBER) {
-    log.warn('Twilio not configured, simulating SMS');
-    log.info({ phone: replyForLog(phone), messageLen: message.length }, 'Would send SMS');
-    return { success: true, channel: 'sms', messageId: `sim_${Date.now()}` };
-  }
-
+async function sendSms(
+  phone: string,
+  message: string,
+  userId: string
+): Promise<NotificationResult> {
   try {
-    // In production:
-    // const twilio = require('twilio')(TWILIO_SID, TWILIO_TOKEN);
-    // const msg = await twilio.messages.create({
-    //   body: message,
-    //   from: TWILIO_NUMBER,
-    //   to: phone,
-    // });
-    // return { success: true, channel: 'sms', messageId: msg.sid };
+    const { sendGatedTwilioMessage } = await import('../../gated-outbound.js');
+    const result = await sendGatedTwilioMessage({
+      to: phone,
+      body: message,
+      userId,
+    });
 
-    log.info({ phone: replyForLog(phone) }, 'SMS would be sent via Twilio');
-    return { success: true, channel: 'sms', messageId: `twilio_${Date.now()}` };
+    if (result.notConfigured) {
+      log.warn({ phone: replyForLog(phone) }, 'Twilio not configured, SMS not sent');
+      return { success: false, channel: 'sms', error: 'SMS delivery not configured' };
+    }
+
+    if (result.ok) {
+      log.info({ phone: replyForLog(phone), messageId: result.sid }, 'Concierge SMS sent');
+      return { success: true, channel: 'sms', messageId: result.sid };
+    }
+
+    log.warn(
+      { phone: replyForLog(phone), blocked: result.blocked, status: result.status },
+      'Concierge SMS not sent'
+    );
+    return {
+      success: false,
+      channel: 'sms',
+      error: result.error || 'SMS delivery failed',
+    };
   } catch (error) {
     log.error({ error: String(error), phone: replyForLog(phone) }, 'Failed to send SMS');
     return { success: false, channel: 'sms', error: String(error) };
@@ -257,8 +266,8 @@ async function sendEmailNotification(
   requestId: string
 ): Promise<NotificationResult> {
   try {
-    const { sendEmail: sendViaDelivery, isEmailDeliveryAvailable } =
-      await import('../../outreach/delivery/email-delivery.js');
+    const { sendGatedEmail: sendViaDelivery, isEmailDeliveryAvailable } =
+      await import('../../gated-outbound.js');
 
     if (!isEmailDeliveryAvailable()) {
       log.debug({ email: replyForLog(email) }, 'Email delivery not available, skipping');
@@ -357,7 +366,7 @@ export async function notifyRequestComplete(
       case 'sms':
         if (prefs.phone) {
           const message = formatSmsResults(request);
-          result = await sendSms(prefs.phone, message);
+          result = await sendSms(prefs.phone, message, request.userId);
           if (result.success) return result;
         }
         break;
@@ -406,7 +415,7 @@ export async function notifyProgress(
   if (!prefs?.phone) return null;
 
   const message = template(domain, count);
-  return sendSms(prefs.phone, message);
+  return sendSms(prefs.phone, message, userId);
 }
 
 /**

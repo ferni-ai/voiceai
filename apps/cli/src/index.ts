@@ -6814,7 +6814,7 @@ async function handleRuntime(args: string[]): Promise<void> {
   log.header('📦 Container Runtime');
 
   // Detect if running inside a container
-  const isContainer = existsSync('/.dockerenv') || process.env.KUBERNETES_SERVICE_HOST;
+  const isContainer = existsSync('/.dockerenv') || Boolean(process.env.KUBERNETES_SERVICE_HOST);
   const containerMode = isContainer ? 'container' : 'local';
 
   if (!isContainer && subcommand !== 'help') {
@@ -7153,7 +7153,7 @@ async function callGeminiRuntime(prompt: string): Promise<string> {
     throw new Error(`Gemini API error: ${errorText}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
   return data.candidates?.[0]?.content?.parts?.[0]?.text || 'No analysis available';
 }
 
