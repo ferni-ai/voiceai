@@ -56,7 +56,13 @@ jobs:
         run: |
           IMAGE=us-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/gcr.io/ferni-ui-dev:${{ github.sha }}
           gcloud auth configure-docker us-docker.pkg.dev --quiet
-          docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 --tag "$IMAGE" .
+          # Web switches on in dev only, to try them before prod (Seth, 2026-12-14):
+          # calm idle (apps/web/src/config/calm-idle.ts) and the regrouped menu
+          # (apps/web/src/config/menu-regroup-flag.ts). Prod reads repo variables.
+          docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 \
+            --build-arg VITE_CALM_IDLE=true \
+            --build-arg VITE_MENU_REGROUP=true \
+            --tag "$IMAGE" .
           docker push "$IMAGE"
 
       # Runs as ferni-ui-dev@, whose Firestore grant is conditioned to the ferni-dev
