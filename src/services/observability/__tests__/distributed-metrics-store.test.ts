@@ -44,17 +44,23 @@ describe('DistributedMetricsStore', () => {
       env: { DISTRIBUTED_METRICS_REDIS: 'on' },
     });
 
+    const tick = (ms: number): Promise<void> =>
+      new Promise((resolve) => {
+        setTimeout(resolve, ms);
+      });
+
     replicaA.incrementCounter('dora', 'deployments', 1);
-    await new Promise((r) => setTimeout(r, 10));
+    await tick(10);
     replicaB.incrementCounter('dora', 'deployments', 1);
-    await new Promise((r) => setTimeout(r, 10));
+    await tick(10);
 
     expect(await replicaA.readCounters('dora')).toEqual({ deployments: 2 });
     expect(await replicaB.readCounters('dora')).toEqual({ deployments: 2 });
 
     for (const ms of [10, 20, 30, 40]) {
       replicaA.recordSample('speech', { ms });
-      await new Promise((r) => setTimeout(r, 5));
+      // eslint-disable-next-line no-await-in-loop
+      await tick(5);
     }
 
     expect(await replicaB.readSamples('speech')).toEqual([{ ms: 20 }, { ms: 30 }, { ms: 40 }]);
@@ -76,7 +82,9 @@ describe('DistributedMetricsStore', () => {
 
     store.incrementCounter('speech', 'turns', 3);
     store.recordSample('speech', { turn: 1 });
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 10);
+    });
 
     expect(await store.readCounters('speech')).toEqual({ turns: 3 });
     expect(await store.readSamples('speech')).toEqual([{ turn: 1 }]);
