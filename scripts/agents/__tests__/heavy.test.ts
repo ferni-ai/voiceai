@@ -32,8 +32,7 @@ function makeLockDir(): string {
 }
 
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop()!;
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -166,8 +165,12 @@ describe('scripts/agents/heavy.sh', () => {
     // Events must not interleave: one agent completes end:<x> before the other starts
     const events = readFileSync(traceFile, 'utf8').trim().split('\n');
     expect(events).toHaveLength(4);
-    const first = events[0]!.split(':')[1];
-    const second = events[2]!.split(':')[1];
+    const [firstEvent, , secondEvent] = events;
+    if (firstEvent === undefined || secondEvent === undefined) {
+      throw new Error(`expected 4 trace events, got: ${events.join(', ')}`);
+    }
+    const first = firstEvent.split(':')[1];
+    const second = secondEvent.split(':')[1];
     expect(events).toEqual([`start:${first}`, `end:${first}`, `start:${second}`, `end:${second}`]);
     expect(first).not.toBe(second);
     expect(readFileSync(join(lockDir, 'slot2', 'pid'), 'utf8').trim()).toBe(String(process.pid));

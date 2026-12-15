@@ -166,7 +166,6 @@
   "src/audio/music-humanization.ts",
   "src/audio/music-player.ts",
   "src/config/__tests__/cartesia-voice-config.test.ts",
-  "src/config/__tests__/flag-readers.baseline.json",
   "src/config/__tests__/production-data-guard.test.ts",
   "src/config/__tests__/require-fix-memory-stores.test.ts",
   "src/config/__tests__/vertex-flag.test.ts",
