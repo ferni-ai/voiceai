@@ -30,7 +30,6 @@ const ALLOWANCES: Record<string, { count: number; reason: string }> = {
     count: 23,
     reason: 'legacy Firestore glyph -> icon name lookup keys; matched, never rendered',
   },
-  'dev-panel.ui.ts': { count: 23, reason: DEV_ONLY },
   'insights-debug-panel.ui.ts': { count: 4, reason: DEV_ONLY },
   'routing-stats.ui.ts': { count: 9, reason: DEV_ONLY },
   'visualizations/builders/micro-trend.ts': {

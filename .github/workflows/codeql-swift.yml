@@ -12,7 +12,8 @@ on:
       - 'apps/ios-native/**'
       - '.github/workflows/codeql-swift.yml'
   schedule:
-    - cron: '41 6 * * *'
+    # Daily at 05:05 UTC (staggered off ci.yml's 06:41 slot)
+    - cron: '5 5 * * *'
   workflow_dispatch:
 
 permissions:

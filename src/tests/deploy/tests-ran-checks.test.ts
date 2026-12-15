@@ -58,7 +58,7 @@ const SMALL_AFFECTED = "env.FULL_SUITE != 'true' && env.AFFECTED_SHARDED != 'tru
 const GUARDS: Guard[] = [
   {
     job: 'test-unit-shard',
-    run: 'Run unit tests with coverage',
+    run: 'Run full unit test suite',
     check: 'Unit tests ran',
     report: 'unit-report.json',
     allowEmpty: false,
@@ -123,19 +123,19 @@ describe('every guarded test run fails when it ran no tests', () => {
   // The decision register and scripts/ci steps run fixed directories on every PR, so
   // they are not guarded; only the two runs whose selection can come up empty are.
   it('both unit suite runs write the report the unit checks read', () => {
-    // The coverage run goes through `pnpm test:unit:coverage`, so "vitest" alone misses it.
+    // Match both direct vitest invocations and any pnpm test:unit wrapper scripts.
     const unitRuns = steps('test-unit-shard').filter((s) =>
       /\bvitest\b|test:unit/.test(s.run ?? '')
     );
     const reported = unitRuns.filter((s) => s.run?.includes('--outputFile.json='));
     expect(reported.map((s) => s.name)).toEqual([
       'Run unit tests affected by this pull request',
-      'Run unit tests with coverage',
+      'Run full unit test suite',
     ]);
   });
 
   it('the unit runs keep their console and annotation reporters beside the JSON one', () => {
-    const names = ['Run unit tests with coverage', 'Run unit tests affected by this pull request'];
+    const names = ['Run full unit test suite', 'Run unit tests affected by this pull request'];
     for (const name of names) {
       const run = steps('test-unit-shard')[stepIndex('test-unit-shard', name)].run ?? '';
       expect(run).toContain('--reporter=default --reporter=github-actions --reporter=json');

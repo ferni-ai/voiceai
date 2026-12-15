@@ -22,14 +22,14 @@ const log = createLogger({ module: 'predictive-cache-warming' });
 // TYPES
 // ============================================================================
 
-export type PersonaId =
+type CacheWarmingPersonaId =
   | 'ferni'
   | 'peter-john'
   | 'alex-chen'
   | 'maya-santos'
   | 'jordan-taylor'
   | 'nayan-patel';
-
+export type { CacheWarmingPersonaId as PersonaId };
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 export type DayOfWeek =
   | 'monday'
@@ -46,9 +46,9 @@ export interface SessionSignals {
   /** Current day of week */
   dayOfWeek: DayOfWeek;
   /** Current active persona */
-  currentPersona: PersonaId;
+  currentPersona: CacheWarmingPersonaId;
   /** Previous persona (for handoff detection) */
-  previousPersona?: PersonaId;
+  previousPersona?: CacheWarmingPersonaId;
   /** Topics mentioned in recent conversation */
   recentTopics?: string[];
   /** Whether user is returning (had previous sessions) */
@@ -236,7 +236,7 @@ const DAY_PREDICTIONS: Record<DayOfWeek, PredictedQuery[]> = {
 /**
  * Persona handoff predictions: what people ask after switching personas
  */
-const HANDOFF_PREDICTIONS: Record<PersonaId, PredictedQuery[]> = {
+const HANDOFF_PREDICTIONS: Record<CacheWarmingPersonaId, PredictedQuery[]> = {
   'peter-john': [
     {
       query: 'How are my stocks doing?',
@@ -545,8 +545,8 @@ export async function warmCacheForSession(
  */
 export async function warmCacheForHandoff(
   userId: string,
-  fromPersona: PersonaId,
-  toPersona: PersonaId
+  fromPersona: CacheWarmingPersonaId,
+  toPersona: CacheWarmingPersonaId
 ): Promise<WarmingResult> {
   const { timeOfDay, dayOfWeek } = detectTimeSignals();
 
