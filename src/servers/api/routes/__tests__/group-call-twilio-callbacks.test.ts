@@ -334,17 +334,25 @@ describe('Twilio callbacks under /api/group', () => {
 });
 
 describe('the UI server dispatches these paths through this chain', () => {
-  const source = readFileSync(resolve(__dirname, '../../index.ts'), 'utf8');
+  const indexSource = readFileSync(resolve(__dirname, '../../index.ts'), 'utf8');
+  const engagementSource = readFileSync(
+    resolve(__dirname, '../../api-routes-engagement.ts'),
+    'utf8'
+  );
 
   it('binds identity, then the engagement router, then the group-conversation router', () => {
-    const identity = source.indexOf('await bindVerifiedIdentity(req)');
-    const engagement = source.indexOf(
-      'await handleEngagementRoutes(req, res, pathname, parsedUrl)'
+    const identity = indexSource.indexOf('await bindVerifiedIdentity(req)');
+    const dispatch = indexSource.indexOf(
+      'await handleEngagementApiRoutes(req, res, pathname, parsedUrl)'
     );
-    const group = source.indexOf('await handleGroupConversationRoutes(req, res)');
+    const engagement = engagementSource.indexOf(
+      'handleEngagementRoutes(req, res, pathname, parsedUrl)'
+    );
+    const group = engagementSource.indexOf('handleGroupConversationRoutes(req, res)');
 
     expect(identity).toBeGreaterThan(-1);
-    expect(engagement).toBeGreaterThan(identity);
+    expect(dispatch).toBeGreaterThan(identity);
+    expect(engagement).toBeGreaterThan(-1);
     expect(group).toBeGreaterThan(engagement);
   });
 });
