@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filterSupersededRecalls } from '../fact-validity-recall.js';
+import { recallForTurn, type RecallSnapshot } from '../session-recall.js';
 
 describe('filterSupersededRecalls', () => {
   const now = Date.parse('2026-12-14T18:00:00Z');
@@ -51,5 +52,28 @@ describe('filterSupersededRecalls', () => {
     );
 
     expect(filtered.map((x) => x.id)).toEqual(['old-city']);
+  });
+
+  it('collapses a superseded duplicate on the hybrid path as well as the legacy one', () => {
+    const older = {
+      entity: 'User',
+      key: 'employer',
+      value: 'Acme',
+      confidence: 0.9,
+      factKey: 'user:employer',
+      updatedAtMs: Date.parse('2026-01-01T00:00:00Z'),
+    };
+    const newer = { ...older, value: 'Globex', updatedAtMs: Date.parse('2026-11-01T00:00:00Z') };
+    const snapshot: RecallSnapshot = { facts: [older, newer], followUps: [], insideJokes: [] };
+    const turn = 'Tell me about my employer';
+    const values = (hybridRrf: boolean) =>
+      recallForTurn(snapshot, turn, new Set(), 4, 2, new Map(), {
+        semantic: new Map(),
+        now,
+        hybridRrf,
+      }).map((f) => f.value);
+
+    expect(values(false)).toEqual(['Globex']);
+    expect(values(true)).toEqual(['Globex']);
   });
 });

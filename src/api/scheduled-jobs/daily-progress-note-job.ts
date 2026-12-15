@@ -1,0 +1,80 @@
+/**
+ * Cloud Scheduler job handler for the 7pm Done Reports daily progress note.
+ * Fails closed unless DONE_REPORTS has eligible users or is on.
+ *
+ * @module api/scheduled-jobs/daily-progress-note-job
+ */
+import type { IncomingMessage, ServerResponse } from 'http';
+import { flagOn } from '../../config/env-flag.js';
+import { deliverDailyProgressNote } from '../../services/owner-reports/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import { sendJson } from './helpers.js';
+
+const log = createLogger({ module: 'DailyProgressNoteJob' });
+
+export async function handleDailyProgressNoteJob(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> {
+  const dryRun = new URL(req.url ?? '/', 'http://localhost').searchParams.get('dryRun') === 'true';
+  try {
+    const { usersWithFlag } = await import('../../services/platform/cohort-flags.js');
+    const eligible = await usersWithFlag('DONE_REPORTS');
+    if (eligible.length === 0 && !flagOn('DONE_REPORTS')) {
+      sendJson(res, 200, {
+        success: true,
+        job: 'daily-progress-note',
+        checked: 0,
+        skipped: 'flag_off',
+      });
+      return;
+    }
+    const [{ firestoreOwnerReportStore }, { defaultReportSenders, reportTextOn }] =
+      await Promise.all([
+        import('../../services/stores/owner-report-store.js'),
+        import('../../services/outreach/owner-report-senders.js'),
+      ]);
+    const store = firestoreOwnerReportStore();
+    if (!store) throw new Error('Owner report store unavailable');
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - 24 * 60 * 60_000);
+    const dateKey = now.toISOString().slice(0, 10);
+    const senders = defaultReportSenders();
+    let sent = 0;
+    let quietDays = 0;
+    let already = 0;
+    for (const userId of eligible) {
+      if (dryRun) continue;
+      // eslint-disable-next-line no-await-in-loop -- one owner at a time, in order, so a slow send can't pile up the run
+      const result = await deliverDailyProgressNote(
+        { userId, dateKey, windowStart, windowEnd: now },
+        {
+          store,
+          senders,
+          now: () => now,
+          enabled: true,
+          onSendError: (channel, error) =>
+            log.warn({ channel, error: String(error) }, 'Daily progress note send issue'),
+        }
+      );
+      if (result.status === 'quiet_day') quietDays++;
+      else if (result.status === 'already') already++;
+      else if (result.status === 'push' || result.status === 'text' || result.status === 'app') {
+        sent++;
+      }
+    }
+    sendJson(res, 200, {
+      success: true,
+      job: 'daily-progress-note',
+      dryRun,
+      textEnabled: reportTextOn(),
+      checked: eligible.length,
+      sent,
+      quietDays,
+      already,
+    });
+  } catch (error) {
+    log.error({ error: String(error) }, 'Daily progress note job failed');
+    sendJson(res, 500, { success: false, job: 'daily-progress-note', error: String(error) });
+  }
+}
