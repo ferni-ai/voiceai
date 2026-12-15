@@ -38,7 +38,7 @@ export interface StoredReport extends OwnerReport {
 }
 
 /** Longest line sent; a lock screen shows less, and a text costs more past 160 characters. */
-export const REPORT_LINE_MAX = 300;
+const REPORT_LINE_MAX = 300;
 
 /**
  * One report per finished thing: the same source and id always give the same key.
