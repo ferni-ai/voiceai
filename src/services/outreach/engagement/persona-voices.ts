@@ -1,5 +1,5 @@
 import { getLogger } from '../../../utils/safe-logger.js';
-import type { PersonaOutreachVoice } from './outreach-voice-types.js';
+import type { PersonaOutreachVoice } from './personalization-engine.js';
 
 export const personaOutreachVoices: Record<string, PersonaOutreachVoice> = {
   ferni: {

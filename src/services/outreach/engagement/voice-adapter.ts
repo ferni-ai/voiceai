@@ -14,7 +14,7 @@ import type {
   OutreachTone,
   PersonaOutreachVoice,
   RelationshipStage,
-} from './outreach-voice-types.js';
+} from './personalization-engine.js';
 
 const log = getLogger().child({ service: 'voice-adapter' });
 
