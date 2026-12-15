@@ -22,6 +22,7 @@ import {
   enrollRoomVoiceprintForSession,
   sendDtmfForSession,
 } from '../../registry/voiceprint-port.js';
+import { createChiefOfStaffToolDefinitions } from './chief-of-staff-tools.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -417,6 +418,7 @@ export const { getToolDefinitions, domain, definitions } = createDomainExport(
     endGroupConversationDef,
     rememberVoiceprintDef,
     pressPhoneKeyDef,
+    ...createChiefOfStaffToolDefinitions(llm.tool),
   ]
 );
 

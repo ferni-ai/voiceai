@@ -27,6 +27,8 @@ import {
   getSessionActiveSpeakerCue,
   getSessionRhythmCue,
 } from '../multi-agent/frontier-voice-runtime.js';
+import { consumeSessionVisionImage } from '../multi-agent/live-vision-context.js';
+import { consumePreRingBriefing } from '../multi-agent/pre-ring-prefetch.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 
 /** llmNode notes the caller's words each reply answers (reply-caller-turn.ts). */
@@ -113,6 +115,13 @@ export function withFrontierTurnNote(
   const speakerCue = getSessionActiveSpeakerCue(sessionId);
   const rhythmCue = getSessionRhythmCue(sessionId);
   const sceneCue = getSessionAcousticSceneCue(sessionId);
+  const preRing = consumePreRingBriefing(sessionId);
+  const lastUserMsg = [...chatCtx.items]
+    .reverse()
+    .find((i) => i.type === 'message' && i.role === 'user');
+  const lastUserText =
+    lastUserMsg && lastUserMsg.type === 'message' ? (lastUserMsg.textContent ?? '') : '';
+  const vision = consumeSessionVisionImage(sessionId, lastUserText);
   if (
     !note &&
     !audioPart &&
@@ -120,13 +129,21 @@ export function withFrontierTurnNote(
     updates.length === 0 &&
     !speakerCue &&
     !rhythmCue &&
-    !sceneCue
+    !sceneCue &&
+    !preRing &&
+    !vision
   ) {
     return chatCtx;
   }
   const ctx = chatCtx.copy();
+  if (preRing) {
+    ctx.addMessage({ role: 'developer', content: `[Situational briefing: ${preRing}]` });
+  }
   if (note) {
     ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
+  }
+  if (vision) {
+    ctx.addMessage({ role: 'user', content: [vision.note, vision.image] });
   }
   if (audioPart) {
     ctx.addMessage({

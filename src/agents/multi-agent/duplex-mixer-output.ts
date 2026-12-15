@@ -1,22 +1,14 @@
-/**
- * LiveKit `voice.AudioOutput` Sink for the Rust 4-Layer Duplex Mixer (`DUPLEX_AUDIO_MIXER`, off by default).
- *
- * Mounts directly in front of the LiveKit room audio output (mirroring `ResumeBufferOutput`)
- * so every outbound TTS `AudioFrame` flows through `DuplexAudioController`:
- * - Continuous room-air floor (-58 dBFS) + reflex overlays + stereo persona pan
- * - 60 ms tactile `-8 dB` duck on uncertain caller overlap (before STT emits a word)
- * - Smooth swell back to `0 dB` when brief `"mm-hmm"` backchannels finish (zero false cuts)
- * - 40 ms cosine fade-out + exact `deliveredSpeechMs` accounting on confirmed barge-in
- * - 100% immunity to secondary speakers and AirPods `turned_away` side-talk.
- *
- * @module agents/multi-agent/duplex-mixer-output
- */
+/** LiveKit `voice.AudioOutput` sink for `DUPLEX_AUDIO_MIXER` + living-audio overlays. @module agents/multi-agent/duplex-mixer-output */
 
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { currentReplyInterruptible } from './barge-in-soft-pause.js';
+import {
+  applyLivingOutputOverlaysInPlace,
+  livingSceneGainForSession,
+} from './duplex-living-dsp.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 
@@ -37,37 +29,38 @@ interface LiveSessionLike {
   output?: { audio: voice.AudioOutput | null };
 }
 
-/**
- * `voice.AudioOutput` wrapper applying sample-accurate 40 ms duck-then-yield gain ramps
- * and closed-loop entrainment trim directly onto outbound TTS frames while preserving
- * exact 1:1 sampleRate, channels, and samplesPerChannel for LiveKit caption alignment.
- */
+/** `voice.AudioOutput` wrapper applying 40 ms duck ramps, entrainment, and living-audio overlays. */
 export class DuplexMixerOutput extends voice.AudioOutput {
   private readonly inner: voice.AudioOutput;
   private readonly plane: HumanAudioPlane;
   private readonly personaFilter: PersonaAcousticFilter | null;
+  private readonly sessionId?: string;
   private currentGain = 1.0;
   private targetGain = 1.0;
 
   constructor(
     inner: voice.AudioOutput,
     plane: HumanAudioPlane,
-    personaFilter: PersonaAcousticFilter | null = null
+    personaFilter: PersonaAcousticFilter | null = null,
+    sessionId?: string
   ) {
     super(inner.sampleRate, inner, { pause: inner.canPause });
     this.inner = inner;
     this.plane = plane;
     this.personaFilter = personaFilter;
+    this.sessionId = sessionId;
   }
 
   private applyEnvelope(frame: AudioFrame): AudioFrame {
     const entDb = this.plane.flags.vocalEntrainment
       ? (this.plane.perception?.getLatestReport()?.entrainment.gainTrimDb ?? 0)
       : 0;
-    const entGain = Math.pow(10, Math.max(-5, Math.min(2.5, entDb)) / 20);
+    const entGain =
+      Math.pow(10, Math.max(-5, Math.min(2.5, entDb)) / 20) *
+      livingSceneGainForSession(this.sessionId);
     const needRamp = Math.abs(this.currentGain - this.targetGain) > 1e-4;
     const unity = !needRamp && Math.abs(this.currentGain * entGain - 1.0) < 1e-3;
-    if (unity && !this.personaFilter) return frame;
+    if (unity && !this.personaFilter && !this.sessionId) return frame;
 
     const sr = Math.max(1, frame.sampleRate);
     const ch = Math.max(1, frame.channels);
@@ -91,6 +84,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
       }
     }
     this.personaFilter?.processInPlace(out, sr, ch);
+    applyLivingOutputOverlaysInPlace(out, ch, this.sessionId);
     return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
   }
 
@@ -172,14 +166,15 @@ export function findDuplexMixerOutput(
 export function ensureDuplexMixerOutput(
   session: LiveSessionLike,
   plane: HumanAudioPlane,
-  personaFilter: PersonaAcousticFilter | null = null
+  personaFilter: PersonaAcousticFilter | null = null,
+  sessionId?: string
 ): DuplexMixerOutput | null {
   if (!plane.flags.duplexAudioMixer || !plane.mixer) return null;
   const { output } = session;
   if (!output?.audio) return null;
   const existing = findDuplexMixerOutput(output.audio);
   if (existing) return existing;
-  const wrapped = new DuplexMixerOutput(output.audio, plane, personaFilter);
+  const wrapped = new DuplexMixerOutput(output.audio, plane, personaFilter, sessionId);
   output.audio = wrapped;
   return wrapped;
 }
