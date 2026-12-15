@@ -11,7 +11,7 @@ ARM_FLAGS=${NIGHTLY_ARM_FLAGS:-} ARM_CAPS=${NIGHTLY_ARM_CAPS:-depth} ARM_TAG=x$T
 
 arm_on() { [ -n "$ARM_FLAGS" ]; }
 # arm_wants CAP: the line's capability is armed
-arm_wants() { local c; for c in $ARM_CAPS; do [ "$c" = "$1" ] && return 0; done; return 1; }
+arm_wants() { local c caps; read -ra caps <<< "$ARM_CAPS"; for c in "${caps[@]}"; do [ "$c" = "$1" ] && return 0; done; return 1; }
 
 # Checks the flag words and finds dev's database once; refuses prod's '(default)'.
 arm_check() {
