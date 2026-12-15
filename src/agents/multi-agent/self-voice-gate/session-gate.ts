@@ -274,7 +274,7 @@ function attachPlaneActuators(
   }
   if (plane.flags.duplexAudioMixer) {
     const mountMixer = (): void => {
-      ensureDuplexMixerOutput(input.session, plane, personaFilter);
+      ensureDuplexMixerOutput(input.session, plane, personaFilter, input.sessionId);
     };
     mountMixer();
     bargeInActuators.set(
