@@ -43,6 +43,7 @@ import {
   PersonaAcousticFilter,
   personaAcousticSignatureOn,
 } from '../persona-acoustic-signature.js';
+import { feedRoomVoiceprintFrame } from '../room-voiceprint-tracker.js';
 import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
 import {
   createVapEndpointingActuator,
@@ -137,21 +138,29 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
   const actuator = bargeInActuators.get(session);
+  const frameDurationMs =
+    frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
+  const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
+  const rmsDb = frameRmsDb(cleanedSamples);
+  const hasVoiceActivity = rmsDb >= -38 || (res.report ? res.report.silenceMs <= 120 : false);
+  const isSecondarySpeaker = res.report?.isSecondarySpeaker ?? false;
   if (actuator && frame.sampleRate > 0) {
-    const frameDurationMs = (frame.samplesPerChannel * 1000) / frame.sampleRate;
-    const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
-    const rmsDb = frameRmsDb(cleanedSamples);
-    const hasVoiceActivity = rmsDb >= -38 || (res.report ? res.report.silenceMs <= 120 : false);
     actuator.onMicFrame({
       frameDurationMs,
       pGenuine: res.pGenuine,
       rmsDb,
       hasVoiceActivity,
       wouldSuppress: res.wouldSuppress,
-      isSecondarySpeaker: res.report?.isSecondarySpeaker ?? false,
+      isSecondarySpeaker,
       nowMs: at,
     });
   }
+  feedRoomVoiceprintFrame(session, cleanedSamples, {
+    isSecondarySpeaker,
+    hasVoiceActivity,
+    frameDurationMs,
+    nowMs: at,
+  });
   const reflexMeta = personaReflexMeta.get(session);
   const sceneEv = res.report?.sceneEvent;
   if (reflexMeta && sceneEv && at - reflexMeta.lastReflexAt >= REFLEX_COOLDOWN_MS) {

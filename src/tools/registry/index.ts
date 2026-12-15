@@ -660,10 +660,10 @@ export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult
   return toolRegistry.buildToolSet(spec, ctx);
 }
 
-// EXPORTS (the SDK port for result-errors.ts is installed by each live call)
+export { liveRoomFor, liveSessionFor } from './live-session.js';
 export { isResultExempt, setToolErrorPort, type ToolErrorPort } from './result-errors.js';
-
 export { setLateWriteResultPort } from './write-results.js';
+export { registerGroupCallDialer, registerRoomVoiceprintEnroller } from './voiceprint-port.js';
 export {
   ALL_TOOL_DOMAINS,
   assertTool,

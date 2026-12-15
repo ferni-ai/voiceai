@@ -42,6 +42,8 @@ interface SessionFrontierState {
   lastDirective: ExpressiveTtsDirective | null;
   pendingAudioPart: GeminiInlineAudioPart | null;
   pendingReflexCue: string | null;
+  readonly pendingAssistantUpdates: string[];
+  activeSpeakerCue: string | null;
   mediaPlaneClient: RustMediaPlaneClient | null;
 }
 
@@ -62,6 +64,8 @@ function ensureFrontierState(sessionId: string): SessionFrontierState {
       lastDirective: null,
       pendingAudioPart: null,
       pendingReflexCue: null,
+      pendingAssistantUpdates: [],
+      activeSpeakerCue: null,
       mediaPlaneClient: null,
     };
     sessionStates.set(sessionId, state);
@@ -182,6 +186,33 @@ export function consumeSessionAcousticReflexCue(sessionId: string): string | nul
   const cue = state.pendingReflexCue;
   state.pendingReflexCue = null;
   return cue;
+}
+
+/** Queue a live assistant update (outreach outcome / SMS reply / background task) for ChatContext. */
+export function recordSessionAssistantUpdate(sessionId: string, summary: string): void {
+  const clean = summary.trim();
+  if (!clean) return;
+  const list = ensureFrontierState(sessionId).pendingAssistantUpdates;
+  if (list.includes(clean)) return;
+  if (list.length >= 5) list.shift();
+  list.push(clean);
+}
+
+/** Consume queued live assistant updates once on the outgoing LLM turn. */
+export function consumeSessionAssistantUpdates(sessionId: string): string[] {
+  const state = sessionStates.get(sessionId);
+  if (!state || state.pendingAssistantUpdates.length === 0) return [];
+  return state.pendingAssistantUpdates.splice(0);
+}
+
+/** Set or clear the active single-mic speaker attribution note (from ECAPA voiceprint matching). */
+export function setSessionActiveSpeakerCue(sessionId: string, cue: string | null): void {
+  ensureFrontierState(sessionId).activeSpeakerCue = cue;
+}
+
+/** Read the current single-mic speaker attribution note (persists until speaker changes). */
+export function getSessionActiveSpeakerCue(sessionId: string): string | null {
+  return sessionStates.get(sessionId)?.activeSpeakerCue ?? null;
 }
 
 /** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */

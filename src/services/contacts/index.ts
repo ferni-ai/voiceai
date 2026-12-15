@@ -85,6 +85,8 @@ export {
 
 // Optimal Timing ML
 export {
+  findContactByPhone,
+  markContactResponded,
   getTimingProfile,
   recordOutcome,
   getTimingRecommendation,

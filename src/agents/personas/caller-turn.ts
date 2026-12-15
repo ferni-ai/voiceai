@@ -21,7 +21,9 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   consumeOpeningGentleNote,
   consumeSessionAcousticReflexCue,
+  consumeSessionAssistantUpdates,
   consumeSessionAudioDirectPart,
+  getSessionActiveSpeakerCue,
 } from '../multi-agent/frontier-voice-runtime.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 
@@ -105,7 +107,9 @@ export function withFrontierTurnNote(
   const note = consumeOpeningGentleNote(sessionId, env);
   const audioPart = consumeSessionAudioDirectPart(sessionId);
   const reflexCue = consumeSessionAcousticReflexCue(sessionId);
-  if (!note && !audioPart && !reflexCue) return chatCtx;
+  const updates = consumeSessionAssistantUpdates(sessionId);
+  const speakerCue = getSessionActiveSpeakerCue(sessionId);
+  if (!note && !audioPart && !reflexCue && updates.length === 0 && !speakerCue) return chatCtx;
   const ctx = chatCtx.copy();
   if (note) {
     ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
@@ -118,6 +122,15 @@ export function withFrontierTurnNote(
   }
   if (reflexCue) {
     ctx.addMessage({ role: 'developer', content: `[Acoustic reflex: ${reflexCue}]` });
+  }
+  if (speakerCue) {
+    ctx.addMessage({ role: 'developer', content: `[Room speaker voiceprint: ${speakerCue}]` });
+  }
+  for (const update of updates) {
+    ctx.addMessage({
+      role: 'developer',
+      content: `[Live assistant update — share naturally if not already spoken or if the caller asks: ${update}]`,
+    });
   }
   return ctx;
 }

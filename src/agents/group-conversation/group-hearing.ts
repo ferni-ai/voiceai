@@ -42,6 +42,10 @@ const log = createLogger({ module: 'GroupHearing' });
 interface GroupHearing {
   /** When a guest was last on the call (mixClock ms): now while one is on; undefined if none has been. */
   guestLastOnAt: () => number | undefined;
+  /** True while an admitted guest is currently on the call. */
+  hasActiveGuest?: () => boolean;
+  /** Dominant speaker label during [fromMs, toMs] on mixClock, or null when ambiguous/simultaneous. */
+  dominantSpeakerLabel?: (fromMs: number, toMs: number) => string | null;
 }
 
 interface Setup {
@@ -52,12 +56,19 @@ type GroupHearingArgs = Setup & { room: CallRoom; ownerIdentity: string; session
 
 /** Each call's detach, by session id, so a fresh session for the same call replaces the old one. */
 const hearings = new Map<string, () => void>();
+/** Active guest probe by sessionId for consent/security gates (speakerIsAccountOwner). */
+const activeGuestBySessionId = new Map<string, () => boolean>();
 /** Each call's hearing by the session that hears it: the key every lookup uses. */
 const sessionHearings = new WeakMap<object, GroupHearing>();
 
 /** The hearing `session` hears the call with, or undefined on a solo call or with GROUP_CALL off. */
 export function groupHearingFor(session: object): GroupHearing | undefined {
   return sessionHearings.get(session);
+}
+
+/** True when an admitted GROUP_CALL guest is currently on `sessionId`. */
+export function hasActiveGroupGuest(sessionId: string): boolean {
+  return activeGuestBySessionId.get(sessionId)?.() === true;
 }
 
 /**
@@ -95,6 +106,27 @@ function mixStream(
     frameSizeMs: 10,
     noiseCancellation,
   });
+}
+
+/** Build the GroupHearing facade exposed to stt-chain and speakerIsAccountOwner. */
+function buildGroupHearing(
+  ledger: TalkerLedger,
+  names: Map<string, string>,
+  owner: string,
+  session: CallSession,
+  getGuest: () => string | undefined,
+  getGuestLeftAt: () => number | undefined
+): GroupHearing {
+  return {
+    guestLastOnAt: () => (getGuest() !== undefined ? mixClock() : getGuestLeftAt()),
+    hasActiveGuest: () => getGuest() !== undefined,
+    dominantSpeakerLabel: (fromMs: number, toMs: number): string | null => {
+      const winner = ledger.dominant(fromMs, toMs);
+      if (!winner) return null;
+      if (winner === owner) return ownerFirstName(session.userData) ?? 'Caller';
+      return names.get(winner) ?? 'Guest';
+    },
+  };
 }
 
 /**
@@ -219,9 +251,14 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   room.on(RoomEvent.ParticipantDisconnected, onDisconnected);
   session.on(voice.AgentSessionEventTypes.AgentStateChanged, renote);
 
-  const hearing: GroupHearing = {
-    guestLastOnAt: () => (guest !== undefined ? mixClock() : guestLeftAt),
-  };
+  const hearing = buildGroupHearing(
+    ledger,
+    names,
+    owner,
+    session,
+    () => guest,
+    () => guestLeftAt
+  );
   const detach = (): void => {
     if (detached) return;
     detached = true;
@@ -230,12 +267,14 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
     room.off(RoomEvent.ParticipantDisconnected, onDisconnected);
     session.off(voice.AgentSessionEventTypes.AgentStateChanged, renote);
     hearings.delete(sessionId); // still ours: a replaced detach already ran when it was replaced
+    activeGuestBySessionId.delete(sessionId);
     if (sessionHearings.get(session) === hearing) sessionHearings.delete(session);
     void mix?.close().catch((error: unknown) => {
       log.warn({ sessionId, error: String(error) }, 'Room mix did not close');
     });
   };
   hearings.set(sessionId, detach);
+  activeGuestBySessionId.set(sessionId, () => guest !== undefined);
   sessionHearings.set(session, hearing);
 
   for (const person of room.remoteParticipants.values()) {

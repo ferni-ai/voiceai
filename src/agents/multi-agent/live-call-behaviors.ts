@@ -50,7 +50,11 @@ import {
   followThroughReplyListeners,
 } from './follow-through-opener.js';
 import { guestOnCall } from '../personas/room-guests.js';
+import { hasActiveGroupGuest } from '../group-conversation/group-hearing.js';
+import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
+import { installHumanAssistantBehaviors } from './human-assistant-wiring.js';
 import { installNeverSilent } from './never-silent-install.js';
+import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
   installFinishedTurnEndpointing,
@@ -184,12 +188,16 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   cleanupFunctions.push(
     registerVoiceCallbackHandler(
       userId || sessionId,
-      createCallAlertSpeaker(session as never, { sessionId }),
+      createCallAlertSpeaker(session as never, {
+        sessionId,
+        onDropped: (cb) => recordSessionAssistantUpdate(sessionId, cb.message),
+      }),
       session
     )
   );
   // A call placed from this one reports back here by its real id (tools/registry/live-session.ts).
   cleanupFunctions.push(noteLiveSession(session, sessionId, jobRoom()));
+  installHumanAssistantBehaviors(input);
 
   // Answer a caller turn that was left hanging (turn-keeper.ts).
   if (process.env.TURN_KEEPER !== 'off') {
@@ -337,8 +345,13 @@ function confirmNote(session: { currentAgent: unknown }, sessionId: string) {
 
 /** Whether the person on the line is the account owner, whose yes may confirm a send. */
 export function speakerIsAccountOwner(sessionId: string): boolean {
-  // ROOM_GUESTS or NAME_GUEST_NAMES_OWNER: a guest is on the line, so the yes may be theirs.
-  if (guestOnCall(sessionId)) return false;
+  // ROOM_GUESTS, GROUP_CALL guest, or single-mic non-owner voiceprint: require the owner.
+  if (
+    guestOnCall(sessionId) ||
+    hasActiveGroupGuest(sessionId) ||
+    isVoiceprintNonOwnerActive(sessionId)
+  )
+    return false;
   return !outboundPartiesFor(sessionId) && sessionIsVerifiedOwner(sessionId);
 }
 
