@@ -21,10 +21,6 @@ import {
   searchContacts as searchAddressBook,
   type Contact,
 } from '../../../services/identity/contacts/contacts-management.js';
-import {
-  getContactContext,
-  searchContacts as searchRelationships,
-} from '../../../services/contacts/index.js';
 import { rememberedContacts } from '../../scheduling/remembered-contacts.js';
 
 export interface ContactInfoDeps {
@@ -33,15 +29,15 @@ export interface ContactInfoDeps {
   addressBook: (userId: string, name: string) => Promise<Contact[]>;
 }
 
-const liveDeps: ContactInfoDeps = {
-  relationships: searchRelationships,
-  context: getContactContext,
-  addressBook: async (userId, name) =>
-    rememberedContacts(
-      userId,
-      (await searchAddressBook(userId, name)).map((r) => r.contact)
-    ),
-};
+/**
+ * The caller's address-book matches for `name`. The relationship lookups come from
+ * contact-relationship-tools.ts, which owns that service's import.
+ */
+export const savedContactsFor: ContactInfoDeps['addressBook'] = async (userId, name) =>
+  rememberedContacts(
+    userId,
+    (await searchAddressBook(userId, name)).map((r) => r.contact)
+  );
 
 export function contactInfoSavedNumbersOn(env: Env = process.env): boolean {
   return flagOn('CONTACT_INFO_SAVED_NUMBERS', env);
@@ -96,7 +92,7 @@ function savedDetailsLine(matches: readonly Contact[]): string | null {
 export async function contactInfoReply(
   userId: string | undefined,
   name: string,
-  deps: ContactInfoDeps = liveDeps,
+  deps: ContactInfoDeps,
   env: Env = process.env
 ): Promise<string> {
   if (!userId) return 'I need to know who you are.';

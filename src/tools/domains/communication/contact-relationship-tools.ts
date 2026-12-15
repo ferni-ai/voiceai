@@ -18,6 +18,7 @@ import {
   completeFollowUp,
   getRelationshipInsights,
   getContactsNeedingAttention,
+  getContactContext,
   searchContacts,
   getInteractionHistory,
   getInteractionStats,
@@ -30,6 +31,7 @@ import {
   CONTACT_INFO_DESCRIPTION_WITH_NUMBERS,
   contactInfoReply,
   contactInfoSavedNumbersOn,
+  savedContactsFor,
 } from './contact-info-reply.js';
 import type { ToolDefinition, Tool, ToolContext } from '../../registry/types.js';
 
@@ -167,7 +169,12 @@ export function getContactRelationshipToolDefinitions(): ToolDefinition[] {
           parameters: z.object({
             name: z.string().describe('Name or email of the contact to look up'),
           }),
-          execute: async (params: { name: string }) => contactInfoReply(ctx.userId, params.name),
+          execute: async (params: { name: string }) =>
+            contactInfoReply(ctx.userId, params.name, {
+              relationships: async (uid, name) => searchContacts(uid, name),
+              context: async (uid, contactId) => getContactContext(uid, contactId),
+              addressBook: savedContactsFor,
+            }),
         });
       },
     },
