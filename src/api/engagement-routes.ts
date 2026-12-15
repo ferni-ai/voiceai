@@ -62,7 +62,7 @@ import {
   isFollowThroughUpcomingRoute,
 } from './follow-through-upcoming-route.js';
 import { handleOnIt, isOnItRoute } from './on-it-route.js';
-import { handleKeepsakes, isKeepsakesRoute } from './keepsakes-route.js';
+import { handleKeepsakes } from './keepsakes-route.js';
 
 // Route prefixes handled by this module (for early bailout)
 const ENGAGEMENT_ROUTE_PREFIXES = [

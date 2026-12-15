@@ -42,6 +42,7 @@ export async function handleMonthlyBecomingLetterJob(
     let generated = 0;
     let skipped = 0;
     for (const userId of eligible) {
+      // eslint-disable-next-line no-await-in-loop -- one user at a time, so a monthly batch never floods Firestore
       const cards = store ? await store.listCards(userId, 12) : [];
       const input: MonthlyBecomingInput = {
         userId,
@@ -56,6 +57,7 @@ export async function handleMonthlyBecomingLetterJob(
         skipped++;
         continue;
       }
+      // eslint-disable-next-line no-await-in-loop -- saved before the next user is read, in the same order
       if (!dryRun && store) await store.saveLetter(letter);
       generated++;
     }

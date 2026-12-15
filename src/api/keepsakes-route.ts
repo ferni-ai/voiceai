@@ -61,8 +61,8 @@ async function firestoreKeepsakesDeps(): Promise<KeepsakesDeps> {
   const store = firestoreKeepsakesStore();
   if (!store) throw new Error('Keepsakes store unavailable');
   return {
-    listCards: (userId) => store.listCards(userId),
-    listLetters: (userId) => store.listLetters(userId),
+    listCards: async (userId) => store.listCards(userId),
+    listLetters: async (userId) => store.listLetters(userId),
     forgottenMatcher: holding.forgottenMatcher,
   };
 }

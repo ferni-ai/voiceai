@@ -15,7 +15,7 @@ describe('keepsakes-route', () => {
 
   it('filters cards and monthly letters against forgotten topics via handleKeepsakes', async () => {
     let body = '';
-    const req = { method: 'GET', url: '/api/keepsakes' } as IncomingMessage;
+    const req = { method: 'GET', url: '/api/keepsakes' } as unknown as IncomingMessage;
     const res = {
       writeHead: vi.fn(),
       end: vi.fn((chunk?: string) => {
