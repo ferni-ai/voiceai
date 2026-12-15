@@ -249,7 +249,7 @@ export async function handlePushRoutes(
             type?: string;
           };
 
-          if (!userId || isSharedPlaceholderId(userId)) {
+          if (typeof userId !== 'string' || isSharedPlaceholderId(userId)) {
             sendError(res, 'userId is required', 400);
             return resolve(true);
           }
