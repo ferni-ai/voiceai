@@ -16,6 +16,7 @@ import {
   RESOURCE_SITES,
   CRISIS_RESOURCES as COACHING_CRISIS_RESOURCES,
 } from '../../tools/domains/life-coaching-shared/index.js';
+import { savedContactLines } from '../../tools/domains/communication/index.js';
 import {
   collectAddresses,
   factAddresses,
@@ -51,7 +52,8 @@ function groundingText(item: GroundingItem): string {
  * words), and not the contact and relationship tools (getContactsNeedingAttention,
  * getContactInsights, getContactReminders, getRelationshipSummary): they return fields the
  * model writes, such as follow-up reasons, goal names and summaries. A contact's number is
- * speakable through the call sheet and the caller's own turns, not through a tool's free text.
+ * speakable through the call sheet and the caller's own turns, not through a tool's free text,
+ * except getContactInfo's address-book line under CONTACT_INFO_SAVED_NUMBERS (contact-info-reply.ts).
  * Any other tool is untrusted, and so is a new one until someone adds it here.
  */
 const FIRST_PARTY_TOOLS = new Set([
@@ -149,6 +151,13 @@ export function groundedAddresses(
     const into = isUntrusted(item as GroundingItem) ? online : trusted;
     for (const key of ['hosts', 'emails', 'numbers'] as const) {
       for (const value of found[key]) into[key].add(value);
+    }
+    if ((item as GroundingItem).name !== 'getContactInfo') continue;
+    // CONTACT_INFO_SAVED_NUMBERS: the address book's own line, never the echoed arguments.
+    const savedText = savedContactLines(groundingText(item as GroundingItem));
+    const saved = collectAddresses(savedText, noAddresses());
+    for (const key of ['hosts', 'emails', 'numbers'] as const) {
+      for (const value of saved[key]) trusted[key].add(value);
     }
   }
   return { trusted, online };

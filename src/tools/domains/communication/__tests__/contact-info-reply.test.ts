@@ -1,0 +1,107 @@
+/**
+ * getContactInfo's reply (contact-info-reply.ts). CONTACT_INFO_SAVED_NUMBERS=on adds the number
+ * saved in the address book, newest record first; off, the reply is exactly as before.
+ * Fixtures are fictional (555-01xx).
+ */
+import { describe, expect, it, vi } from 'vitest';
+import type { Contact } from '../../../../services/identity/contacts/contacts-management.js';
+import { contactInfoReply, type ContactInfoDeps } from '../contact-info-reply.js';
+
+const ON = { CONTACT_INFO_SAVED_NUMBERS: 'on' };
+const OFF = {};
+
+function book(number: string, updatedAt: string, extra: Partial<Contact> = {}): Contact {
+  return {
+    id: `c-${number}`,
+    userId: 'voice-eval-fixture',
+    displayName: 'Walt',
+    nicknames: [],
+    phones: [{ number, type: 'mobile' }],
+    emails: [],
+    relationship: 'dad',
+    groups: [],
+    isFavorite: false,
+    source: 'manual',
+    createdAt: new Date('2026-10-01T00:00:00Z'),
+    updatedAt: new Date(updatedAt),
+    ...extra,
+  };
+}
+
+function deps(
+  rel: Array<{ contactId: string; name: string }>,
+  context: string | null,
+  address: Contact[]
+): ContactInfoDeps {
+  // prettier-ignore
+  return {
+    relationships: vi.fn(async () => rel),
+    context: vi.fn(async () => context),
+    addressBook: vi.fn(async () => address),
+  };
+}
+
+const newer = book('+15555550177', '2026-12-14T20:00:00Z');
+const older = book('+15555550111', '2026-10-15T20:00:00Z');
+
+describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS off', () => {
+  it('answers from the relationship store only, as before, even with a saved number', async () => {
+    const none = deps([], null, [newer]);
+    expect(await contactInfoReply('u1', 'my dad', none, OFF)).toBe(
+      'I don\'t have any information about "my dad" in your contacts.'
+    );
+    expect(none.addressBook).not.toHaveBeenCalled();
+    const bare = deps([{ contactId: 'r1', name: 'Walt' }], null, [newer]);
+    expect(await contactInfoReply('u1', 'Walt', bare, OFF)).toBe(
+      'Found Walt but no detailed context available.'
+    );
+    const rich = deps([{ contactId: 'r1', name: 'Walt' }], 'Walt (dad):\n- Last contact: 2 days ago\n', [newer]); // prettier-ignore
+    expect(await contactInfoReply('u1', 'Walt', rich, OFF)).toBe('Walt (dad):\n- Last contact: 2 days ago\n'); // prettier-ignore
+  });
+
+  it('needs a caller', async () => {
+    expect(await contactInfoReply(undefined, 'Walt', deps([], null, []), ON)).toBe(
+      'I need to know who you are.'
+    );
+  });
+});
+
+describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS on', () => {
+  it('gives the new number saved in the address book when the relationship store has nothing', async () => {
+    const reply = await contactInfoReply('u1', 'my dad', deps([], null, [newer]), ON);
+    expect(reply).toMatch(/^Saved in their contacts for Walt \(dad\): number .*0177/);
+    expect(reply).not.toContain("don't have");
+  });
+
+  it('the most recently saved record wins over an older duplicate', async () => {
+    const reply = await contactInfoReply('u1', 'my dad', deps([], null, [older, newer]), ON);
+    expect(reply).toContain('0177');
+    expect(reply).not.toContain('0111');
+  });
+
+  it('adds the saved number under the relationship context', async () => {
+    const ctx = 'Walt (dad):\n- Last contact: 2 days ago';
+    const reply = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]), ON); // prettier-ignore
+    expect(reply.startsWith(`${ctx}\nSaved in their contacts for Walt (dad)`)).toBe(true);
+  });
+
+  it('falls back to the old reply when the address book has no number or email for them', async () => {
+    const noNumber = book('', '2026-12-14T20:00:00Z', { phones: [] });
+    expect(await contactInfoReply('u1', 'my dad', deps([], null, [noNumber]), ON)).toBe(
+      'I don\'t have any information about "my dad" in your contacts.'
+    );
+  });
+});
+
+describe('the saved line', () => {
+  it('names the email too, and the primary number first', async () => {
+    const c = book('+15555550134', '2026-12-01T00:00:00Z', {
+      phones: [{ number: '+15555550152', type: 'work' }, { number: '+15555550134', type: 'mobile', primary: true }], // prettier-ignore
+      emails: [{ address: 'walt@example.com', type: 'personal' }],
+    });
+    const line = await contactInfoReply('u1', 'Walt', deps([], null, [c]), ON);
+    expect(line).toContain('0134');
+    expect(line).not.toContain('0152');
+    expect(line).toContain('email walt@example.com');
+  });
+});

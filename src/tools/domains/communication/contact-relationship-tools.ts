@@ -19,13 +19,18 @@ import {
   getRelationshipInsights,
   getContactsNeedingAttention,
   searchContacts,
-  getContactContext,
   getInteractionHistory,
   getInteractionStats,
   daysSinceLastInteraction,
   formatDaysAgo,
 } from '../../../services/contacts/contact-relationship-service.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import {
+  CONTACT_INFO_DESCRIPTION,
+  CONTACT_INFO_DESCRIPTION_WITH_NUMBERS,
+  contactInfoReply,
+  contactInfoSavedNumbersOn,
+} from './contact-info-reply.js';
 import type { ToolDefinition, Tool, ToolContext } from '../../registry/types.js';
 
 const log = getLogger();
@@ -156,28 +161,13 @@ export function getContactRelationshipToolDefinitions(): ToolDefinition[] {
 
       create: (ctx: ToolContext): Tool => {
         return llm.tool({
-          description: 'Get detailed information about a specific contact.',
+          description: contactInfoSavedNumbersOn()
+            ? CONTACT_INFO_DESCRIPTION_WITH_NUMBERS
+            : CONTACT_INFO_DESCRIPTION,
           parameters: z.object({
             name: z.string().describe('Name or email of the contact to look up'),
           }),
-          execute: async (params: { name: string }) => {
-            const userId = ctx.userId;
-            if (!userId) {
-              return 'I need to know who you are.';
-            }
-
-            // Search for contact
-            const matches = await searchContacts(userId, params.name);
-
-            if (matches.length === 0) {
-              return `I don't have any information about "${params.name}" in your contacts.`;
-            }
-
-            const contact = matches[0];
-            const context = await getContactContext(userId, contact.contactId);
-
-            return context || `Found ${contact.name} but no detailed context available.`;
-          },
+          execute: async (params: { name: string }) => contactInfoReply(ctx.userId, params.name),
         });
       },
     },
@@ -209,12 +199,7 @@ export function getContactRelationshipToolDefinitions(): ToolDefinition[] {
             email?: string;
             phone?: string;
             relationship?:
-              | 'family'
-              | 'friend'
-              | 'colleague'
-              | 'acquaintance'
-              | 'professional'
-              | 'other';
+              'family' | 'friend' | 'colleague' | 'acquaintance' | 'professional' | 'other';
             notes?: string;
           }) => {
             const userId = ctx.userId;
