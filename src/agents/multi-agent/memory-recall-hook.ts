@@ -194,6 +194,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let followUpsOffered = false;
   // A shared bit comes once a call (INSIDE_JOKES), on a turn that touches its line.
   let jokeOffered = false;
+  const oneJoke = flagOn('KEEPSAKE_ARTIFACTS'); // and then at most one of them (pickSafeLoreCallback)
   const bridge = deps.bridge ?? recallBridgeEnabled();
   // RECALL_BRIDGE: open threads not yet offered, and which caller turn this is.
   let threadsLeft: string[] = [];
@@ -378,10 +379,10 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? []
           : snapshot.followUps;
       const followUps = [...threadsNow, ...extras.flatMap((id) => laterFollowUps.get(id) ?? [])];
-      const joke = jokeOffered
-        ? null
-        : pickSafeLoreCallback(jokesForTurn(snapshot.insideJokes ?? [], text), text);
-      const insideJokes = joke ? [joke] : [];
+      // Shared bits come once a call, and only on a turn that touches the line they came from.
+      const matched = jokeOffered ? [] : jokesForTurn(snapshot.insideJokes ?? [], text);
+      const lore = oneJoke ? pickSafeLoreCallback(matched, text) : null;
+      const insideJokes = oneJoke ? (lore ? [lore] : []) : matched;
       // Ledger arrives with the first note, or with RECALL_BRIDGE only when relevant.
       const tellNow = bridge
         ? !toldOffered &&

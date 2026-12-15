@@ -29,8 +29,10 @@ export function jokesForTurn(jokes: InsideJokeRef[], text: string): InsideJokeRe
 }
 
 /**
- * Pick at most one earned shared-lore callback for a light turn.
- * Suppressed during crisis, heavy distress, or if already used in this call.
+ * The first bit that fits this turn and isn't in usedBitsThisCall, or null. With
+ * KEEPSAKE_ARTIFACTS on, the recall hook offers this one bit instead of every match,
+ * once a call (jokeOffered). It passes no opts: nothing sets crisisRisk or
+ * heavyDistress yet, so this does not hold a bit back on a heavy turn.
  */
 export function pickSafeLoreCallback(
   jokes: InsideJokeRef[],
