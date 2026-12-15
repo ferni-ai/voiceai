@@ -785,11 +785,6 @@ export {
   endRecovery,
   // Main integration
   wrapWithInterruptAwareness,
-  // Speech wrapper (recommended for new code)
-  wrapSpeechWithInterruptAwareness,
-  createInterruptAwareTransform,
-  markRecoveryComplete,
-  isInRecoveryPhase,
   // Constants
   CUSHION_TIMING,
   TRAILING_TRIGGERS,
@@ -799,9 +794,14 @@ export {
   type CushionedResponse,
   type RecoveryOptions,
   type RecoverySsml,
-  type InterruptContext,
-  type WrappedSpeech,
 } from './graceful-interrupt/index.js';
+export {
+  wrapSpeechWithInterruptAwareness,
+  createInterruptAwareTransform,
+  markRecoveryComplete,
+  isInRecoveryPhase,
+} from './graceful-interrupt/speech-wrapper.js';
+export type { InterruptContext, WrappedSpeech } from './graceful-interrupt/speech-wrapper.js';
 
 // ============================================================================
 // TTS BULKHEAD (Session isolation for voice synthesis - SET-17)
