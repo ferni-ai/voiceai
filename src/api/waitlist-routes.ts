@@ -40,16 +40,18 @@ import {
 import { addSigninToWaitlist, keepWaitlistReferral, offeredReferral } from './waitlist-record.js';
 import { handleWaitlistQueueRoutes, QUEUE_ROUTE_PATHS } from './waitlist-queue-routes.js';
 import { canonicalEmail, isDisposableEmail, isValidEmail } from '../services/waitlist/queue.js';
-import { getEmailSender, type OutgoingEmail } from '../services/email-transport/index.js';
-import { unsubscribeMailbox } from '../services/communication-service.js';
+import {
+  isEmailConfigured,
+  sendAppEmail,
+  unsubscribeMailbox,
+  type OutgoingEmail,
+} from '../services/communication-service.js';
 import { waitlistEmailAllowed, type WaitlistEmailBucket } from './waitlist-email-quota.js';
 import { tokenCheckStatus, verifyIdTokenChecked } from '../services/identity/token-revocation.js';
 
 const log = createLogger({ module: 'waitlist-routes' });
 
-// ============================================================================
 // FIREBASE INITIALIZATION
-// ============================================================================
 
 /**
  * Ensure Firebase Admin is initialized
@@ -607,14 +609,11 @@ const ADMIN_NOTIFICATION_EMAILS: string[] = (
   .map((e) => e.trim())
   .filter(Boolean);
 
-/** True when the app transport (the ferni.ai Workspace mailbox) can send. */
 function waitlistMailReady(what: string): boolean {
-  const ready = getEmailSender().isConfigured();
+  const ready = isEmailConfigured();
   if (!ready) log.debug({ what }, 'Email not configured, skipping');
   return ready;
 }
-
-/** Send through the app transport. Never throws; a failure is logged (no addresses). */
 async function sendWaitlistMail(
   what: string,
   bucket: WaitlistEmailBucket,
@@ -624,7 +623,7 @@ async function sendWaitlistMail(
   const { getAdminFirestore } = await import('../utils/firebase-admin-app.js');
   const recipients = Array.isArray(email.to) ? email.to.length : 1;
   if (!(await waitlistEmailAllowed(getAdminFirestore, what, bucket, recipients))) return false;
-  const res = await getEmailSender().send(email);
+  const res = await sendAppEmail(email);
   if (res.ok) log.info({ what, provider: res.provider }, 'Waitlist email sent');
   else log.warn({ what, provider: res.provider, status: res.status, error: res.error }, 'Waitlist email failed'); // prettier-ignore
   return res.ok;

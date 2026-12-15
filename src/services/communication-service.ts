@@ -19,10 +19,12 @@ import {
 import { MAX_RETRIES, RETRY_DELAY_MS, RETRY_MAX_DELAY_MS } from '../config/resilience-config.js';
 import { configuredEmailFrom } from '../config/house-facts.js';
 import {
-  getEmailSender,
+  getGatedEmailSender as getEmailSender,
+  sendGatedTwilioMessage,
   type EmailSendResult,
   type OutgoingEmail,
-} from './email-transport/index.js';
+} from './outreach/delivery/index.js';
+export type { OutgoingEmail };
 
 /** Email and SMS text: angle brackets out, cut at 10,000 after cleaning, as before #4900. */
 const COMMS_TEXT = { maxLength: 10000, stripAngleBrackets: true, capAfterStrip: true } as const;
@@ -289,27 +291,22 @@ export async function sendSMS(to: string, message: string, opts: SmsOptions = {}
   const sanitizedMessage = sanitizePlainText(message, COMMS_TEXT);
 
   return withRetry(async () => {
-    const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Messages.json`;
+    const res = await sendGatedTwilioMessage(
+      { to, body: sanitizedMessage, userId: 'communication-service' },
+      {
+        env: {
+          ...process.env,
+          TWILIO_ACCOUNT_SID,
+          TWILIO_AUTH_TOKEN,
+          TWILIO_PHONE_NUMBER,
+        },
+      }
+    );
 
-    const response = await fetch(twilioUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`).toString('base64')}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        To: to,
-        From: TWILIO_PHONE_NUMBER,
-        Body: sanitizedMessage,
-      }),
-      signal: AbortSignal.timeout(15000), // 15 second timeout
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
+    if (!res.ok) {
       throw new ProviderHttpError(
-        `Twilio error: ${response.status} - ${JSON.stringify(errorData)}`,
-        response.status
+        `Twilio error: ${res.status ?? 500} - ${res.error ?? 'send failed'}`,
+        res.status ?? 500
       );
     }
 

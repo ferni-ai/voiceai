@@ -1,8 +1,4 @@
-/**
- * Delivery Services Index
- *
- * Centralized exports for all delivery services
- */
+/** Delivery services index — centralized exports & ActionGate-wrapped delivery helpers. */
 
 // SMS Delivery
 export {
@@ -51,7 +47,12 @@ export {
   type PushDeliveryRecord,
 } from './push-notifications.js';
 
-// Delivery Tracker
+import {
+  getEmailSender,
+  type EmailSendResult,
+  type OutgoingEmail,
+} from '../../email-transport/index.js';
+export type { EmailSendResult, OutgoingEmail };
 export {
   deliveryTracker,
   queueDelivery,
@@ -74,10 +75,34 @@ export {
 } from './delivery-tracker.js';
 
 // UNIFIED INITIALIZATION
-import { initializeSMSDelivery, type SMSDeliveryConfig } from './sms-delivery.js';
-import { initializePushNotifications, type PushNotificationConfig } from './push-notifications.js';
+import {
+  initializeSMSDelivery,
+  sendSMS,
+  isSMSDeliveryAvailable,
+  type SMSDeliveryConfig,
+  type SMSMessage,
+  type SMSDeliveryResult,
+} from './sms-delivery.js';
+import {
+  initializePushNotifications,
+  sendPushNotification,
+  isPushNotificationsAvailable,
+  type PushNotificationConfig,
+} from './push-notifications.js';
 import { startQueueProcessor, stopQueueProcessor } from './delivery-tracker.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import {
+  sendEmail,
+  isEmailDeliveryAvailable,
+  type EmailMessage,
+  type EmailDeliveryResult,
+} from './email-delivery.js';
+import { hasPushDevice } from './push-reach.js';
+import { getFirestoreClient } from '../firestore-persistence.js';
+import { sharedHeld } from '../minor-care-shared-hold.js';
+import { heldSender } from '../checkin-replies.js';
+import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../../actions/index.js';
+import type { Env } from '../../../config/env-flag.js';
 
 const log = getLogger().child({ module: 'delivery' });
 
@@ -113,28 +138,6 @@ export function initializeDeliveryServices(config: DeliveryConfig): void {
   initialized = true;
   log.info('✅ Delivery services initialized');
 }
-
-// UNIFIED DELIVERY FUNCTION
-
-import {
-  sendSMS,
-  isSMSDeliveryAvailable,
-  type SMSMessage,
-  type SMSDeliveryResult,
-} from './sms-delivery.js';
-import {
-  sendEmail,
-  isEmailDeliveryAvailable,
-  type EmailMessage,
-  type EmailDeliveryResult,
-} from './email-delivery.js';
-import { sendPushNotification, isPushNotificationsAvailable } from './push-notifications.js';
-import { hasPushDevice } from './push-reach.js';
-import { getFirestoreClient } from '../firestore-persistence.js';
-import { sharedHeld } from '../minor-care-shared-hold.js';
-import { heldSender } from '../checkin-replies.js';
-import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../../actions/index.js';
-import type { Env } from '../../../config/env-flag.js';
 
 /** MINOR_CARE_SHARED_HOLD: the account, or the number, is held by a call (in any process). */
 const HELD = 'held (MINOR_CARE)';
@@ -301,52 +304,25 @@ export async function deliverOutreach(
   }
 }
 
-/**
- * Get user phone number from profile
- */
-async function getUserPhoneNumber(userId: string): Promise<string | null> {
+async function getUserProfileData(userId: string): Promise<Record<string, unknown> | null> {
   try {
     const db = getFirestoreClient();
-    if (!db) return null;
-    const doc = await db.collection('profiles').doc(userId).get();
-    return doc.data()?.phoneNumber || null;
+    return db ? ((await db.collection('profiles').doc(userId).get()).data() ?? null) : null;
   } catch {
     return null;
   }
 }
 
-/**
- * Get user email from profile
- */
-async function getUserEmail(userId: string): Promise<string | null> {
-  try {
-    const db = getFirestoreClient();
-    if (!db) return null;
-    const doc = await db.collection('profiles').doc(userId).get();
-    return doc.data()?.email || null;
-  } catch {
-    return null;
-  }
-}
+const getUserPhoneNumber = async (userId: string): Promise<string | null> =>
+  ((await getUserProfileData(userId))?.phoneNumber as string | undefined) || null;
+const getUserEmail = async (userId: string): Promise<string | null> =>
+  ((await getUserProfileData(userId))?.email as string | undefined) || null;
+const getUserName = async (userId: string): Promise<string | null> => {
+  const data = await getUserProfileData(userId);
+  return ((data?.displayName || data?.firstName || data?.name) as string | undefined) || null;
+};
 
-/**
- * Get user name from profile
- */
-async function getUserName(userId: string): Promise<string | null> {
-  try {
-    const db = getFirestoreClient();
-    if (!db) return null;
-    const doc = await db.collection('profiles').doc(userId).get();
-    const data = doc.data();
-    return data?.displayName || data?.firstName || data?.name || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Shutdown all delivery services
- */
+/** Shutdown all delivery services */
 export function shutdownDeliveryServices(): void {
   stopQueueProcessor();
   initialized = false;
@@ -484,4 +460,27 @@ export async function dialGatedSipParticipant(
   );
   if (res.ok) return res.value;
   throw new Error(res.refusal);
+}
+
+/** Returns the app email transport wrapped by UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
+export function getGatedEmailSender(): {
+  readonly provider: string;
+  isConfigured: () => boolean;
+  send: (email: OutgoingEmail, gate?: OutboundGateContext) => Promise<EmailSendResult>;
+} {
+  const sender = getEmailSender();
+  return {
+    provider: sender.provider,
+    isConfigured: () => sender.isConfigured(),
+    send: async (email, gate) => {
+      const res = await runGated(
+        'sendEmail',
+        email.metadata?.userId || 'system',
+        { hasRecipient: Boolean(email.to) },
+        () => sender.send(email),
+        gate
+      );
+      return res.ok ? res.value : { ok: false, provider: sender.provider, error: res.refusal };
+    },
+  };
 }

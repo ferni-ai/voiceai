@@ -14,7 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getEmailSender } from '../email-transport/index.js';
+import { isEmailConfigured, sendAppEmail } from '../communication-service.js';
 import type { CircuitState } from './circuit-breaker.js';
 
 const log = createLogger({ module: 'circuit-alerting' });
@@ -246,13 +246,11 @@ async function sendEmailAlert(event: CircuitEvent, severity: AlertSeverity): Pro
     return false;
   }
 
-  // The app transport: the ferni.ai Workspace mailbox
-  const mail = getEmailSender();
-  if (!mail.isConfigured()) {
+  if (!isEmailConfigured()) {
     return false;
   }
 
-  const res = await mail.send({
+  const res = await sendAppEmail({
     to: config.alertEmail,
     fromName: 'Ferni Alerts',
     subject: `🚨 Circuit Breaker OPEN: ${event.circuitName}`,
