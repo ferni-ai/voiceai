@@ -225,7 +225,6 @@ export const BUILDER_CATEGORIES: Record<string, BuilderCategory> = {
   'outbound-call-context': BuilderCategory.CONTEXT,
   'semantic-intent-guidance': BuilderCategory.CONTEXT,
   'tool-capabilities': BuilderCategory.CONTEXT,
-  'tool-timing-context': BuilderCategory.CONTEXT,
 
   // EXTERNAL
   biometrics: BuilderCategory.EXTERNAL,
