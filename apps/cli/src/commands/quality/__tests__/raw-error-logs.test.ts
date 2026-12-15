@@ -7,7 +7,8 @@ import { scanSources } from '../raw-error-scan.js';
 
 /** The raw lines of one file's log calls (1-based), and how many calls it saw. */
 function scan(text: string, file = 'src/x.ts'): { raw: number[]; calls: number; allowed: number } {
-  const s = scanSources({ [file]: text })[file]!;
+  const s = scanSources({ [file]: text })[file];
+  if (!s) throw new Error(`no scan for ${file}`);
   return { raw: s.raw.map((r) => r.line), calls: s.calls, allowed: s.allowed.length };
 }
 const inCatch = (body: string): string => `try { go(); } catch (err) {\n${body}\n}\n`;
