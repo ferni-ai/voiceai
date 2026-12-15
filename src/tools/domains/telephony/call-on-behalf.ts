@@ -78,21 +78,14 @@ async function findContact(
     try {
       const { findContactForTelephony, isEntityStoreReady } =
         await import('../../../memory/entity-store/integration.js');
-
       if (isEntityStoreReady()) {
         const entityResult = await findContactForTelephony(userId, contactQuery);
-
         if (entityResult) {
           log.info(
             { source: 'entity_store' }, // never who: the person called never signed up
             '📇 Contact resolved from unified entity store'
           );
-
-          return {
-            name: entityResult.name,
-            phone: entityResult.phone,
-            relationship: entityResult.relationship,
-          };
+          return entityResult;
         }
       }
     } catch (entityError) {
@@ -119,10 +112,17 @@ async function findContact(
       return { id, name: c.name || contactQuery, phone: c.phone ?? '', relationship, notes };
     };
     log.info({ found: pick ? ('ask' in pick ? 'ask' : 'one') : 'none' }, '📇 Legacy lookup');
-    if (!pick) return await savedThenCaptured(userId, contactQuery, null);
+    // Only when no saved number: one captured in conversation (attributes.phone)
+    const captured = async (): Promise<ResolvedContact | null> =>
+      (await import('../../../memory/entity-store/integration.js')).findContactForTelephony(
+        userId,
+        contactQuery,
+        { captured: true }
+      );
+    if (!pick) return await savedThenCaptured(null, captured);
     return 'ask' in pick
       ? { ...pick, choices: pick.choices.map(resolved) }
-      : await savedThenCaptured(userId, contactQuery, resolved(pick.contact));
+      : await savedThenCaptured(resolved(pick.contact), captured);
   } catch (error) {
     log.error({ error: String(error), contactQuery }, 'Contact resolution failed');
     return null;

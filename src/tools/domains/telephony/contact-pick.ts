@@ -48,18 +48,16 @@ export async function findContactToCall<T extends PickRow>(
 /**
  * The number a call rings when the legacy lookup answered `saved` (one contact, or none). A saved
  * number always wins: the person's contact.phone (read before the legacy lookup), then the legacy
- * contact's. Only when neither holds one does a number captured in conversation ring (the person
- * entity's attributes.phone). Owner ruling 2026-12-15 (#5240).
+ * contact's. Only when neither holds one does `captured` ring: the number captured in conversation
+ * (the person entity's attributes.phone, read by the caller). Owner ruling 2026-12-15 (#5240).
  */
 export async function savedThenCaptured(
-  userId: string,
-  said: string,
-  saved: ResolvedContact | null
+  saved: ResolvedContact | null,
+  captured: () => Promise<ResolvedContact | null>
 ): Promise<ResolvedContact | null> {
   if (digits(saved?.phone) !== '') return saved;
   try {
-    const { findContactForTelephony } = await import('../../../memory/entity-store/integration.js');
-    return (await findContactForTelephony(userId, said, { captured: true })) ?? saved;
+    return (await captured()) ?? saved;
   } catch {
     return saved; // an unreadable entity store changes nothing: the legacy answer stands
   }
