@@ -181,11 +181,11 @@ const quickTimerDef: ToolDefinition = {
         label: z.string().optional().describe('What the timer is for'),
       }),
       execute: async ({ duration, label }, opts) => {
-        log.info({ userId: ctx.userId, durLen: duration.length, hasLabel: !!label }, 'Quick timer');
-
+        log.info(
+          { userId: ctx.userId, durLen: duration.length, hasLabel: !!label },
+          'Quick timer shortcut'
+        );
         trackCapabilityUsage(ctx.userId, 'quickTimer');
-
-        // Parse duration into minutes and seconds
         const parsed = parseDuration(duration);
         if (!parsed) {
           return `I didn't understand that duration. Try "5 minutes", "30 seconds", or "2 hours".`;
