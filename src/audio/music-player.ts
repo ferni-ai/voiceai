@@ -43,19 +43,46 @@
 
 import { voice } from '@livekit/agents';
 import type { Room } from '@livekit/rtc-node';
-import { exec } from 'child_process';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { promisify } from 'util';
 import { isDebugEnabled } from '../config/feature-flags.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { swapBackgroundPlayer } from './background-player-swap.js';
+import {
+  checkFfmpegAvailability,
+  cleanupTempAudioFile,
+  downloadAndPrepareAudio,
+} from './music-audio-prep.js';
 import { checkMusicAvailability } from './music-availability.js';
+import type {
+  MusicPlayerEvents,
+  MusicPlayerState,
+  MusicState,
+  MusicTrack,
+  OnMidSongMomentCallback,
+  OnMusicStateChangeCallback,
+  OnTrackEndedCallback,
+  SessionMusicEntry,
+  TypedMusicPlayerEmitter,
+} from './music-player-types.js';
+import { MusicSessionHistory } from './music-session-history.js';
 // AgentSession is the session object from voice pipeline - using any for compatibility
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AgentSession = any;
+
+export type {
+  MusicPlayerEvents,
+  MusicPlayerState,
+  MusicState,
+  MusicTrack,
+  OnMidSongMomentCallback,
+  OnMusicStateChangeCallback,
+  OnTrackEndedCallback,
+  SessionMusicEntry,
+  TypedMusicPlayerEmitter,
+} from './music-player-types.js';
 
 const log = createLogger({ module: 'MusicPlayer' });
 
@@ -65,126 +92,6 @@ const DEBUG_MUSIC = isDebugEnabled('music');
 // Extract BackgroundAudioPlayer from the voice namespace
 const { BackgroundAudioPlayer } = voice;
 type PlayHandle = ReturnType<InstanceType<typeof BackgroundAudioPlayer>['play']>;
-
-const execAsync = promisify(exec);
-let ffmpegCheck: Promise<boolean> | null = null;
-
-// ============================================================================
-// TYPES
-// ============================================================================
-
-export interface MusicTrack {
-  name: string;
-  artist: string;
-  uri?: string; // Spotify URI
-  previewUrl?: string; // 30-second preview URL
-  duration?: number; // Duration in ms
-  genre?: string; // For mood matching
-  albumArt?: string; // Album artwork URL (from Spotify/iTunes)
-}
-
-/**
- * 🎧 Session Music History Entry
- * Tracks what was played for DJ-style callbacks and continuity
- */
-export interface SessionMusicEntry {
-  track: MusicTrack;
-  playedAt: number; // timestamp
-  userMood?: string; // mood when this was played (for mood matching)
-  wasRequested: boolean; // user asked for it vs ambient
-  wasFullyPlayed: boolean; // completed vs skipped
-}
-
-export interface MusicPlayerState {
-  isPlaying: boolean;
-  currentTrack: MusicTrack | null;
-  volume: number; // 0-1, normal playback volume
-  duckingVolume: number; // 0-1, volume when agent speaks
-  isDucked: boolean;
-  queue: MusicTrack[];
-  isInitialized: boolean;
-  isAmbientMode: boolean; // Playing ambient/thinking music
-  isChangingTrack: boolean; // DJ crossfade in progress
-  wasExplicitlyStopped: boolean; // User explicitly stopped music - don't auto-play thinking music
-  explicitStopTime: number | null; // Timestamp when music was explicitly stopped
-}
-
-/**
- * Callback for when track ends (so agent can respond)
- */
-export type OnTrackEndedCallback = (track: MusicTrack, wasAmbient: boolean) => void;
-
-/**
- * 🎤 Callback for "Wait for it..." moments
- * Fired mid-song at exciting moments for live DJ commentary
- */
-export type OnMidSongMomentCallback = (
-  track: MusicTrack,
-  momentType: 'buildup' | 'drop' | 'highlight'
-) => void;
-
-/**
- * Music playback states for frontend notifications.
- *
- * - 'playing' = Music actively playing
- * - 'ducking' = Agent speaking over music (DJ fade-down)
- * - 'fading'  = Track ending soon (~5 seconds left)
- * - 'changing' = DJ crossfade - switching to a new track
- * - 'paused'  = Playback paused
- * - 'stopped' = Playback stopped
- * - 'idle'    = No music loaded
- */
-export type MusicState =
-  | 'playing'
-  | 'ducking'
-  | 'fading'
-  | 'changing'
-  | 'paused'
-  | 'stopped'
-  | 'idle';
-export type OnMusicStateChangeCallback = (
-  state: MusicState,
-  track: MusicTrack | null,
-  isAmbient: boolean
-) => void;
-
-// ============================================================================
-// EVENT EMITTER TYPES
-// ============================================================================
-
-/**
- * 🎧 Music Player Events (EventEmitter Pattern)
- *
- * Allows multiple listeners without overwriting each other.
- * Legacy setOnXxxCallback methods still work for backward compatibility.
- *
- * Events:
- * - 'trackEnded': Fired when a track finishes playing
- * - 'stateChange': Fired when playback state changes
- * - 'midSongMoment': Fired during exciting parts of a track (30% chance)
- */
-export interface MusicPlayerEvents {
-  trackEnded: [track: MusicTrack, wasAmbient: boolean];
-  stateChange: [state: MusicState, track: MusicTrack | null, isAmbient: boolean];
-  midSongMoment: [track: MusicTrack, momentType: 'buildup' | 'drop' | 'highlight'];
-}
-
-export interface TypedMusicPlayerEmitter {
-  on: <K extends keyof MusicPlayerEvents>(
-    event: K,
-    listener: (...args: MusicPlayerEvents[K]) => void
-  ) => this;
-  once: <K extends keyof MusicPlayerEvents>(
-    event: K,
-    listener: (...args: MusicPlayerEvents[K]) => void
-  ) => this;
-  off: <K extends keyof MusicPlayerEvents>(
-    event: K,
-    listener: (...args: MusicPlayerEvents[K]) => void
-  ) => this;
-  emit: <K extends keyof MusicPlayerEvents>(event: K, ...args: MusicPlayerEvents[K]) => boolean;
-  removeAllListeners: <K extends keyof MusicPlayerEvents>(event?: K) => this;
-}
 
 // ============================================================================
 // MUSIC PLAYER CLASS
@@ -234,7 +141,7 @@ export class CallMusicPlayer {
   private currentAudioPath: string | null = null;
 
   // 🎧 Session music history for DJ callbacks ("We played some jazz earlier...")
-  private sessionHistory: SessionMusicEntry[] = [];
+  private sessionHistory = new MusicSessionHistory();
 
   // Timer for mid-song moments
   private midSongMomentTimer: ReturnType<typeof setTimeout> | null = null;
@@ -529,86 +436,32 @@ export class CallMusicPlayer {
   // 🎧 SESSION MUSIC HISTORY
   // ============================================================================
 
-  /**
-   * Add a track to session history
-   */
   private addToSessionHistory(track: MusicTrack, wasRequested: boolean): void {
-    this.sessionHistory.push({
-      track,
-      playedAt: Date.now(),
-      userMood: this.currentUserMood,
-      wasRequested,
-      wasFullyPlayed: false, // Updated when track ends
-    });
-
-    log.debug(
-      { track: track.name, historySize: this.sessionHistory.length },
-      '🎧 Added to session music history'
-    );
+    this.sessionHistory.add(track, wasRequested, this.currentUserMood);
   }
 
-  /**
-   * Mark the most recent track as fully played
-   */
   private markCurrentTrackCompleted(): void {
-    if (this.sessionHistory.length > 0) {
-      this.sessionHistory[this.sessionHistory.length - 1].wasFullyPlayed = true;
-    }
+    this.sessionHistory.markCurrentCompleted();
   }
 
-  /**
-   * Get session music history for DJ callbacks
-   * "We played some jazz earlier..."
-   */
   getSessionHistory(): SessionMusicEntry[] {
-    return [...this.sessionHistory];
+    return this.sessionHistory.getAll();
   }
 
-  /**
-   * Get recent tracks (last N) for context
-   */
   getRecentTracks(count = 5): SessionMusicEntry[] {
-    return this.sessionHistory.slice(-count);
+    return this.sessionHistory.getRecent(count);
   }
 
-  /**
-   * Check if we've played music from this artist before in this session
-   */
   hasPlayedArtist(artist: string): boolean {
-    return this.sessionHistory.some(
-      (entry) => entry.track.artist.toLowerCase() === artist.toLowerCase()
-    );
+    return this.sessionHistory.hasPlayedArtist(artist);
   }
 
-  /**
-   * Get the vibe/genre of music played this session
-   * Used for "Keep this vibe going?" offers
-   */
   getSessionVibe(): { genres: string[]; moods: string[]; artists: string[] } {
-    const genres: string[] = [];
-    const moods: string[] = [];
-    const artists: string[] = [];
-
-    for (const entry of this.sessionHistory) {
-      if (entry.track.genre && !genres.includes(entry.track.genre)) {
-        genres.push(entry.track.genre);
-      }
-      if (entry.userMood && !moods.includes(entry.userMood)) {
-        moods.push(entry.userMood);
-      }
-      if (!artists.includes(entry.track.artist)) {
-        artists.push(entry.track.artist);
-      }
-    }
-
-    return { genres, moods, artists };
+    return this.sessionHistory.getVibe();
   }
 
-  /**
-   * Clear session history (on disconnect)
-   */
   clearSessionHistory(): void {
-    this.sessionHistory = [];
+    this.sessionHistory.clear();
   }
 
   /**
@@ -1538,267 +1391,23 @@ export class CallMusicPlayer {
     trackName: string,
     hintDurationMs?: number
   ): Promise<{ path: string; actualDurationMs: number } | null> {
-    try {
-      let buffer: ArrayBuffer;
-
-      // Handle local file paths (e.g., /sounds/connect.mp3)
-      if (url.startsWith('/') && !url.startsWith('//')) {
-        // 🐛 FIX: __dirname doesn't work correctly in ESM modules in Docker
-        // Use process.cwd() and explicit paths instead
-        const cwd = process.cwd();
-
-        // 🐛 FIX: More comprehensive path resolution for sound files
-        // Try multiple locations - different depending on environment:
-        // 1. Production (Docker): /app/sounds/ - sounds copied to container root
-        // 2. Development: apps/web/public/sounds/
-        // 3. dist builds: sounds copied to dist/sounds/
-        const possiblePaths = [
-          // Production: absolute path in Docker container
-          `/app${url}`,
-          // Also check relative to cwd (backup for Docker)
-          path.join(cwd, url),
-          // Sounds might be in /app/sounds directly (Docker copies them here)
-          path.join(cwd, 'sounds', path.basename(url)),
-          // Development: sounds are in apps/web/public
-          path.join(cwd, 'apps/web/public', url),
-          // Also try from src directory (development builds)
-          path.join(cwd, 'src', '..', 'apps/web/public', url),
-          // 🐛 FIX: Additional paths for various build configurations
-          // dist/sounds (if sounds are copied to dist during build)
-          path.join(cwd, 'dist', url),
-          path.join(cwd, 'dist', 'sounds', path.basename(url)),
-          // public folder at project root
-          path.join(cwd, 'public', url),
-          path.join(cwd, 'public', 'sounds', path.basename(url)),
-          // apps/web deployment (monorepo)
-          path.join(cwd, 'apps', 'web', 'public', url),
-          // absolute path as-is (in case url is already a full path)
-          url,
-        ];
-
-        let localPath: string | null = null;
-        for (const p of possiblePaths) {
-          try {
-            if (fs.existsSync(p)) {
-              localPath = p;
-              log.debug({ path: p, found: true }, '🎵 Found sound file');
-              break;
-            }
-          } catch (checkErr) {
-            // Ignore permission errors or other fs.existsSync failures
-            log.debug({ path: p, error: String(checkErr) }, '🎵 Path check failed');
-          }
-        }
-
-        if (localPath) {
-          log.info({ localPath, url, cwd }, '🎵 Found local audio file');
-          const fileBuffer = fs.readFileSync(localPath);
-          buffer = fileBuffer.buffer.slice(
-            fileBuffer.byteOffset,
-            fileBuffer.byteOffset + fileBuffer.byteLength
-          );
-        } else {
-          // 🐛 FIX: More detailed error logging with all attempted paths
-          log.error(
-            {
-              url,
-              cwd,
-              triedPaths: possiblePaths,
-              env: process.env.NODE_ENV,
-              trackName,
-            },
-            '🎵 Local audio file not found in any location - check file exists and paths are correct'
-          );
-          return null;
-        }
-      } else {
-        // Fetch from HTTP URL
-        const response = await fetch(url);
-        if (!response.ok) {
-          log.error({ status: response.status }, 'Failed to fetch audio');
-          return null;
-        }
-        buffer = await response.arrayBuffer();
-      }
-
-      // Generate filename from track name (sanitized)
-      const safeName = trackName.replace(/[^a-z0-9]/gi, '_').slice(0, 30);
-      const timestamp = Date.now();
-      const rawFilename = `${safeName}_${timestamp}_raw.mp3`;
-      const rawFilepath = path.join(this.tempDir, rawFilename);
-
-      // 🐛 FIX BUG-008: Ensure temp directory exists with error handling
-      if (!fs.existsSync(this.tempDir)) {
-        try {
-          log.warn({ tempDir: this.tempDir }, '🎵 Temp directory missing, recreating...');
-          fs.mkdirSync(this.tempDir, { recursive: true });
-        } catch (mkdirErr) {
-          log.error(
-            { tempDir: this.tempDir, error: String(mkdirErr) },
-            '🎵 Failed to create temp directory - audio download will fail'
-          );
-          return null;
-        }
-      }
-
-      // Write to temp file
-      fs.writeFileSync(rawFilepath, Buffer.from(buffer));
-
-      log.debug({ rawFilepath, size: buffer.byteLength }, 'Audio downloaded');
-
-      // 🐛 FIX: Detect ACTUAL duration before applying fade
-      // Priority: 1) ffprobe detection, 2) hint from track metadata, 3) default 30s
-      const DEFAULT_PREVIEW_DURATION_MS = 30000;
-      // 🐛 FIX BUG-007: Use nullish coalescing - 0 is a valid duration (falsy but meaningful)
-      let actualDurationMs = hintDurationMs ?? DEFAULT_PREVIEW_DURATION_MS;
-      let durationSource: 'ffprobe' | 'hint' | 'default' =
-        hintDurationMs != null ? 'hint' : 'default';
-
-      if (this.ffmpegAvailable) {
-        try {
-          const probeCmd = `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${rawFilepath}"`;
-          const { stdout } = await execAsync(probeCmd);
-          const actualDurationSec = parseFloat(stdout.trim());
-          if (!isNaN(actualDurationSec) && actualDurationSec > 0) {
-            actualDurationMs = actualDurationSec * 1000;
-            durationSource = 'ffprobe';
-            log.debug(
-              { actualDurationMs, actualDurationSec, trackName },
-              '🎧 Detected actual audio duration via ffprobe'
-            );
-          }
-        } catch (probeErr) {
-          log.warn(
-            { error: String(probeErr), hintDurationMs, trackName },
-            '🎧 ffprobe duration detection failed, using fallback'
-          );
-        }
-      } else {
-        log.debug(
-          { durationSource, actualDurationMs, trackName },
-          '🎧 ffprobe not available, using fallback duration'
-        );
-      }
-
-      // 🎧 DJ-STYLE FADE OUT: Apply fade-out to the last 5 seconds using ffmpeg
-      // This makes the track ending feel natural and intentional
-      const fadedFilepath = await this.applyAudioFadeOut(rawFilepath, actualDurationMs);
-
-      // Clean up the raw file if we successfully faded it
-      if (fadedFilepath && fadedFilepath !== rawFilepath) {
-        this.cleanupTempFile(rawFilepath);
-        return { path: fadedFilepath, actualDurationMs };
-      }
-
-      // Fallback to raw file if fade failed
-      return { path: rawFilepath, actualDurationMs };
-    } catch (error) {
-      log.error({ error }, 'Failed to download audio');
-      return null;
-    }
-  }
-
-  /**
-   * 🎧 Apply a DJ-style fade-out to the audio using ffmpeg
-   *
-   * Creates that professional radio feel where tracks smoothly fade out
-   * instead of ending abruptly. The fade happens in the last 5 seconds.
-   *
-   * @param inputPath - Path to the raw audio file
-   * @param actualDurationMs - Actual duration detected by caller via ffprobe
-   * @returns Path to the faded audio file, or input path if fade fails
-   */
-  private async applyAudioFadeOut(inputPath: string, actualDurationMs: number): Promise<string> {
-    // Skip if ffmpeg not available (checked once at startup)
-    if (!this.ffmpegAvailable) {
-      return inputPath;
-    }
-
-    try {
-      const actualDurationSec = actualDurationMs / 1000;
-      const fadeOutDuration = 5; // 5 seconds of fade-out
-      const fadeOutStart = Math.max(actualDurationSec - fadeOutDuration, 0);
-
-      // Generate output filename
-      const outputPath = inputPath.replace('_raw.mp3', '_faded.mp3');
-
-      // ffmpeg command: apply audio fade-out for the last 5 seconds
-      // -y = overwrite output, -loglevel error = quiet mode, -af = audio filter
-      const ffmpegCmd = `ffmpeg -y -loglevel error -i "${inputPath}" -af "afade=t=out:st=${fadeOutStart}:d=${fadeOutDuration}" "${outputPath}"`;
-
-      if (DEBUG_MUSIC) {
-        log.debug('🎧 Applying DJ fade-out', {
-          inputPath,
-          outputPath,
-          actualDurationSec,
-          fadeOutStart,
-          fadeOutDuration,
-        });
-      }
-
-      await execAsync(ffmpegCmd);
-
-      log.info(
-        {
-          outputPath,
-          actualDuration: actualDurationSec.toFixed(2),
-          fadeStart: fadeOutStart.toFixed(2),
-          fadeDuration: fadeOutDuration,
-        },
-        '🎧 DJ fade-out applied successfully'
-      );
-
-      return outputPath;
-    } catch (error) {
-      // Log but don't fail - fall back to raw audio
-      log.warn({ error, inputPath }, '🎧 Failed to apply DJ fade-out - using raw audio');
-      return inputPath;
-    }
+    return downloadAndPrepareAudio({
+      url,
+      trackName,
+      tempDir: this.tempDir,
+      ffmpegAvailable: this.ffmpegAvailable,
+      debug: DEBUG_MUSIC,
+      hintDurationMs,
+    });
   }
 
   /** Whether ffmpeg runs here, checked once per process: each spawn blocked a call 100+ ms. */
   private async checkFfmpegAvailability(): Promise<boolean> {
-    ffmpegCheck ??= execAsync('ffmpeg -version').then(
-      () => true,
-      () => {
-        log.info('🎧 ffmpeg not available - DJ fade-out will be skipped (audio will end abruptly)');
-        return false;
-      }
-    );
-    return ffmpegCheck;
+    return checkFfmpegAvailability();
   }
 
-  /**
-   * Clean up temp file after playback.
-   *
-   * 🚨 RACE-FIX: Uses delayed cleanup to prevent "No such file or directory" errors.
-   * ffmpeg may still be reading the file when we try to delete it, so we delay
-   * cleanup by 500ms to allow any in-flight operations to complete.
-   */
   private cleanupTempFile(filepath: string): void {
-    // 🚨 RACE-FIX: Delay cleanup to allow ffmpeg to finish reading
-    // Without this delay, we can get "No such file or directory" errors when
-    // ffmpeg is still reading the file during playback
-    setTimeout(() => {
-      try {
-        if (fs.existsSync(filepath)) {
-          fs.unlinkSync(filepath);
-          log.debug({ filepath }, 'Cleaned up temp audio file');
-        }
-      } catch (error) {
-        // 🚨 RACE-FIX: Retry once after another delay if file is busy
-        setTimeout(() => {
-          try {
-            if (fs.existsSync(filepath)) {
-              fs.unlinkSync(filepath);
-              log.debug({ filepath }, 'Cleaned up temp audio file (retry)');
-            }
-          } catch (retryError) {
-            log.warn({ error: retryError, filepath }, 'Failed to cleanup temp file after retry');
-          }
-        }, 1000);
-      }
-    }, 500);
+    cleanupTempAudioFile(filepath);
   }
 
   /**
@@ -2298,7 +1907,7 @@ export class CallMusicPlayer {
     this.sessionId = null;
     this.room = null;
     this.agentSession = null;
-    this.sessionHistory = [];
+    this.sessionHistory.clear();
     this.currentUserMood = undefined;
 
     log.debug('Music player disposed and reset');
