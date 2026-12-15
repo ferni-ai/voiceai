@@ -1,6 +1,6 @@
 # Outreach Worker Dockerfile
 # Processes outreach triggers from Pub/Sub; runs as the Cloud Run Job
-# "outreach-worker" (cloudbuild-outreach.yaml).
+# "outreach-worker".
 #
 # Runs the TypeScript entrypoint with tsx, the same way Dockerfile.worker does.
 # It used to esbuild-bundle the worker, but the bundle can't load: esbuild

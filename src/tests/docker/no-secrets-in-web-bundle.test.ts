@@ -1,8 +1,9 @@
 /**
  * Everything Vite exposes as VITE_* is compiled into public JavaScript. This
  * guard keeps credential-shaped VITE_* names to the ones that are public by
- * design, so a server secret (like the admin API key that cloudbuild-ui.yaml
- * once passed as VITE_ADMIN_API_KEY) cannot be baked into the bundle again.
+ * design, so a server secret (like the admin API key that the retired UI Cloud
+ * Build config once passed as VITE_ADMIN_API_KEY) cannot be baked into the
+ * bundle again.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
