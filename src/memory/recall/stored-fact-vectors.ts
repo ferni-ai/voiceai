@@ -153,6 +153,7 @@ export function createStoredVectors(
         return docs;
       },
       summaries: (u) => base.summaries(u),
+      ...(base.canonicalFacts && { canonicalFacts: (u: string) => base.canonicalFacts!(u) }),
       ...(forget && { forgotten: async (u: string) => (topics = await forget.call(base, u)) }),
     },
     async nearest(queryVector) {

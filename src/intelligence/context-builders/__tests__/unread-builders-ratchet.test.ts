@@ -13,10 +13,11 @@
  * or delete each; it only shrinks.
  */
 import { dirname } from 'path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   buildersIn,
   DELEGATES,
+  parsedFiles,
   productionSources,
   REGISTRY,
   type Source,
@@ -28,54 +29,18 @@ const TRIAGE = 4795;
 const WHY = 'registered, but nothing runs the registry or calls its build function';
 const DIR = 'src/intelligence/context-builders/';
 
-/** Builders nothing reads on 2026-12-06: file#name -> the issue that wires or deletes it. */
-const KNOWN_UNREAD: Record<string, { issue: number; why: string }> = {
-  [`${DIR}external/outbound-call-context.ts#outboundCallContextBuilder`]: {
-    issue: 4794,
-    why: 'the on-behalf call prompt; wired into session setup behind a flag',
-  },
-  ...Object.fromEntries(
-    [
-      'awareness/domain-awareness.ts#domainFluencyBuilder',
-      'awareness/system-state-awareness.ts#systemStateAwarenessBuilder',
-      'awareness/tool-timing-awareness.ts#toolTimingContextBuilder',
-      'coaching/coaching-context.ts#coaching',
-      'emotional/advanced-voice-emotion.ts#advancedVoiceEmotionBuilder',
-      'emotional/human-listening.ts#humanListeningBuilder',
-      'external/account-linking-context.ts#accountLinkingContextBuilder',
-      'external/first-call-onboarding-context.ts#firstCallOnboardingBuilder',
-      'external/inbound-call-context.ts#inboundCallContextBuilder',
-      'external/macos-context.ts#macOSContextBuilder',
-      'external/personal-journey.ts#personal_journey',
-      'external/proactive-session-context.ts#proactiveSessionContextBuilder',
-      'external/voice-mismatch-context.ts#voiceMismatchContextBuilder',
-      'family/family-connection-nudge.ts#familyConnectionNudgeBuilder',
-      'family/special-dates-awareness.ts#specialDatesAwarenessBuilder',
-      'humanization/deep-humanization.ts#deepHumanizationBuilder',
-      'intelligence/deep-understanding.ts#deep_understanding',
-      'intelligence/predictive-context.ts#predictive_context',
-      'intelligence/temporal-intelligence.ts#temporal-intelligence',
-      'memory/human-memory.ts#human_memory',
-      'memory/unified-data-context.ts#unifiedDataContextBuilder',
-      'personality-context.ts#personality-context',
-      'personas/persona-memory.ts#persona_memory',
-      'relationship/arc/first-meeting-magic.ts#firstMeetingMagicBuilder',
-      'relationship/callback-opportunities.ts#callback-opportunities',
-      'relationship/deep-relationship.ts#deep-relationship',
-      'safety/crisis.ts#crisis',
-      'safety/principal-alignment.ts#principal-alignment',
-      'safety/wellbeing-context.ts#wellbeing-context',
-      'superhuman/conversational-superpowers.ts#conversational_superpowers',
-      'superhuman/memory-lane-context.ts#memory-lane',
-      'superhuman/superhuman-insights.ts#superhuman_insights',
-      'superhuman/superhuman-intelligence-context.ts#SuperhumanIntelligenceContext',
-      'team/team-availability.ts#team_availability',
-    ].map((key) => [`${DIR}${key}`, { issue: TRIAGE, why: WHY }])
-  ),
-};
+/** Builders nothing reads (only crisis-lane builders remain; all non-crisis unread registrations removed). */
+const KNOWN_UNREAD: Record<string, { issue: number; why: string }> = Object.fromEntries(
+  [
+    'coaching/coaching-context.ts#coaching',
+    'relationship/arc/first-meeting-magic.ts#firstMeetingMagicBuilder',
+    'safety/crisis.ts#crisis',
+    'safety/principal-alignment.ts#principal-alignment',
+    'safety/wellbeing-context.ts#wellbeing-context',
+  ].map((key) => [`${DIR}${key}`, { issue: TRIAGE, why: WHY }])
+);
 
 const tree = productionSources();
-const OUTBOUND = `${DIR}external/outbound-call-context.ts#outboundCallContextBuilder`;
 const RECALL_FILE = `${DIR}memory-retrieval-builder.ts`;
 const RECALL = `${RECALL_FILE}#memoryRetrievalBuilder`;
 const TURN = 'src/agents/voice-agent/turn-handler.ts';
@@ -83,6 +48,22 @@ const RECALL_SPEC = '../../intelligence/context-builders/memory-retrieval-builde
 const IMPORT = `import { buildMemoryRetrievalContext } from '${RECALL_SPEC}';\n`;
 const CALL = 'await buildMemoryRetrievalContext(input);\n';
 const VOICE = dirname(TURN);
+
+/**
+ * Files the cold pass may parse. It parses builder files and the files whose relative imports
+ * resolve to one: 91 of 5,762 on 2026-12-10. It used to parse every file twice, which took
+ * 20 s in a CI shard (1.8 s locally) and timed out (#4804 follow-up).
+ */
+const PARSE_BUDGET = 200;
+let coldParses = 0;
+
+// The cold pass runs once here; the rows reuse its per-file cache. About 0.3 s locally, and
+// CI shards ran this file ~12x slower, so the hook gets 30 s.
+beforeAll(() => {
+  const before = parsedFiles();
+  unreadBuilders(tree);
+  coldParses = parsedFiles() - before;
+}, 30_000);
 
 function source(path: string): Source {
   const found = tree.find((s) => s.path === path);
@@ -228,26 +209,37 @@ describe('context builders nothing reads (#4794)', () => {
   });
 
   it('a production use of the builder or its build function takes it off the list', () => {
+    const syntheticOutboundPath = `${DIR}external/synthetic-outbound-probe.ts`;
+    const syntheticOutbound = `${syntheticOutboundPath}#syntheticOutboundBuilder`;
+    const withOutbound = withFile(
+      syntheticOutboundPath,
+      'export const syntheticOutboundBuilder = { name: "synthetic", build: buildSynthetic };\nregisterContextBuilder(syntheticOutboundBuilder);\n'
+    );
     const caller = {
       path: 'src/agents/multi-agent/call-prompt.ts',
-      text: "import { outboundCallContextBuilder } from '../../intelligence/context-builders/external/outbound-call-context.js';\nawait outboundCallContextBuilder.build(input);\n",
+      text: "import { syntheticOutboundBuilder } from '../../intelligence/context-builders/external/synthetic-outbound-probe.js';\nawait syntheticOutboundBuilder.build(input);\n",
     };
-    expect(unreadBuilders(tree)).toContain(OUTBOUND);
-    expect(unreadBuilders([...tree, caller])).not.toContain(OUTBOUND);
+    expect(unreadBuilders(withOutbound)).toContain(syntheticOutbound);
+    expect(unreadBuilders([...withOutbound, caller])).not.toContain(syntheticOutbound);
     // A direct call of the function `build` names, through a dynamic import
-    const journey = `${DIR}external/personal-journey.ts#personal_journey`;
+    const syntheticJourneyPath = `${DIR}external/synthetic-journey-probe.ts`;
+    const journey = `${syntheticJourneyPath}#synthetic_journey`;
+    const withJourney = withFile(
+      syntheticJourneyPath,
+      "registerContextBuilder({ name: 'synthetic_journey', build: buildSyntheticJourney });\n"
+    );
     const direct = {
       path: 'src/agents/multi-agent/journey.ts',
-      text: "const m = await import('../../intelligence/context-builders/external/personal-journey.js');\nawait m.buildPersonalJourneyContext(input);\n",
+      text: "const m = await import('../../intelligence/context-builders/external/synthetic-journey-probe.js');\nawait m.buildSyntheticJourney(input);\n",
     };
-    expect(unreadBuilders(tree)).toContain(journey);
-    expect(unreadBuilders([...tree, direct])).not.toContain(journey);
+    expect(unreadBuilders(withJourney)).toContain(journey);
+    expect(unreadBuilders([...withJourney, direct])).not.toContain(journey);
     // The same name imported from another module, or not imported, is someone else's function
     const stranger = {
       path: 'src/agents/multi-agent/other.ts',
-      text: "import { buildPersonalJourneyContext } from './journey-elsewhere.js';\nawait buildPersonalJourneyContext(input);\n",
+      text: "import { buildSyntheticJourney } from './journey-elsewhere.js';\nawait buildSyntheticJourney(input);\n",
     };
-    expect(unreadBuilders([...tree, stranger])).toContain(journey);
+    expect(unreadBuilders([...withJourney, stranger])).toContain(journey);
   });
 
   it('a production reader of the registry makes every builder read; a commented one does not', () => {
@@ -256,5 +248,12 @@ describe('context builders nothing reads (#4794)', () => {
     expect(unreadBuilders(withFile(path, '// getRegisteredBuilders().map(run);\n'))).toEqual(
       Object.keys(KNOWN_UNREAD).sort()
     );
+  });
+});
+
+describe('the scan stays cheap (#4804 follow-up)', () => {
+  it('the cold pass parses only builder files and the files that may import one', () => {
+    expect(coldParses).toBeGreaterThan(0);
+    expect(coldParses).toBeLessThanOrEqual(PARSE_BUDGET);
   });
 });

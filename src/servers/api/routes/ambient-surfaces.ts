@@ -1,0 +1,261 @@
+/**
+ * Wave 12 PR 12.1 Ambient Surfaces API Routes
+ *
+ * Routes opt-in iOS Sensor Pack (W7 daily totals, R2 place_arrival, hashed contacts,
+ * ephemeral EventKit), Zero-Retention LiveKit Vision Keyframes, and Unified WhatsApp/RCS
+ * messaging endpoints behind feature flags (byte-identical off behavior).
+ *
+ * @module servers/api/routes/ambient-surfaces
+ */
+
+import type { IncomingMessage, ServerResponse } from 'http';
+
+import { flagOn } from '../../../config/env-flag.js';
+import {
+  computeMessagingActionHash,
+  dispatchGuardedMessagingAction,
+  routeInboundChannelMessage,
+  type GuardedActionExecutor,
+  type GuardedMessagingActionRequest,
+  type MessagingApprovalProof,
+  type MessagingChannel,
+} from '../../../services/messaging/unified-bus.js';
+import {
+  IOS_SENSOR_SYNC_STATE_COLLECTION,
+  W7_MAX_WINDOW_DAYS,
+  W7_SUMMARY_COLLECTION,
+  createFirestoreW7Store,
+  disconnectAndPurgeW7Health,
+  ingestW7DailyTotals,
+  validateEphemeralEvents,
+  validateHashedContactLookup,
+  validatePlaceArrivalCue,
+  validateW7DailyBatch,
+  type W7DailyTotal,
+  type W7HealthStore,
+} from '../../../services/sensors/index.js';
+import {
+  MAX_KEYFRAMES_PER_TURN,
+  ZeroRetentionVisionTrack,
+  assertVisionCannotInvokeMutatingTool,
+  type TaintedVisionContext,
+  type VisionFrameAnalyzer,
+  type VisionKeyframeInput,
+  type VisionToolCandidate,
+} from '../../../speech/multimodal/index.js';
+import { getDb } from '../../../utils/safe-firestore.js';
+import { createLogger } from '../../../utils/safe-logger.js';
+
+const log = createLogger({ module: 'ambient-surfaces-routes' });
+
+function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(data));
+}
+
+async function parseJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      try {
+        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString());
+        resolve(
+          typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : null
+        );
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on('error', () => resolve(null));
+  });
+}
+
+async function handleSensorRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  userId: string
+): Promise<boolean> {
+  if (!pathname.startsWith('/api/ambient-mode/sensors/')) return false;
+  if (!flagOn('IOS_SENSOR_PACK')) return false;
+
+  if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const preview = validateW7DailyBatch(body);
+    if (!preview.ok) {
+      sendJson(res, 400, { status: 'rejected', code: preview.code, reason: preview.reason });
+      return true;
+    }
+    const db = getDb();
+    if (!db) {
+      sendJson(res, 503, { error: 'Storage unavailable' });
+      return true;
+    }
+    const store: W7HealthStore = createFirestoreW7Store(db);
+    const validatedRows: readonly W7DailyTotal[] = preview.summaries;
+    const result = await ingestW7DailyTotals(userId, { dailyTotals: validatedRows }, store);
+    sendJson(res, result.status === 'ingested' ? 200 : 400, {
+      ...result,
+      collection: W7_SUMMARY_COLLECTION,
+      syncStateCollection: IOS_SENSOR_SYNC_STATE_COLLECTION,
+      windowDays: W7_MAX_WINDOW_DAYS,
+    });
+    return true;
+  }
+
+  if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'DELETE') {
+    const db = getDb();
+    if (!db) {
+      sendJson(res, 503, { error: 'Storage unavailable' });
+      return true;
+    }
+    const result = await disconnectAndPurgeW7Health(userId, createFirestoreW7Store(db));
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (pathname === '/api/ambient-mode/sensors/place-arrival' && req.method === 'POST') {
+    const result = validatePlaceArrivalCue(await parseJsonBody(req));
+    sendJson(res, result.ok ? 200 : 400, result);
+    return true;
+  }
+
+  if (pathname === '/api/ambient-mode/sensors/contact-hash' && req.method === 'POST') {
+    const result = validateHashedContactLookup(await parseJsonBody(req));
+    sendJson(res, result.ok ? 200 : 400, result);
+    return true;
+  }
+
+  if (pathname === '/api/ambient-mode/sensors/ephemeral-events' && req.method === 'POST') {
+    const result = validateEphemeralEvents(await parseJsonBody(req));
+    sendJson(res, result.ok ? 200 : 400, result);
+    return true;
+  }
+
+  return false;
+}
+
+async function handleVisionRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  if (pathname !== '/api/ambient-mode/vision/keyframe' || req.method !== 'POST') return false;
+  if (!flagOn('LIVEKIT_VISION_TRACK')) return false;
+
+  const body = await parseJsonBody(req);
+  if (!body || !Array.isArray(body.keyframes)) {
+    sendJson(res, 400, {
+      error: 'Invalid vision keyframe payload',
+      maxKeyframes: MAX_KEYFRAMES_PER_TURN,
+    });
+    return true;
+  }
+
+  const keyframes: VisionKeyframeInput[] = body.keyframes
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item, idx) => ({
+      frameId: typeof item.frameId === 'string' ? item.frameId : `frame-${idx}`,
+      sourceKind:
+        item.sourceKind === 'screen_share_push_to_show'
+          ? 'screen_share_push_to_show'
+          : 'camera_push_to_show',
+      mimeType:
+        item.mimeType === 'image/png'
+          ? 'image/png'
+          : item.mimeType === 'image/webp'
+            ? 'image/webp'
+            : 'image/jpeg',
+      capturedAtMs: typeof item.capturedAtMs === 'number' ? item.capturedAtMs : Date.now(),
+      bytes:
+        typeof item.base64 === 'string'
+          ? new Uint8Array(Buffer.from(item.base64, 'base64'))
+          : new Uint8Array(0),
+    }));
+
+  const analyzer: VisionFrameAnalyzer = {
+    async describeKeyframe(frame) {
+      return {
+        summary: `On-demand ${frame.sourceKind} frame analyzed in memory`,
+        detectedLabels: ['ephemeral_turn'],
+      };
+    },
+  };
+  const track = new ZeroRetentionVisionTrack();
+  const result = await track.processPushToShowTurn(
+    {
+      turnId: typeof body.turnId === 'string' ? body.turnId : 'turn-unknown',
+      pushToShowOptIn: body.pushToShowOptIn === true,
+      keyframes,
+    },
+    analyzer
+  );
+  const candidate = body.toolCandidate as VisionToolCandidate | undefined;
+  const firstTainted: TaintedVisionContext | undefined = result.contextItems[0];
+  const toolDecision =
+    candidate && firstTainted
+      ? assertVisionCannotInvokeMutatingTool(firstTainted, candidate)
+      : undefined;
+  sendJson(res, result.status === 'processed' ? 200 : 400, {
+    ...result,
+    activeRetainedBuffers: track.activeRetainedBuffers(),
+    ...(toolDecision ? { toolDecision } : {}),
+  });
+  return true;
+}
+
+async function handleMessagingRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  if (!pathname.startsWith('/api/ambient-mode/messaging/')) return false;
+  if (!flagOn('MESSAGING_WHATSAPP_RCS')) return false;
+
+  if (pathname === '/api/ambient-mode/messaging/inbound' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const channel: MessagingChannel = body?.channel === 'rcs' ? 'rcs' : 'whatsapp';
+    const result = routeInboundChannelMessage(channel, body?.payload);
+    sendJson(res, result.status === 'routed' ? 200 : 400, result);
+    return true;
+  }
+
+  if (pathname === '/api/ambient-mode/messaging/dispatch' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const request = body?.request as GuardedMessagingActionRequest | undefined;
+    if (!request) {
+      sendJson(res, 400, { error: 'Missing guarded messaging request' });
+      return true;
+    }
+    const proof = body?.approvalProof as MessagingApprovalProof | null | undefined;
+    const executor: GuardedActionExecutor = {
+      async execute(reqItem) {
+        log.info(
+          { channel: reqItem.channel, actionId: reqItem.actionId },
+          'Accepted guarded messaging execution'
+        );
+      },
+    };
+    const expectedHash = computeMessagingActionHash(request);
+    const result = await dispatchGuardedMessagingAction(request, proof, executor);
+    sendJson(res, result.executed ? 200 : 202, { ...result, expectedHash });
+    return true;
+  }
+
+  return false;
+}
+
+export async function handleAmbientSurfacesRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  userId: string
+): Promise<boolean> {
+  if (await handleSensorRoutes(req, res, pathname, userId)) return true;
+  if (await handleVisionRoutes(req, res, pathname)) return true;
+  if (await handleMessagingRoutes(req, res, pathname)) return true;
+  return false;
+}

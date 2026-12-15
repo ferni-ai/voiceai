@@ -13,9 +13,11 @@
  * @module VoiceRateLimit
  */
 
+import { randomUUID } from 'node:crypto';
 import pino from 'pino';
 import { getClientIp, type ClientIpRequest } from '../../utils/client-ip.js';
 import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
+import { isSharedPlaceholderId } from '../../utils/synthetic-user.js';
 
 const log = pino({ name: 'voice-rate-limit' });
 
@@ -263,10 +265,16 @@ export function createRateLimitMiddleware(
       status: (code: number) => { json: (body: unknown) => void };
     }
   ): boolean => {
-    const userId = req.userId || 'anonymous';
-    const ipAddress = getClientIp(req);
+    const rawIp = getClientIp(req).trim();
+    const resolvedIp = rawIp && rawIp.toLowerCase() !== 'unknown' ? rawIp : undefined;
+    const hasRealUser = typeof req.userId === 'string' && !isSharedPlaceholderId(req.userId);
+    const rateLimitKey = hasRealUser
+      ? req.userId!.trim()
+      : resolvedIp
+        ? `ip:${resolvedIp}`
+        : `anon:${randomUUID()}`;
 
-    const result = checkRateLimit(userId, endpoint, ipAddress, config);
+    const result = checkRateLimit(rateLimitKey, endpoint, resolvedIp, config);
 
     // Set rate limit headers
     res.setHeader('X-RateLimit-Limit', String(DEFAULT_RATE_LIMITS[endpoint].maxRequests));

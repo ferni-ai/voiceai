@@ -343,7 +343,7 @@ const GAPS = new Set([
   'createCalendarEvent/write-fails', // #4244, fix #4255 (CALENDAR_WRITES_TRUTHFUL)
   'deleteCalendarEvent/write-fails', // #4244, fix #4255 (CALENDAR_WRITES_TRUTHFUL)
   'updateCalendarEvent/write-fails', // #4244, fix #4255 (CALENDAR_WRITES_TRUTHFUL)
-  ...STORE_CASES.filter((c) => c.fault === 'write').map((c) => c.id), // fixes: store-cases.ts
+  ...STORE_CASES.filter((c) => c.fault === 'write' && c.fix).map((c) => c.id), // store-cases.ts
 ]);
 
 let runs = 0;

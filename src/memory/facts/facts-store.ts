@@ -53,7 +53,12 @@ export function parseFacts(
 }
 
 export const isCurrent = (f: Fact): boolean =>
-  f.validTo === null && f.retiredAt === null && f.forgottenAt === null;
+  f.validTo === null &&
+  f.retiredAt === null &&
+  f.forgottenAt === null &&
+  f.epistemicState !== 'quarantined' &&
+  f.epistemicState !== 'retracted' &&
+  f.epistemicState !== 'superseded';
 const ms = (iso: string): number => Date.parse(iso);
 
 /** Matching facts that pass `keep`, newest learned first; none forgotten or about a forgotten topic. */
@@ -103,6 +108,8 @@ export const getFactsAsOf = (
     uid,
     env,
     (f) =>
+      f.epistemicState !== 'quarantined' &&
+      f.epistemicState !== 'retracted' &&
       (f.validFrom === null || ms(f.validFrom) <= asOf.getTime()) &&
       (f.validTo === null || ms(f.validTo) > asOf.getTime()),
     subjectId,

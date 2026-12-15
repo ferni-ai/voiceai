@@ -383,7 +383,14 @@
     "ariaLabel": "Settings menu",
     "collapseSection": "Collapse {title}",
     "expandSection": "Expand {title}",
-    "languageCurrent": "{language} (current)"
+    "languageCurrent": "{language} (current)",
+    "groups": {
+      "checkIns": "Check-ins",
+      "whatIRemember": "What I remember",
+      "yourDay": "Your day",
+      "yourJourney": "Your journey",
+      "settings": "Settings"
+    }
   },
   "session": {
     "connecting": "Connecting…",
@@ -9611,7 +9618,12 @@
     "pushAskDone": "Done. Notes from Ferni will come to this device.",
     "pushAskLater": "No problem. You can change this in Settings later.",
     "pushAskHomeScreen": "To get notes from Ferni here, add Ferni to your Home Screen: tap Share, then Add to Home Screen.",
-    "pushAskGotIt": "Got it"
+    "pushAskGotIt": "Got it",
+    "notQuite": "Not quite",
+    "notQuiteLabel": "Not quite: {item}",
+    "forgetLabel": "Forget: {item}",
+    "saveFailed": "Couldn't save that. Try again?",
+    "forgetFailed": "Couldn't forget that. Try again?"
   },
   "moments": {
     "streakTitle": {
@@ -11295,5 +11307,34 @@
     "badgeNoWave": "Founding member",
     "enter": "Come in",
     "notNow": "Not now"
+  },
+  "sidekicks": {
+    "remembering": "Remembering",
+    "journal": "Journal",
+    "breathe": "Breathe",
+    "handingOff": "Handing off"
+  },
+  "voiceConsent": {
+    "eyebrow": "Before we record",
+    "whoseVoice": "Whose voice are we copying? Only the person whose voice it is can agree, out loud, right here.",
+    "mine": "My own voice",
+    "theirNamePlaceholder": "Their full name",
+    "theirs": "Someone with me, who will read it themselves",
+    "nameNeeded": "Add their full name first.",
+    "preparing": "Getting your statement ready.",
+    "readAloud": "Read this aloud, word for word, in a quiet spot. It also starts your recording session, which lasts 30 minutes.",
+    "startReading": "Start reading",
+    "doneReading": "I'm done reading",
+    "listening": "Listening. Read the whole statement, then tap done.",
+    "checking": "Checking what we heard.",
+    "readAgain": "We didn’t quite catch \"{part}\". Try once more ({left} tries left).",
+    "errors": {
+      "signInNeeded": "Sign in with your account first, so the consent has your name on it.",
+      "accountNameNeeded": "Add your full name to your profile first. The statement uses it.",
+      "nameNotSpeakable": "That name can’t go in the statement. Use just their full name.",
+      "expired": "That statement timed out. Close this and start again.",
+      "tooManyTries": "That was the last try for this statement. Close this and start again.",
+      "generic": "Something went wrong on our side. Try again in a minute."
+    }
   }
 }

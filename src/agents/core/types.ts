@@ -103,7 +103,7 @@ export interface SessionState {
   // Conversation tracking
   currentTopic: string | null;
   mentionedTopics: Set<string>;
-  relationshipStage: RelationshipStage;
+  relationshipStage: AgentCoreRelationshipStage;
 
   // Music state
   musicPlaying: boolean;
@@ -130,7 +130,7 @@ export interface SessionStateSnapshot {
   mood: MoodState | null;
   currentTopic: string | null;
   mentionedTopics: string[];
-  relationshipStage: RelationshipStage;
+  relationshipStage: AgentCoreRelationshipStage;
   musicPlaying: boolean;
 }
 
@@ -253,7 +253,7 @@ export interface MoodState {
 /**
  * Relationship stage with user.
  */
-export type RelationshipStage =
+type AgentCoreRelationshipStage =
   | 'stranger'
   | 'acquaintance'
   | 'friend'
@@ -354,7 +354,7 @@ export interface SessionServices {
 export interface UserProfile {
   userId: string;
   totalConversations: number;
-  relationshipStage: RelationshipStage;
+  relationshipStage: AgentCoreRelationshipStage;
   humanizingState?: HumanizingState;
   customData?: Record<string, unknown>;
 }

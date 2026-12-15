@@ -50,6 +50,12 @@ describe('greetingFacts', () => {
     });
   });
 
+  it('normalizes ALL-CAPS or full names to a spoken first name', () => {
+    expect(greetingFacts('morning', 'SETH', undefined)['their name']).toBe('Seth');
+    expect(greetingFacts('morning', 'seth ford', undefined)['their name']).toBe('Seth');
+    expect(greetingFacts('morning', 'McKenzie', undefined)['their name']).toBe('McKenzie');
+  });
+
   it('a returning caller gets when you last talked and about what', () => {
     const facts = greetingFacts('evening', 'Seth', {
       calls: 7,

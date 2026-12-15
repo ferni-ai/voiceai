@@ -78,9 +78,26 @@ export async function handleDeliverScheduledActions(
   res: ServerResponse
 ): Promise<void> {
   await run(res, 'deliver-scheduled-actions', async () => {
-    const { deliverDueScheduledActions } =
-      await import('../../services/workflows/scheduled-actions.js');
-    const actions = await deliverDueScheduledActions({ dryRun: isDryRun(req) });
+    const [{ deliverDueScheduledActions }, { buildFinishedWorkReport }, { tellOwnerDone }] =
+      await Promise.all([
+        import('../../services/workflows/scheduled-actions.js'),
+        import('../../services/owner-reports/index.js'),
+        import('../../services/outreach/owner-report-senders.js'),
+      ]);
+    const actions = await deliverDueScheduledActions({
+      dryRun: isDryRun(req),
+      onFinished: async (item) => {
+        await tellOwnerDone(
+          buildFinishedWorkReport({
+            kind: 'routine',
+            userId: item.userId,
+            executionId: item.id,
+            label: item.title,
+            status: item.status,
+          })
+        );
+      },
+    });
     // Proactive check-ins ride this per-minute job (PROACTIVE_CHANNELS=on,
     // allowlisted users only); a failure there must not hide the actions result.
     const { runProactiveChannelsTick } =
@@ -153,11 +170,13 @@ export async function handleCalendarBriefing(res: ServerResponse): Promise<void>
       { defaultMorningBriefDeps },
       { checkAndSendMorningBriefings },
       { isSavedQuietNow },
+      { compileOutreachMessage, isOutreachVoiceCompilerOn },
     ] = await Promise.all([
       import('../../services/outreach/morning-brief/brief-job.js'),
       import('../../services/outreach/morning-brief/default-deps.js'),
       import('../../tasks/scheduled/calendar-briefing-job.js'),
       import('../../services/outreach/quiet-hours.js'),
+      import('../../services/outreach/outreach-voice-compiler.js'),
     ]);
     const brief = await runMorningBriefs(await defaultMorningBriefDeps(), new Date()).catch(
       (error: unknown) => {
@@ -168,6 +187,15 @@ export async function handleCalendarBriefing(res: ServerResponse): Promise<void>
     const push = await checkAndSendMorningBriefings({
       skipUsers: brief.recipients,
       quietNow: isSavedQuietNow, // the menu's quiet hours (QUIET_HOURS_FROM_PREFS)
+      compileBody: isOutreachVoiceCompilerOn()
+        ? (draft) =>
+            compileOutreachMessage({
+              personaId: 'alex-chen',
+              channel: 'push',
+              surface: 'calendar-briefing-job',
+              draft,
+            }).text
+        : undefined,
     });
     return { ...push, morningBrief: brief.report };
   });

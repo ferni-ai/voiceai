@@ -33,6 +33,9 @@ on:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -46,6 +49,7 @@ jobs:
     name: Brand Alignment
     # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,6 +82,7 @@ jobs:
     if: ${{ vars.OPTIONAL_CI != 'off' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     name: Build All Packages
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -131,6 +136,7 @@ jobs:
     if: ${{ vars.OPTIONAL_CI != 'off' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     name: Build Storybook
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,6 +170,7 @@ jobs:
     # GitHub-hosted on purpose: this job holds NPM_TOKEN, and the self-hosted CI
     # runner runs PR code with docker (root) access. See ci.yml.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [brand, build, storybook]
     if: >-
       ${{ vars.OPTIONAL_CI != 'off' && (
@@ -198,6 +205,7 @@ jobs:
   publish-vscode:
     name: Publish VS Code Extension
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
     if: ${{ vars.OPTIONAL_CI != 'off' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-vscode]'))) }}
     steps:

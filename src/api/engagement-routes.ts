@@ -44,6 +44,7 @@ import { handleRememberedRoutes } from './routes/remembered.js';
 import { handleCallRememberedRoute } from './routes/call-remembered.js';
 import { handleKnownRoutes } from './routes/known.js';
 import { handleFocusRoute } from './routes/focus.js';
+import { handleCapabilitiesRoute } from './routes/capabilities.js';
 import { handlePromisesRoutes } from './routes/promises.js';
 import { handlePredictionsRoutes } from './routes/predictions.js';
 import { handleRelationshipRoutes } from './routes/relationship.js';
@@ -86,6 +87,7 @@ const ENGAGEMENT_ROUTE_PREFIXES = [
   '/api/life-context',
   '/api/semantic-intelligence',
   '/api/promises', // What Ferni is following through on (PROMISES_PANEL)
+  '/api/capabilities', // Public web<->server feature capability negotiation
   '/api/me/focus', // Quiet while you focus (FOCUS_HOLD, per person)
 ];
 
@@ -127,6 +129,11 @@ export async function handleEngagementRoutes(
   // Apply rate limiting (100 requests per minute per IP)
   if (rateLimit(req, res, { maxRequests: 100, windowMs: 60000, keyPrefix: 'engagement' })) {
     return true; // Rate limited
+  }
+
+  // Public server capability flags (no caller identity required)
+  if (handleCapabilitiesRoute(req, res, pathname)) {
+    return true;
   }
 
   // A verified caller is required: getUserId no longer takes ?userId= as one.

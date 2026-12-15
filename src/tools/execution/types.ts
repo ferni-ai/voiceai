@@ -30,6 +30,15 @@ export interface ProgressiveExecutionConfig {
 
   /** Maximum age of cached data to accept as fallback (ms) */
   cacheMaxAge: number;
+
+  /** Optional AbortSignal to cancel read-only execution cleanly (e.g. caller barge-in) */
+  signal?: AbortSignal;
+
+  /** Optional cache key override (avoids shared 'default-query' across callers) */
+  cacheKey?: string;
+
+  /** Disable global toolCache reads/writes when caller manages session-scoped caching */
+  disableGlobalCache?: boolean;
 }
 
 /**
@@ -56,6 +65,9 @@ export interface ProgressiveResult<T> {
 
   /** Freshness indicator for cached data */
   freshness?: 'fresh' | 'stale' | 'expired';
+
+  /** True when execution was cancelled via AbortSignal before completion */
+  aborted?: boolean;
 }
 
 /**

@@ -1,0 +1,24 @@
+{
+  "exported": [
+    "HEAVY_LOOKBACK",
+    "HEAVY_MOMENT_PATTERNS",
+    "forgetCallerTurns",
+    "isHeavyMoment",
+    "noteCallerTurn",
+    "recentCallerTurns"
+  ],
+  "screened": [
+    "HEAVY_LOOKBACK",
+    "HEAVY_MOMENT_PATTERNS",
+    "forgetCallerTurns",
+    "isHeavyMoment",
+    "recentCallerTurns"
+  ],
+  "previouslyScreened": [
+    "HEAVY_LOOKBACK",
+    "HEAVY_MOMENT_PATTERNS",
+    "forgetCallerTurns",
+    "isHeavyMoment",
+    "recentCallerTurns"
+  ]
+}

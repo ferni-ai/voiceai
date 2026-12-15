@@ -347,7 +347,6 @@
   "src/agents/shared/safe-generate-reply.ts": 831,
   "src/agents/shared/sanitizer/detectors/leakage-detector.ts": 903,
   "src/agents/shared/shutdown-handler.ts": 591,
-  "src/agents/shared/tool-executors/legacy-fallback-executor.ts": 2245,
   "src/agents/shared/tool-executors/memory-executor.ts": 512,
   "src/agents/shared/tool-executors/productivity-executor.ts": 874,
   "src/agents/shared/tool-executors/scheduling-executor.ts": 707,
@@ -1523,7 +1522,6 @@
   "src/utils/native-binding-guard.ts": 598,
   "src/utils/transformers-loader.ts": 786,
   "src/workers/predictions-worker.ts": 558,
-  "src/workers/summarization-worker.ts": 620,
   "src/tools/retrieval/turn-tool-retrieval.ts": 510
  },
  "brandCritical": 0,

@@ -1,7 +1,7 @@
 {
   "name": "Ferni",
   "tagline": "The friend who actually listens",
-  "description": "Six brilliant minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon. Better than human.",
+  "description": "Six brilliant minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon.",
   "url": "https://ferni.ai",
   "appUrl": "https://app.ferni.ai",
   "phone": "1 (888) 598-3952",
@@ -9,7 +9,7 @@
   "email": "hello@ferni.ai",
 
   "brand": {
-    "promise": "Better than human.",
+    "promise": "A friend who actually listens.",
     "voice": "warm, grounded, wise, present, human",
     "forbiddenWords": [
       "chatbot",
@@ -278,7 +278,7 @@
   },
 
   "seo": {
-    "title": "Ferni - Your AI Life Coach | Better Than Human",
+    "title": "Ferni - A Friend Who Actually Listens",
     "description": "Meet Ferni: six brilliant AI minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon. Free while in early access.",
     "keywords": [
       "AI life coach",

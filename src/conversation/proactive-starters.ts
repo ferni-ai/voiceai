@@ -19,11 +19,12 @@ import {
   type ContentContext,
 } from '../services/llm-dynamic-content.js';
 import type { UserProfile } from '../types/user-profile.js';
+import { firstNameOf } from '../utils/caller-name.js';
 import { getLogger } from '../utils/safe-logger.js';
 
 import { seededPick } from './utils/random-generator.js';
-
 const log = getLogger();
+const spokenName = (raw?: string): string => (raw ? (firstNameOf(raw) ?? raw.trim()) : '');
 
 // ============================================================================
 // TYPES
@@ -329,14 +330,13 @@ function generateReturningRecentOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const userName = context.userName || '';
-  const nameStr = userName ? `${userName}! ` : '';
+  const userName = spokenName(context.userName);
 
   const greetings = [
-    `<emotion value="happy"/><break time="200ms"/>${nameStr}Back already? <break time="150ms"/>Good to see you again.`,
-    `<break time="200ms"/>Hey ${nameStr}again! <break time="150ms"/>What's up?`,
-    `<emotion value="happy"/><break time="200ms"/>${nameStr}You're back! <break time="150ms"/>What's going on?`,
-    `<break time="200ms"/>Oh! <break time="150ms"/>${nameStr}<break time="100ms"/>Good to see you again so soon.`,
+    `<emotion value="happy"/><break time="200ms"/>${userName ? `Hey ${userName}, back` : 'Back'} already? <break time="150ms"/>Good to see you again.`,
+    `<break time="200ms"/>${userName ? `Hey ${userName}, good` : 'Hey, good'} to see you again. <break time="150ms"/>What's up?`,
+    `<emotion value="happy"/><break time="200ms"/>${userName ? `Hey ${userName}, you're` : "You're"} back. <break time="150ms"/>What's going on?`,
+    `<break time="200ms"/>${userName ? `Hey ${userName}, good` : 'Good'} to see you again so soon.`,
   ];
 
   const greeting = seededPick(`${Date.now()}:342`, greetings) ?? greetings[0];
@@ -353,7 +353,7 @@ function generateReturningFamiliarOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const { userName } = context;
+  const userName = spokenName(context.userName);
   const daysSince = context.lastConversationDate
     ? daysSinceLastConversation(context.lastConversationDate)
     : 1;
@@ -364,9 +364,9 @@ function generateReturningFamiliarOpener(
 
   if (userName) {
     const greetings = [
-      `<emotion value="happy"/><break time="200ms"/>${userName}! <break time="150ms"/>Good to hear from you again.`,
-      `<break time="200ms"/>Hey ${userName}! <break time="150ms"/>How've you been since ${timeRef}?`,
-      `<emotion value="affectionate"/><break time="200ms"/>${userName}, <break time="150ms"/>welcome back! <break time="100ms"/>How are things?`,
+      `<emotion value="happy"/><break time="200ms"/>Hey ${userName}, good to hear from you again.`,
+      `<break time="200ms"/>Hey ${userName}, how've you been since ${timeRef}?`,
+      `<emotion value="affectionate"/><break time="200ms"/>Hey ${userName}, welcome back. <break time="100ms"/>How are things?`,
     ];
     greeting = seededPick(`${Date.now()}:371`, greetings) ?? greetings[0];
   } else {
@@ -390,7 +390,7 @@ function generateReconnectOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const { userName } = context;
+  const userName = spokenName(context.userName);
   const daysSince = context.lastConversationDate
     ? daysSinceLastConversation(context.lastConversationDate)
     : 30;
@@ -401,9 +401,9 @@ function generateReconnectOpener(
 
   if (userName) {
     const greetings = [
-      `<emotion value="happy"/><break time="200ms"/>${userName}! <break time="150ms"/>It's been ${timeRef}. <break time="100ms"/>How have you been?`,
-      `<break time="200ms"/>Well! <break time="150ms"/>${userName}! <break time="100ms"/>I was hoping you'd come back.`,
-      `<emotion value="affectionate"/><break time="200ms"/>${userName}, <break time="150ms"/>so good to hear from you again. <break time="100ms"/>What's new?`,
+      `<emotion value="happy"/><break time="200ms"/>Hey ${userName}, it's been ${timeRef}. <break time="100ms"/>How have you been?`,
+      `<break time="200ms"/>Hey ${userName}, I was hoping you'd come back.`,
+      `<emotion value="affectionate"/><break time="200ms"/>Hey ${userName}, so good to hear from you again. <break time="100ms"/>What's new?`,
     ];
     greeting = seededPick(`${Date.now()}:408`, greetings) ?? greetings[0];
   } else {
@@ -426,8 +426,8 @@ function generateMemoryCallbackOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const userName = context.userName || '';
-  const nameStr = userName ? `${userName}, ` : '';
+  const userName = spokenName(context.userName);
+  const hey = userName ? `Hey ${userName},` : 'Hey,';
 
   let greeting: string;
   let followUp: string | undefined;
@@ -435,23 +435,23 @@ function generateMemoryCallbackOpener(
   // Reference goals
   if (context.goals && context.goals.length > 0) {
     const goal = context.goals[0];
-    greeting = `<emotion value="happy"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>Good to see you.`;
+    greeting = `<emotion value="happy"/><break time="200ms"/>${hey} good to see you.`;
     followUp = `<break time="200ms"/>I was thinking about your ${goal.name || goal.type} goal. <break time="150ms"/>How's that coming along?`;
   }
   // Reference concerns
   else if (context.primaryConcerns && context.primaryConcerns.length > 0) {
     const concern = context.primaryConcerns[0];
-    greeting = `<emotion value="affectionate"/><break time="200ms"/>${nameStr}Welcome back!`;
+    greeting = `<emotion value="affectionate"/><break time="200ms"/>${userName ? `Hey ${userName}, welcome` : 'Welcome'} back.`;
     followUp = `<break time="200ms"/>I remember you mentioned ${concern}. <break time="150ms"/>How are things going with that?`;
   }
   // Reference last conversation
   else if (context.lastConversationSummary) {
-    greeting = `<emotion value="happy"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>Good to hear from you.`;
+    greeting = `<emotion value="happy"/><break time="200ms"/>${hey} good to hear from you.`;
     followUp = `<break time="200ms"/>Last time we talked about ${context.lastConversationSummary.split('.')[0].toLowerCase()}. <break time="150ms"/>Any updates?`;
   }
   // Fallback
   else {
-    greeting = `<emotion value="happy"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>Good to see you again.`;
+    greeting = `<emotion value="happy"/><break time="200ms"/>${hey} good to see you again.`;
   }
 
   return {
@@ -467,14 +467,14 @@ function generateThreadContinuityOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const userName = context.userName || '';
-  const nameStr = userName ? `${userName}, ` : '';
+  const userName = spokenName(context.userName);
+  const hey = userName ? `Hey ${userName},` : 'Hey,';
 
   const question = context.openQuestions?.[0] || 'what we discussed';
 
   const greetings = [
-    `<emotion value="curious"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>I've been curious—<break time="100ms"/>did you figure out ${question}?`,
-    `<break time="200ms"/>${nameStr}Welcome back! <break time="150ms"/>I was wondering how things went with ${question}.`,
+    `<emotion value="curious"/><break time="200ms"/>${hey} I've been curious—<break time="100ms"/>did you figure out ${question}?`,
+    `<break time="200ms"/>${userName ? `Hey ${userName}, welcome` : 'Welcome'} back. <break time="150ms"/>I was wondering how things went with ${question}.`,
     `<emotion value="happy"/><break time="200ms"/>Hey! <break time="150ms"/>Before we start—<break time="100ms"/>what happened with ${question}?`,
   ];
 
@@ -494,7 +494,7 @@ function generateTimeAwareOpener(
 ): ConversationOpener {
   const time = getTimeOfDay();
   const day = getDayOfWeek();
-  const userName = context.userName || '';
+  const userName = spokenName(context.userName);
   const nameStr = userName ? `, ${userName}` : '';
 
   let greeting: string;
@@ -530,7 +530,7 @@ function generateTimeAwareOpener(
     ];
     greeting = seededPick(`${Date.now()}:531`, greetings) ?? greetings[0];
   } else {
-    greeting = `<break time="200ms"/>Hey${nameStr}! <break time="150ms"/>What's going on?`;
+    greeting = `<break time="200ms"/>${userName ? `Hey ${userName}, what's` : "Hey, what's"} going on?`;
   }
 
   return {
@@ -546,7 +546,7 @@ function generateSeasonalOpener(
   context: OpenerContext
 ): ConversationOpener {
   const season = getSeason();
-  const userName = context.userName || '';
+  const userName = spokenName(context.userName);
   const nameStr = userName ? `, ${userName}` : '';
 
   const seasonalGreetings: Record<string, string[]> = {
@@ -579,13 +579,13 @@ function generateCalendarAwareOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const userName = context.userName || '';
-  const nameStr = userName ? `${userName}, ` : '';
+  const userName = spokenName(context.userName);
+  const hey = userName ? `Hey ${userName},` : 'Hey,';
   const event = context.upcomingEvents?.[0] || 'something coming up';
 
   const greetings = [
-    `<emotion value="curious"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>I noticed you have ${event} coming up. <break time="100ms"/>How are you feeling about it?`,
-    `<break time="200ms"/>${nameStr}Welcome! <break time="150ms"/>With ${event} approaching, <break time="100ms"/>what's on your mind?`,
+    `<emotion value="curious"/><break time="200ms"/>${hey} I noticed you have ${event} coming up. <break time="100ms"/>How are you feeling about it?`,
+    `<break time="200ms"/>${userName ? `Hey ${userName}, welcome` : 'Welcome'} back. <break time="150ms"/>With ${event} approaching, <break time="100ms"/>what's on your mind?`,
   ];
 
   const greeting = seededPick(`${Date.now()}:591`, greetings) ?? greetings[0];
@@ -608,8 +608,8 @@ function generateIntentionFollowupOpener(
   persona: PersonaConfig,
   context: OpenerContext
 ): ConversationOpener {
-  const userName = context.userName || '';
-  const nameStr = userName ? `${userName}` : '';
+  const userName = spokenName(context.userName);
+  const hey = userName ? `Hey ${userName},` : 'Hey,';
 
   // Find the most relevant intention to follow up on
   const intention = context.pendingIntentions?.[0];
@@ -632,22 +632,22 @@ function generateIntentionFollowupOpener(
   if (hoursSince < 24) {
     // Recent intention - casual follow-up
     greetings = [
-      `<emotion value="curious"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>How did it go with ${intentionText}?`,
-      `<break time="200ms"/>${nameStr}! <break time="150ms"/>Did you end up ${intention.intention.startsWith('call') ? 'calling' : 'doing that thing with'} ${intentionText}?`,
-      `<emotion value="happy"/><break time="200ms"/>Hey! <break time="150ms"/>I was thinking about you—<break time="100ms"/>how'd ${intentionText} go?`,
+      `<emotion value="curious"/><break time="200ms"/>${hey} how did it go with ${intentionText}?`,
+      `<break time="200ms"/>${hey} did you end up ${intention.intention.startsWith('call') ? 'calling' : 'doing that thing with'} ${intentionText}?`,
+      `<emotion value="happy"/><break time="200ms"/>Hey, I was thinking about you—<break time="100ms"/>how'd ${intentionText} go?`,
     ];
   } else if (hoursSince < 72) {
     // Few days - more direct follow-up
     greetings = [
-      `<emotion value="curious"/><break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>I've been curious—<break time="100ms"/>what happened with ${intentionText}?`,
-      `<break time="200ms"/>${nameStr}! <break time="150ms"/>Remember when you mentioned ${intentionText}? <break time="100ms"/>How'd that turn out?`,
-      `<emotion value="affectionate"/><break time="200ms"/>Hey! <break time="150ms"/>I keep thinking about ${intentionText}. <break time="100ms"/>Any update?`,
+      `<emotion value="curious"/><break time="200ms"/>${hey} I've been curious—<break time="100ms"/>what happened with ${intentionText}?`,
+      `<break time="200ms"/>${hey} remember when you mentioned ${intentionText}? <break time="100ms"/>How'd that turn out?`,
+      `<emotion value="affectionate"/><break time="200ms"/>Hey, I keep thinking about ${intentionText}. <break time="100ms"/>Any update?`,
     ];
   } else {
     // Longer time - gentle check-in
     greetings = [
-      `<break time="200ms"/>Hey ${nameStr}! <break time="150ms"/>You mentioned ${intentionText} a while back. <break time="100ms"/>How's that going?`,
-      `<emotion value="affectionate"/><break time="200ms"/>${nameStr}! <break time="150ms"/>I was thinking about that thing with ${intentionText}. <break time="100ms"/>Did it work out?`,
+      `<break time="200ms"/>${hey} you mentioned ${intentionText} a while back. <break time="100ms"/>How's that going?`,
+      `<emotion value="affectionate"/><break time="200ms"/>${hey} I was thinking about that thing with ${intentionText}. <break time="100ms"/>Did it work out?`,
     ];
   }
 

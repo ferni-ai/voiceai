@@ -13,7 +13,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -403,10 +402,7 @@ export async function saveSpecialDate(
     // Invalidate cache
     dateCache.delete(userId);
 
-    log.info(
-      { userId, contactName: specialDate.contactName, dateType: specialDate.dateType },
-      'Saved special date'
-    );
+    log.info({ userId, dateType: specialDate.dateType }, 'Saved special date');
   } catch (error) {
     log.error({ error: String(error) }, 'Failed to save special date');
     throw error;
@@ -423,7 +419,5 @@ export async function listSpecialDates(userId: string): Promise<SpecialDate[]> {
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(specialDatesAwarenessBuilder);
 
 export default specialDatesAwarenessBuilder;
