@@ -18,7 +18,6 @@ export {
   type SMSDeliveryConfig,
   type SMSMessage,
   type SMSDeliveryResult,
-  type DeliveryRecord as SMSDeliveryRecord,
 } from './sms-delivery.js';
 
 // Email Delivery
@@ -31,7 +30,6 @@ export {
   generatePlainText,
   type EmailMessage,
   type EmailDeliveryResult,
-  type EmailDeliveryRecord,
   type EmailAttachment,
 } from './email-delivery.js';
 

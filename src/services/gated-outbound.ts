@@ -9,15 +9,12 @@
 
 export {
   dialGatedSipParticipant,
-  endGatedTwilioCall,
-  generatePersonaEmailHTML,
   getAppEmailTransportInfo,
   initiateGatedTwilioCall,
   isEmailDeliveryAvailable,
   isTwilioSmsConfigured,
   sendGatedAppEmail,
   sendGatedEmail,
-  sendGatedSms,
   sendGatedTwilioMessage,
   sendGatedVerificationCode,
 } from './outreach/delivery/index.js';

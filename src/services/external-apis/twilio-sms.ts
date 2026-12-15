@@ -201,7 +201,7 @@ export interface TwilioRestCredentials {
 }
 
 /** Sends an SMS or MMS directly via Twilio's Messages REST endpoint (official sms-send owner). */
-export async function postTwilioRestMessage(
+async function postTwilioRestMessage(
   params: {
     to: string;
     body: string;
@@ -241,7 +241,7 @@ export async function postTwilioRestMessage(
 }
 
 /** Initiates an outbound call via Twilio's Calls REST endpoint (official Twilio gateway). */
-export async function postTwilioRestCall(
+async function postTwilioRestCall(
   params: {
     to: string;
     twiml?: string;
@@ -290,7 +290,7 @@ export async function postTwilioRestCall(
 }
 
 /** Updates an existing Twilio call status (e.g. hanging up a conference leg). */
-export async function updateTwilioRestCallStatus(
+async function updateTwilioRestCallStatus(
   params: {
     callSid: string;
     status: 'completed' | 'canceled';
