@@ -346,7 +346,8 @@ export async function executeTool(
     if (pred && pred.confidence >= SPECULATIVE_PREFETCH_MIN_CONFIDENCE && pred.toolId.toLowerCase() !== fn.toLowerCase() && isSpeculativePrefetchEligible(pred.toolId)) {
       void speculativePrefetcher.prefetch({
         sessionId: ctx.sessionId, toolName: pred.toolId, args: {}, confidence: pred.confidence,
-        interimTranscript: ctx.inputText, signal: ctx.signal, executor: async () => routeToTool(pred.toolId, {}, ctx),
+        interimTranscript: ctx.inputText, signal: ctx.signal,
+        executor: async (prefetchSignal) => routeToTool(pred.toolId, {}, { ...ctx, signal: prefetchSignal }),
       });
     }
   }

@@ -228,4 +228,51 @@ describe('speculative-prefetch', () => {
     expect(checkToolCache(sessionId, 'getWeatherForecast', { city: 'Austin' }).hit).toBe(false);
     clearSessionToolCache(sessionId);
   });
+
+  it('cleans up inFlight entry if executor throws synchronously and resolves promptly on abort', async () => {
+    const cacheSet = vi.fn();
+    const prefetcher = createSpeculativePrefetcher({ cache: { set: cacheSet } });
+
+    const syncBoom = vi.fn(() => {
+      throw new Error('sync explosion');
+    });
+    const failed = await prefetcher.prefetch({
+      sessionId: 'sess-sync',
+      toolName: 'getNews',
+      args: { topic: 'tech' },
+      confidence: 0.91,
+      executor: syncBoom,
+    });
+    expect(failed).toEqual({ status: 'failed' });
+    expect(prefetcher.getInFlightCount('sess-sync')).toBe(0);
+
+    // Subsequent prefetch with the exact same key succeeds (no leaked dead entry)
+    const recovered = await prefetcher.prefetch({
+      sessionId: 'sess-sync',
+      toolName: 'getNews',
+      args: { topic: 'tech' },
+      confidence: 0.91,
+      executor: async () => ['Headline A'],
+    });
+    expect(recovered).toEqual({ status: 'cached' });
+
+    // Hung executor ignoring signal resolves immediately when external signal aborts
+    const controller = new AbortController();
+    const hung = prefetcher.prefetch({
+      sessionId: 'sess-hung',
+      toolName: 'getReminders',
+      args: {},
+      confidence: 0.95,
+      signal: controller.signal,
+      executor: () =>
+        new Promise(() => {
+          /* intentionally ignores signal */
+        }),
+    });
+    expect(prefetcher.getInFlightCount('sess-hung')).toBe(1);
+    controller.abort();
+    const aborted = await hung;
+    expect(aborted.status).toBe('aborted');
+    expect(prefetcher.getInFlightCount('sess-hung')).toBe(0);
+  });
 });

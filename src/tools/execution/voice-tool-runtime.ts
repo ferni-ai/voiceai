@@ -16,6 +16,7 @@ import {
   normalizeEmotion,
   safeArgsKey,
   sanitizeToolOutput,
+  scopedCacheKey,
   selectProcessOnlyCue,
   type PresenceCue,
   type VoiceToolRunOutcome,
@@ -51,7 +52,7 @@ interface RunCfg {
   stillHereCueMs: number;
   maxChars: number;
   startTime: number;
-  argsKey: string;
+  cacheKey: string | null;
   presenceCtx: PresenceCtx;
 }
 const abortedOutcome = (durationMs: number): VoiceToolRunOutcome => ({
@@ -71,10 +72,14 @@ function emitCue(
     isInit ? cfg.initialCueMs : cfg.stillHereCueMs,
     Date.now() - cfg.startTime
   );
-  cb({
-    text: selectProcessOnlyCue(isInit ? 'initial' : 'stillHere', cfg.presenceCtx, elapsed),
-    stage,
-  });
+  try {
+    cb({
+      text: selectProcessOnlyCue(isInit ? 'initial' : 'stillHere', cfg.presenceCtx, elapsed),
+      stage,
+    });
+  } catch {
+    // Presence cue callbacks are best-effort and must never fail tool execution
+  }
 }
 
 function finalizeSuccess(
@@ -90,7 +95,7 @@ function finalizeSuccess(
   if (req.domain && !usedFallback) {
     circuitBreaker.recordLatency(req.domain, durationMs);
     circuitBreaker.recordSuccess(req.domain);
-    if (cacheable) toolCache.set(req.toolName, cfg.argsKey, result, req.domain);
+    if (cacheable && cfg.cacheKey) toolCache.set(req.toolName, cfg.cacheKey, result, req.domain);
   }
   const timingContext = finishSlowCompletion(
     req.toolName,
@@ -135,6 +140,7 @@ async function runCore(
       updateAt: cfg.stillHereCueMs,
       hardTimeout,
       signal,
+      disableGlobalCache: true,
     });
     const durationMs = Date.now() - cfg.startTime;
     if (prog.aborted) return abortedOutcome(durationMs);
@@ -143,7 +149,7 @@ async function runCore(
     }
     if (domain) circuitBreaker.recordFailure(domain);
     const err = prog.error || 'Tool failed';
-    return buildFallbackOutcome(req, cfg.argsKey, durationMs, cfg.maxChars, err);
+    return buildFallbackOutcome(req, cfg.cacheKey, durationMs, cfg.maxChars, err);
   }
 
   const timers = onPresenceCue
@@ -189,9 +195,10 @@ export function createVoiceToolRuntime(options: VoiceToolRuntimeOptions = {}): V
     const maxChars = req.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
     if (req.signal?.aborted) return abortedOutcome(0);
     const argsKey = safeArgsKey(req.args);
+    const cacheKey = scopedCacheKey(req.sessionId, req.args);
     if (req.domain && (circuitBreaker.shouldSkip(req.domain) || req.isExternalHealthy === false)) {
       const msg = `Service '${req.domain}' is unavailable`;
-      return buildFallbackOutcome(req, argsKey, Date.now() - startTime, maxChars, msg, true);
+      return buildFallbackOutcome(req, cacheKey, Date.now() - startTime, maxChars, msg, true);
     }
 
     const mutating = isMutatingTool(req.toolName);
@@ -221,18 +228,32 @@ export function createVoiceToolRuntime(options: VoiceToolRuntimeOptions = {}): V
       startTime,
       userEmotion: normalizeEmotion(req.callerEmotion),
     };
-    const cfg: RunCfg = { initialCueMs, stillHereCueMs, maxChars, startTime, argsKey, presenceCtx };
+    const cfg: RunCfg = {
+      initialCueMs,
+      stillHereCueMs,
+      maxChars,
+      startTime,
+      cacheKey,
+      presenceCtx,
+    };
     const promise = runCore(req, mutating, cfg);
     if (!useIdem) return promise;
 
     const store = getStore(req.sessionId);
     if (store.size >= MAX_ENTRIES) store.delete(store.keys().next().value as string);
     store.set(idemKey, { status: 'in_flight', ts: Date.now(), promise });
-    const outcome = await promise;
-    if (outcome.success)
-      store.set(idemKey, { status: 'done', ts: Date.now(), result: outcome.result });
-    else store.delete(idemKey);
-    return outcome;
+    try {
+      const outcome = await promise;
+      if (outcome.success) {
+        store.set(idemKey, { status: 'done', ts: Date.now(), result: outcome.result });
+      } else {
+        store.delete(idemKey);
+      }
+      return outcome;
+    } catch (err) {
+      store.delete(idemKey);
+      throw err;
+    }
   };
 
   return { execute, clearSession: (sessionId: string) => stores.delete(sessionId) };

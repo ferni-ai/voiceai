@@ -161,26 +161,56 @@ export function createSpeculativePrefetcher(
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     const startedAt = Date.now();
-    const promise: Promise<SpeculativePrefetchOutcome> = (async () => {
+    let onInternalAbort: (() => void) | undefined;
+    const abortSentinel = Symbol('prefetch_aborted');
+    const internalAbortPromise = new Promise<typeof abortSentinel>((resolve) => {
+      if (controller.signal.aborted) {
+        resolve(abortSentinel);
+        return;
+      }
+      onInternalAbort = () => resolve(abortSentinel);
+      controller.signal.addEventListener('abort', onInternalAbort, { once: true });
+    });
+
+    let finish!: (outcome: SpeculativePrefetchOutcome) => void;
+    const promise = new Promise<SpeculativePrefetchOutcome>((resolve) => {
+      finish = resolve;
+    });
+    inFlight.set(key, { key, sessionId, tokens: tokenize(interimTranscript), controller, promise });
+
+    void (async () => {
       try {
-        const result = await executor(controller.signal);
-        if (controller.signal.aborted) return { status: 'aborted', reason: 'aborted_before_cache' };
-        if (Date.now() - startedAt > ttlMs) return { status: 'skipped', reason: 'ttl_exceeded' };
-        if (result == null) return { status: 'skipped', reason: 'empty_result' };
+        const execPromise = Promise.resolve(executor(controller.signal));
+        execPromise.catch(() => undefined);
+        const result = await Promise.race([execPromise, internalAbortPromise]);
+        if (result === abortSentinel || controller.signal.aborted) {
+          finish({ status: 'aborted', reason: 'aborted_before_cache' });
+          return;
+        }
+        if (Date.now() - startedAt > ttlMs) {
+          finish({ status: 'skipped', reason: 'ttl_exceeded' });
+          return;
+        }
+        if (result == null) {
+          finish({ status: 'skipped', reason: 'empty_result' });
+          return;
+        }
         options.cache.set(sessionId, toolName, args, result, ttlMs);
         log.debug({ sessionId, toolName, ttlMs }, 'Speculative prefetch populated cache');
-        return { status: 'cached' };
+        finish({ status: 'cached' });
       } catch {
-        return controller.signal.aborted
-          ? { status: 'aborted', reason: 'aborted_during_execution' }
-          : { status: 'failed' };
+        finish(
+          controller.signal.aborted
+            ? { status: 'aborted', reason: 'aborted_during_execution' }
+            : { status: 'failed' }
+        );
       } finally {
         signal?.removeEventListener('abort', onAbort);
+        if (onInternalAbort) controller.signal.removeEventListener('abort', onInternalAbort);
         if (inFlight.get(key)?.controller === controller) inFlight.delete(key);
       }
     })();
 
-    inFlight.set(key, { key, sessionId, tokens: tokenize(interimTranscript), controller, promise });
     return promise;
   };
 

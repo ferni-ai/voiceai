@@ -171,13 +171,14 @@ export async function executeWithProgressiveFeedback<T>(
   };
 
   const category = toolConfig.cacheCategory || 'default';
-  const { signal } = fullConfig;
+  const { signal, disableGlobalCache } = fullConfig;
+  const cacheKey = fullConfig.cacheKey ?? 'default-query';
   if (signal?.aborted) return abortedResult<T>(0);
 
   // Check circuit breaker first
   if (circuitBreaker.shouldSkip(toolName)) {
     log.info({ toolName }, 'Circuit open, using cache fallback');
-    const cached = toolCache.get<T>(toolName, 'default-query');
+    const cached = disableGlobalCache ? null : toolCache.get<T>(toolName, cacheKey);
     if (cached) {
       return {
         success: true,
@@ -265,8 +266,8 @@ export async function executeWithProgressiveFeedback<T>(
     circuitBreaker.recordSuccess(toolName);
 
     // Cache the result
-    if (toolConfig.cacheCategory) {
-      toolCache.set(toolName, 'default-query', result as T, toolConfig.cacheCategory);
+    if (!disableGlobalCache && toolConfig.cacheCategory) {
+      toolCache.set(toolName, cacheKey, result as T, toolConfig.cacheCategory);
     }
 
     log.debug({ toolName, latency, acknowledged, updated }, 'Tool execution completed');
@@ -310,8 +311,15 @@ async function handleTimeout<T>(
   const latency = Date.now() - startTime;
 
   // Strategy 1: Try cache
-  if (config.fallbackStrategy === 'cache' || config.fallbackStrategy === 'partial') {
-    const cached = toolCache.getWithStaleness<T>(toolName, 'default-query', config.cacheMaxAge);
+  if (
+    !config.disableGlobalCache &&
+    (config.fallbackStrategy === 'cache' || config.fallbackStrategy === 'partial')
+  ) {
+    const cached = toolCache.getWithStaleness<T>(
+      toolName,
+      config.cacheKey ?? 'default-query',
+      config.cacheMaxAge
+    );
 
     if (cached && cached.freshness !== 'expired') {
       // Send apology if we're serving stale data

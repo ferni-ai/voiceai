@@ -3,6 +3,7 @@
  * @module tools/execution/tool-output-guard
  */
 
+import { createHash } from 'node:crypto';
 import {
   generateToolTimingContext,
   selectPresenceFeedback,
@@ -78,20 +79,31 @@ function sanitizeNode(value: unknown, seen: WeakSet<object>, depth: number, max:
   if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
   if (typeof value === 'string') return cleanStr(value, max);
   if (typeof value !== 'object') return cleanStr(String(value), max);
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '[invalid-date]' : value.toISOString();
+  }
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return `[binary:${value.byteLength}B]`;
+  }
   if (depth >= MAX_SANITIZE_DEPTH) return '[max-depth]';
   if (seen.has(value)) return '[circular]';
   seen.add(value);
-  if (Array.isArray(value))
-    return value.slice(0, 100).map((i) => sanitizeNode(i, seen, depth + 1, max));
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(value as Record<string, unknown>).slice(0, 100)) {
-    try {
-      out[k] = sanitizeNode((value as Record<string, unknown>)[k], seen, depth + 1, max);
-    } catch {
-      out[k] = '[unreadable]';
+  try {
+    if (Array.isArray(value)) {
+      return value.slice(0, 100).map((i) => sanitizeNode(i, seen, depth + 1, max));
     }
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(value as Record<string, unknown>).slice(0, 100)) {
+      try {
+        out[k] = sanitizeNode((value as Record<string, unknown>)[k], seen, depth + 1, max);
+      } catch {
+        out[k] = '[unreadable]';
+      }
+    }
+    return out;
+  } finally {
+    seen.delete(value);
   }
-  return out;
 }
 
 /** Bound and sanitize raw tool output so oversized or malformed payloads never stall the LLM. */
@@ -137,6 +149,15 @@ export function safeArgsKey(args: Record<string, unknown>): string {
   }
 }
 
+export function scopedCacheKey(
+  sessionId: string | undefined,
+  args: Record<string, unknown>
+): string | null {
+  if (!sessionId || sessionId === 'unknown') return null;
+  const hash = createHash('sha256').update(safeArgsKey(args)).digest('hex').slice(0, 16);
+  return `${sessionId}:${hash}`;
+}
+
 export function selectProcessOnlyCue(
   phase: 'initial' | 'stillHere' | 'completion',
   ctx: PresenceExecutionContext,
@@ -153,13 +174,13 @@ export function selectProcessOnlyCue(
 
 export function buildFallbackOutcome(
   req: VoiceToolRunRequest,
-  argsKey: string,
+  cacheKey: string | null,
   durationMs: number,
   maxChars: number,
   error: string,
   circuitOpen?: boolean
 ): VoiceToolRunOutcome {
-  const stale = toolCache.getWithStaleness(req.toolName, argsKey);
+  const stale = cacheKey ? toolCache.getWithStaleness(req.toolName, cacheKey) : null;
   if (stale && stale.freshness !== 'expired') {
     const result = sanitizeToolOutput(stale.data, maxChars);
     return { success: true, result, durationMs, fromFallback: true, circuitOpen };
@@ -178,8 +199,12 @@ export function finishSlowCompletion(
   onPresenceCue?: (cue: PresenceCue) => void
 ): ToolTimingContext | undefined {
   if (onPresenceCue && emittedInitial) {
-    const text = selectProcessOnlyCue('completion', presenceCtx, durationMs);
-    onPresenceCue({ text, stage: 'complete' });
+    try {
+      const text = selectProcessOnlyCue('completion', presenceCtx, durationMs);
+      onPresenceCue({ text, stage: 'complete' });
+    } catch {
+      // Presence cue callbacks are best-effort and must never fail tool completion
+    }
   }
   return durationMs >= initialCueMs ? generateToolTimingContext(toolName, durationMs) : undefined;
 }

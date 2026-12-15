@@ -33,6 +33,12 @@ export interface ProgressiveExecutionConfig {
 
   /** Optional AbortSignal to cancel read-only execution cleanly (e.g. caller barge-in) */
   signal?: AbortSignal;
+
+  /** Optional cache key override (avoids shared 'default-query' across callers) */
+  cacheKey?: string;
+
+  /** Disable global toolCache reads/writes when caller manages session-scoped caching */
+  disableGlobalCache?: boolean;
 }
 
 /**

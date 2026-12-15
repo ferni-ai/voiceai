@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { circuitBreaker } from '../circuit-breaker.js';
 import { toolCache } from '../tool-cache.js';
-import { isMutatingTool, sanitizeToolOutput } from '../tool-output-guard.js';
+import { isMutatingTool, sanitizeToolOutput, scopedCacheKey } from '../tool-output-guard.js';
 import { createVoiceToolRuntime, type PresenceCue } from '../voice-tool-runtime.js';
 import { executeTool } from '../../../agents/shared/tool-dispatcher.js';
 import { resetToolResponseCache } from '../../../services/performance/tool-response-cache.js';
@@ -338,6 +338,166 @@ describe('voice-tool-runtime', () => {
       expect(boundedObj._truncated).toBe(true);
       expect(boundedObj.originalLength).toBeGreaterThan(150);
       expect(boundedObj.preview.length).toBe(150);
+    });
+
+    it('preserves Date instances, bounds Buffer/ArrayBuffer, and keeps shared DAG refs intact', () => {
+      const validDate = new Date('2026-12-15T12:00:00.000Z');
+      const invalidDate = new Date('not-a-valid-date');
+      const sharedLoc = { city: 'Austin', state: 'TX' };
+      const payload = {
+        at: validDate,
+        broken: invalidDate,
+        buf: Buffer.from('hello'),
+        bytes: new Uint8Array(12),
+        rawBuf: new ArrayBuffer(8),
+        today: sharedLoc,
+        tomorrow: sharedLoc,
+      };
+      const out = sanitizeToolOutput(payload) as Record<string, unknown>;
+      expect(out.at).toBe('2026-12-15T12:00:00.000Z');
+      expect(out.broken).toBe('[invalid-date]');
+      expect(out.buf).toBe('[binary:5B]');
+      expect(out.bytes).toBe('[binary:12B]');
+      expect(out.rawBuf).toBe('[binary:8B]');
+      expect(out.today).toEqual({ city: 'Austin', state: 'TX' });
+      expect(out.tomorrow).toEqual({ city: 'Austin', state: 'TX' });
+    });
+  });
+
+  describe('cross-caller cache isolation, PII-safe keys, and callback resilience', () => {
+    it('isolates toolCache per session with SHA-256 hashed keys and skips unknown sessions', async () => {
+      const runtime = createVoiceToolRuntime();
+      const piiArgs = { query: 'Dr. Patel cardiology 555-0199' };
+
+      const keyA = scopedCacheKey('sess-alice', piiArgs);
+      expect(keyA).toMatch(/^sess-alice:[0-9a-f]{16}$/);
+      expect(keyA).not.toContain('Patel');
+      expect(keyA).not.toContain('555-0199');
+      expect(scopedCacheKey('unknown', piiArgs)).toBeNull();
+      expect(scopedCacheKey('', piiArgs)).toBeNull();
+
+      // Caller A caches private calendar result
+      const setSpy = vi.spyOn(toolCache, 'set');
+      await runtime.execute({
+        sessionId: 'sess-alice',
+        toolName: 'getCalendarToday',
+        args: piiArgs,
+        domain: 'calendar',
+        executor: async () => ({ secret: 'Alice oncology appointment' }),
+      });
+      expect(setSpy).toHaveBeenCalledWith(
+        'getCalendarToday',
+        keyA,
+        { secret: 'Alice oncology appointment' },
+        'calendar'
+      );
+      setSpy.mockRestore();
+
+      // Open calendar circuit -> Caller B with identical args MUST NOT see Alice's cache
+      for (let i = 0; i < 3; i++) circuitBreaker.recordFailure('calendar');
+      expect(circuitBreaker.getState('calendar').state).toBe('open');
+
+      const bobResult = await runtime.execute({
+        sessionId: 'sess-bob',
+        toolName: 'getCalendarToday',
+        args: piiArgs,
+        domain: 'calendar',
+        fallbackValue: 'Calendar unavailable',
+        executor: async () => ({ secret: 'should not run' }),
+      });
+      expect(bobResult.success).toBe(false);
+      expect(bobResult.circuitOpen).toBe(true);
+      expect(bobResult.result).toBe('Calendar unavailable');
+
+      // Unknown session never reads or writes global toolCache
+      const unknownResult = await runtime.execute({
+        sessionId: 'unknown',
+        toolName: 'getCalendarToday',
+        args: piiArgs,
+        domain: 'calendar',
+        fallbackValue: 'Calendar unavailable',
+        executor: async () => ({ secret: 'should not run' }),
+      });
+      expect(unknownResult.success).toBe(false);
+      expect(unknownResult.result).toBe('Calendar unavailable');
+    });
+
+    it('never bleeds getCalendarEvents across callers through progressive-executor default-query cache', async () => {
+      const runtime = createVoiceToolRuntime();
+      await runtime.execute({
+        sessionId: 'sess-caller-a',
+        toolName: 'getCalendarEvents',
+        args: { range: 'today' },
+        domain: 'calendar',
+        executor: async () => [{ title: 'Caller A private therapy' }],
+      });
+      // progressive-executor must NOT have written under shared 'default-query'
+      expect(toolCache.get('getCalendarEvents', 'default-query')).toBeNull();
+
+      // Caller B hits upstream error -> must NEVER receive Caller A's events
+      const callerB = await runtime.execute({
+        sessionId: 'sess-caller-b',
+        toolName: 'getCalendarEvents',
+        args: { range: 'today' },
+        domain: 'calendar',
+        fallbackValue: 'No calendar access',
+        executor: async () => {
+          throw new Error('upstream 503');
+        },
+      });
+      expect(callerB.success).toBe(false);
+      expect(callerB.result).toBe('No calendar access');
+    });
+
+    it('survives throwing onPresenceCue callbacks and clears idempotency state on failure', async () => {
+      const runtime = createVoiceToolRuntime();
+      let resolveSlow!: (v: unknown) => void;
+      const slowWrite = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveSlow = resolve;
+          })
+      );
+
+      const pending = runtime.execute({
+        sessionId: 'sess-cue-throw',
+        toolName: 'saveReminder',
+        args: { title: 'Take vitamins' },
+        onPresenceCue: () => {
+          throw new Error('TTS socket closed');
+        },
+        executor: slowWrite,
+      });
+
+      await vi.advanceTimersByTimeAsync(900);
+      resolveSlow({ id: 'rem-9' });
+      const ok = await pending;
+      expect(ok.success).toBe(true);
+      expect(ok.result).toEqual({ id: 'rem-9' });
+
+      // Failed mutating tool clears in_flight idempotency entry so retry succeeds
+      const flaky = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('transient write failure'))
+        .mockResolvedValueOnce({ id: 'rem-10' });
+      const failOnce = await runtime.execute({
+        sessionId: 'sess-cue-throw',
+        toolName: 'saveReminder',
+        args: { title: 'Book dentist' },
+        executor: flaky,
+      });
+      expect(failOnce.success).toBe(false);
+
+      const retryOk = await runtime.execute({
+        sessionId: 'sess-cue-throw',
+        toolName: 'saveReminder',
+        args: { title: 'Book dentist' },
+        executor: flaky,
+      });
+      expect(retryOk.success).toBe(true);
+      expect(retryOk.deduplicated).toBeUndefined();
+      expect(retryOk.result).toEqual({ id: 'rem-10' });
+      expect(flaky).toHaveBeenCalledTimes(2);
     });
   });
 });
