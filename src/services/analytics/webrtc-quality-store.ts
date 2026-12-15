@@ -4,6 +4,12 @@
  *
  * @module services/analytics/webrtc-quality-store
  */
+import {
+  classifyMosBand,
+  estimatePerceptualMos,
+  type PerceptualMosBand,
+} from './perceptual-audio-mos.js';
+
 interface WebRtcQualitySample {
   timestampMs: number;
   rttMs?: number;
@@ -11,6 +17,7 @@ interface WebRtcQualitySample {
   packetLossRate?: number;
   concealmentRatio?: number;
   jitterBufferDelayMs?: number;
+  estimatedMos: number;
 }
 
 export interface WebRtcQualitySummary {
@@ -21,6 +28,9 @@ export interface WebRtcQualitySummary {
   avgPacketLossRate: number | null;
   avgConcealmentRatio: number | null;
   p95JitterBufferDelayMs: number | null;
+  avgEstimatedMos: number | null;
+  p10EstimatedMos: number | null;
+  mosBand: PerceptualMosBand | null;
   degradedSessions: number;
 }
 
@@ -88,6 +98,14 @@ export function recordWebRtcQualitySample(rtcStats?: {
     return;
   }
 
+  const { mos: estimatedMos } = estimatePerceptualMos({
+    rttMs,
+    jitterMs,
+    packetLossRate,
+    concealmentRatio,
+    jitterBufferDelayMs,
+  });
+
   samples.push({
     timestampMs: Date.now(),
     rttMs,
@@ -95,6 +113,7 @@ export function recordWebRtcQualitySample(rtcStats?: {
     packetLossRate,
     concealmentRatio,
     jitterBufferDelayMs,
+    estimatedMos,
   });
   while (samples.length > MAX_SAMPLES) samples.shift();
 }
@@ -119,6 +138,11 @@ export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummar
       (s.concealmentRatio !== undefined && s.concealmentRatio > 0.05)
   ).length;
 
+  const mosScores = recent.map((s) => s.estimatedMos);
+  const avgMosRaw = mean(mosScores);
+  const avgEstimatedMos = avgMosRaw !== null ? Math.round(avgMosRaw * 100) / 100 : null;
+  const p10EstimatedMos = percentile(mosScores, 10);
+
   return {
     sampleCount: recent.length,
     p50RttMs: percentile(rtts, 50),
@@ -127,6 +151,9 @@ export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummar
     avgPacketLossRate: mean(losses),
     avgConcealmentRatio: mean(concealments),
     p95JitterBufferDelayMs: percentile(jbDelays, 95),
+    avgEstimatedMos,
+    p10EstimatedMos,
+    mosBand: avgEstimatedMos !== null ? classifyMosBand(avgEstimatedMos) : null,
     degradedSessions,
   };
 }
