@@ -12,10 +12,10 @@
  * @module memory/ontology/use-cases/bitemporal-recall
  */
 
-export function bitemporalMemoryEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
-  return env.BITEMPORAL_MEMORY_ENGINE === 'on';
+import { flagOn, type Env } from '../../../config/env-flag.js';
+
+export function bitemporalMemoryEnabled(env: Env = process.env): boolean {
+  return flagOn('BITEMPORAL_MEMORY_ENGINE', env);
 }
 
 export interface BiTemporalClaim {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   rankBiTemporalHybridRecall,
@@ -7,6 +7,15 @@ import {
 } from '../use-cases/bitemporal-recall.js';
 
 describe('bitemporal-recall', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const oldCity: BiTemporalClaim = {
     id: 'claim-1',
     subjectKey: 'user:self',
