@@ -118,6 +118,18 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     else this.targetGain = 1.0;
   }
 
+  async waitForPlayout(): Promise<voice.PlaybackFinishedEvent> {
+    this.inner.waitForPlayout().catch(() => undefined);
+    const innerPending = this.inner.pendingPlayoutSegments;
+    if (typeof innerPending === 'number') {
+      const drift = this.pendingPlayoutSegments - innerPending;
+      for (let i = 0; i < drift; i++) {
+        super.onPlaybackFinished({ playbackPosition: 0, interrupted: true });
+      }
+    }
+    return super.waitForPlayout();
+  }
+
   onPlaybackFinished(ev: voice.PlaybackFinishedEvent): void {
     this.targetGain = 1.0;
     this.currentGain = 1.0;
@@ -125,9 +137,23 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   }
 }
 
+function nextAudioInChain(audio: voice.AudioOutput): voice.AudioOutput | undefined {
+  const next: unknown = Reflect.get(audio, 'nextInChain');
+  return next instanceof voice.AudioOutput ? next : undefined;
+}
+
+function findDuplexMixerOutput(
+  audio: voice.AudioOutput | null | undefined
+): DuplexMixerOutput | null {
+  for (let o: voice.AudioOutput | undefined = audio ?? undefined; o; o = nextAudioInChain(o)) {
+    if (o instanceof DuplexMixerOutput) return o;
+  }
+  return null;
+}
+
 /**
  * Mount `DuplexMixerOutput` in front of `session.output.audio` when `DUPLEX_AUDIO_MIXER=on`.
- * Idempotent: safe to re-call whenever LiveKit replaces the room output.
+ * Idempotent across wrapper chains (e.g. `ResumeBufferOutput`): never double-wraps.
  */
 export function ensureDuplexMixerOutput(
   session: LiveSessionLike,
@@ -136,7 +162,8 @@ export function ensureDuplexMixerOutput(
   if (!plane.flags.duplexAudioMixer || !plane.mixer) return null;
   const { output } = session;
   if (!output?.audio) return null;
-  if (output.audio instanceof DuplexMixerOutput) return output.audio;
+  const existing = findDuplexMixerOutput(output.audio);
+  if (existing) return existing;
   const wrapped = new DuplexMixerOutput(output.audio, plane);
   output.audio = wrapped;
   return wrapped;
@@ -191,8 +218,7 @@ export function createMicBargeInActuator(
   let lastInterruptAt = -Infinity;
 
   const setDuckTarget = (mode: 'clear' | 'ducked' | 'yield'): void => {
-    const out = session.output?.audio;
-    if (out instanceof DuplexMixerOutput) out.setOverlapTarget(mode);
+    findDuplexMixerOutput(session.output?.audio)?.setOverlapTarget(mode);
   };
 
   const reset = (): void => {

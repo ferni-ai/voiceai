@@ -15,6 +15,7 @@ import {
 } from '../frontier-voice-runtime.js';
 import { createHumanAudioPlane } from '../human-audio-plane.js';
 import { preemptiveGenerationOverrides } from '../preemptive-tts.js';
+import { ensureResumeBuffer, findResumeBuffer } from '../resume-buffer.js';
 import { createVapEndpointingActuator } from '../vap-endpointing-actuator.js';
 
 class FakeAudioOutput extends voice.AudioOutput {
@@ -67,6 +68,20 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     const frame = new AudioFrame(new Int16Array(480).fill(500), 24_000, 1, 480);
     await session.output.audio?.captureFrame(frame);
     expect(inner.captured.length).toBeGreaterThanOrEqual(1);
+
+    // Alternating ensureResumeBuffer + ensureDuplexMixerOutput must never stack wrappers.
+    for (let i = 0; i < 6; i++) {
+      ensureResumeBuffer(session, undefined, { PLAYOUT_DRIFT_GUARD: 'on' });
+      expect(ensureDuplexMixerOutput(session, plane)).toBe(mounted);
+    }
+    let depth = 0;
+    for (let o: voice.AudioOutput | null = session.output.audio; o;) {
+      depth += 1;
+      const next: unknown = Reflect.get(o, 'nextInChain');
+      o = next instanceof voice.AudioOutput ? next : null;
+    }
+    expect(depth).toBe(3); // ResumeBufferOutput -> DuplexMixerOutput -> FakeAudioOutput
+    expect(findResumeBuffer(session.output.audio)).not.toBeNull();
 
     session.output.audio?.pause();
     expect(inner.paused).toBe(true);
