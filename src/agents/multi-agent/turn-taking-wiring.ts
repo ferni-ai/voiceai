@@ -18,13 +18,19 @@ import {
   type OverlapArbiterDecision,
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
+import { getSessionHumanAudioPlane } from './self-voice-gate/session-gate.js';
 
 export function overlapArbiterForSession(
   sessionId: string,
-  env: Env = process.env
+  env: Env = process.env,
+  session?: object
 ): ((signal: OverlapSignal) => OverlapArbiterDecision) | undefined {
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
-  return (signal) => classifyOverlap({ ...signal, sessionId });
+  return (signal) => {
+    const plane = session ? getSessionHumanAudioPlane(session) : undefined;
+    if (plane) return plane.arbitrateOverlap({ ...signal, sessionId });
+    return classifyOverlap({ ...signal, sessionId });
+  };
 }
 
 export function installTurnTakingExperiments(
@@ -58,12 +64,17 @@ export function installTurnTakingExperiments(
     const onFinal = (ev: unknown): void => {
       const t = (ev as { transcript?: string; isFinal?: boolean }) ?? {};
       if (!t.isFinal || !t.transcript) return;
-      void eot.evaluate({
-        priorAgentUtterance: eot.getPriorAgentUtterance(),
-        callerTranscript: unlabel(t.transcript),
-        silenceMs: 300,
-        sessionId: opts.sessionId,
-      });
+      const plane = getSessionHumanAudioPlane(opts.session);
+      void eot
+        .evaluate({
+          priorAgentUtterance: eot.getPriorAgentUtterance(),
+          callerTranscript: unlabel(t.transcript),
+          silenceMs: 300,
+          sessionId: opts.sessionId,
+        })
+        .then((res) => {
+          plane?.evaluateEndOfTurn({ textEotProb: res.probability });
+        });
     };
     opts.sessionWithEvents.on('conversation_item_added', onItem);
     opts.sessionWithEvents.on('user_input_transcribed', onFinal);

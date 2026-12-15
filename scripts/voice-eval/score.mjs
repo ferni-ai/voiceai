@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { compareToTargets, computeHumanness } from './humanness.mjs';
 import { presenceOfRuns } from './presence.mjs';
 import { cutSoundsOf, placeSounds, poolSoundMetrics, soundMetrics } from './sounds.mjs';
+import { scoreTemporalPhysics } from './temporal-physics.mjs';
 import { checksFor } from './transcript-checks.mjs';
 import { TIMING_INVALID, callerAudioOfRun, timingInvalidNote } from './converse-timing.mjs';
 
@@ -255,6 +256,18 @@ const score = {
   humanness: computeHumanness(runs, { callerName: process.env.EVAL_CALLER_NAME ?? 'Sam' }),
   // Mid-turn backchannels against the caller's pauses (presence.mjs).
   presence: timing(presenceOfRuns(timedRuns)),
+  // TurnBench / Service-Duplex-Bench full-duplex temporal physics (temporal-physics.mjs).
+  temporalPhysics: timing(
+    scoreTemporalPhysics({
+      turnTransitionGapsMs: delays,
+      bargeInYieldLatenciesMs: overlaps
+        .filter((o) => o.mode === 'interrupt' && o.agentTalking && o.stopped && typeof o.stopLatencyMs === 'number')
+        .map((o) => o.stopLatencyMs),
+      backchannelOverlaps: overlaps
+        .filter((o) => o.mode === 'backchannel' && o.agentTalking)
+        .map((o) => ({ survived: !(o.stopped && o.stopLatencyMs < 1500) })),
+    })
+  ),
   // Ferni's non-speech sounds and where they landed (sounds.mjs).
   sounds: poolSoundMetrics(soundRuns),
   replyTexts: replies,
