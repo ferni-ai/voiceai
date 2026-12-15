@@ -89,7 +89,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     ls -la *.node && \
     echo "=== rust-perf native module built ==="
 
-# Copy & build ferni-media-plane standalone out-of-process Rust sidecar (RUST_MEDIA_PLANE)
+# ferni-media-plane, the out-of-process Rust sidecar (RUST_MEDIA_PLANE). Off by
+# default: with BUILD_RUST_MEDIA_PLANE=0 no cargo step runs for it (no crate
+# fetch, no onnxruntime download) and the image ships no sidecar binary.
+# Build it with --build-arg BUILD_RUST_MEDIA_PLANE=1.
+ARG BUILD_RUST_MEDIA_PLANE=0
 WORKDIR /rust
 COPY apps/rust-media-plane/Cargo.toml apps/rust-media-plane/Cargo.lock* ./rust-media-plane/
 COPY apps/rust-media-plane/src ./rust-media-plane/src
@@ -97,10 +101,15 @@ WORKDIR /rust/rust-media-plane
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/rust/rust-media-plane/target \
-    cargo build --release && \
-    cp target/release/ferni-media-plane /rust/ferni-media-plane && \
-    chmod +x /rust/ferni-media-plane && \
-    echo "=== ferni-media-plane sidecar binary built ==="
+    mkdir -p /rust/media-plane-bin && \
+    if [ "$BUILD_RUST_MEDIA_PLANE" = "1" ]; then \
+      cargo build --release && \
+      cp target/release/ferni-media-plane /rust/media-plane-bin/ferni-media-plane && \
+      chmod +x /rust/media-plane-bin/ferni-media-plane && \
+      echo "=== ferni-media-plane sidecar binary built ==="; \
+    else \
+      echo "=== ferni-media-plane skipped (BUILD_RUST_MEDIA_PLANE=$BUILD_RUST_MEDIA_PLANE) ==="; \
+    fi
 
 # ============================================================================
 # Stage 1: Build TypeScript with pnpm + esbuild
@@ -312,8 +321,10 @@ COPY --from=rust-builder /rust/rust-audio/*.node ./apps/rust-audio/
 # rust-perf native module (SIMD embeddings, LSH dedup, etc.)
 COPY apps/rust-perf/package.json apps/rust-perf/index.js apps/rust-perf/index.d.ts ./apps/rust-perf/
 COPY --from=rust-builder /rust/rust-perf/*.node ./apps/rust-perf/
-# ferni-media-plane out-of-process Rust audio sidecar (RUST_MEDIA_PLANE, off by default)
-COPY --from=rust-builder /rust/ferni-media-plane /usr/local/bin/ferni-media-plane
+# ferni-media-plane out-of-process Rust audio sidecar (RUST_MEDIA_PLANE, off by default).
+# The folder is empty unless built with BUILD_RUST_MEDIA_PLANE=1, so by default
+# nothing lands in /usr/local/bin and the runtime finds no binary (fails open).
+COPY --from=rust-builder /rust/media-plane-bin/ /usr/local/bin/
 ENV RUST_MEDIA_PLANE_BIN=/usr/local/bin/ferni-media-plane
 
 # Copy persona bundles (JSON, MD files needed at runtime)
