@@ -41,8 +41,10 @@
 
 #![deny(clippy::all)]
 
+mod acoustic_perception;
 mod audio_processor;
 mod buffer_pool;
+mod entrainment;
 mod feature_extraction;
 mod fft;
 mod nonverbal;
@@ -59,6 +61,10 @@ mod yin;
 
 // Re-export YIN NAPI functions
 pub use yin::{estimate_pitch_yin, batch_estimate_pitch_yin, NativeYinResult};
+pub use acoustic_perception::{
+    NativeAcousticPerception, NativeAcousticPerceptionSnapshot, NativeAcousticSceneEvent,
+};
+pub use entrainment::{NativeEntrainmentTargets, NativeVocalEntrainer};
 
 // Re-export Whisper STT (after pre-STT pipeline)
 #[cfg(feature = "whisper")]
