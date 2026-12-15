@@ -22,9 +22,9 @@ import { manifestContentHash, matchesCurrentContent } from './review-content-has
 import { removeUndefined, cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';
 import {
-  sendEmail,
+  sendGatedEmail as sendEmail,
   isEmailDeliveryAvailable,
-} from '../services/outreach/delivery/email-delivery.js';
+} from '../services/outreach/delivery/index.js';
 import { getPushNotificationsService } from '../services/push-notifications.js';
 
 const log = getLogger().child({ module: 'review-queue' });

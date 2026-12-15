@@ -15,6 +15,7 @@ vi.mock('../../../src/utils/logger.js', () => ({
 
 import {
   AT_USER,
+  AVATAR_GLANCE_EVENT,
   AVATAR_TURN_EVENT,
   GAZE_ATTR,
   LOOK_AWAY,
@@ -268,6 +269,25 @@ describe('initGaze (DOM)', () => {
     ).toBeGreaterThan(0);
     window.dispatchEvent(new Event('resize'));
     expect(measure.mock.calls.length).toBe(atInit + 1);
+  });
+
+  it('glances on AVATAR_GLANCE_EVENT and ignores a glance that is not a finite number', () => {
+    localStorage.setItem(MOTION_FLAG_KEYS.gaze, 'true');
+    initGaze();
+    const el = eyes();
+    if (!el) throw new Error('fixture missing');
+    const written = vi.spyOn(el.style, 'setProperty');
+    window.dispatchEvent(
+      new CustomEvent(AVATAR_GLANCE_EVENT, { detail: { x: Number.NaN, y: 0, holdMs: 200 } })
+    );
+    window.dispatchEvent(
+      new CustomEvent(AVATAR_GLANCE_EVENT, { detail: { x: 1, y: Infinity, holdMs: 200 } })
+    );
+    expect(written).not.toHaveBeenCalled(); // a NaN glance would write 'NaNpx' and drop the eyes' translate
+    window.dispatchEvent(
+      new CustomEvent(AVATAR_GLANCE_EVENT, { detail: { x: 3, y: -2, holdMs: 200 } })
+    );
+    expect(eyes()?.style.getPropertyValue('--eye-offset-x')).toBe('3px');
   });
 
   it('returns to idle on disconnect and cleans up on dispose', () => {

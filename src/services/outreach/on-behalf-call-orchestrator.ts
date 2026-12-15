@@ -394,25 +394,25 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     );
 
     try {
-      const { SipClient } = await import('livekit-server-sdk');
-      const sipClient = new SipClient(
-        this.config.livekitUrl,
-        this.config.livekitApiKey,
-        this.config.livekitApiSecret
-      );
-
-      // Create SIP participant - this makes LiveKit call out to the phone number
-      const sipParticipant = await sipClient.createSipParticipant(
-        this.config.sipTrunkId!,
-        e164Phone,
-        roomName,
+      const { dialGatedSipParticipant } = await import('./delivery/index.js');
+      const sipParticipant = await dialGatedSipParticipant(
         {
-          participantIdentity: `phone_${callId}`,
-          participantName: contact.name || 'Contact',
-          playDialtone: false, // Agent should speak, not dialtone
-          hidePhoneNumber: false,
-          ...callOpeningDialOptions(), // CALL_OPENING_AMD: ring until voicemail picks up
-        }
+          livekitUrl: this.config.livekitUrl,
+          livekitApiKey: this.config.livekitApiKey,
+          livekitApiSecret: this.config.livekitApiSecret,
+          trunkId: this.config.sipTrunkId!,
+          phone: e164Phone,
+          roomName,
+          userId: request.userId,
+          options: {
+            participantIdentity: `phone_${callId}`,
+            participantName: contact.name || 'Contact',
+            playDialtone: false, // Agent should speak, not dialtone
+            hidePhoneNumber: false,
+            ...callOpeningDialOptions(), // CALL_OPENING_AMD: ring until voicemail picks up
+          },
+        },
+        { toolId: 'callOnBehalf' }
       );
       noteDialled(request); // it rings now: a later throw never re-arms a held call (dial-marker.ts)
       log.info(

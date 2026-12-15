@@ -196,6 +196,8 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   semantic_intelligence: `${OTHERS}: execution_records keeps the raw args of the last 100 tool calls`,
   // A guest's yes to being called into the person's calls (messaging/guest-consent)
   guest_consents: `${OTHERS}: guests' consent to be called in, keyed by their phone's hash`,
+  // A named person's spoken consent to have their voice cloned (stores/voice-consent-store)
+  voice_consents: `${OTHERS}: the name and words of the person whose voice is cloned`,
   teammate_notes: 'teammate notes stay in prod',
 };
 
@@ -210,6 +212,8 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   history: `${DEVICE}: homekit/commands/history`,
   transcript: `${OTHERS}: group_sessions/{id}/transcript`,
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
+  owner_reports:
+    "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
 };
 
 /**

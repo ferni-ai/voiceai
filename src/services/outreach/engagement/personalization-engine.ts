@@ -26,7 +26,8 @@ export type OutreachTone =
   | 'informative'
   | 'urgent';
 
-export type RelationshipStage = 'new' | 'building' | 'established' | 'deep';
+type EngagementRelationshipStage = 'new' | 'building' | 'established' | 'deep';
+export type { EngagementRelationshipStage as RelationshipStage };
 
 export interface PersonaOutreachVoice {
   personaId: AgentId;
@@ -67,7 +68,7 @@ export interface OutreachContext {
   userId: string;
   userName: string;
   preferredName?: string;
-  relationshipStage: RelationshipStage;
+  relationshipStage: EngagementRelationshipStage;
   trigger: {
     type: string;
     reason: string;
@@ -95,7 +96,7 @@ export interface GeneratedOutreach {
   voicemailMessage?: string;
   tone: OutreachTone;
   metadata: {
-    relationshipStage: RelationshipStage;
+    relationshipStage: EngagementRelationshipStage;
     triggerType: string;
     generatedAt: Date;
   };
@@ -247,7 +248,7 @@ function getEmoji(voice: PersonaOutreachVoice, tone: OutreachTone): string {
 function adjustForRelationship(
   message: string,
   _voice: PersonaOutreachVoice,
-  stage: RelationshipStage,
+  stage: EngagementRelationshipStage,
   context: OutreachContext
 ): string {
   const name = context.preferredName || context.userName;
