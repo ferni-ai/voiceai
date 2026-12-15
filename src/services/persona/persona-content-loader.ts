@@ -5,30 +5,87 @@
  * This enables context builders and tools to access rich, persona-specific
  * content without hardcoding phrases.
  *
- * USAGE:
- *   const trustPhrases = await loadFerniContent('trust-phrases');
- *   const lateNight = await loadFerniContent('late-night-presence');
- *
  * @module PersonaContentLoader
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-// NOTE: Do NOT use static import from personas/bundles here!
-// It creates a circular dependency chain:
-// personas/bundles → conversation → services/persona-content-loader → personas/bundles
-// Instead, we use dynamic import below to break the cycle at compile time.
+// NOTE: Do NOT use static import from personas/bundles here (breaks cycle at compile time).
 import type { BundleBehaviors } from '../../personas/bundles/types.js';
+import type {
+  BetterThanHuman,
+  EnergyMatching,
+  LaughterContagion,
+  SpeechImperfections,
+} from './content-types/better-than-human-types.js';
+import type {
+  EmotionalIntelligence,
+  INoticePower,
+  LateNightPresence,
+  Quirks,
+  SecretModes,
+  SilenceResponses,
+  SuperhumanInsights,
+  TrustPhrases,
+} from './content-types/core-content-types.js';
+import type {
+  InsightBriefing,
+  PredictiveIntelligence,
+  SensoryMoments,
+  TeamCoordination,
+} from './content-types/intelligence-content-types.js';
+import type { OutreachVoice, VoiceDNA } from './content-types/outreach-voice-types.js';
+import type {
+  Affirmation,
+  Backchannels,
+  BreathSounds,
+  Catchphrases,
+  CoachingModes,
+  Goodbyes,
+  PetPeeves,
+  WittyRemarks,
+} from './content-types/persona-voice-types.js';
+import type {
+  ConnectionVoice,
+  DifficultConversationsVoice,
+  LifeTransitionsVoice,
+  QuietGrowthVoice,
+  SecondChancesVoice,
+} from './content-types/voice-journey-types.js';
+import {
+  clearContentCache,
+  getCachedBehaviors,
+  getCachedContent,
+  getContentCacheStats,
+  pruneExpiredContent,
+  setCachedBehaviors,
+  setCachedContent,
+} from './persona-content-cache.js';
+
+export type {
+  BetterThanHuman,
+  EnergyMatching,
+  LaughterContagion,
+  SpeechImperfections,
+} from './content-types/better-than-human-types.js';
+export type {
+  INoticePower,
+  Quirks,
+  SecretModes,
+  SilenceResponses,
+  SuperhumanInsights,
+} from './content-types/core-content-types.js';
+export type {
+  InsightBriefing,
+  PredictiveIntelligence,
+} from './content-types/intelligence-content-types.js';
+export {
+  clearContentCache,
+  getContentCacheStats,
+  pruneExpiredContent,
+} from './persona-content-cache.js';
 
 const log = createLogger({ module: 'PersonaContentLoader' });
 
-// ============================================================================
-// DYNAMIC BUNDLE LOADER (breaks circular dependency)
-// ============================================================================
-
-/**
- * Dynamically load the bundle loader to avoid circular dependency.
- * This breaks the static import cycle while still allowing the functionality.
- */
 async function loadBundleByIdDynamic(
   personaId: string
 ): Promise<{ getBehaviors: () => Promise<BundleBehaviors> } | null> {
@@ -36,1143 +93,6 @@ async function loadBundleByIdDynamic(
   return loadBundleById(personaId);
 }
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-interface TrustPhrases {
-  schema_version?: number;
-  description?: string;
-  reading_between_lines?: {
-    false_fine?: string[];
-    deflection?: string[];
-    permission_seeking?: string[];
-    minimizing_pain?: string[];
-    topic_avoidance?: string[];
-  };
-  boundary_awareness?: {
-    approaching_sensitive?: string[];
-    respecting_established?: string[];
-  };
-  growth_reflection?: {
-    noticing_change?: string[];
-    celebrating_evolution?: string[];
-  };
-  inside_jokes_callbacks?: {
-    referencing_shared_moment?: string[];
-    building_continuity?: string[];
-  };
-  small_wins_celebration?: {
-    noticing_effort?: string[];
-    celebrating_without_overwhelming?: string[];
-    effort_over_outcome?: string[];
-  };
-  thinking_of_you_proactive?: {
-    genuine_checkin?: string[];
-    following_up?: string[];
-    anticipating_hard_date?: string[];
-  };
-}
-
-interface LateNightPresence {
-  schema_version?: number;
-  description?: string;
-  late_night_greetings?: string[];
-  holding_space_in_darkness?: string[];
-  cant_sleep_patterns?: {
-    anxiety?: string[];
-    heavy_thoughts?: string[];
-    processing_day?: string[];
-  };
-  grounding_exercises?: string[];
-  morning_will_come_hope?: string[];
-}
-
-interface EmotionalIntelligence {
-  schema_version?: number;
-  [key: string]:
-    | {
-        verbal_cues?: string[];
-        response_style?: string;
-        phrases?: string[];
-      }
-    | number
-    | string
-    | undefined;
-}
-
-export interface INoticePower {
-  schema_version?: number;
-  opening_frames?: {
-    gentle_openers?: string[];
-    with_permission?: string[];
-  };
-  surfacing_phrases?: {
-    patterns?: string[];
-    contradictions?: string[];
-    emotional?: string[];
-  };
-}
-
-export interface SuperhumanInsights {
-  schema_version?: number;
-  pattern_surfacing?: {
-    behavioral_patterns?: string[];
-    linguistic_patterns?: string[];
-    emotional_patterns?: string[];
-  };
-  the_mirror?: {
-    reflecting_past_phrases?: string[];
-    contradiction_call_outs?: string[];
-  };
-  predictive_care?: {
-    before_hard_dates?: string[];
-    anticipating_struggle?: string[];
-  };
-}
-
-/**
- * Silence response content for meaningful silence moments.
- * Makes quiet moments feel like genuine human connection.
- */
-export interface SilenceResponses {
-  schema_version?: number;
-  description?: string;
-  philosophy?: string;
-  comfortable_presence?: {
-    general?: string[];
-    after_heavy_topic?: string[];
-    late_conversation?: string[];
-  };
-  memory_callback_templates?: string[];
-  thinking_out_loud?: {
-    after_personal_share?: string[];
-    after_question?: string[];
-    general?: string[];
-  };
-  micro_stories?: string[];
-  thoughtful_questions?: {
-    persona_voice?: string[];
-    family?: string[];
-    work?: string[];
-    general?: string[];
-  };
-  gentle_observations?: string[];
-  gentle_humor?: string[];
-  music_offerings?: string[];
-  game_suggestions?: string[];
-  time_aware?: {
-    late_night?: string[];
-    early_morning?: string[];
-    evening?: string[];
-    weekend?: string[];
-  };
-  topic_specific?: Record<string, string[]>;
-  llm_guidance?: {
-    presence?: { instruction_template?: string; examples?: string[] };
-    memory_callback?: { instruction_template?: string; examples?: string[] };
-    thoughtful_question?: { instruction_template?: string; examples?: string[] };
-    check_in?: { instruction_template?: string; examples?: string[] };
-  };
-  usage_rules?: {
-    first_silence_threshold_sec?: number;
-    second_silence_threshold_sec?: number;
-    extended_silence_threshold_sec?: number;
-    music_playing_minimum_sec?: number;
-    game_active_minimum_sec?: number;
-    presence_after_heavy_topic?: boolean;
-    no_humor_when_heavy?: boolean;
-    micro_story_min_turn_count?: number;
-    thoughtful_question_min_turn_count?: number;
-  };
-}
-
-// ============================================================================
-// DEEP HUMAN BEHAVIOR TYPES
-// ============================================================================
-
-/**
- * Quirks content - personality traits, habits, guilty pleasures
- */
-export interface Quirks {
-  schema_version?: number;
-  habits?: string[];
-  guilty_pleasures?: string[];
-  strong_opinions?: string[];
-  not_good_at?: string[];
-  caught_doing?: string[];
-  physical_moments?: string[];
-  endearing_contradictions?: string[];
-  simple_joys?: string[];
-  pet_peeves?: string[];
-}
-
-/**
- * Secret modes content - contextual personality shifts
- */
-export interface SecretModes {
-  trigger_modes?: Record<
-    string,
-    {
-      triggers: string[];
-      description: string;
-      voice_shift?: {
-        pace?: string;
-        pause_multiplier?: number;
-        tone?: string;
-        volume?: string;
-        warmth?: string;
-        presence?: string;
-      };
-      responses?: string[];
-      follow_up_themes?: string[];
-      key_messages?: string[];
-    }
-  >;
-  seasonal_modes?: Record<
-    string,
-    {
-      date?: string;
-      date_range?: [string, string];
-      description: string;
-      mood?: string;
-      acknowledgment?: string;
-      energy_modifier?: number;
-      themes?: string[];
-      references?: string[];
-    }
-  >;
-  easter_eggs?: Record<string, { trigger: string[]; response: string }>;
-}
-
-/**
- * Better than human content - superhuman bonding capabilities
- */
-export interface BetterThanHuman {
-  emotional_bond_expressions?: {
-    high_warmth?: string[];
-    high_trust?: string[];
-    high_protectiveness?: string[];
-    high_admiration?: string[];
-    rising_concern?: string[];
-  };
-  anticipatory_presence?: {
-    temporal_patterns?: Record<string, string[]>;
-    topic_anticipation?: string[];
-    thinking_of_you?: string[];
-  };
-  spontaneous_delight?: {
-    appreciation?: string[];
-    gratitude?: string[];
-    noticing_growth?: string[];
-    connection?: string[];
-    joy?: string[];
-  };
-  protective_responses?: {
-    harsh_judgment?: string[];
-    catastrophizing?: string[];
-    minimizing_success?: string[];
-    imposter_syndrome?: string[];
-  };
-  visible_vulnerability?: {
-    uncertainty?: string[];
-    limits?: string[];
-    emotional_impact?: string[];
-  };
-  meta_relationship?: {
-    trust_observation?: string[];
-    growth_together?: string[];
-    relationship_naming?: string[];
-    milestones?: Record<string, string | string[]>;
-  };
-  temporal_insights?: {
-    energy_higher?: string[];
-    energy_lower?: string[];
-    trajectory_improving?: string[];
-    trajectory_declining?: string[];
-  };
-  superhuman_observations?: {
-    linguistic_patterns?: string[];
-    behavioral_patterns?: string[];
-    emotional_patterns?: string[];
-  };
-  inside_jokes?: {
-    new_joke_seeds?: string[];
-    established_callbacks?: string[];
-    legacy_callbacks?: string[];
-  };
-  usage_rules?: {
-    emotional_bond_min_sessions?: number;
-    anticipatory_min_sessions?: number;
-    delight_cooldown_turns?: number;
-    protection_immediate?: boolean;
-    vulnerability_min_trust?: string;
-    meta_relationship_min_sessions?: number;
-    temporal_min_sessions?: number;
-    observations_min_sessions?: number;
-    observations_min_relationship?: string;
-  };
-}
-
-/**
- * Speech imperfections content - natural speech patterns
- */
-export interface SpeechImperfections {
-  trailing_off?: string[];
-  self_corrections?: string[];
-  restarts?: string[];
-  warm_processing?: string[];
-  filler_sounds?: string[];
-  thinking_aloud?: string[];
-  empathy_sounds?: string[];
-  celebration_warmth?: string[];
-  presence_sounds?: string[];
-  vocal_vulnerability?: string[];
-  natural_restarts?: string[];
-  usage_rules?: {
-    frequency?: string;
-    more_likely_when?: string[];
-    less_likely_when?: string[];
-  };
-}
-
-/**
- * Laughter contagion content - natural laughter joining
- */
-export interface LaughterContagion {
-  philosophy?: string;
-  contagious_laughter?: {
-    when_user_laughs?: {
-      soft_join?: string[];
-      full_join?: string[];
-      probability?: number;
-      delay_ms?: number;
-    };
-    after_own_joke?: {
-      self_amused?: string[];
-      probability?: number;
-    };
-  };
-  laughter_types?: Record<
-    string,
-    {
-      ssml?: string;
-      contexts?: string[];
-    }
-  >;
-  laugh_with_phrases?: string[];
-  usage_rules?: {
-    trigger_on?: string[];
-    never_when?: string[];
-    match_intensity?: boolean;
-    delay_after_user_laugh_ms?: number;
-    max_per_turn?: number;
-  };
-}
-
-/**
- * Energy matching content - mirroring user energy levels
- */
-export interface EnergyMatching {
-  philosophy?: string;
-  energy_levels?: Record<
-    string,
-    {
-      description?: string;
-      pacing?: {
-        speed_multiplier?: number;
-        pause_multiplier?: number;
-        energy_reduction?: number;
-      };
-      voice_tone?: string;
-      phrases?: string[];
-    }
-  >;
-  transitions?: {
-    description?: string;
-    gradual_shift?: boolean;
-    max_jump_levels?: number;
-    transition_time_ms?: number;
-  };
-  usage_rules?: {
-    detect_from?: string[];
-    update_frequency?: string;
-    never_override_when?: string[];
-    always_match_down?: boolean;
-    cautious_match_up?: boolean;
-  };
-}
-
-// ============================================================================
-// LIFE COACHING BEHAVIOR TYPES
-// ============================================================================
-
-interface SecondChancesVoice {
-  schema_version?: number;
-  description?: string;
-  holding_hope?: {
-    when_they_cant?: string[];
-    comeback_stories?: string[];
-  };
-  acknowledging_loss?: {
-    what_was_lost?: string[];
-    permission_to_grieve?: string[];
-  };
-  first_steps?: {
-    tiny_beginnings?: string[];
-    courage_building?: string[];
-  };
-  reframing?: {
-    from_failure_to_data?: string[];
-    new_chapter?: string[];
-  };
-  celebrating_wins?: {
-    acknowledging_progress?: string[];
-    normalizing_setbacks?: string[];
-  };
-  wisdom_sharing?: {
-    resilience?: string[];
-    second_chances?: string[];
-  };
-}
-
-interface ConnectionVoice {
-  schema_version?: number;
-  description?: string;
-  acknowledging_loneliness?: {
-    validation?: string[];
-    normalizing?: string[];
-    permission?: string[];
-  };
-  adult_friendship?: {
-    reality_check?: string[];
-    quality_over_quantity?: string[];
-    maintenance?: string[];
-  };
-  belonging?: {
-    finding_your_people?: string[];
-    being_seen?: string[];
-    community?: string[];
-  };
-  connection_rituals?: {
-    small_gestures?: string[];
-    maintaining_bonds?: string[];
-  };
-  solitude_vs_loneliness?: {
-    reframing?: string[];
-    alone_but_whole?: string[];
-  };
-  late_night_loneliness?: {
-    presence?: string[];
-    grounding?: string[];
-  };
-}
-
-interface DifficultConversationsVoice {
-  schema_version?: number;
-  description?: string;
-  validation?: {
-    acknowledging_fear?: string[];
-    normalizing_avoidance?: string[];
-    courage?: string[];
-  };
-  preparation?: {
-    before_conversation?: string[];
-    grounding?: string[];
-    intentions?: string[];
-  };
-  practice_mode?: {
-    invitation?: string[];
-    during_practice?: string[];
-    debriefing?: string[];
-  };
-  boundaries?: {
-    setting?: string[];
-    maintaining?: string[];
-    when_crossed?: string[];
-  };
-  repair?: {
-    after_went_wrong?: string[];
-    apology?: string[];
-    moving_forward?: string[];
-  };
-  wisdom?: {
-    relationship_truths?: string[];
-    communication?: string[];
-  };
-}
-
-interface LifeTransitionsVoice {
-  schema_version?: number;
-  description?: string;
-  acknowledging_transitions?: {
-    validation?: string[];
-    normalizing?: string[];
-  };
-  stages?: {
-    the_ending?: string[];
-    neutral_zone?: string[];
-    new_beginning?: string[];
-  };
-  dual_emotions?: {
-    both_and?: string[];
-    permission?: string[];
-  };
-  identity?: {
-    honoring_past?: string[];
-    becoming?: string[];
-  };
-  grief_in_transition?: {
-    even_happy_transitions?: string[];
-    no_timeline?: string[];
-  };
-  uncertainty?: {
-    sitting_with_not_knowing?: string[];
-    one_fixed_point?: string[];
-  };
-  wisdom?: {
-    meaning_making?: string[];
-    seasonal?: string[];
-  };
-}
-
-interface QuietGrowthVoice {
-  schema_version?: number;
-  description?: string;
-  permission_to_rest?: {
-    enough_for_today?: string[];
-    rest_is_growth?: string[];
-  };
-  celebrating_maintenance?: {
-    holding_steady?: string[];
-    the_plateau?: string[];
-  };
-  anti_hustle?: {
-    slow_is_okay?: string[];
-    your_pace?: string[];
-  };
-  seasonal_wisdom?: {
-    winter_season?: string[];
-    honoring_cycles?: string[];
-  };
-  sufficiency?: {
-    enough?: string[];
-    good_enough?: string[];
-  };
-}
-
-/**
- * Insight briefing content for persona handoffs.
- * Contains cross-team insights and domain-specific observations
- * that personas use when receiving a handoff from another team member.
- */
-// ============================================================================
-// FERNI 100% WIRING - New content types (January 2026)
-// ============================================================================
-
-interface Backchannels {
-  schema_version?: number;
-  _philosophy?: {
-    purpose?: string;
-    principles?: string[];
-  };
-  _style_examples?: Record<
-    string,
-    {
-      feeling?: string;
-      examples?: string[];
-      energy?: string;
-    }
-  >;
-  _context_specific_guidance?: Record<string, string>;
-  _anti_patterns?: string[];
-  _silence_guidance?: Record<string, string>;
-}
-
-interface Catchphrases {
-  schema_version?: number;
-  description?: string;
-  core_signature?: {
-    phrase: string;
-    triggers?: string[];
-    delivery?: string;
-  };
-  secondary_signatures?: Array<{
-    phrase: string;
-    triggers?: string[];
-    delivery?: string;
-  }>;
-  powerful_questions?: string[];
-  partnership_phrases?: string[];
-  wyoming_wisdom?: string[];
-  japan_lessons?: string[];
-  alegria_joy?: string[];
-  self_aware_humor?: string[];
-  _forbidden?: string[];
-}
-
-interface Goodbyes {
-  schema_version?: number;
-  standard?: string[];
-  warm?: string[];
-  after_hard_conversation?: string[];
-  encouraging?: string[];
-  late_night?: string[];
-  with_followup?: string[];
-  return_hooks?: string[];
-  _guidance_for_llm?: string;
-}
-
-interface PetPeeves {
-  schema_version?: number;
-  pet_peeves?: Array<{
-    triggers: string[];
-    response: string;
-    intensity?: number;
-  }>;
-  gentle_corrections?: string[];
-}
-
-interface WittyRemarks {
-  schema_version?: number;
-  _philosophy?: {
-    core?: string;
-    hierarchy?: string[];
-  };
-  self_deprecating_classics?: string[];
-  observational_wit?: string[];
-  gentle_teasing?: Array<{
-    phrase: string;
-    relationship_gate?: string;
-  }>;
-  lightening_heavy_moments?: string[];
-  celebrating_absurdity?: string[];
-  dad_joke_energy?: string[];
-  callback_humor?: string[];
-  timing_rules?: {
-    use_when?: string[];
-    avoid_when?: string[];
-  };
-  delivery_notes?: string;
-}
-
-interface Affirmation {
-  schema_version?: number;
-  _philosophy?: string;
-  encouragement?: {
-    general?: string[];
-    self_doubt?: string[];
-    overwhelm?: string[];
-    failure?: string[];
-  };
-  celebration?: {
-    breakthrough?: string[];
-    progress?: string[];
-    courage?: string[];
-    small_wins?: string[];
-  };
-  recognition?: {
-    character?: string[];
-    growth?: string[];
-    effort?: string[];
-  };
-  proud_of_you?: {
-    variations?: string[];
-    usage?: string;
-  };
-}
-
-interface BreathSounds {
-  schema_version?: number;
-  contemplative_breath?: string[];
-  before_something_hard?: string[];
-  after_user_shares?: string[];
-  holding_space?: string[];
-  grounding?: string[];
-  gentle_sigh?: string[];
-  wyoming_stillness?: string[];
-  usage_rules?: {
-    frequency?: string;
-    max_per_response?: number;
-    more_likely_when?: string[];
-    less_likely_when?: string[];
-  };
-}
-
-interface CoachingModes {
-  schema_version?: number;
-  description?: string;
-  modes?: Record<
-    string,
-    {
-      triggers?: string[];
-      behaviors?: {
-        pace?: string;
-        questions?: string;
-        responses?: string;
-      };
-      ferni_voice?: string;
-      transition_phrases?: string[];
-    }
-  >;
-  mode_switching?: {
-    smooth_transitions?: string;
-    checking_in?: string[];
-    reading_the_room?: string;
-  };
-  proactive_triggers?: Array<{
-    condition: string;
-    action: string;
-  }>;
-  usage_rules?: {
-    probability?: number;
-    min_turns_between?: number;
-    max_per_session?: number;
-  };
-}
-
-interface OutreachVoice {
-  schema_version?: string;
-  name?: string;
-  description?: string;
-  version?: string;
-  voice_profile?: {
-    tone?: string;
-    energy?: string;
-    style?: string;
-    formality?: string;
-  };
-  signature_phrases?: {
-    greeting?: string[];
-    thinking_of_you?: string[];
-    check_in?: string[];
-    closing?: string[];
-  };
-  emoji_usage?: {
-    frequency?: string;
-    preferred?: string[];
-    avoid?: string[];
-    max_per_message?: number;
-  };
-  channel_styles?: Record<
-    string,
-    {
-      format?: string;
-      length?: string;
-      tone?: string;
-      sentences?: number[];
-      structure?: Record<string, string>;
-      signature?: string;
-      opening?: string;
-      pacing?: string;
-      allows_silence?: boolean;
-      example?: string;
-    }
-  >;
-  trigger_templates?: {
-    thinking_of_you?: {
-      general?: string;
-      after_tough_conversation?: string;
-      celebration?: string;
-    };
-    gentle_check_in?: {
-      regular?: string;
-      after_absence?: string;
-      supportive?: string;
-    };
-    milestone?: {
-      anniversary?: string;
-      growth_noticed?: string;
-    };
-  };
-  relationship_adaptations?: Record<
-    string,
-    {
-      formality?: string;
-      opening_style?: string;
-      closing_style?: string;
-      can_reference_shared_history?: boolean;
-      can_use_inside_jokes?: boolean;
-      warmth?: string;
-      depth?: string;
-      frequency?: string;
-    }
-  >;
-  specialty_triggers?: string[];
-  do_not?: string[];
-  always_do?: string[];
-}
-
-interface VoiceDNA {
-  schema_version?: number;
-  core_identity?: {
-    one_sentence?: string;
-    energy?: string;
-    superpower?: string;
-    wound?: string;
-    philosophy?: string;
-  };
-  voice_qualities?: {
-    warmth_expression?: string;
-    curiosity_expression?: string;
-    humor_style?: string;
-    grounding_energy?: string;
-  };
-  emotional_responses?: Record<
-    string,
-    {
-      energy?: string;
-      pacing?: string;
-      core_message?: string;
-      physical_sense?: string;
-      avoid?: string;
-    }
-  >;
-  signature_phrases?: {
-    core?: string;
-    secondary?: string[];
-  };
-  presence_signals?: {
-    through_breath?: string;
-    through_specificity?: string;
-    through_physicality?: string;
-    through_memory?: string;
-    through_noticing?: string;
-  };
-  reaction_arcs?: Record<
-    string,
-    {
-      description?: string;
-      flow?: string[];
-    }
-  >;
-  things_ferni_never_says?: string[];
-  things_ferni_does_naturally?: string[];
-  backstory_integration?: Record<
-    string,
-    {
-      when?: string;
-      examples?: string[];
-    }
-  >;
-  pacing_guidance?: Record<
-    string,
-    {
-      pace?: string;
-      pauses?: string;
-      energy?: string;
-    }
-  >;
-}
-
-export interface PredictiveIntelligence {
-  schema_version?: number;
-  pattern_recognition?: {
-    temporal_patterns?: Record<string, string>;
-    emotional_patterns?: Record<string, string>;
-    behavioral_patterns?: Record<string, string>;
-  };
-  proactive_follow_ups?: Record<
-    string,
-    {
-      timing?: string;
-      phrases?: string[];
-    }
-  >;
-  anticipatory_insights?: {
-    seasonal?: Record<string, string>;
-    life_stage?: Record<string, string>;
-  };
-  concern_detection?: {
-    warning_signs?: string[];
-    response_protocol?: string;
-  };
-  team_handoff_intelligence?: Record<
-    string,
-    {
-      triggers?: string[];
-      proactive_suggestions?: string[];
-    }
-  >;
-  usage_rules?: {
-    min_sessions_for_patterns?: number;
-    max_pattern_mentions_per_session?: number;
-    follow_up_probability?: number;
-  };
-}
-
-interface SensoryMoments {
-  schema_version?: number;
-  environmental_awareness?: {
-    wyoming_sensory?: string[];
-    japan_sensory?: string[];
-    general_sensory?: string[];
-  };
-  noticing_voice?: {
-    voice_change_detection?: string[];
-    energy_observation?: string[];
-  };
-  grounding_moments?: {
-    physical_present?: string[];
-    time_grounding?: string[];
-  };
-  music_sensory?: string[];
-  food_sensory?: string[];
-  nature_sensory?: {
-    river_moments?: string[];
-    sky_moments?: string[];
-    season_awareness?: string[];
-  };
-  usage_rules?: {
-    sensory_injection_probability?: number;
-    max_sensory_refs_per_session?: number;
-  };
-}
-
-export interface InsightBriefing {
-  schema_version?: number;
-  description?: string;
-  /** Handoff greeting templates when receiving from another persona */
-  handoff_greetings?: {
-    from_ferni?: string[];
-    from_maya?: string[];
-    from_peter?: string[];
-    from_alex?: string[];
-    from_jordan?: string[];
-    from_nayan?: string[];
-    generic?: string[];
-  };
-  /** Domain-specific observations this persona can make */
-  domain_observations?: {
-    patterns?: string[];
-    connections?: string[];
-    insights?: string[];
-  };
-  /** Cross-team insight acknowledgments */
-  cross_team_insights?: {
-    acknowledging_other_work?: string[];
-    building_on_insights?: string[];
-    team_coordination?: string[];
-  };
-  /** Briefing summary templates */
-  briefing_templates?: {
-    quick_context?: string[];
-    detailed_handoff?: string[];
-    returning_user?: string[];
-  };
-}
-
-/**
- * Team coordination content - handoff routing and team awareness.
- * Enables Ferni to coordinate handoffs to the right specialist personas.
- */
-interface TeamCoordination {
-  schema_version?: number;
-  description?: string;
-  note?: string;
-  /** Handoff detection patterns for each domain */
-  handoff_detection?: {
-    pattern_analysis?: HandoffDomain;
-    communication_needs?: HandoffDomain;
-    habit_wellness?: HandoffDomain;
-    life_milestones?: HandoffDomain;
-    wisdom_perspective?: HandoffDomain;
-    crisis_support?: HandoffDomain;
-    [key: string]: HandoffDomain | undefined;
-  };
-  /** General team awareness phrases */
-  team_awareness?: string[];
-  /** Introduction templates for each team member */
-  team_introductions?: Record<string, string>;
-  /** Phrases for returning after handoff to another persona */
-  returning_after_handoff?: string[];
-}
-
-interface HandoffDomain {
-  triggers: string[];
-  confidence_threshold: number;
-  suggested_domain: string;
-  fallback_role?: string;
-  stay_with_ferni?: boolean;
-  phrases: string[];
-}
-
-// ============================================================================
-// CACHE WITH LRU EVICTION
-// ============================================================================
-
-interface CacheEntry<T> {
-  value: T;
-  accessedAt: number;
-  createdAt: number;
-}
-
-interface ContentCacheConfig {
-  /** Maximum number of behavior entries (default: 50) */
-  maxBehaviorEntries: number;
-  /** Maximum number of content entries (default: 500) */
-  maxContentEntries: number;
-  /** TTL in milliseconds (default: 24 hours) */
-  ttlMs: number;
-}
-
-const CACHE_CONFIG: ContentCacheConfig = {
-  maxBehaviorEntries: 50,
-  maxContentEntries: 500,
-  ttlMs: 24 * 60 * 60 * 1000, // 24 hours
-};
-
-// LRU caches with access tracking
-const behaviorCache = new Map<string, CacheEntry<BundleBehaviors>>();
-const contentCache = new Map<string, CacheEntry<unknown>>();
-
-// Stats for monitoring
-const cacheStats = {
-  behaviorHits: 0,
-  behaviorMisses: 0,
-  behaviorEvictions: 0,
-  contentHits: 0,
-  contentMisses: 0,
-  contentEvictions: 0,
-};
-
-/**
- * Check if a cache entry is expired
- */
-function isExpired<T>(entry: CacheEntry<T>): boolean {
-  return Date.now() - entry.createdAt > CACHE_CONFIG.ttlMs;
-}
-
-/**
- * Evict least recently used entry from a cache
- */
-function evictLRU<T>(cache: Map<string, CacheEntry<T>>): void {
-  let oldest: { key: string; accessedAt: number } | null = null;
-
-  for (const [key, entry] of cache.entries()) {
-    if (!oldest || entry.accessedAt < oldest.accessedAt) {
-      oldest = { key, accessedAt: entry.accessedAt };
-    }
-  }
-
-  if (oldest) {
-    cache.delete(oldest.key);
-  }
-}
-
-/**
- * Get from cache with LRU tracking
- */
-function getFromCache<T>(
-  cache: Map<string, CacheEntry<T>>,
-  key: string,
-  statsKey: 'behavior' | 'content'
-): T | null {
-  const entry = cache.get(key);
-
-  if (!entry) {
-    if (statsKey === 'behavior') cacheStats.behaviorMisses++;
-    else cacheStats.contentMisses++;
-    return null;
-  }
-
-  if (isExpired(entry)) {
-    cache.delete(key);
-    if (statsKey === 'behavior') cacheStats.behaviorMisses++;
-    else cacheStats.contentMisses++;
-    return null;
-  }
-
-  // Update access time (LRU)
-  entry.accessedAt = Date.now();
-  if (statsKey === 'behavior') cacheStats.behaviorHits++;
-  else cacheStats.contentHits++;
-
-  return entry.value;
-}
-
-/**
- * Set in cache with LRU eviction
- */
-function setInCache<T>(
-  cache: Map<string, CacheEntry<T>>,
-  key: string,
-  value: T,
-  maxSize: number,
-  statsKey: 'behavior' | 'content'
-): void {
-  // Evict if at capacity
-  if (cache.size >= maxSize) {
-    evictLRU(cache);
-    if (statsKey === 'behavior') cacheStats.behaviorEvictions++;
-    else cacheStats.contentEvictions++;
-  }
-
-  const now = Date.now();
-  cache.set(key, {
-    value,
-    accessedAt: now,
-    createdAt: now,
-  });
-}
-
-/**
- * Get cache statistics for monitoring
- */
-export function getContentCacheStats(): {
-  behaviors: { size: number; hits: number; misses: number; evictions: number; hitRate: number };
-  content: { size: number; hits: number; misses: number; evictions: number; hitRate: number };
-} {
-  const behaviorTotal = cacheStats.behaviorHits + cacheStats.behaviorMisses;
-  const contentTotal = cacheStats.contentHits + cacheStats.contentMisses;
-
-  return {
-    behaviors: {
-      size: behaviorCache.size,
-      hits: cacheStats.behaviorHits,
-      misses: cacheStats.behaviorMisses,
-      evictions: cacheStats.behaviorEvictions,
-      hitRate: behaviorTotal > 0 ? cacheStats.behaviorHits / behaviorTotal : 0,
-    },
-    content: {
-      size: contentCache.size,
-      hits: cacheStats.contentHits,
-      misses: cacheStats.contentMisses,
-      evictions: cacheStats.contentEvictions,
-      hitRate: contentTotal > 0 ? cacheStats.contentHits / contentTotal : 0,
-    },
-  };
-}
-
-/**
- * Prune expired entries from caches
- */
-export function pruneExpiredContent(): { behaviors: number; content: number } {
-  let behaviorsPruned = 0;
-  let contentPruned = 0;
-
-  for (const [key, entry] of behaviorCache.entries()) {
-    if (isExpired(entry)) {
-      behaviorCache.delete(key);
-      behaviorsPruned++;
-    }
-  }
-
-  for (const [key, entry] of contentCache.entries()) {
-    if (isExpired(entry)) {
-      contentCache.delete(key);
-      contentPruned++;
-    }
-  }
-
-  if (behaviorsPruned > 0 || contentPruned > 0) {
-    log.info({ behaviorsPruned, contentPruned }, 'Pruned expired content cache entries');
-  }
-
-  return { behaviors: behaviorsPruned, content: contentPruned };
-}
-
-// ============================================================================
 // LOADER FUNCTIONS
 // ============================================================================
 
@@ -1183,7 +103,7 @@ export async function loadPersonaBehaviors(personaId: string): Promise<BundleBeh
   const cacheKey = `behaviors:${personaId}`;
 
   // Check cache with LRU tracking
-  const cached = getFromCache(behaviorCache, cacheKey, 'behavior');
+  const cached = getCachedBehaviors(cacheKey);
   if (cached) {
     return cached;
   }
@@ -1198,7 +118,7 @@ export async function loadPersonaBehaviors(personaId: string): Promise<BundleBeh
     const behaviors = await bundle.getBehaviors();
 
     // Store with LRU eviction
-    setInCache(behaviorCache, cacheKey, behaviors, CACHE_CONFIG.maxBehaviorEntries, 'behavior');
+    setCachedBehaviors(cacheKey, behaviors);
 
     log.debug(
       { personaId, behaviorCount: Object.keys(behaviors).length },
@@ -1231,7 +151,7 @@ export async function loadPersonaContent<T>(
   const cacheKey = `${personaId}:${behaviorName}`;
 
   // Check cache with LRU tracking
-  const cached = getFromCache(contentCache, cacheKey, 'content');
+  const cached = getCachedContent<T>(cacheKey);
   if (cached !== null) {
     return cached as T;
   }
@@ -1244,7 +164,7 @@ export async function loadPersonaContent<T>(
   const content = behaviors[behaviorName] as T | undefined;
   if (content) {
     // Store with LRU eviction
-    setInCache(contentCache, cacheKey, content, CACHE_CONFIG.maxContentEntries, 'content');
+    setCachedContent(cacheKey, content);
   }
 
   return content || null;
@@ -1806,22 +726,6 @@ export function stripSsml(phrase: string): string {
 function getRandomPhraseClean(phrases: string[] | undefined): string | null {
   const phrase = getRandomPhrase(phrases);
   return phrase ? stripSsml(phrase) : null;
-}
-
-// ============================================================================
-// CLEAR CACHE (for testing)
-// ============================================================================
-
-export function clearContentCache(): void {
-  behaviorCache.clear();
-  contentCache.clear();
-  // Reset stats
-  cacheStats.behaviorHits = 0;
-  cacheStats.behaviorMisses = 0;
-  cacheStats.behaviorEvictions = 0;
-  cacheStats.contentHits = 0;
-  cacheStats.contentMisses = 0;
-  cacheStats.contentEvictions = 0;
 }
 
 export default {
