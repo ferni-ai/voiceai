@@ -1,20 +1,16 @@
 {
   "exported": [
     "FerniAgent",
-    "FerniAgentOptions",
     "PersonaVoiceAgent",
     "PersonaVoiceAgentOptions",
     "buildAllFerniTools",
-    "createFerniAgent",
     "createPersonaVoiceAgent"
   ],
   "screened": [
     "FerniAgent",
-    "FerniAgentOptions",
     "PersonaVoiceAgent",
     "PersonaVoiceAgentOptions",
     "buildAllFerniTools",
-    "createFerniAgent",
     "createPersonaVoiceAgent"
   ],
   "previouslyScreened": [

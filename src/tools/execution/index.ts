@@ -147,3 +147,13 @@ export {
   TIME_MODIFIERS,
   TOOL_SEMANTICS,
 } from './semantic-tool-presence.js';
+
+// ASYNC_TOOLS (#4666): slow writes on a session async toolset; the SDK adapter is passed in.
+export {
+  type AsyncToolsetSpec,
+  type AsyncWriteAdapter,
+  asyncSessionOptions,
+  lateNoTools,
+  lateResultHeld,
+  withoutAsyncHeld,
+} from './async-write-port.js';

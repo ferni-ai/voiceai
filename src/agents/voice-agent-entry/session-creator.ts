@@ -22,6 +22,9 @@ import { modelConfig } from '../../services/model-config.js';
 import { baseTurnHandling } from '../shared/base-turn-handling.js';
 import { isolateSessionListeners } from '../shared/session-listener-guard.js';
 import { limitSessionListeners } from '../shared/session-listener-limit.js';
+import { logInputTranscriptLengths } from './input-transcript-debug.js';
+import { asyncSessionOptions } from '../../tools/execution/index.js';
+import { liveKitAsyncWrites } from '../model-provider/async-write-toolset.js';
 import { buildAgentSessionTurnHandling } from '../shared/session-turn-handling.js';
 import { sessionTurnDetection } from '../shared/turn-patience.js';
 import {
@@ -429,16 +432,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     `[voice-agent-entry] ${modelProvider.getLogPrefix()} LLM model created (text → Cartesia TTS)\n`
   );
 
-  // Debug: Listen for input audio transcription events
-  const llmWithEvents = llm as { on?: (event: string, handler: (event: unknown) => void) => void };
-  if (llmWithEvents.on) {
-    llmWithEvents.on('input_audio_transcription_completed', (event: unknown) => {
-      const transcriptionEvent = event as { transcript?: string };
-      process.stderr.write(
-        `\n🎤 [GEMINI STT] Input transcribed: ${transcriptionEvent.transcript?.length ?? 0} chars\n`
-      );
-    });
-  }
+  logInputTranscriptLengths(llm); // debug: see input-transcript-debug.ts
 
   const base = baseTurnHandling();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -454,6 +448,8 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     tts,
     userData,
     turnHandling: buildAgentSessionTurnHandling(isPhone, base),
+    // ASYNC_TOOLS: the slow writes run from a session toolset, so a handoff keeps their result.
+    ...asyncSessionOptions(liveKitAsyncWrites, sessionTools ?? {}),
   });
   limitSessionListeners(session); // see session-listener-limit.ts
   isolateSessionListeners(session); // a throwing listener must not deafen the call (#3991)
