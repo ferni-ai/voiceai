@@ -43,6 +43,7 @@ import {
   PersonaAcousticFilter,
   personaAcousticSignatureOn,
 } from '../persona-acoustic-signature.js';
+import { feedAcousticSceneFrame } from '../acoustic-scene-mirror.js';
 import { feedRoomVoiceprintFrame } from '../room-voiceprint-tracker.js';
 import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
 import {
@@ -161,6 +162,7 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     frameDurationMs,
     nowMs: at,
   });
+  feedAcousticSceneFrame(session, cleanedSamples, { hasVoiceActivity, frameDurationMs });
   const reflexMeta = personaReflexMeta.get(session);
   const sceneEv = res.report?.sceneEvent;
   if (reflexMeta && sceneEv && at - reflexMeta.lastReflexAt >= REFLEX_COOLDOWN_MS) {

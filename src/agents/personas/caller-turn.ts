@@ -23,7 +23,9 @@ import {
   consumeSessionAcousticReflexCue,
   consumeSessionAssistantUpdates,
   consumeSessionAudioDirectPart,
+  getSessionAcousticSceneCue,
   getSessionActiveSpeakerCue,
+  getSessionRhythmCue,
 } from '../multi-agent/frontier-voice-runtime.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 
@@ -109,7 +111,19 @@ export function withFrontierTurnNote(
   const reflexCue = consumeSessionAcousticReflexCue(sessionId);
   const updates = consumeSessionAssistantUpdates(sessionId);
   const speakerCue = getSessionActiveSpeakerCue(sessionId);
-  if (!note && !audioPart && !reflexCue && updates.length === 0 && !speakerCue) return chatCtx;
+  const rhythmCue = getSessionRhythmCue(sessionId);
+  const sceneCue = getSessionAcousticSceneCue(sessionId);
+  if (
+    !note &&
+    !audioPart &&
+    !reflexCue &&
+    updates.length === 0 &&
+    !speakerCue &&
+    !rhythmCue &&
+    !sceneCue
+  ) {
+    return chatCtx;
+  }
   const ctx = chatCtx.copy();
   if (note) {
     ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
@@ -122,6 +136,12 @@ export function withFrontierTurnNote(
   }
   if (reflexCue) {
     ctx.addMessage({ role: 'developer', content: `[Acoustic reflex: ${reflexCue}]` });
+  }
+  if (rhythmCue) {
+    ctx.addMessage({ role: 'developer', content: `[Conversational rhythm: ${rhythmCue}]` });
+  }
+  if (sceneCue) {
+    ctx.addMessage({ role: 'developer', content: `[Acoustic scene: ${sceneCue}]` });
   }
   if (speakerCue) {
     ctx.addMessage({ role: 'developer', content: `[Room speaker voiceprint: ${speakerCue}]` });
