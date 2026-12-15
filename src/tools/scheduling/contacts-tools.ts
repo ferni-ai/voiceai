@@ -9,7 +9,7 @@
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
 import { z } from 'zod';
-import { validatePhone, sanitizePhoneForLog } from '../validation.js';
+import { validatePhone } from '../validation.js';
 import { getToolDescription } from '../utils/tool-descriptions.js';
 import {
   createContact,

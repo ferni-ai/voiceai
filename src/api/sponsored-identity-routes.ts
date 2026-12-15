@@ -42,6 +42,7 @@ import {
   type CreateSponsoredIdentityData,
   type RelationshipType,
 } from '../services/identity/sponsored-identity.js';
+import { maskPhone } from '../utils/privacy/phone-mask.js';
 
 const log = getLogger().child({ module: 'sponsored-identity-routes' });
 
@@ -326,12 +327,4 @@ function sanitizeIdentity(
     totalCalls: identity.totalCalls,
     totalMinutes: identity.totalMinutes,
   };
-}
-
-/**
- * Mask phone number for privacy.
- */
-function maskPhone(phone: string): string {
-  if (phone.length < 6) return '***';
-  return `${phone.slice(0, 4)}****${phone.slice(-2)}`;
 }

@@ -21,7 +21,6 @@ import {
   validatePhone,
   validateStockSymbol,
   sanitizeEmailForLog,
-  sanitizePhoneForLog,
   validateDateField,
   validateEventDate,
   validateDeadline,
@@ -96,11 +95,6 @@ describe('Input Validation', () => {
 
     it('should preserve international numbers', () => {
       expect(normalizePhone('+442071234567')).toBe('+442071234567');
-    });
-
-    it('should sanitize phone for logging', () => {
-      expect(sanitizePhoneForLog('+15551234567')).toBe('+15****67');
-      expect(sanitizePhoneForLog('')).toBe('[invalid]');
     });
 
     it('should validate phone with result object', () => {

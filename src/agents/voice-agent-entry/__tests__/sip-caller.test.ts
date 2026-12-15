@@ -6,7 +6,7 @@ const info = vi.fn();
 const warn = vi.fn();
 vi.mock('../../../utils/safe-logger.js', () => ({ getLogger: () => ({ info, warn }) }));
 
-const { maskPhoneNumber, noteCallerJoined, parseVerStat, readSipCaller } =
+const { noteCallerJoined, parseVerStat, readSipCaller } =
   await import('../sip-caller.js');
 const { mintPhoneAttestation } = await import('../../../services/identity/phone-attestation.js');
 const { isPhoneListener } = await import('../../shared/performance/phone-voice-profile.js');
@@ -50,19 +50,6 @@ describe('parseVerStat', () => {
   });
 });
 
-describe('maskPhoneNumber', () => {
-  it('keeps only the last two digits', () => {
-    expect(maskPhoneNumber(FULL_NUMBER)).toBe('**67');
-    expect(maskPhoneNumber('(555) 123-4589')).toBe('**89');
-  });
-
-  it('hides very short numbers entirely and returns null with no number', () => {
-    expect(maskPhoneNumber('7')).toBe('**');
-    expect(maskPhoneNumber(undefined)).toBeNull();
-    expect(maskPhoneNumber('anonymous')).toBeNull();
-  });
-});
-
 describe('readSipCaller', () => {
   it('reads attestation from a header present at join without waiting', async () => {
     const r = await readSipCaller(
@@ -73,7 +60,7 @@ describe('readSipCaller', () => {
     );
     expect(r).toMatchObject({
       isSip: true,
-      phoneNumberMasked: '**67',
+      phoneNumberMasked: '***67',
       attestation: 'A',
       waitedMs: 0,
     });

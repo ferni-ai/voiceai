@@ -15,6 +15,7 @@ import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.
 import { getLogger } from '../../utils/safe-logger.js';
 import { registerInterval } from '../../utils/interval-manager.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = getLogger().child({ module: 'VerificationStore' });
 
@@ -137,7 +138,7 @@ export async function createVerificationCode(
       );
 
       log.info(
-        { userId, phone: phone.slice(-4), expiresAt },
+        { userId, phone: maskPhone(phone), expiresAt },
         'Verification code created in Firestore'
       );
     } catch (error) {
@@ -147,7 +148,7 @@ export async function createVerificationCode(
   } else {
     // Use in-memory fallback
     inMemoryStore.set(userId, verificationCode);
-    log.debug({ userId, phone: phone.slice(-4) }, 'Verification code created in-memory');
+    log.debug({ userId, phone: maskPhone(phone) }, 'Verification code created in-memory');
   }
 
   return { code, expiresAt };
@@ -223,7 +224,7 @@ export async function verifyCode(
   if (sameCode(storedCode.code, providedCode)) {
     if (db) await db.collection(COLLECTION_NAME).doc(userId).delete();
     inMemoryStore.delete(userId);
-    log.info({ userId, phone: storedCode.phone.slice(-4) }, '✅ Verification code validated');
+    log.info({ userId, phone: maskPhone(storedCode.phone) }, '✅ Verification code validated');
     return { valid: true, reason: 'success', phone: storedCode.phone };
   }
 

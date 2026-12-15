@@ -196,6 +196,17 @@ describe('POST /api/voice/inbound', () => {
     expect(logs).not.toMatch(/rose/i);
   });
 
+  it('logs a withheld caller ID as null, not as a mask', async () => {
+    const form = { ...incoming('CA-withheld'), Caller: 'anonymous', From: 'anonymous' };
+
+    await postForm(INBOUND, form, sign(INBOUND, form));
+
+    const line = identity.logged
+      .map((l) => JSON.parse(l) as unknown[])
+      .find((args) => args[1] === '📞 Inbound call received');
+    expect(line?.[0]).toEqual(expect.objectContaining({ from: null, to: '***00' }));
+  });
+
   it('refuses an unsigned request with 403', async () => {
     const res = await postForm(INBOUND, incoming('CA-unsigned'));
 

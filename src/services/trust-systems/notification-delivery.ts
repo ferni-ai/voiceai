@@ -17,6 +17,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { getOutreachVoiceConfig, routeToPersona } from '../outreach/persona-outreach-formatter.js';
 import type { OutreachItem } from './outreach-integration.js';
 import { textHeld } from '../communication-service.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'NotificationDelivery' });
 
@@ -583,11 +584,6 @@ function maskEmail(email: string): string {
   const [local, domain] = email.split('@');
   if (!local || !domain) return '***@***';
   return `${local[0]}***@${domain}`;
-}
-
-function maskPhone(phone: string): string {
-  if (phone.length < 4) return '****';
-  return `****${phone.slice(-4)}`;
 }
 
 function isRetryableError(error: unknown): boolean {

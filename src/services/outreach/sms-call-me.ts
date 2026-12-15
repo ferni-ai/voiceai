@@ -16,6 +16,7 @@ import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { callUserAdapter } from './call-user-adapter.js';
 import { toE164 } from './checkin-replies.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'SmsCallMe' });
 
@@ -43,7 +44,10 @@ export async function answerCallMe(
   if (!flagOn('SMS_CALL_ME') || !flagOn('CALL_HOURS_GUARD')) return NO_CALL;
   const phone = await caller.verifiedPhone(userId);
   if (!phone || toE164(from) !== phone) {
-    log.info({ userId, tail: from.slice(-2) }, 'Call-me text not from the verified phone; no call');
+    log.info(
+      { userId, tail: maskPhone(from, 2) },
+      'Call-me text not from the verified phone; no call'
+    );
     return NO_CALL;
   }
   try {

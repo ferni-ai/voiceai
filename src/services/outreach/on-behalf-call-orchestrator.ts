@@ -35,6 +35,7 @@ import {
   type EnrichedMessage,
   type EnrichmentContext,
 } from './message-enrichment.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = getLogger().child({ service: 'on-behalf-call-orchestrator' });
 
@@ -389,7 +390,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
 
     log.info(
-      { callId, to: this.maskPhone(e164Phone), roomName, sipTrunkId: this.config.sipTrunkId },
+      { callId, to: maskPhone(e164Phone), roomName, sipTrunkId: this.config.sipTrunkId },
       '📞 Initiating outbound call via LiveKit SIP'
     );
 
@@ -457,10 +458,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     // Generate TwiML for SIP bridge (fallback approach)
     const twiml = this.generateSipBridgeTwiml(roomName);
 
-    log.debug(
-      { callId, to: this.maskPhone(e164Phone), roomName },
-      'Initiating Twilio call (fallback)'
-    );
+    log.debug({ callId, to: maskPhone(e164Phone), roomName }, 'Initiating Twilio call (fallback)');
 
     const response = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${this.config.twilioAccountSid}/Calls.json`,
@@ -743,10 +741,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       /refill/i,
     ];
     return businessPatterns.some((pattern) => pattern.test(purpose));
-  }
-
-  private maskPhone(phone: string): string {
-    return phone.replace(/.(?=.{4})/g, '*');
   }
 }
 

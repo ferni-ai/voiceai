@@ -14,7 +14,6 @@ import {
   validatePhone,
   sanitizePlainText,
   sanitizeEmailForLog,
-  sanitizePhoneForLog,
 } from '../utils/validation.js';
 import { MAX_RETRIES, RETRY_DELAY_MS, RETRY_MAX_DELAY_MS } from '../config/resilience-config.js';
 import { configuredEmailFrom } from '../config/house-facts.js';
@@ -23,6 +22,7 @@ import {
   type EmailSendResult,
   type OutgoingEmail,
 } from './email-transport/index.js';
+import { maskPhone } from '../utils/privacy/phone-mask.js';
 
 /** Email and SMS text: angle brackets out, cut at 10,000 after cleaning, as before #4900. */
 const COMMS_TEXT = { maxLength: 10000, stripAngleBrackets: true, capAfterStrip: true } as const;
@@ -264,7 +264,7 @@ export async function sendSMS(to: string, message: string, opts: SmsOptions = {}
   // Validate phone number
   const phoneValidation = validatePhone(to);
   if (!phoneValidation.valid) {
-    throw new Error(`Invalid phone number: ${sanitizePhoneForLog(to)}`);
+    throw new Error(`Invalid phone number: ${maskPhone(to)}`);
   }
   if (await textHeld(to, opts)) throw new Error('SMS not sent: held');
 
@@ -273,7 +273,7 @@ export async function sendSMS(to: string, message: string, opts: SmsOptions = {}
     const isDevelopment = process.env.NODE_ENV !== 'production';
     if (isDevelopment) {
       getLogger().warn('Twilio credentials not configured - SMS not sent (development mode)');
-      return `[DEV MODE] Would send SMS to ${sanitizePhoneForLog(to)}: ${message.slice(0, 50)}...`;
+      return `[DEV MODE] Would send SMS to ${maskPhone(to)}: ${message.slice(0, 50)}...`;
     }
 
     getLogger().error('Twilio credentials not configured in production');
@@ -314,11 +314,11 @@ export async function sendSMS(to: string, message: string, opts: SmsOptions = {}
     }
 
     getLogger().info(
-      { to: sanitizePhoneForLog(to), messageLength: sanitizedMessage.length },
+      { to: maskPhone(to), messageLength: sanitizedMessage.length },
       'SMS sent successfully'
     );
 
-    return `SMS sent to ${sanitizePhoneForLog(to)}`;
+    return `SMS sent to ${maskPhone(to)}`;
   });
 }
 
@@ -346,7 +346,7 @@ export async function guardedThirdPartySend(
       },
     }
   );
-  return sent.sent ? reply : onBehalfNotSent(sanitizePhoneForLog(phone), sent.reason);
+  return sent.sent ? reply : onBehalfNotSent(maskPhone(phone), sent.reason);
 }
 
 // ============================================================================

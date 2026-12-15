@@ -24,6 +24,7 @@ import {
 } from '../index.js';
 import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { maskPhone } from '../../../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'context:inbound-call' });
 
@@ -400,14 +401,6 @@ If they ask for features outside their access level, kindly explain that their s
 // ============================================================================
 // HELPERS
 // ============================================================================
-
-/**
- * Mask phone number for privacy in logs/context.
- */
-function maskPhone(phone: string): string {
-  if (phone.length < 6) return '***';
-  return phone.slice(0, 4) + '****' + phone.slice(-2);
-}
 
 // ============================================================================
 // REGISTER

@@ -18,6 +18,7 @@ import { ownerRefusal } from '../messaging/consent-reach.js';
 import { getPersonaDisplayName } from '../../personas/voice-registry.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { emergencyDialRefusal } from '../../utils/dialable-number.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 import { generateStreamTwiml, getTwilioStreamBridge } from './twilio-stream-bridge.js';
 
 const log = createLogger({ module: 'conversational-call' });
@@ -392,12 +393,6 @@ function generateCallId(): string {
   const timestamp = Date.now().toString(36);
   const random = Math.random().toString(36).substring(2, 8);
   return `${timestamp}_${random}`;
-}
-
-function maskPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  if (digits.length < 4) return '****';
-  return `***${digits.slice(-4)}`;
 }
 
 // ============================================================================

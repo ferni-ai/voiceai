@@ -369,7 +369,7 @@ const getOptionalClient = createNullableAsyncSingleton(
 ```typescript
 import {
   isValidEmail, validateEmail, sanitizeEmailForLog,
-  isValidPhone, validatePhone, normalizePhone, sanitizePhoneForLog,
+  isValidPhone, validatePhone, normalizePhone,
   sanitizePlainText, sanitizeForSql,
 } from '../utils/index.js';
 
@@ -380,7 +380,8 @@ const safeLog = sanitizeEmailForLog(email); // "jo***@example.com"
 
 // Phone validation (E.164 format)
 const normalized = normalizePhone('+1 555-123-4567'); // "+15551234567"
-const safePrint = sanitizePhoneForLog(phone); // "+15****67"
+// Masking for logs, screens and prompts: maskPhone in utils/privacy/phone-mask.ts
+const safePrint = maskPhone(phone); // "***4567"
 
 // Text sanitization (prevent injection)
 const cleanText = sanitizePlainText(userInput); // Removes control chars, caps at 1000
