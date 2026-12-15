@@ -36,7 +36,7 @@ import {
   detectAnxietyMarkers,
   smoothFeatures,
 } from './emotion-mapping.js';
-import { recordProsodyAnalysisInternal } from './session-management.js';
+import { recordProsodyAnalysisInternal } from './prosody-metrics.js';
 
 const log = createLogger({ module: 'AudioProsodyAnalyzer' });
 
