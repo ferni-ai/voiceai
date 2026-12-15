@@ -72,6 +72,7 @@ const NO_CALLER_MEMORY: ReadonlySet<string> = new Set([
   'intelligence',
   'laughter_contagion',
   'listening',
+  'magic_first_call',
   'mode_transition',
   'motivation',
   'music',

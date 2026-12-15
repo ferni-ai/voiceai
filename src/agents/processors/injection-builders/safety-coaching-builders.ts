@@ -26,6 +26,7 @@ import { performSafetyCheck } from '../../../services/safety/index.js';
 import { buildScientificCoachingContext } from '../../../intelligence/context-builders/coaching/scientific-coaching.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
 import { getCoachingContextForLLM, analyzeForCoaching } from '../../../services/coaching/index.js';
+import { buildLiveCoachingOverlay } from '../superhuman-coaching-wire.js';
 
 import type { InjectionBuilderContext, ScientificCoachingInjectionResult } from './types.js';
 
@@ -274,6 +275,29 @@ export async function buildLifeCoachingInjections(
         category: 'coaching',
         content: coachingContext,
         priority: 72,
+      });
+    }
+
+    // Flag-gated superintelligent coaching overlays (MAGIC_FIRST_CALL, SUBCONSCIOUS_STRATEGIST, OUTCOME_ADAPTIVE_COACH)
+    const turnCount = ctx.userData?.turnCount ?? 1;
+    const isReturning = Boolean(ctx.userData?.isReturningUser);
+    const acuteDistress =
+      (ctx.emotionalState?.distressLevel ?? 0) >= DEEP_MOMENT_DISTRESS;
+    const overlayBlocks = buildLiveCoachingOverlay({
+      userId: caller,
+      sessionId: ctx.sessionId ?? services.sessionId,
+      turnNumber: turnCount,
+      isFirstCall: !isReturning,
+      callerNameKnown: Boolean(ctx.userData?.userName),
+      acuteDistress,
+      lowEnergy: (ctx.emotionalState?.intensity ?? 0.5) <= ENERGY_LOW_INTENSITY,
+      relationshipDepth: !isReturning ? 'new' : turnCount >= 6 ? 'trusted' : 'building',
+    });
+    for (const block of overlayBlocks) {
+      injections.push({
+        category: block.category,
+        content: block.content,
+        priority: block.priority,
       });
     }
 
