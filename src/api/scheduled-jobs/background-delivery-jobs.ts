@@ -78,9 +78,26 @@ export async function handleDeliverScheduledActions(
   res: ServerResponse
 ): Promise<void> {
   await run(res, 'deliver-scheduled-actions', async () => {
-    const { deliverDueScheduledActions } =
-      await import('../../services/workflows/scheduled-actions.js');
-    const actions = await deliverDueScheduledActions({ dryRun: isDryRun(req) });
+    const [{ deliverDueScheduledActions }, { buildFinishedWorkReport }, { tellOwnerDone }] =
+      await Promise.all([
+        import('../../services/workflows/scheduled-actions.js'),
+        import('../../services/owner-reports/index.js'),
+        import('../../services/outreach/owner-report-senders.js'),
+      ]);
+    const actions = await deliverDueScheduledActions({
+      dryRun: isDryRun(req),
+      onFinished: async (item) => {
+        await tellOwnerDone(
+          buildFinishedWorkReport({
+            kind: 'routine',
+            userId: item.userId,
+            executionId: item.id,
+            label: item.title,
+            status: item.status,
+          })
+        );
+      },
+    });
     // Proactive check-ins ride this per-minute job (PROACTIVE_CHANNELS=on,
     // allowlisted users only); a failure there must not hide the actions result.
     const { runProactiveChannelsTick } =
