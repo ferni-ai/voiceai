@@ -424,10 +424,7 @@ export async function findContactForTelephony(
   phone: string;
   relationship?: string;
 } | null> {
-  if (!isEntityStoreReady()) {
-    // Fall back to legacy lookup
-    return null;
-  }
+  if (!isEntityStoreReady()) return null; // the caller falls back to the legacy lookup
 
   const { findEntityByAlias, searchEntities } = await import('./storage.js');
 
