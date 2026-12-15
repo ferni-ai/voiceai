@@ -13,7 +13,7 @@ overrides:
   '@livekit/agents-plugin-silero>onnxruntime-node': 1.30.0
   '@livekit/agents-plugin-silero>onnxruntime-common': 1.30.0
   '@livekit/rtc-node': 1.2.3
-  sharp: ^0.35.5
+  sharp: ^0.35.6
   '@google-cloud/firestore': 9.4.0
   fast-xml-parser@>=4 <4.5.4: 4.5.7
   websocket-driver@<0.8.2: ^0.8.2
@@ -215,7 +215,7 @@ importers:
         specifier: 7.8.6
         version: 7.8.6
       sharp:
-        specifier: ^0.35.5
+        specifier: ^0.35.6
         version: 0.35.6(@types/node@22.20.8)
       stripe:
         specifier: ^23.3.0
@@ -557,7 +557,7 @@ importers:
         specifier: ^3.10.2
         version: 3.10.2
       sharp:
-        specifier: ^0.35.5
+        specifier: ^0.35.6
         version: 0.35.6(@types/node@22.20.8)
       typescript:
         specifier: ^5.3.0
