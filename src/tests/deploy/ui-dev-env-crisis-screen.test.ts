@@ -28,4 +28,19 @@ describe('dev UI deploy env', () => {
       'SMS_CRISIS_SCREEN=on',
     ]);
   });
+
+  it('turns on voice cloning with a spoken consent, each set once, with dev samples in the dev bucket', () => {
+    const env = devUiEnv();
+    for (const want of [
+      'TWIN_VOICE_CONSENT=on',
+      'VOICE_CLONE_CREATION=on',
+      'GCS_CUSTOM_AGENT_BUCKET=johnb-2025-custom-agents-dev',
+    ]) {
+      const key = want.split('=')[0] + '=';
+      expect(env.filter((kv) => kv.startsWith(key))).toEqual([want]);
+    }
+    const workflow = readFileSync(WORKFLOW, 'utf8');
+    expect(workflow).toContain('--build-arg VITE_VOICE_CLONE_CREATION=true');
+    expect(workflow).toContain('CARTESIA_API_KEY=ferni-ui-dev-cartesia-api-key:latest');
+  });
 });
