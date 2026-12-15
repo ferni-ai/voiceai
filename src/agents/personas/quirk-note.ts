@@ -220,6 +220,11 @@ export interface QuirkTurn {
   turnIndex?: number;
   /** Optional session doorbell hold controller synchronized on doorbell/speech/gate turns. */
   doorbellHold?: DoorbellHoldController;
+  /**
+   * INSIDE_JOKE_CALLBACKS: the ledger and gate for an inside-joke hint. Not wired yet: no
+   * production caller passes it (turn-request.ts passes mood and careful only), so the flag
+   * changes nothing in a call until a follow-up PR wires it.
+   */
   callback?: QuirkCallbackInput;
 }
 

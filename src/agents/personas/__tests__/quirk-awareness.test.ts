@@ -616,4 +616,21 @@ describe('INSIDE_JOKE_CALLBACKS in quirk-note.ts', () => {
       )
     ).toBe('');
   });
+
+  it('not wired yet: through withTurnReminder, the request with the flag on equals the one with it off', async () => {
+    // turn-request.ts passes no `callback`, so the flag must change nothing a call sends.
+    const words = 'Making cilantro tacos tonight, ha.';
+    const requestWith = async (flag: 'on' | 'off') => {
+      vi.stubEnv('INSIDE_JOKE_CALLBACKS', flag);
+      vi.setSystemTime(T0);
+      const { session } = await call();
+      const replyAt = Date.now();
+      vi.advanceTimersByTime(30_000); // a long quiet: the snore plays, so the quirk note is real
+      return nextRequest(session, words, replyAt);
+    };
+    const off = await requestWith('off');
+    const on = await requestWith('on');
+    expect(off).toContain('mock snore');
+    expect(on).toBe(off);
+  });
 });
