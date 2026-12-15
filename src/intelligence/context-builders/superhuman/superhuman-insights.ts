@@ -29,7 +29,6 @@
 import type { UserProfile } from '../../../types/user-profile.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
-  BuilderCategory,
   createHighInjection,
   createHintInjection,
   createStandardInjection,
@@ -415,4 +414,3 @@ async function buildSuperhumanInsights(input: ContextBuilderInput): Promise<Cont
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-

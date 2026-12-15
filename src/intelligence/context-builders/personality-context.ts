@@ -14,11 +14,7 @@
  * @module intelligence/context-builders/personality-context
  */
 
-import {
-  createHintInjection,
-  type ContextBuilderInput,
-  type ContextInjection,
-} from './index.js';
+import { createHintInjection, type ContextBuilderInput, type ContextInjection } from './index.js';
 import { createPersonalityService, type PersonalityService } from '../../personality/v2/index.js';
 import { getFirestorePersonalityRepository } from '../../personality/infrastructure/firestore-personality-repository.js';
 import { getVoiceAnalyzerAdapter } from '../../personality/infrastructure/adapters/voice-analyzer-adapter.js';
@@ -391,7 +387,6 @@ function storeMilestonesForDispatch(
     celebrationMessage: m.celebrationMessage,
   }));
 }
-
 
 // buildPersonalityV2Context is the main export (used by context builder registry)
 // PersonalityV2Signals is exported inline at its definition

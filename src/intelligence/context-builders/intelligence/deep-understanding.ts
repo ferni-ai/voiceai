@@ -69,7 +69,6 @@ import { analyzeHope, formatHopeForPrompt } from '../../hope-trajectory.js';
 import { analyzeChapter, formatChapterForPrompt } from '../../life-chapter.js';
 
 import {
-  BuilderCategory,
   createCriticalInjection,
   createHighInjection,
   createHintInjection,

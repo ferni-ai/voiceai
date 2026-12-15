@@ -29,7 +29,6 @@ import {
   createHighInjection,
   createHintInjection,
 } from '../index.js';
-import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { EdgeCache } from '../../../services/cache/edge-cache.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';

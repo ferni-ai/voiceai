@@ -17,7 +17,6 @@ import {
   createHintInjection,
   type ContextBuilderInput,
   type ContextInjection,
-  BuilderCategory,
 } from '../index.js';
 
 // Import enhancement engines

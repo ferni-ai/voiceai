@@ -77,12 +77,7 @@ import {
 import { formatVulnerabilityGuidance } from '../../../conversation/superhuman/vulnerability-matching.js';
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import {
-  BuilderCategory,
-  createHintInjection,
-  type ContextBuilderInput,
-  type ContextInjection,
-} from '../index.js';
+import { createHintInjection, type ContextBuilderInput, type ContextInjection } from '../index.js';
 
 const log = createLogger({ module: 'ConversationalSuperpowers' });
 
