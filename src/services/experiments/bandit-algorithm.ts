@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { evaluateSequentialExperiment, sequentialGuardrailsEnabled } from './sequential-testing.js';
 
 const log = createLogger({ module: 'bandit-algorithm' });
 
@@ -343,6 +344,28 @@ export function detectWinner(
     },
     'Winner detection result'
   );
+
+  // When SEQUENTIAL_EXPERIMENT_GUARDRAILS=on, require always-valid mSPRT
+  // confirmation against the runner-up before graduating to prevent peeking inflation.
+  if (recommendation === 'graduate' && sequentialGuardrailsEnabled()) {
+    const seq = evaluateSequentialExperiment({
+      control: {
+        id: runnerUp.id,
+        trials: runnerUp.exposures,
+        conversions: runnerUp.successes,
+      },
+      treatment: {
+        id: winnerArm.id,
+        trials: winnerArm.exposures,
+        conversions: winnerArm.successes,
+      },
+      alpha: Math.max(0.001, 1 - confidenceThreshold),
+      minTrialsPerArm: minimumSamples,
+    });
+    if (seq.decision !== 'ship_treatment') {
+      recommendation = seq.decision === 'halt_guardrail' ? 'stop' : 'continue';
+    }
+  }
 
   return {
     hasWinner: confidence >= confidenceThreshold,
