@@ -19,7 +19,9 @@
  * @module agents/processors/live-superhuman-reads
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import type { RecallTriggerResult } from '../../intelligence/triggers/recall-trigger-engine.js';
+import { claimProactiveSlot, peekProactiveSlot } from '../../memory/index.js';
 import type {
   JoyAmplificationResult,
   JoyMemoryPool,
@@ -148,16 +150,20 @@ async function loadEmotionalTrajectoryAsync(
 }
 
 /**
- * Load recall triggers (Phase 10)
- * Detects anniversaries, pattern matches, commitment reminders, relationship gaps
+ * Load recall triggers (Phase 10, S5).
+ * Respects PROACTIVE_BUDGET (PROACTIVE_PER_CALL_MAX = 1) and records surfaced
+ * triggers so the same reminder is never repeated on the same call.
  */
 async function loadRecallTriggersAsync(
   ctx: LiveSuperhumanContext
 ): Promise<RecallTriggerResult | null> {
   try {
-    const { detectRecallTriggers } =
-      await import('../../intelligence/triggers/recall-trigger-engine.js');
-    const result = await detectRecallTriggers({
+    const budgetOn = flagOn('PROACTIVE_BUDGET');
+    if (budgetOn && ctx.sessionId && peekProactiveSlot(ctx.sessionId) !== undefined) {
+      return null;
+    }
+    const mod = await import('../../intelligence/triggers/recall-trigger-engine.js');
+    const result = await mod.detectRecallTriggers({
       userId: ctx.userId,
       sessionId: ctx.sessionId,
       transcript: ctx.userText,
@@ -166,6 +172,15 @@ async function loadRecallTriggersAsync(
       mentionedEntities: ctx.analysis.topics?.detected || [],
       turnNumber: ctx.turnCount,
     });
+    if (result?.shouldSurface && result.bestTrigger) {
+      if (budgetOn && ctx.sessionId) {
+        const claimed = claimProactiveSlot(ctx.sessionId, 'recall-trigger');
+        if (!claimed.ok) return null;
+      }
+      if ('recordTriggerSurfaced' in mod && typeof mod.recordTriggerSurfaced === 'function') {
+        mod.recordTriggerSurfaced(result.bestTrigger.id);
+      }
+    }
     return result;
   } catch {
     return null;
