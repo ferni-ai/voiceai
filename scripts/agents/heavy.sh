@@ -30,7 +30,10 @@ pid_alive() {
 }
 
 dir_mtime() {
-  stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+  local val
+  # Try GNU stat (-c %Y) first: on GNU/Linux, `stat -f` means --file-system and exits 0.
+  val=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null)
+  [[ "$val" == <-> ]] && print -r -- "$val" || print -r -- 0
 }
 
 reclaim_if_stale() {
