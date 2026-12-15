@@ -367,10 +367,10 @@ export {
   type LSHConfig,
 } from './lsh-deduplication.js';
 
-// ============================================================================
-// RUST-ACCELERATED OPERATIONS (SIMD-optimized for batch processing)
-// ============================================================================
+// Extracted entities (dynamic_entities): one reader for every caller
+export { entityKind, entityName, readEntities } from './dynamic/entity-docs.js';
 
+// RUST-ACCELERATED OPERATIONS (SIMD-optimized for batch processing)
 export {
   // Cosine similarity (already Rust-accelerated)
   batchCosineSimilarity,

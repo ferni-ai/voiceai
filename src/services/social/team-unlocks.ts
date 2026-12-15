@@ -1,22 +1,8 @@
 /**
- * Team Unlock System - "Get to Know Ferni First"
- *
- * A relationship-based unlock system where team members become available
- * as your friendship with Ferni deepens. Subscribers get immediate access,
- * but free users can EARN everything through genuine engagement.
- *
- * Philosophy:
- * - In real life, you meet one person, then they introduce their friends
- * - Ferni is your gateway to the team
- * - Trust is earned through conversations, not credit cards
- * - Subscribers skip the wait, but don't get exclusive content
- *
- * Unlock Flow:
- * 1. First Meeting → Ferni only (get to know each other)
- * 2. Getting Started → +Maya (your first teammate!)
- * 3. Building Trust → +Peter (ready for deeper insights)
- * 4. Established → +Alex, Jordan (the whole team)
- * 5. Deep Partnership → +Nayan (the sage, earned through commitment)
+ * Team Unlock System — relationship-based progression unlocking team members
+ * as engagement deepens (First Meeting → Ferni, Getting Started → +Maya,
+ * Building Trust → +Peter, Established → +Alex/Jordan, Deep Partnership → +Nayan).
+ * Subscribers bypass the wait; free users earn full access through engagement.
  */
 
 import { isTeamByNeedEnabled } from '../../config/team-by-need-flag.js';
@@ -253,7 +239,7 @@ export function calculateStreaks(profile: UserProfile | null): {
 // TYPES
 // ============================================================================
 
-export type RelationshipStage =
+type TeamUnlockRelationshipStage =
   'first-meeting' | 'getting-started' | 'building-trust' | 'established' | 'deep-partnership';
 
 export type TeamMemberId =
@@ -265,7 +251,7 @@ export interface TeamMemberUnlock {
   role: string;
   description: string;
   /** When this member unlocks for free users */
-  unlocksAt: RelationshipStage;
+  unlocksAt: TeamUnlockRelationshipStage;
   /** What Ferni says when introducing them */
   introductionMessage: string;
   /** Teaser shown when member is still locked */
@@ -289,7 +275,7 @@ export interface UnlockStatus {
 
 export interface TeamUnlockState {
   /** User's current relationship stage */
-  stage: RelationshipStage;
+  stage: TeamUnlockRelationshipStage;
   /** Subscription tier (subscribers bypass relationship requirements) */
   tier: 'free' | 'friend' | 'partner';
   /** Which team members are unlocked */
@@ -406,7 +392,7 @@ export const TEAM_MEMBERS: TeamMemberUnlock[] = [
  * Maya unlocks at 10 (not 2) so users know Ferni before meeting teammates.
  */
 const STAGE_THRESHOLDS: Record<
-  RelationshipStage,
+  TeamUnlockRelationshipStage,
   {
     minConversations: number;
     minDays: number;
@@ -420,7 +406,7 @@ const STAGE_THRESHOLDS: Record<
   'deep-partnership': { minConversations: 60, minDays: 45, minStreak: 14 },
 };
 
-const STAGE_ORDER: RelationshipStage[] = [
+const STAGE_ORDER: TeamUnlockRelationshipStage[] = [
   'first-meeting',
   'getting-started',
   'building-trust',
@@ -440,7 +426,7 @@ export function calculateRelationshipStage(metrics: {
   daysSinceFirstMeeting: number;
   currentStreak: number;
   longestStreak: number;
-}): RelationshipStage {
+}): TeamUnlockRelationshipStage {
   // Check stages from highest to lowest
   for (let i = STAGE_ORDER.length - 1; i >= 0; i--) {
     const stage = STAGE_ORDER[i];
@@ -462,7 +448,10 @@ export function calculateRelationshipStage(metrics: {
 /**
  * Check if a stage is at or beyond another stage.
  */
-function stageAtOrBeyond(current: RelationshipStage, target: RelationshipStage): boolean {
+function stageAtOrBeyond(
+  current: TeamUnlockRelationshipStage,
+  target: TeamUnlockRelationshipStage
+): boolean {
   return STAGE_ORDER.indexOf(current) >= STAGE_ORDER.indexOf(target);
 }
 
@@ -471,7 +460,7 @@ function stageAtOrBeyond(current: RelationshipStage, target: RelationshipStage):
  */
 export function getTeamMemberUnlockStatus(
   member: TeamMemberUnlock,
-  stage: RelationshipStage,
+  stage: TeamUnlockRelationshipStage,
   tier: 'free' | 'friend' | 'partner',
   metrics?: {
     totalConversations: number;
@@ -546,7 +535,7 @@ function calculateProgress(
   return parts.length ? parts.reduce((sum, p) => sum + p, 0) / parts.length : 1;
 }
 
-function getUnlockHint(stage: RelationshipStage): string {
+function getUnlockHint(stage: TeamUnlockRelationshipStage): string {
   const threshold = STAGE_THRESHOLDS[stage];
 
   switch (stage) {
