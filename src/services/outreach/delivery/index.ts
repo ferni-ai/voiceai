@@ -386,7 +386,9 @@ export {
   endGatedTwilioCall,
   initiateGatedTwilioCall,
   sendGatedTwilioMessage,
+  validateTwilioWebhookRequest,
 } from '../../external-apis/twilio-sms.js';
+export { handleCallStatus, handleMachineDetection } from '../sip-bridge.js';
 
 /** Synchronous readiness/provider lookup for the app email transport. */
 export const getAppEmailTransportInfo = (): { configured: boolean; provider: string } => {

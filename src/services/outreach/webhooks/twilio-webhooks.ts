@@ -1,20 +1,15 @@
-/**
- * Twilio Webhook Handlers
- *
- * Handles incoming webhooks from Twilio for:
- * - SMS status updates (queued, sent, delivered, failed)
- * - SMS replies (inbound messages)
- * - Call status updates (initiated, ringing, answered, completed)
- * - Voicemail detection
- */
+/** Twilio Webhook Handlers: SMS status/replies, call status, and voicemail detection. */
 
-import twilio from 'twilio';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { recordResponseEvent } from '../analytics.js';
 import { getOutreachDecisionEngine } from '../decision-engine.js';
 import { markResponded, updateDeliveryStatus } from '../delivery/delivery-tracker.js';
-import { handleSMSStatus } from '../delivery/sms-delivery.js';
-import { handleCallStatus, handleMachineDetection } from '../sip-bridge.js';
+import {
+  handleCallStatus,
+  handleMachineDetection,
+  handleSMSStatus,
+  validateTwilioWebhookRequest,
+} from '../delivery/index.js';
 import { findContactByPhone, markContactResponded } from '../../contacts/optimal-timing.js';
 // Bidirectional engagement - route replies to the right agent
 import { handleInboundSMS as routeInboundSMS } from '../../conversation-thread/inbound-router.js';
@@ -180,7 +175,7 @@ export function validateTwilioSignature(
   }
 
   try {
-    return Boolean(signature) && twilio.validateRequest(authToken, signature, url, params);
+    return Boolean(signature) && validateTwilioWebhookRequest(authToken, signature, url, params);
   } catch (error) {
     log.error({ error }, 'Signature validation error');
     return false;
