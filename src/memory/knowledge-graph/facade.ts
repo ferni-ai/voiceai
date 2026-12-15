@@ -8,9 +8,12 @@
  */
 
 import { captureTurn, isKnowledgeCaptureReady, executeNaturalQuery } from './services/index.js';
-import type { EntityResolver } from '../entity-store/entity-resolver.js';
-import type { UnifiedQueryEngine } from './services/natural-language-query.js';
-import type { Entity } from './types.js';
+import { getEntityResolver, type EntityResolver } from '../entity-store/entity-resolver.js';
+import {
+  getUnifiedQueryEngine,
+  type UnifiedQueryEngine,
+} from './services/natural-language-query.js';
+import type { Entity, MentionInput } from './types.js';
 
 /**
  * Knowledge Graph - unified facade for the knowledge graph system
@@ -46,15 +49,11 @@ let knowledgeGraphInstance: KnowledgeGraph | null = null;
  */
 export function getKnowledgeGraph(): KnowledgeGraph {
   if (!knowledgeGraphInstance) {
-    // Lazy import to avoid circular dependencies
-    const { getEntityResolver: getResolver } = require('../entity-store/entity-resolver.js');
-    const { getUnifiedQueryEngine: getEngine } = require('./services/natural-language-query.js');
-
-    const resolver = getResolver();
+    const resolver = getEntityResolver();
 
     knowledgeGraphInstance = {
       entityResolver: resolver,
-      queryEngine: getEngine(),
+      queryEngine: getUnifiedQueryEngine(),
       captureTurn,
       executeQuery: executeNaturalQuery,
       isReady: () => isKnowledgeCaptureReady(),
@@ -65,7 +64,7 @@ export function getKnowledgeGraph(): KnowledgeGraph {
         context?: unknown
       ): Promise<Entity> => {
         if (resolver && typeof resolver.resolveMention === 'function') {
-          const resolved = await resolver.resolveMention(userId, mention);
+          const resolved = await resolver.resolveMention(userId, mention as MentionInput);
           if (resolved) {
             return resolved as Entity;
           }
