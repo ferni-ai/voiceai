@@ -4,11 +4,14 @@
  *
  * @module services/analytics/webrtc-quality-store
  */
+import { createLogger } from '../../utils/safe-logger.js';
 import {
   classifyMosBand,
   estimatePerceptualMos,
   type PerceptualMosBand,
 } from './perceptual-audio-mos.js';
+
+const log = createLogger({ module: 'WebRtcQualityStore' });
 
 interface WebRtcQualitySample {
   timestampMs: number;
@@ -17,7 +20,8 @@ interface WebRtcQualitySample {
   packetLossRate?: number;
   concealmentRatio?: number;
   jitterBufferDelayMs?: number;
-  estimatedMos: number;
+  /** Unset when the estimator threw: the sample still counts, only its MOS is missing. */
+  estimatedMos?: number;
 }
 
 export interface WebRtcQualitySummary {
@@ -37,6 +41,7 @@ export interface WebRtcQualitySummary {
 const MAX_SAMPLES = 200;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const samples: WebRtcQualitySample[] = [];
+let mosFailureLogged = false;
 
 function percentile(values: number[], p: number): number | null {
   if (values.length === 0) return null;
@@ -98,7 +103,7 @@ export function recordWebRtcQualitySample(rtcStats?: {
     return;
   }
 
-  const { mos: estimatedMos } = estimatePerceptualMos({
+  const estimatedMos = mosOf({
     rttMs,
     jitterMs,
     packetLossRate,
@@ -116,6 +121,26 @@ export function recordWebRtcQualitySample(rtcStats?: {
     estimatedMos,
   });
   while (samples.length > MAX_SAMPLES) samples.shift();
+}
+
+/**
+ * The sample's MOS, or undefined when the estimator throws: a telemetry estimate must never
+ * fail the sample, or POST /api/disconnect-diagnostic 500s and skips its severity log.
+ * Logged once per process, with the error's name only (no sample values).
+ */
+function mosOf(input: Parameters<typeof estimatePerceptualMos>[0]): number | undefined {
+  try {
+    return estimatePerceptualMos(input).mos;
+  } catch (err) {
+    if (!mosFailureLogged) {
+      mosFailureLogged = true;
+      log.warn(
+        { error: err instanceof Error ? err.name : typeof err },
+        'Perceptual MOS estimate failed; WebRTC sample kept without MOS'
+      );
+    }
+    return undefined;
+  }
 }
 
 export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummary {
@@ -138,7 +163,7 @@ export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummar
       (s.concealmentRatio !== undefined && s.concealmentRatio > 0.05)
   ).length;
 
-  const mosScores = recent.map((s) => s.estimatedMos);
+  const mosScores = recent.map((s) => s.estimatedMos).filter((v): v is number => v !== undefined);
   const avgMosRaw = mean(mosScores);
   const avgEstimatedMos = avgMosRaw !== null ? Math.round(avgMosRaw * 100) / 100 : null;
   const p10EstimatedMos = percentile(mosScores, 10);
