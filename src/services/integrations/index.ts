@@ -65,3 +65,15 @@ export {
 } from './instacart/instacart-client.js';
 export { UberClient, getUberClient, resetUberClient } from './uber/uber-client.js';
 export { LyftClient, getLyftClient, resetLyftClient } from './lyft/lyft-client.js';
+
+// ActionGate-Verified Provider Write Adapters (Wave 10 PR 10.3)
+export { GoogleCalendarWriteAdapter } from './google-calendar-write.js';
+export { GmailWriteAdapter } from './gmail-adapter.js';
+export { OutlookWriteAdapter } from './outlook-adapter.js';
+export { ReminderDeliveryAdapter } from './reminder-delivery-adapter.js';
+export {
+  ChiefOfStaffTaskAdapter,
+  type ChiefOfStaffTaskStorePort,
+  type ManagedTaskPriority,
+  type ManagedTaskRecord,
+} from './chief-of-staff-task-adapter.js';

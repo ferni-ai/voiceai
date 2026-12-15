@@ -18,6 +18,7 @@ import {
   CHIEF_OF_STAFF_ID,
   type ChiefOfStaffTool,
 } from '../../config/alex-chief-of-staff-flag.js';
+import { flagOn } from '../../config/env-flag.js';
 import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
 import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
 import { withRegistryTools } from './registry-tools.js';
@@ -49,5 +50,8 @@ export async function withChiefOfStaffTools<T>(
 ): Promise<Record<string, T>> {
   if (!alexChiefOfStaffEnabled() || getCanonicalPersonaId(ctx.agentId) !== CHIEF_OF_STAFF_ID)
     return tools;
-  return withRegistryTools(tools, ctx, CHIEF_OF_STAFF_DOMAINS, 'Chief-of-staff tools');
+  const domains: Readonly<Record<string, ToolDomain>> = flagOn('ANTICIPATORY_ACTION_STAGING')
+    ? { ...CHIEF_OF_STAFF_DOMAINS, updateTask: 'productivity' }
+    : CHIEF_OF_STAFF_DOMAINS;
+  return withRegistryTools(tools, ctx, domains, 'Chief-of-staff tools');
 }
