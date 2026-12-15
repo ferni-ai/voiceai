@@ -290,17 +290,6 @@ async function buildPersonalJourneyContext(
   return injections;
 }
 
-// ============================================================================
-// REGISTER BUILDER
-// ============================================================================
-
-/**
- * Register the personal journey context builder
- * Priority: 50 (after world awareness at 45, before celebration at 55)
- */
-
-log.debug('Personal journey context builder registered');
-
 /**
  * Get a journey-aware greeting enhancement
  * Can be called directly by greeting systems

@@ -15,6 +15,7 @@ D=${HEAVY_LOCK_DIR:-${TMPDIR:-/tmp}/voiceai-heavy}
 MIN=${HEAVY_MIN_FREE_GB:-8}
 POLL=${HEAVY_POLL_SECONDS:-10}
 STALE_UNINIT_SECONDS=${HEAVY_STALE_UNINIT_SECONDS:-15}
+RECLAIM_LOCK_TTL_SECONDS=${HEAVY_RECLAIM_LOCK_TTL_SECONDS:-60}
 mkdir -p "$D"
 label=$1; shift
 me="$$:$label"
@@ -28,37 +29,74 @@ pid_alive() {
   ps -p "$p" >/dev/null 2>&1
 }
 
+dir_mtime() {
+  stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+}
+
 reclaim_if_stale() {
   local slot_dir=$1
-  local owner_pid=""
-  if [ -f "$slot_dir/pid" ]; then
-    owner_pid=$(cat "$slot_dir/pid" 2>/dev/null)
-  elif [ -f "$slot_dir/owner" ]; then
-    owner_pid=$(cut -d: -f1 "$slot_dir/owner" 2>/dev/null)
-  fi
+  local slot_name=$(basename "$slot_dir")
+  local reclaim_lock="$D/.reclaim.${slot_name}.lock"
 
-  if [ -n "$owner_pid" ]; then
-    if pid_alive "$owner_pid"; then
+  # Serialize check-then-reclaim per slot so two waiters cannot race and steal
+  # a freshly acquired live slot.
+  if ! mkdir "$reclaim_lock" 2>/dev/null; then
+    local lock_mtime now
+    lock_mtime=$(dir_mtime "$reclaim_lock")
+    now=$(date +%s)
+    # Fail closed if mtime cannot be read (0) or lock is within its TTL.
+    if [ "$lock_mtime" -eq 0 ] || [ $((now - lock_mtime)) -lt "$RECLAIM_LOCK_TTL_SECONDS" ]; then
       return 1
     fi
-  else
-    # Slot exists without pid/owner yet (e.g. sibling just called mkdir): wait out grace window.
-    local mtime now
-    mtime=$(stat -f %m "$slot_dir" 2>/dev/null || stat -c %Y "$slot_dir" 2>/dev/null || echo 0)
-    now=$(date +%s)
-    [ "$mtime" -gt 0 ] && [ $((now - mtime)) -lt "$STALE_UNINIT_SECONDS" ] && return 1
+    local expired_lock="$D/.reclaim-expired.${slot_name}.$$"
+    if mv "$reclaim_lock" "$expired_lock" 2>/dev/null; then
+      rm -rf "$expired_lock" 2>/dev/null
+    fi
+    mkdir "$reclaim_lock" 2>/dev/null || return 1
   fi
 
-  local stale="$D/.reclaim.$(basename "$slot_dir").$$"
-  if mv "$slot_dir" "$stale" 2>/dev/null; then
-    rm -rf "$stale" 2>/dev/null
-    return 0
+  local rc=1
+  if [ ! -d "$slot_dir" ]; then
+    rc=0
+  else
+    local owner_pid=""
+    if [ -f "$slot_dir/pid" ]; then
+      owner_pid=$(cat "$slot_dir/pid" 2>/dev/null)
+    elif [ -f "$slot_dir/owner" ]; then
+      owner_pid=$(cut -d: -f1 "$slot_dir/owner" 2>/dev/null)
+    fi
+
+    local stale_ok=0
+    if [ -n "$owner_pid" ]; then
+      if ! pid_alive "$owner_pid"; then
+        stale_ok=1
+      fi
+    else
+      # Slot exists without pid/owner yet (e.g. sibling just called mkdir): wait out
+      # grace window, and fail closed if mtime cannot be determined (0).
+      local mtime now
+      mtime=$(dir_mtime "$slot_dir")
+      now=$(date +%s)
+      if [ "$mtime" -gt 0 ] && [ $((now - mtime)) -ge "$STALE_UNINIT_SECONDS" ]; then
+        stale_ok=1
+      fi
+    fi
+
+    if [ "$stale_ok" -eq 1 ]; then
+      local stale="$D/.reclaim.${slot_name}.$$"
+      if mv "$slot_dir" "$stale" 2>/dev/null; then
+        rm -rf "$stale" 2>/dev/null
+        rc=0
+      fi
+    fi
   fi
-  return 1
+
+  rmdir "$reclaim_lock" 2>/dev/null || rm -rf "$reclaim_lock" 2>/dev/null
+  return "$rc"
 }
 
 while [ -z "$L" ]; do
-  free=$(df -g / | awk 'NR==2{print $4}')
+  free=$(df -Pk / | awk 'NR==2{print int($4/1048576)}')
   if [ "$free" -ge "$MIN" ]; then
     for s in slot1 slot2; do
       if mkdir "$D/$s" 2>/dev/null; then
