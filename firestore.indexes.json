@@ -244,14 +244,6 @@
       ]
     },
     {
-      "collectionGroup": "outreach_feedback",
-      "queryScope": "COLLECTION_GROUP",
-      "fields": [
-        { "fieldPath": "templateId", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "DESCENDING" }
-      ]
-    },
-    {
       "collectionGroup": "family_checkin_calls",
       "queryScope": "COLLECTION",
       "fields": [
