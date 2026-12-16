@@ -99,10 +99,11 @@ async function dispatchPersonalAndIntelligenceRoutes(
   ) {
     return true;
   }
-  if (pathname.startsWith('/api/insights')) {
-    const userId =
-      typeof req.headers['x-user-id'] === 'string' ? req.headers['x-user-id'] : 'anonymous';
-    if (await handlePredictiveInsightsRequest(req, res, parsedUrl, userId)) return true;
+  if (
+    pathname.startsWith('/api/insights') &&
+    (await handlePredictiveInsightsRequest(req, res, parsedUrl))
+  ) {
+    return true;
   }
   if (
     pathname.startsWith('/api/intelligence') &&

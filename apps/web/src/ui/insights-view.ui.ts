@@ -1,18 +1,4 @@
-/**
- * Insights View - "What I'm Noticing"
- *
- * A relationship-focused view that shows Ferni's superhuman insights
- * about the user's journey. This replaces the clinical "Daily Check-in"
- * with something that embodies our "Better than Human" promise.
- *
- * Design Philosophy:
- * - Relationship moment, not data dashboard
- * - Ferni's voice, not enterprise software
- * - Insights humans can't provide, delivered with warmth
- * - Story-focused, not metric-focused
- *
- * @module ui/insights-view
- */
+/** Insights View - "What I'm Noticing" relationship-focused insights modal. */
 
 import { t } from '../i18n/index.js';
 import { DURATION, EASING, prefersReducedMotion } from '../config/animation-constants.js';
@@ -26,11 +12,11 @@ import {
 } from './engagement-components.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
-import { playMicroExpression } from './better-than-human.ui.js';
 import { CHAPTER_ICONS } from './icons/hub-icons.js';
 import { apiGet } from '../utils/api.js';
 import { relationshipStageService } from '../services/relationship-stage.service.js';
 import { relationshipStatsHtml } from './relationship-facts-view.js';
+import { INSIGHTS_EXTRA_STYLES, renderInsightsEmptyStateHtml, renderInsightsLoadingHtml } from './insights-view-render.js';
 
 const log = createLogger('InsightsView');
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
@@ -309,6 +295,7 @@ export class InsightsView {
             <span class="insights-holding__bullet">◆</span>
             <span class="insights-holding__text">${escapeHtml(c.text)}</span>
             <span class="insights-holding__time">${c.daysAgo === 0 ? 'today' : c.daysAgo === 1 ? 'yesterday' : `${c.daysAgo} days ago`}</span>
+            <button type="button" class="insights-holding__talk-btn" data-action="talk-about-holding">${escapeHtml(t('insights.talkAboutThis'))}</button>
           </div>
         `);
       }
@@ -335,6 +322,7 @@ export class InsightsView {
             <span class="insights-holding__bullet">○</span>
             <span class="insights-holding__text">${escapeHtml(ud.name)}</span>
             <span class="insights-holding__time">${ud.daysUntil === 0 ? 'today' : ud.daysUntil === 1 ? 'tomorrow' : `in ${ud.daysUntil} days`}</span>
+            <button type="button" class="insights-holding__talk-btn" data-action="talk-about-holding">${escapeHtml(t('insights.talkAboutThis'))}</button>
           </div>
         `);
       }
@@ -383,84 +371,7 @@ export class InsightsView {
   }
 
   private renderEmptyState(): string {
-    // Beautiful "Better Than Human" preview - shows what Ferni WILL do
-    // Creates anticipation and communicates the superhuman promise
-    
-    // Trigger a micro-expression when showing empty state (builds connection)
-    playMicroExpression('warmth');
-    
-    return `
-      <div class="insights-empty-state">
-        <!-- Hero: The Promise -->
-        <div class="insights-empty__hero">
-          <div class="insights-empty__glow"></div>
-          <div class="insights-empty__icon-ring">
-            <div class="insights-empty__icon-inner">
-              ${INSIGHT_ICONS.pattern}
-            </div>
-          </div>
-          <h3 class="insights-empty__title">${t('insights.learning')}</h3>
-          <p class="insights-empty__subtitle">
-            ${t('insights.learningDesc')}
-          </p>
-        </div>
-
-        <!-- Superhuman Capabilities Preview -->
-        <div class="insights-empty__capabilities">
-          <div class="insights-empty__capability" style="--delay: 0ms">
-            <div class="insights-empty__cap-icon insights-empty__cap-icon--memory">
-              ${INSIGHT_ICONS.memory}
-            </div>
-            <div class="insights-empty__cap-content">
-              <span class="insights-empty__cap-title">${t('insights.perfectMemory')}</span>
-              <span class="insights-empty__cap-desc">${t('insights.memoryDesc')}</span>
-            </div>
-          </div>
-          
-          <div class="insights-empty__capability" style="--delay: 80ms">
-            <div class="insights-empty__cap-icon insights-empty__cap-icon--pattern">
-              ${INSIGHT_ICONS.pattern}
-            </div>
-            <div class="insights-empty__cap-content">
-              <span class="insights-empty__cap-title">${t('insights.patternRecognition')}</span>
-              <span class="insights-empty__cap-desc">${t('insightsView.patternDesc')}</span>
-            </div>
-          </div>
-          
-          <div class="insights-empty__capability" style="--delay: 160ms">
-            <div class="insights-empty__cap-icon insights-empty__cap-icon--growth">
-              ${INSIGHT_ICONS.growth}
-            </div>
-            <div class="insights-empty__cap-content">
-              <span class="insights-empty__cap-title">${t('insights.gentleGrowth')}</span>
-              <span class="insights-empty__cap-desc">${t('insights.growthDesc')}</span>
-            </div>
-          </div>
-          
-          <div class="insights-empty__capability" style="--delay: 240ms">
-            <div class="insights-empty__cap-icon insights-empty__cap-icon--concern">
-              ${INSIGHT_ICONS.concern}
-            </div>
-            <div class="insights-empty__cap-content">
-              <span class="insights-empty__cap-title">${t('insights.guardianPresence')}</span>
-              <span class="insights-empty__cap-desc">${t('insights.guardianDesc')}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Warm Invitation -->
-        <div class="insights-empty__invitation">
-          <p class="insights-empty__invitation-text">${t('insightsView.emptyNote')}</p>
-          <p class="insights-empty__invitation-text">
-            ${t('insights.keepTalking')}
-          </p>
-          <div class="insights-empty__invitation-footer">
-            <span class="insights-empty__invitation-icon" aria-hidden="true">${CHAPTER_ICONS.celebration.replace(/width="24" height="24"/, 'width="16" height="16"')}</span>
-            ${t('insights.betterThanMemory')}
-          </div>
-        </div>
-      </div>
-    `;
+    return renderInsightsEmptyStateHtml(INSIGHT_ICONS);
   }
 
   // ============================================================================
@@ -475,7 +386,13 @@ export class InsightsView {
     const content = this.container.querySelector('#insights-content');
     if (!content) return;
 
-    content.innerHTML = this.renderContent();
+    const html = this.renderContent();
+    content.innerHTML = html;
+    content.removeAttribute('aria-busy');
+    content.setAttribute(
+      'data-state',
+      content.querySelector('.insights-empty-state') ? 'empty' : 'ready'
+    );
 
     // Staggered animations
     if (!prefersReducedMotion()) {
@@ -522,13 +439,30 @@ export class InsightsView {
     return this.visible;
   }
 
+  private showLoading(): void {
+    const content = this.container?.querySelector('#insights-content');
+    if (!content) return;
+    content.setAttribute('data-state', 'loading');
+    content.setAttribute('aria-busy', 'true');
+    content.innerHTML = renderInsightsLoadingHtml();
+  }
+
   private async loadData(): Promise<void> {
     try {
       const userId = localStorage.getItem('ferni_user_id');
       if (!userId) {
         log.debug('No user ID, showing empty state');
+        const content = this.container?.querySelector('#insights-content');
+        if (content) {
+          content.removeAttribute('aria-busy');
+          content.setAttribute('data-state', 'empty');
+          content.innerHTML = this.renderEmptyState();
+        }
         return;
       }
+
+      // Show explicit loading state before data completes (no flash of empty state)
+      this.showLoading();
 
       // The footer's days and count are the one relationship record every surface shows
       const [response] = await Promise.all([apiGet<InsightData>(`/api/insights/${userId}`), relationshipStageService.loadFromBackend()]);
@@ -548,7 +482,9 @@ export class InsightsView {
   private showLoadFailed(): void {
     const content = this.container?.querySelector('#insights-content');
     if (content) {
-      content.innerHTML = `<p class="insights-empty__invitation-text">${t('insightsView.loadFailed')}</p>`;
+      content.removeAttribute('aria-busy');
+      content.setAttribute('data-state', 'error');
+      content.innerHTML = `<p class="insights-empty__invitation-text" role="alert">${t('insightsView.loadFailed')}</p>`;
     }
   }
 
@@ -564,6 +500,17 @@ export class InsightsView {
 
     const closeBtn = this.container.querySelector('.engagement-close-btn');
     closeBtn?.addEventListener('click', () => this.hide());
+
+    this.container.querySelector('#insights-content')?.addEventListener('click', (e) => {
+      const talkBtn = (e.target as HTMLElement | null)?.closest('[data-action="talk-about-holding"]');
+      if (!talkBtn) return;
+      this.hide();
+      window.dispatchEvent(
+        new CustomEvent('ferni:start-conversation', {
+          detail: { personaId: 'ferni' },
+        })
+      );
+    });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.visible) {
@@ -681,6 +628,8 @@ export class InsightsView {
         flex-direction: column;
         gap: var(--space-4, 16px);
       }
+
+      ${INSIGHTS_EXTRA_STYLES}
 
       /* Section Base */
       .insights-section {

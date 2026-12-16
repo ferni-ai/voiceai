@@ -343,6 +343,12 @@ async function handleScanRequest(ws: WebSocket, userId: string): Promise<void> {
 async function sendCurrentState(ws: WebSocket, userId: string): Promise<void> {
   try {
     const insights = getProactiveInsights(userId);
+    // Before the first await: the subscribe's first scan diffs against the known set, and
+    // these are about to reach the client, so the scan must not push them again as new.
+    getInsightsBroadcast().markKnown(
+      userId,
+      insights.map((i) => i.id)
+    );
     const teamStatus = await generateTeamStatus(userId);
 
     safeSend(ws, {
