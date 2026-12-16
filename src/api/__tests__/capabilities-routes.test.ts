@@ -56,6 +56,7 @@ describe('GET /api/capabilities', () => {
       success: true,
       promisesPanel: false,
       memoryView: true,
+      reminders: true,
     });
 
     process.env.PROMISES_PANEL = 'on';
@@ -67,6 +68,7 @@ describe('GET /api/capabilities', () => {
       success: true,
       promisesPanel: true,
       memoryView: false,
+      reminders: true,
     });
   });
 

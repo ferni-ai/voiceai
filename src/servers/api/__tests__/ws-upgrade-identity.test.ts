@@ -60,6 +60,7 @@ vi.mock('../../../intelligence/triggers/index.js', () => ({ generateSynthesisTri
 const broadcastMock = {
   subscribe: vi.fn(() => () => undefined),
   triggerScan: vi.fn(async (uid: string) => [{ id: `insight-of-${uid}` }]),
+  markKnown: vi.fn(),
   shutdown: vi.fn(),
 };
 const insights = {
@@ -227,6 +228,7 @@ describe('/ws/insights', () => {
     expect(broadcastMock.triggerScan.mock.calls).toEqual([['user-A']]);
     expect(teamStatus.generateTeamStatus.mock.calls.map((c) => c[0])).toEqual(['user-A', 'user-A']);
     expect(insights.startInsightMonitoring.mock.calls).toEqual([['user-A']]);
+    expect(broadcastMock.markKnown.mock.calls).toEqual([['user-A', ['insight-of-user-A']]]);
   });
 });
 

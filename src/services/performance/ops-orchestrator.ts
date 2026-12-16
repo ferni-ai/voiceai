@@ -135,9 +135,9 @@ async function getHealthMonitors() {
   }
 }
 
-async function getCostTracking() {
+async function getFinOps() {
   try {
-    return await import('../observability/cost-tracking.js');
+    return await import('../observability/finops.js');
   } catch {
     return null;
   }
@@ -344,57 +344,54 @@ interface CostAlert {
 async function checkCosts(): Promise<void> {
   state.lastCostCheck = new Date();
 
-  const costModule = await getCostTracking();
-  if (!costModule) {
-    log.debug('Cost tracking not available');
+  const finopsModule = await getFinOps();
+  if (!finopsModule) {
+    log.debug('FinOps cost tracking not available');
     return;
   }
 
-  const snapshot = costModule.getSnapshot();
-
+  const snapshot = finopsModule.finops.getSnapshot();
+  const hourly = snapshot.currentBurnRatePerHour;
+  const daily = snapshot.costLast24h;
   const alerts: CostAlert[] = [];
 
-  // Check hourly cost
-  if (snapshot.costLastHour >= config.costHourlyWarning) {
+  if (hourly >= config.costHourlyWarning) {
     alerts.push({
       type: 'hourly',
-      amount: snapshot.costLastHour,
+      amount: hourly,
       threshold: config.costHourlyWarning,
-      projectedDaily: snapshot.costLastHour * 24,
+      projectedDaily: hourly * 24,
     });
   }
 
-  // Check daily cost
-  if (snapshot.costLast24h >= config.costDailyCritical) {
+  if (daily >= config.costDailyCritical) {
     await sendAlert({
       severity: 'critical',
       title: 'COST CRITICAL',
-      message: `Daily cost $${snapshot.costLast24h.toFixed(2)} exceeds $${config.costDailyCritical}!`,
+      message: `Daily cost $${daily.toFixed(2)} exceeds $${config.costDailyCritical}!`,
       details: {
-        hourly: snapshot.costLastHour.toFixed(2),
-        daily: snapshot.costLast24h.toFixed(2),
-        byModel: snapshot.costByModel,
-        byProvider: snapshot.costByProvider,
+        hourly: hourly.toFixed(2),
+        daily: daily.toFixed(2),
+        byService: snapshot.costByService,
       },
     });
-  } else if (snapshot.costLast24h >= config.costDailyWarning) {
+  } else if (daily >= config.costDailyWarning) {
     await sendAlert({
       severity: 'warning',
       title: 'Cost Warning',
-      message: `Daily cost $${snapshot.costLast24h.toFixed(2)} approaching limit`,
+      message: `Daily cost $${daily.toFixed(2)} approaching limit`,
       details: {
-        hourly: snapshot.costLastHour.toFixed(2),
-        daily: snapshot.costLast24h.toFixed(2),
-        byModel: snapshot.costByModel,
+        hourly: hourly.toFixed(2),
+        daily: daily.toFixed(2),
+        byService: snapshot.costByService,
       },
     });
   }
 
-  // Only log cost status every Nth check to reduce noise
   costCheckCount++;
   if (costCheckCount % LOG_SAMPLE_INTERVAL === 0) {
     log.info(
-      { hourly: snapshot.costLastHour.toFixed(2), daily: snapshot.costLast24h.toFixed(2) },
+      { hourly: hourly.toFixed(2), daily: daily.toFixed(2) },
       'Cost check complete (sampled)'
     );
   }
