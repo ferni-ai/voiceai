@@ -9,7 +9,13 @@ vi.mock('../../services/oauth-connect.service.js', () => ({
 }));
 
 vi.mock('../../i18n/index.js', () => ({
-  t: (_key: string, fallback?: string) => fallback ?? _key,
+  t: (key: string, second?: string | Record<string, string | number>, third?: string): string => {
+    const raw = typeof second === 'string' ? second : (third ?? key);
+    if (second && typeof second === 'object') {
+      return raw.replace(/\{(\w+)\}/g, (_, k: string) => String(second[k] ?? ''));
+    }
+    return raw;
+  },
 }));
 
 vi.mock('../../utils/logger.js', () => ({
