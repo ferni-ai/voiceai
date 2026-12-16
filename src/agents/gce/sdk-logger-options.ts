@@ -8,7 +8,9 @@
  *
  * initializeSdkLogger is how both processes (the worker and each job child) start it:
  * it first makes the SDK's `lk.pii.*` values lengths outside dev
- * (utils/log-pii-key-redaction.ts), for this logger and any the SDK sets later.
+ * (utils/log-pii-key-redaction.ts), for this logger and any the SDK sets later. It
+ * also sends our own log lines below error to stdout, so the agent log marks them
+ * INFO rather than ERROR (routeAppLogsByLevel in utils/safe-logger-streams.ts).
  *
  * @module agents/gce/sdk-logger-options
  */
@@ -16,6 +18,7 @@ import { initializeLogger } from '@livekit/agents';
 
 import type { Env } from '../../config/env-flag.js';
 import { installSdkPiiKeyRedaction } from '../../utils/log-pii-key-redaction.js';
+import { routeAppLogsByLevel } from '../../utils/safe-logger-streams.js';
 
 type SdkLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -29,8 +32,12 @@ function sdkLoggerOptions(env: Env = process.env): {
   };
 }
 
-/** Starts the SDK logger for this process, with its lk.pii.* values redacted outside dev. */
+/**
+ * Starts the SDK logger for this process, with its lk.pii.* values redacted outside dev,
+ * and routes our app log lines by level.
+ */
 export function initializeSdkLogger(env: Env = process.env): void {
   installSdkPiiKeyRedaction(env);
   initializeLogger(sdkLoggerOptions(env));
+  routeAppLogsByLevel();
 }

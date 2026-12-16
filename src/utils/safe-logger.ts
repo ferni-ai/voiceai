@@ -35,6 +35,7 @@ import { redactLogDestination, redactPinoLogger } from './log-redaction.js';
 import { redactErrorValue } from './error-text.js';
 import { redactLogValues } from './redacted-log-values.js';
 import { isFullLoggingEnabled } from './reply-for-log.js';
+import { appStream, drained, liveDests, type FlushedDest } from './safe-logger-streams.js';
 import { redactUrlField } from './url-redaction.js';
 
 /**
@@ -207,37 +208,8 @@ export function safeLog(): FallbackLogger {
   return lazyLogger();
 }
 
-/**
- * Application log sink: JSON lines on stderr.
- *
- * In a LiveKit job process only stderr reaches the agent log; LiveKit's own
- * logger writes to the job's stdout, which is dropped. Module loggers that
- * bound to it (or whose info went to console.info/stdout) were invisible in
- * deployed calls: TURN_METRICS, tool counts, turn intelligence, and warnings
- * once they bound. One stderr sink works in the worker and in every job.
- */
+/** The app log sink; safe-logger-streams.ts decides which stream each line goes to. */
 let appSink: pino.Logger | null = null;
-
-/**
- * stderr, written off the event loop. A pipe write is synchronous on Linux, and
- * a call's logs were the largest CPU owner left on a worker's first call (2.6 s
- * of 18.7 s busy, dev 2026-10-12): every line blocked the loop the VAD and the
- * reply's audio share. SonicBoom writes from libuv and batches what queues up
- * meanwhile; maxWrite stays at PIPE_BUF so a batch can't interleave with a line
- * another writer puts on fd 2. pino flushes it synchronously on exit. Tests keep
- * process.stderr, which they spy on.
- */
-function appStream(): pino.DestinationStream {
-  if (process.env.VITEST) return process.stderr;
-  appDest = pino.destination({ dest: 2, sync: false, maxWrite: 4096 });
-  // Writes to fd 2 itself, past process.stderr, so it needs the phone redaction of its own
-  return redactLogDestination(appDest);
-}
-let appDest: (ReturnType<typeof pino.destination> & { _writing?: boolean }) | null = null;
-interface FlushedDest {
-  once: (event: 'drain', listener: () => void) => unknown;
-  _writing?: boolean; // SonicBoom's, not public: a version without it gets the bounded wait
-}
 
 function appLogger(): pino.Logger {
   appSink ??= redactPinoLogger(
@@ -248,13 +220,14 @@ function appLogger(): pino.Logger {
         // The whole line, bindings and message included: a consented clone's voice id never leaves
         hooks: { streamWrite: redactLogValues },
       },
-      appStream()
+      // The fds are written past process.stdout/stderr, so they need the phone redaction of their own
+      appStream(redactLogDestination)
     )
   );
   return appSink;
 }
 
-/** A logger whose output always goes to the stderr sink, whenever it was created. */
+/** A logger whose output always goes to the app sink, whenever it was created. */
 function lazyLogger(bindings?: Record<string, unknown>): FallbackLogger {
   let bound: FallbackLogger | null = null;
   const current = (): FallbackLogger => {
@@ -315,23 +288,25 @@ export function droppedLogLines(): number {
 }
 
 /**
- * Writes out what the stderr sink holds, for a process about to exit on purpose; resolves even if
+ * Writes out what the app sink's fds hold, for a process about to exit on purpose; resolves even if
  * the flush fails, after saying so on stderr. SonicBoom's flush answers at once with a write in
- * flight, so this waits (up to waitMs) for it to land or fail: a closed reader's EPIPE turns off
- * pino's exit flushSync, which else retries the dead pipe forever (#3320). No 'error' listener.
+ * flight, so this waits (up to waitMs, per destination) for each to land or fail: a closed reader's
+ * EPIPE turns off pino's exit flushSync, which else retries the dead pipe forever (#3320). No
+ * 'error' listener.
  */
-export function flushLogs(waitMs = 1_000, dest: FlushedDest | null = appDest): Promise<void> {
+export function flushLogs(
+  waitMs = 1_000,
+  dest: FlushedDest | FlushedDest[] | null = liveDests()
+): Promise<void> {
   const sink = appSink;
   if (!sink) return Promise.resolve();
+  const dests = dest === null ? [] : Array.isArray(dest) ? dest : [dest];
   return new Promise((resolve) => {
     sink.flush((error) => {
       if (error) process.stderr.write(`log flush failed: ${String(error)}\n`);
-      if (!dest || dest._writing === false) return void resolve();
-      const timer = setTimeout(resolve, waitMs);
-      dest.once('drain', () => {
-        clearTimeout(timer);
-        resolve();
-      });
+      const waits: Array<Promise<void>> = [];
+      for (const d of dests) waits.push(drained(d, waitMs));
+      void Promise.all(waits).then(() => resolve());
     });
   });
 }

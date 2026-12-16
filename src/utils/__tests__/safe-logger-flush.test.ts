@@ -60,11 +60,46 @@ describe('flushLogs', () => {
     expect(await settled(flushLogs(1_000, dest))).toBe(true);
   });
 
+  it('with two destinations (stdout and stderr in an agent process), waits for both', async () => {
+    const out = Object.assign(new EventEmitter(), { _writing: true });
+    const err = Object.assign(new EventEmitter(), { _writing: true });
+    const p = flushLogs(1_000, [out, err]);
+    out.emit('drain');
+    expect(await settled(p)).toBe(false);
+    err.emit('drain');
+    expect(await settled(p)).toBe(true);
+  });
+
   it('adds no error listener to the destination', async () => {
     const dest = new EventEmitter();
     const p = flushLogs(1_000, dest);
     expect(dest.listenerCount('error')).toBe(0);
     dest.emit('drain');
     await p;
+  });
+});
+
+/** Every name safe-logger exported before its streams moved out (main, 2026-12-13). */
+const PUBLIC_NAMES = [
+  'createLogger',
+  'default',
+  'droppedLogLines',
+  'flushLogs',
+  'getLogger',
+  'isFullLoggingEnabled',
+  'logPreview',
+  'repliesForLog',
+  'replyForLog',
+  'resetDroppedLogLinesForTests',
+  'safeLog',
+  'serializeError',
+  'setErrorLogSink',
+  'truncateForLog',
+];
+
+describe('safe-logger after its streams moved to safe-logger-streams.ts', () => {
+  it('still exports every name its callers import', async () => {
+    const publicEntry = await import('../safe-logger.js');
+    expect(Object.keys(publicEntry)).toEqual(expect.arrayContaining(PUBLIC_NAMES));
   });
 });
