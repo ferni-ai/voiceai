@@ -93,65 +93,71 @@ async function loadFollowUpContext(
 }> {
   const db = getFirestoreDb();
   if (!db) return { closedFollowUpLabels: [], openItemLabels: [] };
-  const userRoot = db.collection('bogle_users').doc(userId);
-  const [userDoc, commitSnap, waitSnap, forgotten] = await Promise.all([
-    userRoot.get().catch(() => null),
-    userRoot
-      .collection('commitments')
-      .limit(20)
-      .get()
-      .catch(() => null),
-    userRoot
-      .collection('waiting_on')
-      .where('status', '==', 'awaiting')
-      .limit(10)
-      .get()
-      .catch(() => null),
-    forgottenTopicsOrNull(userId).catch(() => null),
-  ]);
-  const timeZone =
-    typeof userDoc?.data()?.timezone === 'string'
-      ? (userDoc.data()?.timezone as string)
-      : typeof userDoc?.data()?.timeZone === 'string'
-        ? (userDoc.data()?.timeZone as string)
-        : undefined;
-  const closedFollowUpLabels: string[] = [];
-  const openItemLabels: string[] = [];
-  const startIso = windowStart.toISOString();
-  const isSuppressed = (text: string): boolean =>
-    forgotten === null ? true : isForgotten(text, forgotten);
-  if (commitSnap) {
-    for (const d of commitSnap.docs) {
-      const data = d.data();
-      if (data.forgottenAt) continue;
-      const label = String(data.description ?? data.title ?? '').trim();
-      if (!label || isSuppressed(label)) continue;
-      if (
-        data.status === 'completed' &&
-        String(data.completedAt ?? data.updatedAt ?? '') >= startIso
-      ) {
-        closedFollowUpLabels.push(label);
-      } else if (data.status === 'active') {
-        openItemLabels.push(label);
+  try {
+    const col = db.collection('bogle_users');
+    if (typeof col?.doc !== 'function') return { closedFollowUpLabels: [], openItemLabels: [] };
+    const userRoot = col.doc(userId);
+    const [userDoc, commitSnap, waitSnap, forgotten] = await Promise.all([
+      userRoot.get().catch(() => null),
+      userRoot
+        .collection('commitments')
+        .limit(20)
+        .get()
+        .catch(() => null),
+      userRoot
+        .collection('waiting_on')
+        .where('status', '==', 'awaiting')
+        .limit(10)
+        .get()
+        .catch(() => null),
+      forgottenTopicsOrNull(userId).catch(() => null),
+    ]);
+    const timeZone =
+      typeof userDoc?.data()?.timezone === 'string'
+        ? (userDoc.data()?.timezone as string)
+        : typeof userDoc?.data()?.timeZone === 'string'
+          ? (userDoc.data()?.timeZone as string)
+          : undefined;
+    const closedFollowUpLabels: string[] = [];
+    const openItemLabels: string[] = [];
+    const startIso = windowStart.toISOString();
+    const isSuppressed = (text: string): boolean =>
+      forgotten === null ? true : isForgotten(text, forgotten);
+    if (commitSnap) {
+      for (const d of commitSnap.docs) {
+        const data = d.data();
+        if (data.forgottenAt) continue;
+        const label = String(data.description ?? data.title ?? '').trim();
+        if (!label || isSuppressed(label)) continue;
+        if (
+          data.status === 'completed' &&
+          String(data.completedAt ?? data.updatedAt ?? '') >= startIso
+        ) {
+          closedFollowUpLabels.push(label);
+        } else if (data.status === 'active') {
+          openItemLabels.push(label);
+        }
       }
     }
-  }
-  if (waitSnap) {
-    for (const d of waitSnap.docs) {
-      const data = d.data();
-      if (data.forgottenAt) continue;
-      const subj = String(data.subject ?? '').trim();
-      const label = subj
-        ? `Waiting on ${String(data.sentToName ?? data.sentTo ?? 'reply')}: ${subj}`
-        : '';
-      if (label && !isSuppressed(label)) openItemLabels.push(label);
+    if (waitSnap) {
+      for (const d of waitSnap.docs) {
+        const data = d.data();
+        if (data.forgottenAt) continue;
+        const subj = String(data.subject ?? '').trim();
+        const label = subj
+          ? `Waiting on ${String(data.sentToName ?? data.sentTo ?? 'reply')}: ${subj}`
+          : '';
+        if (label && !isSuppressed(label)) openItemLabels.push(label);
+      }
     }
+    return {
+      timeZone,
+      closedFollowUpLabels: closedFollowUpLabels.slice(0, 6),
+      openItemLabels: openItemLabels.slice(0, 6),
+    };
+  } catch {
+    return { closedFollowUpLabels: [], openItemLabels: [] };
   }
-  return {
-    timeZone,
-    closedFollowUpLabels: closedFollowUpLabels.slice(0, 6),
-    openItemLabels: openItemLabels.slice(0, 6),
-  };
 }
 
 export async function handleDailyProgressNoteJob(
