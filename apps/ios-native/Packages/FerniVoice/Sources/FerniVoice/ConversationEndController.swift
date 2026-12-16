@@ -22,7 +22,8 @@ public enum ConversationEndSignal: Equatable, Sendable {
 
     public static let defaultDisconnectDelay: Duration = .seconds(2)
     public static let agentExitDisconnectDelay: Duration = .milliseconds(1500)
-    public static let maxDisconnectDelay: Duration = .seconds(8)
+    public static let maxDisconnectDelayMs: Double = 8_000
+    public static let maxDisconnectDelay: Duration = .milliseconds(Int64(maxDisconnectDelayMs))
 
     public static func isPlannedGoodbye(_ reason: String) -> Bool {
         plannedGoodbyeReasons.contains(reason)
@@ -32,8 +33,7 @@ public enum ConversationEndSignal: Equatable, Sendable {
         guard let type = json["type"] as? String else { return nil }
         switch type {
         case "conversation_end":
-            let reason = (json["reason"] as? String) ?? "goodbye_complete"
-            guard isPlannedGoodbye(reason) else { return nil }
+            guard let reason = json["reason"] as? String, isPlannedGoodbye(reason) else { return nil }
             let fallback = reason == "agent_exit" ? agentExitDisconnectDelay : defaultDisconnectDelay
             let delay = parseDelay(json["disconnectDelay"]) ?? fallback
             return .end(reason: reason, disconnectDelay: delay)
@@ -55,7 +55,7 @@ public enum ConversationEndSignal: Equatable, Sendable {
         }
         let ms = number.doubleValue
         guard ms.isFinite, ms >= 0 else { return nil }
-        let clampedMs = min(ms, 8_000)
+        let clampedMs = min(ms, maxDisconnectDelayMs)
         return .milliseconds(Int64(clampedMs.rounded()))
     }
 }

@@ -29,6 +29,26 @@ final class ConversationEndControllerTests: XCTestCase {
         )
         XCTAssertNil(ConversationEndSignal.parse(["type": "conversation_end", "reason": "idle_timeout"]))
         XCTAssertNil(ConversationEndSignal.parse(["type": "conversation_end", "reason": "graceful_exit_failures"]))
+        XCTAssertNil(ConversationEndSignal.parse(["type": "conversation_end"]))
+        XCTAssertNil(ConversationEndSignal.parse(["type": "conversation_end", "reason": NSNull()]))
+        XCTAssertNil(ConversationEndSignal.parse(["type": "conversation_end", "reason": 42]))
+        // Boolean, negative, and string delays fall back to default; 0 ms is valid.
+        XCTAssertEqual(
+            ConversationEndSignal.parse(["type": "conversation_end", "reason": "goodbye_complete", "disconnectDelay": true]),
+            .end(reason: "goodbye_complete", disconnectDelay: .seconds(2))
+        )
+        XCTAssertEqual(
+            ConversationEndSignal.parse(["type": "conversation_end", "reason": "goodbye_complete", "disconnectDelay": -50]),
+            .end(reason: "goodbye_complete", disconnectDelay: .seconds(2))
+        )
+        XCTAssertEqual(
+            ConversationEndSignal.parse(["type": "conversation_end", "reason": "goodbye_complete", "disconnectDelay": "100"]),
+            .end(reason: "goodbye_complete", disconnectDelay: .seconds(2))
+        )
+        XCTAssertEqual(
+            ConversationEndSignal.parse(["type": "conversation_end", "reason": "goodbye_complete", "disconnectDelay": 0]),
+            .end(reason: "goodbye_complete", disconnectDelay: .zero)
+        )
         XCTAssertEqual(
             ConversationEndSignal.parse(["type": "conversation_hold", "reason": "caller_speaking"]),
             .hold(reason: "caller_speaking")
@@ -170,7 +190,72 @@ final class ConversationEndControllerTests: XCTestCase {
 
         try? await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(session.phase, .live, "a crisis call must never auto-disconnect on goodbye")
+        XCTAssertEqual(session.avatar.pose, .listening, "avatar must leave departing state")
         XCTAssertEqual(session.avatar.expression, .comforting)
+        await session.end()
+
+        // Next call on the same CallSession starts fresh and honors planned goodbye again.
+        session.start()
+        await until(session.phase == .live)
+        let secondRoom = try XCTUnwrap(box.room)
+        secondRoom.c.yield(.data(try json([
+            "type": "conversation_end", "reason": "goodbye_complete", "disconnectDelay": 80,
+        ])))
+        await until(session.phase == .ended)
+    }
+
+    func testCrisisBeforeGoodbyeAndNonPlannedReasonsNeverAutoDisconnect() async throws {
+        let box = Box()
+        let session = makeSession(box: box)
+        session.start()
+        await until(session.phase == .live)
+        let room = try XCTUnwrap(box.room)
+
+        // Non-planned end reason stays live.
+        room.c.yield(.data(try json([
+            "type": "conversation_end", "reason": "idle_timeout", "disconnectDelay": 50,
+        ])))
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(session.phase, .live)
+
+        // Crisis marked before conversation_end suppresses planned goodbye too.
+        room.c.yield(.data(try json([
+            "type": "humanization_signal", "signalType": "concern_detected", "concernLevel": "crisis",
+        ])))
+        await until(CrisisMarker.thisCall)
+        room.c.yield(.data(try json([
+            "type": "conversation_end", "reason": "goodbye_complete", "disconnectDelay": 50,
+        ])))
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(session.phase, .live)
+        await session.end()
+    }
+
+    func testReconnectingCancelsPendingGoodbyeAndAgentExitClearsPriorExpression() async throws {
+        let box = Box()
+        let session = makeSession(box: box)
+        session.start()
+        await until(session.phase == .live)
+        let room = try XCTUnwrap(box.room)
+
+        // Prior cheerful expression must clear to .neutral on agent_exit.
+        room.c.yield(.data(try json(["type": "expression_update", "expression": "happy", "hold": 2500])))
+        await until(session.avatar.expression == .happy)
+        room.c.yield(.data(try json([
+            "type": "conversation_end", "reason": "agent_exit", "disconnectDelay": 400,
+        ])))
+        await until(session.avatar.pose == .departing)
+        XCTAssertEqual(session.avatar.expression, .neutral, "agent_exit must clear prior cheerful expression")
+
+        // Reconnecting cancels pending goodbye so a subsequent hold after reconnected does not disconnect.
+        room.c.yield(.reconnecting)
+        await until(session.phase == .reconnecting && !session.conversationEnd.isEnding)
+        room.c.yield(.reconnected)
+        await until(session.phase == .live)
+        room.c.yield(.data(try json(["type": "conversation_hold", "reason": "caller_speaking"])))
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(session.phase, .live)
+        XCTAssertFalse(session.conversationEnd.isEnding)
         await session.end()
     }
 

@@ -152,6 +152,7 @@ public final class CallSession {
         systemOwnsCall = false
         systemAudioOn = false
         ducksThisCall = 0
+        CrisisMarker.beginCall()
         cancelPendingConversationEnd(reopenAvatar: false)
         phase = .connecting
         callTask = Task {
@@ -587,6 +588,7 @@ public final class CallSession {
         case .caption(let chunk):
             captions.apply(chunk, room: roomName)
         case .reconnecting:
+            cancelPendingConversationEnd(reopenAvatar: false)
             if phase == .live { phase = .reconnecting }
             avatar.send(.reconnecting)
         case .reconnected:

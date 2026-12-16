@@ -234,7 +234,7 @@ public struct AvatarDirector: Equatable, Sendable {
             connection = .departing
             departingUntil = nil
             pendingTurn = nil
-            if warm { expressionOverride = (.warm, now + Self.defaultHold) }
+            expressionOverride = warm ? (.warm, now + Self.defaultHold) : nil
         case .conversationContinued:
             if connection == .departing { connection = .none }
             departingUntil = nil
