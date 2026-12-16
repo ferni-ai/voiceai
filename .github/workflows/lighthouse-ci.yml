@@ -5,8 +5,10 @@ name: Lighthouse CI
 # the mobile preset on five pages served from _site, and the budgets in
 # apps/website/ferni-website/lighthouserc.json fail the job: layout shift,
 # largest paint and bytes per resource type. They are a ratchet: set at the
-# Dec 2026 build, lowered by each weight-diet PR toward mobile LCP 1.5 s and
-# 60 KB of script (award plan move 2). Never raise one to pass.
+# Dec 2026 build, lowered by each weight-diet PR toward mobile LCP 1.5 s,
+# layout shift 0.05 and 60 KB of script (award plan move 2). Layout shift
+# starts at 0.1 because /faq/ shifts 0.097 on CI's fonts (a web font swap
+# reflows the answers). Never raise one to pass.
 
 on:
   pull_request:

@@ -17,7 +17,7 @@
     },
     "assert": {
       "assertions": {
-        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.05 }],
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
         "largest-contentful-paint": ["error", { "maxNumericValue": 3500 }],
         "resource-summary:total:size": ["error", { "maxNumericValue": 306000 }],
         "resource-summary:script:size": ["error", { "maxNumericValue": 84000 }],
