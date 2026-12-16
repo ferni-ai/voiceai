@@ -62,7 +62,7 @@ import {
   isFollowThroughUpcomingRoute,
 } from './follow-through-upcoming-route.js';
 import { handleOnIt, isOnItRoute } from './on-it-route.js';
-import { handleKeepsakes } from './keepsakes-route.js';
+import { handleKeepsakes, isKeepsakesRoute } from './keepsakes-route.js';
 
 // Route prefixes handled by this module (for early bailout)
 const ENGAGEMENT_ROUTE_PREFIXES = [
@@ -103,6 +103,8 @@ function isEngagementRoute(pathname: string): boolean {
   if (isFollowThroughUpcomingRoute(pathname)) return true;
   // Same for "Ferni's on it" (FERNI_ON_IT)
   if (isOnItRoute(pathname)) return true;
+  // And for keepsakes (KEEPSAKE_ARTIFACTS)
+  if (isKeepsakesRoute(pathname)) return true;
   return ENGAGEMENT_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
