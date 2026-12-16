@@ -7,13 +7,14 @@
  * @module tools/domains/productivity/workplace-search
  */
 
-export type WorkplaceProvider = 'slack' | 'notion' | 'google_drive' | 'linear' | 'jira' | 'github';
-export type WorkplaceIssueProvider = 'linear' | 'jira' | 'github';
+import {
+  resolveStoredWorkplaceToken,
+  type WorkplaceIssueProvider,
+  type WorkplaceProvider,
+  type WorkplaceToken,
+} from './workplace-token-resolver.js';
 
-interface WorkplaceToken {
-  readonly accessToken: string;
-  readonly baseUrl?: string;
-}
+export type { WorkplaceIssueProvider, WorkplaceProvider };
 
 type WorkplaceTokenResolver = (
   userId: string,
@@ -191,9 +192,11 @@ async function searchProviderRaw(
       });
     });
   }
+  const hasGithubScope = /\b(?:repo|org|user|involves|author|assignee):/i.test(query);
+  const scopedQuery = hasGithubScope ? query : `${query} involves:@me`;
   const data = await fetchWorkplaceJson(
     fetchImpl,
-    `https://api.github.com/search/issues?q=${encodeURIComponent(query)}&per_page=${limit}`,
+    `https://api.github.com/search/issues?q=${encodeURIComponent(scopedQuery)}&per_page=${limit}`,
     {
       headers: {
         ...auth,
@@ -219,7 +222,8 @@ export async function searchWorkplace(
   limit: number,
   opts: WorkplaceClientOptions = {}
 ): Promise<WorkplaceSearchResult> {
-  const token = opts.resolveToken ? await opts.resolveToken(userId, provider) : null;
+  const resolveToken = opts.resolveToken ?? resolveStoredWorkplaceToken;
+  const token = await resolveToken(userId, provider);
   if (!token?.accessToken) return { connected: false, items: [] };
   try {
     const items = await searchProviderRaw(

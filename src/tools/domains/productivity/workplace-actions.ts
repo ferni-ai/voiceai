@@ -12,6 +12,7 @@ import {
   type WorkplaceClientOptions,
   type WorkplaceIssueProvider,
 } from './workplace-search.js';
+import { resolveStoredWorkplaceToken } from './workplace-token-resolver.js';
 
 export interface WorkplaceWriteResult {
   readonly ok: boolean;
@@ -26,7 +27,8 @@ export async function postWorkplaceSlackMessage(
   params: { channel: string; text: string; threadTs?: string },
   opts: WorkplaceClientOptions = {}
 ): Promise<WorkplaceWriteResult> {
-  const token = opts.resolveToken ? await opts.resolveToken(userId, 'slack') : null;
+  const resolveToken = opts.resolveToken ?? resolveStoredWorkplaceToken;
+  const token = await resolveToken(userId, 'slack');
   if (!token?.accessToken) {
     return { ok: false, connected: false, message: 'Slack is not connected yet.' };
   }
@@ -63,7 +65,8 @@ export async function createWorkplaceTicket(
   params: { provider: WorkplaceIssueProvider; target: string; title: string; description?: string },
   opts: WorkplaceClientOptions = {}
 ): Promise<WorkplaceWriteResult> {
-  const token = opts.resolveToken ? await opts.resolveToken(userId, params.provider) : null;
+  const resolveToken = opts.resolveToken ?? resolveStoredWorkplaceToken;
+  const token = await resolveToken(userId, params.provider);
   if (!token?.accessToken) {
     return {
       ok: false,
