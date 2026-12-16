@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { recordPredictiveInsightFeedback } from '../services/predictive-insights/feedback-store.js';
 import { runPredictiveAnalysis } from '../services/predictive-insights/index.js';
 import { getAdminFirestore } from '../utils/firebase-admin-app.js';
+import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
 import { parseBody, sendJSON, sendError } from './helpers.js';
@@ -125,10 +126,12 @@ async function handleDismissInsight(
       .doc(userId)
       .collection('dismissed_insights')
       .doc(insightId)
-      .set({
-        insightId,
-        dismissedAt: new Date().toISOString(),
-      });
+      .set(
+        cleanForFirestore({
+          insightId,
+          dismissedAt: new Date().toISOString(),
+        })
+      );
 
     log.info({ userId, insightId }, '👋 Insight dismissed');
 

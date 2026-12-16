@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockRequireAuth = vi.fn();
 const mockRequireAdmin = vi.fn();
@@ -220,6 +220,8 @@ function rejectWith(code: number) {
 describe('Track A backend API security and route fixes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-15T18:00:00Z'));
     delete process.env.DONE_REPORTS;
     mockVerifySchedulerRequest.mockResolvedValue({ ok: false, reason: 'missing bearer token' });
     mockRequireAuth.mockResolvedValue({
@@ -235,6 +237,10 @@ describe('Track A backend API security and route fixes', () => {
       authMethod: 'firebase',
     });
     mockOptionalAuthAsync.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   describe('POST /api/landing/generate-content auth lockdown', () => {

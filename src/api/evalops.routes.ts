@@ -336,15 +336,14 @@ export async function handleEvalOpsRoutes(
     }
 
     if (pathname === '/api/evalops/quick-check' && method === 'POST') {
-      const body = await parseBody<{
-        response?: string;
-        text?: string;
-        persona_id?: string;
-        personaId?: string;
-      }>(req);
+      const quickCheckInput = await parseBody<Record<string, unknown>>(req);
+      const readField = (primary: string, alias: string): string => {
+        const value = quickCheckInput[primary] ?? quickCheckInput[alias];
+        return typeof value === 'string' ? value : '';
+      };
 
-      const responseText = body.response ?? body.text;
-      const personaId = body.persona_id ?? body.personaId;
+      const responseText = readField('response', 'text');
+      const personaId = readField('persona_id', 'personaId');
 
       if (!responseText || !personaId) {
         sendError(
