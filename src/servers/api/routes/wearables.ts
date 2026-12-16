@@ -143,7 +143,7 @@ export async function handleWearablesRoutes(
     }
 
     const authUrl = wearables.buildAuthUrl(provider, state);
-    if (authUrl) await wearables.awaitPKCEWrite?.(state);
+    if (authUrl && 'awaitPKCEWrite' in wearables) await wearables.awaitPKCEWrite(state);
     if (!authUrl) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Failed to build auth URL' }));
