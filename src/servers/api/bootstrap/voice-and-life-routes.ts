@@ -16,6 +16,7 @@ import { handleFamilyCheckinWebhookRoutes } from '../../../api/family-checkin-we
 import { handleOutboundCallRoutes } from '../../../api/outbound-call-handler.js';
 import { handleProactiveRoutes } from '../../../api/proactive-routes.js';
 import { handlePredictionsRoutes } from '../../../api/routes/predictions.js';
+import { handleRemindersRoutes } from '../../../api/routes/reminders.js';
 import { handleYearInReviewRoutes } from '../../../api/year-in-review-routes.js';
 import { handleLLMContentRoutes } from '../../../api/llm-content-routes.js';
 import { handleVoiceHumanizationRoutes } from '../../../api/voice-humanization-routes.js';
@@ -145,6 +146,12 @@ async function dispatchUserAndGrowthRoutes(
     return true;
   }
   if (pathname.startsWith('/api/waitlist') && (await handleWaitlistRoutes(req, res))) return true;
+  if (
+    pathname.startsWith('/api/reminders') &&
+    (await handleRemindersRoutes(req, res, pathname, parsedUrl))
+  ) {
+    return true;
+  }
   if (
     pathname.startsWith('/api/habits') &&
     (await handleHabitRoutes(req, res, pathname, parsedUrl))
