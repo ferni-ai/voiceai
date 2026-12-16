@@ -16,9 +16,13 @@ and errands finish silently, and nothing sums up a day.
    a text when it needs them (guarded sender, only where `CALL_RESULT_TEXT` is on), else a push.
    Quiet hours send nothing. Every report is kept for the app and the daily note. Callers use
    `tellOwnerDone` (`services/outreach/owner-report-senders.ts`).
-2. **Finished work reports.** The durable workflow runner, scheduled routine actions and goal
-   milestones call `tellOwnerDone` when they finish or fail, with fixed copy plus the owner's
-   own label.
+2. **Finished work reports.** Routines (`services/workflows/workflow-engine.ts`) that ran on a
+   time, event, calendar or location trigger report through `reportToOwner` when they finish or
+   fail, with fixed copy plus the owner's own name for the routine. Runs started on a call stay
+   quiet. Not wired, on purpose: the durable runner only carries errands, which have no creator
+   yet (Wave 10), and goal milestones are the person's own wins, which already have their own
+   celebration message. Today only calendar triggers run (UI server scheduled jobs); time
+   triggers have no caller.
 3. **The daily note.** One scheduled job, 7pm in the person's zone by default: "Here's what I
    did today" from the day's reports and closed follow-ups, then what's still open. Skipped on a
    day with nothing. Push by default, text if they opt in.

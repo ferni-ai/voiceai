@@ -181,7 +181,7 @@ const assessCareerSatisfactionDef: ToolDefinition = {
         specificConcern: z.string().optional().describe('Specific area of concern'),
       }),
       execute: async ({ currentRole, yearsInRole, specificConcern }) => {
-        getLogger().info({ agentId: ctx.agentId, currentRole }, 'Assessing career satisfaction');
+        getLogger().info({ agentId: ctx.agentId, roleLen: currentRole?.length }, 'Career check');
 
         let response = `**Career Satisfaction Assessment**\n\n`;
 
@@ -326,7 +326,7 @@ const identifySkillGapsDef: ToolDefinition = {
       }),
       execute: async ({ currentRole, targetRole, currentSkills }) => {
         getLogger().info(
-          { agentId: ctx.agentId, currentRole, targetRole },
+          { agentId: ctx.agentId, roleLen: currentRole?.length, targetLen: targetRole?.length },
           'Exploring growth areas'
         );
 
@@ -416,7 +416,7 @@ const trackJobApplicationDef: ToolDefinition = {
 
         try {
           getLogger().info(
-            { agentId: ctx.agentId, action, company, status },
+            { agentId: ctx.agentId, action, companyLength: company?.length, status },
             'Tracking job application'
           );
 
@@ -802,7 +802,7 @@ const researchSalaryDef: ToolDefinition = {
         currentSalary: z.number().optional().describe('Current salary if comfortable sharing'),
       }),
       execute: async ({ role, location, yearsExperience, currentSalary }) => {
-        getLogger().info({ agentId: ctx.agentId, role, location }, 'Researching salary');
+        getLogger().info({ agent: ctx.agentId, rLen: role?.length, lLen: location?.length }, 'Pay');
 
         let response = `**Salary Research Guide**\n\n`;
 
@@ -943,7 +943,7 @@ const createLearningPathDef: ToolDefinition = {
         learningStyle: z.enum(['reading', 'video', 'hands-on', 'courses', 'mix']).optional(),
       }),
       execute: async ({ skill, currentLevel, timeAvailable, learningStyle }) => {
-        getLogger().info({ agentId: ctx.agentId, skill, currentLevel }, 'Creating learning path');
+        getLogger().info({ agentId: ctx.agentId, sLen: skill.length, currentLevel }, 'Learning');
 
         let response = `**Learning Path: ${skill}**\n\n`;
         response += `Current level: ${currentLevel}\n`;
