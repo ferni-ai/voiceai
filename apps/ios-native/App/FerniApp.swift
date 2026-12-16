@@ -60,15 +60,7 @@ struct FerniApp: App {
                 }
                 // A good call (two minutes or more, ended by you) counts toward the check-in ask.
                 .onChange(of: model.call.phase) { _, phase in
-                    if phase == .ended, model.call.lastCallWasGood, let uid = model.account.user?.uid {
-                        CheckInAsk().recordGoodCall(uid: uid)
-                    }
-                    switch phase {
-                    case .ended, .failed:
-                        model.callEndedAt = .now
-                        model.callFinished()
-                    default: break
-                    }
+                    model.callPhaseChanged(to: phase)
                 }
                 // The watch shows the call as it is now.
                 .onChange(of: model.remoteState) { _, state in model.watchRemote?.publish(state) }
@@ -100,7 +92,7 @@ final class AppModel {
     let account: AccountStore
     let api: FerniAPI
     let call: CallSession
-    let consent = ConsentStore()
+    let consent: ConsentStore
     let team: TeamStore
     let memory: MemoryStore
     let minimumBuild: MinimumBuild
@@ -238,6 +230,26 @@ final class AppModel {
     /// The call ended or failed: the next Talk is an ordinary one.
     func callFinished() { origin.value = nil }
 
+    /// Records a good call toward the check-in ask and clears the call's origin.
+    func callPhaseChanged(
+        to phase: CallSession.Phase,
+        lastCallWasGood: Bool? = nil,
+        checkInAsk: CheckInAsk = CheckInAsk()
+    ) {
+        if phase == .ended, lastCallWasGood ?? call.lastCallWasGood, let uid = account.user?.uid {
+            checkInAsk.recordGoodCall(uid: uid)
+        }
+        switch phase {
+        case .ended, .failed:
+            callEndedAt = .now
+            callFinished()
+        default: break
+        }
+    }
+
+    /// Prevents overlapping sign-out runs while push unbind is awaiting network.
+    @ObservationIgnored private var isSigningOut = false
+
     /// From Siri, Shortcuts, Control Center or the Action button: the same door
     /// as the Talk button. Someone not on the team yet means Ferni answers.
     func talk(to personaID: String) {
@@ -296,11 +308,25 @@ final class AppModel {
     }
 
     func signOut() async {
+        guard !isSigningOut, !account.isWorking else { return }
+        isSigningOut = true
+        defer { isSigningOut = false }
         if call.isActive { await call.end() } // the call belongs to the person leaving
-        if let uid = account.user?.uid { await push.unbindBeforeSignOut(uid: uid) } // while still them
-        if let uid = account.user?.uid { consent.forget(uid: uid) }
+        let uid = account.user?.uid
+        let wasOptedIn = uid.map { push.hasOptedIn($0) } ?? false
+        let previousRecipientTag = push.binding.owner == uid ? push.binding.recipientTag : nil
+        if let uid { await push.unbindBeforeSignOut(uid: uid) } // while still them
+        let signedOut = await account.signOut()
+        guard signedOut else {
+            // #2868 item 1: failed sign-out keeps this person signed in, so keep their
+            // consent, memory and push opt-in (including recipientTag) intact.
+            if let uid, wasOptedIn, account.user?.uid == uid {
+                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag)
+            }
+            return
+        }
+        if let uid { consent.forget(uid: uid) }
         forgetPerson()
-        await account.signOut()
     }
 
     /// Every per-person store follows the signed-in account.
@@ -324,28 +350,42 @@ final class AppModel {
     /// - Parameters:
     ///   - scenario: debug builds only; a UI-test launch (`UITestScenario`).
     ///   - feedback: the call's sounds and haptics; tests pass one with recorders.
+    ///   - authBackend: tests pass a fake auth backend; nil uses Firebase when `firebaseReady`.
+    ///   - apiSend: tests pass a fake HTTP transport; nil uses URLSession.
+    ///   - pushVault: tests pass an in-memory vault; nil uses the Keychain.
+    ///   - consent: tests pass a suite-backed store; default uses UserDefaults.standard.
     init(config: FerniConfig = .fromBundle(), firebaseReady: Bool, scenario: String? = nil,
-         feedback: CallFeedback = CallFeedback()) {
+         feedback: CallFeedback = CallFeedback(),
+         authBackend: (any AuthBackend)? = nil,
+         apiSend: FerniAPI.Send? = nil,
+         pushVault: (any PushVault)? = nil,
+         consent: ConsentStore = ConsentStore()) {
         self.config = config
+        self.consent = consent
+        let backend: (any AuthBackend)? = authBackend ?? (firebaseReady ? FirebaseAuthBackend() : nil)
         #if DEBUG
-        account = UITestScenario.account() ?? AccountStore(backend: firebaseReady ? FirebaseAuthBackend() : nil)
+        account = UITestScenario.account() ?? AccountStore(backend: backend)
         #else
-        account = AccountStore(backend: firebaseReady ? FirebaseAuthBackend() : nil)
+        account = AccountStore(backend: backend)
         #endif
-        api = account.api(baseURL: config.apiBaseURL)
+        if let apiSend {
+            api = account.api(baseURL: config.apiBaseURL, send: apiSend)
+        } else {
+            api = account.api(baseURL: config.apiBaseURL)
+        }
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
         homeLine = HomeLineStore(api: api)
-        minimumBuild = MinimumBuild(api: api, currentBuild: (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init))
+        minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"
         #else
         let apnsEnvironment = "production"
         #endif
         push = PushStore(
-            api: api, vault: KeychainPushVault(), bundleID: Bundle.main.bundleIdentifier ?? "com.sethdford.ferni",
+            api: api, vault: pushVault ?? KeychainPushVault(), bundleID: Bundle.main.bundleIdentifier ?? "com.sethdford.ferni",
             environment: apnsEnvironment, appVersion: SettingsView.version(),
             currentUID: { [account] in account.user?.uid }
         )

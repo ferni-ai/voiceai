@@ -193,6 +193,45 @@ describe('voice consent step', () => {
     );
   });
 
+  it.each(['expired', 'too_many_tries', 'not_found', 'already_verified'])(
+    'offers no retry after a final refusal (%s)',
+    async (error) => {
+      fetchMock
+        .mockResolvedValueOnce(json(200, STARTED))
+        .mockResolvedValueOnce(json(409, { error }));
+      void askVoiceConsent('agent-1', 'Grandpa');
+      await click('[data-action="self"]');
+      await settle();
+      await click('[data-action="record"]');
+      await settle();
+      await click('[data-action="record"]');
+      await settle();
+      expect(document.querySelector<HTMLButtonElement>('[data-action="record"]')?.disabled).toBe(
+        true
+      );
+    }
+  );
+
+  it('releases the microphone when recording cannot start', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, STARTED));
+    vi.stubGlobal(
+      'MediaRecorder',
+      class extends FakeMediaRecorder {
+        constructor() {
+          super();
+          throw new Error('NotSupportedError');
+        }
+      }
+    );
+    void askVoiceConsent('agent-1', 'Grandpa');
+    await click('[data-action="self"]');
+    await settle();
+    await click('[data-action="record"]');
+    await settle();
+    expect(trackStop).toHaveBeenCalled();
+    expect(calls().filter((url) => url.includes('/verify'))).toEqual([]);
+  });
+
   it('releases a microphone that arrives after the step was closed', async () => {
     fetchMock.mockResolvedValueOnce(json(200, STARTED));
     let grant: (stream: unknown) => void = () => undefined;
