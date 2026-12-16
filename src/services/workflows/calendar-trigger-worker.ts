@@ -84,7 +84,6 @@ async function sendPreMeetingPushNotification(
     const dossier = await buildAnticipatoryMeetingDossier(userId, event).catch(() => null);
     if (dossier?.waitingOnItems.length) briefingData.waitingOnItems = dossier.waitingOnItems;
     if (dossier?.suggestedFocus) briefingData.suggestedFocus = dossier.suggestedFocus;
-    if (port) void port.markDedupe(userId, event.id).catch(() => undefined);
 
     try {
       const { enrichPreMeetingBriefing } = await import('../calendar/meeting-memory-service.js');
@@ -128,6 +127,8 @@ async function sendPreMeetingPushNotification(
 
     if (sent) {
       sentPushNotifications.set(notificationId, new Date());
+      // Persist cross-replica 48h dedupe only after push delivery actually succeeds.
+      if (port) await port.markDedupe(userId, event.id).catch(() => undefined);
       log.info(
         { userId, eventId: event.id, minutesBefore },
         '📅 Pre-meeting push notification sent'

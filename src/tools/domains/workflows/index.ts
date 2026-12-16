@@ -427,9 +427,15 @@ const workflowToolDefs: ToolDefinition[] = [
             if (!ctx.userId) return 'I need to know who you are to undo an action.';
             const res = await undoUserLastAction(ctx.userId);
             if (res.ok) {
-              return `Undid your last reversible action (${res.stepId ?? res.runId ?? 'completed'}).`;
+              return "Done — I've undone your last reversible action.";
             }
-            return `There is no recent reversible action available to undo right now (${res.reasonCode}).`;
+            if (res.reasonCode === 'COMPENSATOR_MISSING') {
+              return "That last action can't be undone automatically.";
+            }
+            if (res.reasonCode === 'COMPENSATION_FAILED') {
+              return "I tried to undo that last action, but it didn't go through.";
+            }
+            return "There isn't a recent reversible action to undo right now.";
           },
         });
       },

@@ -30,13 +30,65 @@ import {
   isSagaCompensatingRollbackEnabled,
 } from './durable-runner.js';
 import { FirestoreExecutionStore } from './firestore-execution-store.js';
-import type { SagaExecutionResult, StepHandlerSet } from './types.js';
+import type { SagaExecutionResult, StepCompensationInput, StepHandlerSet } from './types.js';
+import type { UndoActionResult } from './undo-stack.js';
 import { AIWorkflowStore, InMemoryExecutionStore } from './workflow-store.js';
 
 export { DurableWorkflowRunner, isDurableWorkflowEngineEnabled, isSagaCompensatingRollbackEnabled };
 export type { DurableAppointmentRecord };
 
+type UndoCompensator = (input: StepCompensationInput) => Promise<Record<string, unknown> | void>;
+
 let sharedRunner: DurableWorkflowRunner | null = null;
+const errandRunCompensators = new Map<string, UndoCompensator>();
+
+async function compensateDurableSideEffects(
+  input: StepCompensationInput
+): Promise<Record<string, unknown>> {
+  const custom = errandRunCompensators.get(input.runId);
+  if (custom) {
+    errandRunCompensators.delete(input.runId);
+    const out = await custom(input);
+    return { compensatedBy: 'errand_handler', ...(out ?? {}) };
+  }
+  const output = input.output ?? {};
+  const cancelled: Record<string, unknown> = { rolledBack: true, stepId: input.stepId };
+  if (typeof output.appointmentId === 'string' && output.appointmentId) {
+    const existingStore = getDurableAppointmentsStore();
+    const store = existingStore.getCached(output.appointmentId)
+      ? existingStore
+      : getDurableAppointmentsPort();
+    const appt = await store.getById(output.appointmentId);
+    if (appt && appt.userId === input.userId) {
+      await store.save({ ...appt, status: 'cancelled', updatedAt: new Date().toISOString() });
+      cancelled.cancelledAppointmentId = appt.id;
+    }
+  }
+  if (typeof output.projectId === 'string' && output.projectId) {
+    const store = getDurableProjectsPort();
+    const projects = await store.listForUser(input.userId);
+    const idx = projects.findIndex((p) => p.id === output.projectId);
+    if (idx >= 0) {
+      const updated = projects.map((p) =>
+        p.id === output.projectId
+          ? { ...p, status: 'cancelled' as const, updatedAt: new Date().toISOString() }
+          : p
+      );
+      await store.saveUserProjects(input.userId, updated);
+      cancelled.cancelledProjectId = output.projectId;
+    }
+  }
+  return cancelled;
+}
+
+const DEFAULT_UNDO_COMPENSATORS: Readonly<Record<string, UndoCompensator>> = {
+  dispatch: compensateDurableSideEffects,
+  errand_effect: compensateDurableSideEffects,
+  execute: compensateDurableSideEffects,
+  routine_exec: compensateDurableSideEffects,
+  appointment_book: compensateDurableSideEffects,
+  project_create: compensateDurableSideEffects,
+};
 
 /**
  * Returns the shared DurableWorkflowRunner, backing persistence with Firestore
@@ -72,10 +124,15 @@ export function getSharedDurableWorkflowRunner(db?: Firestore | null): DurableWo
 
 /**
  * Undo the most recent Saga-backed reversible action for a user ("undo that").
+ * Passes the built-in compensating handlers for durable errand, routine,
+ * appointment, and project mutations (plus any caller-supplied compensators).
  */
-export async function undoUserLastAction(userId: string) {
+export async function undoUserLastAction(
+  userId: string,
+  extraCompensators: Readonly<Record<string, UndoCompensator>> = {}
+): Promise<UndoActionResult> {
   const runner = getSharedDurableWorkflowRunner();
-  return runner.undoLastAction(userId, {});
+  return runner.undoLastAction(userId, { ...DEFAULT_UNDO_COMPENSATORS, ...extraCompensators });
 }
 
 /**
@@ -99,7 +156,7 @@ export async function executeErrandThroughDurableRunner(params: {
   const runner = params.runner ?? getSharedDurableWorkflowRunner();
   let evaluated: ReturnType<typeof runErrandRules> | null = null;
 
-  return runner.startRun({
+  const result = await runner.startRun({
     userId: params.errand.userId,
     definitionId: 'errand-durable-v1',
     definitionVersion: 1,
@@ -136,6 +193,10 @@ export async function executeErrandThroughDurableRunner(params: {
       },
     },
   });
+  if (result.ok && params.compensateEffect) {
+    errandRunCompensators.set(result.run.runId, params.compensateEffect);
+  }
+  return result;
 }
 
 /**

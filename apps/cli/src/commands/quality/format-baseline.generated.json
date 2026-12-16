@@ -459,7 +459,6 @@
   "src/services/wellbeing-tracking/__tests__/crisis-phrases.json",
   "src/services/wellbeing-tracking/__tests__/crisis-substring-sites-predictive-context.test.ts",
   "src/services/wellbeing-tracking/persistence.ts",
-  "src/services/workflows/__tests__/calendar-trigger-job.test.ts",
   "src/services/workflows/jobs/job-queue.ts",
   "src/services/world-awareness/session-integration.ts",
   "src/speech/adaptive-ssml/prosody-to-ssml.ts",

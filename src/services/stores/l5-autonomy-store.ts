@@ -1,6 +1,7 @@
 /**
  * L1 Firestore persistence adapter for L3-L5 autonomy state:
- * - Pre-meeting push dedupe across Cloud Run replicas (`calendar_trigger_dedupe`, 48h TTL)
+ * - Pre-meeting push dedupe across Cloud Run replicas (`bogle_users/{uid}/calendar_trigger_dedupe`,
+ *   48h TTL; recursively erased on account deletion via `USER_RECORD_ROOTS` in `user-stores.ts`)
  * - Cross-domain meeting dossier inputs (`commitments` + `waiting_on`)
  *
  * @module services/stores/l5-autonomy-store

@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { adaptSensorSourceRecord } from '../../../memory/ontology/ports/index.js';
 import { evaluateCrossDomainOverload } from '../overload-arbiter.js';
-import { buildAnticipatoryMeetingDossier } from '../../../services/workflows/anticipatory-meeting-dossier.js';
-import { undoUserLastAction } from '../../../execution/index.js';
+import {
+  buildAnticipatoryMeetingDossier,
+  setMeetingDossierPort,
+} from '../../../services/workflows/anticipatory-meeting-dossier.js';
+import {
+  getDurableAppointmentsPort,
+  getSharedDurableWorkflowRunner,
+  undoUserLastAction,
+} from '../../../execution/index.js';
+import { getToolDefinitions as getWorkflowToolDefinitions } from '../../../tools/domains/workflows/index.js';
 
 describe('L3-L5 Superhuman Capabilities & External Ontology Ports', () => {
   it('adapts all 5 newly added external provider ports when ONTOLOGY_COMPOUNDING_WIRES=on', () => {
@@ -95,18 +103,98 @@ describe('L3-L5 Superhuman Capabilities & External Ontology Ports', () => {
     expect(critical.recommendedAction).toContain('45-minute recovery buffer');
   });
 
-  it('builds an anticipatory meeting dossier and handles L4 undo gracefully', async () => {
+  it('matches anticipatory meeting dossier items strictly by whole attendee names only', async () => {
+    setMeetingDossierPort({
+      loadInputs: async () => ({
+        openCommitments: [
+          'Send Sarah Chen the Q4 roadmap before Friday',
+          'Weekly review of laundry and groceries',
+          'Also buy milk on the way home',
+        ],
+        waitingOnItems: ['Sarah Chen: updated pricing deck', 'Roadmap sync notes from Alex'],
+      }),
+      hasDedupe: async () => false,
+      markDedupe: async () => undefined,
+    });
+
     const dossier = await buildAnticipatoryMeetingDossier('u1', {
       id: 'evt_1',
-      title: 'Q3 Roadmap with Sarah',
+      title: 'Weekly Roadmap Review Sync',
       startTime: new Date('2026-12-16T15:00:00Z'),
       endTime: new Date('2026-12-16T15:30:00Z'),
-      attendees: ['sarah@example.com'],
+      attendees: ['Sarah Chen <sarah.chen@example.com>', 'Al <al@example.com>'],
       provider: 'google',
     } as never);
-    expect(dossier.eventId).toBe('evt_1');
 
-    const undo = await undoUserLastAction('u1');
-    expect(undo.ok).toBe(false);
+    expect(dossier.eventId).toBe('evt_1');
+    expect(dossier.openCommitments).toEqual(['Send Sarah Chen the Q4 roadmap before Friday']);
+    expect(dossier.waitingOnItems).toEqual(['Sarah Chen: updated pricing deck']);
+  });
+
+  it('executes real built-in compensating rollback via undoUserLastAction and speaks human copy', async () => {
+    const runner = getSharedDurableWorkflowRunner(null);
+    const apptStore = getDurableAppointmentsPort(null);
+    await apptStore.save({
+      id: 'appt_undo_1',
+      userId: 'u_undo',
+      type: 'dentist',
+      businessName: 'Smile Dental',
+      requestedDateTime: '2026-12-20T15:00:00Z',
+      status: 'confirmed',
+      callAttempts: 1,
+      notes: [],
+      createdAt: '2026-12-16T10:00:00Z',
+      updatedAt: '2026-12-16T10:00:00Z',
+    });
+
+    const runRes = await runner.startRun({
+      userId: 'u_undo',
+      definitionId: 'errand-durable-v1',
+      definitionVersion: 1,
+      personaId: 'ferni',
+      handlers: {
+        plan: { execute: async () => ({ ok: true }) },
+        dispatch: { execute: async () => ({ ok: true, data: { appointmentId: 'appt_undo_1' } }) },
+      },
+    });
+    expect(runRes.ok).toBe(true);
+
+    // Invoke via the actual voice tool to verify real undo + human speech (no internal reason codes).
+    const defs = await getWorkflowToolDefinitions();
+    const undoTool = defs
+      .find((d) => d.id === 'undoLastAction')!
+      .create({ userId: 'u_undo' } as never) as {
+      execute: (args: Record<string, unknown>) => Promise<string>;
+    };
+
+    const spokenSuccess = await undoTool.execute({});
+    expect(spokenSuccess).toContain('undone');
+    expect(spokenSuccess).not.toContain('UNDONE');
+    expect((await apptStore.getById('appt_undo_1'))?.status).toBe('cancelled');
+
+    // Second undo has nothing left and must not leak NO_UNDOABLE_ACTION or COMPENSATOR_MISSING.
+    const secondUndo = await undoUserLastAction('u_undo');
+    expect(secondUndo.ok).toBe(false);
+    expect(secondUndo.reasonCode).toBe('NO_UNDOABLE_ACTION');
+
+    const spokenEmpty = await undoTool.execute({});
+    expect(spokenEmpty).not.toContain('NO_UNDOABLE_ACTION');
+    expect(spokenEmpty).not.toContain('COMPENSATOR_MISSING');
+
+    // Extra custom compensator override also works cleanly.
+    const spy = vi.fn(async () => ({ reverted: true }));
+    await runner.startRun({
+      userId: 'u_undo_custom',
+      definitionId: 'routine-schedule-v1',
+      definitionVersion: 1,
+      personaId: 'ferni',
+      handlers: {
+        evaluate: { execute: async () => ({ ok: true }) },
+        execute: { execute: async () => ({ ok: true, data: { note: 'ran' } }) },
+      },
+    });
+    const customRes = await undoUserLastAction('u_undo_custom', { execute: spy });
+    expect(customRes.ok).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
