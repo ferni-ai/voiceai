@@ -149,6 +149,11 @@ export function calculateToolAdjustments(
       reason: `User has ${routingContext.activeCommitments} active commitments`,
     });
     adjustments.push({
+      toolName: 'check_commitments',
+      adjustment: 0.3,
+      reason: `User has ${routingContext.activeCommitments} active commitments`,
+    });
+    adjustments.push({
       toolName: 'recordCommitment',
       adjustment: 0.2,
       reason: 'User actively tracks commitments',
@@ -269,11 +274,14 @@ export async function getMemoryEnhancedTopTools(
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 
-  log.debug({
-    query,
-    topTools: results.map((r) => r.tool),
-    adjustmentsApplied: adjustments.length,
-  }, 'Memory-enhanced tool routing complete');
+  log.debug(
+    {
+      query,
+      topTools: results.map((r) => r.tool),
+      adjustmentsApplied: adjustments.length,
+    },
+    'Memory-enhanced tool routing complete'
+  );
 
   return results;
 }

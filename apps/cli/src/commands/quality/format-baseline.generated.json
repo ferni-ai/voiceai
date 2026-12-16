@@ -598,7 +598,6 @@
   "src/tools/intelligence/__tests__/onnx-stress.test.ts",
   "src/tools/intelligence/cognitive-tool-interpretation.ts",
   "src/tools/intelligence/platt-scaling.ts",
-  "src/tools/memory-aware/router-integration.ts",
   "src/tools/orchestrator/tool-chains.ts",
   "src/tools/orchestrator/tool-orchestrator.ts",
   "src/tools/proactive-coaching.ts",
