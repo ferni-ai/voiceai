@@ -24,7 +24,7 @@ export function rustBreathValleyBackchannelOn(env: Env = process.env): boolean {
   return flagOn('RUST_BREATH_VALLEY_BACKCHANNEL', env);
 }
 
-export const BREATH_VALLEY_LIMITS = {
+const BREATH_VALLEY_LIMITS = {
   minVoicedBeforeBcMs: 1800,
   valleyMinSilenceMs: 140,
   valleyMaxSilenceMs: 320,

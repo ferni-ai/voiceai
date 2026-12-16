@@ -3,7 +3,7 @@
  *
  * When Ferni reaches a live representative on an outbound call who requires the owner's
  * direct participation (identity verification, medical consent, negotiation), Ferni:
- * 1. Bridges the owner smoothly into the live SIP room (`initiateWarmTransfer`) and switches
+ * 1. Bridges the owner smoothly into the live SIP room (`runWarmTransferWhisper`) and switches
  *    into quiet co-pilot mode with a clean introduction cue in `ChatContext`.
  * 2. Sends private owner-only coaching whispers (`sendOwnerPrivateWhisper`) restricted
  *    strictly to `destinationIdentities: [ownerIdentity]` so the external rep never hears
@@ -18,11 +18,11 @@ import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
 
 const log = createLogger({ module: 'WarmTransferWhisper' });
 
-export function warmTransferWhisperOn(env: Env = process.env): boolean {
+function warmTransferWhisperOn(env: Env = process.env): boolean {
   return flagOn('WARM_TRANSFER_WHISPER', env);
 }
 
-export interface WarmTransferSessionState {
+interface WarmTransferSessionState {
   readonly sessionId: string;
   readonly roomName: string;
   readonly ownerIdentity: string;
@@ -44,7 +44,7 @@ const activeTransfers = new Map<string, WarmTransferSessionState>();
 /**
  * Bridge the account owner into an active rep call and switch Ferni into co-pilot mode.
  */
-export async function initiateWarmTransfer(params: {
+export async function runWarmTransferWhisper(params: {
   readonly sessionId: string;
   readonly roomName: string;
   readonly ownerIdentity: string;

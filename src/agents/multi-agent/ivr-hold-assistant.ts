@@ -20,7 +20,7 @@ import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 const log = createLogger({ module: 'IvrHoldAssistant' });
 
-export function ivrHoldAssistantOn(env: Env = process.env): boolean {
+function ivrHoldAssistantOn(env: Env = process.env): boolean {
   return flagOn('IVR_HOLD_ASSISTANT', env);
 }
 
@@ -60,7 +60,7 @@ const sleep = async (ms: number): Promise<void> =>
  * Send a sequence of DTMF tones (`0-9`, `*`, `#`, `A-D`, and `w` for a 500ms pause).
  * Returns the exact sanitized digits sent or a failure reason.
  */
-export async function sendDtmfSequence(
+async function sendDtmfSequence(
   publisher: DtmfPublisher,
   rawDigits: string,
   interDigitMs = DEFAULT_INTER_DIGIT_MS
@@ -89,9 +89,9 @@ export async function sendDtmfSequence(
   return { sent: true, digitsSent: sentChars.join('') };
 }
 
-export type HoldAssistantState = 'idle' | 'ivr_menu' | 'on_hold' | 'human_rep_connected';
+type HoldAssistantState = 'idle' | 'ivr_menu' | 'on_hold' | 'human_rep_connected';
 
-export interface HoldTransitionEvent {
+interface HoldTransitionEvent {
   readonly previous: HoldAssistantState;
   readonly current: HoldAssistantState;
   readonly transcript: string;
@@ -107,7 +107,7 @@ const HOLD_QUEUE_RE =
 const HUMAN_PICKUP_RE =
   /\b((?:thanks|thank\s+you)\s+for\s+(?:holding|waiting)(?:[,.]|\s+(?:this\s+is|my\s+name\s+is|how\s+can))|this\s+is\s+[A-Z][a-z]+(?:\s+speaking)?|my\s+name\s+is\s+[A-Z][a-z]+|how\s+(?:can|may)\s+i\s+(?:help|assist)\s+you\s+today)\b/i;
 
-export interface HoldAssistantMonitor {
+interface HoldAssistantMonitor {
   readonly state: () => HoldAssistantState;
   readonly observeTranscript: (transcript: string, nowMs?: number) => HoldTransitionEvent | null;
 }
@@ -117,7 +117,7 @@ export interface HoldAssistantMonitor {
  * `ivr_menu`, `on_hold`, and `human_rep_connected` so Ferni stays quiet on hold music
  * and immediately alerts the owner the moment a live human answers.
  */
-export function createHoldAssistantMonitor(opts?: {
+function createHoldAssistantMonitor(opts?: {
   readonly onTransition?: (event: HoldTransitionEvent) => void;
 }): HoldAssistantMonitor {
   let current: HoldAssistantState = 'idle';

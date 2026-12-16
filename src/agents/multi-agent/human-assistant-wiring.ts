@@ -27,7 +27,7 @@ import {
   dialSwarmSipLeg,
 } from './chief-of-staff-sip-bridge.js';
 import { installCommitmentVerifier } from './commitment-verifier.js';
-import { clearLivingDspState } from './duplex-living-dsp.js';
+import { clearLivingDspState, setSessionSpatialPose } from './duplex-living-dsp.js';
 import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
 import {
   attachFrontierV5FrameHub,
@@ -45,9 +45,11 @@ import { installPreRingPrefetch } from './pre-ring-prefetch.js';
 import { installPreemptiveSubsecondBridge } from './preemptive-subsecond-bridge.js';
 import { installRoomVoiceprintTracker } from './room-voiceprint-tracker.js';
 import { installSpeculativeTurnActuator } from './speculative-turn-actuator.js';
+import { focusedPersonaForYaw } from './spatial-roundtable-audio.js';
 import {
   clearWarmTransfer,
-  initiateWarmTransfer,
+  getActiveWarmTransfer,
+  runWarmTransferWhisper,
   sendOwnerPrivateWhisper,
 } from './warm-transfer-whisper.js';
 
@@ -137,7 +139,7 @@ async function executeLiveSwarm(params: {
 }
 
 /** Install the L4 gated SIP dialer and Chief-of-Staff ports once per process. */
-export function installGroupCallDialerPort(): void {
+function installGroupCallDialerPort(): void {
   if (portsInstalled) return;
   portsInstalled = true;
   registerGroupCallDialer(async (req) => dialGatedSipParticipant(req));
@@ -147,7 +149,7 @@ export function installGroupCallDialerPort(): void {
       if (!sessionId) return { transferred: false, reason: 'no_active_session' };
       const roomName = liveRoomFor(sessionId)?.name ?? sessionId;
       const repIdentity = `sip_rep_${repLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-      return initiateWarmTransfer({
+      return runWarmTransferWhisper({
         sessionId,
         roomName,
         ownerIdentity: userId,
@@ -164,6 +166,9 @@ export function installGroupCallDialerPort(): void {
     },
     whisperOwner: async ({ sessionId, whisperText }) => {
       if (!sessionId) return { delivered: false, reason: 'no_active_session' };
+      if (!getActiveWarmTransfer(sessionId)) {
+        return { delivered: false, reason: 'no_active_warm_transfer' };
+      }
       const res = await sendOwnerPrivateWhisper({
         sessionId,
         whisperText,
@@ -187,10 +192,37 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   installSpeculativeTurnActuator(input);
   const sessionPersonaId = (input.session.userData as { personaId?: string } | undefined)
     ?.personaId;
+  const activePersona = sessionPersonaId ?? 'ferni';
+  setSessionSpatialPose(input.sessionId, activePersona, 0);
+  const onSpatialPose = (payload: Uint8Array): void => {
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(payload)) as {
+        type?: unknown;
+        headYawDeg?: unknown;
+        personas?: unknown;
+      };
+      if (parsed.type !== 'spatial_pose' || typeof parsed.headYawDeg !== 'number') return;
+      const roster = Array.isArray(parsed.personas)
+        ? parsed.personas.filter((p): p is string => typeof p === 'string')
+        : [activePersona];
+      const focused = focusedPersonaForYaw(parsed.headYawDeg, roster) ?? activePersona;
+      setSessionSpatialPose(input.sessionId, focused, parsed.headYawDeg);
+    } catch {
+      // Ignore non-JSON or unrelated room packets
+    }
+  };
+  const liveRoom = liveRoomFor(input.sessionId) as
+    | {
+        on?: (ev: string, fn: (payload: Uint8Array) => void) => void;
+        off?: (ev: string, fn: (payload: Uint8Array) => void) => void;
+      }
+    | undefined;
+  liveRoom?.on?.('dataReceived', onSpatialPose);
+  input.cleanupFunctions.push(() => liveRoom?.off?.('dataReceived', onSpatialPose));
   const detachV5Hub = attachFrontierV5FrameHub({
     session: input.session,
     sessionId: input.sessionId,
-    personaId: sessionPersonaId ?? 'ferni',
+    personaId: activePersona,
   });
   input.cleanupFunctions.push(detachV5Hub);
   const detachSubsecond = installPreemptiveSubsecondBridge(input, () =>

@@ -17,22 +17,22 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ParallelCallSwarm' });
 
-export function parallelCallSwarmOn(env: Env = process.env): boolean {
+function parallelCallSwarmOn(env: Env = process.env): boolean {
   return flagOn('PARALLEL_CALL_SWARM', env);
 }
 
 const MAX_SWARM_LEGS = 4;
 
-export interface SwarmTarget {
+interface SwarmTarget {
   readonly id: string;
   readonly name: string;
   readonly phone: string;
   readonly notes?: string;
 }
 
-export type SwarmLegState = 'pending' | 'dialing' | 'won' | 'cancelled' | 'failed';
+type SwarmLegState = 'pending' | 'dialing' | 'won' | 'cancelled' | 'failed';
 
-export interface SwarmLegOutcome {
+interface SwarmLegOutcome {
   readonly target: SwarmTarget;
   readonly state: SwarmLegState;
   readonly objectiveAchieved: boolean;

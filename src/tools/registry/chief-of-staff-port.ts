@@ -5,7 +5,7 @@
  * @module tools/registry/chief-of-staff-port
  */
 
-export interface SwarmToolTarget {
+interface SwarmToolTarget {
   readonly name: string;
   readonly phone: string;
   readonly notes?: string;

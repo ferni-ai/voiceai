@@ -27,11 +27,11 @@ import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 const log = createLogger({ module: 'LiveAssistantUpdates' });
 
-export function liveAssistantUpdatesOn(env: Env = process.env): boolean {
+function liveAssistantUpdatesOn(env: Env = process.env): boolean {
   return flagOn('LIVE_ASSISTANT_UPDATES', env);
 }
 
-export interface ParsedLiveAssistantUpdate {
+interface ParsedLiveAssistantUpdate {
   readonly eventId: string;
   readonly callbackType: VoiceCallbackType;
   readonly summary: string;
@@ -131,7 +131,7 @@ function parseOutreachMessage(
  * Parse a LiveKit room data packet into a normalized assistant update, or null if unrelated.
  * Accepts packets sent by Server SDK (`participant === undefined`) or trusted non-self senders.
  */
-export function parseLiveAssistantPacket(raw: unknown): ParsedLiveAssistantUpdate | null {
+function parseLiveAssistantPacket(raw: unknown): ParsedLiveAssistantUpdate | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const msg = raw as Record<string, unknown>;
   const type = str(msg.type);
@@ -187,10 +187,7 @@ export function installLiveAssistantUpdates(
 
     // Always record into frontier context so Ferni knows even if the spoken alert is cut off
     recordSessionAssistantUpdate(sessionId, update.summary);
-    log.info(
-      { sessionId, eventId: update.eventId, contactName: update.contactName },
-      'LIVE_ASSISTANT_UPDATE_RECEIVED'
-    );
+    log.info({ sessionId, eventId: update.eventId }, 'LIVE_ASSISTANT_UPDATE_RECEIVED');
 
     void triggerVoiceCallback({
       type: update.callbackType,

@@ -26,9 +26,10 @@ import {
   getSessionRustTurnState,
 } from '../frontier-v5-frame-hub.js';
 import { getSessionRhythmCue, setSessionRhythmCue } from '../frontier-voice-runtime.js';
+import { EventEmitter } from 'events';
 import { buildHumanMicroSpeechDirective } from '../human-micro-speech.js';
-import { PreemptiveSubsecondTracker } from '../preemptive-subsecond-bridge.js';
-import { applySpeculativeTurnShape } from '../speculative-turn-actuator.js';
+import { installPreemptiveSubsecondBridge } from '../preemptive-subsecond-bridge.js';
+import { installSpeculativeTurnActuator } from '../speculative-turn-actuator.js';
 
 function makePerceptionReport(
   overrides: Partial<PerceptionFrameReport> = {}
@@ -67,46 +68,77 @@ function makePerceptionReport(
 
 describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody E2E', () => {
   it('E2E 1: pre-tightens endpointing on stable punctuated interim BEFORE isFinal while holding setup clauses against 1-word false starts', () => {
-    const tracker = new PreemptiveSubsecondTracker();
+    const emitter = new EventEmitter();
+    const updates: unknown[] = [];
+    const evals: Array<{ action: string; appliedMinDelayMs: number | null; reason: string }> = [];
+    let lastSnap = { preTightenCount: 0, tagHoldCount: 0, resetCount: 0 };
+    let nowMs = 1000;
+    let rustState = { hasTrailingInhale: false, vapEndProb: 0.5 };
+    const session: Parameters<typeof installPreemptiveSubsecondBridge>[0]['session'] =
+      Object.assign(Object.create(null), {
+        agentState: 'listening',
+        updateOptions: (o: unknown) => updates.push(o),
+      });
+    const detach = installPreemptiveSubsecondBridge(
+      {
+        session,
+        sessionWithEvents: emitter,
+        sessionEventHandlers: [],
+        sessionId: 'sess-v5-bridge',
+        userId: 'owner-1',
+        cleanupFunctions: [],
+      },
+      () => rustState,
+      { PREEMPTIVE_SUBSECOND_BRIDGE: 'on' },
+      {
+        now: () => nowMs,
+        onEval: (ev, snap) => {
+          evals.push(ev);
+          lastSnap = snap;
+        },
+      }
+    );
+    expect(detach).not.toBeNull();
 
     // 1. Setup clause ("...onto my keyboard.") holds at 380 ms so trailing punchline ("Again.") does not cause false-start caption
-    const setupHold = tracker.evaluateInterim({
+    emitter.emit('user_input_transcribed', {
       transcript: 'Okay so my cat knocked water onto my keyboard.',
       isFinal: false,
-      nowMs: 1000,
     });
-    expect(setupHold.action).toBe('hold_for_tag');
-    expect(setupHold.appliedMinDelayMs).toBe(380);
+    expect(evals.at(-1)?.action).toBe('hold_for_tag');
+    expect(evals.at(-1)?.appliedMinDelayMs).toBe(380);
 
     // 2. Trailing inhale from Rust also holds against premature cut
-    tracker.resetTurn();
-    const inhaleHold = tracker.evaluateInterim({
+    emitter.emit('agent_state_changed', { newState: 'speaking' });
+    nowMs = 2000;
+    rustState = { hasTrailingInhale: true, vapEndProb: 0.5 };
+    emitter.emit('user_input_transcribed', {
       transcript: 'I think we should probably head out soon.',
       isFinal: false,
-      nowMs: 2000,
-      hasTrailingInhale: true,
     });
-    expect(inhaleHold.action).toBe('hold_for_tag');
-    expect(inhaleHold.reason).toBe('rust_trailing_inhale');
+    expect(evals.at(-1)?.action).toBe('hold_for_tag');
+    expect(evals.at(-1)?.reason).toBe('rust_trailing_inhale');
 
     // 3. Stable punctuated casual interim (>= 5 words, stable across >= 110 ms) pre-tightens to 120 ms BEFORE isFinal
-    tracker.resetTurn();
-    const firstSeen = tracker.evaluateInterim({
+    emitter.emit('agent_state_changed', { newState: 'speaking' });
+    nowMs = 3000;
+    rustState = { hasTrailingInhale: false, vapEndProb: 0.5 };
+    emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye while she did it.',
       isFinal: false,
-      nowMs: 3000,
     });
-    expect(firstSeen.action).toBe('wait');
+    expect(evals.at(-1)?.action).toBe('wait');
 
-    const stabilized = tracker.evaluateInterim({
+    nowMs = 3140;
+    emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye while she did it.',
       isFinal: false,
-      nowMs: 3140,
     });
-    expect(stabilized.action).toBe('pre_tighten');
-    expect(stabilized.appliedMinDelayMs).toBe(120);
-    expect(tracker.snapshot().preTightenCount).toBe(1);
-    expect(tracker.snapshot().tagHoldCount).toBe(2);
+    expect(evals.at(-1)?.action).toBe('pre_tighten');
+    expect(evals.at(-1)?.appliedMinDelayMs).toBe(120);
+    expect(lastSnap.preTightenCount).toBe(1);
+    expect(lastSnap.tagHoldCount).toBe(2);
+    detach?.();
   });
 
   it('E2E 2: locks backchannels strictly to 140-320 ms Rust breath valleys, aborts on speech resume within 80 ms, and calibrates persona micro-speech', () => {
@@ -173,15 +205,31 @@ describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody 
 
     // Wired into speculative turn actuator when both flags on
     const updates: unknown[] = [];
-    const shaped = applySpeculativeTurnShape({
-      session: { updateOptions: (o) => updates.push(o) },
-      sessionId: 'sess-v5-micro',
+    const specEmitter = new EventEmitter();
+    const shapes: Array<{ minDelayMs: number | null; brevityApplied: boolean }> = [];
+    const microSession: Parameters<typeof installSpeculativeTurnActuator>[0]['session'] =
+      Object.assign(Object.create(null), {
+        userData: { personaId: 'ferni' },
+        updateOptions: (o: unknown) => updates.push(o),
+      });
+    installSpeculativeTurnActuator(
+      {
+        session: microSession,
+        sessionWithEvents: specEmitter,
+        sessionEventHandlers: [],
+        sessionId: 'sess-v5-micro',
+        userId: 'owner-1',
+        cleanupFunctions: [],
+      },
+      { SPECULATIVE_PREWARM_ACTUATOR: 'on', HUMAN_MICRO_SPEECH_PROSODY: 'on' },
+      (s) => shapes.push(s)
+    );
+    specEmitter.emit('user_input_transcribed', { transcript: 'Hey Ferni!', isFinal: true });
+    specEmitter.emit('user_input_transcribed', {
       transcript: 'Biscuit chewed up my phone charger this morning.',
-      personaId: 'ferni',
-      turnIndex: 2,
-      env: { SPECULATIVE_PREWARM_ACTUATOR: 'on', HUMAN_MICRO_SPEECH_PROSODY: 'on' },
+      isFinal: true,
     });
-    expect(shaped.brevityApplied).toBe(true);
+    expect(shapes.at(-1)?.brevityApplied).toBe(true);
     expect(getSessionRhythmCue('sess-v5-micro')).toContain('12-22');
     setSessionRhythmCue('sess-v5-micro', null);
   });

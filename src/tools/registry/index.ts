@@ -657,7 +657,7 @@ export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult
 export { liveRoomFor, liveSessionFor } from './live-session.js';
 export { isResultExempt, setToolErrorPort, type ToolErrorPort } from './result-errors.js';
 export { setLateWriteResultPort } from './write-results.js';
-export { registerChiefOfStaffPort, type ChiefOfStaffPort } from './chief-of-staff-port.js';
+export { registerChiefOfStaffPort } from './chief-of-staff-port.js';
 export {
   registerDtmfSender,
   registerGroupCallDialer,

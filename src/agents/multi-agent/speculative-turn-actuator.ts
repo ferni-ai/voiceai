@@ -24,11 +24,9 @@ import {
 } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
-export { callerRequestedDetail };
-
 const log = createLogger({ module: 'SpeculativeTurnActuator' });
 
-export function speculativePrewarmActuatorOn(env: Env = process.env): boolean {
+function speculativePrewarmActuatorOn(env: Env = process.env): boolean {
   return flagOn('SPECULATIVE_PREWARM_ACTUATOR', env);
 }
 
@@ -45,7 +43,7 @@ export interface EndpointingSessionLike {
  * Shape the outgoing turn's brevity cue and optionally tighten `minDelay` to 100 ms
  * on crisp finished casual turns. Returns the applied `minDelay` or null.
  */
-export function applySpeculativeTurnShape(params: {
+function applySpeculativeTurnShape(params: {
   readonly session: EndpointingSessionLike;
   readonly sessionId: string;
   readonly transcript: string;
@@ -105,7 +103,8 @@ export function applySpeculativeTurnShape(params: {
 /** Install the speculative turn actuator on a live call session. */
 export function installSpeculativeTurnActuator(
   input: LiveCallBehaviorsInput,
-  env: Env = process.env
+  env: Env = process.env,
+  onShape?: (res: { minDelayMs: number | null; brevityApplied: boolean }) => void
 ): (() => void) | null {
   if (!speculativePrewarmActuatorOn(env)) return null;
   const { session, sessionId, sessionWithEvents, sessionEventHandlers } = input;
@@ -117,7 +116,7 @@ export function installSpeculativeTurnActuator(
     if (typeof rec?.transcript !== 'string') return;
     if (rec.isFinal === true) {
       turnIndex += 1;
-      applySpeculativeTurnShape({
+      const shaped = applySpeculativeTurnShape({
         session: epSession,
         sessionId,
         transcript: rec.transcript,
@@ -125,6 +124,7 @@ export function installSpeculativeTurnActuator(
         turnIndex,
         env,
       });
+      onShape?.(shaped);
     }
   };
   const onAgentState = (ev: unknown): void => {

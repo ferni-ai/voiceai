@@ -18,7 +18,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 
-export function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
+function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_MICRO_SPEECH_PROSODY', env);
 }
 

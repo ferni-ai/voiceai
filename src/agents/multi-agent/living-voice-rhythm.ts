@@ -28,7 +28,7 @@ const MIN_SPECULATIVE_WORDS = 3;
 const LONG_REPLY_WORD_THRESHOLD = 32;
 const SHORT_CALLER_WORD_THRESHOLD = 18;
 
-export interface SpeculativeVapSnapshot {
+interface SpeculativeVapSnapshot {
   readonly armed: boolean;
   readonly armedAtMs: number | null;
   readonly draftTranscript: string;
@@ -73,11 +73,7 @@ function updateRhythmCue(sessionId: string, state: RhythmState): void {
 }
 
 /** Record a completed caller or agent turn to adapt conversational volley rhythm. */
-export function recordRhythmTurn(
-  sessionId: string,
-  role: 'user' | 'assistant',
-  text: string
-): void {
+function recordRhythmTurn(sessionId: string, role: 'user' | 'assistant', text: string): void {
   const state = statesBySessionId.get(sessionId);
   if (!state) return;
   const words = countWords(text);

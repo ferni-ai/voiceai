@@ -362,7 +362,10 @@ export async function handleInboundSMSWebhook(
   if (isMemberIdentity(userId)) log.info({ userId }, 'SMS response attributed to user');
 
   // ML TIMING LEARNING + live mid-call relay for saved contact SMS replies.
-  await handleContactSmsResponse(From, Body, MessageSid);
+  await handleContactSmsResponse(From, Body, MessageSid, {
+    findContactByPhone,
+    markContactResponded,
+  });
 
   // BIDIRECTIONAL ROUTING: to the right agent
   if (isMemberIdentity(userId)) {

@@ -22,7 +22,7 @@ import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
 const log = createLogger({ module: 'PreRingPrefetch' });
 
-export function preRingPrefetchOn(env: Env = process.env): boolean {
+function preRingPrefetchOn(env: Env = process.env): boolean {
   return flagOn('PRE_RING_CONTEXT_PREFETCH', env);
 }
 
@@ -40,7 +40,7 @@ export interface PrefetchSources {
 }
 
 /** Build a compact 1-2 line situational briefing from upcoming calendar + open commitments. */
-export function buildPreRingBriefing(userId: string, sources: PrefetchSources = {}): string | null {
+function buildPreRingBriefing(userId: string, sources: PrefetchSources = {}): string | null {
   const nowMs = sources.nowMs ?? Date.now();
   const parts: string[] = [];
 

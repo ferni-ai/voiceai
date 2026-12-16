@@ -18,22 +18,22 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-// eslint-disable-next-line no-restricted-imports -- L4 hybrid audio plane delegates crisis check to canonical L3 safety owner
-import { scoreCrisisLanguage } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { getSessionAcousticScene } from './acoustic-scene-mirror.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import { getActiveRoomSpeaker } from './room-voiceprint-tracker.js';
 
 const log = createLogger({ module: 'HybridNativeAudioPlane' });
 
-export function hybridNativeAudioPlaneOn(env: Env = process.env): boolean {
+function hybridNativeAudioPlaneOn(env: Env = process.env): boolean {
   return flagOn('HYBRID_NATIVE_AUDIO_PLANE', env);
 }
 
-export type HybridTurnLane = 'grounded_cascade' | 'native_audio_fast' | 'reflex_onset_bridge';
+type HybridTurnLane = 'grounded_cascade' | 'native_audio_fast' | 'reflex_onset_bridge';
 
-export interface HybridTurnLaneDecision {
+interface HybridTurnLaneDecision {
   readonly lane: HybridTurnLane;
   readonly reason: string;
   readonly targetOnsetMs: number;
@@ -46,11 +46,12 @@ const TOOL_OR_ACTION_RE =
 /**
  * Pure, deterministic turn-lane router preserving crisis safety & tool grounding invariants.
  */
-export function resolveHybridTurnLane(params: {
+function resolveHybridTurnLane(params: {
   readonly transcript: string;
   readonly pipeline?: string;
   readonly hasAudioCrisisGovernor?: boolean;
   readonly isGraveCall?: boolean;
+  readonly isCrisisTurn?: (transcript: string) => boolean;
   readonly env?: Env;
 }): HybridTurnLaneDecision {
   const env = params.env ?? process.env;
@@ -72,8 +73,7 @@ export function resolveHybridTurnLane(params: {
     };
   }
   // Safety invariant: crisis or grave calls ALWAYS stay on grounded crisis-gated lane
-  const crisisScore = scoreCrisisLanguage(clean, undefined, { env });
-  if (params.isGraveCall || crisisScore.isCrisis || crisisScore.severity > 0) {
+  if (params.isGraveCall || params.isCrisisTurn?.(clean)) {
     return {
       lane: 'grounded_cascade',
       reason: 'crisis_safety_invariant',
@@ -116,7 +116,7 @@ export function resolveHybridTurnLane(params: {
   };
 }
 
-export interface HybridPlaneMetrics {
+interface HybridPlaneMetrics {
   readonly totalTurns: number;
   readonly reflexOnsetCount: number;
   readonly nativeAudioCount: number;
@@ -125,14 +125,17 @@ export interface HybridPlaneMetrics {
 
 const sessionMetrics = new Map<string, HybridPlaneMetrics>();
 
-export function getHybridPlaneMetrics(sessionId: string): HybridPlaneMetrics | null {
-  return sessionMetrics.get(sessionId) ?? null;
-}
-
 /** Install the sub-500 ms hybrid native-audio / reflexive onset coordinator on a live call. */
 export function installHybridNativeAudioPlane(
   input: LiveCallBehaviorsInput,
-  env: Env = process.env
+  env: Env = process.env,
+  opts?: {
+    readonly pipeline?: string;
+    readonly hasAudioCrisisGovernor?: boolean;
+    readonly isGraveCall?: boolean;
+    readonly isCrisisTurn?: (transcript: string) => boolean;
+    readonly onDecision?: (decision: HybridTurnLaneDecision, metrics: HybridPlaneMetrics) => void;
+  }
 ): (() => void) | null {
   if (!hybridNativeAudioPlaneOn(env)) return null;
   const { sessionId, sessionWithEvents, sessionEventHandlers } = input;
@@ -151,11 +154,32 @@ export function installHybridNativeAudioPlane(
   };
   updateMetrics();
 
+  const logLane = (decision: HybridTurnLaneDecision): void => {
+    log.debug(
+      {
+        sessionId,
+        lane: decision.lane,
+        reason: decision.reason,
+        targetOnsetMs: decision.targetOnsetMs,
+        scene: getSessionAcousticScene(sessionId)?.scene ?? 'normal',
+        ownerSpeaking: getActiveRoomSpeaker(sessionId)?.isOwner ?? true,
+      },
+      'HYBRID_NATIVE_AUDIO_LANE'
+    );
+  };
+
   const onTranscript = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (rec?.isFinal !== true || typeof rec.transcript !== 'string') return;
     totalTurns += 1;
-    const decision = resolveHybridTurnLane({ transcript: rec.transcript, env });
+    const decision = resolveHybridTurnLane({
+      transcript: rec.transcript,
+      pipeline: opts?.pipeline,
+      hasAudioCrisisGovernor: opts?.hasAudioCrisisGovernor,
+      isGraveCall: opts?.isGraveCall,
+      isCrisisTurn: opts?.isCrisisTurn,
+      env,
+    });
     if (decision.lane === 'native_audio_fast') nativeAudioCount += 1;
     else if (decision.lane === 'reflex_onset_bridge') reflexOnsetCount += 1;
     else groundedFallbackCount += 1;
@@ -164,15 +188,9 @@ export function installHybridNativeAudioPlane(
       queueSessionPreSpeechBreath(sessionId);
     }
     updateMetrics();
-    log.debug(
-      {
-        sessionId,
-        lane: decision.lane,
-        reason: decision.reason,
-        targetOnsetMs: decision.targetOnsetMs,
-      },
-      'HYBRID_NATIVE_AUDIO_LANE'
-    );
+    const current = sessionMetrics.get(sessionId);
+    if (current) opts?.onDecision?.(decision, current);
+    logLane(decision);
   };
 
   sessionWithEvents.on?.('user_input_transcribed', onTranscript);

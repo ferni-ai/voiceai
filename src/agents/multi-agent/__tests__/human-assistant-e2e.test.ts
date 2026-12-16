@@ -54,7 +54,7 @@ import { definitions as groupTools } from '../../../tools/domains/group-conversa
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { resultRoomName, roomToTell } from '../../../services/outreach/owner-room.js';
 import { createCallAlertSpeaker } from '../../shared/call-alerts.js';
-import { installGroupCallDialerPort } from '../human-assistant-wiring.js';
+import { installHumanAssistantBehaviors } from '../human-assistant-wiring.js';
 import { installLiveAssistantUpdates } from '../live-assistant-updates.js';
 import {
   cleanupSessionFrontierRuntime,
@@ -256,7 +256,19 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
   });
 
   it('E2E 2: inviteParticipant dials Mom into the active room when GROUP_CALL=on, attributes speakers, and locks owner consent', async () => {
-    installGroupCallDialerPort();
+    const portEmitter = new EventEmitter();
+    const portCleanups: Array<() => void> = [];
+    const bootSession: Parameters<typeof installHumanAssistantBehaviors>[0]['session'] =
+      Object.assign(Object.create(null), { input: { audio: null } });
+    installHumanAssistantBehaviors({
+      session: bootSession,
+      sessionWithEvents: portEmitter,
+      sessionEventHandlers: [],
+      sessionId: 'sess-port-boot',
+      userId: 'uid-owner-1',
+      cleanupFunctions: portCleanups,
+    });
+    for (const fn of portCleanups) fn();
     const session = { input: { audio: null } };
     const release = noteLiveSession(session, 'sess-group-1', {
       name: 'room-group-1',

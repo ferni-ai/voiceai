@@ -15,12 +15,12 @@ import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 const log = createLogger({ module: 'CommitmentVerifier' });
 
-export function commitmentVerifierOn(env: Env = process.env): boolean {
+function commitmentVerifierOn(env: Env = process.env): boolean {
   return flagOn('COMMITMENT_VERIFIER', env);
 }
 
-export type CommitmentOwner = 'self' | 'third_party';
-export type CommitmentStatus = 'open' | 'verified' | 'overdue';
+type CommitmentOwner = 'self' | 'third_party';
+type CommitmentStatus = 'open' | 'verified' | 'overdue';
 
 export interface TrackedCommitment {
   readonly id: string;
@@ -64,7 +64,7 @@ function getList(userId: string): TrackedCommitment[] {
 }
 
 /** Record an explicit commitment for `userId` (deduplicated by normalized summary). */
-export function noteInCallPromise(params: {
+function noteInCallPromise(params: {
   readonly userId: string;
   readonly owner: CommitmentOwner;
   readonly summary: string;
@@ -95,7 +95,7 @@ export function noteInCallPromise(params: {
 }
 
 /** Extract commitments or completion signals from a spoken/outreach transcript. */
-export function observeCommitmentText(
+function observeCommitmentText(
   userId: string,
   text: string,
   source: 'caller' | 'outreach',
@@ -152,21 +152,25 @@ export function getOpenCommitments(userId: string, nowMs = Date.now()): TrackedC
   return list.filter((c) => c.status !== 'verified');
 }
 
-export function clearCommitmentsForUser(userId: string): void {
-  commitmentsByUser.delete(userId);
-}
-
 /** Attach live caller commitment observation on `conversation_item_added`. */
 export function installCommitmentVerifier(
   input: LiveCallBehaviorsInput,
-  env: Env = process.env
+  env: Env = process.env,
+  nowMs?: () => number
 ): (() => void) | null {
   if (!commitmentVerifierOn(env) || !input.userId) return null;
   const { userId, sessionWithEvents, sessionEventHandlers } = input;
   const onItem = (ev: unknown): void => {
-    const item = (ev as { item?: { role?: unknown; textContent?: unknown } } | undefined)?.item;
-    if (item?.role === 'user' && typeof item.textContent === 'string') {
-      observeCommitmentText(userId, item.textContent, 'caller');
+    const item = (
+      ev as { item?: { role?: unknown; textContent?: unknown; counterparty?: unknown } } | undefined
+    )?.item;
+    if (typeof item?.textContent !== 'string') return;
+    const now = nowMs?.() ?? Date.now();
+    if (item.role === 'user') {
+      observeCommitmentText(userId, item.textContent, 'caller', undefined, now);
+    } else if (item.role === 'outreach') {
+      const cp = typeof item.counterparty === 'string' ? item.counterparty : undefined;
+      observeCommitmentText(userId, item.textContent, 'outreach', cp, now);
     }
   };
   sessionWithEvents.on?.('conversation_item_added', onItem);

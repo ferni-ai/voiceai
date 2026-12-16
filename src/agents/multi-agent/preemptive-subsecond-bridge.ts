@@ -22,15 +22,18 @@
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
+import {
+  commitSpeculativeVap,
+  getSpeculativeVapSnapshot,
+  observeSpeculativeVap,
+} from './living-voice-rhythm.js';
 import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import type { EndpointingSessionLike } from './speculative-turn-actuator.js';
 
-export { isTrailingTagSetupClause };
-
 const log = createLogger({ module: 'PreemptiveSubsecondBridge' });
 
-export function preemptiveSubsecondBridgeOn(env: Env = process.env): boolean {
+function preemptiveSubsecondBridgeOn(env: Env = process.env): boolean {
   return flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env);
 }
 
@@ -43,13 +46,13 @@ const STABILITY_WINDOW_MS = 110;
 const DANGLING_CONNECTIVE_RE =
   /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;
 
-export interface InterimBridgeEvaluation {
+interface InterimBridgeEvaluation {
   readonly action: 'pre_tighten' | 'hold_for_tag' | 'wait';
   readonly appliedMinDelayMs: number | null;
   readonly reason: string;
 }
 
-export interface InterimBridgeState {
+interface InterimBridgeState {
   lastInterimNorm: string;
   lastInterimAtMs: number;
   stableHits: number;
@@ -57,7 +60,7 @@ export interface InterimBridgeState {
   heldThisTurn: boolean;
 }
 
-export interface InterimBridgeSnapshot {
+interface InterimBridgeSnapshot {
   readonly preTightenCount: number;
   readonly tagHoldCount: number;
   readonly resetCount: number;
@@ -75,7 +78,7 @@ function wordCount(text: string): number {
  * Pure per-session tracker deciding when an interim transcript is genuinely finished
  * vs. mid-setup for a trailing punchline ("Again.", "So, that was fun.").
  */
-export class PreemptiveSubsecondTracker {
+class PreemptiveSubsecondTracker {
   private readonly state: InterimBridgeState = {
     lastInterimNorm: '',
     lastInterimAtMs: 0,
@@ -174,7 +177,11 @@ export class PreemptiveSubsecondTracker {
 export function installPreemptiveSubsecondBridge(
   input: LiveCallBehaviorsInput,
   getRustTurnState: () => { hasTrailingInhale: boolean; vapEndProb: number },
-  env: Env = process.env
+  env: Env = process.env,
+  opts?: {
+    readonly now?: () => number;
+    readonly onEval?: (ev: InterimBridgeEvaluation, snap: InterimBridgeSnapshot) => void;
+  }
 ): (() => void) | null {
   if (!preemptiveSubsecondBridgeOn(env)) return null;
   const { session, sessionId, sessionWithEvents, sessionEventHandlers } = input;
@@ -192,15 +199,31 @@ export function installPreemptiveSubsecondBridge(
   const onTranscript = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (typeof rec?.transcript !== 'string') return;
+    const nowMs = opts?.now?.() ?? Date.now();
     const rust = getRustTurnState();
+    const isFinal = rec.isFinal === true;
+    if (!isFinal) {
+      observeSpeculativeVap(sessionId, {
+        endOfTurnProb: rust.vapEndProb,
+        interimTranscript: rec.transcript,
+        nowMs,
+      });
+    } else {
+      const savedMs = commitSpeculativeVap(sessionId, rec.transcript, nowMs);
+      if (savedMs > 0) {
+        const snap = getSpeculativeVapSnapshot(sessionId);
+        log.debug({ sessionId, savedMs, hits: snap?.hits ?? 0 }, 'PREEMPTIVE_VAP_COMMIT');
+      }
+    }
     const res = tracker.evaluateInterim({
       transcript: rec.transcript,
-      isFinal: rec.isFinal === true,
-      nowMs: Date.now(),
+      isFinal,
+      nowMs,
       hasTrailingInhale: rust.hasTrailingInhale,
       vapEndProb: rust.vapEndProb,
       agentSpeaking: epSession.agentState === 'speaking',
     });
+    opts?.onEval?.(res, tracker.snapshot());
     if (res.appliedMinDelayMs !== null) {
       applyDelay(res.appliedMinDelayMs);
       if (res.action === 'pre_tighten') {

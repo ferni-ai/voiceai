@@ -319,10 +319,7 @@ const backgroundFollowUpDef: ToolDefinition = {
         }),
         execute: async ({ recipientName, recipientEmail, subject, message, context, channel }) => {
           const userId = liveCtx.userId || 'anonymous';
-          log.info(
-            { userId, channel, sessionId: liveCtx.sessionId },
-            'Queueing background follow-up'
-          );
+          log.info({ userId, channel }, 'Queueing background follow-up');
 
           try {
             const { queueFollowup, followupBlocker } =

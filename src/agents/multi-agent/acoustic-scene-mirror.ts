@@ -18,13 +18,13 @@ import { setSessionAcousticSceneCue } from './frontier-voice-runtime.js';
 
 const log = createLogger({ module: 'AcousticSceneMirror' });
 
-export function acousticSceneMirrorOn(env: Env = process.env): boolean {
+function acousticSceneMirrorOn(env: Env = process.env): boolean {
   return flagOn('ACOUSTIC_SCENE_MIRROR', env);
 }
 
-export type AcousticSceneKind = 'normal' | 'whisper_quiet' | 'driving_noise' | 'laughter_detected';
+type AcousticSceneKind = 'normal' | 'whisper_quiet' | 'driving_noise' | 'laughter_detected';
 
-export interface AcousticSceneSnapshot {
+interface AcousticSceneSnapshot {
   readonly scene: AcousticSceneKind;
   readonly outputGain: number;
   readonly rmsDb: number;

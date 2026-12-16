@@ -22,7 +22,7 @@ import { loadPersistedHouseholdGallery, persistEnrolledVoiceprint } from './voic
 
 const log = createLogger({ module: 'RoomVoiceprintTracker' });
 
-export function voiceprintRoomAttributionOn(env: Env = process.env): boolean {
+function voiceprintRoomAttributionOn(env: Env = process.env): boolean {
   return flagOn('VOICEPRINT_ROOM_ATTRIBUTION', env);
 }
 
@@ -32,14 +32,14 @@ const MIN_EMBED_SAMPLES = SAMPLE_RATE; // >= 1.0 second of speech
 const GALLERY_MATCH_THRESHOLD = 0.65;
 const IDENTIFY_COOLDOWN_MS = 2500;
 
-export interface EnrolledVoiceprint {
+interface EnrolledVoiceprint {
   readonly name: string;
   readonly relationship?: string;
   readonly embedding: SpeakerEmbedding;
   readonly isOwner: boolean;
 }
 
-export interface ActiveRoomSpeaker {
+interface ActiveRoomSpeaker {
   readonly label: string;
   readonly isOwner: boolean;
   readonly confidence: number;
@@ -268,7 +268,7 @@ export function feedRoomVoiceprintFrame(
 }
 
 /** Enroll a named room speaker's voiceprint from the active call's recent audio. */
-export async function enrollLiveRoomVoiceprint(
+async function enrollLiveRoomVoiceprint(
   sessionId: string,
   params: { readonly name: string; readonly relationship?: string; readonly isOwner?: boolean }
 ): Promise<{ readonly enrolled: boolean; readonly method?: string; readonly reason?: string }> {

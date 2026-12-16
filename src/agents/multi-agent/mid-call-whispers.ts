@@ -25,7 +25,7 @@ import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
 const log = createLogger({ module: 'MidCallWhispers' });
 
-export function midCallWhispersOn(env: Env = process.env): boolean {
+function midCallWhispersOn(env: Env = process.env): boolean {
   return flagOn('MID_CALL_WHISPERS', env);
 }
 
@@ -50,7 +50,7 @@ function formatWhisper(event: CalendarEvent, minsLeft: number): string {
  * Evaluate upcoming calendar events once and whisper any due heads-up to the owner.
  * Exported for deterministic unit/E2E testing without real timers.
  */
-export function evaluateMidCallWhispers(params: {
+function evaluateMidCallWhispers(params: {
   readonly session: object;
   readonly sessionId: string;
   readonly userId: string;

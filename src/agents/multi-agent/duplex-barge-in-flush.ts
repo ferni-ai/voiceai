@@ -10,7 +10,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 
-export function duplexFastBargeInFlushOn(env: Env = process.env): boolean {
+function duplexFastBargeInFlushOn(env: Env = process.env): boolean {
   return flagOn('DUPLEX_FAST_BARGE_IN_FLUSH', env);
 }
 

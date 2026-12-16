@@ -35,7 +35,7 @@ import {
 import {
   clearWarmTransfer,
   getActiveWarmTransfer,
-  initiateWarmTransfer,
+  runWarmTransferWhisper,
   sendOwnerPrivateWhisper,
 } from '../warm-transfer-whisper.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
@@ -264,7 +264,7 @@ describe('Frontier Living Voice v3 E2E', () => {
 
     // 4b. Warm transfer + strict owner-only private whisper (external rep excluded!)
     const sentPackets: Array<{ room: string; recipients: readonly string[]; body: string }> = [];
-    const xfer = await initiateWarmTransfer({
+    const xfer = await runWarmTransferWhisper({
       sessionId: 'sess-xfer-1',
       roomName: 'room-rep-1',
       ownerIdentity: 'uid-owner-1',

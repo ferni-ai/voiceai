@@ -660,7 +660,7 @@ const backgroundCallDef: ToolDefinition = {
         }),
         execute: async ({ contactName, contactPhone, objective, context, script }) => {
           const userId = liveCtx.userId || 'anonymous';
-          log.info({ userId, sessionId: liveCtx.sessionId }, 'Queueing background call');
+          log.info({ userId }, 'Queueing background call');
 
           try {
             const calls =

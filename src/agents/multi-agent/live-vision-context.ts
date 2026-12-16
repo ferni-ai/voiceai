@@ -19,7 +19,7 @@ import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 const log = createLogger({ module: 'LiveVisionContext' });
 
-export function liveVisionContextOn(env: Env = process.env): boolean {
+function liveVisionContextOn(env: Env = process.env): boolean {
   return flagOn('LIVE_VISION_CONTEXT', env);
 }
 
@@ -31,7 +31,7 @@ const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const VISUAL_INTENT_RE =
   /\b(look\s+at\s+this|can\s+you\s+see|do\s+you\s+see|what\s+am\s+i\s+holding|what\s+is\s+this|read\s+this|which\s+one|on\s+my\s+screen|does\s+this\s+look|show\s+you|take\s+a\s+look)\b/i;
 
-export interface SharedVisionFrame {
+interface SharedVisionFrame {
   readonly mimeType: string;
   readonly base64Data: string;
   readonly source: 'camera' | 'screen';
@@ -70,12 +70,12 @@ function fnv1a(str: string): number {
   return h;
 }
 
-export function hasVisualIntent(transcript: string): boolean {
+function hasVisualIntent(transcript: string): boolean {
   return VISUAL_INTENT_RE.test(transcript);
 }
 
 /** Ingest one owner camera/screen frame with throttle + dedupe. Returns true if accepted. */
-export function ingestSharedVisionFrame(
+function ingestSharedVisionFrame(
   sessionId: string,
   frame: {
     readonly mimeType: string;

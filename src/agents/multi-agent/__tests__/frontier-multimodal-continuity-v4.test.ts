@@ -22,11 +22,7 @@ import { noteLiveSession } from '../../../tools/registry/live-session.js';
 import { registerChiefOfStaffPort } from '../../../tools/registry/index.js';
 import { withFrontierTurnNote } from '../../personas/caller-turn.js';
 import { feedAcousticSceneFrame, installAcousticSceneMirror } from '../acoustic-scene-mirror.js';
-import {
-  clearCommitmentsForUser,
-  getOpenCommitments,
-  observeCommitmentText,
-} from '../commitment-verifier.js';
+import { getOpenCommitments, installCommitmentVerifier } from '../commitment-verifier.js';
 import {
   applyLivingOutputOverlaysInPlace,
   clearLivingDspState,
@@ -35,9 +31,9 @@ import {
   setSessionSpatialPose,
 } from '../duplex-living-dsp.js';
 import { cleanupSessionFrontierRuntime } from '../frontier-voice-runtime.js';
-import { ingestSharedVisionFrame, installLiveVisionContext } from '../live-vision-context.js';
+import { installLiveVisionContext } from '../live-vision-context.js';
 import { installPreRingPrefetch } from '../pre-ring-prefetch.js';
-import { applySpeculativeTurnShape } from '../speculative-turn-actuator.js';
+import { installSpeculativeTurnActuator } from '../speculative-turn-actuator.js';
 
 function makeSine(samples: number, freqHz: number, amp: number): Int16Array {
   const buf = new Int16Array(samples);
@@ -164,36 +160,41 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     );
     expect(detach).not.toBeNull();
 
-    const now = Date.now();
+    const encode = (obj: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(obj));
     // Guest frame rejected
-    expect(
-      ingestSharedVisionFrame(sessionId, {
+    fakeRoom.emit(
+      'dataReceived',
+      encode({
+        type: 'vision_frame',
         mimeType: 'image/jpeg',
-        base64Data: '/9j/4AAQSkZJRg==',
-        senderIdentity: 'guest_stranger',
-        nowMs: now - 3000,
-      })
+        base64: '/9j/4AAQSkZJRg==',
+      }),
+      { identity: 'guest_stranger' }
+    );
+    const guestCtx = llm.ChatContext.empty();
+    guestCtx.addMessage({ role: 'user', content: 'Look at this, what do you see?' });
+    const guestEnriched = withFrontierTurnNote(guestCtx, sessionId);
+    expect(
+      guestEnriched.items.some(
+        (i) =>
+          i.type === 'message' &&
+          Array.isArray(i.content) &&
+          i.content.some(
+            (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+          )
+      )
     ).toBe(false);
 
-    // Owner camera frame accepted and duplicate rejected
-    expect(
-      ingestSharedVisionFrame(sessionId, {
-        mimeType: 'image/jpeg',
-        base64Data: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
-        source: 'camera',
-        captionHint: 'wine aisle',
-        senderIdentity: 'uid-owner-1',
-        nowMs: now - 1500,
-      })
-    ).toBe(true);
-    expect(
-      ingestSharedVisionFrame(sessionId, {
-        mimeType: 'image/jpeg',
-        base64Data: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
-        senderIdentity: 'uid-owner-1',
-        nowMs: now,
-      })
-    ).toBe(false);
+    // Owner camera frame accepted (and duplicate safely ignored)
+    const ownerPacket = encode({
+      type: 'vision_frame',
+      mimeType: 'image/jpeg',
+      base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      source: 'camera',
+      captionHint: 'wine aisle',
+    });
+    fakeRoom.emit('dataReceived', ownerPacket, { identity: 'uid-owner-1' });
+    fakeRoom.emit('dataReceived', ownerPacket, { identity: 'uid-owner-1' });
 
     const baseCtx = llm.ChatContext.empty();
     baseCtx.addMessage({ role: 'user', content: 'Look at this, which wine should I grab?' });
@@ -217,31 +218,39 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       COMMITMENT_VERIFIER: 'on',
       PRE_RING_CONTEXT_PREFETCH: 'on',
     });
-    const userId = 'uid-owner-v4';
-    clearCommitmentsForUser(userId);
-    const nowMs = Date.UTC(2026, 11, 15, 14, 0, 0);
-
-    const selfCmt = observeCommitmentText(
-      userId,
-      "I'll send the investor deck to Sarah by five.",
-      'caller',
-      undefined,
-      nowMs
-    );
-    const thirdCmt = observeCommitmentText(
-      userId,
-      'They said they will email the dental quote today.',
-      'outreach',
-      'Harbor Dental',
-      nowMs
-    );
-    expect(selfCmt.added?.owner).toBe('self');
-    expect(thirdCmt.added?.owner).toBe('third_party');
-    expect(getOpenCommitments(userId, nowMs)).toHaveLength(2);
-
-    // Pre-ring briefing surfaces upcoming event + open commitment on Turn 1
+    const userId = `uid-owner-v4-${Date.now()}`;
+    let fakeNowMs = Date.UTC(2026, 11, 15, 14, 0, 0);
     const sessionEmitter = new EventEmitter();
     const sessionId = 'sess-prering-1';
+    const detachCommit = installCommitmentVerifier(
+      {
+        session: sessionEmitter as Parameters<typeof installCommitmentVerifier>[0]['session'],
+        sessionWithEvents: sessionEmitter,
+        sessionEventHandlers: [],
+        sessionId,
+        userId,
+        cleanupFunctions: [],
+      },
+      process.env,
+      () => fakeNowMs
+    );
+
+    sessionEmitter.emit('conversation_item_added', {
+      item: { role: 'user', textContent: "I'll send the investor deck to Sarah by five." },
+    });
+    sessionEmitter.emit('conversation_item_added', {
+      item: {
+        role: 'outreach',
+        counterparty: 'Harbor Dental',
+        textContent: 'They said they will email the dental quote today.',
+      },
+    });
+    const openBefore = getOpenCommitments(userId, fakeNowMs);
+    expect(openBefore).toHaveLength(2);
+    expect(openBefore.some((c) => c.owner === 'self')).toBe(true);
+    expect(openBefore.some((c) => c.owner === 'third_party')).toBe(true);
+
+    // Pre-ring briefing surfaces upcoming event + open commitment on Turn 1
     const detach = installPreRingPrefetch(
       {
         session: sessionEmitter as Parameters<typeof installPreRingPrefetch>[0]['session'],
@@ -253,14 +262,14 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       },
       process.env,
       {
-        nowMs,
+        nowMs: fakeNowMs,
         getEvents: () => [
           {
             id: 'ev-1',
             userId,
             title: 'Board Prep',
-            startTime: new Date(nowMs + 25 * 60_000),
-            endTime: new Date(nowMs + 55 * 60_000),
+            startTime: new Date(fakeNowMs + 25 * 60_000),
+            endTime: new Date(fakeNowMs + 55 * 60_000),
             isAllDay: false,
             reminders: [],
             source: 'google',
@@ -277,49 +286,57 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     expect(notes).toContain('investor deck');
 
     // User confirms sending the deck -> loop verified and closed!
-    const done = observeCommitmentText(
-      userId,
-      'I just sent the investor deck to Sarah.',
-      'caller',
-      undefined,
-      nowMs + 60_000
-    );
-    expect(done.verifiedIds).toHaveLength(1);
-    expect(getOpenCommitments(userId, nowMs + 60_000)).toHaveLength(1);
+    fakeNowMs += 60_000;
+    sessionEmitter.emit('conversation_item_added', {
+      item: { role: 'user', textContent: 'I just sent the investor deck to Sarah.' },
+    });
+    expect(getOpenCommitments(userId, fakeNowMs)).toHaveLength(1);
 
     detach?.();
-    clearCommitmentsForUser(userId);
+    detachCommit?.();
     cleanupSessionFrontierRuntime(sessionId);
   });
 
   it('E2E 4: speculative turn actuator tightens endpointing to 100 ms and enforces casual volley brevity while preserving list requests', () => {
     Object.assign(process.env, { SPECULATIVE_PREWARM_ACTUATOR: 'on' });
     const updateOptions = vi.fn();
-    const session = { agentState: 'listening', updateOptions };
+    const sessionEmitter = new EventEmitter();
+    const session: Parameters<typeof installSpeculativeTurnActuator>[0]['session'] = Object.assign(
+      Object.create(null),
+      { agentState: 'listening', updateOptions }
+    );
     const sessionId = 'sess-spec-1';
+    const shapes: Array<{ minDelayMs: number | null; brevityApplied: boolean }> = [];
+    installSpeculativeTurnActuator(
+      {
+        session,
+        sessionWithEvents: sessionEmitter,
+        sessionEventHandlers: [],
+        sessionId,
+        userId: 'uid-owner-1',
+        cleanupFunctions: [],
+      },
+      process.env,
+      (s) => shapes.push(s)
+    );
 
     // Casual finished turn -> 100 ms minDelay + crisp 1-2 sentence volley cue
-    const casual = applySpeculativeTurnShape({
-      session,
-      sessionId,
+    sessionEmitter.emit('user_input_transcribed', {
       transcript: 'Had a really long day at work today.',
-      vapEndProb: 0.8,
-      env: process.env,
+      isFinal: true,
     });
-    expect(casual.minDelayMs).toBe(100);
-    expect(casual.brevityApplied).toBe(true);
+    expect(shapes[0]?.minDelayMs).toBe(100);
+    expect(shapes[0]?.brevityApplied).toBe(true);
     expect(updateOptions).toHaveBeenCalledWith({
       turnHandling: { endpointing: { minDelay: 100 } },
     });
 
     // Explicit list request -> allows full depth without artificial brevity cap
-    const listReq = applySpeculativeTurnShape({
-      session,
-      sessionId,
+    sessionEmitter.emit('user_input_transcribed', {
       transcript: 'Give me three gift ideas for my sister who loves hiking.',
-      env: process.env,
+      isFinal: true,
     });
-    expect(listReq.brevityApplied).toBe(false);
+    expect(shapes[1]?.brevityApplied).toBe(false);
     cleanupSessionFrontierRuntime(sessionId);
   });
 });

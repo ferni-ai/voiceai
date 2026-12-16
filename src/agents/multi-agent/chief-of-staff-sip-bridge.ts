@@ -18,18 +18,18 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ChiefOfStaffSipBridge' });
 
-export function chiefOfStaffLiveSipOn(env: Env = process.env): boolean {
+function chiefOfStaffLiveSipOn(env: Env = process.env): boolean {
   return flagOn('CHIEF_OF_STAFF_LIVE_SIP', env);
 }
 
-export interface LiveSipCredentials {
+interface LiveSipCredentials {
   readonly livekitUrl: string;
   readonly livekitApiKey: string;
   readonly livekitApiSecret: string;
   readonly trunkId: string;
 }
 
-export function resolveLiveSipCredentials(env: Env = process.env): LiveSipCredentials | null {
+function resolveLiveSipCredentials(env: Env = process.env): LiveSipCredentials | null {
   const livekitUrl = env.LIVEKIT_URL?.trim();
   const livekitApiKey = env.LIVEKIT_API_KEY?.trim();
   const livekitApiSecret = env.LIVEKIT_API_SECRET?.trim();
@@ -38,7 +38,7 @@ export function resolveLiveSipCredentials(env: Env = process.env): LiveSipCreden
   return { livekitUrl, livekitApiKey, livekitApiSecret, trunkId };
 }
 
-export type GatedSipDialFn = (params: {
+type GatedSipDialFn = (params: {
   livekitUrl: string;
   livekitApiKey: string;
   livekitApiSecret: string;

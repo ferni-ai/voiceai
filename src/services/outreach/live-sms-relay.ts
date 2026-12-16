@@ -11,13 +11,12 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { findContactByPhone, markContactResponded } from '../contacts/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { last4 } from './checkin-replies.js';
 
 const log = createLogger({ module: 'LiveSmsRelay' });
 
-export interface InboundSmsRelayInput {
+interface InboundSmsRelayInput {
   readonly userId: string;
   readonly contactName: string;
   readonly body: string;
@@ -56,7 +55,7 @@ async function findOwnerDestinations(
   return null;
 }
 
-export async function relayContactSmsToLiveCall(
+async function relayContactSmsToLiveCall(
   input: InboundSmsRelayInput,
   env: Env = process.env
 ): Promise<boolean> {
@@ -92,14 +91,26 @@ export async function relayContactSmsToLiveCall(
   }
 }
 
+interface ContactTimingPort {
+  readonly findContactByPhone: (
+    phone: string
+  ) => Promise<{ userId: string; contactId: string; contactName: string } | null>;
+  readonly markContactResponded: (
+    userId: string,
+    contactId: string,
+    respondedAt: Date
+  ) => Promise<{ updated: boolean }>;
+}
+
 /** Update ML contact timing and push a live mid-call notification when a saved contact replies. */
 export async function handleContactSmsResponse(
   fromPhone: string,
   body: string,
-  messageSid?: string
+  messageSid: string | undefined,
+  contacts: ContactTimingPort
 ): Promise<void> {
   try {
-    const contactLookup = await findContactByPhone(fromPhone);
+    const contactLookup = await contacts.findContactByPhone(fromPhone);
     if (!contactLookup) return;
     void relayContactSmsToLiveCall({
       userId: contactLookup.userId,
@@ -107,7 +118,7 @@ export async function handleContactSmsResponse(
       body,
       messageSid,
     });
-    const mlResult = await markContactResponded(
+    const mlResult = await contacts.markContactResponded(
       contactLookup.userId,
       contactLookup.contactId,
       new Date()

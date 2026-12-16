@@ -17,12 +17,9 @@ import {
 import { FAST_BARGE_IN_THRESHOLDS, executeFastBargeInFlush } from '../duplex-barge-in-flush.js';
 import { createMicBargeInActuator, DuplexMixerOutput } from '../duplex-mixer-output.js';
 import { createHumanAudioPlane } from '../human-audio-plane.js';
-import {
-  getHybridPlaneMetrics,
-  installHybridNativeAudioPlane,
-  resolveHybridTurnLane,
-} from '../hybrid-native-audio-plane.js';
-import { applySpeculativeTurnShape } from '../speculative-turn-actuator.js';
+import { EventEmitter } from 'events';
+import { installHybridNativeAudioPlane } from '../hybrid-native-audio-plane.js';
+import { installSpeculativeTurnActuator } from '../speculative-turn-actuator.js';
 
 class MockInnerAudioOutput extends voice.AudioOutput {
   clearCount = 0;
@@ -117,13 +114,29 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
 
       // 4. Setup-clause guard prevents speculative-turn-actuator from dropping minDelay to 100 ms on "this morning."
       const epUpdates: unknown[] = [];
-      const shaped = applySpeculativeTurnShape({
-        session: { updateOptions: (o) => epUpdates.push(o) },
-        sessionId: 'sess-v6-setup',
+      const setupEmitter = new EventEmitter();
+      const setupShapes: Array<{ minDelayMs: number | null; brevityApplied: boolean }> = [];
+      const setupSession: Parameters<typeof installSpeculativeTurnActuator>[0]['session'] =
+        Object.assign(Object.create(null), {
+          updateOptions: (o: unknown) => epUpdates.push(o),
+        });
+      installSpeculativeTurnActuator(
+        {
+          session: setupSession,
+          sessionWithEvents: setupEmitter,
+          sessionEventHandlers: [],
+          sessionId: 'sess-v6-setup',
+          userId: 'owner-1',
+          cleanupFunctions: [],
+        },
+        { SPECULATIVE_PREWARM_ACTUATOR: 'on' },
+        (s) => setupShapes.push(s)
+      );
+      setupEmitter.emit('user_input_transcribed', {
         transcript: 'Oh, and Biscuit chewed up my phone charger this morning.',
-        env: { SPECULATIVE_PREWARM_ACTUATOR: 'on' },
+        isFinal: true,
       });
-      expect(shaped.minDelayMs).toBeNull();
+      expect(setupShapes[0]?.minDelayMs).toBeNull();
       expect(epUpdates).toHaveLength(0);
     } finally {
       vi.unstubAllEnvs();
@@ -209,51 +222,84 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
 
   it('E2E 3: hybrid native-audio plane routes casual turns to sub-500 ms fast lanes while strictly keeping crisis and tool turns on grounded cascade', () => {
     const env = { HYBRID_NATIVE_AUDIO_PLANE: 'on' };
+    const evalLane = (
+      transcript: string,
+      opts: Parameters<typeof installHybridNativeAudioPlane>[2]
+    ) => {
+      const emitter = new EventEmitter();
+      const decisions: Array<{
+        lane: string;
+        reason: string;
+        targetOnsetMs: number;
+        queuePreSpeechBreath: boolean;
+      }> = [];
+      const detach = installHybridNativeAudioPlane(
+        {
+          session: Object.create(null),
+          sessionWithEvents: emitter,
+          sessionEventHandlers: [],
+          cleanupFunctions: [],
+          sessionId: 'sess-hybrid-route',
+          userId: 'owner-1',
+        },
+        env,
+        {
+          ...opts,
+          onDecision: (d) => {
+            decisions.push(d);
+          },
+        }
+      );
+      emitter.emit('user_input_transcribed', { transcript, isFinal: true });
+      detach?.();
+      const first = decisions[0];
+      if (!first) throw new Error('expected hybrid lane decision');
+      return first;
+    };
 
-    // Crisis turn ALWAYS stays on grounded cascade (never bypasses crisis gate)
-    const crisis = resolveHybridTurnLane({
-      transcript: 'I honestly want to end my life tonight.',
+    // Crisis / grave turn ALWAYS stays on grounded cascade (never bypasses crisis gate)
+    const crisis = evalLane('I honestly want to end my life tonight.', {
       pipeline: 'gemini-native-audio',
       hasAudioCrisisGovernor: true,
-      env,
+      isCrisisTurn: () => true,
     });
     expect(crisis.lane).toBe('grounded_cascade');
     expect(crisis.reason).toBe('crisis_safety_invariant');
 
-    // Tool/action turn stays on grounded cascade
-    const action = resolveHybridTurnLane({
-      transcript: 'Can you call Mom and set a reminder for 5pm?',
+    const grave = evalLane('Are you still there?', {
       pipeline: 'gemini-native-audio',
       hasAudioCrisisGovernor: true,
-      env,
+      isGraveCall: true,
+    });
+    expect(grave.lane).toBe('grounded_cascade');
+    expect(grave.reason).toBe('crisis_safety_invariant');
+
+    // Tool/action turn stays on grounded cascade
+    const action = evalLane('Can you call Mom and set a reminder for 5pm?', {
+      pipeline: 'gemini-native-audio',
+      hasAudioCrisisGovernor: true,
     });
     expect(action.lane).toBe('grounded_cascade');
     expect(action.reason).toBe('grounded_tool_or_detail');
 
     // Casual turn on gemini-native-audio with AudioCrisisGovernor -> native_audio_fast (280 ms target)
-    const nativeFast = resolveHybridTurnLane({
-      transcript: 'She looked me dead in the eye while she knocked it over.',
+    const nativeFast = evalLane('She looked me dead in the eye while she knocked it over.', {
       pipeline: 'gemini-native-audio',
       hasAudioCrisisGovernor: true,
-      env,
     });
     expect(nativeFast.lane).toBe('native_audio_fast');
     expect(nativeFast.targetOnsetMs).toBeLessThan(350);
 
     // Casual turn on cartesia-cascade -> reflex_onset_bridge (320 ms target + pre-speech breath)
-    const cascadeFast = resolveHybridTurnLane({
-      transcript: 'She looked me dead in the eye while she knocked it over.',
+    const cascadeFast = evalLane('She looked me dead in the eye while she knocked it over.', {
       pipeline: 'cartesia-cascade',
-      env,
     });
     expect(cascadeFast.lane).toBe('reflex_onset_bridge');
     expect(cascadeFast.queuePreSpeechBreath).toBe(true);
 
     // Setup clause holds back instead of firing premature onset
-    const setupHold = resolveHybridTurnLane({
-      transcript: 'Biscuit chewed up my phone charger this morning.',
+    const setupHold = evalLane('Biscuit chewed up my phone charger this morning.', {
       pipeline: 'cartesia-cascade',
-      env,
     });
     expect(setupHold.lane).toBe('grounded_cascade');
     expect(setupHold.reason).toBe('trailing_tag_setup_hold');
@@ -266,6 +312,7 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
         handlers.push({ event, handler });
       },
     };
+    let latestMetrics: Record<string, number> | null = null;
     const fakeSession: Parameters<typeof installHybridNativeAudioPlane>[0]['session'] =
       Object.create(null);
     const detach = installHybridNativeAudioPlane(
@@ -277,21 +324,24 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
         sessionId: 'sess-hybrid-live',
         userId: 'owner-1',
       },
-      { HYBRID_NATIVE_AUDIO_PLANE: 'on' }
+      { HYBRID_NATIVE_AUDIO_PLANE: 'on' },
+      {
+        onDecision: (_d, metrics) => {
+          latestMetrics = { ...metrics };
+        },
+      }
     );
     expect(detach).not.toBeNull();
     const onTranscript = handlers.find((h) => h.event === 'user_input_transcribed')?.handler;
     onTranscript?.({ transcript: 'Cats have zero regrets, seriously.', isFinal: true });
     onTranscript?.({ transcript: 'Remind me to call the dentist tomorrow.', isFinal: true });
 
-    const snap = getHybridPlaneMetrics('sess-hybrid-live');
-    expect(snap).toEqual({
+    expect(latestMetrics).toEqual({
       totalTurns: 2,
       reflexOnsetCount: 1,
       nativeAudioCount: 0,
       groundedFallbackCount: 1,
     });
     detach?.();
-    expect(getHybridPlaneMetrics('sess-hybrid-live')).toBeNull();
   });
 });

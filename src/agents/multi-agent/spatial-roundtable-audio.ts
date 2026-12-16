@@ -51,7 +51,7 @@ export function focusedPersonaForYaw(
   return best && best.dist <= FOCUS_CONE_DEG ? best.id : null;
 }
 
-export interface BinauralSpatializer {
+interface BinauralSpatializer {
   readonly processMonoToStereo: (
     mono: Int16Array,
     azimuthDeg: number,

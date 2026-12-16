@@ -11,7 +11,11 @@
 
 import { getSessionSceneGain } from './acoustic-scene-mirror.js';
 import { humanTurnRhythmOn, synthesizeSoftInhaleFallback } from './living-voice-rhythm.js';
-import { seatAzimuthForPersona, spatialRoundtableAudioOn } from './spatial-roundtable-audio.js';
+import {
+  createSpatialRoundtableMixer,
+  seatAzimuthForPersona,
+  spatialRoundtableAudioOn,
+} from './spatial-roundtable-audio.js';
 
 interface BreathQueue {
   readonly samples: Int16Array;
@@ -21,6 +25,7 @@ interface BreathQueue {
 const pendingBreaths = new Map<string, BreathQueue>();
 const activePersonaBySession = new Map<string, string>();
 const activeHeadYawBySession = new Map<string, number>();
+const spatializerBySession = new Map<string, ReturnType<typeof createSpatialRoundtableMixer>>();
 
 /** Queue a subtle 110 ms organic inhale cue to blend onto the leading frames of the next reply. */
 export function queueSessionPreSpeechBreath(sessionId: string, sampleRate = 24_000): void {
@@ -60,15 +65,20 @@ function applyStereoPanInPlace(pcm: Int16Array, sessionId: string): void {
   const persona = activePersonaBySession.get(sessionId);
   if (!persona) return;
   const yaw = activeHeadYawBySession.get(sessionId) ?? 0;
-  const az = Math.max(-90, Math.min(90, seatAzimuthForPersona(persona) - yaw));
-  if (Math.abs(az) < 1) return;
-  const angle = (az / 90 + 1) * (Math.PI * 0.25);
-  const gainL = Math.cos(angle) * Math.SQRT2;
-  const gainR = Math.sin(angle) * Math.SQRT2;
-  for (let i = 0; i + 1 < pcm.length; i += 2) {
-    pcm[i] = Math.max(-32768, Math.min(32767, Math.round((pcm[i] ?? 0) * gainL)));
-    pcm[i + 1] = Math.max(-32768, Math.min(32767, Math.round((pcm[i + 1] ?? 0) * gainR)));
+  const az = seatAzimuthForPersona(persona);
+  if (Math.abs(az - yaw) < 1) return;
+  let mixer = spatializerBySession.get(sessionId);
+  if (!mixer) {
+    mixer = createSpatialRoundtableMixer(24_000);
+    spatializerBySession.set(sessionId, mixer);
   }
+  const frames = Math.floor(pcm.length / 2);
+  const mono = new Int16Array(frames);
+  for (let i = 0; i < frames; i++) {
+    mono[i] = Math.round(((pcm[i * 2] ?? 0) + (pcm[i * 2 + 1] ?? 0)) * 0.5);
+  }
+  const stereo = mixer.processMonoToStereo(mono, az, yaw);
+  pcm.set(stereo.subarray(0, pcm.length));
 }
 
 /**
@@ -89,4 +99,6 @@ export function clearLivingDspState(sessionId: string): void {
   pendingBreaths.delete(sessionId);
   activePersonaBySession.delete(sessionId);
   activeHeadYawBySession.delete(sessionId);
+  spatializerBySession.get(sessionId)?.reset();
+  spatializerBySession.delete(sessionId);
 }

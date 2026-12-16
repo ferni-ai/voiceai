@@ -62,7 +62,7 @@ import { noteLiveSession } from '../../../tools/registry/live-session.js';
 import { definitions as groupTools } from '../../../tools/domains/group-conversation/index.js';
 import { cleanupSessionFrontierRuntime } from '../frontier-voice-runtime.js';
 import { withFrontierTurnNote } from '../../personas/caller-turn.js';
-import { installIvrHoldAssistant, sendDtmfSequence } from '../ivr-hold-assistant.js';
+import { installIvrHoldAssistant } from '../ivr-hold-assistant.js';
 import {
   feedRoomVoiceprintFrame,
   getActiveRoomSpeaker,
@@ -70,7 +70,7 @@ import {
 } from '../room-voiceprint-tracker.js';
 import { speakerIsAccountOwner } from '../live-call-behaviors.js';
 import { hasActiveGroupGuest, hearGroupCall } from '../../group-conversation/group-hearing.js';
-import { evaluateMidCallWhispers } from '../mid-call-whispers.js';
+import { installMidCallWhispers } from '../mid-call-whispers.js';
 
 function makePcmFrame(samples: number): Int16Array {
   const buf = new Int16Array(samples);
@@ -117,16 +117,6 @@ describe('Human Assistant Frontier v2 E2E', () => {
         sentTones.push([code, digit]);
       }),
     };
-    expect((await sendDtmfSequence(publisher, '2w104#', 0)).sent).toBe(true);
-    expect(sentTones).toEqual([
-      [2, '2'],
-      [1, '1'],
-      [0, '0'],
-      [4, '4'],
-      [11, '#'],
-    ]);
-
-    sentTones.length = 0;
     const detach = installIvrHoldAssistant(
       {
         session,
@@ -143,6 +133,17 @@ describe('Human Assistant Frontier v2 E2E', () => {
     const toolOn = pressDef.create(toolCtx) as {
       execute: (args: unknown, opts: unknown) => Promise<string>;
     };
+    const multi = await toolOn.execute({ digits: '2w104#' }, { ctx: { session } });
+    expect(multi).toContain('Pressed 2104#');
+    expect(sentTones).toEqual([
+      [2, '2'],
+      [1, '1'],
+      [0, '0'],
+      [4, '4'],
+      [11, '#'],
+    ]);
+
+    sentTones.length = 0;
     const pressed = await toolOn.execute({ digits: '0' }, { ctx: { session } });
     expect(pressed).toContain('Pressed 0');
     expect(sentTones).toEqual([[0, '0']]);
@@ -321,30 +322,43 @@ describe('Human Assistant Frontier v2 E2E', () => {
         source: 'google' as const,
       },
     ];
-    const whispered = new Set<string>();
-    const announced1 = evaluateMidCallWhispers({
-      session: {},
-      sessionId: 'sess-whisper-1',
-      userId: 'uid-owner-1',
-      whisperedIds: whispered,
-      getEvents: () => events,
-      nowMs,
-    });
-    expect(announced1).toHaveLength(1);
-    expect(announced1[0]).toContain('Design Sync');
-    expect(announced1[0]).toContain('4 minutes');
-    expect(mockTriggerVoiceCallback).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      let tickNowMs = nowMs;
+      const emitter = new EventEmitter();
+      const whisperSession: Parameters<typeof installMidCallWhispers>[0]['session'] =
+        Object.create(null);
+      const stop = installMidCallWhispers(
+        {
+          session: whisperSession,
+          sessionWithEvents: emitter,
+          sessionEventHandlers: [],
+          sessionId: 'sess-whisper-1',
+          userId: 'uid-owner-1',
+          cleanupFunctions: [],
+        },
+        { MID_CALL_WHISPERS: 'on' },
+        {
+          pollIntervalMs: 1000,
+          getEvents: () => events,
+          now: () => tickNowMs,
+        }
+      );
+      expect(stop).not.toBeNull();
+      vi.advanceTimersByTime(1000);
+      expect(mockTriggerVoiceCallback).toHaveBeenCalledTimes(1);
+      const callArg = mockTriggerVoiceCallback.mock.calls[0]?.[0] as { message?: string };
+      expect(callArg?.message).toContain('Design Sync');
+      expect(callArg?.message).toContain('4 minutes');
 
-    // Second tick must deduplicate
-    const announced2 = evaluateMidCallWhispers({
-      session: {},
-      sessionId: 'sess-whisper-1',
-      userId: 'uid-owner-1',
-      whisperedIds: whispered,
-      getEvents: () => events,
-      nowMs: nowMs + 30_000,
-    });
-    expect(announced2).toEqual([]);
+      // Second tick must deduplicate
+      tickNowMs = nowMs + 30_000;
+      vi.advanceTimersByTime(1000);
+      expect(mockTriggerVoiceCallback).toHaveBeenCalledTimes(1);
+      stop?.();
+    } finally {
+      vi.useRealTimers();
+    }
     cleanupSessionFrontierRuntime('sess-whisper-1');
   });
 });
