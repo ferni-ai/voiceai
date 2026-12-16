@@ -178,9 +178,11 @@ async function loadMentionedPeople(userId: string): Promise<ListedPerson[]> {
     const col = db.collection('bogle_users').doc(userId).collection('dynamic_facts');
     const [snap, rawTopics] = await Promise.all([
       col.limit(300).get(),
-      forgottenTopicsOrNull(userId).catch(() => [] as string[]),
+      forgottenTopicsOrNull(userId).catch(() => null),
     ]);
-    const topics = rawTopics ?? [];
+    // Fail closed: if forgotten topics cannot be read, do not surface voice-mentioned people.
+    if (rawTopics === null) return [];
+    const topics = rawTopics;
 
     const byName = new Map<
       string,

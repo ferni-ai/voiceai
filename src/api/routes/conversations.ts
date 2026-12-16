@@ -74,16 +74,16 @@ async function handleGetConversationDetail(
 
 /** The words a listed call carries (ConversationSession). */
 interface SessionText {
+  summary?: string;
   insights: string[];
   highlights: string[];
   topicsDiscussed: string[];
 }
 
 /**
- * The history less each highlight, insight and topic about something the caller asked Ferni to
- * forget (FORGET_EVERY_READER on; off, it is returned as read). The row stays: the call happened.
- * A highlight is the call's summary, so all three read as passages (forgottenPassageCheck), as
- * recall reads call summaries.
+ * The history less each summary, highlight, insight and topic about something the caller asked
+ * Ferni to forget (FORGET_EVERY_READER on; off, it is returned as read). The row stays: the call
+ * happened. All four read as passages (forgottenPassageCheck), as recall reads call summaries.
  */
 async function rememberedHistory<H extends { sessions: SessionText[]; insightCount: number }>(
   userId: string,
@@ -93,12 +93,18 @@ async function rememberedHistory<H extends { sessions: SessionText[]; insightCou
   const forgotten = await forgottenPassageCheck(userId, 'conversations');
   if (!forgotten) return data;
   const keep = (texts: string[]): string[] => remembered(texts, forgotten, (t) => t);
-  const sessions = data.sessions.map((s) => ({
-    ...s,
-    insights: keep(s.insights),
-    highlights: keep(s.highlights),
-    topicsDiscussed: keep(s.topicsDiscussed),
-  }));
+  const sessions = data.sessions.map((s) => {
+    const next = {
+      ...s,
+      insights: keep(s.insights),
+      highlights: keep(s.highlights),
+      topicsDiscussed: keep(s.topicsDiscussed),
+    };
+    if (typeof s.summary === 'string' && keep([s.summary]).length === 0) {
+      delete next.summary;
+    }
+    return next;
+  });
   return { ...data, sessions, insightCount: sessions.reduce((n, s) => n + s.insights.length, 0) };
 }
 
@@ -211,7 +217,13 @@ export async function handleConversationsRoutes(
   }
   const detailMatch = pathname.match(CONVERSATION_DETAIL_ROUTE);
   if (detailMatch && req.method === 'GET') {
-    await handleGetConversationDetail(req, res, parsedUrl, detailMatch[1]!);
+    const conversationId = detailMatch[1]!;
+    if (conversationId === 'threads') return false;
+    if (/^__.*__$/.test(conversationId)) {
+      sendError(res, 'Conversation not found', 404);
+      return true;
+    }
+    await handleGetConversationDetail(req, res, parsedUrl, conversationId);
     return true;
   }
   return false;

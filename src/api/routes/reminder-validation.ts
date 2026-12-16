@@ -7,9 +7,17 @@ import { randomBytes } from 'node:crypto';
 
 type ReminderDeliveryMethod = 'sms' | 'email' | 'call' | 'voice_message' | 'in_app';
 type ReminderStatus =
-  'pending' | 'sending' | 'delivered' | 'failed' | 'cancelled' | 'missed' | 'in_app_unnotified';
+  | 'pending'
+  | 'sending'
+  | 'delivered'
+  | 'failed'
+  | 'cancelled'
+  | 'completed'
+  | 'missed'
+  | 'in_app_unnotified';
 
 const MAX_MESSAGE_CHARS = 500;
+const RESERVED_FIRESTORE_ID = /^__.*__$/;
 const VALID_METHODS: ReadonlySet<string> = new Set<ReminderDeliveryMethod>([
   'sms',
   'email',
@@ -23,9 +31,19 @@ const VALID_STATUSES: ReadonlySet<string> = new Set<ReminderStatus>([
   'delivered',
   'failed',
   'cancelled',
+  'completed',
   'missed',
   'in_app_unnotified',
 ]);
+const USER_PATCH_STATUSES: ReadonlySet<string> = new Set<ReminderStatus>([
+  'pending',
+  'cancelled',
+  'completed',
+]);
+
+export function isReservedReminderId(id: string): boolean {
+  return RESERVED_FIRESTORE_ID.test(id);
+}
 
 export interface ReminderRecord {
   id: string;
@@ -100,14 +118,14 @@ export function parseCreateReminderInput(
   if (!scheduledRaw || Number.isNaN(Date.parse(scheduledRaw))) {
     return { ok: false, error: 'scheduledFor must be a valid ISO timestamp' };
   }
-  const methodRaw = typeof body.deliveryMethod === 'string' ? body.deliveryMethod : 'in_app';
-  if (!VALID_METHODS.has(methodRaw)) {
-    return { ok: false, error: 'Invalid deliveryMethod' };
+  if (body.deliveryMethod !== undefined && body.deliveryMethod !== 'in_app') {
+    return { ok: false, error: "Web reminders only support deliveryMethod 'in_app'" };
+  }
+  if (body.deliveryAddress !== undefined && body.deliveryAddress !== '') {
+    return { ok: false, error: 'deliveryAddress is not allowed for web reminders' };
   }
   const timezone =
     typeof body.timezone === 'string' && body.timezone.trim() ? body.timezone.trim() : 'Etc/UTC';
-  const deliveryAddress =
-    typeof body.deliveryAddress === 'string' ? body.deliveryAddress.trim() : '';
   const nowIso = new Date().toISOString();
   const id = `reminder_${Date.now()}_${randomBytes(5).toString('hex')}`;
   const optStr = (k: string): string | undefined =>
@@ -124,8 +142,8 @@ export function parseCreateReminderInput(
       ...(optStr('context') && { context: optStr('context') }),
       scheduledFor: new Date(scheduledRaw).toISOString(),
       timezone,
-      deliveryMethod: methodRaw as ReminderDeliveryMethod,
-      deliveryAddress,
+      deliveryMethod: 'in_app',
+      deliveryAddress: '',
       status: 'pending',
       attempts: 0,
       createdAt: nowIso,
@@ -161,14 +179,17 @@ export function parsePatchReminderInput(
     patch.timezone = body.timezone.trim();
   }
   if (body.deliveryMethod !== undefined) {
-    if (typeof body.deliveryMethod !== 'string' || !VALID_METHODS.has(body.deliveryMethod)) {
-      return { ok: false, error: 'Invalid deliveryMethod' };
+    if (body.deliveryMethod !== 'in_app') {
+      return { ok: false, error: "Web reminders only support deliveryMethod 'in_app'" };
     }
-    patch.deliveryMethod = body.deliveryMethod;
+    patch.deliveryMethod = 'in_app';
+  }
+  if (body.deliveryAddress !== undefined) {
+    return { ok: false, error: 'deliveryAddress cannot be modified via web reminders' };
   }
   if (body.status !== undefined) {
-    if (typeof body.status !== 'string' || !VALID_STATUSES.has(body.status)) {
-      return { ok: false, error: 'Invalid status' };
+    if (typeof body.status !== 'string' || !USER_PATCH_STATUSES.has(body.status)) {
+      return { ok: false, error: 'Invalid status: expected pending, cancelled, or completed' };
     }
     patch.status = body.status;
   }

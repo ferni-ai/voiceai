@@ -182,4 +182,52 @@ describe('Call History enriched summaries & GET /api/conversations/:id', () => {
     );
     expect(otherRes.statusCode).toBe(404);
   });
+
+  it('passes GET /api/conversations/threads through (returns false) and returns 404 for reserved IDs', async () => {
+    const threadsRes = makeRes();
+    const handledThreads = await handleConversationsRoutes(
+      makeReq('GET', '/api/conversations/threads', uid),
+      threadsRes as unknown as ServerResponse,
+      '/api/conversations/threads',
+      new URL('http://local/api/conversations/threads')
+    );
+    expect(handledThreads).toBe(false);
+
+    const reservedRes = makeRes();
+    const handledReserved = await handleConversationsRoutes(
+      makeReq('GET', '/api/conversations/__reserved__', uid),
+      reservedRes as unknown as ServerResponse,
+      '/api/conversations/__reserved__',
+      new URL('http://local/api/conversations/__reserved__')
+    );
+    expect(handledReserved).toBe(true);
+    expect(reservedRes.statusCode).toBe(404);
+  });
+
+  it('strips forgotten summary from GET /api/conversations when FORGET_EVERY_READER=on', async () => {
+    const prev = process.env.FORGET_EVERY_READER;
+    process.env.FORGET_EVERY_READER = 'on';
+    fake.docs.set(`bogle_users/${uid}/memory_state/forgotten`, {
+      topics: ['weekend hike'],
+      generation: 1,
+    });
+    try {
+      const res = makeRes();
+      await handleConversationsRoutes(
+        makeReq('GET', '/api/conversations', uid),
+        res as unknown as ServerResponse,
+        '/api/conversations',
+        new URL('http://local/api/conversations')
+      );
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body) as {
+        sessions: Array<{ summary?: string; highlights: string[] }>;
+      };
+      expect(body.sessions[0].summary).toBeUndefined();
+      expect(body.sessions[0].highlights.join(' ')).not.toContain('weekend hike');
+    } finally {
+      if (prev === undefined) delete process.env.FORGET_EVERY_READER;
+      else process.env.FORGET_EVERY_READER = prev;
+    }
+  });
 });

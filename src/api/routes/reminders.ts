@@ -18,6 +18,7 @@ import { requireAuth } from '../auth-middleware.js';
 import { API_ERRORS } from '../error-messages.js';
 import { parseBody, parsePositiveInt, sendError, sendJSON } from '../helpers.js';
 import {
+  isReservedReminderId,
   parseCreateReminderInput,
   parsePatchReminderInput,
   toReminderRecord,
@@ -219,11 +220,15 @@ export async function handleRemindersRoutes(
   const idMatch = pathname.match(REMINDER_ID_ROUTE);
   if (idMatch) {
     const reminderId = idMatch[1]!;
-    if (req.method === 'PATCH') {
-      await handleUpdateReminder(req, res, reminderId);
-      return true;
-    }
-    if (req.method === 'DELETE') {
+    if (req.method === 'PATCH' || req.method === 'DELETE') {
+      if (isReservedReminderId(reminderId)) {
+        sendError(res, 'Invalid reminder id', 400);
+        return true;
+      }
+      if (req.method === 'PATCH') {
+        await handleUpdateReminder(req, res, reminderId);
+        return true;
+      }
       await handleDeleteReminder(req, res, reminderId);
       return true;
     }

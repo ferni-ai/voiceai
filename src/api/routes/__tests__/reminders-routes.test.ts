@@ -223,4 +223,93 @@ describe('Reminders CRUD API (/api/reminders)', () => {
     );
     expect(delAgain.statusCode).toBe(404);
   });
+
+  it('locks down POST/PATCH against external delivery relay, internal statuses, and reserved Firestore IDs', async () => {
+    // Reject external deliveryMethod on POST
+    for (const method of ['email', 'call', 'sms']) {
+      const res = makeRes();
+      await handleRemindersRoutes(
+        makeReq('POST', '/api/reminders', {
+          message: 'External attempt',
+          scheduledFor: '2026-12-20T09:00:00.000Z',
+          deliveryMethod: method,
+        }),
+        res as unknown as ServerResponse,
+        '/api/reminders',
+        new URL('http://local/api/reminders')
+      );
+      expect(res.statusCode).toBe(400);
+    }
+
+    // Reject caller-supplied deliveryAddress on POST
+    const addrRes = makeRes();
+    await handleRemindersRoutes(
+      makeReq('POST', '/api/reminders', {
+        message: 'Address attempt',
+        scheduledFor: '2026-12-20T09:00:00.000Z',
+        deliveryMethod: 'in_app',
+        deliveryAddress: 'victim@example.com',
+      }),
+      addrRes as unknown as ServerResponse,
+      '/api/reminders',
+      new URL('http://local/api/reminders')
+    );
+    expect(addrRes.statusCode).toBe(400);
+
+    // Create a valid in-app reminder
+    const createRes = makeRes();
+    await handleRemindersRoutes(
+      makeReq('POST', '/api/reminders', {
+        message: 'Drink water',
+        scheduledFor: '2026-12-20T09:00:00.000Z',
+      }),
+      createRes as unknown as ServerResponse,
+      '/api/reminders',
+      new URL('http://local/api/reminders')
+    );
+    expect(createRes.statusCode).toBe(201);
+    const id = (JSON.parse(createRes.body) as { reminder: { id: string } }).reminder.id;
+
+    // Reject internal delivery-job statuses on PATCH
+    for (const status of ['sending', 'delivered', 'failed', 'missed', 'in_app_unnotified']) {
+      const badPatch = makeRes();
+      await handleRemindersRoutes(
+        makeReq('PATCH', `/api/reminders/${id}`, { status }),
+        badPatch as unknown as ServerResponse,
+        `/api/reminders/${id}`,
+        new URL(`http://local/api/reminders/${id}`)
+      );
+      expect(badPatch.statusCode).toBe(400);
+    }
+
+    // Allow user-controlled 'completed' status on PATCH
+    const donePatch = makeRes();
+    await handleRemindersRoutes(
+      makeReq('PATCH', `/api/reminders/${id}`, { status: 'completed' }),
+      donePatch as unknown as ServerResponse,
+      `/api/reminders/${id}`,
+      new URL(`http://local/api/reminders/${id}`)
+    );
+    expect(donePatch.statusCode).toBe(200);
+    expect(JSON.parse(donePatch.body).reminder.status).toBe('completed');
+
+    // Reject reserved Firestore IDs on PATCH and DELETE before hitting Firestore
+    const reservedPatch = makeRes();
+    await handleRemindersRoutes(
+      makeReq('PATCH', '/api/reminders/__reserved__', { status: 'cancelled' }),
+      reservedPatch as unknown as ServerResponse,
+      '/api/reminders/__reserved__',
+      new URL('http://local/api/reminders/__reserved__')
+    );
+    expect(reservedPatch.statusCode).toBe(400);
+
+    const reservedDel = makeRes();
+    await handleRemindersRoutes(
+      makeReq('DELETE', '/api/reminders/__reserved__'),
+      reservedDel as unknown as ServerResponse,
+      '/api/reminders/__reserved__',
+      new URL('http://local/api/reminders/__reserved__')
+    );
+    expect(reservedDel.statusCode).toBe(400);
+  });
 });

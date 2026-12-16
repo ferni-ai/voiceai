@@ -191,8 +191,8 @@ describe('Promises & Commitments closed loops + Superhuman Metrics collection fi
     expect(state.docs.get(`bogle_users/${uid}/commitments/c-1`)?.status).toBe('dismissed');
   });
 
-  it('PATCH /api/promises/:id supports snoozed with snoozeUntil', async () => {
-    const snoozeUntil = '2026-12-22T16:00:00.000Z';
+  it('PATCH /api/promises/:id supports future snoozeUntil and rejects past or non-string snoozeUntil with 400', async () => {
+    const snoozeUntil = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
     const req = makeReq('PATCH', '/api/promises/p-1', uid, { status: 'snoozed', snoozeUntil });
     const res = makeRes();
     await handlePromisesRoutes(
@@ -207,6 +207,33 @@ describe('Promises & Commitments closed loops + Superhuman Metrics collection fi
     expect(state.followUps.get('p-1')?.status).toBe('open');
     expect(state.followUps.get('p-1')?.dueAt).toBe(snoozeUntil);
     expect(state.followUps.get('p-1')?.snoozedUntil).toBe(snoozeUntil);
+
+    // Past snoozeUntil must be rejected with 400
+    const pastRes = makeRes();
+    await handlePromisesRoutes(
+      makeReq('PATCH', '/api/promises/p-1', uid, {
+        status: 'snoozed',
+        snoozeUntil: '2020-01-01T00:00:00.000Z',
+      }),
+      pastRes as unknown as ServerResponse,
+      '/api/promises/p-1',
+      new URL('http://local/api/promises/p-1'),
+      () => followUpStore
+    );
+    expect(pastRes.statusCode).toBe(400);
+
+    // Non-string snoozeUntil (null / number) must be rejected with 400
+    for (const bad of [null, 12345]) {
+      const badRes = makeRes();
+      await handlePromisesRoutes(
+        makeReq('PATCH', '/api/promises/p-1', uid, { status: 'snoozed', snoozeUntil: bad }),
+        badRes as unknown as ServerResponse,
+        '/api/promises/p-1',
+        new URL('http://local/api/promises/p-1'),
+        () => followUpStore
+      );
+      expect(badRes.statusCode).toBe(400);
+    }
   });
 
   it('PATCH /api/commitments/:id closes the linked follow-through follow-up', async () => {

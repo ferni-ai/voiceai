@@ -55,7 +55,11 @@ const normName = (s: unknown): string =>
     .toLowerCase()
     .replace(/\s+/g, ' ');
 
-function subjectMatchesName(subjectId: unknown, names: ReadonlySet<string>): boolean {
+function subjectMatchesName(
+  subjectId: unknown,
+  names: ReadonlySet<string>,
+  mentionedId?: string
+): boolean {
   const raw = String(subjectId ?? '').trim();
   if (!raw) return false;
   const cleaned = raw
@@ -64,7 +68,8 @@ function subjectMatchesName(subjectId: unknown, names: ReadonlySet<string>): boo
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ');
-  return names.has(cleaned);
+  if (names.has(cleaned)) return true;
+  return Boolean(mentionedId && cleaned && mentionedPersonId(cleaned) === mentionedId);
 }
 
 function docMatchesPerson(
@@ -76,7 +81,7 @@ function docMatchesPerson(
   const value = normName(data.value);
   if (entity && names.has(entity)) return true;
   if (value && names.has(value)) return true;
-  if (subjectMatchesName(data.subjectId, names)) return true;
+  if (subjectMatchesName(data.subjectId, names, mentionedId)) return true;
   if (mentionedId) {
     if (entity && mentionedPersonId(entity) === mentionedId) return true;
     if (value && mentionedPersonId(value) === mentionedId) return true;

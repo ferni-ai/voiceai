@@ -98,7 +98,7 @@ export async function promisesFor(
 }
 
 type PromiseUpdateAction =
-  { status: 'done' } | { status: 'dismissed' } | { status: 'snoozed'; snoozeUntil?: string };
+  { status: 'done' } | { status: 'dismissed' } | { status: 'snoozed'; snoozeUntil?: unknown };
 
 async function closeLinkedCommitment(
   userId: string,
@@ -143,12 +143,21 @@ async function applyPromiseUpdate(
     if (!res.success) return { kind: 'invalid', reason: res.error };
     next = res.data;
   } else {
-    const snoozeRaw =
-      action.snoozeUntil ?? new Date(now.getTime() + DEFAULT_SNOOZE_MS).toISOString();
-    if (typeof snoozeRaw !== 'string' || Number.isNaN(Date.parse(snoozeRaw))) {
+    const hasExplicitSnooze = action.snoozeUntil !== undefined;
+    if (hasExplicitSnooze && typeof action.snoozeUntil !== 'string') {
       return { kind: 'invalid', reason: 'Invalid snoozeUntil timestamp' };
     }
-    const snoozeIso = new Date(snoozeRaw).toISOString();
+    const snoozeRaw = hasExplicitSnooze
+      ? (action.snoozeUntil as string)
+      : new Date(now.getTime() + DEFAULT_SNOOZE_MS).toISOString();
+    const snoozeMs = Date.parse(snoozeRaw);
+    if (!Number.isFinite(snoozeMs)) {
+      return { kind: 'invalid', reason: 'Invalid snoozeUntil timestamp' };
+    }
+    if (snoozeMs <= now.getTime()) {
+      return { kind: 'invalid', reason: 'snoozeUntil must be in the future' };
+    }
+    const snoozeIso = new Date(snoozeMs).toISOString();
     const res = apply(current, { type: 'replan', dueAt: snoozeIso }, now);
     if (!res.success) return { kind: 'invalid', reason: res.error };
     next = { ...res.data, snoozedUntil: snoozeIso };
@@ -224,7 +233,7 @@ export async function handlePromisesRoutes(
     try {
       const body = await readBody<{
         status?: 'done' | 'dismissed' | 'snoozed';
-        snoozeUntil?: string;
+        snoozeUntil?: unknown;
       }>(req);
       if (!body || !body.status || !['done', 'dismissed', 'snoozed'].includes(body.status)) {
         sendError(res, 'Invalid status: expected done, dismissed, or snoozed', 400);

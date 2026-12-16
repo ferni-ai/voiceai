@@ -5,7 +5,7 @@
  *
  * @module memory/storage/memory-control-store
  */
-import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import { bumpForgetGeneration } from '../adapters/firestore/forgotten-store.js';
 import {
   firestoreForgetStore,
@@ -97,14 +97,20 @@ export const firestoreMemoryControlStore: MemoryControlStore = {
     const batch = db.batch();
     if (!isCanonicalOnly) {
       const when = typeof data.forgottenAt === 'string' ? data.forgottenAt : at;
-      batch.update(user.collection('dynamic_facts').doc(id), {
-        forgottenAt: when,
-        syncedToSpanner: false,
-        ...withoutDerivedCopies(),
-      });
+      batch.update(
+        user.collection('dynamic_facts').doc(id),
+        cleanForFirestore({
+          forgottenAt: when,
+          syncedToSpanner: false,
+          ...withoutDerivedCopies(),
+        })
+      );
     }
     for (const c of matchedCanonical) {
-      batch.update(user.collection('facts').doc(c.id), canonicalForgetPatch(c.data, at));
+      batch.update(
+        user.collection('facts').doc(c.id),
+        cleanForFirestore(canonicalForgetPatch(c.data, at))
+      );
     }
     await batch.commit();
     if (!isCanonicalOnly) {
@@ -151,10 +157,13 @@ export const firestoreMemoryControlStore: MemoryControlStore = {
     }
     if (ccol) {
       for (const c of matchedCanonical) {
-        batch.update(ccol.doc(c.id), canonicalSupersedePatch(c.data, right.id, at));
+        batch.update(
+          ccol.doc(c.id),
+          cleanForFirestore(canonicalSupersedePatch(c.data, right.id, at))
+        );
       }
       if (replacementClaim) {
-        batch.set(ccol.doc(right.id), replacementClaim);
+        batch.set(ccol.doc(right.id), cleanForFirestore({ ...replacementClaim }));
       }
     }
     await batch.commit();

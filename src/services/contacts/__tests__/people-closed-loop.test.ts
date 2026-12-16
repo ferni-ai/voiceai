@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     updatedAt: string;
   }>,
   failRelationshipsDelete: false,
+  forgottenTopicsResult: [] as string[] | null,
 }));
 
 const makeDocRef = (path: string) => ({
@@ -106,7 +107,7 @@ vi.mock('../../identity/contacts/contacts-management.js', () => ({
 }));
 
 vi.mock('../../../memory/index.js', () => ({
-  forgottenTopicsOrNull: async () => [],
+  forgottenTopicsOrNull: async () => state.forgottenTopicsResult,
   isForgotten: () => false,
 }));
 
@@ -121,6 +122,7 @@ describe('People closed loop: voice-mention merge & deletion cascade', () => {
     state.keptContacts = [];
     state.savedContacts = [];
     state.failRelationshipsDelete = false;
+    state.forgottenTopicsResult = [];
   });
 
   it('listPeople merges voice-mentioned people from dynamic_facts, deduplicates case-insensitively, and excludes forgottenAt', async () => {
@@ -244,5 +246,38 @@ describe('People closed loop: voice-mention merge & deletion cascade', () => {
 
     const result = await removePerson(uid, 'rel-alex');
     expect(result).toMatchObject({ relationships: 1, userRelationships: 0 });
+  });
+
+  it('listPeople fails closed and returns no voice-mentioned people when forgottenTopicsOrNull returns null', async () => {
+    state.forgottenTopicsResult = null;
+    state.docs.set(`bogle_users/${uid}/dynamic_facts/f-closed`, {
+      entityName: 'Sarah',
+      factType: 'relationship',
+      key: 'relationship',
+      value: 'sister',
+      confidence: 0.9,
+      extractedAt: '2026-12-02T10:00:00.000Z',
+    });
+
+    const people = await listPeople(uid);
+    expect(people).toEqual([]);
+  });
+
+  it('removePerson with mentioned_<hash> soft-forgets Wave-2 facts matched by subjectId', async () => {
+    const sarahId = mentionedPersonId('Sarah');
+    state.docs.set(`bogle_users/${uid}/facts/cf-sarah`, {
+      v: FACT_VERSION,
+      subjectId: 'person:sarah',
+      attribute: 'relation',
+      value: 'sister',
+      forgottenAt: null,
+    });
+
+    const result = await removePerson(uid, sarahId);
+    expect(result).toMatchObject({ canonicalFacts: 1 });
+    expect(state.docs.get(`bogle_users/${uid}/facts/cf-sarah`)).toMatchObject({
+      retractedByUser: true,
+      epistemicState: 'retracted',
+    });
   });
 });
