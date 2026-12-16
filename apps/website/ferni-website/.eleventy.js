@@ -115,6 +115,9 @@ module.exports = function (eleventyConfig) {
   
   // JS - including new hero-demo.js
   eleventyConfig.addPassthroughCopy({'src/js': 'js'});
+
+  // Self-hosted fonts (css/fonts.css): woff2 files and their OFL licences
+  eleventyConfig.addPassthroughCopy({'src/fonts': 'fonts'});
   
   // Audio - voice samples for landing page demo
   eleventyConfig.addPassthroughCopy({'src/audio': 'audio'});
