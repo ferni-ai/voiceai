@@ -277,7 +277,7 @@ public final class AliveRig {
     /// Once a session, after 20 s at rest with no touch, a firefly wanders by
     /// for seven seconds and Ferni watches it.
     private func stepFirefly() -> SIMD4<Float> {
-        if activity != .idle || reduceMotion {
+        if activity != .idle || reduceMotion || isSuppressed {
             if fireflyStart != nil { fireflyStart = nil; fireflyDone = true }
             quietSince = max(quietSince, time)
             return .zero

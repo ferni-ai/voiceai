@@ -303,6 +303,6 @@ struct CallMoreSheet: View {
             }
             .tint(FerniColor.accent)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
