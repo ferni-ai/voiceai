@@ -314,7 +314,7 @@ final class AppModel {
         if call.isActive { await call.end() } // the call belongs to the person leaving
         let uid = account.user?.uid
         let wasOptedIn = uid.map { push.hasOptedIn($0) } ?? false
-        let previousRecipientTag = push.binding.recipientTag
+        let previousRecipientTag = push.binding.owner == uid ? push.binding.recipientTag : nil
         if let uid { await push.unbindBeforeSignOut(uid: uid) } // while still them
         let signedOut = await account.signOut()
         guard signedOut else {
@@ -368,7 +368,11 @@ final class AppModel {
         #else
         account = AccountStore(backend: backend)
         #endif
-        api = apiSend.map { account.api(baseURL: config.apiBaseURL, send: $0) } ?? account.api(baseURL: config.apiBaseURL)
+        if let apiSend {
+            api = account.api(baseURL: config.apiBaseURL, send: apiSend)
+        } else {
+            api = account.api(baseURL: config.apiBaseURL)
+        }
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
