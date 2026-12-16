@@ -9,17 +9,12 @@ import { getFirestoreDatabase } from '../../config/environment.js';
 import type { CalendarEvent } from './calendar-service.js';
 import type { CalendarEvent as UnifiedCalendarEvent } from './types.js';
 
-let localCalendarDbPromise: Promise<Firestore> | null = null;
-
-function localCalendarDb(): Promise<Firestore> {
-  localCalendarDbPromise ??= import('@google-cloud/firestore').then(
-    ({ Firestore }) =>
-      new Firestore({
-        projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-        databaseId: getFirestoreDatabase(),
-      })
-  );
-  return localCalendarDbPromise;
+async function localCalendarDb(): Promise<Firestore> {
+  const { sharedFirestore } = await import('../../utils/shared-firestore.js');
+  return sharedFirestore({
+    projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
+    databaseId: getFirestoreDatabase(),
+  });
 }
 
 export async function readLocalCalendarEventsInRange(

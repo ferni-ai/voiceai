@@ -21,17 +21,12 @@ import { RELATIONSHIP_ALIASES } from './relationship-aliases.js';
 
 const log = createLogger({ module: 'people-list' });
 
-let dbPromise: Promise<Firestore> | null = null;
-
-function peopleDb(): Promise<Firestore> {
-  dbPromise ??= import('@google-cloud/firestore').then(
-    ({ Firestore }) =>
-      new Firestore({
-        projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-        databaseId: getFirestoreDatabase(),
-      })
-  );
-  return dbPromise;
+async function peopleDb(): Promise<Firestore> {
+  const { sharedFirestore } = await import('../../utils/shared-firestore.js');
+  return sharedFirestore({
+    projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
+    databaseId: getFirestoreDatabase(),
+  });
 }
 
 export type ListedPerson = ContactRelationship & { source?: 'mentioned' };
