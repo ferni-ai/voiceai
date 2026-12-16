@@ -14,7 +14,26 @@ const log = createLogger({ module: 'DailyProgressNoteJob' });
 
 const MAX_GLOBAL_USERS = 200;
 
-async function listGlobalOptedInUsers(): Promise<string[]> {
+function parsePauseMs(value: unknown): number | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (
+    typeof value === 'object' &&
+    'toDate' in value &&
+    typeof (value as { toDate: unknown }).toDate === 'function'
+  ) {
+    const date = (value as { toDate: () => Date }).toDate();
+    return date instanceof Date && Number.isFinite(date.getTime()) ? date.getTime() : null;
+  }
+  return null;
+}
+
+async function listGlobalOptedInUsers(nowMs: number = Date.now()): Promise<string[]> {
   const { getFirestoreDb } = await import('../../utils/firestore-utils.js');
   const db = getFirestoreDb();
   if (!db) return [];
@@ -23,11 +42,25 @@ async function listGlobalOptedInUsers(): Promise<string[]> {
     .filter((doc) => {
       const data = doc.data() as Record<string, unknown>;
       const prefs = data.outreachPreferences as Record<string, unknown> | undefined;
-      if (data.erasing === true || data.minorHeld === true || data.outreachOptOut === true) {
+      if (
+        data.erasing === true ||
+        data.minorHeld === true ||
+        data.outreachOptOut === true ||
+        data.activeCrisis === true ||
+        data.emotionalState === 'crisis'
+      ) {
         return false;
       }
-      if (prefs?.enabled === false || prefs?.proactiveFrequency === 'off') {
-        return false;
+      if (prefs?.enabled === false) return false;
+      const freq =
+        typeof prefs?.proactiveFrequency === 'string'
+          ? prefs.proactiveFrequency.trim().toLowerCase()
+          : '';
+      if (freq === 'off' || freq === 'none') return false;
+      const pauseCandidates = [data.pauseUntil, prefs?.pauseUntil, prefs?.proactiveSnoozeUntil];
+      for (const candidate of pauseCandidates) {
+        const pauseMs = parsePauseMs(candidate);
+        if (pauseMs !== null && pauseMs > nowMs) return false;
       }
       return true;
     })

@@ -59,6 +59,7 @@ vi.mock('../../personas/registry/unified-registry.js', () => ({
   },
 }));
 
+const mockGetRuntimePersona = vi.fn(async (..._args: unknown[]): Promise<unknown> => null);
 const mockRegisterPersona = vi.fn(async (p: { id: string }) => ({
   success: true,
   personaId: p.id,
@@ -67,6 +68,7 @@ const mockRegisterPersona = vi.fn(async (p: { id: string }) => ({
 }));
 vi.mock('../../personas/registry/persona-registry-impl.js', () => ({
   getPersonaRegistry: () => ({
+    get: (...args: unknown[]) => mockGetRuntimePersona(...args),
     register: mockRegisterPersona,
     unregister: vi.fn(async () => true),
     getStats: vi.fn(async () => ({ total: 0 })),
@@ -462,7 +464,7 @@ describe('Track A backend API security and route fixes', () => {
         const req = createReq({
           method: 'PUT',
           url: '/api/v1/admin/agents/new-coach',
-          body: { name: 'New Coach', subtitle: 'Focus Coach' },
+          body: { name: 'New Coach' },
         });
         const r = createRes();
 
@@ -476,15 +478,70 @@ describe('Track A backend API security and route fixes', () => {
         expect(handled).toBe(true);
         expect(r.getStatus()).toBe(201);
         expect(mockRegisterPersona).toHaveBeenCalledWith(
-          expect.objectContaining({ id: 'new-coach', name: 'New Coach' }),
+          expect.objectContaining({
+            id: 'new-coach',
+            name: 'New Coach',
+            description: 'New Coach',
+          }),
           expect.objectContaining({ source: 'runtime' })
         );
         expect(r.getJson<{ created: boolean }>().created).toBe(true);
+
+        // Runtime-registered agent should be readable on GET and idempotently updatable on PUT
+        mockGetAgentOrNull.mockResolvedValue(null);
+        mockGetRuntimePersona.mockResolvedValue({ id: 'new-coach', name: 'New Coach' });
+
+        const getRes = createRes();
+        await handleAdminAgentsRoutes(
+          createReq({ method: 'GET', url: '/api/v1/admin/agents/new-coach' }),
+          getRes.res,
+          '/api/v1/admin/agents/new-coach',
+          new URL('/api/v1/admin/agents/new-coach', 'http://localhost:3002')
+        );
+        expect(getRes.getStatus()).toBe(200);
+        expect(getRes.getJson<{ agent: { id: string } }>().agent.id).toBe('new-coach');
+
+        const put2Res = createRes();
+        await handleAdminAgentsRoutes(
+          createReq({
+            method: 'PUT',
+            url: '/api/v1/admin/agents/new-coach',
+            body: { subtitle: 'Updated Coach' },
+          }),
+          put2Res.res,
+          '/api/v1/admin/agents/new-coach',
+          new URL('/api/v1/admin/agents/new-coach', 'http://localhost:3002')
+        );
+        expect(put2Res.getStatus()).toBe(200);
+        expect(put2Res.getJson<{ created: boolean }>().created).toBe(false);
       } finally {
         cwdSpy.mockRestore();
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
     });
+
+    it.each(['__proto__', 'constructor', 'prototype', '123-coach', '-bad'])(
+      'rejects invalid or reserved agentId %s on PUT with 400',
+      async (badId) => {
+        const req = createReq({
+          method: 'PUT',
+          url: `/api/v1/admin/agents/${badId}`,
+          body: { name: 'Bad' },
+        });
+        const r = createRes();
+
+        const handled = await handleAdminAgentsRoutes(
+          req,
+          r.res,
+          `/api/v1/admin/agents/${badId}`,
+          new URL(`/api/v1/admin/agents/${badId}`, 'http://localhost:3002')
+        );
+
+        expect(handled).toBe(true);
+        expect(r.getStatus()).toBe(400);
+        expect(mockRegisterPersona).not.toHaveBeenCalled();
+      }
+    );
 
     it('omits deleted persona jack from fallback agent list', async () => {
       mockGetEnabledAgents.mockResolvedValueOnce([]);
@@ -510,12 +567,32 @@ describe('Track A backend API security and route fixes', () => {
     it('queries opted-in active Firestore users when global flag is on and cohort list is empty', async () => {
       process.env.DONE_REPORTS = 'on';
       mockUsersWithFlag.mockResolvedValueOnce([]);
+      const futureIso = new Date(Date.now() + 3_600_000).toISOString();
       mockFirestoreUsersDocs.mockResolvedValueOnce({
         docs: [
           { id: 'u-active', data: () => ({ outreachPreferences: { enabled: true } }) },
           { id: 'u-optout', data: () => ({ outreachOptOut: true }) },
           { id: 'u-disabled', data: () => ({ outreachPreferences: { enabled: false } }) },
           { id: 'u-erasing', data: () => ({ erasing: true }) },
+          { id: 'u-crisis-flag', data: () => ({ activeCrisis: true }) },
+          { id: 'u-crisis-state', data: () => ({ emotionalState: 'crisis' }) },
+          { id: 'u-paused-top', data: () => ({ pauseUntil: futureIso }) },
+          {
+            id: 'u-paused-pref',
+            data: () => ({ outreachPreferences: { pauseUntil: futureIso } }),
+          },
+          {
+            id: 'u-snoozed',
+            data: () => ({ outreachPreferences: { proactiveSnoozeUntil: futureIso } }),
+          },
+          {
+            id: 'u-freq-off',
+            data: () => ({ outreachPreferences: { proactiveFrequency: 'OFF' } }),
+          },
+          {
+            id: 'u-freq-none',
+            data: () => ({ outreachPreferences: { proactiveFrequency: 'None' } }),
+          },
         ],
       });
 

@@ -167,6 +167,7 @@ export async function processTrigger(
 
     // Enforce user opt-out / pause / frequency / channel / quiet-hours preferences
     const blockReason = getOutreachBlockReason(userData, now);
+    const dailyCap = getDailyOutreachCap(userData);
     let decision = blockReason
       ? {
           shouldDeliver: false,
@@ -174,19 +175,7 @@ export async function processTrigger(
           delayMinutes: 0,
           reason: blockReason,
         }
-      : makeDeliveryDecision(trigger, context);
-
-    if (decision.shouldDeliver && decision.channel !== 'none') {
-      const dailyCap = getDailyOutreachCap(userData);
-      if (context.recentOutreachCount >= dailyCap) {
-        decision = {
-          shouldDeliver: false,
-          channel: 'none',
-          delayMinutes: 0,
-          reason: `Fatigue prevention: daily outreach cap (${dailyCap}) reached`,
-        };
-      }
-    }
+      : makeDeliveryDecision(trigger, context, { maxOutreachPerDay: dailyCap });
 
     if (decision.shouldDeliver && decision.channel !== 'none') {
       const allowedChannels = getAllowedAsyncChannels(userData);
@@ -209,18 +198,27 @@ export async function processTrigger(
     }
 
     if (decision.shouldDeliver && decision.channel !== 'none') {
+      // Strip legacy decision-engine 540m UTC-offset quiet-hours fallback before applying saved quiet hours
+      const baseDelay =
+        decision.delayMinutes === 540
+          ? trigger.priority === 'high'
+            ? 0
+            : trigger.priority === 'medium'
+              ? 15
+              : 60
+          : decision.delayMinutes;
       const quietMinutes = getQuietHoursRemainingMinutes(userData, now, { useDefault: true });
       if (quietMinutes > 0) {
+        const delay = Math.max(baseDelay, quietMinutes);
         decision = {
           ...decision,
-          delayMinutes: Math.max(decision.delayMinutes, quietMinutes),
-          reason: `Quiet hours: delaying ${Math.max(decision.delayMinutes, quietMinutes)}m`,
+          delayMinutes: delay,
+          reason: `Quiet hours: delaying ${delay}m`,
         };
-      } else if (decision.delayMinutes === 540) {
-        // Clear decision-engine hardcoded 22-8 UTC-offset fallback delay when user is NOT in saved quiet hours
+      } else if (baseDelay !== decision.delayMinutes) {
         decision = {
           ...decision,
-          delayMinutes: trigger.priority === 'high' ? 0 : trigger.priority === 'medium' ? 15 : 60,
+          delayMinutes: baseDelay,
         };
       }
     }

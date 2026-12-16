@@ -225,6 +225,77 @@ describe('apps/async outreach preference enforcement', () => {
     expect(transport.send).not.toHaveBeenCalled();
   });
 
+  it('allows proactiveFrequency=high to reach daily cap 3 (recentOutreachCount=2 still delivers)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-15T18:00:00Z'));
+
+    const transport: ChannelTransport = {
+      send: vi.fn(async () => ({ status: 'delivered' as const, messageId: 'm-3', reason: 'ok' })),
+    };
+    const { db } = makeMockDb({
+      userData: {
+        email: 'hi@example.com',
+        outreachPreferences: {
+          enabled: true,
+          proactiveFrequency: 'high',
+          channels: ['email'],
+          timezone: 'UTC',
+          quietHours: { enabled: false },
+        },
+      },
+      triggerData: {
+        userId: 'user-high',
+        status: 'pending',
+        createdAt: new Date(),
+        trigger: { type: 'gentle_nudge', priority: 'high', reason: 'third checkin' },
+      },
+      recentHistoryCount: 2,
+    });
+
+    const result = await processTrigger(
+      { db: db as never, projectId: 'test', dryRun: false, transport },
+      'trig-high-3'
+    );
+
+    expect(result.decision?.shouldDeliver).toBe(true);
+    expect(result.decision?.channel).toBe('email');
+    expect(transport.send).toHaveBeenCalledOnce();
+  });
+
+  it('uses exact custom quietHours remaining delay instead of legacy 540m UTC fallback', async () => {
+    // 2026-06-15T01:00:00Z is 01:00 UTC (inside legacy 22-8 UTC window -> 540m)
+    // and 21:00 EDT in America/New_York (30m before custom quietHours end 21:30).
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-15T01:00:00Z'));
+
+    const transport: ChannelTransport = { send: vi.fn() };
+    const { db } = makeMockDb({
+      userData: {
+        outreachPreferences: {
+          enabled: true,
+          timezone: 'America/New_York',
+          quietHours: { enabled: true, start: '20:30', end: '21:30' },
+        },
+      },
+      triggerData: {
+        userId: 'user-quiet-custom',
+        status: 'pending',
+        createdAt: new Date(),
+        trigger: { type: 'gentle_nudge', priority: 'high', reason: 'hi' },
+      },
+      recentHistoryCount: 0,
+    });
+
+    const result = await processTrigger(
+      { db: db as never, projectId: 'test', dryRun: false, transport },
+      'trig-quiet-custom'
+    );
+
+    expect(result.decision?.shouldDeliver).toBe(true);
+    expect(result.decision?.delayMinutes).toBe(30);
+    expect(transport.send).not.toHaveBeenCalled();
+  });
+
   it('daily-outreach endpoint queries subscription.tier in [free, friend, partner]', async () => {
     const whereCalls: Array<[string, string, unknown]> = [];
     const mockDb = {

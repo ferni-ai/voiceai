@@ -31,58 +31,54 @@ const log = createLogger({ module: 'AdminAgentsAPI' });
 // Base path for these routes
 const BASE_PATH = '/api/v1/admin/agents';
 
-// Helper to get config path
-function getConfigPath(): string {
-  return path.join(process.cwd(), 'data', 'agent-config.json');
+const dataFilePath = (name: string): string => path.join(process.cwd(), 'data', name);
+
+function writeDataJson(name: string, data: unknown): void {
+  const filePath = dataFilePath(name);
+  const dataDir = path.dirname(filePath);
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
 }
 
-// Helper to read agent config
 function readAgentConfig(): { disabledAgents: string[]; teamOrder?: string[] } {
-  const configPath = getConfigPath();
   try {
-    if (fs.existsSync(configPath)) {
-      return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-    }
+    const filePath = dataFilePath('agent-config.json');
+    if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
   } catch (e) {
     log.warn({ error: e }, 'Failed to read agent config');
   }
   return { disabledAgents: [] };
 }
 
-// Helper to write agent config
-function writeAgentConfig(config: { disabledAgents: string[]; teamOrder?: string[] }): void {
-  const configPath = getConfigPath();
-  const dataDir = path.dirname(configPath);
-
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-}
-
-// Helper to read/write agent customizations
-function getCustomizationsPath(): string {
-  return path.join(process.cwd(), 'data', 'agent-customizations.json');
-}
+const writeAgentConfig = (config: { disabledAgents: string[]; teamOrder?: string[] }): void =>
+  writeDataJson('agent-config.json', config);
 
 function readAgentCustomizations(): Record<string, unknown> {
-  const configPath = getCustomizationsPath();
   try {
-    if (fs.existsSync(configPath)) {
-      return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-    }
+    const filePath = dataFilePath('agent-customizations.json');
+    if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
   } catch {
     // Start fresh
   }
   return {};
 }
 
-function writeAgentCustomizations(customizations: Record<string, unknown>): void {
-  const configPath = getCustomizationsPath();
-  const dataDir = path.dirname(configPath);
-  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(customizations, null, 2));
+const writeAgentCustomizations = (customizations: Record<string, unknown>): void =>
+  writeDataJson('agent-customizations.json', customizations);
+
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const isValidAgentId = (id: string): boolean =>
+  /^[a-z][a-z0-9-]*$/.test(id) && !RESERVED_KEYS.has(id);
+
+async function resolveExistingAgent(
+  agentId: string,
+  agentRegistry: { getAgentOrNull: (id: string) => Promise<unknown> }
+): Promise<unknown> {
+  const agent = await agentRegistry.getAgentOrNull(agentId);
+  if (agent) return agent;
+  const { getPersonaRegistry } =
+    await import('../../../personas/registry/persona-registry-impl.js');
+  return getPersonaRegistry().get(agentId);
 }
 
 /**
@@ -463,13 +459,11 @@ Created from the "${body.template}" template.
     // GET /api/v1/admin/agents/:id - Get specific agent
     if (agentIdMatch && method === 'GET') {
       const agentId = decodeURIComponent(agentIdMatch[1]);
-      const agent = await AgentRegistry.getAgentOrNull(agentId);
-
+      const agent = await resolveExistingAgent(agentId, AgentRegistry);
       if (!agent) {
         sendError(res, `Agent "${agentId}" not found`, 404);
         return true;
       }
-
       sendJSON(res, { agent });
       return true;
     }
@@ -477,8 +471,12 @@ Created from the "${body.template}" template.
     // PUT /api/v1/admin/agents/:id - Update existing agent settings or create a new runtime agent
     if (agentIdMatch && method === 'PUT') {
       const agentId = decodeURIComponent(agentIdMatch[1]);
-      if (!/^[a-z0-9-]+$/.test(agentId)) {
-        sendError(res, 'Agent ID must be lowercase letters, numbers, and hyphens only', 400);
+      if (!isValidAgentId(agentId)) {
+        sendError(
+          res,
+          'Agent ID must start with a letter and use lowercase letters, numbers, and hyphens only',
+          400
+        );
         return true;
       }
       const body = (await parseBody(req)) as {
@@ -491,7 +489,7 @@ Created from the "${body.template}" template.
         aliases?: string[];
       };
 
-      const agent = await AgentRegistry.getAgentOrNull(agentId);
+      const agent = await resolveExistingAgent(agentId, AgentRegistry);
       let created = false;
       if (!agent) {
         const displayName = typeof body.name === 'string' ? body.name.trim() : '';
@@ -505,7 +503,7 @@ Created from the "${body.template}" template.
           {
             id: agentId,
             name: displayName,
-            description: body.description || body.subtitle || '',
+            description: body.description?.trim() || body.subtitle?.trim() || displayName,
             voice: body.voice || { voiceId: 'default', provider: 'cartesia' },
             role: body.role || 'team',
             aliases: body.aliases || [],
@@ -520,14 +518,16 @@ Created from the "${body.template}" template.
       }
 
       const customizations = readAgentCustomizations();
+      const existingCustom = Object.hasOwn(customizations, agentId)
+        ? (customizations[agentId] as Record<string, unknown>)
+        : {};
       customizations[agentId] = {
-        ...((customizations[agentId] as Record<string, unknown>) || {}),
+        ...existingCustom,
         ...body,
         ...(created ? { id: agentId, createdAt: new Date().toISOString() } : {}),
         updatedAt: new Date().toISOString(),
       };
       writeAgentCustomizations(customizations);
-
       log.info(
         { agentId, created },
         created ? 'Agent created via PUT API' : 'Agent updated via API'

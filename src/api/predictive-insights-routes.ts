@@ -108,8 +108,14 @@ async function handleDismissInsight(
     const body = await parseBody<Record<string, unknown>>(req);
     const insightId = typeof body.insightId === 'string' ? body.insightId.trim() : '';
 
-    if (!insightId || insightId.includes('/')) {
-      sendError(res, 'insightId required', 400);
+    if (
+      !insightId ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(insightId) ||
+      insightId === '.' ||
+      insightId === '..' ||
+      /^__.*__$/.test(insightId)
+    ) {
+      sendError(res, 'Valid insightId required', 400);
       return;
     }
 

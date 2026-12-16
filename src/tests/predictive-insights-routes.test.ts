@@ -210,6 +210,25 @@ describe('Predictive Insights Routes', () => {
     });
   });
 
+  it.each(['.', '..', '__reserved__', 'bad/id', 'bad id', 'a'.repeat(129)])(
+    'rejects illegal Firestore insightId %j with 400 without writing to Firestore',
+    async (badId) => {
+      const req = createMockRequest({
+        method: 'POST',
+        url: '/api/insights/dismiss',
+        body: JSON.stringify({ insightId: badId }),
+      });
+      const { res, getWrittenData } = createMockResponse();
+      const parsedUrl = new URL('/api/insights/dismiss', 'http://localhost:3002');
+
+      const handled = await handlePredictiveInsightsRequest(req, res, parsedUrl);
+
+      expect(handled).toBe(true);
+      expect(getWrittenData().status).toBe(400);
+      expect(mockSet).not.toHaveBeenCalled();
+    }
+  );
+
   it('filters dismissed insight IDs out of GET /api/insights/predictions and GET /api/insights/summary', async () => {
     const now = new Date('2026-12-16T12:00:00Z');
     mockRunPredictiveAnalysis.mockResolvedValue([
