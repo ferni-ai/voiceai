@@ -42,6 +42,10 @@ test.describe('ferni.ai visit memory', () => {
     await page.waitForTimeout(1500);
 
     expect(await visitCount(page)).toBeNull();
+    const visitKeys = await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => /visit/i.test(key))
+    );
+    expect(visitKeys).toEqual([]);
     await expect(finalCta(page)).not.toContainText('We started a conversation');
   });
 
