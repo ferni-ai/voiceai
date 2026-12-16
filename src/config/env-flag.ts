@@ -6,6 +6,7 @@
  * written in the wrong vocabulary switched a flag off without a word. flagOn
  * accepts both, ignores case and surrounding space, and falls back to the
  * flag's default from the manifest when the value is unset or unrecognised.
+ * The vocabulary itself lives in env-flag-value.ts.
  *
  * The name must be in FLAG_MANIFEST (flag-manifest.ts), so the compiler refuses
  * a flag nobody has registered, and the manifest test refuses an env flag read
@@ -13,20 +14,10 @@
  *
  * @module config/env-flag
  */
+import { type Env, flagValueOn, parseFlagValue } from './env-flag-value.js';
 import { FLAG_MANIFEST, type FlagName } from './flag-manifest.js';
 
-export type Env = Readonly<Record<string, string | undefined>>;
-
-const ON = new Set(['on', 'true', '1', 'live']);
-const OFF = new Set(['off', 'false', '0']);
-
-function parse(value: string | undefined): boolean | undefined {
-  const v = value?.trim().toLowerCase();
-  if (!v) return undefined;
-  if (ON.has(v)) return true;
-  if (OFF.has(v)) return false;
-  return undefined;
-}
+export type { Env } from './env-flag-value.js';
 
 /**
  * True when the flag is on: `on`, `true`, `1` or `live`, any case. `off`,
@@ -35,7 +26,7 @@ function parse(value: string | undefined): boolean | undefined {
  * explicitly turned off.
  */
 export function flagOn(name: FlagName, env: Env = process.env): boolean {
-  return parse(env[name]) ?? parse(FLAG_MANIFEST[name].default) ?? false;
+  return flagValueOn(env[name], FLAG_MANIFEST[name].default);
 }
 
 /**
@@ -44,7 +35,7 @@ export function flagOn(name: FlagName, env: Env = process.env): boolean {
  * without a word. It never returns the value, so a warning can't log it.
  */
 export function flagValueUnrecognised(name: FlagName, env: Env = process.env): boolean {
-  return Boolean(env[name]?.trim()) && parse(env[name]) === undefined;
+  return Boolean(env[name]?.trim()) && parseFlagValue(env[name]) === undefined;
 }
 
 /**

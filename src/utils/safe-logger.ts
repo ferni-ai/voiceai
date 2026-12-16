@@ -32,7 +32,7 @@ import type { log } from '@livekit/agents';
 import pino from 'pino';
 
 import { redactLogDestination, redactPinoLogger } from './log-redaction.js';
-import { redactErrorValue } from './error-text.js';
+import { asLogBindings, redactErrorValue } from './error-text.js';
 import { redactLogValues } from './redacted-log-values.js';
 import { isFullLoggingEnabled } from './reply-for-log.js';
 import { redactUrlField } from './url-redaction.js';
@@ -403,9 +403,9 @@ function wrapLoggerWithErrorSerialization(pinoLogger: ReturnType<typeof log>): F
           // A failing sink must not stop the log line.
         }
       }
-      // If first arg is an object (bindings), process it for error serialization
-      if (args.length > 0 && args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])) {
-        const processedBindings = processBindings(args[0] as Record<string, unknown>);
+      const first = asLogBindings(args[0]); // the bindings: an Error binds as { err }
+      if (args.length > 0 && first && typeof first === 'object' && !Array.isArray(first)) {
+        const processedBindings = processBindings(first as Record<string, unknown>);
         return pinoLogger[method](processedBindings, ...(args.slice(1) as [string, ...unknown[]]));
       }
       return pinoLogger[method](...(args as [string, ...unknown[]]));

@@ -27,6 +27,12 @@ export function errorFields(error: unknown): { error: string; status: number | u
   return { error: errorClass(error), status: errorStatus(error) };
 }
 
+/** A code safe to log: a finite number, or an upper-case identifier of at most 40 characters. */
+export function isCodeShaped(code: unknown): boolean {
+  if (typeof code === 'number') return Number.isFinite(code);
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code);
+}
+
 /** Longest message an error keeps in a log. */
 export const ERROR_TEXT_MAX = 120;
 /** Most stack frames, and characters, an error keeps in a log. */
