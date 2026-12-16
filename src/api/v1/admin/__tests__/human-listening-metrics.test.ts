@@ -7,11 +7,18 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const readHumanListeningFromBq = vi.fn(async () => null);
+vi.mock('../../../../services/analytics/bq-admin-speech-readers.js', () => ({
+  readHumanListeningFromBq,
+}));
+
 type Route = typeof import('../human-listening.js');
 let route: Route;
 
 beforeEach(async () => {
   vi.resetModules();
+  readHumanListeningFromBq.mockReset();
+  readHumanListeningFromBq.mockResolvedValue(null);
   route = await import('../human-listening.js');
 });
 
@@ -35,11 +42,39 @@ async function getMetrics(): Promise<Record<string, unknown>> {
 }
 
 describe('GET /api/v1/admin/human-listening/metrics', () => {
-  it('with no event on this server: measured false with the reason, and no numbers', async () => {
+  it('with no event on this server and BQ unavailable: measured false, dataSource unavailable', async () => {
     expect(await getMetrics()).toEqual({
       measured: false,
+      hasRealData: false,
+      dataSource: 'unavailable',
       reason:
         'no listening signal has reached this server since it started; the voice agent does not send them yet',
+    });
+  });
+
+  it('with no local events but BigQuery rows: measured true with dataSource bigquery', async () => {
+    readHumanListeningFromBq.mockResolvedValueOnce({
+      windowHours: 24,
+      totalSessions: 12,
+      totalTurns: 96,
+      interruptionCount: 8,
+      interruptionRate: 0.0833,
+      bargeInTurns: 6,
+      pauseHoldTurns: 10,
+      avgPauseHoldMs: 420,
+      avgEouDelayMs: 310,
+      avgQualityScore: 0.91,
+      signals: [],
+      source: 'bigquery',
+    } as never);
+    expect(await getMetrics()).toMatchObject({
+      measured: true,
+      hasRealData: true,
+      dataSource: 'bigquery',
+      totalSessions: 12,
+      interruptionCount: 8,
+      bargeInTurns: 6,
+      pauseHoldTurns: 10,
     });
   });
 
