@@ -112,6 +112,41 @@ final class PushStoreTests: XCTestCase {
         XCTAssertNil(vault.stored.recipientTag)
     }
 
+    /// #2868 item 1: if DELETE fails offline and sign-out also fails, restoring restores
+    /// both opt-in AND recipientTag so the notification service extension does not drop pushes.
+    func testRestoreAfterFailedSignOutRestoresRecipientTagWhenDeleteFailed() async {
+        let server = Server(), vault = Vault()
+        server.postBody = #"{"success":true,"recipientTag":"r-0123456789abcdefghij"}"#
+        let push = store(server, vault)
+        await push.received(deviceToken: token, uid: "a")
+        await push.optIn(uid: "a")
+        let previousTag = vault.stored.recipientTag
+        server.failDeletes = true
+
+        let unbound = await push.unbindBeforeSignOut(uid: "a")
+        XCTAssertFalse(unbound)
+        XCTAssertEqual(vault.stored.owner, "a")
+        XCTAssertNil(vault.stored.recipientTag)
+
+        await push.restoreAfterFailedSignOut(uid: "a", recipientTag: previousTag)
+        XCTAssertTrue(push.hasOptedIn("a"))
+        XCTAssertEqual(vault.stored.owner, "a")
+        XCTAssertEqual(vault.stored.recipientTag, "r-0123456789abcdefghij")
+    }
+
+    func testRestoreAfterFailedSignOutRefusesWhenAnotherAccountIsSignedIn() async {
+        let server = Server(), vault = Vault()
+        let push = store(server, vault)
+        await push.received(deviceToken: token, uid: "a")
+        await push.optIn(uid: "a")
+        _ = await push.unbindBeforeSignOut(uid: "a")
+        server.signedIn = "b"
+
+        await push.restoreAfterFailedSignOut(uid: "a", recipientTag: "r-stale")
+        XCTAssertFalse(push.hasOptedIn("a"))
+        XCTAssertNil(vault.stored.recipientTag)
+    }
+
     /// The failure case from the security review: DELETE fails, the binding is
     /// kept (in the Keychain, so a relaunch still knows), and the next account
     /// takes the token over and unbinds it.
