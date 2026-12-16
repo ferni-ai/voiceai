@@ -13,6 +13,7 @@ import { handleTwinProfileRoutes } from '../routes/twin-profile.js';
 import { handleYourStoryRoutes } from '../../../api/your-story-routes.js';
 import { handlePredictiveInsightsRequest } from '../../../api/predictive-insights-routes.js';
 import { handleIntelligenceRoutes } from '../../../api/routes/intelligence-routes.js';
+import { handleMemoriesRoutes } from '../../../api/routes/memories.js';
 import { handleReviewsRoutes as handleMarketplaceReviewsRoutes } from '../../../api/routes/marketplace-reviews.js';
 import { handleLandingAIRoutes } from '../../../api/routes/landing-ai.js';
 import { handleSanctuaryRoutes } from '../../../api/sanctuary-routes.js';
@@ -86,6 +87,12 @@ async function dispatchPersonalAndIntelligenceRoutes(
   if (
     pathname.startsWith('/api/intelligence') &&
     (await handleIntelligenceRoutes(req, res, pathname, parsedUrl))
+  ) {
+    return true;
+  }
+  if (
+    (pathname.startsWith('/api/cognitive') || pathname.startsWith('/api/memories')) &&
+    (await handleMemoriesRoutes(req, res, pathname, parsedUrl))
   ) {
     return true;
   }

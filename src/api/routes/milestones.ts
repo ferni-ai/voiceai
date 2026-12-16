@@ -60,7 +60,7 @@ async function readObjectBody(
     }
     return parsed as Record<string, unknown>;
   } catch {
-    sendError(res, API_ERRORS.INVALID_REQUEST, 400);
+    if (!res.headersSent) sendError(res, API_ERRORS.INVALID_REQUEST, 400);
     return null;
   }
 }

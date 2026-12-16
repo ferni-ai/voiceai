@@ -38,7 +38,7 @@ interface ParsedMilestoneInput {
 }
 
 export function isValidMilestoneId(id: unknown): id is string {
-  return isValidFirestoreDocId(id) && MILESTONE_ID_PATTERN.test(id);
+  return isValidFirestoreDocId(id) && MILESTONE_ID_PATTERN.test(id) && !FORBIDDEN_KEYS.has(id);
 }
 
 function parseIsoTimestamp(value: unknown): string | null {

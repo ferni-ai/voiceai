@@ -91,13 +91,16 @@ function makeReq(method: string, url: string, body?: unknown): IncomingMessage {
 function makeRes() {
   return {
     statusCode: 200,
+    headersSent: false,
     body: '',
     writeHead(status: number) {
       this.statusCode = status;
+      this.headersSent = true;
       return this;
     },
     end(chunk?: string) {
       if (chunk) this.body += chunk;
+      this.headersSent = true;
       return this;
     },
   };
@@ -136,6 +139,9 @@ describe('Milestones API (/api/milestones)', () => {
       'foo/bar',
       '__reserved__',
       '__name__',
+      '__proto__',
+      'constructor',
+      'prototype',
       'a'.repeat(81),
       'bad id!',
       '../secret',
