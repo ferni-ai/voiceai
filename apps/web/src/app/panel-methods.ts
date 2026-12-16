@@ -1,11 +1,4 @@
-/**
- * Panel Methods
- *
- * Handles showing various settings/dashboard panels.
- * Each method fetches data from API, falls back to demo data in development,
- * or shows an empty state.
- */
-
+/** Panel Methods: fetches real API data for settings/dashboard panels. */
 import type { ScreenName } from '../services/app-context-tracking.service.js';
 import { t } from '../i18n/index.js';
 import { isDemoDataEnabled } from '../services/engagement-demo-data.js';
@@ -13,24 +6,18 @@ import type { AnalyticsDashboardData } from '../ui/analytics-dashboard.ui.js';
 import type { CognitiveInsightsData } from '../ui/cognitive-insights.ui.js';
 import type { ConversationHistoryData } from '../ui/conversation-history.ui.js';
 import { openDataExport } from '../ui/data-export-status.js';
-import {
-  toPredictionTrackerData,
-  type PredictionsResponse,
-} from '../services/prediction-tracker-data.js';
+import { toPredictionTrackerData, type PredictionsResponse } from '../services/prediction-tracker-data.js';
 import { loadYourStory } from '../ui/lazy-screens.js';
 import { memoryControlEnabled, showRemembered } from '../ui/memory/remembered.js';
 import { toast } from '../ui/whisper.ui.js';
 import { apiDelete, apiGet } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
 
-// 🧠 Better Than Human: Track screen view for Voice ↔ App Sync
 async function trackScreen(screen: ScreenName): Promise<void> {
   try {
     const { trackScreenView } = await import('../services/app-context-tracking.service.js');
     trackScreenView(screen);
-  } catch {
-    // Non-critical
-  }
+  } catch { /* non-critical */ }
 }
 
 const log = createLogger('PanelMethods');
@@ -42,9 +29,19 @@ const log = createLogger('PanelMethods');
 /** Show conversation history panel (real API, optional dev demo fallback). */
 export async function showConversationHistory(): Promise<void> {
   void trackScreen('journal');
-  const { getConversationHistoryUI } = await import('../ui/conversation-history.ui.js');
+  const [{ getConversationHistoryUI }, { fetchConversationSessionDetail }] = await Promise.all([
+    import('../ui/conversation-history.ui.js'),
+    import('../ui/conversation-history-detail.js'),
+  ]);
   const ui = getConversationHistoryUI();
   ui.initialize?.();
+  ui.setCallbacks?.({
+    onSessionClick: fetchConversationSessionDetail,
+    onContinueConversation: (session) => {
+      ui.hide();
+      window.dispatchEvent(new CustomEvent('ferni:start-conversation', { detail: { personaId: session.personaId || 'ferni', threadId: session.id } }));
+    },
+  });
   ui.showLoading();
 
   const response = await apiGet<ConversationHistoryData>('/api/conversations');
@@ -222,7 +219,7 @@ export async function showCognitiveInsights(): Promise<void> {
   const { getCognitiveInsightsUI } = await import('../ui/cognitive-insights.ui.js');
   const ui = getCognitiveInsightsUI();
   ui.initialize?.();
-  ui.setCallbacks({
+  ui.setCallbacks?.({
     onDeleteMemory: async (memoryId: string) => {
       await deleteMemory(memoryId);
     },

@@ -1,24 +1,11 @@
-/**
- * Business Metrics Dashboard Section
- *
- * Shows key business metrics:
- * - Daily/Weekly/Monthly Active Users
- * - Session counts and duration
- * - Subscriber vs free tier breakdown
- * - Persona popularity
- * - Peak usage times
- * - Subscription metrics (from Stripe)
- */
+/** Business Metrics Dashboard Section */
 
 import { createLogger } from '../../utils/logger.js';
+import { renderUnavailable, unavailableReason } from '../../utils/unavailable.js';
 import { adminGet } from '../admin-api.js';
 import { ICONS } from '../icons.js';
 
 const log = createLogger('BusinessMetricsSection');
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 interface DailyAnalytics {
   date: string;
@@ -54,15 +41,7 @@ interface SubscriptionMetrics {
   recentEvents: Array<{ type: string; timestamp: string; amount?: number }>;
 }
 
-// ============================================================================
-// STATE
-// ============================================================================
-
 let timers: Array<ReturnType<typeof setInterval>> = []; // stopped by cleanup()
-
-// ============================================================================
-// RENDER
-// ============================================================================
 
 export function render(): string {
   return `
@@ -79,6 +58,8 @@ export function render(): string {
           </button>
         </div>
       </div>
+
+      <div id="business-metrics-status" class="business-metrics-status" role="alert" hidden></div>
 
       <!-- Key Metrics Cards - Live region for screen readers -->
       <div class="metrics-grid" role="region" aria-label="Key metrics" aria-live="polite" aria-atomic="false">
@@ -484,6 +465,22 @@ export function render(): string {
         padding: var(--space-md);
       }
 
+      .business-metrics-status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        margin-bottom: var(--space-md);
+        border-radius: var(--radius-md);
+        background: var(--color-bg-secondary);
+        border: 1px solid var(--color-border-subtle);
+      }
+
+      .business-metrics-status[hidden] {
+        display: none;
+      }
+
       /* Accessibility: Screen reader only class */
       .sr-only {
         position: absolute;
@@ -506,47 +503,28 @@ export function render(): string {
         outline-offset: 2px;
       }
 
-      /* Accessibility: Reduced motion support */
+      /* Accessibility: Reduced motion & high contrast */
       @media (prefers-reduced-motion: reduce) {
-        .live-dot,
-        .bar-segment,
-        .hour-bar {
-          animation: none;
-          transition: none;
-        }
+        .live-dot, .bar-segment, .hour-bar { animation: none; transition: none; }
       }
-
-      /* Accessibility: High contrast mode support */
       @media (forced-colors: active) {
-        .live-dot {
-          background: CanvasText;
-        }
-        .bar-segment.new,
-        .bar-segment.returning {
-          forced-color-adjust: none;
-        }
-        .metric-trend.up,
-        .metric-trend.down {
-          color: CanvasText;
-        }
+        .live-dot { background: CanvasText; }
+        .bar-segment.new, .bar-segment.returning { forced-color-adjust: none; }
+        .metric-trend.up, .metric-trend.down { color: CanvasText; }
       }
     </style>
   `;
 }
 
-// ============================================================================
-// DATA FETCHING
-// ============================================================================
-
 // Admin-only routes: adminGet sends the admin's credentials and logs failures.
-async function fetchAnalytics(): Promise<AnalyticsSummary | null> {
+async function fetchAnalytics(): Promise<{ data: AnalyticsSummary | null; status?: number }> {
   const result = await adminGet<{ data: AnalyticsSummary }>('/api/analytics/summary');
-  return result.data?.data ?? null;
+  return { data: result.ok ? (result.data?.data ?? null) : null, status: result.status };
 }
 
-async function fetchSubscriptionMetrics(): Promise<SubscriptionMetrics | null> {
+async function fetchSubscriptionMetrics(): Promise<{ data: SubscriptionMetrics | null; status?: number }> {
   const result = await adminGet<SubscriptionMetrics>('/api/subscription/metrics');
-  return result.data ?? null;
+  return { data: result.ok ? (result.data ?? null) : null, status: result.status };
 }
 
 // A failed read shows "--", never 0.
@@ -754,19 +732,33 @@ export async function init(): Promise<void> {
   ];
 }
 
+function renderAnalyticsUnavailable(status?: number): void {
+  const reason = `Analytics ${unavailableReason(status)}`;
+  const banner = document.getElementById('business-metrics-status');
+  if (banner) {
+    banner.hidden = false;
+    banner.innerHTML = `${renderUnavailable(reason)}<button type="button" class="btn-secondary" data-bm-retry>Retry</button>`;
+    banner.querySelector('[data-bm-retry]')?.addEventListener('click', () => void refresh());
+  }
+  const emptyHtml = `<div class="empty-state" role="status">${renderUnavailable(reason)}</div>`;
+  const personasEl = document.getElementById('top-personas');
+  if (personasEl) personasEl.innerHTML = emptyHtml;
+  const hourChartEl = document.getElementById('hour-chart');
+  if (hourChartEl) hourChartEl.innerHTML = emptyHtml;
+  const breakdownSummary = document.getElementById('breakdown-summary');
+  if (breakdownSummary) breakdownSummary.textContent = reason;
+}
+
 export async function refresh(): Promise<void> {
-  const [analytics, subscriptionMetrics] = await Promise.all([
-    fetchAnalytics(),
-    fetchSubscriptionMetrics(),
-  ]);
-
-  if (analytics) {
-    updateUI(analytics);
+  const [analyticsRes, subscriptionRes] = await Promise.all([fetchAnalytics(), fetchSubscriptionMetrics()]);
+  const banner = document.getElementById('business-metrics-status');
+  if (analyticsRes.data) {
+    if (banner) { banner.hidden = true; banner.innerHTML = ''; }
+    updateUI(analyticsRes.data);
+  } else {
+    renderAnalyticsUnavailable(analyticsRes.status);
   }
-
-  if (subscriptionMetrics) {
-    updateSubscriptionUI(subscriptionMetrics);
-  }
+  if (subscriptionRes.data) updateSubscriptionUI(subscriptionRes.data);
 }
 
 export function cleanup(): void {
