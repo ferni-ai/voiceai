@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import Foundation
 import HealthKit
 
@@ -116,3 +117,4 @@ public actor HealthKitBridge {
         try await transport.deleteAllSyncedSummaries()
     }
 }
+#endif
