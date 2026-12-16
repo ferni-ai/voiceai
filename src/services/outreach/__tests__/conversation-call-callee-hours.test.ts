@@ -67,8 +67,11 @@ vi.mock('@livekit/agents', async (importOriginal) => ({
   llm: { tool: (config: unknown) => config },
   log: () => ({ info: () => undefined, warn: () => undefined, error: () => undefined }),
 }));
-const callsCreate = vi.hoisted(() => vi.fn(async (_opts: unknown) => ({ sid: 'CA1' })));
-vi.mock('twilio', () => ({ default: () => ({ calls: { create: callsCreate } }) }));
+const callsCreate = vi.hoisted(() => vi.fn(async (_opts: unknown) => ({ ok: true, sid: 'CA1' })));
+vi.mock('../delivery/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  initiateGatedTwilioCall: (opts: unknown) => callsCreate(opts),
+}));
 
 import { makeConversationalCall } from '../conversational-calls.js';
 import { phoneHash } from '../checkin-replies.js';
