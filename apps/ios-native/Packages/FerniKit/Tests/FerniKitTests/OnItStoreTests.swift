@@ -78,6 +78,17 @@ final class OnItStoreTests: XCTestCase {
         XCTAssertEqual(onIt.sections.first?.rows.first?.line, "Confirm dentist slot")
     }
 
+    func testHeadlineLengthMatchesServerReportLineMax() async {
+        let valid300 = String(repeating: "a", count: 300)
+        let tooLong301 = String(repeating: "b", count: 301)
+        let server = Server()
+        server.body = #"{"sections":[],"ownerReports":{"doneToday":[{"key":"k1","source":"errand","headline":"\#(valid300)","at":"2026-12-16T10:00:00Z","told":null},{"key":"k2","source":"errand","headline":"\#(tooLong301)","at":"2026-12-16T10:01:00Z","told":null}],"needsYou":[]}}"#
+        let onIt = store(server)
+        await onIt.refresh()
+        XCTAssertEqual(onIt.ownerReports?.doneToday.map(\.key), ["k1"])
+        XCTAssertEqual(onIt.ownerReports?.doneToday.first?.headline.count, 300)
+    }
+
     func testNotFoundErrorOrEmptyClearsSnapshot() async {
         let server = Server()
         server.body = #"{"sections":[],"ownerReports":{"doneToday":[{"key":"k1","source":"errand","headline":"Booked it","at":"2026-12-16T10:00:00Z","told":null}],"needsYou":[]}}"#

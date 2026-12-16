@@ -53,8 +53,8 @@ public final class OnItStore {
         }
     }
 
-    static let maxText = 240
-    static let maxItemsPerGroup = 12
+    nonisolated static let maxText = 300
+    nonisolated static let maxItemsPerGroup = 12
 
     public private(set) var current: Snapshot?
     public var ownerReports: OwnerReportsSummary? {

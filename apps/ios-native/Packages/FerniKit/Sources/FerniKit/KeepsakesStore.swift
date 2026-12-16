@@ -39,10 +39,10 @@ public final class KeepsakesStore {
         }
     }
 
-    static let maxCards = 6
-    static let maxLetters = 3
-    static let maxFieldLength = 400
-    static let maxParagraphLength = 1_200
+    nonisolated static let maxCards = 6
+    nonisolated static let maxLetters = 3
+    nonisolated static let maxFieldLength = 400
+    nonisolated static let maxParagraphLength = 1_200
 
     public private(set) var payload: Payload?
     @ObservationIgnored private let api: FerniAPI
