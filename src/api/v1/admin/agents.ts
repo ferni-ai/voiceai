@@ -61,6 +61,30 @@ function writeAgentConfig(config: { disabledAgents: string[]; teamOrder?: string
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
 }
 
+// Helper to read/write agent customizations
+function getCustomizationsPath(): string {
+  return path.join(process.cwd(), 'data', 'agent-customizations.json');
+}
+
+function readAgentCustomizations(): Record<string, unknown> {
+  const configPath = getCustomizationsPath();
+  try {
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    }
+  } catch {
+    // Start fresh
+  }
+  return {};
+}
+
+function writeAgentCustomizations(customizations: Record<string, unknown>): void {
+  const configPath = getCustomizationsPath();
+  const dataDir = path.dirname(configPath);
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(configPath, JSON.stringify(customizations, null, 2));
+}
+
 /**
  * Handle all agent admin routes
  * @returns true if the request was handled
@@ -104,9 +128,7 @@ export async function handleAdminAgentsRoutes(
     // Dynamically import AgentRegistry
     const { AgentRegistry } = await import('../../../personas/registry/unified-registry.js');
 
-    // ========================================================================
     // LIST ALL AGENTS
-    // ========================================================================
     if (subPath === '/' && method === 'GET') {
       const registryAgents = await AgentRegistry.getEnabledAgents();
 
@@ -121,18 +143,14 @@ export async function handleAdminAgentsRoutes(
       return true;
     }
 
-    // ========================================================================
     // GET AGENT CONFIG
-    // ========================================================================
     if (subPath === '/config' && method === 'GET') {
       const config = readAgentConfig();
       sendJSON(res, config);
       return true;
     }
 
-    // ========================================================================
     // GET REGISTRY STATS (OCP)
-    // ========================================================================
     if (subPath === '/stats' && method === 'GET') {
       const { getPersonaRegistry } =
         await import('../../../personas/registry/persona-registry-impl.js');
@@ -146,9 +164,7 @@ export async function handleAdminAgentsRoutes(
       return true;
     }
 
-    // ========================================================================
     // REGISTER RUNTIME PERSONA (OCP - Open-Closed Principle)
-    // ========================================================================
     if (subPath === '/register' && method === 'POST') {
       const { getPersonaRegistry } =
         await import('../../../personas/registry/persona-registry-impl.js');
@@ -205,9 +221,7 @@ export async function handleAdminAgentsRoutes(
       return true;
     }
 
-    // ========================================================================
     // VALIDATE ALL AGENTS (Admin only)
-    // ========================================================================
     if (subPath === '/validate' && method === 'POST') {
       const { exec } = await import('child_process');
       const { promisify } = await import('util');
@@ -235,9 +249,7 @@ export async function handleAdminAgentsRoutes(
       return true;
     }
 
-    // ========================================================================
     // UPDATE TEAM ORDER
-    // ========================================================================
     if (subPath === '/order' && method === 'POST') {
       const body = (await parseBody(req)) as { order?: string[] };
 
@@ -255,9 +267,7 @@ export async function handleAdminAgentsRoutes(
       return true;
     }
 
-    // ========================================================================
     // CREATE AGENT FROM TEMPLATE
-    // ========================================================================
     if (subPath === '/create-from-template' && method === 'POST') {
       const body = (await parseBody(req)) as {
         id: string;
@@ -289,17 +299,7 @@ export async function handleAdminAgentsRoutes(
       }
 
       // Store agent configuration
-      const configPath = path.join(process.cwd(), 'data', 'agent-customizations.json');
-      let customizations: Record<string, unknown> = {};
-
-      try {
-        if (fs.existsSync(configPath)) {
-          customizations = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-        }
-      } catch {
-        // Start fresh
-      }
-
+      const customizations = readAgentCustomizations();
       const agentConfig = {
         id: body.id,
         name: body.name,
@@ -312,14 +312,8 @@ export async function handleAdminAgentsRoutes(
         createdAt: new Date().toISOString(),
         createdFromTemplate: true,
       };
-
       customizations[body.id] = agentConfig;
-
-      const dataDir = path.dirname(configPath);
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-      }
-      fs.writeFileSync(configPath, JSON.stringify(customizations, null, 2));
+      writeAgentCustomizations(customizations);
 
       // Optionally scaffold a persona bundle directory
       let bundlePath: string | null = null;
@@ -411,9 +405,7 @@ Created from the "${body.template}" template.
       return true;
     }
 
-    // ========================================================================
     // SINGLE AGENT OPERATIONS
-    // ========================================================================
     const agentIdMatch = subPath.match(/^\/([^/]+)$/);
     const enableMatch = subPath.match(/^\/([^/]+)\/enable$/);
     const runtimeDeleteMatch = subPath.match(/^\/([^/]+)\/runtime$/);
@@ -482,51 +474,69 @@ Created from the "${body.template}" template.
       return true;
     }
 
-    // PUT /api/v1/admin/agents/:id - Update agent settings
+    // PUT /api/v1/admin/agents/:id - Update existing agent settings or create a new runtime agent
     if (agentIdMatch && method === 'PUT') {
       const agentId = decodeURIComponent(agentIdMatch[1]);
-      const body = (await parseBody(req)) as {
-        colors?: { primary: string; secondary: string };
-        subtitle?: string;
-      };
-
-      // Verify agent exists
-      const agent = await AgentRegistry.getAgentOrNull(agentId);
-      if (!agent) {
-        sendError(res, `Agent "${agentId}" not found`, 404);
+      if (!/^[a-z0-9-]+$/.test(agentId)) {
+        sendError(res, 'Agent ID must be lowercase letters, numbers, and hyphens only', 400);
         return true;
       }
+      const body = (await parseBody(req)) as {
+        name?: string;
+        description?: string;
+        colors?: { primary: string; secondary: string };
+        subtitle?: string;
+        role?: 'team' | 'coach' | 'standalone';
+        voice?: { voiceId: string; provider: 'cartesia' | 'openai' | 'elevenlabs' };
+        aliases?: string[];
+      };
 
-      // Store customizations in config file
-      const configPath = path.join(process.cwd(), 'data', 'agent-customizations.json');
-      let customizations: Record<string, unknown> = {};
-
-      try {
-        if (fs.existsSync(configPath)) {
-          customizations = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+      const agent = await AgentRegistry.getAgentOrNull(agentId);
+      let created = false;
+      if (!agent) {
+        const displayName = typeof body.name === 'string' ? body.name.trim() : '';
+        if (!displayName) {
+          sendError(res, 'name is required to create a new agent', 400);
+          return true;
         }
-      } catch {
-        // Start fresh
+        const { getPersonaRegistry } =
+          await import('../../../personas/registry/persona-registry-impl.js');
+        const reg = await getPersonaRegistry().register(
+          {
+            id: agentId,
+            name: displayName,
+            description: body.description || body.subtitle || '',
+            voice: body.voice || { voiceId: 'default', provider: 'cartesia' },
+            role: body.role || 'team',
+            aliases: body.aliases || [],
+          },
+          { overwrite: false, source: 'runtime' }
+        );
+        if (!reg.success) {
+          sendError(res, reg.message || 'Failed to create agent', 400);
+          return true;
+        }
+        created = true;
       }
 
+      const customizations = readAgentCustomizations();
       customizations[agentId] = {
         ...((customizations[agentId] as Record<string, unknown>) || {}),
         ...body,
+        ...(created ? { id: agentId, createdAt: new Date().toISOString() } : {}),
         updatedAt: new Date().toISOString(),
       };
+      writeAgentCustomizations(customizations);
 
-      const dataDir = path.dirname(configPath);
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-      }
-      fs.writeFileSync(configPath, JSON.stringify(customizations, null, 2));
-
-      log.info({ agentId, updates: body }, 'Agent customization updated via API');
-      sendJSON(res, {
-        success: true,
-        agentId,
-        customizations: customizations[agentId],
-      });
+      log.info(
+        { agentId, created },
+        created ? 'Agent created via PUT API' : 'Agent updated via API'
+      );
+      sendJSON(
+        res,
+        { success: true, created, agentId, customizations: customizations[agentId] },
+        created ? 201 : 200
+      );
       return true;
     }
 
@@ -539,9 +549,6 @@ Created from the "${body.template}" template.
   }
 }
 
-/**
- * Fallback agents when registry is unavailable
- */
 function getFallbackAgents() {
   return [
     {
@@ -552,14 +559,6 @@ function getFallbackAgents() {
       roleId: 'life-coach',
       isCoordinator: true,
       colors: { primary: '#4a6741', secondary: '#3d5a35' },
-    },
-    {
-      id: 'jack',
-      name: 'Jack',
-      subtitle: 'Sage Mentor',
-      initials: 'J',
-      roleId: 'sage',
-      colors: { primary: '#9a7b5a', secondary: '#7d6348' },
     },
     {
       id: 'peter',

@@ -12,6 +12,28 @@ import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'DailyProgressNoteJob' });
 
+const MAX_GLOBAL_USERS = 200;
+
+async function listGlobalOptedInUsers(): Promise<string[]> {
+  const { getFirestoreDb } = await import('../../utils/firestore-utils.js');
+  const db = getFirestoreDb();
+  if (!db) return [];
+  const snap = await db.collection('bogle_users').limit(MAX_GLOBAL_USERS).get();
+  return snap.docs
+    .filter((doc) => {
+      const data = doc.data() as Record<string, unknown>;
+      const prefs = data.outreachPreferences as Record<string, unknown> | undefined;
+      if (data.erasing === true || data.minorHeld === true || data.outreachOptOut === true) {
+        return false;
+      }
+      if (prefs?.enabled === false || prefs?.proactiveFrequency === 'off') {
+        return false;
+      }
+      return true;
+    })
+    .map((doc) => doc.id);
+}
+
 export async function handleDailyProgressNoteJob(
   req: IncomingMessage,
   res: ServerResponse
@@ -19,8 +41,9 @@ export async function handleDailyProgressNoteJob(
   const dryRun = new URL(req.url ?? '/', 'http://localhost').searchParams.get('dryRun') === 'true';
   try {
     const { usersWithFlag } = await import('../../services/platform/cohort-flags.js');
-    const eligible = await usersWithFlag('DONE_REPORTS');
-    if (eligible.length === 0 && !flagOn('DONE_REPORTS')) {
+    const cohortUsers = await usersWithFlag('DONE_REPORTS');
+    const globalEnabled = flagOn('DONE_REPORTS');
+    if (cohortUsers.length === 0 && !globalEnabled) {
       sendJson(res, 200, {
         success: true,
         job: 'daily-progress-note',
@@ -29,6 +52,8 @@ export async function handleDailyProgressNoteJob(
       });
       return;
     }
+    const eligible =
+      cohortUsers.length === 0 && globalEnabled ? await listGlobalOptedInUsers() : cohortUsers;
     const [{ firestoreOwnerReportStore }, { defaultReportSenders, reportTextOn }] =
       await Promise.all([
         import('../../services/stores/owner-report-store.js'),
