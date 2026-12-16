@@ -31,15 +31,16 @@ async function recordTrustActivity(event: {
   metadata?: Record<string, unknown>;
 }): Promise<void> {
   try {
-    const dashboard = await import('../../api/v1/admin/dashboard.js');
-    dashboard.recordActivity({
+    const adminActivity = await import('../admin-activity.js');
+    await adminActivity.initializeActivityLog();
+    await adminActivity.recordActivity({
       type: event.type as 'trust',
       action: event.action,
       description: event.description,
       metadata: event.metadata,
     });
   } catch {
-    // Silently fail if dashboard module not available
+    // Silently fail if activity log module not available
   }
 }
 
@@ -95,11 +96,7 @@ export interface HealthTrend {
 export interface RelationshipMilestone {
   id: string;
   type:
-    | 'first_callback'
-    | 'boundary_respected'
-    | 'growth_noticed'
-    | 'deep_share'
-    | 'trust_level_up';
+    'first_callback' | 'boundary_respected' | 'growth_noticed' | 'deep_share' | 'trust_level_up';
   description: string;
   achievedAt: Date;
   score: number;

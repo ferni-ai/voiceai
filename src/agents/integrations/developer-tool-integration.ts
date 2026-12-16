@@ -29,8 +29,8 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { readCappedText, safeOutboundFetch } from '../../utils/outbound-url-guard.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import type { ToolDefinition, Tool, ToolContext } from '../../tools/registry/types.js';
-import type { DeveloperTool } from '../../api/v2/developers/shared/types.js';
-import { COLLECTIONS } from '../../api/v2/developers/shared/types.js';
+import type { DeveloperTool } from '../../types/developer-platform.js';
+import { COLLECTIONS } from '../../types/developer-platform.js';
 
 const log = getLogger().child({ module: 'developer-tool-integration' });
 
@@ -170,11 +170,11 @@ async function fetchDeveloperTools(
   publisherId: string,
   personaId?: string
 ): Promise<DeveloperTool[]> {
-  const { getFirestore } = await import('../../api/v1/developers/shared/developer-auth.js');
-  const db = await getFirestore();
+  const { getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
+  const db = getAdminFirestore();
 
   // Query enabled tools for this publisher
-  let query = db
+  const query = db
     .collection(COLLECTIONS.TOOLS)
     .where('publisherId', '==', publisherId)
     .where('enabled', '==', true);
@@ -379,7 +379,7 @@ async function executeMCPTool(
     throw new Error(`Failed to connect to MCP server: ${connection.error}`);
   }
 
-  return await callMCPTool(bundleServer.id, tool.config.toolName, params);
+  return callMCPTool(bundleServer.id, tool.config.toolName, params);
 }
 
 /**

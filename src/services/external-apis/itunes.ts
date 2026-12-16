@@ -11,10 +11,7 @@ import { CircuitOpenError, getCircuitBreaker } from '../../utils/circuit-breaker
 import { createLogger, getLogger, replyForLog } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'iTunes' });
-import { isDebugEnabled } from '../../config/feature-flags.js';
-
-// Use centralized feature flag system for debug toggle
-const DEBUG_ITUNES = isDebugEnabled('itunes');
+const DEBUG_ITUNES = false;
 
 // 🐛 FIX: iTunes API returns full track duration (e.g., 3 min), but previews are always 30 seconds
 // We MUST use this constant for duration, not trackTimeMillis from the API
