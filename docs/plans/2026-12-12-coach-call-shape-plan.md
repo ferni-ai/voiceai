@@ -15,14 +15,14 @@
 ## Global Constraints
 
 - Branch from `origin/main`. At most about 400 reviewable lines per PR. New behaviour behind an off-by-default flag. Tests both flag states.
-- Flags are created only with `pnpm flags:new COACH_REFLECT_FIRST --default off --owner intelligence --kind experiment`. Commit only `src/config/flags/COACH_REFLECT_FIRST.ts`.
+- Flags are created only with `pnpm flags:new COACH_REFLECT_FIRST --default off --owner intelligence --kind experiment --issue '#1443'`. Commit only `src/config/flags/COACH_REFLECT_FIRST.ts`.
 - Text Ferni says has no em dashes, ellipses or stage directions (`speech-markup-notes.ts`).
 - Files over 500 lines may not grow. New code goes in new modules. `src/services/coaching/index.ts` is 288 lines; it may take the one option this plan adds.
 - Ferni only: when the flag is on, persona ids other than `ferni` keep today's path.
 - Voice owns question rate (`TURN_SHAPE`, `QUESTION_PACE`). The coaching policy text never states a question count or rate.
 - No reading callers' real transcripts, contacts' text or sealed eval sets. Test text is fictional.
-- vitest, tsc, lint and commits run only in a granted slot (a commit runs the repo-wide hooks).
-- P1a is crisis lane (it edits `safety-coaching-builders.ts`): hold label, crisis verify plus safety suites, and Seth's own per-PR yes to merge.
+- vitest, tsc, lint and commits run only when heavy runs are allowed (a commit runs the repo-wide hooks).
+- P1a is crisis lane (it edits `safety-coaching-builders.ts`): hold label, crisis verify plus safety suites, and the maintainer's own per-PR yes to merge.
 
 ## Review Focus
 
@@ -85,7 +85,7 @@ it('omitQuestionPrompts drops both and nothing else', () => {
 });
 ```
 
-- [ ] **Step 2: Run it and see it fail** (in a granted slot)
+- [ ] **Step 2: Run it and see it fail** (when heavy runs are allowed)
 
 Run: `pnpm vitest run src/services/coaching/__tests__/coaching-context-omit-questions.test.ts`
 Expected: the second test FAILS on the `QUESTIONING` match.
@@ -117,7 +117,7 @@ Expected: the second test FAILS on the `QUESTIONING` match.
     - calls `analyzeForCoaching(input.caller, input.userText, { currentPersona: 'ferni' })` once;
     - pushes `getCoachingContextForLLM(caller, { currentPersona: 'ferni', userMessage: userText, omitQuestionPrompts: true })` as `{ category: 'coaching', priority: 72 }` when it is non-empty;
     - never pushes the `emotional_granularity` line.
-  - `ContextInjection` is the type `safety-coaching-builders.ts` already imports from `../types.js`. Import it the same way.
+  - Import `ContextInjection` from `src/types/context-injection-types.ts` (in `delivery/reply-injections.ts`: `import type { ContextInjection } from '../../../../types/context-injection-types.js';`). Do not import it from `src/agents/processors/types.ts`, as `safety-coaching-builders.ts` does: services (L60) may not import from `agents/` (L100) (the services-layer block in `eslint.config.mjs`), and that file imports `services/index.js` back. `context-injection-types.ts` imports nothing.
 - The crisis-file edit is this and nothing else, placed after `caller` is computed:
 
 ```ts
@@ -126,7 +126,7 @@ if (persona.id === 'ferni' && coachReflectFirstEnabled()) {
 }
 ```
 
-- [ ] **Step 1: Create the flag.** Run `pnpm flags:new COACH_REFLECT_FIRST --default off --owner intelligence --kind experiment`. Expected: `src/config/flags/COACH_REFLECT_FIRST.ts` is created and the flag-manifest test passes.
+- [ ] **Step 1: Create the flag.** Run `pnpm flags:new COACH_REFLECT_FIRST --default off --owner intelligence --kind experiment --issue '#1443'`. Expected: `src/config/flags/COACH_REFLECT_FIRST.ts` is created and the flag-manifest test passes.
 
 - [ ] **Step 2: Write the failing tests.** Mock `services/coaching/index.js` as `coaching-caller-id.test.ts` does. `analyzeForCoaching` returns `{ hasVagueEmotion: true, emotionExpansion: 'frustrated, or let down?' }` and records its calls. `getCoachingContextForLLM` returns `JSON.stringify(options)` so the test can read the options passed.
 
@@ -157,7 +157,7 @@ it('flag on, no user id: caller is the session anon id, never "unknown"', async 
 });
 ```
 
-`withEnv` sets `process.env` keys for the callback and restores them. Use the helper the repo's flag tests already use if one exists (search `withEnv` with the 8 exclusions).
+`withEnv` sets `process.env` keys for the callback and restores them. Use the helper the repo's flag tests already use if one exists (search `withEnv`, excluding the sealed eval directories).
 
 - [ ] **Step 3: Run them and see them fail.** Run: `pnpm vitest run src/agents/processors/injection-builders/__tests__/coaching-reflect-first-switch.test.ts`. Expected: the flag-on test FAILS (`emotional_granularity` still present).
 
@@ -165,7 +165,7 @@ it('flag on, no user id: caller is the session anon id, never "unknown"', async 
 
 - [ ] **Step 5: Run them and see them pass.** Run the new file, `coaching-caller-id.test.ts`, the Task 1 file and `src/tests/coaching.test.ts`. Expected: all pass.
 
-- [ ] **Step 6: Wiring proof for the PR body.** Run `grep -rn 'buildCoachingReplyInjections' src` with the 8 exclusions. It must show the caller in `safety-coaching-builders.ts` outside `call-shape/`. Paste the output.
+- [ ] **Step 6: Wiring proof for the PR body.** Run `grep -rn 'buildCoachingReplyInjections' src`, excluding the sealed eval directories. It must show the caller in `safety-coaching-builders.ts` outside `call-shape/`. Paste the output.
 
 - [ ] **Step 7: Commit** (`feat(coaching): COACH_REFLECT_FIRST hands Ferni coaching turns to the coaching owner`). The PR is labelled crisis lane and hold. The body states the eval proof plan: on dev versus P0, questions per turn does not rise and the stock-line count goes down.
 
@@ -236,19 +236,19 @@ it('task call (all analysis fields false): no policy injection', ...);
 
 ### P1c (dependency note, not built now)
 
-Once `COACH_REFLECT_FIRST` is on in prod on Seth's yes, a delete-only PR:
+Once `COACH_REFLECT_FIRST` is on in prod on the maintainer's yes, a delete-only PR:
 
 - removes the flag-off branch from `safety-coaching-builders.ts`;
 - removes `socratic-engine.ts`, the check-in lines, `omitQuestionPrompts` and the flag;
 - deletes any other `services/coaching` file that knip shows no longer has an importer.
 
-That PR edits a crisis-lane file, so it takes the crisis lane and Seth's per-PR yes. Design §8a allows that when declared. It is declared here.
+That PR edits a crisis-lane file, so it takes the crisis lane and the maintainer's per-PR yes. Design §8a allows that when declared. It is declared here.
 
 ## Roadmap after wave 1 (each gets its own plan when it is next)
 
-| PR                        | Starts when                                | Notes                                                                  |
-| ------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
-| P2 close step (C1-C3)     | P0 numbers in, the commitment work on main | `commitment-invite.ts` + the after-call judge; no crisis files         |
-| P3 process opener (O1-O2) | after P1b                                  | wording-only on flags already on                                       |
-| P4 no pursuit (R1, C4)    | may run beside P1                          | rule in the owner's policy, not `call-farewell.ts`                     |
-| P5-P8                     | in order                                   | P5 reaches prod users only if Seth turns FOLLOW_THROUGH_JOB on in prod |
+| PR                        | Starts when                                | Notes                                                                                                           |
+| ------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| P2 close step (C1-C3)     | P0 numbers in, the commitment work on main | `commitment-invite.ts` + the after-call judge (`commitment-judge.ts`, `judged-commitments.ts`); no crisis files |
+| P3 process opener (O1-O2) | after P1b                                  | wording-only on flags already on                                                                                |
+| P4 no pursuit (R1, C4)    | may run beside P1                          | rule in the owner's policy, not `call-farewell.ts`                                                              |
+| P5-P8                     | in order                                   | P5 texts reach a user only where FOLLOW_THROUGH_JOB is on (the maintainer's own yes)                            |
