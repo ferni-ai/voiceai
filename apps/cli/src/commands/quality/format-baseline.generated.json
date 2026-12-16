@@ -77,7 +77,6 @@
   "src/agents/shared/performance/emotion-adaptive-timing.ts",
   "src/agents/shared/performance/greeting-audio-prewarm.ts",
   "src/agents/shared/performance/latency-feature-flags.ts",
-  "src/agents/shared/performance/post-tts-transform.ts",
   "src/agents/shared/performance/reply-audio-stage.ts",
   "src/agents/shared/performance/speculative-context-builder.ts",
   "src/agents/shared/performance/speculative-preloading.ts",
