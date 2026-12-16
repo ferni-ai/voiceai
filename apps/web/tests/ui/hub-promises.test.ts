@@ -5,8 +5,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ apiGet: vi.fn() }));
+const api = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
 vi.mock('../../src/utils/api.js', () => api);
+const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn() }));
+vi.mock('../../src/ui/whisper.ui.js', () => ({ toast }));
 
 import {
   mountPromisesSection,
@@ -50,6 +52,8 @@ afterEach(() => {
   localStorage.clear();
   document.body.innerHTML = '';
   api.apiGet.mockReset();
+  api.apiPost.mockReset();
+  toast.error.mockReset();
   resetPromisesCapabilityCache();
   vi.unstubAllEnvs();
 });
@@ -172,5 +176,71 @@ describe('the Promises section', () => {
     expect(capCalls).toHaveLength(1);
     expect(promiseCalls).toHaveLength(2);
     expect(second.querySelector('.ferni-hub-promise-text')?.textContent).toBe('follow up');
+  });
+
+  it('completes, dismisses, reports honest error toast, and talks about open promises', async () => {
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === '/api/capabilities') {
+        return { ok: true, status: 200, data: { success: true, promisesPanel: true } };
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          open: [
+            row({ id: 'p-done', text: 'call dentist' }),
+            row({ id: 'p-drop', text: 'buy stamps' }),
+            row({ id: 'p-fail', text: 'mail letter' }),
+          ],
+          recent: [],
+        },
+      };
+    });
+    api.apiPost.mockImplementation(async (path: string) => {
+      if (path.includes('p-fail')) return { ok: false, status: 500, error: 'unavailable' };
+      return { ok: true, status: 200, data: { success: true } };
+    });
+
+    const onStartTalk = vi.fn();
+    const started = vi.fn();
+    window.addEventListener('ferni:start-conversation', started);
+    try {
+      const content = hubContent();
+      await mountPromisesSection(content, { onStartTalk });
+
+      content
+        .querySelector<HTMLButtonElement>('[data-promise-action="complete"][data-promise-id="p-done"]')
+        ?.click();
+      await vi.waitFor(() =>
+        expect(api.apiPost).toHaveBeenCalledWith('/api/promises/p-done/complete')
+      );
+      await vi.waitFor(() =>
+        expect(content.querySelector('[data-promise-id="p-done"]')?.getAttribute('data-status')).toBe('done')
+      );
+
+      content
+        .querySelector<HTMLButtonElement>('[data-promise-action="dismiss"][data-promise-id="p-drop"]')
+        ?.click();
+      await vi.waitFor(() =>
+        expect(api.apiPost).toHaveBeenCalledWith('/api/promises/p-drop/dismiss')
+      );
+      await vi.waitFor(() =>
+        expect(content.querySelector('[data-promise-id="p-drop"]')?.getAttribute('data-status')).toBe('released')
+      );
+
+      content
+        .querySelector<HTMLButtonElement>('[data-promise-action="complete"][data-promise-id="p-fail"]')
+        ?.click();
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+      expect(content.querySelector('[data-promise-id="p-fail"]')).not.toBeNull();
+
+      content
+        .querySelector<HTMLButtonElement>('[data-promise-action="talk"][data-promise-id="p-fail"]')
+        ?.click();
+      expect(onStartTalk).toHaveBeenCalledTimes(1);
+      expect(started).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('ferni:start-conversation', started);
+    }
   });
 });

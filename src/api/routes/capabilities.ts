@@ -14,6 +14,7 @@ const CAPABILITIES_PATH = '/api/capabilities';
 interface ServerCapabilities {
   promisesPanel: boolean;
   memoryView: boolean;
+  reminders: boolean;
 }
 
 /** Current server-side capabilities derived from env on/off flags. */
@@ -21,6 +22,7 @@ function serverCapabilities(): ServerCapabilities {
   return {
     promisesPanel: flagOn('PROMISES_PANEL'),
     memoryView: flagOn('MEMORY_VIEW'),
+    reminders: true,
   };
 }
 

@@ -59,23 +59,39 @@ describe("Let's Play", () => {
     const tabs = [...document.querySelectorAll<HTMLElement>('.game-picker__tab')].map(
       (tab) => tab.dataset.category
     );
-    expect(tabs).toEqual(['music', 'text', 'reflection']);
+    expect(tabs).toEqual(['text', 'reflection', 'music']);
+    expect(document.querySelector('.game-picker__tab--active')?.getAttribute('data-category')).toBe(
+      'text'
+    );
     expect(document.querySelector('[data-section="library"]')).toBeNull();
     expect(document.querySelector('[data-game^="library-"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/spotify/i);
   });
 
-  it('tells you to start a call first, in your language', async () => {
+  it('offers to start a call first, in your language, instead of only failing', async () => {
     mocks.room.isConnected = false;
-    showGamePicker();
-    document.querySelector<HTMLElement>('[data-game="tic-tac-toe"]')?.click();
+    const started = vi.fn();
+    window.addEventListener('ferni:start-conversation', started);
+    try {
+      showGamePicker();
+      document.querySelector<HTMLElement>('[data-game="tic-tac-toe"]')?.click();
 
-    await vi.waitFor(() => expect(mocks.toast.error).toHaveBeenCalled());
-    const message = mocks.toast.error.mock.calls[0]?.[0] as string;
-    expect(message).toBe(t('gamePicker.connectFirst'));
-    // Spanish, not the en-US text it would fall back to, nor the raw key
-    expect(message).not.toBe(EN_US.gamePicker.connectFirst);
-    expect(message).not.toBe('gamePicker.connectFirst');
+      const banner = document.querySelector<HTMLElement>('.game-picker__connect-banner');
+      expect(banner).not.toBeNull();
+      await vi.waitFor(() =>
+        expect(banner?.querySelector('.game-picker__connect-text')).not.toBeNull()
+      );
+      const message = banner?.querySelector('.game-picker__connect-text')?.textContent ?? '';
+      expect(message).toBe(t('gamePicker.connectFirst'));
+      // Spanish, not the en-US text it would fall back to, nor the raw key
+      expect(message).not.toBe(EN_US.gamePicker.connectFirst);
+      expect(message).not.toBe('gamePicker.connectFirst');
+
+      banner?.querySelector<HTMLButtonElement>('[data-action="start-call-and-play"]')?.click();
+      expect(started).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('ferni:start-conversation', started);
+    }
   });
 
   it('has the three toasts translated in every locale, so none falls back to English', () => {
