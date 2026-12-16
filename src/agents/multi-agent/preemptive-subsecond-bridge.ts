@@ -27,6 +27,11 @@ import {
   getSpeculativeVapSnapshot,
   observeSpeculativeVap,
 } from './living-voice-rhythm.js';
+import {
+  armSpeculativeSonicHold,
+  commitSpeculativeSonicHold,
+  discardSpeculativeSonicHold,
+} from './speculative-sonic-pregen.js';
 import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import type { EndpointingSessionLike } from './speculative-turn-actuator.js';
@@ -209,6 +214,7 @@ export function installPreemptiveSubsecondBridge(
         nowMs,
       });
     } else {
+      void commitSpeculativeSonicHold(sessionId, rec.transcript);
       const savedMs = commitSpeculativeVap(sessionId, rec.transcript, nowMs);
       if (savedMs > 0) {
         const snap = getSpeculativeVapSnapshot(sessionId);
@@ -227,6 +233,7 @@ export function installPreemptiveSubsecondBridge(
     if (res.appliedMinDelayMs !== null) {
       applyDelay(res.appliedMinDelayMs);
       if (res.action === 'pre_tighten') {
+        armSpeculativeSonicHold(sessionId, rec.transcript, nowMs, env);
         queueSessionPreSpeechBreath(sessionId);
       }
       log.debug({ sessionId, action: res.action, reason: res.reason }, 'PREEMPTIVE_SUBSECOND_STEP');
@@ -247,5 +254,8 @@ export function installPreemptiveSubsecondBridge(
     { event: 'user_input_transcribed', handler: onTranscript },
     { event: 'agent_state_changed', handler: onAgentState }
   );
-  return () => tracker.resetTurn();
+  return () => {
+    tracker.resetTurn();
+    discardSpeculativeSonicHold(sessionId, true);
+  };
 }

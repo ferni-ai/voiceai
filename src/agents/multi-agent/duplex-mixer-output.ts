@@ -18,6 +18,11 @@ import {
 } from './duplex-barge-in-flush.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
+import {
+  bufferSpeculativeSonicFrame,
+  discardSpeculativeSonicHold,
+  registerSpeculativeSonicDrain,
+} from './speculative-sonic-pregen.js';
 
 const log = createLogger({ module: 'DuplexMixerOutput' });
 
@@ -38,24 +43,16 @@ interface LiveSessionLike {
 
 /** `voice.AudioOutput` wrapper applying 40 ms duck ramps, entrainment, and living-audio overlays. */
 export class DuplexMixerOutput extends voice.AudioOutput {
-  private readonly inner: voice.AudioOutput;
-  private readonly plane: HumanAudioPlane;
-  private readonly personaFilter: PersonaAcousticFilter | null;
-  private readonly sessionId?: string;
   private currentGain = 1.0;
   private targetGain = 1.0;
-
   constructor(
-    inner: voice.AudioOutput,
-    plane: HumanAudioPlane,
-    personaFilter: PersonaAcousticFilter | null = null,
-    sessionId?: string
+    private readonly inner: voice.AudioOutput,
+    private readonly plane: HumanAudioPlane,
+    private readonly personaFilter: PersonaAcousticFilter | null = null,
+    private readonly sessionId?: string
   ) {
     super(inner.sampleRate, inner, { pause: inner.canPause });
-    this.inner = inner;
-    this.plane = plane;
-    this.personaFilter = personaFilter;
-    this.sessionId = sessionId;
+    if (sessionId) registerSpeculativeSonicDrain(sessionId, async (f) => this.emitShapedFrame(f));
   }
 
   private applyEnvelope(frame: AudioFrame): AudioFrame {
@@ -90,11 +87,15 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
   }
 
-  async captureFrame(frame: AudioFrame): Promise<void> {
-    await super.captureFrame(frame);
+  private async emitShapedFrame(frame: AudioFrame): Promise<void> {
     const shaped = this.applyEnvelope(frame);
     this.plane.pushReferenceFrame(shaped);
     await this.inner.captureFrame(shaped);
+  }
+  async captureFrame(frame: AudioFrame): Promise<void> {
+    await super.captureFrame(frame);
+    if (bufferSpeculativeSonicFrame(this.sessionId, frame)) return;
+    await this.emitShapedFrame(frame);
   }
 
   flush(): void {
@@ -115,12 +116,12 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   }
 
   clearBuffer(): void {
+    discardSpeculativeSonicHold(this.sessionId);
     this.targetGain = 1.0;
     this.currentGain = 1.0;
     this.plane.setOverlapState('confirmed_interrupt');
     this.inner.clearBuffer();
   }
-
   setOverlapTarget(mode: 'clear' | 'ducked' | 'yield'): void {
     this.targetGain = mode === 'ducked' ? DUCK_LINEAR_GAIN : mode === 'yield' ? 0.0 : 1.0;
   }
@@ -128,6 +129,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.targetGain = FAST_BARGE_IN_THRESHOLDS.deepDuckGain;
   }
   immediateYieldFlush(): void {
+    discardSpeculativeSonicHold(this.sessionId);
     this.targetGain = 0.0;
     this.currentGain = 0.0;
     this.plane.setOverlapState('confirmed_interrupt');

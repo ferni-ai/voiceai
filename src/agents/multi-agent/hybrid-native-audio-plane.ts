@@ -1,18 +1,18 @@
 /**
- * Sub-500 ms Hybrid Native-Audio & Reflexive Onset Plane (`HYBRID_NATIVE_AUDIO_PLANE`).
+ * Sub-500 ms Sonic-3 Reflexive & Speculative Onset Plane (`HYBRID_NATIVE_AUDIO_PLANE`).
  *
  * Bridges Ferni's low-level Rust `HumanAudioPlane` (AEC + spatial duplex mixer + ECAPA
- * voiceprint + prosody subtext) with dual-lane turn execution:
- * 1. **Safety / Tool / Action Lane (`grounded_cascade`)**: Crisis turns, explicit tool/action
- *    requests (calling, texting, reminders, calendar, memory edits), and detailed list turns
- *    ALWAYS stay on the grounded `llmNode` + CrisisGate + UnifiedActionGate path.
- * 2. **Sub-350 ms Native-Audio Lane (`native_audio_fast`)**: When `VOICE_PIPELINE` is
- *    `gemini-native-audio` (with `AudioCrisisGovernor` attached), casual turns execute on
- *    direct audio-in/audio-out while Rust AEC, duplex duck/yield, and live vision stay active.
- * 3. **Sub-500 ms Reflexive Onset Lane (`reflex_onset_bridge`)**: On `cartesia-cascade`,
- *    triggers a micro pre-speech inhale (`queueSessionPreSpeechBreath`) + contextual onset
- *    timing hint within 120 ms on casual turns so perceived turn gap hits the 200-500 ms
- *    Levinson & Torreira human sweet spot without ever risking a crisis-gate bypass.
+ * voiceprint + prosody subtext) with 100% Sonic-3 SSML-native turn execution:
+ * 1. **Safety / Tool / Action Lane (`grounded_cascade`)**: Crisis/grave turns, explicit
+ *    tool/action requests (calling, texting, reminders, calendar, memory edits), setup
+ *    clauses, and detailed list turns ALWAYS stay on the standard grounded path.
+ * 2. **Speculative Sonic-3 Pre-Gen Lane (`speculative_sonic_pregen`)**: When
+ *    `SPECULATIVE_SONIC_PREGEN=on`, casual turns run preemptive LLM + Cartesia Sonic-3
+ *    synthesis into a silent hold buffer on `DuplexMixerOutput` and release at `t = 0 ms`
+ *    on confirmed `isFinal` (~180 ms target onset, 100% Sonic-3 SSML & CrisisGate intact).
+ * 3. **Sub-500 ms Reflexive Onset Lane (`reflex_onset_bridge`)**: Triggers a micro
+ *    pre-speech inhale (`queueSessionPreSpeechBreath`) + tight onset timing on casual
+ *    Sonic-3 turns so perceived turn gap hits the 200-500 ms human sweet spot.
  *
  * @module agents/multi-agent/hybrid-native-audio-plane
  */
@@ -31,7 +31,7 @@ function hybridNativeAudioPlaneOn(env: Env = process.env): boolean {
   return flagOn('HYBRID_NATIVE_AUDIO_PLANE', env);
 }
 
-type HybridTurnLane = 'grounded_cascade' | 'native_audio_fast' | 'reflex_onset_bridge';
+type HybridTurnLane = 'grounded_cascade' | 'speculative_sonic_pregen' | 'reflex_onset_bridge';
 
 interface HybridTurnLaneDecision {
   readonly lane: HybridTurnLane;
@@ -48,8 +48,6 @@ const TOOL_OR_ACTION_RE =
  */
 function resolveHybridTurnLane(params: {
   readonly transcript: string;
-  readonly pipeline?: string;
-  readonly hasAudioCrisisGovernor?: boolean;
   readonly isGraveCall?: boolean;
   readonly isCrisisTurn?: (transcript: string) => boolean;
   readonly env?: Env;
@@ -98,12 +96,11 @@ function resolveHybridTurnLane(params: {
     };
   }
 
-  const pipeline = params.pipeline ?? env.VOICE_PIPELINE ?? 'cartesia-cascade';
-  if (pipeline === 'gemini-native-audio' && params.hasAudioCrisisGovernor) {
+  if (flagOn('SPECULATIVE_SONIC_PREGEN', env)) {
     return {
-      lane: 'native_audio_fast',
-      reason: 'native_audio_with_crisis_governor',
-      targetOnsetMs: 280,
+      lane: 'speculative_sonic_pregen',
+      reason: 'speculative_sonic_ssml_pregen',
+      targetOnsetMs: 180,
       queuePreSpeechBreath: true,
     };
   }
@@ -119,19 +116,17 @@ function resolveHybridTurnLane(params: {
 interface HybridPlaneMetrics {
   readonly totalTurns: number;
   readonly reflexOnsetCount: number;
-  readonly nativeAudioCount: number;
+  readonly speculativeSonicCount: number;
   readonly groundedFallbackCount: number;
 }
 
 const sessionMetrics = new Map<string, HybridPlaneMetrics>();
 
-/** Install the sub-500 ms hybrid native-audio / reflexive onset coordinator on a live call. */
+/** Install the sub-500 ms Sonic-3 reflexive & speculative onset coordinator on a live call. */
 export function installHybridNativeAudioPlane(
   input: LiveCallBehaviorsInput,
   env: Env = process.env,
   opts?: {
-    readonly pipeline?: string;
-    readonly hasAudioCrisisGovernor?: boolean;
     readonly isGraveCall?: boolean;
     readonly isCrisisTurn?: (transcript: string) => boolean;
     readonly onDecision?: (decision: HybridTurnLaneDecision, metrics: HybridPlaneMetrics) => void;
@@ -141,14 +136,14 @@ export function installHybridNativeAudioPlane(
   const { sessionId, sessionWithEvents, sessionEventHandlers } = input;
   let totalTurns = 0;
   let reflexOnsetCount = 0;
-  let nativeAudioCount = 0;
+  let speculativeSonicCount = 0;
   let groundedFallbackCount = 0;
 
   const updateMetrics = (): void => {
     sessionMetrics.set(sessionId, {
       totalTurns,
       reflexOnsetCount,
-      nativeAudioCount,
+      speculativeSonicCount,
       groundedFallbackCount,
     });
   };
@@ -174,13 +169,11 @@ export function installHybridNativeAudioPlane(
     totalTurns += 1;
     const decision = resolveHybridTurnLane({
       transcript: rec.transcript,
-      pipeline: opts?.pipeline,
-      hasAudioCrisisGovernor: opts?.hasAudioCrisisGovernor,
       isGraveCall: opts?.isGraveCall,
       isCrisisTurn: opts?.isCrisisTurn,
       env,
     });
-    if (decision.lane === 'native_audio_fast') nativeAudioCount += 1;
+    if (decision.lane === 'speculative_sonic_pregen') speculativeSonicCount += 1;
     else if (decision.lane === 'reflex_onset_bridge') reflexOnsetCount += 1;
     else groundedFallbackCount += 1;
 

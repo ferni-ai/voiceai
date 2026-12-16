@@ -220,11 +220,11 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
     expect(sentNotices[0]?.payload).toContain('warm_transfer_connected');
   });
 
-  it('E2E 3: hybrid native-audio plane routes casual turns to sub-500 ms fast lanes while strictly keeping crisis and tool turns on grounded cascade', () => {
-    const env = { HYBRID_NATIVE_AUDIO_PLANE: 'on' };
+  it('E2E 3: Sonic-3 onset plane routes casual turns to sub-500 ms reflex/speculative lanes while strictly keeping crisis and tool turns on grounded cascade', () => {
     const evalLane = (
       transcript: string,
-      opts: Parameters<typeof installHybridNativeAudioPlane>[2]
+      opts: Parameters<typeof installHybridNativeAudioPlane>[2],
+      env: Record<string, string> = { HYBRID_NATIVE_AUDIO_PLANE: 'on' }
     ) => {
       const emitter = new EventEmitter();
       const decisions: Array<{
@@ -258,49 +258,47 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
     };
 
     // Crisis / grave turn ALWAYS stays on grounded cascade (never bypasses crisis gate)
-    const crisis = evalLane('I honestly want to end my life tonight.', {
-      pipeline: 'gemini-native-audio',
-      hasAudioCrisisGovernor: true,
-      isCrisisTurn: () => true,
-    });
+    const crisis = evalLane(
+      'I honestly want to end my life tonight.',
+      { isCrisisTurn: () => true },
+      { HYBRID_NATIVE_AUDIO_PLANE: 'on', SPECULATIVE_SONIC_PREGEN: 'on' }
+    );
     expect(crisis.lane).toBe('grounded_cascade');
     expect(crisis.reason).toBe('crisis_safety_invariant');
 
-    const grave = evalLane('Are you still there?', {
-      pipeline: 'gemini-native-audio',
-      hasAudioCrisisGovernor: true,
-      isGraveCall: true,
-    });
+    const grave = evalLane(
+      'Are you still there?',
+      { isGraveCall: true },
+      { HYBRID_NATIVE_AUDIO_PLANE: 'on', SPECULATIVE_SONIC_PREGEN: 'on' }
+    );
     expect(grave.lane).toBe('grounded_cascade');
     expect(grave.reason).toBe('crisis_safety_invariant');
 
     // Tool/action turn stays on grounded cascade
-    const action = evalLane('Can you call Mom and set a reminder for 5pm?', {
-      pipeline: 'gemini-native-audio',
-      hasAudioCrisisGovernor: true,
-    });
+    const action = evalLane(
+      'Can you call Mom and set a reminder for 5pm?',
+      {},
+      { HYBRID_NATIVE_AUDIO_PLANE: 'on', SPECULATIVE_SONIC_PREGEN: 'on' }
+    );
     expect(action.lane).toBe('grounded_cascade');
     expect(action.reason).toBe('grounded_tool_or_detail');
 
-    // Casual turn on gemini-native-audio with AudioCrisisGovernor -> native_audio_fast (280 ms target)
-    const nativeFast = evalLane('She looked me dead in the eye while she knocked it over.', {
-      pipeline: 'gemini-native-audio',
-      hasAudioCrisisGovernor: true,
-    });
-    expect(nativeFast.lane).toBe('native_audio_fast');
-    expect(nativeFast.targetOnsetMs).toBeLessThan(350);
+    // Casual turn with SPECULATIVE_SONIC_PREGEN=on -> speculative_sonic_pregen (180 ms target, 100% Sonic-3 SSML)
+    const specSonic = evalLane(
+      'She looked me dead in the eye while she knocked it over.',
+      {},
+      { HYBRID_NATIVE_AUDIO_PLANE: 'on', SPECULATIVE_SONIC_PREGEN: 'on' }
+    );
+    expect(specSonic.lane).toBe('speculative_sonic_pregen');
+    expect(specSonic.targetOnsetMs).toBeLessThan(250);
 
-    // Casual turn on cartesia-cascade -> reflex_onset_bridge (320 ms target + pre-speech breath)
-    const cascadeFast = evalLane('She looked me dead in the eye while she knocked it over.', {
-      pipeline: 'cartesia-cascade',
-    });
+    // Casual turn on Sonic-3 without speculative pre-gen -> reflex_onset_bridge (320 ms target + pre-speech breath)
+    const cascadeFast = evalLane('She looked me dead in the eye while she knocked it over.', {});
     expect(cascadeFast.lane).toBe('reflex_onset_bridge');
     expect(cascadeFast.queuePreSpeechBreath).toBe(true);
 
     // Setup clause holds back instead of firing premature onset
-    const setupHold = evalLane('Biscuit chewed up my phone charger this morning.', {
-      pipeline: 'cartesia-cascade',
-    });
+    const setupHold = evalLane('Biscuit chewed up my phone charger this morning.', {});
     expect(setupHold.lane).toBe('grounded_cascade');
     expect(setupHold.reason).toBe('trailing_tag_setup_hold');
   });
@@ -339,7 +337,7 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
     expect(latestMetrics).toEqual({
       totalTurns: 2,
       reflexOnsetCount: 1,
-      nativeAudioCount: 0,
+      speculativeSonicCount: 0,
       groundedFallbackCount: 1,
     });
     detach?.();

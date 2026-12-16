@@ -29,6 +29,7 @@ import {
 } from '../multi-agent/frontier-voice-runtime.js';
 import { consumeSessionProsodySubtext } from '../multi-agent/audio-prosody-subtext.js';
 import { consumeSessionVisionImage } from '../multi-agent/live-vision-context.js';
+import { attachNativeAudioInToChatCtx } from '../model-provider/native-audio-in.js';
 import { consumePreRingBriefing } from '../multi-agent/pre-ring-prefetch.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 
@@ -99,7 +100,10 @@ export function withTrailingCallerTurn(chatCtx: llm.ChatContext): llm.ChatContex
 function collectFrontierDeveloperNotes(
   sessionId: string,
   env: Env
-): { readonly devNotes: string[]; readonly vision: ReturnType<typeof consumeSessionVisionImage> } {
+): {
+  readonly devNotes: string[];
+  readonly audioPart: ReturnType<typeof consumeSessionAudioDirectPart>;
+} {
   const devNotes: string[] = [];
   const push = (label: string, val: string | null): void => {
     if (val) devNotes.push(`[${label}: ${val}]`);
@@ -125,13 +129,15 @@ function collectFrontierDeveloperNotes(
       `[Live assistant update — share naturally if not already spoken or if the caller asks: ${update}]`
     );
   }
-  return { devNotes, vision: null };
+  return { devNotes, audioPart };
 }
 
 /**
  * Append frontier voice context when active:
  * - `LONGITUDINAL_ACOUSTIC_MEMORY=on`: one-shot non-clinical Turn-1 register note.
  * - `AUDIO_DIRECT_TURN=on` / `AUDIO_DIRECT_PROSODY_VECTOR=on`: acoustic subtext cue.
+ * - `NATIVE_AUDIO_IN_UNDERSTANDING=on`: attaches raw 16 kHz WAV `inlineData` for Gemini audio-in
+ *   while keeping 100% of spoken output on Cartesia Sonic-3 + SSML.
  * Zero-cost no-op when all frontier flags are off.
  */
 export function withFrontierTurnNote(
@@ -140,18 +146,23 @@ export function withFrontierTurnNote(
   env: Env = process.env
 ): llm.ChatContext {
   if (!sessionId) return chatCtx;
-  const { devNotes } = collectFrontierDeveloperNotes(sessionId, env);
+  const { devNotes, audioPart } = collectFrontierDeveloperNotes(sessionId, env);
   const lastUserMsg = [...chatCtx.items]
     .reverse()
     .find((i) => i.type === 'message' && i.role === 'user');
   const lastUserText =
     lastUserMsg && lastUserMsg.type === 'message' ? (lastUserMsg.textContent ?? '') : '';
   const vision = consumeSessionVisionImage(sessionId, lastUserText);
-  if (devNotes.length === 0 && !vision) return chatCtx;
+  if (devNotes.length === 0 && !vision && !audioPart) return chatCtx;
 
   const ctx = chatCtx.copy();
   if (vision) {
     ctx.addMessage({ role: 'user', content: [vision.note, vision.image] });
+  }
+  if (audioPart && attachNativeAudioInToChatCtx(ctx, audioPart, env)) {
+    devNotes.push(
+      `[Native audio-in attached (${audioPart.reason}, ${Math.round(audioPart.durationMs)}ms): listen directly to the caller's voice clip for tone, sarcasm, sighs, laughter, or emotion, then reply naturally in your own voice.]`
+    );
   }
   for (const content of devNotes) {
     ctx.addMessage({ role: 'developer', content });
