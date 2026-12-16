@@ -32,7 +32,7 @@ describe('workplace voice tools', () => {
         ? { accessToken: 'tok_jira', baseUrl: 'https://acme.atlassian.net' }
         : { accessToken: `tok_${provider}` };
 
-    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+    const fetchImpl = vi.fn(async (url: unknown) => {
       const u = String(url);
       if (u.includes('slack.com/api/search.messages')) {
         return jsonResponse({
@@ -141,7 +141,7 @@ describe('workplace voice tools', () => {
         ? { accessToken: 'tok_jira', baseUrl: 'https://acme.atlassian.net' }
         : { accessToken: `tok_${provider}` };
 
-    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+    const fetchImpl = vi.fn(async (url: unknown) => {
       const u = String(url);
       if (u.includes('chat.postMessage')) return jsonResponse({ ok: true, ts: '1700.99' });
       if (u.includes('api.linear.app/graphql')) {
