@@ -21,9 +21,13 @@ import { configuredEmailFrom } from '../config/house-facts.js';
 import type { EmailSendResult, OutgoingEmail } from '../types/email-sender.js';
 import {
   getAppEmailTransportInfo,
+  listTwilioMessagesForPhone,
   sendGatedAppEmail,
   sendGatedTwilioMessage,
+  type TwilioListedMessage,
 } from './outreach/delivery/index.js';
+
+export { listTwilioMessagesForPhone, type TwilioListedMessage };
 
 /** Email and SMS text: angle brackets out, cut at 10,000 after cleaning, as before #4900. */
 const COMMS_TEXT = { maxLength: 10000, stripAngleBrackets: true, capAfterStrip: true } as const;
@@ -378,8 +382,28 @@ export async function sendReminder(
 // EXPORTS
 // ============================================================================
 
+/**
+ * Send an MMS with media attachment through the gated Twilio gateway.
+ * Returns true if delivered, false if Twilio is unconfigured or delivery failed.
+ */
+export async function sendMMS(
+  to: string,
+  body: string,
+  mediaUrl: string,
+  userId = 'system'
+): Promise<boolean> {
+  const res = await sendGatedTwilioMessage({
+    to,
+    body,
+    mediaUrl,
+    userId,
+  });
+  return res.ok;
+}
+
 export default {
   sendEmail,
   sendSMS,
+  sendMMS,
   sendReminder,
 };

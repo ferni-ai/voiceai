@@ -385,7 +385,9 @@ import type { EmailSendResult, OutgoingEmail } from '../../../types/email-sender
 export {
   endGatedTwilioCall,
   initiateGatedTwilioCall,
+  listTwilioMessagesForPhone,
   sendGatedTwilioMessage,
+  type TwilioListedMessage,
 } from '../../external-apis/twilio-sms.js';
 
 /** Synchronous readiness/provider lookup for the app email transport. */

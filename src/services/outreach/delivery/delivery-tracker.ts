@@ -273,7 +273,7 @@ async function processDeliveryItem(item: DeliveryQueueItem): Promise<void> {
       case 'voice_message':
         // Use Cartesia TTS + Twilio for voice messages
         try {
-          const { sendVoiceMessage } = await import('../../scheduling/reminder-scheduler.js');
+          const { sendVoiceMessage } = await import('../../scheduling/index.js');
           const toPhone = item.payload.phone;
 
           if (!toPhone) {

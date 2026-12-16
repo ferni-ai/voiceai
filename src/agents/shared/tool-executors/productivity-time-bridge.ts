@@ -58,9 +58,7 @@ export async function updateGoal(
 }
 
 export async function getTimer(ctx: ToolExecutionContext): Promise<string> {
-  const { activeTimers } = await import(
-    '../../../tools/domains/simple-utilities/shared-state.js'
-  );
+  const { activeTimers } = await import('../../../tools/domains/simple-utilities/shared-state.js');
   const timer = activeTimers.get(ctx.userId || 'session');
   if (!timer) return "You don't have an active timer running. Want me to set one?";
   const remaining = timer.endTime.getTime() - Date.now();
@@ -73,9 +71,7 @@ export async function getTimer(ctx: ToolExecutionContext): Promise<string> {
 }
 
 export async function cancelTimer(ctx: ToolExecutionContext): Promise<string> {
-  const { activeTimers } = await import(
-    '../../../tools/domains/simple-utilities/shared-state.js'
-  );
+  const { activeTimers } = await import('../../../tools/domains/simple-utilities/shared-state.js');
   const userId = ctx.userId || 'session';
   const timer = activeTimers.get(userId);
   if (!timer) return "You don't have an active timer running.";
@@ -85,9 +81,7 @@ export async function cancelTimer(ctx: ToolExecutionContext): Promise<string> {
 }
 
 export async function getReminders(ctx: ToolExecutionContext): Promise<string> {
-  const { getPendingReminders } = await import(
-    '../../../services/scheduling/reminder-scheduler.js'
-  );
+  const { getPendingReminders } = await import('../../../services/scheduling/index.js');
   const reminders = getPendingReminders(ctx.userId || 'session');
   if (reminders.length === 0) return "You don't have any pending reminders right now.";
   const lines = reminders.map((r, i) => `${i + 1}. "${r.message}"`);
@@ -137,16 +131,16 @@ export async function setAlarm(
 
 export async function getAlarms(ctx: ToolExecutionContext): Promise<string> {
   if (!ctx.userId) return "You don't have any alarms set.";
-  const { loadAlarms } = await import(
-    '../../../tools/domains/simple-utilities/alarm-tools.js'
-  );
+  const { loadAlarms } = await import('../../../tools/domains/simple-utilities/alarm-tools.js');
   const alarms = await loadAlarms(ctx.userId);
   if (alarms.length === 0) {
     return "You don't have any alarms set. Say 'Set an alarm for 7am' to create one.";
   }
   const lines = [...alarms]
     .sort((a, b) => a.time.localeCompare(b.time))
-    .map((alarm, i) => `${i + 1}. ${alarm.time}${alarm.label !== 'Alarm' ? ` - ${alarm.label}` : ''}`);
+    .map(
+      (alarm, i) => `${i + 1}. ${alarm.time}${alarm.label !== 'Alarm' ? ` - ${alarm.label}` : ''}`
+    );
   return `Your alarms:\n${lines.join('\n')}`;
 }
 
@@ -168,8 +162,12 @@ export async function deleteAlarm(
   ctx: ToolExecutionContext
 ): Promise<string> {
   if (!ctx.userId) return "You don't have any alarms to delete.";
-  const { loadAlarms, deleteAlarm: removeAlarm, ALARM_NOT_DELETED, alarmsNotDeleted } =
-    await import('../../../tools/domains/simple-utilities/alarm-tools.js');
+  const {
+    loadAlarms,
+    deleteAlarm: removeAlarm,
+    ALARM_NOT_DELETED,
+    alarmsNotDeleted,
+  } = await import('../../../tools/domains/simple-utilities/alarm-tools.js');
   const alarms = await loadAlarms(ctx.userId);
   if (alarms.length === 0) return "You don't have any alarms to delete.";
   const query = String(args.query || args.time || args.label || 'all').toLowerCase();
