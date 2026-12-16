@@ -1,40 +1,40 @@
 /**
  * "Send email as me" Gmail toggle inside Contact Settings (GMAIL_SEND_AS_USER).
  *
- * Calls GET /auth/google/gmail-send/status to determine whether the feature is
- * enabled for the signed-in caller. When the server returns 503 (flag off) or
- * an error, nothing renders so disabled accounts see no broken controls.
+ * Reads status bundled in GET /api/user/contact (zero extra HTTP calls and zero
+ * 503 console noise when the flag is off). When enabled, offers Connect Gmail
+ * (via POST /auth/oauth/start) and Disconnect (POST /auth/google/gmail-send/disconnect).
  *
  * @module ui/contact-settings-gmail
  */
 import { t } from '../i18n/index.js';
 import { startOAuthConnect } from '../services/oauth-connect.service.js';
-import { apiGet, apiPost } from '../utils/api.js';
+import { apiPost } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
 import { escapeAttr } from './contact-settings-phone.js';
 import type { ContactSettingsState } from './contact-settings-types.js';
 
 const log = createLogger('ContactSettingsGmail');
-
-const STATUS_PATH = '/auth/google/gmail-send/status';
 const DISCONNECT_PATH = '/auth/google/gmail-send/disconnect';
 
-interface GmailSendStatusResponse {
+export interface GmailSendPayload {
+  available?: boolean;
   connected?: boolean;
   email?: string | null;
-  unavailable?: boolean;
 }
 
-export async function loadGmailSendStatus(state: ContactSettingsState): Promise<void> {
-  const res = await apiGet<GmailSendStatusResponse>(STATUS_PATH).catch(() => null);
-  if (!res?.ok || !res.data || res.data.unavailable) {
+export function applyGmailSendStatus(
+  state: ContactSettingsState,
+  payload: GmailSendPayload | null | undefined
+): void {
+  if (!payload?.available) {
     state.gmailSend = { available: false, connected: false, email: null };
     return;
   }
   state.gmailSend = {
     available: true,
-    connected: Boolean(res.data.connected),
-    email: typeof res.data.email === 'string' && res.data.email ? res.data.email : null,
+    connected: Boolean(payload.connected),
+    email: typeof payload.email === 'string' && payload.email ? payload.email : null,
   };
 }
 
@@ -94,7 +94,7 @@ export function bindGmailSendActions(
     if (res?.ok) {
       state.gmailSend = { available: true, connected: false, email: null };
       state.success = t('contactSettings.gmailSendDisconnected', 'Disconnected Gmail sending.');
-      log.info('Gmail send-as-user disconnected');
+      log.info('Gmail send-as-me disconnected');
     } else {
       state.error = t('contactSettings.errorSave', "Couldn't disconnect Gmail. Try again?");
     }

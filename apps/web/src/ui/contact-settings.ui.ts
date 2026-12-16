@@ -22,7 +22,7 @@ import {
   PHONE_STYLES, afterPhoneCleared, bindPhoneActions, bindPhoneInput, escapeAttr,
   field, loadPhoneAndChannels, phoneActionsHtml, phoneStatus, planPhoneSave, sendCode,
 } from './contact-settings-phone.js';
-import { bindGmailSendActions, gmailSendHtml, loadGmailSendStatus } from './contact-settings-gmail.js';
+import { applyGmailSendStatus, bindGmailSendActions, gmailSendHtml, type GmailSendPayload } from './contact-settings-gmail.js';
 import { loadQuietHours, saveQuietHours } from './contact-settings-quiet.js';
 import { bindReachSwitch, reachSwitchHtml } from './contact-settings-reach.js';
 import type { ContactSettingsState } from './contact-settings-types.js';
@@ -849,8 +849,10 @@ async function loadContactInfo(): Promise<void> {
         timezone?: string;
         verifiedPhone?: string | null;
       } | null;
+      gmailSend?: GmailSendPayload | null;
     }>('/api/user/contact');
     if (!response.ok) throw new Error(response.error || `HTTP ${response.status}`);
+    applyGmailSendStatus(opened, response.data?.gmailSend);
     const saved = response.data?.contactInfo;
     if (saved) {
       state.contactInfo = {
@@ -861,7 +863,7 @@ async function loadContactInfo(): Promise<void> {
         timezone: saved.timezone,
       };
     }
-    await Promise.all([loadPhoneAndChannels(opened), loadQuietHours(opened), loadGmailSendStatus(opened)]);
+    await Promise.all([loadPhoneAndChannels(opened), loadQuietHours(opened)]);
   } catch (error) {
     opened.quiet = 'failed';
     log.error({ error }, 'Failed to load contact info');
