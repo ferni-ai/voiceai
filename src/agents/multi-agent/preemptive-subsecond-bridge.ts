@@ -22,8 +22,11 @@
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
+import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { callerRequestedDetail, type EndpointingSessionLike } from './speculative-turn-actuator.js';
+import type { EndpointingSessionLike } from './speculative-turn-actuator.js';
+
+export { isTrailingTagSetupClause };
 
 const log = createLogger({ module: 'PreemptiveSubsecondBridge' });
 
@@ -39,9 +42,6 @@ const STABILITY_WINDOW_MS = 110;
 
 const DANGLING_CONNECTIVE_RE =
   /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;
-
-const SETUP_CLAUSE_RE =
-  /(?:this morning|last night|onto my \w+|all day|just now|a second ago|in the middle of)\.?$/i;
 
 export interface InterimBridgeEvaluation {
   readonly action: 'pre_tighten' | 'hold_for_tag' | 'wait';
@@ -133,7 +133,7 @@ export class PreemptiveSubsecondTracker {
       return { action: 'wait', appliedMinDelayMs: null, reason: 'incomplete_clause' };
     }
     if (params.hasTrailingInhale) return this.holdForTag('rust_trailing_inhale');
-    if (!params.isFinal && SETUP_CLAUSE_RE.test(raw)) {
+    if (!params.isFinal && isTrailingTagSetupClause(raw)) {
       return this.holdForTag('setup_clause_tag_guard');
     }
 

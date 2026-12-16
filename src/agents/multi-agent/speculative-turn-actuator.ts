@@ -17,7 +17,11 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import { setSessionRhythmCue } from './frontier-voice-runtime.js';
-import { buildHumanMicroSpeechDirective, callerRequestedDetail } from './human-micro-speech.js';
+import {
+  buildHumanMicroSpeechDirective,
+  callerRequestedDetail,
+  isTrailingTagSetupClause,
+} from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 export { callerRequestedDetail };
@@ -80,7 +84,7 @@ export function applySpeculativeTurnShape(params: {
 
   let minDelayMs: number | null = null;
   const endsCleanly = /[.?!]$/.test(clean) || (params.vapEndProb ?? 0) >= 0.72;
-  if (endsCleanly && params.session.agentState !== 'speaking') {
+  if (endsCleanly && !isTrailingTagSetupClause(clean) && params.session.agentState !== 'speaking') {
     minDelayMs = FAST_COMMIT_DELAY_MS;
     try {
       params.session.updateOptions?.({

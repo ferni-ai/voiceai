@@ -1,33 +1,7 @@
 /**
- * When noise pauses Ferni, the reply comes back from where it stopped.
- *
- * Dev, 7 days to 2026-10-11: 10 of 73 false interruptions never resumed, and
- * the resumed ones came back missing a piece (Seth's 18:36Z call: turn 5's
- * reply was never heard). LiveKit pauses a reply for caller audio and resumes
- * it when no words follow, but its room output pauses by clearing the audio
- * already queued (up to 1 s; room_io/_output.js pause -> clearQueue). A short
- * reply is often queued whole, so the clear also ends its playout: the speech
- * is "done" while paused and LiveKit can't resume it (resumed: false).
- *
- * This output sits in front of the room output. It keeps the last frames it
- * forwarded; on pause it notes how much of them was still queued (cleared, so
- * never heard), and on resume it plays those again before anything new. While
- * a pause is open, the room output's early "playout finished" is held back, so
- * the reply isn't done until its audio has really played. With NEVER_SILENT on,
- * LiveKit's false-interruption timeout drops from 2 s to 1 s
- * (interruption-config.ts), so the reply resumes ~1 s after the noise ends.
- *
- * BARGE_IN_PAUSE_HOLD=on: LiveKit's pause for the caller's overlap waits PAUSE_HOLD_MS and is
- * applied only if the caller is still speaking then. Dev 2026-11-28: the barge-in model called
- * 2 of 3 "mm-hm"s an interruption after 0.02 s of overlap; the pause (and, with
- * BARGE_IN_FAST_STOP, the clear of the queued audio) stopped Ferni mid-sentence, and the verdict
- * that it was a backchannel came ~1.7 s later. A backchannel is over before the hold ends, so
- * the reply plays straight through; a real interruption still stops it, and a verdict to cut
- * (clearBuffer) or the soft pause's own pause (pauseNow) acts at once.
- *
- * A pause that LiveKit never resumes at all, because the caller's end of speech
- * came before it (a VAD frame left over from their last words), is resumed by
- * the SDK patch's watchdog (PAUSE_RESUME_WATCHDOG; paused-lead-in.sdk.test.ts).
+ * AudioOutput buffer preserving queued frames across false-interruption pauses and
+ * holding LiveKit's overlap pause (`BARGE_IN_PAUSE_HOLD=on`) so short backchannels
+ * play straight through while real interruptions still cut cleanly.
  *
  * @module agents/multi-agent/resume-buffer
  */

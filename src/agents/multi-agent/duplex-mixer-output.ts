@@ -9,6 +9,13 @@ import {
   applyLivingOutputOverlaysInPlace,
   livingSceneGainForSession,
 } from './duplex-living-dsp.js';
+import {
+  FAST_BARGE_IN_THRESHOLDS,
+  executeFastBargeInFlush,
+  maybeApplyDeepDuck,
+  resolveBargeInConfirmMs,
+  scalePcmWithRamp,
+} from './duplex-barge-in-flush.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 
@@ -64,24 +71,19 @@ export class DuplexMixerOutput extends voice.AudioOutput {
 
     const sr = Math.max(1, frame.sampleRate);
     const ch = Math.max(1, frame.channels);
-    const step = 1 / Math.max(1, (RAMP_MS * sr) / 1000);
     const out = new Int16Array(frame.data.length);
-    if (unity) {
-      out.set(frame.data);
-    } else {
-      for (let s = 0; s < frame.samplesPerChannel; s++) {
-        if (this.currentGain < this.targetGain) {
-          this.currentGain = Math.min(this.targetGain, this.currentGain + step);
-        } else if (this.currentGain > this.targetGain) {
-          this.currentGain = Math.max(this.targetGain, this.currentGain - step);
-        }
-        const g = this.currentGain * entGain;
-        for (let c = 0; c < ch; c++) {
-          const idx = s * ch + c;
-          const scaled = Math.round((frame.data[idx] ?? 0) * g);
-          out[idx] = Math.max(-32768, Math.min(32767, scaled));
-        }
-      }
+    if (unity) out.set(frame.data);
+    else {
+      this.currentGain = scalePcmWithRamp({
+        src: frame.data,
+        out,
+        samplesPerCh: frame.samplesPerChannel,
+        channels: ch,
+        step: 1 / Math.max(1, (RAMP_MS * sr) / 1000),
+        currentGain: this.currentGain,
+        targetGain: this.targetGain,
+        entGain,
+      });
     }
     this.personaFilter?.processInPlace(out, sr, ch);
     applyLivingOutputOverlaysInPlace(out, ch, this.sessionId);
@@ -120,9 +122,16 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   }
 
   setOverlapTarget(mode: 'clear' | 'ducked' | 'yield'): void {
-    if (mode === 'ducked') this.targetGain = DUCK_LINEAR_GAIN;
-    else if (mode === 'yield') this.targetGain = 0.0;
-    else this.targetGain = 1.0;
+    this.targetGain = mode === 'ducked' ? DUCK_LINEAR_GAIN : mode === 'yield' ? 0.0 : 1.0;
+  }
+  setDeepDuck(): void {
+    this.targetGain = FAST_BARGE_IN_THRESHOLDS.deepDuckGain;
+  }
+  immediateYieldFlush(): void {
+    this.targetGain = 0.0;
+    this.currentGain = 0.0;
+    this.plane.setOverlapState('confirmed_interrupt');
+    this.inner.clearBuffer();
   }
 
   applyReflexBloom(presenceDb: number, warmthDb: number, durationMs: number): void {
@@ -209,14 +218,7 @@ function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlan
   );
 }
 
-/**
- * 50 Hz acoustic duck-then-yield barge-in actuator driven directly by `micFrameTap`.
- *
- * - Secondary speaker or AirPods `turned_away` -> ignored (hold floor)
- * - Genuine primary speech >= 60 ms -> `-8 dB` tactile duck (`uncertain_overlap`)
- * - Brief `"mm-hmm"` ending before `bargeInMinSpeechMs` -> smooth swell back to `0 dB`
- * - Sustained genuine primary speech >= `bargeInMinSpeechMs` -> 40 ms fade + `session.interrupt()`
- */
+/** 50 Hz acoustic duck-then-yield barge-in actuator with optional fast buffer flush. */
 export function createMicBargeInActuator(
   session: LiveSessionLike,
   plane: HumanAudioPlane,
@@ -263,28 +265,27 @@ export function createMicBargeInActuator(
         setDuckTarget('ducked');
       }
 
+      const mixer = findDuplexMixerOutput(session.output?.audio);
+      maybeApplyDeepDuck(mixer, ducked, speechAccumMs);
       const tuning = plane.telemetry.getCurrentTuning();
-      const confirmMs = Math.max(MIN_INTERRUPT_CONFIRM_MS, tuning.bargeInMinSpeechMs);
+      const confirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
       const canInterrupt =
         speechAccumMs >= confirmMs &&
         obs.nowMs - lastInterruptAt >= INTERRUPT_COOLDOWN_MS &&
         currentReplyInterruptible(session);
-
       if (canInterrupt) {
         lastInterruptAt = obs.nowMs;
         speechAccumMs = 0;
         ducked = false;
         plane.setOverlapState('confirmed_interrupt');
         setDuckTarget('yield');
-        try {
-          session.interrupt?.();
-          log.info({ sessionId, confirmMs, route: tuning.route }, 'DUPLEX_ACOUSTIC_BARGE_IN_YIELD');
-          return 'interrupted';
-        } catch (error) {
-          log.warn(
-            { sessionId, error: String(error) },
-            'duplex acoustic barge-in interrupt failed'
+        const res = executeFastBargeInFlush(mixer, session);
+        if (res.interrupted) {
+          log.info(
+            { sessionId, confirmMs, flushed: res.flushed, route: tuning.route },
+            'DUPLEX_ACOUSTIC_BARGE_IN_YIELD'
           );
+          return 'interrupted';
         }
       }
 

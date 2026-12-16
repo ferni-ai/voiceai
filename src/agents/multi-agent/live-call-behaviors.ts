@@ -1,10 +1,4 @@
-/**
- * Behaviors installed on every live call's AgentSession: an interrupt trace,
- * the barge-in fast path, in-call timer alerts, the turn keeper, the hold on
- * unfinished turns and the barge-in judge.
- *
- * @module agents/multi-agent/live-call-behaviors
- */
+/** Behaviors installed on every live call's AgentSession. @module agents/multi-agent/live-call-behaviors */
 import { getJobContext, voice } from '@livekit/agents';
 import type { Room } from '@livekit/rtc-node';
 import { registerVoiceCallbackHandler } from '../../tools/domains/simple-utilities/voice-callbacks.js';

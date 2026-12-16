@@ -25,9 +25,17 @@ export function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
 const EXPLICIT_LIST_OR_DETAIL_RE =
   /\b(three|four|five|list|steps|step\s+by\s+step|explain\s+in\s+detail|walk\s+me\s+through|give\s+me\s+(?:a\s+few|some|several)\s+ideas|compare|recipe)\b/i;
 
+const TRAILING_TAG_SETUP_RE =
+  /(?:this morning|last night|onto my \w+|all day|just now|a second ago|in the middle of|yesterday|earlier today)\.?$/i;
+
 /** True when the caller explicitly requested a multi-item list or detailed explanation. */
 export function callerRequestedDetail(transcript: string): boolean {
   return EXPLICIT_LIST_OR_DETAIL_RE.test(transcript);
+}
+
+/** True when a clause ends on a narrative setup phrase often followed by a short kicker ("Again.", "So, that was fun."). */
+export function isTrailingTagSetupClause(transcript: string): boolean {
+  return TRAILING_TAG_SETUP_RE.test(transcript.trim());
 }
 
 const PLAYFUL_OR_FUNNY_RE =

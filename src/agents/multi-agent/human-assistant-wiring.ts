@@ -21,6 +21,11 @@ import {
   registerGroupCallDialer,
 } from '../../tools/registry/index.js';
 import { installAcousticSceneMirror } from './acoustic-scene-mirror.js';
+import {
+  bridgeWarmTransferLive,
+  cancelSwarmSipLeg,
+  dialSwarmSipLeg,
+} from './chief-of-staff-sip-bridge.js';
 import { installCommitmentVerifier } from './commitment-verifier.js';
 import { clearLivingDspState } from './duplex-living-dsp.js';
 import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
@@ -29,6 +34,7 @@ import {
   commitSessionProsodyTurn,
   getSessionRustTurnState,
 } from './frontier-v5-frame-hub.js';
+import { installHybridNativeAudioPlane } from './hybrid-native-audio-plane.js';
 import { installIvrHoldAssistant } from './ivr-hold-assistant.js';
 import { installLiveAssistantUpdates } from './live-assistant-updates.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -61,65 +67,99 @@ async function sendPrivateRoomData(
 
 let portsInstalled = false;
 
+async function executeLiveSwarm(params: {
+  readonly sessionId?: string;
+  readonly userId: string;
+  readonly objective: string;
+  readonly targets: ReadonlyArray<{
+    readonly name: string;
+    readonly phone: string;
+    readonly notes?: string;
+  }>;
+}): Promise<{
+  readonly status: 'disabled' | 'empty' | 'won' | 'all_failed';
+  readonly winnerName?: string;
+  readonly summary: string;
+  readonly cancelledCount: number;
+}> {
+  const swarmId = `swarm_${Date.now().toString(36)}`;
+  const dialedLegs = new Map<string, { roomName: string; identity: string }>();
+  const result = await runParallelCallSwarm(
+    {
+      swarmId,
+      userId: params.userId,
+      objective: params.objective,
+      targets: params.targets.map((t, i) => ({
+        id: `leg_${i + 1}`,
+        name: t.name,
+        phone: t.phone,
+        notes: t.notes,
+      })),
+      onWinner: (w) => {
+        if (params.sessionId) {
+          recordSessionAssistantUpdate(
+            params.sessionId,
+            `Call swarm won with ${w.target.name}: ${w.summary}`
+          );
+        }
+      },
+    },
+    {
+      dialLeg: async (target) => {
+        const out = await dialSwarmSipLeg(
+          {
+            swarmId,
+            legId: target.id,
+            userId: params.userId,
+            targetName: target.name,
+            phone: target.phone,
+            objective: params.objective,
+          },
+          { dialGatedSip: dialGatedSipParticipant }
+        );
+        if (out.roomName && out.participantId) {
+          dialedLegs.set(target.id, { roomName: out.roomName, identity: `sip_${target.id}` });
+        }
+        return { objectiveAchieved: out.objectiveAchieved, summary: out.summary };
+      },
+      cancelLeg: async (target) => {
+        const leg = dialedLegs.get(target.id);
+        if (leg) await cancelSwarmSipLeg(leg.roomName, leg.identity);
+      },
+    }
+  );
+  return {
+    status: result.status,
+    winnerName: result.winner?.target.name,
+    summary: result.winner?.summary ?? 'No leg completed yet.',
+    cancelledCount: result.cancelledCount,
+  };
+}
+
 /** Install the L4 gated SIP dialer and Chief-of-Staff ports once per process. */
 export function installGroupCallDialerPort(): void {
   if (portsInstalled) return;
   portsInstalled = true;
   registerGroupCallDialer(async (req) => dialGatedSipParticipant(req));
   registerChiefOfStaffPort({
-    runSwarm: async ({ sessionId, userId, objective, targets }) => {
-      const result = await runParallelCallSwarm(
-        {
-          swarmId: `swarm_${Date.now().toString(36)}`,
-          userId,
-          objective,
-          targets: targets.map((t, i) => ({
-            id: `leg_${i + 1}`,
-            name: t.name,
-            phone: t.phone,
-            notes: t.notes,
-          })),
-          onWinner: (w) => {
-            if (sessionId) {
-              recordSessionAssistantUpdate(
-                sessionId,
-                `Call swarm won with ${w.target.name}: ${w.summary}`
-              );
-            }
-          },
-        },
-        {
-          dialLeg: async (target) => {
-            await Promise.resolve();
-            return {
-              objectiveAchieved: false,
-              summary: `Queued outbound leg for ${target.name}`,
-            };
-          },
-        }
-      );
-      return {
-        status: result.status,
-        winnerName: result.winner?.target.name,
-        summary: result.winner?.summary ?? 'No leg completed yet.',
-        cancelledCount: result.cancelledCount,
-      };
-    },
+    runSwarm: executeLiveSwarm,
     warmTransfer: async ({ sessionId, userId, ownerName, repLabel, contextSummary }) => {
       if (!sessionId) return { transferred: false, reason: 'no_active_session' };
       const roomName = liveRoomFor(sessionId)?.name ?? sessionId;
+      const repIdentity = `sip_rep_${repLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
       return initiateWarmTransfer({
         sessionId,
         roomName,
         ownerIdentity: userId,
         ownerName,
-        repIdentity: `sip_rep_${repLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+        repIdentity,
         repLabel,
         contextSummary,
-        bridgeOwner: async () => {
-          await Promise.resolve();
-          return { bridged: true };
-        },
+        bridgeOwner: async () =>
+          bridgeWarmTransferLive(
+            { roomName, ownerIdentity: userId, repIdentity, repLabel, contextSummary },
+            { sendRoomNotice: sendPrivateRoomData }
+          ),
       });
     },
     whisperOwner: async ({ sessionId, whisperText }) => {
@@ -157,6 +197,8 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
     getSessionRustTurnState(input.session)
   );
   if (detachSubsecond) input.cleanupFunctions.push(detachSubsecond);
+  const detachHybrid = installHybridNativeAudioPlane(input);
+  if (detachHybrid) input.cleanupFunctions.push(detachHybrid);
   const onFinalProsody = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (rec?.isFinal === true && typeof rec.transcript === 'string') {

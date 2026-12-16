@@ -292,6 +292,31 @@ RUN mkdir -p /models/speaker && \
 ENV SPEAKER_MODEL_PATH=/models/speaker/ecapa-tdnn-waveform.onnx \
     SPEAKER_MODEL_SHA256=${SPEAKER_MODEL_SHA256}
 
+# Optional neural Acoustic EOT (Smart-Turn v2/v3 ONNX) & Causal VAP ONNX packaging.
+# Fail-open when build args are blank so standard builds never block on external mirrors;
+# SHA-256 verified whenever supplied, automatically activating Rust `ort` neural inference.
+ARG ACOUSTIC_EOT_MODEL_URL=""
+ARG ACOUSTIC_EOT_MODEL_SHA256=""
+ARG VAP_MODEL_URL=""
+ARG VAP_MODEL_SHA256=""
+RUN mkdir -p /models/eot /models/vap && \
+    if [ -n "$ACOUSTIC_EOT_MODEL_URL" ] && [ -n "$ACOUSTIC_EOT_MODEL_SHA256" ]; then \
+      curl -fsSL --retry 3 --retry-all-errors \
+        -o /models/eot/smart-turn.onnx "$ACOUSTIC_EOT_MODEL_URL" && \
+      printf '%s  /models/eot/smart-turn.onnx\n' "$ACOUSTIC_EOT_MODEL_SHA256" \
+        > /models/eot/smart-turn.onnx.sha256 && \
+      sha256sum -c /models/eot/smart-turn.onnx.sha256; \
+    fi && \
+    if [ -n "$VAP_MODEL_URL" ] && [ -n "$VAP_MODEL_SHA256" ]; then \
+      curl -fsSL --retry 3 --retry-all-errors \
+        -o /models/vap/causal-vap.onnx "$VAP_MODEL_URL" && \
+      printf '%s  /models/vap/causal-vap.onnx\n' "$VAP_MODEL_SHA256" \
+        > /models/vap/causal-vap.onnx.sha256 && \
+      sha256sum -c /models/vap/causal-vap.onnx.sha256; \
+    fi
+ENV ACOUSTIC_EOT_MODEL_PATH=/models/eot/smart-turn.onnx \
+    VAP_MODEL_PATH=/models/vap/causal-vap.onnx
+
 # Copy pre-built production node_modules from builder (already cleaned + patched)
 # This replaces the full pnpm install + cleanup + LiveKit patching that previously
 # ran in the production stage. The builder's pnpm store was warm, so the prod install
