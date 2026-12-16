@@ -659,26 +659,25 @@ jobs:
         env:
           CANARY_PCT: ${{ vars.PROD_CANARY_PERCENT }}
           BAKE_SECONDS: ${{ vars.PROD_CANARY_BAKE_SECONDS || '120' }}
+          CANARY_URL: ${{ steps.deploy.outputs.green_url }}
+          PROD_URL: ${{ steps.deploy.outputs.url }}
           REGION: ${{ env.GCP_REGION }}
         run: |
           set -euo pipefail
-          if [[ "$CANARY_PCT" =~ ^[0-9]+$ ]] && (( CANARY_PCT > 0 && CANARY_PCT < 100 )); then
-            echo "Shifting ${CANARY_PCT}% traffic to green canary for ${BAKE_SECONDS}s bake..."
-            gcloud run services update-traffic john-bogle-ui \
-              --region="$REGION" \
-              --to-tags "green=$CANARY_PCT"
-            sleep "$BAKE_SECONDS"
-            PROD_URL=$(gcloud run services describe john-bogle-ui --region="$REGION" --format='value(status.url)')
-            for attempt in 1 2 3; do
-              STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${PROD_URL}/health" || echo "000")
-              echo "Canary health check $attempt/3: HTTP $STATUS"
-              if [ "$STATUS" != "200" ]; then
-                echo "::error title=Canary health check failed::HTTP $STATUS during ${CANARY_PCT}% canary bake"
-                exit 1
-              fi
-              sleep 5
-            done
+          if ! [[ "$CANARY_PCT" =~ ^[0-9]+$ ]] || (( CANARY_PCT < 1 || CANARY_PCT > 99 )); then
+            echo "::error title=Invalid PROD_CANARY_PERCENT::Expected integer 1..99, got '${CANARY_PCT}'"
+            exit 1
           fi
+          if [ -z "$CANARY_URL" ] || [ "$CANARY_URL" = "$PROD_URL" ]; then
+            echo "::error title=Canary tag URL missing::Expected distinct green revision tag URL, got '${CANARY_URL}'"
+            exit 1
+          fi
+          echo "Shifting ${CANARY_PCT}% traffic to green canary for ${BAKE_SECONDS}s bake..."
+          gcloud run services update-traffic john-bogle-ui \
+            --region="$REGION" \
+            --to-tags "green=$CANARY_PCT"
+          sleep "$BAKE_SECONDS"
+          npx tsx scripts/ci/canary-health-check.ts
 
       - name: Shift traffic to green
         if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true' && steps.canary.outcome != 'failure'
