@@ -38,11 +38,16 @@ export const BINARY_PREDICATES = [
   'partner_of',
   'colleague_of',
   'reports_to',
+  'manages',
+  'mentors',
+  'cares_for',
   'knows',
   'works_at',
+  'works_on',
   'lives_in',
   'located_at',
   'member_of',
+  'part_of',
   'owns',
   // Temporal & Narrative
   'preceded_by',
@@ -62,10 +67,15 @@ export const BINARY_PREDICATES = [
   'advances',
   'conflicts_with',
   'depends_on',
+  'prefers',
+  'avoids',
+  'practices',
+  'accountable_to',
   // Affective & Epistemic
   'feels_about',
   'triggers',
   'supports_claim',
+  'contradicts_claim',
   'analogous_to',
 ] as const;
 export type BinaryPredicate = (typeof BINARY_PREDICATES)[number];
@@ -99,11 +109,16 @@ const VOLITIONAL_PREDICATES: ReadonlySet<BinaryPredicate> = new Set([
   'advances',
   'conflicts_with',
   'depends_on',
+  'prefers',
+  'avoids',
+  'practices',
+  'accountable_to',
 ]);
 const SEMANTIC_PREDICATES: ReadonlySet<BinaryPredicate> = new Set([
   'feels_about',
   'triggers',
   'supports_claim',
+  'contradicts_claim',
   'analogous_to',
 ]);
 

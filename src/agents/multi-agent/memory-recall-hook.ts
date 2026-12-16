@@ -1,25 +1,6 @@
 /**
- * Per-turn memory recall for the live agent.
- *
- * Loads the caller's memory when the call starts (see memory/recall/
- * session-recall.ts). When the user's words are transcribed, what is relevant
- * is added to the agent's chat context straight away, in the same tick as the
- * transcript event.
- *
- * Timing matters: on a preflight or final transcript the SDK emits
- * user_input_transcribed and then starts preemptive generation from a copy of
- * the agent's context. (With Ink's STT turn detection it is the preflight,
- * emitted as an interim, that starts it: 160ms before the final on 2026-09-27.)
- * If the memory were added later (in onUserTurnCompleted), the context would
- * no longer match and the SDK would discard the preemptive reply and start
- * over (observed 2026-09-27: "chat context or tools have changed after
- * onUserTurnCompleted"). Agent.updateChatCtx sets the context synchronously
- * before its first await, so calling it from the listener lands first.
- *
- * Follow-ups from recent sessions are offered once, with the first recall.
- * With RECALL_BRIDGE=on they wait for a turn they fit (threadsForTurn) instead,
- * and so does Ferni's own life unless they ask about him; each still comes once.
- *
+ * Per-turn memory recall for the live agent (session-recall.ts).
+ * Loads at call start and injects relevant facts synchronously on transcript events.
  * @module agents/multi-agent/memory-recall-hook
  */
 
@@ -42,6 +23,17 @@ import {
   type VectorRecallStore,
 } from '../../memory/recall/stored-fact-vectors.js';
 import { jokesForTurn } from '../../memory/recall/inside-jokes-recall.js';
+import { computeOntologyTurnSignals } from '../../memory/ontology/index.js';
+import { ontologyPacketLines } from '../personas/ontology-signals.js';
+
+function ontoNoteFor(snapshot: RecallSnapshot, text: string, personaId: string): string | null {
+  if (!snapshot.ontologySnapshot) return null;
+  return (
+    ontologyPacketLines(
+      computeOntologyTurnSignals(snapshot.ontologySnapshot, text, personaId)
+    ).join('\n') || null
+  );
+}
 import {
   createSemanticIndex,
   estimateTokens,
@@ -342,13 +334,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       episodes?.observe(text);
       summaryRecall?.observe(text);
       const semantic = index?.matches() ?? new Map<string, number>();
-      // The first interim of a turn comes before its embedding. Word matches
-      // alone then spent the turn's four facts ("work" -> "works long
-      // shifts"), and the final transcript's meaning-matched facts found no
-      // room ("employer = St. Mary's", benchmark 2026-10-11). Interims wait
-      // for the meaning unless they name someone; a final transcript never waits.
+      // Interims wait for meaning unless they name someone; final transcripts never wait.
       const namedOnly = opts.final === false && (index?.awaitingTurn() ?? false);
-      const blend = index ? { semantic, now: Date.now(), namedOnly } : undefined;
+      const hybridRrf = Boolean(snapshot.ontologySnapshot);
+      const blend =
+        index || hybridRrf ? { semantic, now: Date.now(), namedOnly, hybridRrf } : undefined;
       const budget = FACTS_PER_TURN - factsThisTurn;
       const ranked =
         budget > 0
@@ -424,7 +414,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       if (selfSlot.set(self)) selfNoteGiven = true; // sent apart from the note (takeSelfNote)
       const [summary, episode] = [summaryRecall?.take(text) ?? null, episodes?.take() ?? null];
       const loopsNow = loops?.note() ?? null;
-      // The same note with or without the facts: CONTEXT_PACKET labels those in the packet.
+      const ontoNote = ontoNoteFor(snapshot, text, personaId);
       const noteWith = (shown: RecallFact[]): string | null =>
         [
           checkIn,
@@ -432,6 +422,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           loopsNow,
           weekNow,
           formatRecall(shown, followUps, deps.userName, Date.now(), { insideJokes, bridge }),
+          ontoNote,
           opener,
           summary,
           people,

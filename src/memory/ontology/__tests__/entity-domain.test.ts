@@ -206,12 +206,21 @@ describe('10 CoreEntityTypes & openLabels', () => {
     ['commitment', 'Call Mia on Sunday'],
     ['value', 'Family presence'],
     ['habit_pattern', 'Late-night scrolling when stressed'],
-    ['artifact', 'Biscuit'],
+    ['artifact', 'Quarterly Deck'],
+    ['project', 'Ferni Ontology v2'],
+    ['preference', 'Prefers morning deep work'],
+    ['decision', 'Move team to async standups'],
+    ['skill', 'Systems architecture'],
+    ['stressor_trigger', 'Back-to-back afternoon meetings'],
+    ['health_metric', 'Sleep duration 6h'],
+    ['financial_account', 'Vanguard Index Fund'],
+    ['belief_boundary', 'No work Slack after 8pm'],
+    ['pet', 'Biscuit'],
   ];
 
-  it('exposes exactly the 10 canonical core entity types', () => {
-    expect(CORE_ENTITY_TYPES).toHaveLength(10);
-    expect(new Set(CORE_ENTITY_TYPES).size).toBe(10);
+  it('exposes exactly the 19 canonical core entity types', () => {
+    expect(CORE_ENTITY_TYPES).toHaveLength(19);
+    expect(new Set(CORE_ENTITY_TYPES).size).toBe(19);
   });
 
   it.each(examples)('accepts and keys CoreEntityType %s (%s)', (type, name) => {

@@ -157,14 +157,7 @@ function recency(extractedAt: string | undefined, now: number): number {
   return RECENCY_WEIGHT * Math.exp(-Math.max(0, now - t) / 86_400_000 / RECENCY_DAYS);
 }
 
-/**
- * The facts worth bringing to this turn, best first.
- *
- * A fact is relevant when the user names its entity, or shares content words
- * with it, or (with a blend) means something close to what they said. Facts
- * already surfaced this session are skipped so Ferni does not keep repeating
- * the same recollection.
- */
+/** The facts worth bringing to this turn, best first (skips surfaced facts). */
 export function recallForTurn(
   snapshot: RecallSnapshot,
   userText: string,
@@ -339,6 +332,8 @@ export interface RecallStore {
   forgotten?(userId: string): Promise<string[] | null>;
   /** Canonical bogle_users/{uid}/facts documents (MEMORY_ONE_STORE=shadow|on). */
   canonicalFacts?(userId: string): Promise<RawCanonicalFactDoc[]>;
+  /** Bi-temporal ontology snapshot for Hybrid RRF recall (ONTOLOGY_CORE=on). */
+  ontologySnapshot?(userId: string): Promise<OntologyRecallSnapshot | undefined>;
 }
 
 const MAX_FACTS = 300;
@@ -406,7 +401,7 @@ export async function loadRecallSnapshot(
   const shadowLoader = useShadow
     ? startShadowCanonicalRead(() => store.canonicalFacts!(userId))
     : undefined;
-  const [rawFacts, rawCanonical, rawSummaries, forgotten] = await Promise.all([
+  const [rawFacts, rawCanonical, rawSummaries, forgotten, ontologySnapshot] = await Promise.all([
     useCanonical
       ? Promise.resolve<Array<Record<string, unknown>>>([])
       : store.facts(userId).catch(() => []),
@@ -420,6 +415,9 @@ export async function loadRecallSnapshot(
     store.forgotten
       ? store.forgotten(userId).catch((): null => null)
       : Promise.resolve<string[]>([]),
+    store.ontologySnapshot
+      ? store.ontologySnapshot(userId).catch(() => undefined)
+      : Promise.resolve(undefined),
   ]);
   // Topics that can't be read: nothing that might be about one is recalled
   // (fails closed, like episode quotes). Facts, threads and jokes alike.
@@ -492,6 +490,7 @@ export async function loadRecallSnapshot(
     facts,
     followUps,
     insideJokes,
+    ...(ontologySnapshot && { ontologySnapshot }),
     ...(rareWordsEnabled() && { wordWeights: rareWordWeights(facts) }),
     ...(inCallSupersessionEnabled(env) && { inCallOverlay: createInCallOverlay() }),
   };

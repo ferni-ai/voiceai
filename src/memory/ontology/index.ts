@@ -239,6 +239,24 @@ export {
 } from './adapters/firestore/graph-store.js';
 
 export {
+  normalizeToCanonicalDomain,
+  personaCanSeeDomain,
+  toOntologyDomain,
+  type CanonicalLifeDomain,
+} from './domain/canonical-domains.js';
+
+export {
+  ingestExtractionToOntology,
+  type ExtractionOntologyPayload,
+  type OntologyIngestCounts,
+} from './use-cases/ontology-ingest-bridge.js';
+
+export {
+  computeOntologyTurnSignals,
+  type ComputedOntologyTurnSignals,
+} from './use-cases/turn-signals.js';
+
+export {
   firestoreOntologyPredictionStore,
   ontologyPredictionDoc,
   ontologyPredictionsCollection,

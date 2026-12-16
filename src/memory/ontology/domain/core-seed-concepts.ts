@@ -188,7 +188,7 @@ const CORE_SEED_PART_B: readonly SeedSpec[] = [
     slug: 'pet-companionship',
     displayName: 'Pet Companionship',
     description: 'Beloved animal companion bringing daily routine and warmth.',
-    coreEntityType: 'artifact',
+    coreEntityType: 'pet',
     defaultDomain: 'general',
     relations: [
       rel('is_a', 'relationship', 0.8),
@@ -205,7 +205,7 @@ const CORE_SEED_PART_B: readonly SeedSpec[] = [
     slug: 'life-stressor',
     displayName: 'Life Stressor',
     description: 'Recurring or acute pressure taxing energy, mood, or capacity.',
-    coreEntityType: 'habit_pattern',
+    coreEntityType: 'stressor_trigger',
     defaultDomain: 'health',
     defaultSensitivity: 'let_them_lead',
     relations: [rel('opposes', 'mental-wellbeing', 0.85)],
@@ -215,7 +215,7 @@ const CORE_SEED_PART_B: readonly SeedSpec[] = [
     slug: 'burnout-risk',
     displayName: 'Burnout Risk',
     description: 'Compounding exhaustion from prolonged overextension and low recovery.',
-    coreEntityType: 'habit_pattern',
+    coreEntityType: 'stressor_trigger',
     defaultDomain: 'health',
     defaultSensitivity: 'let_them_lead',
     relations: [

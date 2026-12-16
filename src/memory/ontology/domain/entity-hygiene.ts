@@ -21,6 +21,15 @@ export const CORE_ENTITY_TYPES = [
   'value',
   'habit_pattern',
   'artifact',
+  'project',
+  'preference',
+  'decision',
+  'skill',
+  'stressor_trigger',
+  'health_metric',
+  'financial_account',
+  'belief_boundary',
+  'pet',
 ] as const;
 export type CoreEntityType = (typeof CORE_ENTITY_TYPES)[number];
 const CORE_TYPE_SET: ReadonlySet<string> = new Set(CORE_ENTITY_TYPES);

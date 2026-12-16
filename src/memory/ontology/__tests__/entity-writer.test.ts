@@ -129,7 +129,7 @@ describe('ONTOLOGY_CORE flag-off no-op & safety gates', () => {
 });
 
 describe('entity CRUD, Unicode resolution & openLabels over Firestore adapter', () => {
-  it('creates and reads back all 10 CoreEntityTypes under bogle_users/{uid}/ontology_entities', async () => {
+  it('creates and reads back all 19 CoreEntityTypes under bogle_users/{uid}/ontology_entities', async () => {
     const { store, docs } = liveFirestore();
     const fixtures: ReadonlyArray<[CoreEntityType, string]> = [
       ['self', 'Sam Rivera'],
@@ -141,7 +141,16 @@ describe('entity CRUD, Unicode resolution & openLabels over Firestore adapter', 
       ['commitment', 'Call Mia on Sunday'],
       ['value', 'Family presence'],
       ['habit_pattern', 'Evening stretch'],
-      ['artifact', 'Biscuit'],
+      ['artifact', 'Quarterly Deck'],
+      ['project', 'Ferni Ontology v2'],
+      ['preference', 'Morning deep work'],
+      ['decision', 'Move to async standups'],
+      ['skill', 'Systems architecture'],
+      ['stressor_trigger', 'Back-to-back afternoon meetings'],
+      ['health_metric', 'Sleep duration 6h'],
+      ['financial_account', 'Vanguard Index Fund'],
+      ['belief_boundary', 'No work Slack after 8pm'],
+      ['pet', 'Biscuit'],
     ];
 
     const results = await Promise.all(

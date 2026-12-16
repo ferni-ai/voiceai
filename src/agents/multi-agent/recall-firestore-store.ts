@@ -7,6 +7,11 @@
 
 import type { VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
 import { snapshotTopics } from '../../memory/recall/forget-every-reader.js';
+import {
+  firestoreOntologyEntityStore,
+  firestoreOntologyGraphStore,
+  ontologyCoreEnabled,
+} from '../../memory/ontology/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
 /** Reads the collections the live pipeline writes. Plain queries, but for nearest (a vector index). */
@@ -63,5 +68,19 @@ export const firestoreRecallStore: VectorRecallStore = {
       .limit(5)
       .get();
     return snap.docs.map((d) => d.data());
+  },
+  async ontologySnapshot(userId) {
+    if (!ontologyCoreEnabled()) return undefined;
+    const db = getFirestoreDb();
+    if (!db) return undefined;
+    const entityStore = firestoreOntologyEntityStore(db);
+    const graphStore = firestoreOntologyGraphStore(db);
+    const [entities, edges, hyperedges] = await Promise.all([
+      entityStore.listByUser(userId, { limit: 150 }).catch(() => []),
+      graphStore.listEdges(userId, { limit: 200 }).catch(() => []),
+      graphStore.listHyperedges(userId, { limit: 100 }).catch(() => []),
+    ]);
+    if (entities.length === 0 && edges.length === 0 && hyperedges.length === 0) return undefined;
+    return { entities, edges, hyperedges };
   },
 };

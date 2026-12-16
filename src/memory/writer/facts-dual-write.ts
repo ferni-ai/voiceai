@@ -99,9 +99,20 @@ const DYNAMIC_KEYS: ReadonlyArray<[RegExp, FactAttribute | 'contact' | 'now']> =
   [/^(employer|company|works_at|workplace)$/, 'employer'],
   [/^(job|role|occupation|profession|job_title|title|position)$/, 'role'],
   [/^(relation|relationship|relationship_to_user)$/, 'relation'],
+  [/^(relationship_status|marital_status|partner_status)$/, 'relationship_status'],
+  [/^(living_situation|household|roommates|housing)$/, 'living_situation'],
+  [/^(school|university|college|alma_mater|major|degree)$/, 'school'],
   [/^(pet|pets|pet_name)$/, 'pet'],
-  [/^(health|medical|condition|diagnosis|illness|injury|health_condition)$/, 'health_note'],
-  [/^(goal|goals|aspiration)$/, 'goal'],
+  [/^(health|medical|condition|diagnosis|illness|injury|health_condition|sleep|medication)$/, 'health_note'],
+  [/^(money|finance|financial|budget|income|salary|debt|savings|investment|bill|subscription)$/, 'money_note'],
+  [/^(goal|goals|aspiration|objective|okr)$/, 'goal'],
+  [/^(value|values|core_value|principle|boundary)$/, 'value'],
+  [/^(commitment|promise|pledge|obligation|deadline)$/, 'commitment'],
+  [/^(habit|habits|routine|ritual|practice)$/, 'habit'],
+  [/^(event_state|milestone_state|project_status)$/, 'event_state'],
+  [/^(coping|coping_pattern|trigger|stressor|stress_response)$/, 'coping_pattern'],
+  [/^(sensitivity|sensitive_topic|do_not_bring_up)$/, 'sensitivity'],
+  [/^(preference|likes|dislikes|favorite|favourite)$/, 'preference'],
 ];
 
 /** A dynamic_facts document (id `factId`) as written by deep extraction, as one facts-store op. */
@@ -145,7 +156,11 @@ export function mapDynamicFact(
       sourceKey: key(`${sessionId}:${factId}`),
       sourceEpisodeId: episodeId,
       confidence: confidence(doc.confidence),
-      sensitive: attribute === 'health_note',
+      sensitive:
+        attribute === 'health_note' ||
+        attribute === 'money_note' ||
+        attribute === 'sensitivity' ||
+        attribute === 'coping_pattern',
       at,
       ...(validFrom ? { validFrom } : {}),
       ...(validTo ? { validTo } : {}),
@@ -194,7 +209,10 @@ export interface WorldFactShape {
 // prettier-ignore
 const WORLD_ATTRIBUTES: Readonly<Record<string, FactAttribute>> = {
   location: 'city', job: 'employer', role: 'role', health: 'health_note', goal: 'goal',
-  status: 'other', relationship: 'other', school: 'other',
+  status: 'event_state', relationship: 'relationship_status', school: 'school',
+  living_situation: 'living_situation', money: 'money_note', finance: 'money_note',
+  value: 'value', commitment: 'commitment', habit: 'habit',
+  coping_pattern: 'coping_pattern', sensitivity: 'sensitivity', preference: 'preference',
 };
 
 /** A world_facts fact as written by the ingest, as facts-store ops (its relation is one too). */
@@ -232,7 +250,11 @@ export function mapWorldFact(f: WorldFactShape): MappedFact[] {
       ...base, attribute, sourceKey: key(f.id), validFrom: f.validFrom ?? f.validAt,
       ...(validTo ? { validTo } : {}),
       value: attribute === 'other' ? `${f.attribute}: ${f.value}` : f.value,
-      sensitive: attribute === 'health_note',
+      sensitive:
+        attribute === 'health_note' ||
+        attribute === 'money_note' ||
+        attribute === 'sensitivity' ||
+        attribute === 'coping_pattern',
     } });
   }
   if (f.relation && subjectId !== 'self') {
@@ -274,13 +296,19 @@ export async function dualWriteFacts(
     const db = deps.getDb();
     if (!db) return null;
     const propose = deps.propose ?? proposeFact;
+    const claimV2On = await on('ONTOLOGY_CLAIM_V2');
+    const proposeEnv: Env = {
+      ...(deps.env ?? process.env),
+      MEMORY_FACTS: 'on',
+      ...(claimV2On ? { ONTOLOGY_CLAIM_V2: 'on' } : {}),
+    };
     const counts: Counts = Object.fromEntries(OUTCOMES.map((o) => [o, 0]));
     for (const m of mapped.slice(0, MAX_PER_RUN)) {
       // One rejected fact never stops the rest.
       const r: ProposeResult | null | 'skipped' =
         m.op === 'noop'
           ? 'skipped'
-          : await propose(db, userId, m.proposal, { MEMORY_FACTS: 'on' }).catch(() => null);
+          : await propose(db, userId, m.proposal, proposeEnv).catch(() => null);
       counts[r === 'skipped' ? r : !r ? 'failed' : r.ok ? r.op : 'refused']++;
     }
     log.info({ userId, extractor, ...counts }, 'FACTS_DUAL_WRITE');

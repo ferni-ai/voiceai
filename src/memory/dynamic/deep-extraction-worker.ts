@@ -28,6 +28,12 @@ import { extractionMoment } from './extraction-moment.js';
 import { callerBackedFacts } from './refine-caller-backed.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';
 import { dualWriteFacts, mapDynamicFacts } from '../writer/facts-dual-write.js';
+import {
+  firestoreOntologyEntityStore,
+  firestoreOntologyGraphStore,
+  ingestExtractionToOntology,
+  ontologyCoreEnabled,
+} from '../ontology/index.js';
 import { personFlagOn } from '../../config/person-flag.js';
 import type { DeepExtractionBatchOptions } from './deep-extraction-batch.js';
 import {
@@ -576,21 +582,27 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
       await this.persistToVectorStore(userId, result, job, timestamp);
       const toFacts = () => mapDynamicFacts(written, job.sessionId, result.relationships);
       await dualWriteFacts(userId, 'dynamic_facts', toFacts, { getDb: () => db }); // never throws
+      if (ontologyCoreEnabled()) {
+        const ontoPayload = {
+          sessionId: job.sessionId,
+          entities: result.entities,
+          relationships: result.relationships,
+          categories: result.categories,
+          timestamp: new Date(timestamp),
+        };
+        await ingestExtractionToOntology(
+          firestoreOntologyEntityStore(db),
+          firestoreOntologyGraphStore(db),
+          userId,
+          ontoPayload
+        ).catch((err) => this.log.warn({ error: String(err), userId }, 'Ontology ingest skipped'));
+      }
     } catch (error) {
       this.log.error({ error: String(error), userId }, 'Failed to persist extraction');
     }
   }
 
-  /**
-   * Persist extracted entities and facts to the vector store for semantic search.
-   * This enables "Better Than Human" memory - context builders can find relevant
-   * memories by semantic similarity, not just exact match.
-   *
-   * 🧠 MEMORY FIX (January 2026): This was the missing link!
-   * - Firestore collections stored raw data (worked)
-   * - But vector store was empty (no semantic search possible)
-   * - Context builders returned [] because nothing to search
-   */
+  /** Persist extracted entities and facts to the vector store for semantic search. */
   private async persistToVectorStore(
     userId: string,
     result: ExtractionResult,
@@ -633,10 +645,7 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
     }
   }
 
-  // ============================================================================
   // HELPERS
-  // ============================================================================
-
   private async getGeminiModel(): Promise<unknown | null> {
     try {
       const { getExtractionModel } = await import('../../config/gemini-config.js');
@@ -711,37 +720,24 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
     return Math.min(score, 1);
   }
 
-  // ============================================================================
   // PUBLIC API
-  // ============================================================================
-
   public getStats(): ExtractionStats {
     return { ...this.extractionStats };
   }
-
   public getQueueDepth(): number {
     return this.jobQueue.length;
   }
-
   public isRunning(): boolean {
     return this.running;
   }
 }
 
-// ============================================================================
 // SINGLETON
-// ============================================================================
-
 let workerInstance: DeepExtractionWorker | null = null;
-
 export function getDeepExtractionWorker(): DeepExtractionWorker {
-  if (!workerInstance) {
-    workerInstance = new DeepExtractionWorker();
-  }
+  if (!workerInstance) workerInstance = new DeepExtractionWorker();
   return workerInstance;
 }
-
 export function startDeepExtractionWorker(): void {
-  const worker = getDeepExtractionWorker();
-  worker.start();
+  getDeepExtractionWorker().start();
 }
