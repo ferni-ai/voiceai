@@ -4,6 +4,7 @@ import { STAGGER } from '../config/animation-constants.js';
 import { formatDate as formatLocaleDate, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { apiGet } from '../utils/api.js';
+import { escapeHtml } from './trust-dashboard-data.js';
 
 export async function fetchConversationSessionDetail(
   sessionId: string
@@ -54,9 +55,7 @@ export interface ConversationSessionDetail {
 }
 
 export function escapeHistoryHtml(text: string): string {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  return escapeHtml(text);
 }
 
 export function formatHistoryDuration(minutes: number): string {
@@ -93,7 +92,7 @@ export function renderHistorySessionCard(
     <article class="history__session ${isFavorite ? 'history__session--favorite' : ''}" data-session="${escapeHistoryHtml(session.id)}" style="--session-delay: ${delay}ms">
       <div class="history__session-header">
         <div class="history__session-persona ${isFavorite ? 'history__session-persona--favorite' : ''}" data-persona="${escapeHistoryHtml(session.personaId)}">
-          ${session.personaName.slice(0, 2).toUpperCase()}
+          ${escapeHistoryHtml(session.personaName.slice(0, 2).toUpperCase())}
           ${isFavorite ? `<span class="history__favorite-badge" title="${t('conversationHistory.yourFavorite')}">★</span>` : ''}
         </div>
         <div class="history__session-meta">

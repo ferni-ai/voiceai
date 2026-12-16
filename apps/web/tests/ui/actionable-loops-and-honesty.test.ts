@@ -213,6 +213,11 @@ describe('Conversation History click, continue, and empty state CTA', () => {
       )
     );
 
+    // Collapsing and re-expanding a cached session must NOT re-fetch GET /api/conversations/:id
+    document.querySelector<HTMLElement>('.history__session[data-session="s1"]')?.click();
+    document.querySelector<HTMLElement>('.history__session[data-session="s1"]')?.click();
+    expect(onSessionClick).toHaveBeenCalledTimes(1);
+
     const started = vi.fn();
     window.addEventListener('ferni:start-conversation', started);
     try {
@@ -237,22 +242,75 @@ describe('Conversation History click, continue, and empty state CTA', () => {
     expect(cta?.textContent).toContain('Talk to Ferni');
     ui.destroy();
   });
+
+  it('escapes quotes in HTML attributes and avatar initials in conversation-history-detail', async () => {
+    const { renderHistorySessionCard } = await import(
+      '../../src/ui/conversation-history-detail.js'
+    );
+    const hostileAttr = '"><img src=x onerror="alert(1)">';
+    const hostileName = '<img src=x onerror="alert(2)">';
+    const wrap = document.createElement('div');
+    wrap.innerHTML = renderHistorySessionCard(
+      {
+        id: hostileAttr,
+        date: new Date().toISOString(),
+        personaId: hostileAttr,
+        personaName: hostileName,
+        duration: 5,
+        messageCount: 2,
+        insights: [hostileAttr],
+        highlights: [],
+        topicsDiscussed: [hostileAttr],
+      },
+      0,
+      {}
+    );
+    expect(wrap.querySelector('img')).toBeNull();
+    const article = wrap.querySelector('.history__session');
+    expect(article?.getAttribute('data-session')).toBe(hostileAttr);
+    expect(wrap.querySelector('.history__session-persona')?.textContent?.trim()).toBe('<I');
+  });
 });
 
 describe('Your Day voice reminders', () => {
-  it('gracefully ignores 404 from /api/reminders and supports Done / Remove actions', async () => {
-    const { fetchHubData } = await import('../../src/ui/ferni-hub-data.js');
+  it('skips /api/reminders when /api/capabilities lacks reminders:true, fetches when enabled, and uses PATCH/DELETE', async () => {
+    const { fetchHubData, resetRemindersCapabilityCache } = await import(
+      '../../src/ui/ferni-hub-data.js'
+    );
     const { bindReminderActions, renderRemindersSection } = await import(
       '../../src/ui/hub-reminders.ui.js'
     );
 
+    resetRemindersCapabilityCache();
     api.apiGet.mockImplementation(async (path: string) => {
-      if (path === '/api/reminders') return { ok: false, status: 404, error: 'not found' };
+      if (path === '/api/capabilities') {
+        return { ok: true, status: 200, data: { success: true, promisesPanel: true } };
+      }
       return { ok: true, status: 200, data: { items: [], threads: [], results: [] } };
     });
-    const load = await fetchHubData();
-    expect(load.state).toBe('empty');
-    if (load.state !== 'error') expect(load.data.reminders).toEqual([]);
+    const loadOff = await fetchHubData();
+    expect(loadOff.state).toBe('empty');
+    expect(api.apiGet).not.toHaveBeenCalledWith(
+      '/api/reminders',
+      expect.anything(),
+      expect.anything()
+    );
+
+    // When /api/capabilities explicitly reports reminders: true, /api/reminders is fetched
+    resetRemindersCapabilityCache();
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === '/api/capabilities') {
+        return { ok: true, status: 200, data: { success: true, reminders: true } };
+      }
+      if (path === '/api/reminders') {
+        return { ok: true, status: 200, data: { reminders: [{ id: 'r0', message: 'Stretch' }] } };
+      }
+      return { ok: true, status: 200, data: { items: [], threads: [], results: [] } };
+    });
+    const loadOn = await fetchHubData();
+    expect(loadOn.state).toBe('ready');
+    if (loadOn.state !== 'error') expect(loadOn.data.reminders).toHaveLength(1);
+    resetRemindersCapabilityCache();
 
     const wrap = document.createElement('div');
     wrap.innerHTML = renderRemindersSection(
@@ -265,11 +323,13 @@ describe('Your Day voice reminders', () => {
     document.body.appendChild(wrap);
     bindReminderActions(wrap);
 
-    api.apiPost.mockResolvedValue({ ok: true, status: 200, data: {} });
+    api.apiPatch.mockResolvedValue({ ok: true, status: 200, data: {} });
     api.apiDelete.mockResolvedValue({ ok: true, status: 200, data: {} });
 
     wrap.querySelector<HTMLButtonElement>('[data-reminder-action="complete"][data-reminder-id="r1"]')?.click();
-    await vi.waitFor(() => expect(api.apiPost).toHaveBeenCalledWith('/api/reminders/r1/complete'));
+    await vi.waitFor(() =>
+      expect(api.apiPatch).toHaveBeenCalledWith('/api/reminders/r1', { status: 'completed' })
+    );
     await vi.waitFor(() => expect(wrap.querySelector('[data-reminder-id="r1"]')).toBeNull());
 
     wrap.querySelector<HTMLButtonElement>('[data-reminder-action="remove"][data-reminder-id="r2"]')?.click();
@@ -385,6 +445,40 @@ describe('Team Insights honesty, brand compliance, and actions', () => {
     await vi.waitFor(() =>
       expect(api.apiPost).toHaveBeenCalledWith('/api/team-insights/acknowledge/ti-1')
     );
+
+    // Quote-safe attribute & avatar-initial XSS regression test
+    const hostileId = '"><img src=x onerror="alert(1)">';
+    const hostileSource = '<img src=x onerror="alert(2)">';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            insights: [
+              {
+                id: hostileId,
+                source: hostileSource,
+                category: 'habit_pattern',
+                content: hostileId,
+                summary: hostileId,
+                priority: 'normal',
+                createdAt: Date.now(),
+              },
+            ],
+            discoveries: [],
+            teamStatus: null,
+          }),
+          { status: 200 }
+        )
+      )
+    );
+    await mod.teamInsightsUI.refresh();
+    const list = document.querySelector('.team-insights-list');
+    expect(list?.querySelector('img')).toBeNull();
+    expect(list?.querySelector('.team-insight-card')?.getAttribute('data-insight-id')).toBe(
+      hostileId
+    );
+    expect(list?.querySelector('.insight-avatar-initial')?.textContent).toBe('<');
     mod.disposeTeamInsightsUI();
   });
 });

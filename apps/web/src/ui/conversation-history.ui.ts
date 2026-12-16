@@ -329,8 +329,6 @@ class ConversationHistoryUI {
           this.loadingDetailId = null;
         }
       }
-    } else if (this.callbacks.onSessionClick) {
-      void this.callbacks.onSessionClick(sessionId);
     }
 
     this.updateExpandedSessionDom();

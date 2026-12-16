@@ -8,6 +8,7 @@ import { toast } from './whisper.ui.js';
 import { formatRelativeTime, t, tIfComplete } from '../i18n/index.js';
 import { openAuthedWebSocket } from '../services/authed-websocket.service.js';
 import { bindTeamInsightCardActions } from './team-insights-actions.js';
+import { escapeHtml } from './trust-dashboard-data.js';
 
 const log = createLogger('TeamInsightsUI');
 
@@ -567,7 +568,7 @@ function renderInsightsList(): void {
       return `
         <article class="team-insight-card ${priorityClass} ${newClass}" data-insight-id="${escapeHtml(insight.id)}" style="--stagger-delay: ${index * 60}ms;">
           <div class="insight-avatar" style="background: ${style.color};">
-            <span class="insight-avatar-initial">${initial}</span>
+            <span class="insight-avatar-initial">${escapeHtml(initial)}</span>
             <span class="insight-avatar-pulse"></span>
           </div>
           <div class="insight-bubble">
@@ -1573,12 +1574,6 @@ export function disposeTeamInsightsUI(): void {
 
 function capitalize(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
-}
-
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }
 
 // ============================================================================

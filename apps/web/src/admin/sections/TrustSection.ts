@@ -44,7 +44,7 @@ interface TrustEvent {
  */
 function renderTrustUnavailable(label: string, reason: string, asCard = false): string {
   const cls = asCard ? 'admin-card trust-unavailable' : 'trust-unavailable';
-  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn" data-action="refresh">Retry</button></div>`;
+  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn" data-action="retry-section">Retry</button></div>`;
 }
 
 function renderTrustMetrics(metrics: TrustMetrics | Unavailable): string {

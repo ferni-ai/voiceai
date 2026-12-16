@@ -732,14 +732,16 @@ export async function init(): Promise<void> {
   ];
 }
 
-function renderAnalyticsUnavailable(status?: number): void {
-  const reason = `Analytics ${unavailableReason(status)}`;
+function showStatusBanner(reasons: string[]): void {
   const banner = document.getElementById('business-metrics-status');
-  if (banner) {
-    banner.hidden = false;
-    banner.innerHTML = `${renderUnavailable(reason)}<button type="button" class="btn-secondary" data-bm-retry>Retry</button>`;
-    banner.querySelector('[data-bm-retry]')?.addEventListener('click', () => void refresh());
-  }
+  if (!banner) return;
+  if (reasons.length === 0) { banner.hidden = true; banner.innerHTML = ''; return; }
+  banner.hidden = false;
+  banner.innerHTML = `${renderUnavailable(reasons.join(' · '))}<button type="button" class="btn-secondary" data-bm-retry>Retry</button>`;
+  banner.querySelector('[data-bm-retry]')?.addEventListener('click', () => void refresh());
+}
+
+function renderAnalyticsUnavailable(reason: string): void {
   const emptyHtml = `<div class="empty-state" role="status">${renderUnavailable(reason)}</div>`;
   const personasEl = document.getElementById('top-personas');
   if (personasEl) personasEl.innerHTML = emptyHtml;
@@ -751,14 +753,19 @@ function renderAnalyticsUnavailable(status?: number): void {
 
 export async function refresh(): Promise<void> {
   const [analyticsRes, subscriptionRes] = await Promise.all([fetchAnalytics(), fetchSubscriptionMetrics()]);
-  const banner = document.getElementById('business-metrics-status');
-  if (analyticsRes.data) {
-    if (banner) { banner.hidden = true; banner.innerHTML = ''; }
-    updateUI(analyticsRes.data);
-  } else {
-    renderAnalyticsUnavailable(analyticsRes.status);
+  const reasons: string[] = [];
+  if (analyticsRes.data) { updateUI(analyticsRes.data); } else {
+    const r = `Analytics ${unavailableReason(analyticsRes.status)}`;
+    reasons.push(r);
+    renderAnalyticsUnavailable(r);
   }
-  if (subscriptionRes.data) updateSubscriptionUI(subscriptionRes.data);
+  if (subscriptionRes.data) { updateSubscriptionUI(subscriptionRes.data); } else {
+    const r = `Subscription metrics ${unavailableReason(subscriptionRes.status)}`;
+    reasons.push(r);
+    const eventsEl = document.getElementById('subscription-events');
+    if (eventsEl) eventsEl.innerHTML = `<div class="empty-state" role="status">${renderUnavailable(r)}</div>`;
+  }
+  showStatusBanner(reasons);
 }
 
 export function cleanup(): void {

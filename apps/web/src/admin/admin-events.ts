@@ -1020,7 +1020,7 @@ async function handleAdminClick(e: Event): Promise<void> {
   const quickAction = target.closest('[data-action]');
   if (quickAction) {
     const action = quickAction.getAttribute('data-action');
-    if (action && !['edit', 'preview-voice', 'toggle'].includes(action)) {
+    if (action && !['edit', 'preview-voice', 'toggle', 'retry-section'].includes(action)) {
       e.preventDefault();
       await runQuickAction(action);
       return;

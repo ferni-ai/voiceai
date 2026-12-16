@@ -64,6 +64,8 @@ describe('Admin Portal honest error states', () => {
     expect(text).toContain('unavailable (HTTP 503)');
     expect(text).toContain('Retry');
     expect(text).not.toContain('100%');
+    expect(html).toContain('data-action="retry-section"');
+    expect(html).not.toContain('data-action="refresh"');
   });
 
   it('EvalOpsSection renders Unavailable + Retry instead of fake zeros on API failure', async () => {
@@ -111,10 +113,16 @@ describe('Admin Portal honest error states', () => {
     expect(document.getElementById('top-personas')?.textContent).not.toContain('Loading...');
     expect(document.getElementById('hour-chart')?.textContent).not.toContain('Loading...');
     expect(document.getElementById('breakdown-summary')?.textContent).not.toContain('Loading...');
+    expect(document.getElementById('subscription-events')?.textContent).toContain(
+      'Subscription metrics unavailable (HTTP 503)'
+    );
+    expect(document.getElementById('subscription-events')?.textContent).not.toContain(
+      'No recent events'
+    );
     mod.cleanup();
   });
 
-  it('experiments-dashboard.html has no hardcoded 247 sample fallback on API failure', () => {
+  it('experiments-dashboard.html script parses cleanly with zero SyntaxError and uses .refresh-btn on Retry', () => {
     const html = readFileSync(
       resolve(__dirname, '../../public/experiments-dashboard.html'),
       'utf8'
@@ -123,6 +131,11 @@ describe('Admin Portal honest error states', () => {
     expect(html).not.toContain('totalUsers: 247');
     expect(html).toContain('Experiments unavailable');
     expect(html).toContain('showError(');
+    expect(html).toContain('class="refresh-btn"');
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1]!)).not.toThrow();
   });
 });
 
@@ -146,9 +159,18 @@ describe('Admin Portal event payloads (admin-events.ts)', () => {
     portal.innerHTML = `
       <button data-action="run-suite">Run Suite</button>
       <button data-action="quick-check">Quick Check</button>
+      <button data-action="retry-section">Retry</button>
     `;
     document.body.appendChild(portal);
     initAdminEvents();
+
+    // Clicking retry-section must NOT fire POST /api/v1/admin/flags/reload
+    portal.querySelector<HTMLButtonElement>('[data-action="retry-section"]')?.click();
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/v1/admin/flags/reload',
+      expect.anything()
+    );
 
     portal.querySelector<HTMLButtonElement>('[data-action="run-suite"]')?.click();
     await vi.waitFor(() =>

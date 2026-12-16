@@ -18,6 +18,41 @@ export const LOAD_DEADLINE_MS = 9000;
 
 // One attempt each, bounded, so three parallel reads finish inside the deadline
 const ROUTE_OPTIONS = { maxRetries: 0, timeout: 8000 };
+const CAPABILITY_OPTIONS = { maxRetries: 0, timeout: 4000 } as const;
+
+let cachedRemindersSupport: boolean | null = null;
+let inflightRemindersSupport: Promise<boolean> | null = null;
+
+/** Reset cached reminders capability (used by tests). */
+export function resetRemindersCapabilityCache(): void {
+  cachedRemindersSupport = null;
+  inflightRemindersSupport = null;
+}
+
+/**
+ * Checks whether the API server explicitly exposes GET /api/reminders via GET /api/capabilities.
+ * Only calls /api/reminders when `reminders === true`, preventing 404s when not yet rolled out.
+ */
+async function serverSupportsReminders(): Promise<boolean> {
+  if (cachedRemindersSupport !== null) return cachedRemindersSupport;
+  inflightRemindersSupport ??= apiGet<{ reminders?: unknown }>(
+    '/api/capabilities',
+    undefined,
+    CAPABILITY_OPTIONS
+  )
+    .then((res) => {
+      if (res.ok && res.data && typeof res.data === 'object') {
+        cachedRemindersSupport = res.data.reminders === true;
+        return cachedRemindersSupport;
+      }
+      return false;
+    })
+    .catch(() => false)
+    .finally(() => {
+      inflightRemindersSupport = null;
+    });
+  return inflightRemindersSupport;
+}
 
 export interface BackgroundResult {
   id: string;
@@ -141,12 +176,18 @@ async function readRoutes(userId: string): Promise<HubLoad> {
       { userId, status: 'active', limit: '8' },
       ROUTE_OPTIONS
     ),
-    // Gracefully optional: voice reminders never fail the hub if empty or rolling out
-    apiGet<Record<string, unknown>>(
-      '/api/reminders',
-      { status: 'pending', limit: '10' },
-      ROUTE_OPTIONS
-    ).catch(() => null),
+    // Only query /api/reminders when /api/capabilities explicitly reports reminders === true
+    serverSupportsReminders()
+      .then((supported) =>
+        supported
+          ? apiGet<Record<string, unknown>>(
+              '/api/reminders',
+              { status: 'pending', limit: '10' },
+              ROUTE_OPTIONS
+            ).catch(() => null)
+          : null
+      )
+      .catch(() => null),
   ]);
 
   const responses = [results, threads, tracked];

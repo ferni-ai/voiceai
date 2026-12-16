@@ -732,7 +732,6 @@
     
     async function loadData() {
       try {
-      try {
         const data = await fetchExperimentData();
         renderSummary(data.summary);
         renderExperiments(data.experiments);
@@ -991,7 +990,7 @@
           </svg>
           <h3>Experiments unavailable${detail}</h3>
           <p>Unable to reach the experiments API. No sample data is shown.</p>
-          <button type="button" class="btn btn-secondary" style="margin-top: var(--space-4);" onclick="loadData()">Retry</button>
+          <button type="button" class="refresh-btn" style="margin: var(--space-4) auto 0;" onclick="loadData()">Retry</button>
         </div>
       `;
     }
@@ -1001,9 +1000,12 @@
     // ================================================================
     
     function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
+      return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
     
     // ================================================================

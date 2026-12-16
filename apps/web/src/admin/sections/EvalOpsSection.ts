@@ -41,7 +41,7 @@ interface DimensionAverages {
 
 function renderEvalUnavailable(label: string, reason: string, asCard = false): string {
   const cls = asCard ? 'admin-card evalops-unavailable' : 'evalops-unavailable';
-  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn" data-action="refresh">Retry</button></div>`;
+  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn" data-action="retry-section">Retry</button></div>`;
 }
 
 function renderEvalMetrics(metrics: EvalMetrics | Unavailable): string {

@@ -1,7 +1,7 @@
 /** Voice Reminders section for Your Day (Ferni Hub). */
 
 import { t } from '../i18n/index.js';
-import { apiDelete, apiPost } from '../utils/api.js';
+import { apiDelete, apiPatch } from '../utils/api.js';
 import type { VoiceReminder } from './ferni-hub-data.js';
 import { getTrackedIcon, SECTION_ICONS } from './icons/hub-icons.js';
 import { escapeHtml } from './trust-dashboard-data.js';
@@ -61,9 +61,7 @@ export function bindReminderActions(container: HTMLElement): void {
       const encoded = encodeURIComponent(id);
       const req =
         action === 'complete'
-          ? apiPost(`/api/reminders/${encoded}/complete`).then((res) =>
-              res.status === 404 ? apiDelete(`/api/reminders/${encoded}`) : res
-            )
+          ? apiPatch(`/api/reminders/${encoded}`, { status: 'completed' })
           : apiDelete(`/api/reminders/${encoded}`);
       void req.then((res) => {
         if (res.ok) {

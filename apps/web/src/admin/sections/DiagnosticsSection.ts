@@ -50,7 +50,7 @@ interface ServiceHealth {
 
 function renderUnavailableBlock(label: string, reason: string, asCard = false): string {
   const cls = asCard ? 'admin-card diagnostics-unavailable' : 'diagnostics-unavailable';
-  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn diagnostics-retry-btn" data-action="refresh">Retry</button></div>`;
+  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn diagnostics-retry-btn" data-action="retry-section">Retry</button></div>`;
 }
 
 function renderMetricsBlock(metrics: HandoffMetrics | Unavailable): string {
