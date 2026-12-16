@@ -12,6 +12,16 @@ import type { IncomingMessage, ServerResponse } from 'http';
 
 import { flagOn } from '../../../config/env-flag.js';
 import {
+  buildWhatsAppOutboundPayload,
+  verifyMetaWebhookSignature,
+} from '../../../services/messaging/whatsapp-adapter.js';
+import { sendWhatsAppCloudMessage } from '../../../services/messaging/whatsapp-cloud-client.js';
+import {
+  createWorkplaceAction,
+  searchWorkplace,
+  type WorkplaceProvider,
+} from '../../../services/workplace/index.js';
+import {
   computeMessagingActionHash,
   dispatchGuardedMessagingAction,
   routeInboundChannelMessage,
@@ -215,10 +225,35 @@ async function handleMessagingRoutes(
   if (!pathname.startsWith('/api/ambient-mode/messaging/')) return false;
   if (!flagOn('MESSAGING_WHATSAPP_RCS')) return false;
 
+  if (pathname === '/api/ambient-mode/messaging/inbound' && req.method === 'GET') {
+    const parsedUrl = new URL(req.url ?? pathname, 'http://localhost');
+    const mode = parsedUrl.searchParams.get('hub.mode');
+    const token = parsedUrl.searchParams.get('hub.verify_token');
+    const challenge = parsedUrl.searchParams.get('hub.challenge') ?? '';
+    const expected = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+    if (mode === 'subscribe' && expected && token === expected) {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(challenge);
+      return true;
+    }
+    sendJson(res, 403, { error: 'Invalid webhook verify token' });
+    return true;
+  }
+
   if (pathname === '/api/ambient-mode/messaging/inbound' && req.method === 'POST') {
     const body = await parseJsonBody(req);
+    const appSecret = process.env.WHATSAPP_APP_SECRET;
+    if (appSecret) {
+      const sigHdr = req.headers['x-hub-signature-256'];
+      const sig = Array.isArray(sigHdr) ? sigHdr[0] : sigHdr;
+      if (!verifyMetaWebhookSignature(JSON.stringify(body ?? {}), sig, appSecret)) {
+        sendJson(res, 401, { error: 'Invalid Meta webhook signature' });
+        return true;
+      }
+    }
     const channel: MessagingChannel = body?.channel === 'rcs' ? 'rcs' : 'whatsapp';
-    const result = routeInboundChannelMessage(channel, body?.payload);
+    const payload = body?.payload ?? body;
+    const result = routeInboundChannelMessage(channel, payload);
     sendJson(res, result.status === 'routed' ? 200 : 400, result);
     return true;
   }
@@ -231,20 +266,96 @@ async function handleMessagingRoutes(
       return true;
     }
     const proof = body?.approvalProof as MessagingApprovalProof | null | undefined;
+    const expectedHash = computeMessagingActionHash(request);
     const executor: GuardedActionExecutor = {
       async execute(reqItem) {
+        const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+        const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
+        if (
+          reqItem.channel === 'whatsapp' &&
+          reqItem.recipient &&
+          phoneNumberId &&
+          accessToken &&
+          proof?.payloadHash
+        ) {
+          const outbound = buildWhatsAppOutboundPayload(
+            reqItem.recipient,
+            reqItem.summary,
+            proof.payloadHash
+          );
+          const sent = await sendWhatsAppCloudMessage({
+            phoneNumberId,
+            accessToken,
+            payload: outbound,
+          });
+          if (!sent.ok) throw new Error(sent.error ?? 'whatsapp_send_failed');
+          return;
+        }
         log.info(
           { channel: reqItem.channel, actionId: reqItem.actionId },
           'Accepted guarded messaging execution'
         );
       },
     };
-    const expectedHash = computeMessagingActionHash(request);
     const result = await dispatchGuardedMessagingAction(request, proof, executor);
     sendJson(res, result.executed ? 200 : 202, { ...result, expectedHash });
     return true;
   }
 
+  return false;
+}
+
+async function handleWorkplaceRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  userId: string
+): Promise<boolean> {
+  if (!pathname.startsWith('/api/ambient-mode/workplace/')) return false;
+  if (!userId) {
+    sendJson(res, 401, { error: 'Sign in required' });
+    return true;
+  }
+  if (pathname === '/api/ambient-mode/workplace/search' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const provider = body?.provider as WorkplaceProvider | undefined;
+    const query = typeof body?.query === 'string' ? body.query.trim() : '';
+    const token = typeof body?.accessToken === 'string' ? body.accessToken : null;
+    if (!provider || !query) {
+      sendJson(res, 400, { error: 'Missing provider or query' });
+      return true;
+    }
+    const result = await searchWorkplace({
+      provider,
+      accessToken: token,
+      query,
+      jiraCloudHost: typeof body?.jiraCloudHost === 'string' ? body.jiraCloudHost : undefined,
+    });
+    sendJson(res, result.ok ? 200 : 400, result);
+    return true;
+  }
+  if (pathname === '/api/ambient-mode/workplace/action' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const provider = body?.provider as 'slack' | 'github' | 'linear' | undefined;
+    const target = typeof body?.target === 'string' ? body.target : '';
+    const text = typeof body?.body === 'string' ? body.body : '';
+    const approvalId = typeof body?.approvalId === 'string' ? body.approvalId : '';
+    const token = typeof body?.accessToken === 'string' ? body.accessToken : null;
+    if (!provider || !target || !text) {
+      sendJson(res, 400, { error: 'Missing provider, target, or body' });
+      return true;
+    }
+    const result = await createWorkplaceAction({
+      provider,
+      accessToken: token,
+      approvalId,
+      target,
+      title: typeof body?.title === 'string' ? body.title : undefined,
+      body: text,
+    });
+    sendJson(res, result.ok ? 200 : result.error === 'approval_required' ? 403 : 400, result);
+    return true;
+  }
   return false;
 }
 
@@ -257,5 +368,6 @@ export async function handleAmbientSurfacesRoutes(
   if (await handleSensorRoutes(req, res, pathname, userId)) return true;
   if (await handleVisionRoutes(req, res, pathname)) return true;
   if (await handleMessagingRoutes(req, res, pathname)) return true;
+  if (await handleWorkplaceRoutes(req, res, pathname, userId)) return true;
   return false;
 }
