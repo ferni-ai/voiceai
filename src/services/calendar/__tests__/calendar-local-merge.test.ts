@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   isCalendarConfigured: vi.fn(async () => true),
@@ -47,10 +47,16 @@ describe('Calendar merged view (Google + Ferni local_calendar_events)', () => {
   const day = new Date('2026-12-16T12:00:00.000Z');
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(day);
     vi.clearAllMocks();
     mocks.localDocs = [];
     mocks.isCalendarConfigured.mockResolvedValue(true);
     mocks.getValidAccessToken.mockResolvedValue('ya29.fake-token');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('getEventsForDay merges Ferni-local events when Google Calendar is connected and deduplicates matching Google IDs', async () => {

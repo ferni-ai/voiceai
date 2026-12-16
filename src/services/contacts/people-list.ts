@@ -15,7 +15,6 @@ import { createHash } from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import { getFirestoreDatabase } from '../../config/environment.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import { loadUserContacts, type Contact } from '../identity/contacts/contacts-management.js';
 import { loadContacts, type ContactRelationship } from './contact-relationship-service.js';
 import { RELATIONSHIP_ALIASES } from './relationship-aliases.js';
@@ -174,7 +173,10 @@ function extractMentionedPerson(
 
 async function loadMentionedPeople(userId: string): Promise<ListedPerson[]> {
   try {
-    const db = await peopleDb();
+    const [db, { forgottenTopicsOrNull, isForgotten }] = await Promise.all([
+      peopleDb(),
+      import('../../memory/index.js'),
+    ]);
     const col = db.collection('bogle_users').doc(userId).collection('dynamic_facts');
     const [snap, rawTopics] = await Promise.all([
       col.limit(300).get(),
