@@ -45,7 +45,7 @@
 
   // ═══════════════════════════════════════════════════════════════════════════
   // MEMORY TIMELINE STORIES
-  // Different memory scenarios showing Ferni's superhuman recall
+  // Different memory scenarios showing what Ferni recalls
   // ═══════════════════════════════════════════════════════════════════════════
   
   const MEMORY_STORIES = [
@@ -396,7 +396,7 @@
   
   const JOURNEY_STORIES = {
     'first-meeting': [
-      'Start with Ferni, your life coach and coordinator. Get to know each other. No pressure, no expectations.',
+      'Start with Ferni, your friend, guide and coordinator. Get to know each other. No pressure, no expectations.',
       '"I was skeptical at first, but Ferni just... listened. No agenda. No judgment."',
       '"We talked about my day. Nothing deep. But somehow I felt lighter after."',
     ],
