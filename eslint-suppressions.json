@@ -145,7 +145,7 @@
   },
   "src/agents/shared/warm-greeting.ts": {
     "ferni/no-spoken-ellipsis": {
-      "count": 4
+      "count": 3
     }
   },
   "src/agents/voice-agent-entry/constants.ts": {
