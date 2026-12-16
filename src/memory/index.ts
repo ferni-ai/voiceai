@@ -134,3 +134,16 @@ export { peopleOf } from './recall/people.js';
 export { isSensitiveThread } from './recall/sensitive.js';
 export * from './recall/opener-claim.js'; // and the call's proactive budget (PROACTIVE_BUDGET)
 export { couldBePerson, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
+export {
+  firestoreOntologyEntityStore,
+  firestoreOntologyGraphStore,
+  ontologyCoreEnabled,
+  type BinaryPredicate,
+  type CoreEntityType,
+  type OntologyDomain,
+  type SensitivityTier,
+} from './ontology/index.js';
+export {
+  ingestToolActionToOntology,
+  type ToolActionOntologyPayload,
+} from './ontology/use-cases/tool-action-ingest.js';
