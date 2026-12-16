@@ -56,12 +56,35 @@ jobs:
         working-directory: apps/website/ferni-website
         run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.json
 
+      # What moved and what was slow, per page, so a failure can be read
+      # from the log alone.
+      - name: Show layout shifts and largest paint
+        if: ${{ always() }}
+        working-directory: apps/website/ferni-website
+        run: |
+          node -e '
+            const fs = require("fs");
+            const dir = ".lighthouseci";
+            if (!fs.existsSync(dir)) process.exit(0);
+            for (const f of fs.readdirSync(dir).filter((n) => /^lhr-.*\.json$/.test(n))) {
+              const l = JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8"));
+              const a = l.audits;
+              const shifts = (a["layout-shifts"]?.details?.items ?? [])
+                .map((i) => `${i.node?.selector ?? "?"} ${i.score.toFixed(3)}`);
+              console.log(new URL(l.requestedUrl).pathname,
+                "CLS", a["cumulative-layout-shift"].numericValue.toFixed(3),
+                "LCP", Math.round(a["largest-contentful-paint"].numericValue), "ms");
+              for (const s of shifts) console.log("   shift:", s);
+            }
+          '
+
       - name: Upload the reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
           name: lighthouse-reports
           path: apps/website/ferni-website/.lighthouseci/
+          include-hidden-files: true
           retention-days: 14
 
   axe-audit:
