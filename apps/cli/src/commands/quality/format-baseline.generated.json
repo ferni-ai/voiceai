@@ -55,7 +55,6 @@
   "src/agents/processors/turn-processor/builder-budget.ts",
   "src/agents/processors/turn-processor/context-injections.ts",
   "src/agents/processors/turn-processor/voice-biomarker.ts",
-  "src/agents/realtime/emotion-event-dispatcher.ts",
   "src/agents/shared/__tests__/native-speech.test.ts",
   "src/agents/shared/__tests__/session-listener-limit.test.ts",
   "src/agents/shared/__tests__/turn-detector-local.test.ts",
