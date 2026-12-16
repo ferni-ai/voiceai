@@ -25,6 +25,24 @@ describe('sequential-testing (mSPRT + guardrails)', () => {
     expect(result.breachedGuardrails).toEqual([]);
   });
 
+  it('matches the closed-form mSPRT mixture likelihood ratio on a reference input', () => {
+    // Lambda = sqrt(V / (V + tau2)) * exp(tau2 * delta^2 / (2 * V * (V + tau2))), tau2 = 0.01.
+    // Here V = 0.2*0.8/1000 + 0.25*0.75/1000 = 0.0003475 and delta = 0.05, so the mixture
+    // variance factor sqrt(V / (V + tau2)) = 0.183257 and the exponent = 3.476320, giving
+    // Lambda = 5.926610 and p = 1 / Lambda = 0.168731 (computed outside this code at 40 digits).
+    // Without the variance factor, Lambda would be 32.34 and p 0.031, a false graduation.
+    const result = evaluateSequentialExperiment({
+      control: { id: 'control', trials: 1000, conversions: 200 },
+      treatment: { id: 'treatment', trials: 1000, conversions: 250 },
+      alpha: 0.05,
+    });
+
+    expect(result.likelihoodRatio).toBeCloseTo(5.92661, 4);
+    expect(result.alwaysValidPValue).toBeCloseTo(0.168731, 5);
+    expect(result.relativeLift).toBeCloseTo(0.25, 10);
+    expect(result.decision).toBe('continue');
+  });
+
   it('does not falsely graduate under null effect across repeated sequential peeks', () => {
     for (const trials of [50, 100, 250, 500, 1000]) {
       const result = evaluateSequentialExperiment({
