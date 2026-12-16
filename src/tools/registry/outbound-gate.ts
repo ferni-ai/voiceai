@@ -66,6 +66,12 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   scheduleReminder: reminderConfirm,
   // The owner's own automations (IFTTT, Zapier, Home Assistant): they can open a garage or a lock
   triggerWebhook: webhookConfirm,
+  // Concierge / errand third-party outreach: always confirm with owner before calling/booking
+  makeRestaurantReservation: argsConfirm('a restaurant reservation call'),
+  requestHotelQuotes: argsConfirm('hotel quote outreach'),
+  scheduleHealthcareAppointment: argsConfirm('a healthcare appointment call'),
+  getServiceQuotes: argsConfirm('service quote outreach'),
+  createErrand: argsConfirm('a third-party errand'),
 };
 
 /**
