@@ -209,9 +209,9 @@ export interface WorldFactShape {
 // prettier-ignore
 const WORLD_ATTRIBUTES: Readonly<Record<string, FactAttribute>> = {
   location: 'city', job: 'employer', role: 'role', health: 'health_note', goal: 'goal',
-  status: 'event_state', relationship: 'relationship_status', school: 'school',
+  status: 'other', event_state: 'event_state', relationship: 'relationship_status', school: 'school',
   living_situation: 'living_situation', money: 'money_note', finance: 'money_note',
-  value: 'value', commitment: 'commitment', habit: 'habit',
+  value: 'value', habit: 'habit',
   coping_pattern: 'coping_pattern', sensitivity: 'sensitivity', preference: 'preference',
 };
 
