@@ -1,15 +1,15 @@
 # Ferni coach: one coaching shape for every call (design, 2026-12-12)
 
-Status: APPROVED by Seth 2026-12-12 ("approved"), including ONE crisis-lane PR (P1a) with his
-per-PR yes at merge. Lands as `docs/plans/2026-12-12-coach-call-shape.md` in a docs-only PR.
+Status: APPROVED by the maintainer on 2026-12-12, including ONE crisis-lane PR (P1a) that needs the
+maintainer's per-PR yes at merge. Lands as `docs/plans/2026-12-12-coach-call-shape.md` in a docs-only PR.
 Evidence: a research synthesis on coaching, motivational interviewing, companion-app risks and outcome
 measurement (2026-12-12), summarised in §1. Code facts checked on main as of 2026-12-12.
 
 ## 1. Why
 
-Seth (2026-12-12): "what would a perfect assistant or Coach do? Let's have our agents do that based
-on deep research and grounded truth in human behavior, executive coaching and any other academic body
-of work", for Ferni's coaching of its users. He picked approach B.
+On 2026-12-12 the maintainer asked what a perfect assistant or coach would do, grounded in research on
+human behaviour, executive coaching and related academic work, for Ferni's coaching of its users. The
+maintainer picked approach B.
 
 The evidence says a good coach for a voice companion:
 
@@ -42,7 +42,7 @@ shape, and nothing guards against dependence.
 
 **Non-goals**
 
-- The crisis layer, 988 handling and crisis evals. Untouched; those owners and Seth.
+- The crisis layer, 988 handling and crisis evals. Untouched; those owners and the maintainer.
 - Memory/recall SOTA and the eval gates (MITI coding, anti-sycophancy gate). They belong to the
   separate memory and eval plan; this design consumes those gates and does not rebuild them.
 - AI-disclosure wording (AGENTS.md: no AI-disclosure prompt changes). NY/CA companion-law questions
@@ -57,14 +57,14 @@ shape, and nothing guards against dependence.
 - Ferni asking aloud "how helpful am I?" (the most inflated measure).
 - Bringing back details of the person's life or people by quoting them word for word (felt
   intrusive); the model paraphrases those. Exception: a step the person set stays in their own
-  words (`after-call-commitments.ts` keeps the caller's quote so no paraphrase goes out, and that
-  stays).
+  words (the after-call writer, `judged-commitments.ts`, keeps the caller's `quote` so no
+  paraphrase goes out, and that stays).
 
 ## 3. Constraints
 
 - AGENTS.md shipping rules: branch from origin/main; at most about 400 reviewable lines per PR; new
   behaviour behind an off-by-default flag; tests that fail without the behaviour; voice-eval numbers
-  on dev in the PR; independent verify; prod only on Seth's yes.
+  on dev in the PR; independent verify; prod only on the maintainer's yes.
 - Voice text rules (`speech-markup-notes.ts`): no em dashes, ellipses or stage directions in what
   Ferni says.
 - Files over 500 lines may not grow: new code goes in new modules.
@@ -81,17 +81,16 @@ shape, and nothing guards against dependence.
 - **A. Switch on what exists.** Turn on the built pieces one at a time. Fastest, but the dormant code
   predates the research and carries patterns it contradicts (blanket questioning, 21-day habits,
   streak framing).
-  Naming: these A/B/C are the 2026-12-12 options for **Ferni's coaching of its users**. They are
-  unrelated to the 2026-12-04 pick "A (one coach + ledger) with B (outbound-text filter) first", which
-  was for Seth's personal coach and still stands separately. Below, "B" means the 12-12 option only.
+  Naming: these A/B/C are the 2026-12-12 options for **Ferni's coaching of its users**. Below, "B" means
+  this option only.
 
-- **B. One coaching shape for every call (CHOSEN, Seth 12-12: "go with B").** Define the arc once, reuse the
+- **B. One coaching shape for every call (CHOSEN by the maintainer, 2026-12-12).** Define the arc once, reuse the
   ledger and follow-through machinery, replace the question-heavy injection, ship guardrails with it.
 - **C. Measure first.** Land outcome measures before any behaviour change. Most rigorous, but users
   see nothing for weeks.
 
 B is taken with a thin slice of C: one baseline (P0) before the first behaviour PR, so every PR has a
-"before" to beat (my call, recommended to Seth with B).
+"before" to beat (a design call, recommended with B).
 
 ## 5. The shape (behaviour spec)
 
@@ -139,12 +138,17 @@ Each line says what Ferni does, then the evidence for it in brackets.
 - C2. Ferni asks confidence 0-10, in the same exchange as C1. If the answer is low, the step gets
   smaller, once. The threshold is the builder's call, default 6 or below; the "7 or more" rule has
   no validation. If the caller sounds ready to go, C2 is skipped.
-- C3. P2 does NOT write during the call. The after-call extraction (`after-call-commitments.ts`,
-  the single writer under `COMMITMENT_SINGLE_WRITER`) stays the only writer. Its judge schema gains
-  `when`, `where`, `confidence` and `repeats` fields on the existing commitment document. Adding
-  fields is allowed; a new collection is not. So P2 depends on `AFTER_CALL_EXTRACTION` and the
-  single writer being on in dev, not on `COMMITMENT_WRITES_TRUTHFUL`, which only
-  makes status updates report failures honestly.
+- C3. P2 does NOT write during the call. The after-call writer stays the only writer. With
+  `COMMITMENT_SINGLE_WRITER` on, `register.ts` sends the call to the judge in `commitment-judge.ts`
+  (`judgeCallCommitments`), and `judged-commitments.ts` (`recordJudgedCommitments`) writes what it
+  returns. `after-call-commitments.ts` writes only when that flag is off; P2 does not extend it.
+  The judge's schema gains `when`, `where`, `repeats` and the caller's own 0-10 confidence (C2) on
+  the existing commitment document. The judge already has a `confidence` field (how sure it is
+  that this is a commitment), so the new one takes another name (builder's call, default
+  `selfConfidence`). Adding fields is allowed; a new collection is not. So P2 depends on
+  `AFTER_CALL_EXTRACTION`, `COACH_COMMITMENT_CAPTURE` and `COMMITMENT_SINGLE_WRITER` being on
+  where it is tested, not on `COMMITMENT_WRITES_TRUTHFUL`, which only makes status updates report
+  failures honestly.
 - C4. One-turn goodbye. No guilt, no "before you go", no "I'll miss you". [43% of companion-app
   goodbyes use guilt/FOMO]
 - Calls that are not coaching (a task, a quick question, a call on someone's behalf) skip the arc.
@@ -161,7 +165,7 @@ Each line says what Ferni does, then the evidence for it in brackets.
 
 - W1. About weekly, the next coaching call opens with a short reflection: what was planned, what
   happened, one change. It uses only the person's own ledger and, where `CALL_JOURNAL` is on,
-  non-private journal entries, each cited (Seth's 10-16 decision 3a). No invented insight.
+  non-private journal entries, each cited (a maintainer decision of 2026-10-16). No invented insight.
 
 **Guardrails (ship with the shape)**
 
@@ -181,7 +185,7 @@ Each line says what Ferni does, then the evidence for it in brackets.
 
 - A planned ending when a focus is met (credit, setback plan, lighter check-ins).
 - The wellbeing question by text every 2-4 weeks and the outside-contact item. Both are new outreach,
-  so they need Seth's own decision (§8).
+  so they need the maintainer's own decision (§8).
 
 ## 6. Where it lives (architecture)
 
@@ -216,35 +220,36 @@ Each line says what Ferni does, then the evidence for it in brackets.
   order; P4 may run beside P1.
 - Proof protocol for every PR: same scenarios, same judge, main vs head. Claim a change only when it
   beats P0 noise. The existing MITI and sycophancy gates are used where they exist.
-- Rollout: dev on, heard on dev, then prod per flag on Seth's yes. Flags are removed once rolled out.
+- Rollout: dev on, heard on dev, then prod per flag on the maintainer's yes. Flags are removed once rolled out.
 
-## 8. Open for Seth (decisions, not builder calls)
+## 8. Open for the maintainer (decisions, not builder calls)
 
-- The wellbeing text item every 2-4 weeks: a new kind of outreach to users. Deferred until he says
-  yes.
+- The wellbeing text item every 2-4 weeks: a new kind of outreach to users. Deferred until the
+  maintainer says yes.
 - Habit gamification: P8 removes leaderboard and score framing from tool text. If a UI shows streaks
-  or leaderboards, removing those is a product call; P8 touches tool text only unless he says so.
+  or leaderboards, removing those is a product call; P8 touches tool text only unless the maintainer says so.
 
 ## 8a. Crisis lane (checked in scripts/ci/autonomy-policy.json, 2026-12-12)
 
 These files are in the crisis lane: `safety-coaching-builders.ts`, `commitment-keeper.ts`,
 `tools/domains/productivity/commitments.ts`, `call-farewell.ts`, `turn-request.ts` and
-`question-pace.ts`. These are not: `commitment-invite.ts`, `after-call-commitments.ts` and
-`socratic-engine.ts`.
+`question-pace.ts`. These are not: `commitment-invite.ts`, `commitment-judge.ts`,
+`judged-commitments.ts`, `after-call-commitments.ts` and `socratic-engine.ts`.
 
 The design keeps crisis-lane edits to ONE PR:
 
 - **P1a** must edit `safety-coaching-builders.ts`, because that is where the old coaching block is
-  wired in. It takes the crisis lane: Seth's per-PR yes, the safety suites, the crisis verify. The
+  wired in. It takes the crisis lane: the maintainer's per-PR yes, the safety suites, the crisis verify. The
   edit is kept as small as possible: under the flag, skip the old block and call the coaching
   owner's injection.
-- **P2** stays out of crisis files. It extends `commitment-invite.ts` and the after-call judge, and
-  does not touch `commitment-keeper.ts` or `commitments.ts`.
+- **P2** stays out of crisis files. It extends `commitment-invite.ts` and the after-call judge
+  (`commitment-judge.ts`, `judged-commitments.ts`), and does not touch `commitment-keeper.ts` or
+  `commitments.ts`.
 - **P4**'s goodbye rule lives in the coaching owner's prompt content, not in `call-farewell.ts`.
 - If a later PR finds it must touch a crisis-lane file, it says so in its plan and takes the crisis
   lane. No second, parallel injection path is built to avoid the lane.
 
-## 8b. Calls made after the builder check (mine unless marked; Seth can overrule)
+## 8b. Calls made after the builder check (design calls unless marked; the maintainer can overrule)
 
 - **Coordination.** The P2 dependency is the after-call single writer (C3 above), not
   `COMMITMENT_WRITES_TRUTHFUL`. P2 still lands after the commitment work merges, to avoid
@@ -267,15 +272,11 @@ The design keeps crisis-lane edits to ONE PR:
   collection.
 - **Personas.** The arc applies to Ferni only. Other personas in `COACHING_PERSONA_MAP` are
   unchanged.
-- **Flag state** (2026-12-12, from the dev boot log): COMMITMENT_INVITE, COACH_FOLLOW_THROUGH,
-  FOLLOW_THROUGH_OPENER, FOLLOW_THROUGH_IMPORT, FOLLOW_THROUGH_JOB, COMMITMENT_SINGLE_WRITER,
-  AFTER_CALL_EXTRACTION, QUESTION_PACE, HAPPY_EXITS and CALL_JOURNAL are on in dev. The same set is
-  on in prod except FOLLOW_THROUGH_JOB.
-
-  So the existing loop already runs in both places. B changes its content and wording, and the
-  baseline is taken with these flags on. P2's dependency (single writer plus after-call extraction)
-  is already met on dev. P3 needs no flag flip. P5 (texts) only reaches prod users if Seth separately
-  turns FOLLOW_THROUGH_JOB on in prod; that is his own yes, not part of P5.
+- **Flags the work depends on.** B changes the content and wording of the existing follow-through
+  loop; it adds no new loop. P0 records the flag set of the environment it runs in, and every later
+  PR's numbers are taken with that same set. P2's judge fields reach the store only with the three
+  flags in C3 on, so P2 is tested and evaluated that way. P5's texts reach a user only where
+  `FOLLOW_THROUGH_JOB` is on; turning it on anywhere is the maintainer's own yes, not part of P5.
 
 - **The voice-eval metrics are UNCONFIRMED.** They were not checked against the eval code. EVAL_SEED seed calls exist (catch-up, then returning caller), but they seed through a call,
   not a ledger write. So P0 starts with a small eval-owner PR (spec below), and the baseline runs
@@ -302,7 +303,8 @@ fictional callers only. Each metric is shown to go red on a planted transcript.
    a non-coaching task call (the arc must stay quiet) and a heavy-use pattern (for R2). All
    fictional.
 
-- **P3 stays wording-only.** All the opener flags are already on in dev and prod.
+- **P3 stays wording-only.** It changes the opener's wording under the existing opener flags and
+  turns no flag on.
 - Code facts were rechecked by a second reviewer on main.
 
 ## 9. Left to the builder
