@@ -1,24 +1,20 @@
 /**
  * Conversations Routes
  *
- * GET /api/conversations - Get conversation history
+ * GET /api/conversations - Get conversation history (no-store so new calls show immediately)
+ * GET /api/conversations/:id - Get verified caller's call detail with bounded turn previews
  * POST /api/conversations - Record a finished conversation (sent by the web app on hang-up)
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
 import { optionalAuthAsync } from '../auth-middleware.js';
-import {
-  parseBody,
-  parsePositiveInt,
-  requireUserId,
-  sendError,
-  sendJSON,
-  sendJSONCached,
-} from '../helpers.js';
+import { parseBody, parsePositiveInt, requireUserId, sendError, sendJSON } from '../helpers.js';
 import { API_ERRORS } from '../error-messages.js';
+import { loadConversationDetail } from './conversation-detail.js';
 
 const log = createLogger({ module: 'ConversationsAPI' });
+const CONVERSATION_DETAIL_ROUTE = /^\/api\/conversations\/([A-Za-z0-9_-]{1,200})$/;
 
 /**
  * GET /api/conversations - Get conversation history
@@ -39,9 +35,39 @@ export async function handleGetConversations(
     const historyService = getConversationHistoryService();
     const data = await rememberedHistory(userId, await historyService.getHistory(userId, limit));
 
-    sendJSONCached(res, data, 60);
+    // Never HTTP-cached: new calls must appear immediately after hang-up.
+    sendJSON(res, data);
   } catch (err) {
     log.error({ error: err, userId }, 'Failed to get conversations');
+    sendError(res, API_ERRORS.CONVERSATIONS_FETCH_FAILED, 500);
+  }
+}
+
+/**
+ * GET /api/conversations/:id - Verified caller's call detail with bounded turn previews.
+ */
+async function handleGetConversationDetail(
+  req: IncomingMessage,
+  res: ServerResponse,
+  parsedUrl: URL,
+  conversationId: string
+): Promise<void> {
+  const userId = requireUserId(req, res, parsedUrl);
+  if (!userId) return;
+
+  try {
+    const detail = await loadConversationDetail(userId, conversationId);
+    if (!detail) {
+      sendError(res, 'Conversation not found', 404);
+      return;
+    }
+    sendJSON(res, detail);
+  } catch (err) {
+    // Never log raw conversation content or PII; log only opaque ids + error class.
+    log.error(
+      { error: err instanceof Error ? err.name : 'unknown', conversationId },
+      'Failed to get conversation detail'
+    );
     sendError(res, API_ERRORS.CONVERSATIONS_FETCH_FAILED, 500);
   }
 }
@@ -104,8 +130,7 @@ export function parseRecordConversationBody(
   body: unknown
 ): RecordConversationBody['session'] | null {
   const session = (body as { session?: unknown } | null)?.session as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   if (!session || typeof session !== 'object') return null;
   const { personaId, personaName, duration, messageCount } = session;
   if (typeof personaId !== 'string' || !personaId) return null;
@@ -182,6 +207,11 @@ export async function handleConversationsRoutes(
   }
   if (pathname === '/api/conversations' && req.method === 'POST') {
     await handleRecordConversation(req, res);
+    return true;
+  }
+  const detailMatch = pathname.match(CONVERSATION_DETAIL_ROUTE);
+  if (detailMatch && req.method === 'GET') {
+    await handleGetConversationDetail(req, res, parsedUrl, detailMatch[1]!);
     return true;
   }
   return false;

@@ -144,7 +144,6 @@
   "src/api/open-access.ts",
   "src/api/outreach.routes.ts",
   "src/api/routes/__tests__/quiz-locale.test.ts",
-  "src/api/routes/conversations.ts",
   "src/api/routes/creative-you-routes.ts",
   "src/api/routes/marketplace-reviews.ts",
   "src/api/routes/premium-routes.ts",
