@@ -15,16 +15,30 @@ interface WorkplaceWriteResult {
   readonly error?: string;
 }
 
+export type WorkplaceApprovalVerifier = (
+  approvalId: string,
+  scope: { readonly provider: 'slack' | 'github' | 'linear'; readonly target: string }
+) => Promise<boolean>;
+
 export async function createWorkplaceAction(params: {
   readonly provider: 'slack' | 'github' | 'linear';
   readonly accessToken: string | null;
   readonly approvalId: string;
+  readonly verifyApproval?: WorkplaceApprovalVerifier;
   readonly target: string;
   readonly title?: string;
   readonly body: string;
   readonly fetchImpl?: WorkplaceFetchLike;
 }): Promise<WorkplaceWriteResult> {
-  if (!params.approvalId || params.approvalId.trim().length < 8) {
+  const id = params.approvalId.trim();
+  if (!id || !params.verifyApproval) {
+    return { ok: false, provider: params.provider, error: 'approval_required' };
+  }
+  const approved = await params.verifyApproval(id, {
+    provider: params.provider,
+    target: params.target,
+  });
+  if (!approved) {
     return { ok: false, provider: params.provider, error: 'approval_required' };
   }
   if (!params.accessToken) return { ok: false, provider: params.provider, error: 'not_connected' };

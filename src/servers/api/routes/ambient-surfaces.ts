@@ -55,6 +55,12 @@ import {
 } from '../../../speech/multimodal/index.js';
 import { getDb } from '../../../utils/safe-firestore.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import {
+  resolveServerLinkedJiraHost,
+  verifyServerMessagingApproval,
+  verifyServerWorkplaceApproval,
+  type AmbientSurfacesDeps,
+} from './ambient-approvals.js';
 
 const log = createLogger({ module: 'ambient-surfaces-routes' });
 
@@ -63,24 +69,26 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown): void 
   res.end(JSON.stringify(data));
 }
 
-async function parseJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+async function readRawBody(req: IncomingMessage): Promise<string | null> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      try {
-        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString());
-        resolve(
-          typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-            ? (parsed as Record<string, unknown>)
-            : null
-        );
-      } catch {
-        resolve(null);
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', () => resolve(null));
   });
+}
+
+async function parseJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  const raw = await readRawBody(req);
+  if (raw === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 async function handleSensorRoutes(
@@ -217,15 +225,19 @@ async function handleVisionRoutes(
   return true;
 }
 
-async function handleMessagingRoutes(
+/**
+ * Public Meta WhatsApp webhook routes (mounted BEFORE Firebase user auth in `ambient-mode.ts`).
+ * Authenticated via `hub.verify_token` (GET) or `X-Hub-Signature-256` HMAC over raw bytes (POST).
+ */
+export async function handlePublicMetaWebhookRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (!pathname.startsWith('/api/ambient-mode/messaging/')) return false;
+  if (pathname !== '/api/ambient-mode/messaging/inbound') return false;
   if (!flagOn('MESSAGING_WHATSAPP_RCS')) return false;
 
-  if (pathname === '/api/ambient-mode/messaging/inbound' && req.method === 'GET') {
+  if (req.method === 'GET') {
     const parsedUrl = new URL(req.url ?? pathname, 'http://localhost');
     const mode = parsedUrl.searchParams.get('hub.mode');
     const token = parsedUrl.searchParams.get('hub.verify_token');
@@ -240,16 +252,31 @@ async function handleMessagingRoutes(
     return true;
   }
 
-  if (pathname === '/api/ambient-mode/messaging/inbound' && req.method === 'POST') {
-    const body = await parseJsonBody(req);
+  if (req.method === 'POST') {
     const appSecret = process.env.WHATSAPP_APP_SECRET;
-    if (appSecret) {
-      const sigHdr = req.headers['x-hub-signature-256'];
-      const sig = Array.isArray(sigHdr) ? sigHdr[0] : sigHdr;
-      if (!verifyMetaWebhookSignature(JSON.stringify(body ?? {}), sig, appSecret)) {
-        sendJson(res, 401, { error: 'Invalid Meta webhook signature' });
-        return true;
+    if (!appSecret) {
+      sendJson(res, 503, { error: 'WhatsApp webhook secret not configured' });
+      return true;
+    }
+    const rawBody = await readRawBody(req);
+    if (rawBody === null) {
+      sendJson(res, 400, { error: 'Failed to read webhook body' });
+      return true;
+    }
+    const sigHdr = req.headers['x-hub-signature-256'];
+    const sig = Array.isArray(sigHdr) ? sigHdr[0] : sigHdr;
+    if (!verifyMetaWebhookSignature(rawBody, sig, appSecret)) {
+      sendJson(res, 401, { error: 'Invalid Meta webhook signature' });
+      return true;
+    }
+    let body: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        body = parsed as Record<string, unknown>;
       }
+    } catch {
+      body = null;
     }
     const channel: MessagingChannel = body?.channel === 'rcs' ? 'rcs' : 'whatsapp';
     const payload = body?.payload ?? body;
@@ -258,6 +285,19 @@ async function handleMessagingRoutes(
     return true;
   }
 
+  return false;
+}
+
+async function handleMessagingRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  userId: string,
+  deps: AmbientSurfacesDeps
+): Promise<boolean> {
+  if (!pathname.startsWith('/api/ambient-mode/messaging/')) return false;
+  if (!flagOn('MESSAGING_WHATSAPP_RCS')) return false;
+
   if (pathname === '/api/ambient-mode/messaging/dispatch' && req.method === 'POST') {
     const body = await parseJsonBody(req);
     const request = body?.request as GuardedMessagingActionRequest | undefined;
@@ -265,8 +305,10 @@ async function handleMessagingRoutes(
       sendJson(res, 400, { error: 'Missing guarded messaging request' });
       return true;
     }
-    const proof = body?.approvalProof as MessagingApprovalProof | null | undefined;
     const expectedHash = computeMessagingActionHash(request);
+    // SECURITY: approval proof must come from a verified server-held record, never request fields.
+    const verifyFn = deps.verifyMessagingApproval ?? verifyServerMessagingApproval;
+    const serverProof = await verifyFn(userId, request.actionId, expectedHash);
     const executor: GuardedActionExecutor = {
       async execute(reqItem) {
         const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
@@ -276,12 +318,12 @@ async function handleMessagingRoutes(
           reqItem.recipient &&
           phoneNumberId &&
           accessToken &&
-          proof?.payloadHash
+          serverProof?.payloadHash
         ) {
           const outbound = buildWhatsAppOutboundPayload(
             reqItem.recipient,
             reqItem.summary,
-            proof.payloadHash
+            serverProof.payloadHash
           );
           const sent = await sendWhatsAppCloudMessage({
             phoneNumberId,
@@ -297,7 +339,7 @@ async function handleMessagingRoutes(
         );
       },
     };
-    const result = await dispatchGuardedMessagingAction(request, proof, executor);
+    const result = await dispatchGuardedMessagingAction(request, serverProof, executor);
     sendJson(res, result.executed ? 200 : 202, { ...result, expectedHash });
     return true;
   }
@@ -309,7 +351,8 @@ async function handleWorkplaceRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string,
-  userId: string
+  userId: string,
+  deps: AmbientSurfacesDeps
 ): Promise<boolean> {
   if (!pathname.startsWith('/api/ambient-mode/workplace/')) return false;
   if (!userId) {
@@ -325,11 +368,13 @@ async function handleWorkplaceRoutes(
       sendJson(res, 400, { error: 'Missing provider or query' });
       return true;
     }
+    const resolveJira = deps.resolveLinkedJiraHost ?? resolveServerLinkedJiraHost;
+    const jiraCloudHost = provider === 'jira' ? await resolveJira(userId) : undefined;
     const result = await searchWorkplace({
       provider,
       accessToken: token,
       query,
-      jiraCloudHost: typeof body?.jiraCloudHost === 'string' ? body.jiraCloudHost : undefined,
+      jiraCloudHost,
     });
     sendJson(res, result.ok ? 200 : 400, result);
     return true;
@@ -345,10 +390,12 @@ async function handleWorkplaceRoutes(
       sendJson(res, 400, { error: 'Missing provider, target, or body' });
       return true;
     }
+    const verifyFn = deps.verifyWorkplaceApproval ?? verifyServerWorkplaceApproval;
     const result = await createWorkplaceAction({
       provider,
       accessToken: token,
       approvalId,
+      verifyApproval: (id, scope) => verifyFn(userId, id, scope),
       target,
       title: typeof body?.title === 'string' ? body.title : undefined,
       body: text,
@@ -363,11 +410,13 @@ export async function handleAmbientSurfacesRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string,
-  userId: string
+  userId: string,
+  deps: AmbientSurfacesDeps = {}
 ): Promise<boolean> {
+  if (await handlePublicMetaWebhookRoutes(req, res, pathname)) return true;
   if (await handleSensorRoutes(req, res, pathname, userId)) return true;
   if (await handleVisionRoutes(req, res, pathname)) return true;
-  if (await handleMessagingRoutes(req, res, pathname)) return true;
-  if (await handleWorkplaceRoutes(req, res, pathname, userId)) return true;
+  if (await handleMessagingRoutes(req, res, pathname, userId, deps)) return true;
+  if (await handleWorkplaceRoutes(req, res, pathname, userId, deps)) return true;
   return false;
 }

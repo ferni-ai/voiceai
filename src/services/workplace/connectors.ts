@@ -29,7 +29,8 @@ interface WorkplaceSearchResult {
   readonly ok: boolean;
   readonly provider: WorkplaceProvider;
   readonly items: readonly WorkplaceItem[];
-  readonly error?: 'not_connected' | 'unauthorized' | 'http_error' | 'network_error';
+  readonly error?:
+    'not_connected' | 'unauthorized' | 'http_error' | 'network_error' | 'invalid_jira_host';
 }
 
 export type WorkplaceFetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -203,12 +204,17 @@ async function searchLinear({ auth, query, fetchImpl }: SearchCtx): Promise<Work
   };
 }
 
+const ATLASSIAN_CLOUD_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.atlassian\.net$/i;
+
 async function searchJira(
   { auth, query, fetchImpl }: SearchCtx,
   jiraCloudHost?: string
 ): Promise<WorkplaceSearchResult> {
   const host = (jiraCloudHost ?? '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
   if (!host) return { ok: false, provider: 'jira', items: [], error: 'not_connected' };
+  if (!ATLASSIAN_CLOUD_HOST.test(host)) {
+    return { ok: false, provider: 'jira', items: [], error: 'invalid_jira_host' };
+  }
   const jql = `summary ~ "${query.replace(/"/g, '\\"')}" ORDER BY updated DESC`;
   const res = await callWorkplaceJson(
     `https://${host}/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=5`,

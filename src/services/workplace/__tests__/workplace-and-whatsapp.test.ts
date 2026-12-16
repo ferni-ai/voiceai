@@ -119,6 +119,20 @@ describe('Taint-tagged Workplace & Knowledge connectors', () => {
     });
     expect(linear.ok && linear.items[0]?.title).toContain('ENG-42');
 
+    const jiraBadHost = await searchWorkplace({
+      provider: 'jira',
+      accessToken: 'tok',
+      query: 'billing',
+      jiraCloudHost: '169.254.169.254',
+      fetchImpl: makeFetch({}),
+    });
+    expect(jiraBadHost).toEqual({
+      ok: false,
+      provider: 'jira',
+      items: [],
+      error: 'invalid_jira_host',
+    });
+
     const jira = await searchWorkplace({
       provider: 'jira',
       accessToken: 'tok',
@@ -148,15 +162,25 @@ describe('Taint-tagged Workplace & Knowledge connectors', () => {
     expect(github.ok && github.items[0]?.title).toBe('Wire ontology');
   });
 
-  it('requires explicit approvalId before executing workplace write actions', async () => {
-    const blocked = await createWorkplaceAction({
+  it('requires server-verified approval before executing workplace write actions', async () => {
+    const blockedNoVerifier = await createWorkplaceAction({
       provider: 'slack',
       accessToken: 'tok',
-      approvalId: '',
+      approvalId: 'arbitrary-8-char-string',
       target: 'C123',
       body: 'Hello team',
     });
-    expect(blocked).toEqual({ ok: false, provider: 'slack', error: 'approval_required' });
+    expect(blockedNoVerifier).toEqual({ ok: false, provider: 'slack', error: 'approval_required' });
+
+    const blockedRejected = await createWorkplaceAction({
+      provider: 'slack',
+      accessToken: 'tok',
+      approvalId: 'appr_12345678',
+      verifyApproval: async () => false,
+      target: 'C123',
+      body: 'Hello team',
+    });
+    expect(blockedRejected).toEqual({ ok: false, provider: 'slack', error: 'approval_required' });
 
     const fetchMock = vi.fn(
       async () => new Response(JSON.stringify({ ok: true, ts: '1700.1' }), { status: 200 })
@@ -164,7 +188,9 @@ describe('Taint-tagged Workplace & Knowledge connectors', () => {
     const ok = await createWorkplaceAction({
       provider: 'slack',
       accessToken: 'tok',
-      approvalId: 'appr_12345678',
+      approvalId: 'appr_verified_1',
+      verifyApproval: async (id, scope) =>
+        id === 'appr_verified_1' && scope.provider === 'slack' && scope.target === 'C123',
       target: 'C123',
       body: 'Shipped!',
       fetchImpl: fetchMock,
