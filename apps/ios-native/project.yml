@@ -270,7 +270,7 @@ targets:
         WKCompanionAppBundleIdentifier: com.sethdford.ferni
         WKRunsIndependentlyOfCompanionApp: false
         FerniWatchStandaloneLTE: $(IOS_SENSOR_PACK)
-        NSMicrophoneUsageDescription: Ferni listens on Apple Watch when you tap to record a quick voice note.
+        # Watch NSMicrophoneUsageDescription returns with Wave 3 standalone LTE capture (#5381).
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.watchkitapp

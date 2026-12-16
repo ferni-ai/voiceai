@@ -13,6 +13,7 @@ struct FerniShortcuts: AppShortcutsProvider {
             shortTitle: "Talk",
             systemImageName: "waveform"
         )
+        #if FERNI_SENSOR_PACK
         AppShortcut(
             intent: ActionButtonVoiceMemoIntent(),
             phrases: [
@@ -22,5 +23,6 @@ struct FerniShortcuts: AppShortcutsProvider {
             shortTitle: "Voice Memo",
             systemImageName: "mic.badge.plus"
         )
+        #endif
     }
 }
