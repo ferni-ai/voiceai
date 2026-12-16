@@ -1,9 +1,9 @@
 /**
  * Frontier v7 Sonic-3-Native E2E Proof:
- * 1. True Speculative Sonic-3 Pre-Gen (`SPECULATIVE_SONIC_PREGEN`) — silent hold on
- *    `DuplexMixerOutput` during casual interims, instant `0 ms` de-clicked release on
- *    matching `isFinal`, `< 1 ms` silent discard on miss or barge-in, and zero premature arming
- *    on trailing-tag setup clauses.
+ * 1. Speculative Sonic-3 Pre-Gen (`SPECULATIVE_SONIC_PREGEN`) — enables LiveKit's native
+ *    `preemptiveGeneration: { enabled: true, preemptiveTts: true }`, guards trailing-tag setup
+ *    clauses, NEVER stalls `DuplexMixerOutput.captureFrame()`, and applies zero-latency 8 ms
+ *    onset de-click polish on committed HIT replies.
  * 2. Multimodal Native Audio-IN -> Sonic-3 SSML-OUT (`NATIVE_AUDIO_IN_UNDERSTANDING`) — real
  *    16 kHz AEC-cleaned WAV `inlineData` injected into Gemini's `toProviderFormat('google')`
  *    user turn parts, preserved across `chatCtx.copy()` and `buildCachedChatContext()`, while
@@ -25,9 +25,9 @@ import { createHumanAudioPlane } from '../human-audio-plane.js';
 import { installPreemptiveSubsecondBridge } from '../preemptive-subsecond-bridge.js';
 import { preemptiveGenerationOverrides } from '../preemptive-tts.js';
 import {
-  armSpeculativeSonicHold,
-  commitSpeculativeSonicHold,
-  discardSpeculativeSonicHold,
+  armSpeculativeSonicTurn,
+  resetSpeculativeSonicTurn,
+  resolveSpeculativeSonicCommit,
 } from '../speculative-sonic-pregen.js';
 
 beforeAll(() => {
@@ -58,7 +58,7 @@ function makeToneFrame(amplitude = 4000): AudioFrame {
 }
 
 describe('Frontier v7 Sonic-3-Native Stack (Speculative Pre-Gen + Multimodal Audio-IN)', () => {
-  it('E2E 1: speculative Sonic-3 pre-gen holds frames silently, drains in 0 ms with de-click on HIT, and drops cleanly on MISS / barge-in', async () => {
+  it('E2E 1: speculative Sonic-3 pre-gen enables preemptiveTts, never stalls captureFrame, polishes HIT onset, and guards setup clauses', async () => {
     const env = { SPECULATIVE_SONIC_PREGEN: 'on', PREEMPTIVE_SUBSECOND_BRIDGE: 'on' };
     expect(preemptiveGenerationOverrides(env)).toEqual({
       preemptiveGeneration: { enabled: true, preemptiveTts: true },
@@ -70,9 +70,9 @@ describe('Frontier v7 Sonic-3-Native Stack (Speculative Pre-Gen + Multimodal Aud
     if (!plane) throw new Error('expected HumanAudioPlane');
     const mixer = new DuplexMixerOutput(inner, plane, null, sessionId);
 
-    // 1. Setup clause MUST NOT arm speculative hold
+    // 1. Setup clause MUST NOT arm speculative pre-gen
     expect(
-      armSpeculativeSonicHold(
+      armSpeculativeSonicTurn(
         sessionId,
         'Biscuit chewed up my phone charger this morning.',
         1000,
@@ -80,62 +80,61 @@ describe('Frontier v7 Sonic-3-Native Stack (Speculative Pre-Gen + Multimodal Aud
       )
     ).toBe(false);
 
-    // 2. Casual stable interim arms silent hold -> Sonic-3 frames stay buffered (0 leaked!)
+    // 2. Casual stable interim arms speculative tracking -> authorized audio NEVER stalls
     expect(
-      armSpeculativeSonicHold(
+      armSpeculativeSonicTurn(
         sessionId,
         'She looked me dead in the eye while she did it.',
         1000,
         env
       )
     ).toBe(true);
-    await mixer.captureFrame(makeToneFrame(5000));
-    await mixer.captureFrame(makeToneFrame(5000));
-    expect(inner.frames).toHaveLength(0);
 
-    // 3. Matching isFinal commits -> instant de-clicked drain of all held Sonic-3 frames
-    const hit = await commitSpeculativeSonicHold(
+    // 3. Matching isFinal commits -> HIT with lead time + zero-latency 8 ms onset de-click polish
+    const hit = resolveSpeculativeSonicCommit(
       sessionId,
-      'She looked me dead in the eye while she did it.'
+      'She looked me dead in the eye while she did it.',
+      1240
     );
     expect(hit.outcome).toBe('hit');
-    expect(hit.releasedFrames).toBe(2);
-    expect(hit.bufferedMs).toBe(40);
+    expect(hit.leadMs).toBe(240);
+    await mixer.captureFrame(makeToneFrame(5000));
+    await mixer.captureFrame(makeToneFrame(5000));
     expect(inner.frames).toHaveLength(2);
-    // First sample of first released frame ramped smoothly from near-zero (de-click)
     expect(inner.frames[0]?.data[0] ?? 9999).toBeLessThan(1000);
     expect(inner.frames[0]?.data[319] ?? 0).toBe(5000);
+    expect(inner.frames[1]?.data[0] ?? 0).toBe(5000);
 
-    // 4. Diverged transcript (MISS) -> zero leaked frames
+    // 4. Diverged transcript (MISS) -> clears armed state without polishing
     inner.frames = [];
-    armSpeculativeSonicHold(sessionId, 'I was thinking about grabbing coffee later.', 2000, env);
-    await mixer.captureFrame(makeToneFrame(4000));
-    expect(inner.frames).toHaveLength(0);
-    const miss = await commitSpeculativeSonicHold(
+    armSpeculativeSonicTurn(sessionId, 'I was thinking about grabbing coffee later.', 2000, env);
+    const miss = resolveSpeculativeSonicCommit(
       sessionId,
-      'Actually cancel that, call my dentist instead.'
+      'Actually cancel that, call my dentist instead.',
+      2180
     );
     expect(miss.outcome).toBe('miss');
-    expect(miss.releasedFrames).toBe(0);
-    expect(inner.frames).toHaveLength(0);
+    await mixer.captureFrame(makeToneFrame(4000));
+    expect(inner.frames).toHaveLength(1);
+    expect(inner.frames[0]?.data[0] ?? 0).toBe(4000);
 
-    // 5. Barge-in yield flush discards silently held frames immediately
-    armSpeculativeSonicHold(
+    // 5. Barge-in yield flush clears speculative state cleanly
+    armSpeculativeSonicTurn(
       sessionId,
       'That movie was honestly way better than expected.',
       3000,
       env
     );
-    await mixer.captureFrame(makeToneFrame(4000));
     mixer.immediateYieldFlush();
-    const afterFlush = await commitSpeculativeSonicHold(
+    const afterFlush = resolveSpeculativeSonicCommit(
       sessionId,
-      'That movie was honestly way better than expected.'
+      'That movie was honestly way better than expected.',
+      3150
     );
     expect(afterFlush.outcome).toBe('idle');
-    expect(inner.frames).toHaveLength(0);
 
-    // 6. Full wired bridge test: pre_tighten arms hold -> matching final drains via bridge
+    // 6. Full wired bridge test: pre_tighten arms -> matching final triggers zero-latency onset polish
+    inner.frames = [];
     const emitter = new EventEmitter();
     let nowMs = 5000;
     const detach = installPreemptiveSubsecondBridge(
@@ -163,19 +162,16 @@ describe('Frontier v7 Sonic-3-Native Stack (Speculative Pre-Gen + Multimodal Aud
       transcript: 'Honestly my cat runs this entire apartment.',
       isFinal: false,
     });
-    await mixer.captureFrame(makeToneFrame(3500));
-    expect(inner.frames).toHaveLength(0);
+    nowMs = 5320;
     emitter.emit('user_input_transcribed', {
       transcript: 'Honestly my cat runs this entire apartment.',
       isFinal: true,
     });
-    // Allow microtask drain to complete
-    await new Promise<void>((r) => {
-      setTimeout(r, 10);
-    });
+    await mixer.captureFrame(makeToneFrame(3500));
     expect(inner.frames).toHaveLength(1);
+    expect(inner.frames[0]?.data[0] ?? 9999).toBeLessThan(800);
     detach?.();
-    discardSpeculativeSonicHold(sessionId, true);
+    resetSpeculativeSonicTurn(sessionId, true);
   });
 
   it('E2E 2: multimodal native Audio-IN injects valid 16 kHz WAV inlineData into Gemini google format across copy() and explicit cache', async () => {

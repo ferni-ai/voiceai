@@ -19,9 +19,8 @@ import {
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 import {
-  bufferSpeculativeSonicFrame,
-  discardSpeculativeSonicHold,
-  registerSpeculativeSonicDrain,
+  polishSpeculativeSonicOnset,
+  resetSpeculativeSonicTurn,
 } from './speculative-sonic-pregen.js';
 
 const log = createLogger({ module: 'DuplexMixerOutput' });
@@ -52,7 +51,6 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     private readonly sessionId?: string
   ) {
     super(inner.sampleRate, inner, { pause: inner.canPause });
-    if (sessionId) registerSpeculativeSonicDrain(sessionId, async (f) => this.emitShapedFrame(f));
   }
 
   private applyEnvelope(frame: AudioFrame): AudioFrame {
@@ -87,15 +85,11 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
   }
 
-  private async emitShapedFrame(frame: AudioFrame): Promise<void> {
-    const shaped = this.applyEnvelope(frame);
-    this.plane.pushReferenceFrame(shaped);
-    await this.inner.captureFrame(shaped);
-  }
   async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame);
-    if (bufferSpeculativeSonicFrame(this.sessionId, frame)) return;
-    await this.emitShapedFrame(frame);
+    const shaped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
+    this.plane.pushReferenceFrame(shaped);
+    await this.inner.captureFrame(shaped);
   }
 
   flush(): void {
@@ -116,7 +110,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   }
 
   clearBuffer(): void {
-    discardSpeculativeSonicHold(this.sessionId);
+    resetSpeculativeSonicTurn(this.sessionId);
     this.targetGain = 1.0;
     this.currentGain = 1.0;
     this.plane.setOverlapState('confirmed_interrupt');
@@ -129,7 +123,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.targetGain = FAST_BARGE_IN_THRESHOLDS.deepDuckGain;
   }
   immediateYieldFlush(): void {
-    discardSpeculativeSonicHold(this.sessionId);
+    resetSpeculativeSonicTurn(this.sessionId);
     this.targetGain = 0.0;
     this.currentGain = 0.0;
     this.plane.setOverlapState('confirmed_interrupt');
