@@ -255,11 +255,6 @@
       "count": 2
     }
   },
-  "src/audio/music-humanization.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 1
-    }
-  },
   "src/audio/music-memory-integration.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 3
