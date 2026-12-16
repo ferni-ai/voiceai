@@ -767,7 +767,7 @@
   
   function checkReturningVisitor() {
     const lastVisit = localStorage.getItem('ferni_last_visit');
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10);
+    const visitCount = window.FerniVisits?.count() ?? 1;
     
     if (lastVisit && visitCount > 1) {
       // Returning visitor - show recognition
@@ -778,7 +778,6 @@
     
     // Update visit tracking
     localStorage.setItem('ferni_last_visit', Date.now().toString());
-    localStorage.setItem('ferni_visit_count', (visitCount + 1).toString());
   }
 
   // ============================================================================
