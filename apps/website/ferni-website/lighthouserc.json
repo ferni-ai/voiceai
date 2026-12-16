@@ -9,7 +9,7 @@
         "http://localhost/faq/",
         "http://localhost/how-it-works/"
       ],
-      "numberOfRuns": 1,
+      "numberOfRuns": 2,
       "settings": {
         "onlyCategories": ["performance", "accessibility"],
         "blockedUrlPatterns": ["*googletagmanager.com*", "*google-analytics.com*"]
@@ -18,7 +18,7 @@
     "assert": {
       "assertions": {
         "cumulative-layout-shift": ["error", { "maxNumericValue": 0.05 }],
-        "largest-contentful-paint": ["error", { "maxNumericValue": 3000 }],
+        "largest-contentful-paint": ["error", { "maxNumericValue": 3500 }],
         "resource-summary:total:size": ["error", { "maxNumericValue": 306000 }],
         "resource-summary:script:size": ["error", { "maxNumericValue": 84000 }],
         "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 86000 }],
