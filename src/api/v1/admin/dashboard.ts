@@ -135,7 +135,7 @@ export async function handleAdminDashboardRoutes(
     // HEALTH SUMMARY
     // ========================================================================
     if (subPath === '/health' && method === 'GET') {
-      const health = await getHealthSummary();
+      const health = getHealthSummary();
       sendJSON(res, health);
       return true;
     }
@@ -363,12 +363,12 @@ async function getSystemStats(): Promise<{
   }
 }
 
-async function getHealthSummary(): Promise<{
+function getHealthSummary(): {
   status: 'healthy' | 'degraded' | 'down';
   uptime: number;
   services: Array<{ name: string; status: string; latency?: number }>;
   timestamp: string;
-}> {
+} {
   const services: Array<{ name: string; status: string; latency?: number }> = [
     {
       name: 'LiveKit',

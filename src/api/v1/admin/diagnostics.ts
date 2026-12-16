@@ -231,16 +231,16 @@ async function checkAllServices(): Promise<ServiceHealth[]> {
   const services: ServiceHealth[] = [];
 
   // Check LiveKit
-  services.push(await checkLiveKitHealth());
+  services.push(checkLiveKitHealth());
 
   // Check Gemini
-  services.push(await checkGeminiHealth());
+  services.push(checkGeminiHealth());
 
   // Check Cartesia
-  services.push(await checkCartesiaHealth());
+  services.push(checkCartesiaHealth());
 
   // Check Firestore
-  services.push(await checkFirestoreHealth());
+  services.push(checkFirestoreHealth());
 
   // Check Redis (if configured)
   if (process.env.REDIS_URL) {
@@ -253,7 +253,7 @@ async function checkAllServices(): Promise<ServiceHealth[]> {
   return services;
 }
 
-async function checkLiveKitHealth(): Promise<ServiceHealth> {
+function checkLiveKitHealth(): ServiceHealth {
   try {
     const livekitUrl = process.env.LIVEKIT_URL;
     if (!livekitUrl) {
@@ -276,7 +276,7 @@ async function checkLiveKitHealth(): Promise<ServiceHealth> {
   }
 }
 
-async function checkGeminiHealth(): Promise<ServiceHealth> {
+function checkGeminiHealth(): ServiceHealth {
   try {
     const apiKey = process.env.GOOGLE_API_KEY;
     if (!apiKey) {
@@ -299,7 +299,7 @@ async function checkGeminiHealth(): Promise<ServiceHealth> {
   }
 }
 
-async function checkCartesiaHealth(): Promise<ServiceHealth> {
+function checkCartesiaHealth(): ServiceHealth {
   try {
     const apiKey = process.env.CARTESIA_API_KEY;
     if (!apiKey) {
@@ -327,7 +327,7 @@ async function checkCartesiaHealth(): Promise<ServiceHealth> {
   }
 }
 
-async function checkFirestoreHealth(): Promise<ServiceHealth> {
+function checkFirestoreHealth(): ServiceHealth {
   try {
     // Check if Firebase Admin is initialized
     const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
