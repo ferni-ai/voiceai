@@ -255,6 +255,14 @@ function findAffectedUnitTests(worktreeDir: string, baseSha: string): string[] {
   return [...affected].sort();
 }
 
+function isExcludedFromUnitConfig(relPath: string): boolean {
+  return (
+    relPath.startsWith('apps/web/') ||
+    relPath.startsWith('apps/cli/') ||
+    relPath.endsWith('.integration.test.ts')
+  );
+}
+
 function runUnitTestsGate(ctx: GateExecutionContext): GateResult {
   const started = Date.now();
   const vitestBin = findBin('vitest', ctx.worktreeDir, ctx.sourceRepoDir);
@@ -266,16 +274,51 @@ function runUnitTestsGate(ctx: GateExecutionContext): GateResult {
       ['run', '--config', 'vitest.config.unit.ts', '--changed', ctx.baseSha, '--passWithNoTests'],
       ctx.worktreeDir
     );
+    if (res.status !== 0) {
+      return {
+        gate: 'unit-tests',
+        status: 'failed',
+        durationMs: Date.now() - started,
+        summary: `Transitive changed Vitest unit suites failed (exit ${res.status})`,
+        details: { mode: 'vitest-changed', baseSha: ctx.baseSha },
+        output: trimOutput(res.stdout, res.stderr),
+      };
+    }
+
+    const extraAffected = findAffectedUnitTests(ctx.worktreeDir, ctx.baseSha).filter(
+      isExcludedFromUnitConfig
+    );
+    if (extraAffected.length > 0) {
+      const extraRes = runCommand(vitestBin, ['run', ...extraAffected], ctx.worktreeDir);
+      if (extraRes.status !== 0) {
+        return {
+          gate: 'unit-tests',
+          status: 'failed',
+          durationMs: Date.now() - started,
+          summary: `Extra affected Vitest suites failed (exit ${extraRes.status})`,
+          details: {
+            mode: 'vitest-changed+extra',
+            baseSha: ctx.baseSha,
+            extraAffected,
+          },
+          output: trimOutput(extraRes.stdout, extraRes.stderr),
+        };
+      }
+    }
+
     return {
       gate: 'unit-tests',
-      status: res.status === 0 ? 'passed' : 'failed',
+      status: 'passed',
       durationMs: Date.now() - started,
       summary:
-        res.status === 0
-          ? 'Transitive changed Vitest unit suites passed'
-          : `Transitive changed Vitest unit suites failed (exit ${res.status})`,
-      details: { mode: 'vitest-changed', baseSha: ctx.baseSha },
-      ...(res.status !== 0 ? { output: trimOutput(res.stdout, res.stderr) } : {}),
+        extraAffected.length > 0
+          ? `Transitive changed Vitest unit suites + ${extraAffected.length} extra suite(s) passed`
+          : 'Transitive changed Vitest unit suites passed',
+      details: {
+        mode: extraAffected.length > 0 ? 'vitest-changed+extra' : 'vitest-changed',
+        baseSha: ctx.baseSha,
+        ...(extraAffected.length > 0 ? { extraAffected } : {}),
+      },
     };
   }
 

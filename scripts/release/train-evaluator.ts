@@ -1,4 +1,4 @@
-import { resolveGitRef, runGitMergeTree } from './git-merge-tree.ts';
+import { mergeBaseOf, resolveGitRef, runGitMergeTree } from './git-merge-tree.ts';
 import { buildManifestSnapshots, type BranchGitSnapshot } from './git-train-ops.ts';
 import {
   expectedLanesOf,
@@ -54,7 +54,7 @@ function selectParallelBatch(
   const readyToMerge: PrTrainItem[] = [];
   const deferredConflict: DeferredConflictItem[] = [];
   let gitErrors = 0;
-  let cumulativeTreeRef: string | null = null;
+  let cumulativeTreeRef = defaultBaseRef;
 
   for (const candidate of candidates) {
     const candRef = snapshots.get(candidate.prId)?.resolvedRef;
@@ -73,18 +73,25 @@ function selectParallelBatch(
       }
     }
 
-    if (conflicts.length === 0 && cumulativeTreeRef) {
-      const cumMerge = runGitMergeTree(cumulativeTreeRef, candRef, cwd, defaultBaseRef);
-      if (cumMerge.status === 'conflict') {
-        conflicts.push({ prId: 'cumulative-batch', conflictingFiles: cumMerge.conflictingFiles });
-      } else if (cumMerge.status === 'error') {
+    if (conflicts.length === 0) {
+      const candBase = mergeBaseOf(defaultBaseRef, candRef, cwd);
+      if (!candBase) {
         gitErrors += 1;
         conflicts.push({ prId: 'cumulative-batch', conflictingFiles: ['<git-merge-tree-error>'] });
-      } else if (cumMerge.treeOid) {
-        cumulativeTreeRef = cumMerge.treeOid;
+      } else {
+        const cumMerge = runGitMergeTree(cumulativeTreeRef, candRef, cwd, candBase);
+        if (cumMerge.status === 'conflict') {
+          conflicts.push({ prId: 'cumulative-batch', conflictingFiles: cumMerge.conflictingFiles });
+        } else if (cumMerge.status === 'error') {
+          gitErrors += 1;
+          conflicts.push({
+            prId: 'cumulative-batch',
+            conflictingFiles: ['<git-merge-tree-error>'],
+          });
+        } else if (cumMerge.treeOid) {
+          cumulativeTreeRef = cumMerge.treeOid;
+        }
       }
-    } else if (conflicts.length === 0) {
-      cumulativeTreeRef = candRef;
     }
 
     if (conflicts.length === 0) readyToMerge.push(candidate);

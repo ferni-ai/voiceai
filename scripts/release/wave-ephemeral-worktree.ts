@@ -101,14 +101,27 @@ export function linkHostNodeModules(sourceRepoDir: string, handle: EphemeralWork
  * Refreshes gitignored generated flag/env barrels inside an ephemeral worktree so
  * gates work cleanly even when `typecheck` is skipped or during bisection.
  */
-export function syncGeneratedListsInWorktree(sourceRepoDir: string, worktreeDir: string): void {
+export function syncGeneratedListsInWorktree(
+  sourceRepoDir: string,
+  worktreeDir: string,
+  timeoutMs = 30_000
+): { readonly ok: boolean; readonly status: number; readonly detail?: string } {
   const genScript = join(worktreeDir, 'src', 'config', 'generated-lists.ts');
-  if (!existsSync(genScript)) return;
+  if (!existsSync(genScript)) return { ok: true, status: 0 };
   const tsxBin = existsSync(join(worktreeDir, 'node_modules', '.bin', 'tsx'))
     ? join(worktreeDir, 'node_modules', '.bin', 'tsx')
     : join(sourceRepoDir, 'node_modules', '.bin', 'tsx');
-  if (!existsSync(tsxBin)) return;
-  spawnSync(tsxBin, [genScript], { cwd: worktreeDir, encoding: 'utf8', maxBuffer: GIT_MAX_BUFFER });
+  if (!existsSync(tsxBin)) return { ok: true, status: 0 };
+  const res = spawnSync(tsxBin, [genScript], {
+    cwd: worktreeDir,
+    encoding: 'utf8',
+    maxBuffer: GIT_MAX_BUFFER,
+    timeout: timeoutMs,
+  });
+  const status = res.status ?? 128;
+  if (status === 0 && !res.error) return { ok: true, status: 0 };
+  const detail = (res.stderr || res.stdout || res.error?.message || '').trim().slice(0, 500);
+  return { ok: false, status, ...(detail ? { detail } : {}) };
 }
 
 export function unlinkHostNodeModules(handle: EphemeralWorktreeHandle): void {
