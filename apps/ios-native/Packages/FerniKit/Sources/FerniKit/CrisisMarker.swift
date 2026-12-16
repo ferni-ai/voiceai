@@ -10,10 +10,11 @@ import Observation
 public enum CrisisMarker {
     @MainActor
     @Observable
-    private final class State {
+    final class State {
         var thisCall = false
         var latestCallHadCrisis = false
         var isEnabled = true
+        fileprivate init() {}
     }
 
     private static let state = State()
