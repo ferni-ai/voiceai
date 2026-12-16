@@ -16,7 +16,10 @@ import { createLogger } from '../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError, parseBody } from './helpers.js';
 import { requireAdmin } from './auth-middleware.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
-import { getDurableFirestore } from '../services/stores/durable-firestore.js';
+import {
+  getDurableFirestore,
+  isValidFirestoreDocId,
+} from '../services/stores/durable-firestore.js';
 
 const log = createLogger({ module: 'BatchOperationsAPI' });
 
@@ -57,6 +60,7 @@ async function saveBatchJob(job: BatchJob): Promise<void> {
 }
 
 async function getBatchJob(jobId: string): Promise<BatchJob | null> {
+  if (!isValidFirestoreDocId(jobId)) return null;
   const db = getDurableFirestore();
   if (!db) return batchJobs.get(jobId) ?? null;
   const snap = await db.collection(BATCH_JOBS_COLLECTION).doc(jobId).get();

@@ -154,4 +154,14 @@ describe('Durable outreach preferences and pauseUntil', () => {
     expect(storedAfterResume.enabled).toBe(true);
     expect(storedAfterResume.pauseUntil).toBeNull();
   });
+
+  it('rejects out-of-range or invalid durationDays (e.g. 1e9, -1, 0, NaN) with 400 instead of RangeError 500', async () => {
+    for (const bad of [1e9, 366, 0, -5, 'seven']) {
+      const res = await hit('/pause', 'POST', { durationDays: bad });
+      expect(res.status).toBe(400);
+      expect(res.json.success).toBe(false);
+    }
+    const stored = (store.docs.get('u-durable') as Record<string, any>).outreachPreferences;
+    expect(stored.enabled).toBe(true);
+  });
 });

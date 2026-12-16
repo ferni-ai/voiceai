@@ -13,6 +13,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { registerInterval } from '../utils/interval-manager.js';
 import { sendError, sendJsonResponse, parseRequestBody } from './helpers.js';
 import { requireAuth } from './auth-middleware.js';
+import { isValidFirestoreDocId } from '../services/stores/durable-firestore.js';
 import {
   listStoredOwnerWidgets,
   loadStoredWidget,
@@ -247,8 +248,8 @@ async function handleCreateSession(req: IncomingMessage, res: ServerResponse): P
     visitorId?: string;
   }>(req);
 
-  if (!body?.widgetId) {
-    sendError(res, 'widgetId is required', 400);
+  if (!body?.widgetId || !isValidFirestoreDocId(body.widgetId)) {
+    sendError(res, 'Valid widgetId is required', 400);
     return true;
   }
 

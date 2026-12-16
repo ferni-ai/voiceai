@@ -11,10 +11,22 @@ export const DORA_DEPLOYMENTS_COLLECTION = 'dora_deployments';
 export const DORA_INCIDENTS_COLLECTION = 'dora_incidents';
 const MAX_HYDRATED_DOCS = 500;
 
-export async function fetchDoraCollectionDocs<T>(collectionName: string): Promise<T[]> {
+export async function fetchDoraCollectionDocs<T>(
+  collectionName: string,
+  orderField?: string
+): Promise<T[]> {
   const db = getDurableFirestore();
   if (!db) return [];
-  const snap = await db.collection(collectionName).limit(MAX_HYDRATED_DOCS).get();
+  const col = db.collection(collectionName);
+  if (orderField && typeof col.orderBy === 'function') {
+    try {
+      const snap = await col.orderBy(orderField, 'desc').limit(MAX_HYDRATED_DOCS).get();
+      return snap.docs.map((d) => d.data() as T);
+    } catch {
+      // Fall back to unordered bounded fetch if mock/index doesn't support orderBy
+    }
+  }
+  const snap = await col.limit(MAX_HYDRATED_DOCS).get();
   return snap.docs.map((d) => d.data() as T);
 }
 
@@ -34,11 +46,12 @@ export async function clearDoraCollectionDocs(collectionName: string): Promise<v
   await Promise.all(snap.docs.map((d) => d.ref.delete()));
 }
 
-export function buildSampleDoraRecords<TDep, TInc>(): {
+export function buildSampleDoraRecords<TDep, TInc>(
+  now: number
+): {
   deployments: TDep[];
   incidents: TInc[];
 } {
-  const now = Date.now();
   const day = 24 * 60 * 60 * 1000;
   const deployments: unknown[] = [];
   for (let i = 0; i < 45; i++) {

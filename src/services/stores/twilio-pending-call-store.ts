@@ -2,12 +2,12 @@
  * Durable Firestore store for Twilio pending calls (`twilio_pending_calls/{callSid}`).
  *
  * Persists outbound call context with a 1-hour TTL so multi-instance TwiML and
- * AMD callbacks always find the call context. Falls back to RAM only in unconfigured tests.
+ * AMD callbacks always find the call context. Validates doc IDs before all reads/writes.
  *
  * @module services/stores/twilio-pending-call-store
  */
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getDurableFirestore } from './durable-firestore.js';
+import { getDurableFirestore, isValidFirestoreDocId } from './durable-firestore.js';
 
 const PENDING_CALLS_COLLECTION = 'twilio_pending_calls';
 const PENDING_CALL_TTL_MS = 60 * 60 * 1000;
@@ -31,6 +31,9 @@ interface StoredPendingCallDoc extends Omit<PendingCallInfo, 'resolve'> {
 const fallbackPendingCalls = new Map<string, PendingCallInfo & { expiresAtMs: number }>();
 
 export async function savePendingCall(callSid: string, info: PendingCallInfo): Promise<void> {
+  if (!isValidFirestoreDocId(callSid)) {
+    throw new Error('Invalid Twilio callSid');
+  }
   const now = Date.now();
   const expiresAtMs = now + PENDING_CALL_TTL_MS;
   const db = getDurableFirestore();
@@ -50,6 +53,7 @@ export async function savePendingCall(callSid: string, info: PendingCallInfo): P
 }
 
 export async function loadPendingCall(callSid: string): Promise<PendingCallInfo | null> {
+  if (!isValidFirestoreDocId(callSid)) return null;
   const now = Date.now();
   const db = getDurableFirestore();
   if (!db) {
@@ -88,6 +92,7 @@ export async function loadPendingCall(callSid: string): Promise<PendingCallInfo 
 }
 
 export async function deletePendingCall(callSid: string): Promise<void> {
+  if (!isValidFirestoreDocId(callSid)) return;
   fallbackPendingCalls.delete(callSid);
   const db = getDurableFirestore();
   if (!db) return;

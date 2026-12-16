@@ -61,17 +61,33 @@ export async function handleGetOutreachPreferences(
   return true;
 }
 
+const MAX_PAUSE_DAYS = 365;
+
 export async function handlePauseOutreach(
   req: IncomingMessage,
   res: ServerResponse,
   userId: string
 ): Promise<boolean> {
-  const body = await parseRequestBody(req);
-  const { durationDays } = body as { durationDays?: number };
-  const validDays =
-    typeof durationDays === 'number' && Number.isFinite(durationDays) && durationDays > 0
-      ? durationDays
-      : undefined;
+  const body = ((await parseRequestBody(req)) ?? {}) as { durationDays?: unknown };
+  const rawDuration = body.durationDays;
+
+  let validDays: number | undefined;
+  if (rawDuration !== undefined && rawDuration !== null) {
+    if (
+      typeof rawDuration !== 'number' ||
+      !Number.isFinite(rawDuration) ||
+      rawDuration <= 0 ||
+      rawDuration > MAX_PAUSE_DAYS
+    ) {
+      sendJsonResponse(res, 400, {
+        success: false,
+        error: `durationDays must be a finite number between 1 and ${MAX_PAUSE_DAYS}`,
+      });
+      return true;
+    }
+    validDays = rawDuration;
+  }
+
   const pauseUntil = validDays
     ? new Date(Date.now() + validDays * 24 * 60 * 60 * 1000).toISOString()
     : undefined;

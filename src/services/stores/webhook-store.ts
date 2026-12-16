@@ -5,7 +5,7 @@
  * @module services/stores/webhook-store
  */
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getDurableFirestore } from './durable-firestore.js';
+import { getDurableFirestore, isValidFirestoreDocId } from './durable-firestore.js';
 
 export interface StoredWebhookConfig {
   id: string;
@@ -53,6 +53,7 @@ export async function listStoredWebhooks(): Promise<StoredWebhookConfig[]> {
 }
 
 export async function getStoredWebhook(webhookId: string): Promise<StoredWebhookConfig | null> {
+  if (!isValidFirestoreDocId(webhookId)) return null;
   const db = getDurableFirestore();
   if (!db) return fallbackWebhooks.get(webhookId) ?? null;
   const snap = await db.collection(WEBHOOKS_COLLECTION).doc(webhookId).get();
@@ -60,6 +61,9 @@ export async function getStoredWebhook(webhookId: string): Promise<StoredWebhook
 }
 
 export async function saveStoredWebhook(webhook: StoredWebhookConfig): Promise<void> {
+  if (!isValidFirestoreDocId(webhook.id)) {
+    throw new Error('Invalid webhookId');
+  }
   const db = getDurableFirestore();
   if (!db) {
     fallbackWebhooks.set(webhook.id, webhook);
@@ -69,6 +73,7 @@ export async function saveStoredWebhook(webhook: StoredWebhookConfig): Promise<v
 }
 
 export async function deleteStoredWebhookAndLogs(webhookId: string): Promise<void> {
+  if (!isValidFirestoreDocId(webhookId)) return;
   const db = getDurableFirestore();
   if (!db) {
     fallbackWebhooks.delete(webhookId);
@@ -85,6 +90,9 @@ export async function deleteStoredWebhookAndLogs(webhookId: string): Promise<voi
 }
 
 export async function saveStoredWebhookLog(logEntry: StoredWebhookDeliveryLog): Promise<void> {
+  if (!isValidFirestoreDocId(logEntry.id) || !isValidFirestoreDocId(logEntry.webhookId)) {
+    throw new Error('Invalid webhook log identifier');
+  }
   const db = getDurableFirestore();
   if (!db) {
     const logs = fallbackLogs.get(logEntry.webhookId) ?? [];
@@ -100,6 +108,7 @@ export async function saveStoredWebhookLog(logEntry: StoredWebhookDeliveryLog): 
 export async function listStoredWebhookLogs(
   webhookId: string
 ): Promise<StoredWebhookDeliveryLog[]> {
+  if (!isValidFirestoreDocId(webhookId)) return [];
   const db = getDurableFirestore();
   if (!db) {
     const logs = fallbackLogs.get(webhookId) ?? [];

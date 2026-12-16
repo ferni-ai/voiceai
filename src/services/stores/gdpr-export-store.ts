@@ -2,19 +2,20 @@
  * Durable Firestore store for GDPR data exports (`gdpr_exports/{exportId}`).
  *
  * Chunks payloads exceeding 750KB across `gdpr_exports/{exportId}/chunks/{index}`
- * so downloads work across multi-instance Cloud Run containers within Firestore
- * document size limits. Falls back to RAM only in unconfigured unit tests.
+ * using surrogate-safe 250K-char slices (<= 750KB UTF-8) written BEFORE the parent
+ * doc so partial writes never expose incomplete exports. Falls back to RAM only in
+ * unconfigured unit tests.
  *
  * @module services/stores/gdpr-export-store
  */
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { registerInterval } from '../../utils/interval-manager.js';
-import { getDurableFirestore } from './durable-firestore.js';
+import { getDurableFirestore, isValidFirestoreDocId } from './durable-firestore.js';
 
 export const GDPR_EXPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const GDPR_EXPORTS_COLLECTION = 'gdpr_exports';
 const MAX_INLINE_BYTES = 750_000;
-const CHUNK_CHAR_SIZE = 350_000;
+const CHUNK_CHAR_SIZE = 250_000;
 
 interface StoredExportRecord<T> {
   data: T;
@@ -47,6 +48,24 @@ registerInterval(
   60 * 60 * 1000
 );
 
+/** Split a string into chunks <= CHUNK_CHAR_SIZE without bisecting UTF-16 surrogate pairs. */
+function splitPayloadChunks(payload: string): string[] {
+  const chunks: string[] = [];
+  let offset = 0;
+  while (offset < payload.length) {
+    let end = Math.min(offset + CHUNK_CHAR_SIZE, payload.length);
+    if (end < payload.length) {
+      const code = payload.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        end -= 1;
+      }
+    }
+    chunks.push(payload.slice(offset, end));
+    offset = end;
+  }
+  return chunks;
+}
+
 export async function persistGdprExport(
   exportId: string,
   userId: string,
@@ -54,6 +73,9 @@ export async function persistGdprExport(
   createdAt: Date,
   expiresAt: Date
 ): Promise<void> {
+  if (!isValidFirestoreDocId(exportId)) {
+    throw new Error('Invalid exportId');
+  }
   const db = getDurableFirestore();
   if (!db) {
     fallbackExports.set(exportId, { data, userId, expiresAt, chunkCount: 0 });
@@ -77,18 +99,19 @@ export async function persistGdprExport(
     return;
   }
 
-  const chunks: string[] = [];
-  for (let offset = 0; offset < payloadJson.length; offset += CHUNK_CHAR_SIZE) {
-    chunks.push(payloadJson.slice(offset, offset + CHUNK_CHAR_SIZE));
-  }
-  await docRef.set(cleanForFirestore({ ...baseDoc, chunkCount: chunks.length }));
+  const chunks = splitPayloadChunks(payloadJson);
   const chunksCol = docRef.collection('chunks');
+  // Write all chunk docs BEFORE publishing the parent doc so partial writes never expose incomplete exports.
   await Promise.all(
-    chunks.map((chunk, index) => chunksCol.doc(String(index)).set({ index, data: chunk }))
+    chunks.map((chunk, index) =>
+      chunksCol.doc(String(index)).set(cleanForFirestore({ index, data: chunk }))
+    )
   );
+  await docRef.set(cleanForFirestore({ ...baseDoc, chunkCount: chunks.length }));
 }
 
 export async function loadGdprExport<T>(exportId: string): Promise<StoredExportRecord<T> | null> {
+  if (!isValidFirestoreDocId(exportId)) return null;
   const db = getDurableFirestore();
   if (!db) {
     return (fallbackExports.get(exportId) as StoredExportRecord<T> | undefined) ?? null;
@@ -124,6 +147,7 @@ export async function loadGdprExport<T>(exportId: string): Promise<StoredExportR
 }
 
 export async function deleteGdprExport(exportId: string, chunkCount: number): Promise<void> {
+  if (!isValidFirestoreDocId(exportId)) return;
   const db = getDurableFirestore();
   if (!db) {
     fallbackExports.delete(exportId);

@@ -113,7 +113,8 @@ const h = vi.hoisted(() => ({
   exportPayloadSize: 10,
 }));
 
-vi.mock('../../services/stores/durable-firestore.js', () => ({
+vi.mock('../../services/stores/durable-firestore.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/stores/durable-firestore.js')>()),
   getDurableFirestore: () => h.db,
 }));
 
@@ -409,7 +410,19 @@ describe('Durable Cloud Run Firestore Stores', () => {
       expect(doc).toBeDefined();
       expect(typeof doc!.expiresAt).toBe('string');
 
-      // AMD callback reads call context from Firestore
+      // Non-terminal statuses keep the pending call intact for AMD/TwiML callbacks
+      for (const nonTerminal of ['initiated', 'ringing', 'in-progress']) {
+        const rNonTerm = makeRes();
+        await handleTwilioRoutes(
+          makeReq('POST', '/api/twilio/status', `CallSid=CA123456&CallStatus=${nonTerminal}`),
+          rNonTerm.res,
+          '/api/twilio/status'
+        );
+        expect(rNonTerm.result().status).toBe(200);
+        expect(h.db!.docs.has('twilio_pending_calls/CA123456')).toBe(true);
+      }
+
+      // AMD callback still reads call context from Firestore after non-terminal status updates
       const rAmd = makeRes();
       await handleTwilioRoutes(
         makeReq('POST', '/api/twilio/amd', 'CallSid=CA123456&AnsweredBy=human'),
@@ -419,7 +432,7 @@ describe('Durable Cloud Run Firestore Stores', () => {
       expect(rAmd.result().status).toBe(200);
       expect(rAmd.result().body).toContain('<Response');
 
-      // Status callback cleans up doc
+      // Terminal status callback cleans up doc
       const rStatus = makeRes();
       await handleTwilioRoutes(
         makeReq(
@@ -578,6 +591,167 @@ describe('Durable Cloud Run Firestore Stores', () => {
       );
       expect(rList.result().status).toBe(200);
       expect(rList.result().json().count).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('Security & hardening regressions', () => {
+    it('blocks path traversal and reserved Firestore doc IDs across Sonos, Widget, Webhook, Batch, Twilio, and GDPR', async () => {
+      const { isValidFirestoreDocId } = await import('../../services/stores/durable-firestore.js');
+      expect(isValidFirestoreDocId('valid_id-1')).toBe(true);
+      for (const bad of [
+        '',
+        '.',
+        '..',
+        'a/b',
+        '../bogle_users/victim',
+        '__reserved__',
+        'x'.repeat(1501),
+      ]) {
+        expect(isValidFirestoreDocId(bad)).toBe(false);
+      }
+
+      // Sonos callback with path-traversal state never deletes another collection doc
+      h.db!.docs.set('bogle_users/victim', { data: { intact: true } });
+      const { consumeSonosOAuthState } =
+        await import('../../services/stores/sonos-oauth-state-store.js');
+      expect(await consumeSonosOAuthState('../bogle_users/victim')).toBeNull();
+      expect(await consumeSonosOAuthState('__reserved__')).toBeNull();
+      expect(h.db!.docs.has('bogle_users/victim')).toBe(true);
+
+      // Public widget session creation rejects invalid widgetId with 400
+      const { handleWidgetRoutes } = await import('../widget-routes.js');
+      const rBadWidget = makeRes();
+      await handleWidgetRoutes(
+        makeReq('POST', '/api/widget/session', { widgetId: '../bogle_users/victim' }),
+        rBadWidget.res,
+        '/api/widget/session'
+      );
+      expect(rBadWidget.result().status).toBe(400);
+
+      // Webhook & Batch routes return 404 cleanly on invalid doc IDs (never 500)
+      const { handleWebhookManagementRoutes } = await import('../webhook-management-routes.js');
+      const rBadHook = makeRes();
+      await handleWebhookManagementRoutes(
+        makeReq('GET', '/api/admin/webhooks/__reserved__'),
+        rBadHook.res,
+        '/api/admin/webhooks/__reserved__'
+      );
+      expect(rBadHook.result().status).toBe(404);
+
+      const { handleBatchOperationsRoutes } = await import('../batch-operations-routes.js');
+      const rBadJob = makeRes();
+      await handleBatchOperationsRoutes(
+        makeReq('GET', '/api/admin/batch/jobs/..'),
+        rBadJob.res,
+        '/api/admin/batch/jobs/..'
+      );
+      expect(rBadJob.result().status).toBe(404);
+
+      // Twilio and GDPR stores return null cleanly on invalid IDs
+      const { loadPendingCall } =
+        await import('../../services/stores/twilio-pending-call-store.js');
+      const { loadGdprExport } = await import('../../services/stores/gdpr-export-store.js');
+      expect(await loadPendingCall('../evil')).toBeNull();
+      expect(await loadGdprExport('__bad__')).toBeNull();
+    });
+
+    it('rejects non-finite dailyLimit (NaN/Infinity) on widget update and preserves existing value', async () => {
+      const { handleWidgetRoutes } = await import('../widget-routes.js');
+      const { parseRequestBody } = await import('../helpers.js');
+
+      const rReg = makeRes();
+      await handleWidgetRoutes(
+        makeReq('POST', '/api/widget/register', {
+          displayName: 'Widget',
+          allowedDomains: ['example.com'],
+          dailyLimit: 50,
+          sessionDurationMinutes: 20,
+        }),
+        rReg.res,
+        '/api/widget/register'
+      );
+      const { widgetId } = rReg.result().json() as { widgetId: string };
+
+      const helpersMod = await import('../helpers.js');
+      const spy = vi.spyOn(helpersMod, 'parseRequestBody').mockResolvedValueOnce({
+        displayName: 'KeepLimit',
+        dailyLimit: Number.NaN,
+        sessionDurationMinutes: Number.POSITIVE_INFINITY,
+      });
+      expect(parseRequestBody).toBeDefined();
+
+      const rUpd = makeRes();
+      await handleWidgetRoutes(
+        makeReq('PUT', `/api/widget/${widgetId}`, {}),
+        rUpd.res,
+        `/api/widget/${widgetId}`
+      );
+      spy.mockRestore();
+
+      expect(rUpd.result().status).toBe(200);
+      expect(h.db!.docs.get(`embed_widgets/${widgetId}`)!.data.dailyLimit).toBe(50);
+      expect(h.db!.docs.get(`embed_widgets/${widgetId}`)!.data.sessionDurationMinutes).toBe(20);
+    });
+
+    it('writes GDPR chunk subcollection docs BEFORE parent doc and preserves UTF-16 surrogate pairs', async () => {
+      const writeOrder: string[] = [];
+      const baseDb = h.db!;
+      const origCollection = baseDb.collection;
+      const trackingDb = {
+        ...baseDb,
+        collection: (name: string) => {
+          const col = origCollection(name);
+          return {
+            ...col,
+            doc: (id: string) => {
+              const d = col.doc(id);
+              return {
+                ...d,
+                set: async (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+                  writeOrder.push(`${name}/${id}`);
+                  return d.set(data, opts);
+                },
+                collection: (sub: string) => {
+                  const subCol = d.collection(sub);
+                  return {
+                    ...subCol,
+                    doc: (subId: string) => {
+                      const sd = subCol.doc(subId);
+                      return {
+                        ...sd,
+                        set: async (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+                          writeOrder.push(`${name}/${id}/${sub}/${subId}`);
+                          return sd.set(data, opts);
+                        },
+                      };
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+      h.db = trackingDb as unknown as ReturnType<typeof createStoreFakeFirestore>;
+
+      const { persistGdprExport, loadGdprExport } =
+        await import('../../services/stores/gdpr-export-store.js');
+      const emojiPayload = { note: '🌿'.repeat(200_000) }; // >800KB UTF-8 with surrogate pairs
+      await persistGdprExport(
+        'exp_chunk_order',
+        'user-a',
+        emojiPayload,
+        new Date(),
+        new Date(Date.now() + 60_000)
+      );
+
+      // Parent doc must be written LAST, after all chunk docs
+      expect(writeOrder.length).toBeGreaterThan(2);
+      expect(writeOrder[writeOrder.length - 1]).toBe('gdpr_exports/exp_chunk_order');
+      expect(writeOrder.slice(0, -1).every((p) => p.includes('/chunks/'))).toBe(true);
+
+      const loaded = await loadGdprExport<{ note: string }>('exp_chunk_order');
+      expect(loaded?.data.note).toBe(emojiPayload.note);
     });
   });
 });

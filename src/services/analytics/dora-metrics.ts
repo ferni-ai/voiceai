@@ -303,6 +303,8 @@ function calculateMetrics(data: DORAData): DORASnapshot {
 class DORAMetricsService {
   private data: DORAData;
   private pendingWrites = new Set<Promise<void>>();
+  private generation = 0;
+  private hydrationPromise: Promise<void>;
 
   constructor() {
     this.data = {
@@ -310,7 +312,10 @@ class DORAMetricsService {
       incidents: [],
       lastUpdated: new Date().toISOString(),
     };
-    this.trackWrite(this.hydrate());
+    this.hydrationPromise = this.hydrate().catch((error) => {
+      logger.warn({ error: String(error) }, 'Initial DORA Firestore hydration failed');
+    });
+    this.trackWrite(this.hydrationPromise);
     logger.info('DORA metrics service initialized (Firestore-backed)');
   }
 
@@ -325,12 +330,20 @@ class DORAMetricsService {
     this.pendingWrites.add(wrapped);
   }
 
-  /** Hydrate local cache from Firestore `dora_deployments` and `dora_incidents`. */
+  /** Wait for initial Firestore hydration to complete. */
+  async waitForHydration(): Promise<void> {
+    await this.hydrationPromise;
+  }
+
+  /** Hydrate local cache from Firestore `dora_deployments` and `dora_incidents` (newest first). */
   async hydrate(): Promise<void> {
+    const startGen = this.generation;
     const [deployments, incidents] = await Promise.all([
-      fetchDoraCollectionDocs<Deployment>(DORA_DEPLOYMENTS_COLLECTION),
-      fetchDoraCollectionDocs<Incident>(DORA_INCIDENTS_COLLECTION),
+      fetchDoraCollectionDocs<Deployment>(DORA_DEPLOYMENTS_COLLECTION, 'timestamp'),
+      fetchDoraCollectionDocs<Incident>(DORA_INCIDENTS_COLLECTION, 'startedAt'),
     ]);
+    // Discard stale hydration if reset() ran while Firestore reads were in flight.
+    if (this.generation !== startGen) return;
     if (deployments.length > 0 || incidents.length > 0) {
       const depById = new Map(this.data.deployments.map((d) => [d.id, d]));
       for (const d of deployments) {
@@ -488,6 +501,7 @@ class DORAMetricsService {
    * Delete all data (for testing)
    */
   reset(): void {
+    this.generation += 1;
     this.data = {
       deployments: [],
       incidents: [],
@@ -507,7 +521,7 @@ class DORAMetricsService {
     const { deployments: seededDeployments, incidents: seededIncidents } = buildSampleDoraRecords<
       Deployment,
       Incident
-    >();
+    >(Date.now());
     this.data.deployments.push(...seededDeployments);
     this.data.incidents.push(...seededIncidents);
     this.data.lastUpdated = new Date().toISOString();

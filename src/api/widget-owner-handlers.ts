@@ -72,6 +72,15 @@ export async function handleUpdateWidget(
     sessionDurationMinutes?: number;
   }>(req);
 
+  const dailyLimit =
+    typeof body?.dailyLimit === 'number' && Number.isFinite(body.dailyLimit)
+      ? Math.min(Math.max(1, body.dailyLimit), 1000)
+      : undefined;
+  const sessionDurationMinutes =
+    typeof body?.sessionDurationMinutes === 'number' && Number.isFinite(body.sessionDurationMinutes)
+      ? Math.min(Math.max(1, body.sessionDurationMinutes), 60)
+      : undefined;
+
   const updated: WidgetConfig = {
     ...config,
     ...(body?.displayName ? { displayName: body.displayName } : {}),
@@ -83,12 +92,8 @@ export async function handleUpdateWidget(
     ...(body?.position !== undefined ? { position: body.position } : {}),
     ...(body?.autoGreet !== undefined ? { autoGreet: body.autoGreet } : {}),
     ...(body?.greetingMessage !== undefined ? { greetingMessage: body.greetingMessage } : {}),
-    ...(typeof body?.dailyLimit === 'number'
-      ? { dailyLimit: Math.min(Math.max(1, body.dailyLimit), 1000) }
-      : {}),
-    ...(typeof body?.sessionDurationMinutes === 'number'
-      ? { sessionDurationMinutes: Math.min(Math.max(1, body.sessionDurationMinutes), 60) }
-      : {}),
+    ...(dailyLimit !== undefined ? { dailyLimit } : {}),
+    ...(sessionDurationMinutes !== undefined ? { sessionDurationMinutes } : {}),
   };
 
   await saveStoredWidget(updated);

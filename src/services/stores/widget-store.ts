@@ -4,7 +4,7 @@
  * @module services/stores/widget-store
  */
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getDurableFirestore } from './durable-firestore.js';
+import { getDurableFirestore, isValidFirestoreDocId } from './durable-firestore.js';
 
 const WIDGETS_COLLECTION = 'embed_widgets';
 const MAX_WIDGET_LIST = 100;
@@ -19,6 +19,7 @@ const fallbackWidgets = new Map<string, WidgetRecord>();
 export async function loadStoredWidget<T extends WidgetRecord>(
   widgetId: string
 ): Promise<T | null> {
+  if (!isValidFirestoreDocId(widgetId)) return null;
   const db = getDurableFirestore();
   if (!db) return (fallbackWidgets.get(widgetId) as T | undefined) ?? null;
   const snap = await db.collection(WIDGETS_COLLECTION).doc(widgetId).get();
@@ -26,6 +27,9 @@ export async function loadStoredWidget<T extends WidgetRecord>(
 }
 
 export async function saveStoredWidget<T extends WidgetRecord>(config: T): Promise<void> {
+  if (!isValidFirestoreDocId(config.widgetId)) {
+    throw new Error('Invalid widgetId');
+  }
   const db = getDurableFirestore();
   if (!db) {
     fallbackWidgets.set(config.widgetId, config);
@@ -50,6 +54,7 @@ export async function listStoredOwnerWidgets<T extends WidgetRecord>(
 }
 
 export async function deleteStoredWidget(widgetId: string): Promise<void> {
+  if (!isValidFirestoreDocId(widgetId)) return;
   fallbackWidgets.delete(widgetId);
   const db = getDurableFirestore();
   if (!db) return;

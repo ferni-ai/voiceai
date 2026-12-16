@@ -52,6 +52,8 @@ const LIVEKIT_URL = process.env.LIVEKIT_URL || '';
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || '';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || '';
 
+const TERMINAL_TWILIO_STATUSES = new Set(['completed', 'failed', 'busy', 'no-answer', 'canceled']);
+
 // ============================================================================
 // MAIN ROUTE HANDLER
 // ============================================================================
@@ -221,23 +223,18 @@ async function handleStatusCallback(req: IncomingMessage, res: ServerResponse): 
   );
 
   // Update call session if we have one
+  const isTerminalStatus =
+    typeof CallStatus === 'string' && TERMINAL_TWILIO_STATUSES.has(CallStatus);
   const session = getCallSession(CallSid);
-  if (session) {
-    if (
-      CallStatus === 'completed' ||
-      CallStatus === 'failed' ||
-      CallStatus === 'busy' ||
-      CallStatus === 'no-answer'
-    ) {
-      recordCallOutcome(session.callId, {
-        success: CallStatus === 'completed',
-        summary: `Call ${CallStatus}. Duration: ${CallDuration || 0}s`,
-      });
-    }
+  if (session && isTerminalStatus) {
+    recordCallOutcome(session.callId, {
+      success: CallStatus === 'completed',
+      summary: `Call ${CallStatus}. Duration: ${CallDuration || 0}s`,
+    });
   }
 
-  // Clean up pending call
-  if (CallSid) {
+  // Only delete pending call on terminal statuses (keep context during initiated/ringing/in-progress)
+  if (CallSid && isTerminalStatus) {
     await deletePendingCall(CallSid);
   }
 

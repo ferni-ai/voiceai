@@ -1,17 +1,20 @@
 /**
  * Durable Firestore OAuth state store (`oauth_states/{state}`) for Sonos CSRF protection.
  *
- * Enforces a 10-minute TTL (`expiresAt`) and atomic consume-once deletion via
- * Firestore transactions so multi-instance OAuth callbacks never fail CSRF or
- * allow replay. Falls back to RAM only when Firestore is unavailable in unit tests.
+ * Enforces strict state-ID validation, a 10-minute TTL (`expiresAt`), and atomic
+ * consume-once deletion via Firestore transactions so multi-instance OAuth callbacks
+ * never fail CSRF or allow path traversal / replay. Fail-closed outside unit tests.
  *
  * @module services/stores/sonos-oauth-state-store
  */
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { createManagedInterval, type ManagedInterval } from '../../utils/managed-interval.js';
+import { isUnitTestWithoutEmulator, isValidFirestoreDocId } from './durable-firestore.js';
 
 const OAUTH_STATES_COLLECTION = 'oauth_states';
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const SAFE_OAUTH_STATE = /^[A-Za-z0-9_-]{1,256}$/;
 
 interface OAuthStateDoc {
   provider: 'sonos';
@@ -38,15 +41,32 @@ export function disposeSonosOAuthCleanup(): void {
   cleanupInterval.dispose();
 }
 
+function isValidOAuthStateId(state: unknown): state is string {
+  return isValidFirestoreDocId(state) && SAFE_OAUTH_STATE.test(state);
+}
+
 function getOAuthFirestore(): ReturnType<typeof getAdminFirestore> | null {
+  const isUnitTest = isUnitTestWithoutEmulator();
   try {
-    return getAdminFirestore();
-  } catch {
-    return null;
+    const db = getAdminFirestore();
+    if (!db) {
+      if (isUnitTest) return null;
+      throw new Error('Admin Firestore unavailable for OAuth state store');
+    }
+    if (isUnitTest && db.constructor?.name === 'Firestore') {
+      return null;
+    }
+    return db;
+  } catch (error) {
+    if (isUnitTest) return null;
+    throw error;
   }
 }
 
 export async function saveSonosOAuthState(state: string, userId: string): Promise<void> {
+  if (!isValidOAuthStateId(state)) {
+    throw new Error('Invalid OAuth state identifier');
+  }
   const now = Date.now();
   const expiresAtMs = now + OAUTH_STATE_TTL_MS;
   const doc: OAuthStateDoc = {
@@ -61,11 +81,14 @@ export async function saveSonosOAuthState(state: string, userId: string): Promis
     fallbackStates.set(state, { userId, expiresAtMs });
     return;
   }
-  await db.collection(OAUTH_STATES_COLLECTION).doc(state).set(doc);
+  await db.collection(OAUTH_STATES_COLLECTION).doc(state).set(cleanForFirestore(doc));
 }
 
 /** Atomically consume a Sonos OAuth state token once; returns userId if valid and unexpired. */
 export async function consumeSonosOAuthState(state: string): Promise<string | null> {
+  if (!isValidOAuthStateId(state)) {
+    return null;
+  }
   const now = Date.now();
   const db = getOAuthFirestore();
   if (!db) {
