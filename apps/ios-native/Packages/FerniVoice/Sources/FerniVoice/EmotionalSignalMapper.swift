@@ -43,12 +43,9 @@ public enum EmotionalSignalMapper: Sendable {
             default:
                 return nil
             }
-        case "breathing_exercise":
-            // Tool-invoked breathing exercises carry caller opt-in unless explicitly disabled.
-            let optIn = strictBool(json["explicitOptIn"]) ?? strictBool(json["userRequested"]) ?? true
-            return EmotionalSignal(trigger: .groundingRequest, explicitGroundingOptIn: optIn)
-        case "grounding_breath":
-            // Ambient grounding_breath fails closed unless the payload explicitly opts in.
+        case "breathing_exercise", "grounding_breath":
+            // Both fail closed: caller opt-in must be explicitly sent by the server
+            // so model-initiated breathing exercises never bypass EmotionalHapticsGate.
             let optIn = (strictBool(json["explicitOptIn"]) ?? strictBool(json["userRequested"])) == true
             return EmotionalSignal(trigger: .groundingRequest, explicitGroundingOptIn: optIn)
         default:

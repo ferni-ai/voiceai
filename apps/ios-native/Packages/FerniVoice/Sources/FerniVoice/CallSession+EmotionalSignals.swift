@@ -12,8 +12,11 @@ extension CallSession {
     }
 
     func emitEmotionalSignal(fromAttributes attributes: [String: String]) {
-        guard !CrisisMarker.latestCallHadCrisis,
-              let signal = EmotionalSignalMapper.signal(fromAttributes: attributes) else { return }
+        let signal = EmotionalSignalMapper.signal(fromAttributes: attributes)
+        let isWhisperNow = (signal != nil)
+        let enteredWhisper = isWhisperNow && !inWhisperRegister
+        inWhisperRegister = isWhisperNow
+        guard enteredWhisper, !CrisisMarker.latestCallHadCrisis, let signal else { return }
         onEmotionalSignal?(signal)
     }
 

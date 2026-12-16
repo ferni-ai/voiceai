@@ -34,6 +34,14 @@ final class EmotionalSignalMapperTests: XCTestCase {
     func testMapsBreathingAndGroundingOptInSemantics() {
         XCTAssertEqual(
             EmotionalSignalMapper.signal(from: ["type": "breathing_exercise", "technique": "box"]),
+            EmotionalSignal(trigger: .groundingRequest, explicitGroundingOptIn: false)
+        )
+        XCTAssertEqual(
+            EmotionalSignalMapper.signal(from: ["type": "breathing_exercise", "userRequested": true]),
+            EmotionalSignal(trigger: .groundingRequest, explicitGroundingOptIn: true)
+        )
+        XCTAssertEqual(
+            EmotionalSignalMapper.signal(from: ["type": "breathing_exercise", "explicitOptIn": true]),
             EmotionalSignal(trigger: .groundingRequest, explicitGroundingOptIn: true)
         )
         XCTAssertEqual(
@@ -118,16 +126,28 @@ final class EmotionalSignalMapperTests: XCTestCase {
         await until(session.phase == .live)
         let room = try XCTUnwrap(box.room)
 
-        // 1. Register attribute without lk.agent.state must still dispatch.
+        // 1. Register attribute without lk.agent.state must dispatch on transition into whisper,
+        //    and must not re-fire on subsequent attribute snapshots while still whispering.
         room.c.yield(.agentAttributes(["lk.agent.register": "whisper"]))
         await until(received.count == 1)
         XCTAssertEqual(received[0], EmotionalSignal(trigger: .registerAttribute("whisper")))
 
+        room.c.yield(.agentAttributes(["lk.agent.state": "speaking", "lk.agent.register": "whisper"]))
+        await until(session.agentActivity == .speaking)
+        XCTAssertEqual(received.count, 1, "Staying in whisper must not re-fire the emotional haptic cue")
+
+        // Leaving and re-entering whisper fires again.
+        room.c.yield(.agentAttributes(["lk.agent.state": "listening", "lk.agent.register": "warm"]))
+        await until(session.agentActivity == .listening)
+        room.c.yield(.agentAttributes(["lk.agent.register": "whisper"]))
+        await until(received.count == 2)
+        XCTAssertEqual(received[1], EmotionalSignal(trigger: .registerAttribute("whisper")))
+
         // 2. Data-channel memory_callback dispatches warmthSwell trigger.
         let memoryData = try JSONSerialization.data(withJSONObject: ["type": "memory_callback"])
         room.c.yield(.data(memoryData))
-        await until(received.count == 2)
-        XCTAssertEqual(received[1], EmotionalSignal(trigger: .memoryCallback))
+        await until(received.count == 3)
+        XCTAssertEqual(received[2], EmotionalSignal(trigger: .memoryCallback))
 
         // 3. Crisis signal halts all further emotional signals on the call.
         let crisisData = try JSONSerialization.data(withJSONObject: [
@@ -138,13 +158,14 @@ final class EmotionalSignalMapperTests: XCTestCase {
 
         let winData = try JSONSerialization.data(withJSONObject: ["type": "celebration", "celebrationType": "milestone"])
         room.c.yield(.data(winData))
+        room.c.yield(.agentAttributes(["lk.agent.register": "warm"]))
         room.c.yield(.agentAttributes(["lk.agent.register": "whisper"]))
         // Send a subsequent speech_state event and wait for it to prove the room events above were processed.
         let speechData = try JSONSerialization.data(withJSONObject: ["type": "speech_state", "innerType": "speech_start"])
         room.c.yield(.data(speechData))
         await until(session.isUserSpeaking)
 
-        XCTAssertEqual(received.count, 2, "No emotional signal may dispatch after a crisis signal")
+        XCTAssertEqual(received.count, 3, "No emotional signal may dispatch after a crisis signal")
         await session.end()
     }
 }
