@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OwnerReport, OwnerReportStore, ReportSenders } from '../../owner-reports/index.js';
-import { reportTextOn, tellOwnerDone } from '../owner-report-senders.js';
+import { tellOwnerDone } from '../owner-report-senders.js';
 
 const report: OwnerReport = {
   userId: 'user-fictional-2',
@@ -65,12 +65,5 @@ describe('tellOwnerDone', () => {
       env: { DONE_REPORTS: 'on' },
     });
     expect(result).toBe('failed');
-  });
-});
-
-describe('reportTextOn', () => {
-  it('texts reports only where member texts are on (CALL_RESULT_TEXT)', () => {
-    expect(reportTextOn({})).toBe(false);
-    expect(reportTextOn({ CALL_RESULT_TEXT: 'on' })).toBe(true);
   });
 });
