@@ -7,7 +7,7 @@
  * @module conversation/conversational-memory/contradiction-detection
  */
 
-import { seededChance, seededPick, seededIndex } from '../utils/random-generator.js';
+import { seededChance, seededPick, seededIndex } from '../../utils/seeded-random.js';
 import type { ProfileContradiction, UserProfile, UserStatement } from './types.js';
 
 // ============================================================================
