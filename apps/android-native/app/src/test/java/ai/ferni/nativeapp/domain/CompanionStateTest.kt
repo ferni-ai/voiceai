@@ -18,7 +18,7 @@ class CompanionStateTest {
 
     @Test
     fun standingDecisionsD2AndD8HoldForAllSurfaces() {
-        val aiPattern = Regex("\\b(AI|A\\.I\\.|artificial intelligence)\\b", RegexOption.IGNORE_CASE)
+        val aiPattern = Regex("(?<![A-Za-z])(AI|A\\.I\\.|artificial intelligence)(?![A-Za-z])", RegexOption.IGNORE_CASE)
         for (surface in CompanionSurface.entries) {
             assertTrue(surface.title.isNotBlank())
             assertTrue(surface.subtitle.isNotBlank())
