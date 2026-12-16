@@ -248,15 +248,10 @@
     },
 
     applyHero(hero) {
-      const tagline = document.querySelector('.hero__tagline');
+      // The tagline is the brand line and never changes (award plan Q8).
       const headline = document.querySelector('.hero__headline');
       const subhead = document.querySelector('.hero__subhead');
       const cta = document.querySelector('.hero__cta .btn--primary');
-
-      if (tagline && hero.tagline) {
-        tagline.textContent = hero.tagline;
-        tagline.classList.add('is-personalized');
-      }
 
       if (headline && hero.headline) {
         headline.textContent = String(hero.headline).replace(/<[^>]*>/g, ''); // model text, never HTML
