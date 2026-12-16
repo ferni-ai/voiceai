@@ -29,6 +29,7 @@
 
   let audio = null;
   let audioUrl = null;
+  let detachOrb = null;
 
   function setState(button, state) {
     const label = button.querySelector('[data-hero-hello-label]');
@@ -38,6 +39,8 @@
   }
 
   function stop(button) {
+    if (detachOrb) detachOrb();
+    detachOrb = null;
     if (audio) audio.pause();
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audio = null;
@@ -45,7 +48,29 @@
     setState(button, 'idle');
   }
 
+  /** HERO_VOICE_ORB: the recorded greeting, with captions and the orb (hero-voice-orb.js). */
+  function playRecorded(button, orb) {
+    const element = new Audio(orb.SRC);
+    audio = element;
+    element.addEventListener('ended', () => {
+      if (audio === element) stop(button);
+    });
+    detachOrb = orb.attach(element, button);
+    setState(button, 'playing');
+    element.play().catch((error) => {
+      // eslint-disable-next-line no-console -- report failures in the browser console
+      console.warn('[hero-hello] could not play the greeting', error);
+      stop(button);
+      setState(button, 'failed');
+    });
+  }
+
   async function play(button) {
+    const orb = window.FerniVoiceOrb;
+    if (orb && orb.enabled(button)) {
+      playRecorded(button, orb);
+      return;
+    }
     setState(button, 'loading');
     const element = new Audio(SILENCE);
     audio = element;
