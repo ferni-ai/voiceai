@@ -46,7 +46,8 @@ export function gmailSendHtml(state: ContactSettingsState): string {
     g.connected && g.email
       ? t(
           'contactSettings.gmailSendConnectedDesc',
-          `Connected as ${g.email}. Ferni only sends an email after you confirm it.`
+          { email: g.email },
+          'Connected as {email}. Ferni only sends an email after you confirm it.'
         )
       : t(
           'contactSettings.gmailSendDesc',
