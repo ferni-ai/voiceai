@@ -64,7 +64,7 @@ function getList(userId: string): TrackedCommitment[] {
 }
 
 /** Record an explicit commitment for `userId` (deduplicated by normalized summary). */
-export function recordCommitment(params: {
+export function noteInCallPromise(params: {
   readonly userId: string;
   readonly owner: CommitmentOwner;
   readonly summary: string;
@@ -126,7 +126,7 @@ export function observeCommitmentText(
   if (selfMatch) {
     const summary = `${selfMatch[1] ?? ''}${selfMatch[2] ?? ''}`.trim();
     return {
-      added: recordCommitment({ userId, owner: 'self', summary, nowMs }),
+      added: noteInCallPromise({ userId, owner: 'self', summary, nowMs }),
       verifiedIds,
     };
   }
@@ -135,7 +135,7 @@ export function observeCommitmentText(
   if (thirdMatch) {
     const summary = `${thirdMatch[1] ?? ''}${thirdMatch[2] ?? ''}`.trim();
     return {
-      added: recordCommitment({ userId, owner: 'third_party', counterparty, summary, nowMs }),
+      added: noteInCallPromise({ userId, owner: 'third_party', counterparty, summary, nowMs }),
       verifiedIds,
     };
   }

@@ -18,6 +18,8 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- L4 hybrid audio plane delegates crisis check to canonical L3 safety owner
+import { scoreCrisisLanguage } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
@@ -37,9 +39,6 @@ export interface HybridTurnLaneDecision {
   readonly targetOnsetMs: number;
   readonly queuePreSpeechBreath: boolean;
 }
-
-const CRISIS_GUARD_RE =
-  /\b(?:kill\s+myself|suicide|end\s+my\s+life|want\s+to\s+die|hurt\s+myself|self[\s-]harm|overdose|can'?t\s+go\s+on)\b/i;
 
 const TOOL_OR_ACTION_RE =
   /\b(?:call\s+\w+|text\s+\w+|send\s+(?:a|an)\s+(?:text|email|message)|remind\s+me|set\s+a\s+reminder|calendar|schedule|book\s+a|weather|play\s+music|remember\s+that|forget\s+that|warm\s+transfer|check\s+my)\b/i;
@@ -73,7 +72,8 @@ export function resolveHybridTurnLane(params: {
     };
   }
   // Safety invariant: crisis or grave calls ALWAYS stay on grounded crisis-gated lane
-  if (params.isGraveCall || CRISIS_GUARD_RE.test(clean)) {
+  const crisisScore = scoreCrisisLanguage(clean, undefined, { env });
+  if (params.isGraveCall || crisisScore.isCrisis || crisisScore.severity > 0) {
     return {
       lane: 'grounded_cascade',
       reason: 'crisis_safety_invariant',
