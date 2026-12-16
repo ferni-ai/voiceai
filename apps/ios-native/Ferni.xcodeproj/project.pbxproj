@@ -967,6 +967,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
+				IOS_EMOTIONAL_HAPTICS = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1299,6 +1300,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
+				IOS_EMOTIONAL_HAPTICS = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

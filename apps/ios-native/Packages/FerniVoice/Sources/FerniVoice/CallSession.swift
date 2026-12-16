@@ -86,6 +86,7 @@ public final class CallSession {
     private let duckTuning: LocalDuckController.Tuning
     private var duck: LocalDuckDriver?
     private var ducksThisCall = 0
+    public var onEmotionalSignal: (@MainActor (EmotionalSignal) -> Void)?
     private let log = Logger(subsystem: "com.sethdford.ferni", category: "call")
 
     public init(
@@ -570,11 +571,9 @@ public final class CallSession {
             case nil: break
             }
             if CrisisMarker.isCrisisSignal(json) { CrisisMarker.mark() }
+            emitEmotionalSignal(from: json)
             handle(AgentSignals.handoff(from: json))
-            if let result = ExpressionEventMapper.shared.processMessage(json) {
-                let hold = RemoteDuration.seconds(result.hold ?? result.duration)
-                avatar.send(.expression(result.expression, hold: hold))
-            }
+            applyExpression(from: json)
         case .caption(let chunk):
             captions.apply(chunk, room: roomName)
         case .reconnecting:
@@ -596,6 +595,7 @@ public final class CallSession {
     }
 
     private func apply(_ attributes: [String: String]) {
+        emitEmotionalSignal(fromAttributes: attributes)
         guard let activity = AgentSignals.agentActivity(from: attributes) else { return }
         agentActivity = activity
         avatar.send(.agentState(activity))

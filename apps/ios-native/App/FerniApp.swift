@@ -369,6 +369,9 @@ final class AppModel {
             localDuck: LocalDuckFlag.isOn()
         )
         feedback.isSomeoneSpeaking = { [call] in (call.avatar.pose == .speaking, call.isUserSpeaking) }
+        call.onEmotionalSignal = { [feedback] signal in
+            feedback.playEmotional(signal.trigger, explicitGroundingOptIn: signal.explicitGroundingOptIn)
+        }
         installSystemHandlers()
         Self.shared = self
         #if DEBUG
