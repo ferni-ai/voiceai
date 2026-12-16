@@ -27,27 +27,25 @@ interface JournalRecallDeps {
   forgottenNow?: (userId: string) => string[];
 }
 
-interface RawJournalEntry {
+interface JournalBase {
   id: string;
-  createdAtIso: string;
-  createdAtMs: number;
   title?: string;
-  content: string;
-  transcript?: string;
   tags: string[];
   source?: string;
   mood?: string;
+}
+
+interface RawJournalEntry extends JournalBase {
+  createdAtIso: string;
+  createdAtMs: number;
+  content: string;
+  transcript?: string;
   wholeText: string;
 }
 
-interface JournalSearchMatch {
-  id: string;
+interface JournalSearchMatch extends JournalBase {
   createdAt: string;
-  title?: string;
   preview: string;
-  tags: string[];
-  source?: string;
-  mood?: string;
   score: number;
 }
 
@@ -149,7 +147,11 @@ async function readForgottenOrNull(
 
 function defaultJournalDb(): Firestore | null {
   try {
-    return sharedFirestore({ ignoreUndefinedProperties: true, databaseId: getFirestoreDatabase() });
+    return sharedFirestore({
+      // Pin shared client to the configured Firestore database
+      ignoreUndefinedProperties: true,
+      databaseId: getFirestoreDatabase(),
+    });
   } catch {
     return null;
   }
@@ -162,7 +164,6 @@ async function loadRememberedJournalEntries(
   if (!isMemberIdentity(userId) || userId.trim().toLowerCase() === 'guest') return [];
   const db = (deps?.db ?? defaultJournalDb)();
   if (!db) return [];
-
   const forgotten = await readForgottenOrNull(userId, deps);
   if (forgotten === null) {
     log.warn(
@@ -171,7 +172,6 @@ async function loadRememberedJournalEntries(
     );
     return [];
   }
-
   try {
     const snap = await db
       .collection(`bogle_users/${userId}/journal`)
