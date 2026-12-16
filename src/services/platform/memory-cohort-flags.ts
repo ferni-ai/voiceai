@@ -25,12 +25,4 @@ export const MEMORY_COHORT_FLAGS = [
   // (facts-dual-write.ts).
   'FACTS_DUAL_WRITE',
   'MEMORY_FACTS',
-  // Wave 2/10/H0 per-caller & per-tool rollout switches: read per call / per tool / after call,
-  // never cached at boot (ontology entity-writer, facts-dual-write, outbound-gate, saga-runner,
-  // life-outcome-ledger).
-  'ONTOLOGY_CORE',
-  'ONTOLOGY_CLAIM_V2',
-  'UNIFIED_ACTION_GATE',
-  'SAGA_COMPENSATING_ROLLBACK',
-  'LIFE_OUTCOME_LEDGER',
 ] as const;
