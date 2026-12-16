@@ -331,7 +331,6 @@
   "src/personas/bundles/types/cognitive.ts",
   "src/personas/bundles/types/core.ts",
   "src/personas/bundles/types/marketplace.ts",
-  "src/personas/cognitive-advanced.ts",
   "src/personas/cognitive-persistence.ts",
   "src/personas/cognitive-profiles.ts",
   "src/personas/cognitive-types.ts",
