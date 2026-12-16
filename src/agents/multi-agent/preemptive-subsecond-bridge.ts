@@ -1,0 +1,228 @@
+/**
+ * Sub-Second Preemptive Turn Bridge & Zero-False-Start Guard (`PREEMPTIVE_SUBSECOND_BRIDGE`).
+ *
+ * Live TurnBench diagnostics on `ferni-dev` exposed two latency/false-start bottlenecks:
+ * 1. Ink-2's final commit lands ~600-800 ms AFTER the interim transcript has already stabilized
+ *    with terminal punctuation, whereas preemptive TTS delivers first audio ~229 ms after commit.
+ * 2. Tightening `minDelay` prematurely on setup clauses when the caller is still inhaling or
+ *    about to add a 1-3 word punchline ("Again.", "So, that was fun.") causes 1-word false-start
+ *    captions ("Oh,", "Of").
+ *
+ * This bridge:
+ * - Tracks consecutive stable punctuated interim transcripts (`>= 5` words, no dangling
+ *   connective, no Rust trailing inhale) and pre-tightens `endpointing.minDelay` to `120 ms`
+ *   BEFORE `isFinal`, shaving ~400-650 ms off Ink-2's wait without mutating `chatCtx` while
+ *   a preemptive reply is in flight.
+ * - Holds tightening (keeps `minDelay` at `380 ms`) when Rust reports `hasTrailingInhale` or
+ *   when the clause ends on a trailing-tag setup cue, eliminating 1-word false-start captions.
+ *
+ * @module agents/multi-agent/preemptive-subsecond-bridge
+ */
+
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
+import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import { callerRequestedDetail, type EndpointingSessionLike } from './speculative-turn-actuator.js';
+
+const log = createLogger({ module: 'PreemptiveSubsecondBridge' });
+
+export function preemptiveSubsecondBridgeOn(env: Env = process.env): boolean {
+  return flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env);
+}
+
+const PRE_FINAL_MIN_DELAY_MS = 120;
+const TRAILING_TAG_HOLD_DELAY_MS = 380;
+const BASE_DELAY_MS = 450;
+const MIN_STABLE_WORDS = 5;
+const STABILITY_WINDOW_MS = 110;
+
+const DANGLING_CONNECTIVE_RE =
+  /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;
+
+const SETUP_CLAUSE_RE =
+  /(?:this morning|last night|onto my \w+|all day|just now|a second ago|in the middle of)\.?$/i;
+
+export interface InterimBridgeEvaluation {
+  readonly action: 'pre_tighten' | 'hold_for_tag' | 'wait';
+  readonly appliedMinDelayMs: number | null;
+  readonly reason: string;
+}
+
+export interface InterimBridgeState {
+  lastInterimNorm: string;
+  lastInterimAtMs: number;
+  stableHits: number;
+  tightenedThisTurn: boolean;
+  heldThisTurn: boolean;
+}
+
+export interface InterimBridgeSnapshot {
+  readonly preTightenCount: number;
+  readonly tagHoldCount: number;
+  readonly resetCount: number;
+}
+
+function normalizeClause(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+/**
+ * Pure per-session tracker deciding when an interim transcript is genuinely finished
+ * vs. mid-setup for a trailing punchline ("Again.", "So, that was fun.").
+ */
+export class PreemptiveSubsecondTracker {
+  private readonly state: InterimBridgeState = {
+    lastInterimNorm: '',
+    lastInterimAtMs: 0,
+    stableHits: 0,
+    tightenedThisTurn: false,
+    heldThisTurn: false,
+  };
+  private preTightenCount = 0;
+  private tagHoldCount = 0;
+  private resetCount = 0;
+
+  private recordStability(norm: string, nowMs: number): void {
+    if (norm === this.state.lastInterimNorm) {
+      if (nowMs - this.state.lastInterimAtMs >= STABILITY_WINDOW_MS) {
+        this.state.stableHits += 1;
+      }
+      return;
+    }
+    this.state.lastInterimNorm = norm;
+    this.state.lastInterimAtMs = nowMs;
+    this.state.stableHits = 1;
+  }
+
+  private holdForTag(reason: string): InterimBridgeEvaluation {
+    if (!this.state.heldThisTurn) {
+      this.state.heldThisTurn = true;
+      this.tagHoldCount += 1;
+    }
+    return { action: 'hold_for_tag', appliedMinDelayMs: TRAILING_TAG_HOLD_DELAY_MS, reason };
+  }
+
+  private shouldPreTighten(raw: string, isFinal: boolean, vapReady: boolean): boolean {
+    if (callerRequestedDetail(raw)) return false;
+    const ended = /[.?!]["')\]]*$/.test(raw) || vapReady;
+    const stable = this.state.stableHits >= 2 || isFinal || vapReady;
+    return ended && stable;
+  }
+
+  evaluateInterim(params: {
+    readonly transcript: string;
+    readonly isFinal: boolean;
+    readonly nowMs: number;
+    readonly hasTrailingInhale?: boolean;
+    readonly vapEndProb?: number;
+    readonly agentSpeaking?: boolean;
+  }): InterimBridgeEvaluation {
+    if (params.agentSpeaking) {
+      return { action: 'wait', appliedMinDelayMs: null, reason: 'agent_speaking' };
+    }
+    const raw = params.transcript.trim();
+    if (!raw) return { action: 'wait', appliedMinDelayMs: null, reason: 'empty' };
+
+    this.recordStability(normalizeClause(raw), params.nowMs);
+    if (DANGLING_CONNECTIVE_RE.test(raw) || wordCount(raw) < MIN_STABLE_WORDS) {
+      return { action: 'wait', appliedMinDelayMs: null, reason: 'incomplete_clause' };
+    }
+    if (params.hasTrailingInhale) return this.holdForTag('rust_trailing_inhale');
+    if (!params.isFinal && SETUP_CLAUSE_RE.test(raw)) {
+      return this.holdForTag('setup_clause_tag_guard');
+    }
+
+    const vapReady = (params.vapEndProb ?? 0) >= 0.72;
+    if (this.shouldPreTighten(raw, params.isFinal, vapReady)) {
+      if (!this.state.tightenedThisTurn) {
+        this.state.tightenedThisTurn = true;
+        this.preTightenCount += 1;
+      }
+      return {
+        action: 'pre_tighten',
+        appliedMinDelayMs: PRE_FINAL_MIN_DELAY_MS,
+        reason: vapReady ? 'vap_end_prob' : 'stable_punctuated_interim',
+      };
+    }
+    return { action: 'wait', appliedMinDelayMs: null, reason: 'awaiting_stability' };
+  }
+
+  resetTurn(): void {
+    this.state.lastInterimNorm = '';
+    this.state.lastInterimAtMs = 0;
+    this.state.stableHits = 0;
+    this.state.tightenedThisTurn = false;
+    this.state.heldThisTurn = false;
+    this.resetCount += 1;
+  }
+
+  snapshot(): InterimBridgeSnapshot {
+    return {
+      preTightenCount: this.preTightenCount,
+      tagHoldCount: this.tagHoldCount,
+      resetCount: this.resetCount,
+    };
+  }
+}
+
+/** Install the sub-second preemptive bridge on a live session (zero chatCtx mutation). */
+export function installPreemptiveSubsecondBridge(
+  input: LiveCallBehaviorsInput,
+  getRustTurnState: () => { hasTrailingInhale: boolean; vapEndProb: number },
+  env: Env = process.env
+): (() => void) | null {
+  if (!preemptiveSubsecondBridgeOn(env)) return null;
+  const { session, sessionId, sessionWithEvents, sessionEventHandlers } = input;
+  const epSession: EndpointingSessionLike = session;
+  const tracker = new PreemptiveSubsecondTracker();
+
+  const applyDelay = (minDelay: number): void => {
+    try {
+      epSession.updateOptions?.({ turnHandling: { endpointing: { minDelay } } });
+    } catch {
+      // Ignore during teardown
+    }
+  };
+
+  const onTranscript = (ev: unknown): void => {
+    const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
+    if (typeof rec?.transcript !== 'string') return;
+    const rust = getRustTurnState();
+    const res = tracker.evaluateInterim({
+      transcript: rec.transcript,
+      isFinal: rec.isFinal === true,
+      nowMs: Date.now(),
+      hasTrailingInhale: rust.hasTrailingInhale,
+      vapEndProb: rust.vapEndProb,
+      agentSpeaking: epSession.agentState === 'speaking',
+    });
+    if (res.appliedMinDelayMs !== null) {
+      applyDelay(res.appliedMinDelayMs);
+      if (res.action === 'pre_tighten') {
+        queueSessionPreSpeechBreath(sessionId);
+      }
+      log.debug({ sessionId, action: res.action, reason: res.reason }, 'PREEMPTIVE_SUBSECOND_STEP');
+    }
+  };
+
+  const onAgentState = (ev: unknown): void => {
+    const st = (ev as { newState?: string } | undefined)?.newState;
+    if (st === 'speaking') {
+      tracker.resetTurn();
+      applyDelay(BASE_DELAY_MS);
+    }
+  };
+
+  sessionWithEvents.on?.('user_input_transcribed', onTranscript);
+  sessionWithEvents.on?.('agent_state_changed', onAgentState);
+  sessionEventHandlers.push(
+    { event: 'user_input_transcribed', handler: onTranscript },
+    { event: 'agent_state_changed', handler: onAgentState }
+  );
+  return () => tracker.resetTurn();
+}

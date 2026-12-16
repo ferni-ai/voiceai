@@ -27,6 +27,7 @@ import {
   getSessionActiveSpeakerCue,
   getSessionRhythmCue,
 } from '../multi-agent/frontier-voice-runtime.js';
+import { consumeSessionProsodySubtext } from '../multi-agent/audio-prosody-subtext.js';
 import { consumeSessionVisionImage } from '../multi-agent/live-vision-context.js';
 import { consumePreRingBriefing } from '../multi-agent/pre-ring-prefetch.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
@@ -95,12 +96,43 @@ export function withTrailingCallerTurn(chatCtx: llm.ChatContext): llm.ChatContex
   return ctx;
 }
 
+function collectFrontierDeveloperNotes(
+  sessionId: string,
+  env: Env
+): { readonly devNotes: string[]; readonly vision: ReturnType<typeof consumeSessionVisionImage> } {
+  const devNotes: string[] = [];
+  const push = (label: string, val: string | null): void => {
+    if (val) devNotes.push(`[${label}: ${val}]`);
+  };
+  push('Situational briefing', consumePreRingBriefing(sessionId));
+  push('Opening voice register', consumeOpeningGentleNote(sessionId, env));
+
+  const prosodySubtext = consumeSessionProsodySubtext(sessionId);
+  const audioPart = consumeSessionAudioDirectPart(sessionId);
+  if (prosodySubtext) {
+    devNotes.push(`[${prosodySubtext}]`);
+  } else if (audioPart) {
+    devNotes.push(
+      `[Audio-direct turn cue (${audioPart.reason}, ${Math.round(audioPart.durationMs)}ms clip): attend closely to vocal tone and subtext rather than taking brief literal phrasing at face value.]`
+    );
+  }
+  push('Acoustic reflex', consumeSessionAcousticReflexCue(sessionId));
+  push('Conversational rhythm', getSessionRhythmCue(sessionId));
+  push('Acoustic scene', getSessionAcousticSceneCue(sessionId));
+  push('Room speaker voiceprint', getSessionActiveSpeakerCue(sessionId));
+  for (const update of consumeSessionAssistantUpdates(sessionId)) {
+    devNotes.push(
+      `[Live assistant update — share naturally if not already spoken or if the caller asks: ${update}]`
+    );
+  }
+  return { devNotes, vision: null };
+}
+
 /**
  * Append frontier voice context when active:
  * - `LONGITUDINAL_ACOUSTIC_MEMORY=on`: one-shot non-clinical Turn-1 register note.
- * - `AUDIO_DIRECT_TURN=on`: acoustic subtext cue when raw turn audio triggered on a
- *   tone-ambiguous or high-affect turn (so the model reads delivery, not just literal text).
- * Zero-cost no-op when both flags are off.
+ * - `AUDIO_DIRECT_TURN=on` / `AUDIO_DIRECT_PROSODY_VECTOR=on`: acoustic subtext cue.
+ * Zero-cost no-op when all frontier flags are off.
  */
 export function withFrontierTurnNote(
   chatCtx: llm.ChatContext,
@@ -108,66 +140,21 @@ export function withFrontierTurnNote(
   env: Env = process.env
 ): llm.ChatContext {
   if (!sessionId) return chatCtx;
-  const note = consumeOpeningGentleNote(sessionId, env);
-  const audioPart = consumeSessionAudioDirectPart(sessionId);
-  const reflexCue = consumeSessionAcousticReflexCue(sessionId);
-  const updates = consumeSessionAssistantUpdates(sessionId);
-  const speakerCue = getSessionActiveSpeakerCue(sessionId);
-  const rhythmCue = getSessionRhythmCue(sessionId);
-  const sceneCue = getSessionAcousticSceneCue(sessionId);
-  const preRing = consumePreRingBriefing(sessionId);
+  const { devNotes } = collectFrontierDeveloperNotes(sessionId, env);
   const lastUserMsg = [...chatCtx.items]
     .reverse()
     .find((i) => i.type === 'message' && i.role === 'user');
   const lastUserText =
     lastUserMsg && lastUserMsg.type === 'message' ? (lastUserMsg.textContent ?? '') : '';
   const vision = consumeSessionVisionImage(sessionId, lastUserText);
-  if (
-    !note &&
-    !audioPart &&
-    !reflexCue &&
-    updates.length === 0 &&
-    !speakerCue &&
-    !rhythmCue &&
-    !sceneCue &&
-    !preRing &&
-    !vision
-  ) {
-    return chatCtx;
-  }
+  if (devNotes.length === 0 && !vision) return chatCtx;
+
   const ctx = chatCtx.copy();
-  if (preRing) {
-    ctx.addMessage({ role: 'developer', content: `[Situational briefing: ${preRing}]` });
-  }
-  if (note) {
-    ctx.addMessage({ role: 'developer', content: `[Opening voice register: ${note}]` });
-  }
   if (vision) {
     ctx.addMessage({ role: 'user', content: [vision.note, vision.image] });
   }
-  if (audioPart) {
-    ctx.addMessage({
-      role: 'developer',
-      content: `[Audio-direct turn cue (${audioPart.reason}, ${Math.round(audioPart.durationMs)}ms clip): attend closely to vocal tone and subtext rather than taking brief literal phrasing at face value.]`,
-    });
-  }
-  if (reflexCue) {
-    ctx.addMessage({ role: 'developer', content: `[Acoustic reflex: ${reflexCue}]` });
-  }
-  if (rhythmCue) {
-    ctx.addMessage({ role: 'developer', content: `[Conversational rhythm: ${rhythmCue}]` });
-  }
-  if (sceneCue) {
-    ctx.addMessage({ role: 'developer', content: `[Acoustic scene: ${sceneCue}]` });
-  }
-  if (speakerCue) {
-    ctx.addMessage({ role: 'developer', content: `[Room speaker voiceprint: ${speakerCue}]` });
-  }
-  for (const update of updates) {
-    ctx.addMessage({
-      role: 'developer',
-      content: `[Live assistant update — share naturally if not already spoken or if the caller asks: ${update}]`,
-    });
+  for (const content of devNotes) {
+    ctx.addMessage({ role: 'developer', content });
   }
   return ctx;
 }

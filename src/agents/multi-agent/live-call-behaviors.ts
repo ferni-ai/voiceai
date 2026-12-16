@@ -53,6 +53,7 @@ import { guestOnCall } from '../personas/room-guests.js';
 import { hasActiveGroupGuest } from '../group-conversation/group-hearing.js';
 import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
 import { installHumanAssistantBehaviors } from './human-assistant-wiring.js';
+import { bindBreathValleyClipPlayer } from './frontier-v5-frame-hub.js';
 import { installNeverSilent } from './never-silent-install.js';
 import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
@@ -466,6 +467,8 @@ export async function startTurnSounds(input: TurnSoundsInput) {
       const ackClips = { ...clips, playClip: (text: string) => heard(clips.toolAckClip(text)) };
       cleanupFunctions.push(attachToolAckClipToCall(session, sessionId, ackClips, input.personaId));
     }
+    // Bind Rust breath-valley backchannels directly to the live reaction clip player
+    bindBreathValleyClipPlayer(session, clips.live.playClip, clips.live.cancelClip);
     // A backchannel is a move too, on the reply whose answer it is heard in.
     const play = clips.playClip;
     return {

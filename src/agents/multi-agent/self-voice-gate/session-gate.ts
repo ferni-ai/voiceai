@@ -44,6 +44,7 @@ import {
   personaAcousticSignatureOn,
 } from '../persona-acoustic-signature.js';
 import { feedAcousticSceneFrame } from '../acoustic-scene-mirror.js';
+import { feedFrontierV5Frame } from '../frontier-v5-frame-hub.js';
 import { feedRoomVoiceprintFrame } from '../room-voiceprint-tracker.js';
 import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
 import {
@@ -163,6 +164,7 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     nowMs: at,
   });
   feedAcousticSceneFrame(session, cleanedSamples, { hasVoiceActivity, frameDurationMs });
+  feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
   const reflexMeta = personaReflexMeta.get(session);
   const sceneEv = res.report?.sceneEvent;
   if (reflexMeta && sceneEv && at - reflexMeta.lastReflexAt >= REFLEX_COOLDOWN_MS) {

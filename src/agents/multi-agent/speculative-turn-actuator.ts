@@ -17,7 +17,10 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import { setSessionRhythmCue } from './frontier-voice-runtime.js';
+import { buildHumanMicroSpeechDirective, callerRequestedDetail } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+
+export { callerRequestedDetail };
 
 const log = createLogger({ module: 'SpeculativeTurnActuator' });
 
@@ -28,17 +31,10 @@ export function speculativePrewarmActuatorOn(env: Env = process.env): boolean {
 const FAST_COMMIT_DELAY_MS = 100;
 const BASE_COMMIT_DELAY_MS = 450;
 
-const EXPLICIT_LIST_OR_DETAIL_RE =
-  /\b(three|four|five|list|steps|step\s+by\s+step|explain\s+in\s+detail|walk\s+me\s+through|give\s+me\s+(?:a\s+few|some|several)\s+ideas|compare|recipe)\b/i;
-
 export interface EndpointingSessionLike {
   agentState?: string;
+  userData?: { personaId?: string };
   updateOptions?: (options: { turnHandling: { endpointing: { minDelay: number } } }) => void;
-}
-
-/** True when the caller explicitly requested a multi-item list or detailed explanation. */
-export function callerRequestedDetail(transcript: string): boolean {
-  return EXPLICIT_LIST_OR_DETAIL_RE.test(transcript);
 }
 
 /**
@@ -49,10 +45,14 @@ export function applySpeculativeTurnShape(params: {
   readonly session: EndpointingSessionLike;
   readonly sessionId: string;
   readonly transcript: string;
+  readonly personaId?: string;
+  readonly turnIndex?: number;
+  readonly callerLaughterDetected?: boolean;
   readonly vapEndProb?: number;
   readonly env?: Env;
 }): { readonly minDelayMs: number | null; readonly brevityApplied: boolean } {
-  if (!speculativePrewarmActuatorOn(params.env ?? process.env)) {
+  const env = params.env ?? process.env;
+  if (!speculativePrewarmActuatorOn(env)) {
     return { minDelayMs: null, brevityApplied: false };
   }
   const clean = params.transcript.trim();
@@ -61,9 +61,17 @@ export function applySpeculativeTurnShape(params: {
   const wantsDetail = callerRequestedDetail(clean);
   let brevityApplied = false;
   if (!wantsDetail) {
+    const micro = buildHumanMicroSpeechDirective({
+      personaId: params.personaId,
+      transcript: clean,
+      turnIndex: params.turnIndex ?? 1,
+      callerLaughterDetected: params.callerLaughterDetected,
+      env,
+    });
     setSessionRhythmCue(
       params.sessionId,
-      'Casual back-and-forth turn: reply like a real friend in 1-2 short, natural sentences (10-22 words max) — no lectures or bullet lists.'
+      micro?.cue ??
+        'Casual back-and-forth turn: reply like a real friend in 1-2 short, natural sentences (12-22 words) — no lectures or bullet lists.'
     );
     brevityApplied = true;
   } else {
@@ -99,11 +107,20 @@ export function installSpeculativeTurnActuator(
   const { session, sessionId, sessionWithEvents, sessionEventHandlers } = input;
   const epSession: EndpointingSessionLike = session;
 
+  let turnIndex = 0;
   const onTranscript = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (typeof rec?.transcript !== 'string') return;
     if (rec.isFinal === true) {
-      applySpeculativeTurnShape({ session: epSession, sessionId, transcript: rec.transcript, env });
+      turnIndex += 1;
+      applySpeculativeTurnShape({
+        session: epSession,
+        sessionId,
+        transcript: rec.transcript,
+        personaId: epSession.userData?.personaId ?? 'ferni',
+        turnIndex,
+        env,
+      });
     }
   };
   const onAgentState = (ev: unknown): void => {

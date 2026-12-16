@@ -24,6 +24,11 @@ import { installAcousticSceneMirror } from './acoustic-scene-mirror.js';
 import { installCommitmentVerifier } from './commitment-verifier.js';
 import { clearLivingDspState } from './duplex-living-dsp.js';
 import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
+import {
+  attachFrontierV5FrameHub,
+  commitSessionProsodyTurn,
+  getSessionRustTurnState,
+} from './frontier-v5-frame-hub.js';
 import { installIvrHoldAssistant } from './ivr-hold-assistant.js';
 import { installLiveAssistantUpdates } from './live-assistant-updates.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -31,6 +36,7 @@ import { installLiveVisionContext } from './live-vision-context.js';
 import { installLivingVoiceRhythm } from './living-voice-rhythm.js';
 import { installMidCallWhispers } from './mid-call-whispers.js';
 import { installPreRingPrefetch } from './pre-ring-prefetch.js';
+import { installPreemptiveSubsecondBridge } from './preemptive-subsecond-bridge.js';
 import { installRoomVoiceprintTracker } from './room-voiceprint-tracker.js';
 import { installSpeculativeTurnActuator } from './speculative-turn-actuator.js';
 import {
@@ -139,6 +145,26 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   installCommitmentVerifier(input);
   installPreRingPrefetch(input);
   installSpeculativeTurnActuator(input);
+  const sessionPersonaId = (input.session.userData as { personaId?: string } | undefined)
+    ?.personaId;
+  const detachV5Hub = attachFrontierV5FrameHub({
+    session: input.session,
+    sessionId: input.sessionId,
+    personaId: sessionPersonaId ?? 'ferni',
+  });
+  input.cleanupFunctions.push(detachV5Hub);
+  const detachSubsecond = installPreemptiveSubsecondBridge(input, () =>
+    getSessionRustTurnState(input.session)
+  );
+  if (detachSubsecond) input.cleanupFunctions.push(detachSubsecond);
+  const onFinalProsody = (ev: unknown): void => {
+    const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
+    if (rec?.isFinal === true && typeof rec.transcript === 'string') {
+      commitSessionProsodyTurn(input.session, rec.transcript);
+    }
+  };
+  input.sessionWithEvents.on?.('user_input_transcribed', onFinalProsody);
+  input.sessionEventHandlers.push({ event: 'user_input_transcribed', handler: onFinalProsody });
   const detachScene = installAcousticSceneMirror(input.session, input.sessionId);
   if (detachScene) input.cleanupFunctions.push(detachScene);
   const detachVoiceprint = installRoomVoiceprintTracker(

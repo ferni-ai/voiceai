@@ -24,6 +24,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareToTargets, computeHumanness } from './humanness.mjs';
+import { extractEntrainmentSamples } from './entrainment.mjs';
 import { presenceOfRuns } from './presence.mjs';
 import { cutSoundsOf, placeSounds, poolSoundMetrics, soundMetrics } from './sounds.mjs';
 import { scoreTemporalPhysics } from './temporal-physics.mjs';
@@ -266,6 +267,7 @@ const score = {
       backchannelOverlaps: overlaps
         .filter((o) => o.mode === 'backchannel' && o.agentTalking)
         .map((o) => ({ survived: !(o.stopped && o.stopLatencyMs < 1500) })),
+      entrainmentSamples: extractEntrainmentSamples(timedRuns),
     })
   ),
   // Ferni's non-speech sounds and where they landed (sounds.mjs).
