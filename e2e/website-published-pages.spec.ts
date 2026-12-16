@@ -28,6 +28,11 @@ const INTERNAL = [
   '/images/comparison/',
   '/audio/README/',
   '/images/generated/README/',
+  // Notes kept next to media files, copied as-is by a folder passthrough.
+  '/audio/README.md',
+  '/videos/generated/README.md',
+  '/images/stock-lifestyle/BRAND-ASSESSMENT.md',
+  '/images/stock-lifestyle/COLOR-GRADING-GUIDE.md',
 ];
 
 let site: BuiltSite | undefined;
