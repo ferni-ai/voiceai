@@ -109,6 +109,22 @@ final class SystemCallAudioTests: XCTestCase {
         XCTAssertEqual(engine.now, "off", "and the next call waits for the system again")
     }
 
+    /// #2868 item 3: when LiveCommunicationKit owns the call, activate(systemOwned: true)
+    /// must neither activate AVAudioSession nor turn the engine on.
+    func testSystemOwnedActivateNeverActivatesAudioSessionOrEngine() throws {
+        let engine = Engine(), session = Session()
+        let audio = SystemCallAudio(systemManagesCalls: true, engine: { engine.record($0) }, session: session)
+        try audio.activate(systemOwned: true)
+        XCTAssertEqual(session.active, [], "system owns activation; app must not call setActive(true)")
+        XCTAssertEqual(engine.all, ["off"], "engine stays off until systemAudio(active: true)")
+
+        let ownEngine = Engine(), ownSession = Session()
+        let ownAudio = SystemCallAudio(systemManagesCalls: false, engine: { ownEngine.record($0) }, session: ownSession)
+        try ownAudio.activate(systemOwned: false)
+        XCTAssertEqual(ownSession.active, [true], "app activates the session only when it owns the call")
+        XCTAssertEqual(ownEngine.now, "on")
+    }
+
     /// The P0 (2026-10-21): leaving a room mid-call turned the engine off, and
     /// the next system-owned room never turned it back on.
     func testBetweenRoomsOfOneCallTheEngineStaysAvailable() throws {

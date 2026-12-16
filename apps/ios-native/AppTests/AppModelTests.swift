@@ -1,5 +1,6 @@
 import FerniKit
 import FerniVoice
+import Foundation
 import XCTest
 @testable import Ferni
 
@@ -145,6 +146,154 @@ final class AppModelTests: XCTestCase {
         model.call.start()
         try? await model.deleteAccount()
         XCTAssertEqual(model.call.phase, .ended)
+    }
+
+    // MARK: - #2868: failed sign-out and failed account deletion leave state intact
+
+    private final class FakeAuth: AuthBackend, @unchecked Sendable {
+        var user: AccountUser?
+        var failSignOut = false
+        var signOutCalls = 0
+        init(user: AccountUser?) { self.user = user }
+        func currentUser() async -> AccountUser? { user }
+        func signInAnonymously() async throws -> AccountUser {
+            let fresh = AccountUser(uid: "anon-next", isAnonymous: true)
+            user = fresh
+            return fresh
+        }
+        func idToken(forceRefresh: Bool) async throws -> String? { user != nil ? "test-token" : nil }
+        func sendPhoneCode(to phoneNumber: String) async throws -> String { "v1" }
+        func linkOrSignIn(_ credential: SignInCredential) async throws -> SignInResult {
+            SignInResult(user: user ?? AccountUser(uid: "u", isAnonymous: false), leftBehind: nil)
+        }
+        func signOut() async throws {
+            signOutCalls += 1
+            if failSignOut { throw NSError(domain: "Auth", code: 1) }
+            user = nil
+        }
+    }
+
+    private final class MemoryPushVault: PushVault, @unchecked Sendable {
+        var stored = PushBinding()
+        func load() -> PushBinding { stored }
+        func save(_ binding: PushBinding) { stored = binding }
+    }
+
+    /// #2868 item 1: if sign-out fails, the person stays signed in with push opt-in,
+    /// consent, and local memory/call state intact.
+    func testFailedSignOutKeepsPushOptInConsentAndPersonStateIntact() async {
+        let suite = UserDefaults(suiteName: "signout-fail-\(UUID().uuidString)")!
+        let auth = FakeAuth(user: AccountUser(uid: "u1", isAnonymous: true))
+        auth.failSignOut = true
+        let vault = MemoryPushVault()
+        let consent = ConsentStore(defaults: suite)
+        UserDefaults.standard.set(true, forKey: "ferni.call.hasTalked")
+        defer { UserDefaults.standard.removeObject(forKey: "ferni.call.hasTalked") }
+
+        let model = AppModel(
+            config: .production,
+            firebaseReady: false,
+            authBackend: auth,
+            apiSend: { request in
+                let body = #"{"success":true,"recipientTag":"r-u1"}"#
+                return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            },
+            pushVault: vault,
+            consent: consent
+        )
+        await model.account.start()
+        model.consent.use(uid: "u1")
+        model.consent.agree()
+        await model.push.received(deviceToken: Data([0x0a, 0xff]), uid: "u1")
+        await model.push.optIn(uid: "u1")
+        XCTAssertTrue(model.push.hasOptedIn("u1"))
+        XCTAssertEqual(vault.stored.owner, "u1")
+        XCTAssertTrue(model.consent.hasAgreed)
+        XCTAssertTrue(model.call.hasTalked)
+
+        await model.signOut()
+
+        XCTAssertEqual(auth.signOutCalls, 1)
+        XCTAssertEqual(model.account.user?.uid, "u1", "still signed in after failure")
+        XCTAssertTrue(model.push.hasOptedIn("u1"), "push opt-in restored when sign-out fails")
+        XCTAssertEqual(vault.stored.owner, "u1", "push token re-bound to u1")
+        XCTAssertEqual(vault.stored.recipientTag, "r-u1")
+        XCTAssertTrue(model.consent.hasAgreed, "consent stays intact when sign-out fails")
+        XCTAssertTrue(model.call.hasTalked, "person state stays intact when sign-out fails")
+    }
+
+    func testSuccessfulSignOutClearsPushOptInConsentAndPersonState() async {
+        let suite = UserDefaults(suiteName: "signout-ok-\(UUID().uuidString)")!
+        let auth = FakeAuth(user: AccountUser(uid: "u1", isAnonymous: true))
+        let vault = MemoryPushVault()
+        let consent = ConsentStore(defaults: suite)
+        UserDefaults.standard.set(true, forKey: "ferni.call.hasTalked")
+        defer { UserDefaults.standard.removeObject(forKey: "ferni.call.hasTalked") }
+
+        let model = AppModel(
+            config: .production,
+            firebaseReady: false,
+            authBackend: auth,
+            apiSend: { request in
+                let body = #"{"success":true,"recipientTag":"r-u1"}"#
+                return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            },
+            pushVault: vault,
+            consent: consent
+        )
+        await model.account.start()
+        model.consent.use(uid: "u1")
+        model.consent.agree()
+        await model.push.received(deviceToken: Data([0x0a, 0xff]), uid: "u1")
+        await model.push.optIn(uid: "u1")
+
+        await model.signOut()
+
+        XCTAssertEqual(auth.signOutCalls, 1)
+        XCTAssertFalse(model.push.hasOptedIn("u1"))
+        XCTAssertNil(vault.stored.owner)
+        XCTAssertFalse(model.consent.hasAgreed)
+        XCTAssertFalse(model.call.hasTalked)
+    }
+
+    /// #2868 item 5: when DELETE /api/account fails, nothing on the phone is erased.
+    func testFailedDeleteAccountLeavesPhoneStateUntouched() async {
+        let suite = UserDefaults(suiteName: "delete-fail-\(UUID().uuidString)")!
+        let auth = FakeAuth(user: AccountUser(uid: "u-del", isAnonymous: true))
+        let vault = MemoryPushVault()
+        let consent = ConsentStore(defaults: suite)
+        CheckInAsk().recordGoodCall(uid: "u-del")
+        UserDefaults.standard.set(true, forKey: "ferni.call.hasTalked")
+        defer {
+            CheckInAsk().forget(uid: "u-del")
+            UserDefaults.standard.removeObject(forKey: "ferni.call.hasTalked")
+        }
+
+        let model = AppModel(
+            config: .production,
+            firebaseReady: false,
+            authBackend: auth,
+            apiSend: { request in
+                return (Data(#"{"error":"unavailable"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+            },
+            pushVault: vault,
+            consent: consent
+        )
+        await model.account.start()
+        model.consent.use(uid: "u-del")
+        model.consent.agree()
+
+        do {
+            try await model.deleteAccount()
+            XCTFail("expected deleteAccount to throw on HTTP 503")
+        } catch {}
+
+        XCTAssertEqual(auth.signOutCalls, 0, "does not sign out when server rejects deletion")
+        XCTAssertEqual(model.account.user?.uid, "u-del")
+        XCTAssertTrue(model.consent.hasAgreed, "consent stays intact")
+        XCTAssertNotNil(UserDefaults.standard.object(forKey: "ferni.checkin.u-del"), "check-in record stays intact")
+        XCTAssertTrue(model.call.hasTalked, "call history flag stays intact")
+        XCTAssertNil(model.notice, "no deletion-complete notice on failure")
     }
 }
 
