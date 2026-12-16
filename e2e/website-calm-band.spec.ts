@@ -71,6 +71,9 @@ test.describe('ferni.ai calm homepage', () => {
     await expect(pause).toBeVisible();
     await pause.click();
     await expect(pause).toHaveAttribute('aria-pressed', 'true');
+    // Label in name: the visible word is still in the accessible name.
+    await expect(pause).toHaveText('Pause');
+    await expect(pause).toHaveAccessibleName(/^Pause\b/);
 
     const held = await thought(page);
     await page.clock.runFor(40_000);

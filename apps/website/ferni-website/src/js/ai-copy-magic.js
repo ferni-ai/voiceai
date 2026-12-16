@@ -447,7 +447,8 @@
       pause.addEventListener('click', () => {
         const paused = pause.getAttribute('aria-pressed') !== 'true';
         pause.setAttribute('aria-pressed', String(paused));
-        pause.textContent = paused ? 'Play' : 'Pause';
+        // The label stays "Pause" and aria-pressed carries the state, so the
+        // visible text always matches the accessible name (WCAG 2.5.3).
         if (paused) stop();
         else play();
       });
