@@ -11,6 +11,7 @@
  */
 
 import { createLogger } from '../../../../utils/safe-logger.js';
+import { nameShape } from '../../../../utils/privacy/name-shape.js';
 import {
   getFirestoreDb,
   cleanForFirestore,
@@ -59,7 +60,7 @@ export async function recordCommunicationEvent(
         .set(cleanForFirestore(fullEvent));
 
       log.info(
-        { userId, eventId: id, type: event.type, contact: event.contactName },
+        { userId, eventId: id, type: event.type, ...nameShape(event.contactName) },
         '📜 Communication event recorded'
       );
     }
@@ -93,7 +94,6 @@ export async function getConversationHistory(
     const snapshot = await query.get();
     let events = snapshot.docs.map((doc) => doc.data() as CommunicationEvent);
 
-    // Filter by topic if specified
     if (options?.topic) {
       const topicLower = options.topic.toLowerCase();
       events = events.filter(
@@ -105,7 +105,7 @@ export async function getConversationHistory(
 
     return events;
   } catch (error) {
-    log.warn({ error: String(error), userId, contactName }, 'Failed to get conversation history');
+    log.warn({ error: String(error), userId }, 'Failed to get conversation history');
     return [];
   }
 }
@@ -190,9 +190,9 @@ export async function updateContactProfile(
 
     await docRef.set(cleanForFirestore(profile));
 
-    log.debug({ userId, contactName }, 'Contact communication profile updated');
+    log.debug({ userId, ...nameShape(contactName) }, 'Contact communication profile updated');
   } catch (error) {
-    log.warn({ error: String(error), userId, contactName }, 'Failed to update contact profile');
+    log.warn({ error: String(error), userId }, 'Failed to update contact profile');
   }
 }
 
@@ -217,7 +217,7 @@ export async function getContactProfile(
 
     return doc.exists ? (doc.data() as ContactCommunicationProfile) : null;
   } catch (error) {
-    log.warn({ error: String(error), userId, contactName }, 'Failed to get contact profile');
+    log.warn({ error: String(error), userId }, 'Failed to get contact profile');
     return null;
   }
 }

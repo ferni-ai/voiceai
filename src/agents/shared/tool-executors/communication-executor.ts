@@ -11,6 +11,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
+import { nameShape } from '../../../utils/privacy/name-shape.js';
 import { directSendHeld } from '../../../services/communication-service.js';
 import { rawSendRetired } from '../../../services/messaging/consent-reach.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
@@ -31,6 +32,14 @@ const HANDLED_TOOLS = [
   'draftmessage',
   'analyzemessage',
 ] as const;
+
+/** The voice-message request log line: the contact's name shape, never the name. */
+function logVoiceRequest(contactName: string, persona: string, ctx: ToolExecutionContext): void {
+  log.info(
+    { ...nameShape(contactName), persona, userId: ctx.userId },
+    '🎤 Voice message requested'
+  );
+}
 
 /**
  * Execute communication-related tools with real backend integration.
@@ -62,7 +71,7 @@ async function execute(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info({ contactName, persona, userId: ctx.userId }, '🎤 Voice message requested');
+    logVoiceRequest(contactName, persona, ctx);
 
     if (!ctx.userId) {
       return 'I need to know who you are to send voice messages.';
@@ -150,7 +159,7 @@ async function execute(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info({ contactName, userId: ctx.userId }, '📱 Text message requested');
+    log.info({ ...nameShape(contactName), userId: ctx.userId }, '📱 Text message requested');
 
     if (!ctx.userId) {
       return 'I need to know who you are to send messages.';
@@ -217,7 +226,7 @@ async function execute(
       return `What would you like me to say to ${contactName}?`;
     }
 
-    log.info({ contactName, userId: ctx.userId }, '📧 Email requested');
+    log.info({ ...nameShape(contactName), userId: ctx.userId }, '📧 Email requested');
 
     if (!ctx.userId) {
       return 'I need to know who you are to send emails.';

@@ -30,13 +30,6 @@ const PENDING_4590: Calls = {
   'src/api/user-routes.ts': ['name: body.userName'],
   'src/services/data-layer/fast-session-init.ts': ['name: options.userName'],
   'src/services/identity/contacts/contacts-management.ts': ['name: contact.displayName'],
-  'src/services/identity/sponsored-identity.ts': [
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-  ],
   'src/services/identity/user-identification.ts': [
     'displayName: identity.displayName',
     'userName: authContext.userName',
@@ -67,11 +60,6 @@ const PENDING_4592: Calls = {
  * contact's name may log it as the contact's identity. Pending #4596.
  */
 const PENDING_THIRD_PARTY: Calls = {
-  'src/agents/shared/tool-executors/communication-executor.ts': [
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-  ],
   'src/api/twilio-routes.ts': ['recipientName: info.recipientName'],
   'src/api/v1/integrations/handler.ts': ['personName: personName'],
   'src/services/outreach/relationship-adapter.ts': ['nickname: nickname'],
@@ -85,12 +73,6 @@ const PENDING_THIRD_PARTY: Calls = {
   ],
   'src/tools/domains/communication/superhuman-tools/apology-effectiveness.ts': [
     'contactName: record.contactName',
-    'contactName: contactName',
-  ],
-  'src/tools/domains/communication/superhuman-tools/communication-archaeology.ts': [
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
     'contactName: contactName',
   ],
   'src/tools/domains/communication/superhuman-tools/communication-debt.ts': [
