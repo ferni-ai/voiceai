@@ -25,7 +25,7 @@ export const APP_CONFIG_IOS_PATH = '/api/app-config/ios';
 export const APP_CONFIG_IOS_MAX_AGE_SECONDS = 300;
 export const MESSAGE_MAX_CHARS = 280;
 
-export type MinimumBuildValue = number | string;
+type MinimumBuildValue = number | string;
 
 export interface AppConfigIos {
   minimumBuild: MinimumBuildValue | null;
