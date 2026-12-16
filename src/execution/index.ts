@@ -8,6 +8,7 @@
 
 import type { Firestore } from '@google-cloud/firestore';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
+import { UnifiedActionGate } from '../services/actions/action-gate.js';
 import {
   step as runErrandRules,
   type Errand,
@@ -42,11 +43,15 @@ let sharedRunner: DurableWorkflowRunner | null = null;
  * when initialized and falling back to InMemoryExecutionStore otherwise.
  */
 export function getSharedDurableWorkflowRunner(db?: Firestore | null): DurableWorkflowRunner {
+  const actionGate = new UnifiedActionGate();
+  const requirePostConditionForMutations = isSagaCompensatingRollbackEnabled();
   if (db !== undefined) {
     const persistence = db ? new FirestoreExecutionStore(db) : new InMemoryExecutionStore();
     sharedRunner = new DurableWorkflowRunner({
       workflowStore: new AIWorkflowStore(),
       persistence,
+      actionGate,
+      requirePostConditionForMutations,
     });
     return sharedRunner;
   }
@@ -58,9 +63,19 @@ export function getSharedDurableWorkflowRunner(db?: Firestore | null): DurableWo
     sharedRunner = new DurableWorkflowRunner({
       workflowStore: new AIWorkflowStore(),
       persistence,
+      actionGate,
+      requirePostConditionForMutations,
     });
   }
   return sharedRunner;
+}
+
+/**
+ * Undo the most recent Saga-backed reversible action for a user ("undo that").
+ */
+export async function undoUserLastAction(userId: string) {
+  const runner = getSharedDurableWorkflowRunner();
+  return runner.undoLastAction(userId, {});
 }
 
 /**
