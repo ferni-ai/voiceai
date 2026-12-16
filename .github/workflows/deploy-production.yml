@@ -392,9 +392,14 @@ jobs:
 
       - name: Build and push image
         if: steps.guard.outputs.deploy == 'true'
+        env:
+          DOCKER_BUILDKIT: '1'
         run: |
+          docker pull ${{ env.UI_IMAGE }}:latest || true
           docker build \
             --file docker/Dockerfile.ui \
+            --cache-from ${{ env.UI_IMAGE }}:latest \
+            --build-arg BUILDKIT_INLINE_CACHE=1 \
             --tag ${{ env.UI_IMAGE }}:${{ env.DEPLOY_SHA }} \
             --tag ${{ env.UI_IMAGE }}:${{ steps.meta.outputs.short_sha }} \
             --tag ${{ env.UI_IMAGE }}:latest \
@@ -648,8 +653,35 @@ jobs:
           fi
           [ "$rc" = 0 ] || { echo "::error::Could not read the deploy freeze, so traffic is not shifted."; exit 1; }
 
+      - name: Progressive canary bake (opt-in via PROD_CANARY_PERCENT)
+        id: canary
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true' && inputs.traffic_percent == '' && vars.PROD_CANARY_PERCENT != ''
+        env:
+          CANARY_PCT: ${{ vars.PROD_CANARY_PERCENT }}
+          BAKE_SECONDS: ${{ vars.PROD_CANARY_BAKE_SECONDS || '120' }}
+          REGION: ${{ env.GCP_REGION }}
+        run: |
+          set -euo pipefail
+          if [[ "$CANARY_PCT" =~ ^[0-9]+$ ]] && (( CANARY_PCT > 0 && CANARY_PCT < 100 )); then
+            echo "Shifting ${CANARY_PCT}% traffic to green canary for ${BAKE_SECONDS}s bake..."
+            gcloud run services update-traffic john-bogle-ui \
+              --region="$REGION" \
+              --to-tags "green=$CANARY_PCT"
+            sleep "$BAKE_SECONDS"
+            PROD_URL=$(gcloud run services describe john-bogle-ui --region="$REGION" --format='value(status.url)')
+            for attempt in 1 2 3; do
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${PROD_URL}/health" || echo "000")
+              echo "Canary health check $attempt/3: HTTP $STATUS"
+              if [ "$STATUS" != "200" ]; then
+                echo "::error title=Canary health check failed::HTTP $STATUS during ${CANARY_PCT}% canary bake"
+                exit 1
+              fi
+              sleep 5
+            done
+          fi
+
       - name: Shift traffic to green
-        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true'
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true' && steps.canary.outcome != 'failure'
         run: |
           TRAFFIC=${{ inputs.traffic_percent || 100 }}
 
@@ -699,7 +731,7 @@ jobs:
           echo "### ✅ $EXPECTED is Ready and serving ${serving}%" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rollback on failure
-        if: always() && steps.guard.outputs.deploy == 'true' && steps.deploy.outcome == 'success' && (steps.health.outputs.healthy != 'true' || steps.smoke.outcome == 'failure' || steps.freeze.outcome == 'failure')
+        if: always() && steps.guard.outputs.deploy == 'true' && steps.deploy.outcome == 'success' && (steps.health.outputs.healthy != 'true' || steps.smoke.outcome == 'failure' || steps.canary.outcome == 'failure' || steps.freeze.outcome == 'failure')
         run: |
           gcloud run services update-traffic john-bogle-ui \
             --region=${{ env.GCP_REGION }} \
@@ -800,17 +832,23 @@ jobs:
         env:
           DORA_API_URL: ${{ secrets.DORA_API_URL }}
           DORA_API_KEY: ${{ secrets.DORA_API_KEY }}
+          DEPLOY_STATUS: ${{ steps.status.outputs.status }}
+          DEPLOY_REVISION: john-bogle-ui-${{ steps.meta.outputs.revision_suffix }}
+          TRIGGERED_BY: ${{ github.actor }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          curl -X POST "$DORA_API_URL/deployments" \
+          PAYLOAD=$(jq -n \
+            --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sha "$DEPLOY_SHA" \
+            --arg rev "$DEPLOY_REVISION" \
+            --arg actor "$TRIGGERED_BY" \
+            --arg runId "$RUN_ID" \
+            --argjson ok "$([ "$DEPLOY_STATUS" = "success" ] && echo true || echo false)" \
+            '{timestamp: $ts, commitSha: $sha, revision: $rev, environment: "production", success: $ok, triggeredBy: $actor, runId: $runId}')
+          curl -fsS -X POST "$DORA_API_URL/deployments" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $DORA_API_KEY" \
-            -d '{
-              "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-              "commitSha": "'"$DEPLOY_SHA"'",
-              "environment": "production",
-              "success": ${{ steps.status.outputs.status == 'success' }},
-              "triggeredBy": "${{ github.actor }}"
-            }' || true
+            -d "$PAYLOAD" || true
 
   # ============================================================================
   # UNFREEZE: lift a rollback's deploy freeze, deliberately
