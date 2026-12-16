@@ -29,7 +29,8 @@ concurrency:
 
 jobs:
   lighthouse:
-    if: ${{ vars.OPTIONAL_CI != 'off' }}
+    # Not OPTIONAL_CI-gated (that switch is off, which would skip it on every
+    # PR). It runs only when a PR touches the website.
     name: Lighthouse budgets
     runs-on: ubuntu-latest
     timeout-minutes: 15
