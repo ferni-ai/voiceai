@@ -10,15 +10,21 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var width
     @State private var section: Section? = .talk
-    @State private var ipadWorld: CompanionWorldStore?
-    @State private var ipadStory: CompanionStoryStore?
     private let companionShellEnabled = CompanionShellFlag.isOn()
 
     enum Section: Hashable, CaseIterable {
         case talk, yourWorld, ourStory, team, remembers, settings
 
-        static func visible(companionShell: Bool) -> [Section] {
-            companionShell
+        static func visible(
+            companionShell: Bool,
+            inCall: Bool = false,
+            hadCrisis: Bool = false
+        ) -> [Section] {
+            CompanionShellPolicy.showsNavigation(
+                shellEnabled: companionShell,
+                inCall: inCall,
+                hadCrisis: hadCrisis
+            )
                 ? [.yourWorld, .talk, .ourStory, .team, .remembers, .settings]
                 : [.talk, .team, .remembers, .settings]
         }
@@ -66,10 +72,30 @@ struct RootView: View {
             }
     }
 
+    private var showsCompanionSurfaces: Bool {
+        CompanionShellPolicy.showsNavigation(
+            shellEnabled: companionShellEnabled,
+            inCall: model.call.isActive,
+            hadCrisis: CrisisMarker.latestCallHadCrisis
+        )
+    }
+
     @ViewBuilder private var layout: some View {
         if width == .regular {
+            let visibleSections = Section.visible(
+                companionShell: companionShellEnabled,
+                inCall: model.call.isActive,
+                hadCrisis: CrisisMarker.latestCallHadCrisis
+            )
+            let effectiveSection: Section = {
+                let current = section ?? .talk
+                if !showsCompanionSurfaces && (current == .yourWorld || current == .ourStory) {
+                    return .talk
+                }
+                return current
+            }()
             NavigationSplitView {
-                List(Section.visible(companionShell: companionShellEnabled), id: \.self, selection: $section) { item in
+                List(visibleSections, id: \.self, selection: $section) { item in
                     Label {
                         // The selected row's words in the accent green measured 4.54:1
                         // on the grey selection; the primary text colour is clear of it.
@@ -82,20 +108,17 @@ struct RootView: View {
                 .navigationTitle("Ferni")
             } detail: {
                 Group {
-                    switch section ?? .talk {
+                    switch effectiveSection {
                     case .talk: HomeView(showsAccountButton: false)
                     case .yourWorld:
-                        YourWorldSurface(store: ipadWorld, lock: model.memoryLock) { section = .talk; model.talk() }
-                            .task {
-                                if ipadWorld == nil { ipadWorld = CompanionWorldStore(api: model.api) }
-                                if !model.memoryLock.isLocked { await ipadWorld?.refresh() }
-                            }
+                        YourWorldSurface(store: model.companionWorld, lock: model.memoryLock) {
+                            section = .talk
+                            model.talk()
+                        }
+                        .task { await model.refreshCompanionIfUnlocked() }
                     case .ourStory:
-                        OurStorySurface(store: ipadStory, lock: model.memoryLock)
-                            .task {
-                                if ipadStory == nil { ipadStory = CompanionStoryStore(api: model.api) }
-                                if !model.memoryLock.isLocked { await ipadStory?.refresh() }
-                            }
+                        OurStorySurface(store: model.companionStory, lock: model.memoryLock)
+                            .task { await model.refreshCompanionIfUnlocked() }
                     case .team: NavigationStack { TeamScreen(team: model.team) { section = .talk } }
                     case .remembers: NavigationStack { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
                     case .settings: SettingsView(showsDone: false)
@@ -105,14 +128,31 @@ struct RootView: View {
                 // selection fell below 4.5:1.
                 .tint(FerniColor.accent)
             }
-            .onChange(of: model.call.isActive) { _, active in if active { section = .talk } }
+            .onChange(of: model.call.isActive) { _, active in
+                if active || CrisisMarker.latestCallHadCrisis { section = .talk }
+            }
+            .onChange(of: model.call.phase) { _, _ in
+                if !showsCompanionSurfaces && (section == .yourWorld || section == .ourStory) {
+                    section = .talk
+                }
+            }
             .onChange(of: model.memoryLock.isLocked) { _, locked in
-                if locked { ipadWorld?.reset(); ipadStory?.reset() }
+                if locked {
+                    model.companionWorld.reset()
+                    model.companionStory.reset()
+                } else {
+                    Task { await model.refreshCompanionIfUnlocked() }
+                }
             }
             .onChange(of: model.account.user?.uid) { old, uid in
-                guard old != nil, old != uid else { return }
-                ipadWorld?.reset()
-                ipadStory?.reset()
+                if uid == nil {
+                    model.companionWorld.reset()
+                    model.companionStory.reset()
+                } else if old != uid {
+                    model.companionWorld.reset()
+                    model.companionStory.reset()
+                    Task { await model.refreshCompanionIfUnlocked() }
+                }
             }
         } else if companionShellEnabled {
             CompanionShellView()

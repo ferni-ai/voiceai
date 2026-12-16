@@ -28,5 +28,13 @@ final class TeamRowTests: XCTestCase {
             RootView.Section.visible(companionShell: true),
             [.yourWorld, .talk, .ourStory, .team, .remembers, .settings]
         )
+        XCTAssertEqual(
+            RootView.Section.visible(companionShell: true, inCall: true, hadCrisis: false),
+            [.talk, .team, .remembers, .settings]
+        )
+        XCTAssertEqual(
+            RootView.Section.visible(companionShell: true, inCall: false, hadCrisis: true),
+            [.talk, .team, .remembers, .settings]
+        )
     }
 }

@@ -1,5 +1,7 @@
 import Foundation
 
+public enum CompanionLoadState: Equatable, Sendable { case idle, loading, loaded, failed }
+
 /// Mirror of `IOS_COMPANION_SHELL` (off by default). Reads `FerniCompanionShell`
 /// from Info.plist. When off, the app renders the 1.0 single-room layout unchanged.
 public enum CompanionShellFlag: Sendable {
@@ -31,7 +33,7 @@ public enum CompanionSurface: String, CaseIterable, Hashable, Identifiable, Send
         switch self {
         case .yourWorld: "Your Day & Promises"
         case .theRoom: "Talk with Ferni"
-        case .ourStory: "Chronicle & Growth"
+        case .ourStory: "Memories, History & Insights"
         }
     }
 

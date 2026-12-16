@@ -69,14 +69,15 @@ final class CompanionShellTests: XCTestCase {
             .yourWorld
         )
 
-        // Standing decision D2: zero "AI" in any surface title or subtitle.
+        // Standing decisions D2 & D8: zero "AI" and plain subtitles.
         for surface in CompanionSurface.allCases {
             XCTAssertFalse(surface.title.localizedCaseInsensitiveContains(" ai "))
             XCTAssertFalse(surface.subtitle.localizedCaseInsensitiveContains(" ai "))
+            XCTAssertFalse(surface.subtitle.localizedCaseInsensitiveContains("chronicle"))
         }
     }
 
-    func testWorldStoreFetchesPromisesAndSkyCheckAndPostsCheckIn() async {
+    func testWorldStoreFetchesOptimisticallyPrependsSkyCheckHandlesErrorsAndDropsStale() async {
         let server = SpyServer()
         server.set("/api/promises", body: #"{"open":[{"id":"p1","kind":"check-in","text":"Follow up on Maple dentist","status":"open","dueAt":"2026-12-17T10:00:00Z","waitingOnYou":true}],"recent":[{"id":"p2","kind":"reminder","text":"Sent hours","status":"done","dueAt":null,"waitingOnYou":false}]}"#)
         server.set("/api/sky-check/history", body: #"{"history":[{"date":"2026-12-16T10:00:00Z","weather":{"primary":"sunny","energy":"high"}}]}"#)
@@ -86,21 +87,54 @@ final class CompanionShellTests: XCTestCase {
         let store = CompanionWorldStore(api: api)
         await store.refresh()
 
+        XCTAssertEqual(store.promisesState, .loaded)
+        XCTAssertEqual(store.skyHistoryState, .loaded)
         XCTAssertEqual(store.openPromises.map(\.text), ["Follow up on Maple dentist"])
         XCTAssertEqual(store.openPromises.first?.waitingOnYou, true)
         XCTAssertEqual(store.recentPromises.map(\.id), ["p2"])
         XCTAssertEqual(store.skyHistory.first?.primary, "sunny")
 
+        // Saving a Sky Check optimistically prepends immediately without relying on a cached GET.
         let saved = await store.recordSkyCheck(primary: .partlyCloudy, energy: "medium")
         XCTAssertTrue(saved)
+        XCTAssertNil(store.skyCheckError)
+        XCTAssertEqual(store.skyHistory.first?.primary, "partly-cloudy")
+        XCTAssertEqual(store.skyHistory.first?.energy, "medium")
         XCTAssertTrue(server.calls.contains(where: { $0.method == "POST" && $0.path == "/api/sky-check" }))
 
-        store.reset()
-        XCTAssertTrue(store.openPromises.isEmpty)
-        XCTAssertTrue(store.skyHistory.isEmpty)
+        // Failed POST sets inline skyCheckError instead of swallowing silently.
+        server.set("/api/sky-check", status: 500, body: #"{"error":"unavailable"}"#)
+        let failedSave = await store.recordSkyCheck(primary: .rainy, energy: "low")
+        XCTAssertFalse(failedSave)
+        XCTAssertNotNil(store.skyCheckError)
+
+        // Failed GET sets .failed state rather than pretending empty.
+        server.set("/api/promises", status: 500, body: #"{"error":"unavailable"}"#)
+        server.set("/api/sky-check/history", status: 500, body: #"{"error":"unavailable"}"#)
+        await store.refresh()
+        XCTAssertEqual(store.promisesState, .failed)
+        XCTAssertEqual(store.skyHistoryState, .failed)
+
+        // Stale-answer race: reset mid-flight drops previous person's world data.
+        server.set("/api/promises", body: #"{"open":[{"id":"p9","kind":"check-in","text":"Private note","status":"open","dueAt":null,"waitingOnYou":false}],"recent":[]}"#)
+        server.set("/api/sky-check/history", body: #"{"history":[{"date":"2026-12-16T10:00:00Z","weather":{"primary":"sunny","energy":"high"}}]}"#)
+        let gate = Gate()
+        let gatedAPI = FerniAPI(baseURL: URL(string: "https://app.example.test")!, idToken: { _ in "t" }) { request in
+            await gate.wait()
+            return server.handle(request)
+        }
+        let gatedStore = CompanionWorldStore(api: gatedAPI)
+        let pending = Task { await gatedStore.refresh() }
+        await until(gate.count == 2)
+        gatedStore.reset()
+        gate.releaseAll()
+        await pending.value
+        XCTAssertTrue(gatedStore.openPromises.isEmpty, "Stale promises must be dropped after reset")
+        XCTAssertTrue(gatedStore.skyHistory.isEmpty, "Stale sky check history must be dropped after reset")
+        XCTAssertEqual(gatedStore.promisesState, .idle)
     }
 
-    func testStoryStoreFetchesRelationshipConversationsAndGrowthAndDropsStaleAfterReset() async {
+    func testStoryStoreFetchesHandlesErrorsAndDropsStaleAfterReset() async {
         let server = SpyServer()
         server.set("/api/relationship/progress", body: #"{"stage":"building-trust","progress":64,"requirement":"Keep showing up","metrics":{"totalConversations":18,"currentStreak":4}}"#)
         server.set("/api/conversations", body: #"{"sessions":[{"id":"c1","date":"2026-12-16T09:00:00Z","personaId":"ferni","personaName":"Ferni","duration":12.4,"summary":"Talked through the morning plan","topicsDiscussed":["morning routine","rest"]}]}"#)
@@ -110,6 +144,9 @@ final class CompanionShellTests: XCTestCase {
         let store = CompanionStoryStore(api: api)
         await store.refresh()
 
+        XCTAssertEqual(store.relationshipState, .loaded)
+        XCTAssertEqual(store.conversationsState, .loaded)
+        XCTAssertEqual(store.growthState, .loaded)
         XCTAssertEqual(store.chapter?.stageLabel, "Building trust")
         XCTAssertEqual(store.chapter?.progress, 64)
         XCTAssertEqual(store.chapter?.totalConversations, 18)
@@ -117,7 +154,13 @@ final class CompanionShellTests: XCTestCase {
         XCTAssertEqual(store.conversations.first?.topics, ["morning routine", "rest"])
         XCTAssertEqual(store.growthEntries.first?.title, "Showing up more consistently")
 
+        // 500/offline must mark failed rather than pretending empty history.
+        server.set("/api/conversations", status: 500, body: #"{"error":"unavailable"}"#)
+        await store.refresh()
+        XCTAssertEqual(store.conversationsState, .failed)
+
         // Stale-answer race: reset mid-flight drops previous person's story data.
+        server.set("/api/conversations", body: #"{"sessions":[{"id":"c1","date":"2026-12-16T09:00:00Z","personaId":"ferni","personaName":"Ferni","duration":12.4,"summary":"Private","topicsDiscussed":[]}]}"#)
         let gate = Gate()
         let gatedAPI = FerniAPI(baseURL: URL(string: "https://app.example.test")!, idToken: { _ in "t" }) { request in
             await gate.wait()
@@ -133,5 +176,6 @@ final class CompanionShellTests: XCTestCase {
         XCTAssertNil(gatedStore.chapter, "Stale relationship progress must be dropped after reset")
         XCTAssertTrue(gatedStore.conversations.isEmpty, "Stale conversations must be dropped after reset")
         XCTAssertTrue(gatedStore.growthEntries.isEmpty, "Stale growth entries must be dropped after reset")
+        XCTAssertEqual(gatedStore.conversationsState, .idle)
     }
 }

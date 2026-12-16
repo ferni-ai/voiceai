@@ -3,70 +3,45 @@ import FerniKit
 import SwiftUI
 
 /// Liquid Glass 3-surface companion shell for iPhone (`IOS_COMPANION_SHELL`, default off):
-/// **Your World** (Your Day & Promises) · **The Room** (Talk with Ferni) · **Our Story** (Chronicle & Growth).
-///
-/// Active calls and crisis moments automatically hide navigation and collapse back to The Room.
+/// **Your World** · **The Room** · **Our Story**. Active calls and crisis collapse back to The Room.
 struct CompanionShellView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selected: CompanionSurface = .theRoom
-    @State private var world: CompanionWorldStore?
-    @State private var story: CompanionStoryStore?
     @Namespace private var glass
 
     private var showsNavigation: Bool {
-        CompanionShellPolicy.showsNavigation(
-            shellEnabled: true,
-            inCall: model.call.isActive,
-            hadCrisis: CrisisMarker.latestCallHadCrisis
-        )
+        CompanionShellPolicy.showsNavigation(shellEnabled: true, inCall: model.call.isActive, hadCrisis: CrisisMarker.latestCallHadCrisis)
     }
-
     private var activeSurface: CompanionSurface {
-        CompanionShellPolicy.effectiveSurface(
-            selected: selected,
-            shellEnabled: true,
-            inCall: model.call.isActive,
-            hadCrisis: CrisisMarker.latestCallHadCrisis
-        )
+        CompanionShellPolicy.effectiveSurface(selected: selected, shellEnabled: true, inCall: model.call.isActive, hadCrisis: CrisisMarker.latestCallHadCrisis)
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Group {
-                switch activeSurface {
-                case .yourWorld:
-                    YourWorldSurface(store: world, lock: model.memoryLock, onTalk: { selected = .theRoom; model.talk() })
-                case .theRoom:
-                    HomeView()
-                case .ourStory:
-                    OurStorySurface(store: story, lock: model.memoryLock)
-                }
+        Group {
+            switch activeSurface {
+            case .yourWorld:
+                YourWorldSurface(store: model.companionWorld, lock: model.memoryLock) { selected = .theRoom; model.talk() }
+            case .theRoom: HomeView()
+            case .ourStory: OurStorySurface(store: model.companionStory, lock: model.memoryLock)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
             if showsNavigation {
-                switcher
-                    .padding(.top, FerniSpace.breath)
+                switcher.padding(.vertical, FerniSpace.breath).frame(maxWidth: .infinity).background(FerniColor.background)
             }
         }
-        .task {
-            ensureStores()
-            await refreshStoresIfUnlocked()
-        }
-        .onChange(of: model.call.isActive) { _, active in
-            if active { selected = .theRoom }
-        }
+        .task { await model.refreshCompanionIfUnlocked() }
+        .onChange(of: model.call.isActive) { _, active in if active || CrisisMarker.latestCallHadCrisis { selected = .theRoom } }
+        .onChange(of: model.call.phase) { _, _ in if !showsNavigation { selected = .theRoom } }
         .onChange(of: model.memoryLock.isLocked) { _, locked in
-            if locked {
-                resetStores()
-            } else {
-                Task { await refreshStoresIfUnlocked() }
-            }
+            if locked { model.companionWorld.reset(); model.companionStory.reset() }
+            else { Task { await model.refreshCompanionIfUnlocked() } }
         }
         .onChange(of: model.account.user?.uid) { old, uid in
-            guard old != nil, old != uid else { return }
-            resetStores()
-            Task { await refreshStoresIfUnlocked() }
+            if uid == nil { model.companionWorld.reset(); model.companionStory.reset() }
+            else if old != uid { model.companionWorld.reset(); model.companionStory.reset(); Task { await model.refreshCompanionIfUnlocked() } }
         }
     }
 
@@ -77,324 +52,222 @@ struct CompanionShellView: View {
                     let isSelected = activeSurface == surface
                     Button {
                         selected = surface
-                        if surface != .theRoom { Task { await refreshStoresIfUnlocked() } }
+                        if surface != .theRoom { Task { await model.refreshCompanionIfUnlocked() } }
                     } label: {
                         Label(surface.title, systemImage: surface.symbol)
-                            .labelStyle(.titleAndIcon)
-                            .font(FerniType.caption)
+                            .labelStyle(.titleAndIcon).font(FerniType.caption)
                             .foregroundStyle(isSelected ? FerniColor.onAccent : FerniColor.textPrimary)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .contentShape(.capsule)
+                            .padding(.horizontal, 12).frame(minHeight: 44).contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(
-                        isSelected
-                            ? .regular.tint(FerniColor.accent).interactive()
-                            : .regular.interactive(),
-                        in: .capsule
-                    )
+                    .glassEffect(isSelected ? .regular.tint(FerniColor.accent).interactive() : .regular.interactive(), in: .capsule)
                     .glassEffectID(surface.rawValue, in: glass)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityHint(surface.subtitle)
                 }
             }
         }
-        .animation(.easeOut(duration: 0.2), value: activeSurface)
-    }
-
-    private func ensureStores() {
-        if world == nil { world = CompanionWorldStore(api: model.api) }
-        if story == nil { story = CompanionStoryStore(api: model.api) }
-    }
-
-    private func resetStores() {
-        world?.reset()
-        story?.reset()
-    }
-
-    private func refreshStoresIfUnlocked() async {
-        guard !model.memoryLock.isLocked else {
-            resetStores()
-            return
-        }
-        ensureStores()
-        guard let world, let story else { return }
-        async let w: Void = world.refresh()
-        async let s: Void = story.refresh()
-        _ = await (w, s)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: activeSurface)
     }
 }
 
 /// **Your World** — Your Day, Promises & Emotional Sky Check.
 struct YourWorldSurface: View {
-    let store: CompanionWorldStore?
+    let store: CompanionWorldStore
     let lock: MemoryLock
     let onTalk: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedEnergy = "medium"
 
     var body: some View {
         NavigationStack {
             Group {
                 if lock.isLocked {
-                    LockedSurfaceView(title: "Your World", lock: lock)
+                    LockedSurfaceView(title: CompanionSurface.yourWorld.title, lock: lock)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: FerniSpace.rest) {
-                            header
+                            SurfaceHeader(surface: .yourWorld)
                             skyCheckCard
                             promisesCard
                         }
-                        .padding(.top, 64)
-                        .padding(.horizontal, FerniSpace.rest)
-                        .padding(.bottom, FerniSpace.meditation)
+                        .padding(.top, FerniSpace.rest).padding(.horizontal, FerniSpace.rest).padding(.bottom, FerniSpace.meditation)
                     }
-                    .refreshable { await store?.refresh() }
+                    .refreshable { await store.refresh() }
                 }
             }
             .background(FerniColor.background)
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Your World")
-                .font(FerniType.greeting)
-                .foregroundStyle(FerniColor.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            Text("Your Day & Promises")
-                .font(FerniType.body)
-                .foregroundStyle(FerniColor.textSecondary)
+            .memoryLockPrivacyShield(lock: lock, scenePhase: scenePhase)
         }
     }
 
     private var skyCheckCard: some View {
         VStack(alignment: .leading, spacing: FerniSpace.pause) {
-            Text("How is your sky today?")
-                .font(FerniType.headline)
-                .foregroundStyle(FerniColor.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-
+            Text("How is your sky today?").font(FerniType.headline).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: FerniSpace.breath) {
                     ForEach(CompanionWorldStore.SkyWeather.allCases) { weather in
                         Button {
-                            Task { _ = await store?.recordSkyCheck(primary: weather, energy: selectedEnergy) }
+                            Task { _ = await store.recordSkyCheck(primary: weather, energy: selectedEnergy) }
                         } label: {
-                            Label(weather.label, systemImage: weather.symbol)
-                                .font(FerniType.caption)
-                                .foregroundStyle(FerniColor.textPrimary)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
+                            Label(weather.label, systemImage: weather.symbol).font(FerniType.caption)
+                                .foregroundStyle(FerniColor.textPrimary).padding(.horizontal, 12).frame(minHeight: 44)
                                 .background(FerniColor.background, in: .capsule)
                                 .overlay(Capsule().strokeBorder(FerniColor.border, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
-                        .disabled(store?.isSavingSkyCheck == true)
+                        .buttonStyle(.plain).disabled(store.isSavingSkyCheck)
                     }
                 }
             }
-
             Picker("Energy", selection: $selectedEnergy) {
-                Text("Low").tag("low")
-                Text("Steady").tag("medium")
-                Text("High").tag("high")
-            }
-            .pickerStyle(.segmented)
-
-            if let latest = store?.skyHistory.first {
+                Text("Low").tag("low"); Text("Steady").tag("medium"); Text("High").tag("high")
+            }.pickerStyle(.segmented)
+            if let error = store.skyCheckError {
+                Text(error).font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
+            } else if let latest = store.skyHistory.first {
                 Text("Latest check-in: \(latest.primary.replacingOccurrences(of: "-", with: " ")) · \(latest.energy) energy")
-                    .font(FerniType.caption)
-                    .foregroundStyle(FerniColor.textSecondary)
+                    .font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
             }
         }
-        .padding(FerniSpace.rest)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
-        .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
+        .companionCard()
     }
 
     private var promisesCard: some View {
         VStack(alignment: .leading, spacing: FerniSpace.pause) {
-            Text("Ferni's following through")
-                .font(FerniType.headline)
-                .foregroundStyle(FerniColor.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-
-            if let open = store?.openPromises, !open.isEmpty {
-                ForEach(open) { item in
+            Text("Ferni's following through").font(FerniType.headline).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
+            if store.promisesState == .failed && store.openPromises.isEmpty {
+                Text("Couldn't reach your promises right now.").font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
+                Button("Try again") { Task { await store.refresh() } }.font(FerniType.button).tint(FerniColor.accent).frame(minHeight: 44)
+            } else if !store.openPromises.isEmpty {
+                ForEach(store.openPromises) { item in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.text)
-                            .font(FerniType.body)
-                            .foregroundStyle(FerniColor.textPrimary)
-                        if item.waitingOnYou {
-                            Text("Waiting on your go-ahead")
-                                .font(FerniType.caption)
-                                .foregroundStyle(FerniColor.accent)
-                        }
-                    }
-                    .padding(.vertical, 4)
+                        Text(item.text).font(FerniType.body).foregroundStyle(FerniColor.textPrimary)
+                        if item.waitingOnYou { Text("Waiting on your go-ahead").font(FerniType.caption).foregroundStyle(FerniColor.accent) }
+                    }.padding(.vertical, 4)
                 }
+            } else if store.promisesState == .loading {
+                ProgressView()
             } else {
                 Text("Nothing open right now. Tell Ferni whenever you'd like help keeping track of something.")
-                    .font(FerniType.body)
-                    .foregroundStyle(FerniColor.textSecondary)
-                Button("Talk with Ferni", action: onTalk)
-                    .font(FerniType.button)
-                    .tint(FerniColor.accent)
-                    .frame(minHeight: 44)
+                    .font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
+                Button("Talk with Ferni", action: onTalk).font(FerniType.button).tint(FerniColor.accent).frame(minHeight: 44)
             }
         }
-        .padding(FerniSpace.rest)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
-        .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
+        .companionCard()
     }
 }
 
-/// **Our Story** — Relationship Chapter, The Chronicle & Growth Moments.
+/// **Our Story** — Relationship Chapter, Conversation History & Growth Moments.
 struct OurStorySurface: View {
-    let store: CompanionStoryStore?
+    let store: CompanionStoryStore
     let lock: MemoryLock
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
             Group {
                 if lock.isLocked {
-                    LockedSurfaceView(title: "Our Story", lock: lock)
+                    LockedSurfaceView(title: CompanionSurface.ourStory.title, lock: lock)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: FerniSpace.rest) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Our Story")
-                                    .font(FerniType.greeting)
-                                    .foregroundStyle(FerniColor.textPrimary)
-                                    .accessibilityAddTraits(.isHeader)
-                                Text("Chronicle & Growth")
-                                    .font(FerniType.body)
-                                    .foregroundStyle(FerniColor.textSecondary)
-                            }
-
-                            if let chapter = store?.chapter {
-                                chapterCard(chapter)
-                            }
+                            SurfaceHeader(surface: .ourStory)
+                            if let chapter = store.chapter { chapterCard(chapter) }
                             chronicleCard
-                            if let growth = store?.growthEntries, !growth.isEmpty {
-                                growthCard(growth)
-                            }
+                            if !store.growthEntries.isEmpty { growthCard(store.growthEntries) }
                         }
-                        .padding(.top, 64)
-                        .padding(.horizontal, FerniSpace.rest)
-                        .padding(.bottom, FerniSpace.meditation)
+                        .padding(.top, FerniSpace.rest).padding(.horizontal, FerniSpace.rest).padding(.bottom, FerniSpace.meditation)
                     }
-                    .refreshable { await store?.refresh() }
+                    .refreshable { await store.refresh() }
                 }
             }
             .background(FerniColor.background)
+            .memoryLockPrivacyShield(lock: lock, scenePhase: scenePhase)
         }
     }
 
     private func chapterCard(_ chapter: CompanionStoryStore.RelationshipChapter) -> some View {
         VStack(alignment: .leading, spacing: FerniSpace.breath) {
-            Text(chapter.stageLabel)
-                .font(FerniType.headline)
-                .foregroundStyle(FerniColor.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            ProgressView(value: Double(chapter.progress), total: 100)
-                .tint(FerniColor.accent)
-            Text("\(chapter.totalConversations) conversations · \(chapter.currentStreak)-day rhythm")
-                .font(FerniType.caption)
-                .foregroundStyle(FerniColor.textSecondary)
+            Text(chapter.stageLabel).font(FerniType.headline).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
+            ProgressView(value: Double(chapter.progress), total: 100).tint(FerniColor.accent)
+            Text("\(chapter.totalConversations) conversations · \(chapter.currentStreak)-day rhythm").font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
         }
-        .padding(FerniSpace.rest)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
-        .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
+        .companionCard()
     }
 
     private var chronicleCard: some View {
         VStack(alignment: .leading, spacing: FerniSpace.pause) {
-            Text("The Chronicle")
-                .font(FerniType.headline)
-                .foregroundStyle(FerniColor.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-
-            if let items = store?.conversations, !items.isEmpty {
-                ForEach(items) { item in
+            Text("Recent conversations").font(FerniType.headline).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
+            if store.conversationsState == .failed && store.conversations.isEmpty {
+                Text("Couldn't reach your conversation history right now.").font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
+                Button("Try again") { Task { await store.refresh() } }.font(FerniType.button).tint(FerniColor.accent).frame(minHeight: 44)
+            } else if !store.conversations.isEmpty {
+                ForEach(store.conversations) { item in
                     HStack(alignment: .top, spacing: FerniSpace.pause) {
-                        AvatarPortrait(persona: WindowPersona(personaId: item.personaId))
-                            .frame(width: 36, height: 36)
+                        AvatarPortrait(persona: WindowPersona(personaId: item.personaId)).frame(width: 36, height: 36)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(item.personaName) · \(max(1, item.durationMinutes)) min")
-                                .font(FerniType.caption)
-                                .foregroundStyle(FerniColor.textSecondary)
-                            if let summary = item.summary {
-                                Text(summary)
-                                    .font(FerniType.body)
-                                    .foregroundStyle(FerniColor.textPrimary)
-                            }
+                            Text("\(item.personaName) · \(max(1, item.durationMinutes)) min").font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
+                            if let summary = item.summary { Text(summary).font(FerniType.body).foregroundStyle(FerniColor.textPrimary) }
                         }
-                    }
-                    .padding(.vertical, 4)
+                    }.padding(.vertical, 4)
                 }
+            } else if store.conversationsState == .loading {
+                ProgressView()
             } else {
-                Text("Your conversations will gather here after you talk.")
-                    .font(FerniType.body)
-                    .foregroundStyle(FerniColor.textSecondary)
+                Text("Your conversations will gather here after you talk.").font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
             }
         }
-        .padding(FerniSpace.rest)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
-        .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
+        .companionCard()
     }
 
     private func growthCard(_ entries: [CompanionStoryStore.GrowthEntry]) -> some View {
         VStack(alignment: .leading, spacing: FerniSpace.pause) {
-            Text("Moments of growth")
-                .font(FerniType.headline)
-                .foregroundStyle(FerniColor.textPrimary)
-                .accessibilityAddTraits(.isHeader)
+            Text("Moments of growth").font(FerniType.headline).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
             ForEach(entries.prefix(5)) { entry in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title)
-                        .font(FerniType.body)
-                        .foregroundStyle(FerniColor.textPrimary)
-                    Text(entry.content)
-                        .font(FerniType.caption)
-                        .foregroundStyle(FerniColor.textSecondary)
-                }
-                .padding(.vertical, 2)
+                    Text(entry.title).font(FerniType.body).foregroundStyle(FerniColor.textPrimary)
+                    Text(entry.content).font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
+                }.padding(.vertical, 2)
             }
         }
-        .padding(FerniSpace.rest)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
-        .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
+        .companionCard()
+    }
+}
+
+private struct SurfaceHeader: View {
+    let surface: CompanionSurface
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(surface.title).font(FerniType.greeting).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
+            Text(surface.subtitle).font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
+        }
     }
 }
 
 private struct LockedSurfaceView: View {
     let title: String
     let lock: MemoryLock
-
     var body: some View {
         VStack(spacing: FerniSpace.rest) {
-            Image(systemName: "lock.fill")
-                .font(.title)
-                .foregroundStyle(FerniColor.textSecondary)
-                .accessibilityHidden(true)
-            Text("\(title) is locked")
-                .font(FerniType.headline)
-                .foregroundStyle(FerniColor.textPrimary)
-            Button("Unlock with \(lock.method ?? "passcode")") {
-                Task { _ = await lock.unlock() }
-            }
-            .font(FerniType.button)
-            .tint(FerniColor.accent)
-            .frame(minHeight: 44)
+            Image(systemName: "lock.fill").font(.title).foregroundStyle(FerniColor.textSecondary).accessibilityHidden(true)
+            Text("\(title) is locked").font(FerniType.headline).foregroundStyle(FerniColor.textPrimary)
+            Button("Unlock with \(lock.method ?? "passcode")") { Task { _ = await lock.unlock() } }
+                .font(FerniType.button).tint(FerniColor.accent).frame(minHeight: 44)
         }
-        .padding(FerniSpace.meditation)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(FerniSpace.meditation).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension View {
+    func companionCard() -> some View {
+        self.padding(FerniSpace.rest)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
+            .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
+    }
+
+    /// Hides personal companion data from the iOS app switcher snapshot when Memory Lock is enabled.
+    func memoryLockPrivacyShield(lock: MemoryLock, scenePhase: ScenePhase) -> some View {
+        overlay { if lock.isEnabled && scenePhase != .active { Rectangle().fill(.regularMaterial).ignoresSafeArea() } }
     }
 }

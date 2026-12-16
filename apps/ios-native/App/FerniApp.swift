@@ -108,6 +108,8 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let companionWorld: CompanionWorldStore
+    let companionStory: CompanionStoryStore
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
@@ -313,10 +315,27 @@ final class AppModel {
         Task { await team.refresh(); await homeLine.refresh() }
     }
 
+    /// Refreshes Your World and Our Story only when the shell flag is on,
+    /// an account is signed in, and Memory Lock is unlocked.
+    func refreshCompanionIfUnlocked() async {
+        guard CompanionShellFlag.isOn(), account.user?.uid != nil, !memoryLock.isLocked else {
+            if memoryLock.isLocked || account.user?.uid == nil {
+                companionWorld.reset()
+                companionStory.reset()
+            }
+            return
+        }
+        async let w: Void = companionWorld.refresh()
+        async let s: Void = companionStory.refresh()
+        _ = await (w, s)
+    }
+
     private func forgetPerson() {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        companionWorld.reset()
+        companionStory.reset()
         team.reset()
         call.forgetPerson()
     }
@@ -338,6 +357,8 @@ final class AppModel {
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
         homeLine = HomeLineStore(api: api)
+        companionWorld = CompanionWorldStore(api: api)
+        companionStory = CompanionStoryStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init))
         #if DEBUG
         let apnsEnvironment = "sandbox"
