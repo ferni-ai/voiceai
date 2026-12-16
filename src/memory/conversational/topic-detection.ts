@@ -7,8 +7,8 @@
  * @module conversation/conversational-memory/topic-detection
  */
 
-import { seededChance, seededPick, seededIndex } from '../utils/random-generator.js';
-import { getTopicTracker } from '../../intelligence/topic-tracker.js';
+import { seededChance, seededPick, seededIndex } from '../../utils/seeded-random.js';
+import { getTopicTracker } from '../../intelligence/topic-tracking/index.js';
 import { getContentWithFallback, type ContentContext } from '../../services/llm-dynamic-content.js';
 
 import type { TopicChange } from './types.js';
