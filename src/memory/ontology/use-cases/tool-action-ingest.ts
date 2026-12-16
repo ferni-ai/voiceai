@@ -6,6 +6,7 @@
  */
 
 import type { Env } from '../../../config/env-flag.js';
+import { createLogger } from '../../../utils/safe-logger.js';
 import type { CoreEntityType } from '../domain/entity.js';
 import {
   asEntityId,
@@ -35,14 +36,23 @@ export interface ToolActionOntologyPayload {
   readonly at?: Date;
 }
 
+const log = createLogger({ module: 'tool-action-ingest' });
+
+const PEOPLE_DOMAIN_RE = /people|person|contact|family|relat|social|comm|telephon/;
+const DATES_DOMAIN_RE = /calen|date|schedul|travel|event/;
+const HEALTH_DOMAIN_RE = /health|sleep|well|medic|burnout|capacit/;
+const MONEY_DOMAIN_RE = /money|financ|bank|bill|plaid|budget/;
+const PRACTICE_DOMAIN_RE = /habit|goal|routine|learn|practice|growth/;
+const WORK_DOMAIN_RE = /work|career|project|task|ceo|decis|productiv|email|workflow/;
+
 function projectOntologyDomain(raw: string): OntologyDomain {
   const s = raw.trim().toLowerCase();
-  if (/people|person|contact|family|relat|social|comm|telephon/.test(s)) return 'people';
-  if (/calen|date|schedul|travel|event/.test(s)) return 'dates';
-  if (/health|sleep|well|medic|burnout|capacit/.test(s)) return 'health';
-  if (/money|financ|bank|bill|plaid|budget/.test(s)) return 'money';
-  if (/habit|goal|routine|learn|practice|growth/.test(s)) return 'practice';
-  if (/work|career|project|task|ceo|decis|productiv|email|workflow/.test(s)) return 'work';
+  if (PEOPLE_DOMAIN_RE.test(s)) return 'people';
+  if (DATES_DOMAIN_RE.test(s)) return 'dates';
+  if (HEALTH_DOMAIN_RE.test(s)) return 'health';
+  if (MONEY_DOMAIN_RE.test(s)) return 'money';
+  if (PRACTICE_DOMAIN_RE.test(s)) return 'practice';
+  if (WORK_DOMAIN_RE.test(s)) return 'work';
   return 'general';
 }
 
@@ -58,6 +68,9 @@ export async function ingestToolActionToOntology(
   const at = payload.at ?? new Date();
   const nowIso = at.toISOString();
   const domain = projectOntologyDomain(payload.toolDomain);
+  const sensitivity: SensitivityTier =
+    payload.sensitivity ??
+    (domain === 'health' || domain === 'money' ? 'private_sensitive' : 'ordinary');
 
   const primary = await upsertEntity(
     entityStore,
@@ -66,12 +79,18 @@ export async function ingestToolActionToOntology(
       type: payload.entityType,
       canonicalName: payload.entityName,
       domains: [domain],
-      sensitivity: payload.sensitivity ?? 'ordinary',
+      sensitivity,
       sourceRefs: [`live_tool:${payload.toolName}`],
       at,
     },
     env
-  ).catch(() => null);
+  ).catch((err) => {
+    log.warn(
+      { toolName: payload.toolName, error: String(err) },
+      'Ontology entity writeback failed'
+    );
+    return null;
+  });
 
   if (!primary?.ok) return { entitiesUpserted: 0, edgesUpserted: 0 };
 
@@ -121,12 +140,18 @@ export async function ingestToolActionToOntology(
         belief,
         valence: 0,
         domain,
-        sensitivity: payload.sensitivity ?? 'ordinary',
+        sensitivity,
         supportingClaimIds: [],
         provenance,
       },
       env
-    ).catch(() => null);
+    ).catch((err) => {
+      log.warn(
+        { toolName: payload.toolName, error: String(err) },
+        'Ontology edge writeback failed'
+      );
+      return null;
+    });
     if (edgeRes?.ok) edgesUpserted = 1;
   }
 

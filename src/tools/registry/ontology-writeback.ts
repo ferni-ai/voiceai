@@ -165,10 +165,34 @@ function firstNonEmpty(
   return null;
 }
 
+const FAILED_OR_PENDING_TEXT_PREFIX =
+  /^\s*(?:nothing was sent|nothing was saved|not saved|unable to|failed to|error:|sorry,?\s+i\s+(?:couldn't|can't|cannot|wasn't able)|i\s+(?:couldn't|can't|cannot|wasn't able|didn't|need to know|haven't))/i;
+
+const FAILED_OR_PENDING_TEXT_PHRASE =
+  /\b(?:not connected|isn't connected|aren't connected|couldn't save|could not save|failed to save|not saved|did not save|didn't save|wasn't saved|nothing was saved|nothing was sent|needs? confirmation|please confirm|say yes|before i (?:call|send|text|email)|no saved (?:number|contact|email)|not found|test account)\b/i;
+
 function isFailedOrPending(result: unknown): boolean {
-  if (!result || typeof result !== 'object') return false;
+  if (result === null || result === undefined || result instanceof Error) return true;
+  if (typeof result === 'string') {
+    const trimmed = result.trim();
+    if (!trimmed) return true;
+    return (
+      FAILED_OR_PENDING_TEXT_PREFIX.test(trimmed) || FAILED_OR_PENDING_TEXT_PHRASE.test(trimmed)
+    );
+  }
+  if (typeof result !== 'object') return false;
   const r = result as Record<string, unknown>;
-  return r.success === false || r.needsConfirmation === true;
+  if (
+    r.success === false ||
+    r.ok === false ||
+    r.needsConfirmation === true ||
+    r.pending === true ||
+    r.refused === true ||
+    r.held === true
+  ) {
+    return true;
+  }
+  return typeof r.error === 'string' && r.error.trim().length > 0;
 }
 
 function buildPayload(

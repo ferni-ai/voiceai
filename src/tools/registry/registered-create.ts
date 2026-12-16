@@ -19,6 +19,6 @@ import { keepLateWriteResults } from './write-results.js';
 
 export function registeredCreate(definition: ToolDefinition): ToolDefinition['create'] {
   return wrapCreateWithUserIdGuard(
-    keepLateWriteResults(withToolResultErrors(withOntologyWriteback(gateOutboundTool(definition))))
+    keepLateWriteResults(withToolResultErrors(gateOutboundTool(withOntologyWriteback(definition))))
   );
 }

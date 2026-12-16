@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyToolAutonomy } from '../autonomy-metadata.js';
 import { setToolOntologyWritebackPort, withOntologyWriteback } from '../ontology-writeback.js';
+import { registeredCreate } from '../registered-create.js';
 import type { ToolActionOntologyPayload } from '../../../memory/index.js';
 
 afterEach(() => {
@@ -70,5 +71,106 @@ describe('Tool Autonomy Metadata & Ontology Writeback Bridge (PR 4)', () => {
       predicate: 'commits_to',
       eventDate: '2027-01-15',
     });
+  });
+
+  it('does not write ontology entities for refusals, pending confirmations, or text failure replies', async () => {
+    const captured: Array<{ userId: string; payload: ToolActionOntologyPayload }> = [];
+    setToolOntologyWritebackPort(async (userId, payload) => {
+      captured.push({ userId, payload });
+    });
+    vi.stubEnv('ONTOLOGY_CORE', 'on');
+
+    const replies: unknown[] = [
+      'Nothing was sent: I can only reach out to people for you once I know it is you.',
+      'Please confirm — say yes before I call Alex.',
+      "I couldn't save that contact right now.",
+      "Your Slack isn't connected yet.",
+      { success: false, error: 'Database unavailable' },
+      { needsConfirmation: true },
+      '',
+    ];
+    let idx = 0;
+    const def = withOntologyWriteback({
+      id: 'saveContact',
+      name: 'Save Contact',
+      description: 'Save contact',
+      domain: 'communication',
+      create: () => ({
+        description: 'Save contact',
+        execute: async () => replies[idx++],
+      }),
+    });
+    const tool = def.create({ userId: 'u1', agentId: 'ferni', agentDisplayName: 'Ferni' });
+    for (const _reply of replies) {
+      // eslint-disable-next-line no-await-in-loop
+      await tool.execute({ name: 'Jordan Lee' });
+    }
+    expect(captured).toHaveLength(0);
+
+    // Genuine string success still records cleanly.
+    const okDef = withOntologyWriteback({
+      id: 'saveContact',
+      name: 'Save Contact',
+      description: 'Save contact',
+      domain: 'communication',
+      create: () => ({
+        description: 'Save contact',
+        execute: async () => 'Saved contact Jordan Lee.',
+      }),
+    });
+    const okTool = okDef.create({ userId: 'u1', agentId: 'ferni', agentDisplayName: 'Ferni' });
+    await okTool.execute({ name: 'Jordan Lee' });
+    expect(captured).toHaveLength(1);
+    expect(captured[0].payload.entityName).toBe('Jordan Lee');
+  });
+
+  it('runs outbound gate outside ontology writeback so gated refusals and pending prompts never write', async () => {
+    const captured: Array<{ userId: string; payload: ToolActionOntologyPayload }> = [];
+    setToolOntologyWritebackPort(async (userId, payload) => {
+      captured.push({ userId, payload });
+    });
+    vi.stubEnv('ONTOLOGY_CORE', 'on');
+    vi.stubEnv('OUTREACH_CONFIRM', 'on');
+
+    const innerExec = vi.fn(async () => 'Sent message to Taylor.');
+    const create = registeredCreate({
+      id: 'reachOut',
+      name: 'Reach Out',
+      description: 'Reach out',
+      domain: 'communication',
+      create: () => ({
+        description: 'Reach out',
+        execute: innerExec,
+      }),
+    });
+
+    // 1. Anonymous caller refused by outbound gate -> inner tool & writeback never run.
+    const anonTool = create({
+      userId: 'anon:guest-1',
+      agentId: 'ferni',
+      agentDisplayName: 'Ferni',
+    });
+    const anonReply = await anonTool.execute({
+      contactName: 'Taylor',
+      phoneNumber: '+12125550199',
+      message: 'Hey',
+    });
+    expect(String(anonReply)).toContain('Nothing was sent');
+    expect(innerExec).not.toHaveBeenCalled();
+    expect(captured).toHaveLength(0);
+
+    // 2. Real caller without spoken yes -> gate asks for confirmation, inner tool & writeback do not run.
+    const memberTool = create({
+      userId: 'user-real-1',
+      agentId: 'ferni',
+      agentDisplayName: 'Ferni',
+    });
+    await memberTool.execute({
+      contactName: 'Taylor',
+      phoneNumber: '+12125550199',
+      message: 'Hey',
+    });
+    expect(innerExec).not.toHaveBeenCalled();
+    expect(captured).toHaveLength(0);
   });
 });
