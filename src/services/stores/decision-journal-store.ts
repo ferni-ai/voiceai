@@ -9,6 +9,8 @@
 
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
+const SAFE_DECISION_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
+
 interface StoredDecisionJournalEntry {
   readonly id: string;
   readonly decision: string;
@@ -27,7 +29,7 @@ interface StoredDecisionJournalEntry {
 export const firestoreDecisionJournalPort = {
   async save(userId: string, entry: StoredDecisionJournalEntry): Promise<boolean> {
     const db = getFirestoreDb();
-    if (!db || !userId) return false;
+    if (!db || !userId || !SAFE_DECISION_ID_RE.test(entry.id)) return false;
     await db
       .collection('bogle_users')
       .doc(userId)
@@ -42,20 +44,21 @@ export const firestoreDecisionJournalPort = {
     patch: { outcome?: 'good' | 'bad' | 'mixed' | 'unclear'; lessonsLearned?: string }
   ): Promise<boolean> {
     const db = getFirestoreDb();
-    if (!db || !userId || !decisionId) return false;
-    await db
+    if (!db || !userId || !SAFE_DECISION_ID_RE.test(decisionId)) return false;
+    const ref = db
       .collection('bogle_users')
       .doc(userId)
       .collection('decision_journal')
-      .doc(decisionId)
-      .set(
-        cleanForFirestore({
-          ...(patch.outcome ? { outcome: patch.outcome, status: 'reviewed' } : {}),
-          ...(patch.lessonsLearned ? { lessonsLearned: patch.lessonsLearned.trim() } : {}),
-          reviewedAt: new Date().toISOString(),
-        }),
-        { merge: true }
-      );
+      .doc(decisionId);
+    const existing = await ref.get();
+    if (!existing.exists) return false;
+    await ref.update(
+      cleanForFirestore({
+        ...(patch.outcome ? { outcome: patch.outcome, status: 'reviewed' } : {}),
+        ...(patch.lessonsLearned ? { lessonsLearned: patch.lessonsLearned.trim() } : {}),
+        reviewedAt: new Date().toISOString(),
+      })
+    );
     return true;
   },
   async list(userId: string, limit = 8): Promise<StoredDecisionJournalEntry[]> {

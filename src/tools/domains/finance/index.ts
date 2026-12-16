@@ -12,6 +12,7 @@
  *   Personal Finance: calculateDebtPayoff, calculateHomeAffordability, calculate5030Budget
  */
 
+import { z } from 'zod';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, ExternalService } from '../../registry/types.js';
 
@@ -45,6 +46,53 @@ function wrapLegacyTool(
   };
 }
 
+function unwrapOptional(schema: z.ZodTypeAny): z.ZodTypeAny {
+  let cur: z.ZodTypeAny = schema;
+  while (cur instanceof z.ZodOptional || cur instanceof z.ZodDefault) {
+    cur = (cur as z.ZodOptional<z.ZodTypeAny> | z.ZodDefault<z.ZodTypeAny>)._def.innerType;
+  }
+  return cur;
+}
+
+function mergeFieldSchema(existing: z.ZodTypeAny, incoming: z.ZodTypeAny): z.ZodTypeAny {
+  const a = unwrapOptional(existing);
+  const b = unwrapOptional(incoming);
+  if (a instanceof z.ZodEnum && b instanceof z.ZodEnum) {
+    const merged = [...new Set([...(a.options as string[]), ...(b.options as string[])])];
+    if (merged.length > 0) {
+      return z.enum(merged as [string, ...string[]]).optional();
+    }
+  }
+  if (a instanceof z.ZodString || b instanceof z.ZodString) {
+    return z.string().optional();
+  }
+  return existing;
+}
+
+function buildMergedParameters(
+  modeKey: 'action' | 'mode' | 'topic',
+  routes: Readonly<Record<string, unknown>>
+): z.ZodObject<Record<string, z.ZodTypeAny>> {
+  const modeKeys = Object.keys(routes);
+  const shape: Record<string, z.ZodTypeAny> = {
+    [modeKey]: z
+      .enum(modeKeys as [string, ...string[]])
+      .optional()
+      .describe(`Operation ${modeKey}: ${modeKeys.map((k) => `"${k}"`).join(', ')}`),
+  };
+  for (const routed of Object.values(routes)) {
+    const params = (routed as { parameters?: unknown } | null)?.parameters;
+    if (!(params instanceof z.ZodObject)) continue;
+    const subShape = params.shape as Record<string, z.ZodTypeAny>;
+    for (const [key, fieldSchema] of Object.entries(subShape)) {
+      if (key === modeKey) continue;
+      shape[key] =
+        key in shape ? mergeFieldSchema(shape[key], fieldSchema) : fieldSchema.optional();
+    }
+  }
+  return z.object(shape);
+}
+
 function wrapMultiModeLegacyTool(
   id: string,
   name: string,
@@ -57,6 +105,7 @@ function wrapMultiModeLegacyTool(
     requiredServices?: ExternalService[];
   }
 ): ToolDefinition {
+  const parameters = buildMergedParameters(modeKey, routes);
   return {
     id,
     name,
@@ -67,16 +116,29 @@ function wrapMultiModeLegacyTool(
     create: (_ctx: ToolContext) => ({
       ...(defaultTool as Record<string, unknown>),
       description,
+      parameters,
       execute: async (params: Record<string, unknown>, opts?: unknown) => {
         const rawMode =
           typeof params?.[modeKey] === 'string' ? params[modeKey].trim().toLowerCase() : '';
         const target = (routes[rawMode] ?? defaultTool) as {
+          parameters?: z.ZodTypeAny;
           execute?: (p: Record<string, unknown>, o?: unknown) => Promise<unknown>;
         };
         if (typeof target?.execute !== 'function') {
           throw new Error(`${id}: missing executor for ${modeKey}=${rawMode || 'default'}`);
         }
-        return target.execute(params, opts);
+        let nextParams = params ?? {};
+        if (target.parameters instanceof z.ZodType) {
+          const parsed = target.parameters.safeParse(nextParams);
+          if (!parsed.success) {
+            const missing = parsed.error.issues
+              .map((issue) => issue.path.join('.') || issue.message)
+              .join(', ');
+            return `I need a bit more detail (${missing}) before I can run that calculation.`;
+          }
+          nextParams = parsed.data as Record<string, unknown>;
+        }
+        return target.execute(nextParams, opts);
       },
     }),
   };
@@ -93,12 +155,12 @@ function getBankingToolDefinitions(): ToolDefinition[] {
     wrapMultiModeLegacyTool(
       'bankAccount',
       'Bank Account',
-      'Manage bank account connection: check link status, link a new bank account via Plaid, or unlink an existing account. Actions: "status", "link", or "unlink". Required for spending analysis and balance checking.',
-      legacyTools.checkBankLinkStatus,
+      'Manage bank account connection: link a new bank account via Plaid, check link status, or unlink an existing account. Actions: "link", "status", or "unlink". Required for spending analysis and balance checking.',
+      legacyTools.linkBankAccount,
       'action',
       {
-        status: legacyTools.checkBankLinkStatus,
         link: legacyTools.linkBankAccount,
+        status: legacyTools.checkBankLinkStatus,
         unlink: legacyTools.unlinkBankAccount,
       },
       {

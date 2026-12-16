@@ -12,6 +12,7 @@
  *   Support: prepareSecondOpinionQuestions, reflectOnPastDecisions
  */
 
+import { randomUUID } from 'node:crypto';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { llm } from '@livekit/agents';
@@ -548,8 +549,8 @@ const logDecisionDef: ToolDefinition = {
         const now = new Date();
         const days = reviewDays ?? 30;
         const reviewAt = new Date(now.getTime() + days * 86_400_000).toISOString();
-        const id = `dec_${now.getTime()}_${Math.random().toString(36).slice(2, 8)}`;
-        await getDecisionJournalPort().save(ctx.userId, {
+        const id = `dec_${now.getTime()}_${randomUUID().slice(0, 8)}`;
+        const saved = await getDecisionJournalPort().save(ctx.userId, {
           id,
           decision: decision.trim(),
           category: category ?? 'life-direction',
@@ -561,6 +562,12 @@ const logDecisionDef: ToolDefinition = {
           reviewAt,
           outcome: null,
         });
+        if (!saved) {
+          return {
+            success: false,
+            error: "I couldn't save that decision to your journal right now.",
+          };
+        }
         return { success: true, decisionId: id, reviewDate: reviewAt.slice(0, 10) };
       },
     }),
@@ -587,8 +594,15 @@ const reflectOnPastDecisionsDef: ToolDefinition = {
       }),
       execute: async ({ currentDecision, pastDecision, decisionId, outcome, lessonsLearned }) => {
         const port = getDecisionJournalPort();
+        let outcomeNote = '';
         if (decisionId && (outcome || lessonsLearned)) {
-          await port.recordOutcome(ctx.userId, decisionId, { outcome, lessonsLearned });
+          const updated = await port.recordOutcome(ctx.userId, decisionId, {
+            outcome,
+            lessonsLearned,
+          });
+          outcomeNote = updated
+            ? 'Recorded your post-mortem update.\n\n'
+            : "I couldn't find that saved decision to update, so nothing was changed.\n\n";
         }
         const stored = await port.list(ctx.userId, 8);
         const nowIso = new Date().toISOString();
@@ -601,7 +615,7 @@ const reflectOnPastDecisionsDef: ToolDefinition = {
               )
               .join('\n')}\n\n`
           : '';
-        return `**Learning from Past Decisions**\n\n${journal}${currentDecision ? `Facing: ${currentDecision}\n\n` : ''}${pastDecision ? `Reflecting on: ${pastDecision}\n\n` : ''}**Post-Mortem:** What went as expected vs. surprised you, and what single rule will you carry forward?`;
+        return `**Learning from Past Decisions**\n\n${outcomeNote}${journal}${currentDecision ? `Facing: ${currentDecision}\n\n` : ''}${pastDecision ? `Reflecting on: ${pastDecision}\n\n` : ''}**Post-Mortem:** What went as expected vs. surprised you, and what single rule will you carry forward?`;
       },
     }),
 };
