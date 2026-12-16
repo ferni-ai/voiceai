@@ -96,14 +96,17 @@ export async function contactInfoReply(
   env: Env = process.env
 ): Promise<string> {
   if (!userId) return 'I need to know who you are.';
-  const matches = await deps.relationships(userId, name);
+  const [matches, book] = await Promise.all([
+    deps.relationships(userId, name),
+    contactInfoSavedNumbersOn(env) ? deps.addressBook(userId, name) : null,
+  ]);
   const contact = matches[0];
   const context = contact ? await deps.context(userId, contact.contactId) : null;
   const relationshipReply = contact
     ? context || `Found ${contact.name} but no detailed context available.`
     : `I don't have any information about "${name}" in your contacts.`;
-  if (!contactInfoSavedNumbersOn(env)) return relationshipReply;
-  const saved = savedDetailsLine(await deps.addressBook(userId, name));
+  if (!book) return relationshipReply;
+  const saved = savedDetailsLine(book);
   if (!saved) return folded(relationshipReply);
   return context ? `${saved}\n${folded(context)}` : saved;
 }
