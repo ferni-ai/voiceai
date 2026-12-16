@@ -1,8 +1,13 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val companionShellEnabled =
+    (findProperty("ferniCompanionShell") as? String)?.toBooleanStrictOrNull() ?: false
 
 android {
     namespace = "ai.ferni.nativeapp"
@@ -12,10 +17,10 @@ android {
         applicationId = "ai.ferni.nativeapp"
         minSdk = 28
         targetSdk = 36
-        versionCode = (System.getenv("ANDROID_NATIVE_VERSION_CODE") ?: "1").toInt()
+        versionCode = System.getenv("ANDROID_NATIVE_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("ANDROID_NATIVE_VERSION_NAME") ?: "0.1.0"
         buildConfigField("String", "FERNI_API_BASE_URL", "\"https://app.ferni.ai\"")
-        buildConfigField("boolean", "COMPANION_SHELL_ENABLED", "false")
+        buildConfigField("boolean", "COMPANION_SHELL_ENABLED", companionShellEnabled.toString())
     }
 
     buildTypes {
@@ -32,13 +37,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 dependencies {

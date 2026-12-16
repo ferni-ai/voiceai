@@ -45,11 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            FerniTheme {
-                FerniCompanionRoot(shellEnabled = BuildConfig.COMPANION_SHELL_ENABLED)
-            }
-        }
+        setContent { FerniTheme { FerniCompanionRoot(shellEnabled = BuildConfig.COMPANION_SHELL_ENABLED) } }
     }
 }
 
@@ -58,7 +54,6 @@ fun FerniCompanionRoot(shellEnabled: Boolean) {
     var selected by rememberSaveable { mutableStateOf(CompanionSurface.THE_ROOM) }
     val phase = CallPhase.IDLE
     val hadCrisis = false
-
     val showsNav = CompanionPolicy.showsNavigation(shellEnabled, phase, hadCrisis)
     val surface = CompanionPolicy.effectiveSurface(selected, shellEnabled, phase, hadCrisis)
 
@@ -67,17 +62,15 @@ fun FerniCompanionRoot(shellEnabled: Boolean) {
             if (showsNav) {
                 NavigationBar {
                     CompanionSurface.entries.forEach { item ->
+                        val vector = when (item) {
+                            CompanionSurface.YOUR_WORLD -> Icons.Rounded.WbTwilight
+                            CompanionSurface.THE_ROOM -> Icons.Rounded.GraphicEq
+                            CompanionSurface.OUR_STORY -> Icons.Rounded.AutoStories
+                        }
                         NavigationBarItem(
                             selected = surface == item,
                             onClick = { selected = item },
-                            icon = {
-                                val vector = when (item) {
-                                    CompanionSurface.YOUR_WORLD -> Icons.Rounded.WbTwilight
-                                    CompanionSurface.THE_ROOM -> Icons.Rounded.GraphicEq
-                                    CompanionSurface.OUR_STORY -> Icons.Rounded.AutoStories
-                                }
-                                Icon(vector, contentDescription = item.subtitle)
-                            },
+                            icon = { Icon(vector, contentDescription = item.subtitle) },
                             label = { Text(item.title) },
                         )
                     }
@@ -85,18 +78,11 @@ fun FerniCompanionRoot(shellEnabled: Boolean) {
             }
         },
     ) { padding ->
+        val mod = Modifier.padding(padding)
         when (surface) {
-            CompanionSurface.YOUR_WORLD -> CompanionPlaceholderScreen(
-                surface = surface,
-                body = "Your open promises and daily check-ins gather here.",
-                modifier = Modifier.padding(padding),
-            )
-            CompanionSurface.THE_ROOM -> TheRoomScreen(modifier = Modifier.padding(padding))
-            CompanionSurface.OUR_STORY -> CompanionPlaceholderScreen(
-                surface = surface,
-                body = "Your conversations and moments of growth gather here.",
-                modifier = Modifier.padding(padding),
-            )
+            CompanionSurface.YOUR_WORLD -> CompanionPlaceholderScreen(surface, "Your open promises and daily check-ins gather here.", mod)
+            CompanionSurface.THE_ROOM -> TheRoomScreen(mod)
+            CompanionSurface.OUR_STORY -> CompanionPlaceholderScreen(surface, "Your conversations and moments of growth gather here.", mod)
         }
     }
 }
@@ -104,60 +90,25 @@ fun FerniCompanionRoot(shellEnabled: Boolean) {
 @Composable
 private fun TheRoomScreen(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier = modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         FerniAvatar(expression = AvatarExpression.LISTENING)
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = "Whenever you're ready.",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = { },
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth(0.75f)
-                .height(56.dp),
-        ) {
+        Spacer(Modifier.height(24.dp))
+        Text("Whenever you're ready.", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = { }, shape = CircleShape, modifier = Modifier.fillMaxWidth(0.75f).height(56.dp)) {
             Text("Talk with Ferni")
         }
     }
 }
 
 @Composable
-private fun CompanionPlaceholderScreen(
-    surface: CompanionSurface,
-    body: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = surface.title,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = surface.subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(20.dp),
-            )
-        }
+private fun CompanionPlaceholderScreen(surface: CompanionSurface, body: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(surface.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        Text(surface.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(Modifier.fillMaxWidth()) { Text(body, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(20.dp)) }
     }
 }

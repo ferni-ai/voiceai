@@ -12,7 +12,7 @@ enum class CompanionSurface(
 ) {
     YOUR_WORLD("Your World", "Your Day & Promises"),
     THE_ROOM("The Room", "Talk with Ferni"),
-    OUR_STORY("Our Story", "Chronicle & Growth"),
+    OUR_STORY("Our Story", "Memories, History & Insights"),
 }
 
 enum class CallPhase {
@@ -63,7 +63,7 @@ object CompanionPolicy {
  * Pure post-goodbye wrap-up state machine matching `conversation-continue.ts` and iOS
  * `ConversationEndController.swift`:
  * - Only planned goodbye reasons schedule auto-disconnect; unknown or null reasons fail closed.
- * - Crisis calls never schedule auto-disconnect.
+ * - Crisis calls cancel any armed auto-disconnect and never schedule a new one.
  * - `hold` shifts the deadline up to `MAX_END_HOLD_MS` (8 s) and never schedules a new one.
  */
 class ConversationEndController {
@@ -86,7 +86,11 @@ class ConversationEndController {
         nowMs: Long,
         hadCrisis: Boolean,
     ): Long? {
-        if (hadCrisis || reason == null || reason !in PLANNED_GOODBYE_REASONS) return null
+        if (hadCrisis) {
+            pending = null
+            return null
+        }
+        if (reason == null || reason !in PLANNED_GOODBYE_REASONS) return null
         val fallback = if (reason == "agent_exit") AGENT_EXIT_DELAY_MS else DEFAULT_DELAY_MS
         val clamped = (delayMs ?: fallback).coerceIn(0L, MAX_END_HOLD_MS)
         val deadline = nowMs + clamped
