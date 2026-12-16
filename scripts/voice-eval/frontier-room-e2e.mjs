@@ -25,9 +25,9 @@ import {
   TrackSource,
 } from '@livekit/rtc-node';
 
-// Valid 1x1 teal PNG (base64) for deterministic low-bandwidth vision_frame verification
+// Valid 64x64 bright-red PNG (base64) for deterministic live Gemini Vision verification
 const SAMPLE_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAYElEQVR4nO3PwQkAIBDAMAX3H/lwCB9BaCZo96y/HR3wqgGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQHtAgK6AfwYG1VIAAAAAElFTkSuQmCC';
 
 const [url, token, outJson, ...pcmPaths] = process.argv.slice(2);
 if (!url || !token || !outJson || pcmPaths.length === 0) {
@@ -112,13 +112,9 @@ async function speakPcm(filePath) {
   const samples = new Int16Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 2));
   for (let i = 0; i < samples.length; i += FRAME_SAMPLES) {
     const slice = samples.subarray(i, Math.min(i + FRAME_SAMPLES, samples.length));
-    if (slice.length === FRAME_SAMPLES) {
-      sendQueue.push(slice);
-    } else {
-      const padded = new Int16Array(FRAME_SAMPLES);
-      padded.set(slice);
-      sendQueue.push(padded);
-    }
+    const copy = new Int16Array(FRAME_SAMPLES);
+    copy.set(slice);
+    sendQueue.push(copy);
   }
   while (sendQueue.length > 0) await sleep(20);
   return now();
@@ -129,12 +125,13 @@ const greetStart = now();
 while (now() - greetStart < 20000 && agentVoiceLastAt === 0) await sleep(50);
 await waitQuiet(15000);
 
-// 2. Send a real vision_frame packet over LiveKit data channel
+// 2. Send a real vision_frame packet over LiveKit data channel matching live-vision-context.ts wire schema
 const visionPayload = JSON.stringify({
   type: 'vision_frame',
   mimeType: 'image/png',
   base64: SAMPLE_PNG_BASE64,
-  caption: 'User holding up a teal coffee mug on a desk',
+  source: 'camera',
+  captionHint: 'User holding up a bright red square card',
   ts: Date.now(),
 });
 await room.localParticipant.publishData(new TextEncoder().encode(visionPayload), {
