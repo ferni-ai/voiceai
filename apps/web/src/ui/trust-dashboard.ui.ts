@@ -1,17 +1,4 @@
-/**
- * Trust Dashboard UI
- *
- * Consolidated dashboard for all trust system features.
- * Provides access to:
- * - Relationship health overview
- * - Sentiment timeline
- * - Life events calendar
- * - Journaling prompts
- * - Media suggestions
- * - Insights reports
- *
- * @module TrustDashboardUI
- */
+/** Trust Dashboard UI - Consolidated dashboard for relationship health, timeline, events, journal, media, and insights. */
 
 import { formatDate, formatNumber, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
@@ -20,6 +7,7 @@ import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiGet } from '../utils/api.js';
 import { asModalDialog } from '../utils/accessibility.js';
+import { PROMPT_WRITE_STYLES } from './trust-dashboard-actions.js';
 import {
   escapeHtml as esc,
   parseTrustTab,
@@ -357,7 +345,10 @@ export function renderJournalTab(data: JournalData | null): string {
         <div class="prompt-card" data-id="${esc(p.id)}">
           <span class="prompt-category">${esc(enumLabel('journalCategory', p.category))}</span>
           <p class="prompt-text">${esc(p.prompt)}</p>
-          <span class="prompt-difficulty">${esc(enumLabel('journalDifficulty', p.difficulty))}</span>
+          <div class="prompt-footer">
+            <span class="prompt-difficulty">${esc(enumLabel('journalDifficulty', p.difficulty))}</span>
+            <button type="button" class="prompt-write-btn" data-prompt-text="${esc(p.prompt)}">${esc(t('trustDashboard.writeInChronicle'))}</button>
+          </div>
         </div>
       `
         )
@@ -480,8 +471,18 @@ function setupEventListeners(): void {
     loadTabData(state.activeTab);
   });
 
-  // Insights: this week / this month
+  // Insights: this week / this month & Journal: Write in Chronicle
   container.querySelector('.trust-dashboard-content')?.addEventListener('click', (e) => {
+    const writeBtn = (e.target as HTMLElement).closest<HTMLElement>('.prompt-write-btn');
+    if (writeBtn) {
+      const promptText = writeBtn.dataset.promptText ?? '';
+      hideTrustDashboard();
+      void import('./lazy-screens.js').then(({ openChronicle }) =>
+        openChronicle({ initialPrompt: promptText })
+      );
+      return;
+    }
+
     const btn = (e.target as HTMLElement).closest<HTMLElement>('.noticed-period-btn');
     if (!btn?.dataset.period) return;
     insightsPeriod = btn.dataset.period === 'week' ? 'week' : 'month';
@@ -709,10 +710,7 @@ ${TRUST_TAB_STYLES}
       line-height: 1.5;
     }
     
-    .prompt-difficulty {
-      font-size: 0.8rem;
-      color: var(--color-text-muted);
-    }
+    ${PROMPT_WRITE_STYLES}
     
     /* Media Tab */
     .media-card {

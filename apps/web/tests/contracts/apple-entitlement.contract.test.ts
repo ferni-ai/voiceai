@@ -123,6 +123,7 @@ beforeEach(() => {
   document.body.innerHTML = '';
   _resetForTesting();
   appState.set('deviceId', 'alice');
+  appState.set('firebaseUid', 'alice');
   apiGet.mockImplementation(serveFromRealRoute);
 });
 

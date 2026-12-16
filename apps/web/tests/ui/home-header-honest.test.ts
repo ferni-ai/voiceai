@@ -114,22 +114,13 @@ describe('the clock button under the talk button', () => {
     expect(button().getAttribute('aria-label')).not.toMatch(/daily practice/i);
   });
 
-  it('clears its count once the panel has been opened, through a reload, until more come due', () => {
-    engagementTriggerUI.updateBadges({ ritualsdue: 1 });
-    expect(badgeShown()).toBe(true);
-
-    button().click();
-    expect(badgeShown()).toBe(false);
-
-    // A reload builds the button again and re-reads the same due ritual
-    engagementTriggerUI.destroy();
-    document.body.innerHTML = '<div class="controls-row"></div>';
-    engagementTriggerUI.initialize({ onEngagementClick: vi.fn() });
+  it('does not show a misleading ritualsdue badge on the Insights button when rituals are hidden', () => {
     engagementTriggerUI.updateBadges({ ritualsdue: 1 });
     expect(badgeShown()).toBe(false);
+    expect(document.getElementById('engagementBadge')?.textContent).toBe('');
 
-    engagementTriggerUI.updateBadges({ ritualsdue: 2 });
-    expect(badgeShown()).toBe(true);
+    engagementTriggerUI.updateBadges({ ritualsdue: 3 });
+    expect(badgeShown()).toBe(false);
   });
 });
 

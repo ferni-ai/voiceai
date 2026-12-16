@@ -974,7 +974,6 @@
   "src/services/outreach/channel-selector.ts": 721,
   "src/services/outreach/context-aggregator.ts": 1024,
   "src/services/outreach/conversation-context-bridge.ts": 595,
-  "src/services/outreach/conversation-extractor.ts": 929,
   "src/services/outreach/conversational-calls.ts": 734,
   "src/services/outreach/daily-outreach-job.ts": 620,
   "src/services/outreach/decision-engine.ts": 1096,

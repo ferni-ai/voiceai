@@ -170,7 +170,6 @@ export const NOT_SWEPT: Record<string, string> = {
   'src/memory/entity-store/migration.ts#getMigrationHealth': STATS,
   'src/personas/shared/cross-persona-learning.ts#prunePatterns': PRUNES,
   'src/servers/token/demo-rate-limit.ts#cleanupOldRateLimits': PRUNES,
-  'src/services/observability/cost-tracking.ts#getSnapshot': STATS,
   'src/services/observability/finops.ts#getSnapshot': STATS,
   'src/services/outreach/ab-testing/ab-testing.ts#clearOldTests': PRUNES,
   'src/services/outreach/analytics.ts#calculateGlobalAnalytics': STATS,
