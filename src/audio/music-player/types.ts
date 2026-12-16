@@ -154,6 +154,12 @@ export interface MusicPlayerRuntime {
   setInitializationResolve: (r: (() => void) | null) => void;
   clearSessionHistoryAndMood: () => void;
   notifyStateChange: (state: MusicState) => void;
+  logFadeTimerScheduled: (
+    trackName: string,
+    actualDurationMs: number,
+    fadeOutTime: number,
+    context?: 'crossfade'
+  ) => void;
   addToSessionHistory: (track: MusicTrack, wasRequested: boolean) => void;
   markCurrentTrackCompleted: () => void;
   clearTrackTimers: () => void;

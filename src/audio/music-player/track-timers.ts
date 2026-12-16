@@ -31,10 +31,7 @@ export function scheduleTrackLifecycle(
   const minFadeTime = Math.min(10000, actualDurationMs * 0.7);
   const fadeOutTime = Math.max(actualDurationMs - 5000, minFadeTime);
 
-  log.info(
-    { track: track.name, actualDurationMs, fadeOutTime },
-    `🎧 Scheduled fade timer with ACTUAL duration${suffix}`
-  );
+  ctx.logFadeTimerScheduled(track.name, actualDurationMs, fadeOutTime, context);
 
   ctx.setTrackEndHandled(false);
 

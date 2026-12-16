@@ -146,6 +146,19 @@ export class CallMusicPlayer extends MusicPlayerBase {
         this.currentUserMood = undefined;
       },
       notifyStateChange: (s) => this.notifyStateChange(s),
+      logFadeTimerScheduled: (track, actualDurationMs, fadeOutTime, context) => {
+        if (context === 'crossfade') {
+          log.info(
+            { track, actualDurationMs, fadeOutTime },
+            '🎧 Scheduled fade timer with ACTUAL duration (crossfade)'
+          );
+        } else {
+          log.info(
+            { track, actualDurationMs, fadeOutTime },
+            '🎧 Scheduled fade timer with ACTUAL duration'
+          );
+        }
+      },
       addToSessionHistory: (t, req) =>
         history.recordSessionTrack(this.sessionHistory, t, req, this.currentUserMood),
       markCurrentTrackCompleted: () => history.markLastTrackCompleted(this.sessionHistory),
