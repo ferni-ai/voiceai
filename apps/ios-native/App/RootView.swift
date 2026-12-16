@@ -10,13 +10,24 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var width
     @State private var section: Section? = .talk
+    @State private var ipadWorld: CompanionWorldStore?
+    @State private var ipadStory: CompanionStoryStore?
+    private let companionShellEnabled = CompanionShellFlag.isOn()
 
     enum Section: Hashable, CaseIterable {
-        case talk, team, remembers, settings
+        case talk, yourWorld, ourStory, team, remembers, settings
+
+        static func visible(companionShell: Bool) -> [Section] {
+            companionShell
+                ? [.yourWorld, .talk, .ourStory, .team, .remembers, .settings]
+                : [.talk, .team, .remembers, .settings]
+        }
 
         var title: String {
             switch self {
             case .talk: String(localized: "Talk")
+            case .yourWorld: String(localized: "Your World")
+            case .ourStory: String(localized: "Our Story")
             case .team: String(localized: "Team")
             case .remembers: String(localized: "What Ferni remembers")
             case .settings: String(localized: "Settings")
@@ -26,6 +37,8 @@ struct RootView: View {
         var symbol: String {
             switch self {
             case .talk: "waveform"
+            case .yourWorld: "sun.horizon"
+            case .ourStory: "book.pages"
             case .team: "person.2" // person.3 is wider than the sidebar's icon column
             case .remembers: "heart.text.square"
             case .settings: "gearshape"
@@ -56,7 +69,7 @@ struct RootView: View {
     @ViewBuilder private var layout: some View {
         if width == .regular {
             NavigationSplitView {
-                List(Section.allCases, id: \.self, selection: $section) { item in
+                List(Section.visible(companionShell: companionShellEnabled), id: \.self, selection: $section) { item in
                     Label {
                         // The selected row's words in the accent green measured 4.54:1
                         // on the grey selection; the primary text colour is clear of it.
@@ -71,6 +84,18 @@ struct RootView: View {
                 Group {
                     switch section ?? .talk {
                     case .talk: HomeView(showsAccountButton: false)
+                    case .yourWorld:
+                        YourWorldSurface(store: ipadWorld, lock: model.memoryLock) { section = .talk; model.talk() }
+                            .task {
+                                if ipadWorld == nil { ipadWorld = CompanionWorldStore(api: model.api) }
+                                if !model.memoryLock.isLocked { await ipadWorld?.refresh() }
+                            }
+                    case .ourStory:
+                        OurStorySurface(store: ipadStory, lock: model.memoryLock)
+                            .task {
+                                if ipadStory == nil { ipadStory = CompanionStoryStore(api: model.api) }
+                                if !model.memoryLock.isLocked { await ipadStory?.refresh() }
+                            }
                     case .team: NavigationStack { TeamScreen(team: model.team) { section = .talk } }
                     case .remembers: NavigationStack { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
                     case .settings: SettingsView(showsDone: false)
@@ -81,6 +106,16 @@ struct RootView: View {
                 .tint(FerniColor.accent)
             }
             .onChange(of: model.call.isActive) { _, active in if active { section = .talk } }
+            .onChange(of: model.memoryLock.isLocked) { _, locked in
+                if locked { ipadWorld?.reset(); ipadStory?.reset() }
+            }
+            .onChange(of: model.account.user?.uid) { old, uid in
+                guard old != nil, old != uid else { return }
+                ipadWorld?.reset()
+                ipadStory?.reset()
+            }
+        } else if companionShellEnabled {
+            CompanionShellView()
         } else {
             HomeView()
         }
