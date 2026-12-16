@@ -1,36 +1,11 @@
 import FerniDesign
+import FerniKit
 import SwiftUI
 
 /// Matches `GET /api/keepsakes` when `KEEPSAKE_ARTIFACTS` is on.
-struct WhatShiftedCardModel: Identifiable, Decodable, Equatable, Sendable {
-    let sessionId: String
-    let dateIso: String
-    let title: String
-    let whatWeNamed: String
-    let whatShifted: String
-    let oneTinyStep: String?
-
-    var id: String { sessionId }
-}
-
-struct MonthlyBecomingLetterModel: Identifiable, Decodable, Equatable, Sendable {
-    let userId: String
-    let monthLabel: String
-    let title: String
-    let paragraphs: [String]
-    let evidenceCount: Int
-
-    var id: String { monthLabel }
-}
-
-struct KeepsakesPayloadModel: Decodable, Equatable, Sendable {
-    let cards: [WhatShiftedCardModel]
-    let letters: [MonthlyBecomingLetterModel]
-
-    var isEmpty: Bool {
-        cards.isEmpty && letters.isEmpty
-    }
-}
+typealias WhatShiftedCardModel = KeepsakesStore.WhatShiftedCard
+typealias MonthlyBecomingLetterModel = KeepsakesStore.MonthlyBecomingLetter
+typealias KeepsakesPayloadModel = KeepsakesStore.Payload
 
 /// Renders monthly "Who you are becoming" narrative letters and post-call
 /// "What shifted today" reflection cards with FerniDesign surfaces.
@@ -55,6 +30,7 @@ struct KeepsakeArtifactsView: View {
             Text(letter.title)
                 .font(FerniType.headline)
                 .foregroundStyle(FerniColor.textPrimary)
+                .accessibilityAddTraits(.isHeader)
             ForEach(Array(letter.paragraphs.enumerated()), id: \.offset) { _, paragraph in
                 Text(paragraph)
                     .font(FerniType.body)
@@ -76,6 +52,7 @@ struct KeepsakeArtifactsView: View {
             Text(card.title)
                 .font(FerniType.headline)
                 .foregroundStyle(FerniColor.textPrimary)
+                .accessibilityAddTraits(.isHeader)
             Text("What we named: \(card.whatWeNamed)")
                 .font(FerniType.body)
                 .foregroundStyle(FerniColor.textSecondary)

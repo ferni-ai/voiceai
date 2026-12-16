@@ -1,23 +1,23 @@
 import FerniDesign
+import FerniKit
 import SwiftUI
 
 /// Matches `ownerReports` returned by `GET /api/on-it` when `DONE_REPORTS` is on.
-struct OwnerReportRowModel: Identifiable, Decodable, Equatable, Sendable {
-    let key: String
-    let source: String
-    let headline: String
-    let at: String
-    let told: String?
+typealias OwnerReportRowModel = OnItStore.OwnerReportRow
+typealias OwnerReportsSummaryModel = OnItStore.OwnerReportsSummary
 
-    var id: String { key }
-}
-
-struct OwnerReportsSummaryModel: Decodable, Equatable, Sendable {
-    let doneToday: [OwnerReportRowModel]
-    let needsYou: [OwnerReportRowModel]
-
-    var isEmpty: Bool {
-        doneToday.isEmpty && needsYou.isEmpty
+/// Pure visibility gate for Wave 1 Home cards (`DoneReportsCardView` and
+/// `KeepsakeArtifactsView`). Never shows when `IOS_HOME_CARDS` is off, while
+/// Memory Lock is enabled (in-app personal words stay behind Face ID / passcode),
+/// during an active call, or after a crisis call.
+enum HomeCardsVisibility {
+    static func shouldShow(
+        flagEnabled: Bool,
+        memoryLockEnabled: Bool,
+        inCall: Bool,
+        hadCrisis: Bool
+    ) -> Bool {
+        flagEnabled && !memoryLockEnabled && !inCall && !hadCrisis
     }
 }
 
@@ -32,6 +32,7 @@ struct DoneReportsCardView: View {
                 Text("Ferni's on it")
                     .font(FerniType.headline)
                     .foregroundStyle(FerniColor.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
 
                 if !summary.needsYou.isEmpty {
                     section(title: "Needs you", items: summary.needsYou, tint: FerniColor.accent)

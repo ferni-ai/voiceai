@@ -48,6 +48,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>FerniAPIBaseURL</key>
 	<string>$(FERNI_API_BASE_URL)</string>
+	<key>FerniHomeCards</key>
+	<string>$(IOS_HOME_CARDS)</string>
 	<key>FerniLiveKitVision</key>
 	<string>$(LIVEKIT_VISION_TRACK)</string>
 	<key>FerniLocalDuck</key>

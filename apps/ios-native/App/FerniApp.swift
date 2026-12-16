@@ -40,6 +40,7 @@ struct FerniApp: App {
                     await model.account.start()
                     await model.team.refresh()
                     await model.homeLine.refresh()
+                    await model.refreshHomeCards()
                     await model.refreshAppConfig()
                 }
                 .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
@@ -108,6 +109,9 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let onIt: OnItStore
+    let keepsakes: KeepsakesStore
+    let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
@@ -126,6 +130,19 @@ final class AppModel {
         CrisisMarker.setEnabled(minimumBuild.crisisModeEnabled)
     }
 
+    /// Fetches `/api/on-it` and `/api/keepsakes` when `IOS_HOME_CARDS` is on
+    /// and Memory Lock is off; otherwise clears any cached personal cards.
+    func refreshHomeCards() async {
+        guard homeCardsEnabled, !memoryLock.isEnabled else {
+            onIt.reset()
+            keepsakes.reset()
+            return
+        }
+        async let onItFetch: Void = onIt.refresh()
+        async let keepsakesFetch: Void = keepsakes.refresh()
+        _ = await (onItFetch, keepsakesFetch)
+    }
+
     /// Back in the foreground: yesterday's goodbye goes, Ferni wakes after a
     /// long time away, and Home's line is fetched again (delight gap 1).
     func cameBack(now: Date) {
@@ -136,6 +153,7 @@ final class AppModel {
         if r.forgetCall || r.wake {
             Task {
                 await homeLine.refresh()
+                await refreshHomeCards()
                 await refreshAppConfig()
             }
         }
@@ -310,13 +328,19 @@ final class AppModel {
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
-        Task { await team.refresh(); await homeLine.refresh() }
+        Task {
+            await team.refresh()
+            await homeLine.refresh()
+            await refreshHomeCards()
+        }
     }
 
     private func forgetPerson() {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        onIt.reset()
+        keepsakes.reset()
         team.reset()
         call.forgetPerson()
     }
@@ -352,6 +376,9 @@ final class AppModel {
         account.uploadAppleCode = AppleAuthorizationUpload.uploader(api: api)
         account.mergeLeftBehind = AnonymousMerge.merger(api: api)
         self.feedback = feedback
+        onIt = OnItStore(api: api)
+        keepsakes = KeepsakesStore(api: api)
+        homeCardsEnabled = HomeCardsFlag.isOn()
         let level = AudioLevelMeter()
         let avatar = AvatarModel(play: { [feedback] in feedback.play($0) })
         #if DEBUG

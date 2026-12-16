@@ -36,4 +36,23 @@ final class NoteTests: XCTestCase {
         model.callFinished()
         XCTAssertNil(model.callOrigin, "finished")
     }
+
+    /// Wave 1 (#5378): Home cards stay hidden when IOS_HOME_CARDS is off,
+    /// when Memory Lock is on, during a call, or after a crisis call.
+    func testHomeCardsVisibilityRespectsFlagMemoryLockCallAndCrisis() {
+        XCTAssertFalse(HomeCardsVisibility.shouldShow(flagEnabled: false, memoryLockEnabled: false, inCall: false, hadCrisis: false))
+        XCTAssertFalse(HomeCardsVisibility.shouldShow(flagEnabled: true, memoryLockEnabled: true, inCall: false, hadCrisis: false))
+        XCTAssertFalse(HomeCardsVisibility.shouldShow(flagEnabled: true, memoryLockEnabled: false, inCall: true, hadCrisis: false))
+        XCTAssertFalse(HomeCardsVisibility.shouldShow(flagEnabled: true, memoryLockEnabled: false, inCall: false, hadCrisis: true))
+        XCTAssertTrue(HomeCardsVisibility.shouldShow(flagEnabled: true, memoryLockEnabled: false, inCall: false, hadCrisis: false))
+    }
+
+    /// Flag-off builds make zero `/api/on-it` or `/api/keepsakes` fetches.
+    func testHomeCardsDefaultOffAndStayEmptyWhenRefreshed() async {
+        let model = model()
+        XCTAssertFalse(model.homeCardsEnabled, "IOS_HOME_CARDS must default to off")
+        await model.refreshHomeCards()
+        XCTAssertNil(model.onIt.current)
+        XCTAssertNil(model.keepsakes.payload)
+    }
 }
