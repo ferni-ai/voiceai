@@ -9,18 +9,18 @@
  *
  * @module quality/action-gate-bypass
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from 'fs';
-import { dirname, join, relative, resolve } from 'path';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
 import ts from 'typescript';
 import { fileURLToPath } from 'url';
 import {
   APPROVED_GATEWAY_FILES,
-  NON_SEND_RAW_EXPORTS,
   RAW_OUTBOUND_MODULES,
   RAW_OUTBOUND_PACKAGES,
   RAW_WRITE_SYMBOLS,
   TWILIO_MESSAGES_URL,
 } from './action-gate-bypass-rules.js';
+import { reexportsOf, resolveRelativeFile } from './action-gate-bypass-reexports.js';
 
 const ACTION_GATE_BYPASS_BASELINE = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -56,22 +56,6 @@ function isTypeOnlyClause(node: ts.ImportDeclaration | ts.ExportDeclaration): bo
   );
 }
 
-function resolveRelativeFile(root: string, from: string, spec: string): string | null {
-  if (!spec.startsWith('.')) return null;
-  const base = relative(root, resolve(root, dirname(from), spec)).replace(/\.(js|ts|mjs|cjs)$/, '');
-  for (const candidate of [
-    `${base}.ts`,
-    `${base}.tsx`,
-    `${base}/index.ts`,
-    `${base}/index.tsx`,
-    base,
-  ]) {
-    const abs = join(root, candidate);
-    if (existsSync(abs) && statSync(abs).isFile()) return candidate;
-  }
-  return null;
-}
-
 function rawPackageOf(spec: string): string | null {
   for (const pkg of RAW_OUTBOUND_PACKAGES) {
     if (spec === pkg || spec.startsWith(`${pkg}/`)) return pkg;
@@ -85,80 +69,6 @@ function namedRuntimeImports(node: ts.ImportDeclaration): string[] {
   return bindings.elements
     .filter((el) => !el.isTypeOnly)
     .map((el) => (el.propertyName ?? el.name).text);
-}
-
-/** Barrel files followed from an imported module before giving up (cycles stop sooner). */
-const BARREL_HOPS = 3;
-
-const parseFile = (root: string, file: string): ts.SourceFile =>
-  ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest, false);
-
-/** Names a module declares with `export` (what `export * from` it passes on). */
-function declaredExports(sf: ts.SourceFile): string[] {
-  return sf.statements.flatMap((st) => {
-    const mods = ts.canHaveModifiers(st) ? ts.getModifiers(st) : undefined;
-    if (mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) !== true) return [];
-    if (ts.isVariableStatement(st)) {
-      return st.declarationList.declarations.flatMap((d) =>
-        ts.isIdentifier(d.name) ? [d.name.text] : []
-      );
-    }
-    const named = ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) ? st.name : undefined;
-    return named ? [named.text] : [];
-  });
-}
-
-/** True for a raw module's name that sends: not on its NON_SEND_RAW_EXPORTS entry. */
-const sends = (mod: string, name: string): boolean => NON_SEND_RAW_EXPORTS[mod]?.has(name) !== true;
-
-/** What one `export … from` statement passes on from raw outbound modules, as [name, module]. */
-function rawNamesOf(
-  root: string,
-  file: string,
-  st: ts.ExportDeclaration,
-  seen: ReadonlySet<string>
-): Array<[string, string]> {
-  const spec = st.moduleSpecifier;
-  const target =
-    spec && ts.isStringLiteral(spec) ? resolveRelativeFile(root, file, spec.text) : null;
-  if (target === null || st.isTypeOnly) return [];
-  const raw = RAW_OUTBOUND_MODULES.has(target);
-  const passed = raw
-    ? new Map(
-        declaredExports(parseFile(root, target))
-          .filter((n) => sends(target, n))
-          .map((n) => [n, target] as const)
-      )
-    : rawReexports(root, target, seen);
-  const clause = st.exportClause;
-  if (!clause) return [...passed];
-  if (ts.isNamespaceExport(clause)) {
-    const mod = raw ? target : passed.values().next().value;
-    return mod === undefined ? [] : [[clause.name.text, mod]];
-  }
-  return clause.elements.flatMap((el): Array<[string, string]> => {
-    const from = (el.propertyName ?? el.name).text;
-    const mod = raw ? (sends(target, from) ? target : undefined) : passed.get(from);
-    return el.isTypeOnly || mod === undefined ? [] : [[el.name.text, mod]];
-  });
-}
-
-/** Names a file re-exports from raw outbound modules, through up to BARREL_HOPS barrels. */
-function rawReexports(
-  root: string,
-  file: string,
-  seen: ReadonlySet<string> = new Set()
-): Map<string, string> {
-  const out = new Map<string, string>();
-  if (seen.size >= BARREL_HOPS || seen.has(file) || !existsSync(join(root, file))) return out;
-  const next = new Set(seen).add(file);
-  for (const st of parseFile(root, file).statements) {
-    if (!ts.isExportDeclaration(st)) continue;
-    for (const [name, mod] of rawNamesOf(root, file, st, next)) {
-      if (!out.has(name)) out.set(name, mod);
-    }
-  }
-  return out;
 }
 
 /**
@@ -240,21 +150,16 @@ function takenNames(node: ts.Node): Taken {
   }
   if (!ts.isImportDeclaration(node)) return FALLBACK;
   const clause = node.importClause;
+  const named = [...namedRuntimeImports(node), ...(clause?.name ? ['default'] : [])];
   const ns =
     clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)
       ? clause.namedBindings.name
       : undefined;
   const vars = [clause?.name, ns].flatMap((v) => (v ? [boundNames(v)] : []));
-  if (vars.length === 0) return { how: 'named', names: namedRuntimeImports(node) };
+  if (vars.length === 0) return { how: 'named', names: named };
   if (vars.some((v) => v.how === 'fallback')) return FALLBACK;
-  return {
-    how: 'resolved',
-    names: [...namedRuntimeImports(node), ...vars.flatMap((v) => v.names)],
-  };
+  return { how: 'resolved', names: [...named, ...vars.flatMap((v) => v.names)] };
 }
-
-/** Each module's re-exported raw names, computed once per module. */
-const moduleReexports = new Map<string, Map<string, string>>();
 
 /** Raw modules an import reaches through the re-exported names it takes. */
 function sendsThroughReexports(
@@ -262,14 +167,14 @@ function sendsThroughReexports(
   target: string,
   node: ts.Node
 ): Array<[string, TakenHow]> {
-  const key = join(root, target);
-  const names = moduleReexports.get(key) ?? rawReexports(root, target);
-  moduleReexports.set(key, names);
+  const names = reexportsOf(root, target);
   if (names.size === 0) return [];
   const taken = takenNames(node);
   return [...names]
     .filter(([name]) => taken.how === 'fallback' || taken.names.includes(name))
-    .map(([, mod]): [string, TakenHow] => [mod, taken.how]);
+    .flatMap(([, { mods, whole }]) =>
+      mods.map((mod): [string, TakenHow] => [mod, whole ? 'fallback' : taken.how])
+    );
 }
 
 export function scanFileForActionGateBypasses(

@@ -134,6 +134,16 @@ describe('action-gate-bypass: raw senders re-exported by a barrel', () => {
         'export async function sendGatedSms(): Promise<void> {}',
       ].join('\n'),
     });
+  /** A barrel re-exporting, via `export *`, a raw module whose exempt names sit beside its sender. */
+  const exemptBarrel = (): string =>
+    repo({
+      'outreach/delivery/sms-delivery.ts': [
+        'export async function sendSMS(): Promise<void> {}',
+        'export const isSMSDeliveryAvailable = (): boolean => true;',
+        'export const formatSMSMessage = (body: string): string => body;',
+      ].join('\n'),
+      'outreach/delivery/index.ts': "export * from './sms-delivery.js';",
+    });
   const scan = (root: string, text: string): string[] =>
     scanFileForActionGateBypasses(root, 'src/services/example/caller.ts', text).map(
       (f) => f.primitive
@@ -208,14 +218,7 @@ describe('action-gate-bypass: raw senders re-exported by a barrel', () => {
   });
 
   it('A9 a non-sending name of a raw module listed as exempt is not counted; its sender is', () => {
-    const root = repo({
-      'outreach/delivery/sms-delivery.ts': [
-        'export async function sendSMS(): Promise<void> {}',
-        'export const isSMSDeliveryAvailable = (): boolean => true;',
-        'export const formatSMSMessage = (body: string): string => body;',
-      ].join('\n'),
-      'outreach/delivery/index.ts': "export * from './sms-delivery.js';",
-    });
+    const root = exemptBarrel();
     expect(scan(root, `import { isSMSDeliveryAvailable, formatSMSMessage } ${VIA}`)).toEqual([]);
     expect(scan(root, `import { formatSMSMessage, sendSMS } ${VIA}`)).toEqual([SMS]);
   });
@@ -230,5 +233,81 @@ describe('action-gate-bypass: raw senders re-exported by a barrel', () => {
     const helpers = "await import('../outreach/helpers/index.js')";
     expect(scan(root, `const { queueDelivery } = ${helpers};`)).toEqual([]);
     expect(scan(root, `const { sendSMS } = ${helpers};`)).toEqual([SMS]);
+  });
+
+  /** A non-approved barrel whose `index.ts` lists `lines`, over `inner.ts` re-exporting the sender. */
+  const twoHop = (...lines: string[]): string =>
+    repo({
+      'outreach/helpers/index.ts': lines.join('\n'),
+      'outreach/helpers/inner.ts': [
+        "export { sendSMS } from '../delivery/sms-delivery.js';",
+        "export { queueDelivery } from '../delivery/delivery-tracker.js';",
+        'export async function sendGatedSms(): Promise<void> {}',
+      ].join('\n'),
+      'outreach/helpers/gated.ts': [
+        "export { queueDelivery } from '../delivery/delivery-tracker.js';",
+        'export async function sendGatedSms(): Promise<void> {}',
+      ].join('\n'),
+    });
+  const HELPERS = "from '../outreach/helpers/index.js';";
+
+  it('A11 a local export list of an imported sender passes it on; of a gated name, nothing', () => {
+    const raw = twoHop("import { sendSMS } from './inner.js';", 'export { sendSMS };');
+    expect(scan(raw, `import { sendSMS } ${HELPERS}`)).toEqual([SMS]);
+    const gated = twoHop("import { sendGatedSms } from './inner.js';", 'export { sendGatedSms };');
+    expect(scan(gated, `import { sendGatedSms } ${HELPERS}`)).toEqual([]);
+  });
+
+  it('A12 an imported sender exported under another name is followed by that name', () => {
+    const raw = twoHop("import { sendSMS } from './inner.js';", 'export { sendSMS as text };');
+    expect(scan(raw, `import { text } ${HELPERS}`)).toEqual([SMS]);
+    const gated = twoHop(
+      "import { sendGatedSms } from './inner.js';",
+      'export { sendGatedSms as text };'
+    );
+    expect(scan(gated, `import { text } ${HELPERS}`)).toEqual([]);
+  });
+
+  it('A13 an imported namespace exported again counts every sender behind it', () => {
+    const raw = twoHop("import * as inner from './inner.js';", 'export { inner };');
+    expect(scan(raw, `import { inner } ${HELPERS}\nvoid inner.queueDelivery();`)).toEqual([SMS]);
+    const gated = twoHop("import * as gated from './gated.js';", 'export { gated };');
+    expect(scan(gated, `import { gated } ${HELPERS}\nvoid gated.sendGatedSms();`)).toEqual([]);
+  });
+
+  it('A14 a default export of an imported sender is followed through a default import', () => {
+    const raw = twoHop("import { sendSMS } from './inner.js';", 'export default sendSMS;');
+    expect(scan(raw, `import text ${HELPERS}\nvoid text();`)).toEqual([SMS]);
+    const gated = twoHop(
+      "import { sendGatedSms } from './inner.js';",
+      'export default sendGatedSms;'
+    );
+    expect(scan(gated, `import text ${HELPERS}\nvoid text();`)).toEqual([]);
+  });
+
+  it('A15 a key reached through a re-exported namespace is tagged as a fallback', () => {
+    const via = (root: string, text: string): Array<[string, string | undefined]> =>
+      scanFileForActionGateBypasses(root, 'src/services/example/caller.ts', text).map((f) => [
+        f.primitive,
+        f.via,
+      ]);
+    const local = twoHop("import * as inner from './inner.js';", 'export { inner };');
+    expect(via(local, `import { inner } ${HELPERS}`)).toEqual([[SMS, 'fallback']]);
+    const from = twoHop("export * as inner from './inner.js';");
+    expect(via(from, `import { inner } ${HELPERS}`)).toEqual([[SMS, 'fallback']]);
+    const named = twoHop("import { sendSMS } from './inner.js';", 'export { sendSMS };');
+    expect(via(named, `import { sendSMS } ${HELPERS}`)).toEqual([[SMS, 'named']]);
+  });
+
+  it('A16 a namespace import of the barrel counts only the members it reads', () => {
+    const root = exemptBarrel();
+    expect(scan(root, `import * as ns ${VIA}\nvoid ns.sendSMS();`)).toEqual([SMS]);
+    expect(scan(root, `import * as ns ${VIA}\nvoid ns.formatSMSMessage('hi');`)).toEqual([]);
+  });
+
+  it('A17 each exempt name of a raw module stays uncounted through the barrel', () => {
+    const root = exemptBarrel();
+    expect(scan(root, `import { formatSMSMessage } ${VIA}`)).toEqual([]);
+    expect(scan(root, `import { isSMSDeliveryAvailable } ${VIA}`)).toEqual([]);
   });
 });
