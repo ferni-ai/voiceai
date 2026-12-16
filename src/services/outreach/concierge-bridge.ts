@@ -1,18 +1,16 @@
 /**
  * Wires `OnBehalfCallOrchestrator` into the Concierge live-call port.
  *
- * Enforces active-session crisis holds (`crisisRiskThisCall`, `crisisMemoryHeld`,
- * `writeHeld`) before initiating any business call and forwards the caller's real
- * `sessionId` so downstream live-report and crisis watches stay bound to the call.
+ * Enforces active-session and owner-level crisis/care holds (`writeHold`) before
+ * initiating any business call and forwards the caller's real `sessionId` so
+ * downstream live-report and crisis watches stay bound to the call.
  *
  * @module services/outreach/concierge-bridge
  */
 
 import type { OnBehalfCallRequest } from '../../tools/domains/telephony/index.js';
-import { crisisMemoryHeld } from '../../utils/crisis-memory-hold.js';
-import { writeHeld } from '../../utils/minor-care.js';
+import { writeHold } from '../../utils/write-hold.js';
 import { registerConciergeCallInitiator } from '../concierge/index.js';
-import { crisisRiskThisCall } from '../safety/index.js';
 import { requesterNameNow } from './deferred-calls.js';
 
 function crisisHoldError(): Error {
@@ -27,9 +25,11 @@ export function bindConciergeCallBridge(
   registerConciergeCallInitiator(async (req) => {
     const sessionId = req.sessionId?.trim() ?? '';
     if (
-      (sessionId && crisisRiskThisCall(sessionId)) ||
-      crisisMemoryHeld(sessionId || undefined) ||
-      writeHeld(req.userId, sessionId || undefined)
+      writeHold({
+        ownerId: req.userId,
+        sessionId: sessionId || undefined,
+        kind: 'content',
+      }) !== 'open'
     ) {
       throw crisisHoldError();
     }

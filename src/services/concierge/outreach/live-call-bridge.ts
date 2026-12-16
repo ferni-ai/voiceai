@@ -14,10 +14,9 @@
 
 import { flagOn, type Env } from '../../../config/env-flag.js';
 import { ownerRefusal } from '../../../utils/consent-port.js';
-import { crisisMemoryHeld } from '../../../utils/crisis-memory-hold.js';
-import { writeHeld } from '../../../utils/minor-care.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { namesNoAccount } from '../../../utils/synthetic-user.js';
+import { writeHold } from '../../../utils/write-hold.js';
 import type { ConciergeDomain } from '../types.js';
 
 const log = createLogger({ module: 'concierge-live-bridge' });
@@ -84,7 +83,7 @@ export async function placeConciergeBusinessCall(
       message: "Nothing was sent: I can only reach out to people for you once I know it's you.",
     };
   }
-  if (crisisMemoryHeld(req.sessionId) || writeHeld(req.userId, req.sessionId)) {
+  if (writeHold({ ownerId: req.userId, sessionId: req.sessionId, kind: 'content' }) !== 'open') {
     return { ok: false, reason: 'crisis_hold', message: CRISIS_HOLD_MESSAGE };
   }
   const rawPhone = req.phoneNumber.trim();

@@ -8,6 +8,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
+import { ownerRefusal } from '../../../utils/consent-port.js';
 import { isConciergeLiveCallsEnabled, placeConciergeBusinessCall } from './live-call-bridge.js';
 import type {
   ConciergeTarget,
@@ -118,6 +119,14 @@ export class PhoneCaller {
     _script: OutreachScript | undefined,
     _timeout: number
   ): Promise<CallResult> {
+    let refused: string | null;
+    try {
+      refused = await ownerRefusal(this.userId, target.phone ?? '', 'call');
+    } catch {
+      return { success: false, error: 'Not calling: consent unavailable' };
+    }
+    if (refused) return { success: false, error: `Not calling: ${refused}` };
+
     if (!isConciergeLiveCallsEnabled()) {
       return {
         success: false,

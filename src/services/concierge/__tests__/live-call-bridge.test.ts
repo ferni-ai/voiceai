@@ -1,29 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { mockOwnerRefusal, mockCrisisRiskThisCall } = vi.hoisted(() => ({
+const { mockOwnerRefusal } = vi.hoisted(() => ({
   mockOwnerRefusal: vi.fn(async (_uid: string, phone: string) =>
     phone.includes('999') ? 'number opted out' : null
   ),
-  mockCrisisRiskThisCall: vi.fn(() => false),
 }));
 
 vi.mock('../../../utils/consent-port.js', () => ({
   ownerRefusal: mockOwnerRefusal,
 }));
 
-vi.mock('../../safety/index.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../safety/index.js')>();
-  return {
-    ...actual,
-    crisisRiskThisCall: mockCrisisRiskThisCall,
-  };
-});
-
 vi.mock('../../outreach/deferred-calls.js', () => ({
   requesterNameNow: vi.fn(async () => 'Alex'),
 }));
 
-import { holdForCrisis, resetCrisisMemoryHold } from '../../../utils/crisis-memory-hold.js';
+import {
+  beginCrisisRead,
+  holdForCrisis,
+  resetCrisisMemoryHold,
+} from '../../../utils/crisis-memory-hold.js';
 import { NO_ACCOUNT_REFUSAL, OUTBOUND_TOOLS } from '../../../tools/registry/outbound-gate.js';
 import { getToolDefinitions } from '../../../tools/domains/concierge/index.js';
 import { bindConciergeCallBridge } from '../../outreach/concierge-bridge.js';
@@ -37,8 +32,6 @@ describe('concierge live call bridge & safety guards', () => {
   afterEach(() => {
     registerConciergeCallInitiator(null);
     resetCrisisMemoryHold();
-    mockCrisisRiskThisCall.mockReset();
-    mockCrisisRiskThisCall.mockReturnValue(false);
     mockOwnerRefusal.mockReset();
     mockOwnerRefusal.mockImplementation(async (_uid: string, phone: string) =>
       phone.includes('999') ? 'number opted out' : null
@@ -162,21 +155,25 @@ describe('concierge live call bridge & safety guards', () => {
     expect(heldDirect).toMatchObject({ ok: false, reason: 'crisis_hold' });
     expect(initiateCall).not.toHaveBeenCalled();
 
-    // 2b: session flagged by crisisRiskThisCall inside concierge-bridge
-    mockCrisisRiskThisCall.mockReturnValue(true);
-    const heldBridge = await placeConciergeBusinessCall(
-      {
-        userId: 'user-real-1',
-        sessionId: 'sess-crisis-2',
-        businessName: 'Nobu',
-        phoneNumber: '+12125550100',
-        domain: 'restaurant',
-        purpose: 'Book table',
-      },
-      { CONCIERGE_LIVE_CALLS: 'on' }
-    );
-    expect(heldBridge).toMatchObject({ ok: false, reason: 'crisis_hold' });
-    expect(initiateCall).not.toHaveBeenCalled();
+    // 2b: session with an in-flight crisis read also fails closed (pending hold)
+    const pendingRead = beginCrisisRead('sess-crisis-2', 'i feel overwhelmed');
+    try {
+      const heldPending = await placeConciergeBusinessCall(
+        {
+          userId: 'user-real-1',
+          sessionId: 'sess-crisis-2',
+          businessName: 'Nobu',
+          phoneNumber: '+12125550100',
+          domain: 'restaurant',
+          purpose: 'Book table',
+        },
+        { CONCIERGE_LIVE_CALLS: 'on' }
+      );
+      expect(heldPending).toMatchObject({ ok: false, reason: 'crisis_hold' });
+      expect(initiateCall).not.toHaveBeenCalled();
+    } finally {
+      pendingRead.end();
+    }
   });
 
   it('guard row 3 (caller without account): refuses anonymous or missing callers on tool and bridge', async () => {
