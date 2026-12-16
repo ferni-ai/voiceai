@@ -299,7 +299,7 @@ public final class AliveRig {
     /// while the expression itself sparkles. None under Reduce Motion.
     private func stepParticles(_ face: Face, dt: Double) {
         sparks.removeAll { $0.kind == .firefly || time - $0.born > $0.life }
-        guard !reduceMotion else { sparks.removeAll(); particles = []; return }
+        guard !reduceMotion, !isSuppressed else { sparks.removeAll(); particles = []; return }
         func burst(_ kind: Particle.Kind, _ n: Int) {
             for _ in 0..<n {
                 let a = rng.range(0, 2 * .pi), r = rng.range(1.05, 1.3)
