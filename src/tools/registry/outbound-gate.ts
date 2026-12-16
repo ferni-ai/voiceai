@@ -188,6 +188,8 @@ const ACTION_GATE_EXTRA_TOOLS: ReadonlySet<string> = new Set([
   'sendDiscord',
   'sendSlack',
   'sendMessageChannel',
+  'sendWorkplaceMessage',
+  'createWorkplaceIssue',
   'controlLock',
 ]);
 
