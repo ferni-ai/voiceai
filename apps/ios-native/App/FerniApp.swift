@@ -378,7 +378,7 @@ final class AppModel {
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
         homeLine = HomeLineStore(api: api)
-        minimumBuild = MinimumBuild(api: api, currentBuild: (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init))
+        minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"
         #else
