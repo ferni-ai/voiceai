@@ -12,7 +12,8 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getEntityResolver, getKnowledgeGraph } from './index.js';
+import { getEntityResolver } from '../entity-store/entity-resolver.js';
+import { getKnowledgeGraph } from './facade.js';
 import type { Entity, MentionInput } from './types.js';
 
 // Alias for backward compatibility

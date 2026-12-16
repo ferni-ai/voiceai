@@ -27,6 +27,8 @@
 import { llm } from '@livekit/agents';
 import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { getExplicitCacheTarget } from './explicit-cache-llm.js';
+import { prewarmExplicitContextCache } from './explicit-cache-registry.js';
 import { FastLaneLLM } from './fast-lane.js';
 import { HedgedLLM } from './hedged-llm.js';
 import {
@@ -91,7 +93,7 @@ export function modelsToWarm(
   if (model instanceof FastLaneLLM) {
     return [model.fast, model.main].flatMap((m) => modelsToWarm(m, env));
   }
-  if (model instanceof HedgedLLM && cacheWarmPrimaryEnabled(env)) {
+  if (model instanceof HedgedLLM && (cacheWarmPrimaryEnabled(env) || llmContextCacheEnabled(env))) {
     return modelsToWarm(model.primary, env);
   }
   return model instanceof llm.LLM ? [model] : [];
@@ -148,6 +150,33 @@ function toolDeclarationsForFingerprint(toolCtx: llm.ToolContext): PrefixToolDec
   }));
 }
 
+async function tryExplicitCachePrewarm(
+  model: llm.LLM,
+  chatCtx: llm.ChatContext,
+  toolCtx: llm.ToolContext,
+  started: number,
+  env: Record<string, string | undefined>
+): Promise<boolean> {
+  const explicitTarget = llmContextCacheEnabled(env) ? getExplicitCacheTarget(model) : undefined;
+  if (!explicitTarget) return false;
+  const prewarmed = await prewarmExplicitContextCache({ ...explicitTarget, chatCtx, toolCtx, env });
+  if (prewarmed.status !== 'hit' && prewarmed.status !== 'created') return false;
+  log.info(
+    {
+      model: model.label(),
+      ms: Date.now() - started,
+      tools: Object.keys(toolCtx.functionTools).length,
+      explicitCache: prewarmed.status,
+      ...(prewarmed.prefixSha256 && {
+        prefixKey: prewarmed.prefixSha256.slice(0, 12),
+        staticChars: prewarmed.staticChars,
+      }),
+    },
+    'CACHE_WARM'
+  );
+  return true;
+}
+
 async function warmOne(
   model: llm.LLM,
   agent: AgentView,
@@ -170,6 +199,7 @@ async function warmOne(
     log.warn({ prefixKey: fingerprint.prefixSha256.slice(0, 12) }, 'volatile token in prefix');
   }
   const started = Date.now();
+  if (await tryExplicitCachePrewarm(model, chatCtx, toolCtx, started, env)) return;
   const stream = model.chat({
     chatCtx,
     toolCtx,

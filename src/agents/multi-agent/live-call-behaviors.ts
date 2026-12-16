@@ -75,7 +75,12 @@ import { attachCallTimeline } from '../shared/call-timeline-session.js';
 import { attachCutReplyHistory } from '../shared/cut-reply-history.js';
 import { addRecallNote, type RecallAgent } from './recall-note.js';
 import { installLateWriteResultPort } from './late-write-result.js';
-import { installTurnTakingExperiments, overlapArbiterForSession } from './turn-taking-wiring.js';
+import {
+  boundaryRecorderForSession,
+  installTurnTakingExperiments,
+  overlapArbiterForSession,
+  overlapHoldFloorForSession,
+} from './turn-taking-wiring.js';
 
 const log = getLogger();
 
@@ -128,6 +133,9 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   if (process.env.BARGE_IN_FASTPATH !== 'off') {
     // BARGE_IN_SOFT_PAUSE=on: pause first, cut only when confirmed (barge-in-soft-pause.ts).
     const softPause = liveCallSoftPause(input);
+    const classifyOverlap = overlapArbiterForSession(sessionId, process.env, session);
+    const onHoldFloor = overlapHoldFloorForSession(session);
+    const onInterruptBoundary = boundaryRecorderForSession(session, sessionId);
     const bargeIn = createBargeInFastPath({
       interrupt: () => {
         noteBargeIn(session, 'fastpath');
@@ -144,10 +152,12 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         logSelfVoiceShadow(session, 'fastpath'); // SELF_VOICE_GATE=shadow: was it Ferni's echo?
       },
       softPause,
-      classifyOverlap: overlapArbiterForSession(sessionId, process.env, session),
+      classifyOverlap,
+      onHoldFloor,
+      onInterruptBoundary,
       unlabel,
     });
-    if (softPause) onBargeInVerdict(input, bargeIn.onOverlapDecision);
+    if (softPause || classifyOverlap) onBargeInVerdict(input, bargeIn.onOverlapDecision);
     cancelHoldOnBackchannel(input); // BARGE_IN_PAUSE_HOLD
     setBargeInFastPath(session, bargeIn);
     sessionWithEvents.on('user_input_transcribed', bargeIn.onTranscript);

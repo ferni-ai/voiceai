@@ -12,7 +12,7 @@
 import { t } from '../i18n/index.js';
 import { DURATION, EASING, prefersReducedMotion } from '../config/animation-constants.js';
 import { isNoStreaksOn } from '../config/no-streaks.js';
-import { isPanelVisible } from '../config/menu-visibility.js';
+import { isMenuActionVisible, isPanelVisible } from '../config/menu-visibility.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 
@@ -198,7 +198,9 @@ class EngagementTriggerUI {
     const insightsBadge = document.getElementById('insightsBadge');
 
     if (engagementBadge) {
-      const count = this.badgeState.ritualsdue;
+      // #engagementTriggerBtn opens "What I'm Noticing" (Insights), not Rituals.
+      // Never display a misleading rituals-due count badge on the Insights button while rituals are hidden.
+      const count = isMenuActionVisible('ritual') ? this.badgeState.ritualsdue : 0;
       if (count > seenRitualsToday()) {
         engagementBadge.textContent = count.toString();
         engagementBadge.classList.add('engagement-trigger-btn__badge--visible');
@@ -207,6 +209,7 @@ class EngagementTriggerUI {
           engagementBadge.classList.add('engagement-trigger-btn__badge--urgent');
         }
       } else {
+        engagementBadge.textContent = '';
         engagementBadge.classList.remove('engagement-trigger-btn__badge--visible', 'engagement-trigger-btn__badge--urgent');
       }
     }

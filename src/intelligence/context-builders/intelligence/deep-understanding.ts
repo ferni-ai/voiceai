@@ -69,12 +69,10 @@ import { analyzeHope, formatHopeForPrompt } from '../../hope-trajectory.js';
 import { analyzeChapter, formatChapterForPrompt } from '../../life-chapter.js';
 
 import {
-  BuilderCategory,
   createCriticalInjection,
   createHighInjection,
   createHintInjection,
   createStandardInjection,
-  registerContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
@@ -604,14 +602,5 @@ export function recordResponse(sessionId: string, response: string): void {
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-
-registerContextBuilder({
-  name: 'deep_understanding',
-  description:
-    'Superhuman understanding: silence, rhythm, resistance, energy, goals, flow, repair, hope, chapters, voice-text mismatch',
-  priority: 35, // Run early to inform other builders
-  build: buildDeepUnderstanding,
-  category: BuilderCategory.COGNITIVE,
-});
 
 export { buildDeepUnderstanding };

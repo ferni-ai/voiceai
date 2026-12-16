@@ -100,9 +100,12 @@ export async function openYourPeople(): Promise<void> {
   await m?.openYourPeople();
 }
 
-export async function openChronicle(): Promise<void> {
+export async function openChronicle(options?: {
+  agentId?: string;
+  initialPrompt?: string;
+}): Promise<void> {
   const m = await loadScreen('lazyScreens.screens.journal', () => import('./chronicle.ui.js'));
-  m?.openChronicle();
+  m?.openChronicle(options?.agentId ?? 'ferni', options?.initialPrompt ? { initialPrompt: options.initialPrompt } : undefined);
 }
 
 export async function openCreativeYouDashboard(userId: string): Promise<void> {

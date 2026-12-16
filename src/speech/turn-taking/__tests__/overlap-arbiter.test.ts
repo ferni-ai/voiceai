@@ -207,4 +207,51 @@ describe('Full-Duplex 4-Class Overlap Arbiter (FULL_DUPLEX_OVERLAP_ARBITER)', ()
       expect(serialized).not.toContain(token);
     }
   });
+
+  it('fuses live acoustic onset cues (vadSpeechProb, snrDb, onsetDurationMs, modelInterruptProb) to yield <120ms pre-STT', () => {
+    const fastOnset = classifyOverlap({
+      transcript: '',
+      agentSpokenText: 'Let us walk through Thursday morning together.',
+      overlapDurationMs: 100,
+      onsetDurationMs: 95,
+      vadSpeechProb: 0.93,
+      snrDb: 18,
+      modelInterruptProb: 0.84,
+      elapsedSinceOnsetMs: 95,
+      sessionId: 'sess-acoustic-fast',
+    });
+    expect(fastOnset.classification).toBe('genuine_interrupt');
+    expect(fastOnset.action).toBe('yield_floor');
+    expect(fastOnset.shouldInterrupt).toBe(true);
+    expect(fastOnset.targetYieldMs).toBeLessThan(120);
+    expect(fastOnset.reason).toBe('high_confidence_acoustic_onset');
+
+    const lowProbBackchannel = classifyOverlap({
+      transcript: '',
+      agentSpokenText: 'Let us walk through Thursday morning together.',
+      overlapDurationMs: 320,
+      onsetDurationMs: 320,
+      vadSpeechProb: 0.82,
+      snrDb: 10,
+      modelInterruptProb: 0.34,
+      sessionId: 'sess-acoustic-bc',
+    });
+    expect(lowProbBackchannel.classification).toBe('backchannel');
+    expect(lowProbBackchannel.action).toBe('hold_floor');
+    expect(lowProbBackchannel.shouldInterrupt).toBe(false);
+    expect(lowProbBackchannel.reason).toBe('low_model_interrupt_prob');
+
+    const lowSnrImpulse = classifyOverlap({
+      transcript: '',
+      agentSpokenText: 'Let us walk through Thursday morning together.',
+      overlapDurationMs: 120,
+      onsetDurationMs: 120,
+      vadSpeechProb: 0.42,
+      snrDb: 1.5,
+      modelInterruptProb: 0.88,
+      sessionId: 'sess-acoustic-noise',
+    });
+    expect(lowSnrImpulse.classification).toBe('background_noise');
+    expect(lowSnrImpulse.shouldInterrupt).toBe(false);
+  });
 });

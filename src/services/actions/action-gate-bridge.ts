@@ -447,8 +447,12 @@ export const gatedCalendarCreate = (
     'createCalendarEvent',
     userId,
     { hasTitle: Boolean(event.title), isPrimaryCalendar: !calendarId || calendarId === 'primary' },
-    async () =>
-      (await import('../calendar/calendar-service.js')).createEvent(userId, event, calendarId),
+    async () => {
+      const svc = await import('../calendar/calendar-service.js');
+      return calendarId === undefined
+        ? svc.createEvent(userId, event)
+        : svc.createEvent(userId, event, calendarId);
+    },
     null,
     gate
   );
@@ -464,13 +468,12 @@ export const gatedCalendarUpdate = (
     'updateCalendarEvent',
     userId,
     { eventId, isPrimaryCalendar: !calendarId || calendarId === 'primary' },
-    async () =>
-      (await import('../calendar/calendar-service.js')).updateEvent(
-        userId,
-        eventId,
-        updates,
-        calendarId
-      ),
+    async () => {
+      const svc = await import('../calendar/calendar-service.js');
+      return calendarId === undefined
+        ? svc.updateEvent(userId, eventId, updates)
+        : svc.updateEvent(userId, eventId, updates, calendarId);
+    },
     null,
     gate
   );
@@ -485,8 +488,12 @@ export const gatedCalendarDelete = (
     'deleteCalendarEvent',
     userId,
     { eventId, isPrimaryCalendar: !calendarId || calendarId === 'primary' },
-    async () =>
-      (await import('../calendar/calendar-service.js')).deleteEvent(userId, eventId, calendarId),
+    async () => {
+      const svc = await import('../calendar/calendar-service.js');
+      return calendarId === undefined
+        ? svc.deleteEvent(userId, eventId)
+        : svc.deleteEvent(userId, eventId, calendarId);
+    },
     false,
     gate
   );

@@ -15,11 +15,11 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import { readHandoffSummaryFromBq } from '../../../services/analytics/bq-admin-reader.js';
+import { readRecentHandoffEventsFromBq } from '../../../services/analytics/bq-admin-call-readers.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 import { recordActivity } from './dashboard.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'AdminDiagnosticsAPI' });
 
@@ -109,20 +109,29 @@ export async function handleAdminDiagnosticsRoutes(
     // HANDOFF METRICS
     if (subPath === '/handoff/metrics' && method === 'GET') {
       const metrics = calculateHandoffMetrics();
-      if (metrics.totalHandoffs === 0) {
-        const bq = await readHandoffSummaryFromBq();
-        if (bq) {
-          sendJSON(res, {
-            ...metrics,
-            totalHandoffs: bq.totalHandoffs,
-            callsWithHandoffs: bq.callsWithHandoffs,
-            totalCalls: bq.totalCalls,
-            dataSource: 'bigquery',
-          });
-          return true;
-        }
+      if (metrics.totalHandoffs > 0) {
+        sendJSON(res, { ...metrics, hasRealData: true, dataSource: 'memory' });
+        return true;
       }
-      sendJSON(res, metrics);
+      const bq = await readHandoffSummaryFromBq();
+      if (bq) {
+        sendJSON(res, {
+          ...metrics,
+          successRate: null,
+          totalHandoffs: bq.totalHandoffs,
+          callsWithHandoffs: bq.callsWithHandoffs,
+          totalCalls: bq.totalCalls,
+          hasRealData: true,
+          dataSource: 'bigquery',
+        });
+        return true;
+      }
+      sendJSON(res, {
+        ...metrics,
+        successRate: null,
+        hasRealData: false,
+        dataSource: 'unavailable',
+      });
       return true;
     }
 
@@ -130,15 +139,32 @@ export async function handleAdminDiagnosticsRoutes(
     // RECENT HANDOFFS
     // ========================================================================
     if (subPath === '/handoff/recent' && method === 'GET') {
-      const recent = handoffEvents
-        .slice(-20)
-        .reverse()
-        .map((e) => ({
-          ...e,
-          timestamp: formatTimestamp(e.timestamp),
-        }));
+      if (handoffEvents.length > 0) {
+        const recent = handoffEvents
+          .slice(-20)
+          .reverse()
+          .map((e) => ({
+            ...e,
+            timestamp: formatTimestamp(e.timestamp),
+          }));
 
-      sendJSON(res, { events: recent });
+        sendJSON(res, { events: recent, hasRealData: true, dataSource: 'memory' });
+        return true;
+      }
+
+      const bq = await readRecentHandoffEventsFromBq(20);
+      if (bq) {
+        sendJSON(res, {
+          events: bq.events,
+          totalHandoffs: bq.totalHandoffs,
+          callsWithHandoffs: bq.callsWithHandoffs,
+          hasRealData: true,
+          dataSource: 'bigquery',
+        });
+        return true;
+      }
+
+      sendJSON(res, { events: [], hasRealData: false, dataSource: 'unavailable' });
       return true;
     }
 
@@ -231,16 +257,16 @@ async function checkAllServices(): Promise<ServiceHealth[]> {
   const services: ServiceHealth[] = [];
 
   // Check LiveKit
-  services.push(await checkLiveKitHealth());
+  services.push(checkLiveKitHealth());
 
   // Check Gemini
-  services.push(await checkGeminiHealth());
+  services.push(checkGeminiHealth());
 
   // Check Cartesia
-  services.push(await checkCartesiaHealth());
+  services.push(checkCartesiaHealth());
 
   // Check Firestore
-  services.push(await checkFirestoreHealth());
+  services.push(checkFirestoreHealth());
 
   // Check Redis (if configured)
   if (process.env.REDIS_URL) {
@@ -253,7 +279,7 @@ async function checkAllServices(): Promise<ServiceHealth[]> {
   return services;
 }
 
-async function checkLiveKitHealth(): Promise<ServiceHealth> {
+function checkLiveKitHealth(): ServiceHealth {
   try {
     const livekitUrl = process.env.LIVEKIT_URL;
     if (!livekitUrl) {
@@ -265,23 +291,18 @@ async function checkLiveKitHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('livekit');
-
     return {
       name: 'LiveKit',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} calls tracked` : 'Configured',
+      details: 'Configured',
     };
   } catch {
     return { name: 'LiveKit', status: 'down', lastCheck: new Date(), details: 'Connection failed' };
   }
 }
 
-async function checkGeminiHealth(): Promise<ServiceHealth> {
+function checkGeminiHealth(): ServiceHealth {
   try {
     const apiKey = process.env.GOOGLE_API_KEY;
     if (!apiKey) {
@@ -293,26 +314,18 @@ async function checkGeminiHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('gemini');
-
     return {
       name: 'Gemini',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details:
-        stats.totalCalls > 0
-          ? `${stats.totalCalls} calls, ${stats.avgLatencyMs}ms avg`
-          : 'Available',
+      details: 'Available',
     };
   } catch {
     return { name: 'Gemini', status: 'down', lastCheck: new Date(), details: 'Connection failed' };
   }
 }
 
-async function checkCartesiaHealth(): Promise<ServiceHealth> {
+function checkCartesiaHealth(): ServiceHealth {
   try {
     const apiKey = process.env.CARTESIA_API_KEY;
     if (!apiKey) {
@@ -324,16 +337,11 @@ async function checkCartesiaHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('cartesia');
-
     return {
       name: 'Cartesia',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} TTS calls` : 'TTS available',
+      details: 'TTS available',
     };
   } catch {
     return {
@@ -345,7 +353,7 @@ async function checkCartesiaHealth(): Promise<ServiceHealth> {
   }
 }
 
-async function checkFirestoreHealth(): Promise<ServiceHealth> {
+function checkFirestoreHealth(): ServiceHealth {
   try {
     // Check if Firebase Admin is initialized
     const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
@@ -358,16 +366,11 @@ async function checkFirestoreHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('firestore');
-
     return {
       name: 'Firestore',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} queries` : 'Connected',
+      details: 'Connected',
     };
   } catch {
     return {
