@@ -292,11 +292,11 @@ RUN mkdir -p /models/speaker && \
 ENV SPEAKER_MODEL_PATH=/models/speaker/ecapa-tdnn-waveform.onnx \
     SPEAKER_MODEL_SHA256=${SPEAKER_MODEL_SHA256}
 
-# Optional neural Acoustic EOT (Smart-Turn v2/v3 ONNX) & Causal VAP ONNX packaging.
-# Fail-open when build args are blank so standard builds never block on external mirrors;
-# SHA-256 verified whenever supplied, automatically activating Rust `ort` neural inference.
-ARG ACOUSTIC_EOT_MODEL_URL=""
-ARG ACOUSTIC_EOT_MODEL_SHA256=""
+# Neural Acoustic EOT (Pipecat Smart-Turn v3.2 INT8 CPU ONNX, 8.68 MB) & optional Causal VAP ONNX.
+# SHA-256 verified at build time, automatically activating Rust `ort` neural EOT inference.
+# Pass `--build-arg ACOUSTIC_EOT_MODEL_URL=""` to skip download in offline builds.
+ARG ACOUSTIC_EOT_MODEL_URL="https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx"
+ARG ACOUSTIC_EOT_MODEL_SHA256="2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"
 ARG VAP_MODEL_URL=""
 ARG VAP_MODEL_SHA256=""
 RUN mkdir -p /models/eot /models/vap && \

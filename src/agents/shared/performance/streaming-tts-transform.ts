@@ -18,6 +18,7 @@ import {
   TransformStream as NodeTransformStream,
   type TransformStreamDefaultController,
 } from 'node:stream/web';
+import { flagOn, type Env } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'StreamingTTS' });
@@ -408,16 +409,27 @@ export function isStreamingTTSEnabled(): boolean {
 /**
  * Get optimized streaming config based on context
  */
-export function getOptimizedStreamingConfig(context?: {
-  isFirstTurn?: boolean;
-  isHighPriority?: boolean;
-  personaId?: string;
-  sessionId?: string;
-}): StreamingTTSConfig {
+export function getOptimizedStreamingConfig(
+  context?: {
+    isFirstTurn?: boolean;
+    isHighPriority?: boolean;
+    personaId?: string;
+    sessionId?: string;
+  },
+  env: Env = process.env
+): StreamingTTSConfig {
   const config: StreamingTTSConfig = {
     sessionId: context?.sessionId,
     enableMetrics: true,
   };
+
+  // SONIC_CLAUSE_STREAM_FLUSH=on: keep aggressive clause-1 Sonic-3 streaming on EVERY turn
+  if (flagOn('SONIC_CLAUSE_STREAM_FLUSH', env)) {
+    config.firstChunkMinSize = 6;
+    config.firstChunkDelayMs = 6;
+    config.minChunkSize = 14;
+    config.maxChunkSize = 65;
+  }
 
   // AGGRESSIVE settings for first turn (user is waiting - first impression matters!)
   if (context?.isFirstTurn) {

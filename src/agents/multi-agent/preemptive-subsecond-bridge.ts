@@ -20,6 +20,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import {
@@ -178,6 +179,39 @@ class PreemptiveSubsecondTracker {
   }
 }
 
+function syncPauseHoldForAction(
+  sessionId: string,
+  action: 'end_turn' | 'hold_turn',
+  vapEndProb: number,
+  env: Env
+): void {
+  if (!flagOn('SONIC_CLAUSE_STREAM_FLUSH', env)) return;
+  updatePauseHoldEotHint(sessionId, {
+    action,
+    recommendedWaitMs: action === 'end_turn' ? 0 : 650,
+    probability: action === 'end_turn' ? Math.max(0.88, vapEndProb) : 0.25,
+    recordedAt: Date.now(),
+  });
+}
+
+function handleBridgeFinalCommit(
+  sessionId: string,
+  transcript: string,
+  rust: { hasTrailingInhale: boolean; vapEndProb: number },
+  nowMs: number,
+  env: Env
+): void {
+  resolveSpeculativeSonicCommit(sessionId, transcript, nowMs);
+  if (!rust.hasTrailingInhale && !isTrailingTagSetupClause(transcript)) {
+    syncPauseHoldForAction(sessionId, 'end_turn', rust.vapEndProb, env);
+  }
+  const savedMs = commitSpeculativeVap(sessionId, transcript, nowMs);
+  if (savedMs > 0) {
+    const snap = getSpeculativeVapSnapshot(sessionId);
+    log.debug({ sessionId, savedMs, hits: snap?.hits ?? 0 }, 'PREEMPTIVE_VAP_COMMIT');
+  }
+}
+
 /** Install the sub-second preemptive bridge on a live session (zero chatCtx mutation). */
 export function installPreemptiveSubsecondBridge(
   input: LiveCallBehaviorsInput,
@@ -214,12 +248,7 @@ export function installPreemptiveSubsecondBridge(
         nowMs,
       });
     } else {
-      resolveSpeculativeSonicCommit(sessionId, rec.transcript, nowMs);
-      const savedMs = commitSpeculativeVap(sessionId, rec.transcript, nowMs);
-      if (savedMs > 0) {
-        const snap = getSpeculativeVapSnapshot(sessionId);
-        log.debug({ sessionId, savedMs, hits: snap?.hits ?? 0 }, 'PREEMPTIVE_VAP_COMMIT');
-      }
+      handleBridgeFinalCommit(sessionId, rec.transcript, rust, nowMs, env);
     }
     const res = tracker.evaluateInterim({
       transcript: rec.transcript,
@@ -230,19 +259,20 @@ export function installPreemptiveSubsecondBridge(
       agentSpeaking: epSession.agentState === 'speaking',
     });
     opts?.onEval?.(res, tracker.snapshot());
-    if (res.appliedMinDelayMs !== null) {
-      applyDelay(res.appliedMinDelayMs);
-      if (res.action === 'pre_tighten') {
-        armSpeculativeSonicTurn(sessionId, rec.transcript, nowMs, env);
-        queueSessionPreSpeechBreath(sessionId);
-      }
-      log.debug({ sessionId, action: res.action, reason: res.reason }, 'PREEMPTIVE_SUBSECOND_STEP');
+    if (res.appliedMinDelayMs === null) return;
+    applyDelay(res.appliedMinDelayMs);
+    if (res.action === 'pre_tighten') {
+      armSpeculativeSonicTurn(sessionId, rec.transcript, nowMs, env);
+      queueSessionPreSpeechBreath(sessionId);
+      syncPauseHoldForAction(sessionId, 'end_turn', rust.vapEndProb, env);
+    } else if (res.action === 'hold_for_tag') {
+      syncPauseHoldForAction(sessionId, 'hold_turn', rust.vapEndProb, env);
     }
+    log.debug({ sessionId, action: res.action, reason: res.reason }, 'PREEMPTIVE_SUBSECOND_STEP');
   };
 
   const onAgentState = (ev: unknown): void => {
-    const st = (ev as { newState?: string } | undefined)?.newState;
-    if (st === 'speaking') {
+    if ((ev as { newState?: string } | undefined)?.newState === 'speaking') {
       tracker.resetTurn();
       applyDelay(BASE_DELAY_MS);
     }

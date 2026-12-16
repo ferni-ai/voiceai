@@ -12,6 +12,8 @@
 //! 3. WebRTC transport jitter/RTT compensation so cellular latency never triggers talk-over.
 
 #[cfg(feature = "napi")]
+use crate::whisper_mel::{compute_whisper_log_mel_80x800, WHISPER_N_FRAMES, WHISPER_N_MELS};
+#[cfg(feature = "napi")]
 use napi::bindgen_prelude::*;
 #[cfg(feature = "napi")]
 use napi_derive::napi;
@@ -50,6 +52,8 @@ pub struct AcousticEotEngine {
     sip_threshold: f32,
     #[cfg(feature = "napi")]
     onnx_session: Option<ort::session::Session>,
+    #[cfg(feature = "napi")]
+    onnx_expects_mel_3d: bool,
     using_onnx: bool,
 }
 
@@ -68,6 +72,8 @@ impl AcousticEotEngine {
             sip_threshold: sip_threshold.clamp(0.30, 0.92),
             #[cfg(feature = "napi")]
             onnx_session,
+            #[cfg(feature = "napi")]
+            onnx_expects_mel_3d: true,
             using_onnx,
         }
     }
@@ -187,31 +193,57 @@ impl AcousticEotEngine {
         let mut prob = score.clamp(0.02, 0.98);
         let mut source: &'static str = "prosodic_acoustic_eot";
 
-        // Optional ONNX acoustic EOT inference (e.g. Smart Turn v2/v3)
+        // Optional ONNX acoustic EOT inference:
+        // Smart-Turn v3.x expects `[1, 80, 800]` Whisper log-Mel spectrogram; legacy v2 expects `[1, N]` PCM.
         #[cfg(feature = "napi")]
         if let (Some(ref mut session), Some(pcm)) = (&mut self.onnx_session, trailing_pcm) {
             if pcm.len() >= 1600 {
-                if let Ok(tensor) = ort::value::Tensor::from_array((
-                    vec![1i64, pcm.len() as i64],
-                    pcm.to_vec().into_boxed_slice(),
-                )) {
-                    if let Ok(outputs) = session.run(ort::inputs![tensor]) {
-                        if let Some((_, val)) = outputs.iter().next() {
-                            if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
-                                if let Some(&raw) = data.last() {
-                                    let onnx_p = if (0.0..=1.0).contains(&raw) {
-                                        raw
-                                    } else {
-                                        1.0 / (1.0 + (-raw).exp())
-                                    };
-                                    // Fuse 65% ONNX acoustic model + 35% explicit prosodic cues
-                                    prob = (0.65 * onnx_p + 0.35 * prob).clamp(0.02, 0.98);
-                                    source = "onnx_acoustic_eot";
-                                    reason = "onnx_fused_acoustic_eot";
+                let mut raw_prob: Option<f32> = None;
+                if self.onnx_expects_mel_3d {
+                    let mel = compute_whisper_log_mel_80x800(pcm);
+                    if let Ok(tensor) = ort::value::Tensor::from_array((
+                        vec![1i64, WHISPER_N_MELS as i64, WHISPER_N_FRAMES as i64],
+                        mel.into_boxed_slice(),
+                    )) {
+                        match session.run(ort::inputs![tensor]) {
+                            Ok(outputs) => {
+                                if let Some((_, val)) = outputs.iter().next() {
+                                    if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
+                                        raw_prob = data.last().copied();
+                                    }
+                                }
+                            }
+                            Err(_) => {
+                                // Model does not accept 3D Mel; switch to 2D raw PCM on this and future turns
+                                self.onnx_expects_mel_3d = false;
+                            }
+                        }
+                    }
+                }
+                if raw_prob.is_none() && !self.onnx_expects_mel_3d {
+                    if let Ok(tensor) = ort::value::Tensor::from_array((
+                        vec![1i64, pcm.len() as i64],
+                        pcm.to_vec().into_boxed_slice(),
+                    )) {
+                        if let Ok(outputs) = session.run(ort::inputs![tensor]) {
+                            if let Some((_, val)) = outputs.iter().next() {
+                                if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
+                                    raw_prob = data.last().copied();
                                 }
                             }
                         }
                     }
+                }
+                if let Some(raw) = raw_prob {
+                    let onnx_p = if (0.0..=1.0).contains(&raw) {
+                        raw
+                    } else {
+                        1.0 / (1.0 + (-raw).exp())
+                    };
+                    // Fuse 65% ONNX acoustic model + 35% explicit prosodic cues
+                    prob = (0.65 * onnx_p + 0.35 * prob).clamp(0.02, 0.98);
+                    source = "onnx_acoustic_eot";
+                    reason = "onnx_fused_acoustic_eot";
                 }
             }
         }

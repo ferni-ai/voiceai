@@ -43,6 +43,7 @@ pub mod voice_biomarkers;
 pub mod humanization;
 // Low-level acoustic perception sidecars: live speaker verification, acoustic EOT & 50 Hz VAP
 pub mod acoustic_eot;
+pub mod whisper_mel;
 pub mod speaker_verifier;
 pub mod vap_engine;
 
