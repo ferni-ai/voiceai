@@ -236,8 +236,8 @@ function generateColorVars(colors) {
     lines.push(`  --color-${shortId}: ${persona.primary};`);
     lines.push(`  --color-${shortId}-secondary: ${persona.secondary};`);
     lines.push(`  --color-${shortId}-glow: ${persona.glow};`);
-    // Theme-aware text color (defaults to primary for light mode)
-    lines.push(`  --color-${shortId}-text: ${persona.primary};`);
+    // Theme-aware text color: textOnLight is the AA shade where a primary is too faint
+    lines.push(`  --color-${shortId}-text: ${persona.textOnLight || persona.primary};`);
     // Add subtle variant if present
     if (persona.subtle || persona.tint) {
       lines.push(`  --color-${shortId}-subtle: ${persona.subtle || persona.tint};`);
