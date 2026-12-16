@@ -1,6 +1,7 @@
 # External HTTPS Load Balancer + Cloud Armor WAF in front of john-bogle-ui.
-# Pairs with Cloud Run ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" so
-# direct unauthenticated Cloud Run URLs cannot bypass Cloud Armor.
+# Meant to pair with Cloud Run ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+# so direct Cloud Run URLs cannot bypass Cloud Armor. This module does not set
+# that ingress; it is applied by hand at the cutover (see the README).
 
 resource "google_compute_security_policy" "ferni_waf" {
   project     = var.project_id
@@ -11,47 +12,6 @@ resource "google_compute_security_policy" "ferni_waf" {
     layer_7_ddos_defense_config {
       enable          = true
       rule_visibility = "STANDARD"
-    }
-  }
-
-  rule {
-    action   = "throttle"
-    priority = 100
-    description = "Global rate limit (100 req/min per IP)"
-    match {
-      versioned_expr = "SRC_IPS_V1"
-      config {
-        src_ip_ranges = ["*"]
-      }
-    }
-    rate_limit_options {
-      conform_action = "allow"
-      exceed_action  = "deny(429)"
-      enforce_on_key = "IP"
-      rate_limit_threshold {
-        count        = 100
-        interval_sec = 60
-      }
-    }
-  }
-
-  rule {
-    action      = "throttle"
-    priority    = 200
-    description = "Stricter rate limit for token and billing endpoints (20 req/min)"
-    match {
-      expr {
-        expression = "request.path.matches('/token.*') || request.path.matches('/api/subscription.*')"
-      }
-    }
-    rate_limit_options {
-      conform_action = "allow"
-      exceed_action  = "deny(429)"
-      enforce_on_key = "IP"
-      rate_limit_threshold {
-        count        = 20
-        interval_sec = 60
-      }
     }
   }
 
@@ -84,6 +44,51 @@ resource "google_compute_security_policy" "ferni_waf" {
     match {
       expr {
         expression = "request.headers['user-agent'].matches('(?i).*(nmap|nikto|sqlmap|masscan|nuclei|dirbuster|gobuster|wfuzz|feroxbuster).*')"
+      }
+    }
+  }
+
+  # Cloud Armor applies the first matching rule by priority, and a throttle
+  # allows a request under its limit outright. So both throttles come after
+  # the deny rules, or conforming traffic never reaches them, and the token
+  # limit comes before the global throttle so its stricter limit still applies.
+  rule {
+    action      = "throttle"
+    priority    = 800
+    description = "Stricter rate limit for token and billing endpoints (20 req/min)"
+    match {
+      expr {
+        expression = "request.path.matches('/token.*') || request.path.matches('/api/subscription.*')"
+      }
+    }
+    rate_limit_options {
+      conform_action = "allow"
+      exceed_action  = "deny(429)"
+      enforce_on_key = "IP"
+      rate_limit_threshold {
+        count        = 20
+        interval_sec = 60
+      }
+    }
+  }
+
+  rule {
+    action      = "throttle"
+    priority    = 1000
+    description = "Global rate limit (100 req/min per IP)"
+    match {
+      versioned_expr = "SRC_IPS_V1"
+      config {
+        src_ip_ranges = ["*"]
+      }
+    }
+    rate_limit_options {
+      conform_action = "allow"
+      exceed_action  = "deny(429)"
+      enforce_on_key = "IP"
+      rate_limit_threshold {
+        count        = 100
+        interval_sec = 60
       }
     }
   }
