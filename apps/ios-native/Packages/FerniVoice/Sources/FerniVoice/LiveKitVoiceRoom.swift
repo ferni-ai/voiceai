@@ -70,6 +70,10 @@ public final class LiveKitVoiceRoom: NSObject, VoiceRoom, RoomDelegate, @uncheck
         try await room.localParticipant.publish(data: data, options: DataPublishOptions(reliable: true))
     }
 
+    public func send(_ data: Data, topic: String) async throws {
+        try await room.localParticipant.publish(data: data, options: DataPublishOptions(topic: topic, reliable: true))
+    }
+
     public func startMicLevel() {
         guard measuringMic.withLock({ was in defer { was = true }; return !was }) else { return }
         AudioManager.shared.add(localAudioRenderer: micLevel)
@@ -110,6 +114,7 @@ public final class LiveKitVoiceRoom: NSObject, VoiceRoom, RoomDelegate, @uncheck
               let track = publication.track as? RemoteAudioTrack else { return }
         track.add(audioRenderer: agentLevel)
         agentVoice.withLock { $0 = (track, nil) }
+        continuation.yield(.agentAudioTrack)
     }
 
     public func room(_ room: Room, participant: RemoteParticipant, didUnsubscribeTrack publication: RemoteTrackPublication) {

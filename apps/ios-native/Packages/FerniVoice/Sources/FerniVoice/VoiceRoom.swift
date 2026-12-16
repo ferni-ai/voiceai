@@ -4,6 +4,8 @@ import Foundation
 public enum RoomEvent: Sendable, Equatable {
     /// The agent participant is in the room (or was already when we joined).
     case agentJoined(attributes: [String: String])
+    /// Ferni's voice audio track was subscribed on this device.
+    case agentAudioTrack
     case agentLeft
     /// The agent's attributes changed; `lk.agent.state` lives here.
     case agentAttributes([String: String])
@@ -26,6 +28,8 @@ public protocol VoiceRoom: AnyObject, Sendable {
     func setMicrophone(enabled: Bool) async throws
     /// A reliable data message to the agent (e.g. user_interrupt).
     func send(_ data: Data) async throws
+    /// A reliable data message on an explicit LiveKit data topic.
+    func send(_ data: Data, topic: String) async throws
     func disconnect() async
     /// Start measuring the caller's mic (after echo cancellation) for the
     /// local duck. Rooms that never start it never measure anything.
@@ -38,6 +42,7 @@ public protocol VoiceRoom: AnyObject, Sendable {
 
 /// Rooms without a mic level or a volume (test rooms) never duck.
 public extension VoiceRoom {
+    func send(_ data: Data, topic: String) async throws { try await send(data) }
     func startMicLevel() {}
     var micLevelDB: Float? { nil }
     func setAgentGain(_ gain: Double) {}

@@ -86,6 +86,7 @@ public final class CallSession {
     private let duckTuning: LocalDuckController.Tuning
     private var duck: LocalDuckDriver?
     private var ducksThisCall = 0
+    private let timingReporter: ClientTimingReporter
     private let log = Logger(subsystem: "com.sethdford.ferni", category: "call")
 
     public init(
@@ -101,11 +102,13 @@ public final class CallSession {
         agentPoll: Duration = .milliseconds(50),
         defaults: UserDefaults = .standard,
         localDuck: Bool = false,
-        duckTuning: LocalDuckController.Tuning = .standard
+        duckTuning: LocalDuckController.Tuning = .standard,
+        glassToGlassTracing: Bool = false
     ) {
         self.defaults = defaults
         self.localDuck = localDuck
         self.duckTuning = duckTuning
+        self.timingReporter = ClientTimingReporter(enabled: glassToGlassTracing)
         hasTalked = defaults.bool(forKey: Self.hasTalkedKey)
         self.avatar = avatar
         self.lifecycle = lifecycle
@@ -147,6 +150,7 @@ public final class CallSession {
         callID = id
         callBegan = .now
         startedAt = .now
+        timingReporter.recordTap()
         systemOwnsCall = false
         systemAudioOn = false
         ducksThisCall = 0
@@ -191,6 +195,8 @@ public final class CallSession {
         liveSince = nil
         callTask?.cancel()
         callTask = nil
+        timingReporter.flushCallStartIfPending()
+        timingReporter.detach()
         await leaveRoom()
         logDucks()
         audio.callEnded()
@@ -451,6 +457,8 @@ public final class CallSession {
             return Task.isCancelled || self.room !== room ? .cancelled : .failed(.offline)
         }
         if Task.isCancelled || self.room !== room { return .cancelled }
+        timingReporter.attach(room: room)
+        timingReporter.recordRoomConnected()
         if localDuck { startDuck(in: room) }
         log.info("Attempt \(attempt): in room \(token.room, privacy: .private(mask: .hash)) at \(self.secondsSinceStart, privacy: .public) s")
         // The server already knows dispatch failed: no point waiting it out.
@@ -556,6 +564,8 @@ public final class CallSession {
             agentHere = true
             avatar.send(.agentJoined)
             apply(attributes)
+        case .agentAudioTrack:
+            timingReporter.recordAgentAudioTrack()
         case .agentAttributes(let attributes):
             apply(attributes)
         case .agentLeft:
@@ -566,7 +576,10 @@ public final class CallSession {
             guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
             switch AgentSignals.userSpeech(from: json) {
             case .started?: isUserSpeaking = true
-            case .ended?, .paused?: isUserSpeaking = false
+            case .ended?:
+                isUserSpeaking = false
+                timingReporter.recordMicRelease()
+            case .paused?: isUserSpeaking = false
             case nil: break
             }
             if CrisisMarker.isCrisisSignal(json) { CrisisMarker.mark() }
@@ -600,6 +613,10 @@ public final class CallSession {
         agentActivity = activity
         avatar.send(.agentState(activity))
         duck?.agentSpeaking(activity == .speaking)
+        if activity == .speaking {
+            timingReporter.recordFirstAudioHeard()
+            timingReporter.recordTurnFirstAudioHeard()
+        }
     }
 
     // MARK: - Local duck (IOS_LOCAL_DUCK)
