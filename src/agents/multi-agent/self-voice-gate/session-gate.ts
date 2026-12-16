@@ -47,6 +47,7 @@ import { feedAcousticSceneFrame } from '../acoustic-scene-mirror.js';
 import { feedFrontierV5Frame } from '../frontier-v5-frame-hub.js';
 import { feedRoomVoiceprintFrame } from '../room-voiceprint-tracker.js';
 import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
+import { attachSmartTurnVadEot } from '../smart-turn-vad-eot.js';
 import {
   createVapEndpointingActuator,
   type VapEndpointingActuator,
@@ -298,6 +299,7 @@ function attachPlaneActuators(
     events.on('agent_state_changed', onAgentState);
     input.sessionEventHandlers.push({ event: 'agent_state_changed', handler: onAgentState });
   }
+  attachSmartTurnVadEot(input, plane, endpointActuator, env);
   if (input.sessionId && (plane.flags.audioDirectTurn || expressiveTtsProsodyOn(env))) {
     const sid = input.sessionId;
     const onFinal = (ev: unknown): void => {

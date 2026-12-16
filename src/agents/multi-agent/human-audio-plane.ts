@@ -47,7 +47,7 @@ function processMicWithPerception(
   timestampMs: number
 ): IngestedMicResult {
   const pcm = frameToInt16(frame);
-  const report = perception.processMicFrame(pcm, timestampMs);
+  const report = perception.processMicFrame(pcm, timestampMs, frame.sampleRate);
   const cleanedFrame =
     report.cleanedPcm !== pcm
       ? new (frame.constructor as typeof AudioFrame)(

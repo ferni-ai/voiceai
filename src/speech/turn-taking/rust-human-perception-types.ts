@@ -210,3 +210,46 @@ export function resolveModelPath(explicit: string | undefined, envKey: string): 
   const fromEnv = process.env[envKey]?.trim();
   return fromEnv ? fromEnv : undefined;
 }
+
+const EOT_TARGET_RATE = 16_000;
+const EOT_MAX_SAMPLES = EOT_TARGET_RATE * 8; // 8 s right-aligned window for Smart-Turn v3.2 ONNX
+const EOT_MIN_SAMPLES = 2_560; // 160 ms minimum speech/silence context
+
+/** Bounded 8 s @ 16 kHz Float32 rolling buffer feeding Smart-Turn v3.2 Whisper log-Mel ONNX. */
+export class EotPcmRingBuffer {
+  private readonly ring = new Float32Array(EOT_MAX_SAMPLES);
+  private writePos = 0;
+  private filled = 0;
+
+  pushInt16(samples: Int16Array, sampleRate = EOT_TARGET_RATE): void {
+    if (samples.length === 0) return;
+    const step =
+      sampleRate > EOT_TARGET_RATE ? Math.max(1, Math.round(sampleRate / EOT_TARGET_RATE)) : 1;
+    for (let i = 0; i < samples.length; i += step) {
+      let acc = 0;
+      const end = Math.min(i + step, samples.length);
+      for (let j = i; j < end; j++) acc += samples[j] ?? 0;
+      this.ring[this.writePos] = acc / (end - i) / 32768;
+      this.writePos = (this.writePos + 1) % EOT_MAX_SAMPLES;
+      if (this.filled < EOT_MAX_SAMPLES) this.filled += 1;
+    }
+  }
+
+  snapshot(): Float32Array | undefined {
+    if (this.filled < EOT_MIN_SAMPLES) return undefined;
+    const out = new Float32Array(this.filled);
+    if (this.filled < EOT_MAX_SAMPLES) {
+      out.set(this.ring.subarray(0, this.filled));
+      return out;
+    }
+    const tailLen = EOT_MAX_SAMPLES - this.writePos;
+    out.set(this.ring.subarray(this.writePos), 0);
+    if (this.writePos > 0) out.set(this.ring.subarray(0, this.writePos), tailLen);
+    return out;
+  }
+
+  reset(): void {
+    this.writePos = 0;
+    this.filled = 0;
+  }
+}

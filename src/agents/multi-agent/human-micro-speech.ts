@@ -40,7 +40,7 @@ const HEAVY_OR_TIRED_RE =
 
 const PERSONA_TEXTURE: Readonly<Record<string, string>> = {
   ferni:
-    'warm, wry close friend — relaxed spoken cadence, dry humor, natural "honestly" or "wait—" beats, never clinical',
+    'warm, wry close friend — relaxed spoken cadence, dry humor, natural "honestly," or "I mean," beats, never clinical',
   'maya-santos':
     'expressive, affectionate storytelling friend — lively emotional warmth, vivid imagery, gentle chuckles',
   'alex-chen':
@@ -60,17 +60,27 @@ export interface MicroSpeechDirective {
   readonly suppressTrailingQuestion: boolean;
 }
 
-function resolveMicroTexture(mood: MicroSpeechDirective['mood'], livingTexture: boolean): string {
+function resolveMicroTexture(
+  mood: MicroSpeechDirective['mood'],
+  livingTexture: boolean,
+  turnIndex: number
+): string {
+  const repairBeat =
+    turnIndex >= 2
+      ? 'Weave in one light spoken filler ("uh," or "um,") or comma self-repair ("I mean,", "wait, no,", or "well, actually,") with plain commas (never em-dashes).'
+      : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
-      ? 'Genuinely funny moment: start with a brief natural [laughter] chuckle (Sonic renders [laughter] audibly, captions strip it) and include a natural spoken beat ("wait—" or "honestly,") or playful mid-thought pivot ("actually—no, that\'s...") if it fits.'
+      ? `Genuinely funny moment: open with a brief [laughter] followed by a space and capitalized word (never a comma after [laughter]). ${repairBeat}`
       : 'Genuinely funny moment: a brief natural [laughter] tag is welcome if it fits organically.';
   }
   if (mood === 'heavy') {
-    return 'Heavy/tired moment: no therapist clichés, no bright pep — react like a real friend with relaxed spoken rhythm (an occasional natural "man," "honestly," or brief mid-thought shift is fine).';
+    return livingTexture
+      ? `Heavy/tired moment: no therapist clichés, no bright pep — react like a real friend. ${repairBeat}`
+      : 'Heavy/tired moment: no therapist clichés, no bright pep — react like a real friend with relaxed spoken rhythm.';
   }
   return livingTexture
-    ? 'Natural spoken rhythm: weave in an organic conversational beat ("I mean,", "honestly,", "uh,") or light mid-thought self-repair ("well, actually—") when natural, never forced.'
+    ? `Natural spoken rhythm: sound like a friend thinking out loud. ${repairBeat}`
     : 'Natural spoken rhythm: occasional casual spoken phrasing ("I mean", "honestly", or a quick self-correction) when organic — never forced.';
 }
 
@@ -108,10 +118,12 @@ export function buildHumanMicroSpeechDirective(params: {
     ? 'End on a natural observation or reaction rather than another question.'
     : 'At most one quick, natural follow-up question if it genuinely fits.';
   const expandRiff =
-    livingTexture && params.turnIndex >= 2 && (mood === 'playful' || clean.length >= 42);
+    livingTexture &&
+    params.turnIndex >= 2 &&
+    (mood === 'playful' || params.turnIndex >= 3 || clean.length >= 40);
   const elasticLength = expandRiff
-    ? 'aim for 18-34 natural spoken words (2 relaxed sentences with a playful riff or vivid take, never a stiff lecture)'
-    : 'aim for 12-22 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
-  const cue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture)} ${questionNote}`;
+    ? 'aim for 28-44 natural spoken words (2-3 relaxed sentences with a vivid riff or personal take, never a stiff lecture)'
+    : 'aim for 11-20 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
+  const cue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }

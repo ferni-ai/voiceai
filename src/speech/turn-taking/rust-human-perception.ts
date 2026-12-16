@@ -21,14 +21,13 @@ import {
 } from './overlap-arbiter.js';
 import {
   DEFAULT_ENTRAINMENT,
+  EotPcmRingBuffer,
   loadDefaultBindings,
   resolveModelPath,
   type AcousticEotEvaluation,
   type AcousticSceneCue,
-  type EntrainmentSnapshot,
   type HumanPerceptionOptions,
   type NativeAcousticEotLike,
-  type NativePerceptionBindings,
   type NativePipelineLike,
   type NativeSpeakerVerifierLike,
   type PerceptionFrameReport,
@@ -54,6 +53,7 @@ export class RustHumanPerceptionSession {
   private readonly speakerVerifier: NativeSpeakerVerifierLike | null;
   private readonly acousticEot: NativeAcousticEotLike | null;
   private readonly speakerBuffer: Int16Array;
+  private readonly eotPcmRing = new EotPcmRingBuffer();
   private speakerBufOffset = 0;
   private lastSpeakerScore = 1.0;
   private lastIsSecondary = false;
@@ -96,6 +96,10 @@ export class RustHumanPerceptionSession {
     return this.acousticEot !== null;
   }
 
+  get isUsingOnnxEot(): boolean {
+    return this.acousticEot?.isUsingOnnx() ?? false;
+  }
+
   pushReferenceAudio(samples: Int16Array, sampleRate: number): void {
     this.pipeline?.pushReference(samples, sampleRate);
   }
@@ -106,11 +110,17 @@ export class RustHumanPerceptionSession {
 
   resetTurn(): void {
     this.pipeline?.resetTurn();
+    this.eotPcmRing.reset();
   }
 
-  /** Ingest one inbound 16 kHz mono mic frame and update all low-level sensors in one hop. */
-  processMicFrame(samples: Int16Array, timestampMs: number): PerceptionFrameReport {
+  /** Ingest one inbound mono mic frame and update all low-level sensors in one hop. */
+  processMicFrame(
+    samples: Int16Array,
+    timestampMs: number,
+    sampleRate = 16_000
+  ): PerceptionFrameReport {
     if (!this.pipeline) {
+      if (this.acousticEot) this.eotPcmRing.pushInt16(samples, sampleRate);
       const fallback: PerceptionFrameReport = {
         cleanedPcm: samples,
         pGenuine: 1.0,
@@ -139,9 +149,12 @@ export class RustHumanPerceptionSession {
 
     const r = this.pipeline.processMicFrame(samples, timestampMs);
 
-    // Feed echo-cleaned genuine speech chunks into 500 ms speaker verification window
-    if (this.speakerVerifier && !r.wouldSuppress && r.cleanedPcm.length > 0) {
-      this.appendForSpeakerVerification(r.cleanedPcm, !r.isDoubleTalk && r.pGenuine > 0.85);
+    // Feed echo-cleaned genuine speech chunks into 500 ms speaker verification & 8 s EOT ring
+    if (!r.wouldSuppress && r.cleanedPcm.length > 0) {
+      if (this.acousticEot) this.eotPcmRing.pushInt16(r.cleanedPcm, sampleRate);
+      if (this.speakerVerifier) {
+        this.appendForSpeakerVerification(r.cleanedPcm, !r.isDoubleTalk && r.pGenuine > 0.85);
+      }
     }
 
     const ev = r.perception.sceneEvent;
@@ -245,7 +258,7 @@ export class RustHumanPerceptionSession {
         webrtcJitterMs: opts.webrtcJitterMs,
         isSip: opts.isSip,
       },
-      opts.trailingPcm
+      opts.trailingPcm ?? this.eotPcmRing.snapshot()
     );
 
     return {

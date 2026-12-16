@@ -110,9 +110,9 @@ describe('Frontier v8 Sonic-3 Clause Streaming, Pause-Hold EOT Release & Living 
     });
     expect(playful?.mood).toBe('playful');
     expect(playful?.allowLaughterTag).toBe(true);
-    expect(playful?.cue).toContain('18-34');
+    expect(playful?.cue).toContain('28-44');
     expect(playful?.cue).toContain('[laughter]');
-    expect(playful?.cue).toContain('wait—');
+    expect(playful?.cue).toContain('wait, no,');
 
     // Distinct persona voice signatures across teammates
     const maya = buildHumanMicroSpeechDirective({
