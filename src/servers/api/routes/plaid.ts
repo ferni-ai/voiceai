@@ -6,7 +6,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import * as plaidService from '../services/plaid.js';
-import { syncPlaidTransactionsPage, verifyPlaidWebhookEnvelope } from '../services/plaid-sync.js';
+import { syncPlaidTransactionsPage, verifyPlaidWebhook } from '../services/plaid-sync.js';
 import { rateLimit, requireAuth } from '../../../api/auth-middleware.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { onBodyEnd } from '../request-failure.js';
@@ -67,9 +67,20 @@ async function handlePlaidWebhook(req: IncomingMessage, res: ServerResponse): Pr
         resolve(true);
         return;
       }
+      if (!plaidService.isConfigured()) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ accepted: false, reason: 'plaid_not_configured' }));
+        resolve(true);
+        return;
+      }
       const rawHdr = req.headers['plaid-verification'];
       const hdr = Array.isArray(rawHdr) ? rawHdr[0] : rawHdr;
-      const verdict = verifyPlaidWebhookEnvelope(hdr, parsed);
+      const verdict = await verifyPlaidWebhook({
+        plaidVerificationHeader: hdr,
+        rawBody: body,
+        body: parsed,
+        plaidConfig: plaidService.getConfig(),
+      });
       if (!verdict.accepted) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ accepted: false, reason: verdict.reason }));

@@ -36,6 +36,7 @@ interface PkceRecord {
   verifier: string;
   expiresAt: number;
 }
+const pkceWrites = new Map<string, Promise<unknown>>();
 const PKCE_TTL_MS = 10 * 60 * 1000;
 const pkceVerifiers = new Map<string, string>();
 let pkceStore: SingleUseStore<PkceRecord> | null = null;
@@ -377,18 +378,7 @@ export async function getValidToken(
   return userTokens.access_token;
 }
 
-// ============================================================================
 // OAUTH FLOW
-// ============================================================================
-
-/**
- * Exchange authorization code for tokens
- * Supports PKCE for providers that require it (e.g., Garmin)
- *
- * @param provider - The wearable provider
- * @param code - The authorization code from callback
- * @param state - Optional state to retrieve PKCE code_verifier
- */
 export async function exchangeCode(
   provider: Exclude<WearableProvider, 'apple_health'>,
   code: string,
@@ -480,20 +470,23 @@ export function buildAuthUrl(
     const codeVerifier = generateCodeVerifier();
     const codeChallenge = generateCodeChallenge(codeVerifier);
     pkceVerifiers.set(state, codeVerifier);
-    void getPkceStore()
+    const writePromise = getPkceStore()
       .put(sha256Hex(state), {
         uid: '',
-        verifier: codeVerifier,
+        verifier: encryptData({ verifier: codeVerifier }),
         expiresAt: Date.now() + PKCE_TTL_MS,
       })
-      .catch((err) =>
-        log.warn({ error: String(err), provider }, 'Failed to persist PKCE verifier')
-      );
+      .catch((err) => log.warn({ error: String(err), provider }, 'Failed to persist PKCE verifier'))
+      .finally(() => pkceWrites.delete(state));
+    pkceWrites.set(state, writePromise);
     url.searchParams.set('code_challenge', codeChallenge);
     url.searchParams.set('code_challenge_method', 'S256');
-    log.debug({ provider, state: state.substring(0, 8) }, 'PKCE enabled for OAuth flow');
   }
   return url.toString();
+}
+
+export async function awaitPKCEWrite(state: string): Promise<void> {
+  await pkceWrites.get(state);
 }
 
 export function getPKCEVerifier(state: string): string | undefined {
@@ -513,7 +506,9 @@ async function consumePKCEVerifier(state: string): Promise<string | undefined> {
   const rec = await getPkceStore()
     .take(sha256Hex(state))
     .catch(() => null);
-  return rec && rec.expiresAt > Date.now() ? rec.verifier : undefined;
+  if (!rec || rec.expiresAt <= Date.now()) return undefined;
+  const decrypted = decryptData<{ verifier?: string }>(rec.verifier);
+  return decrypted?.verifier ?? undefined;
 }
 
 // CONNECTION STATUS
