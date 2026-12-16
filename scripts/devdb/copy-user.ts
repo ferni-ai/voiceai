@@ -253,7 +253,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   conversation_plans conversation_scores conversation_summaries conversation_threads
   conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
   crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
-  decisions deep_understanding detected_milestones detected_patterns dream_runs dreams
+  decisions deep_understanding detected_milestones detected_patterns dismissed_insights dream_runs dreams
   dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
   emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data

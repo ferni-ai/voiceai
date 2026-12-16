@@ -15,11 +15,11 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import { readHandoffSummaryFromBq } from '../../../services/analytics/bq-admin-reader.js';
+import { readRecentHandoffEventsFromBq } from '../../../services/analytics/bq-admin-call-readers.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 import { recordActivity } from './dashboard.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'AdminDiagnosticsAPI' });
 
@@ -109,20 +109,29 @@ export async function handleAdminDiagnosticsRoutes(
     // HANDOFF METRICS
     if (subPath === '/handoff/metrics' && method === 'GET') {
       const metrics = calculateHandoffMetrics();
-      if (metrics.totalHandoffs === 0) {
-        const bq = await readHandoffSummaryFromBq();
-        if (bq) {
-          sendJSON(res, {
-            ...metrics,
-            totalHandoffs: bq.totalHandoffs,
-            callsWithHandoffs: bq.callsWithHandoffs,
-            totalCalls: bq.totalCalls,
-            dataSource: 'bigquery',
-          });
-          return true;
-        }
+      if (metrics.totalHandoffs > 0) {
+        sendJSON(res, { ...metrics, hasRealData: true, dataSource: 'memory' });
+        return true;
       }
-      sendJSON(res, metrics);
+      const bq = await readHandoffSummaryFromBq();
+      if (bq) {
+        sendJSON(res, {
+          ...metrics,
+          successRate: null,
+          totalHandoffs: bq.totalHandoffs,
+          callsWithHandoffs: bq.callsWithHandoffs,
+          totalCalls: bq.totalCalls,
+          hasRealData: true,
+          dataSource: 'bigquery',
+        });
+        return true;
+      }
+      sendJSON(res, {
+        ...metrics,
+        successRate: null,
+        hasRealData: false,
+        dataSource: 'unavailable',
+      });
       return true;
     }
 
@@ -130,15 +139,32 @@ export async function handleAdminDiagnosticsRoutes(
     // RECENT HANDOFFS
     // ========================================================================
     if (subPath === '/handoff/recent' && method === 'GET') {
-      const recent = handoffEvents
-        .slice(-20)
-        .reverse()
-        .map((e) => ({
-          ...e,
-          timestamp: formatTimestamp(e.timestamp),
-        }));
+      if (handoffEvents.length > 0) {
+        const recent = handoffEvents
+          .slice(-20)
+          .reverse()
+          .map((e) => ({
+            ...e,
+            timestamp: formatTimestamp(e.timestamp),
+          }));
 
-      sendJSON(res, { events: recent });
+        sendJSON(res, { events: recent, hasRealData: true, dataSource: 'memory' });
+        return true;
+      }
+
+      const bq = await readRecentHandoffEventsFromBq(20);
+      if (bq) {
+        sendJSON(res, {
+          events: bq.events,
+          totalHandoffs: bq.totalHandoffs,
+          callsWithHandoffs: bq.callsWithHandoffs,
+          hasRealData: true,
+          dataSource: 'bigquery',
+        });
+        return true;
+      }
+
+      sendJSON(res, { events: [], hasRealData: false, dataSource: 'unavailable' });
       return true;
     }
 

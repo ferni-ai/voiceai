@@ -12,6 +12,61 @@ import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'DailyProgressNoteJob' });
 
+const MAX_GLOBAL_USERS = 200;
+
+function parsePauseMs(value: unknown): number | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (
+    typeof value === 'object' &&
+    'toDate' in value &&
+    typeof (value as { toDate: unknown }).toDate === 'function'
+  ) {
+    const date = (value as { toDate: () => Date }).toDate();
+    return date instanceof Date && Number.isFinite(date.getTime()) ? date.getTime() : null;
+  }
+  return null;
+}
+
+async function listGlobalOptedInUsers(nowMs: number = Date.now()): Promise<string[]> {
+  const { getFirestoreDb } = await import('../../utils/firestore-utils.js');
+  const db = getFirestoreDb();
+  if (!db) return [];
+  const snap = await db.collection('bogle_users').limit(MAX_GLOBAL_USERS).get();
+  return snap.docs
+    .filter((doc) => {
+      const data = doc.data() as Record<string, unknown>;
+      const prefs = data.outreachPreferences as Record<string, unknown> | undefined;
+      if (
+        data.erasing === true ||
+        data.minorHeld === true ||
+        data.outreachOptOut === true ||
+        data.activeCrisis === true ||
+        data.emotionalState === 'crisis'
+      ) {
+        return false;
+      }
+      if (prefs?.enabled === false) return false;
+      const freq =
+        typeof prefs?.proactiveFrequency === 'string'
+          ? prefs.proactiveFrequency.trim().toLowerCase()
+          : '';
+      if (freq === 'off' || freq === 'none') return false;
+      const pauseCandidates = [data.pauseUntil, prefs?.pauseUntil, prefs?.proactiveSnoozeUntil];
+      for (const candidate of pauseCandidates) {
+        const pauseMs = parsePauseMs(candidate);
+        if (pauseMs !== null && pauseMs > nowMs) return false;
+      }
+      return true;
+    })
+    .map((doc) => doc.id);
+}
+
 export async function handleDailyProgressNoteJob(
   req: IncomingMessage,
   res: ServerResponse
@@ -19,8 +74,9 @@ export async function handleDailyProgressNoteJob(
   const dryRun = new URL(req.url ?? '/', 'http://localhost').searchParams.get('dryRun') === 'true';
   try {
     const { usersWithFlag } = await import('../../services/platform/cohort-flags.js');
-    const eligible = await usersWithFlag('DONE_REPORTS');
-    if (eligible.length === 0 && !flagOn('DONE_REPORTS')) {
+    const cohortUsers = await usersWithFlag('DONE_REPORTS');
+    const globalEnabled = flagOn('DONE_REPORTS');
+    if (cohortUsers.length === 0 && !globalEnabled) {
       sendJson(res, 200, {
         success: true,
         job: 'daily-progress-note',
@@ -29,6 +85,8 @@ export async function handleDailyProgressNoteJob(
       });
       return;
     }
+    const eligible =
+      cohortUsers.length === 0 && globalEnabled ? await listGlobalOptedInUsers() : cohortUsers;
     const [{ firestoreOwnerReportStore }, { defaultReportSenders, reportTextOn }] =
       await Promise.all([
         import('../../services/stores/owner-report-store.js'),
