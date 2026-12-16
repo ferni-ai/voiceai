@@ -18,6 +18,7 @@
  * @module tools/registry/outbound-gate
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
 import {
   bridgeOutboundToolCheck,
@@ -41,6 +42,28 @@ import { callConfirm } from '../domains/telephony/call-confirm.js';
 import { retryCallConfirm } from '../domains/telephony/call-retry-tool.js';
 import { webhookConfirm } from '../domains/webhooks/webhook-confirm.js';
 import type { Tool, ToolContext, ToolDefinition } from './types.js';
+
+/** Spoken read-back for concierge business calls, active only when CONCIERGE_LIVE_CALLS=on. */
+const conciergeCallConfirm: ConfirmSpec = {
+  applies: () => flagOn('CONCIERGE_LIVE_CALLS'),
+  prepare: async (args) => {
+    const who =
+      (typeof args.restaurantName === 'string' && args.restaurantName.trim()) ||
+      (typeof args.providerType === 'string' && args.providerType.trim()) ||
+      (typeof args.serviceType === 'string' && args.serviceType.trim()) ||
+      (typeof args.destination === 'string' && `a hotel in ${args.destination.trim()}`) ||
+      'that business';
+    const phone = typeof args.phoneNumber === 'string' ? args.phoneNumber.trim() : '';
+    return { args, readBack: phone ? `call ${who} at ${phone}` : `call ${who}` };
+  },
+};
+
+const CONCIERGE_CALL_TOOLS: ReadonlySet<string> = new Set([
+  'requesthotelquotes',
+  'makerestaurantreservation',
+  'schedulehealthcareappointment',
+  'getservicequotes',
+]);
 
 /** Tool id → what it reads back before acting. */
 export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
@@ -66,6 +89,11 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   scheduleReminder: reminderConfirm,
   // The owner's own automations (IFTTT, Zapier, Home Assistant): they can open a garage or a lock
   triggerWebhook: webhookConfirm,
+  // Concierge live business outreach (gated whenever CONCIERGE_LIVE_CALLS=on)
+  requestHotelQuotes: conciergeCallConfirm,
+  makeRestaurantReservation: conciergeCallConfirm,
+  scheduleHealthcareAppointment: conciergeCallConfirm,
+  getServiceQuotes: conciergeCallConfirm,
 };
 
 /**
@@ -318,7 +346,9 @@ export function outboundDispatchRefusal(
   if (!inDispatch && !inExtraGate && !isSetReminder) return null;
   const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === lower);
   const appliesSpec = spec?.[1] ?? (isSetReminder ? reminderConfirm : undefined);
-  if (appliesSpec?.applies && !appliesSpec.applies(args)) return null; // e.g. a reminder to the owner
+  if (appliesSpec?.applies && !CONCIERGE_CALL_TOOLS.has(lower) && !appliesSpec.applies(args)) {
+    return null; // e.g. a reminder to the owner
+  }
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;

@@ -8,7 +8,6 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { ownerRefusal } from '../../../utils/consent-port.js';
 import { isConciergeLiveCallsEnabled, placeConciergeBusinessCall } from './live-call-bridge.js';
 import type {
   ConciergeTarget,
@@ -116,13 +115,9 @@ export class PhoneCaller {
     target: ConciergeTarget,
     domain: ConciergeDomain,
     requirements: ConciergeRequirements,
-    script: OutreachScript | undefined,
-    timeout: number
+    _script: OutreachScript | undefined,
+    _timeout: number
   ): Promise<CallResult> {
-    // MESSAGING_PIPELINE: a business needs this member's call grant too, and an opt-out stops it.
-    const refused = await ownerRefusal(this.userId, target.phone ?? '', 'call');
-    if (refused) return { success: false, error: `Not calling: ${refused}` };
-
     if (!isConciergeLiveCallsEnabled()) {
       return {
         success: false,
@@ -131,11 +126,12 @@ export class PhoneCaller {
     }
     const outcome = await placeConciergeBusinessCall({
       userId: this.userId,
+      userName: this.userName,
       businessName: target.name,
       phoneNumber: target.phone ?? '',
       domain,
       purpose: `Concierge ${domain} request`,
-      details: JSON.stringify(requirements).slice(0, 300),
+      details: requirements.specialRequests?.join('; ').slice(0, 300),
     });
     if (!outcome.ok) return { success: false, error: outcome.message };
     return {

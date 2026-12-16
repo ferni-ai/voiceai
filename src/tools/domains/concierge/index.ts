@@ -93,6 +93,7 @@ const requestHotelQuotesDef: ToolDefinition = {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
+            sessionId: ctx.sessionId ?? '',
             businessName: `Hotel in ${args.destination}`,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'hotel',
@@ -144,6 +145,7 @@ const makeRestaurantReservationDef: ToolDefinition = {
           const name = args.restaurantName || `${args.cuisine ?? 'Restaurant'} in ${args.location}`;
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
+            sessionId: ctx.sessionId ?? '',
             businessName: name,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'restaurant',
@@ -200,6 +202,7 @@ const scheduleAppointmentDef: ToolDefinition = {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
+            sessionId: ctx.sessionId ?? '',
             businessName: `${args.providerType} in ${args.location}`,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'healthcare',
@@ -249,6 +252,7 @@ const getServiceQuotesDef: ToolDefinition = {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
+            sessionId: ctx.sessionId ?? '',
             businessName: `${args.serviceType} in ${args.location}`,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'local_service',
