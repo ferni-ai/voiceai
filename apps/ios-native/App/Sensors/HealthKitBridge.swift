@@ -232,8 +232,6 @@ public actor HealthKitBridge {
         guard let qType = HKQuantityType.quantityType(forIdentifier: id) else { return [:] }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
         let interval = DateComponents(day: 1)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
 
         return await withCheckedContinuation { continuation in
             let query = HKStatisticsCollectionQuery(
@@ -244,6 +242,8 @@ public actor HealthKitBridge {
                 intervalComponents: interval
             )
             query.initialResultsHandler = { _, collection, _ in
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withFullDate]
                 var out: [String: Double] = [:]
                 collection?.enumerateStatistics(from: start, to: end) { stats, _ in
                     let qty = option == .cumulativeSum ? stats.sumQuantity() : stats.averageQuantity()
@@ -265,8 +265,6 @@ public actor HealthKitBridge {
     ) async -> [String: Double] {
         guard let cType = HKCategoryType.categoryType(forIdentifier: id) else { return [:] }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
         let calendar = Calendar.current
 
         return await withCheckedContinuation { continuation in
@@ -276,6 +274,8 @@ public actor HealthKitBridge {
                 limit: HKObjectQueryNoLimit,
                 sortDescriptors: nil
             ) { _, samples, _ in
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withFullDate]
                 var out: [String: Double] = [:]
                 for sample in (samples as? [HKCategorySample]) ?? [] {
                     let minutes = sample.endDate.timeIntervalSince(sample.startDate) / 60.0
