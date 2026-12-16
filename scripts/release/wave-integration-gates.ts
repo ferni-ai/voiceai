@@ -257,6 +257,28 @@ function findAffectedUnitTests(worktreeDir: string, baseSha: string): string[] {
 
 function runUnitTestsGate(ctx: GateExecutionContext): GateResult {
   const started = Date.now();
+  const vitestBin = findBin('vitest', ctx.worktreeDir, ctx.sourceRepoDir);
+  const unitConfig = join(ctx.worktreeDir, 'vitest.config.unit.ts');
+
+  if (existsSync(unitConfig)) {
+    const res = runCommand(
+      vitestBin,
+      ['run', '--config', 'vitest.config.unit.ts', '--changed', ctx.baseSha, '--passWithNoTests'],
+      ctx.worktreeDir
+    );
+    return {
+      gate: 'unit-tests',
+      status: res.status === 0 ? 'passed' : 'failed',
+      durationMs: Date.now() - started,
+      summary:
+        res.status === 0
+          ? 'Transitive changed Vitest unit suites passed'
+          : `Transitive changed Vitest unit suites failed (exit ${res.status})`,
+      details: { mode: 'vitest-changed', baseSha: ctx.baseSha },
+      ...(res.status !== 0 ? { output: trimOutput(res.stdout, res.stderr) } : {}),
+    };
+  }
+
   const affected = findAffectedUnitTests(ctx.worktreeDir, ctx.baseSha);
   if (affected.length === 0) {
     return {
@@ -268,7 +290,6 @@ function runUnitTestsGate(ctx: GateExecutionContext): GateResult {
     };
   }
 
-  const vitestBin = findBin('vitest', ctx.worktreeDir, ctx.sourceRepoDir);
   const res = runCommand(vitestBin, ['run', ...affected], ctx.worktreeDir);
   return {
     gate: 'unit-tests',

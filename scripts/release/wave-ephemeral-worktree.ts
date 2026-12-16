@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -79,7 +80,14 @@ export function createEphemeralWorktree(
  * Symlinks are always unlinked before worktree removal so host dependencies are never modified.
  */
 export function linkHostNodeModules(sourceRepoDir: string, handle: EphemeralWorktreeHandle): void {
-  const candidates = ['node_modules', join('apps', 'cli', 'node_modules')];
+  const candidates: string[] = ['node_modules'];
+  for (const group of ['apps', 'packages']) {
+    const groupDir = join(sourceRepoDir, group);
+    if (!existsSync(groupDir)) continue;
+    for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) candidates.push(join(group, entry.name, 'node_modules'));
+    }
+  }
   for (const rel of candidates) {
     const src = join(sourceRepoDir, rel);
     const dst = join(handle.worktreeDir, rel);
@@ -87,6 +95,20 @@ export function linkHostNodeModules(sourceRepoDir: string, handle: EphemeralWork
     symlinkSync(src, dst, 'dir');
     handle.linkedPaths.push(dst);
   }
+}
+
+/**
+ * Refreshes gitignored generated flag/env barrels inside an ephemeral worktree so
+ * gates work cleanly even when `typecheck` is skipped or during bisection.
+ */
+export function syncGeneratedListsInWorktree(sourceRepoDir: string, worktreeDir: string): void {
+  const genScript = join(worktreeDir, 'src', 'config', 'generated-lists.ts');
+  if (!existsSync(genScript)) return;
+  const tsxBin = existsSync(join(worktreeDir, 'node_modules', '.bin', 'tsx'))
+    ? join(worktreeDir, 'node_modules', '.bin', 'tsx')
+    : join(sourceRepoDir, 'node_modules', '.bin', 'tsx');
+  if (!existsSync(tsxBin)) return;
+  spawnSync(tsxBin, [genScript], { cwd: worktreeDir, encoding: 'utf8', maxBuffer: GIT_MAX_BUFFER });
 }
 
 export function unlinkHostNodeModules(handle: EphemeralWorktreeHandle): void {

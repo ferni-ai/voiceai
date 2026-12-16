@@ -44,6 +44,7 @@ function isCrisisApprovedOnHead(
 function selectParallelBatch(
   candidates: readonly PrTrainItem[],
   snapshots: ReadonlyMap<string, BranchGitSnapshot>,
+  defaultBaseRef: string,
   cwd: string
 ): {
   readonly readyToMerge: readonly PrTrainItem[];
@@ -53,6 +54,7 @@ function selectParallelBatch(
   const readyToMerge: PrTrainItem[] = [];
   const deferredConflict: DeferredConflictItem[] = [];
   let gitErrors = 0;
+  let cumulativeTreeRef: string | null = null;
 
   for (const candidate of candidates) {
     const candRef = snapshots.get(candidate.prId)?.resolvedRef;
@@ -69,6 +71,20 @@ function selectParallelBatch(
         gitErrors += 1;
         conflicts.push({ prId: selected.prId, conflictingFiles: ['<git-merge-tree-error>'] });
       }
+    }
+
+    if (conflicts.length === 0 && cumulativeTreeRef) {
+      const cumMerge = runGitMergeTree(cumulativeTreeRef, candRef, cwd, defaultBaseRef);
+      if (cumMerge.status === 'conflict') {
+        conflicts.push({ prId: 'cumulative-batch', conflictingFiles: cumMerge.conflictingFiles });
+      } else if (cumMerge.status === 'error') {
+        gitErrors += 1;
+        conflicts.push({ prId: 'cumulative-batch', conflictingFiles: ['<git-merge-tree-error>'] });
+      } else if (cumMerge.treeOid) {
+        cumulativeTreeRef = cumMerge.treeOid;
+      }
+    } else if (conflicts.length === 0) {
+      cumulativeTreeRef = candRef;
     }
 
     if (conflicts.length === 0) readyToMerge.push(candidate);
@@ -326,7 +342,7 @@ export function evaluateMergeTrain(
   };
   const scopedPrs = waveFilter ? orderedPrs.filter((pr) => pr.wave === waveFilter) : orderedPrs;
   const buckets = partitionScopedPrs(scopedPrs, blockCtx, stateByBranch, crisisApprovedPrIds);
-  const parallel = selectParallelBatch(buckets.readyCandidates, snapshots, cwd);
+  const parallel = selectParallelBatch(buckets.readyCandidates, snapshots, defaultBaseRef, cwd);
 
   return assembleReport({
     manifest,
