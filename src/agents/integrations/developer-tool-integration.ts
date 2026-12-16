@@ -170,8 +170,14 @@ async function fetchDeveloperTools(
   publisherId: string,
   personaId?: string
 ): Promise<DeveloperTool[]> {
-  const { getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
-  const db = getAdminFirestore();
+  const [{ sharedFirestore }, { getFirestoreDatabase }] = await Promise.all([
+    import('../../utils/shared-firestore.js'),
+    import('../../config/environment.js'),
+  ]);
+  const db = sharedFirestore({
+    projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
+    databaseId: getFirestoreDatabase(),
+  });
 
   // Query enabled tools for this publisher
   const query = db

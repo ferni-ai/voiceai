@@ -329,15 +329,18 @@ describe('Developer Platform Functional Tests', () => {
     });
 
     it('should have tool definition types with correct structure', async () => {
-      const typesPath = path.join(process.cwd(), 'src/api/v2/developers/shared/types.ts');
+      const typesPath = path.join(process.cwd(), 'src/types/developer-platform.ts');
       const typesContent = fs.readFileSync(typesPath, 'utf-8');
+      const sharedTypesPath = path.join(process.cwd(), 'src/api/v2/developers/shared/types.ts');
+      const sharedTypesContent = fs.readFileSync(sharedTypesPath, 'utf-8');
 
-      // Verify DeveloperTool has required fields
+      // Verify DeveloperTool has required fields in canonical L2 types and is re-exported
       expect(typesContent).toContain('DeveloperTool');
       expect(typesContent).toContain('llmDescription');
       expect(typesContent).toContain('parameters');
       // Type is defined via ToolExecutionType
       expect(typesContent).toContain("ToolExecutionType = 'webhook' | 'mcp' | 'prompt'");
+      expect(sharedTypesContent).toContain('DeveloperTool');
     });
 
     it('should convert developer tools to tool definitions correctly', async () => {

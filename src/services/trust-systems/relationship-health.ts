@@ -23,7 +23,8 @@ import { indexTrustMilestone } from '../data-layer/integrations/trust-integratio
 
 const log = createLogger({ module: 'RelationshipHealth' });
 
-// Activity recording helper (lazy import to avoid circular deps)
+// Activity recording helper (lazy import to avoid circular deps, once-initialized per process)
+let activityLogInitialized = false;
 async function recordTrustActivity(event: {
   type: string;
   action: string;
@@ -32,15 +33,13 @@ async function recordTrustActivity(event: {
 }): Promise<void> {
   try {
     const adminActivity = await import('../admin-activity.js');
-    await adminActivity.initializeActivityLog();
-    await adminActivity.recordActivity({
-      type: event.type as 'trust',
-      action: event.action,
-      description: event.description,
-      metadata: event.metadata,
-    });
-  } catch {
-    // Silently fail if activity log module not available
+    if (!activityLogInitialized) {
+      await adminActivity.initializeActivityLog();
+      activityLogInitialized = true;
+    }
+    await adminActivity.recordActivity({ ...event, type: event.type as 'trust' });
+  } catch (error) {
+    log.error({ error }, 'Failed to record activity');
   }
 }
 
