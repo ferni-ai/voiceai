@@ -12,13 +12,10 @@
  */
 
 import { llm } from '@livekit/agents';
-import * as fs from 'fs';
-import * as path from 'path';
 import { z } from 'zod';
 import { getMusicPlayer, type MusicTrack } from '../../../audio/index.js';
 import { isMusicEnabled } from '../../../config/environment.js';
 import {
-  getSpotifyAccessToken,
   getSpotifyHealthStatus,
   getSpotifyTokenStatus,
   isSpotifyConfigured,
@@ -31,6 +28,21 @@ import { findTrack as findItunesTrack } from '../../../services/itunes.js';
 import { getMusicReaction, shouldReactToMusic } from '../../../speech/music-reactions.js';
 import { getLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { getMusicCommentary, hasArtistInfo } from './music-commentary.js';
+import {
+  checkPremiumStatus,
+  resetPremiumStatusCache,
+  spotifyRequest,
+  type SpotifyPlaybackState,
+  type SpotifySearchResult,
+  type SpotifyTrack,
+} from './spotify-api-client.js';
+import {
+  clearDeviceCache,
+  getAvailableDevices,
+  getBestPlaybackDevice,
+  recordSuccessfulDevice,
+} from './spotify-device-manager.js';
+import { getJackMusicSuggestion } from './spotify-suggestions.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 // Flag to control playback mode
@@ -40,645 +52,12 @@ let streamIntoCall = false; // If true, stream music INTO the call (phone users)
 // We MUST use this constant for duration when playing previews
 const SPOTIFY_PREVIEW_DURATION_MS = 30000;
 
-// API endpoints
-const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
-
-// Web player device ID (set by frontend via ui-server)
-let webPlayerDeviceId: string | null = null;
-
-// ============================================================================
-// DEVICE CACHING & LAST-USED TRACKING
-// ============================================================================
-
-interface DeviceCache {
-  devices: Array<{ id: string; name: string; type: string; is_active: boolean }>;
-  timestamp: number;
-}
-
-let deviceCache: DeviceCache | null = null;
-const DEVICE_CACHE_TTL_MS = 30000; // 30 seconds cache
-
-// Track the last successfully used device
-let lastUsedDeviceId: string | null = null;
-let lastUsedDeviceName: string | null = null;
-
-/**
- * Get the web player device ID from the shared file
- */
-function getWebPlayerDeviceId(): string | null {
-  try {
-    const deviceFile = path.join(process.cwd(), '.spotify-device.json');
-    if (fs.existsSync(deviceFile)) {
-      const data = JSON.parse(fs.readFileSync(deviceFile, 'utf8'));
-      return data.device_id || null;
-    }
-  } catch (error) {
-    // File doesn't exist or can't be read - this is expected on first run
-    getLogger().debug({ error }, 'Could not read Spotify device file');
-  }
-  return null;
-}
-
-/**
- * Clear the device cache (call when playback fails due to device issues)
- */
-function clearDeviceCache(): void {
-  deviceCache = null;
-  getLogger().debug('🎵 Device cache cleared');
-}
-
-/**
- * Record a successfully used device for future preference
- */
-function recordSuccessfulDevice(deviceId: string, deviceName: string): void {
-  lastUsedDeviceId = deviceId;
-  lastUsedDeviceName = deviceName;
-  getLogger().debug({ deviceId, deviceName }, '🎵 Recorded last-used device');
-}
-
-/**
- * Get available Spotify devices (for phone users who have Spotify open)
- * Uses caching to reduce API calls
- */
-async function getAvailableDevices(): Promise<
-  Array<{ id: string; name: string; type: string; is_active: boolean }>
-> {
-  // Check cache first
-  if (deviceCache && Date.now() - deviceCache.timestamp < DEVICE_CACHE_TTL_MS) {
-    getLogger().debug({ deviceCount: deviceCache.devices.length }, '🎵 Using cached device list');
-    return deviceCache.devices;
-  }
-
-  try {
-    const result = (await spotifyRequest('/me/player/devices')) as {
-      devices: Array<{ id: string; name: string; type: string; is_active: boolean }>;
-    };
-    const devices = result.devices || [];
-
-    // Update cache
-    deviceCache = {
-      devices,
-      timestamp: Date.now(),
-    };
-
-    getLogger().debug({ deviceCount: devices.length }, '🎵 Fetched fresh device list');
-    return devices;
-  } catch (error) {
-    getLogger().warn(
-      { error: error instanceof Error ? error.message : error },
-      '🎵 Failed to get Spotify devices - user may need to open Spotify app'
-    );
-    // Return empty array but log the actual reason for debugging
-    // This is expected when user hasn't opened Spotify yet
-    return [];
-  }
-}
-
-/**
- * Try to wake an inactive device by transferring playback to it
- * Some devices (like phones) need a "wake up" call before they can play
- *
- * Uses retry logic with verification:
- * 1. Transfer playback to device (without playing)
- * 2. Wait for device to respond
- * 3. Verify device is now active
- * 4. Retry up to 3 times with exponential backoff
- */
-async function wakeDevice(deviceId: string): Promise<boolean> {
-  const MAX_RETRIES = 3;
-  const BASE_DELAY_MS = 500;
-
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      getLogger().debug({ deviceId, attempt }, '🎵 Attempting to wake device');
-
-      // Transfer playback to device (don't start playing yet)
-      await spotifyRequest('/me/player', 'PUT', {
-        device_ids: [deviceId],
-        play: false,
-      });
-
-      // Clear cache so next request gets fresh state
-      clearDeviceCache();
-
-      // Wait for device to wake up (exponential backoff)
-      const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
-      await sleep(delay);
-
-      // Verify device is now active
-      const devices = await getAvailableDevices();
-      const targetDevice = devices.find((d) => d.id === deviceId);
-
-      if (targetDevice?.is_active) {
-        getLogger().info(
-          { deviceId, deviceName: targetDevice.name, attempts: attempt },
-          '🎵 ✅ Device woke up successfully'
-        );
-        return true;
-      }
-
-      // Device still not active, might need more time
-      if (attempt < MAX_RETRIES) {
-        getLogger().debug({ deviceId, attempt }, '🎵 Device not yet active, retrying...');
-      }
-    } catch (error) {
-      getLogger().debug({ error, deviceId, attempt }, '🎵 Wake attempt failed');
-
-      // On last attempt, don't retry
-      if (attempt >= MAX_RETRIES) {
-        break;
-      }
-    }
-  }
-
-  // Final check - even if device isn't active, it might still work
-  getLogger().debug({ deviceId }, '🎵 Device did not confirm active state after retries');
-  return false;
-}
-
-/**
- * Try to wake multiple devices and return the first one that responds
- * This is useful when we have several devices but none are active
- */
-async function wakeAnyDevice(
-  devices: Array<{ id: string; name: string }>
-): Promise<{ deviceId: string; deviceName: string } | null> {
-  getLogger().info({ deviceCount: devices.length }, '🎵 Attempting to wake any available device');
-
-  // Try to wake devices in parallel (faster)
-  const wakePromises = devices.slice(0, 3).map(async (device) => {
-    const woke = await wakeDevice(device.id);
-    return woke ? device : null;
-  });
-
-  const results = await Promise.all(wakePromises);
-  const wokenDevice = results.find((d) => d !== null);
-
-  if (wokenDevice) {
-    getLogger().info(
-      { deviceId: wokenDevice.id, deviceName: wokenDevice.name },
-      '🎵 ✅ Successfully woke a device'
-    );
-    return { deviceId: wokenDevice.id, deviceName: wokenDevice.name };
-  }
-
-  return null;
-}
-
-// Check if user has Spotify Premium (required for Web Playback SDK and full playback)
-let hasPremium: boolean | null = null;
-let premiumCheckTimestamp: number = 0;
-const PREMIUM_CHECK_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes - re-check periodically
-
 // Sleep timer reference for music auto-stop
 let sleepTimerRef: ReturnType<typeof setTimeout> | null = null;
-
-/**
- * Check if user has Spotify Premium account
- * Results are cached for 5 minutes
- */
-async function checkPremiumStatus(): Promise<boolean> {
-  // Return cached value if fresh
-  if (hasPremium !== null && Date.now() - premiumCheckTimestamp < PREMIUM_CHECK_CACHE_TTL_MS) {
-    return hasPremium;
-  }
-
-  try {
-    const user = (await spotifyRequest('/me')) as { product?: string };
-    hasPremium = user.product === 'premium';
-    premiumCheckTimestamp = Date.now();
-
-    if (!hasPremium) {
-      getLogger().info(
-        '🎵 Spotify account is not Premium - will use iTunes previews for in-call music'
-      );
-    } else {
-      getLogger().info('🎵 Spotify Premium confirmed - full playback available');
-    }
-    return hasPremium;
-  } catch (error) {
-    getLogger().debug({ error }, '🎵 Could not check Premium status');
-    return false;
-  }
-}
-
-/**
- * Get Premium status without making API call (uses cache only)
- * Returns null if status is unknown
- */
-function getPremiumStatusCached(): boolean | null {
-  if (hasPremium !== null && Date.now() - premiumCheckTimestamp < PREMIUM_CHECK_CACHE_TTL_MS) {
-    return hasPremium;
-  }
-  return null;
-}
-
-/**
- * Clear Premium status cache (e.g., when user re-authenticates)
- */
-function clearPremiumCache(): void {
-  hasPremium = null;
-  premiumCheckTimestamp = 0;
-}
-
-/**
- * Find the best device to play on
- * Priority: 1. Web player, 2. Last-used device, 3. Active device, 4. Any available (try to wake)
- * Note: Web Playback SDK requires Spotify Premium!
- */
-/**
- * Check if a Spotify device is likely a car/vehicle.
- * Cars should never be auto-selected - only play on a car if user explicitly asks.
- */
-function isCarDevice(device: { name: string; type: string }): boolean {
-  const name = device.name.toLowerCase();
-  const type = device.type.toLowerCase();
-
-  // Spotify device type "Automobile" is the clearest signal
-  if (type === 'automobile') return true;
-
-  // Common car/vehicle device name patterns
-  const carPatterns = [
-    /\br1[st]?\b/, // Rivian R1S, R1T
-    /\btesla\b/,
-    /\bmodel [3sxy]\b/,
-    /\bcarplay\b/,
-    /\bandroid auto\b/,
-    /\bcar\b/,
-    /\bvehicle\b/,
-    /\bbmw\b/,
-    /\baudi\b/,
-    /\bford\b/,
-    /\btoyota\b/,
-    /\bhonda\b/,
-    /\bvolvo\b/,
-    /\bsubaru\b/,
-    /\bjeep\b/,
-    /\brivian\b/,
-  ];
-
-  return carPatterns.some((p) => p.test(name));
-}
-
-/**
- * Score a device for selection priority.
- * Higher score = better candidate for playback.
- * Cars get a very low score so they're only used as last resort.
- */
-function scoreDevice(device: {
-  id: string;
-  name: string;
-  type: string;
-  is_active: boolean;
-}): number {
-  let score = 0;
-
-  // Heavily penalize car devices
-  if (isCarDevice(device)) {
-    score -= 1000;
-    return score;
-  }
-
-  // Prefer active devices
-  if (device.is_active) score += 100;
-
-  // Prefer computers and speakers over phones (more likely at desk)
-  const type = device.type.toLowerCase();
-  if (type === 'computer') score += 50;
-  if (type === 'speaker') score += 40;
-  if (type === 'smartphone') score += 20;
-  if (type === 'tv') score += 10;
-
-  return score;
-}
-
-async function getBestPlaybackDevice(): Promise<{
-  deviceId: string | null;
-  deviceName: string | null;
-  source: 'web' | 'last_used' | 'active' | 'available' | 'woken' | 'none';
-  otherDevices: Array<{ id: string; name: string }>;
-}> {
-  // Get available devices from Spotify
-  const devices = await getAvailableDevices();
-
-  // Collect other devices for "transfer" suggestions
-  const otherDevices: Array<{ id: string; name: string }> = [];
-
-  // Log all discovered devices with car detection for debugging
-  if (devices.length > 0) {
-    getLogger().info(
-      {
-        devices: devices.map((d) => ({
-          name: d.name,
-          type: d.type,
-          active: d.is_active,
-          isCar: isCarDevice(d),
-          score: scoreDevice(d),
-        })),
-      },
-      '🎵 Available Spotify devices (with car detection)'
-    );
-  }
-
-  // Filter out car devices for automatic selection
-  // Cars should only be used when user explicitly says "play on my car"
-  const nonCarDevices = devices.filter((d) => !isCarDevice(d));
-
-  // PRIORITY 1: Web player - play where the user is talking from!
-  const webDeviceId = getWebPlayerDeviceId();
-  if (webDeviceId) {
-    const isPremium = await checkPremiumStatus();
-    if (isPremium) {
-      devices.forEach((d) => {
-        if (d.id !== webDeviceId) {
-          otherDevices.push({ id: d.id, name: d.name });
-        }
-      });
-      getLogger().info(
-        { webDeviceId, otherDevicesCount: otherDevices.length },
-        '🎵 Using web player (where user is talking)'
-      );
-      return { deviceId: webDeviceId, deviceName: 'Your browser', source: 'web', otherDevices };
-    } else {
-      getLogger().debug('Web player registered but account is not Premium - skipping');
-    }
-  }
-
-  // PRIORITY 2: Last-used device (if still available AND not a car)
-  if (lastUsedDeviceId) {
-    const lastDevice = nonCarDevices.find((d) => d.id === lastUsedDeviceId);
-    if (lastDevice) {
-      devices.forEach((d) => {
-        if (d.id !== lastUsedDeviceId) {
-          otherDevices.push({ id: d.id, name: d.name });
-        }
-      });
-      getLogger().info(
-        { deviceId: lastUsedDeviceId, deviceName: lastDevice.name },
-        '🎵 Using last-used device (not a car)'
-      );
-      return {
-        deviceId: lastDevice.id,
-        deviceName: lastDevice.name,
-        source: 'last_used',
-        otherDevices,
-      };
-    }
-  }
-
-  // PRIORITY 3: Best non-car device by score (active computer > active speaker > phone > etc)
-  if (nonCarDevices.length > 0) {
-    const sorted = [...nonCarDevices].sort((a, b) => scoreDevice(b) - scoreDevice(a));
-    const bestDevice = sorted[0];
-
-    if (bestDevice.is_active) {
-      devices.forEach((d) => {
-        if (d.id !== bestDevice.id) {
-          otherDevices.push({ id: d.id, name: d.name });
-        }
-      });
-      getLogger().info(
-        {
-          deviceId: bestDevice.id,
-          deviceName: bestDevice.name,
-          type: bestDevice.type,
-          score: scoreDevice(bestDevice),
-        },
-        '🎵 Using best active non-car device'
-      );
-      return {
-        deviceId: bestDevice.id,
-        deviceName: bestDevice.name,
-        source: 'active',
-        otherDevices,
-      };
-    }
-  }
-
-  // PRIORITY 4: Try to wake a non-car device
-  if (nonCarDevices.length > 0) {
-    // Sort by score so we try to wake the best device first
-    const sorted = [...nonCarDevices].sort((a, b) => scoreDevice(b) - scoreDevice(a));
-
-    devices.forEach((d, i) => {
-      if (i > 0) {
-        otherDevices.push({ id: d.id, name: d.name });
-      }
-    });
-
-    const wokenDevice = await wakeAnyDevice(sorted.map((d) => ({ id: d.id, name: d.name })));
-
-    if (wokenDevice) {
-      return {
-        deviceId: wokenDevice.deviceId,
-        deviceName: wokenDevice.deviceName,
-        source: 'woken',
-        otherDevices: otherDevices.filter((d) => d.id !== wokenDevice.deviceId),
-      };
-    }
-
-    // Even if wake failed, try best non-car device anyway
-    getLogger().info(
-      { deviceId: sorted[0].id, deviceName: sorted[0].name },
-      '🎵 No non-car device responded to wake, trying best available anyway'
-    );
-    return {
-      deviceId: sorted[0].id,
-      deviceName: sorted[0].name,
-      source: 'available',
-      otherDevices,
-    };
-  }
-
-  // PRIORITY 5: Only car devices available - warn but don't play
-  if (devices.length > 0 && nonCarDevices.length === 0) {
-    getLogger().warn(
-      { carDevices: devices.map((d) => d.name) },
-      '🎵 Only car devices found - skipping auto-play (user must explicitly request car playback)'
-    );
-    return { deviceId: null, deviceName: null, source: 'none', otherDevices: [] };
-  }
-
-  return { deviceId: null, deviceName: null, source: 'none', otherDevices: [] };
-}
-
-// ============================================================================
-// AUTHENTICATION
-// ============================================================================
-
-/**
- * Get a fresh access token (uses auto-refresh token manager)
- * @param forceRefresh - Force a token refresh even if current token is valid
- */
-async function getAccessToken(forceRefresh = false): Promise<string | null> {
-  getLogger().info({ forceRefresh }, '🎵 Getting Spotify access token...');
-
-  // Use the new token manager that auto-refreshes
-  const token = await getSpotifyAccessToken(forceRefresh);
-
-  if (!token) {
-    getLogger().error('🎵 ❌ Spotify token not available - run scripts/spotify-auth.js');
-    return null;
-  }
-
-  getLogger().debug('🎵 ✅ Token obtained');
-  return token;
-}
-
-/**
- * Sleep helper for retry delays
- */
-const sleep = async (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
-/**
- * Make an authenticated Spotify API request with retry logic
- * Retries up to 3 times with exponential backoff for transient failures
- */
-async function spotifyRequest(
-  endpoint: string,
-  method: 'GET' | 'POST' | 'PUT' = 'GET',
-  body?: Record<string, unknown>,
-  options?: { maxRetries?: number; forceRefresh?: boolean }
-): Promise<unknown> {
-  const maxRetries = options?.maxRetries ?? 3;
-  let lastError: Error | null = null;
-
-  const path = endpoint.split('?')[0]; // a search's query string holds the caller's words
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      getLogger().info({ endpoint: path, method, attempt, maxRetries }, '🎵 Spotify API request');
-
-      // Force token refresh on retry after auth errors
-      const token = await getAccessToken(options?.forceRefresh || attempt > 1);
-      if (!token) {
-        getLogger().error('🎵 ❌ No token for Spotify request');
-        throw new Error('Spotify not authenticated');
-      }
-
-      const url = `${SPOTIFY_API_BASE}${endpoint}`;
-      const response = await fetch(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-
-      // Success cases
-      if (response.status === 204) {
-        getLogger().info('🎵 ✅ Spotify API success (204 No Content)');
-        return { success: true };
-      }
-
-      if (response.ok) {
-        const data = await response.json();
-        getLogger().debug(
-          { dataKeys: Object.keys(data as object) },
-          '🎵 Spotify API response data'
-        );
-        return data;
-      }
-
-      // Handle specific error cases
-      const errorText = await response.text();
-
-      // 401 Unauthorized - token expired, force refresh on next attempt
-      if (response.status === 401) {
-        getLogger().warn({ attempt }, '🎵 Token expired, will refresh and retry');
-        lastError = new Error(`Token expired: ${errorText}`);
-        // Force token refresh on next attempt
-        options = { ...options, forceRefresh: true };
-        continue;
-      }
-
-      // 429 Rate limited - wait and retry
-      if (response.status === 429) {
-        const retryAfter = parseInt(response.headers.get('Retry-After') || '1', 10);
-        getLogger().warn({ retryAfter, attempt }, '🎵 Rate limited, waiting...');
-        await sleep(retryAfter * 1000);
-        continue;
-      }
-
-      // 502/503/504 Server errors - exponential backoff
-      if (response.status >= 500) {
-        const backoff = Math.min(1000 * Math.pow(2, attempt - 1), 8000); // 1s, 2s, 4s, max 8s
-        getLogger().warn(
-          { status: response.status, backoff, attempt },
-          '🎵 Server error, backing off...'
-        );
-        await sleep(backoff);
-        lastError = new Error(`Server error: ${response.status}`);
-        continue;
-      }
-
-      // Other errors - don't retry (404, 400, etc.)
-      getLogger().error(
-        { status: response.status, error: errorText.slice(0, 200) },
-        '🎵 ❌ Spotify API error'
-      );
-      throw new Error(`Spotify API error: ${response.status} - ${errorText}`);
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-
-      // Network errors - retry with backoff
-      if (lastError.message.includes('fetch') || lastError.message.includes('network')) {
-        const backoff = Math.min(1000 * Math.pow(2, attempt - 1), 8000);
-        getLogger().warn(
-          { error: lastError.message, backoff, attempt },
-          '🎵 Network error, retrying...'
-        );
-        await sleep(backoff);
-        continue;
-      }
-
-      // Re-throw non-retryable errors
-      if (
-        !lastError.message.includes('Token expired') &&
-        !lastError.message.includes('Server error')
-      ) {
-        throw lastError;
-      }
-    }
-  }
-
-  // All retries exhausted
-  const errorMessage = lastError?.message || 'Spotify request failed after retries';
-  getLogger().error({ attempts: maxRetries, error: errorMessage }, '🎵 ❌ All retries exhausted');
-  recordSpotifyError(errorMessage);
-  throw lastError || new Error(errorMessage);
-}
 
 // ============================================================================
 // SPOTIFY FUNCTIONS
 // ============================================================================
-
-interface SpotifyTrack {
-  name: string;
-  artists: Array<{ name: string }>;
-  album: { name: string };
-  uri: string;
-  duration_ms: number;
-}
-
-interface SpotifySearchResult {
-  tracks?: {
-    items: SpotifyTrack[];
-  };
-}
-
-interface SpotifyPlaybackState {
-  is_playing: boolean;
-  item?: SpotifyTrack;
-  progress_ms?: number;
-  device?: {
-    name: string;
-    type: string;
-  };
-}
 
 /**
  * Search for tracks on Spotify
@@ -1025,7 +404,7 @@ async function playMusic(query: string, streamIntoCallOverride?: boolean): Promi
     if (errorMsg.includes('PREMIUM_REQUIRED')) {
       // Auto-fallback to iTunes
       log.info({ query: replyForLog(query) }, '🎵 Premium required - falling back to iTunes');
-      return await playViaItunesFallback(query);
+      return playViaItunesFallback(query);
     }
 
     if (errorMsg.includes('Token expired') || errorMsg.includes('401')) {
@@ -1170,106 +549,6 @@ async function setVolume(volumePercent: number): Promise<string> {
     getLogger().error({ error }, 'Spotify volume error');
     return "Couldn't change the volume. Some devices don't support remote volume control.";
   }
-}
-
-// ============================================================================
-// JACK'S MUSIC RECOMMENDATIONS
-// ============================================================================
-
-/**
- * Elder-persona music recommendations based on mood/situation
- *
- * Big Band, classical, and early jazz: the era and tastes of the legacy
- * index-investing elder persona.
- */
-function getJackMusicSuggestion(mood: string): string {
-  const suggestions: Record<string, string[]> = {
-    focus: [
-      'Beethoven Symphony',
-      'Bach Cello Suites',
-      'classical piano Mozart',
-      'jazz instrumental Dave Brubeck',
-      'Glenn Gould piano',
-    ],
-    relaxing: [
-      'Frank Sinatra In The Wee Small Hours',
-      'Nat King Cole Unforgettable',
-      'Tony Bennett I Left My Heart',
-      'smooth jazz Chet Baker',
-      'classical guitar Segovia',
-      'Ella Fitzgerald Cole Porter',
-    ],
-    energizing: [
-      'Glenn Miller In The Mood',
-      'Benny Goodman Sing Sing Sing',
-      'Duke Ellington Take The A Train',
-      'Count Basie swing',
-      'Louis Armstrong What A Wonderful World',
-      'big band swing',
-    ],
-    stressed: [
-      'Debussy Clair de Lune',
-      'calm classical Chopin Nocturnes',
-      'Beethoven Moonlight Sonata',
-      'peaceful piano classical',
-      'baroque music relaxing',
-    ],
-    celebrating: [
-      'Frank Sinatra New York New York',
-      'Louis Armstrong What A Wonderful World',
-      'Dean Martin Thats Amore',
-      'Tony Bennett The Good Life',
-      'Nat King Cole L-O-V-E',
-      'swing celebration music',
-    ],
-    thinking: [
-      'Beethoven Symphony No 9',
-      'Mozart Piano Concerto',
-      'Bach Well Tempered Clavier',
-      'classical thinking music',
-      'jazz Dave Brubeck Take Five',
-    ],
-    nostalgic: [
-      'Big Band 1940s',
-      'Andrews Sisters',
-      'Bing Crosby',
-      'Artie Shaw',
-      'Tommy Dorsey',
-      'Glenn Miller Orchestra',
-    ],
-  };
-
-  // Find the best matching mood
-  const moodLower = mood.toLowerCase();
-  let moodKey = 'relaxing'; // default
-
-  for (const key of Object.keys(suggestions)) {
-    if (moodLower.includes(key)) {
-      moodKey = key;
-      break;
-    }
-  }
-
-  // Also check for synonyms
-  if (moodLower.includes('work') || moodLower.includes('concentrate')) moodKey = 'focus';
-  if (moodLower.includes('calm') || moodLower.includes('chill') || moodLower.includes('unwind'))
-    moodKey = 'relaxing';
-  if (moodLower.includes('happy') || moodLower.includes('upbeat') || moodLower.includes('pump'))
-    moodKey = 'energizing';
-  if (moodLower.includes('anxious') || moodLower.includes('worried') || moodLower.includes('tense'))
-    moodKey = 'stressed';
-  if (
-    moodLower.includes('party') ||
-    moodLower.includes('celebrat') ||
-    moodLower.includes('good news')
-  )
-    moodKey = 'celebrating';
-  if (moodLower.includes('old') || moodLower.includes('memory') || moodLower.includes('remember'))
-    moodKey = 'nostalgic';
-  if (moodLower.includes('deep') || moodLower.includes('philosoph')) moodKey = 'thinking';
-
-  const options = suggestions[moodKey];
-  return options[Math.floor(Math.random() * options.length)];
 }
 
 // ============================================================================
@@ -1657,22 +936,24 @@ export function createSpotifyTools() {
         }
 
         sleepTimerRef = setTimeout(
-          async () => {
-            log.info({ minutes }, '💤 Sleep timer triggered - stopping music');
+          () => {
+            void (async () => {
+              log.info({ minutes }, '💤 Sleep timer triggered - stopping music');
 
-            // Stop both in-call music and Spotify
-            const musicPlayer = getMusicPlayer();
-            musicPlayer.stop();
+              // Stop both in-call music and Spotify
+              const musicPlayer = getMusicPlayer();
+              musicPlayer.stop();
 
-            if (checkConfigured()) {
-              try {
-                await spotifyRequest('/me/player/pause', 'PUT');
-              } catch (error) {
-                log.debug({ error }, '💤 Could not pause Spotify (may already be paused)');
+              if (checkConfigured()) {
+                try {
+                  await spotifyRequest('/me/player/pause', 'PUT');
+                } catch (error) {
+                  log.debug({ error }, '💤 Could not pause Spotify (may already be paused)');
+                }
               }
-            }
 
-            sleepTimerRef = null;
+              sleepTimerRef = null;
+            })();
           },
           minutes * 60 * 1000
         );
@@ -1791,9 +1072,9 @@ export function createSpotifyTools() {
  */
 export function shutdownSpotify(): void {
   stopAutoRefresh();
-  webPlayerDeviceId = null;
+  clearDeviceCache();
   streamIntoCall = false; // Reset for next session
-  hasPremium = null; // Reset premium status cache
+  resetPremiumStatusCache(); // Reset premium status cache
   getLogger().info('Spotify services shut down');
 }
 
