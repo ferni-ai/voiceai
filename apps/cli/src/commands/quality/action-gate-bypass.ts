@@ -15,6 +15,7 @@ import ts from 'typescript';
 import { fileURLToPath } from 'url';
 import {
   APPROVED_GATEWAY_FILES,
+  NON_SEND_RAW_EXPORTS,
   RAW_OUTBOUND_MODULES,
   RAW_OUTBOUND_PACKAGES,
   RAW_WRITE_SYMBOLS,
@@ -30,6 +31,8 @@ export interface ActionGateBypassFinding {
   readonly file: string;
   readonly line: number;
   readonly primitive: string;
+  /** For a key reached through a re-export: how the imported names were found. */
+  readonly via?: TakenHow;
 }
 
 export interface ActionGateBypassBaseline {
@@ -84,6 +87,191 @@ function namedRuntimeImports(node: ts.ImportDeclaration): string[] {
     .map((el) => (el.propertyName ?? el.name).text);
 }
 
+/** Barrel files followed from an imported module before giving up (cycles stop sooner). */
+const BARREL_HOPS = 3;
+
+const parseFile = (root: string, file: string): ts.SourceFile =>
+  ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest, false);
+
+/** Names a module declares with `export` (what `export * from` it passes on). */
+function declaredExports(sf: ts.SourceFile): string[] {
+  return sf.statements.flatMap((st) => {
+    const mods = ts.canHaveModifiers(st) ? ts.getModifiers(st) : undefined;
+    if (mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) !== true) return [];
+    if (ts.isVariableStatement(st)) {
+      return st.declarationList.declarations.flatMap((d) =>
+        ts.isIdentifier(d.name) ? [d.name.text] : []
+      );
+    }
+    const named = ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) ? st.name : undefined;
+    return named ? [named.text] : [];
+  });
+}
+
+/** True for a raw module's name that sends: not on its NON_SEND_RAW_EXPORTS entry. */
+const sends = (mod: string, name: string): boolean => NON_SEND_RAW_EXPORTS[mod]?.has(name) !== true;
+
+/** What one `export … from` statement passes on from raw outbound modules, as [name, module]. */
+function rawNamesOf(
+  root: string,
+  file: string,
+  st: ts.ExportDeclaration,
+  seen: ReadonlySet<string>
+): Array<[string, string]> {
+  const spec = st.moduleSpecifier;
+  const target =
+    spec && ts.isStringLiteral(spec) ? resolveRelativeFile(root, file, spec.text) : null;
+  if (target === null || st.isTypeOnly) return [];
+  const raw = RAW_OUTBOUND_MODULES.has(target);
+  const passed = raw
+    ? new Map(
+        declaredExports(parseFile(root, target))
+          .filter((n) => sends(target, n))
+          .map((n) => [n, target] as const)
+      )
+    : rawReexports(root, target, seen);
+  const clause = st.exportClause;
+  if (!clause) return [...passed];
+  if (ts.isNamespaceExport(clause)) {
+    const mod = raw ? target : passed.values().next().value;
+    return mod === undefined ? [] : [[clause.name.text, mod]];
+  }
+  return clause.elements.flatMap((el): Array<[string, string]> => {
+    const from = (el.propertyName ?? el.name).text;
+    const mod = raw ? (sends(target, from) ? target : undefined) : passed.get(from);
+    return el.isTypeOnly || mod === undefined ? [] : [[el.name.text, mod]];
+  });
+}
+
+/** Names a file re-exports from raw outbound modules, through up to BARREL_HOPS barrels. */
+function rawReexports(
+  root: string,
+  file: string,
+  seen: ReadonlySet<string> = new Set()
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (seen.size >= BARREL_HOPS || seen.has(file) || !existsSync(join(root, file))) return out;
+  const next = new Set(seen).add(file);
+  for (const st of parseFile(root, file).statements) {
+    if (!ts.isExportDeclaration(st)) continue;
+    for (const [name, mod] of rawNamesOf(root, file, st, next)) {
+      if (!out.has(name)) out.set(name, mod);
+    }
+  }
+  return out;
+}
+
+/**
+ * How an import's names were found: listed in the import, read from its uses (`ns.x`,
+ * `const { x } = await import(...)`), or not resolvable, in which case every name counts.
+ */
+type TakenHow = 'named' | 'resolved' | 'fallback';
+type Taken = { readonly how: TakenHow; readonly names: readonly string[] };
+const FALLBACK: Taken = { how: 'fallback', names: [] };
+
+/** True when `n` is only a property or member name, not a use of a variable called that. */
+function isMemberName(n: ts.Identifier): boolean {
+  const p = n.parent;
+  if (ts.isPropertyAccessExpression(p)) return p.name === n;
+  if (ts.isQualifiedName(p)) return p.right === n;
+  if (ts.isBindingElement(p)) return p.propertyName === n;
+  const named =
+    ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p);
+  return (named || ts.isPropertySignature(p) || ts.isEnumMember(p)) && p.name === n;
+}
+
+/** Properties read off the variable `id` in its file; null when it is used any other way. */
+function propertiesRead(id: ts.Identifier): string[] | null {
+  const names: string[] = [];
+  let escapes = false;
+  const visit = (n: ts.Node): void => {
+    if (ts.isIdentifier(n) && n !== id && n.text === id.text && !isMemberName(n)) {
+      const p = n.parent;
+      if (ts.isPropertyAccessExpression(p) && p.expression === n) names.push(p.name.text);
+      else if (ts.isElementAccessExpression(p) && ts.isStringLiteralLike(p.argumentExpression)) {
+        names.push(p.argumentExpression.text);
+      } else if (!ts.isTypeQueryNode(p) && !ts.isQualifiedName(p)) escapes = true;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(id.getSourceFile());
+  return escapes ? null : names;
+}
+
+/** Names taken by binding a module to `name`: a destructuring pattern or a variable. */
+function boundNames(name: ts.BindingName): Taken {
+  if (ts.isIdentifier(name)) {
+    const read = propertiesRead(name);
+    return read ? { how: 'resolved', names: read } : FALLBACK;
+  }
+  if (!ts.isObjectBindingPattern(name)) return FALLBACK;
+  const keys = name.elements.map((el) =>
+    el.dotDotDotToken ? undefined : (el.propertyName ?? el.name)
+  );
+  if (!keys.every((k) => k !== undefined && ts.isIdentifier(k))) return FALLBACK;
+  return { how: 'resolved', names: keys.map((k) => (k as ts.Identifier).text) };
+}
+
+/** Names a dynamic `import()` or `require()` takes, from how its result is used. */
+function dynamicNames(call: ts.CallExpression): Taken {
+  let e: ts.Node = call;
+  while (ts.isAwaitExpression(e.parent) || ts.isParenthesizedExpression(e.parent)) e = e.parent;
+  const p = e.parent;
+  if (ts.isPropertyAccessExpression(p) && p.name.text === 'then' && ts.isCallExpression(p.parent)) {
+    const fn = p.parent.arguments[0];
+    const param =
+      fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) ? fn.parameters[0] : undefined;
+    return param ? boundNames(param.name) : FALLBACK;
+  }
+  if (ts.isPropertyAccessExpression(p)) return { how: 'resolved', names: [p.name.text] };
+  return ts.isVariableDeclaration(p) && p.initializer === e ? boundNames(p.name) : FALLBACK;
+}
+
+/** Names an import, `export … from`, `import()` or `require()` takes from its module. */
+function takenNames(node: ts.Node): Taken {
+  if (ts.isCallExpression(node)) return dynamicNames(node);
+  if (ts.isExportDeclaration(node)) {
+    const c = node.exportClause;
+    if (!c || !ts.isNamedExports(c)) return FALLBACK;
+    const names = c.elements
+      .filter((e) => !e.isTypeOnly)
+      .map((e) => (e.propertyName ?? e.name).text);
+    return { how: 'named', names };
+  }
+  if (!ts.isImportDeclaration(node)) return FALLBACK;
+  const clause = node.importClause;
+  const ns =
+    clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)
+      ? clause.namedBindings.name
+      : undefined;
+  const vars = [clause?.name, ns].flatMap((v) => (v ? [boundNames(v)] : []));
+  if (vars.length === 0) return { how: 'named', names: namedRuntimeImports(node) };
+  if (vars.some((v) => v.how === 'fallback')) return FALLBACK;
+  return {
+    how: 'resolved',
+    names: [...namedRuntimeImports(node), ...vars.flatMap((v) => v.names)],
+  };
+}
+
+/** Each module's re-exported raw names, computed once per module. */
+const moduleReexports = new Map<string, Map<string, string>>();
+
+/** Raw modules an import reaches through the re-exported names it takes. */
+function sendsThroughReexports(
+  root: string,
+  target: string,
+  node: ts.Node
+): Array<[string, TakenHow]> {
+  const key = join(root, target);
+  const names = moduleReexports.get(key) ?? rawReexports(root, target);
+  moduleReexports.set(key, names);
+  if (names.size === 0) return [];
+  const taken = takenNames(node);
+  return [...names]
+    .filter(([name]) => taken.how === 'fallback' || taken.names.includes(name))
+    .map(([, mod]): [string, TakenHow] => [mod, taken.how]);
+}
+
 export function scanFileForActionGateBypasses(
   root: string,
   file: string,
@@ -93,11 +281,11 @@ export function scanFileForActionGateBypasses(
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const findings: ActionGateBypassFinding[] = [];
   const seen = new Set<string>();
-  const add = (node: ts.Node, primitive: string): void => {
+  const add = (node: ts.Node, primitive: string, via?: TakenHow): void => {
     if (seen.has(primitive)) return;
     seen.add(primitive);
     const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-    findings.push({ file, line, primitive });
+    findings.push(via ? { file, line, primitive, via } : { file, line, primitive });
   };
 
   const inspectSpec = (spec: string, node: ts.Node, names?: string[]): void => {
@@ -111,6 +299,9 @@ export function scanFileForActionGateBypasses(
     if (RAW_OUTBOUND_MODULES.has(target)) {
       add(node, `mod:${target}`);
       return;
+    }
+    for (const [mod, via] of sendsThroughReexports(root, target, node)) {
+      add(node, `mod:${mod}`, via);
     }
     const watched = RAW_WRITE_SYMBOLS[target];
     if (!watched) return;
@@ -229,6 +420,12 @@ export function actionGateBypassGate(
   say(
     `\nActionGate send-bypass ratchet: ${current.totalBypasses} raw outbound send/write bypass(es) across ${Object.keys(current.files).length} file(s).`
   );
+  const unresolved = now.filter((f) => f.via === 'fallback').length;
+  if (unresolved > 0) {
+    say(
+      `  ${unresolved} of them through barrel imports whose used names could not be read: every sending re-exported raw module counted.`
+    );
+  }
   const write = (b: ActionGateBypassBaseline): void =>
     writeFileSync(ACTION_GATE_BYPASS_BASELINE, `${JSON.stringify(b, null, 2)}\n`);
 
@@ -250,7 +447,7 @@ export function actionGateBypassGate(
   say(`\n❌ ${added.length} new raw outbound send/write bypass(es) outside UnifiedActionGate:`);
   for (const f of added) {
     say(
-      `  action-gate-bypass  ${f.file}:${f.line} uses ${f.primitive}\n` +
+      `  action-gate-bypass  ${f.file}:${f.line} uses ${f.primitive}${f.via === 'fallback' ? ' (used names not resolvable)' : ''}\n` +
         '      fix: route outbound sends/writes through UnifiedActionGate (src/services/actions/index.ts)'
     );
   }
