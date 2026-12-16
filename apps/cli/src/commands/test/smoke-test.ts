@@ -69,7 +69,7 @@ async function fetchWithTimeout(
 async function testHealthEndpoint(): Promise<void> {
   const response = await fetchWithTimeout(`${BASE_URL}/health`);
   if (!response.ok) throw new Error(`Health check failed: ${response.status}`);
-  const data = await response.json();
+  const data = (await response.json()) as { status?: string };
   if (data.status !== 'ok' && data.status !== 'healthy') {
     throw new Error(`Unexpected health status: ${data.status}`);
   }

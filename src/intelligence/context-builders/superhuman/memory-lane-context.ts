@@ -23,7 +23,6 @@ import {
   createHighInjection,
   createStandardInjection,
   createHintInjection,
-  registerContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
@@ -369,15 +368,6 @@ function extractPeopleFromText(text: string): string[] {
 // ============================================================================
 // REGISTRATION
 // ============================================================================
-
-// Register with the context builder system
-registerContextBuilder({
-  name: 'memory-lane',
-  description: 'Surfaces meaningful memories from past conversations when contextually relevant',
-  category: BuilderCategory.MEMORY,
-  priority: 60, // Lower priority than core superhuman features
-  build: buildMemoryLaneContext,
-});
 
 // ============================================================================
 // EXPORTS

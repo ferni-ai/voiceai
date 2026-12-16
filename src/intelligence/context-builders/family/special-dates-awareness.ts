@@ -13,7 +13,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -420,7 +419,5 @@ export async function listSpecialDates(userId: string): Promise<SpecialDate[]> {
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(specialDatesAwarenessBuilder);
 
 export default specialDatesAwarenessBuilder;

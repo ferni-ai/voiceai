@@ -16,7 +16,7 @@
  * - each handler must actually be dispatched by src/servers/api/index.ts.
  */
 
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { Readable } from 'stream';
 import type { IncomingMessage, ServerResponse } from 'http';
@@ -322,7 +322,13 @@ async function isServed(method: string, path: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 describe('web → UI server route contract', () => {
-  const serverIndex = readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8');
+  const bootstrapDir = resolve(ROOT, 'src/servers/api/bootstrap');
+  const serverIndex = [
+    readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8'),
+    ...readdirSync(bootstrapDir)
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => readFileSync(resolve(bootstrapDir, f), 'utf8')),
+  ].join('\n');
 
   it.each(ROUTERS.map((r) => [r.prefix, r] as const))(
     '%s handler is mounted by the UI server and rejects unknown paths',

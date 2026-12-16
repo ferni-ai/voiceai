@@ -30,6 +30,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createLogger } from '../../utils/safe-logger.js';
+import { resolveHealthCheckPort } from './health-port.js';
 import { isPublicRoute } from './public-routes.js';
 import {
   getReadinessState,
@@ -766,15 +767,9 @@ async function handleMetricsAPI(url: string, res: ServerResponse): Promise<void>
   res.end(JSON.stringify({ error: 'Unknown metrics endpoint' }));
 }
 
-/**
- * Start a simple HTTP health check server for Cloud Run
- * This starts immediately so Cloud Run health checks pass while LiveKit agent initializes
- *
- * @param serviceName - Name of the service (e.g., 'voice-agent')
- * @returns the listening server (tests use it to find the bound port)
- */
+/** Start the HTTP health check server for Cloud Run (returns the listening server). */
 export function startHealthCheckServer(serviceName = 'voice-agent'): Server {
-  const port = process.env['PORT'] ? parseInt(process.env['PORT'], 10) : 8080;
+  const port = resolveHealthCheckPort();
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {

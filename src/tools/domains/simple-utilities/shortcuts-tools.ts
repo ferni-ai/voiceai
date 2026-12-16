@@ -16,6 +16,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 import { refusedPlaceholder } from '../../../utils/placeholder-refusal.js';
+import { isSharedPlaceholderId } from '../../../utils/synthetic-user.js';
 import { handOff } from './shortcut-handoff.js';
 
 const log = getLogger();
@@ -33,7 +34,8 @@ interface CapabilityUsage {
 
 const usageAnalytics = new Map<string, Map<string, CapabilityUsage>>();
 
-export function trackCapabilityUsage(userId: string, toolId: string, success = true): void {
+export function trackCapabilityUsage(userId?: string, toolId = '', success = true): void {
+  if (!userId || isSharedPlaceholderId(userId)) return;
   if (!usageAnalytics.has(userId)) {
     usageAnalytics.set(userId, new Map());
   }
@@ -74,15 +76,13 @@ export function getRecentCapabilities(userId: string, limit = 5): CapabilityUsag
 }
 
 // Persist analytics to Firestore (async, fire-and-forget)
-async function persistAnalytics(userId: string): Promise<void> {
+async function persistAnalytics(userId?: string): Promise<void> {
+  if (refusedPlaceholder(userId, 'capability-analytics') || !userId) return; // #2651
+  const userUsage = usageAnalytics.get(userId);
+  if (!userUsage) return;
   try {
     const { getFirestoreStore } = await import('../../../memory/firestore-store.js');
-    const store = getFirestoreStore();
-    const db = await store.getDatabase();
-
-    const userUsage = usageAnalytics.get(userId);
-    if (!userUsage || refusedPlaceholder(userId, 'capability-analytics')) return; // #2651
-
+    const db = await getFirestoreStore().getDatabase();
     const data = Object.fromEntries(userUsage);
     await db
       .collection('bogle_users')
@@ -123,7 +123,7 @@ const quickAlarmDef: ToolDefinition = {
         log.info({ userId: ctx.userId, hasLabel: !!label, repeat }, 'Quick alarm shortcut');
 
         // Track usage
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickAlarm');
+        trackCapabilityUsage(ctx.userId, 'quickAlarm');
 
         // Parse time into HH:MM format
         const parsedTime = parseTimeString(time);
@@ -148,7 +148,7 @@ const quickAlarmDef: ToolDefinition = {
           });
 
           // Persist analytics
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
 
           return result;
         } catch (error) {
@@ -181,11 +181,11 @@ const quickTimerDef: ToolDefinition = {
         label: z.string().optional().describe('What the timer is for'),
       }),
       execute: async ({ duration, label }, opts) => {
-        log.info({ userId: ctx.userId, duration, hasLabel: !!label }, 'Quick timer shortcut');
-
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickTimer');
-
-        // Parse duration into minutes and seconds
+        log.info(
+          { userId: ctx.userId, durLen: duration.length, hasLabel: !!label },
+          'Quick timer shortcut'
+        );
+        trackCapabilityUsage(ctx.userId, 'quickTimer');
         const parsed = parseDuration(duration);
         if (!parsed) {
           return `I didn't understand that duration. Try "5 minutes", "30 seconds", or "2 hours".`;
@@ -206,7 +206,7 @@ const quickTimerDef: ToolDefinition = {
             opts
           );
 
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick timer failed');
@@ -241,9 +241,9 @@ const quickWeatherDef: ToolDefinition = {
         type: z.enum(['current', 'forecast', 'hourly']).optional().describe('Type of weather info'),
       }),
       execute: async ({ location, type }) => {
-        log.info({ userId: ctx.userId, location, type }, 'Quick weather shortcut');
+        log.info({ userId: ctx.userId, locLen: location?.length, type }, 'Quick weather shortcut');
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickWeather');
+        trackCapabilityUsage(ctx.userId, 'quickWeather');
 
         try {
           // Try to import weather tools
@@ -263,7 +263,7 @@ const quickWeatherDef: ToolDefinition = {
             forecastType: type || 'current',
           });
 
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick weather failed');
@@ -295,9 +295,9 @@ const quickMusicDef: ToolDefinition = {
         action: z.enum(['play', 'pause', 'skip', 'volume']).optional().default('play'),
       }),
       execute: async ({ query, action }) => {
-        log.info({ userId: ctx.userId, query, action }, 'Quick music shortcut');
+        log.info({ userId: ctx.userId, queryLen: query.length, action }, 'Quick music shortcut');
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickMusic');
+        trackCapabilityUsage(ctx.userId, 'quickMusic');
 
         try {
           // Try to import music tools
@@ -315,7 +315,7 @@ const quickMusicDef: ToolDefinition = {
             action,
           });
 
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick music failed');
@@ -368,9 +368,9 @@ const quickCalendarDef: ToolDefinition = {
         time: z.string().optional().describe('Start time for adding, HH:MM (24-hour)'),
       }),
       execute: async ({ action, date, event, time }) => {
-        log.info({ userId: ctx.userId, action, date, event, time }, 'Quick calendar shortcut');
+        log.info({ userId: ctx.userId, action, evLen: event?.length, hasDate: !!date }, 'Calendar');
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickCalendar');
+        trackCapabilityUsage(ctx.userId, 'quickCalendar');
 
         try {
           const toolId = quickCalendarTarget(action, date);
@@ -390,7 +390,7 @@ const quickCalendarDef: ToolDefinition = {
             .create(ctx)
             .execute(args, { toolCallId: 'quickCalendar-handoff', ctx: {} });
 
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick calendar failed');
@@ -422,9 +422,9 @@ const quickSmartHomeDef: ToolDefinition = {
         room: z.string().optional().describe('Which room, e.g., "living room", "bedroom"'),
       }),
       execute: async ({ command, room }) => {
-        log.info({ userId: ctx.userId, command, room }, 'Quick smart home shortcut');
+        log.info({ userId: ctx.userId, cmdLen: command.length, rLen: room?.length }, 'Quick home');
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickSmartHome');
+        trackCapabilityUsage(ctx.userId, 'quickSmartHome');
 
         try {
           const { getToolDefinitions } = await import('../smart-home/index.js');
@@ -456,7 +456,7 @@ const quickSmartHomeDef: ToolDefinition = {
             room: room || 'default',
           });
 
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick smart home failed');
@@ -489,7 +489,7 @@ const quickCallDef: ToolDefinition = {
       execute: async ({ contact, message }, opts) => {
         log.info({ userId: ctx.userId, messageLength: message?.length }, 'Quick call shortcut');
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickCall');
+        trackCapabilityUsage(ctx.userId, 'quickCall');
 
         try {
           const purpose = message ? `Pass on this message: ${message}` : `Check in with ${contact}`;
@@ -497,7 +497,7 @@ const quickCallDef: ToolDefinition = {
             contactQuery: contact,
             purpose,
           });
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick call failed');
@@ -530,11 +530,11 @@ const quickTextDef: ToolDefinition = {
       }),
       execute: async ({ contact, message }, opts) => {
         log.info(
-          { userId: ctx.userId, contact, messageLen: message.length },
-          'Quick text shortcut'
+          { userId: ctx.userId, cLen: contact.length, msgLen: message.length },
+          'Quick text'
         );
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickText');
+        trackCapabilityUsage(ctx.userId, 'quickText');
 
         try {
           const result = await handOff('quickText', ctx, contact, opts, {
@@ -543,7 +543,7 @@ const quickTextDef: ToolDefinition = {
             preferredChannel: 'text',
             customMessage: message,
           });
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick text failed');
@@ -578,7 +578,7 @@ const quickEmailDef: ToolDefinition = {
       execute: async ({ recipient, subject, body }, opts) => {
         log.info({ userId: ctx.userId, subjectLength: subject?.length }, 'Quick email shortcut');
 
-        trackCapabilityUsage(ctx.userId || 'anon', 'quickEmail');
+        trackCapabilityUsage(ctx.userId, 'quickEmail');
 
         try {
           const result = await handOff('quickEmail', ctx, recipient, opts, {
@@ -587,7 +587,7 @@ const quickEmailDef: ToolDefinition = {
             preferredChannel: 'email',
             customMessage: body,
           });
-          void persistAnalytics(ctx.userId || 'anon');
+          void persistAnalytics(ctx.userId);
           return result;
         } catch (error) {
           log.error({ error: String(error) }, 'Quick email failed');

@@ -55,7 +55,7 @@ vi.mock('../services/observability/index.js', () => ({
 }));
 
 import { handleObservabilityRoutes } from '../api/observability-routes.js';
-import { requireAuth, requireAdmin } from '../api/auth-middleware.js';
+import { requireAdmin } from '../api/auth-middleware.js';
 import {
   observabilityHub,
   llmHealthMetrics,
@@ -199,13 +199,13 @@ describe('Observability Routes', () => {
       expect(getWrittenData().status).toBe(204);
     });
 
-    it('should require auth for read operations', async () => {
+    it('should require admin auth for read operations', async () => {
       const req = createMockRequest({ url: '/api/observability' });
       const { res } = createMockResponse();
 
       await handleObservabilityRoutes(req, res, '/api/observability');
 
-      expect(requireAuth).toHaveBeenCalled();
+      expect(requireAdmin).toHaveBeenCalled();
     });
   });
 
