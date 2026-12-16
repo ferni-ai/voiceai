@@ -53,7 +53,10 @@ function getOAuthFirestore(): ReturnType<typeof getAdminFirestore> | null {
       if (isUnitTest) return null;
       throw new Error('Admin Firestore unavailable for OAuth state store');
     }
-    if (isUnitTest && db.constructor?.name === 'Firestore') {
+    if (
+      isUnitTest &&
+      (db.constructor?.name === 'Firestore' || typeof db.runTransaction !== 'function')
+    ) {
       return null;
     }
     return db;
