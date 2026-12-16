@@ -1,16 +1,24 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { describe, expect, it, vi } from 'vitest';
-import { handleKeepsakes, isKeepsakesRoute } from '../keepsakes-route.js';
+import { handleKeepsakes } from '../keepsakes-route.js';
 
 vi.mock('../auth-middleware.js', () => ({
   requireAuth: vi.fn(async () => ({ userId: 'u1', authMethod: 'firebase' })),
 }));
 
 describe('keepsakes-route', () => {
-  it('routes /api/keepsakes only when KEEPSAKE_ARTIFACTS is on', () => {
-    expect(isKeepsakesRoute('/api/keepsakes', {})).toBe(false);
-    expect(isKeepsakesRoute('/api/keepsakes', { KEEPSAKE_ARTIFACTS: 'on' })).toBe(true);
-    expect(isKeepsakesRoute('/api/other', { KEEPSAKE_ARTIFACTS: 'on' })).toBe(false);
+  it('routes /api/keepsakes only when KEEPSAKE_ARTIFACTS is on', async () => {
+    const req = { method: 'GET', url: '/api/keepsakes' } as unknown as IncomingMessage;
+    const res = { writeHead: vi.fn(), end: vi.fn() } as unknown as ServerResponse;
+    const deps = async () => ({
+      listCards: async () => [],
+      listLetters: async () => [],
+      forgottenMatcher: async () => () => false,
+    });
+    const on = { KEEPSAKE_ARTIFACTS: 'on' };
+    expect(await handleKeepsakes(req, res, '/api/keepsakes', { env: {}, deps })).toBe(false);
+    expect(await handleKeepsakes(req, res, '/api/keepsakes', { env: on, deps })).toBe(true);
+    expect(await handleKeepsakes(req, res, '/api/other', { env: on, deps })).toBe(false);
   });
 
   it('filters cards and monthly letters against forgotten topics via handleKeepsakes', async () => {

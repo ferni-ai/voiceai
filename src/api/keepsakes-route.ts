@@ -32,7 +32,7 @@ interface KeepsakesPayload {
   readonly asOf: string;
 }
 
-export function isKeepsakesRoute(pathname: string, env: Env = process.env): boolean {
+function isKeepsakesRoute(pathname: string, env: Env = process.env): boolean {
   return pathname === '/api/keepsakes' && flagOn('KEEPSAKE_ARTIFACTS', env);
 }
 
