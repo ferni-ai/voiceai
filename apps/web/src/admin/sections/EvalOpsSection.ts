@@ -490,22 +490,31 @@ function formatTimeAgo(date: Date): string {
   return `${Math.round(diff / 86400000)} days ago`;
 }
 
+interface RawFlaggedEvaluation {
+  id?: string;
+  personaId?: string;
+  lowestDimension?: string;
+  lowestScore?: number;
+  overallScore?: number;
+  details?: string;
+  timestamp?: string;
+}
+
 async function fetchFlaggedResponses(): Promise<FlaggedResponse[] | Unavailable> {
   const headers = await getAdminHeadersAsync();
-  const data = await loadJson<{ evaluations?: Array<Record<string, unknown>> }>(
+  const data = await loadJson<{ evaluations?: RawFlaggedEvaluation[] }>(
     fetch('/api/evalops/evaluations/flagged', { headers }),
     'flagged evaluations'
   );
   if (isUnavailable(data)) return data;
 
-  const evaluations = data.evaluations ?? [];
-  return evaluations.map((e: Record<string, unknown>) => ({
-    id: String(e.id ?? `eval-${Math.random().toString(36).slice(2)}`),
-    personaId: String(e.personaId ?? 'unknown'),
-    dimension: String(e.lowestDimension ?? 'Quality'),
+  return (data.evaluations ?? []).map((e) => ({
+    id: typeof e.id === 'string' ? e.id : `eval-${Math.random().toString(36).slice(2)}`,
+    personaId: typeof e.personaId === 'string' ? e.personaId : 'unknown',
+    dimension: typeof e.lowestDimension === 'string' ? e.lowestDimension : 'Quality',
     score: Number(e.lowestScore ?? e.overallScore ?? 0),
-    reason: String(e.details ?? 'Flagged for review'),
-    timestamp: e.timestamp ? formatTimeAgo(new Date(e.timestamp as string)) : 'recently',
+    reason: typeof e.details === 'string' ? e.details : 'Flagged for review',
+    timestamp: typeof e.timestamp === 'string' ? formatTimeAgo(new Date(e.timestamp)) : 'recently',
   }));
 }
 
