@@ -7,7 +7,9 @@
  *
  * @module api/user-contact
  */
+import { isGmailSendAsUserEnabledFor } from '../config/gmail-send-flag.js';
 import { getFirebaseUser } from '../services/identity/firebase-auth.js';
+import { getGmailSendAddress } from '../services/identity/gmail-send-as-user.js';
 import { toE164 } from '../services/outreach/checkin-replies.js';
 import {
   readOutreachConsent,
@@ -108,6 +110,15 @@ export async function dropPhoneChannels(userId: string): Promise<boolean> {
   if (!channels.some(isPhoneChannel)) return false;
   await writeOutreachConsent(userId, { channels: channels.filter((c) => !isPhoneChannel(c)) });
   return true;
+}
+
+export async function gmailSendStatusFor(
+  userId: string
+): Promise<{ available: boolean; connected: boolean; email: string | null }> {
+  const enabled = await isGmailSendAsUserEnabledFor(userId).catch(() => false);
+  if (!enabled) return { available: false, connected: false, email: null };
+  const email = await getGmailSendAddress(userId).catch(() => null);
+  return { available: true, connected: Boolean(email), email };
 }
 
 export async function verifiedPhoneFor(auth: AuthContext): Promise<string | null> {
