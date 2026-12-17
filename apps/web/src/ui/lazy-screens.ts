@@ -392,9 +392,13 @@ export async function openOnboarding(): Promise<void> {
 }
 
 export async function maybeStartOnboarding(): Promise<void> {
-  const m = await import('./onboarding.ui.js');
-  initOnce('onboarding', m.initOnboardingUI);
-  m.startOnboardingIfNeeded();
+  try {
+    const m = await import('./onboarding.ui.js');
+    initOnce('onboarding', m.initOnboardingUI);
+    m.startOnboardingIfNeeded();
+  } catch (error) {
+    log.warn('Failed to load onboarding:', error);
+  }
 }
 
 export async function openTeamInsights(): Promise<void> {

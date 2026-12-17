@@ -258,18 +258,34 @@ type PanelMethodsMod = typeof import('./app/panel-methods.js');
 
 let dataHandlersPromise: Promise<DataMessageHandlersMod> | null = null;
 const loadDataHandlers = (): Promise<DataMessageHandlersMod> =>
-  (dataHandlersPromise ??= import('./app/data-message-handlers.js'));
+  (dataHandlersPromise ??= import('./app/data-message-handlers.js').catch((err) => {
+    dataHandlersPromise = null;
+    throw err;
+  }));
+
+const withDataHandlers = (fn: (m: DataMessageHandlersMod) => void, label: string): void => {
+  void loadDataHandlers()
+    .then(fn)
+    .catch((err) => log.warn(`Failed to ${label}:`, err));
+};
 
 let musicControllerMod: MusicControllerMod | null = null;
 let musicControllerPromise: Promise<MusicControllerMod> | null = null;
 const loadMusicController = (): Promise<MusicControllerMod> =>
-  (musicControllerPromise ??= import('./services/music-audio.controller.js').then((m) => {
-    musicControllerMod = m;
-    return m;
-  }));
+  (musicControllerPromise ??= import('./services/music-audio.controller.js')
+    .then((m) => {
+      musicControllerMod = m;
+      return m;
+    })
+    .catch((err) => {
+      musicControllerPromise = null;
+      throw err;
+    }));
 
 const openPanelMethod = (fn: (m: PanelMethodsMod) => unknown): void => {
-  void import('./app/panel-methods.js').then(fn);
+  void import('./app/panel-methods.js')
+    .then(fn)
+    .catch((err) => log.warn('Failed to open panel:', err));
 };
 
 // ============================================================================
@@ -282,11 +298,18 @@ const openPanelMethod = (fn: (m: PanelMethodsMod) => unknown): void => {
  */
 class VoiceAIApp {
   private isInitialized = false;
+  private disposed = false;
   private audioCleanup: (() => void) | null = null;
   private callOrchestrator = createCallOrchestrator();
   private lazyDisposers: Array<() => void> = [];
+  private deferredTimers = new Set<ReturnType<typeof setTimeout>>();
   private commandsPersonaId: string | null = null;
   private setCommandsPersonaFn: ((id: string) => void) | null = null;
+
+  private registerLazyDisposer(fn: () => void): void {
+    if (this.disposed) fn();
+    else this.lazyDisposers.push(fn);
+  }
 
   // 🎵 Track connection/handoff time to filter out system sounds (stingers)
 
@@ -317,6 +340,7 @@ class VoiceAIApp {
       log.warn('App already initialized');
       return;
     }
+    this.disposed = false;
 
     // Initialize crash reporter FIRST for comprehensive error capture
     try {
@@ -551,7 +575,7 @@ class VoiceAIApp {
 
     // Resolves once the agent is in the room; a 30s limit (or a tap) cancels it
     clearCallNotice();
-    void loadDataHandlers();
+    void loadDataHandlers().catch((err) => log.warn('Failed to preload data handlers:', err));
     const outcome = await connectWithTimeout(connectionService, { tapAt });
 
     if (!outcome.ok) {
@@ -969,9 +993,16 @@ class VoiceAIApp {
    */
   private deferredInit(name: string, delayMs: number, initFn: () => Promise<void>): void {
     const run = (): void => {
+      if (this.disposed) return;
       initFn().catch((error) => log.error(`Failed to initialize ${name} (deferred):`, error));
     };
-    if (!holdUntilFirstCall(name, run)) setTimeout(run, delayMs);
+    if (!holdUntilFirstCall(name, run)) {
+      const timer = setTimeout(() => {
+        this.deferredTimers.delete(timer);
+        run();
+      }, delayMs);
+      this.deferredTimers.add(timer);
+    }
   }
 
   /**
@@ -1042,7 +1073,7 @@ class VoiceAIApp {
       },
       startTurns: () => initAvatarTurns(),
       listen: (target, type, handler) => this.addTrackedListener(target, type, handler),
-      onDispose: (fn) => this.lazyDisposers.push(fn),
+      onDispose: (fn) => this.registerLazyDisposer(fn),
     });
     this.deferredInit('ConnectionQualityUI', 100, async () => {
       initConnectionQualityUI();
@@ -1050,15 +1081,17 @@ class VoiceAIApp {
     });
     this.deferredInit('MoodUI', 100, async () => {
       const { initMoodUI, moodUI } = await import('./ui/mood.ui.js');
+      if (this.disposed) return;
       initMoodUI();
-      this.lazyDisposers.push(() => moodUI.dispose());
+      this.registerLazyDisposer(() => moodUI.dispose());
     });
 
     // Premium features - load after 300ms (nice to have)
     this.deferredInit('AmbientSounds', 300, async () => {
       const { initAmbientSounds, dispose } = await import('./services/ambient-sounds.service.js');
+      if (this.disposed) return;
       initAmbientSounds();
-      this.lazyDisposers.push(dispose);
+      this.registerLazyDisposer(dispose);
     });
     this.deferredInit('BrandService', 300, async () => {
       const { initBrandService } = await import('./services/brand-service.js');
@@ -1101,19 +1134,22 @@ class VoiceAIApp {
     });
     this.deferredInit('RippleUI', 300, async () => {
       const { initRippleUI, rippleUI } = await import('./ui/ripple.ui.js');
+      if (this.disposed) return;
       initRippleUI();
-      this.lazyDisposers.push(() => rippleUI.dispose());
+      this.registerLazyDisposer(() => rippleUI.dispose());
     });
     this.deferredInit('MicroInteractionsUI', 300, async () => {
       const { initMicroInteractions, microInteractionsUI } =
         await import('./ui/micro-interactions.ui.js');
+      if (this.disposed) return;
       initMicroInteractions();
-      this.lazyDisposers.push(() => microInteractionsUI.dispose());
+      this.registerLazyDisposer(() => microInteractionsUI.dispose());
     });
     this.deferredInit('EasterEggsUI', 500, async () => {
       const { initEasterEggsUI, easterEggsUI } = await import('./ui/easter-eggs.ui.js');
+      if (this.disposed) return;
       initEasterEggsUI();
-      this.lazyDisposers.push(() => easterEggsUI.dispose());
+      this.registerLazyDisposer(() => easterEggsUI.dispose());
     });
     // 🎂 Ferni Birthday - special celebration on June 15
     this.deferredInit('FerniBirthdayUI', 500, async () => {
@@ -1191,66 +1227,67 @@ class VoiceAIApp {
     // 📱 Mobile features - load after 200ms on mobile only
     if (window.innerWidth <= 768) {
       this.deferredInit('MobileDelights', 200, async () => {
-        const { initMobileDelights, disposeMobileDelights } =
-          await import('./ui/mobile-delights.ui.js');
+        const { initMobileDelights, disposeMobileDelights } = await import('./ui/mobile-delights.ui.js');
         const { gesturesUI } = await import('./ui/gestures.ui.js');
+        if (this.disposed) return;
         initMobileDelights({
           onConnectRequest: () => {
-            if (appState.get('connection') === 'disconnected') {
-              void this.connect();
-            }
+            if (appState.get('connection') === 'disconnected') void this.connect();
           },
           onPersonaSwipe: (direction) => {
             const persona =
               direction === 'left' ? gesturesUI.getNextPersona() : gesturesUI.getPreviousPersona();
-            if (!persona) return; // No other unlocked persona to swipe to
+            if (!persona) return;
             this.selectPersona(persona);
             soundUI.play('switch');
           },
         });
-        this.lazyDisposers.push(disposeMobileDelights);
+        this.registerLazyDisposer(disposeMobileDelights);
       });
       this.deferredInit('MobileBottomSheet', 200, async () => {
-        const { initMobileBottomSheet, disposeMobileBottomSheet } =
-          await import('./ui/mobile-bottom-sheet.ui.js');
+        const { initMobileBottomSheet, disposeMobileBottomSheet } = await import('./ui/mobile-bottom-sheet.ui.js');
+        if (this.disposed) return;
         initMobileBottomSheet();
-        this.lazyDisposers.push(disposeMobileBottomSheet);
+        this.registerLazyDisposer(disposeMobileBottomSheet);
       });
     }
 
     // 🌨️ Weather Effects - load after 1 second (purely decorative)
     this.deferredInit('WeatherEffects', 1000, async () => {
       const { initWeatherEffects, dispose } = await import('./ui/weather-effects.ui.js');
+      if (this.disposed) return;
       initWeatherEffects();
-      this.lazyDisposers.push(dispose);
+      this.registerLazyDisposer(dispose);
     });
 
     // 🎭 Ferni Moments - load after 500ms
     this.deferredInit('FerniMoments', 500, async () => {
       const { initFerniMoments, dispose } = await import('./ui/ferni-moments.ui.js');
+      if (this.disposed) return;
       initFerniMoments();
-      this.lazyDisposers.push(dispose);
+      this.registerLazyDisposer(dispose);
     });
 
     // 🤲 Avatar Sidekicks - load after 550ms (expressive side icons)
     this.deferredInit('AvatarSidekicks', 550, async () => {
       const { avatarSidekicks, dispose } = await import('./ui/avatar-sidekicks.ui.js');
+      if (this.disposed) return;
       avatarSidekicks.init();
-      this.lazyDisposers.push(dispose);
+      this.registerLazyDisposer(dispose);
     });
 
     // 🎉 Ferni Milestones - load after 600ms
     this.deferredInit('FerniMilestones', 600, async () => {
       const { initFerniMilestones } = await import('./ui/ferni-milestones.ui.js');
-      initFerniMilestones();
+      if (!this.disposed) initFerniMilestones();
     });
 
     // 💚 Unified Indicator - load after 200ms (single smart avatar badge)
     this.deferredInit('UnifiedIndicator', 200, async () => {
-      const { initUnifiedIndicator, disposeUnifiedIndicator } =
-        await import('./ui/unified-indicator.ui.js');
+      const { initUnifiedIndicator, disposeUnifiedIndicator } = await import('./ui/unified-indicator.ui.js');
+      if (this.disposed) return;
       initUnifiedIndicator();
-      this.lazyDisposers.push(disposeUnifiedIndicator);
+      this.registerLazyDisposer(disposeUnifiedIndicator);
     });
 
     // 🎉 Celebration Service - load after 600ms
@@ -1270,10 +1307,10 @@ class VoiceAIApp {
 
     // 🌅 Mood Context - load after 400ms
     this.deferredInit('MoodContext', 400, async () => {
-      const { initMoodContext, disposeMoodContext } =
-        await import('./services/mood-context.service.js');
+      const { initMoodContext, disposeMoodContext } = await import('./services/mood-context.service.js');
+      if (this.disposed) return;
       initMoodContext();
-      this.lazyDisposers.push(disposeMoodContext);
+      this.registerLazyDisposer(disposeMoodContext);
     });
 
     // 🎬 Animation Orchestrator - load after 500ms
@@ -1621,11 +1658,13 @@ class VoiceAIApp {
           void Promise.all([
             import('./ui/integrations-settings.ui.js'),
             import('./app/integrations-callbacks.js'),
-          ]).then(([m, cb]) => {
-            m.getIntegrationsSettingsUI().initialize();
-            m.getIntegrationsSettingsUI().setCallbacks(cb.createIntegrationsCallbacks());
-            return m.showIntegrationsSettings();
-          }),
+          ])
+            .then(([m, cb]) => {
+              m.getIntegrationsSettingsUI().initialize();
+              m.getIntegrationsSettingsUI().setCallbacks(cb.createIntegrationsCallbacks());
+              return m.showIntegrationsSettings();
+            })
+            .catch((err) => log.warn('Failed to open connections settings:', err)),
         onContactsClick: () => void openYourPeople(),
         onGiftsClick: () => void openYourPeople(),
         onTogetherSessionsClick: () => void showGroupCoaching(),
@@ -2050,20 +2089,21 @@ class VoiceAIApp {
       import('./app/per-person-streams.js'),
     ]);
 
+    if (this.disposed) return;
     initFerniEQ();
     initHumanizationBridge();
     initProactiveOutreachUI();
     initTeamInsightsUI();
-    this.lazyDisposers.push(
-      disposeFerniEQ,
-      disposeHumanizationBridge,
-      disposeProactiveOutreachUI,
-      disposeTeamInsightsUI,
-      disposePerPersonStreams
-    );
+    this.registerLazyDisposer(disposeFerniEQ);
+    this.registerLazyDisposer(disposeHumanizationBridge);
+    this.registerLazyDisposer(disposeProactiveOutreachUI);
+    this.registerLazyDisposer(disposeTeamInsightsUI);
+    this.registerLazyDisposer(disposePerPersonStreams);
 
-    const { initVisualSystems } = await import('./app/visual-systems.js');
+    const { initVisualSystems, disposeVisualSystems } = await import('./app/visual-systems.js');
+    if (this.disposed) return;
     initVisualSystems(appState.get('activePersona').id);
+    this.registerLazyDisposer(disposeVisualSystems);
     startPerPersonStreams().catch((error) => log.warn('Per-person streams did not start', error));
 
     this.addTrackedListener(document, 'ferni:gentle-checkin', ((e: CustomEvent) => {
@@ -2129,10 +2169,11 @@ class VoiceAIApp {
       messageUI.setHelper(greeting);
 
       // 🌟 Transcendent: Recognition moment for returning users
-      void import('./systems/index.js').then((m) => {
-        m.handleMomentTrigger('recognition');
-        this.lazyDisposers.push(m.destroyTranscendentSystems);
-      });
+      void import('./systems/index.js')
+        .then((m) => {
+          if (!this.disposed) m.handleMomentTrigger('recognition');
+        })
+        .catch((err) => log.warn('Recognition moment failed:', err));
 
       // Check for streak milestone - only for returning users
       const streakMilestone = greetingUI.checkStreakMilestone();
@@ -2480,7 +2521,7 @@ class VoiceAIApp {
 
       onDataMessage: (message) => {
         this.callOrchestrator.onDataMessage(message);
-        void loadDataHandlers().then((m) => m.handleDataMessage(message));
+        withDataHandlers((m) => m.handleDataMessage(message), 'handle data message');
         statsUI.incrementMessages();
       },
 
@@ -2766,9 +2807,8 @@ class VoiceAIApp {
         }
       },
 
-      onEngagementTrigger: (trigger) => {
-        void loadDataHandlers().then((m) => m.handleEngagementTrigger(trigger));
-      },
+      onEngagementTrigger: (trigger) =>
+        withDataHandlers((m) => m.handleEngagementTrigger(trigger), 'handle engagement trigger'),
 
       onPredictionsUpdate: (predictions) => {
         // Update predictions UI
@@ -2874,6 +2914,10 @@ class VoiceAIApp {
    * Clean up resources.
    */
   dispose(): void {
+    this.disposed = true;
+    for (const timer of this.deferredTimers) clearTimeout(timer);
+    this.deferredTimers.clear();
+
     // Clean up audio
     if (this.audioCleanup) {
       this.audioCleanup();
