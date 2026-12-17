@@ -46,7 +46,7 @@ const motivationCoachingDef: ToolDefinition = {
           .optional(),
       }),
       execute: async ({ area, currentState }) => {
-        log.info({ agentId: ctx.agentId, area }, 'Providing motivation coaching');
+        log.info({ agentId: ctx.agentId, areaLen: area?.length }, 'Motivation coaching');
 
         let response = `**Finding Your Motivation**\n\n`;
 
@@ -110,7 +110,7 @@ const disciplineStrategyDef: ToolDefinition = {
         challenge: z.string().optional().describe('Main challenge with discipline'),
       }),
       execute: async ({ area, challenge }) => {
-        log.info({ agentId: ctx.agentId, area }, 'Building discipline strategy');
+        log.info({ agentId: ctx.agentId, areaLen: area?.length }, 'Discipline strategy');
 
         let response = `**Building Discipline**\n\n`;
 
@@ -171,7 +171,7 @@ const procrastinationSupportDef: ToolDefinition = {
         reason: z.string().optional().describe('Why procrastinating if known'),
       }),
       execute: async ({ task, reason }) => {
-        log.info({ agentId: ctx.agentId, task }, 'Providing procrastination support');
+        log.info({ agentId: ctx.agentId, taskLen: task?.length }, 'Procrastination support');
 
         let response = `**Understanding Your Procrastination**\n\n`;
 
@@ -237,7 +237,7 @@ const boundaryCoachingDef: ToolDefinition = {
         situation: z.string().optional().describe('Specific situation'),
       }),
       execute: async ({ relationship, situation }) => {
-        log.info({ agentId: ctx.agentId, relationship }, 'Providing boundary coaching');
+        log.info({ agentId: ctx.agentId, relLen: relationship?.length }, 'Boundary coaching');
 
         let response = `**Setting Healthy Boundaries**\n\n`;
 
@@ -302,7 +302,7 @@ const communicationStrategyDef: ToolDefinition = {
         challenge: z.string().optional().describe('Communication challenge'),
       }),
       execute: async ({ context, challenge }) => {
-        log.info({ agentId: ctx.agentId, context }, 'Developing communication strategy');
+        log.info({ agentId: ctx.agentId, ctxLen: context?.length }, 'Communication strategy');
 
         let response = `**Communication Strategy**\n\n`;
 
@@ -362,7 +362,7 @@ const conflictResolutionDef: ToolDefinition = {
         issue: z.string().optional().describe('Core issue'),
       }),
       execute: async ({ parties, issue }) => {
-        log.info({ agentId: ctx.agentId, parties }, 'Providing conflict resolution guidance');
+        log.info({ agentId: ctx.agentId, partiesLen: parties?.length }, 'Conflict guidance');
 
         let response = `**Navigating Conflict**\n\n`;
 
@@ -543,7 +543,7 @@ const addressPerfectionismDef: ToolDefinition = {
         area: z.string().optional().describe('Area where perfectionism shows up'),
       }),
       execute: async ({ area }) => {
-        log.info({ agentId: ctx.agentId, area }, 'Addressing perfectionism');
+        log.info({ agentId: ctx.agentId, areaLength: area?.length }, 'Addressing perfectionism');
 
         let response = `**Understanding Your Perfectionism**\n\n`;
 
@@ -751,7 +751,7 @@ const parentingSupportDef: ToolDefinition = {
         challenge: z.string().optional().describe('Parenting challenge'),
       }),
       execute: async ({ childAge, challenge }) => {
-        log.info({ agentId: ctx.agentId, childAge }, 'Providing parenting support');
+        log.info({ agentId: ctx.agentId, ageLen: childAge?.length }, 'Parenting support');
 
         let response = `**Parenting Support**\n\n`;
 
@@ -875,7 +875,7 @@ const habitCoachingDef: ToolDefinition = {
         habit: z.string().optional().describe('The habit in question'),
       }),
       execute: async ({ habitType, habit }) => {
-        log.info({ agentId: ctx.agentId, habitType, habit }, 'Providing habit coaching');
+        log.info({ agentId: ctx.agentId, habitType, habitLength: habit?.length }, 'Habit coaching');
 
         let response = `**Habit Coaching**\n\n`;
 
@@ -952,7 +952,7 @@ const sleepSupportDef: ToolDefinition = {
         currentPattern: z.string().optional().describe('Current sleep pattern'),
       }),
       execute: async ({ issue, currentPattern }) => {
-        log.info({ agentId: ctx.agentId, issue }, 'Providing sleep support');
+        log.info({ agentId: ctx.agentId, issueLength: issue?.length }, 'Providing sleep support');
 
         let response = `**Sleep Support**\n\n`;
 
@@ -1015,7 +1015,7 @@ const angerCoachingDef: ToolDefinition = {
         frequency: z.enum(['occasional', 'frequent', 'constant']).optional(),
       }),
       execute: async ({ trigger, frequency }) => {
-        log.info({ agentId: ctx.agentId, trigger }, 'Providing anger coaching');
+        log.info({ agentId: ctx.agentId, triggerLen: trigger?.length }, 'Anger coaching');
 
         let response = `**Understanding Your Anger**\n\n`;
 
@@ -1080,7 +1080,7 @@ const breakupSupportDef: ToolDefinition = {
         initiated: z.enum(['me', 'them', 'mutual']).optional(),
       }),
       execute: async ({ timeframe, initiated }) => {
-        log.info({ agentId: ctx.agentId, timeframe }, 'Providing breakup support');
+        log.info({ agentId: ctx.agentId, tfLen: timeframe?.length }, 'Breakup support');
 
         let response = `**Breakup Support**\n\n`;
 
@@ -1145,7 +1145,7 @@ const datingAdviceDef: ToolDefinition = {
         concern: z.string().optional().describe('Specific concern'),
       }),
       execute: async ({ situation, concern }) => {
-        log.info({ agentId: ctx.agentId, situation }, 'Providing dating advice');
+        log.info({ agentId: ctx.agentId, sitLength: situation?.length }, 'Providing dating advice');
 
         let response = `**Dating Guidance**\n\n`;
 
@@ -1207,7 +1207,7 @@ const datingAppStrategyDef: ToolDefinition = {
         challenge: z.string().optional().describe('Main challenge'),
       }),
       execute: async ({ app, challenge }) => {
-        log.info({ agentId: ctx.agentId, app }, 'Providing dating app strategy');
+        log.info({ agentId: ctx.agentId, appLength: app?.length }, 'Providing dating app strategy');
 
         let response = `**Dating App Strategy**\n\n`;
 

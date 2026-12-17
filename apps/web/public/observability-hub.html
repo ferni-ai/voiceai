@@ -823,8 +823,8 @@
                 <span class="metric-value" aria-live="polite">${data.errors?.errorsLastHour || 0}</span>
               </div>
               <div class="metric-item">
-                <span class="metric-label">Cost (1h)</span>
-                <span class="metric-value" aria-live="polite">${formatCurrency(data.cost?.costLastHour || 0)}</span>
+                <span class="metric-label">Cost/h (24h avg)</span>
+                <span class="metric-value" aria-live="polite">${formatCurrency(data.cost?.currentBurnRatePerHour || 0)}</span>
               </div>
             </div>
           </div>
@@ -857,9 +857,9 @@
           ], 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20')}
 
           ${renderHealthCard('Cost Tracking', 'cost', data.costHealth, '/cost-dashboard.html', [
-            { label: 'Total Cost', value: formatCurrency(data.cost?.totalCost || 0) },
-            { label: 'Per Session', value: formatCurrency(data.cost?.costPerSession || 0) },
-            { label: 'Projected Mo.', value: formatCurrency(data.cost?.projectedMonthlyCost || 0) },
+            { label: 'This Month', value: formatCurrency(data.cost?.costThisMonth || 0) },
+            { label: 'Per Conversation', value: formatCurrency(data.cost?.avgCostPerConversation || 0) },
+            { label: 'Projected Mo.', value: formatCurrency(data.cost?.projectedMonthCost || 0) },
           ], 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6')}
 
           ${renderHealthCard('Errors', 'error', data.errorHealth, '#', [
