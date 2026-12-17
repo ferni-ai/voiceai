@@ -100,6 +100,7 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let sensorConsent: SensorPackConsentStore
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
@@ -196,6 +197,7 @@ final class AppModel {
     func afterDeletion(uid: String?) {
         if let uid {
             consent.forget(uid: uid)
+            sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
@@ -325,13 +327,17 @@ final class AppModel {
             }
             return
         }
-        if let uid { consent.forget(uid: uid) }
+        if let uid {
+            consent.forget(uid: uid)
+            sensorConsent.forget(uid: uid)
+        }
         forgetPerson()
     }
 
     /// Every per-person store follows the signed-in account.
     func accountChanged(from old: String?, to uid: String?) {
         consent.use(uid: uid)
+        sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
@@ -377,6 +383,16 @@ final class AppModel {
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
+        let localAPI = api
+        sensorConsent = SensorPackConsentStore(
+            sensorPackFlag: { SensorPackGate.isSensorPackEnabled() },
+            visionFlag: { SensorPackGate.isLiveKitVisionEnabled() },
+            purgeHandler: { feed in
+                if feed == .health {
+                    _ = try await localAPI.data("/api/ambient-mode/sensors/w7-health", method: "DELETE")
+                }
+            }
+        )
         homeLine = HomeLineStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
@@ -447,5 +463,22 @@ final class AppModel {
             guard let self else { return }
             self.talk(to: self.team.chosen)
         }
+        #if FERNI_SENSOR_PACK
+        if let existing = Self.actionButtonObserver {
+            NotificationCenter.default.removeObserver(existing)
+        }
+        Self.actionButtonObserver = NotificationCenter.default.addObserver(
+            forName: .ferniActionButtonMemoRequested, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, SensorPackGate.isSensorPackEnabled() else { return }
+                self.talk(to: self.team.chosen)
+            }
+        }
+        #endif
     }
+
+    #if FERNI_SENSOR_PACK
+    private static var actionButtonObserver: (any NSObjectProtocol)?
+    #endif
 }
