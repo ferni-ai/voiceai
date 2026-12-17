@@ -56,6 +56,35 @@ export {
 export { type ValueDomain } from './values-coaching.js';
 
 // ============================================================================
+// SUBCONSCIOUS STRATEGIST & OUTCOME-ADAPTIVE COACHING
+// ============================================================================
+
+export {
+  renderStrategistBrief,
+  runSubconsciousStrategist,
+  type CoachingHypothesis,
+  type DeepReasoningPort,
+  type HypothesisKind,
+  type StrategistBrief,
+  type StrategistInput,
+} from './subconscious-strategist.js';
+
+export {
+  recordCoachingMoveOutcome,
+  selectCoachingStance,
+  type AdaptiveCoachProfile,
+  type CoachingMove,
+  type MoveOutcome,
+  type TurnCoachingState,
+} from './outcome-adaptive-coach.js';
+
+// ============================================================================
+// MAGIC FIRST CALL
+// ============================================================================
+
+export { buildFirstCallDirection, type FirstCallState } from './magic-first-call.js';
+
+// ============================================================================
 // UNIFIED API
 // ============================================================================
 

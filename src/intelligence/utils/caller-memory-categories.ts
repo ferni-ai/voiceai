@@ -78,6 +78,8 @@ const CALLER_MEMORY_CATEGORIES: ReadonlySet<string> = new Set([
   'wellbeing',
   'better_than_human',
   'persona-coaching',
+  'subconscious_strategist',
+  'outcome_adaptive_coach',
 ]);
 
 /** Category prefixes whose content carries stored caller memory, or whose source is unconfirmed. */
