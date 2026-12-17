@@ -40,7 +40,7 @@ interface StorageWriteAppendReply {
 
 type StorageWriteHttpSender = (
   url: string,
-  payload: { readonly rows: readonly Record<string, unknown>[]; readonly traceId?: string },
+  payload: { readonly rows: ReadonlyArray<Record<string, unknown>>; readonly traceId?: string },
   timeoutMs: number
 ) => Promise<StorageWriteAppendReply>;
 
@@ -64,7 +64,7 @@ function defaultStreamUrl(projectId: string, dataset: string, table: BqTable): s
  * and serialized byte-size caps.
  */
 function chunkRowsForStorageWrite(
-  rows: readonly Record<string, unknown>[],
+  rows: ReadonlyArray<Record<string, unknown>>,
   maxRows = MAX_ROWS_PER_APPEND,
   maxBytes = MAX_BYTES_PER_APPEND
 ): Array<Array<Record<string, unknown>>> {
@@ -97,11 +97,48 @@ function isRetryableStatus(error: unknown): boolean {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
+/** Row errors from a reply, or none when the reply carries no array of them. */
+function rowErrorsOf(reply: StorageWriteAppendReply | undefined): readonly StorageWriteRowError[] {
+  const rowErrors: unknown = reply?.rowErrors;
+  return Array.isArray(rowErrors) ? (rowErrors as readonly StorageWriteRowError[]) : [];
+}
+
+interface RetryPolicy {
+  readonly maxRetries: number;
+  readonly baseBackoffMs: number;
+}
+
+type AttemptOutcome = { readonly sent: true } | { readonly sent: false; readonly error: unknown };
+
+/**
+ * Run one append, retrying transient failures with exponential backoff.
+ * Attempts are sequential by design: each retry depends on the previous
+ * attempt's outcome, so this recurses instead of looping over awaits.
+ */
+async function attemptWithRetry(
+  append: () => Promise<void>,
+  policy: RetryPolicy,
+  attempt = 0,
+  lastError: unknown = null
+): Promise<AttemptOutcome> {
+  if (attempt > policy.maxRetries) return { sent: false, error: lastError };
+  try {
+    await append();
+    return { sent: true };
+  } catch (err) {
+    if (!isRetryableStatus(err) || attempt === policy.maxRetries) {
+      return { sent: false, error: err };
+    }
+    await sleep(policy.baseBackoffMs * 2 ** attempt, undefined, { ref: false });
+    return attemptWithRetry(append, policy, attempt + 1, err);
+  }
+}
+
 let cachedAuthClient: Promise<AuthClient> | null = null;
 
 async function defaultHttpSender(
   url: string,
-  payload: { readonly rows: readonly Record<string, unknown>[]; readonly traceId?: string },
+  payload: { readonly rows: ReadonlyArray<Record<string, unknown>>; readonly traceId?: string },
   timeoutMs: number
 ): Promise<StorageWriteAppendReply> {
   cachedAuthClient ??= import('google-auth-library')
@@ -134,8 +171,10 @@ function createBqStorageWriteTransport(options: StorageWriteTransportOptions = {
   const dataset = options.dataset ?? 'ferni_events';
   const maxRows = options.maxRowsPerAppend ?? MAX_ROWS_PER_APPEND;
   const maxBytes = options.maxBytesPerAppend ?? MAX_BYTES_PER_APPEND;
-  const maxRetries = options.maxRetries ?? MAX_RETRIES;
-  const baseBackoffMs = options.baseBackoffMs ?? BASE_BACKOFF_MS;
+  const policy: RetryPolicy = {
+    maxRetries: options.maxRetries ?? MAX_RETRIES,
+    baseBackoffMs: options.baseBackoffMs ?? BASE_BACKOFF_MS,
+  };
   const sender = options.sender ?? defaultHttpSender;
 
   return async (table, rows) => {
@@ -144,36 +183,30 @@ function createBqStorageWriteTransport(options: StorageWriteTransportOptions = {
     const url = defaultStreamUrl(projectId, dataset, table);
     const chunks = chunkRowsForStorageWrite(rows, maxRows, maxBytes);
     const insertErrors: Array<{ index: number; errors: Array<{ reason: string }> }> = [];
-    let rowOffset = 0;
 
-    for (const chunk of chunks) {
-      let attempt = 0;
-      let sent = false;
-      let lastError: unknown = null;
-
-      while (attempt <= maxRetries && !sent) {
-        try {
-          const reply = await sender(url, { rows: chunk }, REQUEST_TIMEOUT_MS);
-          if (Array.isArray(reply?.rowErrors) && reply.rowErrors.length > 0) {
-            for (const rowErr of reply.rowErrors) {
-              insertErrors.push({
-                index: rowOffset + rowErr.rowIndex,
-                errors: [{ reason: rowErr.code ?? 'storage_write_rejected' }],
-              });
-            }
-          }
-          sent = true;
-        } catch (err) {
-          lastError = err;
-          if (!isRetryableStatus(err) || attempt === maxRetries) {
-            break;
-          }
-          await sleep(baseBackoffMs * 2 ** attempt, undefined, { ref: false });
-          attempt += 1;
-        }
+    const appendChunk = async (
+      chunk: ReadonlyArray<Record<string, unknown>>,
+      rowOffset: number
+    ): Promise<void> => {
+      const reply = await sender(url, { rows: chunk }, REQUEST_TIMEOUT_MS);
+      for (const rowErr of rowErrorsOf(reply)) {
+        insertErrors.push({
+          index: rowOffset + rowErr.rowIndex,
+          errors: [{ reason: rowErr.code ?? 'storage_write_rejected' }],
+        });
       }
+    };
 
-      if (!sent) {
+    // Chunks go out strictly in order: row error indexes are offsets into
+    // `rows`, and a failed chunk hands every row from its offset onward to
+    // the fallback. So this recurses chunk by chunk rather than Promise.all.
+    const appendFrom = async (chunkIndex: number, rowOffset: number): ReturnType<BqTransport> => {
+      if (chunkIndex >= chunks.length) {
+        return insertErrors.length > 0 ? { insertErrors } : {};
+      }
+      const chunk = chunks[chunkIndex];
+      const outcome = await attemptWithRetry(async () => appendChunk(chunk, rowOffset), policy);
+      if (!outcome.sent) {
         if (options.fallback) {
           log.warn(
             { table, chunkSize: chunk.length },
@@ -181,13 +214,12 @@ function createBqStorageWriteTransport(options: StorageWriteTransportOptions = {
           );
           return options.fallback(table, rows.slice(rowOffset));
         }
-        throw lastError;
+        throw outcome.error;
       }
+      return appendFrom(chunkIndex + 1, rowOffset + chunk.length);
+    };
 
-      rowOffset += chunk.length;
-    }
-
-    return insertErrors.length > 0 ? { insertErrors } : {};
+    return appendFrom(0, 0);
   };
 }
 

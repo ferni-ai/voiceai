@@ -13,7 +13,7 @@ describe('bq-storage-write-transport', () => {
     const calls: Array<{ url: string; count: number }> = [];
     let attempt = 0;
     const sender = vi.fn(
-      async (url: string, payload: { readonly rows: readonly Record<string, unknown>[] }) => {
+      async (url: string, payload: { readonly rows: ReadonlyArray<Record<string, unknown>> }) => {
         calls.push({ url, count: payload.rows.length });
         attempt += 1;
         if (attempt === 1) {
@@ -57,7 +57,7 @@ describe('bq-storage-write-transport', () => {
   it('chunks rows by serialized byte budget as well as row count', async () => {
     const sizes: number[] = [];
     const sender = vi.fn(
-      async (_url: string, payload: { readonly rows: readonly Record<string, unknown>[] }) => {
+      async (_url: string, payload: { readonly rows: ReadonlyArray<Record<string, unknown>> }) => {
         sizes.push(payload.rows.length);
         return {};
       }
