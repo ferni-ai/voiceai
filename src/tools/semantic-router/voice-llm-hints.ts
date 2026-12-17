@@ -29,14 +29,6 @@ function isTelephonyTool(toolId?: string): boolean {
     : false;
 }
 
-export function getTimeOfDay(): string {
-  const hour = new Date().getHours();
-  if (hour < 6) return 'night';
-  if (hour < 12) return 'morning';
-  if (hour < 18) return 'afternoon';
-  return 'evening';
-}
-
 /**
  * Generate a hint for the LLM based on routing result.
  * Explicitly tells the LLM NOT to pretend to execute tools or fabricate outcomes,

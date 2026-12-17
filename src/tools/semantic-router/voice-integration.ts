@@ -46,7 +46,7 @@ import {
   readToolFeedbackStats,
   recordFeedbackOutcome,
 } from './voice-feedback-loop.js';
-import { detectMissedToolIntent, generateLLMHint, getTimeOfDay } from './voice-llm-hints.js';
+import { detectMissedToolIntent, generateLLMHint } from './voice-llm-hints.js';
 import type {
   RouterMetrics,
   ToolExecutionOutcome,
@@ -202,6 +202,14 @@ async function executeDirectAction(
     routingExplanation,
     spokenExplanation: routingExplanation.userFriendlyExplanation,
   };
+}
+
+function getTimeOfDay(): string {
+  const hour = new Date().getHours();
+  if (hour < 6) return 'night';
+  if (hour < 12) return 'morning';
+  if (hour < 18) return 'afternoon';
+  return 'evening';
 }
 
 /** Route user input through the semantic router before sending to the LLM. */
