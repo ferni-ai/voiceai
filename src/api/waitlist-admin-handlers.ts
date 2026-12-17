@@ -4,6 +4,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
+import { sendJsonResponse } from './helpers.js';
 
 const log = createLogger({ module: 'waitlist-routes' });
 
@@ -16,11 +17,6 @@ export const VALID_WAITLIST_SOURCES: WaitlistSource[] = [
   'feature',
   'newsletter',
 ];
-
-function sendJson(res: ServerResponse, status: number, data: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(data));
-}
 
 export async function handleAdminList(
   req: IncomingMessage,
@@ -63,7 +59,7 @@ export async function handleAdminList(
     const total = countSnapshot.data().count;
 
     log.info('Admin fetched waitlist', { count: entries.length, total, source });
-    sendJson(res, 200, {
+    sendJsonResponse(res, 200, {
       entries,
       total,
       limit,
@@ -73,7 +69,7 @@ export async function handleAdminList(
     return true;
   } catch (error) {
     log.error('Failed to fetch waitlist', { error });
-    sendJson(res, 500, { error: 'Failed to fetch waitlist' });
+    sendJsonResponse(res, 500, { error: 'Failed to fetch waitlist' });
     return true;
   }
 }
@@ -124,7 +120,7 @@ export async function handleAdminStats(
     });
 
     log.info('Admin fetched waitlist stats', { total, last7Days: recentSnapshot.size });
-    sendJson(res, 200, {
+    sendJsonResponse(res, 200, {
       total,
       last7Days: recentSnapshot.size,
       byDay,
@@ -135,7 +131,7 @@ export async function handleAdminStats(
     return true;
   } catch (error) {
     log.error('Failed to fetch waitlist stats', { error });
-    sendJson(res, 500, { error: 'Failed to fetch stats' });
+    sendJsonResponse(res, 500, { error: 'Failed to fetch stats' });
     return true;
   }
 }
@@ -177,7 +173,7 @@ export async function handleAdminExport(
     return true;
   } catch (error) {
     log.error('Failed to export waitlist', { error });
-    sendJson(res, 500, { error: 'Failed to export' });
+    sendJsonResponse(res, 500, { error: 'Failed to export' });
     return true;
   }
 }

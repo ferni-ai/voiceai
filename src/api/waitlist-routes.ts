@@ -25,7 +25,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { waitlistRateLimit } from './waitlist-rate-limits.js';
-import { handleCorsPreflightIfNeeded, parseBody } from './helpers.js';
+import { handleCorsPreflightIfNeeded, parseBody, sendJsonResponse } from './helpers.js';
 import { grantAccess, grantFoundingMember, waitlistGateOn } from './open-access.js';
 import { activeGrantAdmits, isAdminEmail, isAdmitted } from './admission.js';
 import { admittedEntryStands, approvalLapses } from './access-grant-standing.js';
@@ -109,11 +109,6 @@ function hashEmail(email: string): string {
   const [local, domain] = email.split('@');
   if (!local || !domain) return '***@***';
   return `${local.slice(0, 2)}***@${domain}`;
-}
-
-function sendJson(res: ServerResponse, status: number, data: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(data));
 }
 
 // ============================================================================
@@ -217,11 +212,11 @@ export async function handleWaitlistRoutes(
     }
 
     // Route not found
-    sendJson(res, 404, { error: 'Not found' });
+    sendJsonResponse(res, 404, { error: 'Not found' });
     return true;
   } catch (error) {
     log.error('Error handling waitlist route', { error, pathname });
-    sendJson(res, 500, { error: 'Internal server error' });
+    sendJsonResponse(res, 500, { error: 'Internal server error' });
     return true;
   }
 }
@@ -237,11 +232,11 @@ async function handleSignup(req: IncomingMessage, res: ServerResponse): Promise<
   const body = await parseBody<{ email?: string; phone?: string; source?: string }>(req);
 
   if (!body || !isValidEmail(body.email)) {
-    sendJson(res, 400, { error: 'Valid email is required' });
+    sendJsonResponse(res, 400, { error: 'Valid email is required' });
     return true;
   }
   if (isDisposableEmail(body.email)) {
-    sendJson(res, 400, { error: 'disposable_email', message: 'Use an inbox you’ll keep, so we can reach you.' }); // prettier-ignore
+    sendJsonResponse(res, 400, { error: 'disposable_email', message: 'Use an inbox you’ll keep, so we can reach you.' }); // prettier-ignore
     return true;
   }
 
@@ -293,21 +288,21 @@ async function handleSignup(req: IncomingMessage, res: ServerResponse): Promise<
           log.warn({ error: String(err) }, 'Failed to send newsletter welcome email');
         });
 
-      sendJson(res, 200, {
+      sendJsonResponse(res, 200, {
         success: true,
         message: "You're subscribed! Check your inbox for a welcome email.",
       });
       return true;
     }
 
-    sendJson(res, 200, {
+    sendJsonResponse(res, 200, {
       success: true,
       message: "You're on the list! We'll be in touch soon.",
     });
     return true;
   } catch (error) {
     log.error('Failed to record waitlist signup', { error });
-    sendJson(res, 500, { error: 'Failed to save signup' });
+    sendJsonResponse(res, 500, { error: 'Failed to save signup' });
     return true;
   }
 }
@@ -319,7 +314,7 @@ async function handleFeatureVote(req: IncomingMessage, res: ServerResponse): Pro
   const body = await parseBody<{ featureId?: string; email?: string }>(req);
 
   if (!body || typeof body.featureId !== 'string' || !body.featureId.trim()) {
-    sendJson(res, 400, { error: 'Feature ID is required' });
+    sendJsonResponse(res, 400, { error: 'Feature ID is required' });
     return true;
   }
 
@@ -368,7 +363,7 @@ async function handleFeatureVote(req: IncomingMessage, res: ServerResponse): Pro
 
     log.info('Feature vote recorded', { featureId, votes });
 
-    sendJson(res, 200, {
+    sendJsonResponse(res, 200, {
       success: true,
       votes,
       message: 'Thanks for your interest!',
@@ -376,7 +371,7 @@ async function handleFeatureVote(req: IncomingMessage, res: ServerResponse): Pro
     return true;
   } catch (error) {
     log.error('Failed to record feature vote', { error, featureId });
-    sendJson(res, 500, { error: 'Failed to save vote' });
+    sendJsonResponse(res, 500, { error: 'Failed to save vote' });
     return true;
   }
 }
@@ -386,7 +381,7 @@ async function handleFeatureVote(req: IncomingMessage, res: ServerResponse): Pro
  */
 async function handleGetVotes(res: ServerResponse, featureId: string): Promise<boolean> {
   if (!featureId) {
-    sendJson(res, 400, { error: 'Feature ID is required' });
+    sendJsonResponse(res, 400, { error: 'Feature ID is required' });
     return true;
   }
 
@@ -397,11 +392,11 @@ async function handleGetVotes(res: ServerResponse, featureId: string): Promise<b
     const doc = await db.collection('roadmap_feature_stats').doc(featureId).get();
     const votes = doc.exists ? doc.data()?.votes || 0 : 0;
 
-    sendJson(res, 200, { featureId, votes });
+    sendJsonResponse(res, 200, { featureId, votes });
     return true;
   } catch (error) {
     log.error('Failed to get vote count', { error, featureId });
-    sendJson(res, 500, { error: 'Failed to get votes' });
+    sendJsonResponse(res, 500, { error: 'Failed to get votes' });
     return true;
   }
 }
@@ -417,7 +412,7 @@ async function handleGetVotes(res: ServerResponse, featureId: string): Promise<b
 async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
-    sendJson(res, 401, { error: 'Missing authorization token' });
+    sendJsonResponse(res, 401, { error: 'Missing authorization token' });
     return true;
   }
 
@@ -442,7 +437,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
 
     if (!email) {
       log.warn({ uid: decodedToken.uid }, 'User signed in without email');
-      sendJson(res, 200, {
+      sendJsonResponse(res, 200, {
         approved: false,
         status: 'no_email',
         message: 'Please sign in with an account that has an email address.',
@@ -453,7 +448,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
     // Everything below trusts the email; an email/password account can claim anyone's.
     if (decodedToken.email_verified !== true) {
       log.warn({ uid: decodedToken.uid }, 'Access check with an unverified email');
-      sendJson(res, 200, {
+      sendJsonResponse(res, 200, {
         approved: false,
         status: 'unverified_email',
         message: 'Verify your email address, then sign in again.',
@@ -466,7 +461,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
     // =========================================================================
     if (isAdminEmail(email)) {
       log.info({ email: hashEmail(email) }, '👑 Admin bypass - auto-approved');
-      sendJson(res, 200, {
+      sendJsonResponse(res, 200, {
         approved: true,
         status: 'approved',
         tier: 'partner',
@@ -490,7 +485,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
       const profile = profileDoc.data();
       if (await activeGrantAdmits(profile?.subscription, who)) {
         log.info({ email: hashEmail(email) }, 'User has active subscription');
-        sendJson(res, 200, {
+        sendJsonResponse(res, 200, {
           approved: true,
           status: 'approved',
           tier: profile?.subscription.tier || 'friend',
@@ -512,7 +507,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
       const bogleProfile = bogleQuery.docs[0].data();
       if (await activeGrantAdmits(bogleProfile?.subscription, who)) {
         log.info({ email: hashEmail(email) }, 'User has active subscription in bogle_users');
-        sendJson(res, 200, {
+        sendJsonResponse(res, 200, {
           approved: true,
           status: 'approved',
           tier: bogleProfile.subscription.tier || 'friend',
@@ -538,7 +533,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
         await waitlistRef.set({ status: 'joined', signedInAt: new Date() }, { merge: true });
       }
       log.info({ email: hashEmail(email), foundingWave }, 'Admitted waitlist user let in as a founding member'); // prettier-ignore
-      sendJson(res, 200, { approved: true, status: 'approved', tier: 'free', email, referralCode, foundingMember: true, foundingWave }); // prettier-ignore
+      sendJsonResponse(res, 200, { approved: true, status: 'approved', tier: 'free', email, referralCode, foundingMember: true, foundingWave }); // prettier-ignore
       return true;
     }
 
@@ -555,7 +550,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
           { merge: true }
         );
       log.info({ email: hashEmail(email) }, 'Signed-in user let in on the free tier');
-      sendJson(res, 200, { approved: true, status: 'approved', tier: 'free', email, referralCode });
+      sendJsonResponse(res, 200, { approved: true, status: 'approved', tier: 'free', email, referralCode }); // prettier-ignore
       return true;
     }
 
@@ -563,7 +558,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
     await reopenLapsedApproval(db, waitlistRef, waitlisted, who); // DURABLE_ACCESS_GRANTS: reason ended
     await addSigninToWaitlist(email, offeredReferral(req), decodedToken.uid);
     log.info({ email: hashEmail(email), existed: waitlistDoc.exists }, 'Signed-in user waiting in line'); // prettier-ignore
-    sendJson(res, 200, {
+    sendJsonResponse(res, 200, {
       approved: false,
       status: 'pending',
       email,
@@ -574,7 +569,7 @@ async function handleCheckAccess(req: IncomingMessage, res: ServerResponse): Pro
     return true;
   } catch (error) {
     log.error('Failed to check access', { error });
-    sendJson(res, tokenCheckStatus(error, 500), { error: 'Failed to verify access' });
+    sendJsonResponse(res, tokenCheckStatus(error, 500), { error: 'Failed to verify access' });
     return true;
   }
 }
@@ -655,7 +650,7 @@ async function handleManualApproval(req: IncomingMessage, res: ServerResponse): 
   const body = await parseBody<{ email?: string }>(req);
 
   if (!body || !isValidEmail(body.email)) {
-    sendJson(res, 400, { error: 'Valid email is required' });
+    sendJsonResponse(res, 400, { error: 'Valid email is required' });
     return true;
   }
 
@@ -664,19 +659,19 @@ async function handleManualApproval(req: IncomingMessage, res: ServerResponse): 
 
     if (result.success) {
       log.info({ email: hashEmail(body.email) }, 'User approved via admin API');
-      sendJson(res, 200, {
+      sendJsonResponse(res, 200, {
         success: true,
         message: `${body.email} has been approved and granted access`,
         welcomeCallScheduled: !!result.phone,
       });
     } else {
-      sendJson(res, 400, { error: result.error || 'Failed to approve user' });
+      sendJsonResponse(res, 400, { error: result.error || 'Failed to approve user' });
     }
 
     return true;
   } catch (error) {
     log.error('Failed to approve user via API', { error });
-    sendJson(res, 500, { error: 'Failed to approve user' });
+    sendJsonResponse(res, 500, { error: 'Failed to approve user' });
     return true;
   }
 }
