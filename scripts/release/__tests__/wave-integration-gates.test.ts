@@ -1,13 +1,28 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ReleaseTrainManifest } from '../release-train-schema.ts';
+import {
+  linkHostNodeModules,
+  syncGeneratedListsInWorktree,
+  unlinkHostNodeModules,
+} from '../wave-ephemeral-worktree.ts';
 import { runFlagsDumpGate } from '../wave-flag-gate.ts';
 import { runWaveIntegrationCheck } from '../wave-integration-check.ts';
+import { runDefaultGate } from '../wave-integration-gates.ts';
 
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync('git', args, {
@@ -216,5 +231,99 @@ describe('wave-integration-gates: autonomy-lanes verdict & flags:dump determinis
     const valid = runFlagsDumpGate(makeCtx(validDir), scripts);
     expect(valid.status).toBe('passed');
     expect(valid.summary).toContain('3 flags');
+  });
+
+  it('links root and workspace node_modules symlinks and unlinks them cleanly', () => {
+    const srcRepo = makeTempDir('sre-nm-src-');
+    const wtDir = makeTempDir('sre-nm-wt-');
+    dirsToClean.push(srcRepo, wtDir);
+
+    mkdirSync(join(srcRepo, 'node_modules'), { recursive: true });
+    mkdirSync(join(srcRepo, 'apps', 'web', 'node_modules'), { recursive: true });
+    mkdirSync(join(srcRepo, 'packages', 'shared', 'node_modules'), { recursive: true });
+    mkdirSync(join(wtDir, 'apps', 'web'), { recursive: true });
+    mkdirSync(join(wtDir, 'packages', 'shared'), { recursive: true });
+
+    const handle = { tempParent: wtDir, worktreeDir: wtDir, linkedPaths: [] as string[] };
+    linkHostNodeModules(srcRepo, handle);
+
+    expect(lstatSync(join(wtDir, 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(wtDir, 'apps', 'web', 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(wtDir, 'packages', 'shared', 'node_modules')).isSymbolicLink()).toBe(
+      true
+    );
+
+    unlinkHostNodeModules(handle);
+    expect(existsSync(join(wtDir, 'node_modules'))).toBe(false);
+    expect(existsSync(join(wtDir, 'apps', 'web', 'node_modules'))).toBe(false);
+    expect(existsSync(join(wtDir, 'packages', 'shared', 'node_modules'))).toBe(false);
+    // Host directories untouched
+    expect(existsSync(join(srcRepo, 'apps', 'web', 'node_modules'))).toBe(true);
+  });
+
+  it('syncGeneratedListsInWorktree runs generator and reports non-zero exit status', () => {
+    const wtDir = makeTempDir('sre-gen-wt-');
+    dirsToClean.push(wtDir);
+
+    writeFile(wtDir, 'src/config/generated-lists.ts', '// placeholder\n');
+    const fakeTsxOk = join(wtDir, 'node_modules', '.bin', 'tsx');
+    writeFile(
+      wtDir,
+      'node_modules/.bin/tsx',
+      '#!/bin/sh\necho "ran" > "$PWD/generated.marker"\nexit 0\n'
+    );
+    chmodSync(fakeTsxOk, 0o755);
+
+    const okRes = syncGeneratedListsInWorktree(wtDir, wtDir, 5000);
+    expect(okRes).toEqual({ ok: true, status: 0 });
+    expect(readFileSync(join(wtDir, 'generated.marker'), 'utf8').trim()).toBe('ran');
+
+    writeFile(wtDir, 'node_modules/.bin/tsx', '#!/bin/sh\necho "boom" >&2\nexit 2\n');
+    chmodSync(fakeTsxOk, 0o755);
+    const failRes = syncGeneratedListsInWorktree(wtDir, wtDir, 5000);
+    expect(failRes.ok).toBe(false);
+    expect(failRes.status).toBe(2);
+    expect(failRes.detail).toContain('boom');
+  });
+
+  it('runs vitest --changed when vitest.config.unit.ts exists and also runs excluded extra tests', () => {
+    const repoDir = makeTempDir('sre-unit-gate-');
+    dirsToClean.push(repoDir);
+
+    git(repoDir, ['init', '-b', 'main']);
+    writeFile(repoDir, 'vitest.config.unit.ts', 'export default {};\n');
+    writeFile(repoDir, 'apps/cli/foo.ts', 'export const x = 1;\n');
+    writeFile(repoDir, 'apps/cli/foo.test.ts', '// test\n');
+    git(repoDir, ['add', '.']);
+    git(repoDir, ['commit', '-m', 'base']);
+    const baseSha = git(repoDir, ['rev-parse', 'HEAD']).trim();
+
+    // Edit apps/cli/foo.ts (whose sibling apps/cli/foo.test.ts is excluded from vitest.config.unit.ts)
+    writeFile(repoDir, 'apps/cli/foo.ts', 'export const x = 2;\n');
+    git(repoDir, ['commit', '-am', 'update cli foo']);
+
+    const logFile = join(repoDir, 'vitest-invocations.log');
+    const fakeVitest = join(repoDir, 'node_modules', '.bin', 'vitest');
+    writeFile(
+      repoDir,
+      'node_modules/.bin/vitest',
+      `#!/bin/sh\necho "$@" >> "${logFile}"\nexit 0\n`
+    );
+    chmodSync(fakeVitest, 0o755);
+
+    const gateRes = runDefaultGate({
+      gate: 'unit-tests',
+      worktreeDir: repoDir,
+      sourceRepoDir: repoDir,
+      baseRef: 'main',
+      baseSha,
+      mergedBranches: [],
+    });
+
+    expect(gateRes.status).toBe('passed');
+    const lines = readFileSync(logFile, 'utf8').trim().split('\n');
+    expect(lines[0]).toContain('--config vitest.config.unit.ts --changed');
+    expect(lines[0]).toContain(baseSha);
+    expect(lines[1]).toBe('run apps/cli/foo.test.ts');
   });
 });

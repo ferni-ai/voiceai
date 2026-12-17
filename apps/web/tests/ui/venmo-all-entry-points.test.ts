@@ -92,6 +92,7 @@ beforeEach(async () => {
   recordPaywallFlag({ paywall });
   const { appState } = await import('../../src/state/app.state.js');
   appState.set('deviceId', 'device-1');
+  appState.set('firebaseUid', 'device-1');
 });
 
 afterEach(async () => {

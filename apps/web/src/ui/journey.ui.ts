@@ -27,7 +27,6 @@ import { shownStreak } from '../config/no-streaks.js';
 import { followRelationshipOverview, relationshipOverviewHtml } from './journey/relationship-overview.js';
 import { trapFocus } from '../utils/accessibility.js';
 import { createLogger } from '../utils/logger.js';
-import { getVoiceAuthService } from '../services/voice-auth.service.js';
 import {
   getCelebratedCount,
   getMilestones,
@@ -46,55 +45,6 @@ import type { TrustJourneyData } from './trust-journey/types.js';
 const log = createLogger('JourneyUI');
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'speaking' | 'error';
-
-// ============================================================================
-// VOICE ID STATUS
-// ============================================================================
-
-interface VoiceIdStatus {
-  enrolled: boolean;
-  verifying: boolean;
-}
-
-async function getVoiceIdStatus(): Promise<VoiceIdStatus> {
-  try {
-    const voiceAuth = getVoiceAuthService();
-    const profile = await voiceAuth.getProfile();
-    return {
-      enrolled: profile.enrolled,
-      verifying: false, // Would need to track this separately
-    };
-  } catch {
-    return { enrolled: false, verifying: false };
-  }
-}
-
-// Track voice ID status for rendering
-let cachedVoiceIdStatus: VoiceIdStatus = { enrolled: false, verifying: false };
-
-/**
- * Update the Voice ID display in the Journey modal
- */
-function updateVoiceIdDisplay(): void {
-  if (!journeyModal) return;
-  
-  const voiceIdStat = journeyModal.querySelector('#journey-voice-id-stat');
-  if (!voiceIdStat) return;
-  
-  const valueEl = voiceIdStat.querySelector('.journey-stat__value');
-  if (!valueEl) return;
-  
-  if (cachedVoiceIdStatus.enrolled) {
-    valueEl.textContent = '✓';
-    valueEl.classList.remove('journey-stat__value--loading');
-    valueEl.classList.add('journey-stat__value--enrolled');
-    voiceIdStat.setAttribute('title', t('voiceId.enrolledTitle', 'Voice ID enrolled - Ferni recognizes your voice'));
-  } else {
-    valueEl.textContent = '—';
-    valueEl.classList.remove('journey-stat__value--loading', 'journey-stat__value--enrolled');
-    voiceIdStat.setAttribute('title', t('voiceId.notEnrolledTitle', 'Voice ID not enrolled - Enroll to let Ferni recognize your voice'));
-  }
-}
 
 // ============================================================================
 // TRUST JOURNEY DATA TYPES
@@ -189,7 +139,7 @@ export function openJourney(): void {
   // Set up focus trap after modal is created; the stage and counts fill in when the record arrives
   if (journeyModal) {
     focusTrapCleanup = trapFocus(journeyModal);
-    stopFollowingFacts = followRelationshipOverview(journeyModal, renderJourneyMap, updateVoiceIdDisplay);
+    stopFollowingFacts = followRelationshipOverview(journeyModal, renderJourneyMap);
   }
 
   log.info('Journey opened');
@@ -314,12 +264,6 @@ function createModal(): void {
   } else if (document.body.classList.contains('connecting')) {
     connectionState = 'connecting';
   }
-  
-  // Load voice ID status asynchronously
-  void getVoiceIdStatus().then(status => {
-    cachedVoiceIdStatus = status;
-    updateVoiceIdDisplay();
-  });
 
   // Group milestones by category
   const grouped: Record<string, typeof milestones> = {};
@@ -596,9 +540,9 @@ async function loadTrustInsights(): Promise<void> {
     };
     
     const { data, error } = await fetchJourneyData(fetchState, false);
-    
+
     if (error && !data) {
-      renderTrustInsightsEmpty();
+      renderTrustInsightsError();
       isLoadingTrustData = false;
       return;
     }
@@ -611,7 +555,7 @@ async function loadTrustInsights(): Promise<void> {
     }
   } catch (err) {
     log.warn('Failed to load trust insights:', err);
-    renderTrustInsightsEmpty();
+    renderTrustInsightsError();
   }
 
   isLoadingTrustData = false;
@@ -772,6 +716,38 @@ function renderTrustInsights(): void {
   `;
 
   // Set up toggle for insights section
+  setupInsightsToggle();
+}
+
+/**
+ * Render honest error state with Retry when Trust Insights API fails.
+ */
+function renderTrustInsightsError(): void {
+  if (!journeyModal) return;
+
+  const insightsBody = journeyModal.querySelector('.journey-insights-body');
+  if (!insightsBody) return;
+
+  insightsBody.setAttribute('data-state', 'error');
+  insightsBody.innerHTML = `
+    <div class="journey-insights-error" role="alert">
+      <p class="journey-insights-empty__text">${t('journey.insightsLoadError')}</p>
+      <button type="button" class="journey-connect-btn journey-insights-retry-btn">${t('common.retry')}</button>
+    </div>
+  `;
+
+  insightsBody.querySelector('.journey-insights-retry-btn')?.addEventListener('click', () => {
+    insightsBody.setAttribute('data-state', 'loading');
+    insightsBody.innerHTML = `
+      <div class="journey-insights-loading">
+        <div class="journey-insights-skeleton"></div>
+        <div class="journey-insights-skeleton journey-insights-skeleton--short"></div>
+        <p class="journey-insights-loading-text">${t('journey.loadingStory')}</p>
+      </div>
+    `;
+    void loadTrustInsights();
+  });
+
   setupInsightsToggle();
 }
 

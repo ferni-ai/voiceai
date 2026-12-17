@@ -180,6 +180,7 @@ describe('Support Ferni billing link follows the same source', () => {
   async function openSupportFor(userId: string): Promise<HTMLElement> {
     const { appState } = await import('../../src/state/app.state.js');
     appState.set('deviceId', userId);
+    appState.set('firebaseUid', userId);
     const { openSupportFerni } = await import('../../src/ui/support-ferni.ui.js');
     await openSupportFerni();
     const overlay = document.querySelector<HTMLElement>('.support-ferni-overlay');
