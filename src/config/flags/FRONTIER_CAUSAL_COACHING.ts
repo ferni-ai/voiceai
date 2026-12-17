@@ -5,7 +5,8 @@ export const FRONTIER_CAUSAL_COACHING = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-05-31',
+  issue: '#5487',
   context:
     'Frontier 2027 PR 2: trait-state latent Kalman filter, conformal calibration, and causal uplift coaching bandit.',
 } as const satisfies FlagSpec;

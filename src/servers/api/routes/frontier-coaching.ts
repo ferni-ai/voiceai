@@ -12,6 +12,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { requireAuth } from '../../../api/auth-middleware.js';
 import { flagOn } from '../../../config/env-flag.js';
+import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 import {
   COACHING_ARMS,
   conformalInterval,
@@ -32,26 +33,6 @@ import {
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
-}
-
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      try {
-        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        resolve(
-          typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-            ? (parsed as Record<string, unknown>)
-            : null
-        );
-      } catch {
-        resolve(null);
-      }
-    });
-    req.on('error', () => resolve(null));
-  });
 }
 
 function isCoachingArm(value: unknown): value is CoachingArm {
@@ -76,11 +57,13 @@ export async function handleFrontierCoachingRoutes(
     return true;
   }
 
-  const body = await readJsonBody(req);
-  if (!body) {
+  const parsed = await parseJsonBodySafe<unknown>(req, res);
+  if (parsed === null) return true;
+  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
     sendJson(res, 400, { error: 'Invalid JSON body' });
     return true;
   }
+  const body = parsed as Record<string, unknown>;
 
   if (pathname === '/api/frontier/coaching/state') {
     const prior = (body.snapshot as TraitStateSnapshot | undefined) ?? createInitialTraitState();
