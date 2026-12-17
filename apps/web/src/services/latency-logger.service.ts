@@ -72,7 +72,7 @@ export function markUserSpeechEnd(transcript?: string): void {
   };
 
   if (isEnabled) {
-    log.debug(`⏱️ Turn ${turnNumber}: Speaker finished speaking`, {
+    log.debug(`⏱️ Turn ${turnNumber}: User finished speaking`, {
       transcript: transcript?.slice(0, 30),
     });
   }

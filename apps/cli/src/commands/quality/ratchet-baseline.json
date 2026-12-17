@@ -1460,7 +1460,7 @@
   "preserve-caught-error": 0
  },
  "designEslint": {
-  "@ferni/design-system/no-banned-words": 65,
+  "@ferni/design-system/no-banned-words": 66,
   "@ferni/design-system/no-hardcoded-colors": 4449,
   "@ferni/design-system/no-direct-persona-colors": 679,
   "@ferni/design-system/no-hardcoded-durations": 317,

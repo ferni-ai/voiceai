@@ -6,7 +6,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { disposeVisualSystems, initVisualSystems } from '../../src/app/visual-systems.js';
-import { destroyTranscendentSystems } from '../../src/systems/index.js';
 
 const STYLE_IDS = [
   'ferni-time-fading-styles',
@@ -83,7 +82,7 @@ describe('initVisualSystems', () => {
   it('seeds the mood palette from the active persona', () => {
     initVisualSystems('ferni');
     const ferni = rootVar('--mood-primary');
-    destroyTranscendentSystems();
+    disposeVisualSystems();
 
     initVisualSystems('maya');
 
