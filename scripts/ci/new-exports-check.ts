@@ -1,44 +1,19 @@
 /**
- * Exports a change leaves unused: a quick local look at what the knip ratchet (Quality Gates,
- * apps/cli/src/commands/quality/knip-ratchet.ts) fails a pull request on, named before the
- * push instead of after a full CI run. It never runs knip and never reads the whole tree: it
- * reads the changed files, then only the files a `git grep` shows naming a module it checks.
- *
- * It looks at two kinds of export in src/ files outside tests:
- * - a name the change newly exports;
- * - a name the change stops importing (a caller removed or moved), which may have lost its
- *   last user.
- * An export counts as used when another file imports it by name, uses it as `ns.X` after
- * `import * as ns`, or imports its module dynamically. A named `export { X } from` in a
- * barrel counts as a use; the barrel's own export is then checked in turn. `export * from`
- * is followed through.
- *
- * It follows knip.json and knip's production mode as the ratchet runs them: exports of the
- * production entry files (entries marked `!`) are never reported, ignoreIssues entries are
- * honoured, a value used only by tests or tooling (src/cli, src/scripts, scripts/) is
- * reported, and a type is reported only when nothing uses it at all.
- *
- * It is a fast approximation, not knip: it reads import statements with regular expressions,
- * and it does not check that an importing file is itself reachable. When it and Quality Gates
- * disagree, Quality Gates is right.
- *
- *   pnpm exec tsx scripts/ci/new-exports-check.ts    (.husky/pre-push runs it as a warning)
- *
+ * Exports a change leaves unused, named before the push instead of after a full CI run of the
+ * knip ratchet (Quality Gates, apps/cli/src/commands/quality/knip-ratchet.ts). It never runs knip
+ * and never reads the whole tree: only the changed src/ files, and the files a `git grep` shows
+ * naming a module it checks. It checks names a change newly exports, and names a change stops
+ * importing. It follows knip.json and production mode: entries marked `!` and ignoreIssues are
+ * skipped, a value used only by tests or tooling is reported, a type only when wholly unused.
+ * An approximation (regex-read imports, importer reachability unchecked): Quality Gates decides.
  * Exit 0: nothing found. 1: one line per unused export. 2: the check could not run.
- *
- * @module scripts/ci/new-exports-check
  */
 import { spawnSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { join, posix } from 'path';
 import { pathToFileURL } from 'url';
 
-import {
-  basePathOf,
-  diffAgainstBase,
-  readAtBase,
-  resolveBase,
-} from '../../apps/cli/src/commands/quality/merge-base.js';
+import * as mb from '../../apps/cli/src/commands/quality/merge-base.js';
 
 export interface Exported {
   name: string;
@@ -84,7 +59,7 @@ function specifiers(list: string): Array<{ imported: string; local: string; type
       return {
         imported: imported.trim(),
         local: (local ?? imported).trim(),
-        type: s.startsWith('type '),
+        type: /^type\s/.test(s),
       };
     });
 }
@@ -125,18 +100,9 @@ export function edgesOf(text: string): Edge[] {
   for (const m of src.matchAll(STAR))
     edges.push({ spec: m[2]!, names: [{ imported: '*', local: m[1] ?? '*' }], reexport: true });
   for (const m of src.matchAll(DYNAMIC_NAMED)) {
-    const taken =
-      m[1] !== undefined
-        ? m[1]
-            .split(',')
-            .map((p) => p.split(/[:=]/)[0]!.trim())
-            .filter(Boolean)
-        : [m[4]!];
-    edges.push({
-      spec: (m[2] ?? m[3])!,
-      names: taken.map((n) => ({ imported: n, local: n })),
-      reexport: false,
-    });
+    const taken = m[1]?.split(',').map((p) => p.split(/[:=]/)[0]!.trim()) ?? [m[4]!];
+    const names = taken.filter(Boolean).map((n) => ({ imported: n, local: n }));
+    edges.push({ spec: (m[2] ?? m[3])!, names, reexport: false });
   }
   // Any other dynamic import may use the whole module.
   for (const m of src.replace(DYNAMIC_NAMED, '').matchAll(DYNAMIC)) {
@@ -161,39 +127,23 @@ const TOOLING = /^src\/(cli|scripts)\/|^scripts\//;
 export const isProduction = (f: string): boolean =>
   f.startsWith('src/') && !TEST.test(f) && !TOOLING.test(f);
 
+const GLOB: Record<string, string> = {
+  '**/': '(?:.*/)?',
+  '**': '.*',
+  '*': '[^/]*',
+  '?': '[^/]',
+  '{': '(?:',
+  '}': ')',
+  ',': '|',
+};
 /** knip glob → RegExp, for the `**`, `*`, `?` and `{a,b}` that knip.json uses. */
-export function globToRegExp(glob: string): RegExp {
-  let re = '';
-  let depth = 0;
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === '*' && glob[i + 1] === '*') {
-      const slash = glob[i + 2] === '/';
-      re += slash ? '(?:.*/)?' : '.*';
-      i += slash ? 2 : 1;
-    } else if (c === '*') {
-      re += '[^/]*';
-    } else if (c === '?') {
-      re += '[^/]';
-    } else if (c === '{') {
-      re += '(?:';
-      depth++;
-    } else if (c === '}' && depth > 0) {
-      re += ')';
-      depth--;
-    } else if (c === ',' && depth > 0) {
-      re += '|';
-    } else {
-      re += c.replace(/[.+^$()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${re}$`);
-}
+export const globToRegExp = (glob: string): RegExp =>
+  new RegExp(
+    `^${glob.replace(/[.+^$()|[\]\\]/g, '\\$&').replace(/\*\*\/?|[*?{},]/g, (t) => GLOB[t]!)}$`
+  );
 
 export interface KnipRules {
-  /** production entry files: knip never reports their exports */
-  entries: RegExp[];
-  /** file → issue kinds knip.json ignores in it ("exports", "types", "files") */
+  entries: RegExp[]; // production entry files: knip never reports their exports
   ignore: Map<string, Set<string>>;
 }
 
@@ -211,12 +161,8 @@ export function knipRules(jsonc: string): KnipRules {
   const entries = (cfg.workspaces?.['.']?.entry ?? [])
     .filter((e) => e.endsWith('!'))
     .map((e) => globToRegExp(e.slice(0, -1)));
-  return {
-    entries,
-    ignore: new Map(
-      Object.entries(cfg.ignoreIssues ?? {}).map(([f, kinds]) => [f, new Set(kinds)])
-    ),
-  };
+  const ignore = Object.entries(cfg.ignoreIssues ?? {}).map(([f, k]) => [f, new Set(k)] as const);
+  return { entries, ignore: new Map(ignore) };
 }
 
 /** A changed file: its text now ('' when deleted) and at the base (null when new). */
@@ -224,28 +170,23 @@ export interface Change {
   path: string;
   head: string;
   base: string | null;
-  /** its path at the base, when moved */
-  basePath?: string;
+  basePath?: string; // its path at the base, when moved
 }
 
 export interface Tree {
   /** every file an import can come from or land on: src/, scripts/, tests/, e2e/ */
   files: ReadonlySet<string>;
   read: (path: string) => string;
-  /**
-   * The files whose text contains one of these words: a superset of a module's importers,
-   * since a relative specifier names the module's file or folder. When absent, every file
-   * is a candidate.
-   */
+  /** Files containing one of these words: a superset of a module's importers. Absent: all. */
   mention?: (words: string[]) => ReadonlySet<string>;
 }
 
 type Use = 'production' | 'other' | null;
+const esc = (name: string): string => name.replace(/\$/g, '\\$');
 
 /** The unused-export lines for a change (see the module comment). */
 export function unusedExports(changes: Change[], tree: Tree, rules: KnipRules): string[] {
-  // Importers are found per module, on demand: only files that mention the module's name
-  // are parsed, so a push reads the changed files and their likely importers, not the tree.
+  // Importers are found on demand, parsing only files that mention the module's name.
   const edgesIn = new Map<string, Edge[]>();
   const edgesOfFile = (f: string): Edge[] =>
     edgesIn.get(f) ?? edgesIn.set(f, edgesOf(tree.read(f))).get(f)!;
@@ -293,9 +234,8 @@ export function unusedExports(changes: Change[], tree: Tree, rules: KnipRules): 
           note(isEntry(g) ? by : useOf(g, name, seen));
         else if (e.reexport && n.imported === '*') note(useOf(g, n.local, seen));
         else if (n.imported === '*') {
-          const ns = n.local.replace(/\$/g, '\\$');
-          const text = codeOf(g);
-          const member = new RegExp(`\\b${ns}\\??\\.${name.replace(/\$/g, '\\$')}\\b`).test(text);
+          const [ns, text] = [esc(n.local), codeOf(g)];
+          const member = new RegExp(`\\b${ns}\\??\\.${esc(name)}\\b`).test(text);
           const whole = new RegExp(`(?<![\\w$.])${ns}\\b(?!\\s*\\??\\.)`).test(text); // not `x.ns`
           if (member || whole) note(by);
         }
@@ -310,12 +250,8 @@ export function unusedExports(changes: Change[], tree: Tree, rules: KnipRules): 
     if (!isProduction(file) || isEntry(file) || !tree.files.has(file)) return;
     if (rules.ignore.get(file)?.has(e.type ? 'types' : 'exports')) return;
     // A type its own file uses (in an exported signature, say) is not reported; a value is.
-    if (
-      e.type &&
-      (codeOf(file).match(new RegExp(`\\b${e.name.replace(/\$/g, '\\$')}\\b`, 'g'))?.length ?? 0) >
-        1
-    )
-      return;
+    const own = codeOf(file).match(new RegExp(`\\b${esc(e.name)}\\b`, 'g'))?.length ?? 0;
+    if (e.type && own > 1) return;
     const use = useOf(file, e.name, new Set());
     const label = e.type ? `type:${e.name}` : e.name;
     if (use === null) report.set(`${file}#${e.name}`, `${file}: unused export ${label}`);
@@ -362,28 +298,18 @@ export function unusedExports(changes: Change[], tree: Tree, rules: KnipRules): 
   return [...report.values()].sort();
 }
 
-const SEALED_WORDS = [
-  'fixtures',
-  'heldout',
-  'held-out',
-  'blind',
-  'sealed',
-  'corpus',
-  'crisis-eval',
-  'voice-eval',
-];
-const SEALED = new RegExp(SEALED_WORDS.join('|'));
-/** git pathspecs that keep sealed evaluation data out of every search. */
-const NOT_SEALED = SEALED_WORDS.map((w) => `:(exclude)*${w}*`);
-const ROOTS = ['src', 'scripts', 'tests', 'e2e'];
+const WORDS = 'fixtures heldout held-out blind sealed corpus crisis-eval voice-eval'.split(' ');
+const SEALED = new RegExp(WORDS.join('|'));
+// Roots, with git pathspecs that keep sealed evaluation data out of every search.
+const SCOPE = ['--', 'src', 'scripts', 'tests', 'e2e', ...WORDS.map((w) => `:(exclude)*${w}*`)];
 const CODE = /\.[cm]?[jt]sx?$/;
 
 function main(root = process.cwd()): number {
-  const base = resolveBase(root);
-  const diff = diffAgainstBase(base, ['src']);
+  const base = mb.resolveBase(root);
+  const diff = mb.diffAgainstBase(base, ['src']);
   const paths = diff.changed.filter((p) => CODE.test(p) && !p.endsWith('.d.ts') && isProduction(p));
-  const baseOf = new Map(paths.map((p) => [p, basePathOf(diff, p)]));
-  const atBase = readAtBase(
+  const baseOf = new Map(paths.map((p) => [p, mb.basePathOf(diff, p)]));
+  const atBase = mb.readAtBase(
     base,
     [...[...baseOf.values()].filter((p): p is string => p !== null), ...diff.deleted],
     root
@@ -406,29 +332,12 @@ function main(root = process.cwd()): number {
     return { status: r.status, out: r.stdout.toString('utf8').split('\n').filter(Boolean) };
   };
   // File names only; contents are read for the changed files and the files a search names.
-  const listed = git([
-    'ls-files',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    '--',
-    ...ROOTS,
-    ...NOT_SEALED,
-  ]);
+  const listed = git(['ls-files', '--cached', '--others', '--exclude-standard', ...SCOPE]);
   if (listed.status !== 0) throw new Error('git ls-files failed');
   const files = new Set(listed.out.filter((f) => CODE.test(f) && !SEALED.test(f)));
   for (const d of diff.deleted) files.delete(d);
   const mention = (words: string[]): ReadonlySet<string> => {
-    const r = git([
-      'grep',
-      '-l',
-      '-F',
-      '--untracked',
-      ...words.flatMap((w) => ['-e', w]),
-      '--',
-      ...ROOTS,
-      ...NOT_SEALED,
-    ]);
+    const r = git(['grep', '-lF', '--untracked', ...words.flatMap((w) => ['-e', w]), ...SCOPE]);
     if (r.status === 1) return new Set(); // no match
     if (r.status !== 0) throw new Error('git grep failed');
     return new Set(r.out.filter((f) => files.has(f)));
@@ -438,11 +347,8 @@ function main(root = process.cwd()): number {
     read: (f) => (files.has(f) ? readFileSync(join(root, f), 'utf8') : ''),
     mention,
   };
-  const found = unusedExports(
-    changes,
-    tree,
-    knipRules(readFileSync(join(root, 'knip.json'), 'utf8'))
-  );
+  const rules = knipRules(readFileSync(join(root, 'knip.json'), 'utf8'));
+  const found = unusedExports(changes, tree, rules);
   for (const line of found) console.log(line);
   return found.length > 0 ? 1 : 0;
 }

@@ -122,10 +122,8 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     else
       fail "quality ratchet regressed: see $ratchet_log"
     fi
-    # Exports the change leaves unused, which Quality Gates' knip ratchet fails a PR on
-    # after a full CI run. It reads the changed files and the files that name them (no
-    # knip, no whole-tree scan). A warning, not a block: it approximates knip, and
-    # Quality Gates stays the gate. Skipped past 30 s so a push never waits on it.
+    # Exports the change leaves unused (Quality Gates' knip ratchet fails on them). No knip, no
+    # whole-tree scan; a warning only, since Quality Gates stays the gate; skipped past 30 s.
     unused_log="${log_prefix}-unused-exports.log"
     unused_start=$SECONDS
     node --import tsx scripts/ci/new-exports-check.ts >"$unused_log" 2>&1 &
