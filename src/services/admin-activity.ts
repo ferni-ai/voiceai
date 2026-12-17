@@ -55,7 +55,7 @@ const COLLECTION = 'admin_activity_log';
 /**
  * Initialize Firestore for activity logging
  */
-export async function initializeActivityLog(): Promise<boolean> {
+async function initializeActivityLog(): Promise<boolean> {
   try {
     const { getApps, initializeApp } = await import('firebase-admin/app');
     const { getAdminFirestore } = await import('../utils/firebase-admin-app.js');
@@ -106,9 +106,7 @@ export function recordActivitySafely(event: Omit<ActivityEvent, 'id' | 'timestam
 /**
  * Record an activity event
  */
-export async function recordActivity(
-  event: Omit<ActivityEvent, 'id' | 'timestamp'>
-): Promise<void> {
+async function recordActivity(event: Omit<ActivityEvent, 'id' | 'timestamp'>): Promise<void> {
   const newEvent: ActivityEvent = {
     ...event,
     id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -347,8 +345,8 @@ export async function cleanupOldEvents(): Promise<number> {
 // ============================================================================
 
 export default {
-  initializeActivityLog,
-  recordActivity,
+  ensureActivityLogInitialized,
+  recordActivitySafely,
   getRecentActivity,
   getActivityByType,
   getActivityCounts,
