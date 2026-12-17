@@ -249,6 +249,7 @@ export async function executeDomainTool(
     const userId = callerIdFor(context.userId, context.sessionId);
     const toolInstance = domainTool.create({
       userId,
+      sessionId: context.sessionId, // the call's own holds (crisis, minor), as on the model path
       agentId: context.personaId || 'ferni',
       agentDisplayName: context.personaId || 'Ferni',
       services: (context.services as ServiceRegistry | undefined) ?? EMPTY_SERVICES,

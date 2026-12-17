@@ -1,7 +1,7 @@
 /**
- * One owner-keyed answer to "may this write land?", for a single write gate to ask later. Nothing
- * calls writeHold yet: today every writer asks minor-care.ts (writeHeld, careHeld) at its own call
- * site, and this module changes none of them.
+ * One owner-keyed answer to "may this write land?". The commitment, pattern, journal and gratitude
+ * writers ask it through contentWriteHeld; the other writers still ask minor-care.ts (writeHeld,
+ * careHeld) at their own call sites.
  *
  * A write names its owner; it often names no session (a flush timer, the after-call work). It
  * composes the existing holds rather than restating them, and is never more open than they are:
@@ -154,3 +154,7 @@ export function writeHold(write: {
   if (!sessionId && crisisOwnerHeld(ownerId)) return 'held';
   return crisisReading(ownerId, sessionId) ? 'pending' : 'open';
 }
+
+/** A content write lands only when open: a crisis read still running ('pending') holds it too. */
+export const contentWriteHeld = (ownerId: string | undefined, sessionId?: string): boolean =>
+  writeHold({ ownerId, sessionId, kind: 'content' }) !== 'open';

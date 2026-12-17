@@ -1,13 +1,13 @@
 /**
  * Commitment Keeper: never forget what you said you'd do. Tracks the caller's commitments and
  * follows up with care (not nagging). Nothing is saved or updated while the caller is held:
- * MINOR_CARE, or a call that told of abuse (K1e: held(), abuse-outreach-hold.ts).
+ * MINOR_CARE or crisis (write-hold.ts), or a call that told of abuse (K1e: abuse-outreach-hold.ts).
  *
  * @module services/superhuman/commitment-keeper
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { writeHeld } from '../../utils/minor-care.js';
+import { contentWriteHeld } from '../../utils/write-hold.js';
 import { abuseHoldsOutreach } from '../safety/index.js';
 import { judgeCommitment } from '../../utils/commitment-quality.js';
 import { getFirestoreDb, cleanForFirestore, recordDegradation } from './firestore-utils.js';
@@ -329,11 +329,12 @@ export function detectCommitment(
 // STORAGE
 // ============================================================================
 
-const held = async (userId: string) => writeHeld(userId) || abuseHoldsOutreach({ userId });
+const held = async (userId: string, sessionId?: string) =>
+  contentWriteHeld(userId, sessionId) || abuseHoldsOutreach({ userId });
 
 export async function saveCommitment(
   commitment: Omit<Commitment, 'id'>,
-  options?: { validateCalendar?: boolean; createCalendarBlocks?: boolean }
+  options?: { validateCalendar?: boolean; createCalendarBlocks?: boolean; sessionId?: string }
 ): Promise<{ commitment: Commitment; feasibility?: CommitmentFeasibility; notActionable?: true }> {
   const id = `commit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const verdict = judgeCommitment(commitment.statement); // a sign-off or "call her" is never stored
@@ -351,13 +352,12 @@ export async function saveCommitment(
     log.info({ userId: commitment.userId, reason: verdict.reason }, 'Commitment not stored');
     return { commitment: fullCommitment, notActionable: true };
   }
-  if (await held(commitment.userId)) return { commitment: fullCommitment }; // not stored
+  if (await held(commitment.userId, options?.sessionId)) return { commitment: fullCommitment }; // not stored
   let feasibility: CommitmentFeasibility | undefined;
   if (options?.validateCalendar !== false) {
     try {
       feasibility = await validateCommitmentFeasibility(commitment.userId, fullCommitment);
       fullCommitment.feasibilityScore = feasibility.score;
-
       if (!feasibility.feasible) {
         log.info(
           {
