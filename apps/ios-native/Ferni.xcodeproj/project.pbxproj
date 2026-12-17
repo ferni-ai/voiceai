@@ -1134,6 +1134,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				IOS_LIVING_CRAFT = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sethdford.ferni.live;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1247,6 +1248,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				IOS_LIVING_CRAFT = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sethdford.ferni.live;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";

@@ -209,11 +209,13 @@ targets:
         CFBundleDisplayName: Ferni
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FerniLivingCraft: $(IOS_LIVING_CRAFT)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.live
+        IOS_LIVING_CRAFT: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
 
   # Filters incoming APNs notifications against the signed-in account's recipientTag (CE-08).

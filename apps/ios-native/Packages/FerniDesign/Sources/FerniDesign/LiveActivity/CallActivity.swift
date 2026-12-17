@@ -57,4 +57,24 @@ public enum CallActivityState: String, Codable, Hashable, Sendable {
         case .couldNotJoin: "\(name) couldn't join right now"
         }
     }
+
+    /// SF Symbol representing the live presence of the call in Dynamic Island and Lock Screen.
+    public func statusSymbol(muted: Bool) -> String {
+        if muted && hasControls { return "mic.slash.fill" }
+        switch self {
+        case .speaking: return "waveform"
+        case .listening: return "mic.fill"
+        case .thinking: return "ellipsis"
+        case .onHold: return "pause.fill"
+        case .reconnecting: return "wifi.exclamationmark"
+        case .calling, .arriving: return "phone.arrow.up.right"
+        case .ended: return "checkmark"
+        case .couldNotJoin: return "exclamationmark.triangle"
+        }
+    }
+
+    /// Whether the Dynamic Island / Lock Screen presence icon should animate with system symbol effects.
+    public func animatesPresence(muted: Bool) -> Bool {
+        !muted && (self == .speaking || self == .thinking)
+    }
 }

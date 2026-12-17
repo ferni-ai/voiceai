@@ -35,4 +35,19 @@ final class CallActivityStateTests: XCTestCase {
         let state = try JSONDecoder().decode(CallActivityAttributes.ContentState.self, from: Data(old.utf8))
         XCTAssertFalse(state.muted)
     }
+
+    func testPresenceSymbolAndAnimationState() {
+        XCTAssertEqual(CallActivityState.speaking.statusSymbol(muted: false), "waveform")
+        XCTAssertEqual(CallActivityState.listening.statusSymbol(muted: false), "mic.fill")
+        XCTAssertEqual(CallActivityState.thinking.statusSymbol(muted: false), "ellipsis")
+        XCTAssertEqual(CallActivityState.onHold.statusSymbol(muted: false), "pause.fill")
+        XCTAssertEqual(CallActivityState.speaking.statusSymbol(muted: true), "mic.slash.fill")
+        XCTAssertEqual(CallActivityState.ended.statusSymbol(muted: true), "checkmark")
+
+        XCTAssertTrue(CallActivityState.speaking.animatesPresence(muted: false))
+        XCTAssertTrue(CallActivityState.thinking.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.speaking.animatesPresence(muted: true))
+        XCTAssertFalse(CallActivityState.listening.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.ended.animatesPresence(muted: false))
+    }
 }
