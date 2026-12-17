@@ -12,6 +12,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../../config/env-flag.js';
+import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 import {
   embedConceptHierarchy,
   evaluateSheafCoherence,
@@ -25,38 +26,25 @@ import {
 } from '../../../services/frontier-ontology/index.js';
 
 const MAX_ITEMS = 64;
+const MAX_VEC_DIM = 16;
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
 }
 
-async function readJsonObject(req: IncomingMessage): Promise<Record<string, unknown> | null> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      try {
-        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        resolve(
-          typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-            ? (parsed as Record<string, unknown>)
-            : null
-        );
-      } catch {
-        resolve(null);
-      }
-    });
-    req.on('error', () => resolve(null));
-  });
-}
-
 function isFiniteNumberArray(val: unknown): val is number[] {
-  return Array.isArray(val) && val.every((n) => typeof n === 'number' && Number.isFinite(n));
+  return (
+    Array.isArray(val) &&
+    val.length <= MAX_VEC_DIM &&
+    val.every((n) => typeof n === 'number' && Number.isFinite(n))
+  );
 }
 
 function isFiniteMatrix(val: unknown): val is number[][] {
-  return Array.isArray(val) && val.every((row) => isFiniteNumberArray(row));
+  return (
+    Array.isArray(val) && val.length <= MAX_VEC_DIM && val.every((row) => isFiniteNumberArray(row))
+  );
 }
 
 function parseStalks(raw: unknown): DomainStalk[] | null {
@@ -142,11 +130,13 @@ export async function handleFrontierOntologyRoutes(
     return true;
   }
 
-  const body = await readJsonObject(req);
-  if (!body) {
+  const parsed = await parseJsonBodySafe<unknown>(req, res);
+  if (parsed === null) return true;
+  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
     sendJson(res, 400, { error: 'Invalid JSON body' });
     return true;
   }
+  const body = parsed as Record<string, unknown>;
 
   if (subPath === 'sheaf-coherence') {
     const stalks = parseStalks(body.stalks);
