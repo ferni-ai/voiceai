@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Export contract-valid ONNX models for Ferni's Rust acoustic EOT and 50 Hz VAP engines.
+"""Write test ONNX models with the input/output contract of Ferni's Rust acoustic EOT
+and 50 Hz VAP engines.
 
-Mirrors `scripts/speaker/make-test-models.py` and `scripts/speaker/export-ecapa-onnx.py`:
-1. `smart-turn-eot.onnx` (consumed via `ACOUSTIC_EOT_MODEL_PATH` by `NativeAcousticEot`):
+The weights are seeded random numbers, not a trained model. Use these files only to
+test that an engine loads a model of the right shape. Never point
+ACOUSTIC_EOT_MODEL_PATH or VAP_MODEL_PATH at them: an engine would report it is using
+ONNX and act on noise. A real model is exported from its own checkpoint.
+
+Mirrors `scripts/speaker/make-test-models.py`:
+1. `eot-contract.onnx` (the contract `NativeAcousticEot` loads):
    - Input:  `features` float32 [1, 128] (prosodic + trailing mel summary)
    - Output: `eot_prob` float32 [1, 1]   (sigmoid end-of-turn probability in [0, 1])
-2. `vap-50hz.onnx` (consumed via `VAP_MODEL_PATH` by `NativeVapEngine`):
+2. `vap-contract.onnx` (the contract `NativeVapEngine` loads):
    - Input:  `history` float32 [1, 100, 6] (last 2.0 s @ 50 Hz: caller/agent VAD + F0/energy/lengthening/inhale)
    - Output: `logits`  float32 [1, 256]    (256 joint future activity states over next 2.0 s)
 
 Usage:
-  python3 scripts/voice-models/export-eot-vap-onnx.py --out-dir /tmp/ferni-voice-models
-  # Or export real Smart Turn / VAP weights from HuggingFace / PyTorch checkpoints:
-  #   ACOUSTIC_EOT_MODEL_PATH=/models/eot/smart-turn-v3-int8.onnx
-  #   VAP_MODEL_PATH=/models/vap/vap-50hz-int8.onnx
+  python3 scripts/voice-models/make-eot-vap-test-models.py --out-dir /tmp/ferni-voice-test-models
 """
 
 import argparse
@@ -89,22 +92,22 @@ def build_vap_model(out_path: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export Ferni acoustic EOT and 50 Hz VAP ONNX models")
+    parser = argparse.ArgumentParser(description="Write random-weight contract test models for the acoustic EOT and 50 Hz VAP engines")
     parser.add_argument(
         "--out-dir",
         default=os.path.join(os.path.dirname(__file__), "artifacts"),
-        help="Output directory for ONNX files",
+        help="Output directory for the test models",
     )
     args = parser.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
-    eot_path = os.path.join(args.out_dir, "smart-turn-eot.onnx")
-    vap_path = os.path.join(args.out_dir, "vap-50hz.onnx")
+    eot_path = os.path.join(args.out_dir, "eot-contract.onnx")
+    vap_path = os.path.join(args.out_dir, "vap-contract.onnx")
     eot_sha = build_eot_model(eot_path)
     vap_sha = build_vap_model(vap_path)
 
-    print(f"ACOUSTIC_EOT_MODEL_PATH={eot_path} sha256={eot_sha}")
-    print(f"VAP_MODEL_PATH={vap_path} sha256={vap_sha}")
+    print(f"wrote test model {eot_path} sha256={eot_sha} (random weights, shape contract only)")
+    print(f"wrote test model {vap_path} sha256={vap_sha} (random weights, shape contract only)")
 
 
 if __name__ == "__main__":
