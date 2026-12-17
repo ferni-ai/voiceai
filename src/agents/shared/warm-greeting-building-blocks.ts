@@ -63,7 +63,7 @@ export const ARRIVAL_BREATHS = {
 /** Micro-hesitations that make speech feel human (~20% usage). */
 export const MICRO_HESITATIONS = {
   beforeQuestion: [
-    '<break time="50ms"/>So,<break time="80ms"/>',
+    '<break time="50ms"/>So...<break time="80ms"/>',
     '<break time="60ms"/>Um.<break time="60ms"/>',
     '<break time="50ms"/>',
     '',

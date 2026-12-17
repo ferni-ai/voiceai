@@ -143,6 +143,11 @@
       "count": 2
     }
   },
+  "src/agents/shared/warm-greeting-building-blocks.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 1
+    }
+  },
   "src/agents/shared/warm-greeting.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 3
