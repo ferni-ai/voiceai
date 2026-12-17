@@ -1,18 +1,19 @@
 #!/usr/bin/env npx tsx
 /**
  * Post-Deploy Smoke Tests
- * 
+ *
  * Quick health checks to verify deployment is working correctly.
  * Run after each deployment to validate critical functionality.
- * 
+ *
  * Usage:
  *   npx tsx scripts/smoke-test.ts --url https://api.ferni.ai
  *   npx tsx scripts/smoke-test.ts --url http://localhost:3002
  */
 
-const BASE_URL = process.argv.find(arg => arg.startsWith('--url='))?.split('=')[1] 
-  || process.env.SMOKE_TEST_URL 
-  || 'http://localhost:3002';
+const BASE_URL =
+  process.argv.find((arg) => arg.startsWith('--url='))?.split('=')[1] ||
+  process.env.SMOKE_TEST_URL ||
+  'http://localhost:3002';
 
 interface TestResult {
   name: string;
@@ -44,13 +45,13 @@ async function runTest(name: string, testFn: () => Promise<void>): Promise<void>
  * Make HTTP request with timeout
  */
 async function fetchWithTimeout(
-  url: string, 
-  options: RequestInit = {}, 
+  url: string,
+  options: RequestInit = {},
   timeoutMs = 10000
 ): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  
+
   try {
     const response = await fetch(url, {
       ...options,
@@ -95,10 +96,19 @@ async function testAgentsEndpoint(): Promise<void> {
 }
 
 async function testSubscriptionStatusEndpoint(): Promise<void> {
-  const response = await fetchWithTimeout(`${BASE_URL}/subscription/status?userId=smoke-test-user`);
-  // 200 or 401 are acceptable (401 means auth is working)
-  if (response.status !== 200 && response.status !== 401) {
-    throw new Error(`Subscription status failed: ${response.status}`);
+  const authToken = process.env.SMOKE_TEST_AUTH_TOKEN;
+  const apiKey = process.env.SMOKE_TEST_API_KEY;
+  if (!authToken && !apiKey) {
+    // Without smoke-test credentials, probe public /health instead of generating 401 warnings in Cloud Run logs.
+    await testHealthEndpoint();
+    return;
+  }
+  const headers: Record<string, string> = authToken
+    ? { Authorization: `Bearer ${authToken}` }
+    : { 'X-API-Key': apiKey! };
+  const response = await fetchWithTimeout(`${BASE_URL}/subscription/status`, { headers });
+  if (!response.ok) {
+    throw new Error(`Authenticated subscription status failed: ${response.status}`);
   }
 }
 
@@ -131,7 +141,7 @@ async function testResponseTime(): Promise<void> {
 
 async function testCORS(): Promise<void> {
   const response = await fetchWithTimeout(`${BASE_URL}/api/agents`, {
-    headers: { 'Origin': 'https://ferni.ai' },
+    headers: { Origin: 'https://ferni.ai' },
   });
   const corsHeader = response.headers.get('access-control-allow-origin');
   // Should have CORS headers (either * or specific origin)
@@ -147,42 +157,43 @@ async function testCORS(): Promise<void> {
 async function main(): Promise<void> {
   console.log(`\n🔍 Running smoke tests against: ${BASE_URL}\n`);
   console.log('─'.repeat(50));
-  
+
   // Critical tests (must pass)
   await runTest('Health endpoint', testHealthEndpoint);
   await runTest('Agents endpoint', testAgentsEndpoint);
   await runTest('Static assets', testStaticAssets);
   await runTest('Response time < 2s', testResponseTime);
-  
+
   // Secondary tests (should pass)
   await runTest('Subscription status', testSubscriptionStatusEndpoint);
   await runTest('Design system CSS', testDesignSystem);
   await runTest('CORS headers', testCORS);
-  
+
   console.log('─'.repeat(50));
-  
+
   // Summary
-  const passed = results.filter(r => r.passed).length;
-  const failed = results.filter(r => !r.passed).length;
+  const passed = results.filter((r) => r.passed).length;
+  const failed = results.filter((r) => !r.passed).length;
   const totalDuration = results.reduce((sum, r) => sum + r.duration, 0);
-  
+
   console.log(`\n📊 Results: ${passed}/${results.length} passed (${totalDuration}ms total)\n`);
-  
+
   if (failed > 0) {
     console.log('❌ SMOKE TEST FAILED\n');
     console.log('Failed tests:');
-    results.filter(r => !r.passed).forEach(r => {
-      console.log(`  - ${r.name}: ${r.error}`);
-    });
+    results
+      .filter((r) => !r.passed)
+      .forEach((r) => {
+        console.log(`  - ${r.name}: ${r.error}`);
+      });
     process.exit(1);
   }
-  
+
   console.log('✅ ALL SMOKE TESTS PASSED\n');
   process.exit(0);
 }
 
-main().catch(error => {
+main().catch((error) => {
   console.error('Fatal error:', error);
   process.exit(1);
 });
-

@@ -660,6 +660,7 @@ export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult
 // EXPORTS (the SDK port for result-errors.ts is installed by each live call)
 export { isResultExempt, setToolErrorPort, type ToolErrorPort } from './result-errors.js';
 export { setLateWriteResultPort } from './write-results.js';
+export { setDecisionJournalPort } from '../domains/decisions/journal-port.js';
 export { setToolOntologyWritebackPort } from './ontology-writeback.js';
 export {
   ALL_TOOL_DOMAINS,

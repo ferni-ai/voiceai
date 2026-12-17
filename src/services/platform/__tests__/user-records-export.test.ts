@@ -690,3 +690,25 @@ describe('life outcome ledger (LIFE_OUTCOME_LEDGER)', () => {
     ]);
   });
 });
+
+describe('durable milestones (/api/milestones)', () => {
+  it('registers milestones in EXPORTED_STORES and KNOWN_USER_STORES and exports only the owner', async () => {
+    expect(EXPORTED_STORES.bogle_users).toContain('milestones');
+    expect(KNOWN_USER_STORES).toContain('bogle_users/{uid}/milestones');
+    const milestone = {
+      unlockedAt: '2026-12-10T12:00:00.000Z',
+      celebrated: true,
+      progress: 7,
+      updatedAt: '2026-12-10T12:05:00.000Z',
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({
+        'bogle_users/u-1/milestones/week-together': milestone,
+        'bogle_users/u-2/milestones/week-together': { ...milestone, progress: 99 },
+      })
+    );
+    expect(out['bogle_users/{uid}/milestones']).toEqual([{ id: 'week-together', ...milestone }]);
+  });
+});

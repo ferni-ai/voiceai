@@ -745,36 +745,34 @@ export async function handleUserRoutes(
     return true;
   }
 
-  // ============================================================================
   // GET /api/user/contact - Get contact info
-  // ============================================================================
   if (route === '/contact' && method === 'GET') {
-    // Use authenticated userId
     const userId = authenticatedUserId;
-
     try {
       const store = await getStore();
-      const profile = await store.getProfile(userId);
-      const verifiedPhone = await contact.verifiedPhoneFor(auth);
-
+      const [profile, verifiedPhone, gmailSend] = await Promise.all([
+        store.getProfile(userId),
+        contact.verifiedPhoneFor(auth),
+        contact.gmailSendStatusFor(userId),
+      ]);
       if (!profile) {
         sendJson(res, 200, {
           success: true,
           contactInfo: verifiedPhone ? { verifiedPhone } : null,
+          gmailSend,
         });
         return true;
       }
-
       sendJson(res, 200, {
         success: true,
         contactInfo: {
-          // The signed-in owner's own details, so Staying in Touch shows what's saved
           phone: profile.contactInfo?.phone || undefined,
           email: profile.contactInfo?.email || undefined,
           preferredName: profile.preferredName,
           timezone: profile.contactInfo?.timezone,
           verifiedPhone,
         },
+        gmailSend,
       });
     } catch (error) {
       log.error({ error, userId }, 'Failed to get contact info');

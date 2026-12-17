@@ -13,6 +13,7 @@
  */
 import { llm, voice } from '@livekit/agents';
 import {
+  setDecisionJournalPort,
   setLateWriteResultPort,
   setToolOntologyWritebackPort,
 } from '../../tools/registry/index.js';
@@ -21,6 +22,7 @@ import {
   firestoreOntologyGraphStore,
   ingestToolActionToOntology,
 } from '../../memory/index.js';
+import { firestoreDecisionJournalPort } from '../../services/stores/decision-journal-store.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -84,6 +86,7 @@ function keepLateWriteResult(opts: unknown, result: unknown): void {
 /** Install the port for this process's live calls (live-call-behaviors.ts). */
 export function installLateWriteResultPort(): void {
   setLateWriteResultPort(keepLateWriteResult);
+  setDecisionJournalPort(firestoreDecisionJournalPort);
   setToolOntologyWritebackPort(async (uid, payload) => {
     const db = getFirestoreDb();
     if (!db) return;
