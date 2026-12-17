@@ -1,14 +1,4 @@
-/**
- * Advanced Reminder Tools
- *
- * Extended reminder capabilities beyond basic time-based reminders:
- * - Location-based reminders (geofencing)
- * - Recurring reminders with patterns
- *
- * These fill gaps identified in synthetic LLM testing.
- *
- * @module simple-utilities/advanced-reminders
- */
+/** Advanced Reminder Tools — location-based and recurring reminders. @module simple-utilities/advanced-reminders */
 
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { llm } from '@livekit/agents';
@@ -17,7 +7,8 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
-import { createReminder, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
+import { dispatchGuardedReminder } from '../../../services/actions/index.js';
+import { userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
 import { formatStoredLocalTime, WallClock } from '../../../utils/time-zone.js';
 import { trustedUserId } from '../../registry/user-id-guard.js';
 import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
@@ -377,7 +368,7 @@ const recurringReminderDef: ToolDefinition = ownerMessageTool({
 
         // Nothing delivers from recurring_reminders, so only the first occurrence is a
         // real reminder (the store the delivery job fires); say exactly that.
-        await createReminder({
+        await dispatchGuardedReminder({
           userId,
           message,
           scheduledFor: new Date(nextOccurrence),

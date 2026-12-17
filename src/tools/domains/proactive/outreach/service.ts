@@ -23,8 +23,8 @@
 
 import { getProfileStore } from '../../../../memory/profile-store.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
+import { dispatchGuardedReminder } from '../../../../services/actions/index.js';
 import {
-  createReminder,
   startReminderScheduler,
   type ReminderDeliveryMethod,
 } from '../../../../services/scheduling/reminder-scheduler.js';
@@ -400,7 +400,7 @@ export async function scheduleText(
     const displayName = getPersonaDisplayName(canonicalId);
     const firstName = displayName.split(' ')[0];
 
-    const reminder = await createReminder({
+    const reminder = await dispatchGuardedReminder({
       userId,
       message: `${message}\n\n— ${firstName}`,
       scheduledFor,
@@ -456,7 +456,7 @@ export async function scheduleEmail(
     const displayName = getPersonaDisplayName(canonicalId);
     const firstName = displayName.split(' ')[0];
 
-    const reminder = await createReminder({
+    const reminder = await dispatchGuardedReminder({
       userId,
       message: `${message}\n\n— ${firstName}`,
       subject,
@@ -512,7 +512,7 @@ export async function scheduleCall(
     const displayName = getPersonaDisplayName(canonicalId);
     const firstName = displayName.split(' ')[0];
 
-    const reminder = await createReminder({
+    const reminder = await dispatchGuardedReminder({
       userId,
       message,
       scheduledFor,

@@ -1,18 +1,7 @@
 /**
- * Maya Notification Service
- * Connects Maya's proactive coaching system to actual notification delivery.
- * Bridges the gap between:
- * - Maya's proactive opportunity detection
- * - The reminder scheduler's delivery capabilities (SMS, email, etc.)
- * Features:
- * - Scheduled habit reminders
- * - Streak-at-risk alerts
- * - Celebration messages
- * - Challenge day prompts
- * - Weekly reflection nudges
- *
- * PERSISTENCE: Scheduled notifications and user preferences are persisted to
- * Firestore via the unified persistence layer to survive server restarts.
+ * Engagement Notification Service — bridges proactive coaching opportunities to
+ * guarded reminder delivery (habit reminders, streak alerts, reflections) with
+ * Firestore persistence across restarts.
  */
 
 import { getProfileStore } from '../../memory/profile-store.js';
@@ -21,7 +10,8 @@ import { getLogger } from '../../utils/safe-logger.js';
 
 import { EventEmitter } from 'events';
 import { createPersistenceStore, type PersistenceStore } from '../persistence/index.js';
-import { createReminder, type ScheduledReminder } from '../scheduling/reminder-scheduler.js';
+import { dispatchGuardedReminder } from '../actions/index.js';
+import type { ScheduledReminder } from '../scheduling/reminder-scheduler.js';
 import { getProductivityStore } from '../stores/productivity-store.js';
 import { isUserBusy, getNextOutreachWindow } from '../scheduling/calendar-busy-detection.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
@@ -304,7 +294,10 @@ class MayaNotificationService extends EventEmitter {
     const deliveryAddress = await verifiedAddressFor(request.userId, prefs.preferredMethod); // verified
 
     if (!deliveryAddress) {
-      getLogger().warn({ userId: request.userId }, 'No verified phone or email for Maya notification');
+      getLogger().warn(
+        { userId: request.userId },
+        'No verified phone or email for Maya notification'
+      );
       return null;
     }
 
@@ -324,7 +317,7 @@ class MayaNotificationService extends EventEmitter {
     const message = this.generateMessage(request);
 
     // Create the reminder
-    const reminder = await createReminder({
+    const reminder = await dispatchGuardedReminder({
       userId: request.userId,
       message,
       subject: this.getSubject(request.type),
