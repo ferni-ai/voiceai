@@ -869,7 +869,7 @@ class ActivityUI {
     text.textContent =
       this.activeFilter === 'all'
         ? "No activity yet. Ask Ferni to call someone or send a message!"
-        : `No ${actionLabels()[this.activeFilter as ActionType].toLowerCase()} activity yet.`;
+        : `No ${actionLabels()[this.activeFilter].toLowerCase()} activity yet.`;
     empty.appendChild(text);
 
     this.content.appendChild(empty);

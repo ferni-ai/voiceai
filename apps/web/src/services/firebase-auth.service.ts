@@ -327,7 +327,7 @@ export async function signInWithGoogleCredential(idToken: string): Promise<UserC
 
       if (firebaseError.code === 'auth/invalid-credential') {
         log.error('Invalid credential from One-Tap');
-        throw new Error('Something went wrong with Google sign-in. Try again?');
+        throw new Error('Something went wrong with Google sign-in. Try again?', { cause: error });
       }
     }
     throw error;

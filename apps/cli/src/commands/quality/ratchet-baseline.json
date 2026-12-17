@@ -1434,37 +1434,37 @@
   "src/tools/retrieval/turn-tool-retrieval.ts": 510
  },
  "brandCritical": 0,
- "brandWarnings": 5,
+ "brandWarnings": 4,
  "lint": {
   "no-console-log": 37,
   "no-hardcoded-hex-colors": 1448,
   "no-purple-colors": 35
  },
  "bundle": {
-  "totalKB": 8465.7,
-  "initialKB": 3145.2,
-  "maxChunkKB": 2302.7
+  "totalKB": 7478.3,
+  "initialKB": 1466.1,
+  "maxChunkKB": 726.4
  },
  "webEslint": {
-  "@typescript-eslint/no-unused-vars": 86,
-  "@typescript-eslint/no-unnecessary-type-assertion": 135,
-  "@typescript-eslint/unbound-method": 10,
-  "@typescript-eslint/no-redundant-type-constituents": 4,
-  "@typescript-eslint/ban-ts-comment": 1,
-  "@typescript-eslint/no-base-to-string": 16,
-  "prefer-const": 1,
-  "@typescript-eslint/no-explicit-any": 3,
-  "@typescript-eslint/no-unsafe-function-type": 1,
-  "@typescript-eslint/no-unused-expressions": 5,
-  "no-useless-assignment": 18,
-  "preserve-caught-error": 3
+  "@typescript-eslint/no-unused-vars": 2,
+  "@typescript-eslint/no-unnecessary-type-assertion": 12,
+  "@typescript-eslint/unbound-method": 0,
+  "@typescript-eslint/no-redundant-type-constituents": 2,
+  "@typescript-eslint/ban-ts-comment": 0,
+  "@typescript-eslint/no-base-to-string": 0,
+  "prefer-const": 0,
+  "@typescript-eslint/no-explicit-any": 0,
+  "@typescript-eslint/no-unsafe-function-type": 0,
+  "@typescript-eslint/no-unused-expressions": 0,
+  "no-useless-assignment": 0,
+  "preserve-caught-error": 0
  },
  "designEslint": {
-  "@ferni/design-system/no-banned-words": 143,
-  "@ferni/design-system/no-hardcoded-colors": 5156,
-  "@ferni/design-system/no-direct-persona-colors": 812,
-  "@ferni/design-system/no-hardcoded-durations": 334,
-  "@ferni/design-system/no-console-in-ui": 26,
+  "@ferni/design-system/no-banned-words": 65,
+  "@ferni/design-system/no-hardcoded-colors": 4449,
+  "@ferni/design-system/no-direct-persona-colors": 679,
+  "@ferni/design-system/no-hardcoded-durations": 317,
+  "@ferni/design-system/no-console-in-ui": 3,
   "@ferni/design-system/prefer-design-tokens": 136
  }
 }

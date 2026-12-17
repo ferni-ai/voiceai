@@ -17,16 +17,29 @@ const log = createLogger('PerPersonStreams');
 
 /** Both streams start at most once per page, whichever path gets there first. */
 let started = false;
+let crossTeamMod: typeof import('../services/cross-team-notifications.service.js') | null = null;
+let voiceEventsMod: typeof import('../services/voice-events.service.js') | null = null;
 
 async function startFor(uid: string): Promise<void> {
   if (started) return;
   started = true;
-  const [{ initCrossTeamNotifications }, { initVoiceEvents }] = await Promise.all([
+  const [crossTeam, voiceEvents] = await Promise.all([
     import('../services/cross-team-notifications.service.js'),
     import('../services/voice-events.service.js'),
   ]);
-  initCrossTeamNotifications(uid);
-  initVoiceEvents(uid);
+  crossTeamMod = crossTeam;
+  voiceEventsMod = voiceEvents;
+  crossTeam.initCrossTeamNotifications(uid);
+  voiceEvents.initVoiceEvents(uid);
+}
+
+/** Dispose both per-person streams if they were started. */
+export function disposePerPersonStreams(): void {
+  crossTeamMod?.disposeCrossTeamNotifications();
+  voiceEventsMod?.disposeVoiceEvents();
+  crossTeamMod = null;
+  voiceEventsMod = null;
+  started = false;
 }
 
 /** Start both streams once the uid of a signed-in person arrives, then stop listening. */

@@ -58,7 +58,7 @@ const noMic = async (): Promise<void> => undefined;
 function respond(status: number, body: unknown): typeof fetch {
   return vi.fn(
     async () => new Response(JSON.stringify(body), { status })
-  ) as unknown as typeof fetch;
+  );
 }
 
 afterEach(() => {
@@ -221,8 +221,8 @@ describe('startDemoCall', () => {
 });
 
 /** A stand-in for window.LiveKit's Room that lets a test fire its events. */
-type StubRoom = UmdRoom & {
-  disconnect: Mock<UmdRoom['disconnect']>;
+type StubRoom = Omit<UmdRoom, 'disconnect' | 'localParticipant'> & {
+  disconnect: Mock<() => Promise<void>>;
   localParticipant: { setMicrophoneEnabled: Mock<(enabled: boolean) => Promise<unknown>> };
   emit: (event: string, ...args: unknown[]) => void;
 };
