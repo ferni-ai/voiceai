@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { Readable } from 'stream';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,8 +7,8 @@ const capturedLogs = vi.hoisted(
   () => [] as Array<{ module: string; level: string; args: unknown[] }>
 );
 
-vi.mock('../../../../utils/safe-logger.js', () => ({
-  createLogger: (bindings: Record<string, unknown> = {}) => {
+vi.mock('../../../../utils/safe-logger.js', () => {
+  const make = (bindings: Record<string, unknown> = {}) => {
     const mod = typeof bindings.module === 'string' ? bindings.module : 'unknown';
     const record =
       (level: string) =>
@@ -26,17 +27,24 @@ vi.mock('../../../../utils/safe-logger.js', () => ({
         error: record('error'),
       }),
     };
-  },
-}));
+  };
+  return { createLogger: make, getLogger: () => make({ module: 'default' }) };
+});
 
 import { computeMessagingActionHash } from '../../../../services/messaging/unified-bus.js';
+import { handleAmbientModeRoutes } from '../ambient-mode.js';
 import { handleAmbientSurfacesRoutes } from '../ambient-surfaces.js';
 
-function createMockRequest(method: string, bodyObj: unknown): IncomingMessage {
-  const stream = Readable.from([
-    Buffer.from(JSON.stringify(bodyObj)),
-  ]) as unknown as IncomingMessage;
+function createMockRequest(
+  method: string,
+  bodyObj: unknown,
+  headers: Record<string, string> = {},
+  rawBodyOverride?: string
+): IncomingMessage {
+  const payload = rawBodyOverride ?? JSON.stringify(bodyObj);
+  const stream = Readable.from([Buffer.from(payload)]) as unknown as IncomingMessage;
   stream.method = method;
+  stream.headers = headers;
   return stream;
 }
 
@@ -44,6 +52,9 @@ function createMockResponse(): { res: ServerResponse; status: () => number; body
   let code = 0;
   let payload = '';
   const res = {
+    setHeader() {
+      return res;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
       return res;
@@ -136,6 +147,37 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
     const serialized = JSON.stringify(routeHits);
     for (const pii of ['Sam Rivera', 'sam.rivera@example.com', '555-0142', 'Mia', 'Biscuit']) {
       expect(serialized).not.toContain(pii);
+    }
+  });
+
+  it('accepts signed Meta webhook over raw bytes without Firebase user auth and rejects tampered signatures', async () => {
+    process.env.MESSAGING_WHATSAPP_RCS = '1';
+    process.env.WHATSAPP_APP_SECRET = 'meta-webhook-secret';
+    try {
+      const rawBody =
+        '{\n  "entry": [ { "changes": [ { "value": { "messages": [ { "id": "wamid.raw1", "from": "15551234567", "timestamp": "1765890000", "text": { "body": "Hello raw" } } ] } } ] } ]\n}';
+      const sig = `sha256=${createHmac('sha256', 'meta-webhook-secret').update(rawBody, 'utf8').digest('hex')}`;
+
+      const okRes = createMockResponse();
+      const okHandled = await handleAmbientModeRoutes(
+        createMockRequest('POST', null, { 'x-hub-signature-256': sig }, rawBody),
+        okRes.res,
+        '/api/ambient-mode/messaging/inbound',
+        new URL('http://localhost/api/ambient-mode/messaging/inbound')
+      );
+      expect(okHandled).toBe(true);
+      expect(okRes.status()).toBe(200);
+
+      const badRes = createMockResponse();
+      await handleAmbientModeRoutes(
+        createMockRequest('POST', null, { 'x-hub-signature-256': 'sha256=bad' }, rawBody),
+        badRes.res,
+        '/api/ambient-mode/messaging/inbound',
+        new URL('http://localhost/api/ambient-mode/messaging/inbound')
+      );
+      expect(badRes.status()).toBe(401);
+    } finally {
+      delete process.env.WHATSAPP_APP_SECRET;
     }
   });
 });
