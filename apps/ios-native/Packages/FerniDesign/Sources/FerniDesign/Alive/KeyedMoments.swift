@@ -109,7 +109,7 @@ public enum KeyedMoment: String, CaseIterable, Sendable {
         case .wake: []
         case .join: [(12, .arrivalChime), (24, .sparkle), (28, .land)]
         case .curiousTilt: []
-        case .doubleTake: [(22, .hop), (36, .land)]
+        case .doubleTake: [(22, .hop)]
         case .chuckle: [(14, .giggle), (26, .sparkle)]
         case .cozyYawn: []
         }
@@ -203,7 +203,7 @@ public enum KeyedMoment: String, CaseIterable, Sendable {
         .halo: k([(0, 0.4, .linear), (168, 0.05, .inOut)]),
     ]
 
-    /// Luxo Jr. inquisitive head-cock: quick anticipation dip, curious 18° roll,
+    /// Luxo Jr. inquisitive head-cock: quick anticipation dip, curious ~14° roll,
     /// wide-eyed focus, subtle stretch, then gentle settle.
     private static let curiousTiltKeys: [KeyChannel: [Key]] = [
         .roll: k([(0, 0, .linear), (8, -0.04, .out), (20, 0.24, .overshoot), (42, 0.22, .linear), (60, 0, .inOut)]),

@@ -34,7 +34,7 @@ final class LuxoQuirksTests: XCTestCase {
         XCTAssertGreaterThan(maxRoll, 0.14, "Curious tilt should visibly cock Ferni's head")
         XCTAssertEqual(tiltEnd.lean.x, 0, accuracy: 0.06, "Curious tilt settles back to upright")
 
-        // 2. Double-take fires hop + land cues and moves gaze sideways.
+        // 2. Double-take fires hop (never call-arrival .land) and moves gaze sideways.
         let dtRig = AliveRig(seed: 11)
         dtRig.play(.doubleTake)
         var dtCues: [KeyedCue] = []
@@ -44,7 +44,7 @@ final class LuxoQuirksTests: XCTestCase {
             maxGazeX = max(maxGazeX, abs(u.gaze.x))
         }
         XCTAssertTrue(dtCues.contains(.hop))
-        XCTAssertTrue(dtCues.contains(.land))
+        XCTAssertFalse(dtCues.contains(.land), "Double-take must not emit call-arrival .land cue")
         XCTAssertGreaterThan(maxGazeX, 0.25)
 
         // 3. Chuckle emits giggle + sparkle cues and raises happy smile arch.
@@ -60,11 +60,12 @@ final class LuxoQuirksTests: XCTestCase {
         XCTAssertTrue(chuckleCues.contains(.sparkle))
         XCTAssertGreaterThan(maxArch, 0.45)
 
-        // 4. Cozy yawn stretches up, drops drowsy lids, and re-opens cleanly.
+        // 4. Cozy yawn stretches up, drops drowsy lids, and re-opens cleanly
+        //    (2.0s finishes after cozyYawn's 1.6s duration and before AliveRig's 2.5s natural blink).
         let yawnRig = AliveRig(seed: 13)
         yawnRig.play(.cozyYawn)
         var maxTopLid: Float = 0
-        let yawnEnd = run(yawnRig, for: 2.6) { _, u in maxTopLid = max(maxTopLid, u.lids.x) }
+        let yawnEnd = run(yawnRig, for: 2.0) { _, u in maxTopLid = max(maxTopLid, u.lids.x) }
         XCTAssertGreaterThan(maxTopLid, 0.65)
         XCTAssertLessThan(yawnEnd.lids.x, 0.35, "Eyes open again after cozy yawn")
     }
@@ -72,16 +73,21 @@ final class LuxoQuirksTests: XCTestCase {
     func testLuxoQuirkEngineTouchCombosCooldownAndSuppression() {
         var engine = LuxoQuirkEngine()
 
-        // Flag off fails closed even on rapid tickle taps.
+        // Flag off fails closed without mutating engine state.
+        let baseline = engine
         for i in 0..<3 {
-            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: Double(i) * 0.2, enabled: false, isSuppressed: false, reduceMotion: false))
+            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: Double(i) * 0.2, inCall: false, enabled: false, isSuppressed: false, reduceMotion: false))
         }
+        XCTAssertEqual(engine, baseline, "Flag-off touch evaluation must be side-effect-free")
 
-        // Crisis or Reduce Motion fails closed.
+        // Active call, crisis, Reduce Motion, and non-finite inputs all fail closed.
         for i in 0..<3 {
-            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: 5 + Double(i) * 0.2, enabled: true, isSuppressed: true, reduceMotion: false))
-            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: 10 + Double(i) * 0.2, enabled: true, isSuppressed: false, reduceMotion: true))
+            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: 2 + Double(i) * 0.2, inCall: true, enabled: true, isSuppressed: false, reduceMotion: false))
+            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: 5 + Double(i) * 0.2, inCall: false, enabled: true, isSuppressed: true, reduceMotion: false))
+            XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: 10 + Double(i) * 0.2, inCall: false, enabled: true, isSuppressed: false, reduceMotion: true))
         }
+        XCTAssertNil(engine.onTouch(at: SIMD2(.nan, 0), now: 15, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.1), now: .infinity, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false))
 
         // Triple tap near center within 1.8s -> .chuckle.
         XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.0), now: 20.0, enabled: true, isSuppressed: false, reduceMotion: false))
@@ -91,9 +97,10 @@ final class LuxoQuirksTests: XCTestCase {
             .chuckle
         )
 
-        // Inside 12s cooldown -> suppressed.
-        XCTAssertNil(engine.onTouch(at: SIMD2(0.7, 0.0), now: 25.0, enabled: true, isSuppressed: false, reduceMotion: false))
-        XCTAssertNil(engine.onTouch(at: SIMD2(0.7, 0.0), now: 25.3, enabled: true, isSuppressed: false, reduceMotion: false))
+        // Taps during the 12s cooldown are ignored and must NOT accumulate to fire right after cooldown.
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.0), now: 32.0, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.0), now: 32.4, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.1, 0.0), now: 33.0, enabled: true, isSuppressed: false, reduceMotion: false))
 
         // After cooldown: double tap on right rim -> .doubleTake; left rim -> .curiousTilt.
         XCTAssertNil(engine.onTouch(at: SIMD2(0.75, 0.0), now: 40.0, enabled: true, isSuppressed: false, reduceMotion: false))
@@ -106,36 +113,65 @@ final class LuxoQuirksTests: XCTestCase {
             engine.onTouch(at: SIMD2(-0.75, 0.0), now: 55.3, enabled: true, isSuppressed: false, reduceMotion: false),
             .curiousTilt
         )
+
+        // Backwards clock jump recovers instead of wedging cooldown.
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.75, 0.0), now: 10.0, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertEqual(
+            engine.onTouch(at: SIMD2(0.75, 0.0), now: 10.3, enabled: true, isSuppressed: false, reduceMotion: false),
+            .doubleTake
+        )
+
+        // resetAll restores clean initial state.
+        engine.resetAll()
+        XCTAssertEqual(engine, LuxoQuirkEngine())
     }
 
-    func testLuxoQuirkEngineEarnedIdleQuirks() {
+    func testLuxoQuirkEngineEarnedIdleQuirksAndSharedCooldown() {
         var engine = LuxoQuirkEngine()
 
-        // Not enough quiet time, or in call, or suppressed, or Reduce Motion -> nil.
-        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 10, localHour: 14, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false))
-        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, inCall: true, enabled: true, isSuppressed: false, reduceMotion: false))
-        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, inCall: false, enabled: true, isSuppressed: true, reduceMotion: false))
-        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, inCall: false, enabled: true, isSuppressed: false, reduceMotion: true))
+        // Flag off, not enough quiet time, in call, suppressed, Reduce Motion, or NaN -> nil.
+        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, now: 30, inCall: false, enabled: false, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 10, localHour: 14, now: 30, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, now: 30, inCall: true, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, now: 30, inCall: false, enabled: true, isSuppressed: true, reduceMotion: false))
+        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: 25, localHour: 14, now: 30, inCall: false, enabled: true, isSuppressed: false, reduceMotion: true))
+        XCTAssertNil(engine.nextIdleQuirk(quietSeconds: .nan, localHour: 14, now: 30, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false))
 
-        // Late night -> cozy yawn, once per quiet stretch.
-        XCTAssertEqual(
-            engine.nextIdleQuirk(quietSeconds: 20, localHour: 23.0, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
-            .cozyYawn
-        )
+        // Late night boundaries (22.0, 0.0, 24.0, -1.0) -> cozy yawn, once per quiet stretch.
+        for (idx, hour) in [22.0, 0.0, 24.0, -1.0].enumerated() {
+            engine.resetAll()
+            XCTAssertEqual(
+                engine.nextIdleQuirk(quietSeconds: 20, localHour: hour, now: 50 + Double(idx) * 20, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
+                .cozyYawn,
+                "Expected late-night cozyYawn at hour \(hour)"
+            )
+        }
         XCTAssertNil(
-            engine.nextIdleQuirk(quietSeconds: 40, localHour: 23.5, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
+            engine.nextIdleQuirk(quietSeconds: 40, localHour: 23.5, now: 200, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
             "At most one idle quirk per quiet stretch"
         )
 
-        // Reset quiet stretch -> daytime alternates curiousTilt & doubleTake.
-        engine.resetQuietStretch()
-        XCTAssertEqual(
-            engine.nextIdleQuirk(quietSeconds: 20, localHour: 11.0, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
-            .curiousTilt
+        // Flag-off touch must not reset idleQuirkPlayedThisStretch.
+        _ = engine.onTouch(at: SIMD2(0.1, 0.1), now: 205, enabled: false, isSuppressed: false, reduceMotion: false)
+        XCTAssertNil(
+            engine.nextIdleQuirk(quietSeconds: 40, localHour: 12.0, now: 250, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
+            "Flag-off touch must not unlock a second idle quirk"
         )
+
+        // Shared 12s cooldown: an idle quirk blocks a touch quirk within 12s.
+        engine.resetAll()
+        XCTAssertEqual(
+            engine.nextIdleQuirk(quietSeconds: 20, localHour: 5.0, now: 100.0, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
+            .curiousTilt,
+            "Hour 5.0 is daytime, not late-night"
+        )
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.75, 0.0), now: 105.0, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(engine.onTouch(at: SIMD2(0.75, 0.0), now: 105.3, enabled: true, isSuppressed: false, reduceMotion: false))
+
+        // After 12s cooldown + quiet stretch reset -> alternates to doubleTake.
         engine.resetQuietStretch()
         XCTAssertEqual(
-            engine.nextIdleQuirk(quietSeconds: 20, localHour: 15.0, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
+            engine.nextIdleQuirk(quietSeconds: 20, localHour: 15.0, now: 115.0, inCall: false, enabled: true, isSuppressed: false, reduceMotion: false),
             .doubleTake
         )
     }
