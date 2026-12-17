@@ -196,6 +196,9 @@ struct HelpView: View {
             Section {
                 Link(destination: URL(string: "tel:988")!) { Label("Call 988", systemImage: "phone") }
                 Link(destination: URL(string: "sms:988")!) { Label("Text 988", systemImage: "message") }
+                Link(destination: URL(string: "https://988lifeline.org/chat/")!) {
+                    Label("Chat with 988 online", systemImage: "bubble.left.and.bubble.right")
+                }
             } header: {
                 SettingsHeader("Suicide & Crisis Lifeline (US)")
             } footer: {

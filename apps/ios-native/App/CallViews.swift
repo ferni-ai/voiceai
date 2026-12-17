@@ -25,6 +25,7 @@ struct CallAvatar: View {
             covered: covered,
             wake: wake,
             personSpeaking: call.isUserSpeaking,
+            crisisSuppressed: CrisisMarker.latestCallHadCrisis,
             level: { [level = call.agentLevel] in level.level },
             onCue: onCue,
             isSuppressed: { CrisisMarker.latestCallHadCrisis },
@@ -286,10 +287,17 @@ struct CallMoreSheet: View {
                     Link(destination: URL(string: "sms:988")!) {
                         Label("Text 988", systemImage: "message")
                     }
+                    Link(destination: URL(string: "https://988lifeline.org/chat/")!) {
+                        Label("Chat with 988 online", systemImage: "bubble.left.and.bubble.right")
+                    }
                 } footer: {
                     Text("988 is the Suicide & Crisis Lifeline in the US, free and open all day and night.")
                 }
             }
+            .environment(\.openURL, OpenURLAction { url in
+                if CrisisMarker.isCrisisLine(url) { CrisisMarker.mark() }
+                return .systemAction
+            })
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -297,6 +305,6 @@ struct CallMoreSheet: View {
             }
             .tint(FerniColor.accent)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
