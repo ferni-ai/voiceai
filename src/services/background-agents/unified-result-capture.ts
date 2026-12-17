@@ -316,12 +316,11 @@ async function sendEmailNotification(
 ): Promise<'sent' | 'failed' | 'skipped'> {
   const fields = { userId: result.userId, resultId: result.id };
   try {
-    const { sendEmail, isEmailDeliveryAvailable } =
-      await import('../outreach/delivery/email-delivery.js');
+    const { sendGatedEmail, isEmailDeliveryAvailable } = await import('../gated-outbound.js');
     const email = isEmailDeliveryAvailable() ? await getUserEmail(result.userId) : null;
     if (!email) return 'skipped';
 
-    const sent = await sendEmail({
+    const sent = await sendGatedEmail({
       to: email,
       subject: buildEmailSubject(result),
       body: buildEmailBody(result),

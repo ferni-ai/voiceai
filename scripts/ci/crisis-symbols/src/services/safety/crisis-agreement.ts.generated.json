@@ -1,0 +1,33 @@
+{
+  "exported": [
+    "AgreementOutcome",
+    "SOFT_CRISIS_CHECK",
+    "addsNothing",
+    "agreementOutcome",
+    "endorses",
+    "hasRiskContent",
+    "isPresenceReply",
+    "isVocative",
+    "resolveCrisisAgreementGate"
+  ],
+  "screened": [
+    "AgreementOutcome",
+    "SOFT_CRISIS_CHECK",
+    "addsNothing",
+    "agreementOutcome",
+    "endorses",
+    "hasRiskContent",
+    "isPresenceReply",
+    "resolveCrisisAgreementGate"
+  ],
+  "previouslyScreened": [
+    "AgreementOutcome",
+    "SOFT_CRISIS_CHECK",
+    "addsNothing",
+    "agreementOutcome",
+    "endorses",
+    "hasRiskContent",
+    "isPresenceReply",
+    "resolveCrisisAgreementGate"
+  ]
+}

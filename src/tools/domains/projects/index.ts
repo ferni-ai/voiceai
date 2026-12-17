@@ -15,7 +15,10 @@ import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolDefinition, Tool, ToolContext } from '../../registry/types.js';
 import { createDomainExport } from '../../registry/loader.js';
-import { getDefaultStore } from '../../../memory/index.js';
+import {
+  getDurableProjectsPort,
+  isDurableWorkflowEngineEnabled,
+} from '../../../execution/index.js';
 
 const log = getLogger();
 
@@ -305,24 +308,23 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   },
 ];
 
-// ============================================================================
-// PROJECT STORAGE (simplified - would use Firestore in production)
-// ============================================================================
+// PROJECT STORAGE (Firestore via DurableProjectsStore when DURABLE_WORKFLOW_ENGINE=on)
+const projectStore = new Map<string, Project[]>();
 
-const projectStore: Map<string, Project[]> = new Map();
-
-function getUserProjects(userId: string): Project[] {
-  return projectStore.get(userId) || [];
+async function getUserProjects(userId: string): Promise<Project[]> {
+  return isDurableWorkflowEngineEnabled()
+    ? getDurableProjectsPort().listForUser(userId)
+    : projectStore.get(userId) || [];
 }
 
-function saveUserProjects(userId: string, projects: Project[]): void {
+async function saveUserProjects(userId: string, projects: Project[]): Promise<void> {
+  if (isDurableWorkflowEngineEnabled()) {
+    await getDurableProjectsPort().saveUserProjects(userId, projects);
+    return;
+  }
   projectStore.set(userId, projects);
 }
-
-// ============================================================================
 // TOOL DEFINITIONS
-// ============================================================================
-
 const createProjectDef: ToolDefinition = {
   id: 'createProject',
   name: 'Create Project',
@@ -348,7 +350,7 @@ const createProjectDef: ToolDefinition = {
           return 'I need to know who you are to create a project.';
         }
 
-        const projects = getUserProjects(userId);
+        const projects = await getUserProjects(userId);
         const now = new Date().toISOString();
 
         const project: Project = {
@@ -390,7 +392,7 @@ const createProjectDef: ToolDefinition = {
         }
 
         projects.push(project);
-        saveUserProjects(userId, projects);
+        await saveUserProjects(userId, projects);
 
         let response = `✅ Project created: **${project.name}**\n\n`;
         if (params.template) {
@@ -434,7 +436,7 @@ const addProjectTaskDef: ToolDefinition = {
           return 'I need to know who you are to add tasks.';
         }
 
-        const projects = getUserProjects(userId);
+        const projects = await getUserProjects(userId);
         const project = projects.find((p) =>
           p.name.toLowerCase().includes(params.projectName.toLowerCase())
         );
@@ -459,7 +461,7 @@ const addProjectTaskDef: ToolDefinition = {
 
         project.tasks.push(task);
         project.updatedAt = now;
-        saveUserProjects(userId, projects);
+        await saveUserProjects(userId, projects);
 
         return `✅ Added task to **${project.name}**: "${params.task}"`;
       },
@@ -478,10 +480,7 @@ const getProjectStatusDef: ToolDefinition = {
     return llm.tool({
       description: 'Get the status and progress of a project.',
       parameters: z.object({
-        projectName: z
-          .string()
-          .optional()
-          .describe('Project name (shows all if not specified)'),
+        projectName: z.string().optional().describe('Project name (shows all if not specified)'),
       }),
       execute: async (params) => {
         const userId = ctx.userId;
@@ -489,7 +488,7 @@ const getProjectStatusDef: ToolDefinition = {
           return 'I need to know who you are to show your projects.';
         }
 
-        const projects = getUserProjects(userId);
+        const projects = await getUserProjects(userId);
 
         if (projects.length === 0) {
           return (
@@ -569,7 +568,7 @@ const completeProjectTaskDef: ToolDefinition = {
           return 'I need to know who you are to complete tasks.';
         }
 
-        const projects = getUserProjects(userId);
+        const projects = await getUserProjects(userId);
         const project = projects.find((p) =>
           p.name.toLowerCase().includes(params.projectName.toLowerCase())
         );
@@ -591,7 +590,7 @@ const completeProjectTaskDef: ToolDefinition = {
         task.updatedAt = task.completedAt;
         project.updatedAt = task.completedAt;
 
-        saveUserProjects(userId, projects);
+        await saveUserProjects(userId, projects);
 
         // Calculate progress
         const completed = project.tasks.filter((t) => t.status === 'completed').length;

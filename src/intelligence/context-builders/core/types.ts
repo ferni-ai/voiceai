@@ -178,14 +178,7 @@ export interface SessionRecoveryState {
 
 export interface ExtractedDetail {
   type:
-    | 'user_name'
-    | 'person_name'
-    | 'pet_name'
-    | 'place'
-    | 'company'
-    | 'date'
-    | 'amount'
-    | 'other';
+    'user_name' | 'person_name' | 'pet_name' | 'place' | 'company' | 'date' | 'amount' | 'other';
   value: string;
 }
 
@@ -255,6 +248,9 @@ export interface ContextUserData {
   /** Cross-domain life context snapshot */
   lifeContextSnapshot?: import('../../triggers/index.js').LifeContextSnapshot;
 
+  /** Ephemeral W7 35-day daily wearable aggregates for SensorFM encoding */
+  wearableAggregates?: readonly import('../../wearables/index.js').DailyWearableAggregate[];
+
   // ============================================================
   // SYSTEM STATE (UTO routing result)
   // ============================================================
@@ -297,7 +293,7 @@ export interface ContextBuilderInput {
 
 export type ContextPriority = 'critical' | 'high' | 'standard' | 'hint';
 
-export interface ContextInjection {
+interface ContextBuilderInjection {
   /** Unique ID */
   id: string;
   /** Source builder name */
@@ -312,6 +308,9 @@ export interface ContextInjection {
   confidence?: number;
 }
 
+/** Alias kept for builder callers during Wave 4 context-builder consolidation. */
+export type { ContextBuilderInjection as ContextInjection };
+
 export interface ContextBuilder {
   /** Builder name (must be unique) */
   name: string;
@@ -324,7 +323,7 @@ export interface ContextBuilder {
   /** Dependencies - other builders that must run first */
   dependsOn?: string[];
   /** The build function */
-  build: (input: ContextBuilderInput) => Promise<ContextInjection[]>;
+  build: (input: ContextBuilderInput) => Promise<ContextBuilderInjection[]>;
 }
 
 export interface ContextBuilderMetrics {

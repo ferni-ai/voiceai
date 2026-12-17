@@ -21,7 +21,9 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import type { Tool, ToolContext, ToolDefinition } from '../../registry/types.js';
+import { trustedUserId } from '../../registry/user-id-guard.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 
 // Import superhuman services for persistence
@@ -73,16 +75,11 @@ const trackHabitDNADef: ToolDefinition = {
         timeOfDay: z.string().optional().describe('When this typically happens'),
         checkHistory: z.boolean().default(false).describe('True to retrieve habit history instead'),
       }),
-      execute: async ({
-        habitName,
-        event,
-        context,
-        triggerOrBarrier,
-        emotionalState,
-        timeOfDay,
-        checkHistory,
-      }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async (
+        { habitName, event, context, triggerOrBarrier, emotionalState, timeOfDay, checkHistory },
+        opts
+      ) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, habitName, event, checkHistory }, 'Tracking habit DNA');
 
         if (checkHistory) {
@@ -191,8 +188,8 @@ const mapFrictionDef: ToolDefinition = {
           .default(false)
           .describe('True to view friction map instead of recording'),
       }),
-      execute: async ({ habitName, frictionType, description, intensity, viewMap }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async ({ habitName, frictionType, description, intensity, viewMap }, opts) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, habitName, frictionType, viewMap }, 'Mapping friction');
 
         if (viewMap) {
@@ -291,8 +288,8 @@ const assessTendencyDef: ToolDefinition = {
         context: z.string().optional().describe('Context of the signal'),
         getProfile: z.boolean().default(false).describe('True to get current profile'),
       }),
-      execute: async ({ signal, context, getProfile }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async ({ signal, context, getProfile }, opts) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, signal, getProfile }, 'Assessing tendency');
 
         if (getProfile) {
@@ -419,9 +416,9 @@ const detectKeystoneDef: ToolDefinition = {
           .describe('Habits that improve when primary habit happens'),
         viewKeystones: z.boolean().default(false).describe('True to view identified keystones'),
       }),
-      execute: async ({ observation, primaryHabit, affectedHabits, viewKeystones }) => {
-        const userId = ctx.userId || 'anonymous';
-        log.info({ userId, primaryHabit, viewKeystones }, 'Detecting keystone');
+      execute: async ({ observation, primaryHabit, affectedHabits, viewKeystones }, opts) => {
+        const userId = trustedUserId(ctx, opts);
+        log.info({ userId, ...lengthsOf({ primaryHabit }), viewKeystones }, 'Detecting keystone');
 
         if (viewKeystones) {
           const keystones = await getKeystoneHabits(userId);
@@ -524,9 +521,9 @@ const trackIdentityShiftDef: ToolDefinition = {
           .describe('How true it feels'),
         viewEvolution: z.boolean().default(false).describe('True to view identity evolution'),
       }),
-      execute: async ({ statement, domain, confidence, viewEvolution }) => {
-        const userId = ctx.userId || 'anonymous';
-        log.info({ userId, statement, viewEvolution }, 'Tracking identity shift');
+      execute: async ({ statement, domain, confidence, viewEvolution }, opts) => {
+        const userId = trustedUserId(ctx, opts);
+        log.info({ userId, ...lengthsOf({ statement }), viewEvolution }, 'Tracking identity shift');
 
         if (viewEvolution) {
           const evolution = await getIdentityEvolution(userId);
@@ -638,14 +635,11 @@ const analyzeSetbackPatternDef: ToolDefinition = {
           .default(false)
           .describe('True to analyze patterns across all setbacks'),
       }),
-      execute: async ({
-        habitName,
-        whatHappened,
-        whenItHappened,
-        emotionalTrigger,
-        viewPatterns,
-      }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async (
+        { habitName, whatHappened, whenItHappened, emotionalTrigger, viewPatterns },
+        opts
+      ) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, habitName, viewPatterns }, 'Analyzing setback pattern');
 
         if (viewPatterns) {
@@ -766,16 +760,19 @@ const conductHabitAutopsyDef: ToolDefinition = {
         willResurrect: z.boolean().optional().describe('Do you want to try again'),
         viewPastAutopsies: z.boolean().default(false).describe('True to view past autopsies'),
       }),
-      execute: async ({
-        habitName,
-        howLongItLasted,
-        causeOfDeath,
-        lastRites,
-        lessonsLearned,
-        willResurrect,
-        viewPastAutopsies,
-      }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async (
+        {
+          habitName,
+          howLongItLasted,
+          causeOfDeath,
+          lastRites,
+          lessonsLearned,
+          willResurrect,
+          viewPastAutopsies,
+        },
+        opts
+      ) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, habitName, viewPastAutopsies }, 'Conducting habit autopsy');
 
         if (viewPastAutopsies) {
@@ -887,8 +884,8 @@ const backgroundHabitReminderDef: ToolDefinition = {
           .optional()
           .describe('When to send (e.g., "tomorrow morning", "in 2 hours")'),
       }),
-      execute: async ({ habitName, reminderType, currentStreak, context, scheduledTime }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async ({ habitName, reminderType, currentStreak, context, scheduledTime }, opts) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, habitName, reminderType }, 'Queueing background habit reminder');
 
         try {

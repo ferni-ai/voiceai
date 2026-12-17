@@ -25,11 +25,19 @@
  */
 
 import { llm } from '@livekit/agents';
-import { flagOn } from '../../config/env-flag.js';
 import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { getExplicitCacheTarget } from './explicit-cache-llm.js';
+import { prewarmExplicitContextCache } from './explicit-cache-registry.js';
 import { FastLaneLLM } from './fast-lane.js';
 import { HedgedLLM } from './hedged-llm.js';
+import {
+  cacheWarmPrimaryEnabled,
+  computePrefixFingerprint,
+  findVolatileTokens,
+  splitStablePrefixAndVolatileSuffix,
+  type PrefixToolDeclaration,
+} from './prefix-cache.js';
 
 const log = createLogger({ module: 'CacheWarm' });
 
@@ -85,7 +93,7 @@ export function modelsToWarm(
   if (model instanceof FastLaneLLM) {
     return [model.fast, model.main].flatMap((m) => modelsToWarm(m, env));
   }
-  if (model instanceof HedgedLLM && flagOn('CACHE_WARM_PRIMARY', env)) {
+  if (model instanceof HedgedLLM && (cacheWarmPrimaryEnabled(env) || llmContextCacheEnabled(env))) {
     return modelsToWarm(model.primary, env);
   }
   return model instanceof llm.LLM ? [model] : [];
@@ -127,15 +135,71 @@ export function withPairedToolCalls(chatCtx: llm.ChatContext): llm.ChatContext {
   return copy;
 }
 
+function extractSystemText(chatCtx: llm.ChatContext): string {
+  return chatCtx.items
+    .filter((item): item is llm.ChatMessage => item.type === 'message' && item.role === 'system')
+    .map((item) => item.textContent ?? '')
+    .join('\n\n');
+}
+
+function toolDeclarationsForFingerprint(toolCtx: llm.ToolContext): PrefixToolDeclaration[] {
+  return llm.sortedToolEntries(toolCtx).map(([name, tool]) => ({
+    name,
+    description: tool.description,
+    parameters: llm.toJsonSchema(tool.parameters, false),
+  }));
+}
+
+async function tryExplicitCachePrewarm(
+  model: llm.LLM,
+  chatCtx: llm.ChatContext,
+  toolCtx: llm.ToolContext,
+  started: number,
+  env: Record<string, string | undefined>
+): Promise<boolean> {
+  const explicitTarget = llmContextCacheEnabled(env) ? getExplicitCacheTarget(model) : undefined;
+  if (!explicitTarget) return false;
+  const prewarmed = await prewarmExplicitContextCache({ ...explicitTarget, chatCtx, toolCtx, env });
+  if (prewarmed.status !== 'hit' && prewarmed.status !== 'created') return false;
+  log.info(
+    {
+      model: model.label(),
+      ms: Date.now() - started,
+      tools: Object.keys(toolCtx.functionTools).length,
+      explicitCache: prewarmed.status,
+      ...(prewarmed.prefixSha256 && {
+        prefixKey: prewarmed.prefixSha256.slice(0, 12),
+        staticChars: prewarmed.staticChars,
+      }),
+    },
+    'CACHE_WARM'
+  );
+  return true;
+}
+
 async function warmOne(
   model: llm.LLM,
   agent: AgentView,
   toolCtx: llm.ToolContext,
-  timeoutMs: number
+  timeoutMs: number,
+  env: Record<string, string | undefined>
 ): Promise<void> {
   const chatCtx = withPairedToolCalls(agent.chatCtx);
   chatCtx.addMessage({ role: 'user', content: 'Hey.' });
+  const staticPrefix = cacheWarmPrimaryEnabled(env)
+    ? splitStablePrefixAndVolatileSuffix(extractSystemText(chatCtx)).staticPrefix
+    : '';
+  const fingerprint = cacheWarmPrimaryEnabled(env)
+    ? computePrefixFingerprint({
+        staticPrefix,
+        declarations: toolDeclarationsForFingerprint(toolCtx),
+      })
+    : undefined;
+  if (fingerprint && findVolatileTokens(staticPrefix).length > 0) {
+    log.warn({ prefixKey: fingerprint.prefixSha256.slice(0, 12) }, 'volatile token in prefix');
+  }
   const started = Date.now();
+  if (await tryExplicitCachePrewarm(model, chatCtx, toolCtx, started, env)) return;
   const stream = model.chat({
     chatCtx,
     toolCtx,
@@ -148,6 +212,12 @@ async function warmOne(
         model: model.label(),
         ms: Date.now() - started,
         tools: Object.keys(toolCtx.functionTools).length,
+        ...(fingerprint && {
+          prefixKey: fingerprint.prefixSha256.slice(0, 12),
+          toolsKey: fingerprint.toolsSha256.slice(0, 12),
+          staticChars: fingerprint.staticChars,
+          volatileInPrefix: fingerprint.volatileTokensInPrefix,
+        }),
       },
       'CACHE_WARM'
     );
@@ -171,7 +241,7 @@ export async function warmPromptCache(
     if (s === undefined || agent === undefined) return null;
     const models = modelsToWarm(agent.llm ?? s.llm, env);
     const toolCtx = await turnTools(s, agent);
-    await Promise.all(models.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs)));
+    await Promise.all(models.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs, env)));
     return toolContent(toolCtx);
   } catch (error) {
     log.warn({ error: String(error) }, 'cache warm skipped');

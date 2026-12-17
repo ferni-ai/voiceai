@@ -56,6 +56,38 @@ const turns = (answer: string): Turn[] => [
   R('Thanks for letting me know, bye now.'),
 ];
 
+/**
+ * The characters the regex engine is handed while `run` runs: each execution reads from its start
+ * index to the end of its string. Counted rather than timed, so a loaded machine can't move it.
+ * Backtracking inside one execution isn't counted, so the cue that backtracked is held to a cap.
+ */
+function regexReads(run: () => void): { total: number; longest: (source: string) => number } {
+  const { exec } = RegExp.prototype;
+  const reads: Array<[source: string, chars: number]> = [];
+  RegExp.prototype.exec = function (this: RegExp, text: string) {
+    const from = this.global || this.sticky ? this.lastIndex : 0;
+    reads.push([this.source, String(text).length - from]);
+    return exec.call(this, text);
+  };
+  try {
+    run();
+  } finally {
+    RegExp.prototype.exec = exec;
+  }
+  return {
+    total: reads.reduce((sum, [, chars]) => sum + chars, 0),
+    longest: (part) =>
+      reads.reduce((most, [source, chars]) => (source.includes(part) ? Math.max(most, chars) : most), 0), // prettier-ignore
+  };
+}
+
+/** Linear: twice the input costs at most 2.1 times the reads (a quadratic read costs ~4 times). */
+function expectLinear(work: (size: number) => number, size: number, perChar: number): void {
+  const once = work(size);
+  expect(work(2 * size)).toBeLessThanOrEqual(2.1 * once);
+  expect(once).toBeLessThanOrEqual(perChar * size);
+}
+
 /** The summary model's read of the call: it would carry what she said. */
 const analysis = (): Analysis => ({
   transcript: { callId: 'c-pass', contactName: 'Priya', turns: [], duration: 90, capturedAt: '' },
@@ -361,15 +393,20 @@ describe('everything else is delivered, as main does', () => {
   // The ask is read whole in one pass, so a long question never stalls the read.
   it.each(
     ['pass on ', 'pass it along to him, '].flatMap((unit) =>
-      [4_000, 8_000, 40_000].map((n) => [unit, n] as const)
+      [4_000, 20_000].map((n) => [unit, n] as const)
     )
-  )('a %j question repeated to %i characters is read in under 50 ms', (unit, n) => {
-    const body = unit.repeat(Math.ceil(n / unit.length));
-    const started = performance.now();
-    const unasked = passAlongDeclined(call.script, [A(`${body}?`), R('No.'), A('Okay.'), R(SAID)]);
-    const asked = passAlongDeclined(call.script, [A(`${body}okay?`), R('No.'), A('Okay.')]);
-    expect(performance.now() - started).toBeLessThan(50);
-    expect([unasked, asked]).toEqual([false, true]);
+  )('a %j question repeated to %i characters is read in linear work', (unit, n) => {
+    const body = (size: number) => unit.repeat(Math.ceil(size / unit.length));
+    const answers: boolean[] = [];
+    const work = (size: number) =>
+      regexReads(() => {
+        answers.push(passAlongDeclined(call.script, [A(`${body(size)}?`), R('No.'), A('Okay.'), R(SAID)])); // prettier-ignore
+        answers.push(
+          passAlongDeclined(call.script, [A(`${body(size)}okay?`), R('No.'), A('Okay.')])
+        );
+      }).total;
+    expectLinear(work, n, 8);
+    expect(answers).toEqual([false, true, false, true]);
   });
 
   /** Fictional, and over 300 characters with no question in it. */
@@ -437,18 +474,32 @@ describe('everything else is delivered, as main does', () => {
 
   it.each(
     ['no, ', 'please ', 'um, ', 'nope no nah '].flatMap((unit) =>
-      [40_000, 100_000].map((n) => [unit, n] as const)
+      [20_000, 50_000].map((n) => [unit, n] as const)
     )
-  )('%j repeated to %i characters is read in under 50 ms', (unit, n) => {
-    const reply = unit.repeat(Math.ceil(n / unit.length));
-    const started = performance.now();
-    passAlongDeclined(call.script, [A(ASK), R(reply), R('Hello?'), A("Okay, I won't."), R(SAID)]);
-    passAlongDeclined(call.script, [A(ASK), R(`${reply}x`), A("Okay, I won't."), R(SAID)]);
-    expect(performance.now() - started).toBeLessThan(50);
+  )('%j repeated to %i characters is read in linear work', (unit, n) => {
+    const reply = (size: number) => unit.repeat(Math.ceil(size / unit.length));
+    const work = (size: number) =>
+      regexReads(() => {
+        passAlongDeclined(call.script, [A(ASK), R(reply(size)), R('Hello?'), A("Okay, I won't."), R(SAID)]); // prettier-ignore
+        passAlongDeclined(call.script, [A(ASK), R(`${reply(size)}x`), A("Okay, I won't."), R(SAID)]); // prettier-ignore
+      }).total;
+    expectLinear(work, n, 14);
   });
 
-  // Every cue reads 200 characters at most and splits a reply one way only, so a long reply
-  // never stalls it. The old go-ahead cue took ~20 ms at 10k characters and ~320 ms at 40k.
+  // Cues that can backtrack read MAX_REPLY (200) characters at most: the go-ahead cue took ~20 ms at
+  // 10k characters and ~320 ms at 40k before its cap. Found by a piece of their source: the go-ahead
+  // words, its lead-in, its negation guard and the cut-off check. The other cues split one way only.
+  const CAPPED_CUES = ['go (?:right )?ahead', 'not at all', 'nobody', '\\.\\.\\.'];
+
+  it('each capped cue is found by its source: all of them read a short go-ahead', () => {
+    let declined = true;
+    const reads = regexReads(() => {
+      declined = passAlongDeclined(call.script, [A(ASK), R('No.'), R('Go ahead.'), A('Great!')]);
+    });
+    expect(declined).toBe(false);
+    for (const cue of CAPPED_CUES) expect(reads.longest(cue), cue).toBeGreaterThan(0);
+  });
+
   it.each([
     ['No.', 'yes, '.repeat(2000)],
     ['No.', 'yes, yeah, '.repeat(910)],
@@ -458,10 +509,12 @@ describe('everything else is delivered, as main does', () => {
     ['no, '.repeat(2500), 'Hello?'],
     [`${'please, '.repeat(1250)}x`, 'Sorry.'],
     [`No${' '.repeat(10000)},x`, 'Hello?'],
-  ])('a 10k-40k-character reply is read in under 50 ms (%#)', (first, then) => {
-    const started = performance.now();
-    passAlongDeclined(call.script, [A(ASK), R(first), R(then), A("Okay, I won't."), R(SAID)]);
-    expect(performance.now() - started).toBeLessThan(50);
+  ])('a 10k-40k-character reply: each capped cue reads 200 at most (%#)', (first, then) => {
+    const reads = regexReads(() => {
+      passAlongDeclined(call.script, [A(ASK), R(first), R(then), A("Okay, I won't."), R(SAID)]);
+    });
+    for (const cue of CAPPED_CUES) expect(reads.longest(cue), cue).toBeLessThanOrEqual(200);
+    expect(reads.total).toBeLessThanOrEqual(14 * (first.length + then.length));
   });
 
   it('a no, a fragment and a go-ahead before Ferni speaks is in doubt: delivered', () => {

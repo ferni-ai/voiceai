@@ -50,7 +50,7 @@ import type {
   AmbientAudioInput,
   NaturalnessResult,
   NaturalnessEngineState,
-  ContextInjection,
+  NaturalnessContextInjection,
   VerbalAcknowledgment,
 } from './types.js';
 
@@ -206,7 +206,7 @@ export function processTurn(sessionId: string, input: TurnInput): NaturalnessRes
 
   engine.turnsProcessed++;
   const sources: SourceAdjustments[] = [];
-  const contextInjections: ContextInjection[] = [];
+  const contextInjections: NaturalnessContextInjection[] = [];
   let acknowledgment: VerbalAcknowledgment | null = null;
   const activeSystems: ('stress' | 'patterns' | 'ambient' | 'rapport')[] = [];
 
