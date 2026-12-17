@@ -21,8 +21,10 @@ import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
 const log = createLogger({ module: 'SmartTurnVadEot' });
 
 const COMPLETE_TURN_MIN_DELAY_MS = 140;
+const CONFIDENT_DELIGHT_MIN_DELAY_MS = 100;
 const UNPUNCTUATED_VAD_HOLD_MS = 360;
 const TRAILING_SETUP_HOLD_MS = 580;
+const STORY_AND_SETUP_HOLD_MS = 1200;
 const INCOMPLETE_HOLD_MIN_MS = 650;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
 
@@ -81,11 +83,16 @@ function applyEvaluationResult(params: {
   readonly evaluation: AcousticEotEvaluation;
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
+  readonly delightOn: boolean;
   readonly nowMs: number;
 }): void {
-  const { sessionId, endpointActuator, evaluation, trigger, unpunctuated, nowMs } = params;
-  const endFloor =
-    trigger === 'vad_end' && unpunctuated ? UNPUNCTUATED_VAD_HOLD_MS : COMPLETE_TURN_MIN_DELAY_MS;
+  const { sessionId, endpointActuator, evaluation, trigger, unpunctuated, delightOn, nowMs } =
+    params;
+  const completeFloor =
+    delightOn && evaluation.probability >= 0.8
+      ? CONFIDENT_DELIGHT_MIN_DELAY_MS
+      : COMPLETE_TURN_MIN_DELAY_MS;
+  const endFloor = trigger === 'vad_end' && unpunctuated ? UNPUNCTUATED_VAD_HOLD_MS : completeFloor;
   const tunedWaitMs = evaluation.endTurn
     ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
     : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
@@ -125,16 +132,18 @@ function dispatchSmartTurnEval(params: {
   readonly latestTranscript: string;
   readonly trigger: 'vad_end' | 'transcript';
   readonly textEotProb?: number;
+  readonly delightOn: boolean;
   readonly getSeq: () => number;
   readonly nextSeq: () => number;
 }): void {
-  const { sessionId, plane, endpointActuator, latestTranscript, trigger, textEotProb } = params;
+  const { sessionId, plane, endpointActuator, latestTranscript, trigger, textEotProb, delightOn } =
+    params;
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
     applyHold({
       sessionId,
       endpointActuator,
-      waitMs: TRAILING_SETUP_HOLD_MS,
+      waitMs: delightOn ? STORY_AND_SETUP_HOLD_MS : TRAILING_SETUP_HOLD_MS,
       reason: 'trailing_setup_clause',
       trigger,
       nowMs: Date.now(),
@@ -151,6 +160,7 @@ function dispatchSmartTurnEval(params: {
       evaluation,
       trigger,
       unpunctuated,
+      delightOn,
       nowMs: Date.now(),
     });
   };
@@ -181,6 +191,7 @@ export function attachSmartTurnVadEot(
   if (!events.on) return false;
 
   const { sessionId } = input;
+  const delightOn = flagOn('HUMAN_DELIGHT_PRESENCE', env);
   log.info(
     {
       sessionId,
@@ -203,6 +214,7 @@ export function attachSmartTurnVadEot(
       endpointActuator,
       latestTranscript,
       trigger: 'vad_end',
+      delightOn,
       getSeq,
       nextSeq,
     });
@@ -219,6 +231,7 @@ export function attachSmartTurnVadEot(
         latestTranscript,
         trigger: 'transcript',
         textEotProb: t.isFinal ? 0.82 : undefined,
+        delightOn,
         getSeq,
         nextSeq,
       });

@@ -23,14 +23,18 @@ const EXPLICIT_LIST_OR_DETAIL_RE =
 const TRAILING_TAG_SETUP_RE =
   /(?:this morning|last night|onto my \w+|all day|just now|a second ago|in the middle of|yesterday|earlier today)\.?$/i;
 
+const STORY_OPENER_SETUP_RE =
+  /\b(?:have to tell you|gotta tell you|need to tell you|want to tell you|let me tell you|wait till you hear|guess what happened|you won't believe|so get this)\b/i;
+
 /** True when the caller explicitly requested a multi-item list or detailed explanation. */
 export function callerRequestedDetail(transcript: string): boolean {
   return EXPLICIT_LIST_OR_DETAIL_RE.test(transcript);
 }
 
-/** True when a clause ends on a narrative setup phrase often followed by a short kicker ("Again.", "So, that was fun."). */
+/** True when a clause ends on a narrative setup phrase or opens a story ("So I have to tell you about my weekend."). */
 export function isTrailingTagSetupClause(transcript: string): boolean {
-  return TRAILING_TAG_SETUP_RE.test(transcript.trim());
+  const trimmed = transcript.trim();
+  return TRAILING_TAG_SETUP_RE.test(trimmed) || STORY_OPENER_SETUP_RE.test(trimmed);
 }
 
 const PLAYFUL_OR_FUNNY_RE =
@@ -72,7 +76,7 @@ function resolveMicroTexture(
       : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
-      ? `Genuinely funny moment: open with a brief [laughter] followed by a space and capitalized word (never a comma after [laughter]). ${repairBeat}`
+      ? `Genuinely funny moment: open with a brief audible chuckle using [laughter] followed by a space and capitalized word (e.g., "[laughter] Oh man," — never a comma after [laughter]). ${repairBeat}`
       : 'Genuinely funny moment: a brief natural [laughter] tag is welcome if it fits organically.';
   }
   if (mood === 'heavy') {

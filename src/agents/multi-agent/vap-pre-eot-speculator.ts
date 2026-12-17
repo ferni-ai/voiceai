@@ -18,6 +18,7 @@ import type { VapProjectionReport } from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import { createReversibleInterimTracker } from './reversible-speculative-audio.js';
 import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
 
 const log = createLogger({ module: 'VapPreEotSpeculator' });
@@ -154,13 +155,19 @@ export function attachVapPreEotListeners(
     on?: (event: string, h: (ev: unknown) => void) => void;
   };
   if (!evs.on) return;
+  const reversible = createReversibleInterimTracker(input.sessionId);
   const onTr = (ev: unknown): void => {
     const rec = ev as { transcript?: string; isFinal?: boolean } | undefined;
-    if (rec?.transcript) speculator.observeTranscript(rec.transcript, rec.isFinal !== false);
+    if (!rec?.transcript) return;
+    const isFinal = rec.isFinal !== false;
+    speculator.observeTranscript(rec.transcript, isFinal);
+    if (isFinal) reversible.onFinalTranscript(rec.transcript);
+    else reversible.observeInterim(rec.transcript);
   };
   const onSp = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState === 'speaking') {
       speculator.resetTurn();
+      reversible.abort();
     }
   };
   evs.on('user_input_transcribed', onTr);
@@ -171,6 +178,7 @@ export function attachVapPreEotListeners(
   );
   input.cleanupFunctions.push(() => {
     speculator.resetTurn();
+    reversible.abort(true);
     if (input.sessionId) activeSpeculatorsBySession.delete(input.sessionId);
   });
 }

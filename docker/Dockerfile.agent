@@ -376,13 +376,18 @@ RUN { cp /tmp/build-meta/.build-sha /app/.build-sha 2>/dev/null || true; } && rm
 ENV NODE_ENV=production
 ENV PERSONA_ID=ferni
 
+# Cap Linux glibc per-thread malloc arenas so Rust/ONNX/LiveKit native threads stay well under 1 GB RSS
+ENV MALLOC_ARENA_MAX=2 \
+    MALLOC_MMAP_THRESHOLD_=131072 \
+    MALLOC_TRIM_THRESHOLD_=131072
+
 # Node.js process optimizations for voice agent stability and fast startup
 # - --max-old-space-size=3072: 3GB heap for voice processing
-# - --max-semi-space-size=128: Larger young generation for less frequent minor GC
+# - --max-semi-space-size=64: Balanced young generation without bloated idle RSS
 # - --no-warnings: Suppress deprecation warnings in production (saves ~50ms)
 # - --dns-result-order=ipv4first: Prefer IPv4 for faster DNS resolution
 # - --no-deprecation: Disable deprecation warnings
-ENV NODE_OPTIONS="--max-old-space-size=3072 --max-semi-space-size=128 --no-warnings --dns-result-order=ipv4first --no-deprecation"
+ENV NODE_OPTIONS="--max-old-space-size=3072 --max-semi-space-size=64 --no-warnings --dns-result-order=ipv4first --no-deprecation"
 
 # Run as non-root user in production
 RUN useradd --system --uid 1001 --create-home ferni && \

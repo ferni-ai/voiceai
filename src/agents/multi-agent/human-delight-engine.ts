@@ -22,7 +22,9 @@ function humanDelightPresenceOn(env: Env = process.env): boolean {
 const CELEBRATION_RE =
   /\b(?:engaged|proposed|she said yes|he said yes|got the job|promoted|drove up|two years|finally|best news|won|graduated|pregnant|new puppy|new kitten|bucket list|made my day)\b/i;
 
-const MAX_SAFE_BC_PAUSE_MS = 420;
+const MAX_SAFE_BC_PAUSE_MS = 310;
+const OPEN_CLAUSE_MAX_BC_PAUSE_MS = 270;
+const PHRASE_BOUNDARY_RE = /[.!?,;:]["')\]]*\s*$/;
 
 const PERSONA_DELIGHT_QUIRK: Readonly<Record<string, string>> = {
   ferni:
@@ -70,13 +72,14 @@ export function buildHumanDelightCue(input: DelightCueInput): string | null {
 export interface BackchannelValleyGuardInput {
   readonly pauseMs: number;
   readonly vapTurnShiftImminent: boolean;
+  readonly partialTranscript?: string;
   readonly env?: Env;
 }
 
 /**
  * Hard valley guard for live backchannel clips (`HUMAN_DELIGHT_PRESENCE=on`):
- * - Blocks clips firing after `420 ms` of silence (live telemetry showed ~930 ms clips had
- *   50% step-on rates because the caller was already starting their next clause).
+ * - Blocks clips firing after `310 ms` of silence (`270 ms` on open unpunctuated clauses)
+ *   so clips land crisply inside the breath valley instead of stepping on the next sentence.
  * - Blocks clips when 50 Hz VAP predicts an imminent turn-shift (`pShift >= 0.55`).
  */
 export function shouldAllowBackchannelInValley(input: BackchannelValleyGuardInput): {
@@ -89,7 +92,11 @@ export function shouldAllowBackchannelInValley(input: BackchannelValleyGuardInpu
   if (input.vapTurnShiftImminent) {
     return { allow: false, reason: 'vap_turn_shift_imminent' };
   }
-  if (input.pauseMs > MAX_SAFE_BC_PAUSE_MS) {
+  const atBoundary = input.partialTranscript
+    ? PHRASE_BOUNDARY_RE.test(input.partialTranscript)
+    : false;
+  const maxPause = atBoundary ? MAX_SAFE_BC_PAUSE_MS : OPEN_CLAUSE_MAX_BC_PAUSE_MS;
+  if (input.pauseMs > maxPause) {
     return { allow: false, reason: 'pause_past_breath_valley' };
   }
   return { allow: true, reason: 'safe_breath_valley' };
