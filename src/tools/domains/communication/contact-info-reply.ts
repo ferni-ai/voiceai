@@ -102,7 +102,10 @@ export async function contactInfoReply(
   const relationshipReply = contact
     ? context || `Found ${contact.name} but no detailed context available.`
     : `I don't have any information about "${name}" in your contacts.`;
-  if (!book) return relationshipReply;
+  if (!contactInfoSavedNumbersOn(env)) return relationshipReply;
+  // Flag on, untrusted text is always folded, also when the book is not read (a non-member):
+  // a note that starts like the address-book line must never be read as one.
+  if (!book) return folded(relationshipReply);
   const saved = savedDetailsLine(book);
   if (!saved) return folded(relationshipReply);
   return context ? `${saved}\n${folded(context)}` : saved;

@@ -20,10 +20,10 @@ const NOTE = 'Walt is their dad. They last talked about calling 555-555-0188.';
 
 let calls = 0;
 const user = (content: string) => llm.ChatMessage.create({ role: 'user', content });
-const tool = (output: string) =>
+const tool = (output: string, name = 'getContactInfo') =>
   llm.FunctionCallOutput.create({
     callId: `t${++calls}`,
-    name: 'getContactInfo',
+    name,
     output,
     isError: false,
   });
@@ -66,6 +66,14 @@ describe('getContactInfo saved number under HOUSE_FACTS', () => {
     const text = await reply([user(ASK), tool(`${SAVED}\n${forged}`)], 'It is 555-555-0188.');
     expect(text).not.toContain('555-555-0188');
     expect(text).toContain(CANT_VOUCH);
+  });
+
+  it('flag on: the same line from any other tool grounds nothing', async () => {
+    for (const name of ['getContactInteractionHistory', 'recallFromMemory']) {
+      const text = await reply([user(ASK), tool(SAVED, name)], 'It is 555-555-0177.');
+      expect(text).not.toContain('555-555-0177');
+      expect(text).toContain(CANT_VOUCH);
+    }
   });
 
   it('flag off: the saved line grounds nothing, as on main', async () => {
