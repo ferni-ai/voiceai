@@ -15,12 +15,16 @@ export interface PauseHoldInput {
   phone?: boolean;
 }
 
-/** Install the session's pause hold, unless the end-of-turn model decides alone. */
+/** Install the session's pause hold (unless EOT stands down) and first-audio false-start guard. */
 export async function installPauseHold(input: PauseHoldInput): Promise<void> {
+  const { attachFalseStartGuard } = await import('../../speech/output-control/index.js');
   const { attachPauseHold } = await import('../../speech/output-control/pause-hold.js');
   const { holdsStandDown } = await import('../shared/turn-detector-sole.js');
   const detach = holdsStandDown(input.session)
     ? null
     : attachPauseHold(input.session as never, input.sessionId, process.env, input.phone);
   if (detach) input.cleanupFunctions.push(detach);
+  input.cleanupFunctions.push(
+    attachFalseStartGuard(input.session as never, input.sessionId, { phone: input.phone })
+  );
 }

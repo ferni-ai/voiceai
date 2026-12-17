@@ -13,8 +13,10 @@
  */
 
 import { armPromptCacheWarm } from './cache-warm.js';
+import { prewarmTurn1Pipeline } from './turn1-prewarm.js';
 
-/** Arms the prompt-cache warm for this call (no-op unless cache-warm.ts is enabled). */
+/** Arms the prompt-cache warm and runs bounded Turn-1 transport/schema prewarm during greeting. */
 export function run(session: unknown, env: Record<string, string | undefined> = process.env): void {
   armPromptCacheWarm(session, env);
+  void prewarmTurn1Pipeline(session, env);
 }

@@ -212,9 +212,25 @@ describe('parseAllowlist', () => {
     const { FLAG_MANIFEST } = await import('../../../src/config/flag-manifest.js');
     const file = fileURLToPath(new URL('../secrets-parity-allowlist.json', import.meta.url));
     const names = Object.keys(FLAG_MANIFEST);
-    expect(() =>
-      parseAllowlist(readFileSync(file, 'utf8'), names, (n) => names.includes(n))
-    ).not.toThrow();
+    const allow = parseAllowlist(readFileSync(file, 'utf8'), names, (n) => names.includes(n));
+    // AGENT_JOB_EXECUTOR hidden in older builds or differing per environment is allowlisted.
+    const hidden = {
+      label: 'dev',
+      names: new Set(['AGENT_JOB_EXECUTOR']),
+      commit: 'aaaaaaa1111',
+      values: new Map<string, 'set'>([['AGENT_JOB_EXECUTOR', 'set']]),
+      problems: [],
+    };
+    const rows = compare(hidden, { ...hidden, label: 'prod' }, allow, (n) => names.includes(n));
+    expect(rows).toEqual([
+      {
+        name: 'AGENT_JOB_EXECUTOR',
+        status: 'not-comparable',
+        allowlisted: true,
+        guarded: false,
+      },
+    ]);
+    expect(exitCode(rows, hidden, { ...hidden, label: 'prod' })).toBe(0);
   });
 });
 
