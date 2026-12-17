@@ -1118,11 +1118,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/second-chances/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/tools/domains/self-compassion/index.ts": {
     "no-useless-assignment": {
       "count": 1
