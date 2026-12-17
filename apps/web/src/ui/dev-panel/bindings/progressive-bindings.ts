@@ -95,8 +95,15 @@ function bindProgressiveFeatureEvents(container: HTMLElement): void {
   });
 }
 
+/**
+ * The Outreach Testing sequence buttons. The Outreach section's own buttons
+ * (.dev-expression-btn--outreach) are bound in effects-bindings.ts; binding them here too
+ * made its Test SMS and Test Email send twice per click.
+ */
+const SEQUENCE_BUTTONS = '[data-outreach]:not(.dev-expression-btn--outreach)';
+
 function bindOutreachSequenceEvents(container: HTMLElement): void {
-  container.querySelectorAll('[data-outreach]').forEach((btn) => {
+  container.querySelectorAll(SEQUENCE_BUTTONS).forEach((btn) => {
     btn.addEventListener('click', () => {
       const action = (btn as HTMLElement).dataset.outreach;
       if (!action) return;

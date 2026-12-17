@@ -20,6 +20,11 @@
  *
  * @module agents/shared/turn-receipt-llm
  */
+import {
+  getExplicitCacheOutcome,
+  type ExplicitCacheOutcome,
+  type ExplicitCacheOutcomeRecord,
+} from '../model-provider/explicit-cache-llm.js';
 import type { LlmMetric } from './turn-metrics.js';
 import type { PromptSection } from './prompt-sections.js';
 import type { LaneShadow } from './turn-receipt-lane.js';
@@ -43,7 +48,12 @@ export function replyMetric(kept: LlmMetric | undefined, next: LlmMetric): LlmMe
  * it measures (requestOf, taken now: the metric arrived when that request ended).
  */
 export function keepLlm(
-  turn: RequestView & { llm?: LlmMetric; llmRequest?: RequestView; requests: number },
+  turn: RequestView & {
+    requestRef?: object | null;
+    llm?: LlmMetric;
+    llmRequest?: RequestView;
+    requests: number;
+  },
   next: LlmMetric
 ): void {
   if (replyMetric(turn.llm, next) !== next) return;
@@ -64,7 +74,17 @@ export function thoughtTokens(m: LlmMetric): number | null {
   return Math.max(0, m.totalTokens - m.promptTokens - m.completionTokens);
 }
 
-/** What the receipt reports about one request: its prompt, tools, director notes and lane. */
+/**
+ * Fraction of prompt tokens served from cache (`cachedContentTokenCount / promptTokens`),
+ * rounded to 4 decimals; null when promptTokens is 0.
+ */
+function cacheHitRatio(m: LlmMetric): number | null {
+  if (!(m.promptTokens > 0)) return null;
+  const cached = Number.isFinite(m.promptCachedTokens) ? Math.max(0, m.promptCachedTokens ?? 0) : 0;
+  return Math.min(1, Math.round((cached / m.promptTokens) * 10_000) / 10_000);
+}
+
+/** What the receipt reports about one request: its prompt, tools, director notes, lane, and explicit cache outcome. */
 export interface RequestView {
   sections: PromptSection[] | null;
   lane: { lane: 'fast' | 'main'; reason: string } | null;
@@ -73,26 +93,55 @@ export interface RequestView {
   director: { offered: number; kept: number; droppedIdx: number[] };
   toolsOffered: number | null;
   toolSchemaChars?: number;
+  /** Per-request explicit Vertex KV cache outcome (explicit-cache-llm.ts), when observed. */
+  explicitCache?: ExplicitCacheOutcomeRecord | null;
 }
 
 /** The request the turn's latest state describes. */
-export const requestOf = (turn: RequestView): RequestView => ({
+export const requestOf = (turn: RequestView & { requestRef?: object | null }): RequestView => ({
   sections: turn.sections,
   lane: turn.lane,
   laneShadow: turn.laneShadow,
   director: turn.director,
   toolsOffered: turn.toolsOffered,
   toolSchemaChars: turn.toolSchemaChars,
+  explicitCache:
+    turn.explicitCache ?? (turn.requestRef ? getExplicitCacheOutcome(turn.requestRef) : null),
 });
 
 /** The request the reported metric measures, else (none kept yet) the latest one. */
-export function replyRequest(turn: RequestView & { llmRequest?: RequestView }): RequestView {
+export function replyRequest(
+  turn: RequestView & { requestRef?: object | null; llmRequest?: RequestView }
+): RequestView {
   return turn.llmRequest ?? requestOf(turn);
+}
+
+export interface ExplicitCacheField {
+  outcome: ExplicitCacheOutcome;
+  prefixHashPrefix: string | null;
+  resourceAgeMs: number | null;
+  cacheHitRatio: number | null;
+}
+
+/** The receipt's `explicitCache` field: zero-PII outcome, prefix hash prefix, resource age, and token cache-hit ratio. */
+export function explicitCacheField(
+  record: ExplicitCacheOutcomeRecord | null | undefined,
+  m: LlmMetric | undefined
+): ExplicitCacheField | null {
+  if (!record) return null;
+  return {
+    outcome: record.outcome,
+    prefixHashPrefix: record.prefixHashPrefix,
+    resourceAgeMs: record.resourceAgeMs,
+    cacheHitRatio: m ? cacheHitRatio(m) : null,
+  };
 }
 
 export interface TokensField {
   prompt: number;
   promptCached: number;
+  /** Ratio of cached prompt tokens (`cachedContentTokenCount / promptTokens`); null when prompt is 0. */
+  cacheHitRatio: number | null;
   completion: number;
   model: string | null;
   /** Added 2026-10-23: thinking tokens (null when unknown). */
@@ -107,6 +156,7 @@ export function tokensField(m: LlmMetric | undefined): TokensField | null {
   return {
     prompt: m.promptTokens,
     promptCached: m.promptCachedTokens ?? 0,
+    cacheHitRatio: cacheHitRatio(m),
     completion: m.completionTokens,
     model: m.metadata?.modelName ?? null,
     thought: thoughtTokens(m),

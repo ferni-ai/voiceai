@@ -63,4 +63,6 @@ export const JOB_PATHS: ReadonlySet<string> = new Set([
   '/api/jobs/semantic-router-quality-check',
   '/api/jobs/semantic-router-health',
   '/api/jobs/reply-reports-summary',
+  '/api/jobs/daily-progress-note',
+  '/api/jobs/passive-sync',
 ]);

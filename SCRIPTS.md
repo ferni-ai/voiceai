@@ -287,7 +287,7 @@ Tool schemas, routing reports, personas, and agent CLI commands.
 | `pnpm agents:create` | `npx tsx src/cli/agent-manager.ts create` |
 | `pnpm agents:list` | `npx tsx src/cli/agent-manager.ts list` |
 | `pnpm agents:validate` | `npx tsx src/cli/agent-manager.ts validate` |
-| `pnpm bridge:coverage` | `npx tsx -e "import('./src/tools/semantic-router/domain-bridge.js').th...` |
+| `pnpm bridge:coverage` | `npx tsx -e "import('./src/tools/semantic-router/domain-bridge/index.j...` |
 | `pnpm persona` | `npx tsx src/cli/persona-cli.ts` |
 | `pnpm persona:build` | `npx tsx src/cli/persona-cli.ts build` |
 | `pnpm persona:list` | `npx tsx src/cli/persona-cli.ts list` |
@@ -454,7 +454,7 @@ Local setup, secrets sync, services, and environment tooling.
 | `pnpm ecobee:status` | `npx tsx scripts/ecobee-auth.ts --status` |
 | `pnpm env:generate` | `npx tsx apps/cli/src/commands/setup/generate-env-example.ts` |
 | `pnpm env:report` | `npx tsx apps/cli/src/commands/setup/generate-env-example.ts --report` |
-| `pnpm sandbox` | `docker compose -f docker-compose.local.yml up -d && echo '✓ Services ...` |
+| `pnpm sandbox` | `docker compose -f docker-compose.local.yml up -d && echo '✓ Emulators...` |
 | `pnpm secrets:sync` | `npx tsx apps/cli/src/commands/setup/sync-secrets-to-env.ts` |
 | `pnpm seed:memory` | `npx tsx scripts/seed-memory-data.ts` |
 | `pnpm seed:memory:clear` | `npx tsx scripts/seed-memory-data.ts test-user-dev --clear` |

@@ -247,13 +247,13 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
   ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
   coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
-  common_ground communication_debts communication_events communication_profiles
+  common_ground communication_debts communication_events communication_profiles decision_journal
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads
   conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
   crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
-  decisions deep_understanding detected_milestones detected_patterns dream_runs dreams
+  decisions deep_understanding detected_milestones detected_patterns dismissed_insights dream_runs dreams
   dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
   emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data
