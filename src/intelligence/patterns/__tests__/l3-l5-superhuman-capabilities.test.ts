@@ -196,5 +196,30 @@ describe('L3-L5 Superhuman Capabilities & External Ontology Ports', () => {
     const customRes = await undoUserLastAction('u_undo_custom', { execute: spy });
     expect(customRes.ok).toBe(true);
     expect(spy).toHaveBeenCalledTimes(1);
+
+    // Non-reversible errand dispatch (output { dispatched: 2 }, no compensator, no appt/project)
+    // must NOT falsely claim success — tool must say it can't be undone automatically.
+    await runner.startRun({
+      userId: 'u_undo_errand_noreverse',
+      definitionId: 'errand-durable-v1',
+      definitionVersion: 1,
+      personaId: 'ferni',
+      handlers: {
+        plan: { execute: async () => ({ ok: true }) },
+        dispatch: { execute: async () => ({ ok: true, data: { dispatched: 2 } }) },
+      },
+    });
+    const nonRevRes = await undoUserLastAction('u_undo_errand_noreverse');
+    expect(nonRevRes.ok).toBe(false);
+    expect(nonRevRes.reasonCode).toBe('COMPENSATOR_MISSING');
+
+    const nonRevTool = defs
+      .find((d) => d.id === 'undoLastAction')!
+      .create({ userId: 'u_undo_errand_noreverse' } as never) as {
+      execute: (args: Record<string, unknown>) => Promise<string>;
+    };
+    const nonRevSpoken = await nonRevTool.execute({});
+    expect(nonRevSpoken).toContain("can't be undone automatically");
+    expect(nonRevSpoken).not.toContain('Done');
   });
 });

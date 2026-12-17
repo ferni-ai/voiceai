@@ -40,6 +40,7 @@ export type { DurableAppointmentRecord };
 type UndoCompensator = (input: StepCompensationInput) => Promise<Record<string, unknown> | void>;
 
 let sharedRunner: DurableWorkflowRunner | null = null;
+const MAX_TRACKED_ERRAND_COMPENSATORS = 500;
 const errandRunCompensators = new Map<string, UndoCompensator>();
 
 async function compensateDurableSideEffects(
@@ -53,6 +54,7 @@ async function compensateDurableSideEffects(
   }
   const output = input.output ?? {};
   const cancelled: Record<string, unknown> = { rolledBack: true, stepId: input.stepId };
+  let reversed = false;
   if (typeof output.appointmentId === 'string' && output.appointmentId) {
     const existingStore = getDurableAppointmentsStore();
     const store = existingStore.getCached(output.appointmentId)
@@ -62,6 +64,7 @@ async function compensateDurableSideEffects(
     if (appt && appt.userId === input.userId) {
       await store.save({ ...appt, status: 'cancelled', updatedAt: new Date().toISOString() });
       cancelled.cancelledAppointmentId = appt.id;
+      reversed = true;
     }
   }
   if (typeof output.projectId === 'string' && output.projectId) {
@@ -76,16 +79,17 @@ async function compensateDurableSideEffects(
       );
       await store.saveUserProjects(input.userId, updated);
       cancelled.cancelledProjectId = output.projectId;
+      reversed = true;
     }
+  }
+  if (!reversed) {
+    throw new Error('NOTHING_TO_UNDO');
   }
   return cancelled;
 }
 
 const DEFAULT_UNDO_COMPENSATORS: Readonly<Record<string, UndoCompensator>> = {
-  dispatch: compensateDurableSideEffects,
   errand_effect: compensateDurableSideEffects,
-  execute: compensateDurableSideEffects,
-  routine_exec: compensateDurableSideEffects,
   appointment_book: compensateDurableSideEffects,
   project_create: compensateDurableSideEffects,
 };
@@ -195,6 +199,10 @@ export async function executeErrandThroughDurableRunner(params: {
   });
   if (result.ok && params.compensateEffect) {
     errandRunCompensators.set(result.run.runId, params.compensateEffect);
+    if (errandRunCompensators.size > MAX_TRACKED_ERRAND_COMPENSATORS) {
+      const oldest = errandRunCompensators.keys().next().value;
+      if (oldest) errandRunCompensators.delete(oldest);
+    }
   }
   return result;
 }
