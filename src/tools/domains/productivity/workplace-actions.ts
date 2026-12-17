@@ -1,7 +1,7 @@
 /**
  * Workplace Voice Tool Write Actions (Slack message, Linear/Jira/GitHub issues)
  *
- * Called only behind `ACTION_GATE_EXTRA_TOOLS` (`UNIFIED_ACTION_GATE` + spoken confirmation).
+ * Called only behind `OUTBOUND_TOOLS` (spoken owner confirmation regardless of `UNIFIED_ACTION_GATE`).
  *
  * @module tools/domains/productivity/workplace-actions
  */
@@ -107,16 +107,27 @@ export async function createWorkplaceTicket(
   if (params.provider === 'jira') {
     const base = (token.baseUrl ?? '').replace(/\/$/, '');
     if (!base) return { ok: false, connected: true, message: 'Jira site URL is missing.' };
+    const jiraFields: Record<string, unknown> = {
+      project: { key: params.target },
+      summary: params.title,
+      issuetype: { name: 'Task' },
+    };
+    if (params.description?.trim()) {
+      jiraFields.description = {
+        type: 'doc',
+        version: 1,
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: params.description.trim() }],
+          },
+        ],
+      };
+    }
     const data = await fetchWorkplaceJson(fetchImpl, `${base}/rest/api/3/issue`, {
       method: 'POST',
       headers: { ...auth, Accept: 'application/json' },
-      body: JSON.stringify({
-        fields: {
-          project: { key: params.target },
-          summary: params.title,
-          issuetype: { name: 'Task' },
-        },
-      }),
+      body: JSON.stringify({ fields: jiraFields }),
     });
     const key = String(data.key ?? '');
     return {
@@ -133,7 +144,7 @@ export async function createWorkplaceTicket(
   }
   const data = await fetchWorkplaceJson(
     fetchImpl,
-    `https://api.github.com/repos/${owner}/${repo}/issues`,
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
     {
       method: 'POST',
       headers: {

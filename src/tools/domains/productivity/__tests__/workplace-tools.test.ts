@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { outreachConfirmListeners } from '../../communication/outreach/outreach-confirm.js';
 import { gateOutboundTool } from '../../../registry/outbound-gate.js';
 import { createWorkplaceTools } from '../workplace-tools.js';
 import { createWorkplaceTicket, postWorkplaceSlackMessage } from '../workplace-actions.js';
@@ -197,15 +198,69 @@ describe('workplace voice tools', () => {
     expect(ghRes).toMatchObject({ ok: true, id: '#88' });
   });
 
-  it('registers write tools under the Unified Action Gate while keeping search read-only', () => {
-    const tools = createWorkplaceTools();
+  it('blocks workplace write tools before spoken confirmation with UNIFIED_ACTION_GATE off and on while keeping search read-only', async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse({ ok: true, ts: '1', number: 1 }));
+    const resolveToken: NonNullable<WorkplaceClientOptions['resolveToken']> = async () => ({
+      accessToken: 'tok_live',
+    });
+    const tools = createWorkplaceTools({
+      resolveToken,
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+    });
     const search = tools.find((t) => t.id === 'searchWorkplaceContext')!;
     const send = tools.find((t) => t.id === 'sendWorkplaceMessage')!;
     const createIssue = tools.find((t) => t.id === 'createWorkplaceIssue')!;
 
     expect(gateOutboundTool(search)).toBe(search);
-    expect(gateOutboundTool(send)).not.toBe(send);
-    expect(gateOutboundTool(createIssue)).not.toBe(createIssue);
+    const gatedSend = gateOutboundTool(send);
+    const gatedIssue = gateOutboundTool(createIssue);
+    expect(gatedSend).not.toBe(send);
+    expect(gatedIssue).not.toBe(createIssue);
+
+    for (const flagValue of ['off', 'on'] as const) {
+      vi.stubEnv('UNIFIED_ACTION_GATE', flagValue);
+      vi.stubEnv('OUTBOUND_CONFIRM', 'on');
+      const liveOpts = {
+        ctx: { userData: { userId: 'user-owner-1', sessionId: `sess-wp-${flagValue}` } },
+      };
+
+      const sendTool = gatedSend.create({
+        userId: 'user-owner-1',
+        sessionId: `sess-wp-${flagValue}`,
+      } as never) as {
+        execute: (args: Record<string, unknown>, opts?: unknown) => Promise<unknown>;
+      };
+      const sendReply = String(
+        // eslint-disable-next-line no-await-in-loop
+        await sendTool.execute({ channel: '#eng', text: 'Deploy green' }, liveOpts)
+      );
+      expect(sendReply).toMatch(/NOT SENT YET|Nothing was sent/);
+      if (sendReply.includes('NOT SENT YET')) {
+        expect(sendReply).toContain('#eng');
+        expect(sendReply).toContain('Deploy green');
+      }
+
+      const issueTool = gatedIssue.create({
+        userId: 'user-owner-1',
+        sessionId: `sess-wp-${flagValue}-2`,
+      } as never) as {
+        execute: (args: Record<string, unknown>, opts?: unknown) => Promise<unknown>;
+      };
+      const issueReply = String(
+        // eslint-disable-next-line no-await-in-loop
+        await issueTool.execute(
+          { provider: 'github', target: 'acme/app', title: 'Fix typo' },
+          { ctx: { userData: { userId: 'user-owner-1', sessionId: `sess-wp-${flagValue}-2` } } }
+        )
+      );
+      expect(issueReply).toMatch(/NOT SENT YET|Nothing was sent/);
+      if (issueReply.includes('NOT SENT YET')) {
+        expect(issueReply).toContain('acme/app');
+        expect(issueReply).toContain('Fix typo');
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+    vi.unstubAllEnvs();
   });
 
   afterEach(() => {
@@ -237,7 +292,7 @@ describe('workplace voice tools', () => {
       return null;
     });
 
-    const fetchSpy = vi.fn(async (url: unknown) => {
+    const fetchSpy = vi.fn(async (url: unknown, _init?: unknown) => {
       const u = String(url);
       if (u.includes('slack.com/api/search.messages')) {
         return jsonResponse({
@@ -268,12 +323,12 @@ describe('workplace voice tools', () => {
     const sendTool = registered
       .find((t) => t.id === 'sendWorkplaceMessage')!
       .create({ userId: 'u_prod' } as never) as {
-      execute: (args: Record<string, unknown>) => Promise<string>;
+      execute: (args: Record<string, unknown>, opts?: unknown) => Promise<string>;
     };
     const issueTool = registered
       .find((t) => t.id === 'createWorkplaceIssue')!
       .create({ userId: 'u_prod' } as never) as {
-      execute: (args: Record<string, unknown>) => Promise<string>;
+      execute: (args: Record<string, unknown>, opts?: unknown) => Promise<string>;
     };
 
     const slackSearch = await searchTool.execute({ provider: 'slack', query: 'green' });
@@ -286,16 +341,49 @@ describe('workplace voice tools', () => {
       encodeURIComponent('token involves:@me')
     );
 
-    const slackSend = await sendTool.execute({ channel: '#ops', text: 'Heads up' });
+    // Live registered write tools require read-back + caller's spoken yes before hitting provider APIs
+    const session = { agentState: 'listening' };
+    const listeners = outreachConfirmListeners(session, () => true);
+
+    const slackFirst = await sendTool.execute(
+      { channel: '#ops', text: 'Heads up' },
+      { ctx: { session, userData: { userId: 'u_prod' } }, toolCallId: 'tc_slack_1' }
+    );
+    expect(slackFirst).toContain('NOT SENT YET');
+    expect(slackFirst).toContain('#ops');
+    expect(slackFirst).toContain('Heads up');
+    expect(fetchSpy.mock.calls.some((c) => String(c[0]).includes('chat.postMessage'))).toBe(false);
+
+    listeners.onToolsExecuted({ functionCalls: [{ callId: 'tc_slack_1' }] });
+    listeners.onTranscript({ isFinal: true, transcript: 'Yes, go ahead.' });
+    const slackSend = await sendTool.execute(
+      { channel: '#ops', text: 'Heads up' },
+      { ctx: { session, userData: { userId: 'u_prod' } }, toolCallId: 'tc_slack_2' }
+    );
     expect(slackSend).toContain('Posted to Slack #ops');
 
-    const jiraTicket = await issueTool.execute({
-      provider: 'jira',
-      target: 'OPS',
-      title: 'Check alerts',
-    });
+    const jiraFirst = await issueTool.execute(
+      { provider: 'jira', target: 'OPS', title: 'Check alerts', description: 'Verify 5xx rate' },
+      { ctx: { session, userData: { userId: 'u_prod' } }, toolCallId: 'tc_jira_1' }
+    );
+    expect(jiraFirst).toContain('NOT SENT YET');
+    expect(jiraFirst).toContain('OPS');
+    expect(jiraFirst).toContain('Check alerts');
+
+    listeners.onToolsExecuted({ functionCalls: [{ callId: 'tc_jira_1' }] });
+    listeners.onTranscript({ isFinal: true, transcript: 'Yes, go ahead.' });
+    const jiraTicket = await issueTool.execute(
+      { provider: 'jira', target: 'OPS', title: 'Check alerts', description: 'Verify 5xx rate' },
+      { ctx: { session, userData: { userId: 'u_prod' } }, toolCallId: 'tc_jira_2' }
+    );
     expect(jiraTicket).toContain('OPS-55');
     expect(jiraTicket).toContain('https://acme.atlassian.net/browse/OPS-55');
+    const jiraPostCall = fetchSpy.mock.calls.find((c) =>
+      String(c[0]).includes('acme.atlassian.net/rest/api/3/issue')
+    );
+    expect(String((jiraPostCall?.[1] as { body?: string } | undefined)?.body)).toContain(
+      'Verify 5xx rate'
+    );
   });
 
   it('sanitizes raw HTTP errors in spoken replies and enforces *.atlassian.net for Jira URLs', async () => {
