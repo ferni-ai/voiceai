@@ -5,7 +5,8 @@ export const FRONTIER_PROSPECTIVE_WISDOM = {
   default: 'off',
   owner: 'memory',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-05-31',
+  issue: '#5487',
   context:
     'Frontier 2027 PR 4: hypergraph spreading activation, prospective memory triggers, and longitudinal decision-to-lesson wisdom loop.',
 } as const satisfies FlagSpec;
