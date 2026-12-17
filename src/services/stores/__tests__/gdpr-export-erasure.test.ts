@@ -55,9 +55,17 @@ vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => ({
   getFirestoreDb: () => fs.db,
 }));
 vi.mock('../../identity/firebase-auth.js', () => ({ ensureFirebaseAdmin: () => false }));
+// Capture interval jobs by name so a test can run one, as the hourly timer would.
+const intervals = vi.hoisted(() => new Map<string, () => void | Promise<void>>());
+vi.mock('../../../utils/interval-manager.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../utils/interval-manager.js')>()),
+  registerInterval: (name: string, callback: () => void | Promise<void>) => {
+    intervals.set(name, callback);
+    return () => intervals.delete(name);
+  },
+}));
 
-const { persistGdprExport, loadGdprExport, sweepExpiredGdprExports } =
-  await import('../gdpr-export-store.js');
+const { persistGdprExport, loadGdprExport } = await import('../gdpr-export-store.js');
 const { eraseUserRecord, findUserRecordRemnants } =
   await import('../../platform/erase-user-record.js');
 const { ERASED_STORES } = await import('../../platform/user-stores.js');
@@ -95,15 +103,27 @@ describe('a stored export is erased with the account', () => {
 });
 
 describe('expired exports are swept from Firestore', () => {
-  it('deletes only the expired export, with its chunks', async () => {
+  it('the hourly cleanup job deletes only the expired export, with its chunks', async () => {
     await store('exp_old', 'alice', -HOUR, BIG);
     await store('exp_new', 'alice', HOUR, BIG);
+    const cleanup = intervals.get('gdpr-export-cleanup');
+    if (!cleanup) throw new Error('gdpr-export-cleanup interval was not registered');
 
-    expect(await sweepExpiredGdprExports(NOW)).toBe(1);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    try {
+      await cleanup();
+      await vi.waitFor(() => expect(ofExport('exp_old')).toEqual([]));
+      expect(ofExport('exp_new').length).toBeGreaterThan(2);
 
-    expect(ofExport('exp_old')).toEqual([]);
-    expect(ofExport('exp_new').length).toBeGreaterThan(2);
-    expect(await sweepExpiredGdprExports(NOW)).toBe(0);
+      await cleanup();
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(ofExport('exp_new').length).toBeGreaterThan(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

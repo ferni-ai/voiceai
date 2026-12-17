@@ -73,7 +73,7 @@ registerInterval(
  * Delete stored exports past their expiry, each with its chunks. Bounded per run; returns
  * how many went. A TTL policy on expiresAt does the same job; this does not depend on one.
  */
-export async function sweepExpiredGdprExports(now = Date.now()): Promise<number> {
+async function sweepExpiredGdprExports(now = Date.now()): Promise<number> {
   const db = getDurableFirestore();
   if (!db) return 0;
   const expired = db

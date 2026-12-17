@@ -223,9 +223,7 @@ export const ENTRIES_IN_OTHERS_DOCS: readonly OwnedStore[] = [
  * last one), always erased. gdpr_exports/{exportId} holds a finished export for a day,
  * its payload inline or in a chunks subcollection that recursiveDelete takes with it.
  */
-export const DERIVED_COPIES: readonly OwnedStore[] = [
-  { collection: 'gdpr_exports', field: 'userId' },
-];
+const DERIVED_COPIES: readonly OwnedStore[] = [{ collection: 'gdpr_exports', field: 'userId' }];
 
 /** Every store account deletion must leave empty for the person */
 export const ERASED_STORES: readonly OwnedStore[] = [
