@@ -1,13 +1,7 @@
-/**
- * Dynamic Tool Loader - Topic to Domain Mappings
- *
- * Maps conversation topics/keywords to relevant tool domains.
- * This enables intelligent domain loading based on what the user is discussing.
- *
- * EXPANDED: Now covers 150+ topics across all life domains.
- */
+/** Dynamic Tool Loader - Topic to Domain Mappings (150+ topics across all life domains). */
 
 import type { ToolDomain } from '../registry/types.js';
+import { EA_COACH_TOPICS } from './ea-coach-topics.js';
 import { LOCAL_PLACE_TOPICS } from './local-place-topics.js';
 import { SCREEN_TOPICS } from './screen-topics.js';
 import { TRAVEL_TOPICS } from './travel-topics.js';
@@ -456,6 +450,7 @@ export const TOPIC_TO_DOMAINS: Record<string, ToolDomain[]> = {
   'switch to': ['handoff'],
   'let me talk to': ['handoff'],
   ...WORKPLACE_TOPICS,
+  ...EA_COACH_TOPICS,
 };
 // Domain priority scores (higher = more likely to stay loaded)
 export const DOMAIN_PRIORITY: Partial<Record<ToolDomain, number>> = {
