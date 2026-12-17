@@ -11,6 +11,7 @@ import { addRequestId } from '../../utils/ddos-protection.js';
 import { limitServerRequest } from '../../api/global-rate-limit.js';
 import { bindVerifiedIdentity } from './request-identity.js';
 import { respondOnRejection } from './request-failure.js';
+import { runWithHttpTrace } from '../../observability/tracing/http-trace-context.js';
 import { bindBodyLimitResponse } from '../../api/bounded-body.js';
 import { listenAndStart } from './api-listen.js';
 import { decideCallsAtStartup } from './call-availability.js';
@@ -37,7 +38,10 @@ const LIVEKIT_URL = process.env.LIVEKIT_URL || '';
 if (!decideCallsAtStartup()) process.exit(1);
 
 const server = http.createServer((req, res) =>
-  respondOnRejection(res, handleRequest(bindBodyLimitResponse(req, res), res))
+  respondOnRejection(
+    res,
+    runWithHttpTrace(req, res, () => handleRequest(bindBodyLimitResponse(req, res), res))
+  )
 );
 
 async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
