@@ -81,14 +81,43 @@ export function withCallerTurn(chatCtx: llm.ChatContext, env: Env = process.env)
 }
 
 /**
- * The request with a caller turn appended whenever the caller's turn isn't already last: it ends
- * on the model's turn (a tool call), on a tool's result, or on a system/developer note (a recall
- * note). Crisis guidance rides on the last caller turn (crisis-gate.ts), so it is read after the
- * tool's output or the note, never before.
+ * When only system/developer notes (a recall note) follow the caller's last words, the request
+ * with those notes moved, in order, to just before the words. Otherwise undefined.
+ */
+function withNotesBeforeCallerWords(chatCtx: llm.ChatContext): llm.ChatContext | undefined {
+  const { items } = chatCtx;
+  let words = -1;
+  for (let i = items.length - 1; i >= 0 && words < 0; i--) {
+    const item = items[i];
+    if (item?.type === 'message' && item.role === 'user' && hasContent(item)) words = i;
+  }
+  if (words < 0) return undefined;
+  const isNote = (item: llm.ChatItem): boolean =>
+    item.type === 'message' && (item.role === 'system' || item.role === 'developer');
+  const trailing = items.slice(words + 1);
+  if (trailing.length === 0 || !trailing.every(isNote)) return undefined;
+  const ctx = chatCtx.copy();
+  const copied = ctx.items; // reorder the copy's items, never the saved history's
+  ctx.items = [
+    ...copied.slice(0, words),
+    ...copied.slice(words + 1),
+    copied[words] as llm.ChatItem,
+  ];
+  return ctx;
+}
+
+/**
+ * The request with the caller's words last, so crisis guidance riding on the last caller turn
+ * (crisis-gate.ts) is the last thing the model reads. Notes that trail the words move ahead of
+ * them; they are still sent. After a tool round (a tool call or its output) or a model turn, a
+ * caller turn saying they haven't spoken since is appended, which is true there. It is never added
+ * right after their words.
  * Not behind CALLER_TURN_NOTE: crisis guidance is always the last thing the model reads.
  */
 export function withTrailingCallerTurn(chatCtx: llm.ChatContext): llm.ChatContext {
   if (endsOnCallerTurn(chatCtx.items)) return chatCtx;
+  const reordered = withNotesBeforeCallerWords(chatCtx);
+  if (reordered) return reordered;
   const ctx = chatCtx.copy();
   ctx.addMessage({ role: 'user', content: NO_NEW_WORDS_NOTE });
   return ctx;
