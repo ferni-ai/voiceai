@@ -255,7 +255,7 @@ const demoCallHeld = (sessionId: string | undefined): boolean =>
   !!sessionId && isAnonymousDemoUser(sessionUsers.get(sessionId));
 
 /** An anonymous try-first call (demoCallHeld), MINOR_CARE (minorHeld) or SEXUAL_TOPIC_BOUNDARY. */
-const careHolds = (sessionId: string | undefined, env: Env = process.env): boolean =>
+export const careHolds = (sessionId: string | undefined, env: Env = process.env): boolean =>
   demoCallHeld(sessionId) || minorHeld(sessionId, env) || sexualTopicHeld(sessionId, env);
 
 /** Nothing personal is stored for this session: careHolds, or a crisis read on the call. */

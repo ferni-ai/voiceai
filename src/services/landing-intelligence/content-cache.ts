@@ -135,54 +135,58 @@ const CONFIG = {
 // FALLBACK CONTENT (Always available, no API needed)
 // ═══════════════════════════════════════════════════════════════════════════
 
+// The page has never met the visitor, so no hero claims to remember them. Each
+// eyebrow is the hero's tagline line, in sentence case like the page's own.
+const FRIEND_TAGLINE = 'A friend who actually listens.';
 const FALLBACK_HEROES: Record<string, Partial<CachedHero>> = {
   'lateNight-new': {
-    eyebrow: "CAN'T SLEEP?",
+    eyebrow: "Can't sleep?",
     headline: "I'm here. Right now.",
     subhead: 'No waiting, no judgment. Just someone who listens.',
-    cta: 'Talk to me',
+    cta: 'Talk to me now',
   },
   'lateNight-returning': {
-    eyebrow: "YOU'RE BACK. AT 2AM.",
+    eyebrow: 'Up late again?',
     headline: 'Something on your mind?',
-    subhead: "I've been thinking about our last conversation.",
-    cta: 'Pick up where we left off',
+    subhead: "Sign in to the app and we'll pick up where we left off.",
+    cta: 'Talk to me now',
   },
   'earlyMorning-new': {
-    eyebrow: 'EARLY START?',
-    headline: "I'm already here.",
+    eyebrow: 'Early start?',
+    headline: "I'm already up.",
     subhead: 'Start your day with someone who listens.',
-    cta: 'Good morning',
+    cta: 'Talk to Ferni now',
   },
   'morning-new': {
-    eyebrow: 'BETTER THAN HUMAN.',
+    eyebrow: FRIEND_TAGLINE,
     headline: 'Finally, someone who gets it.',
-    subhead: 'Someone who remembers your whole story.',
-    cta: "Let's talk",
+    subhead:
+      'Someone who remembers what matters to you, and shows up at 2am with the same presence as noon.',
+    cta: 'Talk to Ferni now',
   },
   'afternoon-new': {
-    eyebrow: 'BETTER THAN HUMAN.',
-    headline: 'What if someone actually understood?',
-    subhead: "I hear what you're not saying.",
-    cta: 'Try me',
+    eyebrow: FRIEND_TAGLINE,
+    headline: 'What if someone actually listened?',
+    subhead: "Talk it through out loud. I'll remember what matters to you.",
+    cta: 'Talk to Ferni now',
   },
   'evening-new': {
-    eyebrow: 'WINDING DOWN?',
-    headline: 'Ready to process the day?',
+    eyebrow: 'Winding down?',
+    headline: 'Ready to talk through the day?',
     subhead: "I'm here when everyone else is tired.",
-    cta: "Let's talk",
+    cta: 'Talk to Ferni now',
   },
   'afternoon-returning': {
-    eyebrow: 'I REMEMBER OUR CONVERSATION.',
-    headline: 'Ready to pick up where we left off?',
-    subhead: "I've been thinking about what you shared.",
-    cta: 'Continue',
+    eyebrow: 'Welcome back.',
+    headline: 'Good to see you again.',
+    subhead: "Sign in to the app and we'll pick up where we left off.",
+    cta: 'Talk to Ferni now',
   },
   'afternoon-loyal': {
-    eyebrow: 'YOU KEEP COMING BACK.',
-    headline: "Let's go deeper.",
-    subhead: 'I think you know this is different.',
-    cta: "I'm ready",
+    eyebrow: 'Welcome back.',
+    headline: "Let's keep going.",
+    subhead: "Sign in to the app and we'll pick up where we left off.",
+    cta: 'Talk to Ferni now',
   },
 };
 
@@ -230,10 +234,10 @@ function createFallbackHero(cacheKey: string): CachedHero {
   const fallback = FALLBACK_HEROES[cacheKey] || FALLBACK_HEROES['afternoon-new'];
   return {
     id: cacheKey,
-    eyebrow: fallback.eyebrow || 'BETTER THAN HUMAN.',
+    eyebrow: fallback.eyebrow || FRIEND_TAGLINE,
     headline: fallback.headline || 'Finally, someone who gets it.',
-    subhead: fallback.subhead || 'Someone who remembers your whole story.',
-    cta: fallback.cta || "Let's talk",
+    subhead: fallback.subhead || 'Someone who remembers what matters to you.',
+    cta: fallback.cta || 'Talk to Ferni now',
     context: {
       timeBlock: cacheKey.split('-')[0] as CachedHero['context']['timeBlock'],
       visitorType: cacheKey.split('-')[1] as CachedHero['context']['visitorType'],
@@ -351,7 +355,7 @@ export async function generateAndCacheHeroes(): Promise<number> {
           const cacheKey = `${timeBlock}-${visitorType}`;
           const cached: CachedHero = {
             id: cacheKey,
-            eyebrow: result.tagline || FALLBACK_HEROES[cacheKey]?.eyebrow || 'BETTER THAN HUMAN.',
+            eyebrow: result.tagline || FALLBACK_HEROES[cacheKey]?.eyebrow || FRIEND_TAGLINE,
             headline: result.headline,
             subhead: result.subhead || FALLBACK_HEROES[cacheKey]?.subhead || '',
             cta: result.ctaText || FALLBACK_HEROES[cacheKey]?.cta || "Let's talk",

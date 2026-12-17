@@ -1,0 +1,29 @@
+{
+  "exported": [
+    "PhraseLoop",
+    "formatPhraseLoops",
+    "isSafetyLine",
+    "isSafetyTopic",
+    "isSafetyWording",
+    "phraseLoopGuardOn",
+    "phraseLoops"
+  ],
+  "screened": [
+    "PhraseLoop",
+    "formatPhraseLoops",
+    "isSafetyLine",
+    "isSafetyTopic",
+    "isSafetyWording",
+    "phraseLoopGuardOn",
+    "phraseLoops"
+  ],
+  "previouslyScreened": [
+    "PhraseLoop",
+    "formatPhraseLoops",
+    "isSafetyLine",
+    "isSafetyTopic",
+    "isSafetyWording",
+    "phraseLoopGuardOn",
+    "phraseLoops"
+  ]
+}

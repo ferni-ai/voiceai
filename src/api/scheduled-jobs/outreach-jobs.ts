@@ -14,6 +14,8 @@ import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'OutreachJobs' });
 
+const MAX_BATCH_OPS = 450;
+
 export async function handleDailyOutreach(res: ServerResponse): Promise<void> {
   try {
     log.info('Running daily outreach job (Cloud Scheduler)');
@@ -180,23 +182,31 @@ export async function handleResetWeeklyCounters(res: ServerResponse): Promise<vo
     const db = getAdminFirestore();
 
     const statesSnap = await db.collectionGroup('outreach_state').get();
+    const weekStartedAt = new Date().toISOString();
 
-    const batch = db.batch();
+    let batch: ReturnType<typeof db.batch> | null = null;
+    let opCount = 0;
     let resetCount = 0;
 
     for (const doc of statesSnap.docs) {
+      if (!batch) {
+        batch = db.batch();
+      }
       batch.update(doc.ref, {
         weeklyOutreachCount: 0,
-        weekStartedAt: new Date().toISOString(),
+        weekStartedAt,
       });
+      opCount++;
       resetCount++;
 
-      if (resetCount % 450 === 0) {
+      if (opCount >= MAX_BATCH_OPS) {
         await batch.commit();
+        batch = null;
+        opCount = 0;
       }
     }
 
-    if (resetCount % 450 !== 0) {
+    if (batch && opCount > 0) {
       await batch.commit();
     }
 

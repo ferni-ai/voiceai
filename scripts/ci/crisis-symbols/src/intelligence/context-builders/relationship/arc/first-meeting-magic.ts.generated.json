@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "checkIsFirstMeeting",
+    "detectUserEnergy",
+    "firstMeetingMagicBuilder",
+    "getDetectedEnergy"
+  ],
+  "screened": [
+    "checkIsFirstMeeting",
+    "detectUserEnergy",
+    "firstMeetingMagicBuilder",
+    "getDetectedEnergy"
+  ],
+  "previouslyScreened": [
+    "checkIsFirstMeeting",
+    "detectUserEnergy",
+    "firstMeetingMagicBuilder",
+    "getDetectedEnergy"
+  ]
+}

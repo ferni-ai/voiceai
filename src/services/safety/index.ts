@@ -28,6 +28,7 @@ export {
   detectCrisis as scoreCrisisLanguage,
   IN_DANGER_NOW,
 } from './crisis-guard.js';
+export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
@@ -97,6 +98,7 @@ export { crisisGuidedTurn, markCrisisTurn, unmarkCrisisTurn } from './crisis-tur
 // A caller under 18 telling of sexual harm (MINOR_ABUSE_DISCLOSURE, turn-crisis.ts, turn-handler.ts).
 export {
   minorAbuseGuidance,
+  minorHarmScript,
   withMinorAbuseDisclosure,
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
@@ -123,8 +125,18 @@ export type {
   CrisisResponseContext,
 } from './crisis-response.js';
 export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
+export { LANDING_CRISIS_LINE, LANDING_CRISIS_REPLY } from './landing-crisis-copy.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
+// A failed safety tool's fallback words, typed as a failure (CRISIS_TOOL_TYPED_FAILURE, #4744).
+export { safetyFailureWords, safetyFallback } from './crisis-tool-failure.js';
+export {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from './crisis-tool-args.js';
 // Someone hurting the caller (ABUSE_DISCLOSURE_PATTERNS, turn-crisis.ts and turn-handler.ts).
 export {
   abuseCallRisk,

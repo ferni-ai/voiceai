@@ -59,6 +59,14 @@ This ensures consistent performance and prevents silent degradation.
 // TYPES
 // ============================================================================
 
+/** Paralinguistic acoustic event detected by native Rust DSP */
+interface NativeParalinguisticEvent {
+  kind: 'sigh' | 'voice_crack_or_sob' | 'genuine_laugh' | 'nervous_laugh';
+  confidence: number;
+  timestampMs: number;
+  durationMs: number;
+}
+
 /** Prosody result from native analyzer */
 export interface NativeProsodyResult {
   pitchHz: number;
@@ -71,6 +79,14 @@ export interface NativeProsodyResult {
   silenceMs: number;
   pitchTrend: 'rising' | 'falling' | 'stable';
   timestampMs: number;
+  jitter?: number;
+  shimmer?: number;
+  hnrDb?: number;
+  f0TremorHz?: number;
+  f0TremorDepth?: number;
+  breathiness?: number;
+  spectralTiltDb?: number;
+  paralinguisticEvent?: NativeParalinguisticEvent | null;
 }
 
 /** Full prosody features for end-of-utterance analysis */
@@ -84,6 +100,14 @@ export interface NativeFullProsodyFeatures {
   durationMs: number;
   speakingRatio: number;
   pauseCount: number;
+  jitter?: number;
+  shimmer?: number;
+  hnrDb?: number;
+  f0TremorHz?: number;
+  f0TremorDepth?: number;
+  breathiness?: number;
+  spectralTiltDb?: number;
+  paralinguisticEvents?: NativeParalinguisticEvent[];
 }
 
 /** Processor statistics */
@@ -112,9 +136,7 @@ interface FerniAudioModule {
   getLibraryInfo: () => NativeLibraryInfo;
 
   // Class-based API (recommended)
-  NativeAudioProcessor: {
-    new (sessionId: string, sampleRate?: number): NativeProcessorInstance;
-  };
+  NativeAudioProcessor: new (sessionId: string, sampleRate?: number) => NativeProcessorInstance;
 
   // Session registry API (alternative)
   getOrCreateProcessor: (sessionId: string, sampleRate?: number) => boolean;
@@ -244,7 +266,7 @@ export function getNativeLoadError(): string | null {
  */
 export function createNativeProcessor(
   sessionId: string,
-  sampleRate: number = 16000
+  sampleRate = 16000
 ): NativeProcessorInstance {
   const mod = loadNativeModule();
   return new mod.NativeAudioProcessor(sessionId, sampleRate);
@@ -258,7 +280,7 @@ export function createNativeProcessor(
  * Get or create a native processor for a session.
  * @throws {NativeAudioUnavailableError} if native module unavailable
  */
-export function getOrCreateNativeProcessor(sessionId: string, sampleRate: number = 16000): boolean {
+export function getOrCreateNativeProcessor(sessionId: string, sampleRate = 16000): boolean {
   const mod = loadNativeModule();
   return mod.getOrCreateProcessor(sessionId, sampleRate);
 }
@@ -347,7 +369,7 @@ export function computeEnergyDb(samples: Float32Array): number {
  * Check if audio contains speech.
  * @throws {NativeAudioUnavailableError} if native module unavailable
  */
-export function isSpeechNative(samples: Float32Array, thresholdDb: number = -40.0): boolean {
+export function isSpeechNative(samples: Float32Array, thresholdDb = -40.0): boolean {
   const mod = loadNativeModule();
   return mod.isSpeech(samples, thresholdDb);
 }
@@ -383,10 +405,7 @@ export interface UnifiedAudioAnalyzer {
  *
  * This is the recommended entry point for production use.
  */
-export function createUnifiedAnalyzer(
-  sessionId: string,
-  sampleRate: number = 16000
-): UnifiedAudioAnalyzer {
+export function createUnifiedAnalyzer(sessionId: string, sampleRate = 16000): UnifiedAudioAnalyzer {
   const native = createNativeProcessor(sessionId, sampleRate);
 
   log.debug({ sessionId }, 'Created native audio analyzer');
@@ -413,7 +432,7 @@ const unifiedAnalyzers = new Map<string, UnifiedAudioAnalyzer>();
  */
 export function getSessionUnifiedAnalyzer(
   sessionId: string,
-  sampleRate: number = 16000
+  sampleRate = 16000
 ): UnifiedAudioAnalyzer {
   const existing = unifiedAnalyzers.get(sessionId);
   if (existing) {

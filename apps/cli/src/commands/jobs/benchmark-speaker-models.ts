@@ -161,10 +161,10 @@ async function extractEmbedding(audio: Float32Array): Promise<{
   processingMs: number;
 }> {
   const start = performance.now();
-  const embedding = await extractSpeakerEmbedding(audio);
+  const result = await extractSpeakerEmbedding(audio);
   const processingMs = performance.now() - start;
-  
-  return { embedding, processingMs };
+
+  return { embedding: result ? Array.from(result.vector) : [], processingMs };
 }
 
 /**

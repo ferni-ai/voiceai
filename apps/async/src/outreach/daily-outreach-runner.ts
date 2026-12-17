@@ -9,6 +9,11 @@
 import type { Firestore } from '@google-cloud/firestore';
 
 import { createLogger } from '../logger.js';
+import {
+  getAllowedAsyncChannels,
+  getOutreachBlockReason,
+  getQuietHoursRemainingMinutes,
+} from './delivery-adapter.js';
 import { processPendingTriggers } from './processor.js';
 import type { WorkerConfig } from '../types.js';
 
@@ -33,20 +38,6 @@ export interface DailyOutreachJobConfig {
   dryRun?: boolean;
   db?: Firestore;
   workerConfig?: WorkerConfig;
-}
-
-function isQuietHours(timezone?: string): boolean {
-  try {
-    const hourStr = new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      hour12: false,
-      timeZone: timezone || 'America/Los_Angeles',
-    }).format(new Date());
-    const hour = Number(hourStr);
-    return hour >= 22 || hour < 8;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -74,11 +65,19 @@ export async function runDailyOutreachJob(
   for (const profile of profiles) {
     const userId = profile.id;
     try {
-      const timezone =
-        typeof profile.timezone === 'string' ? profile.timezone : undefined;
-      if (isQuietHours(timezone)) {
+      if (getOutreachBlockReason(profile, startedAt)) {
         continue;
       }
+
+      if (getQuietHoursRemainingMinutes(profile, startedAt, { useDefault: true }) > 0) {
+        continue;
+      }
+
+      const allowedChannels = getAllowedAsyncChannels(profile);
+      if (allowedChannels !== null && allowedChannels.length === 0) {
+        continue;
+      }
+      const channels = allowedChannels ?? ['push'];
 
       const triggerId = `daily-toy-${userId}-${startedAt.toISOString().slice(0, 10)}`;
       const triggerRef = db.collection('outreach_triggers').doc(triggerId);
@@ -94,7 +93,7 @@ export async function runDailyOutreachJob(
           type: 'thinking_of_you',
           status: 'pending',
           priority: 'normal',
-          channels: ['push'],
+          channels,
           createdAt: new Date(),
           source: 'async-daily-outreach-runner',
         });

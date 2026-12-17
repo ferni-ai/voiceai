@@ -15,6 +15,7 @@
  * @module calendar/webhooks/outlook-webhook
  */
 
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import { outlookCalendarProvider } from '../providers/outlook-provider.js';
@@ -23,17 +24,16 @@ import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 
 const log = getLogger();
 
-// ============================================================================
-// CONSTANTS
-// ============================================================================
-
 const GRAPH_BASE_URL = 'https://graph.microsoft.com/v1.0';
 // Subscriptions can last up to 3 days for calendar events
 const SUBSCRIPTION_LIFETIME_MINUTES = 4230; // ~3 days
 
-// ============================================================================
-// FIRESTORE SETUP
-// ============================================================================
+function timingSafeMatch(provided: string | undefined, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 let db: FirestoreType | null = null;
 // FIX: Promise-based singleton to prevent race condition
@@ -61,10 +61,6 @@ async function initializeFirestore(): Promise<FirestoreType | null> {
     return null;
   }
 }
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 export interface OutlookSubscription {
   id: string;
@@ -97,35 +93,17 @@ export interface WebhookPayload {
   validationToken?: string;
 }
 
-// ============================================================================
-// WEBHOOK CONFIGURATION
-// ============================================================================
-
-/**
- * Get the webhook URL for Outlook Calendar
- */
 export function getWebhookUrl(): string {
   const baseUrl = process.env.PUBLIC_URL || process.env.WEBHOOK_BASE_URL || 'https://app.ferni.ai';
   return `${baseUrl}/webhooks/calendar/outlook`;
 }
 
-/**
- * Check if webhooks are enabled
- */
 export function isWebhookEnabled(): boolean {
-  // Webhooks require HTTPS and public URL
   const url = getWebhookUrl();
   const hasConfig = !!(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET);
   return hasConfig && url.startsWith('https://') && !url.includes('localhost');
 }
 
-// ============================================================================
-// SUBSCRIPTION MANAGEMENT
-// ============================================================================
-
-/**
- * Create a subscription for a user's Outlook Calendar
- */
 export async function createSubscription(userId: string): Promise<OutlookSubscription | null> {
   if (!isWebhookEnabled()) {
     log.warn('Outlook webhooks not enabled (requires HTTPS public URL and MS config)');
@@ -140,8 +118,8 @@ export async function createSubscription(userId: string): Promise<OutlookSubscri
       return null;
     }
 
-    // Generate client state for validation
-    const clientState = `ferni_${userId}_${Date.now()}`;
+    // Generate unguessable client state for webhook verification
+    const clientState = randomBytes(24).toString('hex');
 
     // Calculate expiration
     const expirationDateTime = new Date(
@@ -319,16 +297,12 @@ export async function renewExpiringSubscriptions(): Promise<number> {
   }
 }
 
-// ============================================================================
-// WEBHOOK HANDLER
-// ============================================================================
-
 /**
  * Handle incoming webhook notification from Microsoft
  */
 export async function handleWebhookNotification(
   payload: WebhookPayload
-): Promise<{ success: boolean; synced?: number }> {
+): Promise<{ success: boolean; synced?: number; unauthorized?: boolean }> {
   // Handle validation request (Microsoft sends this when creating subscription)
   if (payload.validationToken) {
     log.debug('Outlook webhook validation request received');
@@ -341,32 +315,42 @@ export async function handleWebhookNotification(
   }
 
   let totalSynced = 0;
+  let rejected = 0;
+  let unauthorizedCount = 0;
 
   for (const notification of payload.value) {
-    log.debug({ notification }, 'Processing Outlook notification');
+    log.debug(
+      { subscriptionId: notification.subscriptionId, changeType: notification.changeType },
+      'Processing Outlook notification'
+    );
 
-    // Find the subscription
-    const subscription = await getSubscriptionById(notification.subscriptionId);
-    if (!subscription) {
-      log.warn({ subscriptionId: notification.subscriptionId }, 'Unknown Outlook subscription');
+    if (!notification.clientState) {
+      log.warn({ subscriptionId: notification.subscriptionId }, 'Missing Outlook clientState');
+      rejected++;
+      unauthorizedCount++;
       continue;
     }
 
-    // Validate client state
-    if (notification.clientState && notification.clientState !== subscription.clientState) {
+    const subscription = await getSubscriptionById(notification.subscriptionId);
+    if (!subscription) {
+      log.warn({ subscriptionId: notification.subscriptionId }, 'Unknown Outlook subscription');
+      rejected++;
+      continue;
+    }
+
+    if (!timingSafeMatch(notification.clientState, subscription.clientState)) {
       log.warn({ subscriptionId: notification.subscriptionId }, 'Client state mismatch');
+      rejected++;
+      unauthorizedCount++;
       continue;
     }
 
     try {
-      // Fetch updated events and import to unified calendar
       const now = new Date();
       const endDate = new Date(now);
       endDate.setDate(now.getDate() + 30);
 
       const events = await outlookCalendarProvider.fetchEvents(subscription.userId, now, endDate);
-
-      // Import to unified store
       await importEventsFromProvider(subscription.userId, 'outlook', events);
 
       log.info(
@@ -387,7 +371,11 @@ export async function handleWebhookNotification(
     }
   }
 
-  return { success: true, synced: totalSynced };
+  return {
+    success: rejected === 0,
+    synced: totalSynced,
+    ...(unauthorizedCount > 0 ? { unauthorized: true } : {}),
+  };
 }
 
 /**
@@ -396,10 +384,6 @@ export async function handleWebhookNotification(
 export function getValidationResponse(token: string): string {
   return token;
 }
-
-// ============================================================================
-// STORAGE HELPERS
-// ============================================================================
 
 async function storeSubscription(subscription: OutlookSubscription): Promise<void> {
   const firestore = await getFirestore();

@@ -16,6 +16,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import { newAnonymousId } from '../identity/anonymous-session-id.js';
+import * as phoneNumber from '../identity/phone-number.js';
 
 import type { UserProfile, VoiceSketch } from '../../types/user-profile.js';
 import { Tokens, type Factory, type Container } from './container.js';
@@ -90,30 +91,14 @@ export class UserIdentificationService {
    * Normalize phone number to E.164 format
    */
   normalizePhoneNumber(phone: string, defaultCountry = 'US'): string {
-    let normalized = phone.replace(/[^\d+]/g, '');
-
-    if (normalized.startsWith('+')) {
-      return normalized;
-    }
-
-    if (defaultCountry === 'US') {
-      if (normalized.length === 11 && normalized.startsWith('1')) {
-        normalized = normalized.substring(1);
-      }
-      if (normalized.length === 10) {
-        return `+1${normalized}`;
-      }
-    }
-
-    return normalized.startsWith('+') ? normalized : `+${normalized}`;
+    return phoneNumber.normalizePhoneNumber(phone, defaultCountry);
   }
 
   /**
    * Validate phone number format
    */
   isValidPhoneNumber(phone: string): boolean {
-    const normalized = this.normalizePhoneNumber(phone);
-    return /^\+\d{7,15}$/.test(normalized);
+    return phoneNumber.isValidPhoneNumber(phone);
   }
 
   /**
