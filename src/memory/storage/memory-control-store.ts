@@ -24,6 +24,7 @@ import {
   buildReplacementCanonicalClaim,
   canonicalForgetPatch,
   canonicalSupersedePatch,
+  CanonicalScanIncompleteError,
   findMatchingCanonicalDocsInCollection,
 } from './canonical-fact-sync.js';
 
@@ -42,7 +43,11 @@ const MAX_COPIES = 50;
 
 const log = createLogger({ module: 'MemoryControlStore' });
 
-/** The canonical docs for these facts; logs (counts only) when the scan stopped at its cap. */
+/**
+ * The canonical docs for these facts. Throws CanonicalScanIncompleteError (logged, counts
+ * only) when the scan stopped at its cap: the callers run this before any write, so a
+ * capped match writes nothing and is never answered as done.
+ */
 async function canonicalMatches(
   userId: string,
   entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
@@ -52,7 +57,8 @@ async function canonicalMatches(
     entries
   );
   if (!complete) {
-    log.warn({ matched: matches.length }, 'Canonical fact scan hit its cap; later copies remain');
+    log.warn({ matched: matches.length }, 'Canonical fact scan hit its cap; nothing written');
+    throw new CanonicalScanIncompleteError(matches.length);
   }
   return matches;
 }

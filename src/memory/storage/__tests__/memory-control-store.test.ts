@@ -339,3 +339,46 @@ describe('a canonical fact past the first page of the collection', () => {
     expect(full.matches.map((m) => m.id).sort()).toEqual(['zz-copy', 'zz-target']);
   });
 });
+
+describe('a canonical collection larger than the scan cap', () => {
+  const CANON = 'bogle_users/u1/facts';
+  const GENERATION = 'bogle_users/u1/memory_state/forgotten';
+  const target = {
+    subjectId: 'user',
+    attribute: 'hobby',
+    value: 'pottery',
+    confidence: 0.9,
+    lastConfirmedAt: '2026-12-01T00:00:00Z',
+  };
+
+  beforeEach(async () => {
+    const { CANONICAL_MATCH_SCAN_CAP } = await import('../canonical-fact-sync.js');
+    db.docs.clear();
+    // a full cap of other facts before the target's copy: the scan stops before reaching it
+    for (let n = 0; n < CANONICAL_MATCH_SCAN_CAP; n++) {
+      db.docs.set(`${CANON}/c${String(n).padStart(4, '0')}`, { ...target, value: `hobby ${n}` });
+    }
+    db.docs.set(`${CANON}/zz-target`, { ...target });
+    db.docs.set(`${CANON}/zz-copy`, { ...target, lastConfirmedAt: '2026-11-01T00:00:00Z' });
+  });
+
+  it('R5: a forget whose copies could not all be found throws and writes nothing', async () => {
+    const { CanonicalScanIncompleteError } = await import('../canonical-fact-sync.js');
+    await expect(forgetRemembered('u1', 'zz-target', store)).rejects.toBeInstanceOf(
+      CanonicalScanIncompleteError
+    );
+    expect(db.docs.get(`${CANON}/zz-target`)).not.toHaveProperty('forgottenAt');
+    expect(db.docs.get(`${CANON}/zz-copy`)).not.toHaveProperty('forgottenAt');
+    expect(db.docs.has(GENERATION)).toBe(false);
+  });
+
+  it('R6: a correction whose wrong copies could not all be found throws and writes nothing', async () => {
+    const { CanonicalScanIncompleteError } = await import('../canonical-fact-sync.js');
+    const before = db.docs.size;
+    await expect(correctRemembered('u1', 'zz-target', 'ceramics', store)).rejects.toBeInstanceOf(
+      CanonicalScanIncompleteError
+    );
+    expect(db.docs.get(`${CANON}/zz-target`)).not.toHaveProperty('supersededBy');
+    expect(db.docs.size).toBe(before); // no corrected fact, no generation doc
+  });
+});

@@ -54,7 +54,8 @@ export interface MemoryControlStore {
   forgotten: (userId: string) => Promise<string[] | null>;
   /**
    * Mark one fact forgotten and take its copies out of recall's indexes. False when no
-   * stored doc matched, in which case nothing was written.
+   * stored doc matched, in which case nothing was written. Throws, writing nothing, when
+   * the stored copies could not all be found (the canonical scan hit its cap).
    */
   forget: (
     userId: string,
@@ -66,7 +67,8 @@ export interface MemoryControlStore {
    * Write the corrected fact and mark every copy of the wrong one forgotten
    * (correctedBy the new one) in one write, all or none; then take their copies
    * out of recall's indexes. False when no copy of the wrong one was found, in which
-   * case nothing was written.
+   * case nothing was written. Throws, writing nothing, when the stored copies could not
+   * all be found (the canonical scan hit its cap).
    */
   correct: (
     userId: string,

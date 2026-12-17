@@ -81,6 +81,18 @@ function canonicalMatchesTargets(
 /** Docs one subject/value scan reads at most; past it the match is partial. */
 export const CANONICAL_MATCH_SCAN_CAP = 5000;
 
+/**
+ * The copy scan stopped at CANONICAL_MATCH_SCAN_CAP, so copies further on may be missed.
+ * Forget and correct throw it before writing anything: a capped match must never be
+ * reported as forgotten or corrected while a copy may still be served.
+ */
+export class CanonicalScanIncompleteError extends Error {
+  constructor(readonly matched: number) {
+    super('Canonical fact scan stopped at its cap; copies past it may remain');
+    this.name = 'CanonicalScanIncompleteError';
+  }
+}
+
 export interface CanonicalMatch {
   matches: Array<{ id: string; data: Record<string, unknown> }>;
   /** False when the scan stopped at its cap, so copies further on may be missed. */
