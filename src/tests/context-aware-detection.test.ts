@@ -11,9 +11,11 @@ import { describe, it, expect } from 'vitest';
 import {
   detectUserDelightWithContext,
   detectVulnerabilityWithContext,
-  type DelightDetectionResult,
-  type VulnerabilityDetectionResult,
 } from '../agents/realtime/emotion-event-dispatcher.js';
+import type {
+  DelightDetectionResult,
+  VulnerabilityDetectionResult,
+} from '../agents/realtime/bth-signal-detectors.js';
 
 describe('detectUserDelightWithContext', () => {
   describe('sarcasm filtering', () => {
