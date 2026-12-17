@@ -96,7 +96,7 @@ function injectStyles(): void {
     .seeds-balance-icon {
       width: 24px;
       height: 24px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .seeds-balance-amount {
@@ -156,7 +156,7 @@ function injectStyles(): void {
     .seeds-daily-bonus-icon {
       width: 18px;
       height: 18px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .seeds-daily-bonus-text {
@@ -187,7 +187,7 @@ function injectStyles(): void {
 
     .seeds-balance-amount.animating {
       animation: seeds-pulse 400ms ${EASING.SPRING};
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     /* Settings menu embed variant */
@@ -383,7 +383,7 @@ export function renderSeedsSettingsCard(): string {
 
       <div class="seeds-settings-row">
         <div class="seeds-settings-value">
-          <span style="color: var(--persona-primary, #4a6741)">${ICONS.seed}</span>
+          <span style="color: var(--color-accent-text)">${ICONS.seed}</span>
           <span class="seeds-settings-value-text" data-seeds-amount>${formatNumber(balance)}</span>
         </div>
         <span class="seeds-settings-info">${t('seedsDisplay.seedsToShare')}</span>

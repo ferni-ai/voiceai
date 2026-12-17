@@ -119,6 +119,8 @@ export interface TurnSignals {
   substance?: Substance;
   /** DIRECTOR_ANSWER_TURN_GUARD=on: they just answered his question (answer-turn.ts). */
   answered?: boolean;
+  /** GREETED_BACK_NOTE: they only said hello back to his question (greeted-back.ts). */
+  greetedBack?: boolean;
   /** QUIET_CALLER=on: their last turns were a few words each (quiet-caller.ts). */
   quiet?: boolean;
   /** FERNI_PLAYFUL=on and Ferni speaking (ferni-playful.ts). */

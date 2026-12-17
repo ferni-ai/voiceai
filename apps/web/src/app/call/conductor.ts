@@ -15,7 +15,7 @@
  * character, mood) lives in the injected ConductorPolicy; every write and drop
  * is traced. Time is injected. An adapter that fails 3 times turns the
  * conductor off for the call (`policy fallback`) and the legacy paths resume.
- * Not wired yet: nothing constructs a conductor outside tests.
+ * Wired into app.ts through call-orchestrator.ts.
  */
 
 import type { Sequence, SequenceStep } from '../../config/motion-sequences.js';
@@ -56,8 +56,13 @@ export interface ConductorClock {
   clearTimeout(handle: unknown): void;
 }
 
+export interface SuppressionFlags {
+  readonly suppressPlayfulSounds?: boolean;
+  readonly suppressCelebrations?: boolean;
+}
+
 /** The call-machine context the conductor reads (#1686's CallContext is assignable). */
-export interface ConductorCallContext {
+export interface ConductorCallContext extends SuppressionFlags {
   readonly attempt: number;
   readonly mood: Mood;
   readonly slowStage: 0 | 1 | 2;
@@ -73,7 +78,7 @@ export type Beat =
   | { readonly kind: 'sequence'; readonly id: string };
 export type MomentBeat = Extract<Beat, { kind: 'delight' | 'sequence' }>;
 
-export interface WriteContext {
+export interface WriteContext extends SuppressionFlags {
   readonly layer: Layer;
   readonly sequenceId: string;
   readonly runId: number;
@@ -82,16 +87,20 @@ export interface WriteContext {
   readonly now: number;
 }
 
+type MomentVerdict = { readonly play: string } | string;
+
 /** Per-attempt policy state (cooldowns, budgets, pins). */
 export interface CallPolicy {
   /** The shaped write, or the reason it is dropped. */
   write(cmd: ChannelCommand, w: WriteContext): ChannelCommand | string;
   /** The sequence a moment beat plays, or the reason it is dropped. */
-  moment(beat: MomentBeat, mood: Mood, now: number): { readonly play: string } | string;
+  moment(beat: MomentBeat, mood: Mood, now: number, sup?: SuppressionFlags): MomentVerdict;
   /** A face to pin when the mood changes (crisis), or null. */
   onMood(mood: Mood): ChannelCommand | null;
-  /** True when a moment playing or queued must yield to this mood (a celebration while upset). */
-  yieldsTo?(mood: Mood, sequenceId: string): boolean;
+  /** True when a moment playing or queued must yield to this mood or suppression. */
+  yieldsTo?(mood: Mood, sequenceId: string, suppression?: SuppressionFlags): boolean;
+  /** Notify policy when read-only suppression booleans change. */
+  onSuppression?(suppression: SuppressionFlags): void;
   soundStarted(track: string): void;
   soundEnded(track: string): void;
 }
@@ -190,6 +199,15 @@ function makeRun(
   };
 }
 
+const asDetail = (v: unknown): string | undefined =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : undefined;
+
+const withSup = (w: WriteContext, c: SuppressionFlags): WriteContext => ({
+  ...w,
+  suppressPlayfulSounds: c.suppressPlayfulSounds,
+  suppressCelebrations: c.suppressCelebrations,
+});
+
 export function createConductor(deps: ConductorDeps): Conductor {
   const { clock, adapters, policy } = deps;
   const log = createTrace();
@@ -261,7 +279,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
   function dispatch(run: Run, raw: ChannelCommand): void {
     if (disabled || run.finished) return;
     const w = { layer: run.layer, sequenceId: run.seq, runId: run.id, state, mood: ctx.mood };
-    const shaped = call.write(raw, { ...w, now: clock.now() });
+    const shaped = call.write(raw, withSup({ ...w, now: clock.now() }, ctx));
     if (typeof shaped === 'string') return drop(shaped);
     const ch = shaped.channel;
     const adapter = adapters[ch];
@@ -272,8 +290,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
       trace(ch, 'attach');
     }
     const p = shaped.params;
-    const detail = p?.track ?? p?.expression ?? p?.text;
-    trace(ch, shaped.action, detail === undefined ? undefined : String(detail));
+    trace(ch, shaped.action, asDetail(p?.track ?? p?.expression ?? p?.text));
     run.channels.add(ch);
     const track = ch === 'sound' && shaped.action === 'play' ? String(p?.track) : null;
     let done: Promise<void>;
@@ -370,7 +387,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
   }
 
   function onMomentBeat(b: MomentBeat): void {
-    const verdict = call.moment(b, ctx.mood, clock.now());
+    const verdict = call.moment(b, ctx.mood, clock.now(), ctx);
     return typeof verdict === 'string' ? drop(verdict) : submit(verdict.play);
   }
 
@@ -404,11 +421,12 @@ export function createConductor(deps: ConductorDeps): Conductor {
     lastMomentEnd = clock.now();
   }
 
-  /** A mood the policy says a celebration must yield to: cut it, and forget it in the queue. */
-  function yieldTo(mood: Mood): void {
-    const yields = (seq: string): boolean => call.yieldsTo?.(mood, seq) === true;
+  /** A mood or suppression a celebration must yield to: cut it, and forget it in the queue. */
+  function yieldTo(mood: Mood, sup?: SuppressionFlags): void {
+    const yields = (seq: string): boolean => call.yieldsTo?.(mood, seq, sup) === true;
+    const why = sup?.suppressCelebrations ? 'suppressed' : `mood=${mood}`;
     if (moment && yields(moment.seq)) cutMoment('yield');
-    queue.filter((q) => yields(q.seq)).forEach((q) => drop(`moment:${q.seq}:mood=${mood}`));
+    queue.filter((q) => yields(q.seq)).forEach((q) => drop(`moment:${q.seq}:${why}`));
     queue = queue.filter((q) => !yields(q.seq));
   }
 
@@ -422,8 +440,10 @@ export function createConductor(deps: ConductorDeps): Conductor {
       thoughtSinceArrival = false;
     }
     const moodChanged = next.mood !== ctx.mood;
+    const supChanged = Boolean(next.suppressCelebrations) !== Boolean(ctx.suppressCelebrations);
     ctx = next;
-    if (moodChanged && !disabled) yieldTo(next.mood);
+    if ((moodChanged || supChanged) && !disabled) yieldTo(next.mood, next);
+    if (supChanged && !disabled) call.onSuppression?.(next);
     const pin = moodChanged && !disabled ? call.onMood(next.mood) : null;
     if (!pin) return pump(); // a yielded moment may free the queue
     cancel(moment, true);

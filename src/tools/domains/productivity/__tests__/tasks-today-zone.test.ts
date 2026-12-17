@@ -1,5 +1,5 @@
 /**
- * "Today" for the task tools is the caller's calendar day (TASKS_TODAY_USER_ZONE).
+ * "Today" for the task tools is the caller's calendar day.
  *
  * The worker runs in UTC and due dates are stored on the user's wall clock, so for a
  * New York user between local midnight and 7 PM, getTasks(today) listed yesterday's
@@ -82,11 +82,9 @@ describe('task tools: "today" is the caller\'s day', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     logged.info.length = 0;
-    delete process.env.TASKS_TODAY_USER_ZONE;
   });
   afterEach(() => {
     vi.useRealTimers();
-    delete process.env.TASKS_TODAY_USER_ZONE;
   });
 
   it("New York at 13:19Z: today's task is listed (in their date), yesterday's is not", async () => {
@@ -239,41 +237,5 @@ describe('task tools: "today" is the caller\'s day', () => {
     expect(said).toContain('\n\nPlus 1 with no date: get the mailbox keys');
     const reason = logged.info.find(([f]) => (f as { reason?: string }).reason);
     expect(reason?.[0]).toEqual({ reason: 'caller_zone_unknown', dated: 1 });
-  });
-
-  describe('flag off: exactly what main says', () => {
-    beforeEach(() => {
-      process.env.TASKS_TODAY_USER_ZONE = 'off';
-    });
-
-    it("getTasks(today) is the server's UTC day, undated tasks left out", async () => {
-      at(NY_MORNING);
-      const userId = freshUser();
-      await newYorkList(userId);
-
-      expect(await today(userId, 'America/New_York')).toBe(
-        "📋 Today's Tasks (1):\n\n1. ☐ 🟡 return library books ⚠️ OVERDUE (Thu, Nov 5)" +
-          '\n\n⚠️ You also have 1 overdue task!'
-      );
-      expect(logged.info.some(([f]) => (f as { reason?: string }).reason)).toBe(false);
-    });
-
-    it('the morning briefing is the UTC day, undated tasks left out', async () => {
-      at(NY_MORNING);
-      const userId = freshUser();
-      await newYorkList(userId);
-
-      const brief = await morning(userId, 'America/New_York');
-      expect(brief).toContain(
-        "⚠️ **Overdue:** 1 task\n📋 **Today's Tasks:** 1\n  • return library books\n\n"
-      );
-      expect(brief).not.toContain('with no date');
-
-      const onlyUndated = freshUser();
-      await add(onlyUndated, 'get the mailbox keys');
-      expect(await morning(onlyUndated, 'America/New_York')).toContain(
-        '📋 **Tasks:** All clear! ✨\n\n'
-      );
-    });
   });
 });

@@ -25,7 +25,7 @@ vi.mock('../../src/services/access-check.js', () => ({
 }));
 
 const { showSignInGate, hideSignInGate } = await import('../../src/ui/sign-in-gate.ui.js');
-const { GATE_UP_CLASS } = await import('../../src/ui/gate-first.ui.js');
+const { GATE_UP_CLASS, GATE_FIRST_AVATAR_HOLD_MS } = await import('../../src/ui/gate-first.ui.js');
 
 const html = document.documentElement;
 const overlay = (): HTMLElement | null => document.querySelector('.sign-in-gate-overlay');
@@ -111,12 +111,12 @@ describe('signed out on a cold start, the copy painted', () => {
     expect(copy()).toBeNull();
   });
 
-  it('a slow avatar holds the copy no longer than DURATION.SLOW', async () => {
+  it('a slow avatar holds the copy no longer than GATE_FIRST_AVATAR_HOLD_MS', async () => {
     page(true);
     decode.mockImplementation(() => new Promise<void>(() => undefined)); // never decodes
 
     void showSignInGate();
-    await vi.advanceTimersByTimeAsync(DURATION.SLOW - 1);
+    await vi.advanceTimersByTimeAsync(GATE_FIRST_AVATAR_HOLD_MS - 1);
     expect(overlay()).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(overlay()).not.toBeNull();

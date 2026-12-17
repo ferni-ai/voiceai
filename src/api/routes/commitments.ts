@@ -35,12 +35,14 @@ export async function handleGetCommitments(
     // Only active commitments are loaded, so 'active' and 'all' are the useful values
     const status = parsedUrl.searchParams.get('status');
     const type = parsedUrl.searchParams.get('type'); // commitment type filter
+    const freshParam = parsedUrl.searchParams.get('fresh');
+    const bypassCache = freshParam === '1' || freshParam === 'true';
 
     // The throwing read: a store failure is a 500 here, never an empty "all caught up"
     const { loadActiveCommitmentsOrThrow } =
       await import('../../services/superhuman/commitment-store.js');
 
-    let commitments = [...(await loadActiveCommitmentsOrThrow(userId))];
+    let commitments = [...(await loadActiveCommitmentsOrThrow(userId, { bypassCache }))];
 
     // Filter by status
     if (status && status !== 'all') {
@@ -99,14 +101,18 @@ export async function handleUpdateCommitment(
 
   try {
     const body = await readBody<{
-      status?: 'active' | 'completed' | 'deferred' | 'abandoned' | 'unclear';
+      status?:
+        'active' | 'completed' | 'deferred' | 'abandoned' | 'unclear' | 'dismissed' | 'cancelled';
       reaction?: 'appreciated' | 'annoyed' | 'neutral';
     }>(req);
 
     if (!body) return;
 
-    const { updateCommitmentStatus, loadUserCommitments } =
-      await import('../../services/superhuman/commitment-keeper.js');
+    const [{ updateCommitmentStatus, loadUserCommitments }, { commitmentCache }] =
+      await Promise.all([
+        import('../../services/superhuman/commitment-keeper.js'),
+        import('../../services/superhuman/commitment-store.js'),
+      ]);
 
     // Verify commitment belongs to user
     const commitments = await loadUserCommitments(userId);
@@ -118,7 +124,21 @@ export async function handleUpdateCommitment(
     }
 
     if (body.status) {
-      await updateCommitmentStatus(userId, commitmentId, body.status, body.reaction);
+      const storedStatus = body.status === 'cancelled' ? 'abandoned' : body.status;
+      await updateCommitmentStatus(userId, commitmentId, storedStatus as never, body.reaction);
+      commitmentCache.delete(userId);
+      if (
+        body.status === 'completed' ||
+        body.status === 'dismissed' ||
+        body.status === 'cancelled' ||
+        body.status === 'abandoned'
+      ) {
+        await closeCommitmentFollowUp(
+          userId,
+          commitmentId,
+          body.status === 'completed' ? 'completed' : 'dismissed'
+        );
+      }
     }
 
     sendJSON(res, {
@@ -171,6 +191,16 @@ export async function handleCloseCommitment(
     log.error({ error: String(err), userId, commitmentId }, 'Failed to close commitment');
     sendError(res, 'Failed to update commitment', 500);
   }
+}
+
+/** Close a linked commitment from another route in this directory (promises.ts). */
+export async function closeLinkedCommitmentRecord(
+  userId: string,
+  commitmentId: string,
+  status: ClosedBy
+): Promise<void> {
+  const { closeCommitmentOrThrow } = await import('../../services/superhuman/commitment-store.js');
+  await closeCommitmentOrThrow(userId, commitmentId, status);
 }
 
 /** The follow-up imported from this commitment (source 'commitments'), closed the same way. */

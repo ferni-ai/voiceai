@@ -116,6 +116,7 @@ jobs:
     name: Model evals (fork notice)
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - run: |
           echo "::warning title=Model evals skipped::skipped: fork PR (measured in the merge queue)"
@@ -205,6 +206,8 @@ jobs:
           GOOGLE_CLOUD_PROJECT: johnb-2025
           LOG_LEVEL: silent
           EVAL_GATE_SUITES: ${{ steps.decide.outputs.suites }}
+          # Export eval_results rows to BigQuery on push/schedule/manual runs (never PRs).
+          EVAL_GATE_BQ: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'on' || '' }}
           # Labels these calls on the Gemini bill (label support: #2888).
           GEMINI_BILLING_JOB: ci_eval_gate
           # Nightly and manual runs keep the crisis read's counts for the next step.
