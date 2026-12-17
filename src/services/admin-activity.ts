@@ -82,6 +82,23 @@ export async function initializeActivityLog(): Promise<boolean> {
   }
 }
 
+let activityLogInitialized = false;
+
+/** Initialize the activity log at most once per process. */
+export async function ensureActivityLogInitialized(): Promise<void> {
+  if (!activityLogInitialized) {
+    await initializeActivityLog();
+    activityLogInitialized = true;
+  }
+}
+
+/** Initialize once if needed and record an activity event, logging any error. */
+export function recordActivitySafely(event: Omit<ActivityEvent, 'id' | 'timestamp'>): void {
+  ensureActivityLogInitialized()
+    .then(() => recordActivity(event))
+    .catch((error) => log.error({ error }, 'Failed to record activity'));
+}
+
 // ============================================================================
 // ACTIVITY RECORDING
 // ============================================================================

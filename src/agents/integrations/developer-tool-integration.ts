@@ -170,10 +170,8 @@ async function fetchDeveloperTools(
   publisherId: string,
   personaId?: string
 ): Promise<DeveloperTool[]> {
-  const [{ sharedFirestore }, { getFirestoreDatabase }] = await Promise.all([
-    import('../../utils/shared-firestore.js'),
-    import('../../config/environment.js'),
-  ]);
+  const { sharedFirestore } = await import('../../utils/shared-firestore.js');
+  const { getFirestoreDatabase } = await import('../../config/environment.js');
   const db = sharedFirestore({
     projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
     databaseId: getFirestoreDatabase(),
