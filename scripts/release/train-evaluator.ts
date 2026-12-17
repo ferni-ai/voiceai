@@ -1,4 +1,4 @@
-import { resolveGitRef, runGitMergeTree } from './git-merge-tree.ts';
+import { mergeBaseOf, resolveGitRef, runGitMergeTree } from './git-merge-tree.ts';
 import { buildManifestSnapshots, type BranchGitSnapshot } from './git-train-ops.ts';
 import {
   expectedLanesOf,
@@ -44,6 +44,7 @@ function isCrisisApprovedOnHead(
 function selectParallelBatch(
   candidates: readonly PrTrainItem[],
   snapshots: ReadonlyMap<string, BranchGitSnapshot>,
+  defaultBaseRef: string,
   cwd: string
 ): {
   readonly readyToMerge: readonly PrTrainItem[];
@@ -53,6 +54,7 @@ function selectParallelBatch(
   const readyToMerge: PrTrainItem[] = [];
   const deferredConflict: DeferredConflictItem[] = [];
   let gitErrors = 0;
+  let cumulativeTreeRef = defaultBaseRef;
 
   for (const candidate of candidates) {
     const candRef = snapshots.get(candidate.prId)?.resolvedRef;
@@ -68,6 +70,27 @@ function selectParallelBatch(
       } else if (merge.status === 'error') {
         gitErrors += 1;
         conflicts.push({ prId: selected.prId, conflictingFiles: ['<git-merge-tree-error>'] });
+      }
+    }
+
+    if (conflicts.length === 0) {
+      const candBase = mergeBaseOf(defaultBaseRef, candRef, cwd);
+      if (!candBase) {
+        gitErrors += 1;
+        conflicts.push({ prId: 'cumulative-batch', conflictingFiles: ['<git-merge-tree-error>'] });
+      } else {
+        const cumMerge = runGitMergeTree(cumulativeTreeRef, candRef, cwd, candBase);
+        if (cumMerge.status === 'conflict') {
+          conflicts.push({ prId: 'cumulative-batch', conflictingFiles: cumMerge.conflictingFiles });
+        } else if (cumMerge.status === 'error') {
+          gitErrors += 1;
+          conflicts.push({
+            prId: 'cumulative-batch',
+            conflictingFiles: ['<git-merge-tree-error>'],
+          });
+        } else if (cumMerge.treeOid) {
+          cumulativeTreeRef = cumMerge.treeOid;
+        }
       }
     }
 
@@ -326,7 +349,7 @@ export function evaluateMergeTrain(
   };
   const scopedPrs = waveFilter ? orderedPrs.filter((pr) => pr.wave === waveFilter) : orderedPrs;
   const buckets = partitionScopedPrs(scopedPrs, blockCtx, stateByBranch, crisisApprovedPrIds);
-  const parallel = selectParallelBatch(buckets.readyCandidates, snapshots, cwd);
+  const parallel = selectParallelBatch(buckets.readyCandidates, snapshots, defaultBaseRef, cwd);
 
   return assembleReport({
     manifest,

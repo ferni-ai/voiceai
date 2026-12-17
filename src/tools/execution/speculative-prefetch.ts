@@ -13,7 +13,15 @@ const DIVERGENCE_MIN_OVERLAP = 0.5;
 const SPECULATIVE_PREFETCH_LOOKUPS = new Set([
   'getweatherforecast',
   'getcalendartoday',
+  'getcalendarweek',
   'getreminders',
+  'gettasks',
+  'getduehabits',
+  'getcommitments',
+  'getpremeetingbriefing',
+  'getsleepsummary',
+  'getnotes',
+  'getbills',
   'getcurrentcontext',
   'getnews',
 ]);
