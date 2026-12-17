@@ -111,7 +111,7 @@ import {
   rememberImportantFactUnifiedDef,
 } from '../tools-unified.js';
 import { updateMemoryDef } from '../tools.js';
-import { AMBIGUOUS, HALF_DONE, NO_MATCH, UPDATED } from '../honest-memory.js';
+import { AMBIGUOUS, NO_MATCH, UPDATED } from '../honest-memory.js';
 import { REMEMBERED, REMEMBERED_THIS_CALL } from '../remember-results.js';
 import type { ToolDefinition } from '../../../registry/types.js';
 
@@ -294,7 +294,8 @@ describe('updateMemory: only the one fact quoted exactly', () => {
     expect(old).toBeDefined();
     fs.hooks.failUpdate = old; // reset in afterEach
     const reply = await update('my sister Dana lives in Denver', 'my sister Dana lives in Boston');
-    expect(reply).toBe(HALF_DONE);
+    expect(reply).toMatch(/new detail is saved/i);
+    expect(reply).toMatch(/old one could not be cleared/i);
     expect(reply).not.toMatch(/no need to mention/i);
     expect(reply).toMatch(/tell them/i);
     expect(await recalled()).toContain('my sister Dana lives in Boston');

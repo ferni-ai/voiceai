@@ -352,10 +352,10 @@ describe('a canonical collection larger than the scan cap', () => {
   };
 
   beforeEach(async () => {
-    const { CANONICAL_MATCH_SCAN_CAP } = await import('../canonical-fact-sync.js');
     db.docs.clear();
-    // a full cap of other facts before the target's copy: the scan stops before reaching it
-    for (let n = 0; n < CANONICAL_MATCH_SCAN_CAP; n++) {
+    // a full cap (CANONICAL_MATCH_SCAN_CAP in canonical-fact-sync.ts, 5000) of other facts before the
+    // target's copy: the scan stops before reaching it. A higher cap reaches the target and R5/R6 go red.
+    for (let n = 0; n < 5000; n++) {
       db.docs.set(`${CANON}/c${String(n).padStart(4, '0')}`, { ...target, value: `hobby ${n}` });
     }
     db.docs.set(`${CANON}/zz-target`, { ...target });

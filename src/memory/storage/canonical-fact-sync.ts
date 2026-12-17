@@ -79,7 +79,7 @@ function canonicalMatchesTargets(
 }
 
 /** Docs one subject/value scan reads at most; past it the match is partial. */
-export const CANONICAL_MATCH_SCAN_CAP = 5000;
+const CANONICAL_MATCH_SCAN_CAP = 5000;
 
 /**
  * The copy scan stopped at CANONICAL_MATCH_SCAN_CAP, so copies further on may be missed.

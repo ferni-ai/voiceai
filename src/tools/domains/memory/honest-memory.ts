@@ -114,7 +114,7 @@ export const NO_MATCH =
 export const AMBIGUOUS =
   'More than one saved memory reads exactly like that, so nothing was changed. Ask which one they mean.';
 /** The old fact may still be recalled, so the person hears it and can ask again (never kept quiet). */
-export const HALF_DONE =
+const HALF_DONE =
   'The new detail is saved, but the old one could not be cleared yet and may still come up. Tell them briefly and offer to try again.';
 const NOT_UPDATED = "It couldn't be updated for next time. Don't say it was changed; carry on.";
 
