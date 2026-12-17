@@ -33,9 +33,9 @@ interface WorkplaceSearchResult {
     'not_connected' | 'unauthorized' | 'http_error' | 'network_error' | 'invalid_jira_host';
 }
 
-type WorkplaceFetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+export type WorkplaceFetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
-const cleanWorkplaceText = (v: unknown, max = 280): string =>
+export const cleanWorkplaceText = (v: unknown, max = 280): string =>
   typeof v === 'string'
     ? v
         .replace(/[\r\n\t]+/g, ' ')
@@ -64,7 +64,7 @@ function makeItem(
   };
 }
 
-async function callWorkplaceJson(
+export async function callWorkplaceJson(
   url: string,
   init: RequestInit,
   fetchImpl: WorkplaceFetchLike

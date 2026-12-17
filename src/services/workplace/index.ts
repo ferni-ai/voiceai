@@ -5,4 +5,5 @@
  * @module services/workplace
  */
 
+export { createWorkplaceAction } from './actions.js';
 export { searchWorkplace, type WorkplaceProvider } from './connectors.js';
