@@ -1441,9 +1441,9 @@
   "no-purple-colors": 35
  },
  "bundle": {
-  "totalKB": 7478.3,
-  "initialKB": 1466.1,
-  "maxChunkKB": 726.4
+  "totalKB": 7481.1,
+  "initialKB": 1507.3,
+  "maxChunkKB": 767.9
  },
  "webEslint": {
   "@typescript-eslint/no-unused-vars": 2,

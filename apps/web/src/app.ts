@@ -43,7 +43,6 @@ import {
   openSanctuary,
   setSanctuaryPersona,
   openSupportFerni,
-  openTeamInsights,
   openTeamIntro,
   openThemeLanguageSettings,
   showVoiceEnrollmentModal,
@@ -173,6 +172,11 @@ import { offerVoiceReenroll, shouldOfferVoiceReenroll } from './ui/voice-reenrol
 import { initVoiceIdBadge } from './ui/voice-id-badge.ui.js';
 import { initSpeakerChangeIndicator } from './ui/speaker-change-indicator.ui.js';
 import { initServiceHealthUI } from './ui/service-health.ui.js';
+import {
+  disposeTeamInsightsUI,
+  initTeamInsightsUI,
+  teamInsightsUI,
+} from './ui/team-insights.ui.js';
 import { getVoiceAuthService } from './services/voice-auth.service.js';
 import { announceMonthlyGiftPaid } from './services/seed-payment.js';
 import { installSoundDirector, noteCallDropped, type SpeechRoom } from './services/sound-director.js';
@@ -1610,7 +1614,7 @@ class VoiceAIApp {
           void import('./services/life-context-updates.service.js').then((m) =>
             m.openLifeContextDashboard()
           ),
-        onTeamInsightsClick: () => void openTeamInsights(),
+        onTeamInsightsClick: () => teamInsightsUI.toggle(),
         onSupportFerniClick: () => void openSupportFerni(),
         onPersonalizeClick: () => void openPersonalize(),
         onYourStoryClick: () => openPanelMethod((m) => m.showYourStoryDashboard()),
@@ -2079,13 +2083,11 @@ class VoiceAIApp {
       { initFerniEQ, disposeFerniEQ },
       { initHumanizationBridge, disposeHumanizationBridge },
       { initProactiveOutreachUI, disposeProactiveOutreachUI },
-      { initTeamInsightsUI, disposeTeamInsightsUI },
       { startPerPersonStreams, disposePerPersonStreams },
     ] = await Promise.all([
       import('./ui/better-than-human.ui.js'),
       import('./services/humanization-bridge.service.js'),
       import('./ui/proactive-outreach.ui.js'),
-      import('./ui/team-insights.ui.js'),
       import('./app/per-person-streams.js'),
     ]);
 

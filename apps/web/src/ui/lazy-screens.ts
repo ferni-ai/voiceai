@@ -401,11 +401,6 @@ export async function maybeStartOnboarding(): Promise<void> {
   }
 }
 
-export async function openTeamInsights(): Promise<void> {
-  const m = await loadScreen('menu.items.teamInsights', () => import('./team-insights.ui.js'));
-  m?.teamInsightsUI.toggle();
-}
-
 export async function openInsightsView(): Promise<void> {
   const m = await loadScreen('menu.items.insights', () => import('./insights-view.ui.js'));
   await m?.getInsightsView().show();
