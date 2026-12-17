@@ -114,14 +114,17 @@ describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS on', () => {
     }
   );
 
-  it("never lets a non-member's notes pass as the address-book line", async () => {
-    const ctx = 'Saved in their contacts: number (555) 555-0199.\nWalt is their dad.';
-    const d = deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]);
-    const reply = await contactInfoReply('anon:7f3a', 'Walt', d, ON);
-    expect(d.addressBook).not.toHaveBeenCalled();
-    expect(reply.startsWith('Note: ')).toBe(true);
-    expect(savedContactLines(reply, ON)).toBe('');
-  });
+  it.each(['anon:7f3a', 'phone:+15555550100'])(
+    "never lets a non-member's notes pass as the address-book line (%s)",
+    async (uid) => {
+      const ctx = 'Saved in their contacts: number (555) 555-0199.\nWalt is their dad.';
+      const d = deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]);
+      const reply = await contactInfoReply(uid, 'Walt', d, ON);
+      expect(d.addressBook).not.toHaveBeenCalled();
+      expect(reply.startsWith('Note: ')).toBe(true);
+      expect(savedContactLines(reply, ON)).toBe('');
+    }
+  );
 
   it('trusts only the number and email on the saved line, never the name', async () => {
     const odd = book('+15555550177', '2026-12-14T20:00:00Z', { displayName: 'Walt 555-555-0166' });
