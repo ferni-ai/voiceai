@@ -108,7 +108,13 @@ final class CompanionShellTests: XCTestCase {
         XCTAssertFalse(failedSave)
         XCTAssertNotNil(store.skyCheckError)
 
-        // Failed GET sets .failed state rather than pretending empty.
+        // 404 from /api/promises (PROMISES_PANEL off on server) must NOT show an error state.
+        server.set("/api/promises", status: 404, body: #"{"error":"not found"}"#)
+        await store.refresh()
+        XCTAssertEqual(store.promisesState, .unavailable)
+        XCTAssertTrue(store.openPromises.isEmpty)
+
+        // Failed GET (500) sets .failed state rather than pretending empty.
         server.set("/api/promises", status: 500, body: #"{"error":"unavailable"}"#)
         server.set("/api/sky-check/history", status: 500, body: #"{"error":"unavailable"}"#)
         await store.refresh()

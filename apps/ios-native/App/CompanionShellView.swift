@@ -76,28 +76,22 @@ struct YourWorldSurface: View {
     let store: CompanionWorldStore
     let lock: MemoryLock
     let onTalk: () -> Void
-    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedEnergy = "medium"
 
     var body: some View {
         NavigationStack {
-            Group {
-                if lock.isLocked {
-                    LockedSurfaceView(title: CompanionSurface.yourWorld.title, lock: lock)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: FerniSpace.rest) {
-                            SurfaceHeader(surface: .yourWorld)
-                            skyCheckCard
-                            promisesCard
-                        }
-                        .padding(.top, FerniSpace.rest).padding(.horizontal, FerniSpace.rest).padding(.bottom, FerniSpace.meditation)
+            MemoryLockGate(title: CompanionSurface.yourWorld.title, lock: lock) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FerniSpace.rest) {
+                        SurfaceHeader(surface: .yourWorld)
+                        skyCheckCard
+                        if store.promisesState != .unavailable { promisesCard }
                     }
-                    .refreshable { await store.refresh() }
+                    .padding(.top, FerniSpace.rest).padding(.horizontal, FerniSpace.rest).padding(.bottom, FerniSpace.meditation)
                 }
+                .refreshable { await store.refresh() }
             }
             .background(FerniColor.background)
-            .memoryLockPrivacyShield(lock: lock, scenePhase: scenePhase)
         }
     }
 
@@ -161,28 +155,22 @@ struct YourWorldSurface: View {
 struct OurStorySurface: View {
     let store: CompanionStoryStore
     let lock: MemoryLock
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
-            Group {
-                if lock.isLocked {
-                    LockedSurfaceView(title: CompanionSurface.ourStory.title, lock: lock)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: FerniSpace.rest) {
-                            SurfaceHeader(surface: .ourStory)
-                            if let chapter = store.chapter { chapterCard(chapter) }
-                            chronicleCard
-                            if !store.growthEntries.isEmpty { growthCard(store.growthEntries) }
-                        }
-                        .padding(.top, FerniSpace.rest).padding(.horizontal, FerniSpace.rest).padding(.bottom, FerniSpace.meditation)
+            MemoryLockGate(title: CompanionSurface.ourStory.title, lock: lock) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FerniSpace.rest) {
+                        SurfaceHeader(surface: .ourStory)
+                        if let chapter = store.chapter { chapterCard(chapter) }
+                        chronicleCard
+                        if !store.growthEntries.isEmpty { growthCard(store.growthEntries) }
                     }
-                    .refreshable { await store.refresh() }
+                    .padding(.top, FerniSpace.rest).padding(.horizontal, FerniSpace.rest).padding(.bottom, FerniSpace.meditation)
                 }
+                .refreshable { await store.refresh() }
             }
             .background(FerniColor.background)
-            .memoryLockPrivacyShield(lock: lock, scenePhase: scenePhase)
         }
     }
 
@@ -244,30 +232,11 @@ private struct SurfaceHeader: View {
     }
 }
 
-private struct LockedSurfaceView: View {
-    let title: String
-    let lock: MemoryLock
-    var body: some View {
-        VStack(spacing: FerniSpace.rest) {
-            Image(systemName: "lock.fill").font(.title).foregroundStyle(FerniColor.textSecondary).accessibilityHidden(true)
-            Text("\(title) is locked").font(FerniType.headline).foregroundStyle(FerniColor.textPrimary)
-            Button("Unlock with \(lock.method ?? "passcode")") { Task { _ = await lock.unlock() } }
-                .font(FerniType.button).tint(FerniColor.accent).frame(minHeight: 44)
-        }
-        .padding(FerniSpace.meditation).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 private extension View {
     func companionCard() -> some View {
         self.padding(FerniSpace.rest)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
             .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
-    }
-
-    /// Hides personal companion data from the iOS app switcher snapshot when Memory Lock is enabled.
-    func memoryLockPrivacyShield(lock: MemoryLock, scenePhase: ScenePhase) -> some View {
-        overlay { if lock.isEnabled && scenePhase != .active { Rectangle().fill(.regularMaterial).ignoresSafeArea() } }
     }
 }

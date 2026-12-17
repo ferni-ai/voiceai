@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CompanionLoadState: Equatable, Sendable { case idle, loading, loaded, failed }
+public enum CompanionLoadState: Equatable, Sendable { case idle, loading, loaded, unavailable, failed }
 
 /// Mirror of `IOS_COMPANION_SHELL` (off by default). Reads `FerniCompanionShell`
 /// from Info.plist. When off, the app renders the 1.0 single-room layout unchanged.

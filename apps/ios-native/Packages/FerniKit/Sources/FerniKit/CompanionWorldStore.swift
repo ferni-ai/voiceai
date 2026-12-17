@@ -67,9 +67,16 @@ public final class CompanionWorldStore {
         let (pResult, sResult) = await (pRes, sRes)
         guard asked == generation else { return }
 
-        if case .success(let data) = pResult, let parsed = Self.parsePromises(data) {
-            openPromises = parsed.open; recentPromises = parsed.recent; promisesState = .loaded
-        } else {
+        switch pResult {
+        case .success(let data):
+            if let parsed = Self.parsePromises(data) {
+                openPromises = parsed.open; recentPromises = parsed.recent; promisesState = .loaded
+            } else {
+                promisesState = .failed
+            }
+        case .failure(FerniAPIError.status(404)):
+            openPromises = []; recentPromises = []; promisesState = .unavailable
+        case .failure:
             promisesState = .failed
         }
         if case .success(let data) = sResult, let parsed = Self.parseSkyHistory(data) {
