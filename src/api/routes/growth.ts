@@ -17,6 +17,42 @@ import { requireUserId, sendJSON, sendJSONCached } from '../helpers.js';
 
 const log = createLogger({ module: 'GrowthAPI' });
 
+function formatEvidenceText(evidence: unknown): string {
+  if (!Array.isArray(evidence)) return '';
+  return evidence
+    .map((item: unknown) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item === 'object' && 'description' in item) {
+        const desc = (item as { description?: unknown }).description;
+        if (typeof desc === 'string') return desc.trim();
+      }
+      return '';
+    })
+    .filter(Boolean)
+    .join(' ');
+}
+
+function serializeInsightDate(value: unknown): string {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '' : value.toISOString();
+  }
+  if (value && typeof value === 'object' && 'toDate' in value) {
+    const toDate = (value as { toDate?: unknown }).toDate;
+    if (typeof toDate === 'function') {
+      const converted = (toDate as () => unknown)();
+      if (converted instanceof Date && !Number.isNaN(converted.getTime())) {
+        return converted.toISOString();
+      }
+    }
+    return '';
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed && !Number.isNaN(Date.parse(trimmed)) ? trimmed : '';
+  }
+  return '';
+}
+
 /**
  * GET /api/journal/growth - Auto-generated growth journal entries
  */
@@ -58,19 +94,14 @@ async function handleGetJournalEntries(
         self_awareness: 'Noticing something about yourself',
       };
 
-      const evidenceText = insight.evidence
-        .map((item) => (typeof item === 'string' ? item : item.description)?.trim())
-        .filter((text): text is string => Boolean(text))
-        .join(' ');
-      const beforeAfter =
-        insight.before?.trim() && insight.after?.trim()
-          ? `${insight.before.trim()} → ${insight.after.trim()}`
-          : '';
-      const content = insight.reflection?.trim() || evidenceText || beforeAfter || insight.area;
-      const endDate =
-        insight.timespan.end instanceof Date
-          ? insight.timespan.end.toISOString()
-          : String(insight.timespan.end);
+      const evidenceText = formatEvidenceText(insight.evidence);
+      const before = typeof insight.before === 'string' ? insight.before.trim() : '';
+      const after = typeof insight.after === 'string' ? insight.after.trim() : '';
+      const beforeAfter = before && after ? `${before} → ${after}` : '';
+      const reflection = typeof insight.reflection === 'string' ? insight.reflection.trim() : '';
+      const area = typeof insight.area === 'string' ? insight.area.trim() : '';
+      const content = reflection || evidenceText || beforeAfter || area;
+      const endDate = serializeInsightDate(insight.timespan?.end);
 
       return {
         id: insight.id,
@@ -78,7 +109,7 @@ async function handleGetJournalEntries(
         title: titles[insight.type] || 'A moment of growth',
         content,
         type: entryType,
-        tags: [insight.area, insight.type.replace(/_/g, ' ')],
+        tags: [area, insight.type.replace(/_/g, ' ')].filter(Boolean),
         personaId: 'ferni',
       };
     });

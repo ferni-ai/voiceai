@@ -1,8 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GrowthInsight } from '../../../services/growth-visibility-engine.js';
 
-const mockGetAllInsights = vi.fn<() => GrowthInsight[]>();
+const mockGetAllInsights = vi.fn<() => unknown[]>();
 const mockDetectGrowth = vi.fn();
 const mockGetStats = vi.fn(() => ({ totalInsights: 0 }));
 
@@ -170,6 +169,72 @@ describe('GET /api/journal/growth', () => {
       id: 'insight-3',
       content: 'Scrolled past midnight → Put the phone away by 10 pm',
       type: 'pattern',
+    });
+  });
+
+  it('handles null/malformed evidence, legacy strings, invalid Dates, Firestore Timestamps, and missing area without throwing', async () => {
+    const tsDate = new Date('2026-12-16T08:00:00.000Z');
+    mockGetAllInsights.mockReturnValue([
+      {
+        id: 'insight-ts',
+        type: 'depth_increase',
+        userId: 'person-test-1',
+        area: '  honesty  ',
+        before: '',
+        after: '',
+        evidence: [
+          null,
+          undefined,
+          'Legacy string evidence.',
+          { description: 42 },
+          { description: '  Valid description.  ' },
+        ],
+        timespan: { start: tsDate, end: { toDate: () => tsDate }, durationDays: 1 },
+        confidence: 0.7,
+        surfaced: true,
+        reactions: { resonated: true },
+      },
+      {
+        id: 'insight-bad-date',
+        type: 'topic_comfort',
+        userId: 'person-test-1',
+        area: undefined,
+        before: 'Only before',
+        after: '',
+        evidence: undefined,
+        timespan: { start: new Date('invalid'), end: new Date('invalid'), durationDays: 0 },
+        confidence: 0.5,
+        surfaced: true,
+      },
+    ]);
+    mockGetStats.mockReturnValue({ totalInsights: 2 });
+
+    const { req, res, json } = fakeReqRes();
+    await handleGrowthRoutes(
+      req,
+      res,
+      '/api/journal/growth',
+      new URL('https://app.ferni.ai/api/journal/growth')
+    );
+
+    expect(res.statusCode).toBe(200);
+    const entries = json().entries as Array<{
+      id: string;
+      date: string;
+      content: string;
+      type: string;
+    }>;
+    const tsEntry = entries.find((e) => e.id === 'insight-ts');
+    const badDateEntry = entries.find((e) => e.id === 'insight-bad-date');
+    expect(tsEntry).toMatchObject({
+      date: '2026-12-16T08:00:00.000Z',
+      content: 'Legacy string evidence. Valid description.',
+      type: 'celebration',
+    });
+    expect(badDateEntry).toMatchObject({
+      date: '',
+      content: '',
+      type: 'insight',
     });
   });
 });
