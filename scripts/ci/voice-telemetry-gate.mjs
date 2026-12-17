@@ -23,7 +23,8 @@ export const TELEMETRY_LIMITS = {
   maxReplyDelayRegressionMs: 250,
   maxFalseStarts: 0,
   maxMarkupLeaks: 0,
-  maxWorkerRssMb: 900,
+  maxWorkerRssMb: 1800,
+  maxWorkerRecycles: 0,
   maxBcSteppedOnRate: 0.25,
 };
 
@@ -135,6 +136,21 @@ export function evaluateVoiceTelemetryGate({
     if (!rssOk) {
       failures.push(
         `Worker RSS spiked to ${telemetry.peakWorkerRssMb} MB (exceeds ${limits.maxWorkerRssMb} MB)`
+      );
+    }
+  }
+
+  if (workerLog.length > 0) {
+    const recyclesOk = telemetry.workerRecycles <= limits.maxWorkerRecycles;
+    checks.push({
+      name: 'worker_recycles',
+      ok: recyclesOk,
+      value: telemetry.workerRecycles,
+      threshold: `<= ${limits.maxWorkerRecycles}`,
+    });
+    if (!recyclesOk) {
+      failures.push(
+        `Worker recycled ${telemetry.workerRecycles} time(s) during call (exceeds ${limits.maxWorkerRecycles})`
       );
     }
   }

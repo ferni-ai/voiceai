@@ -14,7 +14,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
 import type { AcousticEotEvaluation } from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { isTrailingTagSetupClause } from './human-micro-speech.js';
+import { isStoryOpenerClause, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
 
@@ -24,7 +24,8 @@ const COMPLETE_TURN_MIN_DELAY_MS = 140;
 const CONFIDENT_DELIGHT_MIN_DELAY_MS = 100;
 const UNPUNCTUATED_VAD_HOLD_MS = 360;
 const TRAILING_SETUP_HOLD_MS = 580;
-const STORY_AND_SETUP_HOLD_MS = 1200;
+const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
+const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
 const INCOMPLETE_HOLD_MIN_MS = 650;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
 
@@ -140,11 +141,17 @@ function dispatchSmartTurnEval(params: {
     params;
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
+    const isStoryOpener = delightOn && isStoryOpenerClause(latestTranscript);
+    const waitMs = isStoryOpener
+      ? STORY_OPENER_DELIGHT_HOLD_MS
+      : delightOn
+        ? TRAILING_TAG_DELIGHT_HOLD_MS
+        : TRAILING_SETUP_HOLD_MS;
     applyHold({
       sessionId,
       endpointActuator,
-      waitMs: delightOn ? STORY_AND_SETUP_HOLD_MS : TRAILING_SETUP_HOLD_MS,
-      reason: 'trailing_setup_clause',
+      waitMs,
+      reason: isStoryOpener ? 'story_opener_hold' : 'trailing_setup_clause',
       trigger,
       nowMs: Date.now(),
     });

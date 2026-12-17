@@ -66,12 +66,12 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
       env
     );
 
-    // 1. Story opener -> held at 1200 ms (no premature "Oh, a weekend story" cut-in!)
+    // 1. Story opener -> held at 2100 ms (clears natural 1.8 s story-opening breath!)
     emitter.emit('user_input_transcribed', {
       transcript: 'So I have to tell you about my weekend.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(1200);
+    expect(applied.at(-1)).toBe(2100);
 
     // 2. Confident finished non-setup turn -> 100 ms fast commit!
     emitter.emit('user_input_transcribed', {

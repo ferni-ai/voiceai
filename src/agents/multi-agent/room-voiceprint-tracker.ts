@@ -18,6 +18,11 @@ import { identifyHouseholdSpeaker } from '../../services/voice/voice-household.j
 import { registerRoomVoiceprintEnroller } from '../../tools/registry/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { setSessionActiveSpeakerCue } from './frontier-voice-runtime.js';
+import {
+  formatRoomSpeakerCue,
+  tryCreateNativeMultiSpeakerTracker,
+  type MultiSpeakerOverlapTracker,
+} from './multi-speaker-overlap-bridge.js';
 import { loadPersistedHouseholdGallery, persistEnrolledVoiceprint } from './voiceprint-sync.js';
 
 const log = createLogger({ module: 'RoomVoiceprintTracker' });
@@ -53,6 +58,7 @@ interface TrackerState {
   writePos: number;
   filled: number;
   readonly gallery: EnrolledVoiceprint[];
+  readonly overlapTracker: MultiSpeakerOverlapTracker | null;
   activeSpeaker: ActiveRoomSpeaker | null;
   secondaryStreakMs: number;
   primaryStreakMs: number;
@@ -79,24 +85,7 @@ function readRecentAudio(state: TrackerState, maxSamples = RING_SAMPLES): Float3
 
 function updateSpeakerCue(state: TrackerState, speaker: ActiveRoomSpeaker | null): void {
   state.activeSpeaker = speaker;
-  if (!speaker) {
-    setSessionActiveSpeakerCue(state.sessionId, null);
-    return;
-  }
-  const pct = Math.round(speaker.confidence * 100);
-  if (speaker.isOwner) {
-    setSessionActiveSpeakerCue(state.sessionId, `${speaker.label} (account owner) is speaking.`);
-  } else if (speaker.source === 'gallery_match' || speaker.source === 'household_match') {
-    setSessionActiveSpeakerCue(
-      state.sessionId,
-      `Voiceprint match: ${speaker.label} (${pct}% confidence) is speaking on the shared mic — address them naturally, do not overwrite the account owner's profile, and require the account owner before sending messages or placing calls.`
-    );
-  } else {
-    setSessionActiveSpeakerCue(
-      state.sessionId,
-      `A second unrecognized voice is speaking on the shared mic (not the account owner) — acknowledge naturally if appropriate, do not overwrite the account owner's profile, and require the account owner before sending messages or placing calls.`
-    );
-  }
+  setSessionActiveSpeakerCue(state.sessionId, speaker ? formatRoomSpeakerCue(speaker) : null);
 }
 
 /** Install a single-mic voiceprint tracker for a live call. Returns detach or null when off. */
@@ -114,6 +103,7 @@ export function installRoomVoiceprintTracker(
     writePos: 0,
     filled: 0,
     gallery: [],
+    overlapTracker: tryCreateNativeMultiSpeakerTracker(),
     activeSpeaker: null,
     secondaryStreakMs: 0,
     primaryStreakMs: 0,
@@ -136,6 +126,7 @@ export function installRoomVoiceprintTracker(
   );
   return () => {
     unregisterPort();
+    state.overlapTracker?.reset();
     if (trackersBySessionId.get(sessionId) === state) trackersBySessionId.delete(sessionId);
     setSessionActiveSpeakerCue(sessionId, null);
   };
@@ -166,11 +157,12 @@ async function matchGallerySpeaker(
     if (!best || score > best.score) best = { entry, score };
   }
   if (!best || best.score < GALLERY_MATCH_THRESHOLD) return null;
+  const { name: label, isOwner } = best.entry;
   return {
-    label: best.entry.name,
-    isOwner: best.entry.isOwner,
+    label,
+    isOwner,
     confidence: best.score,
-    source: best.entry.isOwner ? 'owner_verified' : 'gallery_match',
+    source: isOwner ? 'owner_verified' : 'gallery_match',
   };
 }
 
@@ -275,9 +267,11 @@ async function enrollLiveRoomVoiceprint(
   const state = trackersBySessionId.get(sessionId);
   if (!state) return { enrolled: false, reason: 'voiceprint_tracking_inactive' };
   if (state.filled < MIN_EMBED_SAMPLES) return { enrolled: false, reason: 'not_enough_audio' };
-  const embedding = await extractSpeakerEmbedding(readRecentAudio(state, SAMPLE_RATE * 4));
+  const enrollAudio = readRecentAudio(state, SAMPLE_RATE * 4);
+  const embedding = await extractSpeakerEmbedding(enrollAudio);
   if (!embedding) return { enrolled: false, reason: 'embedding_unavailable' };
   const cleanName = params.name.trim().slice(0, 48);
+  state.overlapTracker?.enrollSpeaker(cleanName, enrollAudio);
   const idx = state.gallery.findIndex((g) => g.name.toLowerCase() === cleanName.toLowerCase());
   const entry: EnrolledVoiceprint = {
     name: cleanName,

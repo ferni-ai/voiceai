@@ -20,6 +20,7 @@ const log = createLogger({ module: 'VapEndpointingActuator' });
 const SPECULATIVE_MIN_DELAY_MS = 120;
 const MIN_ALLOWED_DELAY_MS = 100;
 const MAX_ALLOWED_DELAY_MS = 1200;
+const STORY_OPENER_MAX_DELAY_MS = 2200;
 
 export interface EndpointingActuatorSession {
   agentState?: string;
@@ -33,8 +34,8 @@ export interface VapEndpointingActuator {
   readonly currentMinDelayMs: () => number;
 }
 
-function clampDelay(ms: number): number {
-  return Math.round(Math.max(MIN_ALLOWED_DELAY_MS, Math.min(MAX_ALLOWED_DELAY_MS, ms)));
+function clampDelay(ms: number, maxMs = MAX_ALLOWED_DELAY_MS): number {
+  return Math.round(Math.max(MIN_ALLOWED_DELAY_MS, Math.min(maxMs, ms)));
 }
 
 /**
@@ -50,7 +51,8 @@ export function createVapEndpointingActuator(
   let currentDelay = safeBase;
 
   const applyDelay = (nextMs: number, reason: string): number | null => {
-    const clamped = clampDelay(nextMs);
+    const maxMs = reason === 'story_opener_hold' ? STORY_OPENER_MAX_DELAY_MS : MAX_ALLOWED_DELAY_MS;
+    const clamped = clampDelay(nextMs, maxMs);
     if (clamped === currentDelay || typeof session.updateOptions !== 'function') {
       return null;
     }

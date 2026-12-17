@@ -130,7 +130,7 @@ describe('SOTA CI/CD Voice Telemetry Gate, Triage & Progressive Flag Promoter', 
     expect(rollbackTelemetry.nextStage).toBe('off');
   });
 
-  it('flags worker RSS > 900 MB spikes and bcSteppedOnRate > 0.25 regressions', () => {
+  it('flags worker RSS > 1800 MB spikes, WORKER_RECYCLE events, and bcSteppedOnRate > 0.25 regressions', () => {
     const bad = evaluateVoiceTelemetryGate({
       score: {
         falseStartCaptions: 0,
@@ -138,10 +138,11 @@ describe('SOTA CI/CD Voice Telemetry Gate, Triage & Progressive Flag Promoter', 
         presence: { bcSteppedOnRate: 0.5, bcHeardOffsetMs: { n: 2 } },
       },
       workerLog:
-        '[2026-12-17T12:00:07Z] [worker] WORKER_RECYCLE {"rssMb":1452,"activeJobs":0,"thresholdMb":1024,"action":"exit"}',
+        '[2026-12-17T12:00:07Z] [worker] WORKER_RECYCLE {"rssMb":1950,"activeJobs":0,"thresholdMb":1800,"action":"exit"}',
     });
     expect(bad.ok).toBe(false);
-    expect(bad.failures.some((f: string) => f.includes('1452 MB'))).toBe(true);
+    expect(bad.failures.some((f: string) => f.includes('1950 MB'))).toBe(true);
+    expect(bad.failures.some((f: string) => f.includes('recycled 1 time'))).toBe(true);
     expect(bad.failures.some((f: string) => f.includes('bcSteppedOnRate=0.50'))).toBe(true);
   });
 });
