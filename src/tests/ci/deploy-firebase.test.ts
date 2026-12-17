@@ -380,11 +380,15 @@ describe('deploy-firebase.yml: retries, Playwright cache, permissions, timeouts,
     expect(doc.concurrency?.group).toBeTruthy();
     expect(doc.concurrency?.['cancel-in-progress']).toBe(false);
 
+    const wifDeployJobs = new Set(['deploy-app', 'deploy-landing']);
     for (const [jobId, job] of Object.entries(jobs)) {
       expect(job.permissions, `${jobId}: explicit permissions`).toBeDefined();
       expect(
-        Object.values(job.permissions ?? {}).every((v) => v === 'read'),
-        `${jobId}: read-only permissions`
+        Object.entries(job.permissions ?? {}).every(
+          ([k, v]) =>
+            v === 'read' || (wifDeployJobs.has(jobId) && k === 'id-token' && v === 'write')
+        ),
+        `${jobId}: least-privilege permissions (read-only + id-token: write on WIF deploy jobs)`
       ).toBe(true);
       expect(job['timeout-minutes'], `${jobId}: explicit timeout-minutes`).toBeGreaterThan(0);
     }

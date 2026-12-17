@@ -52,6 +52,7 @@ mod post_tts_processor;
 mod pre_stt;
 mod sola;
 mod stage_timing;
+mod subband_aec;
 mod tempo;
 #[cfg(feature = "whisper")]
 mod stt;
@@ -59,6 +60,7 @@ mod yin;
 
 // Re-export YIN NAPI functions
 pub use yin::{estimate_pitch_yin, batch_estimate_pitch_yin, NativeYinResult};
+pub use subband_aec::{NativeAecFrameResult, NativeSubbandAec};
 
 // Re-export Whisper STT (after pre-STT pipeline)
 #[cfg(feature = "whisper")]

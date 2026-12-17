@@ -31,7 +31,10 @@ interface PatchResult {
   notFound: string[];
 }
 
-function patchFile(filePath: string, patches: Array<{ before: string; after: string; name: string }>): PatchResult {
+function patchFile(
+  filePath: string,
+  patches: Array<{ before: string; after: string; name: string }>
+): PatchResult {
   const result: PatchResult = { file: filePath, patches: [], alreadyPatched: [], notFound: [] };
 
   if (!existsSync(filePath)) {
@@ -63,12 +66,14 @@ function patchFile(filePath: string, patches: Array<{ before: string; after: str
 function patchWorkerFiles(): void {
   console.log('\n=== Patching LiveKit SDK Timeouts ===\n');
 
-  // Worker patches (worker.js, worker.cjs)
+  // Worker patches (worker.js, worker.cjs). In @livekit/agents >= 1.11,
+  // initializeTimeout reads opts.initializeProcessTimeout (patched via pnpm patch).
   const workerPatches = [
     {
       before: 'initializeTimeout: 3e4',
       after: 'initializeTimeout: 3e5 /* PATCHED: 5 min */',
       name: 'initializeTimeout (30s → 5 min)',
+      optional: true,
     },
     {
       before: 'initializeProcessTimeout = 10 * 1e3',

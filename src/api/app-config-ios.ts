@@ -3,7 +3,8 @@
  * switch (docs/api/app-config-ios.md).
  *
  * Public (no auth, no user data) and cacheable for 5 minutes. The values are
- * the env vars IOS_MIN_BUILD (a positive whole number) and IOS_MIN_BUILD_MESSAGE.
+ * the env vars IOS_MIN_BUILD (a positive whole number or up to 3 dot-separated
+ * build components like "2026121605.35") and IOS_MIN_BUILD_MESSAGE.
  * Anything unset or malformed reads as null, and a route that can't answer
  * never blocks anyone: the client only holds a build it knows is below a minimum
  * it knows. It can force an update; otherwise it never reveals or hides UI.
@@ -24,20 +25,32 @@ export const APP_CONFIG_IOS_PATH = '/api/app-config/ios';
 export const APP_CONFIG_IOS_MAX_AGE_SECONDS = 300;
 export const MESSAGE_MAX_CHARS = 280;
 
+type MinimumBuildValue = number | string;
+
 export interface AppConfigIos {
-  minimumBuild: number | null;
+  minimumBuild: MinimumBuildValue | null;
   message: string | null;
   crisisMode: boolean;
 }
 
 type Env = Record<string, string | undefined>;
 
-/** A positive whole number of at most 9 digits ("1234"), else null. Not "12.5", "-3", "1e3", "0x10" or ""... */
-function minimumBuild(raw: string | undefined): number | null {
+/**
+ * A positive build number: 1-3 dot-separated ASCII integer components of 1-10
+ * digits each (matching Apple's CFBundleVersion and scripts/build-number.sh's
+ * yyyymmddHH.m stamp), with at least one positive component.
+ *
+ * Single integers return as numbers ("1234" -> 1234) for compatibility with
+ * older clients; dotted forms return as canonical strings ("2026121605.05" ->
+ * "2026121605.5") so ".10" and ".1" never collapse as JSON floats.
+ */
+function minimumBuild(raw: string | undefined): MinimumBuildValue | null {
   const text = raw?.trim();
-  if (!text || !/^\d{1,9}$/.test(text)) return null;
-  const n = Number(text);
-  return n > 0 ? n : null;
+  if (!text || !/^\d{1,10}(?:\.\d{1,10}){0,2}$/.test(text)) return null;
+  const parts = text.split('.').map(Number);
+  if (!parts.some((n) => n > 0)) return null;
+  if (parts.length === 1) return parts[0];
+  return parts.join('.');
 }
 
 /** One line of plain text up to MESSAGE_MAX_CHARS, else null. */

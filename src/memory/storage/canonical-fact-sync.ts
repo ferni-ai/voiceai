@@ -1,0 +1,173 @@
+/**
+ * Wave-2 canonical fact (bogle_users/{uid}/facts) matching, forget, and
+ * supersede write helpers used by memory-control-store.ts.
+ *
+ * @module memory/storage/canonical-fact-sync
+ */
+import { initialBelief } from '../domain/belief.js';
+import { buildProvenanceSpan } from '../domain/provenance.js';
+import {
+  FACT_VERSION,
+  normalizeValue,
+  toClaim,
+  type FactAttribute,
+  type OntologyClaim,
+} from '../facts/fact.js';
+import {
+  CANONICAL_SCAN_LIMIT,
+  normalizeSubjectKey,
+  OTHER_KV,
+  splitCanonicalAttributeValue,
+} from './canonical-fact-read.js';
+
+const norm = (v: unknown): string =>
+  String(v ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+
+interface TargetFactMatch {
+  id: string;
+  subjectKey: string;
+  valueKey: string;
+}
+
+function buildTargets(entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): {
+  idSet: Set<string>;
+  sourceRefSet: Set<string>;
+  targets: TargetFactMatch[];
+} {
+  const idSet = new Set<string>();
+  const sourceRefSet = new Set<string>();
+  const targets: TargetFactMatch[] = [];
+  for (const e of entries) {
+    idSet.add(e.id);
+    sourceRefSet.add(`dynamic_facts:${e.id}`);
+    const val = norm(e.data.value);
+    if (val) {
+      targets.push({
+        id: e.id,
+        subjectKey: normalizeSubjectKey(e.data.entityName ?? e.data.subjectId),
+        valueKey: val,
+      });
+    }
+  }
+  return { idSet, sourceRefSet, targets };
+}
+
+function canonicalMatchesTargets(
+  docId: string,
+  raw: Record<string, unknown>,
+  matcher: { idSet: Set<string>; sourceRefSet: Set<string>; targets: TargetFactMatch[] }
+): boolean {
+  if (typeof raw.forgottenAt === 'string') return false;
+  if (matcher.idSet.has(docId)) return true;
+  if (
+    Array.isArray(raw.sourceRefs) &&
+    raw.sourceRefs.some((r) => typeof r === 'string' && matcher.sourceRefSet.has(r))
+  ) {
+    return true;
+  }
+  if (typeof raw.value !== 'string') return false;
+  const docSubject = normalizeSubjectKey(raw.subjectId ?? raw.entityName);
+  const rawVal = norm(raw.value);
+  const split = splitCanonicalAttributeValue(String(raw.attribute ?? ''), raw.value);
+  const splitVal = norm(split.value);
+  return matcher.targets.some(
+    (t) => t.subjectKey === docSubject && (t.valueKey === rawVal || t.valueKey === splitVal)
+  );
+}
+
+export async function findMatchingCanonicalDocsInCollection(
+  col: FirebaseFirestore.CollectionReference | null,
+  entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
+): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+  if (!col || entries.length === 0) return [];
+  const matcher = buildTargets(entries);
+  const snap = await col.limit(CANONICAL_SCAN_LIMIT).get();
+  return snap.docs
+    .filter((d) => canonicalMatchesTargets(d.id, d.data(), matcher))
+    .map((d) => ({ id: d.id, data: d.data() }));
+}
+
+export function canonicalForgetPatch(
+  data: Record<string, unknown>,
+  at: string
+): Record<string, unknown> {
+  if (data.v === FACT_VERSION) {
+    return { forgottenAt: at, retractedByUser: true, epistemicState: 'retracted' };
+  }
+  return { forgottenAt: at };
+}
+
+export function canonicalSupersedePatch(
+  data: Record<string, unknown>,
+  replacedById: string,
+  at: string
+): Record<string, unknown> {
+  if (data.v === FACT_VERSION) {
+    return {
+      forgottenAt: at,
+      retiredAt: at,
+      supersededBy: replacedById,
+      epistemicState: 'superseded',
+      retractedByUser: true,
+    };
+  }
+  return { forgottenAt: at, retiredAt: at, supersededBy: replacedById };
+}
+
+export function buildReplacementCanonicalClaim(
+  superseded: ReadonlyArray<{ id: string; data: Record<string, unknown> }>,
+  right: { id: string; data: Record<string, unknown> },
+  at: string
+): Omit<OntologyClaim, 'id'> | null {
+  const firstClaim = superseded.map((s) => toClaim(s.id, s.data)).find((c) => c !== null);
+  if (!firstClaim) return null;
+  const attribute: FactAttribute = firstClaim.attribute;
+  const rightValue = String(right.data.value ?? '').trim();
+  const rightKey = String(right.data.key ?? '').trim();
+  const proposedRaw =
+    attribute === 'other' && rightKey && OTHER_KV.test(firstClaim.value)
+      ? `${rightKey.replace(/_/g, ' ')}: ${rightValue}`
+      : rightValue;
+  const normalized = normalizeValue(attribute, proposedRaw);
+  if (!normalized) return null;
+  const doc: Omit<OntologyClaim, 'id'> = {
+    v: FACT_VERSION,
+    subjectId: firstClaim.subjectId,
+    attribute,
+    value: normalized,
+    validFrom: at,
+    validTo: null,
+    learnedAt: at,
+    retiredAt: null,
+    supersededBy: null,
+    sourceEpisodeId: null,
+    source: 'manual',
+    provenance: 'user_said',
+    confidence: 1,
+    sensitive: firstClaim.sensitive,
+    forgottenAt: null,
+    lastConfirmedAt: at,
+    provenanceSpan: buildProvenanceSpan({
+      speaker: 'caller',
+      sourceKind: 'app_correction',
+      utteredAt: at,
+      kind: 'claim',
+      quote: normalized,
+    }),
+    corroborations: [],
+    belief: initialBelief({ kind: 'claim', speaker: 'caller', confidence: 1, confirmed: true }),
+    epistemicState: 'asserted',
+    agmLastOp: 'REV',
+    scope: [...firstClaim.scope],
+    supersedesIds: superseded.map((s) => s.id).slice(0, 64),
+    contradictsIds: [],
+    derivedFromIds: [],
+    confirmationState: 'confirmed_by_caller',
+    retractedByUser: false,
+    sourceRefs: [`dynamic_facts:${right.id}`],
+  };
+  return toClaim(right.id, doc) ? doc : null;
+}

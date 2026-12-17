@@ -61,19 +61,11 @@ GCP_PROJECT_ID=your-project
 **NEVER use docker commands directly for deployment!**
 
 Voice agent: LiveKit Cloud via `.claude/skills/deploy-agent/SKILL.md` (not the CLI).
-Everything else, use the Ferni CLI:
-```bash
-ferni deploy ui         # UI server to Cloud Run
-ferni deploy landing    # Landing page
-```
+UI server, web app and landing page: GitHub workflows deploy them from `main`
+(the Ferni CLI no longer does). See `docs/runbooks/deploy.md`.
 
 The Ferni CLI handles:
 - Blue-green deployment
 - Health checks (`/health/ready`)
 - Automatic rollback on failure
 - Zombie revision cleanup
-
-## Cloud Build Files
-
-- `cloudbuild.yaml` - Voice agent deployment (root)
-- `cloudbuild-ui.yaml` - UI server deployment (root)

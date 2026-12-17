@@ -167,7 +167,7 @@ async function callGemini(
     throw new Error(`Gemini API error: ${response.status} - ${error}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 
   return {

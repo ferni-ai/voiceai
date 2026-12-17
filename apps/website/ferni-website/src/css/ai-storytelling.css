@@ -211,6 +211,8 @@
    ============================================================================ */
 
 .final-cta__headline {
+  /* The band is dark in both themes: take its light text, not the page's h2 ink. */
+  color: inherit;
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
 
@@ -302,5 +304,30 @@ body.debug [data-ai-storytelling]:hover::after {
     transition: none !important;
     animation: none !important;
   }
+
+  /* With no animation to reveal them, the showcase chat starts shown. */
+  .showcase[data-ai-storytelling="showcase"] .showcase__app-chat,
+  .showcase[data-ai-storytelling="showcase"] .showcase__app-bubble {
+    opacity: 1;
+    transform: none;
+  }
 }
 
+
+/* ============================================================================
+   TEXT ON THE HOME PAGE'S PAINTED BANDS
+   Measured from the rendered pixels by e2e/website-painted-contrast.spec.ts.
+   ============================================================================ */
+
+/* The memory band is dark in both themes; its example note was page ink. */
+.memory-demo .example-note {
+  color: var(--color-dark-text);
+}
+
+/* White on the amber-to-cream badge and on Nayan's and Jordan's orbs read at 1.4:1, 2.8:1 and 3:1. */
+.journey__stage-badge--premium,
+.persona-avatar--nayan .persona-avatar__text,
+.persona-avatar--jordan .persona-avatar__text {
+  color: var(--color-natural-ink);
+  text-shadow: none;
+}

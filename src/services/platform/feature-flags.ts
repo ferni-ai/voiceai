@@ -128,15 +128,15 @@ const DEFAULT_FLAGS: Record<TrustFlagId, FlagConfig> = {
   'trust.cross-device-sync': { enabled: true, percentage: 100 },
   'trust.notifications': { enabled: true, percentage: 100 },
 
-  // Landing Page AI Features - Gradual rollout
+  // Landing Page AI Features: every visitor (Seth, 2026-12-14); LANDING_AI is the server switch
   'landing-ai-persona-previews': { enabled: true, percentage: 100 },
   'landing-ai-smart-faq': { enabled: true, percentage: 100 },
-  'landing-ai-personalized-hero': { enabled: true, percentage: 50 },
-  'landing-ai-hover-previews': { enabled: true, percentage: 50 },
+  'landing-ai-personalized-hero': { enabled: true, percentage: 100 },
+  'landing-ai-hover-previews': { enabled: true, percentage: 100 },
   'landing-ai-voice-samples': { enabled: true, percentage: 100 },
   'landing-ai-micro-expressions': { enabled: true, percentage: 100 },
   'landing-ai-memory-demo': { enabled: true, percentage: 100 },
-  'landing-ai-sentiment-copy': { enabled: true, percentage: 30 },
+  'landing-ai-sentiment-copy': { enabled: true, percentage: 100 },
 };
 
 // ============================================================================

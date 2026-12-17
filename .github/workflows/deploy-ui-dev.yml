@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: deploy-ui-dev
@@ -36,7 +37,8 @@ jobs:
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-actions-deploy@johnb-2025.iam.gserviceaccount.com
 
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
@@ -52,9 +54,18 @@ jobs:
 
       - name: Build and push image
         run: |
-          IMAGE=gcr.io/${{ env.GCP_PROJECT_ID }}/ferni-ui-dev:${{ github.sha }}
-          gcloud auth configure-docker gcr.io --quiet
-          docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 --tag "$IMAGE" .
+          IMAGE=us-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/gcr.io/ferni-ui-dev:${{ github.sha }}
+          gcloud auth configure-docker us-docker.pkg.dev --quiet
+          # Web switches on in dev only, to try them before prod (Seth, 2026-12-14):
+          # calm idle (apps/web/src/config/calm-idle.ts) and the regrouped menu
+          # (apps/web/src/config/menu-regroup-flag.ts). Prod reads repo variables.
+          # Voice cloning with a spoken consent, dev only (Seth, 2026-12-15): the web
+          # recorder here, TWIN_VOICE_CONSENT and VOICE_CLONE_CREATION on the server below.
+          docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 \
+            --build-arg VITE_CALM_IDLE=true \
+            --build-arg VITE_MENU_REGROUP=true \
+            --build-arg VITE_VOICE_CLONE_CREATION=true \
+            --tag "$IMAGE" .
           docker push "$IMAGE"
 
       # Runs as ferni-ui-dev@, whose Firestore grant is conditioned to the ferni-dev
@@ -66,15 +77,15 @@ jobs:
       - name: Deploy
         run: |
           gcloud run deploy ferni-ui-dev \
-            --image gcr.io/${{ env.GCP_PROJECT_ID }}/ferni-ui-dev:${{ github.sha }} \
+            --image us-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/gcr.io/ferni-ui-dev:${{ github.sha }} \
             --region ${{ env.GCP_REGION }} \
             --platform managed \
             --allow-unauthenticated \
             --service-account ferni-ui-dev@${{ env.GCP_PROJECT_ID }}.iam.gserviceaccount.com \
             --memory 1Gi --cpu 1 --timeout 300 --concurrency 40 \
             --min-instances 0 --max-instances 2 --cpu-boost \
-            --set-env-vars "NODE_ENV=staging,DEPLOY_ENV=dev,BUILD_SHA=${{ github.sha }},GOOGLE_CLOUD_PROJECT=${{ env.GCP_PROJECT_ID }},GCLOUD_PROJECT=${{ env.GCP_PROJECT_ID }},LIVEKIT_URL=wss://dev-8sm1ba0z.livekit.cloud,AGENT_NAME=voice-agent-dev,FIRESTORE_DATABASE=ferni-dev,FIRESTORE_DB_PIN=refuse,ALLOWED_ORIGINS=${{ env.DEV_HOST }},GOOGLE_CALENDAR_REDIRECT_URI=${{ env.DEV_HOST }}/auth/google/callback,SPOTIFY_REDIRECT_URI=${{ env.DEV_HOST }}/spotify/callback,OURA_REDIRECT_URI=${{ env.DEV_HOST }}/wearables/oura/callback,CALL_HOURS_GUARD=on,COHORT_FLAGS=on,FAMILY_CHECKIN_STOP=on,JOURNAL_ONE_STORE=on,MEMORY_VIEW=on,MINOR_CARE=on,MINOR_CARE_OWNERS=on,MINOR_CARE_SHARED_HOLD=on,ON_BEHALF_DNC_CHECK=on,PROMISES_PANEL=on,SMS_CRISIS_SCREEN=on,TEAM_BY_NEED=on" \
-            --set-secrets "LIVEKIT_API_KEY=livekit-dev-api-key:latest,LIVEKIT_API_SECRET=livekit-dev-api-secret:latest,DATA_ENCRYPTION_KEY=ferni-ui-dev-data-encryption-key:latest,IDENTIFIER_HASH_SECRET=ferni-ui-dev-identifier-hash-secret:latest,LOG_HASH_SECRET=ferni-ui-dev-log-hash-secret:latest,GOOGLE_CALENDAR_CLIENT_ID=ferni-ui-dev-google-calendar-client-id:latest,GOOGLE_CALENDAR_CLIENT_SECRET=ferni-ui-dev-google-calendar-client-secret:latest,SPOTIFY_CLIENT_ID=ferni-ui-dev-spotify-client-id:latest,SPOTIFY_CLIENT_SECRET=ferni-ui-dev-spotify-client-secret:latest"
+            --set-env-vars "NODE_ENV=staging,DEPLOY_ENV=dev,BUILD_SHA=${{ github.sha }},GOOGLE_CLOUD_PROJECT=${{ env.GCP_PROJECT_ID }},GCLOUD_PROJECT=${{ env.GCP_PROJECT_ID }},LIVEKIT_URL=wss://dev-8sm1ba0z.livekit.cloud,AGENT_NAME=voice-agent-dev,FIRESTORE_DATABASE=ferni-dev,FIRESTORE_DB_PIN=refuse,ALLOWED_ORIGINS=${{ env.DEV_HOST }},GOOGLE_CALENDAR_REDIRECT_URI=${{ env.DEV_HOST }}/auth/google/callback,SPOTIFY_REDIRECT_URI=${{ env.DEV_HOST }}/spotify/callback,OURA_REDIRECT_URI=${{ env.DEV_HOST }}/wearables/oura/callback,CALL_HOURS_GUARD=on,COHORT_FLAGS=on,FAMILY_CHECKIN_STOP=on,JOURNAL_ONE_STORE=on,MEMORY_VIEW=on,MINOR_CARE=on,MINOR_CARE_OWNERS=on,MINOR_CARE_SHARED_HOLD=on,ON_BEHALF_DNC_CHECK=on,PROMISES_PANEL=on,SMS_CRISIS_SCREEN=on,TEAM_BY_NEED=on,TWIN_VOICE_CONSENT=on,VOICE_CLONE_CREATION=on,GCS_CUSTOM_AGENT_BUCKET=johnb-2025-custom-agents-dev" \
+            --set-secrets "LIVEKIT_API_KEY=livekit-dev-api-key:latest,LIVEKIT_API_SECRET=livekit-dev-api-secret:latest,DATA_ENCRYPTION_KEY=ferni-ui-dev-data-encryption-key:latest,IDENTIFIER_HASH_SECRET=ferni-ui-dev-identifier-hash-secret:latest,LOG_HASH_SECRET=ferni-ui-dev-log-hash-secret:latest,GOOGLE_CALENDAR_CLIENT_ID=ferni-ui-dev-google-calendar-client-id:latest,GOOGLE_CALENDAR_CLIENT_SECRET=ferni-ui-dev-google-calendar-client-secret:latest,SPOTIFY_CLIENT_ID=ferni-ui-dev-spotify-client-id:latest,SPOTIFY_CLIENT_SECRET=ferni-ui-dev-spotify-client-secret:latest,CARTESIA_API_KEY=ferni-ui-dev-cartesia-api-key:latest"
 
       - name: Health check
         run: |

@@ -192,6 +192,8 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   semantic_intelligence: `${OTHERS}: execution_records keeps the raw args of the last 100 tool calls`,
   // A guest's yes to being called into the person's calls (messaging/guest-consent)
   guest_consents: `${OTHERS}: guests' consent to be called in, keyed by their phone's hash`,
+  // A named person's spoken consent to have their voice cloned (stores/voice-consent-store)
+  voice_consents: `${OTHERS}: the name and words of the person whose voice is cloned`,
 };
 
 /**
@@ -205,6 +207,10 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   history: `${DEVICE}: homekit/commands/history`,
   transcript: `${OTHERS}: group_sessions/{id}/transcript`,
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
+  owner_reports:
+    "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
+  keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
+  becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 
 /**
@@ -243,13 +249,13 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
   ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
   coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
-  common_ground communication_debts communication_events communication_profiles
+  common_ground communication_debts communication_events communication_profiles decision_journal
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads
   conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
   crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
-  decisions deep_understanding detected_milestones detected_patterns dream_runs dreams
+  decisions deep_understanding detected_milestones detected_patterns dismissed_insights dream_runs dreams
   dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
   emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data

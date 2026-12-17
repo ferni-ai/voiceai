@@ -36,6 +36,7 @@ export interface ForgetCascadeCounts {
   readonly embeddings: number;
   readonly openLoops: number;
   readonly teammateNotes: number;
+  readonly secondaryStores?: number;
 }
 
 export const EMPTY_CASCADE_COUNTS: ForgetCascadeCounts = {
@@ -46,6 +47,7 @@ export const EMPTY_CASCADE_COUNTS: ForgetCascadeCounts = {
   embeddings: 0,
   openLoops: 0,
   teammateNotes: 0,
+  secondaryStores: 0,
 };
 
 function collectStrings(value: unknown, out: string[], depth = 0): void {
