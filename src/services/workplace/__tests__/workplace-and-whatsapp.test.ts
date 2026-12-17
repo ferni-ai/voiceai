@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseWhatsAppInbound } from '../../messaging/whatsapp-adapter.js';
-import { searchWorkplace } from '../index.js';
+import {
+  buildWhatsAppOutboundPayload,
+  parseWhatsAppInbound,
+} from '../../messaging/whatsapp-adapter.js';
+import { sendWhatsAppCloudMessage } from '../../messaging/whatsapp-cloud-client.js';
+import { createWorkplaceAction, searchWorkplace } from '../index.js';
 
 describe('WhatsApp Meta Cloud API adapter', () => {
   it('parses real Meta webhook envelopes with untrusted taint tags', () => {
@@ -32,6 +36,25 @@ describe('WhatsApp Meta Cloud API adapter', () => {
       expect(parsed.message.tainted).toBe(true);
       expect(parsed.message.allowDirectMutatingTools).toBe(false);
     }
+  });
+
+  it('sends approved outbound payloads to Meta Graph API v21.0', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ messages: [{ id: 'wamid.out.1' }] }), { status: 200 })
+    );
+    const payload = buildWhatsAppOutboundPayload(
+      '+15551234567',
+      'Confirmed for 7pm.',
+      'a'.repeat(64)
+    );
+    const res = await sendWhatsAppCloudMessage({
+      phoneNumberId: '100200300',
+      accessToken: 'meta-token',
+      payload,
+      fetchImpl: fetchMock,
+    });
+    expect(res).toEqual({ ok: true, messageId: 'wamid.out.1' });
   });
 });
 
@@ -126,5 +149,91 @@ describe('Taint-tagged Workplace & Knowledge connectors', () => {
       }),
     });
     expect(github.ok && github.items[0]?.title).toBe('Wire ontology');
+  });
+
+  it('requires server-verified approval before executing workplace write actions', async () => {
+    const blockedNoVerifier = await createWorkplaceAction({
+      provider: 'slack',
+      accessToken: 'tok',
+      approvalId: 'arbitrary-8-char-string',
+      target: 'C123',
+      body: 'Hello team',
+    });
+    expect(blockedNoVerifier).toEqual({ ok: false, provider: 'slack', error: 'approval_required' });
+
+    const blockedRejected = await createWorkplaceAction({
+      provider: 'slack',
+      accessToken: 'tok',
+      approvalId: 'appr_12345678',
+      verifyApproval: async () => false,
+      target: 'C123',
+      body: 'Hello team',
+    });
+    expect(blockedRejected).toEqual({ ok: false, provider: 'slack', error: 'approval_required' });
+
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ ok: true, ts: '1700.1' }), { status: 200 })
+    );
+    const ok = await createWorkplaceAction({
+      provider: 'slack',
+      accessToken: 'tok',
+      approvalId: 'appr_verified_1',
+      verifyApproval: async (id, scope) =>
+        id === 'appr_verified_1' && scope.provider === 'slack' && scope.target === 'C123',
+      target: 'C123',
+      body: 'Shipped!',
+      fetchImpl: fetchMock,
+    });
+    expect(ok).toEqual({ ok: true, provider: 'slack', externalId: '1700.1' });
+  });
+
+  it('creates GitHub issues only for an owner/repo target, encoded, before using the approval', async () => {
+    const verifyApproval = vi.fn(async () => true);
+    const invalid = [
+      'octo/repo/../../user',
+      'octo',
+      'octo/repo?x=1',
+      'octo/..',
+      '../repo',
+      'octo/re po',
+    ];
+    for (const target of invalid) {
+      const fetchMock = vi.fn(async () => new Response('{}', { status: 201 }));
+      const res = await createWorkplaceAction({
+        provider: 'github',
+        accessToken: 'tok',
+        approvalId: 'appr_gh_1',
+        verifyApproval,
+        target,
+        body: 'Bug report',
+        fetchImpl: fetchMock,
+      });
+      expect(res).toEqual({ ok: false, provider: 'github', error: 'invalid_target' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+    expect(verifyApproval).not.toHaveBeenCalled();
+
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ number: 7, html_url: 'https://github.com/octo/repo.js/issues/7' }),
+          { status: 201 }
+        )
+    );
+    const ok = await createWorkplaceAction({
+      provider: 'github',
+      accessToken: 'tok',
+      approvalId: 'appr_gh_1',
+      verifyApproval,
+      target: 'octo/repo.js',
+      body: 'Bug report',
+      fetchImpl: fetchMock,
+    });
+    expect(ok).toMatchObject({ ok: true, provider: 'github', externalId: '7' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.github.com/repos/octo/repo.js/issues',
+      expect.anything()
+    );
+    expect(verifyApproval).toHaveBeenCalledTimes(1);
   });
 });
