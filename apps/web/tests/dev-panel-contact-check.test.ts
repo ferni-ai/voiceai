@@ -28,7 +28,13 @@ describe('Dev Panel contact check', () => {
       contactInfo: { phone: '+15555550142', email: 'pat@example.com', verifiedPhone: null },
     });
     const status = await check();
-    expect(fetchMock).toHaveBeenCalledWith('/api/user/contact');
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/user/contact'),
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.any(Object),
+      })
+    );
     expect(status).toEqual({
       text: 'Phone: +15555550142 | Email: pat@example.com',
       isError: false,

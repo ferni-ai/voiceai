@@ -500,11 +500,6 @@
       "count": 1
     }
   },
-  "src/personas/cognitive-advanced.ts": {
-    "no-useless-assignment": {
-      "count": 2
-    }
-  },
   "src/personas/cognitive-differentiation.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 12

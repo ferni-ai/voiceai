@@ -9,7 +9,14 @@ export {
   createMultimodalEotEvaluator,
   livekitEotV11On,
   multimodalEotInkProfile,
+  type EotDecision,
+  type MultimodalEotPredictor,
 } from './multimodal-eot.js';
+
+export {
+  createLiveKitEotPredictor,
+  type LiveKitEotPredictionSnapshot,
+} from './livekit-eot-predictor.js';
 
 export {
   classifyOverlap,
