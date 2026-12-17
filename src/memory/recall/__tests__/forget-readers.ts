@@ -69,6 +69,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'recall.journal',
+    file: 'src/memory/recall/journal-recall.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'tool',
+    check: 'always',
+    probe: 'src/memory/recall/__tests__/journal-recall.test.ts',
+  },
+  {
     id: 'vector.search',
     file: 'src/memory/firestore-vector-store/core.ts',
     site: 'withoutForgotten',
