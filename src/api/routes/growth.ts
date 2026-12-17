@@ -43,7 +43,9 @@ async function handleGetJournalEntries(
         entryType = 'pattern';
       } else if (insight.type === 'self_awareness' || insight.type === 'depth_increase') {
         const insightData = insight as GrowthInsight & { reactions?: { resonated?: boolean } };
-        entryType = insightData.reactions?.resonated ? 'celebration' : 'insight';
+        const resonated =
+          insight.userReaction === 'resonated' || Boolean(insightData.reactions?.resonated);
+        entryType = resonated ? 'celebration' : 'insight';
       }
 
       const titles: Record<GrowthType, string> = {
@@ -56,11 +58,25 @@ async function handleGetJournalEntries(
         self_awareness: 'Noticing something about yourself',
       };
 
+      const evidenceText = insight.evidence
+        .map((item) => (typeof item === 'string' ? item : item.description)?.trim())
+        .filter((text): text is string => Boolean(text))
+        .join(' ');
+      const beforeAfter =
+        insight.before?.trim() && insight.after?.trim()
+          ? `${insight.before.trim()} → ${insight.after.trim()}`
+          : '';
+      const content = insight.reflection?.trim() || evidenceText || beforeAfter || insight.area;
+      const endDate =
+        insight.timespan.end instanceof Date
+          ? insight.timespan.end.toISOString()
+          : String(insight.timespan.end);
+
       return {
         id: insight.id,
-        date: insight.timespan.end,
+        date: endDate,
         title: titles[insight.type] || 'A moment of growth',
-        content: insight.evidence.join(' '),
+        content,
         type: entryType,
         tags: [insight.area, insight.type.replace(/_/g, ' ')],
         personaId: 'ferni',
