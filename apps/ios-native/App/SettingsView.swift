@@ -17,6 +17,12 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Your team") { TeamScreen(team: model.team) { dismiss() } }
                     NavigationLink("What Ferni remembers") { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
+                    if NativeApprovalsFlag.isOn() {
+                        Button("Breathe with Ferni") {
+                            if showsDone { dismiss() }
+                            model.breathingPattern = .relaxing
+                        }
+                    }
                     SoundsToggle()
                 }
                 AccountSection(account: model.account, signOut: model.signOut, signingIn: $signingIn)

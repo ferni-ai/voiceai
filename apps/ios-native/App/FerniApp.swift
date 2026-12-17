@@ -100,7 +100,13 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let pendingAction: PendingActionStore
     let teamSpotlight = TeamSpotlight()
+    /// Active `/p/:id` approval sheet presentation (`IOS_NATIVE_APPROVALS`, default off).
+    struct PendingActionPresentation: Identifiable, Equatable { let id: String }
+    var pendingActionPresentation: PendingActionPresentation?
+    /// Active tactile breathing sanctuary presentation.
+    var breathingPattern: BreathingPattern?
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
     @ObservationIgnored var callEndedAt: Date?
@@ -183,6 +189,8 @@ final class AppModel {
         case .healthNotYet:
             notice = String(localized: "Health sharing isn't in the iPhone app yet.")
             noticeDetail = String(localized: "You can keep talking with Ferni as usual.")
+        case .approve(let id):
+            pendingActionPresentation = PendingActionPresentation(id: id)
         case nil: break
         }
     }
@@ -344,6 +352,9 @@ final class AppModel {
         memoryLock.reset()
         homeLine.reset()
         team.reset()
+        pendingAction.reset()
+        pendingActionPresentation = nil
+        breathingPattern = nil
         call.forgetPerson()
     }
 
@@ -377,6 +388,7 @@ final class AppModel {
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
+        pendingAction = PendingActionStore(api: api, biometric: SystemBiometricGate())
         homeLine = HomeLineStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG

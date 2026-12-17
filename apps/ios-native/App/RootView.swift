@@ -51,6 +51,12 @@ struct RootView: View {
             .fullScreenCover(isPresented: .constant(model.minimumBuild.updateRequired)) {
                 UpdateRequiredView(message: model.minimumBuild.message)
             }
+            .sheet(item: $model.pendingActionPresentation) { presentation in
+                PendingActionSheet(store: model.pendingAction, actionID: presentation.id)
+            }
+            .sheet(item: $model.breathingPattern) { pattern in
+                BreathingSanctuaryView(pattern: pattern, hadCrisis: CrisisMarker.latestCallHadCrisis)
+            }
     }
 
     @ViewBuilder private var layout: some View {

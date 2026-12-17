@@ -19,6 +19,17 @@ final class DeepLinkTests: XCTestCase {
         }
     }
 
+    func testApprovalDeepLinksRespectNativeApprovalsFlag() {
+        let validID = String(repeating: "a", count: 43)
+        let universal = URL(string: "https://app.ferni.ai/p/\(validID)")!
+        let scheme = URL(string: "ferniapp://approve/\(validID)")!
+
+        XCTAssertNil(DeepLink.parse(universal, nativeApprovalsEnabled: false))
+        XCTAssertNil(DeepLink.parse(scheme, nativeApprovalsEnabled: false))
+        XCTAssertEqual(DeepLink.parse(universal, nativeApprovalsEnabled: true), .approve(validID))
+        XCTAssertEqual(DeepLink.parse(scheme, nativeApprovalsEnabled: true), .approve(validID))
+    }
+
     func testOpeningItShowsANoteAndStartsNothing() {
         let model = AppModel(config: .production, firebaseReady: false)
         model.consent.use(uid: nil)
