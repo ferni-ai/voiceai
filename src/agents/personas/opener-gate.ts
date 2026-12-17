@@ -57,7 +57,7 @@ const STOCK_ACK = String.raw`(?:fair\s+(?:enough|point)|that'?s\s+fair)(?=[,.!â€
 const ACK_PENDING = /^(?:fair|that'?s)(?:\s+[a-z]*)?$/i;
 
 /** `words` with the stock acknowledgements as alternatives (STOCK_ACK_OPENER). */
-export function withStockAcks(words: RegExp): RegExp {
+function withStockAcks(words: RegExp): RegExp {
   return new RegExp(words.source.replace('^(?:', `^(?:${STOCK_ACK}|`), words.flags);
 }
 
