@@ -16,7 +16,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -460,5 +459,3 @@ Note: Not all information may be available. Gather what you can naturally withou
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(outboundCallContextBuilder);

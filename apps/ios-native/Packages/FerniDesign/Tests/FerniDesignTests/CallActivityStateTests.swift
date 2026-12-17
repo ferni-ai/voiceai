@@ -20,6 +20,15 @@ final class CallActivityStateTests: XCTestCase {
         XCTAssertFalse(CallActivityState.couldNotJoin.hasControls)
     }
 
+    /// #2868 item 5: verify Lock Screen copy for every live call state.
+    func testEveryLiveLockScreenStateHasExpectedWords() {
+        XCTAssertEqual(CallActivityState.listening.words("Ferni"), "Ferni's listening")
+        XCTAssertEqual(CallActivityState.thinking.words("Maya"), "Maya's thinking")
+        XCTAssertEqual(CallActivityState.speaking.words("Alex"), "Alex's talking")
+        XCTAssertEqual(CallActivityState.reconnecting.words("Ferni"), "Reconnecting")
+        XCTAssertEqual(CallActivityState.onHold.words("Ferni"), "On hold")
+    }
+
     /// Activities in flight keep decoding after the new field arrives.
     func testAnOlderStateWithoutMutedStillDecodes() throws {
         let old = #"{"state":"listening","personaID":"ferni","personaName":"Ferni"}"#

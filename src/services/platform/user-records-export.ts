@@ -85,6 +85,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'memory_highlights',
     'memory_protection',
     'memory_state',
+    'milestones', // durable relationship milestones (/api/milestones)
     'mind_model',
     'monetization_tips',
     'monetization_value_capture',
@@ -228,6 +229,7 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/emotional_arcs',
   'bogle_users/{uid}/trust_profiles', // Trust & Growth (the category exports only counts)
   'bogle_users/{uid}/memory_highlights', // Memory Lane
+  'bogle_users/{uid}/milestones', // durable relationship milestones (/api/milestones)
   'bogle_users/{uid}/saved_rituals', // Build a Ritual
   'bogle_users/{uid}/journal',
   'bogle_users/{uid}/booking_prefs', // how they like things booked (BOOKING_PREFS)

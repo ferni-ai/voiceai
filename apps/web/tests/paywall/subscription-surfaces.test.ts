@@ -67,6 +67,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   document.body.innerHTML = '<div id="coach"></div>';
   appState.set('deviceId', 'u-surface');
+  appState.set('firebaseUid', 'u-surface');
 });
 
 afterEach(() => {

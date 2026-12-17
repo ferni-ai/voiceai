@@ -19,20 +19,21 @@
  *
  * Each stage has distinct behaviors, expectations, and appropriate depth.
  */
-export type RelationshipStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor';
+type ArcRelationshipStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor';
+export type { ArcRelationshipStage as RelationshipStage };
 
 /**
  * Stage configuration with thresholds
  */
 export interface StageConfig {
-  stage: RelationshipStage;
+  stage: ArcRelationshipStage;
   minSessions: number;
   minTrustScore?: number;
   description: string;
   behaviors: string[];
 }
 
-export const STAGE_CONFIGS: Record<RelationshipStage, StageConfig> = {
+export const STAGE_CONFIGS: Record<ArcRelationshipStage, StageConfig> = {
   stranger: {
     stage: 'stranger',
     minSessions: 0,
@@ -157,8 +158,8 @@ export interface KeyMoment {
  * Record of a stage transition
  */
 export interface StageTransition {
-  from: RelationshipStage;
-  to: RelationshipStage;
+  from: ArcRelationshipStage;
+  to: ArcRelationshipStage;
   timestamp: number;
   trigger: string; // What triggered the transition
   sessionNumber: number;
@@ -192,7 +193,7 @@ export interface RelationshipArcData {
   userId: string;
 
   // Stage
-  currentStage: RelationshipStage;
+  currentStage: ArcRelationshipStage;
   stageTransitions: StageTransition[];
 
   // First meeting
@@ -271,7 +272,7 @@ export function createDefaultRelationshipArcData(userId: string): RelationshipAr
 /**
  * Determine the appropriate stage based on stats
  */
-export function determineStage(totalSessions: number, trustScore?: number): RelationshipStage {
+export function determineStage(totalSessions: number, trustScore?: number): ArcRelationshipStage {
   // Check stages from highest to lowest
   if (
     totalSessions >= STAGE_CONFIGS.trusted_advisor.minSessions &&

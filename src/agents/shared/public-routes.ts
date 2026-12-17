@@ -18,13 +18,11 @@
 const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   // Status only (service name, timestamp). The same answer as /health.
   '/',
-  // Liveness: infra/Dockerfile.worker HEALTHCHECK, infra/main.tf and
-  // instance-template.tf health checks, setup-monitoring uptime checks,
-  // deploy-worker.yml.
+  // Liveness: the infra/Dockerfile.worker and docker/Dockerfile.agent
+  // HEALTHCHECKs, setup-monitoring uptime checks, deploy-worker.yml.
   '/health',
-  // Readiness: infra/docker/Dockerfile.agent HEALTHCHECK, the GCE MIG health
-  // check (infra/gce/autoscaling/mig.tf), and the deploy script before it
-  // shifts traffic (worker-readiness.ts).
+  // Readiness: the CLI's local ready check (apps/cli/src/index.ts) and the
+  // deploy script before it shifts traffic (worker-readiness.ts).
   '/health/ready',
   // Warm-up: answers only whether it warmed up and the module names it loaded.
   // No caller in the repo.
