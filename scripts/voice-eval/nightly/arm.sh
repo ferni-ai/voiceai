@@ -5,8 +5,9 @@
 # fresh eval caller whose own flag overrides (scripts/cohorts.ts override, dev database only) set
 # those flags. Only COHORT_FLAGS names can be armed, and the agent applies them only with
 # COHORT_FLAGS=on. Arm calls are labelled x<TAG><label>, which the scorecard's *-<TAG>* globs never
-# match, so the night's verdicts stay the agent's own; arm-report.mjs compares the two arms and its
-# table is appended to REPORT.md and COMMENT.md. Overrides are cleared when the sweep finishes.
+# match, so the night's verdicts stay the agent's own; arm-report.mjs compares the two arms (NO DATA
+# unless the night's dev logs show "Cohort flags applied" for the armed flags) and its table is
+# appended to REPORT.md and COMMENT.md. Overrides are cleared when the sweep finishes.
 ARM_FLAGS=${NIGHTLY_ARM_FLAGS:-} ARM_CAPS=${NIGHTLY_ARM_CAPS:-depth} ARM_TAG=x$TAG ARM_DB=""
 
 arm_on() { [ -n "$ARM_FLAGS" ]; }
@@ -41,10 +42,11 @@ arm_cohorts() {
   done
 }
 
-# arm_prepare SCENARIO: a new armed caller, its overrides written; prints the uid
+# arm_prepare SCENARIO: a new armed caller, its overrides written; prints the uid. The uid is
+# recorded before any override is written, so arm_clear reaches a caller whose write half failed.
 arm_prepare() {
   local uid; uid=$(arm_uid "$1")
-  mkdir -p "$OUT/arm" && arm_cohorts override "$uid" && printf '%s\n' "$uid" >> "$OUT/arm/uids" && printf '%s' "$uid"
+  mkdir -p "$OUT/arm" && printf '%s\n' "$uid" >> "$OUT/arm/uids" && arm_cohorts override "$uid" && printf '%s' "$uid"
 }
 
 # Clears every armed caller's overrides (finish): none outlive the night.
@@ -78,7 +80,8 @@ do_arm_collect() {
 }
 do_arm_report() {
   local m
-  node "$HERE/arm-report.mjs" "$OUT/arm/off" "$OUT/arm/on" "$ARM_FLAGS" > "$OUT/arm/REPORT.md" 2>> "$OUT/arm/report.log" || return 1
+  node "$HERE/arm-report.mjs" "$OUT/arm/off" "$OUT/arm/on" "$ARM_FLAGS" "$OUT/logs/cloud-agents.json" \
+    > "$OUT/arm/REPORT.md" 2>> "$OUT/arm/report.log" || return 1
   for m in REPORT.md COMMENT.md; do
     [ -f "$OUT/$m" ] && printf '\n%s\n' "$(cat "$OUT/arm/REPORT.md")" >> "$OUT/$m"
   done

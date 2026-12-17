@@ -3,10 +3,11 @@
 // scenarios, same night, same build, called once as an ordinary eval caller (off) and once as a
 // caller whose own flag overrides set NIGHTLY_ARM_FLAGS (on). Per metric: off and on scenario
 // means, on minus off, and a 95% CI from scenario resamples (paired.mjs). Report only: it never
-// changes the sweep's exit code.
+// changes the sweep's exit code. An arm whose flags the dev logs don't show applied ("Cohort flags
+// applied" naming every armed flag) is NO DATA: the on calls may have run with the agent defaults.
 //
-// usage: arm-report.mjs <off-dir> <on-dir> "<FLAG=value ...>"   (markdown on stdout)
-import { realpathSync } from 'node:fs';
+// usage: arm-report.mjs <off-dir> <on-dir> "<FLAG=value ...>" <cloud-agents.json>   (markdown on stdout)
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { MIN_BOOT_CLUSTERS } from '../judge-stats.mjs';
 import { pairedCompare, sweepValues } from '../paired.mjs';
@@ -17,10 +18,27 @@ const shown = (metric) =>
 
 const f = (x) => (typeof x === 'number' ? x.toFixed(2) : '-');
 
+/**
+ * How many dev log entries say "Cohort flags applied" with every armed flag name in them
+ * (cohort-flags.ts logs the caller's own flags). `logs` is gcloud logging read's JSON array.
+ */
+export function appliedCount(logs, flags) {
+  const names = flags
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.split('=')[0]);
+  if (!Array.isArray(logs) || !names.length) return 0;
+  return logs
+    .map((entry) => JSON.stringify(entry))
+    .filter((t) => t.includes('Cohort flags applied') && names.every((n) => t.includes(n))).length;
+}
+
 /** Markdown for one night's arm from pairedCompare rows (off as A, on as B). */
-export function armReport(rows, flags) {
+export function armReport(rows, flags, applied = 0) {
   const kept = rows.filter((r) => shown(r.metric));
   const head = `## Flag arm: ${flags || '(none)'}\n\nSame build, same night: each armed scenario called off and on (on = the eval caller's own flag overrides). Report only.\n`;
+  if (!applied)
+    return `${head}\nNO DATA: the dev logs don't show "Cohort flags applied" for these flags, so the on calls may have run with the agent's defaults (is COHORT_FLAGS=on on dev?).\n`; // prettier-ignore
   if (!kept.length) return `${head}\nNO DATA: fewer than 2 scenarios ran in both arms.\n`;
   const lines = [
     '| Metric | Off | On | On - off | 95% CI | Scenarios | Calls off/on |',
@@ -38,10 +56,19 @@ export function armReport(rows, flags) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const [off, on, flags = ''] = process.argv.slice(2);
+  const [off, on, flags = '', logFile = ''] = process.argv.slice(2);
   if (!off || !on) {
-    console.error('usage: arm-report.mjs <off-dir> <on-dir> "<FLAG=value ...>"');
+    console.error(
+      'usage: arm-report.mjs <off-dir> <on-dir> "<FLAG=value ...>" <cloud-agents.json>'
+    );
     process.exit(2);
   }
-  process.stdout.write(armReport(pairedCompare(sweepValues(off), sweepValues(on)), flags));
+  let logs = [];
+  try {
+    if (logFile && existsSync(logFile)) logs = JSON.parse(readFileSync(logFile, 'utf8'));
+  } catch (error) {
+    console.error(`arm-report: ${logFile} is not JSON (${error.message}); the arm is NO DATA`);
+  }
+  const applied = appliedCount(logs, flags);
+  process.stdout.write(armReport(pairedCompare(sweepValues(off), sweepValues(on)), flags, applied));
 }
