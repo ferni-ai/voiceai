@@ -54,7 +54,7 @@ const DOMAIN_OWNER = {
   work: 'alex-chen',
 } as const satisfies Readonly<Record<OntologyDomain, string>>;
 
-export type DomainOwnerId = (typeof DOMAIN_OWNER)[OntologyDomain];
+type DomainOwnerId = (typeof DOMAIN_OWNER)[OntologyDomain];
 
 /** The persona's access to a domain; unknown persona or domain is 'NONE'. */
 export function getDomainAccess(personaId: string, domain: string): DomainAccess {

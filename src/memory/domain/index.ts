@@ -26,7 +26,7 @@ export {
   releasesContent,
   resolveDomainOwnerHint,
 } from './persona-visibility.js';
-export type { DomainAccess, DomainOwnerId } from './persona-visibility.js';
+export type { DomainAccess } from './persona-visibility.js';
 // The seven life domains the visibility matrix is keyed on.
 export { isOntologyDomain } from '../ontology/domain/ids.js';
 export type { OntologyDomain } from '../ontology/domain/ids.js';
