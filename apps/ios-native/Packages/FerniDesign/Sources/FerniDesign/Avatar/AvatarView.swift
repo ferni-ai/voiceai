@@ -21,12 +21,15 @@ public struct AvatarView: View {
     let reading: Bool
     let wake: Int
     let personSpeaking: Bool
+    let isSuppressed: Bool
+    let livingCraftEnabled: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @State private var rig = AliveRig()
+    @State private var tilt = DeviceTiltTracker()
     @State private var woke = Date()
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -50,7 +53,8 @@ public struct AvatarView: View {
         persona: WindowPersona, expression: AvatarExpression, activity: AvatarActivity,
         name: String = "Ferni", covered: Bool = false, wake: Int = 0, personSpeaking: Bool = false,
         level: @escaping @Sendable () -> Float = { 0 },
-        reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil
+        reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil,
+        isSuppressed: Bool = false, livingCraftEnabled: Bool = false
     ) {
         self.persona = persona
         self.expression = expression
@@ -62,6 +66,12 @@ public struct AvatarView: View {
         self.reading = reading
         self.wake = wake
         self.personSpeaking = personSpeaking
+        self.isSuppressed = isSuppressed
+        self.livingCraftEnabled = livingCraftEnabled
+    }
+
+    private var tiltShouldRun: Bool {
+        livingCraftEnabled && !reduceMotion && !isSuppressed && !lowPower && !hot && !covered && scenePhase == .active
     }
 
     public var body: some View {
@@ -80,6 +90,16 @@ public struct AvatarView: View {
                             let u = frame(at: timeline.date)
                             let w = side * Self.canvas.width, h = side * Self.canvas.height, r = side * Self.radius
                             ZStack {
+                                VoiceResonanceAura(
+                                    persona: persona,
+                                    voiceLevel: rig.voiceLevel,
+                                    personSpeaking: personSpeaking,
+                                    activity: activity,
+                                    enabled: livingCraftEnabled,
+                                    reduceMotion: reduceMotion,
+                                    isSuppressed: isSuppressed
+                                )
+                                .frame(width: r * 2.6, height: r * 2.6)
                                 AliveMetalView(
                                     renderer: renderer, uniforms: u,
                                     radius: Float(Self.radius / Self.canvas.width), below: Float(Self.lift / Self.canvas.width),
@@ -110,7 +130,10 @@ public struct AvatarView: View {
             .onAppear {
                 rig.show(persona, animated: false)
                 if let moment = Self.launchMoment(reduceMotion: reduceMotion) { rig.play(moment) }
+                tilt.setActive(tiltShouldRun)
             }
+            .onDisappear { tilt.stop() }
+            .onChange(of: tiltShouldRun) { _, active in tilt.setActive(active) }
             .onChange(of: persona) { _, next in
                 // In a call a new teammate arrives at the family table; at home the light just changes.
                 if activity == .idle { rig.show(next) } else { rig.handOff(to: next) }
@@ -134,7 +157,7 @@ public struct AvatarView: View {
                 if activity == .idle, let moment = Self.launchMoment(reduceMotion: reduceMotion) { rig.play(moment) }
             }
             .onChange(of: expression) { _, next in
-                if Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking) { rig.play(.win) }
+                if !isSuppressed, Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking) { rig.play(.win) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -159,6 +182,9 @@ public struct AvatarView: View {
         rig.voiceLevel = level()
         rig.reduceMotion = reduceMotion
         rig.reading = reading
+        rig.isUserSpeaking = personSpeaking
+        rig.isSuppressed = isSuppressed
+        rig.guestReactionsEnabled = livingCraftEnabled && !isSuppressed && !reduceMotion
         let dark = colorScheme == .dark
         rig.dark = dark
         var u = rig.frame(at: date.timeIntervalSince(woke))
@@ -168,6 +194,24 @@ public struct AvatarView: View {
             Task { @MainActor in cues.forEach(onCue) }
         }
         u.light(dark: dark, roomTop: linear(hex: dark ? "#1e1a16" : "#faf8f5"), roomBottom: linear(hex: dark ? "#14110e" : "#efe9e0"))
+        if livingCraftEnabled {
+            let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+            let hour = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
+            let gate = AliveAtmosphere.GateSnapshot(
+                state: isSuppressed ? "crisis" : "none",
+                suppressPlayfulSounds: isSuppressed,
+                suppressCelebrations: isSuppressed,
+                heavyCallSticky: isSuppressed,
+                sessionPlayfulness: "subtle"
+            )
+            let atmosphere = AliveAtmosphere.resolve(
+                localHour: hour, isRaining: false, enabled: true, gate: gate, reduceMotion: reduceMotion
+            )
+            u.applyLivingPresence(
+                tilt: tilt.current, atmosphere: atmosphere, enabled: true,
+                gate: gate, reduceMotion: reduceMotion, isSuppressed: isSuppressed
+            )
+        }
         return u
     }
 

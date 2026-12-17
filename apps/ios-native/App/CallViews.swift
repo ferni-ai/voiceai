@@ -26,7 +26,9 @@ struct CallAvatar: View {
             wake: wake,
             personSpeaking: call.isUserSpeaking,
             level: { [level = call.agentLevel] in level.level },
-            onCue: onCue
+            onCue: onCue,
+            isSuppressed: CrisisMarker.latestCallHadCrisis,
+            livingCraftEnabled: LivingCraftFlag.isOn()
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area
         // for this tap too; an outer shape here would replace it.

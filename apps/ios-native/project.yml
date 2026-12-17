@@ -78,6 +78,8 @@ targets:
         FerniAPIBaseURL: $(FERNI_API_BASE_URL)
         # IOS_EMOTIONAL_HAPTICS: felt-presence CoreHaptics cues (off by default).
         FerniEmotionalHaptics: $(IOS_EMOTIONAL_HAPTICS)
+        # IOS_LIVING_CRAFT: tilt-parallax gaze, circadian shaders, dual-voice aura (off by default).
+        FerniLivingCraft: $(IOS_LIVING_CRAFT)
         # IOS_LOCAL_DUCK: duck Ferni on local speech onset (FerniVoice LocalDuckController).
         FerniLocalDuck: $(IOS_LOCAL_DUCK)
         # Wave 12 PR 12.1 feature flags (off by default).
@@ -159,6 +161,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         FERNI_API_BASE_URL: "https://app.ferni.ai"
         IOS_EMOTIONAL_HAPTICS: "NO"
+        IOS_LIVING_CRAFT: "NO"
         IOS_LOCAL_DUCK: "NO"
         IOS_SENSOR_PACK: "NO"
         LIVEKIT_VISION_TRACK: "NO"
