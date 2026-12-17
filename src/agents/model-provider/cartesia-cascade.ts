@@ -87,7 +87,10 @@ export function phoneAudioMode(env: Env = process.env): boolean {
  * (Balanced's level) instead of 0.4: at 0.4 Ferni answered into callers'
  * thinking pauses (dev, 2026-10-04).
  */
-export const INK_TURN_PROFILES: Record<'balanced' | 'responsive' | 'patient', InkTurnDetection> = {
+export const INK_TURN_PROFILES: Record<
+  'balanced' | 'responsive' | 'preemptive' | 'patient',
+  InkTurnDetection
+> = {
   balanced: { startThreshold: 0.8, eagerEndThreshold: 0.6, endThreshold: 0.3, endTimeoutMs: 5600 },
   responsive: {
     startThreshold: 0.7,
@@ -95,11 +98,18 @@ export const INK_TURN_PROFILES: Record<'balanced' | 'responsive' | 'patient', In
     endThreshold: 0.3,
     endTimeoutMs: 4500,
   },
+  // Opt-in preemptive-lead profile: keeps 0.3 endThreshold, raises eagerEndThreshold to 0.68 (< start 0.75).
+  preemptive: {
+    startThreshold: 0.75,
+    eagerEndThreshold: 0.68,
+    endThreshold: 0.3,
+    endTimeoutMs: 4500,
+  },
   patient: { startThreshold: 0.8, eagerEndThreshold: 0.3, endThreshold: 0.1, endTimeoutMs: 8000 },
 };
 
 /**
- * CASCADE_TURN_PROFILE: responsive (default), balanced or patient.
+ * CASCADE_TURN_PROFILE: responsive (default), balanced, preemptive or patient.
  * CASCADE_TURN_EAGER overrides the eager-end threshold alone: LiveKit starts
  * its preemptive reply on ink-2's eager end, which at 0.6 came only ~170 ms
  * before the turn ended (dev, 2026-09-30), so it saved little. Ink ends a turn

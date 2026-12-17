@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import AVFoundation
 import Foundation
 
@@ -83,3 +84,4 @@ public final class StandaloneWatchVoiceCapture {
         return WatchVoiceMemoEnvelope(durationSeconds: duration)
     }
 }
+#endif

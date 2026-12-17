@@ -288,7 +288,17 @@ export interface ScheduledActionsRunResult {
  * hold it was still alive when it came due.
  */
 export async function deliverDueScheduledActions(
-  opts: { now?: Date; dryRun?: boolean; limit?: number } = {}
+  opts: {
+    now?: Date;
+    dryRun?: boolean;
+    limit?: number;
+    onFinished?: (item: {
+      userId: string;
+      id: string;
+      title: string;
+      status: 'completed' | 'failed';
+    }) => Promise<void>;
+  } = {}
 ): Promise<ScheduledActionsRunResult> {
   const db = await getFirestoreDb();
   if (!db) throw new Error('Firestore not available');
@@ -352,6 +362,15 @@ export async function deliverDueScheduledActions(
     if (action.status === 'delivered') result.delivered++;
     else if (action.status === 'failed') result.failed++;
     else result.retrying++;
+    if (opts.onFinished && (action.status === 'delivered' || action.status === 'failed')) {
+      // eslint-disable-next-line no-await-in-loop -- reported right after its own delivery, in claim order, like executeAction above
+      await opts.onFinished({
+        userId: action.userId,
+        id: action.id,
+        title: action.title,
+        status: action.status === 'delivered' ? 'completed' : 'failed',
+      });
+    }
   }
   if (result.due > 0) log.info(result, 'Scheduled actions delivery run');
   return result;

@@ -30,8 +30,8 @@ import type { SessionServices } from '../../services/index.js';
 import { getContextAwareThinkingFiller } from '../../speech/persona-phrases.js';
 import type { SessionStateManager } from '../session/session-state.js';
 import type { UserData } from '../shared/types.js';
-import { handleSlashCommand, sendCelebrationEvents } from './index.js';
-
+import { sendCelebrationEvents } from './celebration-events-handler.js';
+import { handleSlashCommand } from './slash-command-handler.js';
 // Import extracted modules
 import { dispatchAllTurnEvents, type EventDispatchContext } from './turn-events.js';
 import { recordAllLearningData, type LearningContext } from './turn-learning.js';
