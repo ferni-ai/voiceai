@@ -5,7 +5,8 @@ export const FRONTIER_SLEEP_PLAYBOOKS = {
   default: 'off',
   owner: 'memory',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-05-31',
+  issue: '#5487',
   context:
     'Frontier 2027 PR 3: surprise-gated memory encoding and sleep-time procedural playbook distillation.',
 } as const satisfies FlagSpec;
