@@ -205,11 +205,9 @@ function createLidOverlay(): void {
   lidOverlay.innerHTML = `
     <svg viewBox="0 0 100 100" class="lid-svg" preserveAspectRatio="none">
       <!-- Top lid -->
-      <path class="lid-top" d="${NEUTRAL_DOME_PATHS.top}" fill="#ffffff"/>
+      <path class="lid-top" d="${NEUTRAL_DOME_PATHS.top}" fill="#faf8f5"/>
       <!-- Bottom lid (for squinting) -->
-      <path class="lid-bottom" d="${NEUTRAL_DOME_PATHS.bottom}" fill="#ffffff"/>
-      <!-- Rim: a soft persona-colour edge so the white caps never fringe against the head -->
-      <circle class="lid-rim" cx="50" cy="50" r="49.5" fill="none" vector-effect="non-scaling-stroke"/>
+      <path class="lid-bottom" d="${NEUTRAL_DOME_PATHS.bottom}" fill="#faf8f5"/>
       <!-- Dimples - subtle shadows that appear during warm expressions -->
       <!-- Positioned below eyes (cy=47) in cheek area, styled as soft shadows -->
       <ellipse class="dimple dimple-left" cx="28" cy="68" rx="4" ry="3" opacity="0"/>
@@ -953,7 +951,7 @@ function injectStyles(): void {
   styleElement = document.createElement('style');
   styleElement.id = 'ferni-expressions-styles';
   styleElement.textContent = `
-    /* The lid overlay box, caps and rim live in inline-styles.css only; a copy here won the cascade. */
+    /* The lid overlay box, and caps live in inline-styles.css only; a copy here won the cascade. */
     .lid-svg {
       width: 100%;
       height: 100%;
