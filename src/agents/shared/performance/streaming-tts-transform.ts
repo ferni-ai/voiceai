@@ -93,6 +93,33 @@ const SENTENCE_ENDINGS = /[.!?]+[\s]|[.!?]+$/;
  */
 const PHRASE_BREAKS = /[,;:][\s]|—[\s]|\.{3}[\s]/;
 
+/** Spoken text with Cartesia `<...>` and `[...]` tags stripped. */
+function spokenText(text: string): string {
+  return text.replace(/<[^>]*>|\[[^\]]*\]/g, '').trim();
+}
+
+/** Avoid flushing a bare 1-word interjection ("Oh,", "Wait,") solo as chunk 1. */
+function hasSafeFirstChunkWords(text: string): boolean {
+  const clean = spokenText(text);
+  return clean.length > 0 && clean.split(/\s+/).length >= 2;
+}
+
+function canFlushChunkNow(
+  buf: string,
+  hasSentFirst: boolean,
+  minSize: number,
+  maxSize: number
+): boolean {
+  if (buf.length >= maxSize) return true;
+  if (!hasSentFirst && !hasSafeFirstChunkWords(buf)) return false;
+  return spokenText(buf).length >= minSize && endsAtNaturalBoundary(buf);
+}
+
+function canFlushOnTimer(buf: string, hasSentFirst: boolean, minSize: number): boolean {
+  if (spokenText(buf).length < minSize / 2) return false;
+  return hasSentFirst || hasSafeFirstChunkWords(buf);
+}
+
 /**
  * Check if text ends at a natural boundary
  */
@@ -245,21 +272,13 @@ export function createStreamingTTSTransform(
   };
 
   // Helper to check if we should flush
-  const shouldFlush = (): boolean => {
-    const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
-
-    // Force flush if over max size
-    if (buffer.length >= maxChunkSize) {
-      return true;
-    }
-
-    // Flush if at natural boundary and over min size
-    if (buffer.length >= currentMinSize && endsAtNaturalBoundary(buffer)) {
-      return true;
-    }
-
-    return false;
-  };
+  const shouldFlush = (): boolean =>
+    canFlushChunkNow(
+      buffer,
+      hasSentFirstChunk,
+      hasSentFirstChunk ? minChunkSize : firstChunkMinSize,
+      maxChunkSize
+    );
 
   let cancelled = false;
   const clearFlushTimer = (): void => {
@@ -286,7 +305,7 @@ export function createStreamingTTSTransform(
       const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
       flushTimeout = setTimeout(() => {
         flushTimeout = null;
-        if (cancelled || buffer.length < currentMinSize / 2) return;
+        if (cancelled || !canFlushOnTimer(buffer, hasSentFirstChunk, currentMinSize)) return;
         try {
           flushChunk(controller, false);
         } catch {

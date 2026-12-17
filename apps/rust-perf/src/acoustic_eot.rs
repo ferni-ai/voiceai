@@ -113,9 +113,15 @@ impl AcousticEotEngine {
             Ok(b) => b,
             Err(_) => return (None, false),
         };
+        let cpu = ort::execution_providers::CPUExecutionProvider::default()
+            .with_arena_allocator(false)
+            .build();
         match builder
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
             .and_then(|b| b.with_intra_threads(2))
+            .and_then(|b| b.with_inter_threads(1))
+            .and_then(|b| b.with_memory_pattern(false))
+            .and_then(|b| b.with_execution_providers([cpu]))
             .and_then(|b| b.commit_from_file(trimmed))
         {
             Ok(session) => {

@@ -11,6 +11,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { buildHumanDelightCue } from './human-delight-engine.js';
 
 function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_MICRO_SPEECH_PROSODY', env) || flagOn('LIVING_SONIC_TEXTURE', env);
@@ -92,6 +93,21 @@ function resolveMood(
   return HEAVY_OR_TIRED_RE.test(transcript) ? 'heavy' : 'casual';
 }
 
+function resolveElasticLength(
+  livingTexture: boolean,
+  turnIndex: number,
+  mood: MicroSpeechDirective['mood'],
+  len: number
+): string {
+  if (livingTexture && turnIndex >= 3) {
+    return 'aim for 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take or playful riff, never a stiff lecture)';
+  }
+  if (livingTexture && turnIndex === 2 && (mood === 'playful' || len >= 40)) {
+    return 'aim for 28-44 natural spoken words (2-3 relaxed sentences with a vivid riff or personal take, never a stiff lecture)';
+  }
+  return 'aim for 11-20 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
+}
+
 /**
  * Build a concise, non-repetitive micro-speech calibration note for the current turn,
  * or null when flags are off or the caller requested an explicit multi-item list/detail.
@@ -117,14 +133,15 @@ export function buildHumanMicroSpeechDirective(params: {
   const questionNote = suppressTrailingQuestion
     ? 'End on a natural observation or reaction rather than another question.'
     : 'At most one quick, natural follow-up question if it genuinely fits.';
-  const expandLongRiff = livingTexture && params.turnIndex >= 3;
-  const expandMidRiff =
-    livingTexture && params.turnIndex === 2 && (mood === 'playful' || clean.length >= 40);
-  const elasticLength = expandLongRiff
-    ? 'aim for 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take or playful riff, never a stiff lecture)'
-    : expandMidRiff
-      ? 'aim for 28-44 natural spoken words (2-3 relaxed sentences with a vivid riff or personal take, never a stiff lecture)'
-      : 'aim for 11-20 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
-  const cue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
+  const elasticLength = resolveElasticLength(livingTexture, params.turnIndex, mood, clean.length);
+  const delightNote = buildHumanDelightCue({
+    personaId: params.personaId,
+    mood,
+    turnIndex: params.turnIndex,
+    transcript: clean,
+    env,
+  });
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
+  const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }

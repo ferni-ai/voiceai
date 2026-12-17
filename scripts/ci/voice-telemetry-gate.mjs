@@ -23,6 +23,8 @@ export const TELEMETRY_LIMITS = {
   maxReplyDelayRegressionMs: 250,
   maxFalseStarts: 0,
   maxMarkupLeaks: 0,
+  maxWorkerRssMb: 900,
+  maxBcSteppedOnRate: 0.25,
 };
 
 /** Parse worker NDJSON log text into structured voice runtime metrics. */
@@ -30,8 +32,11 @@ export function parseWorkerTelemetryLog(rawLog) {
   const receipts = [];
   const activeLoopStalls = [];
   let smartTurnOnnxDecisions = 0;
+  let peakWorkerRssMb = null;
+  let workerRecycles = 0;
 
   for (const line of String(rawLog ?? '').split('\n')) {
+    if (line.includes('WORKER_RECYCLE')) workerRecycles += 1;
     if (!line.includes('{') || line.includes('EFFECTIVE_SETTINGS')) continue;
     const start = line.indexOf('{');
     let obj;
@@ -39,6 +44,10 @@ export function parseWorkerTelemetryLog(rawLog) {
       obj = JSON.parse(line.slice(start));
     } catch {
       continue;
+    }
+    const rssVal = Number(obj.rssMb ?? obj.memoryMB ?? Number.NaN);
+    if (Number.isFinite(rssVal) && rssVal > 0) {
+      peakWorkerRssMb = peakWorkerRssMb === null ? rssVal : Math.max(peakWorkerRssMb, rssVal);
     }
     if (obj.msg === 'TURN_RECEIPT') {
       receipts.push({
@@ -66,7 +75,7 @@ export function parseWorkerTelemetryLog(rawLog) {
     }
   }
 
-  return { receipts, activeLoopStalls, smartTurnOnnxDecisions };
+  return { receipts, activeLoopStalls, smartTurnOnnxDecisions, peakWorkerRssMb, workerRecycles };
 }
 
 /** Evaluate TurnBench score + worker telemetry against SOTA regression gates. */
@@ -115,6 +124,21 @@ export function evaluateVoiceTelemetryGate({
     );
   }
 
+  if (telemetry.peakWorkerRssMb !== null) {
+    const rssOk = telemetry.peakWorkerRssMb <= limits.maxWorkerRssMb;
+    checks.push({
+      name: 'worker_peak_rss_mb',
+      ok: rssOk,
+      value: telemetry.peakWorkerRssMb,
+      threshold: `<= ${limits.maxWorkerRssMb} MB`,
+    });
+    if (!rssOk) {
+      failures.push(
+        `Worker RSS spiked to ${telemetry.peakWorkerRssMb} MB (exceeds ${limits.maxWorkerRssMb} MB)`
+      );
+    }
+  }
+
   if (score) {
     const falseStarts = Number(score.falseStartCaptions ?? 0);
     const markupLeaks = Number(score.markupInCaptions ?? 0);
@@ -156,6 +180,19 @@ export function evaluateVoiceTelemetryGate({
         );
       }
     }
+    const bcSteppedOn = score.presence?.bcSteppedOnRate ?? null;
+    if (typeof bcSteppedOn === 'number' && Number(score.presence?.bcHeardOffsetMs?.n ?? 0) > 0) {
+      const bcOk = bcSteppedOn <= limits.maxBcSteppedOnRate;
+      checks.push({
+        name: 'bc_stepped_on_rate',
+        ok: bcOk,
+        value: Number(bcSteppedOn.toFixed(2)),
+        threshold: `<= ${limits.maxBcSteppedOnRate}`,
+      });
+      if (!bcOk) {
+        failures.push(`bcSteppedOnRate=${bcSteppedOn.toFixed(2)} exceeds ${limits.maxBcSteppedOnRate}`);
+      }
+    }
   }
 
   return {
@@ -167,6 +204,8 @@ export function evaluateVoiceTelemetryGate({
       smartTurnOnnxDecisions: telemetry.smartTurnOnnxDecisions,
       minTurn2CacheHitRatio: minCacheHit,
       severeActiveLoopStalls: severeStalls.length,
+      peakWorkerRssMb: telemetry.peakWorkerRssMb,
+      workerRecycles: telemetry.workerRecycles,
       replyDelayP50Ms: score?.replyDelayMs?.p50 ?? null,
       compositeScore: score?.temporalPhysics?.compositeScore ?? null,
     },

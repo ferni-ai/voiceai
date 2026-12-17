@@ -18,6 +18,19 @@
 
 #[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(feature = "napi")]
+use std::collections::HashMap;
+#[cfg(feature = "napi")]
+use std::sync::{Arc, Mutex, OnceLock};
+
+#[cfg(feature = "napi")]
+type SharedVapOnnx = Arc<Mutex<ort::session::Session>>;
+
+#[cfg(feature = "napi")]
+fn shared_vap_sessions() -> &'static Mutex<HashMap<String, SharedVapOnnx>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, SharedVapOnnx>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 const NUM_FUTURES: usize = 256; // 2^(4 bins * 2 speakers)
 const HISTORY_FRAMES: usize = 100; // 100 x 20 ms = 2.0 s rolling dual-channel history
@@ -83,7 +96,7 @@ pub struct VapEngine {
     backchannel_threshold: f32,
 
     #[cfg(feature = "napi")]
-    onnx_session: Option<ort::session::Session>,
+    onnx_session: Option<SharedVapOnnx>,
     using_onnx: bool,
 }
 
@@ -119,23 +132,41 @@ impl VapEngine {
     }
 
     #[cfg(feature = "napi")]
-    fn try_load_onnx(path: Option<&str>) -> (Option<ort::session::Session>, bool) {
+    fn try_load_onnx(path: Option<&str>) -> (Option<SharedVapOnnx>, bool) {
         let Some(p) = path else {
             return (None, false);
         };
-        if p.trim().is_empty() || !std::path::Path::new(p).exists() {
+        let trimmed = p.trim();
+        if trimmed.is_empty() || !std::path::Path::new(trimmed).exists() {
             return (None, false);
+        }
+        if let Ok(cache) = shared_vap_sessions().lock() {
+            if let Some(existing) = cache.get(trimmed) {
+                return (Some(Arc::clone(existing)), true);
+            }
         }
         let builder = match ort::session::Session::builder() {
             Ok(b) => b,
             Err(_) => return (None, false),
         };
+        let cpu = ort::execution_providers::CPUExecutionProvider::default()
+            .with_arena_allocator(false)
+            .build();
         match builder
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
             .and_then(|b| b.with_intra_threads(2))
-            .and_then(|b| b.commit_from_file(p))
+            .and_then(|b| b.with_inter_threads(1))
+            .and_then(|b| b.with_memory_pattern(false))
+            .and_then(|b| b.with_execution_providers([cpu]))
+            .and_then(|b| b.commit_from_file(trimmed))
         {
-            Ok(session) => (Some(session), true),
+            Ok(session) => {
+                let shared = Arc::new(Mutex::new(session));
+                if let Ok(mut cache) = shared_vap_sessions().lock() {
+                    cache.insert(trimmed.to_string(), Arc::clone(&shared));
+                }
+                (Some(shared), true)
+            }
             Err(_) => (None, false),
         }
     }
@@ -194,7 +225,7 @@ impl VapEngine {
         let mut used_onnx = false;
 
         #[cfg(feature = "napi")]
-        if let Some(ref mut session) = self.onnx_session {
+        if let Some(ref shared_session) = self.onnx_session {
             // Prepare [1, HISTORY_FRAMES, 2] dual-channel tensor in chronological order
             let mut flat = vec![0.0f32; HISTORY_FRAMES * 2];
             let start = if self.hist_len < HISTORY_FRAMES {
@@ -211,14 +242,16 @@ impl VapEngine {
                 vec![1i64, HISTORY_FRAMES as i64, 2i64],
                 flat.into_boxed_slice(),
             )) {
-                if let Ok(outputs) = session.run(ort::inputs![tensor]) {
-                    if let Some((_, val)) = outputs.iter().next() {
-                        if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
-                            if data.len() == NUM_FUTURES {
-                                for k in 0..NUM_FUTURES {
-                                    logits[k] = data[k];
+                if let Ok(mut session) = shared_session.lock() {
+                    if let Ok(outputs) = session.run(ort::inputs![tensor]) {
+                        if let Some((_, val)) = outputs.iter().next() {
+                            if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
+                                if data.len() == NUM_FUTURES {
+                                    for k in 0..NUM_FUTURES {
+                                        logits[k] = data[k];
+                                    }
+                                    used_onnx = true;
                                 }
-                                used_onnx = true;
                             }
                         }
                     }

@@ -28,6 +28,7 @@ const MIN_WORDS_FOR_PRE_EOT = 3;
 const BC_VALLEY_MIN_PROB = 0.62;
 const BC_VALLEY_MAX_SHIFT = 0.55;
 const BC_VALLEY_TTL_MS = 320;
+const SHIFT_BLOCK_TTL_MS = 450;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
 
 export interface VapPreEotSpeculator {
@@ -35,7 +36,16 @@ export interface VapPreEotSpeculator {
   readonly onSpeculativeTurnShift: (proj: VapProjectionReport, nowMs?: number) => boolean;
   readonly onBackchannelWindow: (proj: VapProjectionReport, nowMs?: number) => boolean;
   readonly isSafeBackchannelWindow: (nowMs?: number) => boolean;
+  readonly isTurnShiftImminent: (nowMs?: number) => boolean;
   readonly resetTurn: () => void;
+}
+
+const activeSpeculatorsBySession = new Map<string, VapPreEotSpeculator>();
+
+/** True when 50 Hz VAP for `sessionId` currently sees an imminent turn-shift (`pShift >= 0.55`). */
+export function isBackchannelBlockedByVap(sessionId: string, nowMs = Date.now()): boolean {
+  const spec = activeSpeculatorsBySession.get(sessionId);
+  return spec ? spec.isTurnShiftImminent(nowMs) : false;
 }
 
 function vapPreEotSpeculationOn(env: Env = process.env): boolean {
@@ -59,14 +69,19 @@ export function createVapPreEotSpeculator(params: {
   let latestIsFinal = false;
   let speculatedThisTurn = false;
   let valleyExpiresAt = -Infinity;
+  let shiftBlockUntil = -Infinity;
 
-  return {
+  const speculator: VapPreEotSpeculator = {
     observeTranscript(transcript: string, isFinal = true): void {
       latestTranscript = transcript.trim();
       latestIsFinal = isFinal;
     },
 
     onSpeculativeTurnShift(proj: VapProjectionReport, nowMs = Date.now()): boolean {
+      if (proj.pShift >= BC_VALLEY_MAX_SHIFT) {
+        shiftBlockUntil = nowMs + SHIFT_BLOCK_TTL_MS;
+        valleyExpiresAt = -Infinity;
+      }
       if (speculatedThisTurn || !latestIsFinal) return false;
       const words = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
       if (words < MIN_WORDS_FOR_PRE_EOT) return false;
@@ -94,28 +109,27 @@ export function createVapPreEotSpeculator(params: {
           recordedAt: nowMs,
         });
       }
+      const pShift = Number(proj.pShift.toFixed(3));
       log.info(
-        {
-          sessionId,
-          pShift: Number(proj.pShift.toFixed(3)),
-          hasPunct: true,
-          minDelayMs: PRE_EOT_MIN_DELAY_MS,
-        },
+        { sessionId, pShift, hasPunct: true, minDelayMs: PRE_EOT_MIN_DELAY_MS },
         'VAP_PRE_EOT_SPECULATED'
       );
       return true;
     },
 
     onBackchannelWindow(proj: VapProjectionReport, nowMs = Date.now()): boolean {
-      if (proj.pBackchannel < BC_VALLEY_MIN_PROB || proj.pShift >= BC_VALLEY_MAX_SHIFT) {
+      if (proj.pBackchannel < BC_VALLEY_MIN_PROB || proj.pShift >= BC_VALLEY_MAX_SHIFT)
         return false;
-      }
       valleyExpiresAt = nowMs + BC_VALLEY_TTL_MS;
       return true;
     },
 
     isSafeBackchannelWindow(nowMs = Date.now()): boolean {
-      return nowMs <= valleyExpiresAt;
+      return nowMs <= valleyExpiresAt && nowMs > shiftBlockUntil;
+    },
+
+    isTurnShiftImminent(nowMs = Date.now()): boolean {
+      return nowMs <= shiftBlockUntil;
     },
 
     resetTurn(): void {
@@ -123,8 +137,11 @@ export function createVapPreEotSpeculator(params: {
       latestIsFinal = false;
       speculatedThisTurn = false;
       valleyExpiresAt = -Infinity;
+      shiftBlockUntil = -Infinity;
     },
   };
+  if (sessionId) activeSpeculatorsBySession.set(sessionId, speculator);
+  return speculator;
 }
 
 /** Attach session transcript & speaking-reset listeners for a live `VapPreEotSpeculator`. */
@@ -152,5 +169,8 @@ export function attachVapPreEotListeners(
     { event: 'user_input_transcribed', handler: onTr },
     { event: 'agent_state_changed', handler: onSp }
   );
-  input.cleanupFunctions.push(() => speculator.resetTurn());
+  input.cleanupFunctions.push(() => {
+    speculator.resetTurn();
+    if (input.sessionId) activeSpeculatorsBySession.delete(input.sessionId);
+  });
 }

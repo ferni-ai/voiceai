@@ -129,4 +129,19 @@ describe('SOTA CI/CD Voice Telemetry Gate, Triage & Progressive Flag Promoter', 
     expect(rollbackTelemetry.action).toBe('rollback');
     expect(rollbackTelemetry.nextStage).toBe('off');
   });
+
+  it('flags worker RSS > 900 MB spikes and bcSteppedOnRate > 0.25 regressions', () => {
+    const bad = evaluateVoiceTelemetryGate({
+      score: {
+        falseStartCaptions: 0,
+        markupInCaptions: 0,
+        presence: { bcSteppedOnRate: 0.5, bcHeardOffsetMs: { n: 2 } },
+      },
+      workerLog:
+        '[2026-12-17T12:00:07Z] [worker] WORKER_RECYCLE {"rssMb":1452,"activeJobs":0,"thresholdMb":1024,"action":"exit"}',
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.failures.some((f: string) => f.includes('1452 MB'))).toBe(true);
+    expect(bad.failures.some((f: string) => f.includes('bcSteppedOnRate=0.50'))).toBe(true);
+  });
 });
