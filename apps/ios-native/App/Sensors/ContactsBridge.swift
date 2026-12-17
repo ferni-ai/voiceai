@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import Contacts
 import CryptoKit
 import Foundation
@@ -60,3 +61,4 @@ public actor ContactsBridge {
         return results
     }
 }
+#endif
