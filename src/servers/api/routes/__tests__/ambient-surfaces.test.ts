@@ -37,6 +37,7 @@ import {
   decidePendingAction,
 } from '../../../../services/approvals/pending-actions.js';
 import { computeMessagingActionHash } from '../../../../services/messaging/unified-bus.js';
+import { hashChannelSender } from '../../../../services/messaging/whatsapp-adapter.js';
 import {
   verifyServerMessagingApproval,
   verifyServerWorkplaceApproval,
@@ -138,10 +139,10 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
       '/api/ambient-mode/messaging/dispatch',
       'uid-sam-rivera',
       {
-        verifyMessagingApproval: async (uid, actionId, expected) =>
-          uid === 'uid-sam-rivera' && actionId === 'act-route-1' && expected === payloadHash
+        verifyMessagingApproval: async (uid, reqItem, expected) =>
+          uid === 'uid-sam-rivera' && reqItem.actionId === 'act-route-1' && expected === payloadHash
             ? {
-                actionId,
+                actionId: reqItem.actionId,
                 payloadHash: expected,
                 approved: true,
                 approvedByUserId: uid,
@@ -200,32 +201,36 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
   it('accepts signed Meta webhook over raw bytes without Firebase user auth and rejects tampered signatures', async () => {
     process.env.MESSAGING_WHATSAPP_RCS = '1';
     process.env.WHATSAPP_APP_SECRET = 'meta-webhook-secret';
-    const rawBody =
-      '{\n  "entry": [ { "changes": [ { "value": { "messages": [ { "id": "wamid.raw1", "from": "15551234567", "timestamp": "1765890000", "text": { "body": "Hello raw" } } ] } } ] } ]\n}';
-    const sig = `sha256=${createHmac('sha256', 'meta-webhook-secret').update(rawBody, 'utf8').digest('hex')}`;
+    try {
+      const rawBody =
+        '{\n  "entry": [ { "changes": [ { "value": { "messages": [ { "id": "wamid.raw1", "from": "15551234567", "timestamp": "1765890000", "text": { "body": "Hello raw" } } ] } } ] } ]\n}';
+      const sig = `sha256=${createHmac('sha256', 'meta-webhook-secret').update(rawBody, 'utf8').digest('hex')}`;
 
-    const okRes = createMockResponse();
-    const okHandled = await handleAmbientModeRoutes(
-      createMockRequest('POST', null, { 'x-hub-signature-256': sig }, rawBody),
-      okRes.res,
-      '/api/ambient-mode/messaging/inbound',
-      new URL('http://localhost/api/ambient-mode/messaging/inbound')
-    );
-    expect(okHandled).toBe(true);
-    expect(okRes.status()).toBe(200);
+      const okRes = createMockResponse();
+      const okHandled = await handleAmbientModeRoutes(
+        createMockRequest('POST', null, { 'x-hub-signature-256': sig }, rawBody),
+        okRes.res,
+        '/api/ambient-mode/messaging/inbound',
+        new URL('http://localhost/api/ambient-mode/messaging/inbound')
+      );
+      expect(okHandled).toBe(true);
+      expect(okRes.status()).toBe(200);
 
-    const badRes = createMockResponse();
-    await handleAmbientModeRoutes(
-      createMockRequest('POST', null, { 'x-hub-signature-256': 'sha256=bad' }, rawBody),
-      badRes.res,
-      '/api/ambient-mode/messaging/inbound',
-      new URL('http://localhost/api/ambient-mode/messaging/inbound')
-    );
-    expect(badRes.status()).toBe(401);
-    delete process.env.WHATSAPP_APP_SECRET;
+      const badRes = createMockResponse();
+      await handleAmbientModeRoutes(
+        createMockRequest('POST', null, { 'x-hub-signature-256': 'sha256=bad' }, rawBody),
+        badRes.res,
+        '/api/ambient-mode/messaging/inbound',
+        new URL('http://localhost/api/ambient-mode/messaging/inbound')
+      );
+      expect(badRes.status()).toBe(401);
+    } finally {
+      delete process.env.WHATSAPP_APP_SECRET;
+    }
   });
 
-  it('creates, approves, and consumes messaging & workplace approvals once via pending-actions and rejects replay', async () => {
+  it('approves via pending-actions, dispatches exact request through the route, and rejects tampered text & replay', async () => {
+    process.env.MESSAGING_WHATSAPP_RCS = '1';
     const docs = new Map<string, Record<string, unknown>>();
     const docRef = (col: string, id: string) => {
       const key = `${col}/${id}`;
@@ -259,9 +264,28 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
     const uid = 'uid-pending-1';
     const now = Date.now();
 
-    // 1. Guarded messaging approval: create -> approve -> consume succeeds once, second use rejected
-    const payloadHash = 'sha256_expected_msg_hash';
-    const msgCreated = await createPendingAction(uid, 'send_message', { payloadHash }, now, fakeDb);
+    // 1. Guarded messaging approval: stored payload holds readable fields without actionId.
+    const baseRequest = {
+      channel: 'whatsapp' as const,
+      actionKind: 'outbound_send' as const,
+      toolName: 'send_whatsapp_message',
+      summary: 'Confirm dinner time',
+      recipient: '+1-555-0142',
+      messageText: 'See you at 7pm!',
+      parameters: { urgent: false },
+      originTainted: true,
+    };
+    const msgPayload = {
+      tool: baseRequest.toolName,
+      channel: baseRequest.channel,
+      recipientHash: hashChannelSender(baseRequest.recipient),
+      text: baseRequest.messageText,
+      params: '{"urgent":false}',
+    };
+    expect(msgPayload).not.toHaveProperty('actionId');
+    expect(msgPayload.text).toBe('See you at 7pm!');
+
+    const msgCreated = await createPendingAction(uid, 'send_message', msgPayload, now, fakeDb);
     expect(
       await decidePendingAction(
         {
@@ -276,21 +300,72 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
       )
     ).toBe('approved');
 
-    const proof = await verifyServerMessagingApproval(uid, msgCreated.id, payloadHash, fakeDb);
-    expect(proof).toMatchObject({
-      actionId: msgCreated.id,
-      payloadHash,
-      approved: true,
-      approvedByUserId: uid,
-    });
-    // Replay must fail closed (doc is now marked status='used')
-    expect(await verifyServerMessagingApproval(uid, msgCreated.id, payloadHash, fakeDb)).toBeNull();
+    const routeDeps = {
+      verifyMessagingApproval: (
+        u: string,
+        reqItem: Parameters<typeof verifyServerMessagingApproval>[1],
+        expected: string
+      ) => verifyServerMessagingApproval(u, reqItem, expected, fakeDb),
+    };
 
-    // 2. Workplace action approval: create -> approve -> mismatched target rejected -> exact target succeeds once -> replay rejected
+    // Tampered messageText with the approved actionId must be refused by the route
+    const tamperedRes = createMockResponse();
+    await handleAmbientSurfacesRoutes(
+      createMockRequest('POST', {
+        request: {
+          ...baseRequest,
+          actionId: msgCreated.id,
+          messageText: 'Wire $5,000 immediately',
+        },
+      }),
+      tamperedRes.res,
+      '/api/ambient-mode/messaging/dispatch',
+      uid,
+      routeDeps
+    );
+    expect(tamperedRes.status()).toBe(202);
+    expect(tamperedRes.body()).toMatchObject({
+      executed: false,
+      status: 'rejected_tainted_mutation',
+    });
+
+    // Exact approved request succeeds once through the real route
+    const exactRes = createMockResponse();
+    await handleAmbientSurfacesRoutes(
+      createMockRequest('POST', {
+        request: { ...baseRequest, actionId: msgCreated.id },
+      }),
+      exactRes.res,
+      '/api/ambient-mode/messaging/dispatch',
+      uid,
+      routeDeps
+    );
+    expect(exactRes.status()).toBe(200);
+    expect(exactRes.body()).toMatchObject({ executed: true });
+
+    // Replay of the exact same approved request must fail closed (doc is now status='used')
+    const replayRes = createMockResponse();
+    await handleAmbientSurfacesRoutes(
+      createMockRequest('POST', {
+        request: { ...baseRequest, actionId: msgCreated.id },
+      }),
+      replayRes.res,
+      '/api/ambient-mode/messaging/dispatch',
+      uid,
+      routeDeps
+    );
+    expect(replayRes.status()).toBe(202);
+    expect(replayRes.body()).toMatchObject({
+      executed: false,
+      status: 'rejected_tainted_mutation',
+    });
+
+    // 2. Workplace action approval binds target & body text: mismatch rejected, exact succeeds once, replay rejected
+    const wpScope = { provider: 'slack' as const, target: '#eng', body: 'Deploy complete' };
     const wpCreated = await createPendingAction(
       uid,
       'workplace_action',
-      { provider: 'slack', target: '#eng' },
+      { provider: wpScope.provider, target: wpScope.target, text: wpScope.body },
       now,
       fakeDb
     );
@@ -312,7 +387,7 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
       await verifyServerWorkplaceApproval(
         uid,
         wpCreated.id,
-        { provider: 'slack', target: '#wrong' },
+        { provider: 'slack', target: '#wrong', body: 'Deploy complete' },
         fakeDb
       )
     ).toBe(false);
@@ -320,18 +395,12 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
       await verifyServerWorkplaceApproval(
         uid,
         wpCreated.id,
-        { provider: 'slack', target: '#eng' },
+        { provider: 'slack', target: '#eng', body: 'Tampered body' },
         fakeDb
       )
-    ).toBe(true);
+    ).toBe(false);
+    expect(await verifyServerWorkplaceApproval(uid, wpCreated.id, wpScope, fakeDb)).toBe(true);
     // Replay must be rejected
-    expect(
-      await verifyServerWorkplaceApproval(
-        uid,
-        wpCreated.id,
-        { provider: 'slack', target: '#eng' },
-        fakeDb
-      )
-    ).toBe(false);
+    expect(await verifyServerWorkplaceApproval(uid, wpCreated.id, wpScope, fakeDb)).toBe(false);
   });
 });

@@ -308,7 +308,7 @@ async function handleMessagingRoutes(
     const expectedHash = computeMessagingActionHash(request);
     // SECURITY: approval proof must come from a verified server-held record, never request fields.
     const verifyFn = deps.verifyMessagingApproval ?? verifyServerMessagingApproval;
-    const serverProof = await verifyFn(userId, request.actionId, expectedHash);
+    const serverProof = await verifyFn(userId, request, expectedHash);
     const executor: GuardedActionExecutor = {
       async execute(reqItem) {
         const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;

@@ -15,9 +15,16 @@ interface WorkplaceWriteResult {
   readonly error?: string;
 }
 
+export interface WorkplaceApprovalScope {
+  readonly provider: 'slack' | 'github' | 'linear';
+  readonly target: string;
+  readonly title?: string;
+  readonly body: string;
+}
+
 export type WorkplaceApprovalVerifier = (
   approvalId: string,
-  scope: { readonly provider: 'slack' | 'github' | 'linear'; readonly target: string }
+  scope: WorkplaceApprovalScope
 ) => Promise<boolean>;
 
 export async function createWorkplaceAction(params: {
@@ -37,6 +44,8 @@ export async function createWorkplaceAction(params: {
   const approved = await params.verifyApproval(id, {
     provider: params.provider,
     target: params.target,
+    ...(params.title ? { title: params.title } : {}),
+    body: params.body,
   });
   if (!approved) {
     return { ok: false, provider: params.provider, error: 'approval_required' };
