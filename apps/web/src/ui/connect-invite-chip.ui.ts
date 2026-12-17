@@ -4,18 +4,20 @@
  * chip on the call screen that opens `/connect#i=<invite>` in a new tab.
  *
  * Guardrails:
- * - Off by default unless explicitly enabled (flagEnabled === true).
+ * - Off by default unless explicitly enabled (window.__FERNI_CONNECT_CHIP__ === true).
  * - Strict 43-char base64url invite validation matching `connect-invites.ts`.
- * - At most one chip per call, 30-minute TTL, suppressed & dismissed on crisis.
- * - Clears on tap, dismiss, expiry, or call end.
+ * - At most one chip per call, 30-minute auto-expiry TTL, suppressed & dismissed on
+ *   any crisis hold via `crisis-face-hold.ts`, and reset on call end via `call-end.ts`.
  *
  * @module ui/connect-invite-chip
  */
 
+import { isCrisisFaceHeld, onCrisisHoldStart } from './face/crisis-face-hold.js';
 import { CONNECT_PAGE_PATH } from './connect-invite-page.ui.js';
 
 export const CONNECT_CHIP_TTL_MS = 30 * 60 * 1000;
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const AI_WORD_PATTERN = /(?<![A-Za-z])(AI|A\.I\.|artificial intelligence)(?![A-Za-z])/i;
 const SUPPORTED_INTEGRATIONS = new Set(['calendar']);
 const CHIP_ID = 'ferni-connect-invite-chip';
 const STYLE_ID = 'ferni-connect-invite-chip-styles';
@@ -34,7 +36,8 @@ export function buildConnectInviteUrl(invite: string): string {
 
 export function parseConnectInviteMessage(
   raw: Record<string, unknown>,
-  now = Date.now()
+  now = Date.now(),
+  ttlMs = CONNECT_CHIP_TTL_MS
 ): ConnectInviteOffer | null {
   if (raw.type !== 'connect_invite') return null;
   const integration = typeof raw.integration === 'string' ? raw.integration.trim() : '';
@@ -42,19 +45,23 @@ export function parseConnectInviteMessage(
   const invite = typeof raw.invite === 'string' ? raw.invite : '';
   if (!INVITE_TOKEN_PATTERN.test(invite)) return null;
   const rawLabel = typeof raw.label === 'string' ? raw.label.trim() : '';
-  const label = rawLabel && rawLabel.length <= 60 ? rawLabel : 'Connect Google Calendar';
+  const safeLabel =
+    rawLabel && rawLabel.length <= 60 && !AI_WORD_PATTERN.test(rawLabel)
+      ? rawLabel
+      : 'Connect Google Calendar';
   return {
     integration,
     invite,
-    label,
+    label: safeLabel,
     consentLine: 'Opens Google Calendar sign-in so Ferni can check your schedule.',
-    expiresAt: now + CONNECT_CHIP_TTL_MS,
+    expiresAt: now + ttlMs,
   };
 }
 
 export class ConnectInviteChipController {
   private activeOffer: ConnectInviteOffer | null = null;
   private offeredThisCall = false;
+  private crisisThisCall = false;
 
   get offer(): ConnectInviteOffer | null {
     return this.activeOffer;
@@ -62,25 +69,31 @@ export class ConnectInviteChipController {
 
   receive(
     raw: Record<string, unknown>,
-    opts: { flagEnabled: boolean; hadCrisis: boolean; now?: number }
+    opts: { flagEnabled: boolean; hadCrisis: boolean; now?: number; ttlMs?: number }
   ): ConnectInviteOffer | null {
     const now = opts.now ?? Date.now();
-    if (!opts.flagEnabled || opts.hadCrisis) {
-      if (opts.hadCrisis) this.activeOffer = null;
+    if (opts.hadCrisis) {
+      this.markCrisis();
       return null;
     }
-    if (this.offeredThisCall) return null;
-    const parsed = parseConnectInviteMessage(raw, now);
+    if (!opts.flagEnabled || this.crisisThisCall || this.offeredThisCall) return null;
+    const parsed = parseConnectInviteMessage(raw, now, opts.ttlMs ?? CONNECT_CHIP_TTL_MS);
     if (!parsed) return null;
     this.offeredThisCall = true;
     this.activeOffer = parsed;
     return parsed;
   }
 
+  /** Sticky for the rest of the current call: clears any visible offer and blocks future ones. */
+  markCrisis(): void {
+    this.crisisThisCall = true;
+    this.activeOffer = null;
+  }
+
   consume(now = Date.now()): string | null {
     const current = this.activeOffer;
     this.activeOffer = null;
-    if (!current || now >= current.expiresAt) return null;
+    if (!current || this.crisisThisCall || now >= current.expiresAt) return null;
     return buildConnectInviteUrl(current.invite);
   }
 
@@ -99,6 +112,7 @@ export class ConnectInviteChipController {
   resetForCall(): void {
     this.activeOffer = null;
     this.offeredThisCall = false;
+    this.crisisThisCall = false;
   }
 }
 
@@ -123,16 +137,26 @@ function injectStyles(): void {
       background: var(--color-accent-primary); color: var(--color-text-on-accent);
       font: inherit; font-weight: var(--font-weight-semibold, 600);
     }
-    .ferni-connect-chip__sub { margin: 0; font-size: var(--text-xs, 12px); color: var(--color-text-secondary); }
+    .ferni-connect-chip__sub { margin: 0; font-size: var(--text-xs); color: var(--color-text-secondary); }
     .ferni-connect-chip__close {
       min-width: 44px; min-height: 44px; border: 0; background: transparent;
-      color: var(--color-text-secondary); cursor: pointer; font-size: 18px;
+      color: var(--color-text-secondary); cursor: pointer; font-size: var(--text-lg);
     }
   `;
   document.head.appendChild(style);
 }
 
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearExpiryTimer(): void {
+  if (expiryTimer !== null) {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+}
+
 export function dismissConnectInviteChip(): void {
+  clearExpiryTimer();
   if (typeof document !== 'undefined') document.getElementById(CHIP_ID)?.remove();
 }
 
@@ -189,6 +213,16 @@ export function renderConnectInviteChip(
 
   chip.append(body, close);
   (opts.container ?? document.body).appendChild(chip);
+
+  const nowMs = opts.now?.() ?? Date.now();
+  const remainingMs = Math.max(0, offer.expiresAt - nowMs);
+  expiryTimer = setTimeout(() => {
+    expiryTimer = null;
+    if (controller.expireIfNeeded(opts.now?.() ?? Date.now())) {
+      dismissConnectInviteChip();
+    }
+  }, remainingMs);
+
   return chip;
 }
 
@@ -200,13 +234,23 @@ declare global {
 
 const runtimeController = new ConnectInviteChipController();
 
+// Any crisis hold (crisis_detected, emotional_intervention, concernLevel='crisis')
+// immediately dismisses any visible chip and keeps future offers suppressed for the call.
+onCrisisHoldStart(() => {
+  runtimeController.markCrisis();
+  dismissConnectInviteChip();
+});
+
 export function handleConnectInviteMessage(raw: Record<string, unknown>, hadCrisis = false): void {
   const flagEnabled = typeof window !== 'undefined' && window.__FERNI_CONNECT_CHIP__ === true;
-  const offer = runtimeController.receive(raw, { flagEnabled, hadCrisis });
+  const offer = runtimeController.receive(raw, {
+    flagEnabled,
+    hadCrisis: hadCrisis || isCrisisFaceHeld(),
+  });
   if (offer) renderConnectInviteChip(runtimeController);
 }
 
-export function clearConnectInviteOnCrisisOrEnd(): void {
+export function clearConnectInviteOnCallEnd(): void {
   runtimeController.resetForCall();
   dismissConnectInviteChip();
 }

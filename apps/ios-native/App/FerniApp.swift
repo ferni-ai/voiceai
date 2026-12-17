@@ -274,7 +274,10 @@ final class AppModel {
     /// The next call's sounds start fresh, and its crisis mark clear. Never
     /// during a call: Talk there starts nothing, so it mustn't reset this one.
     private func newCallFeedback() {
-        if !call.isActive { feedback.newCall() }
+        if !call.isActive {
+            feedback.newCall()
+            connectInvite.resetForCall()
+        }
     }
 
     /// "I agree, let's talk": the call starts at once ("Calling…"); the

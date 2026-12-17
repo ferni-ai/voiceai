@@ -43,10 +43,7 @@ import {
 } from '../services/index.js';
 import { handleVoiceEventDataMessage } from '../services/voice-events.service.js';
 import { smartPromptTracker } from '../services/roadmap.service.js';
-import {
-  clearConnectInviteOnCrisisOrEnd,
-  handleConnectInviteMessage,
-} from '../ui/connect-invite-chip.ui.js';
+import { handleConnectInviteMessage } from '../ui/connect-invite-chip.ui.js';
 import { setWrappingUp } from '../state/app.state.js';
 import { handleAgentAckMessage } from './agent-ack-handlers.js';
 import { handleMomentMessage } from './moment-messages.js';
@@ -395,7 +392,6 @@ export function handleDataMessage(message: DataMessage): void {
       break;
 
     case 'crisis_detected':
-      clearConnectInviteOnCrisisOrEnd();
       handleCrisisDetected(message);
       break;
     case 'connect_invite':

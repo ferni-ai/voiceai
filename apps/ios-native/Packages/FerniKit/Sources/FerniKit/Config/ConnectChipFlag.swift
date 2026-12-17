@@ -39,7 +39,8 @@ public struct ConnectInviteOffer: Equatable, Sendable {
 
 /// Pure controller for the in-call Connect chip (#3331):
 /// - Validates the 43-character base64url invite token (matching `connect-invites.ts`).
-/// - Enforces at most one chip per call, 30-minute TTL, and fail-closed crisis suppression.
+/// - Enforces at most one chip per call, automatic 30-minute TTL expiry, and sticky fail-closed crisis suppression.
+/// - Screens server-supplied labels against standing decision D2 (zero "AI").
 /// - Clears immediately on tap, expiry, crisis, or call end.
 @MainActor
 @Observable
@@ -48,9 +49,14 @@ public final class ConnectInviteController {
     nonisolated public static let supportedIntegrations: Set<String> = ["calendar"]
 
     public private(set) var activeOffer: ConnectInviteOffer?
-    private var offeredThisCall = false
+    @ObservationIgnored private var offeredThisCall = false
+    @ObservationIgnored private var crisisThisCall = false
+    @ObservationIgnored private var expiryTask: Task<Void, Never>?
+    @ObservationIgnored private let ttl: TimeInterval
 
-    public init() {}
+    public init(ttlSeconds: TimeInterval = ConnectInviteController.ttlSeconds) {
+        self.ttl = max(0, ttlSeconds)
+    }
 
     nonisolated public static func isValidToken(_ token: String) -> Bool {
         guard token.count == 43 else { return false }
@@ -62,7 +68,15 @@ public final class ConnectInviteController {
         }
     }
 
-    nonisolated public static func parse(json: [String: Any], now: Date = Date()) -> ConnectInviteOffer? {
+    nonisolated static func containsAIWord(_ text: String) -> Bool {
+        text.range(of: #"(?i)(?<![A-Za-z])(AI|A\.I\.|artificial intelligence)(?![A-Za-z])"#, options: .regularExpression) != nil
+    }
+
+    nonisolated public static func parse(
+        json: [String: Any],
+        now: Date = Date(),
+        ttlSeconds: TimeInterval = ConnectInviteController.ttlSeconds
+    ) -> ConnectInviteOffer? {
         guard (json["type"] as? String) == "connect_invite",
               let integration = (json["integration"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               supportedIntegrations.contains(integration),
@@ -70,9 +84,9 @@ public final class ConnectInviteController {
               isValidToken(invite) else {
             return nil
         }
-        let rawLabel = (json["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = (rawLabel?.isEmpty == false && (rawLabel?.count ?? 0) <= 60)
-            ? rawLabel!
+        let rawLabel = (json["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let label = (!rawLabel.isEmpty && rawLabel.count <= 60 && !containsAIWord(rawLabel))
+            ? rawLabel
             : "Connect Google Calendar"
         let consentLine = "Opens Google Calendar sign-in so Ferni can check your schedule."
         return ConnectInviteOffer(
@@ -80,40 +94,74 @@ public final class ConnectInviteController {
             invite: invite,
             label: label,
             consentLine: consentLine,
-            expiresAt: now.addingTimeInterval(ttlSeconds)
+            expiresAt: now.addingTimeInterval(max(0, ttlSeconds))
         )
     }
 
     @discardableResult
     public func receive(json: [String: Any], now: Date = Date(), hadCrisis: Bool) -> Bool {
         if hadCrisis {
-            activeOffer = nil
+            markCrisis()
             return false
         }
-        guard !offeredThisCall, let offer = Self.parse(json: json, now: now) else { return false }
+        guard !crisisThisCall, !offeredThisCall,
+              let offer = Self.parse(json: json, now: now, ttlSeconds: ttl) else {
+            return false
+        }
         offeredThisCall = true
         activeOffer = offer
+        scheduleExpiry(after: ttl)
         return true
     }
 
-    /// Spends the chip on tap and returns the `/connect#i=<invite>` URL, or nil if expired/absent.
+    /// Sticky for the rest of the call: clears any active offer and blocks subsequent offers.
+    public func markCrisis() {
+        crisisThisCall = true
+        expiryTask?.cancel()
+        expiryTask = nil
+        activeOffer = nil
+    }
+
+    /// Spends the chip on tap and returns the `/connect#i=<invite>` URL, or nil if expired/absent/crisis.
     public func consume(baseURL: URL, now: Date = Date()) -> URL? {
+        expiryTask?.cancel()
+        expiryTask = nil
         guard let offer = activeOffer else { return nil }
         activeOffer = nil
-        guard now < offer.expiresAt else { return nil }
+        guard !crisisThisCall, now < offer.expiresAt else { return nil }
         return offer.url(baseURL: baseURL)
     }
 
     public func expireIfNeeded(now: Date = Date()) {
         if let offer = activeOffer, now >= offer.expiresAt {
+            expiryTask?.cancel()
+            expiryTask = nil
             activeOffer = nil
         }
     }
 
-    public func dismiss() { activeOffer = nil }
+    public func dismiss() {
+        expiryTask?.cancel()
+        expiryTask = nil
+        activeOffer = nil
+    }
 
     public func resetForCall() {
+        expiryTask?.cancel()
+        expiryTask = nil
         activeOffer = nil
         offeredThisCall = false
+        crisisThisCall = false
+    }
+
+    private func scheduleExpiry(after seconds: TimeInterval) {
+        expiryTask?.cancel()
+        expiryTask = Task { [weak self] in
+            let nanos = UInt64(max(0, seconds) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: nanos)
+            guard !Task.isCancelled else { return }
+            self?.activeOffer = nil
+            self?.expiryTask = nil
+        }
     }
 }

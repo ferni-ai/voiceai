@@ -2,7 +2,8 @@ import Foundation
 import XCTest
 @testable import FerniKit
 
-/// Unit tests for Wave 1D (#3331) in-call Connect chip flag, token validation, TTL, and crisis suppression.
+/// Unit tests for Wave 1D (#3331) in-call Connect chip flag, token validation,
+/// live TTL auto-expiry, D2 label screening, and sticky crisis suppression.
 @MainActor
 final class ConnectInviteTests: XCTestCase {
     private let validInvite = String(repeating: "a", count: 43)
@@ -17,7 +18,7 @@ final class ConnectInviteTests: XCTestCase {
         XCTAssertTrue(ConnectChipFlag.isOn([ConnectChipFlag.infoKey: true]))
     }
 
-    func testTokenValidationAndFragmentOnlyURL() {
+    func testTokenValidationFragmentOnlyURLAndD2LabelScreening() {
         XCTAssertTrue(ConnectInviteController.isValidToken(validInvite))
         XCTAssertFalse(ConnectInviteController.isValidToken("too-short"))
         XCTAssertFalse(ConnectInviteController.isValidToken(String(repeating: "a", count: 44)))
@@ -29,33 +30,44 @@ final class ConnectInviteTests: XCTestCase {
             now: now
         )
         XCTAssertEqual(offer?.label, "Connect Google Calendar")
-        XCTAssertFalse(offer?.label.localizedCaseInsensitiveContains(" ai ") ?? true)
-        XCTAssertFalse(offer?.consentLine.localizedCaseInsensitiveContains(" ai ") ?? true)
+        XCTAssertFalse(ConnectInviteController.containsAIWord(offer?.label ?? ""))
+        XCTAssertFalse(ConnectInviteController.containsAIWord(offer?.consentLine ?? ""))
+
+        // Server-supplied label containing "AI" falls back to brand-safe copy (D2).
+        let aiOffer = ConnectInviteController.parse(
+            json: ["type": "connect_invite", "integration": "calendar", "invite": validInvite, "label": "AI Calendar Sync"],
+            now: now
+        )
+        XCTAssertEqual(aiOffer?.label, "Connect Google Calendar")
 
         let url = offer?.url(baseURL: baseURL)
         XCTAssertEqual(url?.absoluteString, "https://app.ferni.ai/connect#i=\(validInvite)")
         XCTAssertNil(url?.query, "Invite must ride the URL fragment, never the query string")
 
-        // Unsupported integration fails closed.
         XCTAssertNil(ConnectInviteController.parse(
             json: ["type": "connect_invite", "integration": "unknown", "invite": validInvite],
             now: now
         ))
     }
 
-    func testEnforcesOnePerCallExpiryTapDismissalAndCrisisSuppression() {
+    func testEnforcesOnePerCallExpiryTapDismissalAndStickyCrisisSuppression() {
         let controller = ConnectInviteController()
         let start = Date(timeIntervalSince1970: 10_000)
 
-        // Crisis call never accepts an offer.
+        // Crisis call never accepts an offer, and stays sticky until resetForCall().
         XCTAssertFalse(controller.receive(
             json: ["type": "connect_invite", "integration": "calendar", "invite": validInvite],
             now: start,
             hadCrisis: true
         ))
+        XCTAssertFalse(controller.receive(
+            json: ["type": "connect_invite", "integration": "calendar", "invite": validInvite],
+            now: start.addingTimeInterval(1),
+            hadCrisis: false
+        ))
         XCTAssertNil(controller.activeOffer)
 
-        // First valid offer appears; a second offer on the same call is ignored.
+        controller.resetForCall()
         XCTAssertTrue(controller.receive(
             json: ["type": "connect_invite", "integration": "calendar", "invite": validInvite],
             now: start,
@@ -74,28 +86,34 @@ final class ConnectInviteTests: XCTestCase {
         XCTAssertEqual(url?.absoluteString, "https://app.ferni.ai/connect#i=\(validInvite)")
         XCTAssertNil(controller.activeOffer)
 
-        // Resetting for a new call allows a fresh offer, which expires at 30 minutes.
-        controller.resetForCall()
-        XCTAssertTrue(controller.receive(
-            json: ["type": "connect_invite", "integration": "calendar", "invite": secondInvite],
-            now: start,
-            hadCrisis: false
-        ))
-        controller.expireIfNeeded(now: start.addingTimeInterval(ConnectInviteController.ttlSeconds))
-        XCTAssertNil(controller.activeOffer)
-
-        // Crisis arriving while a chip is visible clears it immediately.
+        // Mid-offer crisis clears the chip immediately and blocks further offers on that call.
         controller.resetForCall()
         XCTAssertTrue(controller.receive(
             json: ["type": "connect_invite", "integration": "calendar", "invite": validInvite],
             now: start,
             hadCrisis: false
         ))
+        controller.markCrisis()
+        XCTAssertNil(controller.activeOffer)
         XCTAssertFalse(controller.receive(
             json: ["type": "connect_invite", "integration": "calendar", "invite": secondInvite],
-            now: start.addingTimeInterval(1),
-            hadCrisis: true
+            now: start.addingTimeInterval(2),
+            hadCrisis: false
         ))
-        XCTAssertNil(controller.activeOffer)
+    }
+
+    func testAutoExpiresVisibleOfferAfterTTL() async {
+        let controller = ConnectInviteController(ttlSeconds: 0.05)
+        XCTAssertTrue(controller.receive(
+            json: ["type": "connect_invite", "integration": "calendar", "invite": validInvite],
+            hadCrisis: false
+        ))
+        XCTAssertNotNil(controller.activeOffer)
+
+        let deadline = ContinuousClock.now + .seconds(2)
+        while controller.activeOffer != nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(controller.activeOffer, "Visible connect chip must auto-expire when TTL elapses")
     }
 }
