@@ -17,10 +17,14 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { maskEmail, maskPhoneNumber, stripPII } from '../services/privacy-crypto.js';
 import { recordDataAccess, recordSecurityEvent } from '../services/security-events.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { registerInterval } from '../utils/interval-manager.js';
 import { rateLimit, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
-import { cleanForFirestore } from '../utils/firestore-utils.js';
+import {
+  deleteGdprExport,
+  GDPR_EXPORT_TTL_MS,
+  loadGdprExport,
+  persistGdprExport,
+} from '../services/stores/gdpr-export-store.js';
 import { sendUserFacingError } from './user-facing-error.js';
 import { erasureErrorCode } from '../services/platform/erasure-step.js';
 
@@ -186,7 +190,7 @@ export async function handleGDPRRoutes(
     // ============================================================================
     // GET /api/gdpr/export/:exportId - Download export
     // ============================================================================
-    const exportMatch = pathname.match(/^\/api\/gdpr\/export\/([a-z0-9_]+)$/);
+    const exportMatch = pathname.match(/^\/api\/gdpr\/export\/([A-Za-z0-9_-]+)$/);
     if (exportMatch && method === 'GET') {
       const exportId = exportMatch[1];
       return await handleExportDownload(req, res, userId, exportId);
@@ -435,12 +439,9 @@ async function handleExportRequest(
       },
     };
 
-    // Store export for later download (in production, use a proper storage)
-    exportStorage.set(cleanForFirestore(exportId), {
-      data: result,
-      userId,
-      expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
-    });
+    // Persist export durably to Firestore (with in-memory fallback only in unconfigured unit tests)
+    const expiresAt = new Date(now.getTime() + GDPR_EXPORT_TTL_MS);
+    await persistGdprExport(exportId, userId, result, now, expiresAt);
 
     sendJSON(res, response);
     return true;
@@ -457,7 +458,7 @@ async function handleExportDownload(
   userId: string,
   exportId: string
 ): Promise<boolean> {
-  const stored = exportStorage.get(exportId);
+  const stored = await loadGdprExport<UserDataExport>(exportId);
 
   if (!stored) {
     sendError(res, 'Export not found or expired', 404);
@@ -477,7 +478,7 @@ async function handleExportDownload(
   }
 
   if (stored.expiresAt < new Date()) {
-    exportStorage.delete(exportId);
+    await deleteGdprExport(exportId, stored.chunkCount);
     sendError(res, 'Export expired', 410);
     return true;
   }
@@ -856,33 +857,6 @@ async function handleUpdateConsent(
     return true;
   }
 }
-
-// ============================================================================
-// EXPORT STORAGE (In-memory for now, use Redis/Firestore in production)
-// ============================================================================
-
-const exportStorage = new Map<
-  string,
-  {
-    data: UserDataExport;
-    userId: string;
-    expiresAt: Date;
-  }
->();
-
-// Cleanup expired exports periodically
-registerInterval(
-  'gdpr-export-cleanup',
-  () => {
-    const now = new Date();
-    for (const [exportId, stored] of exportStorage) {
-      if (stored.expiresAt < now) {
-        exportStorage.delete(exportId);
-      }
-    }
-  },
-  60 * 60 * 1000
-); // Every hour
 
 // ============================================================================
 // EXPORTS

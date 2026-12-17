@@ -1,0 +1,29 @@
+{
+  "exported": [
+    "SecondReadPath",
+    "gateDecidedFill",
+    "noteSecondReadTurn",
+    "resetSecondReadTurns",
+    "secondReadOf",
+    "selfFillStands",
+    "turnOf"
+  ],
+  "screened": [
+    "SecondReadPath",
+    "gateDecidedFill",
+    "noteSecondReadTurn",
+    "resetSecondReadTurns",
+    "secondReadOf",
+    "selfFillStands",
+    "turnOf"
+  ],
+  "previouslyScreened": [
+    "SecondReadPath",
+    "gateDecidedFill",
+    "noteSecondReadTurn",
+    "resetSecondReadTurns",
+    "secondReadOf",
+    "selfFillStands",
+    "turnOf"
+  ]
+}

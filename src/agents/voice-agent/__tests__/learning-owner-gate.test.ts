@@ -20,7 +20,9 @@ import {
 
 const fake = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../../utils/firebase-admin-app.js', () => ({ getAdminFirestore: () => fake.db }));
-vi.mock('../index.js', () => ({ recordTrustSystemsData: vi.fn(async () => undefined) }));
+vi.mock('../trust-recording-handler.js', () => ({
+  recordTrustSystemsData: vi.fn(async () => undefined),
+}));
 vi.mock('../../../intelligence/context-builders/relationship/deep-relationship.js', () => ({
   recordSharedMoment: vi.fn(async () => undefined),
 }));
@@ -49,7 +51,7 @@ vi.mock('../../../intelligence/index.js', () => ({
 }));
 
 const { recordAllLearningData } = await import('../turn-learning.js');
-const { recordTrustSystemsData } = await import('../index.js');
+const { recordTrustSystemsData } = await import('../trust-recording-handler.js');
 const { recordSharedMoment } =
   await import('../../../intelligence/context-builders/relationship/deep-relationship.js');
 const { userCorrections } = await import('../../../services/superhuman/user-corrections.js');

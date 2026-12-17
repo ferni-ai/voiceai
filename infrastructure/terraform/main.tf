@@ -157,8 +157,10 @@ resource "google_cloud_run_v2_service" "ferni_trust_worker" {
   location = var.region
   
   template {
+    service_account = google_service_account.ferni_worker.email
+
     containers {
-      image = "gcr.io/${var.project_id}/ferni-worker:latest"
+      image = "us-docker.pkg.dev/${var.project_id}/gcr.io/ferni-worker:latest"
       
       env {
         name  = "WORKER_TYPE"
@@ -208,8 +210,10 @@ resource "google_cloud_run_v2_service" "ferni_analytics_worker" {
   location = var.region
   
   template {
+    service_account = google_service_account.ferni_worker.email
+
     containers {
-      image = "gcr.io/${var.project_id}/ferni-worker:latest"
+      image = "us-docker.pkg.dev/${var.project_id}/gcr.io/ferni-worker:latest"
       
       env {
         name  = "WORKER_TYPE"
@@ -248,8 +252,10 @@ resource "google_cloud_run_v2_service" "ferni_context" {
   location = var.region
   
   template {
+    service_account = google_service_account.ferni_worker.email
+
     containers {
-      image = "gcr.io/${var.project_id}/ferni-context:latest"
+      image = "us-docker.pkg.dev/${var.project_id}/gcr.io/ferni-context:latest"
       
       env {
         name  = "GOOGLE_CLOUD_PROJECT"

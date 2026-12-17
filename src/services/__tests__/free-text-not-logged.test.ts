@@ -200,16 +200,29 @@ describe("the concierge notifier logs the caller's phone and email as lengths", 
   it('a text, with and without Twilio', async () => {
     prefs('sms');
     await notifyRequestComplete(request);
-    expect(line('Would send SMS').phone).toBe(lengthOf(PHONE));
+    expect(line('Twilio not configured, SMS not sent').phone).toBe(lengthOf(PHONE));
     vi.stubEnv('TWILIO_ACCOUNT_SID', 'AC-test');
     vi.stubEnv('TWILIO_AUTH_TOKEN', 'test');
     vi.stubEnv('TWILIO_PHONE_NUMBER', '+15550100100');
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ sid: 'SM_test_1' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(new Response('bad request', { status: 400 }));
+    vi.stubGlobal('fetch', fetchMock);
     try {
       await notifyRequestComplete(request);
+      await notifyRequestComplete(request);
     } finally {
+      vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
-    expect(line('SMS would be sent via Twilio').phone).toBe(lengthOf(PHONE));
+    expect(line('Concierge SMS sent').phone).toBe(lengthOf(PHONE));
+    expect(line('Concierge SMS not sent').phone).toBe(lengthOf(PHONE));
     nothingSaid();
   });
 

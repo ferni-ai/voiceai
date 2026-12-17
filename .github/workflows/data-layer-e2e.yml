@@ -29,6 +29,9 @@ on:
 
 # One run per PR: a new push cancels the PR's running one. Every other run
 # (merge queue, schedule, dispatch) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -124,7 +127,7 @@ jobs:
           java-version: '21'
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15.10.0 --no-audit --no-fund
 
       - name: Start Firestore Emulator
         run: |
@@ -275,7 +278,7 @@ jobs:
           java-version: '21'
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15.10.0 --no-audit --no-fund
 
       - name: Start Firestore Emulator
         run: |

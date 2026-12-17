@@ -32,7 +32,7 @@ export function preMeetingPushWords(
   const ok = (text: string): boolean =>
     storedTextForOwner([text], { site: 'calendar-push', userId });
   const shown = !eventTitle || ok(eventTitle) ? eventTitle || 'Meeting' : null;
-  const title = `📅 ${shown ?? 'Meeting'} soon`;
+  const title = `${shown ?? 'Meeting'} soon`;
   if (!attendee || !ok(attendee.name)) {
     const body = shown
       ? `${shown} starts in ${minutesBefore} minutes`

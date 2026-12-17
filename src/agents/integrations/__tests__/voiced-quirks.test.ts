@@ -324,6 +324,28 @@ describe('the live path: clip player to the next reply request', () => {
     const sent = (withTurnReminder(chat, session).items.at(-1) as llm.ChatMessage).textContent;
     expect(sent).toContain('was I snoring');
   });
+
+  it('VOICED_REACTION_TRIGGERS is not wired yet: a call plays and records the same with it on', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    const callWith = async (flag: 'on' | 'off') => {
+      Object.entries({ ...ON, VOICED_REACTION_TRIGGERS: flag }).forEach(([k, v]) =>
+        vi.stubEnv(k, v)
+      );
+      vi.setSystemTime(new Date('2026-10-12T18:00:00Z'));
+      direct.labels = [];
+      const { session, sessionId, warmUp } = call();
+      const clips = await startBackchannelClips({} as never, session as never, () => 'ferni', pcm);
+      warmUp();
+      clips?.live.playClip('[laughter]');
+      vi.advanceTimersByTime(30_000);
+      await clips?.close();
+      return { played: [...direct.labels], kinds: quirkEvents(sessionId).map((e) => e.kind) };
+    };
+    const off = await callWith('off');
+    const on = await callWith('on');
+    expect(off.kinds).toContain('snore');
+    expect(on).toEqual(off);
+  });
 });
 
 describe('he owns only a sound that played (the playback record)', () => {
