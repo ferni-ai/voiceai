@@ -55,7 +55,7 @@ const SECRET_NAME =
  * pasted key never matches. A name missing here is shown as `<set>`.
  */
 const PRINTABLE: ReadonlyMap<string, RegExp> = new Map([
-  ['AGENT_JOB_EXECUTOR', /^(process|thread)$/],
+  ['AGENT_JOB_EXECUTOR', /^(process|inproc|thread|off)$/],
   ['AGENT_NAME', /^[a-z0-9][a-z0-9-]{0,62}$/],
   ['BUILD_SHA', /^[0-9a-f]{7,40}$/],
   ['CALL_OPENING_AMD', /^(on|off|true|false|shadow)$/],

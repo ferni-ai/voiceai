@@ -160,6 +160,10 @@ describe('effectiveSettings: contents and hash', () => {
     expect(settings.flags.TURN_TEXTURE).toBe('learned');
     expect(settings.flags.WORKER_RECYCLE_RSS_MB).toBe('4096');
     expect(settings.env.AGENT_JOB_EXECUTOR).toBe('process');
+    expect(effectiveSettings({ AGENT_JOB_EXECUTOR: 'inproc' }).env.AGENT_JOB_EXECUTOR).toBe(
+      'inproc'
+    );
+    expect(effectiveSettings({ AGENT_JOB_EXECUTOR: 'off' }).env.AGENT_JOB_EXECUTOR).toBe('off');
   });
 
   it('still hides a PRINTABLE manifest flag whose value looks like a secret', () => {

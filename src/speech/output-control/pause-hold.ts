@@ -220,10 +220,21 @@ export function pauseHoldHolding(sessionId: string): boolean {
   return gates.get(sessionId)?.holding() ?? false;
 }
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
+async function sleep(ms: number, st: HoldState): Promise<void> {
+  if (st.detached) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake: (() => void) | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      wake = resolve;
+      st.waiters.add(resolve);
+      timer = setTimeout(resolve, ms);
+      timer.unref?.();
+    });
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (wake !== undefined) st.waiters.delete(wake);
+  }
 }
 
 /**
@@ -263,6 +274,8 @@ interface HoldState {
   caller: boolean | undefined;
   /** PAUSE_HOLD_PHONE_CAP is on for this phone caller. */
   phone: boolean;
+  detached: boolean;
+  waiters: Set<() => void>;
 }
 
 /** How the session logs the caller. */
@@ -294,18 +307,40 @@ async function holdFirstAudio(
 ): Promise<void> {
   const start = Date.now();
   // eslint-disable-next-line no-await-in-loop -- polling the live session state
-  while (st.turnOpen && Date.now() - st.wordsAt < PRECOMMIT_WAIT_MS) await sleep(POLL_MS);
+  while (!st.detached && st.turnOpen && Date.now() - st.wordsAt < PRECOMMIT_WAIT_MS)
+    await sleep(POLL_MS, st);
+  if (st.detached) return;
   const turn = st.armed;
-  if (!turn) return;
+  if (!turn) {
+    // Even without an armed hesitant-commit hold, never start first audio while the caller is
+    // actively speaking (e.g. Turn 4 continuation arrived right before TTS first frame).
+    const speakingNow = (): boolean =>
+      st.phone
+        ? phoneCallerSpeaking(st.callerSpeaking, st.speakingSince, undefined, Date.now())
+        : st.callerSpeaking;
+    const capMs = st.phone ? Math.min(cfg.maxMs, PHONE_HOLD.maxMs) : cfg.maxMs;
+    if (st.agentSpeaking || !speakingNow()) return;
+    while (!st.detached && !st.agentSpeaking && speakingNow() && Date.now() - start < capMs) {
+      // eslint-disable-next-line no-await-in-loop -- polling live caller speech state
+      await sleep(POLL_MS, st);
+    }
+    if (st.detached) return;
+    log.info(
+      { sessionId, heldMs: Date.now() - start, reason: 'caller_speaking', ...callerFields(st) },
+      'PAUSE_HOLD_RELEASED'
+    );
+    return;
+  }
   const held: HeldReply = { stoppedAt: turn.stoppedAt, heldSince: start };
   const waitMs = (): number => waitNow(st, cfg, held, Date.now());
   let ms = waitMs();
-  while (ms > 0) {
+  while (!st.detached && ms > 0) {
     // eslint-disable-next-line no-await-in-loop -- polling the live session state
-    await sleep(Math.min(ms, POLL_MS));
+    await sleep(Math.min(ms, POLL_MS), st);
     held.stoppedAt = turn.stoppedAt;
     ms = waitMs();
   }
+  if (st.detached) return;
   const heldMs = Date.now() - start;
   const quietMs = Date.now() - turn.stoppedAt;
   st.releasedAt = Date.now();
@@ -332,11 +367,12 @@ function onCommit(st: HoldState, cfg: PauseHoldConfig, sessionId: string): void 
     hint?.action === 'hold_turn'
       ? Math.min(cfg.maxMs, Math.max(0, Math.round(hint.recommendedWaitMs)))
       : undefined;
+  const hesitant = hesitantCommit(st.words, leadMs, cfg);
   const hold =
     stop !== undefined &&
     (hint
-      ? hint.action === 'hold_turn' && (eotSilenceMs ?? 0) > 0
-      : hesitantCommit(st.words, leadMs, cfg));
+      ? (hint.action === 'hold_turn' && (eotSilenceMs ?? 0) > 0) || (st.callerSpeaking && hesitant)
+      : hesitant);
   st.armed =
     hold && stop !== undefined
       ? {
@@ -367,7 +403,7 @@ function applyEotHintToState(
 ): void {
   st.eotHint = hint ?? undefined;
   if (!st.armed || !hint) return;
-  const release = hint.action === 'end_turn';
+  const release = hint.action === 'end_turn' && !st.callerSpeaking;
   st.armed.eotReleased = release;
   st.armed.eotSilenceMs = release
     ? 0
@@ -395,6 +431,8 @@ export function attachPauseHold(
     releasedAt: undefined,
     caller: phone,
     phone: phoneHoldOn(phone, env),
+    detached: false,
+    waiters: new Set(),
   };
   const onTranscript = (ev: unknown): void => {
     const text = ((ev as { transcript?: string } | undefined)?.transcript ?? '').trim();
@@ -451,6 +489,9 @@ export function attachPauseHold(
   ];
   for (const [event, handler] of handlers) session.on(event, handler);
   return () => {
+    st.detached = true;
+    for (const wake of [...st.waiters]) wake();
+    st.waiters.clear();
     if (gates.get(sessionId) === gate) gates.delete(sessionId);
     for (const [event, handler] of handlers) session.off(event, handler);
   };
