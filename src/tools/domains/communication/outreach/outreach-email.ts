@@ -23,7 +23,7 @@ import {
   sendAsUser,
   type GmailSendOutcome,
 } from '../../../../services/identity/gmail-send-as-user.js';
-import { sendEmail } from '../../../../services/outreach/delivery/email-delivery.js';
+import { sendGatedEmail } from '../../../../services/gated-outbound.js';
 import { createLogger } from '../../../../utils/safe-logger.js';
 import type { OutreachResult } from './unified-outreach.js';
 
@@ -101,7 +101,7 @@ export async function sendOutreachEmail(e: OutreachEmail): Promise<OutreachResul
   } else {
     const { userId, personaId, outreachId, subject } = e;
     const to = contact.email;
-    sent = await sendEmail({ to, subject, body: message, personaId, userId, outreachId });
+    sent = await sendGatedEmail({ to, subject, body: message, personaId, userId, outreachId });
   }
   if (!sent.success) return { ...result, success: false, error: sent.error || 'Email failed.' };
   const how = e.from === 'gmail' ? ' from your Gmail' : '';

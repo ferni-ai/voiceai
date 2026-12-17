@@ -4,7 +4,7 @@
 # ==============================================================================
 # Stage 1: Training environment
 # ==============================================================================
-FROM nvidia/cuda:12.1-cudnn8-runtime-ubuntu22.04 AS trainer
+FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04@sha256:f4d8e1264366940438f0353da6f289c7bef069d993d111f8106086ccd18c4a30 AS trainer
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -43,7 +43,7 @@ CMD ["python3", "train.py", "--help"]
 # ==============================================================================
 # Stage 2: Export environment (CPU-only, smaller)
 # ==============================================================================
-FROM python:3.10-slim AS exporter
+FROM python:3.10-slim@sha256:6ff506466f8b1e981719b468cc0023b8ef000b983cdec0eafe119d01f379e31d AS exporter
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
@@ -66,7 +66,7 @@ CMD ["python3", "export_onnx.py", "--help"]
 # ==============================================================================
 # Stage 3: Inference test environment
 # ==============================================================================
-FROM python:3.10-slim AS inference
+FROM python:3.10-slim@sha256:6ff506466f8b1e981719b468cc0023b8ef000b983cdec0eafe119d01f379e31d AS inference
 
 ENV PYTHONUNBUFFERED=1
 

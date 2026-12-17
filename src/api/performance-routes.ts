@@ -23,15 +23,17 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import { z } from 'zod';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
 import { perfInstrumentation } from '../services/performance-instrumentation.js';
+import {
+  handlePerformanceTurns,
+  handlePerformanceVoiceDashboard,
+} from './performance-voice-handlers.js';
 import { getLoadedDomains, isDomainLoaded } from '../tools/index.js';
 
 // Voice agent performance metrics (via services layer to avoid architecture violation)
 import {
-  getGlobalPerformanceSummary,
-  PERFORMANCE_THRESHOLDS,
   getToolCacheMetrics,
   getSpeculativeTTSMetrics,
   getReliabilityDashboard,
@@ -100,8 +102,8 @@ export async function handlePerformanceRoutes(
     return true;
   }
 
-  // All performance routes require auth (allow dev mode)
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // All performance routes require admin auth
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   // Get the path after the base path
@@ -271,16 +273,9 @@ export async function handlePerformanceRoutes(
       return true;
     }
 
-    // ========================================================================
     // VOICE AGENT TURN PROFILING METRICS
-    // ========================================================================
     if (subPath === '/turns' && method === 'GET') {
-      const turnMetrics = getGlobalPerformanceSummary();
-      sendJSON(res, {
-        ...turnMetrics,
-        thresholds: PERFORMANCE_THRESHOLDS,
-      });
-      return true;
+      return await handlePerformanceTurns(res);
     }
 
     // ========================================================================
@@ -320,64 +315,9 @@ export async function handlePerformanceRoutes(
       return true;
     }
 
-    // ========================================================================
     // COMBINED VOICE AGENT DASHBOARD
-    // ========================================================================
     if (subPath === '/voice-dashboard' && method === 'GET') {
-      const turnMetrics = getGlobalPerformanceSummary();
-      const toolCache = getToolCacheMetrics();
-      const tts = getSpeculativeTTSMetrics();
-      const reliability = getReliabilityDashboard();
-      const triggers = getTriggerAnalytics();
-      const semanticTriggers = getSemanticAnalytics();
-
-      sendJSON(res, {
-        summary: {
-          avgTurnMs: turnMetrics.avgTurnMs,
-          slowTurnPercentage: turnMetrics.slowTurnPercentage,
-          toolCacheHitRate:
-            toolCache.hits + toolCache.misses > 0
-              ? `${((toolCache.hits / (toolCache.hits + toolCache.misses)) * 100).toFixed(1)}%`
-              : 'N/A',
-          ttsCacheHitRate:
-            tts.totalRequests > 0
-              ? `${(((tts.cacheHits + tts.speculativeHits) / tts.totalRequests) * 100).toFixed(1)}%`
-              : 'N/A',
-          totalEstimatedSavingsMs: toolCache.totalSavedMs + tts.savedLatencyMs,
-          toolSuccessRate: reliability.summary.overallSuccessRate,
-          openCircuits: reliability.summary.openCircuits,
-          // Trigger metrics (pattern matching)
-          triggersChecked: triggers.summary.totalChecked,
-          triggersMatched: triggers.summary.totalMatched,
-          triggersFired: triggers.summary.totalFired,
-          triggerMatchRate: `${(triggers.summary.matchRate * 100).toFixed(1)}%`,
-          triggerFireRate: `${(triggers.summary.fireRate * 100).toFixed(1)}%`,
-          // Semantic trigger metrics (Phase 1)
-          semanticHybridMatches: semanticTriggers.totalHybridMatches,
-          semanticAvgScore: semanticTriggers.averageSemanticScore.toFixed(3),
-          semanticAvgProcessingMs: semanticTriggers.averageProcessingMs.toFixed(2),
-        },
-        turns: turnMetrics,
-        toolCache,
-        speculativeTts: tts,
-        reliability: reliability.summary,
-        triggers: {
-          summary: triggers.summary,
-          topTriggers: triggers.byTrigger.slice(0, 5),
-          topBuilders: triggers.byBuilder.slice(0, 5),
-          // Semantic matching summary
-          semantic: {
-            hybridMatches: semanticTriggers.totalHybridMatches,
-            semanticOnly: semanticTriggers.totalSemanticOnly,
-            patternOnly: semanticTriggers.totalPatternOnly,
-            avgSemanticScore: semanticTriggers.averageSemanticScore.toFixed(3),
-            avgPatternScore: semanticTriggers.averagePatternScore.toFixed(3),
-            avgProcessingMs: semanticTriggers.averageProcessingMs.toFixed(2),
-          },
-        },
-        thresholds: PERFORMANCE_THRESHOLDS,
-      });
-      return true;
+      return await handlePerformanceVoiceDashboard(res);
     }
 
     // ========================================================================
