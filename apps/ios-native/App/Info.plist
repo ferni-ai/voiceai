@@ -56,6 +56,8 @@
 	<string>$(IOS_SENSOR_PACK)</string>
 	<key>FerniEmotionalHaptics</key>
 	<string>$(IOS_EMOTIONAL_HAPTICS)</string>
+	<key>FerniConnectChip</key>
+	<string>$(IOS_CONNECT_CHIP)</string>
 	<key>GIDClientID</key>
 	<string>1031920444452-rgi4043g7hddgf4lqhargcl2j6cuc8tr.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

@@ -6,8 +6,11 @@ import Foundation
 /// (in addition to `CallFeedback` / `EmotionalHapticsGate` fail-closed gating).
 extension CallSession {
     func emitEmotionalSignal(from json: [String: Any]) {
-        guard !CrisisMarker.latestCallHadCrisis,
-              let signal = EmotionalSignalMapper.signal(from: json) else { return }
+        if CrisisMarker.latestCallHadCrisis || (json["type"] as? String) == "connect_invite" {
+            onConnectInvite?(json)
+            return
+        }
+        guard let signal = EmotionalSignalMapper.signal(from: json) else { return }
         onEmotionalSignal?(signal)
     }
 

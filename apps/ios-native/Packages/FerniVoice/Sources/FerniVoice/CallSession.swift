@@ -80,13 +80,13 @@ public final class CallSession {
     private var agentHere = false
     private var callTask: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
-    /// IOS_LOCAL_DUCK: Ferni ducks the moment the caller starts talking.
-    /// Off, nothing below measures the mic or touches Ferni's volume.
+    /// IOS_LOCAL_DUCK: duck Ferni on speech onset (off = no mic metering or volume changes).
     private let localDuck: Bool
     private let duckTuning: LocalDuckController.Tuning
     private var duck: LocalDuckDriver?
     private var ducksThisCall = 0
     public var onEmotionalSignal: (@MainActor (EmotionalSignal) -> Void)?
+    public var onConnectInvite: (@MainActor ([String: Any]) -> Void)?
     var inWhisperRegister = false
     private let log = Logger(subsystem: "com.sethdford.ferni", category: "call")
 

@@ -100,6 +100,8 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let connectInvite = ConnectInviteController()
+    var connectSheetURL: IdentifiableURL?
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
@@ -343,6 +345,8 @@ final class AppModel {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        connectInvite.resetForCall()
+        connectSheetURL = nil
         team.reset()
         call.forgetPerson()
     }
@@ -411,6 +415,10 @@ final class AppModel {
         feedback.isSomeoneSpeaking = { [call] in (call.avatar.pose == .speaking, call.isUserSpeaking) }
         call.onEmotionalSignal = { [feedback] signal in
             feedback.playEmotional(signal.trigger, explicitGroundingOptIn: signal.explicitGroundingOptIn)
+        }
+        call.onConnectInvite = { [connectInvite] json in
+            guard ConnectChipFlag.isOn() else { return }
+            connectInvite.receive(json: json, hadCrisis: CrisisMarker.latestCallHadCrisis)
         }
         installSystemHandlers()
         Self.shared = self

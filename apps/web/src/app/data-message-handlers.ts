@@ -43,6 +43,10 @@ import {
 } from '../services/index.js';
 import { handleVoiceEventDataMessage } from '../services/voice-events.service.js';
 import { smartPromptTracker } from '../services/roadmap.service.js';
+import {
+  clearConnectInviteOnCrisisOrEnd,
+  handleConnectInviteMessage,
+} from '../ui/connect-invite-chip.ui.js';
 import { setWrappingUp } from '../state/app.state.js';
 import { handleAgentAckMessage } from './agent-ack-handlers.js';
 import { handleMomentMessage } from './moment-messages.js';
@@ -391,30 +395,25 @@ export function handleDataMessage(message: DataMessage): void {
       break;
 
     case 'crisis_detected':
+      clearConnectInviteOnCrisisOrEnd();
       handleCrisisDetected(message);
       break;
-
+    case 'connect_invite':
+      handleConnectInviteMessage(message as Record<string, unknown>);
+      break;
     case 'emotional_intervention':
       handleEmotionalIntervention(message);
       break;
-
     case 'breath_sync':
-      // 🫁 Ferni EQ: Breath sync quality from backend for avatar breathing animation
       handleBreathSync(message as BreathSyncEvent);
       break;
-
     case 'breathing_exercise':
       handleBreathingExercise(message);
       break;
-
     case 'cinematic_experience':
-      // 🌟 Cinematic Experience: Full-screen visual moments (Winter Solstice, etc.)
       handleCinematicExperience(message as CinematicExperienceEvent);
       break;
-
     case 'humanization_signal':
-      // 🚀 BETTER THAN HUMAN: Emotion signals from backend for EQ responses
-      // This is the CRITICAL bridge between backend emotion analysis and frontend avatar
       handleHumanizationSignal(message as HumanizationSignalEvent);
       break;
 
