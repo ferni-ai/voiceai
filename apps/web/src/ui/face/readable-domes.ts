@@ -18,6 +18,7 @@
  * so poses still blend number by number.
  */
 
+import { CRISIS_CALM_FACES } from '../../config/crisis-faces.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { DOME_POSES, quadraticHalves, type DomeCurve, type DomePose } from './dome-poses.js';
 
@@ -31,7 +32,11 @@ interface Caps {
 }
 
 const even = (depth: number): DomeCurve => quadraticHalves(depth, depth, depth);
-const caps = (family: CapFamily, top: DomeCurve, bottom: DomeCurve): Caps => ({ family, top, bottom });
+const caps = (family: CapFamily, top: DomeCurve, bottom: DomeCurve): Caps => ({
+  family,
+  top,
+  bottom,
+});
 
 const open = (depth: number): Caps => caps('open', even(depth), even(depth));
 const soft = (top: number, bottom: number): Caps => caps('soft', even(top), even(bottom));
@@ -47,7 +52,13 @@ const droop = (top: number, bottom = 0): Caps =>
   caps('droop', [top, top * 0.7, top * 0.3, top * 0.7, top], even(bottom));
 const knit = (top: number, bottom: DomeCurve = even(0)): Caps =>
   caps('knit', [top * 0.2, top * 0.6, top, top * 0.6, top * 0.2], bottom);
-const cheeks = (lift: number): DomeCurve => [lift * 1.15, lift * 0.85, lift * 0.4, lift * 0.85, lift * 1.15];
+const cheeks = (lift: number): DomeCurve => [
+  lift * 1.15,
+  lift * 0.85,
+  lift * 0.4,
+  lift * 0.85,
+  lift * 1.15,
+];
 const smile = (top: number, lift: number): Caps => caps('smile', even(top), cheeks(lift));
 
 /** Each expression's family and shape (the 2026-12-12 sheet, numbers as drawn there). */
@@ -94,12 +105,19 @@ export const READABLE_CAPS: Readonly<Record<Expression, Caps>> = {
   celebrating: smile(11, 23),
 };
 
+/**
+ * The faces the crisis hold may show keep today's shapes, so turning the switch
+ * on changes nothing anyone in crisis sees. Changing them is the owner's call.
+ */
+const keepsTodaysShape = new Set<string>(CRISIS_CALM_FACES);
+
 function withDomes(expression: Expression): DomePose {
+  if (keepsTodaysShape.has(expression)) return DOME_POSES[expression];
   const { top, bottom } = READABLE_CAPS[expression];
   return { ...DOME_POSES[expression], top, bottom };
 }
 
-/** DOME_POSES with each expression's shape replaced by its family's. */
+/** DOME_POSES with each expression's shape replaced by its family's, except the crisis-calm faces. */
 export const READABLE_DOME_POSES = Object.fromEntries(
   (Object.keys(DOME_POSES) as Expression[]).map((expression) => [expression, withDomes(expression)])
 ) as Readonly<Record<Expression, DomePose>>;

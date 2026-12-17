@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('isMotionFlagOn', () => {
-  it('knows exactly the 14 switches', () => {
+  it('knows exactly the switches in its table', () => {
     expect(Object.keys(MOTION_FLAG_KEYS).sort()).toEqual([...FLAGS].sort());
   });
 
@@ -105,7 +105,7 @@ describe('isMotionFlagOn', () => {
 });
 
 describe('motion switch overrides', () => {
-  it('lists the 14 switches in table order', () => {
+  it('lists the switches in table order', () => {
     expect([...MOTION_FLAGS]).toEqual(FLAGS);
   });
 

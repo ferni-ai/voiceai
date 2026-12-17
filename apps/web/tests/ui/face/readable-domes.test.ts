@@ -4,9 +4,15 @@
  * dimples and sparkle, and the same two-cubic form so every pose still blends.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CRISIS_CALM_FACES } from '../../../src/config/crisis-faces.js';
 import { MOTION_FLAG_KEYS } from '../../../src/config/motion-flags.js';
-import { DOME_POSES, domePaths, type DomeCurve, type DomePose } from '../../../src/ui/face/dome-poses.js';
+import {
+  DOME_POSES,
+  domePaths,
+  type DomeCurve,
+  type DomePose,
+} from '../../../src/ui/face/dome-poses.js';
 import {
   READABLE_CAPS,
   READABLE_DOME_POSES,
@@ -20,7 +26,9 @@ function capY(curve: DomeCurve, x: number, edge: 0 | 100): number {
   const half = x <= 50 ? [edge, p1, p2, m] : [m, p3, p4, edge];
   const t = x <= 50 ? x / 50 : (x - 50) / 50;
   const u = 1 - t;
-  return u * u * u * half[0] + 3 * u * u * t * half[1] + 3 * u * t * t * half[2] + t * t * t * half[3];
+  return (
+    u * u * u * half[0] + 3 * u * u * t * half[1] + 3 * u * t * t * half[2] + t * t * t * half[3]
+  );
 }
 
 /** The visible silhouette: cap edges clipped to the head (a negative pull is outside it). */
@@ -34,7 +42,8 @@ function silhouette(pose: Pick<DomePose, 'top' | 'bottom'>): number[] {
 
 /** 3 viewBox units is about 2px on a 64px head: below that two faces read as the same. */
 const READABLE_GAP = 3;
-const differ = (a: number[], b: number[]): boolean => a.some((v, i) => Math.abs(v - (b[i] ?? v)) >= READABLE_GAP);
+const differ = (a: number[], b: number[]): boolean =>
+  a.some((v, i) => Math.abs(v - (b[i] ?? v)) >= READABLE_GAP);
 
 /** How many faces a viewer can tell apart: greedy groups of poses within READABLE_GAP of a group's first. */
 function distinctFaces(table: Readonly<Record<string, Pick<DomePose, 'top' | 'bottom'>>>): number {
@@ -58,7 +67,15 @@ describe('readable cap families', () => {
 
   it('uses all 7 families', () => {
     const families = new Set(Object.values(READABLE_CAPS).map((c) => c.family));
-    expect([...families].sort()).toEqual(['droop', 'heavy', 'knit', 'open', 'smile', 'soft', 'tilt']);
+    expect([...families].sort()).toEqual([
+      'droop',
+      'heavy',
+      'knit',
+      'open',
+      'smile',
+      'soft',
+      'tilt',
+    ]);
   });
 
   it('any two poses from different families differ by about 2px at 64px', () => {
@@ -88,7 +105,8 @@ describe('readable cap families', () => {
   });
 
   it('tilt is lower on one side, droop lifts at the centre, knit dips at the centre, smile lifts the cheeks', () => {
-    const top = (name: keyof typeof READABLE_CAPS, x: number): number => capY(READABLE_CAPS[name].top, x, 0);
+    const top = (name: keyof typeof READABLE_CAPS, x: number): number =>
+      capY(READABLE_CAPS[name].top, x, 0);
     const bottom = (name: keyof typeof READABLE_CAPS, x: number): number =>
       capY(READABLE_CAPS[name].bottom, x, 100);
     expect(top('curious', 75) - top('curious', 25)).toBeGreaterThan(READABLE_GAP);
@@ -128,5 +146,52 @@ describe('readableCaps switch', () => {
   it('on: the readable families', () => {
     localStorage.setItem(MOTION_FLAG_KEYS.readableCaps, 'true');
     expect(activeDomePoses()).toBe(READABLE_DOME_POSES);
+  });
+
+  it('turns on from its own override key, ferni:readable-caps', () => {
+    localStorage.setItem('ferni:readable-caps', 'on');
+    expect(activeDomePoses()).toBe(READABLE_DOME_POSES);
+  });
+
+  it('turns on from its own build value, VITE_READABLE_CAPS', () => {
+    vi.stubEnv('VITE_READABLE_CAPS', 'true');
+    try {
+      expect(activeDomePoses()).toBe(READABLE_DOME_POSES);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('the face draws from the readable families when on, and from today’s domes when off', async () => {
+    document.body.innerHTML = '<div id="coach"><div id="coachAvatar"></div></div>';
+    const { gsap } = await import('gsap');
+    (window as unknown as { gsap: typeof gsap }).gsap = gsap;
+    const face = await import('../../../src/ui/ferni-expressions.ui.js');
+    face.initFerniExpressions();
+    localStorage.setItem(MOTION_FLAG_KEYS.readableCaps, 'on');
+    face.setExpression('curious', 0);
+    expect(face.getLidBasePaths()).toEqual(domePaths(READABLE_DOME_POSES.curious));
+    localStorage.removeItem(MOTION_FLAG_KEYS.readableCaps);
+    face.setExpression('sad', 0);
+    expect(face.getLidBasePaths()).toEqual(domePaths(DOME_POSES.sad));
+  });
+});
+
+describe('readable caps under the crisis hold', () => {
+  it('every face the crisis hold may show keeps today’s shape exactly', () => {
+    for (const face of CRISIS_CALM_FACES) {
+      expect(READABLE_DOME_POSES[face], face).toEqual(DOME_POSES[face]);
+    }
+  });
+
+  it('the other faces do change shape', () => {
+    const calm = new Set<string>(CRISIS_CALM_FACES);
+    const changed = Object.keys(DOME_POSES).filter(
+      (face) =>
+        !calm.has(face) &&
+        JSON.stringify(READABLE_DOME_POSES[face as keyof typeof DOME_POSES]) !==
+          JSON.stringify(DOME_POSES[face as keyof typeof DOME_POSES])
+    );
+    expect(changed.length).toBeGreaterThanOrEqual(30);
   });
 });
