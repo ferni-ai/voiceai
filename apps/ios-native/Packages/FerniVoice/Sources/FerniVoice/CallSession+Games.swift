@@ -1,5 +1,6 @@
 import FerniKit
 import Foundation
+import os
 
 /// LiveKit data-channel payload to launch a voice or reflection game with Ferni.
 /// Matches the exact wire contract in `apps/web/src/ui/game-picker.ui.ts`.
@@ -10,13 +11,7 @@ public struct VoiceGameStartPayload: Codable, Equatable, Sendable {
     public let requestId: String
     public let timestamp: Int64
 
-    public init(
-        gameID: String,
-        category: PlayGame.Category,
-        isTextGame: Bool,
-        requestID: String,
-        timestampMs: Int64
-    ) {
+    public init(gameID: String, category: PlayGame.Category, isTextGame: Bool, requestID: String, timestampMs: Int64) {
         self.type = isTextGame ? "text_game_start_request" : "game_start_request"
         self.gameType = gameID
         self.gameCategory = category.rawValue
@@ -60,6 +55,8 @@ public extension CallSession {
             try await activeRoom.send(data)
             return true
         } catch {
+            Logger(subsystem: "com.sethdford.ferni", category: "call")
+                .error("Game start not sent: \(error.localizedDescription, privacy: .public)")
             return false
         }
     }

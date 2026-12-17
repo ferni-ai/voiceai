@@ -62,18 +62,18 @@ public struct PlayGame: Identifiable, Equatable, Codable, Sendable {
 }
 
 /// Summary stats from `GET /api/games/stats`.
+/// Omits `lastPlayed` intentionally because Firestore may serialize `playedAt` as a Timestamp object.
 public struct PlayGameStats: Equatable, Codable, Sendable {
     public let gamesPlayed: Int
     public let totalScore: Int
     public let currentStreak: Int
     public let bestStreak: Int
     public let favoriteGame: String?
-    public let lastPlayed: String?
 
-    public init(gamesPlayed: Int = 0, totalScore: Int = 0, currentStreak: Int = 0, bestStreak: Int = 0, favoriteGame: String? = nil, lastPlayed: String? = nil) {
+    public init(gamesPlayed: Int = 0, totalScore: Int = 0, currentStreak: Int = 0, bestStreak: Int = 0, favoriteGame: String? = nil) {
         self.gamesPlayed = gamesPlayed; self.totalScore = totalScore
         self.currentStreak = currentStreak; self.bestStreak = bestStreak
-        self.favoriteGame = favoriteGame; self.lastPlayed = lastPlayed
+        self.favoriteGame = favoriteGame
     }
 }
 
@@ -133,7 +133,6 @@ public final class PlayArcadeStore {
         self.todayISO = todayISO
     }
 
-    /// Loads games, stats, rituals, and milestones independently so a partial error keeps loaded sections usable.
     public func refresh() async {
         let token = generation
         isLoading = true
@@ -153,17 +152,18 @@ public final class PlayArcadeStore {
         if let loadedMilestones { milestones = loadedMilestones }
     }
 
-    /// Completes a known daily ritual via `POST /api/rituals/:id/complete` and updates local state.
     @discardableResult
     public func completeRitual(id: String) async -> Bool {
         let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
-              let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return false }
+              trimmed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
+            return false
+        }
         let token = generation
         struct EmptyBody: Encodable, Sendable {}
-        struct CompleteResponse: Decodable { let success: Bool?; let streak: Int? }
+        struct CompleteResponse: Decodable, Sendable { let success: Bool?; let streak: Int? }
         do {
-            let data = try await api.data("api/rituals/\(encoded)/complete", method: "POST", json: EmptyBody())
+            let data = try await api.data("/api/rituals/\(trimmed)/complete", method: "POST", json: EmptyBody())
             guard generation == token else { return false }
             let decoded = try? JSONDecoder().decode(CompleteResponse.self, from: data)
             if let idx = rituals.firstIndex(where: { $0.id == trimmed }) {
@@ -178,7 +178,6 @@ public final class PlayArcadeStore {
         }
     }
 
-    /// Clears all per-user data and invalidates any in-flight requests (sign-out / account switch).
     public func reset() {
         generation += 1
         games = PlayGame.curatedCatalog
@@ -192,34 +191,34 @@ public final class PlayArcadeStore {
     }
 
     private func fetchGames() async -> [PlayGame]? {
-        struct Res: Decodable { let games: [PlayGame]? }
-        return (try? await api.data("api/games")).flatMap { try? JSONDecoder().decode(Res.self, from: $0).games }
+        struct Res: Decodable, Sendable { let games: [PlayGame]? }
+        return (try? await api.data("/api/games")).flatMap { try? JSONDecoder().decode(Res.self, from: $0).games }
     }
 
     private func fetchStats() async -> PlayGameStats? {
-        struct Res: Decodable { let stats: PlayGameStats? }
-        return (try? await api.data("api/games/stats")).flatMap { try? JSONDecoder().decode(Res.self, from: $0).stats }
+        struct Res: Decodable, Sendable { let stats: PlayGameStats? }
+        return (try? await api.data("/api/games/stats")).flatMap { try? JSONDecoder().decode(Res.self, from: $0).stats }
     }
 
-    private struct RitualsResponse: Decodable {
-        struct StreakItem: Decodable { let ritualId: String; let currentStreak: Int?; let lastCompletedAt: String? }
-        struct RitualStats: Decodable { let totalRitualDays: Int?; let longestOverallStreak: Int? }
+    private struct RitualsResponse: Decodable, Sendable {
+        struct StreakItem: Decodable, Sendable { let ritualId: String; let currentStreak: Int?; let lastCompletedAt: String? }
+        struct RitualStats: Decodable, Sendable { let totalRitualDays: Int?; let longestOverallStreak: Int? }
         let streaks: [StreakItem]?
         let stats: RitualStats?
     }
 
     private func fetchRituals() async -> RitualsResponse? {
-        (try? await api.data("api/rituals")).flatMap { try? JSONDecoder().decode(RitualsResponse.self, from: $0) }
+        (try? await api.data("/api/rituals")).flatMap { try? JSONDecoder().decode(RitualsResponse.self, from: $0) }
     }
 
     private func fetchMilestones() async -> [PlayMilestone]? {
-        struct Res: Decodable { let milestones: [PlayMilestone]? }
-        return (try? await api.data("api/milestones")).flatMap { try? JSONDecoder().decode(Res.self, from: $0).milestones }
+        struct Res: Decodable, Sendable { let milestones: [PlayMilestone]? }
+        return (try? await api.data("/api/milestones")).flatMap { try? JSONDecoder().decode(Res.self, from: $0).milestones }
     }
 
     private func applyRituals(_ response: RitualsResponse) {
         let today = todayISO()
-        let byID = Dictionary(uniqueKeysWithValues: (response.streaks ?? []).map { ($0.ritualId, $0) })
+        let byID = Dictionary((response.streaks ?? []).map { ($0.ritualId, $0) }, uniquingKeysWith: { _, latest in latest })
         rituals = DailyRitualCard.defaults.map { card in
             var copy = card
             if let item = byID[card.id] {

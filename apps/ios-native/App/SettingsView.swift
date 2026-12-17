@@ -16,7 +16,7 @@ struct SettingsView: View {
             List {
                 if PlayArcadeFlag.isOn() {
                     Section {
-                        NavigationLink("Play & rituals") { PlayArcadeView() }
+                        NavigationLink("Play & rituals") { PlayArcadeView(onDismissSheet: { dismiss() }) }
                     }
                 }
                 Section {

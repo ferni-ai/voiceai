@@ -6,18 +6,29 @@ import XCTest
 /// Unit tests for LiveKit `CallSession.startGame` wire payloads and fail-closed guards (#5383).
 @MainActor
 final class GameStartPayloadTests: XCTestCase {
-    override func tearDown() {
+    private var defaultsSuite = ""
+
+    override func setUp() async throws {
         CrisisMarker.reset()
-        super.tearDown()
+        defaultsSuite = "ferni.test.games.\(UUID().uuidString)"
+    }
+
+    override func tearDown() async throws {
+        CrisisMarker.reset()
+        if !defaultsSuite.isEmpty {
+            UserDefaults(suiteName: defaultsSuite)?.removePersistentDomain(forName: defaultsSuite)
+        }
     }
 
     private func makeLiveSession() async -> (CallSession, CallSessionTests.FakeRoom) {
         let room = CallSessionTests.FakeRoom(agentOnConnect: ["lk.agent.state": "listening"])
         let audio = CallSessionTests.FakeAudio()
+        let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
         let session = CallSession(
-            fetchToken: { _ in CallToken(url: "wss://example.test", token: "tok", roomName: "r1") },
+            fetchToken: { _ in CallToken(token: "tok", url: "wss://example.test", room: "r1", agentDispatched: true) },
             makeRoom: { room },
-            audio: audio
+            audio: audio,
+            defaults: defaults
         )
         session.start(personaID: "ferni")
         for _ in 0..<40 where session.phase != .live {
@@ -28,7 +39,6 @@ final class GameStartPayloadTests: XCTestCase {
 
     func testMusicGameSendsGameStartRequestAndReflectionSendsTextGameStartRequest() async throws {
         let (session, room) = await makeLiveSession()
-        defer { Task { await session.end() } }
         XCTAssertEqual(session.phase, .live)
 
         let musicGame = PlayGame(id: "name-that-tune", name: "Name That Tune", description: "Guess songs.", category: .music)
@@ -48,30 +58,27 @@ final class GameStartPayloadTests: XCTestCase {
         let p2 = try JSONDecoder().decode(VoiceGameStartPayload.self, from: room.sent[1])
         XCTAssertEqual(p2, VoiceGameStartPayload(gameID: "one-word-checkin", category: .reflection, isTextGame: true, requestID: "req-2", timestampMs: 1_765_000_000_000))
         XCTAssertEqual(p2.type, "text_game_start_request")
+
+        await session.end()
     }
 
     func testStartGameFailsClosedWhenFlagOffInCrisisOrNotLive() async {
         let (session, room) = await makeLiveSession()
-        defer { Task { await session.end() } }
         let game = PlayGame(id: "20-questions", name: "20 Questions", description: "Guess.", category: .text)
 
-        // Flag off -> blocked.
         let flagOff = await session.startGame(game, enabled: false)
         XCTAssertFalse(flagOff)
         XCTAssertTrue(room.sent.isEmpty)
 
-        // Blank game ID -> blocked.
         let blank = await session.startGame(PlayGame(id: "   ", name: "", description: "", category: .text), enabled: true)
         XCTAssertFalse(blank)
         XCTAssertTrue(room.sent.isEmpty)
 
-        // Crisis active -> blocked.
         CrisisMarker.mark()
         let duringCrisis = await session.startGame(game, enabled: true)
         XCTAssertFalse(duringCrisis)
         XCTAssertTrue(room.sent.isEmpty)
 
-        // After call ends (not live) -> blocked even once crisis resets.
         await session.end()
         CrisisMarker.reset()
         let afterEnd = await session.startGame(game, enabled: true)

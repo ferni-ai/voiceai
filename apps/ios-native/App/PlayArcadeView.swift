@@ -12,17 +12,20 @@ struct PlayArcadeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
 
+    var onDismissSheet: (() -> Void)? = nil
+
     @State private var store: PlayArcadeStore?
     @State private var selectedCategory: PlayGame.Category = .music
     @State private var launchBanner: String?
     @State private var completingRitualID: String?
 
     private let progressStore = EchoDotsProgressStore()
+    private var isCrisisSuppressed: Bool { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FerniSpace.rest) {
-                if CrisisMarker.latestCallHadCrisis {
+                if isCrisisSuppressed {
                     calmSuppressedCard
                 } else {
                     if let launchBanner {
@@ -34,10 +37,8 @@ struct PlayArcadeView: View {
                             .overlay(RoundedRectangle(cornerRadius: FerniRadius.medium).stroke(FerniColor.border))
                     }
                     EchoDotsBoardView(
-                        uid: model.account.user?.uid,
-                        progressStore: progressStore,
-                        reduceMotion: reduceMotion,
-                        suppressed: CrisisMarker.latestCallHadCrisis
+                        uid: model.account.user?.uid, progressStore: progressStore,
+                        reduceMotion: reduceMotion, suppressed: isCrisisSuppressed
                     )
                     if let store {
                         ritualsSection(store: store)
@@ -52,7 +53,7 @@ struct PlayArcadeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.account.user?.uid) {
             if store == nil { store = PlayArcadeStore(api: model.api) } else { store?.reset() }
-            guard !CrisisMarker.latestCallHadCrisis else { return }
+            guard !isCrisisSuppressed else { return }
             await store?.refresh()
         }
     }
@@ -63,8 +64,7 @@ struct PlayArcadeView: View {
             Text("Playful games stay tucked away right after a heavy moment. Ferni is here whenever you'd like to talk quietly.")
                 .font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
         }
-        .padding(FerniSpace.rest)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(FerniSpace.rest).frame(maxWidth: .infinity, alignment: .leading)
         .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
         .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).stroke(FerniColor.border))
     }
@@ -121,8 +121,7 @@ struct PlayArcadeView: View {
                 Text("Music").tag(PlayGame.Category.music)
                 Text("Word & Play").tag(PlayGame.Category.text)
                 Text("Reflection").tag(PlayGame.Category.reflection)
-            }
-            .pickerStyle(.segmented)
+            }.pickerStyle(.segmented)
 
             ForEach(store.games.filter { $0.category == selectedCategory }) { game in
                 Button { Task { await play(game) } } label: {
@@ -132,20 +131,15 @@ struct PlayArcadeView: View {
                             Text(game.description).font(FerniType.footnote).foregroundStyle(FerniColor.textSecondary)
                                 .multilineTextAlignment(.leading)
                             HStack(spacing: FerniSpace.breath) {
-                                if let duration = game.duration {
-                                    Text(duration).font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
-                                }
-                                if let difficulty = game.difficulty {
-                                    Text(difficulty).font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
-                                }
+                                if let d = game.duration { Text(d).font(FerniType.caption).foregroundStyle(FerniColor.textMuted) }
+                                if let diff = game.difficulty { Text(diff).font(FerniType.caption).foregroundStyle(FerniColor.textMuted) }
                             }
                         }
                         Spacer()
                         Image(systemName: model.call.phase == .live ? "play.circle.fill" : "waveform")
                             .font(.title3).foregroundStyle(FerniColor.accent)
                     }
-                    .padding(FerniSpace.pause)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(FerniSpace.pause).frame(maxWidth: .infinity, alignment: .leading)
                     .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
                     .overlay(RoundedRectangle(cornerRadius: FerniRadius.medium).stroke(FerniColor.border))
                 }
@@ -158,23 +152,23 @@ struct PlayArcadeView: View {
     private func checkIn(ritual: DailyRitualCard, store: PlayArcadeStore) async {
         completingRitualID = ritual.id
         defer { completingRitualID = nil }
-        let ok = await store.completeRitual(id: ritual.id)
-        if ok, !reduceMotion, !CrisisMarker.latestCallHadCrisis {
+        if await store.completeRitual(id: ritual.id), !reduceMotion, !isCrisisSuppressed {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
     }
 
     private func play(_ game: PlayGame) async {
         if model.call.phase == .live {
-            let sent = await model.call.startGame(game)
-            launchBanner = sent ? "Asked Ferni to start \(game.name)." : "Couldn't start \(game.name) right now."
-            if sent { dismiss() }
+            if await model.call.startGame(game) { closeArcade() }
+            else { launchBanner = "Couldn't start \(game.name) right now." }
+        } else if !model.call.isActive {
+            closeArcade(); model.talk()
         } else {
-            launchBanner = "Starting a call with Ferni so you can play \(game.name)."
-            dismiss()
-            model.talk()
+            launchBanner = "Wait a moment for Ferni to join, then tap \(game.name) again."
         }
     }
+
+    private func closeArcade() { if let onDismissSheet { onDismissSheet() } else { dismiss() } }
 }
 
 /// Calm 2×2 botanical orb memory board backed by `EchoDotsEngine`.
@@ -198,30 +192,24 @@ private struct EchoDotsBoardView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Echo Dots").font(FerniType.section).foregroundStyle(FerniColor.textPrimary)
-                    Text("Round \(engine.round) · Best \(engine.bestStreak)")
-                        .font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
+                    Text("Round \(engine.round) · Best \(engine.bestStreak)").font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
                 }
                 Spacer()
                 Button(isPlayingPattern ? "Listening…" : "Replay") { replayPattern() }
-                    .font(FerniType.button).foregroundStyle(FerniColor.accent)
-                    .disabled(isPlayingPattern)
+                    .font(FerniType.button).foregroundStyle(FerniColor.accent).disabled(isPlayingPattern)
             }
             Text(statusText).font(FerniType.footnote).foregroundStyle(FerniColor.textSecondary)
-
             LazyVGrid(columns: columns, spacing: FerniSpace.pause) {
                 ForEach(EchoDotColor.allCases, id: \.self) { color in
                     let isLit = litColor == color
                     Button { handleTap(color) } label: {
                         RoundedRectangle(cornerRadius: FerniRadius.large)
-                            .fill(orbFill(for: color).opacity(isLit ? 1.0 : 0.72))
-                            .frame(height: 82)
+                            .fill(orbFill(for: color).opacity(isLit ? 1.0 : 0.88)).frame(height: 82)
                             .overlay(Text(color.label).font(FerniType.caption).foregroundStyle(Color.white))
                             .scaleEffect(isLit && !reduceMotion ? 1.05 : 1.0)
                             .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.7), value: isLit)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isPlayingPattern)
-                    .accessibilityLabel("\(color.label) orb")
+                    .buttonStyle(.plain).disabled(isPlayingPattern).accessibilityLabel("\(color.label) orb")
                 }
             }
         }
@@ -229,26 +217,26 @@ private struct EchoDotsBoardView: View {
         .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
         .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).stroke(FerniColor.border))
         .onAppear { engine = EchoDotsEngine(seed: UInt64.random(in: 1...UInt64.max), bestStreak: progressStore.bestStreak(for: uid)) }
-        .onChange(of: uid) { oldUID, nextUID in
-            if let oldUID, nextUID == nil { progressStore.forget(uid: oldUID) }
-            playbackTask?.cancel(); flashTask?.cancel()
-            isPlayingPattern = false; litColor = nil
+        .onChange(of: uid) { _, nextUID in
+            playbackTask?.cancel(); flashTask?.cancel(); isPlayingPattern = false; litColor = nil
             engine = EchoDotsEngine(seed: UInt64.random(in: 1...UInt64.max), bestStreak: progressStore.bestStreak(for: nextUID))
             statusText = "Tap Replay to see the gentle pattern, then echo it back."
         }
-        .onDisappear {
-            playbackTask?.cancel(); playbackTask = nil
-            flashTask?.cancel(); flashTask = nil
-        }
+        .onDisappear { playbackTask?.cancel(); playbackTask = nil; flashTask?.cancel(); flashTask = nil }
     }
 
-    private func replayPattern() {
+    private func replayPattern(leadPauseMs: Int = 0) {
         playbackTask?.cancel(); flashTask?.cancel()
         let sequence = engine.sequence
         isPlayingPattern = true
-        statusText = "Watch the pattern…"
+        if leadPauseMs == 0 { statusText = "Watch the pattern…" }
         playbackTask = Task { @MainActor in
             defer { litColor = nil; isPlayingPattern = false }
+            if leadPauseMs > 0 {
+                try? await Task.sleep(for: .milliseconds(leadPauseMs))
+                guard !Task.isCancelled else { return }
+                statusText = "Watch the pattern…"
+            }
             for step in sequence {
                 guard !Task.isCancelled else { return }
                 litColor = step
@@ -262,30 +250,28 @@ private struct EchoDotsBoardView: View {
 
     private func handleTap(_ color: EchoDotColor) {
         if !reduceMotion, !suppressed { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-        flashTask?.cancel()
-        litColor = color
+        flashTask?.cancel(); litColor = color
         flashTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(160))
             if !Task.isCancelled, litColor == color { litColor = nil }
         }
         switch engine.tap(color) {
-        case .matched(let step, let total):
-            statusText = "\(step) of \(total) matched."
+        case .matched(let step, let total): statusText = "\(step) of \(total) matched."
         case .roundCleared(let nextRound, _, let best):
             progressStore.recordBest(best, for: uid)
             statusText = "Lovely. Round \(nextRound) is ready."
-            replayPattern()
-        case .tryAgain(let round):
-            statusText = "No rush. Tap Replay to try round \(round) again."
+            replayPattern(leadPauseMs: 550)
+        case .tryAgain(let round): statusText = "No rush. Tap Replay to try round \(round) again."
         }
     }
 
+    /// High-contrast botanical tones (>= 4.5:1 against white labels in light and dark modes).
     private func orbFill(for color: EchoDotColor) -> Color {
         switch color {
-        case .sage: Color(red: 0.36, green: 0.54, blue: 0.42)
-        case .terracotta: Color(red: 0.78, green: 0.42, blue: 0.33)
-        case .amber: Color(red: 0.80, green: 0.58, blue: 0.24)
-        case .mist: Color(red: 0.40, green: 0.54, blue: 0.64)
+        case .sage: FerniColor.accent
+        case .terracotta: Color(red: 0.62, green: 0.25, blue: 0.18)
+        case .amber: Color(red: 0.55, green: 0.35, blue: 0.08)
+        case .mist: Color(red: 0.18, green: 0.32, blue: 0.40)
         }
     }
 }
