@@ -1,0 +1,262 @@
+/**
+ * Quality, PR, tools, API, FTIS, jobs, costs, voice, personal productivity, code, debug, integrations, release commands.
+ */
+
+import { handleCode } from './code-commands.js';
+import { handleCosts } from './costs-commands.js';
+import { handleDebug } from './debug-commands.js';
+import { handleFTIS, handleJobs } from './ftis-jobs-commands.js';
+import { handleIntegrations } from './integrations-commands.js';
+import {
+  handleApi,
+  handleCommands,
+  handlePR,
+  handleQuality,
+  handleTools,
+} from './quality-pr-commands.js';
+import { handleRelease } from './release-commands.js';
+import { type CliCommand } from './shared.js';
+import { handleVoice, handleVoices } from './voices-commands.js';
+
+export const DEV_COMMANDS: Record<string, CliCommand> = {
+  quality: {
+    name: 'Quality',
+    description: 'Run all quality checks',
+    icon: '✅',
+    handler: handleQuality,
+    subcommands: [
+      'all',
+      'quick',
+      'deep',
+      'typecheck',
+      'lint',
+      'test',
+      'audit',
+      'arch',
+      'dead-code',
+      'imports',
+      'cohesion',
+      'api-surface',
+      'complexity',
+      'naming',
+      'jsdoc',
+      'bundle',
+      'deps',
+    ],
+    examples: [
+      'ferni quality',
+      'ferni quality quick',
+      'ferni quality deep',
+      'ferni quality complexity',
+    ],
+  },
+  pr: {
+    name: 'PR',
+    description: 'Pull request workflow',
+    icon: '🔀',
+    handler: handlePR,
+    subcommands: ['create', 'check', 'list', 'view', 'merge'],
+    examples: ['ferni pr create', 'ferni pr check', 'ferni pr list'],
+  },
+  tools: {
+    name: 'Tools',
+    description: 'Manage and validate LLM tools (122+ domains)',
+    icon: '🔧',
+    handler: handleTools,
+    subcommands: ['list', 'exec', 'validate', 'generate-fixtures'],
+    examples: [
+      'ferni tools list --domain career',
+      'ferni tools exec trackJobApplication --params \'{"company": "Acme"}\'',
+      'ferni tools validate --all',
+    ],
+  },
+  commands: {
+    name: 'Commands',
+    description: 'Manage and validate persona commands (slash commands)',
+    icon: '💬',
+    handler: handleCommands,
+    subcommands: ['list', 'exec', 'validate'],
+    examples: [
+      'ferni commands list --persona ferni',
+      'ferni commands exec ferni/daily-check-in',
+      'ferni commands validate --all',
+    ],
+  },
+  routes: {
+    name: 'Routes',
+    description: 'List, call and validate API endpoints (200+ routes)',
+    icon: '🌐',
+    handler: handleApi,
+    subcommands: ['list', 'call', 'validate'],
+    examples: [
+      'ferni routes list',
+      'ferni routes list --category calendar',
+      'ferni routes call GET /api/health',
+      'ferni routes validate --all',
+    ],
+  },
+  ftis: {
+    name: 'FTIS',
+    description: 'Ferni Tool Intelligence System (ML-powered tool selection)',
+    icon: '🧠',
+    handler: handleFTIS,
+    subcommands: ['train', 'status', 'experiment'],
+    examples: [
+      'ferni ftis train',
+      'ferni ftis status',
+      'ferni ftis experiment create',
+      'ferni ftis experiment results',
+    ],
+  },
+  jobs: {
+    name: 'Jobs',
+    description: 'Scheduled job management',
+    icon: '⏰',
+    handler: handleJobs,
+    subcommands: ['list', 'status', 'run', 'history', 'logs'],
+    examples: ['ferni jobs list', 'ferni jobs status', 'ferni jobs run cleanup'],
+  },
+  costs: {
+    name: 'Costs',
+    description: 'Cloud cost tracking',
+    icon: '💰',
+    handler: handleCosts,
+    subcommands: ['summary', 'breakdown', 'forecast', 'alerts', 'optimize'],
+    examples: ['ferni costs summary', 'ferni costs breakdown', 'ferni costs forecast'],
+  },
+  voices: {
+    name: 'Voices',
+    description: 'Voice/TTS management',
+    icon: '🎤',
+    handler: handleVoices,
+    subcommands: ['list', 'preview', 'test', 'compare', 'validate', 'generate-samples'],
+    examples: [
+      'ferni voices list',
+      'ferni voices preview cartesia',
+      'ferni voices test',
+      'ferni voices generate-samples',
+    ],
+  },
+  voice: {
+    name: 'Voice',
+    description: 'Live voice conversation with Ferni',
+    icon: '🎙️',
+    handler: handleVoice,
+    subcommands: [],
+    examples: ['ferni voice', 'ferni voice --persona maya', 'ferni voice --debug'],
+  },
+  contacts: {
+    name: 'Contacts',
+    description: 'Manage contacts and relationships',
+    icon: '👥',
+    script: 'apps/cli/src/commands/contacts/contacts.ts',
+    subcommands: ['list', 'search', 'show', 'groups', 'needing-attention'],
+    examples: [
+      'ferni contacts list',
+      'ferni contacts search "Sam"',
+      'ferni contacts show "Jordan"',
+      'ferni contacts needing-attention',
+    ],
+  },
+  schedule: {
+    name: 'Schedule',
+    description: 'Schedule calls, messages, and reminders',
+    icon: '📅',
+    script: 'apps/cli/src/commands/scheduled/scheduled.ts',
+    subcommands: ['call', 'message', 'reminder', 'list', 'cancel'],
+    examples: [
+      'ferni schedule call "Jordan" "tomorrow 3pm" --reason "birthday"',
+      'ferni schedule message "Sam" "8am" --message "Good morning!"',
+      'ferni schedule reminder "Take vitamins" "every day 9am"',
+      'ferni schedule list',
+    ],
+  },
+  email: {
+    name: 'Email',
+    description: 'Email intelligence and follow-ups',
+    icon: '📧',
+    script: 'apps/cli/src/commands/email/email.ts',
+    subcommands: ['summary', 'followups', 'important', 'unread', 'from', 'search'],
+    examples: [
+      'ferni email summary',
+      'ferni email followups',
+      'ferni email important',
+      'ferni email from "John"',
+    ],
+  },
+  family: {
+    name: 'Family',
+    description: 'Family check-ins and wellness',
+    icon: '👨‍👩‍👧‍👦',
+    script: 'apps/cli/src/commands/family/family.ts',
+    subcommands: ['checkin', 'status', 'summary', 'message', 'members'],
+    examples: [
+      'ferni family checkin',
+      'ferni family status',
+      'ferni family summary',
+      'ferni family message "Sam" "Hi!"',
+    ],
+  },
+  brain: {
+    name: 'Brain',
+    description: "Search and manage Ferni's memory of you",
+    icon: '🧠',
+    script: 'apps/cli/src/commands/memory/memory.ts',
+    subcommands: ['summary', 'search', 'about', 'remember', 'insights', 'stats', 'recent'],
+    examples: [
+      'ferni brain',
+      'ferni brain search "favorite restaurant"',
+      'ferni brain about "Jordan"',
+      'ferni brain remember "My dog is named Max"',
+    ],
+  },
+  memory: {
+    name: 'Memory',
+    description: 'Alias for brain command',
+    icon: '🧠',
+    script: 'apps/cli/src/commands/memory/memory.ts',
+    subcommands: ['summary', 'search', 'about', 'remember', 'insights', 'stats', 'recent'],
+    examples: ['ferni memory search "birthday"'],
+  },
+  code: {
+    name: 'Code',
+    description: 'Voice-driven coding with Ferni + Claude Code (auto-starts services)',
+    icon: '💻',
+    handler: handleCode,
+    subcommands: [],
+    examples: [
+      'ferni code                  # Start voice coding (auto-starts UI server & agent)',
+      'ferni code --dir ./myproject',
+      'ferni code --debug          # Show MCP events and transcriptions',
+      'ferni code --cloud          # Use production services',
+    ],
+  },
+  debug: {
+    name: 'Debug',
+    description: 'Troubleshooting workflows',
+    icon: '🐛',
+    handler: handleDebug,
+    subcommands: ['capture', 'logs', 'errors', 'health', 'env', 'network', 'voice'],
+    examples: [
+      'ferni debug voice "How are you?"',
+      'ferni debug voice --interactive',
+      'ferni debug voice --persona maya --play "Tell me about habits"',
+    ],
+  },
+  integrations: {
+    name: 'Integrations',
+    description: 'Third-party API health checks',
+    icon: '🔗',
+    handler: handleIntegrations,
+    subcommands: ['check', 'livekit', 'cartesia', 'gemini', 'stripe', 'firebase', 'all'],
+    examples: ['ferni integrations check', 'ferni integrations all', 'ferni integrations livekit'],
+  },
+  release: {
+    name: 'Release',
+    description: 'Release management workflow',
+    icon: '📦',
+    handler: handleRelease,
+    subcommands: ['create', 'changelog', 'tag', 'notes', 'status', 'history'],
+    examples: ['ferni release create v1.2.0', 'ferni release changelog', 'ferni release notes'],
+  },
+};

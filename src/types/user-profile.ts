@@ -53,12 +53,12 @@ export interface VoiceSketch {
 /**
  * Communication style learned from user interactions
  */
-export type CommunicationStyle = 'formal' | 'casual' | 'playful' | 'mixed';
+type CommunicationStyle = 'formal' | 'casual' | 'playful' | 'mixed';
 
 /**
  * User's preferred speaking pace (words per minute buckets)
  */
-export type SpeakingPace = 'slow' | 'moderate' | 'fast';
+type SpeakingPace = 'slow' | 'moderate' | 'fast';
 
 /**
  * Emotional patterns observed over time
@@ -133,7 +133,7 @@ export interface ConversationSummary {
 /**
  * User's risk tolerance profile
  */
-export interface RiskProfile {
+interface RiskProfile {
   tolerance: 'conservative' | 'moderate' | 'aggressive' | 'unknown';
   confidence: number; // 0-1, how confident we are in this assessment
   assessedAt: Date;
@@ -193,7 +193,7 @@ export interface InvestmentEvent {
 /**
  * Primary financial concern
  */
-export type PrimaryConcern =
+type PrimaryConcern =
   | 'retirement'
   | 'savings'
   | 'debt'
@@ -219,7 +219,7 @@ export type LifeStage =
 /**
  * Significant life event (for Jordan's Life's Firsts coordination)
  */
-export interface LifeEvent {
+interface LifeEvent {
   id: string;
   type:
     | 'wedding'
@@ -271,12 +271,12 @@ export interface LifeEvent {
 /**
  * Verbosity preference
  */
-export type VerbosityPreference = 'concise' | 'balanced' | 'storytelling';
+type VerbosityPreference = 'concise' | 'balanced' | 'storytelling';
 
 /**
  * Investment account types
  */
-export interface InvestmentAccount {
+interface InvestmentAccount {
   type: '401k' | 'IRA' | 'Roth IRA' | 'Brokerage' | 'HSA' | 'Other';
   hasAccount: boolean;
 }
@@ -284,7 +284,7 @@ export interface InvestmentAccount {
 /**
  * User's current financial situation
  */
-export interface FinancialSituation {
+interface FinancialSituation {
   hasEmergencyFund: boolean;
   hasDebt: boolean;
   debtTypes?: string[];
@@ -296,7 +296,7 @@ export interface FinancialSituation {
 /**
  * User preferences for personalization
  */
-export interface UserPreferences {
+interface UserPreferences {
   verbosity: VerbosityPreference;
   topicsToAvoid: string[];
   preferredGreeting?: string;
@@ -367,7 +367,7 @@ export interface MusicMemory {
 // ============================================================================
 
 /** Stats for a specific game type */
-export interface GameTypeStats {
+interface GameTypeStats {
   /** Total games played */
   gamesPlayed: number;
   /** All-time high score */

@@ -698,7 +698,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 2710;
+				LastUpgradeCheck = 2660;
 				TargetAttributes = {
 					0B1471D34045210A2BB3458C = {
 						DevelopmentTeam = XT8W26YE9U;
@@ -967,6 +967,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
+				IOS_EMOTIONAL_HAPTICS = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1299,6 +1300,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
+				IOS_EMOTIONAL_HAPTICS = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

@@ -216,7 +216,7 @@ async function testEnrollmentStart(config: ValidationConfig): Promise<TestResult
 
     return {
       name,
-      passed: result.success && result.sessionId && result.requiredSamples === 3,
+      passed: Boolean(result.success && result.sessionId && result.requiredSamples === 3),
       duration: Date.now() - startTime,
       details: {
         sessionId: result.sessionId,
@@ -438,7 +438,7 @@ async function testContinuousAuthStart(config: ValidationConfig): Promise<TestRe
 
     return {
       name,
-      passed: result.success && result.sessionId,
+      passed: Boolean(result.success && result.sessionId),
       duration: Date.now() - startTime,
       details: { sessionId: result.sessionId },
     };

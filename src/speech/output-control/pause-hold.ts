@@ -166,14 +166,34 @@ interface SessionEvents {
   off: (event: string, handler: (ev: unknown) => void) => unknown;
 }
 
+/** Maximum age (ms) of a live Multimodal EOT decision before pause-hold falls back to heuristics. */
+const EOT_HINT_MAX_AGE_MS = 4000;
+
+export interface PauseHoldEotHint {
+  readonly action: 'end_turn' | 'hold_turn';
+  readonly recommendedWaitMs: number;
+  readonly probability: number;
+  readonly recordedAt: number;
+}
+
 interface Gate {
   /** Resolves when the reply's first audio may play. */
   wait: () => Promise<void>;
   /** This turn's reply is held: ink hesitated and Ferni has not spoken since. */
   holding: () => boolean;
+  /** Live Multimodal EOT decision for the current turn (LIVEKIT_EOT_V1_1=on only). */
+  setEotHint: (hint: PauseHoldEotHint | null) => void;
 }
 
 const gates = new Map<string, Gate>();
+
+/**
+ * Feed a live Multimodal EOT decision into the session's pause hold (LIVEKIT_EOT_V1_1).
+ * No-op when no pause hold is attached; never allocates orphaned state.
+ */
+export function updatePauseHoldEotHint(sessionId: string, hint: PauseHoldEotHint | null): void {
+  gates.get(sessionId)?.setEotHint(hint);
+}
 
 /** A held reply was released: how long its first audio waited (ms). */
 export type PauseHoldListener = (sessionId: string, heldMs: number) => void;
@@ -229,7 +249,16 @@ interface HoldState {
    * The turn whose reply is waiting for its first audio: committed at `at` on
    * `words`, real new words since at `newWordsAt`. Null when none is held.
    */
-  armed: { stoppedAt: number; at: number; words: string; newWordsAt?: number } | null;
+  armed: {
+    stoppedAt: number;
+    at: number;
+    words: string;
+    newWordsAt?: number;
+    eotSilenceMs?: number;
+    eotReleased?: boolean;
+  } | null;
+  /** Latest live Multimodal EOT decision for this turn (undefined when LIVEKIT_EOT_V1_1 is off). */
+  eotHint?: PauseHoldEotHint;
   /** The caller is on the phone (logged); undefined when not known. */
   caller: boolean | undefined;
   /** PAUSE_HOLD_PHONE_CAP is on for this phone caller. */
@@ -245,9 +274,12 @@ function callerFields(st: HoldState): Record<string, unknown> {
 /** The wait this poll gives: a phone hold reads speech by its words. */
 function waitNow(st: HoldState, cfg: PauseHoldConfig, held: HeldReply, now: number): number {
   const turn = st.armed;
-  if (!st.phone || !turn) return pauseHoldWaitMs(held, st.callerSpeaking, now, cfg);
+  if (turn?.eotReleased) return 0;
+  const effectiveCfg =
+    turn?.eotSilenceMs !== undefined ? { ...cfg, silenceMs: turn.eotSilenceMs } : cfg;
+  if (!st.phone || !turn) return pauseHoldWaitMs(held, st.callerSpeaking, now, effectiveCfg);
   const speaking = phoneCallerSpeaking(st.callerSpeaking, st.speakingSince, turn.newWordsAt, now);
-  const wait = pauseHoldWaitMs(held, speaking, now, cfg);
+  const wait = pauseHoldWaitMs(held, speaking, now, effectiveCfg);
   // A caller who is going on, or said something new, gets the full hold
   if (speaking || turn.newWordsAt !== undefined) return wait;
   const capLeft = Math.max(held.heldSince, turn.at) + PHONE_HOLD.maxMs - now;
@@ -287,16 +319,59 @@ async function holdFirstAudio(
   }
 }
 
-/** At the commit: hold this turn's reply if ink hesitated over it. */
+/** At the commit: hold this turn's reply if ink hesitated (or live Multimodal EOT says hold). */
 function onCommit(st: HoldState, cfg: PauseHoldConfig, sessionId: string): void {
   st.turnOpen = false;
-  const leadMs = Date.now() - st.wordsAt;
+  const now = Date.now();
+  const leadMs = now - st.wordsAt;
   const stop = st.stoppedAt;
   st.stoppedAt = undefined;
-  const hold = stop !== undefined && hesitantCommit(st.words, leadMs, cfg);
-  st.armed = hold ? { stoppedAt: stop, at: Date.now(), words: st.words } : null;
-  const stopToCommitMs = stop === undefined ? null : Date.now() - stop;
-  log.info({ sessionId, leadMs, hold, stopToCommitMs, ...callerFields(st) }, 'PAUSE_HOLD');
+  const hint =
+    st.eotHint && now - st.eotHint.recordedAt <= EOT_HINT_MAX_AGE_MS ? st.eotHint : undefined;
+  const eotSilenceMs =
+    hint?.action === 'hold_turn'
+      ? Math.min(cfg.maxMs, Math.max(0, Math.round(hint.recommendedWaitMs)))
+      : undefined;
+  const hold =
+    stop !== undefined &&
+    (hint
+      ? hint.action === 'hold_turn' && (eotSilenceMs ?? 0) > 0
+      : hesitantCommit(st.words, leadMs, cfg));
+  st.armed =
+    hold && stop !== undefined
+      ? {
+          stoppedAt: stop,
+          at: now,
+          words: st.words,
+          ...(eotSilenceMs !== undefined && { eotSilenceMs }),
+        }
+      : null;
+  const stopToCommitMs = stop === undefined ? null : now - stop;
+  log.info(
+    {
+      sessionId,
+      leadMs,
+      hold,
+      stopToCommitMs,
+      ...(hint !== undefined && { eotAction: hint.action, eotWaitMs: eotSilenceMs ?? 0 }),
+      ...callerFields(st),
+    },
+    'PAUSE_HOLD'
+  );
+}
+
+function applyEotHintToState(
+  st: HoldState,
+  cfg: PauseHoldConfig,
+  hint: PauseHoldEotHint | null
+): void {
+  st.eotHint = hint ?? undefined;
+  if (!st.armed || !hint) return;
+  const release = hint.action === 'end_turn';
+  st.armed.eotReleased = release;
+  st.armed.eotSilenceMs = release
+    ? 0
+    : Math.min(cfg.maxMs, Math.max(0, Math.round(hint.recommendedWaitMs)));
 }
 
 /** Install the hold on a live session. Returns a detach, or null when off. */
@@ -357,12 +432,15 @@ export function attachPauseHold(
       log.info({ sessionId, audibleMs, ...callerFields(st) }, 'PAUSE_HOLD_AUDIBLE');
       st.releasedAt = undefined;
     }
-    if (state === 'speaking') st.armed = null;
-    else if (state === 'thinking' && st.turnOpen) onCommit(st, cfg, sessionId);
+    if (state === 'speaking') {
+      st.armed = null;
+      st.eotHint = undefined;
+    } else if (state === 'thinking' && st.turnOpen) onCommit(st, cfg, sessionId);
   };
   const gate: Gate = {
     wait: async () => holdFirstAudio(st, cfg, sessionId),
-    holding: () => st.armed !== null,
+    holding: () => st.armed !== null && st.armed.eotReleased !== true,
+    setEotHint: (hint) => applyEotHintToState(st, cfg, hint),
   };
   gates.set(sessionId, gate);
   const handlers: Array<[string, (ev: unknown) => void]> = [

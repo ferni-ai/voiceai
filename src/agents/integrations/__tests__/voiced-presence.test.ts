@@ -73,6 +73,9 @@ const { VOICED_TAKES } = await import('../../shared/reaction-clips.js');
 const { reactionSidetrackDirect } = await import('../direct-clip-track.js');
 const { startBackchannelClips } = await import('../clip-player.js');
 const { startToolHum, TOOL_HUM_DELAY_MS } = await import('../tool-hum.js');
+const { createSoundGate, TURN_EDGE_MS } = await import('../sound-conductor.js');
+const { createQuirkBudgetLedger } = await import('../quirk-budget.js');
+const VOCAL_QUIRK_GAP_MS = 8 * 60 * 1_000;
 const { createTakePicker, idleCategory, logVoicedTake, startVoicedPresence, voicedHumFor } =
   await import('../voiced-presence.js');
 
@@ -448,5 +451,153 @@ describe('recorded whistles under VOICED_PRESENCE (PRESENCE_SOUND_ASSETS)', () =
       { category: 'recorded-whistle', file: 'people-whistling-78101__1.wav', latencyMs: 56 },
       'VOICED_PRESENCE'
     );
+  });
+});
+
+describe('VOICED_REACTION_TRIGGERS: surprised, content-sigh & postLaughWarmth', () => {
+  const OPEN_GATE = {
+    state: 'none',
+    suppressPlayfulSounds: false,
+    suppressCelebrations: false,
+    heavyCallSticky: false,
+    sessionPlayfulness: 'subtle' as const,
+  };
+  const T0 = 1_700_000_000_000;
+
+  it('flag off: byte-identical no-op — never plays surprised/content-sigh or arms postLaughWarmth', () => {
+    const { session } = fakeSession();
+    const voiced = start(session, {
+      env: { VOICED_PRESENCE: 'on', VOICED_REACTION_TRIGGERS: 'off', QUIRK_BUDGET_V1: 'on' },
+      playfulGate: () => OPEN_GATE,
+    })!;
+    expect(
+      voiced.triggerReaction({
+        at: T0,
+        surprised: { pitchRelSt: 4.5, valence: 'bright' },
+      })
+    ).toBe(false);
+    expect(
+      voiced.triggerReaction({
+        at: T0,
+        contentSigh: { reliefExhale: true, utterance: 'Whew, finally done!' },
+      })
+    ).toBe(false);
+    expect(voiced.recordLaughClip({ at: T0, callerLaughDurationMs: 1_500 })).toBe(false);
+    expect(voiced.consumePostLaughWarmth({ at: T0 + 300 })).toBe(false);
+    expect(direct.labels).toHaveLength(0);
+  });
+
+  it('plays VOICED_TAKES.surprised and content-sigh on DirectClipTrack and respects SOUND_CONDUCTOR & QuirkBudgetLedger', () => {
+    let clock = T0;
+    const gate = createSoundGate('on', { now: () => clock, log: () => {} });
+    const budget = createQuirkBudgetLedger();
+    const { session } = fakeSession();
+    const sounds: Array<{ kind: string; label: string }> = [];
+    const voiced = start(session, {
+      env: { VOICED_PRESENCE: 'on', VOICED_REACTION_TRIGGERS: 'on', QUIRK_BUDGET_V1: 'on' },
+      gate,
+      budget,
+      playfulGate: () => OPEN_GATE,
+      onSound: (kind: string, label: string) => sounds.push({ kind, label }),
+    })!;
+
+    // 1. Surprised plays on DirectClipTrack.
+    expect(
+      voiced.triggerReaction({
+        at: clock,
+        surprised: { pitchRelSt: 3.8, valence: 'bright' },
+      })
+    ).toBe(true);
+    expect(VOICED_TAKES.surprised).toContain(direct.labels[0]);
+
+    // 2. QuirkBudgetLedger blocks a second vocal quirk within the 8-minute cooldown.
+    clock += 10_000;
+    expect(
+      voiced.triggerReaction({
+        at: clock,
+        contentSigh: { reliefExhale: true, utterance: 'What a relief, finally done.' },
+      })
+    ).toBe(false);
+    expect(direct.labels).toHaveLength(1);
+
+    // 3. Past the 8-minute cooldown, SOUND_CONDUCTOR blocks if another clip played < TURN_EDGE_MS ago.
+    clock = T0 + VOCAL_QUIRK_GAP_MS + 5_000;
+    expect(gate('opener', 'Oh', () => true)).toBe(true);
+    clock += TURN_EDGE_MS - 100;
+    expect(
+      voiced.triggerReaction({
+        at: clock,
+        contentSigh: { reliefExhale: true, utterance: 'What a relief, finally done.' },
+      })
+    ).toBe(false);
+    expect(direct.labels).toHaveLength(1);
+
+    // 4. Once past TURN_EDGE_MS, content-sigh plays cleanly and reports 'breath'.
+    clock += 200;
+    expect(
+      voiced.triggerReaction({
+        at: clock,
+        contentSigh: { reliefExhale: true, utterance: 'What a relief, finally done.' },
+      })
+    ).toBe(true);
+    expect(VOICED_TAKES['content-sigh']).toContain(direct.labels[1]);
+    expect(sounds).toContainEqual({ kind: 'breath', label: direct.labels[1] });
+  });
+
+  it('Adversarial 1: +4.5 st with tense/distressed valence, state=watch, heavyCallSticky, or heavy voice mood NEVER fires surprised', () => {
+    const { session: heavySession } = fakeSession({ voiceEmotion: { primary: 'sad' } });
+    const heavyVoiced = start(heavySession, {
+      env: { VOICED_PRESENCE: 'on', VOICED_REACTION_TRIGGERS: 'on' },
+      playfulGate: () => OPEN_GATE,
+    })!;
+    expect(
+      heavyVoiced.triggerReaction({
+        at: T0,
+        surprised: { pitchRelSt: 4.5, valence: 'bright' },
+      })
+    ).toBe(false);
+
+    const { session } = fakeSession();
+    const voiced = start(session, {
+      env: { VOICED_PRESENCE: 'on', VOICED_REACTION_TRIGGERS: 'on' },
+    })!;
+    expect(
+      voiced.triggerReaction({
+        at: T0,
+        snapshot: OPEN_GATE,
+        surprised: { pitchRelSt: 4.5, valence: 'tense' },
+      })
+    ).toBe(false);
+    expect(
+      voiced.triggerReaction({
+        at: T0,
+        snapshot: { ...OPEN_GATE, state: 'watch' },
+        surprised: { pitchRelSt: 4.5, valence: 'bright' },
+      })
+    ).toBe(false);
+    expect(
+      voiced.triggerReaction({
+        at: T0,
+        snapshot: { ...OPEN_GATE, heavyCallSticky: true },
+        surprised: { pitchRelSt: 4.5, valence: 'bright' },
+      })
+    ).toBe(false);
+    expect(direct.labels).toHaveLength(0);
+  });
+
+  it('tracks postLaughWarmth as one-shot within <= 2,000 ms and clears on close()', () => {
+    const { session } = fakeSession();
+    const voiced = start(session, {
+      env: { VOICED_PRESENCE: 'on', VOICED_REACTION_TRIGGERS: 'on' },
+      playfulGate: () => OPEN_GATE,
+    })!;
+
+    expect(voiced.recordLaughClip({ at: T0, callerLaughDurationMs: 1_200 })).toBe(true);
+    expect(voiced.consumePostLaughWarmth({ at: T0 + 1_900 })).toBe(true);
+    expect(voiced.consumePostLaughWarmth({ at: T0 + 1_950 })).toBe(false);
+
+    expect(voiced.recordLaughClip({ at: T0 + 3_000, callerLaughDurationMs: 1_500 })).toBe(true);
+    voiced.close();
+    expect(voiced.consumePostLaughWarmth({ at: T0 + 3_200 })).toBe(false);
   });
 });

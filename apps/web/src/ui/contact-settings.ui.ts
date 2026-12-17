@@ -22,19 +22,16 @@ import {
   PHONE_STYLES, afterPhoneCleared, bindPhoneActions, bindPhoneInput, escapeAttr,
   field, loadPhoneAndChannels, phoneActionsHtml, phoneStatus, planPhoneSave, sendCode,
 } from './contact-settings-phone.js';
+import { applyGmailSendStatus, bindGmailSendActions, gmailSendHtml, type GmailSendPayload } from './contact-settings-gmail.js';
 import { loadQuietHours, saveQuietHours } from './contact-settings-quiet.js';
 import { bindReachSwitch, reachSwitchHtml } from './contact-settings-reach.js';
 import type { ContactSettingsState } from './contact-settings-types.js';
 import { escapeHtml } from './engagement-components.js';
 
 const log = createLogger('ContactSettingsUI');
-
-// FIX BUG: Track all setTimeout calls for proper cleanup
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
 
-// ============================================================================
 // HELPER FUNCTIONS
-// ============================================================================
 
 /** Generate time options for the quiet hours selects */
 function generateTimeOptions(selectedValue: string): string {
@@ -711,6 +708,7 @@ function render(): void {
         </div>
 
         ${reachSwitchHtml(state)}
+        ${gmailSendHtml(state)}
         <!-- Quiet Hours Section -->
         <div class="contact-settings-section">
           <div class="contact-settings-section-header">
@@ -789,6 +787,7 @@ function bindEvents(): void {
   bindPhoneInput(modalContainer, state, render);
   bindPhoneActions(modalContainer, state, render);
   bindReachSwitch(modalContainer, state);
+  bindGmailSendActions(modalContainer, state, render);
   const email = modalContainer.querySelector<HTMLInputElement>('#email-input');
   email?.addEventListener('input', () => (state.drafts.email = email.value));
   const name = modalContainer.querySelector<HTMLInputElement>('#name-input');
@@ -850,8 +849,10 @@ async function loadContactInfo(): Promise<void> {
         timezone?: string;
         verifiedPhone?: string | null;
       } | null;
+      gmailSend?: GmailSendPayload | null;
     }>('/api/user/contact');
     if (!response.ok) throw new Error(response.error || `HTTP ${response.status}`);
+    applyGmailSendStatus(opened, response.data?.gmailSend);
     const saved = response.data?.contactInfo;
     if (saved) {
       state.contactInfo = {
@@ -862,9 +863,7 @@ async function loadContactInfo(): Promise<void> {
         timezone: saved.timezone,
       };
     }
-    await loadPhoneAndChannels(opened);
-
-    await loadQuietHours(opened); // timezone and quiet hours
+    await Promise.all([loadPhoneAndChannels(opened), loadQuietHours(opened)]);
   } catch (error) {
     opened.quiet = 'failed';
     log.error({ error }, 'Failed to load contact info');

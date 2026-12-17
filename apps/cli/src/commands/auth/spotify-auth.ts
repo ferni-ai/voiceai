@@ -94,7 +94,7 @@ async function getTokens(code: string, clientId: string, clientSecret: string): 
     throw new Error(`Token exchange failed: ${error}`);
   }
 
-  return response.json();
+  return (await response.json()) as TokenResponse;
 }
 
 export async function spotifyAuth(): Promise<boolean> {
