@@ -18,7 +18,6 @@ import { DISTRESS } from '../../distress-levels.js';
 import {
   createHintInjection,
   createStandardInjection,
-  registerContextBuilder,
   type ContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
@@ -420,8 +419,6 @@ export function cleanupDeepHumanization(sessionId: string): void {
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(deepHumanizationBuilder);
 
 export { deepHumanizationBuilder };
 export default deepHumanizationBuilder;

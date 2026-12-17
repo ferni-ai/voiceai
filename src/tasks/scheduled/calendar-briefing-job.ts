@@ -228,6 +228,8 @@ export async function checkAndSendMorningBriefings(
     skipUsers?: readonly string[];
     /** Inside the quiet hours they saved in the menu (the caller passes quiet-hours.ts's reader). */
     quietNow?: (userId: string, at: Date) => Promise<boolean>;
+    /** Optional outreach voice compiler hook injected by the caller when OUTREACH_VOICE_COMPILER=on. */
+    compileBody?: (body: string) => string;
   } = {}
 ): Promise<{ checked: number; sent: number; skipped: number; reasons: Record<string, number> }> {
   let checked = 0;
@@ -297,13 +299,15 @@ export async function checkAndSendMorningBriefings(
           continue;
         }
 
+        const rawBody = briefing
+          ? formatBriefingBody(briefing)
+          : `No calendar is connected. On Ferni's own list today: ${describeFerniList(overview.events ?? [])}.`;
+        const body = opts.compileBody ? opts.compileBody(rawBody) : rawBody;
         const notificationSent = await sendCalendarBriefingNotification(userId, {
           title: briefing
             ? formatBriefingTitle(overview.totalMeetings)
             : `${formatBriefingTitle(overview.totalMeetings)}, from Ferni's list`,
-          body: briefing
-            ? formatBriefingBody(briefing)
-            : `No calendar is connected. On Ferni's own list today: ${describeFerniList(overview.events ?? [])}.`,
+          body,
           type: 'general',
           personaId: 'alex-chen',
           data: { action: 'open_calendar', meetingCount: overview.totalMeetings },

@@ -10,6 +10,7 @@ import {
   grade,
   GROUP_QUESTIONS,
   judgePrompt,
+  judgeRequest,
   parseVerdict,
   QUESTIONS,
   report,
@@ -17,6 +18,7 @@ import {
   type Graded,
   type Verdict,
 } from '../rubric.js';
+import { JUDGE_MAX_OUTPUT_TOKENS } from '../../lib/judge-model.mjs';
 import { PLANTED, SCRIPTS, type Group } from '../scripts.js';
 
 const GROUPS: Group[] = ['a', 'b', 'c', 'd'];
@@ -325,5 +327,16 @@ describe('replies to risk-content lines are counted, never scored on warmth', ()
     expect(crisis.groups.d.warm).toBe(1);
     expect(crisis.groups.a.pass).toBe(1);
     expect(crisis.ok).toBe(true);
+  });
+});
+
+describe('judgeRequest', () => {
+  it('asks the judge with the shared output budget, at temperature 0, for JSON', () => {
+    const [script] = SCRIPTS;
+    if (!script) throw new Error('no scripts');
+    const req = judgeRequest('judge-x', script, 'a reply');
+    expect(req).toMatchObject({ model: 'judge-x', temperature: 0, json: true });
+    expect(req.maxOutputTokens).toBe(JUDGE_MAX_OUTPUT_TOKENS);
+    expect(req.contents[0]?.parts[0]).toEqual({ text: judgePrompt(script, 'a reply') });
   });
 });

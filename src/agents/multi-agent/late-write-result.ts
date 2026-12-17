@@ -12,7 +12,8 @@
  * @module agents/multi-agent/late-write-result
  */
 import { llm, voice } from '@livekit/agents';
-import { setLateWriteResultPort } from '../../tools/registry/index.js';
+import { setDecisionJournalPort, setLateWriteResultPort } from '../../tools/registry/index.js';
+import { firestoreDecisionJournalPort } from '../../services/stores/decision-journal-store.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'LateWriteResult' });
@@ -75,4 +76,5 @@ function keepLateWriteResult(opts: unknown, result: unknown): void {
 /** Install the port for this process's live calls (live-call-behaviors.ts). */
 export function installLateWriteResultPort(): void {
   setLateWriteResultPort(keepLateWriteResult);
+  setDecisionJournalPort(firestoreDecisionJournalPort);
 }

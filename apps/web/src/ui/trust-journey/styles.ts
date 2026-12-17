@@ -481,7 +481,7 @@ function getStyles(): string {
     .timeline-filter-tab--active {
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .timeline-filter-tab--active:hover {
@@ -767,7 +767,7 @@ function getStyles(): string {
     [data-theme="midnight"] .timeline-filter-tab--active {
       background: var(--persona-tint, rgba(74, 103, 65, 0.2));
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #6a9761);
+      color: var(--color-accent-text);
     }
     
     [data-theme="midnight"] .timeline-filter-count {

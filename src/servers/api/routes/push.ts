@@ -24,6 +24,7 @@ import { getPushNotificationsService } from '../../../services/push-notification
 import { isAllowedWebPushEndpoint } from '../../../services/web-push-endpoint.js';
 import { isWebPushDeliverable } from '../../../services/web-push-loader.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { isSharedPlaceholderId } from '../../../utils/synthetic-user.js';
 import { onBodyEnd } from '../request-failure.js';
 
 const log = createLogger({ module: 'PushRoutes' });
@@ -248,6 +249,11 @@ export async function handlePushRoutes(
             type?: string;
           };
 
+          if (typeof userId !== 'string' || isSharedPlaceholderId(userId)) {
+            sendError(res, 'userId is required', 400);
+            return resolve(true);
+          }
+
           // Try to use backend service if available
           try {
             const service = getPushNotificationsService();
@@ -265,7 +271,7 @@ export async function handlePushRoutes(
             const notificationType: NotificationType = validTypes.includes(type as NotificationType)
               ? (type as NotificationType)
               : 'general';
-            const success = await service.sendNotification(userId || 'anonymous', {
+            const success = await service.sendNotification(userId, {
               title: title || 'Test Notification',
               body: notificationBody || 'This is a test notification',
               type: notificationType,
