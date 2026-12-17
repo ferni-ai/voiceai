@@ -159,6 +159,12 @@ function resolveTargets(
   return { agent, models, dedupeTarget: agent ?? s };
 }
 
+function isUnitTestEnv(env: Env): boolean {
+  return Boolean(
+    env.VITEST || env.NODE_ENV === 'test' || process.env.VITEST || process.env.NODE_ENV === 'test'
+  );
+}
+
 /**
  * Pre-warm LLM transport, tool declarations, Cartesia TTS socket, and Vertex
  * clients in parallel while the greeting plays. Idempotent per agent/session;
@@ -179,10 +185,13 @@ export async function prewarmTurn1Pipeline(
   const llmWarmed = hasPrewarmableModel(leafModels);
   if (llmWarmed) forwardPrewarm('Turn1Prewarm', leafModels, llmPrewarmWarned);
 
+  const skipDefaultOutbound = isUnitTestEnv(env);
   const prewarmDeclarations = deps.prewarmDeclarations ?? prewarmSharedDeclarations;
-  const prewarmTts = deps.prewarmTts ?? defaultPrewarmTts;
-  const prewarmVertex = deps.prewarmVertexClient ?? defaultPrewarmVertexClient;
-  const prewarmGenAi = deps.prewarmGenAiClient ?? defaultPrewarmGenAiClient;
+  const prewarmTts = deps.prewarmTts ?? (skipDefaultOutbound ? undefined : defaultPrewarmTts);
+  const prewarmVertex =
+    deps.prewarmVertexClient ?? (skipDefaultOutbound ? undefined : defaultPrewarmVertexClient);
+  const prewarmGenAi =
+    deps.prewarmGenAiClient ?? (skipDefaultOutbound ? undefined : defaultPrewarmGenAiClient);
 
   const [declarations, ttsWarmed, vertexWarmed, genaiClient] = await Promise.all([
     runStep(
@@ -191,17 +200,19 @@ export async function prewarmTurn1Pipeline(
       0,
       timeoutMs
     ),
-    runStep(
-      'tts',
-      async () => {
-        await prewarmTts();
-        return true;
-      },
-      false,
-      timeoutMs
-    ),
-    runStep('vertex_client', async () => prewarmVertex(), false, timeoutMs),
-    runStep('genai_client', async () => prewarmGenAi(env), null, timeoutMs),
+    prewarmTts
+      ? runStep(
+          'tts',
+          async () => {
+            await prewarmTts();
+            return true;
+          },
+          false,
+          timeoutMs
+        )
+      : false,
+    prewarmVertex ? runStep('vertex_client', async () => prewarmVertex(), false, timeoutMs) : false,
+    prewarmGenAi ? runStep('genai_client', async () => prewarmGenAi(env), null, timeoutMs) : null,
   ]);
 
   const result: Turn1PrewarmResult = {

@@ -131,6 +131,19 @@ describe('prewarmTurn1Pipeline', () => {
     expect(prewarmTts).not.toHaveBeenCalled();
   });
 
+  it('skips default outbound Vertex/GenAI/TTS client construction under Vitest while still running pure prewarms', async () => {
+    const model = new PrewarmProbeLLM('main');
+    const toolCtx = makeToolCtx(['turn1GuardAlpha']);
+    const result = await prewarmTurn1Pipeline({ llm: model, currentAgent: { toolCtx } }, {});
+    expect(result.ran).toBe(true);
+    expect(result.llmWarmed).toBe(true);
+    expect(model.prewarmCalls).toBe(1);
+    expect(result.declarations).toBe(1);
+    expect(result.ttsWarmed).toBe(false);
+    expect(result.vertexWarmed).toBe(false);
+    expect(result.genaiWarmed).toBe(false);
+  });
+
   it('never rejects when LiveKit AgentSession.currentAgent getter throws after close', async () => {
     const closingSession = {};
     Object.defineProperty(closingSession, 'currentAgent', {
