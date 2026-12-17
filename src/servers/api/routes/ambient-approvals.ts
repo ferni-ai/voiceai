@@ -4,8 +4,8 @@
  *
  * Approvals are created, approved, and transactionally consumed once through
  * the existing `pending_actions` store (`services/approvals/pending-actions.ts`).
- * The stored payload holds human-readable fields (`tool`, `channel`,
- * `recipientHash`, `text`, `params`) and NEVER hashes `actionId` (the random
+ * The stored payload holds human-readable fields (`tool`, `channel`, `actionKind`,
+ * `recipient`, `recipientHash`, `text`, `params`) and NEVER hashes `actionId` (the random
  * `pending_actions` doc id chosen at creation), so a created approval can be
  * displayed verbatim to the owner and matched deterministically on dispatch.
  *
@@ -56,12 +56,16 @@ function stableStringify(value: unknown): string {
 function buildMessagingApprovalPayload(
   request: Omit<GuardedMessagingActionRequest, 'actionId'>
 ): ActionPayload {
-  const recipientHash = request.recipient ? hashChannelSender(request.recipient) : '';
+  const recipient = request.recipient ?? '';
+  const recipientHash = recipient ? hashChannelSender(recipient) : '';
   const fullText = request.messageText ?? request.summary ?? '';
   const fullParams = stableStringify(request.parameters ?? {});
   return {
     tool: request.toolName,
     channel: request.channel,
+    actionKind: request.actionKind,
+    // Shown to the owner as entered; recipientHash keeps the full value bound.
+    recipient: recipient.slice(0, MAX_STORED_TEXT),
     recipientHash,
     text: fullText.slice(0, MAX_STORED_TEXT),
     ...(fullText.length > MAX_STORED_TEXT ? { textSha256: sha256Hex(fullText) } : {}),

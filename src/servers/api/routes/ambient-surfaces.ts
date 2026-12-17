@@ -13,7 +13,6 @@ import type { IncomingMessage, ServerResponse } from 'http';
 
 import { flagOn } from '../../../config/env-flag.js';
 import { constantTimeEqualHex } from '../../../services/actions/index.js';
-import { buildWhatsAppOutboundPayload } from '../../../services/messaging/whatsapp-adapter.js';
 import { sendWhatsAppCloudMessage } from '../../../services/messaging/whatsapp-cloud-client.js';
 import {
   createWorkplaceAction,
@@ -26,7 +25,6 @@ import {
   routeInboundChannelMessage,
   type GuardedActionExecutor,
   type GuardedMessagingActionRequest,
-  type MessagingApprovalProof,
   type MessagingChannel,
 } from '../../../services/messaging/unified-bus.js';
 import {
@@ -63,6 +61,8 @@ import {
 
 const log = createLogger({ module: 'ambient-surfaces-routes' });
 const META_SIGNATURE_RE = /^sha256=([0-9a-f]{64})$/i;
+const WORKPLACE_SEARCH = '/api/ambient-mode/workplace/search';
+const WORKPLACE_ACTION = '/api/ambient-mode/workplace/action';
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -340,25 +340,16 @@ async function handleMessagingRoutes(
     const verifyFn = deps.verifyMessagingApproval ?? verifyServerMessagingApproval;
     const serverProof = await verifyFn(userId, request, expectedHash);
     const executor: GuardedActionExecutor = {
-      async execute(reqItem) {
+      async execute(reqItem, envelope) {
         const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
         const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
-        if (
-          reqItem.channel === 'whatsapp' &&
-          reqItem.recipient &&
-          phoneNumberId &&
-          accessToken &&
-          serverProof?.payloadHash
-        ) {
-          const outbound = buildWhatsAppOutboundPayload(
-            reqItem.recipient,
-            reqItem.summary,
-            serverProof.payloadHash
-          );
+        // Send the envelope that dispatch built from the approved request, so the text and
+        // recipient that go out are exactly the ones the approval covered.
+        if (envelope && 'messaging_product' in envelope && phoneNumberId && accessToken) {
           const sent = await sendWhatsAppCloudMessage({
             phoneNumberId,
             accessToken,
-            payload: outbound,
+            payload: envelope,
           });
           if (!sent.ok) throw new Error(sent.error ?? 'whatsapp_send_failed');
           return;
@@ -377,6 +368,56 @@ async function handleMessagingRoutes(
   return false;
 }
 
+async function handleWorkplaceSearch(
+  req: IncomingMessage,
+  res: ServerResponse,
+  userId: string,
+  deps: AmbientSurfacesDeps
+): Promise<void> {
+  const body = await parseJsonBody(req);
+  const provider = body?.provider as WorkplaceProvider | undefined;
+  const query = typeof body?.query === 'string' ? body.query.trim() : '';
+  const token = typeof body?.accessToken === 'string' ? body.accessToken : null;
+  if (!provider || !query) {
+    sendJson(res, 400, { error: 'Missing provider or query' });
+    return;
+  }
+  const resolveJira = deps.resolveLinkedJiraHost ?? resolveServerLinkedJiraHost;
+  const jiraCloudHost = provider === 'jira' ? await resolveJira(userId) : undefined;
+  const result = await searchWorkplace({ provider, accessToken: token, query, jiraCloudHost });
+  sendJson(res, result.ok ? 200 : 400, result);
+}
+
+async function handleWorkplaceAction(
+  req: IncomingMessage,
+  res: ServerResponse,
+  userId: string,
+  deps: AmbientSurfacesDeps
+): Promise<void> {
+  const body = await parseJsonBody(req);
+  const provider = body?.provider as 'slack' | 'github' | 'linear' | undefined;
+  const target = typeof body?.target === 'string' ? body.target : '';
+  const text = typeof body?.body === 'string' ? body.body : '';
+  const approvalId = typeof body?.approvalId === 'string' ? body.approvalId : '';
+  const token = typeof body?.accessToken === 'string' ? body.accessToken : null;
+  if (!provider || !target || !text) {
+    sendJson(res, 400, { error: 'Missing provider, target, or body' });
+    return;
+  }
+  const verifyFn = deps.verifyWorkplaceApproval ?? verifyServerWorkplaceApproval;
+  const result = await createWorkplaceAction({
+    provider,
+    accessToken: token,
+    approvalId,
+    verifyApproval: (id, scope) => verifyFn(userId, id, scope),
+    target,
+    title: typeof body?.title === 'string' ? body.title : undefined,
+    body: text,
+  });
+  sendJson(res, result.ok ? 200 : result.error === 'approval_required' ? 403 : 400, result);
+}
+
+/** Each workplace route is served only while its own flag is on (off = not handled at all). */
 async function handleWorkplaceRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -384,59 +425,20 @@ async function handleWorkplaceRoutes(
   userId: string,
   deps: AmbientSurfacesDeps
 ): Promise<boolean> {
-  if (!pathname.startsWith('/api/ambient-mode/workplace/')) return false;
-  if (pathname === '/api/ambient-mode/workplace/search' && !flagOn('WORKPLACE_SEARCH_ROUTE')) {
-    return false;
-  }
+  if (req.method !== 'POST') return false;
+  const handler =
+    pathname === WORKPLACE_SEARCH && flagOn('WORKPLACE_SEARCH_ROUTE')
+      ? handleWorkplaceSearch
+      : pathname === WORKPLACE_ACTION && flagOn('WORKPLACE_ACTION_ROUTE')
+        ? handleWorkplaceAction
+        : null;
+  if (!handler) return false;
   if (!userId) {
     sendJson(res, 401, { error: 'Sign in required' });
     return true;
   }
-  if (pathname === '/api/ambient-mode/workplace/search' && req.method === 'POST') {
-    const body = await parseJsonBody(req);
-    const provider = body?.provider as WorkplaceProvider | undefined;
-    const query = typeof body?.query === 'string' ? body.query.trim() : '';
-    const token = typeof body?.accessToken === 'string' ? body.accessToken : null;
-    if (!provider || !query) {
-      sendJson(res, 400, { error: 'Missing provider or query' });
-      return true;
-    }
-    const resolveJira = deps.resolveLinkedJiraHost ?? resolveServerLinkedJiraHost;
-    const jiraCloudHost = provider === 'jira' ? await resolveJira(userId) : undefined;
-    const result = await searchWorkplace({
-      provider,
-      accessToken: token,
-      query,
-      jiraCloudHost,
-    });
-    sendJson(res, result.ok ? 200 : 400, result);
-    return true;
-  }
-  if (pathname === '/api/ambient-mode/workplace/action' && req.method === 'POST') {
-    const body = await parseJsonBody(req);
-    const provider = body?.provider as 'slack' | 'github' | 'linear' | undefined;
-    const target = typeof body?.target === 'string' ? body.target : '';
-    const text = typeof body?.body === 'string' ? body.body : '';
-    const approvalId = typeof body?.approvalId === 'string' ? body.approvalId : '';
-    const token = typeof body?.accessToken === 'string' ? body.accessToken : null;
-    if (!provider || !target || !text) {
-      sendJson(res, 400, { error: 'Missing provider, target, or body' });
-      return true;
-    }
-    const verifyFn = deps.verifyWorkplaceApproval ?? verifyServerWorkplaceApproval;
-    const result = await createWorkplaceAction({
-      provider,
-      accessToken: token,
-      approvalId,
-      verifyApproval: (id, scope) => verifyFn(userId, id, scope),
-      target,
-      title: typeof body?.title === 'string' ? body.title : undefined,
-      body: text,
-    });
-    sendJson(res, result.ok ? 200 : result.error === 'approval_required' ? 403 : 400, result);
-    return true;
-  }
-  return false;
+  await handler(req, res, userId, deps);
+  return true;
 }
 
 export async function handleAmbientSurfacesRoutes(

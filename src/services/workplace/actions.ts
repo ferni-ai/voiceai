@@ -22,6 +22,20 @@ export interface WorkplaceApprovalScope {
   readonly body: string;
 }
 
+/** owner/repo as GitHub allows them; "." and ".." are never a repo. */
+const GITHUB_OWNER_RE = /^[A-Za-z0-9-]{1,39}$/;
+const GITHUB_REPO_RE = /^[A-Za-z0-9._-]{1,100}$/;
+
+/** The issues path for an "owner/repo" target, each part encoded; null for any other shape. */
+function githubIssuesPath(target: string): string | null {
+  const parts = target.split('/');
+  if (parts.length !== 2) return null;
+  const [owner = '', repo = ''] = parts;
+  if (!GITHUB_OWNER_RE.test(owner) || !GITHUB_REPO_RE.test(repo)) return null;
+  if (repo === '.' || repo === '..') return null;
+  return `repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`;
+}
+
 export type WorkplaceApprovalVerifier = (
   approvalId: string,
   scope: WorkplaceApprovalScope
@@ -38,6 +52,11 @@ export async function createWorkplaceAction(params: {
   readonly fetchImpl?: WorkplaceFetchLike;
 }): Promise<WorkplaceWriteResult> {
   const id = params.approvalId.trim();
+  // Checked before the approval is used, so a target that can't run doesn't spend it.
+  const githubPath = params.provider === 'github' ? githubIssuesPath(params.target) : null;
+  if (params.provider === 'github' && !githubPath) {
+    return { ok: false, provider: 'github', error: 'invalid_target' };
+  }
   if (!id || !params.verifyApproval) {
     return { ok: false, provider: params.provider, error: 'approval_required' };
   }
@@ -76,9 +95,9 @@ export async function createWorkplaceAction(params: {
     };
   }
 
-  if (params.provider === 'github') {
+  if (params.provider === 'github' && githubPath) {
     const res = await callWorkplaceJson(
-      `https://api.github.com/repos/${params.target}/issues`,
+      `https://api.github.com/${githubPath}`,
       {
         method: 'POST',
         headers: { ...headers, 'X-GitHub-Api-Version': '2022-11-28' },
