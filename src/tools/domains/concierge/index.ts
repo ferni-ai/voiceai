@@ -32,6 +32,7 @@ import { z } from 'zod';
 import { flagOn } from '../../../config/env-flag.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
+import { liveSessionIdOf } from '../../registry/live-session.js';
 import type { ToolContext, ToolDefinition, Tool } from '../../registry/types.js';
 
 import { registerNotifier } from '../../../services/concierge/index.js';
@@ -89,11 +90,11 @@ const requestHotelQuotesDef: ToolDefinition = {
           .optional()
           .describe('Hotel phone number (when live calling is enabled)'),
       }),
-      execute: async (args) => {
+      execute: async (args, opts) => {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
-            sessionId: ctx.sessionId ?? '',
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
             businessName: `Hotel in ${args.destination}`,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'hotel',
@@ -140,12 +141,12 @@ const makeRestaurantReservationDef: ToolDefinition = {
           .optional()
           .describe('Restaurant phone number (when live calling is enabled)'),
       }),
-      execute: async (args) => {
+      execute: async (args, opts) => {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const name = args.restaurantName || `${args.cuisine ?? 'Restaurant'} in ${args.location}`;
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
-            sessionId: ctx.sessionId ?? '',
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
             businessName: name,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'restaurant',
@@ -198,11 +199,11 @@ const scheduleAppointmentDef: ToolDefinition = {
           .optional()
           .describe('Office phone number (when live calling is enabled)'),
       }),
-      execute: async (args) => {
+      execute: async (args, opts) => {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
-            sessionId: ctx.sessionId ?? '',
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
             businessName: `${args.providerType} in ${args.location}`,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'healthcare',
@@ -248,11 +249,11 @@ const getServiceQuotesDef: ToolDefinition = {
           .optional()
           .describe('Provider phone number (when live calling is enabled)'),
       }),
-      execute: async (args) => {
+      execute: async (args, opts) => {
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
-            sessionId: ctx.sessionId ?? '',
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
             businessName: `${args.serviceType} in ${args.location}`,
             phoneNumber: args.phoneNumber ?? '',
             domain: 'local_service',

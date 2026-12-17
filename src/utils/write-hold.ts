@@ -1,7 +1,6 @@
 /**
- * One owner-keyed answer to "may this write land?", for a single write gate to ask later. Nothing
- * calls writeHold yet: today every writer asks minor-care.ts (writeHeld, careHeld) at its own call
- * site, and this module changes none of them.
+ * One owner-keyed answer to "may this write land?", composing the existing holds
+ * (crisis-memory-hold, minor-care, sexual-topic-hold) without restating them.
  *
  * A write names its owner; it often names no session (a flush timer, the after-call work). It
  * composes the existing holds rather than restating them, and is never more open than they are:
@@ -153,4 +152,37 @@ export function writeHold(write: {
   if (flags.some((env) => writeHeld(ownerId, sessionId, env))) return 'held';
   if (!sessionId && crisisOwnerHeld(ownerId)) return 'held';
   return crisisReading(ownerId, sessionId) ? 'pending' : 'open';
+}
+
+/**
+ * Resolves `writeHold`, waiting up to `timeoutMs` when a crisis read is still in flight
+ * so an everyday caller isn't prematurely refused. Fails closed (`'held'`) on timeout.
+ */
+export async function waitWriteHold(
+  write: { ownerId: string | undefined; sessionId?: string; kind: WriteKind },
+  timeoutMs = 500
+): Promise<'open' | 'held'> {
+  const initial = writeHold(write);
+  if (initial !== 'pending') return initial;
+  const pending: Promise<void>[] = [];
+  if (write.sessionId) {
+    const p = crisisReadsSettled(write.sessionId);
+    if (p) pending.push(p);
+  } else if (!sharedId(write.ownerId)) {
+    for (const id of crisisReadingSessions()) {
+      if (ownerOf(id) === write.ownerId) {
+        const p = crisisReadsSettled(id);
+        if (p) pending.push(p);
+      }
+    }
+  }
+  if (pending.length > 0 && timeoutMs > 0) {
+    await Promise.race([
+      Promise.all(pending),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  }
+  return writeHold(write) === 'open' ? 'open' : 'held';
 }

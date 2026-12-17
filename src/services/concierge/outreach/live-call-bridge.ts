@@ -6,8 +6,10 @@
  * businesses over LiveKit SIP / Twilio once `CONCIERGE_LIVE_CALLS=on`, while keeping
  * flag-off behavior 100% honest (`CONCIERGE_CANT_CALL`).
  *
- * Enforces caller account checks, crisis/minor-care holds, E.164 phone validation,
- * fail-closed consent checks, and sanitized user-facing error copy.
+ * Enforces caller account checks, crisis/minor-care holds (waiting boundedly for in-flight
+ * crisis reads with neutral wording), strict US/CA dialable E.164 validation (blocking
+ * premium 900/976, N11, and non-US/CA numbers), fail-closed consent checks, honest deferral
+ * replies, and sanitized user-facing error copy.
  *
  * @module services/concierge/outreach/live-call-bridge
  */
@@ -16,11 +18,31 @@ import { flagOn, type Env } from '../../../config/env-flag.js';
 import { ownerRefusal } from '../../../utils/consent-port.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { namesNoAccount } from '../../../utils/synthetic-user.js';
-import { writeHold } from '../../../utils/write-hold.js';
+import { waitWriteHold } from '../../../utils/write-hold.js';
 import type { ConciergeDomain } from '../types.js';
 
 const log = createLogger({ module: 'concierge-live-bridge' });
-const E164_RE = /^\+[1-9]\d{6,14}$/;
+const US_CA_E164_RE = /^\+1([2-9]\d{2})([2-9]\d{2})\d{4}$/;
+const PREMIUM_CODES = new Set(['900', '976']);
+const N11_RE = /^[2-9]11$/;
+
+const HOLD_MESSAGE = "I can't place that call right now. Let's hold off for a moment.";
+
+const CONSENT_COPY: Readonly<Record<string, string>> = {
+  'opted-out': 'they asked not to get calls from me',
+  'needs-consent': "they haven't said yes to calls from me yet",
+  unverifiable: "I couldn't confirm calling permission for that number right now",
+};
+
+function normalizeDialableUsCaPhone(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s().-]/g, '');
+  const match = US_CA_E164_RE.exec(cleaned);
+  if (!match) return null;
+  const [, area, exchange] = match;
+  if (PREMIUM_CODES.has(area) || PREMIUM_CODES.has(exchange)) return null;
+  if (N11_RE.test(area) || N11_RE.test(exchange)) return null;
+  return cleaned;
+}
 
 export interface ConciergeCallRequest {
   readonly userId: string;
@@ -66,12 +88,14 @@ export function isConciergeLiveCallsEnabled(env: Env = process.env): boolean {
   return flagOn('CONCIERGE_LIVE_CALLS', env);
 }
 
-const CRISIS_HOLD_MESSAGE =
-  "I can't place calls right now — let's stay focused on keeping you safe.";
+function errorNameOf(err: unknown): string {
+  return err instanceof Error ? err.name : 'UnknownError';
+}
 
 export async function placeConciergeBusinessCall(
   req: ConciergeCallRequest,
-  env: Env = process.env
+  env: Env = process.env,
+  holdTimeoutMs = 500
 ): Promise<ConciergeLiveCallOutcome> {
   if (!isConciergeLiveCallsEnabled(env)) {
     return { ok: false, reason: 'flag_off', message: 'CONCIERGE_LIVE_CALLS is off.' };
@@ -83,8 +107,12 @@ export async function placeConciergeBusinessCall(
       message: "Nothing was sent: I can only reach out to people for you once I know it's you.",
     };
   }
-  if (writeHold({ ownerId: req.userId, sessionId: req.sessionId, kind: 'content' }) !== 'open') {
-    return { ok: false, reason: 'crisis_hold', message: CRISIS_HOLD_MESSAGE };
+  const holdState = await waitWriteHold(
+    { ownerId: req.userId, sessionId: req.sessionId, kind: 'content' },
+    holdTimeoutMs
+  );
+  if (holdState !== 'open') {
+    return { ok: false, reason: 'crisis_hold', message: HOLD_MESSAGE };
   }
   const rawPhone = req.phoneNumber.trim();
   if (!rawPhone) {
@@ -94,19 +122,22 @@ export async function placeConciergeBusinessCall(
       message: `I need a phone number for ${req.businessName} before I can place the call. What number should I dial?`,
     };
   }
-  const phone = rawPhone.replace(/[\s().-]/g, '');
-  if (!E164_RE.test(phone)) {
+  const phone = normalizeDialableUsCaPhone(rawPhone);
+  if (!phone) {
     return {
       ok: false,
       reason: 'invalid_phone',
-      message: `That phone number for ${req.businessName} doesn't look dialable. Could you share the full number with country code?`,
+      message: `That phone number for ${req.businessName} isn't one I can dial. Could you share a standard US or Canadian number?`,
     };
   }
   let refused: string | null;
   try {
     refused = await ownerRefusal(req.userId, phone, 'call');
   } catch (err) {
-    log.warn({ userId: req.userId, error: String(err) }, 'Consent check failed; failing closed');
+    log.warn(
+      { userId: req.userId, errorName: errorNameOf(err), reason: 'consent_error' },
+      'Consent check failed; failing closed'
+    );
     return {
       ok: false,
       reason: 'consent_error',
@@ -114,10 +145,11 @@ export async function placeConciergeBusinessCall(
     };
   }
   if (refused) {
+    const humanReason = CONSENT_COPY[refused] ?? "I don't have permission to dial that number";
     return {
       ok: false,
       reason: 'consent_refused',
-      message: `I can't call ${req.businessName}: ${refused}`,
+      message: `I can't call ${req.businessName} because ${humanReason}.`,
     };
   }
   if (!liveInitiator) {
@@ -129,10 +161,24 @@ export async function placeConciergeBusinessCall(
   }
   try {
     const started = await liveInitiator({ ...req, phoneNumber: phone });
+    const deferred = started.status === 'deferred' || started.callId.startsWith('deferred_');
     log.info(
-      { userId: req.userId, domain: req.domain, callId: started.callId, status: started.status },
+      {
+        userId: req.userId,
+        domain: req.domain,
+        callId: started.callId,
+        status: deferred ? 'deferred' : started.status,
+      },
       'Dispatched live concierge business call'
     );
+    if (deferred) {
+      return {
+        ok: true,
+        callId: started.callId,
+        status: 'deferred',
+        message: `It's outside calling hours right now, so I've queued the call to ${req.businessName} for the next open calling window instead of dialing now.`,
+      };
+    }
     return {
       ok: true,
       callId: started.callId,
@@ -140,10 +186,21 @@ export async function placeConciergeBusinessCall(
       message: `I'm calling ${req.businessName} now. I'll let you know as soon as they answer.`,
     };
   } catch (err) {
-    if (err instanceof Error && err.name === 'ConciergeCrisisHoldError') {
-      return { ok: false, reason: 'crisis_hold', message: CRISIS_HOLD_MESSAGE };
+    const errorName = errorNameOf(err);
+    if (errorName === 'ConciergeCrisisHoldError') {
+      return { ok: false, reason: 'crisis_hold', message: HOLD_MESSAGE };
     }
-    log.error({ error: String(err), domain: req.domain }, 'Live concierge call dispatch failed');
+    if (errorName === 'ConciergeInvalidPhoneError') {
+      return {
+        ok: false,
+        reason: 'invalid_phone',
+        message: `That phone number for ${req.businessName} isn't one I can dial. Could you share a standard US or Canadian number?`,
+      };
+    }
+    log.error(
+      { errorName, reason: 'dispatch_failed', domain: req.domain },
+      'Live concierge call dispatch failed'
+    );
     return {
       ok: false,
       reason: 'failed',

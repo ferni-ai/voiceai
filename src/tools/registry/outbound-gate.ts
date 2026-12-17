@@ -47,14 +47,28 @@ import type { Tool, ToolContext, ToolDefinition } from './types.js';
 const conciergeCallConfirm: ConfirmSpec = {
   applies: () => flagOn('CONCIERGE_LIVE_CALLS'),
   prepare: async (args) => {
+    const str = (k: string): string => (typeof args[k] === 'string' ? args[k].trim() : '');
     const who =
-      (typeof args.restaurantName === 'string' && args.restaurantName.trim()) ||
-      (typeof args.providerType === 'string' && args.providerType.trim()) ||
-      (typeof args.serviceType === 'string' && args.serviceType.trim()) ||
-      (typeof args.destination === 'string' && `a hotel in ${args.destination.trim()}`) ||
+      str('restaurantName') ||
+      str('providerType') ||
+      str('serviceType') ||
+      (str('destination') && `a hotel in ${str('destination')}`) ||
       'that business';
-    const phone = typeof args.phoneNumber === 'string' ? args.phoneNumber.trim() : '';
-    return { args, readBack: phone ? `call ${who} at ${phone}` : `call ${who}` };
+    const phone = str('phoneNumber');
+    let ask = '';
+    if (typeof args.partySize === 'number' && str('date')) {
+      ask = `to book a table for ${args.partySize} on ${str('date')}${str('time') ? ` around ${str('time')}` : ''}`;
+    } else if (str('checkIn') && str('checkOut')) {
+      ask = `to check rates from ${str('checkIn')} to ${str('checkOut')}`;
+    } else if (str('description')) {
+      ask = `for a quote on ${str('description').slice(0, 100)}`;
+    } else if (str('reason')) {
+      ask = `to schedule an appointment for ${str('reason').slice(0, 100)}`;
+    } else if (str('providerType')) {
+      ask = `to schedule a ${str('providerType')} appointment`;
+    }
+    const target = phone ? `${who} at ${phone}` : who;
+    return { args, readBack: ask ? `call ${target} ${ask}` : `call ${target}` };
   },
 };
 
