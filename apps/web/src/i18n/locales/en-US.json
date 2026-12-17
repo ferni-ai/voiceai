@@ -1439,6 +1439,12 @@
     "verifyToTurnOn": "Verify your number to turn texts or calls on.",
     "errorPhoneNotLinked": "That code worked, but I couldn't connect the number to your account just now. Try again in a bit?",
     "phoneChannelsOff": "Done. I won't text or call you now.",
+    "gmailSendTitle": "Send email as me (Gmail)",
+    "gmailSendConnectedDesc": "Connected as {email}. Ferni only sends an email after you confirm it.",
+    "gmailSendDesc": "Let Ferni send emails you approve from your own Gmail address instead of Ferni.",
+    "gmailSendDisconnect": "Disconnect",
+    "gmailSendConnect": "Connect Gmail",
+    "gmailSendDisconnected": "Disconnected Gmail sending.",
     "verify": {
       "sending": "Sending code...",
       "withCode": "Verify with code"

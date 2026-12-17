@@ -88,6 +88,8 @@ public final class CallSession {
     private let duckTuning: LocalDuckController.Tuning
     private var duck: LocalDuckDriver?
     private var ducksThisCall = 0
+    public var onEmotionalSignal: (@MainActor (EmotionalSignal) -> Void)?
+    var inWhisperRegister = false
     private let log = Logger(subsystem: "com.sethdford.ferni", category: "call")
 
     public init(
@@ -149,11 +151,9 @@ public final class CallSession {
         callID = id
         callBegan = .now
         startedAt = .now
-        systemOwnsCall = false
-        systemAudioOn = false
-        ducksThisCall = 0
-        CrisisMarker.beginCall()
-        cancelPendingConversationEnd(reopenAvatar: false)
+        systemOwnsCall = false; systemAudioOn = false
+        ducksThisCall = 0; inWhisperRegister = false
+        CrisisMarker.beginCall(); cancelPendingConversationEnd(reopenAvatar: false)
         phase = .connecting
         callTask = Task {
             // Hung up before this task ever ran: nothing to start (or show).
@@ -201,7 +201,7 @@ public final class CallSession {
         audio.callEnded()
         phase = .ended
         avatar.send(.ended)
-        isOnHold = false
+        isOnHold = false; inWhisperRegister = false
         if let id = callID {
             callID = nil
             await lifecycle?.ended(id: id, failed: false)
@@ -579,12 +579,9 @@ public final class CallSession {
             case nil: break
             }
             if CrisisMarker.isCrisisSignal(json) { CrisisMarker.mark() }
-            handleConversationEnd(from: json, source: source)
+            emitEmotionalSignal(from: json); handleConversationEnd(from: json, source: source)
             handle(AgentSignals.handoff(from: json))
-            if let result = ExpressionEventMapper.shared.processMessage(json) {
-                let hold = RemoteDuration.seconds(result.hold ?? result.duration)
-                avatar.send(.expression(result.expression, hold: hold))
-            }
+            applyExpression(from: json)
         case .caption(let chunk):
             captions.apply(chunk, room: roomName)
         case .reconnecting:
@@ -607,6 +604,7 @@ public final class CallSession {
     }
 
     private func apply(_ attributes: [String: String]) {
+        emitEmotionalSignal(fromAttributes: attributes)
         guard let activity = AgentSignals.agentActivity(from: attributes) else { return }
         agentActivity = activity
         avatar.send(.agentState(activity))

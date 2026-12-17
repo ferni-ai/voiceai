@@ -13,12 +13,11 @@
  * NOTE: Also delegates to the unified ConversationFeedbackStore for
  * cross-system analytics.
  */
-import { FieldValue } from 'firebase-admin/firestore';
 
 import { removeUndefined } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createFeedbackPrompt } from '../feedback/index.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { FieldValue, getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 const log = createLogger({ module: 'PredictiveInsightFeedbackStore' });
 
