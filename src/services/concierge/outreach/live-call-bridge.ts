@@ -18,7 +18,7 @@ import { flagOn, type Env } from '../../../config/env-flag.js';
 import { ownerRefusal } from '../../../utils/consent-port.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { namesNoAccount } from '../../../utils/synthetic-user.js';
-import { waitWriteHold } from '../../../utils/write-hold.js';
+import { writeHold } from '../../../utils/write-hold.js';
 import type { ConciergeDomain } from '../types.js';
 
 const log = createLogger({ module: 'concierge-live-bridge' });
@@ -92,6 +92,24 @@ function errorNameOf(err: unknown): string {
   return err instanceof Error ? err.name : 'UnknownError';
 }
 
+async function waitForContentHold(
+  ownerId: string,
+  sessionId: string | undefined,
+  timeoutMs: number
+): Promise<'open' | 'held'> {
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  const check = async (): Promise<'open' | 'held'> => {
+    const state = writeHold({ ownerId, sessionId, kind: 'content' });
+    if (state !== 'pending') return state;
+    if (Date.now() >= deadline) return 'held';
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, Math.min(15, Math.max(1, deadline - Date.now())));
+    });
+    return check();
+  };
+  return check();
+}
+
 export async function placeConciergeBusinessCall(
   req: ConciergeCallRequest,
   env: Env = process.env,
@@ -107,10 +125,7 @@ export async function placeConciergeBusinessCall(
       message: "Nothing was sent: I can only reach out to people for you once I know it's you.",
     };
   }
-  const holdState = await waitWriteHold(
-    { ownerId: req.userId, sessionId: req.sessionId, kind: 'content' },
-    holdTimeoutMs
-  );
+  const holdState = await waitForContentHold(req.userId, req.sessionId, holdTimeoutMs);
   if (holdState !== 'open') {
     return { ok: false, reason: 'crisis_hold', message: HOLD_MESSAGE };
   }

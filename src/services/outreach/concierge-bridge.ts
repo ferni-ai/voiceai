@@ -12,7 +12,7 @@ import {
   checkCallCompliance,
   type OnBehalfCallRequest,
 } from '../../tools/domains/telephony/index.js';
-import { waitWriteHold } from '../../utils/write-hold.js';
+import { writeHold } from '../../utils/write-hold.js';
 import { registerConciergeCallInitiator } from '../concierge/index.js';
 import { requesterNameNow } from './deferred-calls.js';
 import { toUsCaE164 } from './us-ca-numbers.js';
@@ -23,16 +23,30 @@ function namedError(name: string, message: string): Error {
   return err;
 }
 
+async function waitForContentHold(
+  ownerId: string,
+  sessionId: string | undefined,
+  timeoutMs = 500
+): Promise<'open' | 'held'> {
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  const check = async (): Promise<'open' | 'held'> => {
+    const state = writeHold({ ownerId, sessionId, kind: 'content' });
+    if (state !== 'pending') return state;
+    if (Date.now() >= deadline) return 'held';
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, Math.min(15, Math.max(1, deadline - Date.now())));
+    });
+    return check();
+  };
+  return check();
+}
+
 export function bindConciergeCallBridge(
   initiateCall: (req: OnBehalfCallRequest) => Promise<string>
 ): void {
   registerConciergeCallInitiator(async (req) => {
     const sessionId = req.sessionId?.trim() ?? '';
-    const holdState = await waitWriteHold({
-      ownerId: req.userId,
-      sessionId: sessionId || undefined,
-      kind: 'content',
-    });
+    const holdState = await waitForContentHold(req.userId, sessionId || undefined);
     if (holdState !== 'open') {
       throw namedError('ConciergeCrisisHoldError', 'Call blocked by active hold');
     }
