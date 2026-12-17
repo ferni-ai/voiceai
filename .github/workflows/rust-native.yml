@@ -329,6 +329,17 @@ jobs:
             if (!frame.every(Number.isFinite)) throw new Error('post-TTS produced non-finite samples');
             if (Math.max(...frame.map(Math.abs)) < 0.01) throw new Error('post-TTS produced silence');
 
+            // The duplex mixer plays queued speech, and a confirmed interrupt fades it out and empties the queue
+            const mix = new audio.NativeDuplexMixer({ sampleRate: 24000, channels: 1 });
+            mix.beginReply();
+            mix.pushSpeech(Int16Array.from({ length: 2400 }, (_, i) => Math.round(8000 * Math.sin(i / 10))));
+            const played = mix.renderFrame(480);
+            if (played.pcm.length !== 480 || played.deliveredSpeechMs <= 0) throw new Error('duplex mixer played nothing: ' + played.deliveredSpeechMs);
+            mix.setOverlapState('confirmed_interrupt');
+            let cut = played;
+            for (let i = 0; i < 12; i++) cut = mix.renderFrame(480);
+            if (!cut.interruptFadeComplete || cut.queuedSpeechMs !== 0) throw new Error('duplex mixer interrupt did not flush: ' + cut.queuedSpeechMs);
+
             console.log('✅ @ferni/audio verified: FFT fields, YIN at 512 samples =', yin.pitchHz.toFixed(1), 'Hz, post-TTS frame ok');
           "
 
