@@ -311,13 +311,8 @@ export function setExpression(
   
   noteExpressionSet(expression, hold); // resting moods become the hold-return baseline
   if (hold > 0) {
-    tl.call(
-      () => {
-        setExpression(holdReturnTarget('neutral', expressionDomes()), DURATION.SLOW);
-      },
-      [],
-      `+=${toSeconds(hold)}`
-    );
+    const rest = (): void => setExpression(holdReturnTarget('neutral', expressionDomes()));
+    tl.call(rest, [], `+=${toSeconds(hold)}`);
   }
   
   log.debug('Expression set:', expression);
