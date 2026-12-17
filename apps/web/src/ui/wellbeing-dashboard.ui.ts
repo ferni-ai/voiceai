@@ -1436,9 +1436,8 @@ function transformApiResponse(
                 ? 'wellbeing.forecastDeclining'
                 : 'wellbeing.forecastStable'
           ),
-          riskFactors: riskFactors.length > 0 ? riskFactors : [t('wellbeing.nothingToWatchFor')],
-          protectiveFactors:
-            protectiveFactors.length > 0 ? protectiveFactors : [t('wellbeing.consistencyCheckingIn')],
+          riskFactors,
+          protectiveFactors,
         }
       : null;
 
@@ -1599,30 +1598,11 @@ function createModal(): void {
 // ============================================================================
 
 /**
- * Renders a compelling empty state with storytelling about what State of Me will become.
- * Shows preview dimensions and calendar to paint a picture of the future.
+ * Renders an honest, calm empty state when there is no measured wellbeing data yet.
  */
 function renderEmptyState(): string {
-  // Preview dimensions to show what they'll track - now with hex fallbacks for glow
-  const previewDimensions = [
-    { name: t('wellbeing.mood'), icon: ICONS.smile, color: 'var(--color-ferni)', hex: '#4a6741' },
-    { name: t('wellbeing.energy'), icon: ICONS.sun, color: 'var(--color-jack)', hex: '#c4a84a' },
-    { name: t('wellbeing.connection'), icon: ICONS.users, color: 'var(--color-peter)', hex: '#3a6b73' },
-    { name: t('wellbeing.sleep'), icon: ICONS.moon, color: 'var(--color-alex)', hex: '#5a6b8a' },
-    { name: t('wellbeing.purpose'), icon: ICONS.compass, color: 'var(--color-nayan)', hex: '#b8956a' },
-    { name: t('wellbeing.hope'), icon: ICONS.sunrise, color: 'var(--color-maya)', hex: '#a67a6a' },
-  ];
-
-  // Generate calendar preview cells (28 days = 4 weeks)
-  // Scatter some highlights to hint at future data
-  const calendarCells = Array.from({ length: 28 }, (_, i) => {
-    const isHighlight = [3, 7, 8, 12, 15, 18, 21, 24, 26].includes(i);
-    return `<div class="wellbeing-empty__calendar-cell${isHighlight ? ' wellbeing-empty__calendar-cell--highlight' : ''}"></div>`;
-  }).join('');
-
   return `
     <div class="wellbeing-empty">
-      <!-- Apple-style centered hero -->
       <div class="wellbeing-empty__hero">
         <div class="wellbeing-empty__icon">${ICONS.heart}</div>
         <div class="wellbeing-empty__text">
@@ -1630,41 +1610,14 @@ function renderEmptyState(): string {
           <p class="wellbeing-empty__subtitle">${t('wellbeing.emptySubtitle')}</p>
         </div>
       </div>
-      
-      <!-- Preview: What you'll track -->
-      <div class="wellbeing-empty__preview">
-        <div class="wellbeing-empty__preview-label">${t('wellbeing.whatWeExplore')}</div>
-        <div class="wellbeing-empty__dimensions">
-          ${previewDimensions
-            .map(
-              (dim) => `
-            <div class="wellbeing-empty__dimension" style="
-              --_glow-color: ${dim.hex}20;
-              border-color: ${dim.hex}30;
-            ">
-              <div class="wellbeing-empty__dimension-icon" style="color: ${dim.hex};">${dim.icon}</div>
-              <div class="wellbeing-empty__dimension-name">${dim.name}</div>
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      </div>
-      
-      <!-- Calendar Preview -->
-      <div class="wellbeing-empty__calendar-preview">
-        ${calendarCells}
-      </div>
-      
-      <!-- Vision Statement -->
+
       <div class="wellbeing-empty__vision">
         ${t('wellbeing.emptyVision')}
       </div>
-      
-      <!-- CTA -->
+
       <div class="wellbeing-empty__cta">
-        <button class="wellbeing-btn" data-action="start-conversation">
-          ${t('wellbeing.letsBegin')}
+        <button type="button" class="wellbeing-btn" data-action="start-conversation">
+          ${t('wellbeing.talkToFerni')}
         </button>
       </div>
     </div>
@@ -1725,8 +1678,11 @@ function renderContent(): void {
     // Wire up CTA button
     content.querySelector('[data-action="start-conversation"]')?.addEventListener('click', () => {
       hideWellbeingDashboard();
-      // Dispatch event to start a conversation
-      window.dispatchEvent(new CustomEvent('ferni:request-connect'));
+      window.dispatchEvent(
+        new CustomEvent('ferni:start-conversation', {
+          detail: { personaId: 'ferni' },
+        })
+      );
     });
     return;
   }
@@ -1896,10 +1852,9 @@ function renderAchievements(achievements: Achievement[]): string {
 }
 
 function renderPrediction(prediction: Prediction): string {
-  return `
-    <div class="wellbeing-prediction">
-      <div class="wellbeing-prediction__forecast">${prediction.nextWeekForecast}</div>
-      <div class="wellbeing-prediction__factors">
+  const riskGroup =
+    prediction.riskFactors.length > 0
+      ? `
         <div class="wellbeing-prediction__factor-group">
           <div class="wellbeing-prediction__factor-title wellbeing-prediction__factor-title--risk">
             ${t('wellbeing.watchFor')}
@@ -1913,7 +1868,11 @@ function renderPrediction(prediction: Prediction): string {
               )
               .join('')}
           </ul>
-        </div>
+        </div>`
+      : '';
+  const protectiveGroup =
+    prediction.protectiveFactors.length > 0
+      ? `
         <div class="wellbeing-prediction__factor-group">
           <div class="wellbeing-prediction__factor-title wellbeing-prediction__factor-title--protective">
             ${t('wellbeing.helpingYou')}
@@ -1927,7 +1886,15 @@ function renderPrediction(prediction: Prediction): string {
               )
               .join('')}
           </ul>
-        </div>
+        </div>`
+      : '';
+
+  return `
+    <div class="wellbeing-prediction">
+      <div class="wellbeing-prediction__forecast">${prediction.nextWeekForecast}</div>
+      <div class="wellbeing-prediction__factors">
+        ${riskGroup}
+        ${protectiveGroup}
       </div>
     </div>
   `;

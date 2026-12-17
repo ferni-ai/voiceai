@@ -493,12 +493,12 @@ function createOverlay(): HTMLElement {
   const logoDiv = document.createElement('div');
   logoDiv.className = 'sign-in-gate-logo';
   const logoImg = document.createElement('img');
+  logoImg.decoding = 'sync';
   logoImg.src = '/ferni-avatar.svg';
   logoImg.alt = 'Ferni';
   logoImg.width = 100;
   logoImg.height = 100;
   logoImg.onerror = () => {
-    // Fallback to design-system path
     logoImg.src = '/design-system/assets/logos/personas/ferni-avatar.svg';
   };
   logoDiv.appendChild(logoImg);

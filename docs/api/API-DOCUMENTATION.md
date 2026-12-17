@@ -184,29 +184,42 @@ Memory/RAG system metrics.
 
 ### GET /api/observability/cost
 
-Cost tracking metrics.
+Cost tracking metrics. Returns the finops `FinOpsSnapshot` (`src/services/observability/finops.ts`).
+`ltvCac`, `unitEconomics` and `powerUsers` are shown empty here; their fields are declared on that type.
 
 **Response:**
 ```json
 {
-  "totalSpend": 45.23,
-  "llmCost": 32.50,
-  "ttsCost": 8.20,
-  "sttCost": 3.15,
-  "embeddingCost": 1.38,
-  "costByModel": {
-    "gemini-1.5-pro": 28.00,
-    "gemini-1.5-flash": 4.50
+  "timestamp": 1734256800000,
+  "activeSessionCount": 3,
+  "currentBurnRatePerHour": 0.42,
+  "costLast24h": 10.08,
+  "costThisMonth": 45.23,
+  "projectedMonthCost": 96.92,
+  "avgCostPerConversation": 0.12,
+  "avgCostPerFreeUser": 0.34,
+  "avgCostPerPaidUser": 0.9,
+  "avgRevenuePerPaidUser": 10,
+  "grossMargin": 0.84,
+  "contributionMargin": 234.77,
+  "costByTier": {
+    "free": { "cost": 20.1, "sessions": 180, "users": 60 },
+    "friend": { "cost": 15, "sessions": 120, "users": 20 },
+    "partner": { "cost": 10.13, "sessions": 70, "users": 8 }
   },
-  "costEfficiency": {
-    "costPerConversation": 0.12,
-    "costPerMessage": 0.008
-  },
-  "timestamp": "2024-12-12T10:00:00.000Z"
+  "costByService": { "llm": 32.5, "tts": 8.2, "stt": 3.15, "livekit": 1, "infra": 0.38 },
+  "projectedBreakeven": null,
+  "monthlyRecurringRevenue": 280,
+  "runwayMonths": null,
+  "ltvCac": {},
+  "unitEconomics": {},
+  "powerUsers": [],
+  "freeTierCostPercent": 44.4,
+  "alerts": []
 }
 ```
 
-**Used by:** `cost-dashboard.html`
+**Used by:** `cost-dashboard.html`, and `observability-hub.html` (as `cost` in `GET /api/observability`)
 
 ### GET /api/observability/errors
 

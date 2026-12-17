@@ -22,7 +22,7 @@ const log = createLogger({ module: 'HandoffIntelligence' });
 // TYPES
 // ============================================================================
 
-export type PersonaId =
+type HandoffPersonaId =
   | 'ferni'
   | 'maya-santos'
   | 'alex-chen'
@@ -30,9 +30,9 @@ export type PersonaId =
   | 'jordan-taylor'
   | 'nayan-patel'
   | 'joel-dickson';
-
+export type { HandoffPersonaId as PersonaId };
 export interface HandoffCandidate {
-  personaId: PersonaId;
+  personaId: HandoffPersonaId;
   reason: string;
   confidence: number;
   warmIntro: string;
@@ -42,12 +42,12 @@ export interface HandoffCandidate {
 export interface HandoffDecision {
   shouldHandoff: boolean;
   candidate: HandoffCandidate | null;
-  currentPersona: PersonaId;
+  currentPersona: HandoffPersonaId;
   userConsent: 'not_asked' | 'asked' | 'accepted' | 'declined';
 }
 
 interface TeamMemberProfile {
-  id: PersonaId;
+  id: HandoffPersonaId;
   name: string;
   specializations: string[];
   keywords: string[];
@@ -57,11 +57,11 @@ interface TeamMemberProfile {
 
 interface UserTeamExperience {
   userId: string;
-  metPersonas: PersonaId[];
-  preferredPersonas: PersonaId[];
+  metPersonas: HandoffPersonaId[];
+  preferredPersonas: HandoffPersonaId[];
   handoffHistory: Array<{
-    from: PersonaId;
-    to: PersonaId;
+    from: HandoffPersonaId;
+    to: HandoffPersonaId;
     date: Date;
     topic: string;
     successful: boolean;
@@ -72,7 +72,7 @@ interface UserTeamExperience {
 // TEAM MEMBER PROFILES
 // ============================================================================
 
-export const TEAM_PROFILES: Record<PersonaId, TeamMemberProfile> = {
+export const TEAM_PROFILES: Record<HandoffPersonaId, TeamMemberProfile> = {
   ferni: {
     id: 'ferni',
     name: 'Ferni',
@@ -281,7 +281,7 @@ export function getOrCreateExperience(userId: string): UserTeamExperience {
 export function detectHandoffOpportunity(
   userId: string,
   userMessage: string,
-  currentPersona: PersonaId = 'ferni'
+  currentPersona: HandoffPersonaId = 'ferni'
 ): HandoffDecision {
   const lower = userMessage.toLowerCase();
   const experience = getOrCreateExperience(userId);
@@ -301,7 +301,7 @@ export function detectHandoffOpportunity(
       const warmIntro = profile.warmIntros[Math.floor(Math.random() * profile.warmIntros.length)];
 
       candidates.push({
-        personaId: id as PersonaId,
+        personaId: id as HandoffPersonaId,
         reason: `Detected ${keywordMatches} relevant keywords`,
         confidence,
         warmIntro,
@@ -350,13 +350,13 @@ export function detectHandoffOpportunity(
 /**
  * Get the best team member for a topic
  */
-export function getBestPersonaForTopic(topic: string): PersonaId {
+export function getBestPersonaForTopic(topic: string): HandoffPersonaId {
   const lower = topic.toLowerCase();
 
   for (const [id, profile] of Object.entries(TEAM_PROFILES)) {
     const matches = profile.keywords.filter((kw) => lower.includes(kw)).length;
     if (matches >= 2) {
-      return id as PersonaId;
+      return id as HandoffPersonaId;
     }
   }
 
@@ -372,8 +372,8 @@ export function getBestPersonaForTopic(topic: string): PersonaId {
  */
 function recordHandoff(
   userId: string,
-  from: PersonaId,
-  to: PersonaId,
+  from: HandoffPersonaId,
+  to: HandoffPersonaId,
   topic: string,
   successful: boolean
 ): void {
@@ -397,9 +397,9 @@ function recordHandoff(
 /**
  * Get team members user hasn't met yet
  */
-function getUnmetTeamMembers(userId: string): PersonaId[] {
+function getUnmetTeamMembers(userId: string): HandoffPersonaId[] {
   const experience = getOrCreateExperience(userId);
-  const allPersonas: PersonaId[] = [
+  const allPersonas: HandoffPersonaId[] = [
     'maya-santos',
     'alex-chen',
     'peter-john',
@@ -415,7 +415,7 @@ function getUnmetTeamMembers(userId: string): PersonaId[] {
  * Generate a natural introduction to a team member
  */
 export function generateTeamIntroduction(
-  personaId: PersonaId,
+  personaId: HandoffPersonaId,
   context?: string
 ): { intro: string; ssml: string } {
   const profile = TEAM_PROFILES[personaId];
@@ -440,7 +440,10 @@ export function generateTeamIntroduction(
 /**
  * Build LLM context for team coordination
  */
-export function buildHandoffContext(userId: string, currentPersona: PersonaId): string | null {
+export function buildHandoffContext(
+  userId: string,
+  currentPersona: HandoffPersonaId
+): string | null {
   const experience = getOrCreateExperience(userId);
   const unmet = getUnmetTeamMembers(userId);
 

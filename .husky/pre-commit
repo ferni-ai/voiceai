@@ -4,7 +4,7 @@
 # PRE-COMMIT QUALITY GATES
 # =============================================================================
 # Validates code quality before allowing commits.
-# Run `git commit --no-verify` to bypass (use sparingly!)
+# Never bypass hooks (AGENTS.md): fix the failing gate before committing.
 # =============================================================================
 
 set -e  # Exit on first error
@@ -35,7 +35,7 @@ NODE_OPTIONS='--max-old-space-size=8192' npx tsc --noEmit --pretty
 
 # ESLint (catches code quality issues)
 echo "  → ESLint..."
-npm run lint --silent 2>/dev/null || npm run lint
+pnpm --silent run lint 2>/dev/null || pnpm run lint
 
 # Format ratchet: a src file prettier would reformat fails unless it is in the
 # baseline of files unformatted before 2026-11-02 (the same gate CI runs).
@@ -80,7 +80,7 @@ npx tsx apps/cli/src/commands/quality/code-quality-check.ts || {
   warn
   echo ""
   echo "  ⚠ Quality check failed, output above (non-blocking)"
-  echo "  Run 'npm run audit quality' for details"
+  echo "  Run 'pnpm audit:quality' for details"
 }
 
 # =============================================================================
@@ -93,7 +93,7 @@ echo "🎨 Design system checks..."
 if ! node design-system/check-drift.js 2>/dev/null; then
   echo ""
   echo "  ⚠ Token drift detected - auto-regenerating..."
-  npm run tokens:sync --silent
+  pnpm --silent run tokens:sync
 
   # Stage the regenerated files
   git add design-system/dist/ 2>/dev/null || true
@@ -115,7 +115,7 @@ node design-system/check-brand.js || {
   echo "  ❌ BRAND COLOR MISALIGNMENT - COMMIT BLOCKED"
   echo ""
   echo "  Fix: Update design-system/tokens/colors.json to match brand guidelines"
-  echo "  Then: npm run tokens:sync && git add -A"
+  echo "  Then: pnpm tokens:sync && git add -A"
   echo ""
   exit 1
 }
@@ -133,7 +133,7 @@ node design-system/check-design-compliance.js --staged || {
   warn
   echo ""
   echo "  ⚠ Design compliance check failed, output above (non-blocking)"
-  echo "  Run 'npm run design:check' for details"
+  echo "  Run 'pnpm design:check' for details"
 }
 
 echo "  ✓ Design compliance check complete"
@@ -149,7 +149,7 @@ npx tsx apps/cli/src/commands/quality/check-brand-compliance.ts --staged || {
   warn
   echo ""
   echo "  ⚠ Brand check failed, output above (non-blocking)"
-  echo "  Run 'npm run brand:check' for details"
+  echo "  Run 'pnpm brand:check' for details"
 }
 
 echo "  ✓ Brand check complete"

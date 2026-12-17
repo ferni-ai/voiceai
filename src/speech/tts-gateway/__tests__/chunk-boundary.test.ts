@@ -182,6 +182,66 @@ describe('findFirstChunkEnd', () => {
       'That is about 1,200 dollars a month, '
     );
   });
+
+  it.each([
+    'Hey Seth. How did the running go this week?',
+    'Hey Seth, how did the running go this week?',
+    'Hi Seth. Good to hear from you.',
+    'Seth. Good to hear your voice.',
+    'Morning, Seth. How did you sleep?',
+    'Good morning, Seth. How are you doing today?',
+    'Good morning, Seth, how are you doing today?',
+    'Hey Seth. Morning, did you tackle that mail yet?',
+    "Yes, Seth. I'm sure.",
+  ])('keeps a short opening vocative merged with the next clause: %s', async (text) => {
+    const { findFirstChunkEnd } = await import('../chunk-boundary.js');
+    expect(findFirstChunkEnd(text, 12)).toBe(text.length);
+  });
+
+  it('waits when only a short opening vocative is buffered so finalize can flush it', async () => {
+    const { findFirstChunkEnd } = await import('../chunk-boundary.js');
+    expect(findFirstChunkEnd('Hey Seth. How are ', 12)).toBeNull();
+    expect(findFirstChunkEnd('Good morning, Seth. ', 12)).toBeNull();
+  });
+
+  it('still cuts at a real first clause after a short opening vocative', async () => {
+    const { findFirstChunkEnd } = await import('../chunk-boundary.js');
+    const text = 'Hey Seth. Honestly, I was wondering about the run and your knee';
+    expect(text.slice(0, findFirstChunkEnd(text, 12)!)).toBe('Hey Seth. Honestly, ');
+  });
+
+  it('still flushes a normal-length non-vocative first sentence immediately', async () => {
+    const { findFirstChunkEnd } = await import('../chunk-boundary.js');
+    const text = 'That is a great first idea. Let us try it soon.';
+    expect(text.slice(0, findFirstChunkEnd(text, 12)!)).toBe('That is a great first idea. ');
+  });
+
+  it('identifies short vocative openings without catching questions or discourse words', async () => {
+    const { isShortVocativeOpening } = await import('../chunk-boundary.js');
+    for (const voc of [
+      'Hey Seth. ',
+      'Seth. ',
+      'Hi Seth. ',
+      'Morning, Seth. ',
+      'Good morning, Seth, ',
+      '<emotion value="calm"/>Hey Seth. ',
+      'Yes, Seth. ',
+    ]) {
+      expect(isShortVocativeOpening(voc), voc).toBe(true);
+    }
+    for (const nonVoc of [
+      'Hey Seth? ',
+      'Friday? ',
+      'Yeah, ',
+      'Okay. ',
+      'Hey. ',
+      'Morning. ',
+      'Hope. ',
+      'That is a great first idea. ',
+    ]) {
+      expect(isShortVocativeOpening(nonVoc), nonVoc).toBe(false);
+    }
+  });
 });
 
 describe('findFirstWordEnd', () => {

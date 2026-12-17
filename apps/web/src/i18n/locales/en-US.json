@@ -352,7 +352,9 @@
       "growthJournal": "Growth Journal",
       "knowledgeQuiz": "How Well Do You Know Me?",
       "soundEffects": "Sound Effects",
-      "sleepSchedule": "Sleep Schedule"
+      "sleepSchedule": "Sleep Schedule",
+      "yourDayHeroHint": "Promises, open threads, and reminders",
+      "whatFerniKnowsHeroHint": "Review, correct, or forget what I remember"
     },
     "quickAdd": {
       "person": "Someone new",
@@ -383,7 +385,14 @@
     "ariaLabel": "Settings menu",
     "collapseSection": "Collapse {title}",
     "expandSection": "Expand {title}",
-    "languageCurrent": "{language} (current)"
+    "languageCurrent": "{language} (current)",
+    "groups": {
+      "checkIns": "Check-ins",
+      "whatIRemember": "What I remember",
+      "yourDay": "Your day",
+      "yourJourney": "Your journey",
+      "settings": "Settings"
+    }
   },
   "session": {
     "connecting": "Connecting…",
@@ -1430,6 +1439,12 @@
     "verifyToTurnOn": "Verify your number to turn texts or calls on.",
     "errorPhoneNotLinked": "That code worked, but I couldn't connect the number to your account just now. Try again in a bit?",
     "phoneChannelsOff": "Done. I won't text or call you now.",
+    "gmailSendTitle": "Send email as me (Gmail)",
+    "gmailSendConnectedDesc": "Connected as {email}. Ferni only sends an email after you confirm it.",
+    "gmailSendDesc": "Let Ferni send emails you approve from your own Gmail address instead of Ferni.",
+    "gmailSendDisconnect": "Disconnect",
+    "gmailSendConnect": "Connect Gmail",
+    "gmailSendDisconnected": "Disconnected Gmail sending.",
     "verify": {
       "sending": "Sending code...",
       "withCode": "Verify with code"
@@ -1824,6 +1839,8 @@
     "oneWordSong": "One Word Song",
     "openDailyPractice": "Open daily practice",
     "openWhatImNoticing": "Open What I'm Noticing",
+    "openYourDay": "Open Your Day",
+    "openWhatFerniKnows": "Open What Ferni Knows",
     "openInsights": "Open Insights",
     "openPredictions": "Open predictions",
     "openSettings": "Open settings",
@@ -2984,7 +3001,12 @@
     "hubTryAgain": "Try again",
     "hubSignInFirst": "You need to sign in first.",
     "hubSignIn": "Sign in",
-    "close": "Close"
+    "close": "Close",
+    "remindersTitle": "Reminders",
+    "remindersSubtitle": "Things you asked me to remind you about",
+    "reminderDone": "Done",
+    "reminderRemove": "Remove",
+    "reminderUpdateFailed": "Something unexpected happened. Want to try again?"
   },
   "breathing": {
     "tapToBegin": "Tap to begin",
@@ -3403,7 +3425,8 @@
     "motivation": "Every moment matters",
     "ourStoryStart": "Our story is just beginning",
     "youAreHere": "You are here",
-    "boundariesYouSet": "Boundaries you've set"
+    "boundariesYouSet": "Boundaries you've set",
+    "insightsLoadError": "Something unexpected happened. Want to try again?"
   },
   "agentWizard": {
     "namePlaceholder": "What should we call them?",
@@ -4293,7 +4316,8 @@
     "inDays": {
       "one": "in {count}d",
       "other": "in {count}d"
-    }
+    },
+    "writeInChronicle": "Write in Chronicle"
   },
   "outreachSchedule": {
     "rescheduleTitle": "Reschedule check-in",
@@ -4807,7 +4831,9 @@
     "tipContent": "Say \"stop\" or \"end game\" anytime to finish early. Your progress is always saved!",
     "connectFirst": "Start a call with Ferni first, then pick a game.",
     "starting": "Starting {game}...",
-    "startFailed": "Couldn't start that game. Try asking Ferni."
+    "startFailed": "Couldn't start that game. Try asking Ferni.",
+    "startCallAndPlay": "Start call and play",
+    "notNow": "Not now"
   },
   "digitalTwinProfile": {
     "title": "Build Your Digital Twin",
@@ -8040,7 +8066,8 @@
     "trendUp": "up",
     "trendDown": "down",
     "trendStable": "stable",
-    "lastUpdated": "Last updated {date}"
+    "lastUpdated": "Last updated {date}",
+    "talkToFerni": "Talk to Ferni"
   },
   "gifts": {
     "giftIdeas": "Gift Ideas",
@@ -8334,7 +8361,7 @@
     "journeyTogether": "Journey Together",
     "learning": "I'm learning what to notice",
     "learningDesc": "The patterns that matter to you. The things you might not see yourself.",
-    "perfectMemory": "Perfect Memory",
+    "perfectMemory": "I remember what matters to you",
     "memoryDesc": "That thing you mentioned months ago? I'll remember.",
     "patternRecognition": "Pattern Recognition",
     "gentleGrowth": "Gentle Growth Tracking",
@@ -8379,7 +8406,8 @@
         "verb": "deciding",
         "encouragement": "Big choices take time. You can think out loud here."
       }
-    }
+    },
+    "talkAboutThis": "Talk about this"
   },
   "relationshipInsights": {
     "health": "Relationship Health",
@@ -8888,7 +8916,12 @@
     "durationMinutes": "{minutes}m",
     "durationHoursMinutes": "{hours}h {minutes}m",
     "durationHours": "{hours}h",
-    "sessionsRegion": "Our past conversations"
+    "sessionsRegion": "Our past conversations",
+    "continueConversation": "Continue this conversation",
+    "summaryLabel": "Summary",
+    "highlightsLabel": "Highlights",
+    "topicsLabel": "Topics",
+    "loadingDetails": "Loading details"
   },
   "outreachPrefs": {
     "eyebrow": "Stay in touch",
@@ -9144,7 +9177,11 @@
     "curiousGrowth": "\"What do you want to get better at?\"",
     "curiousGrowthWhy": "So Maya can cheer your progress",
     "previewText": "\"I noticed you've been consistent with your morning routine for 12 days now. That's you showing up for yourself.\"",
-    "quoted": "\"{quote}\""
+    "quoted": "\"{quote}\"",
+    "acknowledge": "Got it",
+    "talkToPersona": "Talk to {name}",
+    "talkToFerni": "Talk to Ferni",
+    "acknowledgeFailed": "Something unexpected happened. Want to try again?"
   },
   "teamNarrative": {
     "meetTeam": "Meet your team.",
@@ -9611,7 +9648,16 @@
     "pushAskDone": "Done. Notes from Ferni will come to this device.",
     "pushAskLater": "No problem. You can change this in Settings later.",
     "pushAskHomeScreen": "To get notes from Ferni here, add Ferni to your Home Screen: tap Share, then Add to Home Screen.",
-    "pushAskGotIt": "Got it"
+    "pushAskGotIt": "Got it",
+    "notQuite": "Not quite",
+    "notQuiteLabel": "Not quite: {item}",
+    "forgetLabel": "Forget: {item}",
+    "saveFailed": "Couldn't save that. Try again?",
+    "forgetFailed": "Couldn't forget that. Try again?",
+    "markDone": "Mark done",
+    "letGo": "Let go",
+    "commitmentUpdated": "Updated",
+    "commitmentUpdateFailed": "Something unexpected happened. Want to try again?"
   },
   "moments": {
     "streakTitle": {
@@ -9729,7 +9775,8 @@
       "headline": "Your activity is just getting started",
       "description": "This will show your engagement patterns, streaks, and accomplishments.",
       "encouragement": "Every check-in adds to your story."
-    }
+    },
+    "talkToFerni": "Talk to Ferni"
   },
   "unifiedIndicator": {
     "viewJourney": "View your journey with Ferni",
@@ -11272,7 +11319,11 @@
     "dueNow": "Due now",
     "comingUp": "Coming up",
     "loadFailed": "I couldn't load these just now.",
-    "none": "Nothing open right now."
+    "none": "Nothing open right now.",
+    "markDone": "Done",
+    "letGo": "Let go",
+    "talkAboutThis": "Talk about this",
+    "updateFailed": "Something unexpected happened. Want to try again?"
   },
   "waitlistScreen": {
     "title": "You’re on the list",
@@ -11295,5 +11346,55 @@
     "badgeNoWave": "Founding member",
     "enter": "Come in",
     "notNow": "Not now"
+  },
+  "sidekicks": {
+    "remembering": "Remembering",
+    "journal": "Journal",
+    "breathe": "Breathe",
+    "handingOff": "Handing off"
+  },
+  "voiceConsent": {
+    "eyebrow": "Before we record",
+    "whoseVoice": "Whose voice are we copying? Only the person whose voice it is can agree, out loud, right here.",
+    "mine": "My own voice",
+    "theirNamePlaceholder": "Their full name",
+    "theirs": "Someone with me, who will read it themselves",
+    "nameNeeded": "Add their full name first.",
+    "preparing": "Getting your statement ready.",
+    "readAloud": "Read this aloud, word for word, in a quiet spot. It also starts your recording session, which lasts 30 minutes.",
+    "startReading": "Start reading",
+    "doneReading": "I'm done reading",
+    "listening": "Listening. Read the whole statement, then tap done.",
+    "checking": "Checking what we heard.",
+    "readAgain": "We didn’t quite catch \"{part}\". Try once more ({left} tries left).",
+    "errors": {
+      "signInNeeded": "Sign in with your account first, so the consent has your name on it.",
+      "accountNameNeeded": "Add your full name to your profile first. The statement uses it.",
+      "nameNotSpeakable": "That name can’t go in the statement. Use just their full name.",
+      "expired": "That statement timed out. Close this and start again.",
+      "tooManyTries": "That was the last try for this statement. Close this and start again.",
+      "generic": "Something went wrong on our side. Try again in a minute."
+    }
+  },
+  "homeReturnCue": {
+    "ariaLabel": "Your Day update",
+    "dismiss": "Dismiss",
+    "openYourDay": "Open Your Day",
+    "takeALook": "Take a look",
+    "backgroundResultOne": "Ferni finished something for you",
+    "backgroundResultMany": "Ferni finished {count} things for you",
+    "openPromiseOne": "You have 1 open promise",
+    "openPromiseMany": "You have {count} open promises",
+    "reminderOne": "You have 1 active reminder",
+    "reminderMany": "You have {count} active reminders",
+    "openThreadOne": "You have 1 open conversation",
+    "openThreadMany": "You have {count} open conversations"
+  },
+  "panelLinks": {
+    "eyebrow": "Where to next",
+    "seePromisesInYourDay": "See all promises in Your Day",
+    "reviewFactsInWhatFerniKnows": "Review & correct facts in What Ferni Knows",
+    "openYourStory": "Read Our Story So Far",
+    "openTrustDashboard": "Explore Trust & Growth"
   }
 }

@@ -19,8 +19,6 @@ import {
   type TransformStreamDefaultController,
 } from 'node:stream/web';
 import { createLogger } from '../../../utils/safe-logger.js';
-// E2E Latency tracking - mark when TTS sends first audio
-import { markTTSFirstAudio } from '../e2e-latency-tracker.js';
 
 const log = createLogger({ module: 'StreamingTTS' });
 
@@ -221,19 +219,14 @@ export function createStreamingTTSTransform(
     if (hasSentFirstChunk) gap += lead; // the reply's own leading whitespace is never spoken
     if (trimmed.length === 0) return;
 
-    // Track metrics
+    // Track metrics (first text chunk only; actual first audio is marked by TTS gateway)
     if (!hasSentFirstChunk) {
       firstChunkTime = now;
       hasSentFirstChunk = true;
 
-      // 📊 E2E LATENCY: Mark TTS first audio chunk
-      if (sessionId) {
-        markTTSFirstAudio(sessionId);
-      }
-
       log.debug(
         { sessionId, firstChunkLatencyMs: now - startTime, chunkLength: trimmed.length },
-        '🚀 First TTS chunk sent'
+        '🚀 First TTS text chunk sent'
       );
     }
 
@@ -267,62 +260,49 @@ export function createStreamingTTSTransform(
     return false;
   };
 
+  let cancelled = false;
+  const clearFlushTimer = (): void => {
+    if (flushTimeout) {
+      clearTimeout(flushTimeout);
+      flushTimeout = null;
+    }
+  };
   return new NodeTransformStream<string, string>({
     start() {
       startTime = Date.now();
     },
-
     transform(token, controller) {
-      // Record start time on first token
-      if (tokenCount === 0) {
-        startTime = Date.now();
-      }
-
+      if (cancelled) return;
+      if (tokenCount === 0) startTime = Date.now();
       buffer += token;
       tokenCount++;
-
-      // Clear pending flush timeout
-      if (flushTimeout) {
-        clearTimeout(flushTimeout);
-        flushTimeout = null;
-      }
-
-      // Check if we should flush immediately
+      clearFlushTimer();
       if (shouldFlush()) {
         flushChunk(controller, false);
-      } else {
-        // Set delayed flush with aggressive timing for first chunk
-        const delay = hasSentFirstChunk ? chunkDelayMs : firstChunkDelayMs;
-        const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
-
-        flushTimeout = setTimeout(() => {
-          if (buffer.length >= currentMinSize / 2) {
-            flushChunk(controller, false);
-          }
-        }, delay);
+        return;
       }
-    },
-
-    flush(controller) {
-      // Clear any pending timeout
-      if (flushTimeout) {
-        clearTimeout(flushTimeout);
+      const delay = hasSentFirstChunk ? chunkDelayMs : firstChunkDelayMs;
+      const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
+      flushTimeout = setTimeout(() => {
         flushTimeout = null;
-      }
-
-      // Send remaining buffer
-      if (buffer.length > 0) {
-        flushChunk(controller, true);
-      }
-
-      // Log final metrics
+        if (cancelled || buffer.length < currentMinSize / 2) return;
+        try {
+          flushChunk(controller, false);
+        } catch {
+          // Stream closed/cancelled concurrently
+        }
+      }, delay);
+    },
+    flush(controller) {
+      clearFlushTimer();
+      if (cancelled) return;
+      if (buffer.length > 0) flushChunk(controller, true);
       if (enableMetrics) {
         const totalDurationMs = Date.now() - startTime;
         const avgChunkLatencyMs =
           chunkLatencies.length > 0
             ? Math.round(chunkLatencies.reduce((a, b) => a + b, 0) / chunkLatencies.length)
             : 0;
-
         const metrics: StreamingTTSMetrics = {
           sessionId,
           firstChunkLatencyMs: firstChunkTime ? firstChunkTime - startTime : 0,
@@ -331,12 +311,14 @@ export function createStreamingTTSTransform(
           tokensProcessed: tokenCount,
           totalDurationMs,
         };
-
         log.info(metrics, '📊 Streaming TTS metrics');
-
-        // Record to global metrics
         recordStreamingMetrics(metrics);
       }
+    },
+    cancel() {
+      cancelled = true;
+      clearFlushTimer();
+      buffer = '';
     },
   });
 }

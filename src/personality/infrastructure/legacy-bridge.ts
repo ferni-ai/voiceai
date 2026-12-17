@@ -14,7 +14,7 @@
  * @module personality/infrastructure/legacy-bridge
  */
 
-import { type PersonalityService, createPersonalityService } from '../v2/index.js';
+import { type PersonalityService, createPersonalityService } from '../v2/personality-service.js';
 import {
   TimingCalculator,
   type TimingAnalysis,
