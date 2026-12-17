@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  notSentYetReply,
+  stillWaitingReply,
+} from '../../domains/communication/outreach/outreach-confirm-family.js';
 import { classifyToolAutonomy } from '../autonomy-metadata.js';
+import { createDomainExport } from '../loader.js';
 import { setToolOntologyWritebackPort, withOntologyWriteback } from '../ontology-writeback.js';
 import { registeredCreate } from '../registered-create.js';
 import type { ToolActionOntologyPayload } from '../../../memory/index.js';
@@ -82,7 +87,8 @@ describe('Tool Autonomy Metadata & Ontology Writeback Bridge (PR 4)', () => {
 
     const replies: unknown[] = [
       'Nothing was sent: I can only reach out to people for you once I know it is you.',
-      'Please confirm — say yes before I call Alex.',
+      notSentYetReply('reachOut', 'text Alex saying "Running late"'),
+      stillWaitingReply('text Alex saying "Running late"', 'callOnBehalf'),
       "I couldn't save that contact right now.",
       "Your Slack isn't connected yet.",
       { success: false, error: 'Database unavailable' },
@@ -124,25 +130,29 @@ describe('Tool Autonomy Metadata & Ontology Writeback Bridge (PR 4)', () => {
     expect(captured[0].payload.entityName).toBe('Jordan Lee');
   });
 
-  it('runs outbound gate outside ontology writeback so gated refusals and pending prompts never write', async () => {
+  it('runs outbound gate outside ontology writeback through createDomainExport + registeredCreate so refusals, held read-backs, and still-waiting replies never write', async () => {
     const captured: Array<{ userId: string; payload: ToolActionOntologyPayload }> = [];
     setToolOntologyWritebackPort(async (userId, payload) => {
       captured.push({ userId, payload });
     });
     vi.stubEnv('ONTOLOGY_CORE', 'on');
-    vi.stubEnv('OUTREACH_CONFIRM', 'on');
+    vi.stubEnv('OUTBOUND_CONFIRM', 'on');
 
     const innerExec = vi.fn(async () => 'Sent message to Taylor.');
-    const create = registeredCreate({
-      id: 'reachOut',
-      name: 'Reach Out',
-      description: 'Reach out',
-      domain: 'communication',
-      create: () => ({
+    const domainExport = createDomainExport('communication', [
+      {
+        id: 'reachOut',
+        name: 'Reach Out',
         description: 'Reach out',
-        execute: innerExec,
-      }),
-    });
+        domain: 'communication',
+        create: () => ({
+          description: 'Reach out',
+          execute: innerExec,
+        }),
+      },
+    ]);
+    const [gatedDef] = await domainExport.getToolDefinitions();
+    const create = registeredCreate(gatedDef);
 
     // 1. Anonymous caller refused by outbound gate -> inner tool & writeback never run.
     const anonTool = create({
@@ -159,17 +169,42 @@ describe('Tool Autonomy Metadata & Ontology Writeback Bridge (PR 4)', () => {
     expect(innerExec).not.toHaveBeenCalled();
     expect(captured).toHaveLength(0);
 
-    // 2. Real caller without spoken yes -> gate asks for confirmation, inner tool & writeback do not run.
+    // 2. Real caller without spoken yes (held read-back) -> gate returns NOT SENT YET, no write.
+    const liveOpts = {
+      ctx: {
+        userData: { userId: 'user-real-1', sessionId: 'sess-wb-1' },
+      },
+    };
     const memberTool = create({
       userId: 'user-real-1',
+      sessionId: 'sess-wb-1',
       agentId: 'ferni',
       agentDisplayName: 'Ferni',
     });
-    await memberTool.execute({
-      contactName: 'Taylor',
-      phoneNumber: '+12125550199',
-      message: 'Hey',
-    });
+    const firstReply = await memberTool.execute(
+      {
+        contactName: 'Taylor',
+        phoneNumber: '+12125550199',
+        preferredChannel: 'text',
+        message: 'Hey',
+      },
+      liveOpts
+    );
+    expect(String(firstReply)).toMatch(/NOT SENT YET|Nothing was sent/);
+    expect(innerExec).not.toHaveBeenCalled();
+    expect(captured).toHaveLength(0);
+
+    // 3. Second call while still waiting on caller's yes -> still-waiting reply, no write.
+    const secondReply = await memberTool.execute(
+      {
+        contactName: 'Taylor',
+        phoneNumber: '+12125550199',
+        preferredChannel: 'text',
+        message: 'Hey',
+      },
+      liveOpts
+    );
+    expect(String(secondReply)).toMatch(/NOT SENT YET|Nothing was sent/);
     expect(innerExec).not.toHaveBeenCalled();
     expect(captured).toHaveLength(0);
   });

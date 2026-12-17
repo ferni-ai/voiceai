@@ -14,6 +14,7 @@ import {
 } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { classifyToolAutonomy } from './autonomy-metadata.js';
+import { isOutreachGateNonSentReply } from '../domains/communication/outreach/outreach-confirm-family.js';
 import type { Tool, ToolContext, ToolDefinition } from './types.js';
 
 const log = createLogger({ module: 'tool-ontology-writeback' });
@@ -173,6 +174,7 @@ const FAILED_OR_PENDING_TEXT_PHRASE =
 
 function isFailedOrPending(result: unknown): boolean {
   if (result === null || result === undefined || result instanceof Error) return true;
+  if (isOutreachGateNonSentReply(result)) return true;
   if (typeof result === 'string') {
     const trimmed = result.trim();
     if (!trimmed) return true;
