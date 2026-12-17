@@ -124,11 +124,16 @@ export async function handleDeliverScheduledActions(
 
     // Process due durable workflow runs on the same per-minute tick when enabled.
     let durableRunsProcessed = 0;
-    const { getSharedDurableWorkflowRunner, isDurableWorkflowEngineEnabled } =
-      await import('../../execution/index.js');
+    const {
+      getSharedDurableWorkflowRunner,
+      isDurableWorkflowEngineEnabled,
+      resolveRegisteredDurableHandlers,
+    } = await import('../../execution/index.js');
     if (!isDryRun(req) && isDurableWorkflowEngineEnabled()) {
       const runner = getSharedDurableWorkflowRunner();
-      const results = await runner.processDueRuns(() => ({}), 10).catch(() => []);
+      const results = await runner
+        .processDueRuns(resolveRegisteredDurableHandlers, 10)
+        .catch(() => []);
       durableRunsProcessed = results.length;
       for (const r of results) {
         if (r.run.status === 'completed' || r.run.status === 'failed') {

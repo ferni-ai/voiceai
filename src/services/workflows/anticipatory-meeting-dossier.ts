@@ -9,6 +9,7 @@
  * @module services/workflows/anticipatory-meeting-dossier
  */
 
+import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import type { CalendarEvent } from '../calendar/types.js';
 
 export interface MeetingDossierPort {
@@ -92,8 +93,22 @@ export async function buildAnticipatoryMeetingDossier(
           .catch(() => ({ openCommitments: [], waitingOnItems: [] }))
       : { openCommitments: [], waitingOnItems: [] };
 
-  const openCommitments = inputs.openCommitments.filter(matches).slice(0, 3);
-  const waitingOnItems = inputs.waitingOnItems.filter(matches).slice(0, 3);
+  const matchedCommitments = inputs.openCommitments.filter(matches);
+  const matchedWaiting = inputs.waitingOnItems.filter(matches);
+
+  // Privacy: apply forget-by-topic and fail closed if the forget lookup fails.
+  const forgotten =
+    matchedCommitments.length > 0 || matchedWaiting.length > 0
+      ? await forgottenTopicsOrNull(userId).catch(() => null)
+      : [];
+  const openCommitments =
+    forgotten === null
+      ? []
+      : matchedCommitments.filter((text) => !isForgotten(text, forgotten)).slice(0, 3);
+  const waitingOnItems =
+    forgotten === null
+      ? []
+      : matchedWaiting.filter((text) => !isForgotten(text, forgotten)).slice(0, 3);
   const suggestedFocus = openCommitments[0]
     ? `Close loop on: ${openCommitments[0]}`
     : waitingOnItems[0]

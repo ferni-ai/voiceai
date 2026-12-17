@@ -168,6 +168,13 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'outbound.meetingDossier',
+    file: 'src/services/workflows/anticipatory-meeting-dossier.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
     id: 'outbound.followUpTexts',
     file: 'src/services/outreach/follow-up-texts.ts',
     site: 'isForgotten',

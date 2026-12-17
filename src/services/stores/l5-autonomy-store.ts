@@ -56,7 +56,30 @@ export async function loadStoredMeetingDossierInputs(
   return { openCommitments, waitingOnItems };
 }
 
-export async function hasCalendarTriggerDedupe(userId: string, eventId: string): Promise<boolean> {
+function parseExpiresAtMs(value: unknown): number | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (
+    typeof value === 'object' &&
+    'toDate' in value &&
+    typeof (value as { toDate: unknown }).toDate === 'function'
+  ) {
+    const d = (value as { toDate: () => Date }).toDate();
+    return d instanceof Date && Number.isFinite(d.getTime()) ? d.getTime() : null;
+  }
+  return null;
+}
+
+export async function hasCalendarTriggerDedupe(
+  userId: string,
+  eventId: string,
+  nowMs: number = Date.now()
+): Promise<boolean> {
   const db = getFirestoreDb();
   if (!db || !userId || !eventId) return false;
   const key = eventId.replace(/[^\w.-]/g, '_').slice(0, 120);
@@ -67,7 +90,10 @@ export async function hasCalendarTriggerDedupe(userId: string, eventId: string):
     .doc(key)
     .get()
     .catch(() => null);
-  return Boolean(doc?.exists);
+  if (!doc?.exists) return false;
+  const expiresMs = parseExpiresAtMs(doc.data()?.expiresAt);
+  if (expiresMs !== null && expiresMs <= nowMs) return false;
+  return true;
 }
 
 export async function recordCalendarTriggerDedupe(userId: string, eventId: string): Promise<void> {

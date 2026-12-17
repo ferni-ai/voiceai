@@ -1,4 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const mockForgottenTopics = vi.hoisted(() => vi.fn<() => Promise<string[] | null>>(async () => []));
+
+vi.mock('../../../memory/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../memory/index.js')>();
+  return {
+    ...actual,
+    forgottenTopicsOrNull: mockForgottenTopics,
+  };
+});
+
 import { adaptSensorSourceRecord } from '../../../memory/ontology/ports/index.js';
 import { evaluateCrossDomainOverload } from '../overload-arbiter.js';
 import {
@@ -6,8 +17,10 @@ import {
   setMeetingDossierPort,
 } from '../../../services/workflows/anticipatory-meeting-dossier.js';
 import {
+  executeErrandThroughDurableRunner,
   getDurableAppointmentsPort,
   getSharedDurableWorkflowRunner,
+  resolveRegisteredDurableHandlers,
   undoUserLastAction,
 } from '../../../execution/index.js';
 import { getToolDefinitions as getWorkflowToolDefinitions } from '../../../tools/domains/workflows/index.js';
@@ -221,5 +234,100 @@ describe('L3-L5 Superhuman Capabilities & External Ontology Ports', () => {
     const nonRevSpoken = await nonRevTool.execute({});
     expect(nonRevSpoken).toContain("can't be undone automatically");
     expect(nonRevSpoken).not.toContain('Done');
+  });
+
+  it('excludes attendee-matched dossier items on forgotten topics and fails closed when forget lookup fails', async () => {
+    setMeetingDossierPort({
+      loadInputs: async () => ({
+        openCommitments: [
+          'Send Sarah Chen the Q4 roadmap slides',
+          'Discuss Sarah Chen divorce paperwork',
+        ],
+        waitingOnItems: ['Sarah Chen: divorce lawyer invoice'],
+      }),
+      hasDedupe: async () => false,
+      markDedupe: async () => undefined,
+    });
+
+    mockForgottenTopics.mockResolvedValueOnce(['divorce']);
+    const filtered = await buildAnticipatoryMeetingDossier('u1', {
+      id: 'evt-forget-1',
+      title: '1:1 Sync',
+      startTime: new Date(),
+      endTime: new Date(Date.now() + 30 * 60 * 1000),
+      attendees: ['Sarah Chen <sarah@example.com>'],
+    } as never);
+    expect(filtered.openCommitments).toEqual(['Send Sarah Chen the Q4 roadmap slides']);
+    expect(filtered.waitingOnItems).toEqual([]);
+
+    // Fail closed when forgottenTopicsOrNull returns null
+    mockForgottenTopics.mockResolvedValueOnce(null);
+    const failedClosed = await buildAnticipatoryMeetingDossier('u1', {
+      id: 'evt-forget-2',
+      title: '1:1 Sync',
+      startTime: new Date(),
+      endTime: new Date(Date.now() + 30 * 60 * 1000),
+      attendees: ['Sarah Chen <sarah@example.com>'],
+    } as never);
+    expect(failedClosed.openCommitments).toEqual([]);
+    expect(failedClosed.waitingOnItems).toEqual([]);
+    expect(failedClosed.suggestedFocus).toBeNull();
+  });
+
+  it('resumes due waiting runs with registered handlers and skips runs without handlers', async () => {
+    const runner = getSharedDurableWorkflowRunner(null);
+    let dispatchCalls = 0;
+
+    // 1. Errand run started through executeErrandThroughDurableRunner pauses (WAITING),
+    // then completes when resumed by processDueRuns(resolveRegisteredDurableHandlers).
+    const started = await executeErrandThroughDurableRunner({
+      runner,
+      errand: {
+        id: 'err-tick-1',
+        userId: 'u-tick-1',
+        stepVersion: 1,
+        state: 'open',
+      } as never,
+      signal: { kind: 'start' } as never,
+      stepContext: { now: new Date().toISOString() } as never,
+      dispatchEffect: async () => {
+        dispatchCalls += 1;
+        if (dispatchCalls === 1) {
+          return {
+            ok: true,
+            waitUntil: new Date(Date.now() - 1000).toISOString(),
+            data: { waiting: true },
+          };
+        }
+        return { ok: true, data: { dispatched: 1 } };
+      },
+    });
+    expect(started.reasonCode).toBe('WAITING');
+
+    // 2. Unregistered definition: should be skipped (stay waiting), NOT failed with HANDLER_MISSING.
+    const unregStarted = await runner.startRun({
+      userId: 'u-tick-1',
+      definitionId: 'routine-schedule-v1',
+      definitionVersion: 1,
+      personaId: 'ferni',
+      initialContext: {},
+      handlers: {
+        evaluate: {
+          execute: async () => ({
+            ok: true,
+            waitUntil: new Date(Date.now() - 1000).toISOString(),
+            data: {},
+          }),
+        },
+        execute: { execute: async () => ({ ok: true, data: {} }) },
+      },
+    });
+    expect(unregStarted.reasonCode).toBe('WAITING');
+
+    const resumed = await runner.processDueRuns(resolveRegisteredDurableHandlers, 10);
+    expect(resumed).toHaveLength(1);
+    expect(resumed[0]?.run.runId).toBe(started.run.runId);
+    expect(resumed[0]?.run.status).toBe('completed');
+    expect(resumed[0]?.ok).toBe(true);
   });
 });

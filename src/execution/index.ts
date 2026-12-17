@@ -30,7 +30,12 @@ import {
   isSagaCompensatingRollbackEnabled,
 } from './durable-runner.js';
 import { FirestoreExecutionStore } from './firestore-execution-store.js';
-import type { SagaExecutionResult, StepCompensationInput, StepHandlerSet } from './types.js';
+import type {
+  DurableWorkflowRun,
+  SagaExecutionResult,
+  StepCompensationInput,
+  StepHandlerSet,
+} from './types.js';
 import type { UndoActionResult } from './undo-stack.js';
 import { AIWorkflowStore, InMemoryExecutionStore } from './workflow-store.js';
 
@@ -93,6 +98,34 @@ const DEFAULT_UNDO_COMPENSATORS: Readonly<Record<string, UndoCompensator>> = {
   appointment_book: compensateDurableSideEffects,
   project_create: compensateDurableSideEffects,
 };
+
+type DurableHandlerResolver = (run: DurableWorkflowRun) => Readonly<Record<string, StepHandlerSet>>;
+const registeredDurableHandlers = new Map<string, DurableHandlerResolver>();
+const MAX_TRACKED_RUN_HANDLERS = 250;
+const runScopedDurableHandlers = new Map<string, Readonly<Record<string, StepHandlerSet>>>();
+
+/**
+ * Registers step handlers for a durable workflow definition so background ticks
+ * (`processDueRuns`) can resume waiting runs without failing with HANDLER_MISSING.
+ */
+function registerDurableRunHandlers(definitionId: string, resolver: DurableHandlerResolver): void {
+  if (!definitionId) return;
+  registeredDurableHandlers.set(definitionId, resolver);
+}
+
+/**
+ * Resolves step handlers for a due durable workflow run. Returns `{}` when this
+ * process has no handlers for the run's definition so `processDueRuns` skips it
+ * instead of failing the run.
+ */
+export function resolveRegisteredDurableHandlers(
+  run: DurableWorkflowRun
+): Readonly<Record<string, StepHandlerSet>> {
+  const runSpecific = runScopedDurableHandlers.get(run.runId);
+  if (runSpecific) return runSpecific;
+  const resolver = registeredDurableHandlers.get(run.definitionId);
+  return resolver ? resolver(run) : {};
+}
 
 /**
  * Returns the shared DurableWorkflowRunner, backing persistence with Firestore
@@ -160,6 +193,39 @@ export async function executeErrandThroughDurableRunner(params: {
   const runner = params.runner ?? getSharedDurableWorkflowRunner();
   let evaluated: ReturnType<typeof runErrandRules> | null = null;
 
+  const handlers: Readonly<Record<string, StepHandlerSet>> = {
+    plan: {
+      execute: async () => {
+        evaluated = runErrandRules(params.errand, params.signal, params.stepContext);
+        return {
+          ok: true,
+          data: {
+            nextState: evaluated.next.state,
+            effectCount: evaluated.effects.length,
+            eventCount: evaluated.events.length,
+          },
+        };
+      },
+    },
+    dispatch: {
+      execute: async () => {
+        const out = await params.dispatchEffect(evaluated?.effects ?? []);
+        return {
+          ok: out.ok,
+          waitUntil: out.waitUntil,
+          data: out.data,
+        };
+      },
+      verifyPostCondition: params.verifyEffect,
+      compensate: params.compensateEffect,
+    },
+  };
+
+  registerDurableRunHandlers(
+    'errand-durable-v1',
+    (run) => runScopedDurableHandlers.get(run.runId) ?? {}
+  );
+
   const result = await runner.startRun({
     userId: params.errand.userId,
     definitionId: 'errand-durable-v1',
@@ -169,34 +235,17 @@ export async function executeErrandThroughDurableRunner(params: {
       errandId: params.errand.id,
       stepVersion: params.errand.stepVersion,
     },
-    handlers: {
-      plan: {
-        execute: async () => {
-          evaluated = runErrandRules(params.errand, params.signal, params.stepContext);
-          return {
-            ok: true,
-            data: {
-              nextState: evaluated.next.state,
-              effectCount: evaluated.effects.length,
-              eventCount: evaluated.events.length,
-            },
-          };
-        },
-      },
-      dispatch: {
-        execute: async () => {
-          const out = await params.dispatchEffect(evaluated?.effects ?? []);
-          return {
-            ok: out.ok,
-            waitUntil: out.waitUntil,
-            data: out.data,
-          };
-        },
-        verifyPostCondition: params.verifyEffect,
-        compensate: params.compensateEffect,
-      },
-    },
+    handlers,
   });
+  if (result.reasonCode === 'WAITING') {
+    runScopedDurableHandlers.set(result.run.runId, handlers);
+    if (runScopedDurableHandlers.size > MAX_TRACKED_RUN_HANDLERS) {
+      const oldest = runScopedDurableHandlers.keys().next().value;
+      if (oldest) runScopedDurableHandlers.delete(oldest);
+    }
+  } else {
+    runScopedDurableHandlers.delete(result.run.runId);
+  }
   if (result.ok && params.compensateEffect) {
     errandRunCompensators.set(result.run.runId, params.compensateEffect);
     if (errandRunCompensators.size > MAX_TRACKED_ERRAND_COMPENSATORS) {
