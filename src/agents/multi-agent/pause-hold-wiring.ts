@@ -15,7 +15,7 @@ export interface PauseHoldInput {
   phone?: boolean;
 }
 
-/** Install the session's pause hold (unless EOT stands down) and first-audio false-start guard. */
+/** Install the session's pause hold, or the first-audio false-start guard when pause hold is off/stood down. */
 export async function installPauseHold(input: PauseHoldInput): Promise<void> {
   const { attachFalseStartGuard } = await import('../../speech/output-control/index.js');
   const { attachPauseHold } = await import('../../speech/output-control/pause-hold.js');
@@ -23,8 +23,11 @@ export async function installPauseHold(input: PauseHoldInput): Promise<void> {
   const detach = holdsStandDown(input.session)
     ? null
     : attachPauseHold(input.session as never, input.sessionId, process.env, input.phone);
-  if (detach) input.cleanupFunctions.push(detach);
-  input.cleanupFunctions.push(
-    attachFalseStartGuard(input.session as never, input.sessionId, { phone: input.phone })
-  );
+  if (detach) {
+    input.cleanupFunctions.push(detach);
+  } else {
+    input.cleanupFunctions.push(
+      attachFalseStartGuard(input.session as never, input.sessionId, { phone: input.phone })
+    );
+  }
 }

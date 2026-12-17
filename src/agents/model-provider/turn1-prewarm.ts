@@ -23,6 +23,7 @@ import { prewarmSharedDeclarations } from './gemini-declarations.js';
 import { HedgedLLM } from './hedged-llm.js';
 
 const log = createLogger({ module: 'Turn1Prewarm' });
+const DEFAULT_STEP_TIMEOUT_MS = 4_000;
 
 type Env = Record<string, string | undefined>;
 
@@ -41,6 +42,7 @@ export interface Turn1PrewarmDeps {
   prewarmTts?: () => Promise<void> | void;
   prewarmVertexClient?: () => Promise<boolean>;
   prewarmGenAiClient?: (env: Env) => Promise<unknown>;
+  stepTimeoutMs?: number;
 }
 
 export interface Turn1PrewarmResult {
@@ -111,12 +113,27 @@ function hasPrewarmableModel(models: readonly unknown[]): boolean {
   );
 }
 
-async function runStep<T>(name: string, fn: () => Promise<T> | T, fallback: T): Promise<T> {
+async function runStep<T>(
+  name: string,
+  fn: () => Promise<T> | T,
+  fallback: T,
+  timeoutMs: number
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await fn();
+    const work = Promise.resolve().then(fn);
+    // Avoid unhandled rejection if the timeout settles the race first.
+    work.catch(() => undefined);
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`step timed out after ${timeoutMs}ms`)), timeoutMs);
+      timer.unref?.();
+    });
+    return await Promise.race([work, timeout]);
   } catch (error: unknown) {
     log.warn({ step: name, error: String(error) }, 'Turn-1 prewarm step failed');
     return fallback;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
@@ -125,8 +142,17 @@ function resolveTargets(
 ): { agent?: PrewarmAgentView; models: object[]; dedupeTarget: object } | null {
   if (typeof session !== 'object' || session === null) return null;
   const s = session as PrewarmSessionView;
-  const agent = s.currentAgent;
-  const models = [agent?.llm, s.llm].filter(
+  let agent: PrewarmAgentView | undefined;
+  let sessionLlm: unknown;
+  try {
+    // LiveKit AgentSession.currentAgent throws when the session is no longer running.
+    agent = s.currentAgent;
+    sessionLlm = s.llm;
+  } catch (error: unknown) {
+    log.debug({ error: String(error) }, 'Turn-1 prewarm skipped: session not running');
+    return null;
+  }
+  const models = [agent?.llm, sessionLlm].filter(
     (m): m is object => typeof m === 'object' && m !== null
   );
   if (!agent && models.length === 0) return null;
@@ -148,6 +174,7 @@ export async function prewarmTurn1Pipeline(
   warmedTargets.add(target.dedupeTarget);
 
   const started = Date.now();
+  const timeoutMs = Math.max(1, deps.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS);
   const leafModels = collectLeafModels(target.models);
   const llmWarmed = hasPrewarmableModel(leafModels);
   if (llmWarmed) forwardPrewarm('Turn1Prewarm', leafModels, llmPrewarmWarned);
@@ -158,17 +185,23 @@ export async function prewarmTurn1Pipeline(
   const prewarmGenAi = deps.prewarmGenAiClient ?? defaultPrewarmGenAiClient;
 
   const [declarations, ttsWarmed, vertexWarmed, genaiClient] = await Promise.all([
-    runStep('declarations', async () => prewarmDeclarations(target.agent?.toolCtx, env), 0),
+    runStep(
+      'declarations',
+      async () => prewarmDeclarations(target.agent?.toolCtx, env),
+      0,
+      timeoutMs
+    ),
     runStep(
       'tts',
       async () => {
         await prewarmTts();
         return true;
       },
-      false
+      false,
+      timeoutMs
     ),
-    runStep('vertex_client', async () => prewarmVertex(), false),
-    runStep('genai_client', async () => prewarmGenAi(env), null),
+    runStep('vertex_client', async () => prewarmVertex(), false, timeoutMs),
+    runStep('genai_client', async () => prewarmGenAi(env), null, timeoutMs),
   ]);
 
   const result: Turn1PrewarmResult = {

@@ -7,6 +7,8 @@ import {
   isIncompleteShortOpening,
   waitForFalseStartGuard,
 } from '../false-start-guard.js';
+import { PAUSE_HOLD_DEFAULTS } from '../pause-hold.js';
+import { installPauseHold } from '../../../agents/multi-agent/pause-hold-wiring.js';
 import { createFirstAudioObserver } from '../../tts-gateway/first-audio-observer.js';
 import { createContinuationTTS } from '../../tts-gateway/continuation-tts.js';
 import type { ReplyStream } from '../../tts-gateway/providers/cartesia-reply-stream.js';
@@ -134,6 +136,57 @@ describe('attachFalseStartGuard', () => {
     const start = Date.now();
     await waitForFalseStartGuard('fsg-detach');
     expect(Date.now() - start).toBe(0);
+  });
+
+  it('wakes up and resolves immediately when detached mid-hold', async () => {
+    const s = new EventEmitter();
+    const cleanup = attachFalseStartGuard(s, 'fsg-detach-mid-hold');
+    s.emit('user_state_changed', { newState: 'speaking' });
+    const start = Date.now();
+    let resolved = false;
+    const pending = waitForFalseStartGuard('fsg-detach-mid-hold').then(() => {
+      resolved = true;
+    });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(resolved).toBe(false);
+    // Detaching wakes the active sleeper immediately without waiting for the 1200ms cap.
+    cleanup();
+    await pending;
+    expect(resolved).toBe(true);
+    expect(Date.now() - start).toBe(25);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('installPauseHold never double-holds past PAUSE_HOLD_DEFAULTS.maxMs when PAUSE_HOLD=on', async () => {
+    const saved = process.env.PAUSE_HOLD;
+    process.env.PAUSE_HOLD = 'on';
+    const cleanups: Array<() => void> = [];
+    try {
+      const s = new EventEmitter();
+      await installPauseHold({
+        session: s,
+        sessionId: 'no-double-hold',
+        cleanupFunctions: cleanups,
+      });
+      s.emit('user_state_changed', { newState: 'speaking' });
+      const start = Date.now();
+      let done = false;
+      const observe = createFirstAudioObserver({ sessionId: 'no-double-hold', startTime: start });
+      const p = observe.hold().then(() => {
+        done = true;
+      });
+      while (!done && Date.now() - start < PAUSE_HOLD_DEFAULTS.maxMs + 500) {
+        // eslint-disable-next-line no-await-in-loop -- advancing fake clock until hold releases
+        await vi.advanceTimersByTimeAsync(25);
+      }
+      await p;
+      expect(done).toBe(true);
+      expect(Date.now() - start).toBeLessThanOrEqual(PAUSE_HOLD_DEFAULTS.maxMs + 25);
+    } finally {
+      for (const fn of cleanups) fn();
+      if (saved === undefined) delete process.env.PAUSE_HOLD;
+      else process.env.PAUSE_HOLD = saved;
+    }
   });
 });
 

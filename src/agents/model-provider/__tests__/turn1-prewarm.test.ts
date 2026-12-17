@@ -28,19 +28,21 @@ class PrewarmProbeLLM extends llm.LLM {
   }
 }
 
-function makeToolCtx(names: string[]): llm.ToolContext {
-  return new llm.ToolContext(
-    Object.fromEntries(
-      names.map((name) => [
-        name,
-        llm.tool({
-          description: `${name} tool`,
-          parameters: z.object({ query: z.string() }),
-          execute: async () => 'ok',
-        }),
-      ])
-    )
+function makeToolRecord(names: string[]) {
+  return Object.fromEntries(
+    names.map((name) => [
+      name,
+      llm.tool({
+        description: `${name} tool`,
+        parameters: z.object({ query: z.string() }),
+        execute: async () => 'ok',
+      }),
+    ])
   );
+}
+
+function makeToolCtx(names: string[]): llm.ToolContext {
+  return new llm.ToolContext(makeToolRecord(names));
 }
 
 describe('prewarmTurn1Pipeline', () => {
@@ -129,6 +131,44 @@ describe('prewarmTurn1Pipeline', () => {
     expect(prewarmTts).not.toHaveBeenCalled();
   });
 
+  it('never rejects when LiveKit AgentSession.currentAgent getter throws after close', async () => {
+    const closingSession = {};
+    Object.defineProperty(closingSession, 'currentAgent', {
+      get() {
+        throw new Error('AgentSession is not running');
+      },
+    });
+    const prewarmTts = vi.fn();
+    await expect(prewarmTurn1Pipeline(closingSession, {}, { prewarmTts })).resolves.toMatchObject({
+      ran: false,
+    });
+    expect(prewarmTts).not.toHaveBeenCalled();
+  });
+
+  it('bounds stalled prewarm steps with stepTimeoutMs without blocking sibling steps', async () => {
+    const session = { llm: new PrewarmProbeLLM('main'), currentAgent: {} };
+    const neverResolves = async () =>
+      new Promise<boolean>(() => {
+        // intentionally stalled
+      });
+    const result = await prewarmTurn1Pipeline(
+      session,
+      {},
+      {
+        stepTimeoutMs: 25,
+        prewarmDeclarations: async () => 3,
+        prewarmTts: async () => undefined,
+        prewarmVertexClient: neverResolves,
+        prewarmGenAiClient: async () => ({ ok: true }),
+      }
+    );
+    expect(result.ran).toBe(true);
+    expect(result.declarations).toBe(3);
+    expect(result.ttsWarmed).toBe(true);
+    expect(result.vertexWarmed).toBe(false);
+    expect(result.genaiWarmed).toBe(true);
+  });
+
   it('prewarmSharedDeclarations populates the shared LRU so Turn 1 pays 0 conversions', async () => {
     const toolCtx = makeToolCtx(['turn1PrewarmAlpha', 'turn1PrewarmBeta']);
     const count = await prewarmSharedDeclarations(toolCtx, {});
@@ -143,7 +183,7 @@ describe('prewarmTurn1Pipeline', () => {
     expect(cache.conversions).toBe(before);
   });
 
-  it('uses a tighter initial greeting settle window than mid-call re-warms', () => {
+  it('keeps the 200ms initial settle across post-greeting updateTools before first warm', async () => {
     vi.useFakeTimers();
     try {
       const chatCtx = new llm.ChatContext();
@@ -171,6 +211,9 @@ describe('prewarmTurn1Pipeline', () => {
         );
         expect(timers[0]).toBe(200);
         expect(timers[0]).toBeLessThan(WARM_SETTLE_MS);
+        // Post-greeting tool expansion before the first warm keeps the 200ms initial window.
+        await agent.updateTools(makeToolRecord(['quickTimer', 'getWeather']));
+        expect(timers[1]).toBe(200);
       } finally {
         setTimeoutSpy.mockRestore();
       }

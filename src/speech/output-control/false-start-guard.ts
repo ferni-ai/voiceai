@@ -73,14 +73,27 @@ interface GuardState {
   speakingSince: number | undefined;
   newWordsAt: number | undefined;
   agentSpeaking: boolean;
+  detached: boolean;
+  waiters: Set<() => void>;
 }
 
 const guards = new Map<string, () => Promise<void>>();
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
+async function sleep(ms: number, st: GuardState): Promise<void> {
+  if (st.detached) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake: (() => void) | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      wake = resolve;
+      st.waiters.add(resolve);
+      timer = setTimeout(resolve, ms);
+      timer.unref?.();
+    });
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (wake !== undefined) st.waiters.delete(wake);
+  }
 }
 
 function isCallerActivelySpeaking(st: GuardState, phone: boolean, now: number): boolean {
@@ -116,6 +129,8 @@ export function attachFalseStartGuard(
     speakingSince: undefined,
     newWordsAt: undefined,
     agentSpeaking: false,
+    detached: false,
+    waiters: new Set(),
   };
 
   const onUserState = (ev: unknown): void => {
@@ -140,7 +155,7 @@ export function attachFalseStartGuard(
   };
 
   const wait = async (): Promise<void> => {
-    if (maxHoldMs === 0 || st.agentSpeaking) return;
+    if (st.detached || maxHoldMs === 0 || st.agentSpeaking) return;
     const start = Date.now();
     if (!isCallerActivelySpeaking(st, phone, start)) return;
 
@@ -148,17 +163,19 @@ export function attachFalseStartGuard(
       phone && st.newWordsAt === undefined ? Math.min(maxHoldMs, PHONE_HOLD.maxMs) : maxHoldMs;
     const deadline = start + effectiveMaxMs;
     while (
+      !st.detached &&
       !st.agentSpeaking &&
       Date.now() < deadline &&
       isCallerActivelySpeaking(st, phone, Date.now())
     ) {
       // eslint-disable-next-line no-await-in-loop -- polling live caller speech state
-      await sleep(Math.min(POLL_MS, Math.max(1, deadline - Date.now())));
+      await sleep(Math.min(POLL_MS, Math.max(1, deadline - Date.now())), st);
     }
-    if (!st.agentSpeaking && settleMs > 0) {
+    if (!st.detached && !st.agentSpeaking && settleMs > 0) {
       const remaining = deadline - Date.now();
-      if (remaining > 0) await sleep(Math.min(settleMs, remaining));
+      if (remaining > 0) await sleep(Math.min(settleMs, remaining), st);
     }
+    if (st.detached) return;
     const heldMs = Date.now() - start;
     log.info(
       {
@@ -180,6 +197,9 @@ export function attachFalseStartGuard(
   for (const [event, handler] of handlers) session.on(event, handler);
 
   return () => {
+    st.detached = true;
+    for (const wake of [...st.waiters]) wake();
+    st.waiters.clear();
     if (guards.get(sessionId) === wait) guards.delete(sessionId);
     for (const [event, handler] of handlers) session.off(event, handler);
   };

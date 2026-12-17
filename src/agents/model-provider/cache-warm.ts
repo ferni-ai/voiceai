@@ -305,7 +305,7 @@ export function armPromptCacheWarm(
         void prewarmSharedDeclarations(agent.toolCtx, env).catch((error: unknown) =>
           log.warn({ error: String(error) }, 'declaration prewarm after tool update failed')
         );
-        schedule(updateDelayMs);
+        schedule(warms === 0 ? initialDelayMs : updateDelayMs);
       }
     };
   }

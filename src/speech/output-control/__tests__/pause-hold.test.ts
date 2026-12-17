@@ -268,4 +268,24 @@ describe('attachPauseHold', () => {
     await p;
     expect(done).toBe(true);
   });
+
+  it('wakes up and resolves immediately when detached during an active hold', async () => {
+    const s = session();
+    const cleanup = attachPauseHold(s, 'detach-mid-hold', ON);
+    expect(cleanup).not.toBeNull();
+    turn(s, 'Oh, and Biscuit chewed up my phone charger this morning.', Date.now(), 150);
+    s.emit('user_state_changed', { newState: 'speaking' });
+    const start = Date.now();
+    let done = false;
+    const p = waitForPauseHold('detach-mid-hold').then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(done).toBe(false);
+    cleanup?.();
+    await p;
+    expect(done).toBe(true);
+    expect(Date.now() - start).toBe(25);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
