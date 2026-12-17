@@ -3,7 +3,9 @@
  *
  * Replaces single-process RAM assumptions for fleet metrics (DORA, FTIS routing,
  * speech metrics, observability counters) behind `DISTRIBUTED_METRICS_REDIS=on`.
- * Always maintains a local fallback mirror and never throws into request/call hot paths.
+ * Uses atomic Redis operations (`INCR` per metric key, `RPUSH` + `LTRIM` for rolling
+ * samples) so concurrent replicas never suffer lost updates. Always maintains a local
+ * fallback mirror and never throws into request/call hot paths.
  *
  * @module services/observability/distributed-metrics-store
  */
@@ -18,9 +20,16 @@ const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
 const DEFAULT_MAX_SAMPLES = 500;
 const KEY_PREFIX = 'ferni:metrics:v1:';
 
-interface DistributedMetricsBackend {
-  get<T>(key: string): Promise<T | null>;
-  set<T>(key: string, value: T, ttlSeconds: number): Promise<void>;
+export interface DistributedMetricsBackend {
+  incrementCounter: (key: string, delta: number, ttlSeconds: number) => Promise<number>;
+  readCountersByPrefix: (prefix: string) => Promise<Record<string, number> | null>;
+  appendSample: <T>(
+    key: string,
+    sample: T,
+    maxSamples: number,
+    ttlSeconds: number
+  ) => Promise<void>;
+  readSamples: <T>(key: string) => Promise<T[] | null>;
 }
 
 interface DistributedMetricsOptions {
@@ -31,16 +40,56 @@ interface DistributedMetricsOptions {
 }
 
 class RedisCacheBackendAdapter implements DistributedMetricsBackend {
-  async get<T>(key: string): Promise<T | null> {
+  async incrementCounter(key: string, delta: number, ttlSeconds: number): Promise<number> {
     const cache = getRedisCache();
-    if (!cache.isConnected()) return null;
-    return cache.get<T>(key);
+    if (!cache.isConnected()) return 0;
+    const steps = Math.max(1, Math.trunc(delta));
+    let latest = 0;
+    for (let i = 0; i < steps; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      latest = await cache.incr(key);
+    }
+    await cache.expire(key, ttlSeconds);
+    return latest;
   }
 
-  async set<T>(key: string, value: T, ttlSeconds: number): Promise<void> {
+  async readCountersByPrefix(prefix: string): Promise<Record<string, number> | null> {
     const cache = getRedisCache();
-    if (!cache.isConnected()) return;
-    await cache.set(key, value, ttlSeconds);
+    const client = cache.getClient();
+    if (!cache.isConnected() || !client) return null;
+    const keys = await client.keys(`${prefix}*`);
+    if (keys.length === 0) return null;
+    const entries = await Promise.all(
+      keys.map(async (fullKey) => {
+        const raw = await client.get(fullKey);
+        const metric = fullKey.slice(prefix.length);
+        return [metric, Number(raw ?? 0)] as const;
+      })
+    );
+    return Object.fromEntries(entries);
+  }
+
+  async appendSample<T>(
+    key: string,
+    sample: T,
+    maxSamples: number,
+    ttlSeconds: number
+  ): Promise<void> {
+    const cache = getRedisCache();
+    const client = cache.getClient();
+    if (!cache.isConnected() || !client) return;
+    await client.rpush(key, JSON.stringify(sample));
+    await client.ltrim(key, -maxSamples, -1);
+    await client.expire(key, ttlSeconds);
+  }
+
+  async readSamples<T>(key: string): Promise<T[] | null> {
+    const cache = getRedisCache();
+    const client = cache.getClient();
+    if (!cache.isConnected() || !client) return null;
+    const rawItems = await client.lrange(key, 0, -1);
+    if (rawItems.length === 0) return null;
+    return rawItems.map((item) => JSON.parse(item) as T);
   }
 }
 
@@ -65,7 +114,7 @@ class DistributedMetricsStore {
 
   /**
    * Increment a named counter within a namespace locally and asynchronously
-   * replicate the delta to Redis when `DISTRIBUTED_METRICS_REDIS=on`.
+   * replicate the delta via atomic Redis `INCR` when `DISTRIBUTED_METRICS_REDIS=on`.
    */
   incrementCounter(namespace: string, metric: string, delta = 1): number {
     let nsMap = this.counters.get(namespace);
@@ -84,7 +133,7 @@ class DistributedMetricsStore {
 
   /**
    * Append a bounded sample entry to a rolling window locally and replicate
-   * asynchronously to Redis when `DISTRIBUTED_METRICS_REDIS=on`.
+   * asynchronously via atomic Redis `RPUSH` + `LTRIM` when `DISTRIBUTED_METRICS_REDIS=on`.
    */
   recordSample<T>(namespace: string, sample: T): void {
     const list = this.samples.get(namespace) ?? [];
@@ -108,9 +157,7 @@ class DistributedMetricsStore {
       return local;
     }
     try {
-      const remote = await this.backend.get<Record<string, number>>(
-        `${KEY_PREFIX}counters:${namespace}`
-      );
+      const remote = await this.backend.readCountersByPrefix(`${KEY_PREFIX}counter:${namespace}:`);
       return remote ?? local;
     } catch (err) {
       log.debug({ namespace, err: String(err) }, 'Redis counter read fallback to local');
@@ -127,7 +174,7 @@ class DistributedMetricsStore {
       return [...local];
     }
     try {
-      const remote = await this.backend.get<T[]>(`${KEY_PREFIX}samples:${namespace}`);
+      const remote = await this.backend.readSamples<T>(`${KEY_PREFIX}samples:${namespace}`);
       return remote ?? [...local];
     } catch (err) {
       log.debug({ namespace, err: String(err) }, 'Redis sample read fallback to local');
@@ -141,11 +188,9 @@ class DistributedMetricsStore {
   }
 
   private async replicateCounter(namespace: string, metric: string, delta: number): Promise<void> {
-    const key = `${KEY_PREFIX}counters:${namespace}`;
+    const key = `${KEY_PREFIX}counter:${namespace}:${metric}`;
     try {
-      const existing = (await this.backend.get<Record<string, number>>(key)) ?? {};
-      const updated = { ...existing, [metric]: (existing[metric] ?? 0) + delta };
-      await this.backend.set(key, updated, this.ttlSeconds);
+      await this.backend.incrementCounter(key, delta, this.ttlSeconds);
     } catch (err) {
       log.debug({ namespace, metric, err: String(err) }, 'Redis counter replication skipped');
     }
@@ -154,11 +199,7 @@ class DistributedMetricsStore {
   private async replicateSample<T>(namespace: string, sample: T): Promise<void> {
     const key = `${KEY_PREFIX}samples:${namespace}`;
     try {
-      const existing = (await this.backend.get<T[]>(key)) ?? [];
-      existing.push(sample);
-      const bounded =
-        existing.length > this.maxSamples ? existing.slice(-this.maxSamples) : existing;
-      await this.backend.set(key, bounded, this.ttlSeconds);
+      await this.backend.appendSample(key, sample, this.maxSamples, this.ttlSeconds);
     } catch (err) {
       log.debug({ namespace, err: String(err) }, 'Redis sample replication skipped');
     }
