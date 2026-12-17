@@ -30,8 +30,11 @@ const db = {
 };
 vi.mock('../../superhuman/firestore-utils.js', () => ({ getFirestoreDb: () => db }));
 
-const create = vi.fn(async (_opts: { twiml: string }) => ({ sid: 'CA_1' }));
-vi.mock('twilio', () => ({ default: () => ({ calls: { create } }) }));
+const create = vi.fn(async (_opts: { twiml: string }) => ({ ok: true, sid: 'CA_1' }));
+vi.mock('../delivery/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  initiateGatedTwilioCall: (opts: { twiml: string }) => create(opts),
+}));
 
 import { escapeXml, toTwilioSsml } from '../twilio-ssml.js';
 import { scheduleProactiveCall } from '../conversational-calls.js';

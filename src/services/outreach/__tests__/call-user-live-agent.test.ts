@@ -47,8 +47,11 @@ vi.mock('../user-reach.js', async (importOriginal) => ({
   ),
 }));
 
-const twilioCreate = vi.fn(async () => ({ sid: 'CA_twilio' }));
-vi.mock('twilio', () => ({ default: () => ({ calls: { create: twilioCreate } }) }));
+const twilioCreate = vi.fn(async () => ({ ok: true, sid: 'CA_twilio' }));
+vi.mock('../delivery/index.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  initiateGatedTwilioCall: () => twilioCreate(),
+}));
 
 const dispatches: Array<{ room: string; agent: string; metadata: string }> = [];
 const dials: Array<{ trunk: string; phone: string; room: string }> = [];

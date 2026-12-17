@@ -23,6 +23,7 @@ import { calleeCallHold, callHoursRecipients, holdForCallees } from './call-hour
 import { placeLiveAgentCall, ringsWithLiveAgent } from './live-agent-call.js';
 import { carryOwnCallMe, heldCall, isOwnCallMe, markedCrisisCallMe } from './held-call.js';
 import { deferredCallRequest, pausedCall } from './outreach-pause.js';
+import { initiateGatedTwilioCall } from './delivery/index.js';
 import { toTwilioSsml } from './twilio-ssml.js';
 import { twilioCallbackUrl } from './webhooks/twilio-callback-url.js';
 
@@ -268,33 +269,32 @@ async function initiateCall(
       return { success: false, callId: call.id, error: 'Twilio not configured' };
     }
 
-    // Create Twilio call with TwiML that:
-    // 1. Speaks the SSML message
-    // 2. Optionally waits for response
-    // 3. Handles voicemail detection
-    const twilio = await import('twilio');
-    const client = twilio.default(twilioSid, twilioToken);
-
     const twiml = buildCallTwiML(call, options);
-
-    // Create the call
-    const twilioCall = await client.calls.create({
+    const callRes = await initiateGatedTwilioCall({
       to: call.phoneNumber,
-      from: twilioPhone,
       twiml,
-      machineDetection: options.voicemailFallback ? 'DetectMessageEnd' : 'Enable',
-      machineDetectionTimeout: 3,
-      timeout: 30, // Ring for 30 seconds max
-      statusCallback: twilioCallbackUrl('/api/outreach/webhooks/twilio/conversational-call-status'),
-      statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+      userId: call.userId,
+      extraParams: {
+        MachineDetection: options.voicemailFallback ? 'DetectMessageEnd' : 'Enable',
+        MachineDetectionTimeout: '3',
+        Timeout: '30',
+        StatusCallback: twilioCallbackUrl(
+          '/api/outreach/webhooks/twilio/conversational-call-status'
+        ),
+        StatusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+      },
     });
+    if (!callRes.ok) {
+      throw new Error(callRes.error || 'Failed to initiate gated call');
+    }
+    const twilioCallSid = callRes.sid;
 
     await updateCallStatus(call.id, 'in_progress', {
-      twilioSid: twilioCall.sid,
+      twilioSid: twilioCallSid,
     });
 
     log.info(
-      { userId: call.userId, callId: call.id, twilioSid: twilioCall.sid },
+      { userId: call.userId, callId: call.id, twilioSid: twilioCallSid },
       'Outbound call initiated'
     );
 

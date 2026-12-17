@@ -5,6 +5,7 @@
  * appointment reminders, and other outreach.
  */
 
+import twilio from 'twilio';
 import { getLogger } from '../../utils/safe-logger.js';
 import { consentBlocks } from '../../utils/consent-port.js';
 import { getCircuitBreaker } from '../../utils/circuit-breaker.js';
@@ -421,6 +422,16 @@ export const endGatedTwilioCall = (
   env?: Env
 ): Promise<{ ok: boolean; status?: number; notConfigured?: boolean; error?: string }> =>
   updateTwilioRestCallStatus({ ...params, status: 'completed' }, env ?? process.env);
+
+/** Validates an inbound Twilio webhook signature using Twilio's constant-time helper. */
+export function validateTwilioWebhookRequest(
+  authToken: string,
+  signature: string,
+  url: string,
+  params: Record<string, string>
+): boolean {
+  return twilio.validateRequest(authToken, signature, url, params);
+}
 
 export default {
   sendSMS,
