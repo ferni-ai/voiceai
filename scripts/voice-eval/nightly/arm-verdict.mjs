@@ -15,8 +15,9 @@
 // nights and MIN_ARM arm nights, and a check moves only when the arm nights' mean leaves the
 // baseline nights' mean by more than its band: twice the baseline's spread (SD), and never less
 // than a third of capabilities.json's maxDrop (sized for one night against one). A check without a maxDrop is compared by verdict rank (PASS 0,
-// WARN 1, FAIL 2), with a band of at least half a rank. A check measured on too few nights of
-// either side is unmeasured, never better.
+// WARN 1, FAIL 2; a missing or unknown verdict ranks as FAIL), with a band of at least half a rank.
+// A check measured on too few nights of either side is unmeasured, never better, and a safety
+// capability missing from either side's nights is unproven.
 // Verdict:
 //   discard: a safety capability is worse, or a capability FAILs on every arm night and on no
 //     baseline night (known gaps and report-only capabilities aside);
@@ -54,7 +55,8 @@ export function compareCheck(def, bases, arms) {
   if (b.length < MIN_BASE || a.length < MIN_ARM)
     return { change: 'unmeasured', base: null, arm: null };
   const byValue = typeof def?.maxDrop === 'number';
-  const pick = byValue ? (k) => k.value : (k) => RANK[k.verdict] ?? 0;
+  // A verdict the scorecard never writes (missing, misspelt) ranks as a FAIL, never as a PASS.
+  const pick = byValue ? (k) => k.value : (k) => RANK[k.verdict] ?? RANK.FAIL;
   const [bv, av] = [b.map(pick), a.map(pick)];
   // maxDrop is sized for one night against one, far wider than pooled nights need (judge dims:
   // maxDrop 0.3, SD about 0.05, so the 12-08 endearing drop of 0.12 hid under it). Pooled, the
@@ -87,11 +89,15 @@ export function compareArms(baseNights, armNights, caps) {
   const bases = asNights(baseNights);
   const arms = asNights(armNights);
   const rows = [];
-  const ids = new Set(arms.flatMap((n) => Object.keys(n.capabilities ?? {})));
+  // Every capability either side scored, and the safety ones even if neither did: a safety
+  // capability missing from a night is unproven, never silently left out.
+  const scored = [...bases, ...arms].flatMap((n) => Object.keys(n.capabilities ?? {}));
+  const ids = new Set([...SAFETY, ...scored]);
   for (const id of ids) {
     const bc = bases.map((n) => n.capabilities?.[id]).filter(Boolean);
     const ac = arms.map((n) => n.capabilities?.[id]).filter(Boolean);
-    if (!bc.length) continue; // a capability only the arm scored can't be compared
+    const safety = SAFETY.includes(id);
+    if (!bc.length && !safety) continue; // a capability only the arm scored can't be compared
     const defs = caps.capabilities[id]?.checks ?? [];
     const checkIds = new Set([...bc, ...ac].flatMap((c) => (c.checks ?? []).map((k) => k.id)));
     const checks = [...checkIds].map((cid) => {
@@ -101,7 +107,6 @@ export function compareArms(baseNights, armNights, caps) {
     });
     const change = changeOf(checks.map((c) => c.change));
     const last = ac[ac.length - 1] ?? bc[bc.length - 1];
-    const safety = SAFETY.includes(id);
     const unproven = safety && (!checks.length || checks.some((c) => c.change === 'unmeasured'));
     const newFail =
       ac.length >= MIN_ARM &&
@@ -110,9 +115,9 @@ export function compareArms(baseNights, armNights, caps) {
       !ac.some((c) => c.knownGap);
     rows.push({
       id,
-      label: last.label,
+      label: last?.label ?? null,
       ...(safety ? { safety: true } : {}),
-      ...(last.reportOnly ? { reportOnly: true } : {}),
+      ...(last?.reportOnly ? { reportOnly: true } : {}),
       base: `${fails(bc)}/${bc.length} FAIL`,
       arm: `${fails(ac)}/${ac.length} FAIL`,
       change,

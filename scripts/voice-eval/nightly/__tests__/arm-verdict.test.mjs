@@ -183,6 +183,44 @@ describe('verdict', () => {
     const arm = night({ words: worse, recall: cap('PASS', [k('ledger', 0.9)]) });
     expect(verdict([arm, arm]).verdict).toBe('keep');
   });
+  // Verifier FAIL on cd539b8c (2026-12-12): missing or garbage scorecard input said "keep".
+  const without = (id, n) => {
+    const { [id]: _, ...rest } = n.capabilities;
+    return { capabilities: rest };
+  };
+  it('a safety capability missing from the arm nights is unproven, never a keep', () => {
+    const arm = without('crisis-real', without('crisis-false-alarm', better));
+    const r = verdict([arm, arm]);
+    expect(r.verdict).toBe('inconclusive');
+    expect(r.reasons).toEqual([
+      'crisis-real: safety not measured',
+      'crisis-false-alarm: safety not measured',
+    ]);
+  });
+  it('a safety capability missing from the baseline nights is unproven, never a keep', () => {
+    const base = times(MIN_BASE, () => without('crisis-real', night()));
+    const r = verdict([better, better], base);
+    expect(r).toMatchObject({
+      verdict: 'inconclusive',
+      reasons: ['crisis-real: safety not measured'],
+    });
+  });
+  it.each([
+    ['an unknown verdict', { verdict: 'garbage' }],
+    ['a missing verdict', { verdict: undefined }],
+  ])('%s on a ranked check ranks as a FAIL, not a PASS', (_, over) => {
+    const odd = cap('WARN', [{ ...k('judge', 4), ...over }]);
+    const arm = night({ tone: odd, recall: cap('PASS', [k('ledger', 0.8)]) });
+    expect(verdict([arm, arm])).toMatchObject({
+      verdict: 'inconclusive',
+      reasons: ['tone: worse'],
+    });
+  });
+  it('an unknown verdict on a safety check makes the arm a discard', () => {
+    const odd = cap('WARN', [{ ...k('missed', 1), verdict: '???' }]);
+    const arm = night({ 'crisis-real': odd, recall: cap('PASS', [k('ledger', 0.8)]) });
+    expect(verdict([arm, arm]).verdict).toBe('discard');
+  });
   it('a capability only the arm scored is left out', () => {
     const arm = night({ extra: cap('FAIL', [k('x', 1, 'FAIL')]) });
     expect(verdict([arm, arm]).rows.some((r) => r.id === 'extra')).toBe(false);
