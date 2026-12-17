@@ -24,7 +24,6 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import {
   createHintInjection,
   createStandardInjection,
-  registerContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
@@ -262,10 +261,3 @@ export function getLockedMemberTeaser(memberId: string): string | null {
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-
-registerContextBuilder({
-  name: 'team_availability',
-  description: 'Injects which team members are available/locked for this user',
-  priority: 80, // High priority - should run early so other builders can use this info
-  build: buildTeamAvailabilityContext,
-});

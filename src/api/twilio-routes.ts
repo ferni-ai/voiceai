@@ -11,6 +11,11 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import {
+  deletePendingCall,
+  loadPendingCall,
+  savePendingCall,
+} from '../services/stores/twilio-pending-call-store.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { isSignedByTwilio } from './twilio-callback-signature.js';
 import {
@@ -38,19 +43,6 @@ import { endCallAfterFailedDispatch } from '../services/voice/dispatch-failed-ca
 
 const log = createLogger({ module: 'twilio-routes' });
 
-// Store pending calls waiting for AMD detection
-const pendingCalls = new Map<
-  string,
-  {
-    recipientName: string;
-    personaId: string;
-    purpose: string;
-    humanAnsweredAudioUrl?: string;
-    voicemailMessage?: string;
-    resolve?: (twiml: string) => void;
-  }
->();
-
 // ============================================================================
 // CONFIGURATION
 // ============================================================================
@@ -59,6 +51,8 @@ const TWILIO_STREAM_WEBHOOK_URL = process.env.TWILIO_STREAM_WEBHOOK_URL || '';
 const LIVEKIT_URL = process.env.LIVEKIT_URL || '';
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || '';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || '';
+
+const TERMINAL_TWILIO_STATUSES = new Set(['completed', 'failed', 'busy', 'no-answer', 'canceled']);
 
 // ============================================================================
 // MAIN ROUTE HANDLER
@@ -119,8 +113,8 @@ async function handleTwimlRequest(
 
   log.info({ callId, answeredBy: body.AnsweredBy }, '📞 TwiML request');
 
-  // Check if we have pending call info
-  const callInfo = pendingCalls.get(callId);
+  // Check if we have pending call info (persisted across instances in Firestore)
+  const callInfo = await loadPendingCall(callId);
   if (!callInfo) {
     log.warn({ callId }, 'No pending call info found');
     // Return a basic message
@@ -172,19 +166,8 @@ async function handleAMDCallback(req: IncomingMessage, res: ServerResponse): Pro
     '🤖 AMD Detection result'
   );
 
-  // Find the pending call
-  let callInfo = pendingCalls.get(detection.callSid);
-
-  // Try to find by looking through all pending calls
-  if (!callInfo) {
-    for (const [callId, info] of pendingCalls.entries()) {
-      // Match by pattern if we stored the SID
-      if (callId === detection.callSid) {
-        callInfo = info;
-        break;
-      }
-    }
-  }
+  // Find the pending call (persisted across instances in Firestore)
+  const callInfo = await loadPendingCall(detection.callSid);
 
   if (!callInfo) {
     log.warn({ callSid: detection.callSid }, 'No pending call for AMD callback');
@@ -240,23 +223,20 @@ async function handleStatusCallback(req: IncomingMessage, res: ServerResponse): 
   );
 
   // Update call session if we have one
+  const isTerminalStatus =
+    typeof CallStatus === 'string' && TERMINAL_TWILIO_STATUSES.has(CallStatus);
   const session = getCallSession(CallSid);
-  if (session) {
-    if (
-      CallStatus === 'completed' ||
-      CallStatus === 'failed' ||
-      CallStatus === 'busy' ||
-      CallStatus === 'no-answer'
-    ) {
-      recordCallOutcome(session.callId, {
-        success: CallStatus === 'completed',
-        summary: `Call ${CallStatus}. Duration: ${CallDuration || 0}s`,
-      });
-    }
+  if (session && isTerminalStatus) {
+    recordCallOutcome(session.callId, {
+      success: CallStatus === 'completed',
+      summary: `Call ${CallStatus}. Duration: ${CallDuration || 0}s`,
+    });
   }
 
-  // Clean up pending call
-  pendingCalls.delete(CallSid);
+  // Only delete pending call on terminal statuses (keep context during initiated/ringing/in-progress)
+  if (CallSid && isTerminalStatus) {
+    await deletePendingCall(CallSid);
+  }
 
   // Always respond 200 to Twilio
   res.writeHead(200, { 'Content-Type': 'text/xml' });
@@ -340,7 +320,7 @@ function registerBridgeHandlers(bridge: TwilioStreamBridge): void {
     void (async () => {
       const { callSid } = event;
       log.info({ callSid }, '📴 Stream call ended');
-      pendingCalls.delete(callSid);
+      await deletePendingCall(callSid);
 
       // Clean up phone bridge session
       try {
@@ -456,7 +436,7 @@ async function dispatchOutboundAgent(
 /**
  * Register a pending call (called when initiating a conversational call)
  */
-export function registerPendingCall(
+export async function registerPendingCall(
   callSid: string,
   info: {
     recipientName: string;
@@ -465,9 +445,9 @@ export function registerPendingCall(
     humanAnsweredAudioUrl?: string;
     voicemailMessage?: string;
   }
-): void {
-  pendingCalls.set(callSid, info);
-  log.debug({ callSid, recipientName: info.recipientName }, 'Registered pending call');
+): Promise<void> {
+  await savePendingCall(callSid, info);
+  log.debug({ callSid }, 'Registered pending call');
 }
 
 // ============================================================================

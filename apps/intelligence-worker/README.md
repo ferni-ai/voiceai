@@ -58,11 +58,10 @@ pnpm test        # Run tests
 
 ## Deployment
 
-```bash
-# Deploy to Cloud Run via Ferni CLI
-ferni deploy intelligence
+The Ferni CLI no longer deploys this service (`ferni deploy intelligence` was
+removed). Build and deploy it with Cloud Build from the repo root:
 
-# Or manually via Cloud Build
+```bash
 gcloud builds submit --config=cloudbuild-intelligence.yaml
 ```
 

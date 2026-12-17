@@ -9,6 +9,8 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { gatedCalendarCreate, gatedCalendarDelete } from '../actions/index.js';
+import { isConnected } from '../calendar/calendar-service.js';
 import {
   checkActionPermission,
   markActionExecuted,
@@ -310,9 +312,6 @@ async function executeEventCreation(
   request: CalendarEventRequest
 ): Promise<{ success: boolean; eventId?: string; eventLink?: string; error?: string }> {
   try {
-    // Import calendar service functions
-    const { isConnected, createEvent } = await import('../calendar/calendar-service.js');
-
     // Check if calendar is connected
     const connected = await isConnected(request.userId);
     if (!connected) {
@@ -328,8 +327,8 @@ async function executeEventCreation(
         : request.endTime
       : new Date(startTime.getTime() + 60 * 60 * 1000); // Default 1 hour
 
-    // Create event using the calendar service
-    const result = await createEvent(request.userId, {
+    // Create event via ActionGate-wrapped calendar gateway
+    const result = await gatedCalendarCreate(request.userId, {
       title: request.title,
       description: request.description,
       startTime,
@@ -372,9 +371,7 @@ export async function deleteEvent(
   calendarId = 'primary'
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const calendarService = await import('../calendar/calendar-service.js');
-
-    const deleted = await calendarService.deleteEvent(userId, eventId, calendarId);
+    const deleted = await gatedCalendarDelete(userId, eventId, calendarId);
 
     if (deleted) {
       log.info({ userId, eventId }, 'Calendar event deleted (undo)');

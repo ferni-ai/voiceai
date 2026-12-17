@@ -75,7 +75,7 @@ jobs:
       - id: ios
         uses: ./.github/actions/pr-changes
         with:
-          include: '^(apps/ios-native/|\.github/workflows/(build-apps|ios-testflight)\.yml$)'
+          include: '^(apps/ios-native/|\.github/workflows/(build-apps|ios-testflight|codeql-swift)\.yml$)'
 
   build-ios:
     name: iOS build and test
