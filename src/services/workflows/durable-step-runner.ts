@@ -42,6 +42,8 @@ interface StepCheckpoint {
 export interface DurableCheckpointStore {
   get(executionKey: string, stepId: string): Promise<StepCheckpoint | null>;
   save(executionKey: string, checkpoint: StepCheckpoint): Promise<void>;
+  clear?(executionKey: string): Promise<void>;
+  size?(): number;
 }
 
 export interface DurableWorkflowStep {
@@ -91,14 +93,40 @@ function validateMcpToolContract(
   return errors;
 }
 
-export function createInMemoryCheckpointStore(): DurableCheckpointStore {
+const DEFAULT_MAX_IN_MEMORY_CHECKPOINTS = 1000;
+
+export function createInMemoryCheckpointStore(
+  maxEntries = DEFAULT_MAX_IN_MEMORY_CHECKPOINTS
+): DurableCheckpointStore {
+  const limit = Math.max(1, maxEntries);
   const store = new Map<string, StepCheckpoint>();
   return {
     async get(executionKey, stepId) {
       return store.get(`${executionKey}:${stepId}`) ?? null;
     },
     async save(executionKey, checkpoint) {
-      store.set(`${executionKey}:${checkpoint.stepId}`, checkpoint);
+      const key = `${executionKey}:${checkpoint.stepId}`;
+      if (store.has(key)) {
+        store.delete(key);
+      } else {
+        while (store.size >= limit) {
+          const oldest = store.keys().next().value;
+          if (oldest === undefined) break;
+          store.delete(oldest);
+        }
+      }
+      store.set(key, checkpoint);
+    },
+    async clear(executionKey) {
+      const prefix = `${executionKey}:`;
+      for (const key of store.keys()) {
+        if (key.startsWith(prefix)) {
+          store.delete(key);
+        }
+      }
+    },
+    size() {
+      return store.size;
     },
   };
 }

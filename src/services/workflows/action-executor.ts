@@ -97,23 +97,27 @@ async function runActionDurably(
   const executionKey = `${context.workflowId ?? context.userId}:${context.executionId ?? 'run'}`;
   const stepParams = interpolateParams(action.params, context.variables);
   const stepId = `${action.type}:${action.id}`;
-  const durable = await runDurableWorkflow({
-    executionKey,
-    checkpointStore: DEFAULT_CHECKPOINTS,
-    steps: [
-      {
-        id: stepId,
-        contract: ACTION_CONTRACTS[action.type],
-        params: stepParams,
-        maxAttempts: 2,
-        run: () => executeAction(action, context, true),
-      },
-    ],
-  });
-  if (durable.status === 'failed') {
-    return { success: false, error: durable.error ?? 'Durable workflow step failed' };
+  try {
+    const durable = await runDurableWorkflow({
+      executionKey,
+      checkpointStore: DEFAULT_CHECKPOINTS,
+      steps: [
+        {
+          id: stepId,
+          contract: ACTION_CONTRACTS[action.type],
+          params: stepParams,
+          maxAttempts: 2,
+          run: () => executeAction(action, context, true),
+        },
+      ],
+    });
+    if (durable.status === 'failed') {
+      return { success: false, error: durable.error ?? 'Durable workflow step failed' };
+    }
+    return (durable.outputs[stepId] as ExecutionResult) ?? { success: true };
+  } finally {
+    await DEFAULT_CHECKPOINTS.clear?.(executionKey);
   }
-  return (durable.outputs[stepId] as ExecutionResult) ?? { success: true };
 }
 
 export async function executeAction(

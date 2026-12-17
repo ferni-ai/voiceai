@@ -127,4 +127,33 @@ describe('durable-step-runner', () => {
     expect(order).toEqual(['undo-b', 'undo-a']);
     expect(result.compensatedSteps).toEqual(['step-b', 'step-a']);
   });
+
+  it('bounds the in-memory checkpoint store and prunes completed runs via clear()', async () => {
+    const store = createInMemoryCheckpointStore(2);
+
+    await runDurableWorkflow({
+      executionKey: 'run-1',
+      checkpointStore: store,
+      steps: [{ id: 's1', run: async () => 'one' }],
+    });
+    await runDurableWorkflow({
+      executionKey: 'run-2',
+      checkpointStore: store,
+      steps: [{ id: 's1', run: async () => 'two' }],
+    });
+    await runDurableWorkflow({
+      executionKey: 'run-3',
+      checkpointStore: store,
+      steps: [{ id: 's1', run: async () => 'three' }],
+    });
+
+    expect(store.size?.()).toBe(2);
+    expect(await store.get('run-1', 's1')).toBeNull();
+    expect(await store.get('run-2', 's1')).not.toBeNull();
+    expect(await store.get('run-3', 's1')).not.toBeNull();
+
+    await store.clear?.('run-2');
+    expect(store.size?.()).toBe(1);
+    expect(await store.get('run-2', 's1')).toBeNull();
+  });
 });
