@@ -548,11 +548,6 @@ export function setupServicesMocks(services?: ReturnType<typeof createMockSessio
     processUserMessage: vi.fn().mockResolvedValue({}),
   }));
 
-  // Outreach
-  vi.doMock('../../../services/outreach/conversation-extractor.js', () => ({
-    extractAndProcess: vi.fn().mockResolvedValue(undefined),
-  }));
-
   // Self-healing
   vi.doMock('../../../services/self-healing/index.js', () => ({
     initSelfHealing: vi.fn().mockResolvedValue(undefined),

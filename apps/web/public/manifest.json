@@ -85,5 +85,33 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Talk with Ferni",
+      "short_name": "Talk",
+      "description": "Start a voice conversation with Ferni",
+      "url": "/",
+      "icons": [
+        {
+          "src": "/icons/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Daily check-in",
+      "short_name": "Check-in",
+      "description": "Open your daily check-in and rituals",
+      "url": "/?panel=engagement",
+      "icons": [
+        {
+          "src": "/icons/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

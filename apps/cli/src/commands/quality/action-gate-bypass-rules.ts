@@ -66,4 +66,4 @@ export const RAW_WRITE_SYMBOLS: Readonly<Record<string, ReadonlySet<string>>> = 
   ]),
 };
 
-export const TWILIO_MESSAGES_URL = /api\.twilio\.com\/[^"'\s`]*\/Messages\.json/i;
+export const TWILIO_MESSAGES_URL = /api\.twilio\.com\/[^"'\s`]*\/(?:Messages|Calls)\.json/i;

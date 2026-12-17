@@ -15,6 +15,7 @@ import {
   resetContentMetrics,
 } from '../services/llm-dynamic-content.js';
 import { getLogger } from '../utils/safe-logger.js';
+import { requireAdmin } from './auth-middleware.js';
 import { verifySchedulerRequest } from './scheduled-jobs/scheduler-auth.js';
 
 const log = getLogger();
@@ -40,7 +41,9 @@ export async function handleLLMContentRoutes(
   res.setHeader('Content-Type', 'application/json');
 
   try {
-    // GET /api/llm-content/metrics - Detailed metrics
+    if (req.method === 'GET' && !(await requireAdmin(req, res))) return true;
+
+    // GET /api/llm-content/metrics - Detailed metrics (admin only)
     if (pathname === '/api/llm-content/metrics' && req.method === 'GET') {
       const metrics = getContentMetrics();
       const cacheStats = getContentCacheStats();
@@ -77,26 +80,18 @@ export async function handleLLMContentRoutes(
       return true;
     }
 
-    // GET /api/llm-content/summary - Quick summary string
+    // GET /api/llm-content/summary - Quick summary string (admin only)
     if (pathname === '/api/llm-content/summary' && req.method === 'GET') {
-      const summary = getMetricsSummary();
-
       res.statusCode = 200;
-      res.end(JSON.stringify({ success: true, summary }));
+      res.end(JSON.stringify({ success: true, summary: getMetricsSummary() }));
       return true;
     }
 
-    // GET /api/llm-content/stats - Cache stats only
+    // GET /api/llm-content/stats - Cache stats only (admin only)
     if (pathname === '/api/llm-content/stats' && req.method === 'GET') {
-      const cacheStats = getContentCacheStats();
-
       res.statusCode = 200;
       res.end(
-        JSON.stringify({
-          success: true,
-          cache: cacheStats,
-          timestamp: Date.now(),
-        })
+        JSON.stringify({ success: true, cache: getContentCacheStats(), timestamp: Date.now() })
       );
       return true;
     }

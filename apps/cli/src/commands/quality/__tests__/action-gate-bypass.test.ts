@@ -37,6 +37,22 @@ describe('action-gate-bypass AST ratchet', () => {
     ]);
   });
 
+  it('detects direct Twilio /Calls.json REST URLs (template and string literals)', () => {
+    const templateCall = 'const u = `https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`; export { u };';
+    const literalCall = "const u = 'https://api.twilio.com/2010-04-01/Accounts/AC123/Calls.json'; export { u };";
+
+    expect(
+      scanFileForActionGateBypasses(ROOT, 'src/services/example/rogue-caller-1.ts', templateCall).map(
+        (f) => f.primitive
+      )
+    ).toEqual(['url:twilio-messages']);
+    expect(
+      scanFileForActionGateBypasses(ROOT, 'src/services/example/rogue-caller-2.ts', literalCall).map(
+        (f) => f.primitive
+      )
+    ).toEqual(['url:twilio-messages']);
+  });
+
   it('ignores type-only imports and approved gateway implementation files', () => {
     const typeOnly = [
       "import type Twilio from 'twilio';",

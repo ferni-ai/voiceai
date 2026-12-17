@@ -22,16 +22,16 @@ import {
 
 const log = createLogger({ module: 'QuirkBudget' });
 
-export const MAX_VOCAL_QUIRKS_PER_CALL = 2;
-export const VOCAL_QUIRK_GAP_MS = 8 * 60 * 1_000;
-export const STACK_WINDOW_MS = 3_000;
-export const YAWN_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1_000;
-export const MUTE_DURATION_MS = 90 * 24 * 60 * 60 * 1_000;
+const MAX_VOCAL_QUIRKS_PER_CALL = 2;
+const VOCAL_QUIRK_GAP_MS = 8 * 60 * 1_000;
+const STACK_WINDOW_MS = 3_000;
+const YAWN_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1_000;
+const MUTE_DURATION_MS = 90 * 24 * 60 * 60 * 1_000;
 
-export const RESONANCE_EMA_ALPHA = 0.3;
-export const RESONANCE_MULTIPLIER_MIN = 0.0;
-export const RESONANCE_MULTIPLIER_MAX = 1.25;
-export const RESONANCE_MUTE_THRESHOLD = -2.0;
+const RESONANCE_EMA_ALPHA = 0.3;
+const RESONANCE_MULTIPLIER_MIN = 0.0;
+const RESONANCE_MULTIPLIER_MAX = 1.25;
+const RESONANCE_MUTE_THRESHOLD = -2.0;
 
 export type QuirkCategory =
   | 'snore'
@@ -51,7 +51,7 @@ export type AdjacentSoundKind = 'earcon' | 'backchannel' | 'haptic';
 export type QuirkRejectionReason =
   'disabled' | 'gate_blocked' | 'cap' | 'cooldown' | 'stack_window' | 'yawn_cap' | 'muted';
 
-export type QuirkDecisionReason = 'ok' | QuirkRejectionReason;
+type QuirkDecisionReason = 'ok' | QuirkRejectionReason;
 
 export interface QuirkBudgetDecision {
   readonly allowed: boolean;
@@ -71,7 +71,7 @@ export interface QuirkBudgetRequest {
 
 export type ResonanceSignalName = 'laughed' | 'mentioned' | 'neutral' | 'cut_off' | 'muted';
 
-export const RESONANCE_SIGNAL_WEIGHTS: Readonly<Record<ResonanceSignalName, number>> = {
+const RESONANCE_SIGNAL_WEIGHTS: Readonly<Record<ResonanceSignalName, number>> = {
   laughed: 1.0,
   mentioned: 0.5,
   neutral: 0.0,

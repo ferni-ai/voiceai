@@ -13,7 +13,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { softenAfterInterrupt } from './barge-in-judge.js';
-import { addCushioning, endRecovery, getInterruptState } from './index.js';
+import { addCushioning, endRecovery, getInterruptState } from './interrupt-core.js';
 
 const log = createLogger({ module: 'InterruptSpeechWrapper' });
 

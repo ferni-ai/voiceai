@@ -16,24 +16,74 @@ import { createLogger } from '../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError, parseBody } from './helpers.js';
 import { requireAdmin } from './auth-middleware.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
+import {
+  getDurableFirestore,
+  isValidFirestoreDocId,
+} from '../services/stores/durable-firestore.js';
 
 const log = createLogger({ module: 'BatchOperationsAPI' });
 
-// In-memory job tracking (in production, use Redis or Firestore)
-const batchJobs = new Map<
-  string,
-  {
-    id: string;
-    type: string;
-    status: 'pending' | 'running' | 'completed' | 'failed';
-    progress: number;
-    total: number;
-    startedAt: string;
-    completedAt?: string;
-    error?: string;
-    results?: Record<string, unknown>;
+const BATCH_JOBS_COLLECTION = 'admin_batch_jobs';
+const BATCH_JOB_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MAX_BATCH_JOBS = 50;
+
+interface BatchJob {
+  id: string;
+  type: string;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  progress: number;
+  total: number;
+  startedAt: string;
+  expiresAt?: string;
+  completedAt?: string;
+  error?: string;
+  results?: Record<string, unknown>;
+}
+
+// In-memory fallback used ONLY when Firestore isn't initialized in unit tests
+const batchJobs = new Map<string, BatchJob>();
+
+async function saveBatchJob(job: BatchJob): Promise<void> {
+  const withTtl: BatchJob = {
+    ...job,
+    expiresAt: job.expiresAt ?? new Date(Date.now() + BATCH_JOB_TTL_MS).toISOString(),
+  };
+  const db = getDurableFirestore();
+  if (!db) {
+    batchJobs.set(job.id, withTtl);
+    return;
   }
->();
+  await db
+    .collection(BATCH_JOBS_COLLECTION)
+    .doc(job.id)
+    .set(cleanForFirestore(withTtl), { merge: true });
+}
+
+async function getBatchJob(jobId: string): Promise<BatchJob | null> {
+  if (!isValidFirestoreDocId(jobId)) return null;
+  const db = getDurableFirestore();
+  if (!db) return batchJobs.get(jobId) ?? null;
+  const snap = await db.collection(BATCH_JOBS_COLLECTION).doc(jobId).get();
+  return snap.exists ? (snap.data() as BatchJob) : null;
+}
+
+async function listBatchJobs(): Promise<BatchJob[]> {
+  const db = getDurableFirestore();
+  if (!db) {
+    return Array.from(batchJobs.values())
+      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+      .slice(0, MAX_BATCH_JOBS);
+  }
+  const col = db.collection(BATCH_JOBS_COLLECTION);
+  const snap =
+    typeof col.orderBy === 'function'
+      ? await col.orderBy('startedAt', 'desc').limit(MAX_BATCH_JOBS).get()
+      : await col.limit(MAX_BATCH_JOBS * 2).get();
+  return snap.docs
+    .map((d) => d.data() as BatchJob)
+    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+    .slice(0, MAX_BATCH_JOBS);
+}
 
 interface IndexMemoriesRequest {
   userId: string;
@@ -80,18 +130,18 @@ export async function handleBatchOperationsRoutes(
       }
 
       const jobId = `idx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const job = {
+      const job: BatchJob = {
         id: jobId,
         type: 'index-memories',
-        status: 'pending' as const,
+        status: 'pending',
         progress: 0,
         total: 0,
         startedAt: new Date().toISOString(),
       };
-      batchJobs.set(jobId, job);
+      await saveBatchJob(job);
 
       // Start async indexing
-      runIndexMemoriesJob(jobId, body.userId, body.categories).catch((err) => {
+      runIndexMemoriesJob(job, body.userId, body.categories).catch((err) => {
         log.error({ error: String(err), jobId }, 'Index memories job failed');
       });
 
@@ -113,18 +163,18 @@ export async function handleBatchOperationsRoutes(
       }
 
       const jobId = `ridx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const job = {
+      const job: BatchJob = {
         id: jobId,
         type: 'reindex-user',
-        status: 'pending' as const,
+        status: 'pending',
         progress: 0,
         total: 0,
         startedAt: new Date().toISOString(),
       };
-      batchJobs.set(jobId, job);
+      await saveBatchJob(job);
 
       // Start async reindexing
-      runReindexUserJob(jobId, body.userId, body).catch((err) => {
+      runReindexUserJob(job, body.userId, body).catch((err) => {
         log.error({ error: String(err), jobId }, 'Reindex user job failed');
       });
 
@@ -136,18 +186,18 @@ export async function handleBatchOperationsRoutes(
     // POST /api/admin/batch/cleanup-expired - Clean up expired data
     if (pathname === '/api/admin/batch/cleanup-expired' && req.method === 'POST') {
       const jobId = `clean_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const job = {
+      const job: BatchJob = {
         id: jobId,
         type: 'cleanup-expired',
-        status: 'pending' as const,
+        status: 'pending',
         progress: 0,
         total: 0,
         startedAt: new Date().toISOString(),
       };
-      batchJobs.set(jobId, job);
+      await saveBatchJob(job);
 
       // Start async cleanup
-      runCleanupJob(jobId).catch((err) => {
+      runCleanupJob(job).catch((err) => {
         log.error({ error: String(err), jobId }, 'Cleanup job failed');
       });
 
@@ -158,9 +208,7 @@ export async function handleBatchOperationsRoutes(
 
     // GET /api/admin/batch/jobs - List recent batch jobs
     if (pathname === '/api/admin/batch/jobs' && req.method === 'GET') {
-      const jobs = Array.from(batchJobs.values())
-        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-        .slice(0, 50);
+      const jobs = await listBatchJobs();
 
       sendJSON(res, { jobs, count: jobs.length });
       return true;
@@ -170,7 +218,7 @@ export async function handleBatchOperationsRoutes(
     const jobMatch = pathname.match(/^\/api\/admin\/batch\/jobs\/([^/]+)$/);
     if (jobMatch && req.method === 'GET') {
       const jobId = jobMatch[1];
-      const job = batchJobs.get(jobId);
+      const job = await getBatchJob(jobId);
 
       if (!job) {
         sendError(res, 'Job not found', 404);
@@ -195,14 +243,13 @@ export async function handleBatchOperationsRoutes(
  * Run index memories job
  */
 async function runIndexMemoriesJob(
-  jobId: string,
+  job: BatchJob,
   userId: string,
   _categories?: string[]
 ): Promise<void> {
-  const job = batchJobs.get(jobId);
-  if (!job) return;
-
+  const jobId = job.id;
   job.status = 'running';
+  await saveBatchJob(job);
 
   try {
     const { indexUserMemories } = await import('../memory/user-memory-indexer.js');
@@ -224,6 +271,7 @@ async function runIndexMemoriesJob(
     }
 
     job.total = 1;
+    await saveBatchJob(job);
 
     // Index the user's memories
     const result = await indexUserMemories(
@@ -236,12 +284,14 @@ async function runIndexMemoriesJob(
     job.status = 'completed';
     job.completedAt = new Date().toISOString();
     job.results = { indexed: result };
+    await saveBatchJob(job);
 
     log.info({ jobId, userId }, 'Index memories job completed');
   } catch (err) {
     job.status = 'failed';
     job.error = String(err);
     job.completedAt = new Date().toISOString();
+    await saveBatchJob(job).catch(() => undefined);
   }
 }
 
@@ -249,14 +299,13 @@ async function runIndexMemoriesJob(
  * Run reindex user job
  */
 async function runReindexUserJob(
-  jobId: string,
+  job: BatchJob,
   userId: string,
   options: ReindexUserRequest
 ): Promise<void> {
-  const job = batchJobs.get(jobId);
-  if (!job) return;
-
+  const jobId = job.id;
   job.status = 'running';
+  await saveBatchJob(job);
   const results: Record<string, unknown> = {};
 
   try {
@@ -270,6 +319,7 @@ async function runReindexUserJob(
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
       job.progress = i;
+      await saveBatchJob(job);
 
       // Simulate task execution (real implementation would call actual indexers)
       results[task] = { indexed: true, count: 0 };
@@ -284,23 +334,24 @@ async function runReindexUserJob(
     job.status = 'completed';
     job.completedAt = new Date().toISOString();
     job.results = results;
+    await saveBatchJob(job);
 
     log.info({ jobId, userId, results }, 'Reindex user job completed');
   } catch (err) {
     job.status = 'failed';
     job.error = String(err);
     job.completedAt = new Date().toISOString();
+    await saveBatchJob(job).catch(() => undefined);
   }
 }
 
 /**
  * Run cleanup job
  */
-async function runCleanupJob(jobId: string): Promise<void> {
-  const job = batchJobs.get(jobId);
-  if (!job) return;
-
+async function runCleanupJob(job: BatchJob): Promise<void> {
+  const jobId = job.id;
   job.status = 'running';
+  await saveBatchJob(job);
   const results: Record<string, unknown> = {};
 
   try {
@@ -310,6 +361,7 @@ async function runCleanupJob(jobId: string): Promise<void> {
     for (let i = 0; i < cleanupTasks.length; i++) {
       const task = cleanupTasks[i];
       job.progress = i;
+      await saveBatchJob(job);
 
       if (task === 'expired-cache') {
         try {
@@ -329,11 +381,13 @@ async function runCleanupJob(jobId: string): Promise<void> {
     job.status = 'completed';
     job.completedAt = new Date().toISOString();
     job.results = results;
+    await saveBatchJob(job);
 
     log.info({ jobId, results }, 'Cleanup job completed');
   } catch (err) {
     job.status = 'failed';
     job.error = String(err);
     job.completedAt = new Date().toISOString();
+    await saveBatchJob(job).catch(() => undefined);
   }
 }

@@ -259,7 +259,7 @@
       }
 
       if (headline && hero.headline) {
-        headline.innerHTML = hero.headline;
+        headline.textContent = String(hero.headline).replace(/<[^>]*>/g, ''); // model text, never HTML
         headline.classList.add('is-personalized');
       }
 

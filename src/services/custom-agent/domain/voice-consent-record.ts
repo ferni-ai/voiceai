@@ -24,6 +24,10 @@ export interface VoiceConsentRecord {
   verifiedAt?: number;
   /** What was heard on the passing reading: the statement, kept as the record of consent. */
   transcript?: string;
+  /** The voice samples recorded under this consent (the latest upload). */
+  uploadId?: string;
+  /** When a voice was cloned from it: one consent makes one clone. */
+  usedAt?: number | null;
 }
 
 /** Why a try can't be claimed, or the record it was claimed on (attempts already counted). */
@@ -44,4 +48,30 @@ export function claimOutcome(
   if (now >= record.expiresAt) return { ok: false, reason: 'expired' };
   if (record.attempts >= maxAttempts) return { ok: false, reason: 'too_many_tries' };
   return { ok: true, record: { ...record, attempts: record.attempts + 1 } };
+}
+
+/** How long after a passing reading its samples may be recorded and cloned: one sitting. */
+const CONSENT_SESSION_MS = 30 * 60 * 1000;
+
+export type CloneRefusal =
+  'no_consent' | 'not_verified' | 'consent_stale' | 'consent_used' | 'wrong_sample';
+
+/**
+ * Why `record` doesn't let a voice be cloned for `agentId` at `now`, or null when it does.
+ * With `uploadId` it also checks the samples are the ones recorded under this consent;
+ * without it, whether samples may be recorded under it now.
+ */
+export function cloneRefusal(
+  record: VoiceConsentRecord | null,
+  agentId: string,
+  now: number,
+  uploadId?: string
+): CloneRefusal | null {
+  // Another agent's consent is the same as none
+  if (!record || record.agentId !== agentId) return 'no_consent';
+  if (record.status !== 'verified' || record.verifiedAt === undefined) return 'not_verified';
+  if (typeof record.usedAt === 'number') return 'consent_used';
+  if (now - record.verifiedAt > CONSENT_SESSION_MS) return 'consent_stale';
+  if (uploadId !== undefined && record.uploadId !== uploadId) return 'wrong_sample';
+  return null;
 }

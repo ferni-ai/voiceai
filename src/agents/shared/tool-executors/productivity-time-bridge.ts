@@ -150,20 +150,31 @@ export async function getAlarms(ctx: ToolExecutionContext): Promise<string> {
   return `Your alarms:\n${lines.join('\n')}`;
 }
 
+/** Deletes every alarm in turn; when any delete fails, says how many are still set. */
+async function deleteEveryAlarm(
+  userId: string,
+  alarms: ReadonlyArray<{ id: string }>,
+  removeAlarm: (userId: string, alarmId: string) => Promise<boolean>,
+  alarmsNotDeleted: (n: number) => string
+): Promise<string> {
+  let kept = 0;
+  for (const alarm of alarms) if (!(await removeAlarm(userId, alarm.id))) kept += 1;
+  if (kept > 0) return alarmsNotDeleted(kept);
+  return `Deleted all ${alarms.length} alarm${alarms.length > 1 ? 's' : ''}.`;
+}
+
 export async function deleteAlarm(
   args: Record<string, unknown>,
   ctx: ToolExecutionContext
 ): Promise<string> {
   if (!ctx.userId) return "You don't have any alarms to delete.";
-  const { loadAlarms, deleteAlarm: removeAlarm } = await import(
-    '../../../tools/domains/simple-utilities/alarm-tools.js'
-  );
+  const { loadAlarms, deleteAlarm: removeAlarm, ALARM_NOT_DELETED, alarmsNotDeleted } =
+    await import('../../../tools/domains/simple-utilities/alarm-tools.js');
   const alarms = await loadAlarms(ctx.userId);
   if (alarms.length === 0) return "You don't have any alarms to delete.";
   const query = String(args.query || args.time || args.label || 'all').toLowerCase();
   if (query === 'all' || query === 'everything') {
-    for (const alarm of alarms) await removeAlarm(ctx.userId, alarm.id);
-    return `Deleted all ${alarms.length} alarm${alarms.length > 1 ? 's' : ''}.`;
+    return deleteEveryAlarm(ctx.userId, alarms, removeAlarm, alarmsNotDeleted);
   }
   const num = parseInt(query, 10);
   const sorted = [...alarms].sort((a, b) => a.time.localeCompare(b.time));
@@ -176,7 +187,7 @@ export async function deleteAlarm(
         query.includes(a.label.toLowerCase())
     );
   if (!match) return `I couldn't find an alarm matching "${query}".`;
-  await removeAlarm(ctx.userId, match.id);
+  if (!(await removeAlarm(ctx.userId, match.id))) return ALARM_NOT_DELETED;
   return `Deleted alarm for ${match.time}.`;
 }
 
@@ -186,9 +197,8 @@ export async function snoozeAlarm(
 ): Promise<string> {
   if (!ctx.userId) return "I don't see an alarm that needs snoozing.";
   const minutes = typeof args.minutes === 'number' ? args.minutes : 9;
-  const { loadAlarms, saveAlarm } = await import(
-    '../../../tools/domains/simple-utilities/alarm-tools.js'
-  );
+  const { loadAlarms, saveAlarm, ALARM_NOT_SNOOZED } =
+    await import('../../../tools/domains/simple-utilities/alarm-tools.js');
   const alarms = await loadAlarms(ctx.userId);
   const now = Date.now();
   const currentMin = new Date().getHours() * 60 + new Date().getMinutes();
@@ -200,6 +210,6 @@ export async function snoozeAlarm(
   if (!recent) return "I don't see an alarm that needs snoozing. Set an alarm first!";
   recent.snoozedUntil = now + minutes * 60 * 1000;
   recent.updatedAt = now;
-  await saveAlarm(ctx.userId, recent);
+  if (!(await saveAlarm(ctx.userId, recent))) return ALARM_NOT_SNOOZED;
   return `Snoozed for ${minutes} minute${minutes !== 1 ? 's' : ''}. I'll remind you again soon.`;
 }

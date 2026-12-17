@@ -21,6 +21,7 @@ import { GoogleAuth } from 'google-auth-library';
 
 import {
   BQ_TABLES,
+  MAX_LIST,
   bqEnv,
   bqHash,
   buildRow,
@@ -131,9 +132,10 @@ describe('buildRow (the allowlist)', () => {
       const built = buildRow('call_events', { event_type: 'e', flags });
       return 'refused' in built ? built.refused : 'built';
     };
-    expect(refusedWhy(Array.from({ length: 201 }, () => 'WRAP_UP'))).toBe(
-      'value of flags (array of 201)'
+    expect(refusedWhy(Array.from({ length: MAX_LIST + 1 }, () => 'WRAP_UP'))).toBe(
+      `value of flags (array of ${MAX_LIST + 1})`
     );
+    expect(refusedWhy(Array.from({ length: 260 }, () => 'WRAP_UP'))).toBe('built');
     expect(refusedWhy(['WRAP_UP', { secret: 'pat@example.com' }])).toBe(
       'value of flags (array of 2, has a object)'
     );

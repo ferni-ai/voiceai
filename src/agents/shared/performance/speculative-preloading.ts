@@ -24,17 +24,17 @@ const log = getLogger();
 // TYPES
 // ============================================================================
 
-export type PersonaId =
+type PreloadPersonaId =
   | 'ferni'
   | 'peter-john'
   | 'alex-chen'
   | 'maya-santos'
   | 'jordan-taylor'
   | 'nayan-patel';
-
+export type { PreloadPersonaId as PersonaId };
 export interface HandoffPrediction {
   /** Predicted target persona */
-  targetPersona: PersonaId;
+  targetPersona: PreloadPersonaId;
   /** Confidence score 0-1 */
   confidence: number;
   /** Reason for prediction */
@@ -77,7 +77,7 @@ const PRELOAD_CONFIG = {
  * Maps topics/keywords to personas.
  * These are derived from persona specialties and common user intents.
  */
-const PERSONA_TOPICS: Record<PersonaId, { keywords: string[]; domains: string[] }> = {
+const PERSONA_TOPICS: Record<PreloadPersonaId, { keywords: string[]; domains: string[] }> = {
   'peter-john': {
     keywords: [
       'stock',
@@ -232,7 +232,7 @@ const PERSONA_TOPICS: Record<PersonaId, { keywords: string[]; domains: string[] 
 // ============================================================================
 
 // Track recent predictions to avoid duplicate preloads
-const recentPredictions = new Map<string, { persona: PersonaId; timestamp: number }>();
+const recentPredictions = new Map<string, { persona: PreloadPersonaId; timestamp: number }>();
 
 // Track pending preloads to avoid duplicates
 const pendingPreloads = new Set<string>();
@@ -280,7 +280,7 @@ export function predictHandoff(text: string, currentPersona: string): HandoffPre
       if (confidence > bestScore) {
         bestScore = confidence;
         bestMatch = {
-          targetPersona: personaId as PersonaId,
+          targetPersona: personaId as PreloadPersonaId,
           confidence,
           reason: `Detected ${matchedKeywords.length} topic match(es) for ${personaId}`,
           matchedTopics: matchedKeywords,
@@ -348,7 +348,7 @@ export function clearSpeculativeState(sessionId: string): void {
  */
 export function getRecentPrediction(
   sessionId: string
-): { persona: PersonaId; timestamp: number } | null {
+): { persona: PreloadPersonaId; timestamp: number } | null {
   return recentPredictions.get(sessionId) || null;
 }
 
@@ -410,7 +410,7 @@ function calculateConfidence(matchCount: number, text: string): number {
  * Normalize persona ID to canonical form
  */
 function normalizePersonaId(personaId: string): string {
-  const mapping: Record<string, PersonaId> = {
+  const mapping: Record<string, PreloadPersonaId> = {
     peter: 'peter-john',
     alex: 'alex-chen',
     maya: 'maya-santos',

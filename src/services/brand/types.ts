@@ -22,7 +22,7 @@ export interface BrandContext {
   voice: BrandVoice;
 
   /** Per-persona voice configurations */
-  personas: Record<PersonaId, PersonaVoice>;
+  personas: Record<BrandVoicePersonaId, PersonaVoice>;
 
   /** Design tokens (colors, animation, etc.) */
   tokens: BrandTokens;
@@ -167,7 +167,7 @@ export interface SampleCopy {
 // ============================================================================
 
 /** Valid persona IDs */
-export type PersonaId =
+type BrandVoicePersonaId =
   | 'ferni'
   | 'jack'
   | 'peter'
@@ -182,13 +182,13 @@ export type PersonaId =
   | 'amara'
   | 'sasha'
   | 'ray';
-
+export type { BrandVoicePersonaId as PersonaId };
 /**
  * Per-persona voice configuration
  */
 export interface PersonaVoice {
   /** Persona identifier */
-  id: PersonaId;
+  id: BrandVoicePersonaId;
 
   /** Display name */
   name: string;
@@ -387,7 +387,7 @@ export interface GenerationRequest {
     audience: 'new_user' | 'returning_user' | 'churned_user' | 'subscriber';
     emotion: ContextType;
     channel: Channel;
-    persona?: PersonaId;
+    persona?: BrandVoicePersonaId;
     topic?: string;
   };
 
@@ -418,7 +418,7 @@ export interface GenerationResult {
 
   /** Metadata */
   meta: {
-    personaUsed: PersonaId;
+    personaUsed: BrandVoicePersonaId;
     tokensUsed: number;
     generatedAt: string;
   };
