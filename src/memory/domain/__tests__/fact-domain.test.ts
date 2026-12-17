@@ -88,6 +88,9 @@ describe('classifyFactDomain: words with a second meaning', () => {
     ['Faith from book club is moving to Austin', UNCLASSIFIED],
     ['loves soul food', UNCLASSIFIED],
     ['her faith carried her through the year', 'practice'],
+    ['a person of faith', 'practice'],
+    // not a crisis reader: crisis words live in the safety kernel, so this fails closed
+    ['a crisis of faith', UNCLASSIFIED],
     // partner and client: business and software, not a relationship or a customer
     ['her business partner wants to sell the bakery', 'work'],
     ['my partner and I adopted a dog', 'people'],

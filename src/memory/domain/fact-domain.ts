@@ -134,7 +134,7 @@ const PRACTICE_PATTERN = new RegExp(
     /\b(?:for|during|over|through|since|until|before|after|observing|observes|keeping) lent\b|\blenten\b|\bash wednesday\b/
       .source,
     // Faith and soul as belief, not a name ("Faith from book club") or soul food.
-    /\b(?:my|our|his|her|their) (?:faith|soul)\b|\bfaith (?:community|practice|life|journey|tradition|leader)\b|\b(?:crisis|person|people) of faith\b|\bsoul[- ]searching\b/
+    /\b(?:my|our|his|her|their) (?:faith|soul)\b|\bfaith (?:community|practice|life|journey|tradition|leader)\b|\b(?:person|people) of faith\b|\bsoul[- ]searching\b/
       .source,
   ].join('|'),
   'i'
