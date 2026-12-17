@@ -552,7 +552,7 @@ class WearableSettingsUI {
       }
 
       .wearable-settings__provider--connected .wearable-settings__provider-icon {
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .wearable-settings__provider-info {
@@ -746,7 +746,7 @@ class WearableSettingsUI {
       }
 
       [data-theme="midnight"] .wearable-settings__provider--connected .wearable-settings__provider-icon {
-        color: var(--persona-primary, #6b9b5a);
+        color: var(--color-accent-text);
       }
 
       @media (max-width: 480px) {

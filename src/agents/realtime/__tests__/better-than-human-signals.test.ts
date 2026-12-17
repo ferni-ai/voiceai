@@ -24,9 +24,9 @@ import {
   detectMetaRelationship,
   detectTemporalInsight,
   getTimeContext,
-  type MicroExpressionType,
   type SendDataMessageFn,
 } from '../emotion-event-dispatcher.js';
+import type { MicroExpressionType } from '../bth-micro-expressions.js';
 
 describe('BTH Signal Dispatchers', () => {
   let mockSendDataMessage: SendDataMessageFn;

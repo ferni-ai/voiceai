@@ -357,8 +357,8 @@ export async function loadBanditMetrics(): Promise<BanditMetrics | null> {
  */
 export async function incrementBanditMetrics(selections: number, rewards: number): Promise<void> {
   try {
-    const { FieldValue } = await import('firebase-admin/firestore');
-    const db = (await import('../../../../utils/firebase-admin-app.js')).getAdminFirestore();
+    const { FieldValue, getAdminFirestore } = await import('../../../../utils/firebase-admin-app.js');
+    const db = getAdminFirestore();
 
     await db
       .collection('system_cache')

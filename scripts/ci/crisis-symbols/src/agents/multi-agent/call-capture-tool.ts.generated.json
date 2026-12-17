@@ -1,0 +1,9 @@
+{
+  "exported": ["SET_CALL_CAPTURE_CONSENT", "setCaptureConsentByVoice", "withCaptureConsentTool"],
+  "screened": ["SET_CALL_CAPTURE_CONSENT", "setCaptureConsentByVoice", "withCaptureConsentTool"],
+  "previouslyScreened": [
+    "SET_CALL_CAPTURE_CONSENT",
+    "setCaptureConsentByVoice",
+    "withCaptureConsentTool"
+  ]
+}

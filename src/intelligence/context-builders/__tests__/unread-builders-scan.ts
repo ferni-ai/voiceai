@@ -52,8 +52,14 @@ export function productionSources(dir = join(ROOT, 'src')): Source[] {
   });
 }
 
+let parsed = 0;
+
+/** Files parsed so far (codeOf runs): the scan's cost, which the ratchet test bounds. */
+export const parsedFiles = (): number => parsed;
+
 /** Comments and string contents blanked to spaces, same length; code inside `${}` kept. */
 function codeOf(text: string): string {
+  parsed++;
   const out = text.split('');
   const holes: number[] = []; // template depth stack: brace depth at each `${`
   let i = 0;
@@ -181,6 +187,8 @@ function registration(
 /** Every builder a file registers, named and with the functions that read it. */
 export function buildersIn(source: Source): Builder[] {
   const raw = source.text;
+  // A registration is a call by name, so a file without the name registers nothing (no parse).
+  if (!raw.includes('registerContextBuilder(')) return [];
   const code = codeOf(raw);
   return [...code.matchAll(/\bregisterContextBuilder\(\s*/g)].map((m) => {
     const { label, targets, body } = registration(raw, code, (m.index ?? 0) + m[0].length);
@@ -245,10 +253,10 @@ interface Scan {
   bindings: Binding[];
   uses: string;
   runsRegistry: boolean;
-  builders: Builder[];
 }
 
 const scans = new WeakMap<Source, Scan>();
+const registered = new WeakMap<Source, Builder[]>();
 
 /** One pass per file, kept for the rows that reuse the tree. */
 function scan(source: Source): Scan {
@@ -266,9 +274,43 @@ function scan(source: Source): Scan {
         st.replace(/[^\n]/g, ' ')
       ),
     runsRegistry: RUNNER.test(code),
-    builders: source.path === REGISTRY ? [] : buildersIn(source),
   };
   scans.set(source, result);
+  return result;
+}
+
+function buildersOf(source: Source): Builder[] {
+  const hit = registered.get(source) ?? (source.path === REGISTRY ? [] : buildersIn(source));
+  registered.set(source, hit);
+  return hit;
+}
+
+/** A file's raw-text facts, one regex pass each, read before any parse. */
+interface Glance {
+  /**
+   * Every relative literal, resolved as bindingsOf resolves specifiers: a superset of the
+   * modules its imports name. The closing quote isn't consumed, so it can open the next one.
+   */
+  modules: Set<string>;
+  /** The registry runner's name appears (comments and strings included). */
+  runner: boolean;
+}
+
+const glances = new WeakMap<Source, Glance>();
+
+function glance(source: Source): Glance {
+  const hit = glances.get(source);
+  if (hit) return hit;
+  const dir = dirname(source.path);
+  const result: Glance = {
+    modules: new Set(
+      [...source.text.matchAll(/['"](\.[^'"]+)(?=['"])/g)].map((m) =>
+        join(dir, m[1] ?? '').replace(/\.(js|ts)$/, '')
+      )
+    ),
+    runner: RUNNER.test(source.text),
+  };
+  glances.set(source, result);
   return result;
 }
 
@@ -281,18 +323,19 @@ const modulesOf = (path: string): string[] => {
 /** Keys of builders nothing in production reads. */
 export function unreadBuilders(all: Source[]): string[] {
   const others = all.filter((s) => isProduction(s.path) && s.path !== REGISTRY);
-  if (others.some((s) => scan(s).runsRegistry)) return [];
+  // Only a file the glance can't rule out is parsed.
+  if (others.some((s) => glance(s).runner && scan(s).runsRegistry)) return [];
   const isRead = (b: Builder): boolean => {
     const modules = modulesOf(b.path);
     return others.some((o) => {
-      if (o.path === b.path) return false;
+      if (o.path === b.path || !modules.some((m) => glance(o).modules.has(m))) return false;
       const { bindings, uses } = scan(o);
       const own = bindings.filter((x) => modules.includes(x.module));
       return b.targets.some((t) => reaches(own, uses, t));
     });
   };
   return others
-    .flatMap((s) => scan(s).builders)
+    .flatMap(buildersOf)
     .filter((b) => !isRead(b))
     .map((b) => b.key)
     .sort();

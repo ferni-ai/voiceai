@@ -11,11 +11,11 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { gatedCalendarCreate } from '../actions/index.js';
 import {
   getDayOverview,
   getWeekOverview,
   findFreeTimeSlots,
-  createEvent,
   type CalendarEvent,
   type TimeSlot,
   type CreateEventInput,
@@ -243,7 +243,7 @@ export async function autoBlockRecoveryTime(
       durationMinutes: recoveryDuration,
     };
 
-    const event = await createEvent(userId, eventInput);
+    const event = await gatedCalendarCreate(userId, eventInput);
 
     if (event) {
       log.info(

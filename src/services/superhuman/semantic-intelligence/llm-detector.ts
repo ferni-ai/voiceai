@@ -414,7 +414,7 @@ export async function detectAdviceOutcomeWithLLM(
 // HYBRID DETECTION (REGEX + LLM)
 // ============================================================================
 
-import { detectAdvice as detectAdviceRegex } from './advice-detector.js';
+import { detectAdvice as detectAdviceRegex } from './advice-patterns.js';
 import { extractPersons as extractPersonsRegex } from './person-extractor.js';
 
 /**

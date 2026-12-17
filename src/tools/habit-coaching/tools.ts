@@ -9,6 +9,8 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
+import { lengthsOf } from '../../utils/reply-for-log.js';
+import { callerIdFor } from '../../services/identity/call-caller-id.js';
 import { z } from 'zod';
 import { getProductivityStore } from '../../services/stores/productivity-store.js';
 
@@ -74,6 +76,12 @@ import {
 // TOOL CREATOR
 // ============================================================================
 
+function habitCallerId(ctx: { userData?: unknown; session?: unknown } | undefined): string {
+  const userData = ctx?.userData as { userId?: unknown } | undefined;
+  const session = [ctx?.session, userData].find((v) => v && typeof v === 'object') ?? null;
+  return callerIdFor(userData?.userId, session);
+}
+
 /**
  * Create habit coaching tools
  * @returns Object containing all habit coaching LLM tools
@@ -106,8 +114,7 @@ export function createHabitCoachingTools() {
         notes: z.string().optional().describe('Key observations from the conversation'),
       }),
       execute: async ({ lifeStage, domainScores, notes }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         if (lifeStage) {
@@ -182,8 +189,7 @@ export function createHabitCoachingTools() {
           .describe("User's experience level"),
       }),
       execute: async ({ domain, goal: _goal, difficulty = 'beginner' }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         // Filter templates by domain and difficulty
@@ -247,8 +253,7 @@ export function createHabitCoachingTools() {
         { templateId, name, domain, tinyVersion, cue, celebration, frequency = 'daily' },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         // Get template if provided
@@ -330,8 +335,7 @@ export function createHabitCoachingTools() {
         { habitId, completed, notes: _notes, feelingAfter: _feelingAfter },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         const habit = data.enhancedHabits.find((h) => h.id === habitId);
@@ -407,8 +411,7 @@ export function createHabitCoachingTools() {
         timeOfDay: z.enum(['morning', 'afternoon', 'evening', 'anytime']),
       }),
       execute: async ({ name, anchorHabit, newHabits, timeOfDay }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         const stack: HabitStack = {
@@ -453,8 +456,7 @@ export function createHabitCoachingTools() {
         adjustments: z.array(z.string()).optional().describe('Changes to make next week'),
       }),
       execute: async ({ wins, challenges, insights, adjustments = [] }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         // Persist to database
@@ -499,8 +501,7 @@ export function createHabitCoachingTools() {
           .describe("User's current situation"),
       }),
       execute: async ({ situation }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const _data = getUserCoachData(userId); // Reserved for future data-driven motivation
 
         const messages: Record<string, string[]> = {
@@ -571,8 +572,7 @@ export function createHabitCoachingTools() {
           .describe("User's current life stage"),
       }),
       execute: async ({ stage }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const data = getUserCoachData(userId);
 
         data.lifeStage = stage;
@@ -609,8 +609,7 @@ export function createHabitCoachingTools() {
         evidence: z.string().optional().describe('What in the conversation revealed this tendency'),
       }),
       execute: async ({ tendency, evidence }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
         const _data = getUserCoachData(userId); // Reserved for tendency tracking
 
         // Store tendency in user profile
@@ -668,8 +667,7 @@ export function createHabitCoachingTools() {
           .describe('Tiny actions that prove this new identity (even once counts)'),
       }),
       execute: async ({ currentBelief, desiredIdentity, domain, smallProofs }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -689,7 +687,7 @@ export function createHabitCoachingTools() {
         store.setUserPreference(userId, 'identityShifts', identityShifts);
 
         getLogger().info(
-          { userId, from: currentBelief, to: desiredIdentity },
+          { userId, ...lengthsOf({ currentBelief, desiredIdentity }) },
           '🦋 Identity shift created'
         );
 
@@ -738,8 +736,7 @@ export function createHabitCoachingTools() {
         { badHabit, currentCue, actualReward, replacementRoutine, frictionStrategies = [] },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -761,7 +758,7 @@ export function createHabitCoachingTools() {
         store.setUserPreference(userId, 'habitBreaks', habitBreaks);
 
         getLogger().info(
-          { userId, badHabit, replacement: replacementRoutine },
+          { userId, ...lengthsOf({ badHabit, replacementRoutine }) },
           '🔄 Bad habit break plan created'
         );
 
@@ -801,8 +798,7 @@ export function createHabitCoachingTools() {
         suggestedChanges: z.array(z.string()).describe('Environmental changes to make'),
       }),
       execute: async ({ habit, habitType, currentEnvironment, suggestedChanges }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -824,7 +820,10 @@ export function createHabitCoachingTools() {
         const strategies =
           habitType === 'build' ? ENVIRONMENT_BUILD_STRATEGIES : ENVIRONMENT_BREAK_STRATEGIES;
 
-        getLogger().info({ userId, habit, type: habitType }, '🏠 Environment design created');
+        getLogger().info(
+          { userId, ...lengthsOf({ habit }), type: habitType },
+          '🏠 Environment design created'
+        );
 
         return {
           habit,
@@ -853,8 +852,7 @@ export function createHabitCoachingTools() {
         bundleRule: z.string().describe('The rule linking them (e.g., "Only X while doing Y")'),
       }),
       execute: async ({ needToDo, wantToDo, bundleRule }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -872,7 +870,10 @@ export function createHabitCoachingTools() {
         bundles.push(bundle);
         store.setUserPreference(userId, 'temptationBundles', bundles);
 
-        getLogger().info({ userId, needToDo, wantToDo }, '🎁 Temptation bundle created');
+        getLogger().info(
+          { userId, ...lengthsOf({ needToDo, wantToDo }) },
+          '🎁 Temptation bundle created'
+        );
 
         return {
           bundle: {
@@ -906,8 +907,7 @@ export function createHabitCoachingTools() {
         lessonsLearned: z.string().optional().describe('What user can learn from this'),
       }),
       execute: async ({ habit, whatHappened, currentFeeling, lessonsLearned }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -932,7 +932,7 @@ export function createHabitCoachingTools() {
         const pattern = detectSetbackPattern(recentSetbacks);
 
         getLogger().info(
-          { userId, habit, feeling: currentFeeling },
+          { userId, ...lengthsOf({ habit }), feeling: currentFeeling },
           '💝 Setback processed with compassion'
         );
 
@@ -972,10 +972,9 @@ export function createHabitCoachingTools() {
         actionableSteps: z.array(z.string()).describe('Specific actions user CAN take'),
       }),
       execute: async ({ concern, influenceAspects, outsideControl, actionableSteps }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
-        getLogger().info({ userId, concern }, '🎯 Circle of influence assessed');
+        getLogger().info({ userId, ...lengthsOf({ concern }) }, '🎯 Circle of influence assessed');
 
         return {
           concern,
@@ -1016,8 +1015,7 @@ export function createHabitCoachingTools() {
         { habit, accountabilityType, partnerName, checkInSchedule, consequences },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -1038,7 +1036,7 @@ export function createHabitCoachingTools() {
         store.setUserPreference(userId, 'accountabilitySystems', accountability);
 
         getLogger().info(
-          { userId, habit, type: accountabilityType },
+          { userId, ...lengthsOf({ habit }), type: accountabilityType },
           '🤝 Accountability system created'
         );
 
@@ -1083,8 +1081,7 @@ export function createHabitCoachingTools() {
         eveningRoutine: z.string().optional().describe('Current evening routine'),
       }),
       execute: async ({ currentHabits, morningRoutine, eveningRoutine }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -1171,8 +1168,7 @@ export function createHabitCoachingTools() {
           .describe('How aggressive the challenge should be'),
       }),
       execute: async ({ challengeType, startDate, intensity = 'moderate' }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
         const challenge = THIRTY_DAY_CHALLENGES[challengeType];
@@ -1221,8 +1217,7 @@ export function createHabitCoachingTools() {
           .describe('Specific challenge ID (uses active if not provided)'),
       }),
       execute: async ({ challengeId }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
         const activeId =
@@ -1299,8 +1294,7 @@ export function createHabitCoachingTools() {
         difficulty: z.enum(['easy', 'moderate', 'hard', 'struggled']).optional(),
       }),
       execute: async ({ completed, notes, difficulty }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
         const activeId = store.getUserPreference(userId, 'activeChallenge') as string;
@@ -1385,8 +1379,7 @@ export function createHabitCoachingTools() {
         { bundleType, currentWakeTime: _currentWakeTime, availableMinutes },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const bundle = HABIT_BUNDLES[bundleType];
 
@@ -1445,13 +1438,12 @@ export function createHabitCoachingTools() {
         { habit, attempts, failurePoint, currentCue, currentReward, timeOfDay: _timeOfDay },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const diagnosis = diagnoseHabitFailure(failurePoint, currentCue, currentReward);
 
         getLogger().info(
-          { userId, habit, failurePoint, diagnosis: diagnosis.issue },
+          { userId, ...lengthsOf({ habit }), failurePoint, diagnosis: diagnosis.issue },
           '🔍 Habit troubleshooting'
         );
 
@@ -1495,8 +1487,7 @@ export function createHabitCoachingTools() {
         notes: z.string().optional().describe('Any context (sleep, stress, events)'),
       }),
       execute: async ({ mood, energy, timeOfDay, habitsCompletedToday, notes }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const store = getProductivityStore();
 
@@ -1567,8 +1558,7 @@ export function createHabitCoachingTools() {
         { transition, currentHabitStatus, biggestChallenge: _biggestChallenge },
         { ctx }
       ) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const support = LIFE_TRANSITION_SUPPORT[transition];
 
@@ -1623,8 +1613,7 @@ export function createHabitCoachingTools() {
         currentStruggle: z.string().optional().describe("What's making it hard"),
       }),
       execute: async ({ motivationType, context, currentStruggle }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = habitCallerId(ctx);
 
         const motivation = getMotivationalContent(motivationType, context, currentStruggle);
 

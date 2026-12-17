@@ -1,7 +1,7 @@
 /**
  * Re-export shim for backward compatibility.
- * Canonical location: ./session-ext/humanizing-state.ts
+ * Canonical location: ./session/humanizing-state.ts
  * @module
  */
-export * from './session-ext/humanizing-state.js';
-export { default } from './session-ext/humanizing-state.js';
+export * from './session/humanizing-state.js';
+export { default } from './session/humanizing-state.js';

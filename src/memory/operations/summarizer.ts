@@ -16,12 +16,8 @@ import * as caller from '../caller-assertions.js';
 // TYPES
 // ============================================================================
 
-/** A single turn in a conversation */
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp?: Date;
-}
+import type { ConversationTurn } from '../../types/conversation-turn.js';
+export type { ConversationTurn };
 
 /** Options for summarization */
 export interface SummarizationOptions {

@@ -30,6 +30,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { rememberedSharedInsights, rememberedSharedMemories } from './remembered-shared.js';
 
 const log = createLogger({ module: 'SharedMemoryAPI' });
 
@@ -40,14 +41,14 @@ const log = createLogger({ module: 'SharedMemoryAPI' });
 /**
  * Persona identifiers
  */
-export type PersonaId =
+type SharedMemoryPersonaId =
   | 'ferni' // Life coach (coordinator)
   | 'peter' // Research
   | 'maya' // Habits/routines
   | 'jordan' // Event planning
   | 'alex' // Communication
   | 'nayan'; // Wisdom/philosophy
-
+export type { SharedMemoryPersonaId as PersonaId };
 /**
  * Memory type categories
  */
@@ -75,7 +76,7 @@ export interface SharedMemory {
   /** Category for filtering */
   category: MemoryCategory;
   /** Which persona captured this */
-  capturedBy: PersonaId;
+  capturedBy: SharedMemoryPersonaId;
   /** When captured */
   capturedAt: Date;
   /** Emotional weight (0-1) */
@@ -83,7 +84,7 @@ export interface SharedMemory {
   /** Confidence (0-1) */
   confidence: number;
   /** Personas this is relevant to */
-  relevantToPersonas: PersonaId[];
+  relevantToPersonas: SharedMemoryPersonaId[];
   /** Related entity IDs */
   relatedEntities?: string[];
   /** Attribution for surfacing */
@@ -103,9 +104,9 @@ export interface MemoryQueryFilters {
   /** Filter by categories */
   categories?: MemoryCategory[];
   /** Filter by capturing persona */
-  capturedBy?: PersonaId[];
+  capturedBy?: SharedMemoryPersonaId[];
   /** Filter by relevance to persona */
-  relevantTo?: PersonaId;
+  relevantTo?: SharedMemoryPersonaId;
   /** Minimum emotional weight */
   minEmotionalWeight?: number;
   /** Minimum confidence */
@@ -146,9 +147,9 @@ export interface CrossPersonaInsight {
   /** User ID */
   userId: string;
   /** Generating persona */
-  fromPersona: PersonaId;
+  fromPersona: SharedMemoryPersonaId;
   /** Target persona(s) */
-  forPersonas: PersonaId[];
+  forPersonas: SharedMemoryPersonaId[];
   /** Insight content */
   content: string;
   /** Priority (1-100) */
@@ -172,7 +173,7 @@ export interface CrossPersonaInsight {
 /**
  * Memory categories relevant to each persona
  */
-export const PERSONA_MEMORY_INTERESTS: Record<PersonaId, MemoryCategory[]> = {
+export const PERSONA_MEMORY_INTERESTS: Record<SharedMemoryPersonaId, MemoryCategory[]> = {
   ferni: ['fact', 'entity', 'emotion', 'commitment', 'relationship', 'insight'],
   peter: ['fact', 'entity', 'preference', 'insight'],
   maya: ['habit', 'commitment', 'emotion', 'milestone', 'preference'],
@@ -253,11 +254,10 @@ export async function getMemories(
       filtered = filtered.filter((m) => !m.lastSurfaced || m.lastSurfaced.getTime() < cutoff);
     }
 
-    // Apply limit
+    // Filter forgotten topics (FORGET_EVERY_READER) before applying limit
+    filtered = await rememberedSharedMemories(userId, filtered);
     const totalCount = filtered.length;
-    if (filters.limit && filters.limit > 0) {
-      filtered = filtered.slice(0, filters.limit);
-    }
+    if (filters.limit && filters.limit > 0) filtered = filtered.slice(0, filters.limit);
 
     return {
       memories: filtered,
@@ -282,7 +282,7 @@ export async function getMemories(
  */
 export async function getMemoriesForPersona(
   userId: string,
-  personaId: PersonaId,
+  personaId: SharedMemoryPersonaId,
   additionalFilters: Omit<MemoryQueryFilters, 'relevantTo'> = {}
 ): Promise<MemoryQueryResult> {
   const relevantCategories = PERSONA_MEMORY_INTERESTS[personaId];
@@ -391,19 +391,18 @@ export async function createInsight(
  */
 export async function getInsightsForPersona(
   userId: string,
-  personaId: PersonaId,
+  personaId: SharedMemoryPersonaId,
   limit: number = 5
 ): Promise<CrossPersonaInsight[]> {
   const key = `${userId}_${personaId}`;
   const queue = insightsQueue.get(key) || [];
 
-  // Filter out expired and already delivered
   const now = new Date();
-  const valid = queue.filter((i) => !i.delivered && (!i.expiresAt || i.expiresAt > now));
-
-  // Sort by priority (highest first)
+  const valid = await rememberedSharedInsights(
+    userId,
+    queue.filter((i) => !i.delivered && (!i.expiresAt || i.expiresAt > now))
+  );
   valid.sort((a, b) => b.priority - a.priority);
-
   return valid.slice(0, limit);
 }
 

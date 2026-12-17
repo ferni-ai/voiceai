@@ -14,8 +14,8 @@
  *   npx ts-node scripts/accessibility-audit.ts http://localhost:3005/metrics-dashboard.html
  */
 
-import puppeteer from 'puppeteer';
-import { AxePuppeteer } from '@axe-core/puppeteer';
+import { chromium, type Browser } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
 
 // Colors for console output
 const GREEN = '\x1b[32m';
@@ -46,21 +46,21 @@ const PAGES_TO_TEST = [
   '/tools-dashboard.html',
 ];
 
-async function auditPage(browser: puppeteer.Browser, baseUrl: string, path: string): Promise<AuditResult> {
+async function auditPage(browser: Browser, baseUrl: string, path: string): Promise<AuditResult> {
   const url = `${baseUrl}${path}`;
   const page = await browser.newPage();
-  
+
   try {
-    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 });
-    
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+
     // Wait for any animations to settle
     await page.waitForTimeout(1000);
-    
-    const results = await new AxePuppeteer(page)
+
+    const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
       .analyze();
-    
-    const violations: ViolationResult[] = results.violations.map(v => ({
+
+    const violations: ViolationResult[] = results.violations.map((v) => ({
       id: v.id,
       impact: v.impact || 'unknown',
       description: v.description,
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
   console.log(`Starting accessibility audit for: ${actualBaseUrl}`);
   console.log('');
   
-  const browser = await puppeteer.launch({
+  const browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
   });

@@ -16,7 +16,12 @@ import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { ReadableStream } from 'node:stream/web';
 
-import { findChunkEnd, findFirstChunkEnd, findFirstWordEnd } from './chunk-boundary.js';
+import {
+  findChunkEnd,
+  findFirstChunkEnd,
+  findFirstWordEnd,
+  isShortVocativeOpening,
+} from './chunk-boundary.js';
 import { leadSilenceTrimEnabled, trimLeadingSilence } from './lead-silence.js';
 import { decideEmotion, STABLE_EMOTIONS } from './director/emotion.js';
 import { withFallingVocative } from './name-intonation.js';
@@ -24,6 +29,18 @@ import { sendReplyTone } from './reply-tone-signal.js';
 import type { ReplyStream } from './providers/cartesia-reply-stream.js';
 import type { SSMLProsodyConfig } from './types.js';
 import { ReplyWordTimings } from './word-timings.js';
+import type { MidThoughtPivotOptions } from './mid-thought-pivot.js';
+import {
+  ENDS_SENTENCE,
+  WAIT_EXPIRED,
+  applyMidThoughtPivot,
+  createReplyPivotState,
+  firstSentenceWatch,
+  markPivotPush,
+  readWithTimeout,
+  taste2SessionHook,
+  type VoiceState,
+} from './continuation-helpers.js';
 import { flagOn } from '../../config/env-flag.js';
 
 // Big emotions widened the voice's pitch range (8.7 to 10.9 st) and swung it
@@ -44,14 +61,6 @@ const MIN_EXPIRED_FIRST_CHUNK = 4;
  * starts arriving, before it goes out cut at a word boundary instead.
  */
 export const FIRST_CHUNK_WAIT_MS = 150;
-const WAIT_EXPIRED = Symbol('wait-expired');
-
-/** The voice settings in force on the Cartesia context. */
-interface VoiceState {
-  speed: number;
-  volume: number;
-  emotion?: string;
-}
 
 /**
  * Tags that move the context from `from` to `to`. Inline tags persist on a
@@ -74,28 +83,6 @@ export function voiceStateTags(from: VoiceState, to: VoiceState): string {
 const MIN_CHUNK = 15;
 
 /**
- * The reply's first full sentence (the 'sentence' stage): `onSentence` runs once, when the text
- * added so far first holds an end with a space after it, or at end() of a reply that ran out
- * without one. A reply cut before either never calls it.
- */
-function firstSentenceWatch(onSentence: () => void): { add(value: string): void; end(): void } {
-  let text: string | null = '';
-  const mark = (): void => {
-    text = null;
-    onSentence();
-  };
-  return {
-    add: (value) => {
-      if (text === null) return;
-      text += value;
-      if (SENTENCE_THEN_SPACE.test(text)) mark();
-    },
-    end: () => {
-      if (text !== null) mark();
-    },
-  };
-}
-/**
  * A beat of silence between sentences, written by code between pieces that end
  * a sentence. Off by default: Cartesia splits the generation at every <break>
  * (sonic-3 SSML docs), and with one after each sentence a dev call heard the
@@ -110,10 +97,6 @@ export function sentenceBreakMs(env: Record<string, string | undefined> = proces
     ? Math.min(Math.round(ms), 2000)
     : DEFAULT_SENTENCE_BREAK_MS;
 }
-// A full stop, ! or ?; not an ellipsis ("my window... reminds me" runs on).
-const ENDS_SENTENCE = /(?:[!?]|(?<!\.)\.)["'”’)\]]*$/;
-// The same end with a space after it: the sentence is over ("3.5" and "..." are not).
-const SENTENCE_THEN_SPACE = /(?:[!?]|(?<!\.)\.(?!\.))["'”’)\]]*\s/;
 
 export interface ContinuationOptions {
   textStream: NodeReadableStream<string>;
@@ -160,12 +143,15 @@ export interface ContinuationOptions {
   onError(error: unknown, phase: 'text' | 'audio'): void;
   /** Put the reply stream's word timings on the frames (default: TTS_ALIGNED_TRANSCRIPT). */
   wordTimings?: boolean;
+  /** Optional mid-thought self-interrupt hook (gated behind MID_THOUGHT_PIVOTS=off). */
+  midThoughtPivot?: MidThoughtPivotOptions;
 }
 
 export function createContinuationTTS(opts: ContinuationOptions): NodeReadableStream<AudioFrame> {
   const { textStream, reply, sanitize, openingTags, emotion, toFrames, onFirstAudio, onError } =
     opts;
   const trimLead = opts.trimLeadSilence ?? leadSilenceTrimEnabled();
+  const pivot = createReplyPivotState(opts.midThoughtPivot);
   // NAME_FALLING_INTONATION: an opening "Hey Seth, ..." becomes "Hey Seth." on its own piece.
   // NAME_FALLING_SPLIT: a held opening keeps the first-piece wait running from the LLM's text.
   let textIn: number | undefined;
@@ -173,6 +159,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     onText: (at) => (textIn ??= at),
     holdMs: opts.firstChunkWaitMs ?? FIRST_CHUNK_WAIT_MS,
   }).getReader();
+  let cancelledByConsumer = false;
   let stopped = false;
   // Contexts in play order; the feed writes to the last one.
   const replies: ReplyStream[] = [reply];
@@ -185,6 +172,14 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
   };
   const cancelAll = (): void => {
     for (const r of replies) r.cancel();
+  };
+  const taste2 = taste2SessionHook(opts.sessionId);
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    cancelAll();
+    notifyAudio();
+    void reader.cancel().catch(() => undefined);
   };
 
   /** Cut the LLM text into sentences and push them as they complete. */
@@ -203,6 +198,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     const breakMs = opts.sentenceBreakMs ?? sentenceBreakMs();
     let afterSentence = false;
     const push = (raw: string): void => {
+      if (stopped) return;
       const { text, prosody } = sanitize(raw);
       if (!text) return;
       const next: VoiceState = {
@@ -218,6 +214,8 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
             : undefined) ??
           state.emotion,
       };
+      const pivoted = !first && pivot ? applyMidThoughtPivot(pivot, current, state) : null;
+      if (pivoted) ({ state, afterSentence } = pivoted);
       const shiftsEmotion =
         !first &&
         opts.openReply !== undefined &&
@@ -240,7 +238,9 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       first = false;
       state = next;
       // Pieces are joined verbatim, so keep a space between sentences.
+      taste2?.append(text);
       current.push(`${pause}${tags}${text} `);
+      if (pivot) markPivotPush(pivot, !pushed);
       if (!pushed) {
         pushed = true;
         opts.onStage?.('push');
@@ -251,32 +251,26 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     let pending: Promise<{ done: boolean; value?: string }> | undefined;
     let firstTextAt: number | undefined;
     let waitExpired = false;
+    let vocativeGraceUsed = false;
     try {
       while (!stopped) {
         pending ??= reader.read();
-        let next: { done: boolean; value?: string } | typeof WAIT_EXPIRED;
-        if (first && buffer && firstTextAt !== undefined && !waitExpired) {
-          // The first words are written but no clause break yet: wait a moment
-          // for one, then send at a word boundary rather than hold them.
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          next = await Promise.race([
-            pending,
-            new Promise<typeof WAIT_EXPIRED>((resolve) => {
-              timer = setTimeout(
-                () => resolve(WAIT_EXPIRED),
-                Math.max(0, waitMs - (Date.now() - firstTextAt!))
-              );
-            }),
-          ]);
-          clearTimeout(timer);
-        } else {
-          next = await pending;
-        }
+        const next =
+          first && buffer && firstTextAt !== undefined && !waitExpired
+            ? await readWithTimeout(pending, firstTextAt + waitMs - Date.now())
+            : await pending;
+        if (stopped) break;
         if (next === WAIT_EXPIRED) {
-          waitExpired = true;
           const end =
             findFirstWordEnd(buffer, MIN_FIRST_CHUNK) ??
             findFirstWordEnd(buffer, MIN_EXPIRED_FIRST_CHUNK);
+          // Give a bare opening vocative ("Hey Seth, ") one bounded grace wait so the next word joins it.
+          if (end !== null && !vocativeGraceUsed && isShortVocativeOpening(buffer.slice(0, end))) {
+            vocativeGraceUsed = true;
+            firstTextAt = Date.now() - Math.max(0, waitMs - Math.min(100, waitMs));
+            continue;
+          }
+          waitExpired = true;
           if (end !== null) {
             push(buffer.slice(0, end));
             buffer = buffer.slice(end);
@@ -296,6 +290,7 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
         }
         let end: number | null;
         while (
+          !stopped &&
           (end = first
             ? findFirstChunkEnd(buffer, MIN_FIRST_CHUNK)
             : findChunkEnd(buffer, MIN_CHUNK)) !== null
@@ -308,11 +303,12 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
       if (buffer && !stopped) push(buffer);
       // A reply that ran to its end: its last words were its first sentence. A cut one has none.
       if (heardText && !stopped) sentence.end();
-      current.end();
+      if (!stopped) current.end();
     } catch (error) {
-      onError(error, 'text');
+      if (!stopped) onError(error, 'text');
       cancelAll();
     } finally {
+      pending?.catch(() => undefined);
       feedDone = true;
       notifyAudio();
       try {
@@ -327,15 +323,18 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
     async start(controller) {
       const feeding = feed();
       let heardAudio = false;
-      const timings = new ReplyWordTimings(opts.wordTimings ?? flagOn('TTS_ALIGNED_TRANSCRIPT'));
+      const timings = new ReplyWordTimings(
+        opts.wordTimings ?? (flagOn('TTS_ALIGNED_TRANSCRIPT') || taste2 !== undefined),
+        taste2?.observer
+      );
       try {
         for (let i = 0; !stopped; i++) {
-          while (i >= replies.length && !feedDone) {
+          while (i >= replies.length && !feedDone && !stopped) {
             await new Promise<void>((resolve) => {
               wakeAudio = resolve;
             });
           }
-          if (i >= replies.length) break;
+          if (stopped || i >= replies.length) break;
           timings.startContext();
           for await (const pcm of i === 0 && trimLead
             ? trimLeadingSilence(replies[i], 24000, timings.onTrimmed(onFirstAudio.trimmed))
@@ -356,22 +355,24 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
         for (const f of timings.tail(heardAudio && !stopped, toFrames)) controller.enqueue(f);
       } catch (error) {
         onError(error, 'audio');
-      }
-      await feeding;
-      if (!stopped) {
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
+        stop();
+      } finally {
+        if (!feedDone || stopped) stop();
+        await feeding;
+        if (stopped) cancelAll();
+        if (!cancelledByConsumer) {
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
+          }
         }
       }
     },
     cancel() {
       // The listener stopped playback (the user interrupted): stop both sides.
-      stopped = true;
-      cancelAll();
-      notifyAudio();
-      void reader.cancel().catch(() => undefined);
+      cancelledByConsumer = true;
+      stop();
     },
   }) as NodeReadableStream<AudioFrame>;
 }
