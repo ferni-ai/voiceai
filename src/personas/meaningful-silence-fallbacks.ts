@@ -23,8 +23,8 @@ interface FallbackPresenceDeps {
     lastUserMessage?: string;
     mentionedDetails?: string[];
     emotionalTone: 'heavy' | 'neutral';
-    turnCount: number;
-    isLateNight: boolean;
+    turnCount?: number;
+    isLateNight?: boolean;
     topic?: string;
     sessionId: string;
   }) => string;
@@ -145,8 +145,6 @@ function generateFallbackOnce(
     assembled = deps.generateDynamicPresence({
       lastUserMessage: context.lastUserMessage,
       emotionalTone: context.recentEmotionalTone === 'heavy' ? 'heavy' : 'neutral',
-      turnCount: context.turnCount,
-      isLateNight: (context.currentHour ?? 0) >= 22 || (context.currentHour ?? 0) < 5,
       sessionId,
     });
   }
