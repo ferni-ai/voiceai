@@ -118,30 +118,38 @@ export interface NativeSpeakerVerifierLike {
   reset: () => void;
 }
 
+export interface NativeAcousticEotInputLike {
+  terminalF0SlopeHzPerS: number;
+  energyTrendDbPerS: number;
+  finalSyllableLengthening: number;
+  glottalCreakIndex: number;
+  hasTrailingInhale: boolean;
+  silenceMs: number;
+  voicedMs: number;
+  textEotProb?: number;
+  webrtcRttMs?: number;
+  webrtcJitterMs?: number;
+  isSip?: boolean;
+}
+
+export interface NativeAcousticEotDecisionLike {
+  probability: number;
+  threshold: number;
+  endTurn: boolean;
+  recommendedWaitMs: number;
+  source: string;
+  reason: string;
+}
+
 export interface NativeAcousticEotLike {
   evaluate: (
-    input: {
-      terminalF0SlopeHzPerS: number;
-      energyTrendDbPerS: number;
-      finalSyllableLengthening: number;
-      glottalCreakIndex: number;
-      hasTrailingInhale: boolean;
-      silenceMs: number;
-      voicedMs: number;
-      textEotProb?: number;
-      webrtcRttMs?: number;
-      webrtcJitterMs?: number;
-      isSip?: boolean;
-    },
+    input: NativeAcousticEotInputLike,
     trailingPcm?: Float32Array
-  ) => {
-    probability: number;
-    threshold: number;
-    endTurn: boolean;
-    recommendedWaitMs: number;
-    source: string;
-    reason: string;
-  };
+  ) => NativeAcousticEotDecisionLike;
+  evaluateAsync?: (
+    input: NativeAcousticEotInputLike,
+    trailingPcm?: Float32Array
+  ) => Promise<NativeAcousticEotDecisionLike>;
   isUsingOnnx: () => boolean;
 }
 
@@ -252,4 +260,34 @@ export class EotPcmRingBuffer {
     this.writePos = 0;
     this.filled = 0;
   }
+}
+
+export function buildEotInput(
+  rep: PerceptionFrameReport,
+  opts: { textEotProb?: number; webrtcRttMs?: number; webrtcJitterMs?: number; isSip?: boolean }
+): NativeAcousticEotInputLike {
+  return {
+    terminalF0SlopeHzPerS: rep.terminalF0SlopeHzPerS,
+    energyTrendDbPerS: rep.energyTrendDbPerS,
+    finalSyllableLengthening: rep.finalSyllableLengthening,
+    glottalCreakIndex: rep.glottalCreakIndex,
+    hasTrailingInhale: rep.hasTrailingInhale,
+    silenceMs: rep.silenceMs,
+    voicedMs: rep.voicedMs,
+    textEotProb: opts.textEotProb,
+    webrtcRttMs: opts.webrtcRttMs,
+    webrtcJitterMs: opts.webrtcJitterMs,
+    isSip: opts.isSip,
+  };
+}
+
+export function mapEotDecision(d: NativeAcousticEotDecisionLike): AcousticEotEvaluation {
+  return {
+    probability: d.probability,
+    threshold: d.threshold,
+    endTurn: d.endTurn,
+    recommendedWaitMs: d.recommendedWaitMs,
+    source: d.source === 'onnx_acoustic_eot' ? 'onnx_acoustic_eot' : 'prosodic_acoustic_eot',
+    reason: d.reason,
+  };
 }

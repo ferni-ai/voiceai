@@ -124,6 +124,10 @@ export interface HumanAudioPlane {
     textEotProb?: number;
     trailingPcm?: Float32Array;
   }) => AcousticEotEvaluation;
+  evaluateEndOfTurnAsync: (opts?: {
+    textEotProb?: number;
+    trailingPcm?: Float32Array;
+  }) => Promise<AcousticEotEvaluation>;
   renderNextOutputTick: () => Promise<DuplexMixTick | null>;
 }
 
@@ -135,7 +139,7 @@ export function frameToInt16(frame: AudioFrame): Int16Array {
   );
 }
 
-export function fallbackEot(
+function fallbackEot(
   textEotProb: number | undefined,
   isSip: boolean | undefined,
   netBonusMs: number
@@ -150,6 +154,55 @@ export function fallbackEot(
     source: 'fallback',
     reason: 'perception_disabled',
   };
+}
+
+interface PlaneEotDeps {
+  readonly perception: RustHumanPerceptionSession | null;
+  readonly telemetry: ClientAudioTelemetryCoordinator;
+  readonly flags: HumanAudioPlaneFlags;
+  readonly isSip?: boolean;
+}
+
+export function evalPlaneEot(
+  deps: PlaneEotDeps,
+  opts: { textEotProb?: number; trailingPcm?: Float32Array } = {}
+): AcousticEotEvaluation {
+  const tuning = deps.telemetry.getCurrentTuning();
+  const headHoldMs = deps.flags.airpodsHeadMotion ? tuning.thinkingHoldBonusMs : 0;
+  if (!deps.perception) {
+    return fallbackEot(opts.textEotProb, deps.isSip, tuning.networkEndpointingBonusMs + headHoldMs);
+  }
+  const res = deps.perception.evaluateEndOfTurn({
+    textEotProb: opts.textEotProb,
+    trailingPcm: opts.trailingPcm,
+    webrtcRttMs: tuning.webrtcRttMs,
+    webrtcJitterMs: tuning.jitterMs,
+    isSip: deps.isSip,
+  });
+  return headHoldMs > 0
+    ? { ...res, endTurn: false, recommendedWaitMs: res.recommendedWaitMs + headHoldMs }
+    : res;
+}
+
+export async function evalPlaneEotAsync(
+  deps: PlaneEotDeps,
+  opts: { textEotProb?: number; trailingPcm?: Float32Array } = {}
+): Promise<AcousticEotEvaluation> {
+  const tuning = deps.telemetry.getCurrentTuning();
+  const headHoldMs = deps.flags.airpodsHeadMotion ? tuning.thinkingHoldBonusMs : 0;
+  if (!deps.perception) {
+    return fallbackEot(opts.textEotProb, deps.isSip, tuning.networkEndpointingBonusMs + headHoldMs);
+  }
+  const res = await deps.perception.evaluateEndOfTurnAsync({
+    textEotProb: opts.textEotProb,
+    trailingPcm: opts.trailingPcm,
+    webrtcRttMs: tuning.webrtcRttMs,
+    webrtcJitterMs: tuning.jitterMs,
+    isSip: deps.isSip,
+  });
+  return headHoldMs > 0
+    ? { ...res, endTurn: false, recommendedWaitMs: res.recommendedWaitMs + headHoldMs }
+    : res;
 }
 
 export function buildPlaneMixer(

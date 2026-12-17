@@ -27,7 +27,8 @@ import type { DuplexAudioController, DuplexOverlapState } from './duplex-audio-o
 import {
   anyPlaneFlagEnabled,
   buildPlaneMixer,
-  fallbackEot,
+  evalPlaneEot,
+  evalPlaneEotAsync,
   frameToInt16,
   resolveHumanAudioPlaneFlags,
   type HumanAudioPlane,
@@ -234,6 +235,7 @@ export function createHumanAudioPlane(
     onSpeculativeTurnShift: options.onSpeculativeTurnShift,
     onBackchannelWindow: options.onBackchannelWindow,
   };
+  const eotDeps = { perception, telemetry, flags, isSip: options.isSip };
 
   return {
     flags,
@@ -266,27 +268,8 @@ export function createHumanAudioPlane(
       return decision;
     },
     setOverlapState: (state: DuplexOverlapState) => mixer?.setOverlapState(state),
-    evaluateEndOfTurn(opts = {}) {
-      const tuning = telemetry.getCurrentTuning();
-      const headHoldMs = flags.airpodsHeadMotion ? tuning.thinkingHoldBonusMs : 0;
-      if (!perception) {
-        return fallbackEot(
-          opts.textEotProb,
-          options.isSip,
-          tuning.networkEndpointingBonusMs + headHoldMs
-        );
-      }
-      const res = perception.evaluateEndOfTurn({
-        textEotProb: opts.textEotProb,
-        trailingPcm: opts.trailingPcm,
-        webrtcRttMs: tuning.webrtcRttMs,
-        webrtcJitterMs: tuning.jitterMs,
-        isSip: options.isSip,
-      });
-      return headHoldMs > 0
-        ? { ...res, endTurn: false, recommendedWaitMs: res.recommendedWaitMs + headHoldMs }
-        : res;
-    },
+    evaluateEndOfTurn: (opts = {}) => evalPlaneEot(eotDeps, opts),
+    evaluateEndOfTurnAsync: async (opts = {}) => evalPlaneEotAsync(eotDeps, opts),
     renderNextOutputTick: async () => (mixer ? mixer.renderNextTick() : null),
   };
 }

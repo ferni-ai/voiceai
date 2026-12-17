@@ -131,7 +131,9 @@ export function inkTurnProfile(env: Env = process.env): InkTurnDetection {
   const name = (env.CASCADE_TURN_PROFILE || 'responsive').toLowerCase();
   const base =
     INK_TURN_PROFILES[name as keyof typeof INK_TURN_PROFILES] ?? INK_TURN_PROFILES.responsive;
-  const profile = withEndOverride(base, env.CASCADE_TURN_END);
+  const endOverride =
+    env.CASCADE_TURN_END ?? (flagOn('SMART_TURN_VAD_EOT', env) ? '0.45' : undefined);
+  const profile = withEndOverride(base, endOverride);
   if (env.CASCADE_TURN_EAGER === undefined || env.CASCADE_TURN_EAGER === '') return profile;
   const eager = Number(env.CASCADE_TURN_EAGER);
   if (eager > profile.endThreshold && eager < profile.startThreshold) {

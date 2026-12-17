@@ -22,7 +22,9 @@ import {
 import {
   DEFAULT_ENTRAINMENT,
   EotPcmRingBuffer,
+  buildEotInput,
   loadDefaultBindings,
+  mapEotDecision,
   resolveModelPath,
   type AcousticEotEvaluation,
   type AcousticSceneCue,
@@ -245,30 +247,31 @@ export class RustHumanPerceptionSession {
     }
 
     const d = this.acousticEot.evaluate(
-      {
-        terminalF0SlopeHzPerS: rep.terminalF0SlopeHzPerS,
-        energyTrendDbPerS: rep.energyTrendDbPerS,
-        finalSyllableLengthening: rep.finalSyllableLengthening,
-        glottalCreakIndex: rep.glottalCreakIndex,
-        hasTrailingInhale: rep.hasTrailingInhale,
-        silenceMs: rep.silenceMs,
-        voicedMs: rep.voicedMs,
-        textEotProb: opts.textEotProb,
-        webrtcRttMs: opts.webrtcRttMs,
-        webrtcJitterMs: opts.webrtcJitterMs,
-        isSip: opts.isSip,
-      },
+      buildEotInput(rep, opts),
       opts.trailingPcm ?? this.eotPcmRing.snapshot()
     );
+    return mapEotDecision(d);
+  }
 
-    return {
-      probability: d.probability,
-      threshold: d.threshold,
-      endTurn: d.endTurn,
-      recommendedWaitMs: d.recommendedWaitMs,
-      source: d.source === 'onnx_acoustic_eot' ? 'onnx_acoustic_eot' : 'prosodic_acoustic_eot',
-      reason: d.reason,
-    };
+  /** Run acoustic + Smart-Turn v3.2 ONNX EOT off the Node.js event loop (libuv worker pool). */
+  async evaluateEndOfTurnAsync(
+    opts: {
+      textEotProb?: number;
+      webrtcRttMs?: number;
+      webrtcJitterMs?: number;
+      isSip?: boolean;
+      trailingPcm?: Float32Array;
+    } = {}
+  ): Promise<AcousticEotEvaluation> {
+    const rep = this.lastReport;
+    if (!this.acousticEot || !rep || typeof this.acousticEot.evaluateAsync !== 'function') {
+      return this.evaluateEndOfTurn(opts);
+    }
+    const d = await this.acousticEot.evaluateAsync(
+      buildEotInput(rep, opts),
+      opts.trailingPcm ?? this.eotPcmRing.snapshot()
+    );
+    return mapEotDecision(d);
   }
 
   /**
