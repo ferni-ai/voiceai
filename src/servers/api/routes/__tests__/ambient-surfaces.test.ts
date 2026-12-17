@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import type { Firestore } from '@google-cloud/firestore';
 import { Readable } from 'stream';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +32,15 @@ vi.mock('../../../../utils/safe-logger.js', () => {
   return { createLogger: make, getLogger: () => make({ module: 'default' }) };
 });
 
+import {
+  createPendingAction,
+  decidePendingAction,
+} from '../../../../services/approvals/pending-actions.js';
 import { computeMessagingActionHash } from '../../../../services/messaging/unified-bus.js';
+import {
+  verifyServerMessagingApproval,
+  verifyServerWorkplaceApproval,
+} from '../ambient-approvals.js';
 import { handleAmbientModeRoutes } from '../ambient-mode.js';
 import { handleAmbientSurfacesRoutes } from '../ambient-surfaces.js';
 
@@ -214,5 +223,115 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
     );
     expect(badRes.status()).toBe(401);
     delete process.env.WHATSAPP_APP_SECRET;
+  });
+
+  it('creates, approves, and consumes messaging & workplace approvals once via pending-actions and rejects replay', async () => {
+    const docs = new Map<string, Record<string, unknown>>();
+    const docRef = (col: string, id: string) => {
+      const key = `${col}/${id}`;
+      return {
+        key,
+        async set(data: Record<string, unknown>) {
+          docs.set(key, { ...data });
+        },
+        async get() {
+          const val = docs.get(key);
+          return { exists: val !== undefined, data: () => (val ? { ...val } : undefined) };
+        },
+      };
+    };
+    const fakeDb = {
+      collection: (col: string) => ({ doc: (id: string) => docRef(col, id) }),
+      async runTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+        const tx = {
+          async get(ref: ReturnType<typeof docRef>) {
+            return ref.get();
+          },
+          update(ref: ReturnType<typeof docRef>, patch: Record<string, unknown>) {
+            const cur = docs.get(ref.key) ?? {};
+            docs.set(ref.key, { ...cur, ...patch });
+          },
+        };
+        return fn(tx);
+      },
+    } as unknown as Firestore;
+
+    const uid = 'uid-pending-1';
+    const now = Date.now();
+
+    // 1. Guarded messaging approval: create -> approve -> consume succeeds once, second use rejected
+    const payloadHash = 'sha256_expected_msg_hash';
+    const msgCreated = await createPendingAction(uid, 'send_message', { payloadHash }, now, fakeDb);
+    expect(
+      await decidePendingAction(
+        {
+          id: msgCreated.id,
+          userId: uid,
+          decision: 'approve',
+          actionHash: msgCreated.actionHash,
+          authTime: now,
+        },
+        now,
+        fakeDb
+      )
+    ).toBe('approved');
+
+    const proof = await verifyServerMessagingApproval(uid, msgCreated.id, payloadHash, fakeDb);
+    expect(proof).toMatchObject({
+      actionId: msgCreated.id,
+      payloadHash,
+      approved: true,
+      approvedByUserId: uid,
+    });
+    // Replay must fail closed (doc is now marked status='used')
+    expect(await verifyServerMessagingApproval(uid, msgCreated.id, payloadHash, fakeDb)).toBeNull();
+
+    // 2. Workplace action approval: create -> approve -> mismatched target rejected -> exact target succeeds once -> replay rejected
+    const wpCreated = await createPendingAction(
+      uid,
+      'workplace_action',
+      { provider: 'slack', target: '#eng' },
+      now,
+      fakeDb
+    );
+    expect(
+      await decidePendingAction(
+        {
+          id: wpCreated.id,
+          userId: uid,
+          decision: 'approve',
+          actionHash: wpCreated.actionHash,
+          authTime: now,
+        },
+        now,
+        fakeDb
+      )
+    ).toBe('approved');
+
+    expect(
+      await verifyServerWorkplaceApproval(
+        uid,
+        wpCreated.id,
+        { provider: 'slack', target: '#wrong' },
+        fakeDb
+      )
+    ).toBe(false);
+    expect(
+      await verifyServerWorkplaceApproval(
+        uid,
+        wpCreated.id,
+        { provider: 'slack', target: '#eng' },
+        fakeDb
+      )
+    ).toBe(true);
+    // Replay must be rejected
+    expect(
+      await verifyServerWorkplaceApproval(
+        uid,
+        wpCreated.id,
+        { provider: 'slack', target: '#eng' },
+        fakeDb
+      )
+    ).toBe(false);
   });
 });

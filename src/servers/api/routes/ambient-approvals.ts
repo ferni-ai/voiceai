@@ -2,12 +2,18 @@
  * Server-side Firestore approval verification and linked Jira site lookup
  * for Ambient Surfaces guarded messaging and workplace write routes.
  *
- * Approvals are bound to server-held `pending_actions` records (never trusted from
- * request body fields) and consumed once upon verification.
+ * Approvals are created, approved, and transactionally consumed once through
+ * the existing `pending_actions` store (`services/approvals/pending-actions.ts`)
+ * rather than trusting request fields or maintaining a duplicate schema.
  *
  * @module servers/api/routes/ambient-approvals
  */
 
+import type { Firestore } from '@google-cloud/firestore';
+import {
+  APPROVAL_USE_MS,
+  consumePageApproval,
+} from '../../../services/approvals/pending-actions.js';
 import type { MessagingApprovalProof } from '../../../services/messaging/unified-bus.js';
 import { getDb } from '../../../utils/safe-firestore.js';
 
@@ -28,60 +34,44 @@ export interface AmbientSurfacesDeps {
 export async function verifyServerMessagingApproval(
   userId: string,
   actionId: string,
-  expectedHash: string
+  expectedHash: string,
+  db: Firestore | null = getDb()
 ): Promise<MessagingApprovalProof | null> {
-  if (!userId || !actionId) return null;
-  const db = getDb();
-  if (!db) return null;
-  const ref = db.collection('pending_actions').doc(actionId);
-  const snap = await ref.get();
-  if (!snap.exists) return null;
-  const data = snap.data() as Record<string, unknown> | undefined;
-  if (
-    !data ||
-    data.userId !== userId ||
-    data.status !== 'approved' ||
-    data.payloadHash !== expectedHash ||
-    typeof data.expiresAtIso !== 'string' ||
-    Date.parse(data.expiresAtIso) <= Date.now()
-  ) {
-    return null;
-  }
-  await ref.update({ status: 'consumed', consumedAt: new Date().toISOString() });
+  if (!userId || !actionId || !expectedHash) return null;
+  const now = Date.now();
+  const consumed = await consumePageApproval(
+    actionId,
+    userId,
+    'send_message',
+    { payloadHash: expectedHash },
+    now,
+    db
+  );
+  if (!consumed) return null;
   return {
     actionId,
     payloadHash: expectedHash,
     approved: true,
     approvedByUserId: userId,
-    expiresAtIso: data.expiresAtIso,
+    expiresAtIso: new Date(now + APPROVAL_USE_MS).toISOString(),
   };
 }
 
 export async function verifyServerWorkplaceApproval(
   userId: string,
   approvalId: string,
-  scope: { readonly provider: 'slack' | 'github' | 'linear'; readonly target: string }
+  scope: { readonly provider: 'slack' | 'github' | 'linear'; readonly target: string },
+  db: Firestore | null = getDb()
 ): Promise<boolean> {
-  if (!userId || !approvalId) return false;
-  const db = getDb();
-  if (!db) return false;
-  const ref = db.collection('pending_actions').doc(approvalId);
-  const snap = await ref.get();
-  if (!snap.exists) return false;
-  const data = snap.data() as Record<string, unknown> | undefined;
-  if (
-    !data ||
-    data.userId !== userId ||
-    data.status !== 'approved' ||
-    data.provider !== scope.provider ||
-    data.target !== scope.target ||
-    typeof data.expiresAtIso !== 'string' ||
-    Date.parse(data.expiresAtIso) <= Date.now()
-  ) {
-    return false;
-  }
-  await ref.update({ status: 'consumed', consumedAt: new Date().toISOString() });
-  return true;
+  if (!userId || !approvalId || !scope.provider || !scope.target) return false;
+  return consumePageApproval(
+    approvalId,
+    userId,
+    'workplace_action',
+    { provider: scope.provider, target: scope.target },
+    Date.now(),
+    db
+  );
 }
 
 export async function resolveServerLinkedJiraHost(userId: string): Promise<string | undefined> {
