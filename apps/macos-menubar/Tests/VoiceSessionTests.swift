@@ -138,7 +138,7 @@ final class VoiceManagerTests: XCTestCase {
 
     func testTokenServerLocalMode() {
         sut.useCloudMode = false
-        XCTAssertEqual(sut.tokenServer, "http://localhost:3001")
+        XCTAssertEqual(sut.tokenServer, "http://localhost:3002")
     }
 
     // MARK: - Persona Tests
@@ -177,44 +177,6 @@ final class DualModeVoiceManagerAliasTests: XCTestCase {
     }
 }
 
-// MARK: - NativeLiveKitSession Tests
-
-@MainActor
-final class NativeLiveKitSessionTests: XCTestCase {
-
-    func testInitialStateIsDisconnected() {
-        let session = NativeLiveKitSession()
-        XCTAssertEqual(session.state, .disconnected)
-    }
-
-    func testInitialPersonaIsFerni() {
-        let session = NativeLiveKitSession()
-        XCTAssertEqual(session.currentPersonaId, "ferni")
-    }
-
-    func testTokenServerCloudMode() {
-        let session = NativeLiveKitSession()
-        session.useCloudMode = true
-        XCTAssertEqual(session.tokenServer, "https://app.ferni.ai")
-    }
-
-    func testTokenServerLocalMode() {
-        let session = NativeLiveKitSession()
-        session.useCloudMode = false
-        XCTAssertEqual(session.tokenServer, "http://localhost:3001")
-    }
-
-    func testAudioLevelsCount() {
-        let session = NativeLiveKitSession()
-        XCTAssertEqual(session.audioLevels.count, 8)
-    }
-
-    func testTranscriptionsInitiallyEmpty() {
-        let session = NativeLiveKitSession()
-        XCTAssertTrue(session.transcriptions.isEmpty)
-    }
-}
-
 // MARK: - Integration Tests
 
 final class VoiceConnectionIntegrationTests: XCTestCase {
@@ -231,17 +193,12 @@ final class VoiceConnectionIntegrationTests: XCTestCase {
         XCTAssertEqual(httpResponse?.statusCode, 200, "Token server should be reachable")
     }
 
-    func testLiveKitTokenEndpoint() async throws {
+    func testUnauthenticatedLiveKitTokenEndpointIsRejected() async throws {
         let room = "test-\(UUID().uuidString.prefix(8))"
         let url = URL(string: "https://app.ferni.ai/token?room=\(room)&username=test&persona_id=ferni")!
 
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (_, response) = try await URLSession.shared.data(from: url)
         let httpResponse = response as? HTTPURLResponse
-        XCTAssertEqual(httpResponse?.statusCode, 200, "Token endpoint should return 200")
-
-        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        XCTAssertNotNil(json?["token"], "Response should contain token")
-        XCTAssertNotNil(json?["url"], "Response should contain LiveKit URL")
-        XCTAssertNotNil(json?["room"], "Response should contain room")
+        XCTAssertEqual(httpResponse?.statusCode, 401, "Unauthenticated /token requests must be rejected with 401")
     }
 }

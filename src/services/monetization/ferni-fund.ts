@@ -20,14 +20,12 @@ import {
   type SponsoredConversation,
 } from '../../types/monetization.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, sanitizeFirestoreDocId } from '../../utils/firestore-utils.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 const log = createLogger({ module: 'FerniFund' });
 
-// ============================================================================
-// IN-MEMORY STORAGE (Replace with DB in production)
-// ============================================================================
+const PROCESSED_STRIPE_PAYMENTS_COLLECTION = 'processed_stripe_payments';
 
 const fund: FerniFund = {
   balanceCents: 0,
@@ -39,18 +37,10 @@ const fund: FerniFund = {
 const contributions = new Map<string, FundContribution>();
 const sponsoredConversations = new Map<string, SponsoredConversation>();
 const contributorUserIds = new Set<string>();
-
-// Cost per sponsored conversation (for tracking purposes)
-// Even though Ferni is free, this gives contributors a sense of impact
+const processedStripePayments = new Map<string, FundContribution>();
+const inFlightStripePayments = new Map<string, Promise<FundContribution>>();
 const COST_PER_CONVERSATION_CENTS = 50; // $0.50 symbolically
 
-// ============================================================================
-// FIRESTORE HELPERS
-// ============================================================================
-
-/**
- * Get Firestore instance (optional - works without it)
- */
 function getFirestore(): Firestore | null {
   try {
     return getAdminFirestore();
@@ -59,84 +49,157 @@ function getFirestore(): Firestore | null {
   }
 }
 
-/**
- * Get the current month key for aggregation (YYYY-MM)
- */
 function getCurrentMonthKey(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function hydrateContributionFromPaymentDoc(
+  data: Record<string, unknown> | undefined,
+  fallback: FundContribution
+): FundContribution {
+  if (!data) return fallback;
+  const freq = data.recurringFrequency;
+  return {
+    id: typeof data.contributionId === 'string' ? data.contributionId : fallback.id,
+    userId: typeof data.userId === 'string' ? data.userId : fallback.userId,
+    amountCents: typeof data.amountCents === 'number' ? data.amountCents : fallback.amountCents,
+    ...(typeof data.message === 'string' ? { message: data.message } : {}),
+    conversationsSponsored:
+      typeof data.conversationsSponsored === 'number'
+        ? data.conversationsSponsored
+        : fallback.conversationsSponsored,
+    createdAt: typeof data.createdAt === 'string' ? new Date(data.createdAt) : fallback.createdAt,
+    stripePaymentId:
+      typeof data.stripePaymentId === 'string' ? data.stripePaymentId : fallback.stripePaymentId,
+    isRecurring: typeof data.isRecurring === 'boolean' ? data.isRecurring : fallback.isRecurring,
+    ...(freq === 'weekly' || freq === 'monthly' ? { recurringFrequency: freq } : {}),
+  };
+}
+
+type GardenPersistResult =
+  { alreadyProcessed: true; existing: FundContribution } | { alreadyProcessed: false };
+
+function buildUserGardenUpdate(
+  amountDollars: number,
+  isMonthly: boolean,
+  needsFirstSeedDate: boolean
+): Record<string, unknown> {
+  return cleanForFirestore({
+    totalSeeds: FieldValue.increment(amountDollars),
+    seedsThisMonth: FieldValue.increment(amountDollars),
+    ...(isMonthly ? { isMonthlyGardener: true } : {}),
+    ...(needsFirstSeedDate ? { firstSeedDate: FieldValue.serverTimestamp() } : {}),
+    lastSeedDate: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+}
+
 /**
- * Update Firestore garden_stats with contribution
- * Uses atomic increment to prevent race conditions
+ * Update Firestore garden_stats & user_gardens with contribution.
+ * When stripePaymentId is present, guards the write in a Firestore transaction
+ * keyed by processed_stripe_payments/{stripePaymentId} so retries never double-credit.
  */
 async function updateGardenStats(params: {
   userId: string;
   amountCents: number;
   isMonthly: boolean;
-}): Promise<void> {
+  contribution: FundContribution;
+}): Promise<GardenPersistResult> {
   const db = getFirestore();
   if (!db) {
     log.debug('Firestore not available, skipping garden_stats update');
-    return;
+    return { alreadyProcessed: false };
   }
 
   const monthKey = getCurrentMonthKey();
-  const { userId, amountCents, isMonthly } = params;
+  const { userId, amountCents, isMonthly, contribution } = params;
   const amountDollars = amountCents / 100;
+  const statsRef = db.collection('garden_stats').doc(monthKey);
+  const userRef = db.collection('user_gardens').doc(userId);
+  const statsUpdate = cleanForFirestore({
+    totalAmount: FieldValue.increment(amountDollars),
+    totalSeeds: FieldValue.increment(amountDollars),
+    uniqueContributors: FieldValue.increment(1),
+    monthlySubscribers: isMonthly ? FieldValue.increment(1) : FieldValue.increment(0),
+    lastUpdated: FieldValue.serverTimestamp(),
+  });
+
+  if (contribution.stripePaymentId) {
+    const paymentRef = db
+      .collection(PROCESSED_STRIPE_PAYMENTS_COLLECTION)
+      .doc(sanitizeFirestoreDocId(contribution.stripePaymentId));
+
+    const result = await db.runTransaction<GardenPersistResult>(async (tx) => {
+      const paymentSnap = await tx.get(paymentRef);
+      if (paymentSnap.exists) {
+        return {
+          alreadyProcessed: true,
+          existing: hydrateContributionFromPaymentDoc(paymentSnap.data(), contribution),
+        };
+      }
+      const userDoc = await tx.get(userRef);
+      tx.set(
+        paymentRef,
+        cleanForFirestore({
+          stripePaymentId: contribution.stripePaymentId,
+          type: 'ferni_fund',
+          contributionId: contribution.id,
+          userId,
+          amountCents,
+          conversationsSponsored: contribution.conversationsSponsored,
+          isRecurring: contribution.isRecurring,
+          ...(contribution.recurringFrequency
+            ? { recurringFrequency: contribution.recurringFrequency }
+            : {}),
+          ...(contribution.message !== undefined ? { message: contribution.message } : {}),
+          createdAt: contribution.createdAt.toISOString(),
+          processedAt: FieldValue.serverTimestamp(),
+        })
+      );
+      tx.set(statsRef, statsUpdate, { merge: true });
+      const needsFirst = !userDoc.exists || !userDoc.data()?.firstSeedDate;
+      tx.set(userRef, buildUserGardenUpdate(amountDollars, isMonthly, needsFirst), { merge: true });
+      return { alreadyProcessed: false };
+    });
+
+    if (!result.alreadyProcessed) {
+      log.info({ userId, amountDollars, monthKey }, 'Garden stats updated in Firestore');
+    }
+    return result;
+  }
 
   try {
     const batch = db.batch();
-
-    // Update monthly garden_stats
-    const statsRef = db.collection('garden_stats').doc(monthKey);
-    batch.set(
-      statsRef,
-      cleanForFirestore({
-        totalAmount: FieldValue.increment(amountDollars),
-        totalSeeds: FieldValue.increment(amountDollars),
-        uniqueContributors: FieldValue.increment(1), // May double-count, but that's OK
-        monthlySubscribers: isMonthly ? FieldValue.increment(1) : FieldValue.increment(0),
-        lastUpdated: FieldValue.serverTimestamp(),
-      }),
-      { merge: true }
-    );
-
-    // Update user_gardens
-    const userRef = db.collection('user_gardens').doc(userId);
-    batch.set(
-      userRef,
-      cleanForFirestore({
-        totalSeeds: FieldValue.increment(amountDollars),
-        seedsThisMonth: FieldValue.increment(amountDollars),
-        isMonthlyGardener: isMonthly || FieldValue.increment(0), // Keep existing if not monthly
-        lastSeedDate: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      }),
-      { merge: true }
-    );
-
-    // Set firstSeedDate if not exists
+    batch.set(statsRef, statsUpdate, { merge: true });
     const userDoc = await userRef.get();
-    if (!userDoc.exists || !userDoc.data()?.firstSeedDate) {
-      batch.set(userRef, { firstSeedDate: FieldValue.serverTimestamp() }, { merge: true });
-    }
-
+    const needsFirst = !userDoc.exists || !userDoc.data()?.firstSeedDate;
+    batch.set(userRef, buildUserGardenUpdate(amountDollars, isMonthly, needsFirst), {
+      merge: true,
+    });
     await batch.commit();
     log.info({ userId, amountDollars, monthKey }, 'Garden stats updated in Firestore');
   } catch (error) {
     log.error({ error: String(error), userId }, 'Failed to update garden stats');
-    // Non-fatal - in-memory tracking continues to work
+  }
+
+  return { alreadyProcessed: false };
+}
+
+function applyInMemoryContribution(contribution: FundContribution): void {
+  contributions.set(contribution.id, contribution);
+  fund.balanceCents += contribution.amountCents;
+  fund.totalContributedCents += contribution.amountCents;
+  fund.conversationsSponsored += contribution.conversationsSponsored;
+  if (!contributorUserIds.has(contribution.userId)) {
+    contributorUserIds.add(contribution.userId);
+    fund.totalContributors++;
   }
 }
 
-// ============================================================================
-// FUND CONTRIBUTION
-// ============================================================================
-
 /**
- * Contribute to the Ferni Fund
+ * Contribute to the Ferni Fund.
+ * Idempotent per stripePaymentId across concurrent calls and Cloud Run instances.
  */
 export async function contributeToFund(params: {
   userId: string;
@@ -155,9 +218,17 @@ export async function contributeToFund(params: {
     recurringFrequency,
   } = params;
 
-  // Calculate how many conversations this sponsors
-  const conversationsSponsored = Math.floor(amountCents / COST_PER_CONVERSATION_CENTS);
+  if (stripePaymentId) {
+    const existing = processedStripePayments.get(stripePaymentId);
+    if (existing) {
+      log.info({ stripePaymentId, userId }, 'Ferni Fund payment already processed (cached)');
+      return existing;
+    }
+    const inFlight = inFlightStripePayments.get(stripePaymentId);
+    if (inFlight) return inFlight;
+  }
 
+  const conversationsSponsored = Math.floor(amountCents / COST_PER_CONVERSATION_CENTS);
   const contribution: FundContribution = {
     id: `fund_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
     userId,
@@ -170,79 +241,62 @@ export async function contributeToFund(params: {
     recurringFrequency,
   };
 
-  contributions.set(contribution.id, contribution);
-
-  // Update fund totals
-  fund.balanceCents += amountCents;
-  fund.totalContributedCents += amountCents;
-  fund.conversationsSponsored += conversationsSponsored;
-
-  // Track unique contributors
-  if (!contributorUserIds.has(userId)) {
-    contributorUserIds.add(userId);
-    fund.totalContributors++;
-  }
-
-  log.info(
-    {
-      contributionId: contribution.id,
+  const execute = async (): Promise<FundContribution> => {
+    const result = await updateGardenStats({
+      userId,
       amountCents,
-      conversationsSponsored,
-      newBalance: fund.balanceCents,
-    },
-    'Ferni Fund contribution received'
-  );
+      isMonthly: isRecurring,
+      contribution,
+    });
+    if (result.alreadyProcessed) {
+      if (stripePaymentId) processedStripePayments.set(stripePaymentId, result.existing);
+      log.info({ stripePaymentId, userId }, 'Ferni Fund payment already processed in Firestore');
+      return result.existing;
+    }
+    applyInMemoryContribution(contribution);
+    if (stripePaymentId) processedStripePayments.set(stripePaymentId, contribution);
+    log.info(
+      {
+        contributionId: contribution.id,
+        amountCents,
+        conversationsSponsored,
+        newBalance: fund.balanceCents,
+      },
+      'Ferni Fund contribution received'
+    );
+    return contribution;
+  };
 
-  // Update Firestore garden_stats for the widget
-  await updateGardenStats({
-    userId,
-    amountCents,
-    isMonthly: isRecurring,
-  });
+  if (!stripePaymentId) return execute();
 
-  return contribution;
+  const promise = execute();
+  inFlightStripePayments.set(stripePaymentId, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightStripePayments.delete(stripePaymentId);
+  }
 }
 
-/**
- * Get the current fund status
- */
-export function getFundStatus(): FerniFund & {
-  conversationsRemaining: number;
-} {
+export function getFundStatus(): FerniFund & { conversationsRemaining: number } {
   return {
     ...fund,
     conversationsRemaining: Math.floor(fund.balanceCents / COST_PER_CONVERSATION_CENTS),
   };
 }
 
-/**
- * Get thank you message for fund contribution
- */
 export function getFundThankYou(conversationsSponsored: number): string {
   const baseMessage =
     THANK_YOU_MESSAGES.fundContribution[
       Math.floor(Math.random() * THANK_YOU_MESSAGES.fundContribution.length)
     ];
-
   const impact =
     conversationsSponsored === 1
       ? "You just sponsored someone's conversation."
       : `You just sponsored ${conversationsSponsored} conversations for people who need them.`;
-
   return `${impact}\n\n${baseMessage}`;
 }
 
-// ============================================================================
-// SPONSORED CONVERSATIONS
-// ============================================================================
-
-/**
- * Check if a user should receive a sponsored conversation message
- *
- * We show this sparingly to create a sense of community without
- * making anyone feel "poor" or singled out. Since Ferni is free anyway,
- * this is purely about making people feel supported.
- */
 export function shouldShowSponsoredMessage(params: {
   userId: string;
   conversationCount: number;
@@ -250,34 +304,19 @@ export function shouldShowSponsoredMessage(params: {
   isReturningUser: boolean;
 }): boolean {
   const { conversationCount, hasEverContributed, isReturningUser } = params;
-
-  // Never show to contributors (they know they're supporting)
-  if (hasEverContributed) return false;
-
-  // Only show occasionally to returning users
-  if (!isReturningUser) return false;
-
-  // Show roughly 5% of the time, but not on first few conversations
-  if (conversationCount < 5) return false;
-
+  if (hasEverContributed || !isReturningUser || conversationCount < 5) return false;
   return Math.random() < 0.05;
 }
 
-/**
- * Record a sponsored conversation
- */
 export function recordSponsoredConversation(params: {
   userId: string;
   conversationId: string;
   contributionId?: string;
 }): SponsoredConversation | null {
   const { userId, conversationId } = params;
-
-  // Find a contribution with a message to use (or pick random)
   const contributionsWithMessages = Array.from(contributions.values()).filter(
     (c) => c.message && c.message.length > 0
   );
-
   const sponsorContribution =
     contributionsWithMessages.length > 0
       ? contributionsWithMessages[Math.floor(Math.random() * contributionsWithMessages.length)]
@@ -293,57 +332,35 @@ export function recordSponsoredConversation(params: {
   };
 
   sponsoredConversations.set(sponsored.id, sponsored);
-
-  // Symbolically deduct from fund (even though Ferni is free)
   if (fund.balanceCents >= COST_PER_CONVERSATION_CENTS) {
     fund.balanceCents -= COST_PER_CONVERSATION_CENTS;
   }
-
   log.info(
-    {
-      recipientUserId: userId,
-      hasCustomMessage: !!sponsorContribution?.message,
-    },
+    { recipientUserId: userId, hasCustomMessage: !!sponsorContribution?.message },
     'Sponsored conversation recorded'
   );
-
   return sponsored;
 }
 
-/**
- * Get a random sponsored message
- */
 export function getSponsoredMessage(customMessage?: string): string {
   if (customMessage) {
     return `This conversation was sponsored by someone in the Ferni community. They wanted you to know:\n\n"${customMessage}"\n\n💚`;
   }
-
   return SPONSORED_MESSAGES[Math.floor(Math.random() * SPONSORED_MESSAGES.length)];
 }
 
-// ============================================================================
-// CONTRIBUTOR FEATURES
-// ============================================================================
-
-/**
- * Get a user's contribution history
- */
 export function getUserContributions(userId: string): FundContribution[] {
   return Array.from(contributions.values())
     .filter((c) => c.userId === userId)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
-/**
- * Get total impact for a contributor
- */
 export function getContributorImpact(userId: string): {
   totalContributedCents: number;
   conversationsSponsored: number;
   contributionCount: number;
 } {
   const userContributions = getUserContributions(userId);
-
   return {
     totalContributedCents: userContributions.reduce((sum, c) => sum + c.amountCents, 0),
     conversationsSponsored: userContributions.reduce((sum, c) => sum + c.conversationsSponsored, 0),
@@ -351,9 +368,6 @@ export function getContributorImpact(userId: string): {
   };
 }
 
-/**
- * Check if user has ever contributed
- */
 export function hasContributed(userId: string): boolean {
   return contributorUserIds.has(userId);
 }

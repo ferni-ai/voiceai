@@ -59,7 +59,6 @@ export class ParticipantRegistry extends EventEmitter {
     log.info(
       {
         participantId: participant.id,
-        name: participant.name,
         type: participant.type,
         role: participant.role,
       },
@@ -82,7 +81,7 @@ export class ParticipantRegistry extends EventEmitter {
     participant.leftAt = new Date();
     this.participants.delete(participantId);
 
-    log.info({ participantId, name: participant.name, reason }, 'Participant removed');
+    log.info({ participantId, reason }, 'Participant removed');
 
     this.emit('participant_left', {
       participantId,

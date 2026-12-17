@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { evaluateSequentialExperiment, sequentialGuardrailsEnabled } from './sequential-testing.js';
 
 const log = createLogger({ module: 'bandit-algorithm' });
 
@@ -344,13 +345,56 @@ export function detectWinner(
     'Winner detection result'
   );
 
+  const candidate = { winnerArm, runnerUp, confidenceThreshold, minimumSamples };
   return {
     hasWinner: confidence >= confidenceThreshold,
     winnerId: confidence >= confidenceThreshold ? winnerId : null,
     confidence,
     margin,
-    recommendation,
+    recommendation: confirmGraduationSequentially(recommendation, candidate),
   };
+}
+
+/** The arms and thresholds the sequential check compares: the winner against the runner-up. */
+interface GraduationCandidate {
+  winnerArm: BanditArm;
+  runnerUp: BanditArm;
+  confidenceThreshold: number;
+  minimumSamples: number;
+}
+
+/**
+ * With SEQUENTIAL_EXPERIMENT_GUARDRAILS on, a 'graduate' recommendation stands only when the
+ * always-valid mSPRT confirms the winner against the runner-up, so repeated peeking cannot
+ * graduate a false winner: a guardrail breach makes it 'stop', an unconfirmed lift 'continue'.
+ * Any other recommendation, and every recommendation with the flag off, is returned unchanged.
+ */
+function confirmGraduationSequentially(
+  recommendation: WinnerDetection['recommendation'],
+  candidate: GraduationCandidate
+): WinnerDetection['recommendation'] {
+  if (recommendation !== 'graduate' || !sequentialGuardrailsEnabled()) {
+    return recommendation;
+  }
+  const { winnerArm, runnerUp, confidenceThreshold, minimumSamples } = candidate;
+  const seq = evaluateSequentialExperiment({
+    control: {
+      id: runnerUp.id,
+      trials: runnerUp.exposures,
+      conversions: runnerUp.successes,
+    },
+    treatment: {
+      id: winnerArm.id,
+      trials: winnerArm.exposures,
+      conversions: winnerArm.successes,
+    },
+    alpha: Math.max(0.001, 1 - confidenceThreshold),
+    minTrialsPerArm: minimumSamples,
+  });
+  if (seq.decision === 'ship_treatment') {
+    return recommendation;
+  }
+  return seq.decision === 'halt_guardrail' ? 'stop' : 'continue';
 }
 
 // ============================================================================

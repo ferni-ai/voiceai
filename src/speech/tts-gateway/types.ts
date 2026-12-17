@@ -233,11 +233,10 @@ export interface ITTSProvider {
    * Voice one reply as a single continuous generation, fed piece by piece as
    * the LLM streams it. Preferred over per-sentence synthesis when present.
    */
-  openReplyStream?(voiceId: string): ReplyStream;
+  openReplyStream?(voiceId: string, language?: () => string, sessionId?: string): ReplyStream;
+  releaseSession?(sessionId: string): void;
 
-  /**
-   * Check if provider is available/healthy
-   */
+  /** Check if provider is available/healthy */
   isAvailable(): Promise<boolean>;
 
   /**

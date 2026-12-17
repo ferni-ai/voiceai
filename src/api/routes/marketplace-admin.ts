@@ -36,10 +36,10 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { requireAdmin } from '../auth-middleware.js';
 import { parseBody, sendJSON } from '../helpers.js';
 import {
-  sendEmail,
+  sendGatedEmail as sendEmail,
   isEmailDeliveryAvailable,
   generatePersonaEmailHTML,
-} from '../../services/outreach/delivery/email-delivery.js';
+} from '../../services/outreach/delivery/index.js';
 
 const log = getLogger().child({ module: 'marketplace-admin' });
 

@@ -19,7 +19,7 @@
 
   const HERO_HEADLINE_VARIANTS = {
     control: {
-      tagline: 'Better than human.',
+      tagline: 'A friend who actually listens.',
       headline: 'Finally, someone who <span class="hero__headline-accent">gets it.</span>',
       subhead:
         "Someone who remembers your whole story, hears what you're not saying, and shows up at 2am with the same presence as noon.",
@@ -31,7 +31,7 @@
         'Six AI specialists who listen without judgment, remember everything, and help you grow. Available whenever you need them.',
     },
     team_focus: {
-      tagline: 'Better than human.',
+      tagline: 'A friend who actually listens.',
       headline: 'Six brilliant minds. <span class="hero__headline-accent">One conversation.</span>',
       subhead:
         'A life coach, mentor, researcher, strategist, habit expert, and planner—all working together for you.',

@@ -662,7 +662,7 @@ const backgroundCallDef: ToolDefinition = {
       }),
       execute: async ({ contactName, contactPhone, objective, context, script }) => {
         const userId = ctx.userId || 'anonymous';
-        log.info({ userId, contactName, objective }, 'Queueing background call');
+        log.info({ userId }, 'Queueing background call');
 
         try {
           const calls =

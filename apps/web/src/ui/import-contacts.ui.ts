@@ -11,7 +11,6 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiFetch } from '../utils/api-helpers.js';
-import { shouldUseDemoData } from '../utils/environment.js';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { closeOnEscape } from '../utils/accessibility.js';
@@ -24,7 +23,7 @@ const log = createLogger('ImportContactsUI');
 interface ImportState {
   isOpen: boolean;
   isImporting: boolean;
-  source: 'google' | 'csv' | 'vcard' | null;
+  source: 'csv' | 'vcard' | null;
   progress: number;
   imported: number;
   total: number;
@@ -73,7 +72,6 @@ let previouslyFocusedElement: HTMLElement | null = null;
 // ============================================================================
 
 const ICONS = {
-  google: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22C6.48 22 2 17.52 2 12S6.48 2 12 2c2.85 0 5.39 1.18 7.22 3.07L16.1 8.17C14.95 7.04 13.55 6.4 12 6.4c-3.08 0-5.6 2.52-5.6 5.6s2.52 5.6 5.6 5.6c2.46 0 4.53-1.59 5.27-3.8H12v-3.6h9.52c.12.68.18 1.39.18 2.12 0 5.38-3.62 9.68-9.7 9.68z"/></svg>`,
   csv: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>`,
   vcard: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h3"/><path d="M15 12h3"/><path d="M7 16.5c0-1.25 1-2.5 2-2.5s2 1.25 2 2.5"/></svg>`,
   close: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
@@ -143,7 +141,7 @@ function injectStyles(): void {
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
     
@@ -266,7 +264,7 @@ function injectStyles(): void {
     }
     
     .ic-drop-browse {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 600;
       cursor: pointer;
       text-decoration: underline;
@@ -316,7 +314,7 @@ function injectStyles(): void {
     
     .ic-select-all {
       font-size: 0.75rem;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       background: none;
       border: none;
       cursor: pointer;
@@ -467,25 +465,9 @@ function render(): void {
   bindEvents();
 }
 
-/**
- * Off: the server has no handler for POST /api/contacts/import/google/start, so
- * the button could only fail. Turn on once the OAuth import route exists.
- */
-const GOOGLE_IMPORT_AVAILABLE = false;
-
 function renderSourceSelection(): string {
   return `
     <div class="ic-sources">
-      ${GOOGLE_IMPORT_AVAILABLE ? `
-      <button class="ic-source-btn ${state.source === 'google' ? 'selected' : ''}" data-source="google">
-        <div class="ic-source-icon">${ICONS.google}</div>
-        <div class="ic-source-info">
-          <div class="ic-source-name">${t('importContacts.googleContacts')}</div>
-          <div class="ic-source-desc">${t('importContacts.googleDescription')}</div>
-        </div>
-      </button>
-      ` : ''}
-
       <button class="ic-source-btn ${state.source === 'csv' ? 'selected' : ''}" data-source="csv">
         <div class="ic-source-icon">${ICONS.csv}</div>
         <div class="ic-source-info">
@@ -566,14 +548,9 @@ function bindEvents(): void {
   // Source buttons
   modalContainer.querySelectorAll('.ic-source-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const source = btn.getAttribute('data-source') as 'google' | 'csv' | 'vcard';
+      const source = btn.getAttribute('data-source') as 'csv' | 'vcard';
       state.source = source;
-
-      if (source === 'google') {
-        void startGoogleImport();
-      } else {
-        render();
-      }
+      render();
     });
   });
 
@@ -652,43 +629,6 @@ function bindEvents(): void {
 // ============================================================================
 // IMPORT HANDLERS
 // ============================================================================
-
-async function startGoogleImport(): Promise<void> {
-  state.isImporting = true;
-  state.progress = 0;
-  state.imported = 0;
-  state.total = 0;
-  render();
-
-  try {
-    if (shouldUseDemoData()) {
-      // Mock Google import
-      await simulateMockImport();
-    } else {
-      // Real Google import - initiate OAuth flow
-      const response = await apiFetch('/api/contacts/import/google/start', {
-        method: 'POST',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.authUrl) {
-          // Redirect to Google OAuth
-          window.location.href = data.authUrl;
-        }
-      } else {
-        toast.error(t('toasts.couldNotConnectToGoogle'));
-        state.isImporting = false;
-        render();
-      }
-    }
-  } catch (error) {
-    log.error('Google import error:', error);
-    toast.error(t('toasts.couldNotConnectToGoogle'));
-    state.isImporting = false;
-    render();
-  }
-}
 
 async function handleFileUpload(file: File): Promise<void> {
   state.isImporting = true;
@@ -829,24 +769,6 @@ async function startImport(): Promise<void> {
     state.isImporting = false;
     render();
   }
-}
-
-async function simulateMockImport(): Promise<void> {
-  // Simulate importing mock contacts
-  const mockContacts = [
-    { id: 'g1', name: 'John Smith', email: 'john@example.com', selected: true },
-    { id: 'g2', name: 'Jane Doe', email: 'jane@example.com', selected: true },
-    { id: 'g3', name: 'Bob Wilson', email: 'bob@company.com', selected: true },
-    { id: 'g4', name: 'Alice Brown', email: 'alice@email.com', selected: true },
-    { id: 'g5', name: 'Charlie Davis', email: 'charlie@work.com', selected: true },
-  ];
-
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  state.preview = mockContacts;
-  state.selectedCount = mockContacts.length;
-  state.isImporting = false;
-  render();
 }
 
 // ============================================================================

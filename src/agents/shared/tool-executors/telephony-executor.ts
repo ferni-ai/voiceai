@@ -112,7 +112,8 @@ async function execute(
       const { callWithPersonaVoice } = await import('../../../services/voice/voice-call.js');
       const { onBehalfNotSent, textOnBehalf } =
         await import('../../../services/outreach/guarded-text.js');
-      const { sendEmail } = await import('../../../services/outreach/delivery/email-delivery.js');
+      const { sendGatedEmail: sendEmail } =
+        await import('../../../services/outreach/delivery/index.js');
 
       // Resolve contact info
       let contactInfo: { name: string; phone?: string; email?: string } | null = null;

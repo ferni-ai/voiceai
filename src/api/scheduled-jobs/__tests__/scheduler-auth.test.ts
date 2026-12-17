@@ -54,6 +54,18 @@ describe('verifySchedulerRequest', () => {
     });
     expect(result.ok).toBe(true);
   });
+
+  it('never disables auth via SCHEDULED_JOBS_AUTH=off in production (NODE_ENV or K_SERVICE)', async () => {
+    const prodEnvResult = await verifySchedulerRequest(req(), '/api/jobs/memory-decay', {
+      env: { NODE_ENV: 'production', SCHEDULED_JOBS_AUTH: 'off' },
+    });
+    expect(prodEnvResult).toEqual({ ok: false, reason: 'missing bearer token' });
+
+    const cloudRunResult = await verifySchedulerRequest(req(), '/api/jobs/memory-decay', {
+      env: { K_SERVICE: 'ferni-api', SCHEDULED_JOBS_AUTH: 'off' },
+    });
+    expect(cloudRunResult).toEqual({ ok: false, reason: 'missing bearer token' });
+  });
 });
 
 describe('allowedInvokers', () => {

@@ -1,0 +1,34 @@
+{
+  "exported": [
+    "TURN_CONTEXT_FOR",
+    "TURN_CONTEXT_HEADER",
+    "TurnIntelligenceDeps",
+    "TurnIntelligenceMode",
+    "UserTurnHook",
+    "attachTurnContextPusher",
+    "createTurnContextPusher",
+    "createTurnIntelligenceHook",
+    "resolveTurnIntelligenceMode",
+    "withoutStaleTurnContext"
+  ],
+  "screened": [
+    "TurnIntelligenceDeps",
+    "TurnIntelligenceMode",
+    "UserTurnHook",
+    "attachTurnContextPusher",
+    "createTurnContextPusher",
+    "createTurnIntelligenceHook",
+    "resolveTurnIntelligenceMode",
+    "withoutStaleTurnContext"
+  ],
+  "previouslyScreened": [
+    "TurnIntelligenceDeps",
+    "TurnIntelligenceMode",
+    "UserTurnHook",
+    "attachTurnContextPusher",
+    "createTurnContextPusher",
+    "createTurnIntelligenceHook",
+    "resolveTurnIntelligenceMode",
+    "withoutStaleTurnContext"
+  ]
+}

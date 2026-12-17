@@ -153,10 +153,12 @@ export function geminiUnderstand(
 ): UnderstandFn {
   return async (system, input, signal) => {
     const { getGeminiClient } = await import('../../config/gemini-config.js');
+    const { minimalThinkingFor } = await import('../../config/thinking-defaults.js');
     const client = (await getGeminiClient()) as {
       models: { generateContent: (req: unknown) => Promise<{ text?: string }> };
     } | null;
     if (!client) return '';
+    const thinking = minimalThinkingFor(model);
     const response = await client.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: input }] }],
@@ -166,7 +168,7 @@ export function geminiUnderstand(
         maxOutputTokens: out.maxOutputTokens ?? 120,
         responseMimeType: 'application/json',
         ...(out.schema ? { responseJsonSchema: out.schema } : {}),
-        thinkingConfig: { thinkingBudget: 0 },
+        ...(thinking ? { thinkingConfig: thinking } : {}),
         abortSignal: signal,
       },
     });
@@ -314,10 +316,7 @@ export class TurnUnderstander {
         log.debug({ error: String(error) }, 'understanding aborted')
       );
       const result = parseUnderstanding(
-        await Promise.race([
-          this.understand(this.prompt(), input, controller.signal),
-          aborted,
-        ])
+        await Promise.race([this.understand(this.prompt(), input, controller.signal), aborted])
       );
       if (turn === this.turn) {
         this.stats.lastMs = this.now() - started;

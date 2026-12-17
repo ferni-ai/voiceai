@@ -144,12 +144,17 @@ export function calculateToolAdjustments(
   // 1. Boost commitment-related tools if user has active commitments
   if (routingContext.activeCommitments > 0) {
     adjustments.push({
+      toolName: 'getCommitments',
+      adjustment: 0.3,
+      reason: `User has ${routingContext.activeCommitments} active commitments`,
+    });
+    adjustments.push({
       toolName: 'check_commitments',
       adjustment: 0.3,
       reason: `User has ${routingContext.activeCommitments} active commitments`,
     });
     adjustments.push({
-      toolName: 'track_commitment',
+      toolName: 'recordCommitment',
       adjustment: 0.2,
       reason: 'User actively tracks commitments',
     });
@@ -160,7 +165,7 @@ export function calculateToolAdjustments(
   for (const person of routingContext.importantPeople) {
     if (queryLower.includes(person.toLowerCase())) {
       adjustments.push({
-        toolName: 'recall_person',
+        toolName: 'recallAboutUser',
         adjustment: 0.4,
         reason: `Query mentions known person: ${person}`,
       });
@@ -168,12 +173,12 @@ export function calculateToolAdjustments(
     }
   }
 
-  // 3. Boost topic-specific tools based on user's interests
+  // 3. Boost topic-specific tools based on user's interests (canonical camelCase IDs)
   const topicToolMap: Record<string, string[]> = {
-    career: ['career_advice', 'goal_setting'],
-    health: ['habit_tracking', 'wellness_check'],
-    relationships: ['relationship_insight', 'recall_person'],
-    finance: ['budget_review', 'financial_planning'],
+    career: ['frameMajorDecision', 'logDecision'],
+    health: ['logHabitCompletion', 'getSleepSummary'],
+    relationships: ['recallAboutUser', 'saveContact'],
+    finance: ['bankData', 'budgetPlanner'],
   };
 
   for (const topic of routingContext.userTopics) {
@@ -205,13 +210,13 @@ export function calculateToolAdjustments(
   // 5. Adjust based on session depth
   if (routingContext.sessionDepth === 'deep') {
     adjustments.push({
-      toolName: 'deep_reflection',
+      toolName: 'reflectOnPastDecisions',
       adjustment: 0.25,
       reason: 'Deep conversation, user may be ready for reflection',
     });
   } else if (routingContext.sessionDepth === 'shallow') {
     adjustments.push({
-      toolName: 'quick_check_in',
+      toolName: 'getCalendarToday',
       adjustment: 0.2,
       reason: 'Shallow conversation, keep tools light',
     });
@@ -269,11 +274,14 @@ export async function getMemoryEnhancedTopTools(
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 
-  log.debug({
-    query,
-    topTools: results.map((r) => r.tool),
-    adjustmentsApplied: adjustments.length,
-  }, 'Memory-enhanced tool routing complete');
+  log.debug(
+    {
+      query,
+      topTools: results.map((r) => r.tool),
+      adjustmentsApplied: adjustments.length,
+    },
+    'Memory-enhanced tool routing complete'
+  );
 
   return results;
 }

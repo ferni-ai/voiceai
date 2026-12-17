@@ -43,7 +43,7 @@ describe('the tool executors run only behind the signed-in chat route', () => {
   });
 
   it('the dispatcher is used by the chat API, and by the voice stream only for playMusic', () => {
-    const users = matching(/tool-dispatcher\.js['"]/).filter((f) => f !== 'agents/shared/tool-dispatcher.ts'); // prettier-ignore
+    const users = matching(/\/tool-dispatcher\.js['"]/).filter((f) => f !== 'agents/shared/tool-dispatcher.ts'); // prettier-ignore
     expect(users).toEqual(['agents/shared/sanitizer/streams/transform-stream.ts', 'api/chat-routes.ts']); // prettier-ignore
     const stream = read('agents/shared/sanitizer/streams/transform-stream.ts');
     const named = [...stream.matchAll(/executeTool\(\s*\{\s*name:\s*([^,]+),/g)].map((m) => m[1]);

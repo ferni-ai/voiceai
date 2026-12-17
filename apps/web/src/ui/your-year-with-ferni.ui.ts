@@ -1,23 +1,4 @@
-/**
- * "Your Year with Ferni" Visualization
- *
- * A beautiful, data-rich visualization showing the user's journey with Ferni.
- *
- * Displays:
- * - Conversation frequency over time (heat map)
- * - Emotional journey timeline
- * - The team (TEAM_BY_NEED: everyone from the first call, nobody "unlocked")
- * - Dreams tracked & progress
- * - Commitments kept
- * - Milestones celebrated
- * - Relationship network growth
- *
- * Philosophy: This visualization shows the value Ferni provides beyond
- * individual conversations - the arc of growth, the threads of continuity,
- * the "Better Than Human" perfect memory in visual form.
- *
- * @module your-year-with-ferni
- */
+/** "Your Year with Ferni" Visualization - shows conversation history, emotional journey, and milestones. */
 
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { formatDate, t } from '../i18n/index.js';
@@ -158,7 +139,19 @@ export class YourYearWithFerni {
     this.container.className = 'your-year-overlay';
     
     const retry = (): void => { this.container?.remove(); this.container = null; this.isOpen = false; void this.open(getUserId()); };
-    const emptyState = failed ? createYourYearError(retry) : createEmptyState('your-year');
+    const emptyState = failed
+      ? createYourYearError(retry)
+      : createEmptyState('your-year', {
+          actionLabel: t('emptyState.talkToFerni'),
+          onAction: () => {
+            void this.close();
+            window.dispatchEvent(
+              new CustomEvent('ferni:start-conversation', {
+                detail: { personaId: 'ferni' },
+              })
+            );
+          },
+        });
     this.container.innerHTML = `
       <div class="your-year-backdrop"></div>
       <div class="your-year-modal your-year-modal--empty" role="dialog" aria-modal="true" aria-labelledby="your-year-title">

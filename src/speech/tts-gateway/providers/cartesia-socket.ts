@@ -118,6 +118,7 @@ export class CartesiaSocket {
   private reopenFailures = 0;
   private healthy = false;
   private closed = false;
+  private readonly cancelledContexts = new Set<string>();
 
   constructor(
     private readonly url: () => string,
@@ -147,14 +148,22 @@ export class CartesiaSocket {
 
   /** Send a request for `contextId`; its messages go to `handler`. */
   async send(contextId: string, request: object, handler: ContextHandler): Promise<void> {
+    if (this.cancelledContexts.has(contextId)) return;
     this.lastUse = this.now();
     const socket = this.isOpen() ? this.socket! : await this.coldConnect();
+    // Guard against cancel() arriving while coldConnect() was in flight.
+    if (this.cancelledContexts.has(contextId) || this.closed) return;
     this.handlers.set(contextId, handler);
     socket.send(JSON.stringify(request));
   }
 
   /** Stop generating for a context the caller no longer wants (e.g. interrupted). */
   cancel(contextId: string): void {
+    this.cancelledContexts.add(contextId);
+    if (this.cancelledContexts.size > 256) {
+      const oldest = this.cancelledContexts.values().next().value;
+      if (oldest !== undefined) this.cancelledContexts.delete(oldest);
+    }
     if (!this.handlers.delete(contextId)) return;
     if (this.socket?.readyState === OPEN) {
       this.socket.send(JSON.stringify({ context_id: contextId, cancel: true }));
@@ -163,6 +172,8 @@ export class CartesiaSocket {
 
   release(contextId: string): void {
     this.handlers.delete(contextId);
+    // Keep the bounded (256-entry) cancellation tombstone so an in-flight
+    // coldConnect() does not send an orphaned chunk after stream.finally -> release().
   }
 
   /**
