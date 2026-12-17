@@ -753,7 +753,6 @@
   "src/services/analytics/call-quality-monitor.ts": 789,
   "src/services/analytics/dora-metrics.ts": 571,
   "src/services/analytics/humanization-analytics.ts": 651,
-  "src/services/analytics/outreach-analytics.ts": 616,
   "src/services/analytics/persistence-metrics.ts": 504,
   "src/services/analytics/tool-usage-analytics.ts": 586,
   "src/services/analytics/user-analytics.ts": 550,

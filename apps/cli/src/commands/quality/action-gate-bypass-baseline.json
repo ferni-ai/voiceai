@@ -28,9 +28,6 @@
     "src/services/index.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
-    "src/services/outreach-admin.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
-    ],
     "src/services/outreach/conversational-calls.ts": [
       "pkg:twilio"
     ],
