@@ -58,9 +58,18 @@ export function endsOnModelTurn(items: readonly llm.ChatItem[]): boolean {
   return lastTurn(items) === 'model';
 }
 
-/** True when the caller's turn is the last thing in the request: no model turn or tool result follows it. */
+/**
+ * True when the caller's own words are the last thing in the request: no model turn, tool result,
+ * or later system/developer note follows them. Such a note counts as a caller turn in the Google
+ * format, but it is not their words, and guidance riding on their words would be read before it.
+ */
 function endsOnCallerTurn(items: readonly llm.ChatItem[]): boolean {
-  return lastTurn(items) === 'caller';
+  if (lastTurn(items) !== 'caller') return false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item?.type === 'message' && hasContent(item)) return item.role === 'user';
+  }
+  return false;
 }
 
 /** The request with a caller turn appended when it would end on the model's turn. */
@@ -73,8 +82,9 @@ export function withCallerTurn(chatCtx: llm.ChatContext, env: Env = process.env)
 
 /**
  * The request with a caller turn appended whenever the caller's turn isn't already last: it ends
- * on the model's turn (a tool call) or on a tool's result. Crisis guidance rides on the last caller
- * turn (crisis-gate.ts), so after a tool round it is read after the tool's output, never before.
+ * on the model's turn (a tool call), on a tool's result, or on a system/developer note (a recall
+ * note). Crisis guidance rides on the last caller turn (crisis-gate.ts), so it is read after the
+ * tool's output or the note, never before.
  * Not behind CALLER_TURN_NOTE: crisis guidance is always the last thing the model reads.
  */
 export function withTrailingCallerTurn(chatCtx: llm.ChatContext): llm.ChatContext {
