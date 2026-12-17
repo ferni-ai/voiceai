@@ -43,7 +43,8 @@ export type TextKind =
   | 'call-result'
   | 'opt-in'
   | 'proactive'
-  | 'coach-media';
+  | 'coach-media'
+  | 'done-report';
 
 export interface CheckinRecord {
   userId: string;

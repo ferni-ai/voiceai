@@ -42,7 +42,7 @@ import type { OutreachIntent } from './unified-outreach.js';
 
 // Delivery services
 import { onBehalfNotSent, textOnBehalf } from '../../../../services/outreach/guarded-text.js';
-import { sendEmail } from '../../../../services/outreach/delivery/email-delivery.js';
+import { sendGatedEmail } from '../../../../services/gated-outbound.js';
 
 const log = createLogger({ module: 'batch-outreach' });
 
@@ -407,7 +407,7 @@ export function createSendBatchTool(ctx: ToolContext): Tool {
           } else {
             // Email
             const subject = `${occasionToPurpose(occasion)} from ${ctx.agentId || 'a friend'}`;
-            const result = await sendEmail({
+            const result = await sendGatedEmail({
               to: preview.channelValue,
               subject,
               body: preview.message,

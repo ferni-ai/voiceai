@@ -80,16 +80,13 @@ export interface RepairDecision {
   urgency: 'low' | 'moderate' | 'high';
 }
 
-export interface ConversationTurn {
+export interface RepairTurn {
   speaker: 'user' | 'agent';
   message: string;
   turn: number;
   timestamp: number;
 }
-
-// ============================================================================
 // DETECTION PATTERNS
-// ============================================================================
 
 /** User signals that suggest misunderstanding */
 const MISUNDERSTANDING_SIGNALS: Array<{ pattern: RegExp; strength: number }> = [
@@ -209,7 +206,7 @@ const CLARIFICATION_QUESTIONS = [
 // ============================================================================
 
 export class ConversationalRepairEngine {
-  private conversationHistory: ConversationTurn[] = [];
+  private conversationHistory: RepairTurn[] = [];
   private repairAttempts: Array<{ turn: number; type: MiscueType; success?: boolean }> = [];
   private turnCount = 0;
 

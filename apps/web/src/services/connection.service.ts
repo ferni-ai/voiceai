@@ -61,6 +61,7 @@ import type { RoomState, TokenRequest } from '../types/livekit.js';
 import { createLogger } from '../utils/logger.js';
 import { agentAudioTrackKind } from './agent-audio-track.js';
 import { watchAgentDrop, type AgentLostReason } from './agent-drop-watch.js';
+import { watchEmptyRoom } from './empty-room-watch.js';
 import { watchCallAudio, type AudioStartDeps } from './audio-start-watch.js';
 import { clientTimingSender } from './client-timing.js';
 import {
@@ -515,16 +516,13 @@ class ConnectionService {
         const sessionId = tokenResponse.room || `session-${Date.now()}`;
         startSession(sessionId, tokenResponse.room || 'unknown', tokenResponse.username);
 
-        // Track the RTCPeerConnection for WebRTC diagnostics
-        // LiveKit's Room internally uses RTCPeerConnection - try to access it
-        const pc = (
+        const pm = (
           this.room as unknown as {
-            engine?: { pcManager?: { publisher?: { pc?: RTCPeerConnection } } };
+            engine?: { pcManager?: { publisher?: { pc?: RTCPeerConnection }; subscriber?: { pc?: RTCPeerConnection } } };
           }
-        ).engine?.pcManager?.publisher?.pc;
-        if (pc) {
-          trackPeerConnection(pc);
-          log.debug('📊 Tracking RTCPeerConnection for diagnostics');
+        ).engine?.pcManager;
+        if (pm?.publisher?.pc || pm?.subscriber?.pc) {
+          trackPeerConnection(pm.publisher?.pc ?? pm.subscriber!.pc!, pm.subscriber?.pc);
         }
       } catch (err) {
         log.debug({ error: String(err) }, 'Disconnect diagnostics not available');
@@ -667,13 +665,12 @@ class ConnectionService {
 
     // 🔄 Re-enable the mic after reconnects, foregrounding and native resume (unless muted)
     this.cleanupFunctions.push(registerMicRestoreHandlers(this.room as unknown as MicRoom));
-    // Ferni's side ended with the caller still here: offer to reconnect (flag-gated)
+    // Ferni's side ended with the caller still here: offer to reconnect, and leave if he stays gone (flags)
     const onAgentLost = (reason: AgentLostReason): void => this.callbacks.onAgentLost?.(reason);
     const userHangingUp = (): boolean => this.isDisconnecting;
     this.cleanupFunctions.push(watchAgentDrop(this.room, { userHangingUp, onAgentLost }));
-
-    // Participant connected (agent joins)
-    // During connect(), waitForAgent reports the arrival instead (including an agent already here).
+    this.cleanupFunctions.push(watchEmptyRoom(this.room, { userHangingUp }));
+    // Agent joins. During connect(), waitForAgent reports the arrival (including an agent already here).
     const onParticipantConnected = (participant: { identity: string; isLocal?: boolean }) => {
       if (!participant.isLocal && !this.awaitingAgent) {
         this.callbacks.onAgentConnected?.(participant.identity);

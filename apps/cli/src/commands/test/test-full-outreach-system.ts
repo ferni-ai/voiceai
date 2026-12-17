@@ -13,10 +13,10 @@
 
 import { setUserContactInfo, textUser, initializeProactiveOutreach } from '../../../../../src/tools/domains/proactive/outreach/index.js';
 import { detectContactInfo, processMessageForOnboarding, getConfirmationMessage } from '../../../../../src/services/contact-onboarding.js';
-import { extractCommitments, analyzeConversationForOutreach, setPreferences, getPreferences } from '../../../../../src/services/outreach-intelligence.js';
+import { extractCommitments, analyzeConversationForOutreach, setPreferences, getPreferences } from '../../../../../src/services/outreach/outreach-intelligence.js';
 import { recordCheckIn, createGoal, updateGoalProgress, startGoalMonitoring, stopGoalMonitoring } from '../../../../../src/services/goal-outreach-integration.js';
-import { upsertEvent, generateMorningDigest, getUpcomingEvents, startCalendarReminders, stopCalendarReminders } from '../../../../../src/services/calendar-reminders.js';
-import { logOutreachEvent, getUserAnalytics, getGlobalAnalytics, generateSummaryReport } from '../../../../../src/services/outreach-analytics.js';
+import { upsertEvent, generateMorningDigest, getUpcomingEvents, startCalendarReminders, stopCalendarReminders } from '../../../../../src/services/scheduling/calendar-reminders.js';
+import { logOutreachEvent, getUserAnalytics, getGlobalAnalytics, generateSummaryReport } from '../../../../../src/services/analytics/outreach-analytics.js';
 import { getUserSummary, getDashboardData, getAnalyticsReport } from '../../../../../src/services/outreach-admin.js';
 
 const TEST_USER_ID = 'test-user-e2e';
@@ -70,7 +70,7 @@ async function runTests() {
     }
 
     // Test full onboarding flow
-    const onboardResult = processMessageForOnboarding(TEST_USER_ID, "My phone is 801-555-1234", 5);
+    const onboardResult = await processMessageForOnboarding(TEST_USER_ID, "My phone is 801-555-1234", 5);
     if (onboardResult.detectedContact?.phone && onboardResult.confirmation) {
       console.log('  ✅ Full onboarding flow works');
       console.log(`     Confirmation: "${onboardResult.confirmation.slice(0, 50)}..."`);
@@ -196,7 +196,7 @@ async function runTests() {
     }
 
     // Test goal creation
-    const goal = createGoal({
+    const goal = await createGoal({
       userId: TEST_USER_ID,
       title: 'Read 12 books this year',
       milestones: [
@@ -240,7 +240,7 @@ async function runTests() {
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(14, 0, 0, 0);
 
-    const event = upsertEvent({
+    const event = await upsertEvent({
       id: 'test-event-1',
       userId: TEST_USER_ID,
       title: 'Important Interview',
@@ -273,7 +273,7 @@ async function runTests() {
     // Create today event for digest
     const today = new Date();
     today.setHours(15, 0, 0, 0);
-    upsertEvent({
+    await upsertEvent({
       id: 'test-event-today',
       userId: TEST_USER_ID,
       title: 'Team Meeting',
@@ -325,7 +325,7 @@ async function runTests() {
     });
 
     // Get user analytics
-    const userAnalytics = getUserAnalytics(TEST_USER_ID);
+    const userAnalytics = await getUserAnalytics(TEST_USER_ID);
     if (userAnalytics.totalSent >= 2) {
       console.log(`  ✅ User analytics: ${userAnalytics.totalSent} sent, ${(userAnalytics.responseRate * 100).toFixed(0)}% response rate`);
       passed++;
@@ -366,7 +366,7 @@ async function runTests() {
 
   try {
     // Get user summary
-    const summary = getUserSummary(TEST_USER_ID);
+    const summary = await getUserSummary(TEST_USER_ID);
     if (summary.userId === TEST_USER_ID && summary.contactInfo) {
       console.log(`  ✅ User summary retrieved`);
       console.log(`     Has phone: ${summary.contactInfo.hasPhone}`);

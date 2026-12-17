@@ -119,13 +119,14 @@ export class CartesiaReplyStream implements ReplyStream {
   private enqueueSend(transcript: string, more: boolean): void {
     this.touch();
     this.sending = this.sending
-      .then(() =>
-        this.socket.send(
+      .then(() => {
+        if (this.done) return;
+        return this.socket.send(
           this.contextId,
           this.request(transcript, more, this.contextId),
           this.handler
-        )
-      )
+        );
+      })
       .catch((error: unknown) =>
         this.finish(error instanceof Error ? error : new Error(String(error)))
       );

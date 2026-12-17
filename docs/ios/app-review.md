@@ -17,9 +17,9 @@ and the voice agent acts on it only when `TAP_INTERRUPT` is on in production.
 Either turn it on before submission or remove the gesture. Otherwise the
 app shows a control whose effect depends on a server flag.
 
-The minimum-build screen (`MinimumBuild`) shows only when the server names
-this build as too old. That route doesn't exist yet, so it never shows. It
-gates no feature.
+The minimum-build screen (`MinimumBuild`) shows only when `GET /api/app-config/ios`
+(`IOS_MIN_BUILD`) names a minimum above this build's `CFBundleVersion`. Unset, it
+returns `null` and never shows. It gates no feature.
 
 ## Paid plans: unreachable, and what's left in the binary
 

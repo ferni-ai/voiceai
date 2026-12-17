@@ -21,7 +21,6 @@ import {
   DisfluencyEngine,
   // Phase 4
   EmotionalLeadingEngine,
-  getHumanizationOrchestrator,
   // Main orchestrator
   HumanizationOrchestrator,
   PhoneticMirroringEngine,
@@ -38,6 +37,7 @@ import {
   type HumanizationContext,
   type VoiceSnapshot,
 } from '../../conversation/humanization/index.js';
+import { getHumanizationOrchestrator } from '../../conversation/humanization/orchestrator-registry.js';
 
 // ============================================================================
 // TEST HELPERS
