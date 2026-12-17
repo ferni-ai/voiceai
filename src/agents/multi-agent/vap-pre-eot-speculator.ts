@@ -1,0 +1,154 @@
+/**
+ * 50 Hz VAP Pre-EOT Speculative Trigger & Acoustic Backchannel Valley Shield
+ * (`VAP_PRE_EOT_SPECULATION`, off by default).
+ *
+ * Bridges continuous 50 Hz Voice Activity Projection (`VapProjectionReport`) into:
+ * 1. **Pre-EOT Speculation:** When `pShift >= 0.65` on a clear non-setup utterance
+ *    (>= 3 words, punctuated or `pShift >= 0.78`), tightens LiveKit's `endpointing.minDelay`
+ *    to `100 ms` and pre-releases `PAUSE_HOLD` (`0 ms`) ~200-300 ms ahead of static timers.
+ * 2. **Backchannel Valley Shield:** Opens a bounded 320 ms safe-backchannel window only
+ *    when `pBackchannel >= 0.62` and `pShift < 0.55`, eliminating stepped-on backchannels.
+ *
+ * @module agents/multi-agent/vap-pre-eot-speculator
+ */
+
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
+import type { VapProjectionReport } from '../../speech/turn-taking/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import { isTrailingTagSetupClause } from './human-micro-speech.js';
+import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
+
+const log = createLogger({ module: 'VapPreEotSpeculator' });
+
+const PRE_EOT_MIN_DELAY_MS = 100;
+const PRE_EOT_PSHIFT_PUNCT = 0.65;
+const PRE_EOT_PSHIFT_UNPUNCT = 0.78;
+const MIN_WORDS_FOR_PRE_EOT = 3;
+const BC_VALLEY_MIN_PROB = 0.62;
+const BC_VALLEY_MAX_SHIFT = 0.55;
+const BC_VALLEY_TTL_MS = 320;
+const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
+
+export interface VapPreEotSpeculator {
+  readonly observeTranscript: (transcript: string) => void;
+  readonly onSpeculativeTurnShift: (proj: VapProjectionReport, nowMs?: number) => boolean;
+  readonly onBackchannelWindow: (proj: VapProjectionReport, nowMs?: number) => boolean;
+  readonly isSafeBackchannelWindow: (nowMs?: number) => boolean;
+  readonly resetTurn: () => void;
+}
+
+function vapPreEotSpeculationOn(env: Env = process.env): boolean {
+  return flagOn('VAP_PRE_EOT_SPECULATION', env);
+}
+
+/**
+ * Create a per-session 50 Hz VAP pre-EOT speculator + backchannel valley shield,
+ * or `null` when `VAP_PRE_EOT_SPECULATION` is off.
+ */
+export function createVapPreEotSpeculator(params: {
+  readonly sessionId?: string;
+  readonly endpointActuator: VapEndpointingActuator;
+  readonly env?: Env;
+}): VapPreEotSpeculator | null {
+  const env = params.env ?? process.env;
+  if (!vapPreEotSpeculationOn(env)) return null;
+
+  const { sessionId, endpointActuator } = params;
+  let latestTranscript = '';
+  let speculatedThisTurn = false;
+  let valleyExpiresAt = -Infinity;
+
+  return {
+    observeTranscript(transcript: string): void {
+      latestTranscript = transcript.trim();
+    },
+
+    onSpeculativeTurnShift(proj: VapProjectionReport, nowMs = Date.now()): boolean {
+      if (speculatedThisTurn) return false;
+      const words = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
+      if (words < MIN_WORDS_FOR_PRE_EOT) return false;
+      if (isTrailingTagSetupClause(latestTranscript)) return false;
+
+      const hasPunct = TERMINAL_PUNCT_RE.test(latestTranscript);
+      const needed = hasPunct ? PRE_EOT_PSHIFT_PUNCT : PRE_EOT_PSHIFT_UNPUNCT;
+      if (proj.pShift < needed) return false;
+
+      speculatedThisTurn = true;
+      valleyExpiresAt = -Infinity;
+      endpointActuator.onAcousticEot({
+        probability: proj.pShift,
+        threshold: needed,
+        endTurn: true,
+        recommendedWaitMs: PRE_EOT_MIN_DELAY_MS,
+        source: 'prosodic_acoustic_eot',
+        reason: 'vap_pre_eot_speculation',
+      });
+      if (sessionId) {
+        updatePauseHoldEotHint(sessionId, {
+          action: 'end_turn',
+          recommendedWaitMs: 0,
+          probability: proj.pShift,
+          recordedAt: nowMs,
+        });
+      }
+      log.info(
+        {
+          sessionId,
+          pShift: Number(proj.pShift.toFixed(3)),
+          hasPunct,
+          minDelayMs: PRE_EOT_MIN_DELAY_MS,
+        },
+        'VAP_PRE_EOT_SPECULATED'
+      );
+      return true;
+    },
+
+    onBackchannelWindow(proj: VapProjectionReport, nowMs = Date.now()): boolean {
+      if (proj.pBackchannel < BC_VALLEY_MIN_PROB || proj.pShift >= BC_VALLEY_MAX_SHIFT) {
+        return false;
+      }
+      valleyExpiresAt = nowMs + BC_VALLEY_TTL_MS;
+      return true;
+    },
+
+    isSafeBackchannelWindow(nowMs = Date.now()): boolean {
+      return nowMs <= valleyExpiresAt;
+    },
+
+    resetTurn(): void {
+      latestTranscript = '';
+      speculatedThisTurn = false;
+      valleyExpiresAt = -Infinity;
+    },
+  };
+}
+
+/** Attach session transcript & speaking-reset listeners for a live `VapPreEotSpeculator`. */
+export function attachVapPreEotListeners(
+  input: LiveCallBehaviorsInput,
+  speculator: VapPreEotSpeculator | null
+): void {
+  if (!speculator) return;
+  const evs = input.sessionWithEvents as {
+    on?: (event: string, h: (ev: unknown) => void) => void;
+  };
+  if (!evs.on) return;
+  const onTr = (ev: unknown): void => {
+    const t = (ev as { transcript?: string } | undefined)?.transcript;
+    if (t) speculator.observeTranscript(t);
+  };
+  const onSp = (ev: unknown): void => {
+    if ((ev as { newState?: string } | undefined)?.newState === 'speaking') {
+      speculator.resetTurn();
+    }
+  };
+  evs.on('user_input_transcribed', onTr);
+  evs.on('agent_state_changed', onSp);
+  input.sessionEventHandlers.push(
+    { event: 'user_input_transcribed', handler: onTr },
+    { event: 'agent_state_changed', handler: onSp }
+  );
+  input.cleanupFunctions.push(() => speculator.resetTurn());
+}

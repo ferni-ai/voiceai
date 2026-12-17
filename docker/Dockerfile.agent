@@ -362,7 +362,7 @@ COPY apps/web/public/sounds/ ./sounds/
 # Create symlink so `ferni` command is available globally
 RUN ln -sf /app/dist/ferni-bundle/ferni /usr/local/bin/ferni && \
     chmod +x /app/dist/ferni-bundle/ferni /app/dist/ferni-bundle/ferni.js && \
-    echo "Ferni CLI installed:" && ferni --version || echo "(version check skipped)"
+    { printf 'Ferni CLI installed: '; ferni --version 2>&1 | head -c 200; echo ''; } || echo "(version check skipped)"
 
 # The commit this image was built from, read at boot (src/config/build-sha.ts) for
 # the EFFECTIVE_SETTINGS line and the Sentry release. lk agent deploy passes no

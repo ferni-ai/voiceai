@@ -48,6 +48,7 @@ import { feedFrontierV5Frame } from '../frontier-v5-frame-hub.js';
 import { feedRoomVoiceprintFrame } from '../room-voiceprint-tracker.js';
 import { rustMediaPlaneOn } from '../rust-media-plane-client.js';
 import { attachSmartTurnVadEot } from '../smart-turn-vad-eot.js';
+import { attachVapPreEotListeners, createVapPreEotSpeculator } from '../vap-pre-eot-speculator.js';
 import {
   createVapEndpointingActuator,
   type VapEndpointingActuator,
@@ -315,54 +316,67 @@ function attachPlaneActuators(
   }
 }
 
+function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: Env): void {
+  const sigBiasMs = personaAcousticSignatureOn(env)
+    ? getPersonaAcousticSignature(env.PERSONA_ID).turnGapBiasMs
+    : 0;
+  const endpointActuator = createVapEndpointingActuator(
+    input.session,
+    endpointingDelays(env).minEndpointingDelay + sigBiasMs,
+    input.sessionId
+  );
+  const vapSpeculator = createVapPreEotSpeculator({
+    sessionId: input.sessionId,
+    endpointActuator,
+    env,
+  });
+  const plane = createHumanAudioPlane({
+    env,
+    sessionId: input.sessionId,
+    onSpeculativeTurnShift: (proj) => {
+      if (!vapSpeculator?.onSpeculativeTurnShift(proj)) {
+        endpointActuator.onSpeculativeTurnShift(proj);
+      }
+    },
+    onBackchannelWindow: (proj) => {
+      const safeValley = vapSpeculator?.onBackchannelWindow(proj) ?? false;
+      log.debug(
+        { sessionId: input.sessionId, pBackchannel: proj.pBackchannel, safeValley },
+        'VAP backchannel slot'
+      );
+    },
+  });
+  attachVapPreEotListeners(input, vapSpeculator);
+  if (plane) {
+    humanPlanes.set(input.session, plane);
+    endpointingActuators.set(input.session, endpointActuator);
+    attachPlaneActuators(input, plane, endpointActuator, env);
+    try {
+      const { room }: { room: unknown } = getJobContext();
+      if (isDataChannelRoom(room)) {
+        input.cleanupFunctions.push(
+          attachClientAudioTelemetryReceiver(room, (payload) => {
+            plane.ingestClientTelemetry(payload);
+          })
+        );
+      }
+    } catch {
+      // No active LiveKit job context (unit tests or offline harness)
+    }
+  }
+  if (input.sessionId) {
+    void maybeStartSessionMediaPlane(input.sessionId, env);
+    const sid = input.sessionId;
+    if (plane || rustMediaPlaneOn(env)) {
+      input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
+    }
+  }
+}
+
 /** Tap the room output now and whenever the room replaces it (never-silent-install triggers). */
 export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = process.env): void {
   try {
-    const sigBiasMs = personaAcousticSignatureOn(env)
-      ? getPersonaAcousticSignature(env.PERSONA_ID).turnGapBiasMs
-      : 0;
-    const endpointActuator = createVapEndpointingActuator(
-      input.session,
-      endpointingDelays(env).minEndpointingDelay + sigBiasMs,
-      input.sessionId
-    );
-    const plane = createHumanAudioPlane({
-      env,
-      sessionId: input.sessionId,
-      onSpeculativeTurnShift: (proj) => {
-        endpointActuator.onSpeculativeTurnShift(proj);
-      },
-      onBackchannelWindow: (proj) => {
-        log.debug(
-          { sessionId: input.sessionId, pBackchannel: proj.pBackchannel },
-          'VAP backchannel slot'
-        );
-      },
-    });
-    if (plane) {
-      humanPlanes.set(input.session, plane);
-      endpointingActuators.set(input.session, endpointActuator);
-      attachPlaneActuators(input, plane, endpointActuator, env);
-      try {
-        const { room }: { room: unknown } = getJobContext();
-        if (isDataChannelRoom(room)) {
-          input.cleanupFunctions.push(
-            attachClientAudioTelemetryReceiver(room, (payload) => {
-              plane.ingestClientTelemetry(payload);
-            })
-          );
-        }
-      } catch {
-        // No active LiveKit job context (unit tests or offline harness)
-      }
-    }
-    if (input.sessionId) {
-      void maybeStartSessionMediaPlane(input.sessionId, env);
-      const sid = input.sessionId;
-      if (plane || rustMediaPlaneOn(env)) {
-        input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
-      }
-    }
+    installHumanAudioPlaneForSession(input, env);
   } catch (error) {
     log.warn(
       { sessionId: input.sessionId, error: String(error) },

@@ -67,7 +67,7 @@ function resolveMicroTexture(
 ): string {
   const repairBeat =
     turnIndex >= 2
-      ? 'Weave in one light spoken filler ("uh," or "um,") or comma self-repair ("I mean,", "wait, no,", or "well, actually,") with plain commas (never em-dashes).'
+      ? 'Include one brief natural spoken hesitation ("uh," or "um,") and a light comma self-repair ("I mean,", "wait, no,", or "well, actually,") using plain commas (never em-dashes).'
       : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
@@ -117,13 +117,14 @@ export function buildHumanMicroSpeechDirective(params: {
   const questionNote = suppressTrailingQuestion
     ? 'End on a natural observation or reaction rather than another question.'
     : 'At most one quick, natural follow-up question if it genuinely fits.';
-  const expandRiff =
-    livingTexture &&
-    params.turnIndex >= 2 &&
-    (mood === 'playful' || params.turnIndex >= 3 || clean.length >= 40);
-  const elasticLength = expandRiff
-    ? 'aim for 28-44 natural spoken words (2-3 relaxed sentences with a vivid riff or personal take, never a stiff lecture)'
-    : 'aim for 11-20 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
+  const expandLongRiff = livingTexture && params.turnIndex >= 3;
+  const expandMidRiff =
+    livingTexture && params.turnIndex === 2 && (mood === 'playful' || clean.length >= 40);
+  const elasticLength = expandLongRiff
+    ? 'aim for 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take or playful riff, never a stiff lecture)'
+    : expandMidRiff
+      ? 'aim for 28-44 natural spoken words (2-3 relaxed sentences with a vivid riff or personal take, never a stiff lecture)'
+      : 'aim for 11-20 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
   const cue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }
