@@ -292,7 +292,10 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
   // Idle timeout tracking - auto-disconnect after extended silence
   let idleTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   let idleWarningTimer: ReturnType<typeof setTimeout> | null = null;
+  // The disconnect after the goodbye line; the caller speaking or the call ending cancels it
+  let idleDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let isDisconnectingDueToIdle = false;
+  let handlersCleared = false;
 
   // Backchannel timing - see config/timeouts.ts
 
@@ -359,8 +362,10 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
           { allowInterruptions: false }
         );
 
-        // Give time for TTS to complete, then disconnect
-        setTimeout(() => {
+        // Give time for TTS to complete, then disconnect, unless the caller spoke or the call ended
+        idleDisconnectTimer = setTimeout(() => {
+          idleDisconnectTimer = null;
+          if (!isDisconnectingDueToIdle || handlersCleared) return;
           if (onIdleTimeout) {
             onIdleTimeout();
           }
@@ -386,6 +391,10 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
     if (idleTimeoutTimer) {
       clearTimeout(idleTimeoutTimer);
       idleTimeoutTimer = null;
+    }
+    if (idleDisconnectTimer) {
+      clearTimeout(idleDisconnectTimer);
+      idleDisconnectTimer = null;
     }
     isDisconnectingDueToIdle = false;
   };
@@ -1580,6 +1589,7 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
       feedbackPromptTimer = null;
     }
     feedbackTriggerEngine.clearState(sessionId);
+    handlersCleared = true;
     clearIdleTimeout();
     presenceCap.stop();
     // 🚨 EMPTY RESPONSE WATCHDOG: Clear timer
