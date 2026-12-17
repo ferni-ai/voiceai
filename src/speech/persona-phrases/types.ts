@@ -10,7 +10,7 @@
 // PERSONA IDS
 // ============================================================================
 
-export type PersonaId =
+type PhrasePersonaId =
   | 'ferni'
   | 'jack-b' // Legacy alias for ferni
   | 'nayan-patel'
@@ -21,6 +21,7 @@ export type PersonaId =
   | 'jordan' // Short alias
   | 'alex-chen'
   | 'alex'; // Short alias
+export type { PhrasePersonaId as PersonaId };
 
 // ============================================================================
 // BACKCHANNEL TYPES

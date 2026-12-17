@@ -150,7 +150,7 @@ export async function queueFollowup(request: FollowupRequest): Promise<string> {
 export async function followupBlocker(request: FollowupRequest): Promise<string | null> {
   if (request.channel !== 'email') return 'I can only send follow-ups by email right now';
   if (!request.recipientEmail) return `I need ${request.recipientName}'s email address`;
-  const { isEmailDeliveryAvailable } = await import('../../outreach/delivery/email-delivery.js');
+  const { isEmailDeliveryAvailable } = await import('../../gated-outbound.js');
   if (!isEmailDeliveryAvailable()) return "email sending isn't set up here";
   return null;
 }
@@ -167,8 +167,8 @@ async function sendFollowupMessage(request: FollowupRequest): Promise<FollowupRe
   if (blocked) return failed(blocked);
 
   try {
-    const { sendEmail } = await import('../../outreach/delivery/email-delivery.js');
-    const result = await sendEmail({
+    const { sendGatedEmail } = await import('../../gated-outbound.js');
+    const result = await sendGatedEmail({
       to: request.recipientEmail!,
       toName: request.recipientName,
       subject: request.subject,

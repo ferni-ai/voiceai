@@ -6,6 +6,8 @@
   "scripts": {
     "build": "esbuild src/code.ts --bundle --minify --outfile=dist/code.js --target=es2020 && esbuild src/ui.tsx --bundle --minify --outfile=dist/ui.js --target=es2020 --loader:.css=css && cp src/ui.html dist/ui.html",
     "build:analyze": "esbuild src/ui.tsx --bundle --metafile=meta.json --outfile=dist/ui.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test '__tests__/*.test.mjs'",
     "watch": "npm run build -- --watch",
     "lint": "eslint src --ext .ts,.tsx"
   },

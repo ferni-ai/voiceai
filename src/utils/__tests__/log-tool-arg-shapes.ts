@@ -9,7 +9,7 @@
  * (`execute: async ({ topic, reason }, ...) => { ... }`): an argument the tool's `parameters`
  * declare as `z.string()` (or an array of them) and that the execute's logger calls log
  * as `${topic}`, `{ topic }`, `{ note: briefNote }` or bare. `lengthsOf({ topic })`
- * (utils/log-lengths.ts), `.length`, counts and ids stay allowed. Not read here:
+ * (utils/reply-for-log.ts), `.length`, counts and ids stay allowed. Not read here:
  * - arguments whose names say they hold a name (`name`, `callerName`): the name-key
  *   ratchet's;
  * - an `execute` that takes its arguments whole (`async (params) =>`), and arguments aliased

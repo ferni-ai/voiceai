@@ -51,6 +51,7 @@ async function fresh() {
   const paywall = await import('../../src/services/paywall.service.js');
   const { appState } = await import('../../src/state/app.state.js');
   appState.set('deviceId', 'u-support');
+  appState.set('firebaseUid', 'u-support');
   return paywall;
 }
 

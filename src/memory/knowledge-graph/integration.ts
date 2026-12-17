@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getKnowledgeGraph } from './index.js';
+import { getKnowledgeGraph } from './facade.js';
 import type { Entity, MentionInput } from './types.js';
 
 // Alias for backward compatibility

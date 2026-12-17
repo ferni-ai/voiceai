@@ -6,6 +6,7 @@
  */
 
 import { markCallStage, recordCallEvent } from '../../services/analytics/call-quality-monitor.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   noteReplyAudio,
@@ -44,16 +45,20 @@ export interface GatewayHolds {
   pauseHoldMs: number;
 }
 
-/** A gateway reply's first audio: ms from the start of the TTS node, its first text sent, its holds. */
+/**
+ * A gateway reply's first audio: ms from the start of the TTS node, its first text sent,
+ * its holds, and the exact epoch ms when the first audio frame was emitted.
+ */
 export type FirstAudioListener = (
   sessionId: string,
   ttfbMs: number,
   pushMs?: number,
-  holds?: GatewayHolds
+  holds?: GatewayHolds,
+  firstAudioAtMs?: number
 ) => void;
 const firstAudioListeners = new Set<FirstAudioListener>();
 
-/** Hear each gateway reply's first audio (turn-receipt.ts records it). Returns an unsubscribe. */
+/** Hear each gateway reply's first audio (turn-receipt.ts and turn-metrics.ts record it). Returns an unsubscribe. */
 export function onGatewayFirstAudio(listener: FirstAudioListener): () => void {
   firstAudioListeners.add(listener);
   return () => void firstAudioListeners.delete(listener);
@@ -75,16 +80,17 @@ export function createFirstAudioObserver({
   const observe = (): void => {
     if (hasMarkedFirstAudio) return;
     hasMarkedFirstAudio = true;
-    const ttfbMs = Date.now() - startTime;
+    const firstAudioAtMs = Date.now();
+    const ttfbMs = Math.max(0, firstAudioAtMs - startTime);
     // Where the wait went: LLM text in (textMs), text sent (pushMs), audio back (ttfbMs).
     log.info({ ttfbMs, ...stages, sessionId }, `🔊 Gateway TTS TTFB: ${ttfbMs}ms`);
     if (sessionId) {
       noteReplyAudio(sessionId);
       for (const listener of firstAudioListeners)
-        listener(sessionId, ttfbMs, stages.pushMs, { ...holds });
+        listener(sessionId, ttfbMs, stages.pushMs, { ...holds }, firstAudioAtMs);
       try {
-        const firstAudioAtMs = Date.now();
         markCallStage(sessionId, 'tts_first_frame', firstAudioAtMs);
+        pipelineSpanStitcher.recordGatewayFirstAudio(sessionId, ttfbMs, stages.pushMs);
         recordCallEvent({
           callId: sessionId,
           timestamp: firstAudioAtMs,

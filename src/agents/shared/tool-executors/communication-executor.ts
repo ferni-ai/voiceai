@@ -109,40 +109,24 @@ async function execute(
 
       const retired = rawSendRetired(); // MESSAGING_PIPELINE
       if (retired) return retired;
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-      if (!accountSid || !authToken || !fromNumber) {
+      const { sendGatedTwilioMessage } =
+        await import('../../../services/outreach/delivery/index.js');
+      const mmsRes = await sendGatedTwilioMessage({
+        to: contact.phone,
+        body: `🎤 Voice message from ${persona === 'ferni' ? 'Ferni' : persona}`,
+        mediaUrl: voiceMessage.audioUrl,
+        userId: ctx.userId,
+      });
+      if (mmsRes.notConfigured) {
         log.warn('Twilio not configured for MMS');
         return `Voice message ready! Here's the preview: ${voiceMessage.audioUrl}\n\nBut I can't send it yet - messaging isn't fully configured.`;
       }
-
-      const response = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            To: contact.phone,
-            From: fromNumber,
-            Body: `🎤 Voice message from ${persona === 'ferni' ? 'Ferni' : persona}`,
-            MediaUrl: voiceMessage.audioUrl,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        log.error({ status: response.status, error: errorText }, '📱 MMS send failed');
+      if (!mmsRes.ok) {
+        if (mmsRes.blocked && mmsRes.error) return mmsRes.error;
+        log.error({ status: mmsRes.status, error: mmsRes.error }, '📱 MMS send failed');
         return `I generated the voice message but had trouble sending it. ${voiceMessage.audioUrl}`;
       }
-
-      const mmsData = (await response.json()) as { sid: string };
-      log.info({ sid: mmsData.sid, to: contact.phone }, '📱 Voice message sent via MMS');
+      log.info({ sid: mmsRes.sid, to: contact.phone }, '📱 Voice message sent via MMS');
 
       return `I sent a voice message to ${contact.name}. They'll receive it as an audio message.`;
     } catch (err) {
@@ -192,39 +176,23 @@ async function execute(
 
       const retired = rawSendRetired(); // MESSAGING_PIPELINE
       if (retired) return retired;
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-      if (!accountSid || !authToken || !fromNumber) {
+      const { sendGatedTwilioMessage } =
+        await import('../../../services/outreach/delivery/index.js');
+      const smsRes = await sendGatedTwilioMessage({
+        to: contact.phone,
+        body: message,
+        userId: ctx.userId,
+      });
+      if (smsRes.notConfigured) {
         log.warn('Twilio not configured for SMS');
         return `I'd send "${message}" to ${contact.name}, but messaging isn't set up yet. Want me to help you draft it for copy-paste?`;
       }
-
-      const response = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            To: contact.phone,
-            From: fromNumber,
-            Body: message,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        log.error({ status: response.status, error: errorText }, '📱 SMS send failed');
+      if (!smsRes.ok) {
+        if (smsRes.blocked && smsRes.error) return smsRes.error;
+        log.error({ status: smsRes.status, error: smsRes.error }, '📱 SMS send failed');
         return `Couldn't send the text to ${contact.name}. Want me to try again?`;
       }
-
-      const smsData = (await response.json()) as { sid: string };
-      log.info({ sid: smsData.sid, to: contact.phone }, '📱 SMS sent');
+      log.info({ sid: smsRes.sid, to: contact.phone }, '📱 SMS sent');
 
       return `I sent your message to ${contact.name}.`;
     } catch (err) {
@@ -271,8 +239,9 @@ async function execute(
         return `${contact.name} doesn't have an email address saved.`;
       }
 
-      // Use the email delivery service
-      const { sendEmail } = await import('../../../services/outreach/delivery/email-delivery.js');
+      // Use the ActionGate-wrapped email delivery gateway
+      const { sendGatedEmail: sendEmail } =
+        await import('../../../services/outreach/delivery/index.js');
 
       const result = await sendEmail({
         to: contact.email,
