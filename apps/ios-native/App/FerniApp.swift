@@ -41,6 +41,7 @@ struct FerniApp: App {
                     await model.team.refresh()
                     await model.homeLine.refresh()
                     await model.refreshAppConfig()
+                    await model.refreshHomeCards()
                 }
                 .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
                     CrisisMarker.setEnabled(enabled)
@@ -76,6 +77,9 @@ struct FerniApp: App {
                 .onChange(of: model.account.user?.uid, initial: true) { old, uid in
                     model.accountChanged(from: old, to: uid)
                 }
+                .onChange(of: model.memoryLock.isEnabled) { _, enabled in
+                    model.memoryLockChanged(enabled: enabled)
+                }
         }
     }
 }
@@ -100,6 +104,9 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let onIt: OnItStore
+    let keepsakes: KeepsakesStore
+    let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
@@ -118,6 +125,30 @@ final class AppModel {
         CrisisMarker.setEnabled(minimumBuild.crisisModeEnabled)
     }
 
+    /// Fetches `/api/on-it` and `/api/keepsakes` when `IOS_HOME_CARDS` is on
+    /// and Memory Lock is off; otherwise clears any cached personal cards.
+    func refreshHomeCards() async {
+        guard homeCardsEnabled, !memoryLock.isEnabled, !CrisisMarker.latestCallHadCrisis else {
+            onIt.reset()
+            keepsakes.reset()
+            return
+        }
+        async let onItFetch: Void = onIt.refresh()
+        async let keepsakesFetch: Void = keepsakes.refresh()
+        _ = await (onItFetch, keepsakesFetch)
+    }
+
+    /// Toggling Memory Lock on immediately clears cached personal cards and
+    /// invalidates in-flight fetches; unlocking refreshes when the flag is on.
+    func memoryLockChanged(enabled: Bool) {
+        if enabled {
+            onIt.reset()
+            keepsakes.reset()
+        } else {
+            Task { await refreshHomeCards() }
+        }
+    }
+
     /// Back in the foreground: yesterday's goodbye goes, Ferni wakes after a
     /// long time away, and Home's line is fetched again (delight gap 1).
     func cameBack(now: Date) {
@@ -128,6 +159,7 @@ final class AppModel {
         if r.forgetCall || r.wake {
             Task {
                 await homeLine.refresh()
+                await refreshHomeCards()
                 await refreshAppConfig()
             }
         }
@@ -336,13 +368,19 @@ final class AppModel {
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
-        Task { await team.refresh(); await homeLine.refresh() }
+        Task {
+            await team.refresh()
+            await homeLine.refresh()
+            await refreshHomeCards()
+        }
     }
 
     private func forgetPerson() {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        onIt.reset()
+        keepsakes.reset()
         team.reset()
         call.forgetPerson()
     }
@@ -359,7 +397,9 @@ final class AppModel {
          authBackend: (any AuthBackend)? = nil,
          apiSend: FerniAPI.Send? = nil,
          pushVault: (any PushVault)? = nil,
-         consent: ConsentStore = ConsentStore()) {
+         consent: ConsentStore = ConsentStore(),
+         homeCardsEnabled: Bool = HomeCardsFlag.isOn(),
+         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil) {
         self.config = config
         self.consent = consent
         let backend: (any AuthBackend)? = authBackend ?? (firebaseReady ? FirebaseAuthBackend() : nil)
@@ -392,6 +432,9 @@ final class AppModel {
         account.uploadAppleCode = AppleAuthorizationUpload.uploader(api: api)
         account.mergeLeftBehind = AnonymousMerge.merger(api: api)
         self.feedback = feedback
+        self.onIt = onIt ?? OnItStore(api: api)
+        self.keepsakes = keepsakes ?? KeepsakesStore(api: api)
+        self.homeCardsEnabled = homeCardsEnabled
         let level = AudioLevelMeter()
         let avatar = AvatarModel(play: { [feedback] in feedback.play($0) })
         #if DEBUG
