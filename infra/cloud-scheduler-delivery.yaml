@@ -141,21 +141,3 @@ jobs:
         audience: https://app.ferni.ai/api/jobs/held-scrub-sweep
     retryConfig:
       retryCount: 0
-
-  - name: owner-daily-note
-    description: Ferni's 7pm "what I did today" note (nobody unless DONE_REPORTS is on for them)
-    schedule: "5 * * * *"
-    timeZone: Etc/UTC
-    httpTarget:
-      uri: https://app.ferni.ai/api/jobs/owner-daily-note
-      httpMethod: POST
-      headers:
-        Content-Type: application/json
-        X-CloudScheduler: "true"
-      oidcToken:
-        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
-        audience: https://app.ferni.ai/api/jobs/owner-daily-note
-    retryConfig:
-      retryCount: 1
-      minBackoffDuration: 60s
-      maxBackoffDuration: 120s

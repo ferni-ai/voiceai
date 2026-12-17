@@ -56,7 +56,7 @@ function defaultReportSenders(env: Env = process.env): ReportSenders {
         userId: report.userId,
         outreachId: `done_${report.source}_${report.sourceId}`,
         personaId: 'ferni',
-        title: pushTitle(report),
+        title: report.needsYou ? 'Ferni needs you' : 'Ferni finished something',
         body: line,
         data: { type: 'owner_report', source: report.source },
         priority: report.needsYou ? 'high' : 'normal',
@@ -68,11 +68,6 @@ function defaultReportSenders(env: Env = process.env): ReportSenders {
     quiet: async (userId, now) => (await userQuietHours(userId, now)).quiet,
     textOn: () => reportTextOn(env),
   };
-}
-
-function pushTitle(report: OwnerReport): string {
-  if (report.needsYou) return 'Ferni needs you';
-  return report.source === 'note' ? 'What Ferni did today' : 'Ferni finished something';
 }
 
 export interface TellDoneDeps {

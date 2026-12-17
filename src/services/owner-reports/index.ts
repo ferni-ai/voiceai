@@ -14,7 +14,6 @@ export {
   type ReportSource,
   type StoredReport,
 } from './owner-report.js';
-export { dailyNoteReport, dailyNoteText, noteDayAt } from './daily-note.js';
 export type { OwnerReportStore, ReportSenders } from './ports.js';
 export { reportDone, type ReportResult } from './report-done.js';
 export { reportToOwner, useOwnerReporter } from './reporter.js';

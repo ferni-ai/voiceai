@@ -12,15 +12,7 @@
 
 import { createHash } from 'node:crypto';
 
-/** 'note' is the daily note itself, kept so it is sent once a day; never listed in a note. */
-export const REPORT_SOURCES = [
-  'workflow',
-  'routine',
-  'goal',
-  'errand',
-  'reminder',
-  'note',
-] as const;
+export const REPORT_SOURCES = ['workflow', 'routine', 'goal', 'errand', 'reminder'] as const;
 export type ReportSource = (typeof REPORT_SOURCES)[number];
 
 /** Where a report reached the owner. 'app' means it is kept for the app and the daily note only. */

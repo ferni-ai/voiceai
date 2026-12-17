@@ -23,11 +23,9 @@ and errands finish silently, and nothing sums up a day.
    yet (Wave 10), and goal milestones are the person's own wins, which already have their own
    celebration message. Today only calendar triggers run (UI server scheduled jobs); time
    triggers have no caller.
-3. **The daily note.** One hourly job (`/api/jobs/owner-daily-note`), sent in the 7pm hour of
-   the person's stored zone: "Here's what I did today" from the day's owner reports, what needs
-   them first. Skipped on a day with nothing, without a stored zone, or under a MINOR_CARE hold.
-   Push only for now; closed follow-ups, what's still open and a text opt-in come after it has
-   been heard.
+3. **The daily note.** One scheduled job, 7pm in the person's zone by default: "Here's what I
+   did today" from the day's reports and closed follow-ups, then what's still open. Skipped on a
+   day with nothing. Push by default, text if they opt in.
 4. **See it in the app.** The "Ferni's on it" card reads `/api/on-it` plus the day's reports:
    Doing, Done today, Needs you.
 
