@@ -1,17 +1,4 @@
-/**
- * Ferni Hub - "Your Day with Ferni"
- *
- * A warm, non-voice interface to see what your AI team has been up to.
- * Feels like checking in with friends, not opening a dashboard.
- *
- * "Better Than Human" - Your team works for you even when you're away.
- *
- * Sections:
- * 1. While You Were Away - Background task results
- * 2. Open Threads - Ongoing conversations to continue
- * 3. On Your Mind - Things the team is tracking for you
- * 4. Quick Connections - Start a conversation with any team member
- */
+/** Ferni Hub - "Your Day with Ferni": background results, open threads, tracked items, reminders, quick connections. */
 
 import { t } from '../i18n/index.js'; import { createLogger } from '../utils/logger.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
@@ -19,6 +6,7 @@ import { soundUI } from './sound.ui.js';
 import { asModalDialog } from '../utils/accessibility.js';
 import { fetchHubData, type BackgroundResult, type HubLoad, type OpenThread, type TrackedItem } from './ferni-hub-data.js';
 import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountPromisesSection } from './hub-promises.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
+import { bindReminderActions, renderRemindersSection } from './hub-reminders.ui.js';
 import {
   PERSONA_ICONS,
   SECTION_ICONS,
@@ -153,6 +141,8 @@ function renderContent({ state, data }: HubLoad): void {
     sections.push(renderTrackedItems(data.trackedItems));
   }
 
+  if (data.reminders.length > 0) sections.push(renderRemindersSection(data.reminders, formatDate));
+
   // 4. Quick Connections (always show)
   sections.push(renderQuickConnections());
 
@@ -161,7 +151,7 @@ function renderContent({ state, data }: HubLoad): void {
   content.innerHTML = sections.join('');
 
   attachCardListeners();
-  void mountPromisesSection(content); // PROMISES_PANEL: what Ferni is keeping an eye on (hub-promises.ui.ts)
+  void mountPromisesSection(content, { onStartTalk: hide }); // PROMISES_PANEL: what Ferni is keeping an eye on (hub-promises.ui.ts)
 }
 
 function renderWhileYouWereAway(results: BackgroundResult[]): string {
@@ -336,8 +326,11 @@ function attachCardListeners(): void {
     });
   });
 
-  // On Your Mind: Done / Dismiss (ferni-hub-tracked.ts)
-  if (container) bindTrackedActions(container);
+  // On Your Mind & Voice Reminders
+  if (container) {
+    bindTrackedActions(container);
+    bindReminderActions(container);
+  }
 }
 
 // ============================================================================
@@ -662,6 +655,11 @@ function addStyles(): void {
       justify-content: center;
       font-size: 1.25rem;
       flex-shrink: 0;
+    }
+
+    .ferni-hub-reminder-icon {
+      background: var(--color-accent-subtle);
+      color: var(--color-ferni-on-surface);
     }
 
     .ferni-hub-card-avatar {

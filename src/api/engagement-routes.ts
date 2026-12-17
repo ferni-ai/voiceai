@@ -92,6 +92,14 @@ const ENGAGEMENT_ROUTE_PREFIXES = [
   '/api/me/focus', // Quiet while you focus (FOCUS_HOLD, per person)
 ];
 
+// Routes under engagement prefixes that are handled publicly or downstream without
+// requiring engagement-router pre-authentication.
+const ENGAGEMENT_PASSTHROUGH_PATHS = new Set([
+  '/api/analytics/health',
+  '/api/journal/prompt',
+  '/api/journal/prompts',
+]);
+
 /**
  * Check if a pathname matches an engagement route prefix
  */
@@ -99,6 +107,7 @@ function isEngagementRoute(pathname: string): boolean {
   // Twilio's conference-call callbacks carry a signature, not a user: the group
   // router (group-conversation-routes.ts) admits them on that signature alone.
   if (GROUP_TWILIO_CALLBACK_PATHS.has(pathname)) return false;
+  if (ENGAGEMENT_PASSTHROUGH_PATHS.has(pathname)) return false;
   // Flag off, the follow-through list isn't claimed, so it 404s like any unknown path
   if (isFollowThroughUpcomingRoute(pathname)) return true;
   // Same for "Ferni's on it" (FERNI_ON_IT)
