@@ -94,7 +94,6 @@ function createCoreHabitTools() {
       }),
       execute: async (params, { ctx }) => handleAssessLifeDomains(habitCallerId(ctx), params),
     }),
-
     recommendHabits: llm.tool({
       description: getToolDescription('recommendHabits'),
       parameters: z.object({
@@ -121,7 +120,6 @@ function createCoreHabitTools() {
       }),
       execute: async (params, { ctx }) => handleCreateEnhancedHabit(habitCallerId(ctx), params),
     }),
-
     logHabitCompletion: llm.tool({
       description: getToolDescription('logHabitCompletion'),
       parameters: z.object({
@@ -132,7 +130,6 @@ function createCoreHabitTools() {
       }),
       execute: async (params, { ctx }) => handleLogHabitCompletion(habitCallerId(ctx), params),
     }),
-
     createHabitStack: llm.tool({
       description: getToolDescription('createHabitStack'),
       parameters: z.object({
@@ -207,7 +204,6 @@ function createBehaviorChangeTools() {
       execute: async (params, { ctx }) =>
         handleCreateIdentityShift(habitCallerId(ctx), getProductivityStore(), params),
     }),
-
     breakBadHabit: llm.tool({
       description: getToolDescription('breakBadHabit'),
       parameters: z.object({
@@ -231,7 +227,6 @@ function createBehaviorChangeTools() {
       execute: async (params, { ctx }) =>
         handleBreakBadHabit(habitCallerId(ctx), getProductivityStore(), params),
     }),
-
     designEnvironment: llm.tool({
       description: getToolDescription('designEnvironment'),
       parameters: z.object({
@@ -301,7 +296,7 @@ function createBehaviorChangeTools() {
   };
 }
 
-function createChallengeTools() {
+function createChallengeTools(defaultChallengeStartDate: () => string) {
   return {
     conductHabitAudit: llm.tool({
       description: getToolDescription('conductHabitAudit'),
@@ -347,7 +342,10 @@ function createChallengeTools() {
           .describe('How aggressive the challenge should be'),
       }),
       execute: async (params, { ctx }) =>
-        handleStart30DayChallenge(habitCallerId(ctx), getProductivityStore(), params),
+        handleStart30DayChallenge(habitCallerId(ctx), getProductivityStore(), {
+          ...params,
+          startDate: params.startDate || defaultChallengeStartDate(),
+        }),
     }),
 
     getTodaysChallengeAction: llm.tool({
@@ -486,10 +484,12 @@ function createSupportTools() {
  * @returns Object containing all habit coaching LLM tools
  */
 export function createHabitCoachingTools() {
+  const defaultChallengeStartDate = () =>
+    new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   return {
     ...createCoreHabitTools(),
     ...createBehaviorChangeTools(),
-    ...createChallengeTools(),
+    ...createChallengeTools(defaultChallengeStartDate),
     ...createSupportTools(),
   };
 }

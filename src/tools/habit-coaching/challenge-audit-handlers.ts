@@ -16,7 +16,7 @@ export function handleStart30DayChallenge(
   store: PreferenceStorePort,
   params: {
     challengeType: keyof typeof THIRTY_DAY_CHALLENGES;
-    startDate?: string;
+    startDate: string;
     intensity?: 'gentle' | 'moderate' | 'intensive';
   }
 ) {
@@ -26,8 +26,7 @@ export function handleStart30DayChallenge(
     id: `challenge_${Date.now()}`,
     type: params.challengeType,
     name: challenge.name,
-    startDate:
-      params.startDate || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    startDate: params.startDate,
     currentDay: 0,
     intensity,
     completedDays: [],
