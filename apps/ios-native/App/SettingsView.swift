@@ -14,6 +14,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if PlayArcadeFlag.isOn() {
+                    Section {
+                        NavigationLink("Play & rituals") { PlayArcadeView() }
+                    }
+                }
                 Section {
                     NavigationLink("Your team") { TeamScreen(team: model.team) { dismiss() } }
                     NavigationLink("What Ferni remembers") { MemoryScreen(memory: model.memory, lock: model.memoryLock) }

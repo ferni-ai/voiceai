@@ -56,7 +56,7 @@ public final class CallSession {
     private let audio: any CallAudio
     private let agentTimeout: Duration
     private let arrivingAfter: Duration
-    private var room: (any VoiceRoom)?
+    var room: (any VoiceRoom)?
     private let lifecycle: (any CallLifecycle)?
     private var callID: UUID?
     private var callBegan = ContinuousClock.now
