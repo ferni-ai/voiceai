@@ -22,15 +22,17 @@ const f = (x) => (typeof x === 'number' ? x.toFixed(2) : '-');
  * How many dev log entries say "Cohort flags applied" with every armed flag name in them
  * (cohort-flags.ts logs the caller's own flags). `logs` is gcloud logging read's JSON array.
  */
-export function appliedCount(logs, flags) {
-  const names = flags
+export function appliedCount(logs, flags = '') {
+  const names = String(flags)
     .split(/\s+/)
     .filter(Boolean)
     .map((w) => w.split('=')[0]);
   if (!Array.isArray(logs) || !names.length) return 0;
+  // Whole flag names only: DELIBERATION must not match an entry naming only DELIBERATION_DEEP.
+  const named = names.map((n) => new RegExp(`(^|[^A-Z0-9_])${n}($|[^A-Z0-9_])`));
   return logs
     .map((entry) => JSON.stringify(entry))
-    .filter((t) => t.includes('Cohort flags applied') && names.every((n) => t.includes(n))).length;
+    .filter((t) => t.includes('Cohort flags applied') && named.every((re) => re.test(t))).length;
 }
 
 /** Markdown for one night's arm from pairedCompare rows (off as A, on as B). */

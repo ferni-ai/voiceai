@@ -55,5 +55,15 @@ describe('appliedCount', () => {
     expect(appliedCount([], 'DELIBERATION=on')).toBe(0);
     expect(appliedCount(logs, '')).toBe(0);
     expect(appliedCount({ not: 'an array' }, 'DELIBERATION=on')).toBe(0);
+    expect(appliedCount(logs, undefined)).toBe(0);
+  });
+
+  it('matches whole flag names, not a longer flag that contains one', () => {
+    const deepOnly = [
+      applied({ DELIBERATION_DEEP: 'on' }),
+      { textPayload: 'Cohort flags applied {"DELIBERATION":"on"}' },
+    ];
+    expect(appliedCount(deepOnly, 'DELIBERATION=on')).toBe(1);
+    expect(appliedCount(deepOnly.slice(0, 1), 'DELIBERATION=on')).toBe(0);
   });
 });
