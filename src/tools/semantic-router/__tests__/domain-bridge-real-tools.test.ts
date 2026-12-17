@@ -26,24 +26,29 @@ const SAFETY_INTENTS = [
 const MAX_MAPPINGS_TO_MISSING_TOOLS = 174;
 const MAX_INTENTS_WITHOUT_MAPPING = 119;
 
+/** The ids of every tool the registry can load, switchable ones included. */
+async function realToolIds(): Promise<Set<string>> {
+  // Load switchable tools too (LinkedIn and the developer tools are off by
+  // default): a mapping to a switched-off tool is not a mapping to a missing one.
+  vi.stubEnv('FERNI_DEVELOPER_TOOLS', 'on');
+  vi.stubEnv('GMAIL_READ_TOOLS', 'on');
+  vi.stubEnv('LINKEDIN_ENABLED', 'true');
+  vi.stubEnv('LINKEDIN_CLIENT_ID', 'li-id');
+  vi.stubEnv('LINKEDIN_CLIENT_SECRET', 'li-secret');
+  // Tools that need a key (requiresEnv) are only registered with it.
+  vi.stubEnv('TMDB_API_KEY', 'tmdb');
+  vi.stubEnv('SONOS_CLIENT_ID', 'sonos-id');
+  vi.stubEnv('SONOS_CLIENT_SECRET', 'sonos-secret');
+  await autoRegisterAllDomains();
+  await loadToolDomainsLazy([...ALL_TOOL_DOMAINS]);
+  return new Set(toolRegistry.getAll().map((tool) => tool.id));
+}
+
 describe('semantic router domain bridge', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('maps every safety intent to a real tool, and does not regress elsewhere', async () => {
-    // Load switchable tools too (LinkedIn and the developer tools are off by
-    // default): a mapping to a switched-off tool is not a mapping to a missing one.
-    vi.stubEnv('FERNI_DEVELOPER_TOOLS', 'on');
-    vi.stubEnv('GMAIL_READ_TOOLS', 'on');
-    vi.stubEnv('LINKEDIN_ENABLED', 'true');
-    vi.stubEnv('LINKEDIN_CLIENT_ID', 'li-id');
-    vi.stubEnv('LINKEDIN_CLIENT_SECRET', 'li-secret');
-    // Tools that need a key (requiresEnv) are only registered with it.
-    vi.stubEnv('TMDB_API_KEY', 'tmdb');
-    vi.stubEnv('SONOS_CLIENT_ID', 'sonos-id');
-    vi.stubEnv('SONOS_CLIENT_SECRET', 'sonos-secret');
-    await autoRegisterAllDomains();
-    await loadToolDomainsLazy([...ALL_TOOL_DOMAINS]);
-    const real = new Set(toolRegistry.getAll().map((tool) => tool.id));
+    const real = await realToolIds();
     const mappings = getAllMappings();
 
     for (const intent of SAFETY_INTENTS) {
@@ -56,5 +61,20 @@ describe('semantic router domain bridge', () => {
     );
     expect(broken.length).toBeLessThanOrEqual(MAX_MAPPINGS_TO_MISSING_TOOLS);
     expect(unmapped.length).toBeLessThanOrEqual(MAX_INTENTS_WITHOUT_MAPPING);
+  }, 120_000);
+
+  // Held off live tools on purpose. A routed call carries no session, so a
+  // memory write would miss the session's crisis and minor holds, and
+  // inviteParticipant dials a phone into the conversation with no confirm on
+  // the router path. Map them to live tools only once both are fixed.
+  it('keeps memory_save and inviteParticipant off live tools', async () => {
+    const real = await realToolIds();
+    const mappings = getAllMappings();
+    expect(real.has('rememberAboutUser')).toBe(true); // the tools exist; only the routes stay off
+    expect(real.has('inviteParticipant')).toBe(true);
+    for (const intent of ['memory_save', 'inviteParticipant']) {
+      expect(mappings[intent], intent).toBeDefined();
+      expect(real.has(mappings[intent]?.domainToolId ?? ''), intent).toBe(false);
+    }
   }, 120_000);
 });

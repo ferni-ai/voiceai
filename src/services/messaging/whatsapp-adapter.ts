@@ -8,7 +8,7 @@
  * @module services/messaging/whatsapp-adapter
  */
 
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash } from 'crypto';
 
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -95,21 +95,6 @@ function extractMetaMessage(payload: Record<string, unknown>): Record<string, un
       : new Date().toISOString(),
     ...(typeof btnReply?.id === 'string' ? { interactiveReplyId: btnReply.id } : {}),
   };
-}
-
-/** Verifies Meta Cloud API `X-Hub-Signature-256: sha256=<hex>` in constant time. */
-export function verifyMetaWebhookSignature(
-  rawBody: string,
-  signatureHeader: string | undefined,
-  appSecret: string | undefined
-): boolean {
-  if (!signatureHeader || !appSecret) return false;
-  const trimmed = signatureHeader.trim();
-  if (!trimmed.startsWith('sha256=')) return false;
-  const expected = createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex');
-  const provided = trimmed.slice('sha256='.length);
-  if (expected.length !== provided.length) return false;
-  return timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(provided, 'utf8'));
 }
 
 export function parseWhatsAppInbound(

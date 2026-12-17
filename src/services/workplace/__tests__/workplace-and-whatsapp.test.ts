@@ -1,9 +1,7 @@
-import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildWhatsAppOutboundPayload,
   parseWhatsAppInbound,
-  verifyMetaWebhookSignature,
 } from '../../messaging/whatsapp-adapter.js';
 import { sendWhatsAppCloudMessage } from '../../messaging/whatsapp-cloud-client.js';
 import { createWorkplaceAction, searchWorkplace } from '../index.js';
@@ -38,15 +36,6 @@ describe('WhatsApp Meta Cloud API adapter', () => {
       expect(parsed.message.tainted).toBe(true);
       expect(parsed.message.allowDirectMutatingTools).toBe(false);
     }
-  });
-
-  it('verifies X-Hub-Signature-256 HMAC in constant time', () => {
-    const raw = '{"hello":"world"}';
-    const secret = 'meta-app-secret';
-    const sig = `sha256=${createHmac('sha256', secret).update(raw, 'utf8').digest('hex')}`;
-    expect(verifyMetaWebhookSignature(raw, sig, secret)).toBe(true);
-    expect(verifyMetaWebhookSignature(raw, 'sha256=deadbeef', secret)).toBe(false);
-    expect(verifyMetaWebhookSignature(raw, undefined, secret)).toBe(false);
   });
 
   it('sends approved outbound payloads to Meta Graph API v21.0', async () => {

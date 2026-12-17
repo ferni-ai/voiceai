@@ -8,13 +8,12 @@
  * @module servers/api/routes/ambient-surfaces
  */
 
+import { createHash, createHmac } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
 
 import { flagOn } from '../../../config/env-flag.js';
-import {
-  buildWhatsAppOutboundPayload,
-  verifyMetaWebhookSignature,
-} from '../../../services/messaging/whatsapp-adapter.js';
+import { constantTimeEqualHex } from '../../../services/actions/index.js';
+import { buildWhatsAppOutboundPayload } from '../../../services/messaging/whatsapp-adapter.js';
 import { sendWhatsAppCloudMessage } from '../../../services/messaging/whatsapp-cloud-client.js';
 import {
   createWorkplaceAction,
@@ -63,6 +62,7 @@ import {
 } from './ambient-approvals.js';
 
 const log = createLogger({ module: 'ambient-surfaces-routes' });
+const META_SIGNATURE_RE = /^sha256=([0-9a-f]{64})$/i;
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -226,8 +226,33 @@ async function handleVisionRoutes(
 }
 
 /**
+ * True only when `header` is `sha256=<64 hex>` and equals the HMAC-SHA256 of the raw body.
+ * Malformed, non-hex or non-ASCII headers return false; it never throws.
+ */
+function metaSignatureMatches(
+  rawBody: string,
+  header: string | undefined,
+  appSecret: string
+): boolean {
+  const provided = META_SIGNATURE_RE.exec(header?.trim() ?? '')?.[1];
+  if (!provided) return false;
+  const expected = createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex');
+  return constantTimeEqualHex(expected, provided.toLowerCase());
+}
+
+/** Constant-time string compare that also hides the length: both sides are hashed first. */
+function sameSecret(given: string, expected: string): boolean {
+  const digest = (v: string): string => createHash('sha256').update(v, 'utf8').digest('hex');
+  return constantTimeEqualHex(digest(given), digest(expected));
+}
+
+/**
  * Public Meta WhatsApp webhook routes (mounted BEFORE Firebase user auth in `ambient-mode.ts`).
  * Authenticated via `hub.verify_token` (GET) or `X-Hub-Signature-256` HMAC over raw bytes (POST).
+ *
+ * POST requires WHATSAPP_APP_SECRET. Without it the route answers 503 and routes nothing: an
+ * unsigned request can never reach the inbound handler. A missing, malformed or wrong
+ * signature answers 401.
  */
 export async function handlePublicMetaWebhookRoutes(
   req: IncomingMessage,
@@ -243,38 +268,43 @@ export async function handlePublicMetaWebhookRoutes(
     const token = parsedUrl.searchParams.get('hub.verify_token');
     const challenge = parsedUrl.searchParams.get('hub.challenge') ?? '';
     const expected = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
-    if (mode === 'subscribe' && expected && token === expected) {
+    if (mode === 'subscribe' && expected && token !== null && sameSecret(token, expected)) {
       res.writeHead(200, { 'Content-Type': 'text/plain' });
       res.end(challenge);
       return true;
     }
-    sendJson(res, 403, { error: 'Invalid webhook verify token' });
+    sendJson(res, 403, { error: 'Webhook verification failed' });
     return true;
   }
 
   if (req.method === 'POST') {
     const appSecret = process.env.WHATSAPP_APP_SECRET;
     if (!appSecret) {
-      sendJson(res, 503, { error: 'WhatsApp webhook secret not configured' });
+      log.warn(
+        { route: 'messaging/inbound' },
+        'Inbound webhook refused: app secret not configured'
+      );
+      sendJson(res, 503, { error: 'Webhook not configured' });
       return true;
     }
     const rawBody = await readRawBody(req);
     if (rawBody === null) {
-      sendJson(res, 400, { error: 'Failed to read webhook body' });
+      sendJson(res, 400, { error: 'Unreadable request body' });
       return true;
     }
-    const sigHdr = req.headers['x-hub-signature-256'];
-    const sig = Array.isArray(sigHdr) ? sigHdr[0] : sigHdr;
-    if (!verifyMetaWebhookSignature(rawBody, sig, appSecret)) {
-      sendJson(res, 401, { error: 'Invalid Meta webhook signature' });
+    const sigHeader = req.headers?.['x-hub-signature-256'];
+    const sig = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader;
+    if (!metaSignatureMatches(rawBody, sig, appSecret)) {
+      sendJson(res, 401, { error: 'Invalid webhook signature' });
       return true;
     }
-    let body: Record<string, unknown> | null = null;
+    let body: Record<string, unknown> | null;
     try {
       const parsed: unknown = JSON.parse(rawBody);
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        body = parsed as Record<string, unknown>;
-      }
+      body =
+        typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null;
     } catch {
       body = null;
     }
@@ -355,6 +385,9 @@ async function handleWorkplaceRoutes(
   deps: AmbientSurfacesDeps
 ): Promise<boolean> {
   if (!pathname.startsWith('/api/ambient-mode/workplace/')) return false;
+  if (pathname === '/api/ambient-mode/workplace/search' && !flagOn('WORKPLACE_SEARCH_ROUTE')) {
+    return false;
+  }
   if (!userId) {
     sendJson(res, 401, { error: 'Sign in required' });
     return true;
@@ -413,7 +446,6 @@ export async function handleAmbientSurfacesRoutes(
   userId: string,
   deps: AmbientSurfacesDeps = {}
 ): Promise<boolean> {
-  if (await handlePublicMetaWebhookRoutes(req, res, pathname)) return true;
   if (await handleSensorRoutes(req, res, pathname, userId)) return true;
   if (await handleVisionRoutes(req, res, pathname)) return true;
   if (await handleMessagingRoutes(req, res, pathname, userId, deps)) return true;
