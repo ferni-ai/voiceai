@@ -1,24 +1,23 @@
-import FerniDesign
 import SwiftUI
 
-/// Tactile physical keepsake postcard (#5383) with interactive drag-tilt perspective,
+/// Tactile physical keepsake postcard (#5383) with ScrollView-safe drag-tilt perspective,
 /// moving warm specular sheen (disabled under Reduce Motion), and native iOS `ShareLink`.
-struct KeepsakePostcardView: View {
-    let title: String
-    let excerpt: String
-    let dateLabel: String
-    let persona: WindowPersona
+public struct LivingPostcardView: View {
+    public let title: String
+    public let excerpt: String
+    public let dateLabel: String
+    public let persona: WindowPersona
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tilt = CGSize.zero
 
-    init(title: String, excerpt: String, dateLabel: String, persona: WindowPersona = .ferni) {
+    public init(title: String, excerpt: String, dateLabel: String, persona: WindowPersona = .ferni) {
         self.title = title
         self.excerpt = excerpt
         self.dateLabel = dateLabel
         self.persona = persona
     }
 
-    private var shareText: String {
+    nonisolated public static func shareText(title: String, excerpt: String, dateLabel: String) -> String {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanExcerpt = excerpt.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDate = dateLabel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -28,7 +27,11 @@ struct KeepsakePostcardView: View {
             .joined(separator: "\n\n")
     }
 
-    var body: some View {
+    private var exportText: String {
+        Self.shareText(title: title, excerpt: excerpt, dateLabel: dateLabel)
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: FerniSpace.rest) {
             HStack(spacing: FerniSpace.pause) {
                 AvatarPortrait(persona: persona)
@@ -45,8 +48,8 @@ struct KeepsakePostcardView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if !shareText.isEmpty {
-                    ShareLink(item: shareText) {
+                if !exportText.isEmpty {
+                    ShareLink(item: exportText) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.body.weight(.semibold))
                             .frame(minWidth: 44, minHeight: 44)
@@ -97,8 +100,8 @@ struct KeepsakePostcardView: View {
             axis: (x: 1, y: 0, z: 0),
             perspective: 0.45
         )
-        .gesture(
-            DragGesture(minimumDistance: 4)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
                 .onChanged { value in
                     guard !reduceMotion else { return }
                     let rx = max(-8, min(8, value.translation.width / 18))
@@ -106,6 +109,7 @@ struct KeepsakePostcardView: View {
                     tilt = CGSize(width: rx, height: ry)
                 }
                 .onEnded { _ in
+                    guard !reduceMotion else { tilt = .zero; return }
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) {
                         tilt = .zero
                     }

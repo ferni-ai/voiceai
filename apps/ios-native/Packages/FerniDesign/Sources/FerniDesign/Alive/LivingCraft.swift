@@ -75,9 +75,10 @@ public struct TiltParallaxGaze: Equatable, Sendable {
 @Observable
 public final class DeviceTiltTracker {
     public private(set) var current: TiltParallaxGaze = .zero
+    public var isActive: Bool { running }
     @ObservationIgnored private var running = false
     #if canImport(CoreMotion) && !os(watchOS)
-    @ObservationIgnored private let manager = CMMotionManager()
+    @ObservationIgnored private var manager: CMMotionManager?
     #endif
 
     public init() {}
@@ -93,20 +94,27 @@ public final class DeviceTiltTracker {
     public func stop() {
         #if canImport(CoreMotion) && !os(watchOS)
         if running {
-            manager.stopDeviceMotionUpdates()
+            manager?.stopDeviceMotionUpdates()
         }
         #endif
         running = false
-        current = .zero
+        if current != .zero {
+            current = .zero
+        }
     }
 
     private func startIfNeeded() {
         guard !running else { return }
         #if canImport(CoreMotion) && !os(watchOS)
-        guard manager.isDeviceMotionAvailable else { return }
+        let motionManager = manager ?? {
+            let created = CMMotionManager()
+            manager = created
+            return created
+        }()
+        guard motionManager.isDeviceMotionAvailable else { return }
         running = true
-        manager.deviceMotionUpdateInterval = 1.0 / 30.0
-        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+        motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
+        motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
             guard let motion else { return }
             let gx = motion.gravity.x
             let gy = motion.gravity.y
@@ -193,7 +201,7 @@ public struct VoiceResonanceAura: View {
         self.isSuppressed = isSuppressed
     }
 
-    public static func metrics(
+    nonisolated public static func metrics(
         voiceLevel: Float,
         personSpeaking: Bool,
         activity: AvatarActivity,

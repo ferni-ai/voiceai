@@ -27,7 +27,7 @@ struct CallAvatar: View {
             personSpeaking: call.isUserSpeaking,
             level: { [level = call.agentLevel] in level.level },
             onCue: onCue,
-            isSuppressed: CrisisMarker.latestCallHadCrisis,
+            isSuppressed: { CrisisMarker.latestCallHadCrisis },
             livingCraftEnabled: LivingCraftFlag.isOn()
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area

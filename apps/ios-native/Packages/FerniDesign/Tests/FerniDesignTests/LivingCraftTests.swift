@@ -109,4 +109,19 @@ final class LivingCraftTests: XCTestCase {
         XCTAssertLessThan(listening.scale, 1.0)
         XCTAssertTrue(listening.isListening)
     }
+
+    func testLivingPostcardShareTextFormatting() {
+        let full = LivingPostcardView.shareText(
+            title: "  Morning walk  ",
+            excerpt: "You noticed how calm the trees felt.",
+            dateLabel: "Dec 17"
+        )
+        XCTAssertEqual(full, "Morning walk\n\nYou noticed how calm the trees felt.\n\n— Dec 17")
+
+        let noDate = LivingPostcardView.shareText(title: "Note", excerpt: "Keep going.", dateLabel: "   ")
+        XCTAssertEqual(noDate, "Note\n\nKeep going.")
+
+        let empty = LivingPostcardView.shareText(title: " ", excerpt: "", dateLabel: "")
+        XCTAssertEqual(empty, "")
+    }
 }

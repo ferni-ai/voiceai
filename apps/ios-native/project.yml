@@ -275,11 +275,13 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.sethdford.ferni
         WKRunsIndependentlyOfCompanionApp: false
+        FerniLivingCraft: $(IOS_LIVING_CRAFT)
         FerniWatchStandaloneLTE: $(IOS_SENSOR_PACK)
         # Watch NSMicrophoneUsageDescription returns with Wave 3 standalone LTE capture (#5381).
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.watchkitapp
+        IOS_LIVING_CRAFT: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   FerniWatchWidgets:

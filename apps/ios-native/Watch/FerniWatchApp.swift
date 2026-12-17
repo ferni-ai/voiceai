@@ -76,16 +76,28 @@ extension PhoneLink: WCSessionDelegate {
 /// main action: Mute in a call, Talk otherwise.
 struct RemoteView: View {
     let link: PhoneLink
+    let livingCraftEnabled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(link: PhoneLink, livingCraftEnabled: Bool = Self.isLivingCraftEnabled()) {
+        self.link = link
+        self.livingCraftEnabled = livingCraftEnabled
+    }
+
+    static func isLivingCraftEnabled(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        (info?["FerniLivingCraft"] as? String) == "YES" || (info?["FerniLivingCraft"] as? Bool) == true
+    }
 
     var body: some View {
         let state = link.state
-        VStack(spacing: 6) {
-            WatchFerniOrb(phase: state.phase, muted: state.muted, reduceMotion: reduceMotion)
-                .frame(width: 44, height: 44)
-                .accessibilityHidden(true)
+        VStack(spacing: livingCraftEnabled ? 6 : 8) {
+            if livingCraftEnabled {
+                WatchFerniOrb(phase: state.phase, muted: state.muted, reduceMotion: reduceMotion)
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+            }
             Text(state.name)
-                .font(.headline.bold())
+                .font(livingCraftEnabled ? .headline.bold() : .title3.bold())
             Text(Self.line(state))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -93,7 +105,7 @@ struct RemoteView: View {
             if state.inCall {
                 HStack {
                     Button {
-                        playHaptic(.click)
+                        if livingCraftEnabled { playHaptic(.click) }
                         link.send(.mute)
                     } label: {
                         Image(systemName: state.muted ? "mic.slash.fill" : "mic.fill")
@@ -102,7 +114,7 @@ struct RemoteView: View {
                     .handGestureShortcut(.primaryAction)
                     .disabled(state.phase != .live)
                     Button(role: .destructive) {
-                        playHaptic(.stop)
+                        if livingCraftEnabled { playHaptic(.stop) }
                         link.send(.end)
                     } label: {
                         Image(systemName: "phone.down.fill")
@@ -112,7 +124,7 @@ struct RemoteView: View {
                 }
             } else {
                 Button {
-                    playHaptic(.start)
+                    if livingCraftEnabled { playHaptic(.start) }
                     link.send(.talk)
                 } label: {
                     Label("Talk", systemImage: "waveform")
