@@ -127,7 +127,9 @@ export const INTEGRATIONS: Record<string, IntegrationConfig> = {
     id: 'google_maps',
     name: 'Google Maps',
     authType: 'api_key',
-    baseUrl: 'https://maps.googleapis.com/maps/api',
+    // Filled in by integration-hub.ts, the file that calls Maps and reads its key; read the
+    // Maps config through the hub (getIntegrationHub().get('google_maps')), not from here.
+    baseUrl: '',
     rateLimits: { requests: 50, windowMs: 1000 }, // 50 QPS
     docsUrl: 'https://developers.google.com/maps/documentation',
     enabled: true,

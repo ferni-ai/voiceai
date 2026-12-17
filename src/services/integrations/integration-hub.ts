@@ -28,6 +28,15 @@ const MAPS_KEY = { legacy: MAPS_KEY_LEGACY.mapsOnly };
 
 const log = createLogger({ module: 'integration-hub' });
 
+/** Maps requests leave from this file (with googleMapsKey), so its host lives here too. */
+const GOOGLE_MAPS_BASE_URL = 'https://maps.googleapis.com/maps/api';
+
+/** INTEGRATIONS with the hub-owned Maps host filled in; every getter reads this. */
+const HUB_INTEGRATIONS: Record<string, IntegrationConfig> = {
+  ...INTEGRATIONS,
+  google_maps: { ...INTEGRATIONS.google_maps, baseUrl: GOOGLE_MAPS_BASE_URL },
+};
+
 // ============================================================================
 // INTEGRATION HUB CLASS
 // ============================================================================
@@ -43,7 +52,10 @@ export class IntegrationHub implements IntegrationRegistry {
   constructor() {
     this.oauthManager = new OAuthManager();
     this.rateLimiter = new RateLimiter();
-    log.info({ integrationCount: Object.keys(INTEGRATIONS).length }, 'Integration hub initialized');
+    log.info(
+      { integrationCount: Object.keys(HUB_INTEGRATIONS).length },
+      'Integration hub initialized'
+    );
   }
 
   // ==========================================================================
@@ -51,19 +63,19 @@ export class IntegrationHub implements IntegrationRegistry {
   // ==========================================================================
 
   get(id: string): IntegrationConfig | undefined {
-    return INTEGRATIONS[id];
+    return HUB_INTEGRATIONS[id];
   }
 
   getAll(): IntegrationConfig[] {
-    return Object.values(INTEGRATIONS);
+    return Object.values(HUB_INTEGRATIONS);
   }
 
   getEnabled(): IntegrationConfig[] {
-    return Object.values(INTEGRATIONS).filter((i) => i.enabled);
+    return Object.values(HUB_INTEGRATIONS).filter((i) => i.enabled);
   }
 
   getByAuthType(authType: AuthType): IntegrationConfig[] {
-    return Object.values(INTEGRATIONS).filter((i) => i.authType === authType);
+    return Object.values(HUB_INTEGRATIONS).filter((i) => i.authType === authType);
   }
 
   // ==========================================================================
