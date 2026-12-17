@@ -14,7 +14,7 @@ import type {
   VoiceExpression,
 } from './types.js';
 
-function pickRandom<T>(items: T[] | undefined): T | null {
+export function pickRandom<T>(items: T[] | undefined): T | null {
   if (!items?.length) return null;
   return items[Math.floor(Math.random() * items.length)] ?? null;
 }

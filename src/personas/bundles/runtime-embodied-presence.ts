@@ -3,12 +3,8 @@
  * accessors extracted from `BundleRuntimeEngine`.
  */
 
+import { pickRandom } from './runtime-expressions.js';
 import type { BundleSensoryWorld } from './types.js';
-
-function pickRandom<T>(items: T[] | undefined): T | null {
-  if (!items?.length) return null;
-  return items[Math.floor(Math.random() * items.length)] ?? null;
-}
 
 export function pickSignaturePhrase(sensoryWorld: BundleSensoryWorld | null): string | null {
   return pickRandom(sensoryWorld?.voice_fingerprint?.phrases_that_are_theirs);

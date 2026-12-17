@@ -2,12 +2,8 @@
  * Pure inner-world personality accessors extracted from `BundleRuntimeEngine`.
  */
 
+import { pickRandom } from './runtime-expressions.js';
 import type { BundleInnerWorld } from './types.js';
-
-function pickRandom<T>(items: T[] | undefined): T | null {
-  if (!items?.length) return null;
-  return items[Math.floor(Math.random() * items.length)] ?? null;
-}
 
 export function resolveSelfTalk(
   innerWorld: BundleInnerWorld | null,
