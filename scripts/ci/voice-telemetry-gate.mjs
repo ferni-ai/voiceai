@@ -37,8 +37,8 @@ export function parseWorkerTelemetryLog(rawLog) {
   let workerRecycles = 0;
 
   for (const line of String(rawLog ?? '').split('\n')) {
-    if (line.includes('WORKER_RECYCLE')) workerRecycles += 1;
     if (!line.includes('{') || line.includes('EFFECTIVE_SETTINGS')) continue;
+    if (line.includes('WORKER_RECYCLE')) workerRecycles += 1;
     const start = line.indexOf('{');
     let obj;
     try {
