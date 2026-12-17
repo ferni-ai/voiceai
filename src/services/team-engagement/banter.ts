@@ -238,7 +238,7 @@ const STOCK_PRAISE =
   /\s*<break[^>]*\/>\s*(?:(?:he|she|they)(?:'s| is| are) (?:so )?(?:wonderful|great|amazing|brilliant|great at this|perfect for this)|you'll (?:like|love) (?:him|her|them))[.!]$/i;
 
 /** HANDOFF_NO_STOCK_PRAISE: the line without a closing praise any teammate could get; specific praise stays. */
-export const withoutStockPraise = (line: string): string => line.replace(STOCK_PRAISE, '');
+const withoutStockPraise = (line: string): string => line.replace(STOCK_PRAISE, '');
 
 // Alias for clarity
 export const getSoftOpenBanter = getHandoffBanter;
