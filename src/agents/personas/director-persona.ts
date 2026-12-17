@@ -13,8 +13,8 @@
  */
 
 import { flagOn } from '../../config/env-flag.js';
-import { FINANCIAL_LEGENDS } from '../../personas/persona-ids.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { FINANCIAL_LEGENDS } from '../../personas/identity/index.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 
 export function directorPersonaAware(
   env: Record<string, string | undefined> = process.env

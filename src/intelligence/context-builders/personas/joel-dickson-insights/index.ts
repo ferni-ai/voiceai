@@ -21,7 +21,7 @@
  */
 
 import { createLogger } from '../../../../utils/safe-logger.js';
-import { isKnownId, toCanonical } from '../../../../personas/persona-ids.js';
+import { isKnownId, toCanonical } from '../../../../personas/identity/index.js';
 import {
   BuilderCategory,
   createStandardInjection,

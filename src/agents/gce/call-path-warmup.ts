@@ -170,7 +170,7 @@ export async function warmCallPath(
   // Bundle voices, before the call path's first getVoiceId would settle for the
   // hardcoded fallbacks (voice-registry.ts).
   try {
-    const { initializeVoiceRegistry } = await import('../../personas/voice-registry.js');
+    const { initializeVoiceRegistry } = await import('../../personas/identity/index.js');
     await initializeVoiceRegistry();
   } catch {
     failed++;

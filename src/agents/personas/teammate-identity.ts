@@ -22,7 +22,7 @@
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { isCoach } from '../../personas/persona-ids.js';
 import { getPersonaPronouns } from '../../personas/persona-pronouns.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 
 /**
  * The turn's identity line for `personaId`, or '' for Ferni (or with the flag off).

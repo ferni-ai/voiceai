@@ -13,10 +13,9 @@
  * Frontend real-time sync happens via API polling or websockets.
  */
 
-import { FieldValue } from 'firebase-admin/firestore';
 import { createLogger } from '../../utils/safe-logger.js';
 import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { FieldValue, getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 const log = createLogger({ module: 'CrossDeviceSync' });
 

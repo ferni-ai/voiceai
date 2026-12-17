@@ -12,7 +12,7 @@
  * @module UnifiedDelivery
  */
 
-import { getDisplayName } from '../../personas/persona-ids.js';
+import { getDisplayName } from '../../personas/identity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { resolveFirebaseProjectId } from '../../utils/firebase-admin-app.js';

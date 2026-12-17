@@ -14,7 +14,7 @@
  */
 
 import { CARTESIA_MODEL } from '../../config/voice-ids.js';
-import { getVoiceId } from '../../personas/voice-registry.js';
+import { getVoiceId } from '../../personas/identity/index.js';
 import type { VoiceAgentId, VoiceConfig } from './types.js';
 
 // ============================================================================

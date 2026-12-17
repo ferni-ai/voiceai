@@ -33,7 +33,7 @@ import { callWithPersonaVoice } from '../../../../services/voice/voice-call.js';
 import {
   getPersonaDisplayName,
   getCanonicalPersonaId,
-} from '../../../../personas/voice-registry.js';
+} from '../../../../personas/identity/index.js';
 import { recordOutcome } from '../../../../services/contacts/optimal-timing.js';
 import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
 import { getCallUserPort } from './call-user-port.js';

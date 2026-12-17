@@ -11,4 +11,4 @@ export { createResearchTools } from './research/research-tools.js';
 export { createInsightsAnalysisTools } from './research/insights-analysis.js';
 
 // Re-export voice ID retrieval from voice-registry (preferred over deprecated constants)
-export { getVoiceId, getCanonicalPersonaId } from '../../personas/voice-registry.js';
+export { getVoiceId, getCanonicalPersonaId } from '../../personas/identity/index.js';

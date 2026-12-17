@@ -13,7 +13,7 @@
  * @module agents/multi-agent/teammate-relationship
  */
 import { flagOn } from '../../config/env-flag.js';
-import { toCanonical } from '../../personas/persona-ids.js';
+import { toCanonical } from '../../personas/identity/index.js';
 import { personaName } from '../personas/said-by.js';
 import { placeholderSummaryNote } from '../../services/session/placeholder-summary.js';
 import { labelTimes, memoryTimeLabelsOn } from '../../understanding/temporal/index.js';
