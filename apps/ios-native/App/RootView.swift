@@ -55,7 +55,7 @@ struct RootView: View {
                 PendingActionSheet(store: model.pendingAction, actionID: presentation.id)
             }
             .sheet(item: $model.breathingPattern) { pattern in
-                BreathingSanctuaryView(pattern: pattern, hadCrisis: CrisisMarker.latestCallHadCrisis)
+                BreathingSanctuaryView(pattern: pattern, isCrisisActive: { CrisisMarker.latestCallHadCrisis })
             }
     }
 

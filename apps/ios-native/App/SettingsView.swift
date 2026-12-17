@@ -19,8 +19,15 @@ struct SettingsView: View {
                     NavigationLink("What Ferni remembers") { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
                     if NativeApprovalsFlag.isOn() {
                         Button("Breathe with Ferni") {
-                            if showsDone { dismiss() }
-                            model.breathingPattern = .relaxing
+                            if showsDone {
+                                dismiss()
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(350))
+                                    model.breathingPattern = .relaxing
+                                }
+                            } else {
+                                model.breathingPattern = .relaxing
+                            }
                         }
                     }
                     SoundsToggle()

@@ -388,7 +388,7 @@ final class AppModel {
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
-        pendingAction = PendingActionStore(api: api, biometric: SystemBiometricGate())
+        pendingAction = PendingActionStore(api: api)
         homeLine = HomeLineStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG

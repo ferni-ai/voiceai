@@ -1,26 +1,9 @@
 import FerniDesign
 import FerniKit
-import LocalAuthentication
 import SwiftUI
 
-/// System Face ID / Touch ID / device-passcode confirmation gate for `/p/:id` approvals.
-struct SystemBiometricGate: BiometricGate {
-    func confirm(reason: String) async -> Bool {
-        let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            return false
-        }
-        return await withCheckedContinuation { continuation in
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
-                continuation.resume(returning: success)
-            }
-        }
-    }
-}
-
 /// Native `/p/:id` Action Approval sheet (#5380, behind `IOS_NATIVE_APPROVALS`, default off).
-/// Displays exact stored fields verbatim, arms Approve after 1.5 s, and confirms with Face ID.
+/// Displays exact stored fields verbatim, arms Approve after 1.5 s, and confirms via `DeviceOwnerCheck`.
 struct PendingActionSheet: View {
     let store: PendingActionStore
     let actionID: String
@@ -34,8 +17,13 @@ struct PendingActionSheet: View {
                 case .idle, .loading:
                     ProgressView("Loading request…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .ready(let item), .submitting(let item):
-                    let busy: Bool = { if case .submitting = store.state { return true }; return false }()
+                case .ready(let item), .confirming(let item), .submitting(let item):
+                    let busy: Bool = {
+                        switch store.state {
+                        case .confirming, .submitting: return true
+                        default: return false
+                        }
+                    }()
                     ScrollView {
                         VStack(alignment: .leading, spacing: FerniSpace.rest) {
                             Text(item.kind.title)

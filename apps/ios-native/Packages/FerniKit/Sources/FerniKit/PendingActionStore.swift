@@ -11,11 +11,6 @@ public enum NativeApprovalsFlag: Sendable {
     }
 }
 
-/// Abstracts biometric confirmation (Face ID / Touch ID / device passcode) for testability.
-public protocol BiometricGate: Sendable {
-    func confirm(reason: String) async -> Bool
-}
-
 /// Pending action returned by `GET /api/pending-actions/:id` (matching `apps/web/src/ui/approve-page.ui.ts`).
 public struct PendingActionItem: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
@@ -61,8 +56,9 @@ public struct PendingActionItem: Equatable, Sendable {
 /// - Validates strict 43-char base64url action IDs from Universal Links (`https://app.ferni.ai/p/:id`)
 ///   or `ferniapp://approve/:id`.
 /// - Fetches exact stored fields (`GET /api/pending-actions/:id`).
-/// - Enforces `approveArmSeconds` (1.5 s) anti-accidental-tap arming and biometric confirmation before
-///   sending `POST /api/pending-actions/:id/decision` with `{ decision, actionHash }`.
+/// - Enforces `approveArmSeconds` (1.5 s) anti-accidental-tap arming, biometric confirmation via the
+///   shared `DeviceOwnerCheck` (`MemoryLock.swift`), post-biometric expiry re-check, re-entrancy lock,
+///   and generation-isolated `reset()` before sending `POST /api/pending-actions/:id/decision`.
 @MainActor
 @Observable
 public final class PendingActionStore {
@@ -72,6 +68,7 @@ public final class PendingActionStore {
         case idle
         case loading
         case ready(PendingActionItem)
+        case confirming(PendingActionItem)
         case submitting(PendingActionItem)
         case completed(String)
         case failed(String)
@@ -84,11 +81,18 @@ public final class PendingActionStore {
     public private(set) var shownAt: Date?
 
     @ObservationIgnored private let api: FerniAPI
-    @ObservationIgnored private let biometric: any BiometricGate
+    @ObservationIgnored private let ownerCheck: any DeviceOwnerCheck
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private var generation = 0
 
-    public init(api: FerniAPI, biometric: any BiometricGate) {
+    public init(
+        api: FerniAPI,
+        ownerCheck: any DeviceOwnerCheck = LocalOwnerCheck(),
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
         self.api = api
-        self.biometric = biometric
+        self.ownerCheck = ownerCheck
+        self.now = now
     }
 
     nonisolated public static func isValidActionID(_ raw: String) -> Bool {
@@ -114,12 +118,14 @@ public final class PendingActionStore {
         return nil
     }
 
-    public func isApproveArmed(now: Date = Date()) -> Bool {
+    public func isApproveArmed(at date: Date? = nil) -> Bool {
         guard let shownAt else { return false }
-        return now.timeIntervalSince(shownAt) >= Self.approveArmSeconds
+        return (date ?? now()).timeIntervalSince(shownAt) >= Self.approveArmSeconds
     }
 
-    public func load(actionID: String, now: Date = Date()) async {
+    public func load(actionID: String) async {
+        generation += 1
+        let asked = generation
         guard Self.isValidActionID(actionID) else {
             state = .failed("That approval link isn't valid.")
             return
@@ -128,6 +134,7 @@ public final class PendingActionStore {
         shownAt = nil
         do {
             let data = try await api.data("/api/pending-actions/\(actionID)")
+            guard asked == generation else { return }
             guard let item = Self.parseItem(data) else {
                 state = .failed("Couldn't read that request.")
                 return
@@ -136,34 +143,49 @@ public final class PendingActionStore {
                 state = .completed("This request has already been answered.")
                 return
             }
-            if now > item.expiresAt {
+            let currentTime = now()
+            if currentTime > item.expiresAt {
                 state = .failed("This approval request has expired.")
                 return
             }
-            shownAt = now
+            shownAt = currentTime
             state = .ready(item)
         } catch FerniAPIError.status(404) {
+            guard asked == generation else { return }
             state = .failed("This approval request wasn't found.")
         } catch FerniAPIError.status(410) {
+            guard asked == generation else { return }
             state = .failed("This approval request has expired.")
         } catch {
+            guard asked == generation else { return }
             state = .failed("Couldn't load this request right now. Try again in a moment.")
         }
     }
 
-    public func decide(_ decision: Decision, now: Date = Date()) async {
+    public func decide(_ decision: Decision) async {
         guard case .ready(let item) = state else { return }
-        guard now <= item.expiresAt else {
+        let asked = generation
+        let preCheckNow = now()
+        guard preCheckNow <= item.expiresAt else {
             state = .failed("This approval request has expired.")
             return
         }
         if decision == .approve {
-            guard isApproveArmed(now: now) else { return }
-            let confirmed = await biometric.confirm(reason: "Confirm \(item.kind.title.lowercased()) for Ferni")
-            guard confirmed else { return }
-            guard case .ready(let current) = state,
+            guard isApproveArmed(at: preCheckNow) else { return }
+            state = .confirming(item)
+            let confirmed = await ownerCheck.confirm(reason: "Confirm \(item.kind.title.lowercased()) for Ferni")
+            guard asked == generation else { return }
+            guard confirmed else {
+                state = .ready(item)
+                return
+            }
+            guard case .confirming(let current) = state,
                   current.id == item.id,
                   current.actionHash == item.actionHash else { return }
+            guard now() <= current.expiresAt else {
+                state = .failed("This approval request has expired.")
+                return
+            }
         }
         state = .submitting(item)
         struct Body: Encodable, Sendable { let decision, actionHash: String }
@@ -173,23 +195,33 @@ public final class PendingActionStore {
                 method: "POST",
                 json: Body(decision: decision.rawValue, actionHash: item.actionHash)
             )
+            guard asked == generation else { return }
             state = .completed(decision == .approve ? "Approved. Ferni will take it from here." : "Declined. Nothing was sent.")
+        } catch FerniAPIError.status(401) {
+            guard asked == generation else { return }
+            state = .failed("Please sign in again to confirm this action.")
         } catch FerniAPIError.status(410) {
+            guard asked == generation else { return }
             state = .failed("This approval request has expired.")
         } catch FerniAPIError.status(409) {
+            guard asked == generation else { return }
             state = .failed("This request changed before you confirmed it.")
         } catch FerniAPIError.status(403) {
+            guard asked == generation else { return }
             state = .failed(item.moneyMoving
                 ? "This purchase requires passkey verification on the web."
                 : "You can't approve this request right now.")
         } catch FerniAPIError.status(404) {
+            guard asked == generation else { return }
             state = .failed("This approval request wasn't found.")
         } catch {
+            guard asked == generation else { return }
             state = .failed("Couldn't send your answer right now.")
         }
     }
 
     public func reset() {
+        generation += 1
         state = .idle
         shownAt = nil
     }
