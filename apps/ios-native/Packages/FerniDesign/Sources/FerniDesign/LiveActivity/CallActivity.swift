@@ -78,3 +78,12 @@ public enum CallActivityState: String, Codable, Hashable, Sendable {
         !muted && (self == .speaking || self == .thinking)
     }
 }
+
+/// Mirror of `IOS_LIVING_CRAFT` for `FerniLive` (off by default). Reads `FerniLivingCraft` from Info.plist.
+public enum CallActivityPresenceFlag: Sendable {
+    public static let infoKey = "FerniLivingCraft"
+
+    public static func isOn(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        (info?[infoKey] as? String) == "YES" || (info?[infoKey] as? Bool) == true
+    }
+}

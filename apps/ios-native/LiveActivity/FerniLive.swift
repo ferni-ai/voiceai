@@ -15,44 +15,56 @@ struct FerniLiveBundle: WidgetBundle {
 /// The call while the phone is locked or you're in another app: who, what
 /// they're doing, how long, and End. System animations only.
 struct CallLiveActivity: Widget {
-    static func isLivingCraftEnabled(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
-        (info?["FerniLivingCraft"] as? String) == "YES" || (info?["FerniLivingCraft"] as? Bool) == true
-    }
+    private var craftOn: Bool { CallActivityPresenceFlag.isOn() }
 
     var body: some WidgetConfiguration {
-        let craftOn = Self.isLivingCraftEnabled()
         ActivityConfiguration(for: CallActivityAttributes.self) { context in
-            let persona = WindowPersona(personaId: context.state.personaID)
-            HStack(spacing: 12) {
-                portrait(context.state).frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(context.state.state.words(context.state.personaName)).font(.headline)
-                        if craftOn && context.state.state.hasControls {
-                            presenceIcon(context.state, persona: persona)
-                                .font(.caption.weight(.semibold))
+            if craftOn {
+                let persona = WindowPersona(personaId: context.state.personaID)
+                HStack(spacing: 12) {
+                    portrait(context.state).frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(context.state.state.words(context.state.personaName)).font(.headline)
+                            if context.state.state.hasControls {
+                                presenceIcon(context.state, persona: persona)
+                                    .font(.caption.weight(.semibold))
+                            }
                         }
+                        duration(context.attributes)
                     }
-                    duration(context.attributes)
+                    Spacer()
+                    if context.state.state.hasControls {
+                        muteButton(context.state.muted)
+                        endButton
+                    }
                 }
-                Spacer()
-                if context.state.state.hasControls {
-                    muteButton(context.state.muted)
-                    endButton
-                }
-            }
-            .padding()
-            .background {
-                if craftOn {
+                .padding()
+                .background(
                     RadialGradient(
                         colors: [persona.primaryColor.opacity(0.14), .clear],
                         center: .leading,
                         startRadius: 8,
                         endRadius: 220
                     )
+                )
+                .activityBackgroundTint(FerniColor.background)
+            } else {
+                HStack(spacing: 12) {
+                    portrait(context.state).frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.state.state.words(context.state.personaName)).font(.headline)
+                        duration(context.attributes)
+                    }
+                    Spacer()
+                    if context.state.state.hasControls {
+                        muteButton(context.state.muted)
+                        endButton
+                    }
                 }
+                .padding()
+                .activityBackgroundTint(FerniColor.background)
             }
-            .activityBackgroundTint(FerniColor.background)
         } dynamicIsland: { context in
             let persona = WindowPersona(personaId: context.state.personaID)
             return DynamicIsland {
@@ -97,8 +109,9 @@ struct CallLiveActivity: Widget {
     }
 
     private func presenceIcon(_ state: CallActivityAttributes.ContentState, persona: WindowPersona) -> some View {
-        Image(systemName: state.state.statusSymbol(muted: state.muted))
-            .foregroundStyle(state.muted ? Color.secondary : persona.primaryColor)
+        let mutedLive = state.muted && state.state.hasControls
+        return Image(systemName: state.state.statusSymbol(muted: state.muted))
+            .foregroundStyle(mutedLive ? Color.secondary : persona.primaryColor)
             .symbolEffect(.variableColor.iterative, isActive: state.state.animatesPresence(muted: state.muted))
             .contentTransition(.symbolEffect(.replace))
             .accessibilityHidden(true)
