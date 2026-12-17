@@ -894,3 +894,30 @@ export declare class NapiEmbeddingCache {
   /** Get cache statistics */
   stats(): NapiCacheStats
 }
+export interface NativeVapStepInput {
+  callerActivity: number
+  agentActivity: number
+  terminalF0SlopeHzPerS: number
+  energyTrendDbPerS: number
+  finalSyllableLengthening: number
+  hasTrailingInhale: boolean
+  headGestureThinking?: boolean
+  headGestureShake?: boolean
+}
+export interface NativeVapProjection {
+  pNowCaller: number
+  pFutureCaller: number
+  pShift: number
+  pHold: number
+  pBackchannel: number
+  pInterrupt: number
+  speculativeTrigger: boolean
+  backchannelTrigger: boolean
+  entropy: number
+  usingOnnx: boolean
+}
+export declare class NativeVapEngine {
+  constructor(speculativeThreshold?: number | undefined | null, backchannelThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
+  step20Ms(input: NativeVapStepInput): NativeVapProjection
+  reset(): void
+}

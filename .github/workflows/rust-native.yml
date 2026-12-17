@@ -283,6 +283,14 @@ jobs:
               throw new Error('Invalid @ferni/perf library info');
             }
 
+            // NativeVapEngine is listed by hand in index.js: it must construct and answer
+            const vap = new perf.NativeVapEngine();
+            const v = vap.step20Ms({ callerActivity: 0.9, agentActivity: 0, terminalF0SlopeHzPerS: -30, energyTrendDbPerS: -6, finalSyllableLengthening: 1.4, hasTrailingInhale: false });
+            if (typeof v.pShift !== 'number' || typeof v.pHold !== 'number' || typeof v.speculativeTrigger !== 'boolean' || v.usingOnnx !== false) {
+              throw new Error('@ferni/perf NativeVapEngine: bad projection ' + JSON.stringify(v));
+            }
+            vap.reset();
+
             console.log('✅ @ferni/perf verified:', info.version, 'SIMD:', info.simdAvailable);
           "
 

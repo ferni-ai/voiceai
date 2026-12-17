@@ -41,6 +41,11 @@ pub mod lfm2;
 pub mod voice_biomarkers;
 // Post-TTS audio humanization DSP pipeline (breath injection, prosody, emotion coloring, fillers, texture, pacing)
 pub mod humanization;
+// 50 Hz dual-channel Voice Activity Projection (256 futures)
+pub mod vap_engine;
+
+#[cfg(feature = "napi")]
+pub use vap_engine::*;
 
 // Re-export ONNX router for FTIS V3 (CPU fallback)
 #[cfg(feature = "napi")]
