@@ -19,7 +19,8 @@ const read = (path: string): string => readFileSync(resolve(__dirname, '../../..
 describe('lid colour', () => {
   it('inline-styles.css fills the caps with the page colour, in every theme', () => {
     const css = read('src/styles/inline-styles.css');
-    const rule = /\.avatar-lid-overlay \.lid-top,\s*\.avatar-lid-overlay \.lid-bottom \{([^}]*)\}/.exec(css);
+    const rule =
+      /\.avatar-lid-overlay \.lid-top,\s*\.avatar-lid-overlay \.lid-bottom \{([^}]*)\}/.exec(css);
     expect(rule?.[1]).toMatch(/fill:\s*var\(--color-background-primary\b/);
     // No theme paints its own cap colour on top of the cutout
     expect(css).not.toMatch(/\[data-theme='midnight'\] \.avatar-lid-overlay[^{]*\{[^}]*fill:/);
@@ -32,7 +33,9 @@ describe('lid colour', () => {
 
   it('the lid paths fall back to the zen page colour without the stylesheet', () => {
     const src = read('src/ui/ferni-expressions.ui.ts');
-    const fills = [...src.matchAll(/<path class="lid-(?:top|bottom)"[^>]*\sfill="([^"]*)"/g)].map((m) => m[1]);
+    const fills = [...src.matchAll(/<path class="lid-(?:top|bottom)"[^>]*\sfill="([^"]*)"/g)].map(
+      (m) => m[1]
+    );
     expect(fills).toEqual(['#faf8f5', '#faf8f5']);
   });
 
@@ -41,7 +44,9 @@ describe('lid colour', () => {
       read('src/ui/ferni-expressions.ui.ts')
     )?.[1];
     expect(injected).toBeDefined();
-    const lidRules = [...(injected ?? '').matchAll(/([^{}]*\.lid-(?:top|bottom)[^{}]*)\{([^}]*)\}/g)];
+    const lidRules = [
+      ...(injected ?? '').matchAll(/([^{}]*\.lid-(?:top|bottom)[^{}]*)\{([^}]*)\}/g),
+    ];
     expect(lidRules.length).toBeGreaterThan(0); // the reduced-motion rule still names them
     for (const [, , body] of lidRules) expect(body).not.toMatch(/\bfill\s*:/);
   });
