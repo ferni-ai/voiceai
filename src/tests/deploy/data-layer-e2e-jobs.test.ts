@@ -7,7 +7,8 @@
  * read `vars.X` the way GitHub does (#3378's queue group failed when it could not).
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadPolicy, POLICY_PATH } from '../../../scripts/ci/autonomy-lanes.js';
@@ -97,6 +98,42 @@ describe('Emulator Tests on pull requests follow the data-layer change filter', 
     );
     expect(YML).toContain('include: ${{ steps.crisis-paths.outputs.include }}');
     expect(YML).toContain('crisis: ${{ steps.crisis.outputs.matched }}');
+  });
+
+  it('fails closed: a missing policy, a node failure or empty output each match every path', () => {
+    expect(crisisLaneInclude(join(ROOT, 'no-such-policy.json'))).toBe('.');
+    const step =
+      /- name: Which paths are in the crisis lane\?\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n)+)/.exec(
+        YML
+      )?.[1];
+    if (!step) throw new Error('crisis-paths step not found');
+    const dir = mkdtempSync(join(tmpdir(), 'crisis-paths-'));
+    try {
+      // A stand-in `node`: exits 1, or prints nothing. pr-changes then greps the PR's files with the include.
+      for (const [name, fake] of [
+        ['exit 1', 'echo "^x$"; exit 1'],
+        ['empty output', 'exit 0'],
+      ]) {
+        writeFileSync(join(dir, 'node'), `#!/bin/sh\n${fake}\n`, { mode: 0o755 });
+        const out = join(dir, 'out');
+        writeFileSync(out, '');
+        execFileSync('bash', ['-c', step.replace(/^ {10}/gm, '')], {
+          env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: out },
+          stdio: 'ignore',
+        });
+        const include = /^include=(.*)$/m.exec(readFileSync(out, 'utf8'))?.[1];
+        expect(include, name).toBe('.');
+        // pr-changes' match: any changed file, crisis-lane or not, sets matched=true.
+        expect(
+          execFileSync('grep', ['-E', '--', include ?? ''], {
+            input: 'docs/readme.md\n',
+          }).toString(),
+          name
+        ).toBe('docs/readme.md\n');
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('every crisis-lane path matches the crisis filter, and some miss the data-layer list', () => {
