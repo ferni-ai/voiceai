@@ -10,7 +10,7 @@
  * @module services/workflows/action-executor
  */
 
-import { createLogger } from '../../utils/safe-logger.js';
+import { createLogger, lengthsOf } from '../../utils/safe-logger.js';
 import type { WorkflowAction } from '../stores/workflow-store.js';
 
 const log = createLogger({ module: 'action-executor' });
@@ -79,6 +79,7 @@ export async function executeAction(
 ): Promise<ExecutionResult> {
   const { userId, variables } = context;
   const params = interpolateParams(action.params, variables);
+  const { messageLength, queryLength } = lengthsOf(params);
 
   try {
     switch (action.type) {
@@ -96,7 +97,7 @@ export async function executeAction(
           priority: 'normal',
         });
         const sent = result.some((r) => r.success);
-        log.info({ userId, sent, message: params.message }, '💬 Speak message sent');
+        log.info({ userId, sent, messageLength }, '💬 Speak message sent');
         return { success: sent, output: { spoken: sent, message: params.message } };
       }
 
@@ -167,7 +168,7 @@ export async function executeAction(
               body: String(params.message),
               priority: 'high',
             });
-            log.info({ userId, message: params.message }, '⏰ Reminder sent immediately');
+            log.info({ userId, messageLength }, '⏰ Reminder sent immediately');
             return { success: true, output: { created: true, sentImmediately: true } };
           }
         }
@@ -184,7 +185,7 @@ export async function executeAction(
           const query = String(params.query || params.genre || params.playlist || 'relaxing music');
           const room = String(params.room || params.device || 'default');
           const result = await playInRoom(userId, room, { query });
-          log.info({ userId, query, room, success: result.success }, '🎵 Music played');
+          log.info({ userId, queryLength, room, success: result.success }, '🎵 Music played');
           return {
             success: result.success,
             output: { playing: result.success, query, room },
@@ -258,7 +259,7 @@ export async function executeAction(
             return { success: false, error: String(error) };
           }
         }
-        log.info({ userId, integration: params.integration, query: params.query }, 'Custom action');
+        log.info({ userId, integration: params.integration, queryLength }, 'Custom action');
         return { success: true, output: { executed: true, params } };
       }
 

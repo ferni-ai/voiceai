@@ -366,29 +366,26 @@ async function execute(
   <Say voice="Polly.Matthew">Hi! This is a message from Ferni. ${message.replace(/"/g, '&quot;')}. Take care!</Say>
 </Response>`;
 
-      const response = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
+      const { initiateGatedTwilioCall } =
+        await import('../../../services/outreach/delivery/index.js');
+      const callRes = await initiateGatedTwilioCall(
         {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            To: e164Number,
-            From: fromNumber,
-            Twiml: twiml,
-          }),
-          signal: AbortSignal.timeout(15000),
-        }
+          to: e164Number,
+          twiml,
+          timeoutMs: 15000,
+          credentials: { accountSid, authToken, phoneNumber: fromNumber },
+          userId,
+        },
+        { toolId: 'makePhoneCall' }
       );
 
-      if (response.ok) {
-        const data = (await response.json()) as { sid?: string };
-        log.info({ callSid: data.sid }, '📞 Call initiated successfully');
+      if (callRes.ok) {
+        log.info({ callSid: callRes.sid }, '📞 Call initiated successfully');
         return `Done! I'm calling now. They'll hear: "${message}"`;
+      } else if (callRes.blocked && callRes.error) {
+        return callRes.error;
       } else {
-        log.error({ status: response.status }, 'Twilio call error'); // its body names the number
+        log.error({ status: callRes.status }, 'Twilio call error'); // its body names the number
         return `I had trouble making that call. Want me to send a text instead?`;
       }
     } catch (err) {

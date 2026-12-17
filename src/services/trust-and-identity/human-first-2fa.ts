@@ -20,7 +20,7 @@
 import { getProfileStore } from '../../memory/profile-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { UserProfile } from '../../types/user-profile.js';
-import { sendVerificationCode, isTwilioConfigured } from '../twilio-sms.js';
+import { isTwilioSmsConfigured, sendGatedVerificationCode } from '../gated-outbound.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 
 const log = getLogger().child({ module: 'HumanFirst2FA' });
@@ -839,9 +839,9 @@ export async function initiatePhoneVerification(
 
   log.info({ userId, phone: phoneNumber.slice(-4) }, '📲 Phone verification initiated');
 
-  // Send SMS via Twilio
-  if (isTwilioConfigured()) {
-    const messageSid = await sendVerificationCode(phoneNumber, code);
+  // Send SMS via ActionGate-wrapped Twilio gateway
+  if (await isTwilioSmsConfigured()) {
+    const messageSid = await sendGatedVerificationCode(phoneNumber, code, userId);
     if (!messageSid) {
       log.error({ userId }, 'Failed to send verification SMS');
       return {

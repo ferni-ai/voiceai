@@ -16,6 +16,7 @@ import { llm } from '@livekit/agents';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 
 // Import podcast services
 import {
@@ -89,7 +90,7 @@ const searchPodcastsTool: ToolDefinition = {
           .describe('Maximum number of results (default: 5)'),
       }),
       execute: async ({ query, limit = 5 }) => {
-        log.info({ query, limit }, 'Searching podcasts');
+        log.info({ ...lengthsOf({ query }), limit }, 'Searching podcasts');
 
         try {
           const result = await searchPodcasts(query, limit);
@@ -100,7 +101,7 @@ const searchPodcastsTool: ToolDefinition = {
 
           return formatPodcastList(result.shows, limit);
         } catch (error) {
-          log.error({ error: String(error), query }, 'Podcast search failed');
+          log.error({ error: String(error), ...lengthsOf({ query }) }, 'Podcast search failed');
           return "Sorry, I couldn't search for podcasts right now. Try again in a moment?";
         }
       },
@@ -135,7 +136,10 @@ const getPodcastRecommendationsTool: ToolDefinition = {
           .describe('Maximum number of results (default: 5)'),
       }),
       execute: async ({ interests, mood, limit = 5 }) => {
-        log.info({ interests, mood, limit }, 'Getting podcast recommendations');
+        log.info(
+          { interestCount: interests.length, ...lengthsOf({ mood }), limit },
+          'Getting podcast recommendations'
+        );
 
         try {
           const result = await getPodcastRecommendations(interests, mood, limit);
@@ -151,7 +155,10 @@ const getPodcastRecommendationsTool: ToolDefinition = {
 
           return `${intro}\n${formatPodcastList(result.shows, limit)}`;
         } catch (error) {
-          log.error({ error: String(error), interests }, 'Podcast recommendations failed');
+          log.error(
+            { error: String(error), interestCount: interests.length },
+            'Podcast recommendations failed'
+          );
           return "Sorry, I couldn't get recommendations right now. Try again?";
         }
       },
@@ -225,7 +232,7 @@ const getTopPodcastsTool: ToolDefinition = {
           .describe('Maximum number of results (default: 5)'),
       }),
       execute: async ({ genre, limit = 5 }) => {
-        log.info({ genre, limit }, 'Getting top podcasts');
+        log.info({ ...lengthsOf({ genre }), limit }, 'Getting top podcasts');
 
         try {
           const result = await getTopPodcasts(genre, limit);
@@ -239,7 +246,7 @@ const getTopPodcastsTool: ToolDefinition = {
           const intro = genre ? `Popular ${genre} podcasts:` : 'Popular podcasts right now:';
           return `${intro}\n${formatPodcastList(result.shows, limit)}`;
         } catch (error) {
-          log.error({ error: String(error), genre }, 'Top podcasts fetch failed');
+          log.error({ error: String(error), ...lengthsOf({ genre }) }, 'Top podcasts fetch failed');
           return "Sorry, I couldn't get trending podcasts. Try again?";
         }
       },
