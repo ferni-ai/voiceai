@@ -957,11 +957,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/career/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/tools/domains/communication/communication-coaching.ts": {
     "no-useless-assignment": {
       "count": 2
