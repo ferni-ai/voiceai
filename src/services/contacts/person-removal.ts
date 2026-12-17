@@ -30,7 +30,7 @@ import { getFirestoreDatabase } from '../../config/environment.js';
 const log = createLogger({ module: 'person-removal' });
 const CANONICAL_FACT_V2 = 2;
 /** Docs a removal reads per memory collection before it stops and reports itself incomplete */
-export const PERSON_SCAN_CAP = 20_000;
+const PERSON_SCAN_CAP = 20_000;
 const SCAN_PAGE = 500;
 
 let db: Promise<Firestore> | null = null;
