@@ -71,7 +71,7 @@ import {
   FEEDBACK_PROMPT_DELAY_MS,
   EARLY_ACK_CLEANUP_MS,
 } from '../../config/timeouts.js';
-import { IDLE_TIMEOUT, SILENCE_THRESHOLDS } from '../shared/constants.js';
+import { SILENCE_THRESHOLDS } from '../shared/constants.js';
 import {
   clearPendingLowPriorityResponse,
   hasActiveResponsePending,
@@ -102,8 +102,7 @@ import {
 } from '../shared/performance/dynamics-learner.js';
 // 5D: Continuous prosody stream for rolling window updates
 import { getContinuousProsodyStream } from '../../intelligence/context-builders/continuous-prosody.js';
-import { cueSay } from '../../speech/direction/index.js';
-import { IDLE_CHECKIN_CUE } from './idle-checkin-cue.js';
+import { createIdleTimeoutController } from './session-idle-timeout.js';
 import { silenceResponseInstructions } from './character-silence.js';
 import { silenceResponseBlocked } from './silence-response-blockers.js';
 import { quietPresenceFor } from './quiet-presence.js';
@@ -289,115 +288,18 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
     diag.state('🚨 [EMPTY_RESPONSE_WATCHDOG] Awaiting silence handler for recovery');
   }
 
-  // Idle timeout tracking - auto-disconnect after extended silence
-  let idleTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
-  let idleWarningTimer: ReturnType<typeof setTimeout> | null = null;
-  // The disconnect after the goodbye line; the caller speaking or the call ending cancels it
-  let idleDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  let isDisconnectingDueToIdle = false;
-  let handlersCleared = false;
+  // Idle timeout: a check-in after a long silence, then a goodbye and a hang-up (session-idle-timeout.ts)
+  const idle = createIdleTimeoutController({
+    sessionId,
+    onIdleTimeout,
+    takeQuietCheck: () => quiet?.takeCheck() !== false,
+    onDebugError: (error, message) => getLogger().debug({ error }, message),
+  });
+  session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (event) => {
+    if (event.isFinal) idle.onTranscript(event.transcript);
+  });
 
   // Backchannel timing - see config/timeouts.ts
-
-  // ============================================================
-  // IDLE TIMEOUT HELPER - Auto-disconnect after extended silence
-  // ============================================================
-  /**
-   * Start or reset the idle timeout timers.
-   * Called when user stops speaking to track extended silence.
-   */
-  const startIdleTimeout = () => {
-    // Don't start idle timeout if no callback provided
-    if (!onIdleTimeout) return;
-
-    // Don't restart if we're already disconnecting
-    if (isDisconnectingDueToIdle) return;
-
-    // Clear existing timers
-    if (idleWarningTimer) {
-      clearTimeout(idleWarningTimer);
-      idleWarningTimer = null;
-    }
-    if (idleTimeoutTimer) {
-      clearTimeout(idleTimeoutTimer);
-      idleTimeoutTimer = null;
-    }
-
-    // Warning timer: gentle check-in at 90 seconds
-    idleWarningTimer = setTimeout(() => {
-      if (isDisconnectingDueToIdle || quiet?.takeCheck() === false) return;
-
-      diag.state('⏰ Idle warning triggered', {
-        threshold: IDLE_TIMEOUT.WARNING_THRESHOLD_SECONDS,
-      });
-
-      // Gentle check-in, in the character's own words
-      try {
-        cueSay(sessionId, IDLE_CHECKIN_CUE, { allowInterruptions: true });
-      } catch (e) {
-        getLogger().debug({ error: e }, 'Failed to say idle warning');
-      }
-    }, IDLE_TIMEOUT.WARNING_THRESHOLD_SECONDS * 1000);
-
-    // Disconnect timer: goodbye and disconnect at 120 seconds
-    idleTimeoutTimer = setTimeout(() => {
-      if (isDisconnectingDueToIdle) return;
-
-      isDisconnectingDueToIdle = true;
-      diag.state('⏰ Idle timeout triggered - disconnecting', {
-        threshold: IDLE_TIMEOUT.DISCONNECT_THRESHOLD_SECONDS,
-      });
-
-      // Say goodbye, then trigger disconnect
-      try {
-        cueSay(
-          sessionId,
-          {
-            moment: 'idle_goodbye',
-            direction:
-              "They've been quiet a long time and you're ending the call for now. Say a short, warm goodbye that makes it easy to come back. No guilt.",
-            fallback: "Looks like you might be busy. I'll be here whenever you're ready to chat again. Take care!",
-            urgency: 'now',
-          },
-          { allowInterruptions: false }
-        );
-
-        // Give time for TTS to complete, then disconnect, unless the caller spoke or the call ended
-        idleDisconnectTimer = setTimeout(() => {
-          idleDisconnectTimer = null;
-          if (!isDisconnectingDueToIdle || handlersCleared) return;
-          if (onIdleTimeout) {
-            onIdleTimeout();
-          }
-        }, IDLE_TIMEOUT.DISCONNECT_DELAY_MS);
-      } catch (e) {
-        getLogger().debug({ error: e }, 'Failed to say idle goodbye');
-        // Still disconnect even if speech fails
-        if (onIdleTimeout) {
-          onIdleTimeout();
-        }
-      }
-    }, IDLE_TIMEOUT.DISCONNECT_THRESHOLD_SECONDS * 1000);
-  };
-
-  /**
-   * Clear idle timeout timers - called when user speaks
-   */
-  const clearIdleTimeout = () => {
-    if (idleWarningTimer) {
-      clearTimeout(idleWarningTimer);
-      idleWarningTimer = null;
-    }
-    if (idleTimeoutTimer) {
-      clearTimeout(idleTimeoutTimer);
-      idleTimeoutTimer = null;
-    }
-    if (idleDisconnectTimer) {
-      clearTimeout(idleDisconnectTimer);
-      idleDisconnectTimer = null;
-    }
-    isDisconnectingDueToIdle = false;
-  };
 
   // 5D: Start continuous prosody stream for rolling window updates
   const prosodyStream = getContinuousProsodyStream();
@@ -909,8 +811,8 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
       lastSilenceResponseAt = 0;
       presenceCap.callerSpoke();
 
-      // Clear idle timeout - user is active
-      clearIdleTimeout();
+      // The caller is active; after an idle goodbye this only pauses the hang-up
+      idle.onSpeaking();
 
       // Clear early-ack timer - user is speaking again
       // This prevents "conversation_already_has_active_response" errors from OpenAI
@@ -1262,7 +1164,7 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
 
       // Start idle timeout - will warn then disconnect after extended silence
       // Only starts timer if onIdleTimeout callback is provided
-      startIdleTimeout();
+      idle.start();
 
       // Track negative backchannel reaction if user went silent after our backchannel
       if (pendingBackchannelReaction && Date.now() - lastBackchannelAt > SILENCE_FOR_BACKCHANNEL_MS) {
@@ -1589,8 +1491,7 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
       feedbackPromptTimer = null;
     }
     feedbackTriggerEngine.clearState(sessionId);
-    handlersCleared = true;
-    clearIdleTimeout();
+    idle.stop();
     presenceCap.stop();
     // 🚨 EMPTY RESPONSE WATCHDOG: Clear timer
     emptyResponseWatchdog.reset();
