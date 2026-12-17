@@ -26,6 +26,8 @@ export const TELEMETRY_LIMITS = {
   maxWorkerRssMb: 1800,
   maxWorkerRecycles: 0,
   maxBcSteppedOnRate: 0.25,
+  maxInterruptStopP50Ms: 800,
+  minBackchannelSurvivalRate: 0.9,
 };
 
 /** Parse worker NDJSON log text into structured voice runtime metrics. */
@@ -209,6 +211,20 @@ export function evaluateVoiceTelemetryGate({
         failures.push(`bcSteppedOnRate=${bcSteppedOn.toFixed(2)} exceeds ${limits.maxBcSteppedOnRate}`);
       }
     }
+    const stopP50 = score.talkOver?.interruptStopMs?.p50 ?? null;
+    if (typeof stopP50 === 'number' && Number(score.talkOver?.interrupts ?? 0) > 0) {
+      const stopOk = stopP50 <= limits.maxInterruptStopP50Ms;
+      checks.push({ name: 'duplex_interrupt_stop_p50_ms', ok: stopOk, value: stopP50, threshold: `<= ${limits.maxInterruptStopP50Ms} ms` });
+      if (!stopOk) failures.push(`interruptStopMs.p50=${stopP50} ms exceeds ${limits.maxInterruptStopP50Ms} ms`);
+    }
+    const bcTotal = Number(score.talkOver?.backchannels ?? 0);
+    if (bcTotal > 0) {
+      const survived = bcTotal - Number(score.talkOver?.backchannelStoppedAgent ?? 0);
+      const survRate = Number((survived / bcTotal).toFixed(2));
+      const survOk = survRate >= limits.minBackchannelSurvivalRate;
+      checks.push({ name: 'duplex_backchannel_survival_rate', ok: survOk, value: survRate, threshold: `>= ${limits.minBackchannelSurvivalRate}` });
+      if (!survOk) failures.push(`backchannelSurvivalRate=${survRate} below ${limits.minBackchannelSurvivalRate}`);
+    }
   }
 
   return {
@@ -223,6 +239,7 @@ export function evaluateVoiceTelemetryGate({
       peakWorkerRssMb: telemetry.peakWorkerRssMb,
       workerRecycles: telemetry.workerRecycles,
       replyDelayP50Ms: score?.replyDelayMs?.p50 ?? null,
+      interruptStopP50Ms: score?.talkOver?.interruptStopMs?.p50 ?? null,
       compositeScore: score?.temporalPhysics?.compositeScore ?? null,
     },
   };

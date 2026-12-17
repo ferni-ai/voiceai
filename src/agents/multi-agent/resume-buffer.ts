@@ -8,6 +8,7 @@
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { flagOn } from '../../config/env-flag.js';
+import { duplexFastYieldOn } from './duplex-fast-yield.js';
 import {
   deferStateFlipWhilePlayingThrough,
   setPlayingThrough,
@@ -392,9 +393,9 @@ export class ResumeBufferOutput extends voice.AudioOutput {
 
   clearBuffer(): void {
     // A real interruption: the paused reply is cut, nothing to bring back.
-    if (this.deferred) {
+    if (this.deferred || (!this.paused && duplexFastYieldOn())) {
       // A held pause lands first, as on main, so BARGE_IN_FAST_STOP clears the queued audio too.
-      this.endDeferral('interrupted');
+      if (this.deferred) this.endDeferral('interrupted');
       this.pauseNow();
     }
     this.stopRearm();

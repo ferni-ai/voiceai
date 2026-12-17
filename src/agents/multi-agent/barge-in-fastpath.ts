@@ -26,6 +26,7 @@ import { withoutTag } from '../group-conversation/turn-label.js';
 import type { OverlapArbiterDecision, OverlapSignal } from '../../speech/turn-taking/index.js';
 import { createAcousticOverlapBridge } from './barge-in-acoustic.js';
 import type { SoftPause } from './barge-in-soft-pause.js';
+import { fastYieldMinWords } from './duplex-fast-yield.js';
 
 /** Words that on their own signal "go on", not "stop". */
 const BACKCHANNEL_WORDS = new Set([
@@ -200,7 +201,9 @@ function handleLegacyTranscript(p: {
   }
   const justResumed =
     p.resumedAt !== undefined && Date.now() - p.resumedAt < POST_RESUME_BACKSTOP_MS;
-  const minWords = justResumed ? POST_RESUME_MIN_WORDS : MIN_INTERRUPT_WORDS;
+  const baseMinWords = justResumed ? POST_RESUME_MIN_WORDS : MIN_INTERRUPT_WORDS;
+  const transcriptWords = words(p.transcript);
+  const minWords = fastYieldMinWords(transcriptWords, baseMinWords);
   if (
     !shouldInterrupt({
       transcript: p.transcript,
@@ -210,8 +213,8 @@ function handleLegacyTranscript(p: {
     })
   )
     return;
-  const extra = justResumed ? { minWords } : {};
-  p.fire({ reason: 'transcript', words: words(p.transcript).length, chars: p.transcript.length, ...extra }); // prettier-ignore
+  const extra = minWords !== MIN_INTERRUPT_WORDS ? { minWords } : {};
+  p.fire({ reason: 'transcript', words: transcriptWords.length, chars: p.transcript.length, ...extra }); // prettier-ignore
 }
 
 function releaseSoftAudio(soft: SoftPause | undefined): void {

@@ -16,6 +16,7 @@ import {
   resolveBargeInConfirmMs,
   scalePcmWithRamp,
 } from './duplex-barge-in-flush.js';
+import { drainOutputQueueBeforeClear } from './duplex-fast-yield.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 import {
@@ -114,6 +115,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.targetGain = 1.0;
     this.currentGain = 1.0;
     this.plane.setOverlapState('confirmed_interrupt');
+    drainOutputQueueBeforeClear(this.inner);
     this.inner.clearBuffer();
   }
   setOverlapTarget(mode: 'clear' | 'ducked' | 'yield'): void {
@@ -127,6 +129,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.targetGain = 0.0;
     this.currentGain = 0.0;
     this.plane.setOverlapState('confirmed_interrupt');
+    drainOutputQueueBeforeClear(this.inner);
     this.inner.clearBuffer();
   }
 

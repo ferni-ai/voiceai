@@ -145,4 +145,39 @@ describe('SOTA CI/CD Voice Telemetry Gate, Triage & Progressive Flag Promoter', 
     expect(bad.failures.some((f: string) => f.includes('recycled 1 time'))).toBe(true);
     expect(bad.failures.some((f: string) => f.includes('bcSteppedOnRate=0.50'))).toBe(true);
   });
+
+  it('enforces DuplexAct interruptStopMs.p50 <= 800 ms and backchannelSurvivalRate >= 0.90', () => {
+    const slow = evaluateVoiceTelemetryGate({
+      score: {
+        falseStartCaptions: 0,
+        markupInCaptions: 0,
+        talkOver: {
+          backchannels: 3,
+          backchannelStoppedAgent: 1,
+          interrupts: 1,
+          interruptStopMs: { p50: 1637 },
+        },
+      },
+    });
+    expect(slow.ok).toBe(false);
+    expect(slow.failures.some((f: string) => f.includes('interruptStopMs.p50=1637 ms'))).toBe(true);
+    expect(slow.failures.some((f: string) => f.includes('backchannelSurvivalRate=0.67'))).toBe(
+      true
+    );
+
+    const crisp = evaluateVoiceTelemetryGate({
+      score: {
+        falseStartCaptions: 0,
+        markupInCaptions: 0,
+        talkOver: {
+          backchannels: 3,
+          backchannelStoppedAgent: 0,
+          interrupts: 1,
+          interruptStopMs: { p50: 540 },
+        },
+      },
+    });
+    expect(crisp.ok).toBe(true);
+    expect(crisp.summary.interruptStopP50Ms).toBe(540);
+  });
 });
