@@ -189,7 +189,16 @@ describe('GET /api/journal/growth', () => {
           { description: 42 },
           { description: '  Valid description.  ' },
         ],
-        timespan: { start: tsDate, end: { toDate: () => tsDate }, durationDays: 1 },
+        timespan: {
+          start: tsDate,
+          end: {
+            _date: tsDate,
+            toDate() {
+              return this._date;
+            },
+          },
+          durationDays: 1,
+        },
         confidence: 0.7,
         surfaced: true,
         reactions: { resonated: true },
@@ -206,8 +215,24 @@ describe('GET /api/journal/growth', () => {
         confidence: 0.5,
         surfaced: true,
       },
+      {
+        id: 'insight-string-date',
+        type: 'emotional_regulation',
+        userId: 'person-test-1',
+        area: '  calm under pressure  ',
+        before: '',
+        after: '',
+        evidence: [],
+        timespan: {
+          start: '2026-12-16T07:00:00.000Z',
+          end: '2026-12-16T07:00:00.000Z',
+          durationDays: 1,
+        },
+        confidence: 0.6,
+        surfaced: true,
+      },
     ]);
-    mockGetStats.mockReturnValue({ totalInsights: 2 });
+    mockGetStats.mockReturnValue({ totalInsights: 3 });
 
     const { req, res, json } = fakeReqRes();
     await handleGrowthRoutes(
@@ -224,14 +249,22 @@ describe('GET /api/journal/growth', () => {
       content: string;
       type: string;
     }>;
-    const tsEntry = entries.find((e) => e.id === 'insight-ts');
-    const badDateEntry = entries.find((e) => e.id === 'insight-bad-date');
-    expect(tsEntry).toMatchObject({
+    expect(entries.map((e) => e.id)).toEqual([
+      'insight-ts',
+      'insight-string-date',
+      'insight-bad-date',
+    ]);
+    expect(entries[0]).toMatchObject({
       date: '2026-12-16T08:00:00.000Z',
       content: 'Legacy string evidence. Valid description.',
       type: 'celebration',
     });
-    expect(badDateEntry).toMatchObject({
+    expect(entries[1]).toMatchObject({
+      date: '2026-12-16T07:00:00.000Z',
+      content: 'calm under pressure',
+      type: 'insight',
+    });
+    expect(entries[2]).toMatchObject({
       date: '',
       content: '',
       type: 'insight',
