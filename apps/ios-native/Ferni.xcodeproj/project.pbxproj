@@ -73,6 +73,7 @@
 		B0638D9FFF8A35EDC5CD683B /* TalkControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F76007C81E8DC1B134090AD5 /* TalkControl.swift */; };
 		B0B567B29058A9FEF290836E /* CallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346AABA0EB545D4C92B2D8CD /* CallViews.swift */; };
 		B20DE0108244A0A6616255E5 /* FerniWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6DB1FD5E9768FDDD7A8B82CB /* FerniWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A7F2C941B3E84D1092C51E7A /* PlayArcadeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F2C941B3E84D1092C51E7B /* PlayArcadeView.swift */; };
 		B70C335AFB9662FD5580FB56 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41E550D3CF186D8D463FF66E /* SettingsView.swift */; };
 		BA62672ACCAD9A10B9C98EBB /* BackgroundModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E38AE2D3636CD0597F71BC9B /* BackgroundModeTests.swift */; };
 		BA91CADB35515959A53067BF /* EventKitBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C3DD5797506C8E0346D0AC /* EventKitBridge.swift */; };
@@ -218,6 +219,7 @@
 		3CC0928CF00671D4E0E8D998 /* NoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteTests.swift; sourceTree = "<group>"; };
 		3CC34062567D316808D0D03C /* ConsentSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsentSheetTests.swift; sourceTree = "<group>"; };
 		41A996E21805AFB3D97DF21F /* TalkButtonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkButtonTests.swift; sourceTree = "<group>"; };
+		A7F2C941B3E84D1092C51E7B /* PlayArcadeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayArcadeView.swift; sourceTree = "<group>"; };
 		41E550D3CF186D8D463FF66E /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		47728781CB10E67E259A236C /* SignInUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInUITests.swift; sourceTree = "<group>"; };
 		4838DCCE1D8223A8914D4F7D /* FerniUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FerniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -461,6 +463,7 @@
 				5AD38D2B9D4B058185D7CF84 /* PrivacyInfo.xcprivacy */,
 				A0BB2FE484F27D7679C79CD7 /* ReportSheet.swift */,
 				94F50B2CC9B38F03C94B7E3D /* RootView.swift */,
+				A7F2C941B3E84D1092C51E7B /* PlayArcadeView.swift */,
 				41E550D3CF186D8D463FF66E /* SettingsView.swift */,
 				E1A0BAF754F74FF65D6ADCFC /* SignInView.swift */,
 				B7634ABC1059A12DE12D714D /* TeamSpotlight.swift */,
@@ -852,6 +855,7 @@
 				E67FBA51E487A86BF76A408A /* ReportSheet.swift in Sources */,
 				4E1D8F2D04D189C0702BF65C /* RootView.swift in Sources */,
 				31F632ADB54A7A847F84F5BC /* SensorPackGate.swift in Sources */,
+				A7F2C941B3E84D1092C51E7A /* PlayArcadeView.swift in Sources */,
 				B70C335AFB9662FD5580FB56 /* SettingsView.swift in Sources */,
 				E391C436C8BCB997D029137B /* SignInView.swift in Sources */,
 				E88BB02A6FEC21AF520A766B /* TalkIntent.swift in Sources */,
@@ -977,6 +981,7 @@
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
 				IOS_EMOTIONAL_HAPTICS = NO;
+				IOS_PLAY_DELIGHT = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1311,6 +1316,7 @@
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
 				IOS_EMOTIONAL_HAPTICS = NO;
+				IOS_PLAY_DELIGHT = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

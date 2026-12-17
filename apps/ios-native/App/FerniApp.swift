@@ -229,6 +229,7 @@ final class AppModel {
         if let uid {
             consent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
+            EchoDotsProgressStore().forget(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -357,7 +358,10 @@ final class AppModel {
             }
             return
         }
-        if let uid { consent.forget(uid: uid) }
+        if let uid {
+            consent.forget(uid: uid)
+            EchoDotsProgressStore().forget(uid: uid)
+        }
         forgetPerson()
     }
 
