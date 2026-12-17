@@ -69,7 +69,7 @@ public final class ConnectInviteController {
     }
 
     nonisolated static func containsAIWord(_ text: String) -> Bool {
-        text.range(of: #"(?i)(?<![A-Za-z])(AI|A\.I\.|artificial intelligence)(?![A-Za-z])"#, options: .regularExpression) != nil
+        text.range(of: #"(?i)(?<![a-z])(ai|a\.i\.|artificial\s+intelligence)(?![a-z])"#, options: .regularExpression) != nil
     }
 
     nonisolated public static func parse(

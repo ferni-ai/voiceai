@@ -123,7 +123,7 @@ function injectStyles(): void {
   style.textContent = `
     .ferni-connect-chip {
       position: fixed; left: 50%; bottom: calc(var(--space-16, 64px) + var(--space-4, 16px));
-      transform: translateX(-50%); z-index: 900; max-width: min(420px, calc(100vw - 32px));
+      transform: translateX(-50%); z-index: var(--z-banner); max-width: min(420px, calc(100vw - 32px));
       display: flex; align-items: center; gap: var(--space-3, 12px);
       padding: var(--space-3, 12px) var(--space-4, 16px);
       background: var(--color-background-elevated); color: var(--color-text-primary);
