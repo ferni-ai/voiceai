@@ -19,6 +19,8 @@ export interface CanaryConfig {
   readonly percentRaw: string;
   readonly attempts?: number;
   readonly intervalMs?: number;
+  readonly errorCount5xx?: number;
+  readonly max5xxErrors?: number;
   readonly fetchImpl?: HealthFetch;
   readonly sleepImpl?: (ms: number) => Promise<void>;
 }
@@ -137,6 +139,26 @@ export async function runCanaryHealthCheck(config: CanaryConfig): Promise<Canary
     }
   }
 
+  if (config.errorCount5xx !== undefined) {
+    const max5xx = Math.max(0, config.max5xxErrors ?? 0);
+    if (!Number.isFinite(config.errorCount5xx) || config.errorCount5xx < 0) {
+      return {
+        ok: false,
+        reason: `Invalid live canary 5xx error count (${String(config.errorCount5xx)})`,
+        probedUrls: [],
+        statuses: [],
+      };
+    }
+    if (config.errorCount5xx > max5xx) {
+      return {
+        ok: false,
+        reason: `Canary bake observed ${config.errorCount5xx} live HTTP 5xx error(s) (max allowed: ${max5xx})`,
+        probedUrls: [],
+        statuses: [],
+      };
+    }
+  }
+
   const attempts = Math.max(1, config.attempts ?? 3);
   const intervalMs = Math.max(0, config.intervalMs ?? 5_000);
   const fetchImpl = config.fetchImpl ?? defaultFetch;
@@ -154,12 +176,18 @@ export async function runCanaryHealthCheck(config: CanaryConfig): Promise<Canary
 }
 
 async function main(): Promise<void> {
+  const raw5xx = process.env.CANARY_5XX_COUNT;
+  const parsed5xx =
+    raw5xx !== undefined && raw5xx.trim() !== '' ? Number(raw5xx.trim()) : undefined;
+  const max5xx = Number.parseInt(process.env.CANARY_MAX_5XX ?? '0', 10);
   const result = await runCanaryHealthCheck({
     canaryUrl: process.env.CANARY_URL ?? '',
     prodUrl: process.env.PROD_URL ?? '',
     percentRaw: process.env.CANARY_PCT ?? '',
     attempts: Number.parseInt(process.env.CANARY_ATTEMPTS ?? '3', 10) || 3,
     intervalMs: Number.parseInt(process.env.CANARY_INTERVAL_MS ?? '5000', 10) || 5000,
+    errorCount5xx: parsed5xx,
+    max5xxErrors: Number.isFinite(max5xx) ? max5xx : 0,
   });
   for (let i = 0; i < result.statuses.length; i++) {
     console.log(
