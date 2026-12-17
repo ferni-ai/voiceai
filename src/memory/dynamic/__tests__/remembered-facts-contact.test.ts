@@ -75,7 +75,7 @@ describe('keepForRecall refuses contact data', () => {
 
 describe('replaceRemembered goes through the same refusal', () => {
   it('on: a correction to a phone number is refused, and the old fact is not forgotten', async () => {
-    const forget = vi.fn(async () => undefined);
+    const forget = vi.fn(async () => true);
     const old = { entityName: 'user', key: 'asked_to_remember', value: 'my sister Dana lives in Denver', confidence: 1 }; // prettier-ignore
     const control: MemoryControlStore = {
       facts: async () => [{ id: 'f1', data: old }],
@@ -83,7 +83,7 @@ describe('replaceRemembered goes through the same refusal', () => {
       copies: async () => [],
       forgotten: async () => [],
       forget,
-      correct: async () => undefined,
+      correct: async () => true,
     };
     const s = store();
     const got = await replaceRemembered(
@@ -111,14 +111,14 @@ describe('replaceRemembered while the next caller’s flags land', () => {
     const list = new Promise<Array<{ id: string; data: Record<string, unknown> }>>((done) => {
       release = () => done([{ id: 'f-old', data: old }]);
     });
-    const forget = vi.fn(async () => undefined);
+    const forget = vi.fn(async () => true);
     const control: MemoryControlStore = {
       facts: () => list,
       fact: async () => old,
       copies: async () => [],
       forgotten: async () => [],
       forget,
-      correct: async () => undefined,
+      correct: async () => true,
     };
     return { control, forget, release: () => release() };
   }

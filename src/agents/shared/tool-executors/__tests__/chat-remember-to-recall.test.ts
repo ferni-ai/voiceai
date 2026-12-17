@@ -157,7 +157,7 @@ const control: MemoryControlStore = {
       (f) => f.data.entityName === d.entityName && f.data.key === d.key && f.data.value === d.value
     ),
   forgotten: async () => [],
-  forget: async (uid, id, data, at) => void fs.docs.set(`${prefix(uid, 'dynamic_facts')}${id}`, { ...data, forgottenAt: at }), // prettier-ignore
+  forget: async (uid, id, data, at) => { fs.docs.set(`${prefix(uid, 'dynamic_facts')}${id}`, { ...data, forgottenAt: at }); return true; }, // prettier-ignore
   correct: async () => {
     throw new Error('not used by replaceRemembered');
   },
