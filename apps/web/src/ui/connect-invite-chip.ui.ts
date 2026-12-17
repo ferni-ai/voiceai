@@ -17,7 +17,7 @@ import { CONNECT_PAGE_PATH } from './connect-invite-page.ui.js';
 
 export const CONNECT_CHIP_TTL_MS = 30 * 60 * 1000;
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const AI_WORD_PATTERN = /(?<![A-Za-z])(AI|A\.I\.|artificial intelligence)(?![A-Za-z])/i;
+const DISALLOWED_LABEL_PATTERN = /(?<![a-z])(ai|a\.i\.|artificial\s+intelligence)(?![a-z])/i;
 const SUPPORTED_INTEGRATIONS = new Set(['calendar']);
 const CHIP_ID = 'ferni-connect-invite-chip';
 const STYLE_ID = 'ferni-connect-invite-chip-styles';
@@ -46,7 +46,7 @@ export function parseConnectInviteMessage(
   if (!INVITE_TOKEN_PATTERN.test(invite)) return null;
   const rawLabel = typeof raw.label === 'string' ? raw.label.trim() : '';
   const safeLabel =
-    rawLabel && rawLabel.length <= 60 && !AI_WORD_PATTERN.test(rawLabel)
+    rawLabel && rawLabel.length <= 60 && !DISALLOWED_LABEL_PATTERN.test(rawLabel)
       ? rawLabel
       : 'Connect Google Calendar';
   return {
