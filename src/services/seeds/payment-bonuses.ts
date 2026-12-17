@@ -11,10 +11,9 @@
  *
  * @module services/seeds/payment-bonuses
  */
-import { type Firestore } from 'firebase-admin/firestore';
 import { createLogger } from '../../utils/safe-logger.js';
 import { applySeeds, type SeedResult } from './ledger.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { getAdminFirestore, type Firestore } from '../../utils/firebase-admin-app.js';
 
 const log = createLogger({ module: 'SeedPaymentBonuses' });
 

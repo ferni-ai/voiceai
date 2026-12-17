@@ -11,12 +11,14 @@
     "extractWinsAndStruggles"
   ],
   "screened": [
+    "ExtractedCommitment",
     "analyzeMayaHabitSession",
     "analyzeMessageForContext",
     "analyzeSessionForOutreach",
     "extractWinsAndStruggles"
   ],
   "previouslyScreened": [
+    "ExtractedCommitment",
     "analyzeMayaHabitSession",
     "analyzeMessageForContext",
     "analyzeSessionForOutreach",
