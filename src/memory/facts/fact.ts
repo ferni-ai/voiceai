@@ -89,7 +89,7 @@ export interface FactV1 {
   readonly provenance: StoredProvenance;
   readonly confidence: number; readonly sensitive: boolean;
   readonly forgottenAt: string | null; readonly lastConfirmedAt: string;
-}
+};
 
 export interface OntologyClaim extends Omit<FactV1, 'v'> {
   readonly v: typeof FACT_VERSION;

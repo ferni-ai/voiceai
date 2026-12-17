@@ -136,15 +136,16 @@ describe('Data Flow: Hooks → Intelligence', () => {
 // ============================================================================
 
 describe('Context Injection: Data Layer → LLM', () => {
-  it('unified data context builder is registered', async () => {
+  it('unified data context builder is exported', async () => {
     const builderPath = join(
       process.cwd(),
       'src/intelligence/context-builders/memory/unified-data-context.ts'
     );
     const content = await readFile(builderPath, 'utf-8');
 
-    // Builder should be registered
-    expect(content).toContain('registerContextBuilder');
+    // Builder should export its live build function and builder definition
+    expect(content).toContain('buildUnifiedDataContext');
+    expect(content).toContain('unifiedDataContextBuilder');
   });
 
   it('superhuman context builder exists', async () => {

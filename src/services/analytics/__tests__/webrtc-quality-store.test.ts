@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getWebRtcQualitySummary, recordWebRtcQualitySample } from '../webrtc-quality-store.js';
 
 describe('webrtc-quality-store', () => {
@@ -61,5 +61,28 @@ describe('webrtc-quality-store', () => {
     expect(Number.isNaN(after.avgPacketLossRate ?? 0)).toBe(false);
     expect(after.p50RttMs === null || after.p50RttMs >= 0).toBe(true);
     expect(after.p95JitterMs === null || after.p95JitterMs >= 0).toBe(true);
+  });
+
+  it('keeps the sample without a MOS when the estimator throws', async () => {
+    vi.resetModules();
+    vi.doMock('../perceptual-audio-mos.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../perceptual-audio-mos.js')>()),
+      estimatePerceptualMos: () => {
+        throw new Error('estimator broke');
+      },
+    }));
+    try {
+      const store = await import('../webrtc-quality-store.js'); // a fresh store, no samples yet
+      expect(() => store.recordWebRtcQualitySample({ roundTripTime: 0.08 })).not.toThrow();
+      const summary = store.getWebRtcQualitySummary();
+      expect(summary.sampleCount).toBe(1);
+      expect(summary.p50RttMs).toBe(80);
+      expect(summary.avgEstimatedMos).toBeNull();
+      expect(summary.p10EstimatedMos).toBeNull();
+      expect(summary.mosBand).toBeNull();
+    } finally {
+      vi.doUnmock('../perceptual-audio-mos.js');
+      vi.resetModules();
+    }
   });
 });

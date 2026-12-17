@@ -19,6 +19,7 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
 
@@ -44,8 +45,8 @@ const spellDef: ToolDefinition = {
         word: z.string().describe('The word to spell'),
       }),
       execute: async ({ word }) => {
-        log.info({ userId: ctx.userId, word }, 'Spelling word');
-        trackCapabilityUsage(ctx.userId || 'anon', 'spell');
+        log.info({ userId: ctx.userId, ...lengthsOf({ word }) }, 'Spelling word');
+        trackCapabilityUsage(ctx.userId, 'spell');
 
         const letters = word.toUpperCase().split('');
         const phonetic: Record<string, string> = {
