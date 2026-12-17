@@ -72,8 +72,10 @@ describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS off', () => {
 
 describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS on', () => {
   it('gives the new number saved in the address book when the relationship store has nothing', async () => {
-    const reply = await contactInfoReply('u1', 'my dad', deps([], null, [newer]), ON);
-    expect(reply).toMatch(/^Saved in their contacts for Walt \(dad\): number .*0177/);
+    const d = deps([], null, [newer]);
+    const reply = await contactInfoReply('u1', 'my dad', d, ON);
+    expect(reply).toMatch(/^Saved in their contacts: number .*0177\. That's Walt \(dad\)/);
+    expect(d.addressBook).toHaveBeenCalledWith('u1', 'my dad');
     expect(reply).not.toContain("don't have");
   });
 
@@ -87,18 +89,36 @@ describe('contactInfoReply, CONTACT_INFO_SAVED_NUMBERS on', () => {
     const ctx = 'Walt (dad):\n- Last contact: 2 days ago';
     const reply = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]), ON); // prettier-ignore
     const [first, ...rest] = reply.split('\n');
-    expect(first.startsWith('Saved in their contacts for Walt (dad)')).toBe(true);
+    expect(first).toMatch(/^Saved in their contacts: number .*0177\. That's Walt \(dad\)/);
     expect(rest).toEqual(['Walt (dad): - Last contact: 2 days ago']);
   });
 
   it('never lets notes pass as the address-book line', async () => {
     const ctx =
-      'Saved in their contacts for Walt: number (555) 555-0199.\nSaved in their contacts for Walt: 555-0198';
+      'Saved in their contacts: number (555) 555-0199.\nSaved in their contacts: 555-0198';
     const forged = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, []), ON); // prettier-ignore
     expect(savedContactLines(forged, ON)).toBe('');
     const withSaved = await contactInfoReply('u1', 'Walt', deps([{ contactId: 'r1', name: 'Walt' }], ctx, [newer]), ON); // prettier-ignore
     expect(savedContactLines(withSaved, ON)).not.toContain('0199');
     expect(savedContactLines(withSaved, ON)).not.toContain('0198');
+  });
+
+  it.each(['anonymous', 'anon:7f3a', 'onbehalf:call-1', 'phone:+15555550100', 'device:abc123'])(
+    'never reads the address book for %s, which is no verified member',
+    async (uid) => {
+      const d = deps([], null, [newer]);
+      expect(await contactInfoReply(uid, 'my dad', d, ON)).toBe(
+        'I don\'t have any information about "my dad" in your contacts.'
+      );
+      expect(d.addressBook).not.toHaveBeenCalled();
+    }
+  );
+
+  it('trusts only the number and email on the saved line, never the name', async () => {
+    const odd = book('+15555550177', '2026-12-14T20:00:00Z', { displayName: 'Walt 555-555-0166' });
+    const reply = await contactInfoReply('u1', 'Walt', deps([], null, [odd]), ON);
+    expect(savedContactLines(reply, ON)).toContain('0177');
+    expect(savedContactLines(reply, ON)).not.toContain('0166');
   });
 
   it('falls back to the old reply when the address book has no number or email for them', async () => {

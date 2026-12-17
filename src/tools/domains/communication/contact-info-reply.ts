@@ -18,26 +18,17 @@
 import { flagOn, type Env } from '../../../config/env-flag.js';
 import {
   formatPhoneForDisplay,
-  searchContacts as searchAddressBook,
   type Contact,
 } from '../../../services/identity/contacts/contacts-management.js';
-import { rememberedContacts } from '../../scheduling/remembered-contacts.js';
+import { isMemberIdentity } from '../../../services/identity/member-identity.js';
+import { isUnverifiedUserId } from '../../../services/identity/unverified-user-id.js';
+import { primaryPhone } from '../../scheduling/remembered-contacts.js';
 
 export interface ContactInfoDeps {
   relationships: (userId: string, name: string) => Promise<Array<{ contactId: string; name: string }>>; // prettier-ignore
   context: (userId: string, contactId: string) => Promise<string | null>;
   addressBook: (userId: string, name: string) => Promise<Contact[]>;
 }
-
-/**
- * The caller's address-book matches for `name`. The relationship lookups come from
- * contact-relationship-tools.ts, which owns that service's import.
- */
-export const savedContactsFor: ContactInfoDeps['addressBook'] = async (userId, name) =>
-  rememberedContacts(
-    userId,
-    (await searchAddressBook(userId, name)).map((r) => r.contact)
-  );
 
 export function contactInfoSavedNumbersOn(env: Env = process.env): boolean {
   return flagOn('CONTACT_INFO_SAVED_NUMBERS', env);
@@ -48,18 +39,20 @@ export const CONTACT_INFO_DESCRIPTION_WITH_NUMBERS =
   "Get detailed information about a specific contact, including the phone number and email saved for them. Use it when the caller asks for someone's number or email, before saying you don't have it.";
 
 /** The fixed start of the line that carries a saved number (house-facts grounding reads it). */
-const SAVED_CONTACT_PREFIX = 'Saved in their contacts for ';
+const SAVED_CONTACT_PREFIX = 'Saved in their contacts: ';
 
 /**
- * The address-book line of a getContactInfo output, so a reply may read the saved number back
- * under HOUSE_FACTS (grounded-addresses.ts). With the flag on, contactInfoReply puts that line
+ * The saved number and email from the address-book line of a getContactInfo output (the text
+ * between the prefix and the first ". ", never the name), so a reply may read them back under
+ * HOUSE_FACTS (grounded-addresses.ts). With the flag on, contactInfoReply puts that line
  * first and folds everything else (relationship notes, an echoed name) onto one line after
  * it, so only the first line can be the address book's. Empty with the flag off.
  */
 export function savedContactLines(output: string, env: Env = process.env): string {
   if (!contactInfoSavedNumbersOn(env)) return '';
   const [first = ''] = output.split('\n', 1);
-  return first.startsWith(SAVED_CONTACT_PREFIX) ? first : '';
+  if (!first.startsWith(SAVED_CONTACT_PREFIX)) return '';
+  return first.slice(SAVED_CONTACT_PREFIX.length).split('. ', 1)[0] ?? '';
 }
 
 /** Untrusted text on one line, never starting like the address-book line. */
@@ -74,7 +67,7 @@ const time = (d: unknown): number => (d instanceof Date ? d.getTime() : new Date
 function savedDetailsLine(matches: readonly Contact[]): string | null {
   const c = [...matches].sort((a, b) => time(b.updatedAt) - time(a.updatedAt))[0];
   if (!c) return null;
-  const phone = c.phones.find((p) => p.primary) ?? c.phones[0];
+  const phone = primaryPhone(c);
   const email = c.emails.find((e) => e.primary) ?? c.emails[0];
   if (!phone && !email) return null;
   const who = `${c.displayName}${c.relationship ? ` (${c.relationship})` : ''}`.replace(
@@ -85,8 +78,12 @@ function savedDetailsLine(matches: readonly Contact[]): string | null {
     phone && `number ${formatPhoneForDisplay(phone.number)}`,
     email && `email ${email.address}`,
   ].filter(Boolean);
-  return `${SAVED_CONTACT_PREFIX}${who}: ${parts.join(', ')}. This is the current one; read it back if they ask.`;
+  return `${SAVED_CONTACT_PREFIX}${parts.join(', ')}. That's ${who}, the current one; read it back if they ask.`;
 }
+
+/** Only a verified member's own address book is read: no placeholder, anon:, phone: or device: id. */
+const canReadBook = (userId: string): boolean =>
+  isMemberIdentity(userId) && !isUnverifiedUserId(userId);
 
 /** getContactInfo's reply for `name`. */
 export async function contactInfoReply(
@@ -98,7 +95,7 @@ export async function contactInfoReply(
   if (!userId) return 'I need to know who you are.';
   const [matches, book] = await Promise.all([
     deps.relationships(userId, name),
-    contactInfoSavedNumbersOn(env) ? deps.addressBook(userId, name) : null,
+    contactInfoSavedNumbersOn(env) && canReadBook(userId) ? deps.addressBook(userId, name) : null,
   ]);
   const contact = matches[0];
   const context = contact ? await deps.context(userId, contact.contactId) : null;

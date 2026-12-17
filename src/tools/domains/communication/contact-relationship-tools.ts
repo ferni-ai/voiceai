@@ -31,8 +31,8 @@ import {
   CONTACT_INFO_DESCRIPTION_WITH_NUMBERS,
   contactInfoReply,
   contactInfoSavedNumbersOn,
-  savedContactsFor,
 } from './contact-info-reply.js';
+import { findRemembered } from '../../scheduling/remembered-contacts.js';
 import type { ToolDefinition, Tool, ToolContext } from '../../registry/types.js';
 
 const log = getLogger();
@@ -173,7 +173,7 @@ export function getContactRelationshipToolDefinitions(): ToolDefinition[] {
             contactInfoReply(ctx.userId, params.name, {
               relationships: async (uid, name) => searchContacts(uid, name),
               context: async (uid, contactId) => getContactContext(uid, contactId),
-              addressBook: savedContactsFor,
+              addressBook: findRemembered,
             }),
         });
       },
