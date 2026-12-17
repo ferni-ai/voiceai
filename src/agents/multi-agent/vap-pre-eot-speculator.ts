@@ -24,7 +24,6 @@ const log = createLogger({ module: 'VapPreEotSpeculator' });
 
 const PRE_EOT_MIN_DELAY_MS = 100;
 const PRE_EOT_PSHIFT_PUNCT = 0.65;
-const PRE_EOT_PSHIFT_UNPUNCT = 0.78;
 const MIN_WORDS_FOR_PRE_EOT = 3;
 const BC_VALLEY_MIN_PROB = 0.62;
 const BC_VALLEY_MAX_SHIFT = 0.55;
@@ -32,7 +31,7 @@ const BC_VALLEY_TTL_MS = 320;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
 
 export interface VapPreEotSpeculator {
-  readonly observeTranscript: (transcript: string) => void;
+  readonly observeTranscript: (transcript: string, isFinal?: boolean) => void;
   readonly onSpeculativeTurnShift: (proj: VapProjectionReport, nowMs?: number) => boolean;
   readonly onBackchannelWindow: (proj: VapProjectionReport, nowMs?: number) => boolean;
   readonly isSafeBackchannelWindow: (nowMs?: number) => boolean;
@@ -57,29 +56,31 @@ export function createVapPreEotSpeculator(params: {
 
   const { sessionId, endpointActuator } = params;
   let latestTranscript = '';
+  let latestIsFinal = false;
   let speculatedThisTurn = false;
   let valleyExpiresAt = -Infinity;
 
   return {
-    observeTranscript(transcript: string): void {
+    observeTranscript(transcript: string, isFinal = true): void {
       latestTranscript = transcript.trim();
+      latestIsFinal = isFinal;
     },
 
     onSpeculativeTurnShift(proj: VapProjectionReport, nowMs = Date.now()): boolean {
-      if (speculatedThisTurn) return false;
+      if (speculatedThisTurn || !latestIsFinal) return false;
       const words = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
       if (words < MIN_WORDS_FOR_PRE_EOT) return false;
       if (isTrailingTagSetupClause(latestTranscript)) return false;
 
-      const hasPunct = TERMINAL_PUNCT_RE.test(latestTranscript);
-      const needed = hasPunct ? PRE_EOT_PSHIFT_PUNCT : PRE_EOT_PSHIFT_UNPUNCT;
-      if (proj.pShift < needed) return false;
+      // Require terminal punctuation so mid-sentence breaths never trigger a 100 ms false start.
+      if (!TERMINAL_PUNCT_RE.test(latestTranscript)) return false;
+      if (proj.pShift < PRE_EOT_PSHIFT_PUNCT) return false;
 
       speculatedThisTurn = true;
       valleyExpiresAt = -Infinity;
       endpointActuator.onAcousticEot({
         probability: proj.pShift,
-        threshold: needed,
+        threshold: PRE_EOT_PSHIFT_PUNCT,
         endTurn: true,
         recommendedWaitMs: PRE_EOT_MIN_DELAY_MS,
         source: 'prosodic_acoustic_eot',
@@ -97,7 +98,7 @@ export function createVapPreEotSpeculator(params: {
         {
           sessionId,
           pShift: Number(proj.pShift.toFixed(3)),
-          hasPunct,
+          hasPunct: true,
           minDelayMs: PRE_EOT_MIN_DELAY_MS,
         },
         'VAP_PRE_EOT_SPECULATED'
@@ -119,6 +120,7 @@ export function createVapPreEotSpeculator(params: {
 
     resetTurn(): void {
       latestTranscript = '';
+      latestIsFinal = false;
       speculatedThisTurn = false;
       valleyExpiresAt = -Infinity;
     },
@@ -136,8 +138,8 @@ export function attachVapPreEotListeners(
   };
   if (!evs.on) return;
   const onTr = (ev: unknown): void => {
-    const t = (ev as { transcript?: string } | undefined)?.transcript;
-    if (t) speculator.observeTranscript(t);
+    const rec = ev as { transcript?: string; isFinal?: boolean } | undefined;
+    if (rec?.transcript) speculator.observeTranscript(rec.transcript, rec.isFinal !== false);
   };
   const onSp = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState === 'speaking') {

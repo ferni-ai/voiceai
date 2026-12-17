@@ -69,17 +69,24 @@ describe('Frontier v11 VAP Pre-EOT Speculator & 8/8 vsHuman Cadence', () => {
     expect(spec?.isSafeBackchannelWindow(1200)).toBe(true);
     expect(spec?.isSafeBackchannelWindow(1400)).toBe(false);
 
-    // 2. Trailing setup clause ("...onto my keyboard.") is NEVER speculated early
+    // 2a. Unpunctuated mid-sentence interim breath is NEVER speculated early (prevents false starts)
+    emitter.emit('user_input_transcribed', {
+      transcript: 'My cat just knocked my entire coffee',
+      isFinal: false,
+    });
+    expect(spec?.onSpeculativeTurnShift(vapProj(0.88, 0.1), 1800)).toBe(false);
+
+    // 2b. Trailing setup clause ("...onto my keyboard.") is NEVER speculated early
     emitter.emit('user_input_transcribed', {
       transcript: 'My cat knocked water onto my keyboard.',
-      isFinal: false,
+      isFinal: true,
     });
     expect(spec?.onSpeculativeTurnShift(vapProj(0.88, 0.1), 2000)).toBe(false);
 
-    // 3. Clear punctuated turn -> tightens minDelay to 100 ms & releases PAUSE_HOLD
+    // 3. Clear finalized punctuated turn -> tightens minDelay to 100 ms & releases PAUSE_HOLD
     emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye.',
-      isFinal: false,
+      isFinal: true,
     });
     expect(spec?.onSpeculativeTurnShift(vapProj(0.71, 0.1), Date.now())).toBe(true);
     expect(appliedDelays.at(-1)).toBe(100);
