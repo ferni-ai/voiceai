@@ -169,19 +169,25 @@ final class BreathingAndApprovalsTests: XCTestCase {
 
         // 2. Re-entrant approve/decline while confirming is rejected; reset() aborts stale completion.
         let raceClock = MutableClock(start)
+        let (enteredStream, enteredCont) = AsyncStream<Void>.makeStream()
+        let (releaseStream, releaseCont) = AsyncStream<Void>.makeStream()
         let raceCheck = FakeOwnerCheck { _ in
-            try? await Task.sleep(for: .milliseconds(40))
+            enteredCont.yield(())
+            for await _ in releaseStream { break }
             return true
         }
         let raceStore = PendingActionStore(api: api, ownerCheck: raceCheck, now: { raceClock.now })
         await raceStore.load(actionID: validID)
         raceClock.advance(by: 2.0)
         let t1 = Task { await raceStore.decide(.approve) }
-        await Task.yield()
+        var enteredIter = enteredStream.makeAsyncIterator()
+        _ = await enteredIter.next()
         await raceStore.decide(.approve)
         await raceStore.decide(.decline)
         XCTAssertEqual(raceCheck.callCount, 1)
         raceStore.reset()
+        releaseCont.yield(())
+        releaseCont.finish()
         await t1.value
         XCTAssertEqual(raceStore.state, .idle)
         XCTAssertFalse(server.recorded.contains { $0.method == "POST" })
