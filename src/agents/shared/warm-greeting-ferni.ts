@@ -199,9 +199,8 @@ function selectFerniMiddle(ctx: GreetingContext, timePeriod: TimePeriod): FerniM
 }
 
 /** Build a context-aware SSML greeting for Ferni. */
-export function buildDynamicFerniGreeting(ctx?: GreetingContext): string {
+export function buildDynamicFerniGreeting(hour: number, ctx?: GreetingContext): string {
   const context = ctx || {};
-  const hour = context.hour ?? new Date().getHours();
   const timePeriod = getTimePeriod(hour);
   const relationshipStage = context.relationshipStage || 'friend';
   const isLateNight = timePeriod === 'lateNight';

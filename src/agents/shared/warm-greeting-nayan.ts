@@ -94,9 +94,9 @@ const NAYAN_MIDDLES: Record<MiddleBucket, string[]> = {
 };
 
 /** Build a contemplative, spacious SSML greeting for Nayan Patel. */
-export function buildDynamicNayanGreeting(ctx?: GreetingContext): string {
+export function buildDynamicNayanGreeting(hour: number, ctx?: GreetingContext): string {
   const context = ctx || {};
-  const timePeriod = getTimePeriod(context.hour ?? new Date().getHours());
+  const timePeriod = getTimePeriod(hour);
   const opener = pick(NAYAN_OPENERS[timePeriod]);
   const middle = pick(NAYAN_MIDDLES[selectMiddleBucket(ctx, timePeriod)]);
 
