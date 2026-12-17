@@ -1,11 +1,15 @@
 package ai.ferni.nativeapp.domain
 
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+
 /**
  * Pure JVM-testable domain controllers and contracts for Wave 4C Android Native Superpowers (#5382):
  * - [CompanionController]: live call/surface/crisis/goodbye state machine wired into `MainActivity`.
- * - [HealthConnectPrivacyContract]: 35-day rolling daily totals cap & disconnect purge (mirrors iOS `SensorPackPolicy`).
+ * - [HealthConnectPrivacyContract]: W7 35-day rolling daily totals cap & disconnect purge matching
+ *   `src/services/sensors/w7-health-ingestion.ts` and iOS `HealthKitBridge.swift`.
  * - [HapticCuePolicy]: emotional tactile cues with crisis/Reduce Motion suppression & D5 4-cue/call budget.
- * - [AndroidCallNotificationSpec]: Android 12+ `Notification.CallStyle` ongoing call notification contract.
+ * - [AndroidCallNotificationSpec]: ongoing call notification contract (Mute/Unmute + End).
  */
 data class CompanionUiState(
     val selectedSurface: CompanionSurface = CompanionSurface.THE_ROOM,
@@ -47,11 +51,13 @@ class CompanionController(
 
     fun markLive(expression: AvatarExpression = AvatarExpression.LISTENING) {
         if (!state.phase.isActive) return
-        state = state.copy(phase = CallPhase.LIVE, expression = expression)
+        val nextExpression = if (state.hadCrisis) AvatarExpression.COMFORTING else expression
+        state = state.copy(phase = CallPhase.LIVE, expression = nextExpression)
     }
 
     fun setExpression(expression: AvatarExpression) {
-        state = state.copy(expression = expression)
+        val nextExpression = if (state.hadCrisis) AvatarExpression.COMFORTING else expression
+        state = state.copy(expression = nextExpression)
     }
 
     fun toggleMute() {
@@ -91,7 +97,7 @@ class CompanionController(
         endController.cancel()
         state = state.copy(
             phase = CallPhase.IDLE,
-            expression = AvatarExpression.LISTENING,
+            expression = if (state.hadCrisis) AvatarExpression.COMFORTING else AvatarExpression.LISTENING,
             isMuted = false,
             isEnding = false,
         )
@@ -99,24 +105,31 @@ class CompanionController(
 }
 
 /**
- * Privacy contract for Android Health Connect ambient signals:
- * - Rolling daily totals only, strictly bounded to [MAX_WINDOW_DAYS] (35 days).
- * - Zero raw timestamped heart-rate, GPS, or workout sample arrays.
+ * Privacy contract for Android Health Connect ambient signals matching
+ * `src/services/sensors/w7-health-ingestion.ts` (`W7DailyTotal`):
+ * - Rolling daily totals only, strictly bounded to [MAX_WINDOW_DAYS] (35 days) relative to `today`.
+ * - Exact camelCase metric allowlist and server upper bounds; zero raw timestamped samples.
+ * - Deduplicates by `date` (`YYYY-MM-DD`), keeping the latest entry.
  * - Disconnecting purges server history via [DISCONNECT_DELETE_PATH].
  */
 object HealthConnectPrivacyContract {
     const val MAX_WINDOW_DAYS: Int = 35
     const val DISCONNECT_DELETE_PATH: String = "/api/ambient-mode/sensors/w7-health"
 
-    val ALLOWED_METRICS: Set<String> = setOf(
-        "steps",
-        "sleep_minutes",
-        "resting_heart_rate",
-        "active_minutes",
+    val METRIC_MAX_BOUNDS: Map<String, Double> = mapOf(
+        "stepCount" to 200_000.0,
+        "sleepMinutes" to 1_440.0,
+        "activeEnergyKcal" to 25_000.0,
+        "exerciseMinutes" to 1_440.0,
+        "restingHeartRateBpm" to 240.0,
+        "hrvSdnnMs" to 500.0,
+        "mindfulMinutes" to 1_440.0,
     )
 
+    val ALLOWED_METRICS: Set<String> = METRIC_MAX_BOUNDS.keys
+
     data class DailySummary(
-        val dayIso: String,
+        val date: String,
         val metrics: Map<String, Double>,
     )
 
@@ -126,18 +139,31 @@ object HealthConnectPrivacyContract {
     fun sanitizeDailySummaries(
         summaries: List<DailySummary>,
         enabled: Boolean,
+        today: LocalDate = LocalDate.now(),
     ): List<DailySummary> {
         if (!enabled) return emptyList()
-        return summaries
-            .takeLast(MAX_WINDOW_DAYS)
-            .mapNotNull { entry ->
-                val day = entry.dayIso.trim()
-                if (day.length < 10) return@mapNotNull null
-                val clean = entry.metrics.filter { (key, value) ->
-                    key in ALLOWED_METRICS && value.isFinite() && value >= 0.0
-                }
-                if (clean.isEmpty()) null else DailySummary(dayIso = day.take(10), metrics = clean)
+        val earliest = today.minusDays((MAX_WINDOW_DAYS - 1).toLong())
+        val latest = today.plusDays(1)
+        val byDate = LinkedHashMap<String, DailySummary>()
+        for (entry in summaries) {
+            val rawDate = entry.date.trim()
+            if (rawDate.length != 10) continue
+            val parsed = try {
+                LocalDate.parse(rawDate)
+            } catch (_: DateTimeParseException) {
+                continue
             }
+            if (parsed.isBefore(earliest) || parsed.isAfter(latest)) continue
+            val clean = entry.metrics.filter { (key, value) ->
+                val max = METRIC_MAX_BOUNDS[key] ?: return@filter false
+                value.isFinite() && value >= 0.0 && value <= max
+            }
+            if (clean.isNotEmpty()) {
+                val iso = parsed.toString()
+                byDate[iso] = DailySummary(date = iso, metrics = clean)
+            }
+        }
+        return byDate.values.sortedBy { it.date }.takeLast(MAX_WINDOW_DAYS)
     }
 }
 
@@ -167,7 +193,7 @@ class HapticCuePolicy {
         hadCrisis: Boolean,
         reduceMotion: Boolean,
     ): Boolean {
-        if (!enabled || hadCrisis || reduceMotion) return false
+        if (!enabled || !CompanionPolicy.allowsPlayfulHaptics(hadCrisis, reduceMotion)) return false
         if (cue.isPlayful) {
             if (playfulCuesThisCall >= MAX_PLAYFUL_CUES_PER_CALL) return false
             playfulCuesThisCall += 1
@@ -180,7 +206,7 @@ class HapticCuePolicy {
     }
 }
 
-/** Pure specification for Android 12+ `Notification.CallStyle` ongoing call notifications. */
+/** Pure specification for ongoing active-call notifications (Mute/Unmute + End). */
 data class AndroidCallNotificationSpec(
     val personaName: String,
     val statusText: String,

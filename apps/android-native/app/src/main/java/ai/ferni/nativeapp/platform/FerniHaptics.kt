@@ -9,9 +9,9 @@ import android.os.Vibrator
 import android.os.VibratorManager
 
 /**
- * Tactile emotional haptics for Android using `VibrationEffect.Composition` (API 31+)
- * with a clean `VibrationEffect.createOneShot` fallback for API 28–30.
- * Strictly fail-closed when superpowers are off, during/after crisis, or under Reduce Motion.
+ * Tactile emotional haptics for Android using `VibrationEffect.Composition` (API 31+ when
+ * primitives are supported by the hardware) with a `VibrationEffect.createOneShot` fallback.
+ * Checks hardware availability before consuming a D5 playful-cue budget slot.
  */
 object FerniHaptics {
     fun play(
@@ -22,14 +22,12 @@ object FerniHaptics {
         hadCrisis: Boolean,
         reduceMotion: Boolean,
     ): Boolean {
+        val vibrator = resolveVibrator(context) ?: return false
+        if (!vibrator.hasVibrator()) return false
         if (!policy.shouldPlay(cue, enabled = enabled, hadCrisis = hadCrisis, reduceMotion = reduceMotion)) {
             return false
         }
-        val vibrator = resolveVibrator(context) ?: return false
-        if (!vibrator.hasVibrator()) return false
-
-        val effect = buildEffect(cue)
-        vibrator.vibrate(effect)
+        vibrator.vibrate(buildEffect(vibrator, cue))
         return true
     }
 
@@ -41,29 +39,29 @@ object FerniHaptics {
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
 
-    private fun buildEffect(cue: EmotionalHapticCue): VibrationEffect {
+    private fun buildEffect(vibrator: Vibrator, cue: EmotionalHapticCue): VibrationEffect {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val comp = VibrationEffect.startComposition()
-            when (cue) {
-                EmotionalHapticCue.ARRIVAL -> {
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.5f)
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f, 90)
+            val primitives = primitivesFor(cue)
+            if (vibrator.areAllPrimitivesSupported(*primitives)) {
+                val comp = VibrationEffect.startComposition()
+                when (cue) {
+                    EmotionalHapticCue.ARRIVAL -> {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.5f)
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f, 90)
+                    }
+                    EmotionalHapticCue.WARM_ACK ->
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.6f)
+                    EmotionalHapticCue.CELEBRATION -> {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.6f)
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f, 80)
+                    }
+                    EmotionalHapticCue.COMFORT_PULSE ->
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.45f)
+                    EmotionalHapticCue.SOFT_TAP ->
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.4f)
                 }
-                EmotionalHapticCue.WARM_ACK -> {
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.6f)
-                }
-                EmotionalHapticCue.CELEBRATION -> {
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.6f)
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f, 80)
-                }
-                EmotionalHapticCue.COMFORT_PULSE -> {
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.45f)
-                }
-                EmotionalHapticCue.SOFT_TAP -> {
-                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.4f)
-                }
+                return comp.compose()
             }
-            return comp.compose()
         }
         val durationMs = when (cue) {
             EmotionalHapticCue.ARRIVAL -> 36L
@@ -74,4 +72,22 @@ object FerniHaptics {
         }
         return VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
     }
+
+    private fun primitivesFor(cue: EmotionalHapticCue): IntArray =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            when (cue) {
+                EmotionalHapticCue.ARRIVAL -> intArrayOf(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                )
+                EmotionalHapticCue.WARM_ACK, EmotionalHapticCue.SOFT_TAP ->
+                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+                EmotionalHapticCue.CELEBRATION ->
+                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK)
+                EmotionalHapticCue.COMFORT_PULSE ->
+                    intArrayOf(VibrationEffect.Composition.PRIMITIVE_THUD)
+            }
+        } else {
+            intArrayOf()
+        }
 }
