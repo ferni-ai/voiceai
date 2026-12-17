@@ -15,7 +15,7 @@ const log = createLogger({ module: 'semantic-router:persistence' });
 
 export async function saveToolEmbeddingWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   index: PersistedToolEmbeddingIndex
 ): Promise<void> {
   if (!db) return;
@@ -26,7 +26,7 @@ export async function saveToolEmbeddingWith(
       .collection(COLLECTIONS.TOOL_EMBEDDINGS)
       .doc(docId)
       .set(
-        clean({
+        cleanForFirestore({
           ...index,
           createdAt: index.createdAt,
           _updatedAt: new Date(),
@@ -126,7 +126,7 @@ export async function deleteToolEmbeddingVersionWith(
 
 export async function saveLearningStateWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   state: PersistedLearningState
 ): Promise<void> {
   if (!db) return;
@@ -136,7 +136,7 @@ export async function saveLearningStateWith(
       .collection(COLLECTIONS.LEARNING_STATE)
       .doc('global')
       .set(
-        clean({
+        cleanForFirestore({
           ...state,
           lastRetrainTime: state.lastRetrainTime || null,
           _updatedAt: new Date(),

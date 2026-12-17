@@ -38,7 +38,7 @@ const ROUTING_EVENT_FIELDS = [
 
 export async function saveCorrectionWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   correction: PersistedCorrection
 ): Promise<void> {
   if (!db) {
@@ -50,7 +50,7 @@ export async function saveCorrectionWith(
     await db
       .collection(COLLECTIONS.CORRECTIONS)
       .doc(correction.id)
-      .set(storedCorrection(correction, clean));
+      .set(storedCorrection(correction, cleanForFirestore));
 
     log.debug({ correctionId: correction.id }, 'Correction persisted to Firestore');
   } catch (error) {
@@ -103,7 +103,7 @@ export async function loadCorrectionsWith(
 
 export async function saveRoutingEventWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   event: PersistedRoutingEvent
 ): Promise<void> {
   if (!db) return;
@@ -122,7 +122,7 @@ export async function saveRoutingEventWith(
       .collection('events')
       .doc(event.id)
       .set({
-        ...clean({ ...stored, timestamp: event.timestamp }),
+        ...cleanForFirestore({ ...stored, timestamp: event.timestamp }),
         expireAt: new Date(event.timestamp.getTime() + ROUTING_EVENT_RETENTION_MS),
       });
   } catch (error) {
@@ -132,7 +132,7 @@ export async function saveRoutingEventWith(
 
 export async function saveABTestWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   test: PersistedABTest
 ): Promise<void> {
   if (!db) return;
@@ -142,7 +142,7 @@ export async function saveABTestWith(
       .collection(COLLECTIONS.AB_TESTS)
       .doc(test.testId)
       .set(
-        clean({
+        cleanForFirestore({
           ...test,
           startDate: test.startDate,
           endDate: test.endDate || null,

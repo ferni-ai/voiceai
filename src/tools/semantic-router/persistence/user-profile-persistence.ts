@@ -102,7 +102,7 @@ function deserializeUserProfile(
 
 export async function saveUserProfileWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   profile: PersistedUserProfile
 ): Promise<void> {
   if (!db) {
@@ -115,7 +115,7 @@ export async function saveUserProfileWith(
       .collection(COLLECTIONS.USER_PROFILES)
       .doc(profile.userId)
       .set(
-        clean({
+        cleanForFirestore({
           ...profile,
           lastUpdated: profile.lastUpdated,
           _updatedAt: new Date(),
@@ -153,7 +153,7 @@ export async function loadUserProfileWith(
 
 export async function createUserProfileWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   userId: string
 ): Promise<PersistedUserProfile> {
   const profile: PersistedUserProfile = {
@@ -179,13 +179,13 @@ export async function createUserProfileWith(
     createdAt: new Date(),
   };
 
-  await saveUserProfileWith(db, clean, profile);
+  await saveUserProfileWith(db, cleanForFirestore, profile);
   return profile;
 }
 
 export async function migrateUserProfileWith(
   db: FirestoreDB | null,
-  clean: CleanForFirestoreFn,
+  cleanForFirestore: CleanForFirestoreFn,
   userId: string
 ): Promise<PersistedUserProfile | null> {
   const profile = await loadUserProfileWith(db, userId);
@@ -214,7 +214,7 @@ export async function migrateUserProfileWith(
     lastUpdated: new Date(),
   };
 
-  await saveUserProfileWith(db, clean, migrated);
+  await saveUserProfileWith(db, cleanForFirestore, migrated);
   log.info({ userId }, 'User profile migrated to FTIS v2');
   return migrated;
 }
