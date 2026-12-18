@@ -48,7 +48,6 @@ const SURFACE = [
   'src/intelligence/context-builders/external/pending-call-results.ts',
   // The turn path (#2656, #2653).
   'src/agents/voice-agent/transcript-handler.ts',
-  'src/agents/voice-agent/anticipation-handler.ts',
   'src/agents/voice-agent/human-turn-intelligence.ts',
   'src/agents/multi-agent/agent-setup.ts',
   'src/agents/multi-agent/orchestrator.ts',
@@ -106,7 +105,6 @@ const REQUIRED = [
   'src/agents/voice-agent-entry/user-awareness-injection.ts',
   'src/agents/voice-agent/user-identification-handler.ts',
   'src/agents/voice-agent/transcript-handler.ts',
-  'src/agents/voice-agent/anticipation-handler.ts',
   'src/agents/voice-agent/human-turn-intelligence.ts',
   'src/agents/multi-agent/agent-setup.ts',
   'src/agents/multi-agent/orchestrator.ts',

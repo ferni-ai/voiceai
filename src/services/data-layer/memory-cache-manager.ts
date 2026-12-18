@@ -16,7 +16,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
+import { clearNamedInterval } from '../../utils/interval-manager.js';
 import type { RedisCache } from '../../memory/redis-cache.js';
 
 const log = createLogger({ module: 'MemoryCacheManager' });
@@ -624,36 +624,6 @@ export function unregisterCache(name: string): void {
 // ============================================================================
 // GLOBAL CLEANUP
 // ============================================================================
-
-/**
- * Start periodic cleanup of all registered caches
- */
-export function startCacheCleanup(intervalMs = 60_000): void {
-  if (hasInterval(CACHE_CLEANUP_INTERVAL)) return;
-
-  registerInterval(
-    CACHE_CLEANUP_INTERVAL,
-    () => {
-      let totalCleaned = 0;
-
-      for (const [name, registered] of registeredCaches) {
-        try {
-          const cleaned = registered.cache.cleanup();
-          totalCleaned += cleaned;
-        } catch (error) {
-          log.warn({ name, error: String(error) }, 'Cache cleanup error');
-        }
-      }
-
-      if (totalCleaned > 0) {
-        log.debug({ totalCleaned, cacheCount: registeredCaches.size }, 'Periodic cache cleanup');
-      }
-    },
-    intervalMs
-  );
-
-  log.info({ intervalMs, cacheCount: registeredCaches.size }, 'Cache cleanup started');
-}
 
 /**
  * Stop periodic cleanup
