@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import EventKit
 import Foundation
 
@@ -67,3 +68,4 @@ public actor EventKitBridge {
         activeCallWindows.count
     }
 }
+#endif

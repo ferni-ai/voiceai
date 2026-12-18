@@ -412,6 +412,7 @@ export {
 
 // Re-export legacy tool creators for backward compatibility
 export { createCommunicationCoachingTools } from './communication-coaching.js';
+export { savedContactLines } from './contact-info-reply.js';
 
 // Re-export from communication-tools.ts for legacy consumers
 export {

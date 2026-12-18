@@ -11,9 +11,10 @@
 	<string>XT8W26YE9U</string>
 	<key>signingStyle</key>
 	<string>automatic</string>
-	<!-- Xcode picks the next free build number on upload. -->
+	<!-- Keep the build number stamped by scripts/build-number.sh and verified by
+	     scripts/check-archive.sh rather than letting Xcode renumber at export (#2868 item 60). -->
 	<key>manageAppVersionAndBuildNumber</key>
-	<true/>
+	<false/>
 	<key>uploadSymbols</key>
 	<true/>
 	<!-- false, so the build that internal testers try can also go to App Review.
