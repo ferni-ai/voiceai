@@ -27,9 +27,14 @@ function makeReq(method: string, body: unknown): IncomingMessage {
 function makeRes(): { res: ServerResponse; status: () => number; body: () => unknown } {
   let code = 0;
   let text = '';
+  let sent = false;
   const res = {
+    get headersSent() {
+      return sent;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
+      sent = true;
       return res;
     },
     end(chunk?: string) {
@@ -188,5 +193,13 @@ describe('Frontier Coaching HTTP routes (flag-off parity and live execution)', (
     );
     expect(upliftRes.status()).toBe(200);
     expect(upliftRes.body()).toMatchObject({ success: true });
+
+    const nullRes = makeRes();
+    await handleFrontierCoachingRoutes(
+      makeReq('POST', null),
+      nullRes.res,
+      '/api/frontier/coaching/uplift'
+    );
+    expect(nullRes.status()).toBe(400);
   });
 });
