@@ -92,12 +92,6 @@
     return id;
   }
 
-  function getVisitCount() {
-    const count = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) + 1;
-    localStorage.setItem('ferni_visit_count', String(count));
-    return count;
-  }
-
   function getTimeOfDay() {
     const hour = new Date().getHours();
     if (hour >= 0 && hour < 5) return 'late-night';
@@ -1071,7 +1065,7 @@
     
     // Get visitor info
     state.visitorId = getVisitorId();
-    state.visitCount = getVisitCount();
+    state.visitCount = window.FerniVisits?.count() ?? 1;
     state.isReturning = state.visitCount > 1;
     state.startTime = Date.now();
     

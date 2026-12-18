@@ -98,4 +98,48 @@ final class NoteTests: XCTestCase {
         XCTAssertNil(onModel.onIt.current, "Switching accounts must clear onIt")
         XCTAssertNil(onModel.keepsakes.payload, "Switching accounts must clear keepsakes")
     }
+
+    func testClosedLoopsVisibilityRespectsCapabilitiesContentMemoryLockCallAndCrisis() {
+        XCTAssertFalse(ClosedLoopsVisibility.shouldShow(memoryLockEnabled: false, inCall: false, hadCrisis: false, hasActiveCapabilities: false, hasContent: true))
+        XCTAssertFalse(ClosedLoopsVisibility.shouldShow(memoryLockEnabled: false, inCall: false, hadCrisis: false, hasActiveCapabilities: true, hasContent: false))
+        XCTAssertFalse(ClosedLoopsVisibility.shouldShow(memoryLockEnabled: true, inCall: false, hadCrisis: false, hasActiveCapabilities: true, hasContent: true))
+        XCTAssertFalse(ClosedLoopsVisibility.shouldShow(memoryLockEnabled: false, inCall: true, hadCrisis: false, hasActiveCapabilities: true, hasContent: true))
+        XCTAssertFalse(ClosedLoopsVisibility.shouldShow(memoryLockEnabled: false, inCall: false, hadCrisis: true, hasActiveCapabilities: true, hasContent: true))
+        XCTAssertTrue(ClosedLoopsVisibility.shouldShow(memoryLockEnabled: false, inCall: false, hadCrisis: false, hasActiveCapabilities: true, hasContent: true))
+    }
+
+    func testClosedLoopsResetsOnMemoryLockAndAccountSwitch() async {
+        let api = FerniAPI(baseURL: URL(string: "https://app.example.test")!, idToken: { _ in "t" }) { request in
+            let path = request.url?.path ?? ""
+            let body: String
+            switch path {
+            case "/api/capabilities":
+                body = #"{"success":true,"reminders":true,"milestones":true}"#
+            case "/api/reminders":
+                body = #"{"success":true,"reminders":[{"id":"r1","message":"Take a walk","scheduledFor":"2026-12-20T15:00:00Z","timezone":"Etc/UTC","deliveryMethod":"in_app","deliveryAddress":"","status":"pending"}],"count":1}"#
+            case "/api/milestones":
+                body = #"{"success":true,"milestones":[{"id":"first_call","unlockedAt":"2026-12-18T10:00:00Z","celebrated":true}],"count":1}"#
+            default:
+                body = "{}"
+            }
+            return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+
+        let model = AppModel(
+            config: .production, firebaseReady: false,
+            closedLoops: ClosedLoopsStore(api: api)
+        )
+        await model.refreshClosedLoops()
+        XCTAssertEqual(model.closedLoops.reminders.map(\.id), ["r1"])
+        XCTAssertEqual(model.closedLoops.milestones.map(\.id), ["first_call"])
+
+        model.memoryLockChanged(enabled: true)
+        XCTAssertTrue(model.closedLoops.isEmpty, "Memory Lock must immediately clear closed loops")
+
+        await model.refreshClosedLoops()
+        XCTAssertEqual(model.closedLoops.reminders.map(\.id), ["r1"])
+
+        model.accountChanged(from: "user-a", to: "user-b")
+        XCTAssertTrue(model.closedLoops.isEmpty, "Account switch must immediately clear closed loops")
+    }
 }

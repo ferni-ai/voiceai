@@ -454,7 +454,7 @@ export async function loadStatus(): Promise<SubscriptionStatus | null> {
         atLimit: false,
       },
       canUpgrade: false,
-    } as SubscriptionStatus;
+    };
 
     // FIX: Sync tier to team unlock service for bypass users
     teamUnlockService.setTier('partner');

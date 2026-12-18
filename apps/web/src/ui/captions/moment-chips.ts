@@ -151,7 +151,7 @@ export class MomentChips {
   private chips(): HTMLElement[] {
     return [...this.list.children].filter(
       (c): c is HTMLElement => !c.classList.contains('ferni-moment--leaving')
-    ) as HTMLElement[];
+    );
   }
 
   /** Fade a chip out (or remove it now) and tell the region. */
