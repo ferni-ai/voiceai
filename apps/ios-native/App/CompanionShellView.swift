@@ -241,6 +241,16 @@ private extension View {
 }
 
 extension AppModel {
+    func refreshCompanionIfUnlocked() async {
+        guard CompanionShellFlag.isOn(), account.user?.uid != nil, !memoryLock.isLocked else {
+            if memoryLock.isLocked || account.user?.uid == nil { companionWorld.reset(); companionStory.reset() }
+            return
+        }
+        async let w: Void = companionWorld.refresh()
+        async let s: Void = companionStory.refresh()
+        _ = await (w, s)
+    }
+
     func installSystemHandlers() {
         EndCallIntent.end = { [weak self] in await self?.call.end() }
         MuteCallIntent.mute = { [weak self] in await self?.call.muteFromLockScreen() }

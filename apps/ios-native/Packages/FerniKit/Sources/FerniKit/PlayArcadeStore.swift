@@ -128,9 +128,9 @@ public final class PlayArcadeStore {
     @ObservationIgnored private let todayISO: @Sendable () -> String
     @ObservationIgnored private var generation = 0
 
-    public init(api: FerniAPI, todayISO: @escaping @Sendable () -> String = { Self.utcDayString(Date()) }) {
+    public init(api: FerniAPI, todayISO: (@Sendable () -> String)? = nil) {
         self.api = api
-        self.todayISO = todayISO
+        self.todayISO = todayISO ?? { PlayArcadeStore.utcDayString(Date()) }
     }
 
     public func refresh() async {
@@ -238,7 +238,7 @@ public final class PlayArcadeStore {
         return serverGames + PlayGame.curatedCatalog.filter { seen.insert($0.id).inserted }
     }
 
-    private static func utcDayString(_ date: Date) -> String {
+    nonisolated private static func utcDayString(_ date: Date) -> String {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullDate]
         f.timeZone = TimeZone(secondsFromGMT: 0)

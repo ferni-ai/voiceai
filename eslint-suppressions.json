@@ -515,14 +515,6 @@
       "count": 9
     }
   },
-  "src/personas/meaningful-silence.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 11
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/personas/meaningful-silence/content.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 12
@@ -949,11 +941,6 @@
   },
   "src/tests/frontend-backend-e2e.test.ts": {
     "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "src/tools/domains/career/index.ts": {
-    "no-useless-assignment": {
       "count": 1
     }
   },
