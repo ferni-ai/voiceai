@@ -1,13 +1,17 @@
 /**
  * Human-Agency & Real-World Thriving Index
  *
- * Optimizes coaching for genuine human flourishing rather than engagement time:
- * rewards independent decisions, offline follow-through, calm energy, and real
- * human-to-human connection while explicitly penalizing reassurance loops and
- * routine decision outsourcing to the AI.
+ * Scores real-world flourishing (independent decisions, offline follow-through,
+ * calm energy, human-to-human connection) and delegates AI-dependency severity,
+ * interventions, and human-connection prompts to the canonical owner in
+ * `src/services/principal-alignment/unhealthy-attachment.ts`.
  *
  * @module services/mccl-agency/human-agency-index
  */
+
+import { scoreAttachmentConcern } from '../principal-alignment/attachment-scoring.js';
+
+type AttachmentScore = ReturnType<typeof scoreAttachmentConcern>;
 
 export interface HumanAgencySignals {
   /** Decisions the user made and carried out independently in the window. */
@@ -24,14 +28,19 @@ export interface HumanAgencySignals {
   unsolicitedCheckInDependency: number;
   /** Observation window length in days (default 14). */
   windowDays?: number;
+  /** True when call-level crisis, support, or minor hold is active (suppresses interventions). */
+  safetyHold?: boolean;
 }
 
 export interface HumanAgencyReport {
   thrivingScore: number;
   agencyScore: number;
   dependencyRisk: number;
-  agencyStatus: 'thriving' | 'watch_dependency' | 'rebalance_needed';
-  coachingDirective: string;
+  attachmentSeverity: AttachmentScore['severity'];
+  shouldEncourageHumanConnection: boolean;
+  intervention: AttachmentScore['intervention'];
+  humanConnectionSuggestions: string[];
+  safetySuppressed: boolean;
   componentBreakdown: {
     autonomy: number;
     followThrough: number;
@@ -51,8 +60,8 @@ function round4(val: number): number {
 }
 
 /**
- * Computes the Human-Agency & Real-World Thriving Index and returns a gentle
- * coaching directive when dependency signals begin to creep upward.
+ * Computes real-world thriving + agency scores and delegates dependency severity
+ * and intervention guidance to `principal-alignment/unhealthy-attachment.ts`.
  */
 export function evaluateHumanAgency(signals: HumanAgencySignals): HumanAgencyReport {
   const windowDays = clamp(signals.windowDays ?? 14, 1, 365);
@@ -65,7 +74,6 @@ export function evaluateHumanAgency(signals: HumanAgencySignals): HumanAgencyRep
     Number.isFinite(signals.reassuranceLoopCount) ? signals.reassuranceLoopCount : 0
   );
 
-  // Smoothly saturates toward 1 as independent decisions keep pace with the window
   const autonomyScale = Math.max(3, windowDays * 0.35);
   const autonomy = clamp(1 - Math.exp(-independentCount / autonomyScale), 0, 1);
   const followThrough = clamp(signals.realWorldFollowThroughRate, 0, 1);
@@ -81,35 +89,26 @@ export function evaluateHumanAgency(signals: HumanAgencySignals): HumanAgencyRep
     0,
     1
   );
-
   const rawThriving =
     0.3 * autonomy + 0.28 * followThrough + 0.2 * calmEnergy + 0.22 * humanConnection;
   const dependencyPenalty = 0.45 * dependencyRisk;
   const thrivingScore = clamp(rawThriving - dependencyPenalty, 0, 1);
 
-  let agencyStatus: HumanAgencyReport['agencyStatus'];
-  let coachingDirective: string;
-
-  if (dependencyRisk >= 0.55 || thrivingScore < 0.42) {
-    agencyStatus = 'rebalance_needed';
-    coachingDirective =
-      'Step back from giving another checklist. Invite the user to trust their own call on the next decision and encourage talking it through with a trusted person in their life.';
-  } else if (dependencyRisk >= 0.32 || thrivingScore < 0.68) {
-    agencyStatus = 'watch_dependency';
-    coachingDirective =
-      'Ask for their own instinct before offering options, keep guidance brief, and reinforce one small offline step they can own solo.';
-  } else {
-    agencyStatus = 'thriving';
-    coachingDirective =
-      'Stay light-touch, acknowledge their offline momentum, and avoid adding extra check-ins when they are already moving well on their own.';
-  }
+  const primaryConcern = loopPressure >= checkInDependence ? 'validation_addiction' : 'dependency';
+  const attachment = scoreAttachmentConcern(dependencyRisk, primaryConcern);
+  const safetySuppressed = signals.safetyHold === true;
 
   return {
     thrivingScore: round4(thrivingScore),
     agencyScore: round4(agencyScore),
     dependencyRisk: round4(dependencyRisk),
-    agencyStatus,
-    coachingDirective,
+    attachmentSeverity: attachment.severity,
+    shouldEncourageHumanConnection: safetySuppressed
+      ? false
+      : attachment.shouldEncourageHumanConnection,
+    intervention: safetySuppressed ? null : attachment.intervention,
+    humanConnectionSuggestions: safetySuppressed ? [] : attachment.humanConnectionSuggestions,
+    safetySuppressed,
     componentBreakdown: {
       autonomy: round4(autonomy),
       followThrough: round4(followThrough),

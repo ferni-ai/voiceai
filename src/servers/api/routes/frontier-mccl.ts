@@ -178,6 +178,7 @@ function parseAgencySignals(raw: unknown): HumanAgencySignals | null {
     return null;
   }
   if (rec.windowDays !== undefined && !isFiniteNum(rec.windowDays)) return null;
+  if (rec.safetyHold !== undefined && typeof rec.safetyHold !== 'boolean') return null;
   return {
     independentDecisionsCount: rec.independentDecisionsCount,
     realWorldFollowThroughRate: rec.realWorldFollowThroughRate,
@@ -186,6 +187,7 @@ function parseAgencySignals(raw: unknown): HumanAgencySignals | null {
     reassuranceLoopCount: rec.reassuranceLoopCount,
     unsolicitedCheckInDependency: rec.unsolicitedCheckInDependency,
     ...(rec.windowDays !== undefined ? { windowDays: rec.windowDays } : {}),
+    ...(rec.safetyHold !== undefined ? { safetyHold: rec.safetyHold } : {}),
   };
 }
 

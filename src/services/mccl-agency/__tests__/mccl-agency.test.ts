@@ -166,14 +166,33 @@ describe('Dual-Loop MCCL Memory Policy & Human-Agency Index', () => {
       windowDays: 14,
     });
 
-    expect(thriving.agencyStatus).toBe('thriving');
+    expect(thriving.attachmentSeverity).toBe('normal');
+    expect(thriving.shouldEncourageHumanConnection).toBe(false);
+    expect(thriving.intervention).toBeNull();
     expect(thriving.thrivingScore).toBeGreaterThan(0.75);
     expect(thriving.dependencyRisk).toBeLessThan(0.15);
 
-    expect(dependent.agencyStatus).toBe('rebalance_needed');
+    expect(['significant', 'critical']).toContain(dependent.attachmentSeverity);
+    expect(dependent.shouldEncourageHumanConnection).toBe(true);
+    expect(dependent.intervention).not.toBeNull();
+    expect(dependent.humanConnectionSuggestions.length).toBeGreaterThan(0);
     expect(dependent.dependencyRisk).toBeGreaterThan(0.65);
     expect(dependent.thrivingScore).toBeLessThan(0.25);
     expect(dependent.componentBreakdown.dependencyPenalty).toBeGreaterThan(0.25);
+
+    const held = evaluateHumanAgency({
+      independentDecisionsCount: 1,
+      realWorldFollowThroughRate: 0.35,
+      calmEnergyScore: 0.4,
+      humanConnectionRatio: 0.2,
+      reassuranceLoopCount: 9,
+      unsolicitedCheckInDependency: 0.82,
+      safetyHold: true,
+    });
+    expect(held.safetySuppressed).toBe(true);
+    expect(held.intervention).toBeNull();
+    expect(held.shouldEncourageHumanConnection).toBe(false);
+    expect(held.humanConnectionSuggestions).toEqual([]);
   });
 
   it('preserves flag-off parity and validates flag-on requests including literal null', async () => {
@@ -241,10 +260,10 @@ describe('Dual-Loop MCCL Memory Policy & Human-Agency Index', () => {
     const payload = okRes.getBody() as {
       success: boolean;
       policy: { dominantChannel: string };
-      agency: { agencyStatus: string };
+      agency: { attachmentSeverity: string };
     };
     expect(payload.success).toBe(true);
     expect(payload.policy.dominantChannel).toBe('decision_rules');
-    expect(payload.agency.agencyStatus).toBe('thriving');
+    expect(payload.agency.attachmentSeverity).toBe('normal');
   });
 });
