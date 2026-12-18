@@ -25,7 +25,9 @@ const log = createLogger({ module: 'VapPreEotSpeculator' });
 
 const PRE_EOT_MIN_DELAY_MS = 100;
 const PRE_EOT_PSHIFT_PUNCT = 0.65;
+const PRE_EOT_PSHIFT_INTERIM_PUNCT = 0.78;
 const MIN_WORDS_FOR_PRE_EOT = 3;
+const MIN_WORDS_FOR_INTERIM_PRE_EOT = 5;
 const BC_VALLEY_MIN_PROB = 0.62;
 const BC_VALLEY_MAX_SHIFT = 0.55;
 const BC_VALLEY_TTL_MS = 320;
@@ -83,14 +85,16 @@ export function createVapPreEotSpeculator(params: {
         shiftBlockUntil = nowMs + SHIFT_BLOCK_TTL_MS;
         valleyExpiresAt = -Infinity;
       }
-      if (speculatedThisTurn || !latestIsFinal) return false;
+      if (speculatedThisTurn) return false;
       const words = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
-      if (words < MIN_WORDS_FOR_PRE_EOT) return false;
+      const minWords = latestIsFinal ? MIN_WORDS_FOR_PRE_EOT : MIN_WORDS_FOR_INTERIM_PRE_EOT;
+      if (words < minWords) return false;
       if (isTrailingTagSetupClause(latestTranscript)) return false;
 
       // Require terminal punctuation so mid-sentence breaths never trigger a 100 ms false start.
       if (!TERMINAL_PUNCT_RE.test(latestTranscript)) return false;
-      if (proj.pShift < PRE_EOT_PSHIFT_PUNCT) return false;
+      const minShift = latestIsFinal ? PRE_EOT_PSHIFT_PUNCT : PRE_EOT_PSHIFT_INTERIM_PUNCT;
+      if (proj.pShift < minShift) return false;
 
       speculatedThisTurn = true;
       valleyExpiresAt = -Infinity;

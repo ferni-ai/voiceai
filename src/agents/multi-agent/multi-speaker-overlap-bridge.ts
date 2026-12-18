@@ -28,12 +28,15 @@ interface RustMultiSpeakerDiarizerLike {
   readonly reset: () => void;
 }
 
+export interface OverlapStepResult {
+  readonly frame: RustMultiSpeakerFrame;
+  readonly roomCue: string | null;
+  readonly secondSpeakerDetected: boolean;
+}
+
 export interface MultiSpeakerOverlapTracker {
   readonly enrollSpeaker: (label: string, pcmF32: Float32Array) => boolean;
-  readonly observeAudioWindow: (pcmF32: Float32Array) => {
-    readonly frame: RustMultiSpeakerFrame;
-    readonly roomCue: string | null;
-  };
+  readonly observeAudioWindow: (pcmF32: Float32Array) => OverlapStepResult;
   readonly reset: () => void;
 }
 
@@ -59,18 +62,53 @@ function createMultiSpeakerOverlapTracker(
       return diarizer.enrollNamed(label, pcmF32);
     },
 
-    observeAudioWindow(pcmF32: Float32Array): {
-      readonly frame: RustMultiSpeakerFrame;
-      readonly roomCue: string | null;
-    } {
+    observeAudioWindow(pcmF32: Float32Array): OverlapStepResult {
       const frame = diarizer.processWindow(pcmF32);
-      return { frame, roomCue: formatOverlapRoomCue(frame) };
+      const secondSpeakerDetected =
+        frame.overlapDetected ||
+        (frame.speakerCount >= 2 &&
+          frame.activeSpeaker !== 'UNKNOWN' &&
+          frame.activeSpeaker !== 'SPEAKER_00');
+      return { frame, roomCue: formatOverlapRoomCue(frame), secondSpeakerDetected };
     },
 
     reset(): void {
       diarizer.reset();
     },
   };
+}
+
+/** Read the most recent audio window out of a circular ring buffer. */
+export function readRingWindow(
+  ring: Float32Array,
+  writePos: number,
+  filled: number,
+  maxSamples: number
+): Float32Array {
+  const ringLen = ring.length;
+  const count = Math.min(filled, maxSamples);
+  const out = new Float32Array(count);
+  if (count === 0) return out;
+  const start = (writePos - count + ringLen) % ringLen;
+  if (start + count <= ringLen) out.set(ring.subarray(start, start + count));
+  else {
+    const firstPart = ringLen - start;
+    out.set(ring.subarray(start), 0);
+    out.set(ring.subarray(0, count - firstPart), firstPart);
+  }
+  return out;
+}
+
+/** Throttled 600 ms overlap-diarizer step; returns the step result only when due. */
+export function stepThrottledOverlap(
+  tracker: MultiSpeakerOverlapTracker | null,
+  readWindow: () => Float32Array,
+  nowMs: number,
+  state: { lastOverlapAt: number }
+): OverlapStepResult | null {
+  if (!tracker || nowMs - state.lastOverlapAt < 600) return null;
+  state.lastOverlapAt = nowMs;
+  return tracker.observeAudioWindow(readWindow());
 }
 
 /** Format the active single-mic speaker attribution cue for the LLM. */

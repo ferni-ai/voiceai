@@ -1,10 +1,4 @@
-/**
- * Single-Mic Multi-Speaker Voiceprint Attribution & In-Call Enrollment (`VOICEPRINT_ROOM_ATTRIBUTION`).
- * Bridges ECAPA-TDNN ONNX embeddings + Rust `NativeSpeakerVerifier` into the LLM turn and consent gates.
- * Strictly gated behind `VOICEPRINT_ROOM_ATTRIBUTION` (off by default).
- *
- * @module agents/multi-agent/room-voiceprint-tracker
- */
+/** Single-Mic Multi-Speaker Voiceprint Attribution & Enrollment (`VOICEPRINT_ROOM_ATTRIBUTION`). */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
@@ -20,20 +14,17 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { setSessionActiveSpeakerCue } from './frontier-voice-runtime.js';
 import {
   formatRoomSpeakerCue,
+  readRingWindow,
+  stepThrottledOverlap,
   tryCreateNativeMultiSpeakerTracker,
   type MultiSpeakerOverlapTracker,
 } from './multi-speaker-overlap-bridge.js';
 import { loadPersistedHouseholdGallery, persistEnrolledVoiceprint } from './voiceprint-sync.js';
 
 const log = createLogger({ module: 'RoomVoiceprintTracker' });
-
-function voiceprintRoomAttributionOn(env: Env = process.env): boolean {
-  return flagOn('VOICEPRINT_ROOM_ATTRIBUTION', env);
-}
-
 const SAMPLE_RATE = 16_000;
-const RING_SAMPLES = SAMPLE_RATE * 4; // 4.0 seconds @ 16 kHz
-const MIN_EMBED_SAMPLES = SAMPLE_RATE; // >= 1.0 second of speech
+const RING_SAMPLES = SAMPLE_RATE * 4;
+const MIN_EMBED_SAMPLES = SAMPLE_RATE;
 const GALLERY_MATCH_THRESHOLD = 0.65;
 const IDENTIFY_COOLDOWN_MS = 2500;
 
@@ -63,25 +54,15 @@ interface TrackerState {
   secondaryStreakMs: number;
   primaryStreakMs: number;
   lastIdentifyAt: number;
+  lastOverlapAt: number;
   identifying: boolean;
 }
 
 const trackersBySessionId = new Map<string, TrackerState>();
 const sessionIdBySessionObj = new WeakMap<object, string>();
 
-function readRecentAudio(state: TrackerState, maxSamples = RING_SAMPLES): Float32Array {
-  const count = Math.min(state.filled, maxSamples);
-  const out = new Float32Array(count);
-  if (count === 0) return out;
-  const start = (state.writePos - count + RING_SAMPLES) % RING_SAMPLES;
-  if (start + count <= RING_SAMPLES) out.set(state.ring.subarray(start, start + count));
-  else {
-    const firstPart = RING_SAMPLES - start;
-    out.set(state.ring.subarray(start), 0);
-    out.set(state.ring.subarray(0, count - firstPart), firstPart);
-  }
-  return out;
-}
+const readRecentAudio = (state: TrackerState, maxSamples = RING_SAMPLES): Float32Array =>
+  readRingWindow(state.ring, state.writePos, state.filled, maxSamples);
 
 function updateSpeakerCue(state: TrackerState, speaker: ActiveRoomSpeaker | null): void {
   state.activeSpeaker = speaker;
@@ -95,7 +76,7 @@ export function installRoomVoiceprintTracker(
   userId?: string,
   env: Env = process.env
 ): (() => void) | null {
-  if (!voiceprintRoomAttributionOn(env)) return null;
+  if (!flagOn('VOICEPRINT_ROOM_ATTRIBUTION', env)) return null;
   const state: TrackerState = {
     sessionId,
     userId,
@@ -108,6 +89,7 @@ export function installRoomVoiceprintTracker(
     secondaryStreakMs: 0,
     primaryStreakMs: 0,
     lastIdentifyAt: -Infinity,
+    lastOverlapAt: -Infinity,
     identifying: false,
   };
   trackersBySessionId.set(sessionId, state);
@@ -115,9 +97,8 @@ export function installRoomVoiceprintTracker(
   if (userId) {
     void loadPersistedHouseholdGallery(userId).then((saved) => {
       for (const e of saved) {
-        if (!state.gallery.some((g) => g.name.toLowerCase() === e.name.toLowerCase())) {
+        if (!state.gallery.some((g) => g.name.toLowerCase() === e.name.toLowerCase()))
           state.gallery.push(e);
-        }
       }
     });
   }
@@ -131,14 +112,10 @@ export function installRoomVoiceprintTracker(
     setSessionActiveSpeakerCue(sessionId, null);
   };
 }
-
-/** True when a non-owner speaker voiceprint is currently active on this single-mic session. */
 export function isVoiceprintNonOwnerActive(sessionId: string): boolean {
   const active = trackersBySessionId.get(sessionId)?.activeSpeaker;
   return Boolean(active && !active.isOwner);
 }
-
-/** Current attributed speaker on the shared mic, if detected. */
 export function getActiveRoomSpeaker(sessionId: string): ActiveRoomSpeaker | null {
   return trackersBySessionId.get(sessionId)?.activeSpeaker ?? null;
 }
@@ -210,6 +187,37 @@ async function identifyCurrentSpeaker(state: TrackerState): Promise<void> {
   }
 }
 
+function updateSpeakerStreaks(
+  state: TrackerState,
+  secondary: boolean,
+  ms: number,
+  nowMs: number
+): void {
+  if (secondary) {
+    state.secondaryStreakMs += ms;
+    state.primaryStreakMs = 0;
+    if (
+      state.secondaryStreakMs >= 500 &&
+      state.filled >= MIN_EMBED_SAMPLES &&
+      nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS
+    ) {
+      state.lastIdentifyAt = nowMs;
+      void identifyCurrentSpeaker(state);
+    }
+    return;
+  }
+  state.primaryStreakMs += ms;
+  state.secondaryStreakMs = 0;
+  if (state.primaryStreakMs >= 700 && state.activeSpeaker && !state.activeSpeaker.isOwner) {
+    updateSpeakerCue(state, {
+      label: 'Owner',
+      isOwner: true,
+      confidence: 0.9,
+      source: 'owner_verified',
+    });
+  }
+}
+
 /** Feed one echo-cleaned 16 kHz PCM frame + Rust verifier verdict into the room voiceprint tracker. */
 export function feedRoomVoiceprintFrame(
   session: object,
@@ -222,41 +230,31 @@ export function feedRoomVoiceprintFrame(
   }
 ): void {
   const sid = sessionIdBySessionObj.get(session);
-  if (!sid) return;
-  const state = trackersBySessionId.get(sid);
-  if (!state || pcm16.length === 0) return;
-
+  const state = sid ? trackersBySessionId.get(sid) : undefined;
+  if (!sid || !state || pcm16.length === 0) return;
   for (const sample of pcm16) {
     state.ring[state.writePos] = sample / 32768;
     state.writePos = (state.writePos + 1) % RING_SAMPLES;
   }
   state.filled = Math.min(RING_SAMPLES, state.filled + pcm16.length);
-
   if (!opts.hasVoiceActivity) return;
-
-  if (opts.isSecondarySpeaker) {
-    state.secondaryStreakMs += opts.frameDurationMs;
-    state.primaryStreakMs = 0;
-    if (
-      state.secondaryStreakMs >= 500 &&
-      state.filled >= MIN_EMBED_SAMPLES &&
-      opts.nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS
-    ) {
-      state.lastIdentifyAt = opts.nowMs;
-      void identifyCurrentSpeaker(state);
-    }
-  } else {
-    state.primaryStreakMs += opts.frameDurationMs;
-    state.secondaryStreakMs = 0;
-    if (state.primaryStreakMs >= 700 && state.activeSpeaker && !state.activeSpeaker.isOwner) {
-      updateSpeakerCue(state, {
-        label: 'Owner',
-        isOwner: true,
-        confidence: 0.9,
-        source: 'owner_verified',
-      });
-    }
-  }
+  const overlap =
+    state.filled >= MIN_EMBED_SAMPLES
+      ? stepThrottledOverlap(
+          state.overlapTracker,
+          () => readRecentAudio(state, SAMPLE_RATE),
+          opts.nowMs,
+          state
+        )
+      : null;
+  if (overlap?.secondSpeakerDetected)
+    log.info({ sessionId: sid, ...overlap.frame }, 'MULTI_SPEAKER_ROOM_CHANGE');
+  updateSpeakerStreaks(
+    state,
+    opts.isSecondarySpeaker || Boolean(overlap?.secondSpeakerDetected),
+    opts.frameDurationMs,
+    opts.nowMs
+  );
 }
 
 /** Enroll a named room speaker's voiceprint from the active call's recent audio. */

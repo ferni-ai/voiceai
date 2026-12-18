@@ -17,9 +17,14 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { chitChat } from '../model-provider/fast-lane.js';
+import { chitChat, fastLaneZeroToolsEnabled, routeOf } from '../model-provider/fast-lane.js';
+import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
+import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 
 const MAX_FAST_REMINDER_CHARS = 1100;
+const MAX_FAST_TURN_CONTEXT_CHARS = 320;
+const BANTER_ACTION_RE =
+  /\b(?:call\w*|ring\w*|phon\w*|dial\w*|text\w*|messag\w*|e-?mail\w*|send\w*|book\w*|schedul\w*|remind\w*|alarm\w*|timer\w*|sav\w*|remember\w*|911|988|emergency|police|ambulance)\b/i;
 
 /** High-signal notes always prioritized on casual fast-lane turns. */
 const PRIORITY_NOTE_RE =
@@ -73,4 +78,77 @@ export function compactFastLaneReminder(params: {
   }
   const kept = selectCompactNotes(turnNotes);
   return kept.length > 0 ? kept.join(' ') : fullJoined.slice(0, MAX_FAST_REMINDER_CHARS);
+}
+
+interface TurnContextItemLike {
+  readonly type?: string;
+  readonly role?: string;
+  readonly textContent?: string;
+  readonly content?: unknown;
+  readonly extra?: Record<string, unknown>;
+}
+
+/**
+ * Trim verbose non-safety `turn_context` messages (`2,100+ chars` = ~525 uncached tokens)
+ * down to `<= 320 chars` on verified casual fast-lane turns when `FAST_LANE_COMPACT_REMINDER=on`.
+ * Safety notes (`TURN_CONTEXT_SAFETY` / `GUARD_NOTE_RE`) are ALWAYS kept intact.
+ */
+export function compactFastLaneTurnContext<
+  T extends { items: TurnContextItemLike[]; copy: () => T },
+>(chatCtx: T, words: string, held: boolean, env: Env = process.env): T {
+  if (held || !fastLaneCompactReminderOn(env) || !words.trim() || !chitChat(words)) {
+    return chatCtx;
+  }
+  let changed = false;
+  const nextItems = chatCtx.items.map((item) => {
+    const text = item.textContent ?? '';
+    if (
+      item.type !== 'message' ||
+      item.role !== 'user' ||
+      !text.startsWith(TURN_CONTEXT_HEADER) ||
+      text.length <= MAX_FAST_TURN_CONTEXT_CHARS ||
+      Boolean(item.extra?.[TURN_CONTEXT_SAFETY]) ||
+      GUARD_NOTE_RE.test(text)
+    ) {
+      return item;
+    }
+    changed = true;
+    const copy = Object.create(Object.getPrototypeOf(item) as object) as TurnContextItemLike;
+    const body = text
+      .slice(TURN_CONTEXT_HEADER.length)
+      .trim()
+      .slice(0, MAX_FAST_TURN_CONTEXT_CHARS);
+    return Object.assign(copy, item, { content: [`${TURN_CONTEXT_HEADER}\n${body}`] });
+  });
+  if (!changed) return chatCtx;
+  const ctx = chatCtx.copy();
+  ctx.items = nextItems;
+  return ctx;
+}
+
+/**
+ * True when a verified fast-lane zero-tool banter turn has no active action tools and no
+ * action verbs, allowing `action-claim-guard` to stream chunk 1 with `0 ms` hold.
+ */
+export function canSkipActionHoldOnFastBanter(
+  chatCtx: { items: readonly unknown[] },
+  seen: {
+    readonly done: ReadonlySet<unknown>;
+    readonly failed: ReadonlySet<unknown>;
+    readonly awaiting: ReadonlySet<unknown>;
+    readonly elsewhere: ReadonlySet<unknown>;
+    readonly held: ReadonlySet<unknown>;
+  },
+  latestWords: string,
+  env: Env = process.env
+): boolean {
+  if (!fastLaneZeroToolsEnabled(env)) return false;
+  if (
+    seen.done.size + seen.failed.size + seen.awaiting.size + seen.elsewhere.size + seen.held.size >
+    0
+  ) {
+    return false;
+  }
+  if (!latestWords.trim() || BANTER_ACTION_RE.test(latestWords)) return false;
+  return routeOf(chatCtx).lane === 'fast';
 }
