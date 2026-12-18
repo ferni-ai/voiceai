@@ -19,6 +19,7 @@ import { chooseChannel, type ChannelChoice } from './channel-policy.js';
 import {
   alreadySent,
   lastTextOf,
+  recentTextsOf,
   recentOutreach,
   writeOutreachLog,
   type OutreachLogEntry,
@@ -52,6 +53,7 @@ function dailyCheckInFor(
         trigger: { kind: 'planned_checkin', reason: REASON, text: '' },
         channel: choice.channel ?? 'in_app',
         lastText: lastTextOf(recent),
+        recentTexts: recentTextsOf(recent),
         rotation: recent.length,
       });
       return { text: written.text, ssml: '', personaId: 'ferni', reason: REASON, confidence: 1 };

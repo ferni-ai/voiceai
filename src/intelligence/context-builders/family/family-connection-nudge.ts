@@ -15,7 +15,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -289,7 +288,5 @@ function formatRelationship(relationship: string): string {
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(familyConnectionNudgeBuilder);
 
 export default familyConnectionNudgeBuilder;

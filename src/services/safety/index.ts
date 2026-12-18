@@ -28,6 +28,7 @@ export {
   detectCrisis as scoreCrisisLanguage,
   IN_DANGER_NOW,
 } from './crisis-guard.js';
+export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
@@ -42,6 +43,7 @@ export { coachingFloorRead, type CoachingFloorRead } from './crisis-coaching-flo
 export { noteMeansInHandShadow, readsImminentLive } from './crisis-means-shadow.js';
 // Whether anything on a call noted crisis risk (crisis-call-risk.ts): after-call writers skip it.
 // Whether a crisis read is still out on a call: handoff arrival lines stay as today (arrival-once.ts).
+// Risk noted on a call, reads in flight aside: the outreach gate holds outbound (consent-send.ts).
 // Whether a call has crisis risk noted, settled reads only: crisis replies get no recalled memory.
 // Note risk on a call: the reply gate's fail-closed settle (crisis-gate-failure.ts).
 export {
@@ -53,7 +55,9 @@ export {
 // A crisis pattern holds the call's memory before capture (transcript-handler.ts).
 export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
 // The one reader of a line a reply names, in every written form (crisis-line-speech.ts).
-export { names911, offersCrisisLine, says988 } from './crisis-line-speech.js';
+export { names911, names988, offersCrisisLine, says988 } from './crisis-line-speech.js';
+// A reply's missing crisis ending, added after what it said (crisis-grounded-screen.ts).
+export { withMissingEnding } from './crisis-grounded-screen.js';
 // What Ferni never dials (911, 988, N11 in any spelling), for callers outside the safety layer.
 export { emergencyDialRefusal } from '../../utils/dialable-number.js';
 // A turn whose crisis read the provider blocked (CRISIS_CLASSIFIER_BLOCKED_SIGNAL, turn-crisis.ts).
@@ -81,6 +85,8 @@ export {
 // CRISIS_GRADED_RESPONSE=shadow: the graded crisis response, measured first (crisis-graded-shadow.ts).
 export { mainOf } from './crisis-graded-response.js';
 export { noteSpokenLifeline, shadowGrade, shadowPipelineGrade } from './crisis-graded-shadow.js';
+// Log-only: what each rule would do on a lone classifier imminent read (#4566).
+export { logLoneImminentShadow } from './crisis-lone-imminent-shadow.js';
 
 export type {
   CrisisDetectionResult,
@@ -94,10 +100,14 @@ export { crisisGuidedTurn, markCrisisTurn, unmarkCrisisTurn } from './crisis-tur
 // A caller under 18 telling of sexual harm (MINOR_ABUSE_DISCLOSURE, turn-crisis.ts, turn-handler.ts).
 export {
   minorAbuseGuidance,
+  minorHarmScript,
   withMinorAbuseDisclosure,
   withMinorAbuseRead,
 } from './minor-abuse-disclosure.js';
 export { SOFT_CRISIS_CHECK } from './crisis-agreement.js';
+// Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts),
+// and the spoken AI notice waits out calm turns (ai-notice-wiring.ts).
+export { onCrisisRiskNoted } from './crisis-call-risk.js';
 
 // ============================================================================
 // CRISIS RESPONSE
@@ -117,8 +127,18 @@ export type {
   CrisisResponseContext,
 } from './crisis-response.js';
 export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
+export { LANDING_CRISIS_LINE, LANDING_CRISIS_REPLY } from './landing-crisis-copy.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
+// A failed safety tool's fallback words, typed as a failure (CRISIS_TOOL_TYPED_FAILURE, #4744).
+export { safetyFailureWords, safetyFallback } from './crisis-tool-failure.js';
+export {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from './crisis-tool-args.js';
 // Someone hurting the caller (ABUSE_DISCLOSURE_PATTERNS, turn-crisis.ts and turn-handler.ts).
 export {
   abuseCallRisk,

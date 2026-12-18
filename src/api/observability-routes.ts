@@ -42,8 +42,8 @@ import {
 } from '../agents/shared/function-call-telemetry.js';
 import {
   connectionHealthMetrics,
-  costMetrics,
   errorMetrics,
+  finops,
   getInjectionMetrics,
   llmHealthMetrics,
   memoryMetrics,
@@ -79,15 +79,13 @@ import {
   getUnhealthyClients,
 } from '../services/self-healing/index.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parsePositiveInt, sendError, sendJSON } from './helpers.js';
+import { handleObservabilitySreRoutes } from './observability-sre-routes.js';
 
 const log = createLogger({ module: 'ObservabilityAPI' });
 
-// ============================================================================
-// TOOL INTELLIGENCE OBSERVABILITY
-// Buffer for tool selection events (for dashboard and debugging)
-// ============================================================================
+// Tool intelligence event ring buffer (for dashboard and debugging)
 
 interface ToolIntelligenceEvent {
   type: string;
@@ -512,18 +510,16 @@ export async function handleObservabilityRoutes(
     return true;
   }
 
-  // Writes (clear) and the routing dashboard (every caller's routes) require admin access;
-  // other reads require a sign-in, and `viewer` decides what per-caller rows they may see
-  const viewer =
-    req.method === 'POST' || pathname === '/api/observability/routing-dashboard'
-      ? await requireAdmin(req, res)
-      : await requireAuth(req, res, { allowDevMode: true });
+  // All observability routes expose internal operational metrics and require admin auth
+  const viewer = await requireAdmin(req, res);
   if (!viewer) return true;
 
   const url = new URL(req.url || '', `http://${req.headers.host}`);
   const windowMinutes = getWindowMinutes(url);
 
   try {
+    if (await handleObservabilitySreRoutes(req, res, pathname, url)) return true;
+
     // GET /api/observability - Full snapshot
     if (pathname === '/api/observability' && req.method === 'GET') {
       const snapshot = observabilityHub.getSnapshot(windowMinutes);
@@ -664,9 +660,9 @@ export async function handleObservabilityRoutes(
       return true;
     }
 
-    // GET /api/observability/cost - Cost tracking
+    // GET /api/observability/cost - Cost tracking (backed by canonical finops)
     if (pathname === '/api/observability/cost' && req.method === 'GET') {
-      const snapshot = costMetrics.getSnapshot();
+      const snapshot = finops.getSnapshot();
       sendJSON(res, snapshot);
       return true;
     }

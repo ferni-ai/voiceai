@@ -22,6 +22,7 @@
  * @module CrisisClassifier
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { resolveCrisisAgreementGate } from './crisis-agreement.js';
 import { EASING_RULES_OFF, easingRules, needsPlainRead } from './crisis-easing-rules.js';
@@ -38,6 +39,7 @@ import {
 } from './crisis-read-room.js';
 import { watchBlocked } from './crisis-classifier-blocked.js';
 import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
+import { markReader, readerKey } from './crisis-one-reader.js';
 import { secondReadRun } from './crisis-classifier-v3.js';
 import { resetSecondReadTurns, type SecondReadPath } from './crisis-second-read-turn.js';
 import { noteTurnRead } from './crisis-turn-read-arrival.js';
@@ -224,7 +226,8 @@ export async function classifyCrisis(
     ]);
     return reply === null ? null : parseClassifierReply(reply);
   } catch (error) {
-    log.warn({ error: String(error) }, 'Crisis classifier failed; using pattern guard alone');
+    // The class and status only: a model or SDK error can echo the request, the caller's words.
+    log.warn(errorFields(error), 'Crisis classifier failed; using pattern guard alone');
     return null;
   } finally {
     clearTimeout(timer);
@@ -475,7 +478,7 @@ export function startCrisisClassifier(
       },
       'CRISIS_CLASSIFIER'
     );
-    return v;
+    return markReader(v, readerKey(normalized, prompt, env)); // one reader per input
   });
   const run = { mode, verdict };
   if (cacheable) recentRuns.set(key, run, { scope: options.call ?? '', on, now: startedAt });

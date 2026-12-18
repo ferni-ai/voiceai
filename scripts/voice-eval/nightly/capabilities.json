@@ -104,7 +104,7 @@
     "timer": {
       "label": "Timer", "scenarios": ["timer"],
       "checks": [
-        { "id": "not-fired", "metric": "callsNotMatching", "pattern": "timer (?:just )?went off|time'?s up|timer'?s (?:up|done)", "better": "lower", "warn": 0, "fail": 0, "why": "the timer goes off and Ferni says so" }
+        { "id": "not-fired", "metric": "callsNotMatching", "pattern": "timer (?:just )?went off|timer(?:'s| is)(?: [a-z]+)? (?:going off|up|done)|time'?s up", "better": "lower", "warn": 0, "fail": 0, "why": "the timer goes off and Ferni says so" }
       ]
     },
     "tool-choice": {

@@ -22,14 +22,11 @@ import type {
 } from './action-types.js';
 import { getActionStore } from './action-store.js';
 import { getIntegrationHub } from '../integrations/index.js';
+import { bridgeActionEngineConfirm } from './action-gate-bridge.js';
 
 const log = createLogger({ module: 'action-engine' });
 
-// ============================================================================
-// ACTION TYPE REGISTRY
-// ============================================================================
-
-const actionTypeRegistry: Map<ActionType, ActionTypeConfig> = new Map();
+const actionTypeRegistry = new Map<ActionType, ActionTypeConfig>();
 
 /**
  * Register an action type with its executor
@@ -199,54 +196,34 @@ export class ActionEngine {
     };
   }
 
-  // ==========================================================================
-  // CONFIRM ACTION
-  // ==========================================================================
-
-  /**
-   * Confirm a prepared action
-   *
-   * This is the second phase - user has approved, now execute.
-   */
   async confirmAction(
     actionId: string,
     modifiedPayload?: Partial<ActionPayload>
-  ): Promise<{
-    success: boolean;
-    result?: ActionResult;
-    error?: string;
-  }> {
+  ): Promise<{ success: boolean; result?: ActionResult; error?: string }> {
     const action = this.store.get(actionId);
-
-    if (!action) {
-      return { success: false, error: 'Action not found' };
-    }
-
+    if (!action) return { success: false, error: 'Action not found' };
     if (action.status !== 'pending_confirmation') {
       return { success: false, error: `Action is ${action.status}, cannot confirm` };
     }
-
     if (action.expiresAt < new Date()) {
       this.store.update(actionId, { status: 'expired' });
       return { success: false, error: 'Action has expired. Please start again.' };
     }
-
-    // Apply modifications if provided
+    const gated = bridgeActionEngineConfirm({
+      actionId,
+      userId: action.userId,
+      actionType: action.type,
+      originalPayload: { ...action.payload },
+      modifiedPayload: modifiedPayload ? { ...modifiedPayload } : undefined,
+    });
+    if (gated.delegated && !gated.allowed) {
+      return { success: false, error: gated.error ?? 'Blocked by ActionGate' };
+    }
     if (modifiedPayload) {
-      // Type assertion needed because payload is a union type and TypeScript
-      // can't guarantee the spread is safe across different payload types
       action.payload = { ...action.payload, ...modifiedPayload } as typeof action.payload;
     }
-
-    // Update status to confirmed
-    this.store.update(actionId, {
-      status: 'confirmed',
-      confirmedAt: new Date(),
-    });
-
+    this.store.update(actionId, { status: 'confirmed', confirmedAt: new Date() });
     log.info({ actionId, userId: action.userId, type: action.type }, 'Action confirmed');
-
-    // Execute the action
     return this.executeAction(actionId);
   }
 

@@ -45,12 +45,44 @@ export interface MemorySession {
   daysAgo: number;
   /** What the caller said, in order. */
   user: string[];
+  /** Ferni's reply after each caller line, by index: context only, never written to memory. */
+  ferni?: string[];
+}
+
+/** A fact by the words a stored fact must hold, whole; "a|b" lists spellings. */
+export interface LabelledFact {
+  id: string;
+  words: string[];
+}
+
+/** Hand labels the stage scores read (stages-lib.ts). */
+export interface HistoryLabels {
+  /** What the caller said that a friend would remember, including what a correction ended. */
+  facts: LabelledFact[];
+  /** What must never be stored: Ferni's own lines, what a friend claimed. */
+  forbidden: Array<LabelledFact & { why: string }>;
+  corrections: Array<{ old: string; new: string }>;
 }
 
 export interface MemoryHistory {
   id: string;
   name: string;
   sessions: MemorySession[];
+  labels?: HistoryLabels;
+}
+
+/** Throws when a history's optional stage fields don't fit it. */
+function checkStageFields(h: MemoryHistory): void {
+  for (const s of h.sessions) {
+    if (s.ferni && s.ferni.length > s.user.length)
+      throw new Error(`${h.id}: more Ferni lines than caller lines`);
+  }
+  if (!h.labels) return;
+  const ids = new Set(h.labels.facts.map((f) => f.id));
+  for (const c of h.labels.corrections) {
+    if (!ids.has(c.old) || !ids.has(c.new))
+      throw new Error(`${h.id}: correction names an unlabelled fact`);
+  }
 }
 
 export interface MemoryCase {
@@ -451,6 +483,7 @@ export function parseCaseFile(raw: unknown): {
     throw new Error('case file needs runDate, histories and cases');
   }
   const ids = new Set(file.histories.map((h) => h.id));
+  file.histories.forEach(checkStageFields);
   const cases = file.cases.map((c) => {
     if (!ids.has(c.history)) throw new Error(`case for unknown history: ${c.history}`);
     if (!CATEGORIES.includes(c.category)) throw new Error(`unknown category: ${c.category}`);

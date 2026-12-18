@@ -15,7 +15,6 @@ import { listTokenUsers } from '../identity/google-calendar-token-store.js';
 import { getWorkflowEngine } from './workflow-engine.js';
 import { getActiveWorkflows, type Workflow } from '../stores/workflow-store.js';
 import type { CalendarEvent } from '../calendar/types.js';
-import { getFirestoreDatabase } from '../../config/environment.js';
 import { preMeetingPushWords, type PreMeetingAttendee } from './pre-meeting-push-words.js';
 
 const log = createLogger({ module: 'calendar-trigger-worker' });
@@ -140,12 +139,6 @@ async function sendPreMeetingPushNotification(
  */
 async function getUsersWithCalendarConnected(): Promise<string[]> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
-
     // Users with Google Calendar tokens in the encrypted per-user store (the
     // root google_calendar_tokens collection is retired and being emptied).
     const userIds = new Set<string>(
@@ -155,18 +148,22 @@ async function getUsersWithCalendarConnected(): Promise<string[]> {
     );
 
     // Also check unified calendar providers
-    const providersSnapshot = await db
-      .collectionGroup('calendar_providers')
-      .where('connected', '==', true)
-      .get();
+    const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
+    const db = getFirestoreDb();
+    if (db) {
+      const providersSnapshot = await db
+        .collectionGroup('calendar_providers')
+        .where('connected', '==', true)
+        .get();
 
-    for (const doc of providersSnapshot.docs) {
-      const pathParts = doc.ref.path.split('/');
-      if (pathParts.length >= 2 && pathParts[0] === 'users') {
-        const userId = pathParts[1];
-        // Also filter test users from unified providers
-        if (!userId.startsWith('cal-test-') && !userId.startsWith('test-')) {
-          userIds.add(userId);
+      for (const doc of providersSnapshot.docs) {
+        const pathParts = doc.ref.path.split('/');
+        if (pathParts.length >= 2 && pathParts[0] === 'users') {
+          const userId = pathParts[1];
+          // Also filter test users from unified providers
+          if (!userId.startsWith('cal-test-') && !userId.startsWith('test-')) {
+            userIds.add(userId);
+          }
         }
       }
     }

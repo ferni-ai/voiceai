@@ -13,7 +13,7 @@
  * end punctuation sounds unfinished, and one that also ends on a conjunction,
  * preposition, article, filler, auxiliary or comma even more so.
  *
- * Such a turn is held open (patches/@livekit__agents@1.9.3.patch,
+ * Such a turn is held open (patches/@livekit__agents@1.11.1.patch,
  * UNFINISHED_TURN_HELD): it isn't committed, so when the caller goes on,
  * ink's next final joins it and Ferni answers the whole sentence once. When
  * they don't, it is answered after the hold. Turns that sound finished are
@@ -23,6 +23,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { noteTurnTiming } from '../../speech/output-control/turn-timing.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { isBackchannel, words } from './barge-in-fastpath.js';
 import { TURN_KEEPER_GRACE_MS } from './turn-keeper.js';
 
@@ -157,6 +158,54 @@ export function unfinishedTurnHoldMs(transcript: string, env: Env = process.env)
   return Math.min(kind === 'dangling' ? DANGLING_HOLD_MS : UNPUNCTUATED_HOLD_MS, MAX_HOLD_MS);
 }
 
+/** Maximum age (ms) of a live Multimodal EOT decision before falling back to syntax heuristics. */
+const EOT_HOLD_HINT_MAX_AGE_MS = 4000;
+
+export interface MultimodalEotHoldHint {
+  readonly transcript: string;
+  readonly action: 'end_turn' | 'hold_turn';
+  readonly recommendedWaitMs: number;
+  readonly recordedAt: number;
+}
+
+const eotHoldHints = new WeakMap<object, MultimodalEotHoldHint>();
+
+function sameWords(a: readonly string[], b: readonly string[]): boolean {
+  return a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
+}
+
+/** Store or clear the latest live Multimodal EOT decision for a session (LIVEKIT_EOT_V1_1). */
+export function setMultimodalEotHoldHint(
+  session: object,
+  hint: MultimodalEotHoldHint | null
+): void {
+  if (!hint) eotHoldHints.delete(session);
+  else eotHoldHints.set(session, hint);
+}
+
+/**
+ * Resolve unfinished-turn hold using a fresh live Multimodal EOT decision when available,
+ * falling back to `unfinishedTurnHoldMs` when no matching fresh hint exists.
+ */
+function resolveUnfinishedTurnHoldMs(
+  transcript: string,
+  hint: MultimodalEotHoldHint | undefined,
+  env: Env = process.env,
+  now: number = Date.now()
+): number {
+  const ws = words(transcript);
+  if (ws.length === 0 || isCommand(ws, STOP_COMMANDS)) return 0;
+  if (
+    hint &&
+    now - hint.recordedAt <= EOT_HOLD_HINT_MAX_AGE_MS &&
+    sameWords(words(hint.transcript), ws)
+  ) {
+    if (hint.action === 'end_turn') return 0;
+    return Math.min(Math.max(0, Math.round(hint.recommendedWaitMs)), MAX_HOLD_MS);
+  }
+  return unfinishedTurnHoldMs(transcript, env);
+}
+
 /** The hook the patched AgentActivity.onEndOfTurn reads from the session. */
 export interface UnfinishedTurnHoldSession {
   unfinishedTurnHoldMs?: (transcript: string) => number;
@@ -173,8 +222,11 @@ export function installUnfinishedTurnHold(
   unlabel: (transcript: string) => string
 ): boolean {
   if (env.UNFINISHED_TURN_HOLD === 'off') return false;
-  (session as UnfinishedTurnHoldSession).unfinishedTurnHoldMs = (transcript) =>
-    unfinishedTurnHoldMs(unlabel(transcript));
+  (session as UnfinishedTurnHoldSession).unfinishedTurnHoldMs = (transcript) => {
+    const clean = unlabel(transcript);
+    const hint = eotHoldHints.get(session);
+    return hint ? resolveUnfinishedTurnHoldMs(clean, hint, env) : unfinishedTurnHoldMs(clean);
+  };
   return true;
 }
 
@@ -244,7 +296,7 @@ export function installFinishedTurnEndpointing(
   let current = baseMs;
   const onTranscript = (ev: unknown): void => {
     const transcript = unlabel((ev as { transcript?: string } | undefined)?.transcript ?? '');
-    if (!transcript.trim() || session.agentState === 'speaking') return;
+    if (!transcript.trim() || agentAudible(session)) return;
     const next = finishedTurnMinDelayMs(transcript, baseMs, fastMs);
     if (next === current) return;
     current = next;

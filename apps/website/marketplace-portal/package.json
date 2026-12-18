@@ -6,6 +6,7 @@
     "dev": "eleventy --serve --port=8082",
     "build": "eleventy",
     "build:prod": "eleventy && node scripts/minify.js",
+    "test": "node --test '__tests__/*.test.js'",
     "clean": "rm -rf _site"
   },
   "devDependencies": {

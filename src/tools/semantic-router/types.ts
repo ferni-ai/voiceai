@@ -421,7 +421,7 @@ export interface ToolExecutionContext {
   personaId: string;
 
   /** Conversation history (last N turns) */
-  conversationHistory: ConversationTurn[];
+  conversationHistory: RouterConversationTurn[];
 
   /** User profile */
   userProfile?: UserProfileContext;
@@ -439,15 +439,14 @@ export interface ToolExecutionContext {
   userLocation?: string;
 }
 
-/**
- * Conversation turn for context
- */
-export interface ConversationTurn {
+/** Conversation turn for context */
+interface RouterConversationTurn {
   role: 'user' | 'assistant';
   text: string;
   timestamp: Date;
   toolsUsed?: string[];
 }
+export type { RouterConversationTurn as ConversationTurn };
 
 /**
  * User profile context for personalization

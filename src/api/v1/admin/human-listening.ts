@@ -15,9 +15,9 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
+import { readHumanListeningFromBq } from '../../../services/analytics/bq-admin-speech-readers.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { registerInterval } from '../../../utils/interval-manager.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'HumanListeningAPI' });
 
@@ -138,17 +138,62 @@ export async function handleHumanListeningRoutes(
   try {
     // GET /api/v1/admin/human-listening/metrics
     if (pathname === `${basePath}/metrics` && req.method === 'GET') {
-      const metrics = calculateMetrics();
+      if (recentEvents.length > 0) {
+        const metrics = calculateMetrics();
+        res.writeHead(200);
+        res.end(JSON.stringify({ ...metrics, hasRealData: true, dataSource: 'memory' }));
+        return true;
+      }
+      const bq = await readHumanListeningFromBq(WINDOW_HOURS);
+      if (bq) {
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            measured: true,
+            hasRealData: true,
+            dataSource: 'bigquery',
+            windowHours: bq.windowHours,
+            totalSessions: bq.totalSessions,
+            totalTurns: bq.totalTurns,
+            interruptionCount: bq.interruptionCount,
+            interruptionRate: bq.interruptionRate,
+            bargeInTurns: bq.bargeInTurns,
+            pauseHoldTurns: bq.pauseHoldTurns,
+            avgPauseHoldMs: bq.avgPauseHoldMs,
+            avgEouDelayMs: bq.avgEouDelayMs,
+            avgQualityScore: bq.avgQualityScore,
+          })
+        );
+        return true;
+      }
       res.writeHead(200);
-      res.end(JSON.stringify(metrics));
+      res.end(
+        JSON.stringify({
+          measured: false,
+          hasRealData: false,
+          dataSource: 'unavailable',
+          reason: NOTHING_RECORDED,
+        })
+      );
       return true;
     }
 
     // GET /api/v1/admin/human-listening/signals
     if (pathname === `${basePath}/signals` && req.method === 'GET') {
-      const signals = getRecentSignals(50);
+      if (recentEvents.length > 0) {
+        const signals = getRecentSignals(50);
+        res.writeHead(200);
+        res.end(JSON.stringify({ signals, hasRealData: true, dataSource: 'memory' }));
+        return true;
+      }
+      const bq = await readHumanListeningFromBq(WINDOW_HOURS);
+      if (bq) {
+        res.writeHead(200);
+        res.end(JSON.stringify({ signals: bq.signals, hasRealData: true, dataSource: 'bigquery' }));
+        return true;
+      }
       res.writeHead(200);
-      res.end(JSON.stringify(signals));
+      res.end(JSON.stringify({ signals: [], hasRealData: false, dataSource: 'unavailable' }));
       return true;
     }
 
@@ -156,7 +201,13 @@ export async function handleHumanListeningRoutes(
     if (pathname === `${basePath}/live` && req.method === 'GET') {
       const sessions = getLiveSessions();
       res.writeHead(200);
-      res.end(JSON.stringify(sessions));
+      res.end(
+        JSON.stringify({
+          sessions,
+          hasRealData: sessions.length > 0,
+          dataSource: sessions.length > 0 ? 'memory' : 'unavailable',
+        })
+      );
       return true;
     }
 
@@ -172,12 +223,21 @@ export async function handleHumanListeningRoutes(
   }
 }
 
+/** Why the metrics are not a measurement: this process keeps the events, and nothing sends them yet. */
+const NOTHING_RECORDED =
+  'no listening signal has reached this server since it started; the voice agent does not send them yet';
+
+const WINDOW_HOURS = 24;
+
 /**
- * Calculate aggregate metrics
+ * Aggregate metrics over the last 24 hours, or `measured: false` when this server
+ * holds no event at all, so an empty store never reads as "no signals on any call".
+ * An average with no reading in the window is null, never a stand-in number.
  */
 function calculateMetrics() {
+  if (recentEvents.length === 0) return { measured: false, reason: NOTHING_RECORDED };
   const now = Date.now();
-  const oneDayAgo = now - 24 * 60 * 60 * 1000;
+  const oneDayAgo = now - WINDOW_HOURS * 60 * 60 * 1000;
 
   // Filter events from last 24 hours
   const dayEvents = recentEvents.filter((e) => e.timestamp > oneDayAgo);
@@ -200,18 +260,22 @@ function calculateMetrics() {
           const severityScore = e.severity === 'low' ? 0.3 : e.severity === 'medium' ? 0.6 : 0.9;
           return sum + severityScore;
         }, 0) / cognitiveLoadEvents.length
-      : 0.35; // Default
+      : null;
 
   // Calculate engagement from disengagement events (inverse)
   const disengagementEvents = dayEvents.filter((e) => e.signalType === 'disengagement');
   const avgEngagement =
-    sessionIds.size > 0 ? 1 - disengagementEvents.length / sessionIds.size : 0.78;
+    sessionIds.size > 0
+      ? Math.max(0, Math.min(1, 1 - disengagementEvents.length / sessionIds.size))
+      : null;
 
   return {
+    measured: true,
+    windowHours: WINDOW_HOURS,
     totalSessions: sessionIds.size,
     distressDetections,
-    avgCognitiveLoad: sessionIds.size > 0 ? avgCognitiveLoad : 0,
-    avgEngagement: sessionIds.size > 0 ? Math.max(0, Math.min(1, avgEngagement)) : 0,
+    avgCognitiveLoad,
+    avgEngagement,
     selfSoothingDetections,
     hedgingDetections,
     tremorDetections,

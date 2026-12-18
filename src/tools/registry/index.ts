@@ -639,31 +639,25 @@ export function registerTool(definition: ToolDefinition): void {
   toolRegistry.register(definition);
 }
 
-/**
- * Register multiple tools with the global registry
- */
+/** Register multiple tools with the global registry. */
 export function registerTools(definitions: ToolDefinition[]): void {
   toolRegistry.registerAll(definitions);
 }
 
-/**
- * Get a tool from the global registry
- */
+/** Get a tool from the global registry. */
 export function getTool(toolId: string): ToolDefinition | undefined {
   return toolRegistry.get(toolId);
 }
 
-/**
- * Build a tool set from the global registry
- */
+/** Build a tool set from the global registry. */
 export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult {
   return toolRegistry.buildToolSet(spec, ctx);
 }
-
 // EXPORTS (the SDK port for result-errors.ts is installed by each live call)
-export { setToolErrorPort, type ToolErrorPort } from './result-errors.js';
-
+export { isResultExempt, setToolErrorPort, type ToolErrorPort } from './result-errors.js';
 export { setLateWriteResultPort } from './write-results.js';
+export { setDecisionJournalPort } from '../domains/decisions/journal-port.js';
+export { setToolOntologyWritebackPort } from './ontology-writeback.js';
 export {
   ALL_TOOL_DOMAINS,
   assertTool,

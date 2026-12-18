@@ -20,6 +20,7 @@ import type { AuthClient } from 'google-auth-library';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { FIELD_VALUE, OTHER } from './bq-fields.js';
+import { selectBqWriteTransport } from './bq-storage-write-transport.js';
 
 const log = createLogger({ module: 'bq-events' });
 
@@ -59,6 +60,16 @@ export const BQ_TABLES = {
     event_ts: T, env: S, run_id: S, scenario: S, arm: S, agent_version: S, metric: S,
     value: F, flags: LIST,
   },
+  canary_probe_runs: {
+    event_ts: T, env: S, trace_id: R, agent_version: S, passed: B, fail_reason: S,
+    connect_ms: I, dispatch_ms: I, greeting_ms: I, turn1_g2g_ms: I, barge_in_stop_ms: I,
+    rms_dbfs: F, clipping_ratio: F, teardown_ok: B,
+  },
+  voice_trace_spans: {
+    event_ts: T, env: S, user_hash: S, session_hash: S, trace_id: R, span_id: R,
+    parent_span_id: S, turn: I, stage: R, platform: S, persona: S, model: S,
+    duration_ms: I, glass_to_glass_ms: I, status: S, error_code: S, sampled_reason: S,
+  },
 } as const satisfies Record<string, Record<string, Col>>;
 
 export type BqTable = keyof typeof BQ_TABLES;
@@ -71,33 +82,46 @@ export type BqRow<K extends BqTable> = {
   [F in Exclude<keyof (typeof BQ_TABLES)[K], Managed>]?: ValueOf<(typeof BQ_TABLES)[K][F]> | null;
 };
 /** Raw ids, hashed before they enter a row. */
-export type BqIds = { userId?: string; sessionId?: string; itemId?: string };
+export interface BqIds {
+  userId?: string;
+  sessionId?: string;
+  itemId?: string;
+}
 type Purpose = 'user' | 'session' | 'item';
 
 export const MAX_STRING = 64;
-export const MAX_LIST = 200;
+export const MAX_LIST = 500;
 const HASH_HEX = 32;
 const FLUSH_ROWS = 50;
 const FLUSH_MS = 5_000;
 const MAX_BUFFER = 1_000;
 const WARN_EVERY_MS = 5 * 60_000;
+/** A refused-rows summary at least every this many refusals of one table, whatever the clock. */
+const REFUSED_LOG_EVERY = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_IN_FLIGHT = 4;
 const INSERT_SCOPE = 'https://www.googleapis.com/auth/bigquery.insertdata';
-const INSERT_URL = (table: string) =>
+const INSERT_URL = (table: string): string =>
   `https://bigquery.googleapis.com/bigquery/v2/projects/johnb-2025/datasets/ferni_events/tables/${table}/insertAll`;
 
 /** What insertAll answers; a fake transport may return insertErrors as the API does. */
 type InsertReply = void | { insertErrors?: unknown[] };
-export type BqTransport = (table: BqTable, rows: Record<string, unknown>[]) => Promise<InsertReply>;
+export type BqTransport = (
+  table: BqTable,
+  rows: Array<Record<string, unknown>>
+) => Promise<InsertReply>;
 
-const buffer = new Map<BqTable, Record<string, unknown>[]>();
+const buffer = new Map<BqTable, Array<Record<string, unknown>>>();
 let buffered = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let transport: BqTransport | null = null;
 let inFlight = 0;
 /** Per warning topic: when it last logged, and what happened since (counted, not logged). */
 const lastWarn = new Map<string, { at: number; times: number; rows: number }>();
+/** Per table: rows refused since the process started, and when that was last logged. */
+const refusedRows = new Map<BqTable, { count: number; loggedAt: number }>();
+/** Table + reason shapes already logged once (digits dropped, so an array's length is one shape). */
+const refusedReasons = new Set<string>();
 
 const SAFE_WORD = /^[A-Za-z0-9_.[\]]{1,64}$/;
 
@@ -152,6 +176,32 @@ function warnOnce(topic: string, ctx: Record<string, unknown>, rows = 0): void {
   lastWarn.set(topic, { at: now, times: 0, rows: 0 });
 }
 
+/**
+ * A refused row, counted per table. Logged the first time each reason shape is seen, then as a
+ * summary every REFUSED_LOG_EVERY refusals or WARN_EVERY_MS, whichever comes first, each record
+ * carrying the running count (`refused`). So a table whose every row is refused cannot go quiet
+ * (call_events did, for days, behind a 5-minute warning), and a flood of refusals is a few
+ * records, not one per row. The reason names a field or a list's shape, never a value.
+ */
+function noteRefused(table: BqTable, why: string): void {
+  const now = Date.now();
+  const seen = refusedRows.get(table) ?? { count: 0, loggedAt: -Infinity };
+  seen.count++;
+  refusedRows.set(table, seen);
+  const shape = `${table}:${why.replace(/\d+/g, '#')}`;
+  const firstOfShape = !refusedReasons.has(shape);
+  refusedReasons.add(shape);
+  if (
+    !firstOfShape &&
+    seen.count % REFUSED_LOG_EVERY !== 0 &&
+    now - seen.loggedAt < WARN_EVERY_MS
+  ) {
+    return;
+  }
+  seen.loggedAt = now;
+  log.warn({ table, why, refused: seen.count }, `BigQuery events: row refused (${table})`);
+}
+
 const ENV_NAMES: Record<string, 'prod' | 'dev'> = {
   prod: 'prod',
   production: 'prod',
@@ -185,15 +235,18 @@ function allowed(field: string, x: unknown): string | undefined {
   return v.length <= MAX_STRING ? v : OTHER;
 }
 
+function coerceNumber(col: 'INT64' | 'FLOAT64', v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return undefined;
+  return col === 'INT64' ? Math.round(n) : n;
+}
+
 function coerce(field: string, col: Col, v: unknown): unknown {
-  const str = (x: unknown) => allowed(field, x);
+  const str = (x: unknown): string | undefined => allowed(field, x);
   switch (col) {
     case 'INT64':
-    case 'FLOAT64': {
-      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
-      if (!Number.isFinite(n)) return undefined;
-      return col === 'INT64' ? Math.round(n) : n;
-    }
+    case 'FLOAT64':
+      return coerceNumber(col, v);
     case 'BOOL':
       return typeof v === 'boolean' ? v : v === 'true' ? true : v === 'false' ? false : undefined;
     case 'STRING[]': {
@@ -204,6 +257,20 @@ function coerce(field: string, col: Col, v: unknown): unknown {
     default:
       return str(v);
   }
+}
+
+function applyRowHashes(
+  out: Record<string, unknown>,
+  schema: Record<string, Col>,
+  ids: BqIds,
+  env: Env
+): void {
+  const hashes = {
+    user_hash: ids.userId && bqHash('user', ids.userId, env),
+    session_hash: ids.sessionId && bqHash('session', ids.sessionId, env),
+    item_hash: ids.itemId && bqHash('item', ids.itemId, env),
+  };
+  for (const [field, h] of Object.entries(hashes)) if (h && field in schema) out[field] = h;
 }
 
 /** What a refused list looked like: type names and a length, never the values. */
@@ -234,12 +301,7 @@ export function buildRow(
       return { refused: `value of ${field}${col === 'STRING[]' ? listShape(value) : ''}` };
     out[field] = coerced;
   }
-  const hashes = {
-    user_hash: ids.userId && bqHash('user', ids.userId, env),
-    session_hash: ids.sessionId && bqHash('session', ids.sessionId, env),
-    item_hash: ids.itemId && bqHash('item', ids.itemId, env),
-  };
-  for (const [field, h] of Object.entries(hashes)) if (h && field in schema) out[field] = h;
+  applyRowHashes(out, schema, ids, env);
   const missing = Object.keys(schema).find((f) => schema[f]?.endsWith('!') && out[f] === undefined);
   return missing ? { refused: `missing ${missing}` } : { row: out };
 }
@@ -253,12 +315,12 @@ export function emitEvent<K extends BqTable>(
   row: BqRow<K>,
   ids?: BqIds,
   env = process.env
-) {
+): boolean {
   try {
     if (!flagOn('BQ_EVENTS', env)) return false;
     const built = buildRow(table, row as Record<string, unknown>, ids, env);
     if ('refused' in built) {
-      warnOnce(`row refused (${table})`, { table, why: built.refused }, 1);
+      noteRefused(table, built.refused);
       return false;
     }
     if (buffered >= MAX_BUFFER) {
@@ -282,9 +344,9 @@ export function emitEvent<K extends BqTable>(
 let authClient: Promise<AuthClient> | null = null;
 
 /** One auth client per process (ADC: the mounted service-account key); retried after a failure. */
-async function insertAll(table: BqTable, rows: Record<string, unknown>[]): Promise<void> {
+async function insertAll(table: BqTable, rows: Array<Record<string, unknown>>): Promise<void> {
   authClient ??= import('google-auth-library')
-    .then(({ GoogleAuth }) => new GoogleAuth({ scopes: [INSERT_SCOPE] }).getClient())
+    .then(async ({ GoogleAuth }) => new GoogleAuth({ scopes: [INSERT_SCOPE] }).getClient())
     .catch((error: unknown) => {
       authClient = null;
       throw error;
@@ -314,7 +376,7 @@ function rejectInsertErrors(reply: InsertReply): void {
 /** Sends everything buffered, waiting at most `timeoutMs`. Failures are logged (rate-limited) and dropped. */
 export async function flushBqEvents(timeoutMs = 10_000): Promise<void> {
   const batches = drain();
-  const send = transport ?? insertAll;
+  const send = transport ?? selectBqWriteTransport(insertAll);
   const sends = batches.map(async ([table, rows]) => {
     if (inFlight >= MAX_IN_FLIGHT)
       return warnOnce('too many inserts in flight, rows dropped', { table }, rows.length);
@@ -364,7 +426,7 @@ export async function insertRowsOrThrow<K extends BqTable>(
     if (field) throw new Error(`row refused (${table}): ${field} is off its allowlist`);
     return b.row;
   });
-  const reply = await (transport ?? insertAll)(table, json);
+  const reply = await (transport ?? selectBqWriteTransport(insertAll, env))(table, json);
   const errors = reply?.insertErrors?.length ?? 0;
   if (errors)
     throw Object.assign(new Error(`${errors} rows rejected (${table})`), {
@@ -374,7 +436,7 @@ export async function insertRowsOrThrow<K extends BqTable>(
   return json.length;
 }
 
-function drain(): Array<[BqTable, Record<string, unknown>[]]> {
+function drain(): Array<[BqTable, Array<Record<string, unknown>>]> {
   if (timer) clearTimeout(timer);
   timer = null;
   const batches = [...buffer.entries()];
@@ -390,5 +452,7 @@ export function setBqTransportForTests(fn: BqTransport | null): void {
   transport = fn;
   drain();
   lastWarn.clear();
+  refusedRows.clear();
+  refusedReasons.clear();
   inFlight = 0;
 }

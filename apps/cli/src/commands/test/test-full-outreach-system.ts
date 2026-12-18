@@ -7,17 +7,14 @@
  * 3. Outreach intelligence (commitment extraction)
  * 4. Goal integration (streaks, milestones)
  * 5. Calendar reminders
- * 6. Analytics tracking
- * 7. Admin dashboard
+ * 6. Full conversation analysis
  */
 
 import { setUserContactInfo, textUser, initializeProactiveOutreach } from '../../../../../src/tools/domains/proactive/outreach/index.js';
 import { detectContactInfo, processMessageForOnboarding, getConfirmationMessage } from '../../../../../src/services/contact-onboarding.js';
-import { extractCommitments, analyzeConversationForOutreach, setPreferences, getPreferences } from '../../../../../src/services/outreach-intelligence.js';
+import { extractCommitments, analyzeConversationForOutreach, setPreferences, getPreferences } from '../../../../../src/services/outreach/outreach-intelligence.js';
 import { recordCheckIn, createGoal, updateGoalProgress, startGoalMonitoring, stopGoalMonitoring } from '../../../../../src/services/goal-outreach-integration.js';
-import { upsertEvent, generateMorningDigest, getUpcomingEvents, startCalendarReminders, stopCalendarReminders } from '../../../../../src/services/calendar-reminders.js';
-import { logOutreachEvent, getUserAnalytics, getGlobalAnalytics, generateSummaryReport } from '../../../../../src/services/outreach-analytics.js';
-import { getUserSummary, getDashboardData, getAnalyticsReport } from '../../../../../src/services/outreach-admin.js';
+import { upsertEvent, generateMorningDigest, getUpcomingEvents, startCalendarReminders, stopCalendarReminders } from '../../../../../src/services/scheduling/calendar-reminders.js';
 
 const TEST_USER_ID = 'test-user-e2e';
 const TEST_PHONE = process.env.TEST_PHONE_NUMBER;
@@ -70,7 +67,7 @@ async function runTests() {
     }
 
     // Test full onboarding flow
-    const onboardResult = processMessageForOnboarding(TEST_USER_ID, "My phone is 801-555-1234", 5);
+    const onboardResult = await processMessageForOnboarding(TEST_USER_ID, "My phone is 801-555-1234", 5);
     if (onboardResult.detectedContact?.phone && onboardResult.confirmation) {
       console.log('  ✅ Full onboarding flow works');
       console.log(`     Confirmation: "${onboardResult.confirmation.slice(0, 50)}..."`);
@@ -196,7 +193,7 @@ async function runTests() {
     }
 
     // Test goal creation
-    const goal = createGoal({
+    const goal = await createGoal({
       userId: TEST_USER_ID,
       title: 'Read 12 books this year',
       milestones: [
@@ -240,7 +237,7 @@ async function runTests() {
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(14, 0, 0, 0);
 
-    const event = upsertEvent({
+    const event = await upsertEvent({
       id: 'test-event-1',
       userId: TEST_USER_ID,
       title: 'Important Interview',
@@ -273,7 +270,7 @@ async function runTests() {
     // Create today event for digest
     const today = new Date();
     today.setHours(15, 0, 0, 0);
-    upsertEvent({
+    await upsertEvent({
       id: 'test-event-today',
       userId: TEST_USER_ID,
       title: 'Team Meeting',
@@ -299,110 +296,7 @@ async function runTests() {
   }
 
   // =========================================================================
-  // TEST 6: Analytics Tracking
-  // =========================================================================
-  console.log('\n📊 TEST 6: Analytics');
-  console.log('-'.repeat(60));
-
-  try {
-    // Log some test events
-    logOutreachEvent({
-      userId: TEST_USER_ID,
-      timestamp: new Date(),
-      trigger: 'commitment_check',
-      method: 'sms',
-      status: 'sent',
-      message: 'Test message 1',
-    });
-
-    logOutreachEvent({
-      userId: TEST_USER_ID,
-      timestamp: new Date(),
-      trigger: 'goal_milestone',
-      method: 'sms',
-      status: 'responded',
-      message: 'Test message 2',
-    });
-
-    // Get user analytics
-    const userAnalytics = getUserAnalytics(TEST_USER_ID);
-    if (userAnalytics.totalSent >= 2) {
-      console.log(`  ✅ User analytics: ${userAnalytics.totalSent} sent, ${(userAnalytics.responseRate * 100).toFixed(0)}% response rate`);
-      passed++;
-    } else {
-      console.log('  ❌ User analytics failed');
-      failed++;
-    }
-
-    // Get global analytics
-    const globalAnalytics = getGlobalAnalytics();
-    if (globalAnalytics.totalOutreach >= 2) {
-      console.log(`  ✅ Global analytics: ${globalAnalytics.totalOutreach} total outreach`);
-      passed++;
-    } else {
-      console.log('  ❌ Global analytics failed');
-      failed++;
-    }
-
-    // Generate report
-    const report = generateSummaryReport();
-    if (report.includes('OUTREACH ANALYTICS REPORT')) {
-      console.log('  ✅ Summary report generated');
-      passed++;
-    } else {
-      console.log('  ❌ Summary report failed');
-      failed++;
-    }
-  } catch (error) {
-    console.log(`  ❌ Analytics error: ${error}`);
-    failed++;
-  }
-
-  // =========================================================================
-  // TEST 7: Admin Dashboard
-  // =========================================================================
-  console.log('\n🎛️  TEST 7: Admin Dashboard');
-  console.log('-'.repeat(60));
-
-  try {
-    // Get user summary
-    const summary = getUserSummary(TEST_USER_ID);
-    if (summary.userId === TEST_USER_ID && summary.contactInfo) {
-      console.log(`  ✅ User summary retrieved`);
-      console.log(`     Has phone: ${summary.contactInfo.hasPhone}`);
-      console.log(`     Response rate: ${(summary.stats.responseRate * 100).toFixed(0)}%`);
-      passed++;
-    } else {
-      console.log('  ❌ User summary failed');
-      failed++;
-    }
-
-    // Get dashboard data
-    const dashboard = getDashboardData();
-    if (dashboard.analytics) {
-      console.log('  ✅ Dashboard data retrieved');
-      passed++;
-    } else {
-      console.log('  ❌ Dashboard data failed');
-      failed++;
-    }
-
-    // Get analytics report
-    const adminReport = getAnalyticsReport();
-    if (adminReport.length > 50) {
-      console.log('  ✅ Admin analytics report generated');
-      passed++;
-    } else {
-      console.log('  ❌ Admin report failed');
-      failed++;
-    }
-  } catch (error) {
-    console.log(`  ❌ Admin dashboard error: ${error}`);
-    failed++;
-  }
-
-  // =========================================================================
-  // TEST 8: Full Conversation Analysis
+  // TEST 6: Full Conversation Analysis
   // =========================================================================
   console.log('\n💬 TEST 8: Full Conversation Analysis');
   console.log('-'.repeat(60));

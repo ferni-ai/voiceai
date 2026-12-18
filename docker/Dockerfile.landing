@@ -19,7 +19,7 @@ ARG LANDING_DIR=promo/meet-joel
 # ============================================================================
 # Production (single stage - no build needed)
 # ============================================================================
-FROM node:${NODE_VERSION}-alpine AS production
+FROM node:${NODE_VERSION}-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS production
 
 WORKDIR /app
 
@@ -39,6 +39,9 @@ COPY ${LANDING_DIR}/ ./public/
 # Environment
 ENV PORT=8080
 ENV NODE_ENV=production
+
+RUN chown -R node:node /app
+USER node
 
 EXPOSE 8080
 

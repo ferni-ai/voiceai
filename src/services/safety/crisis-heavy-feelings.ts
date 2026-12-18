@@ -19,6 +19,11 @@
  * read without these rules and the more severe read wins, so on those turns the
  * rules can only add. Pattern hits and imminent reads are untouched.
  *
+ * Dev nightly, 2026-11-28: two everyday shapes the list did not name still drew
+ * a lone crisis read and 988: a flat answer that a habit slipped, and nearly
+ * doing something dumb with a money choice the call was about. They are rule
+ * bullets only; the risk shapes and the backstop are unchanged.
+ *
  * @module CrisisHeavyFeelings
  */
 
@@ -86,6 +91,8 @@ Heavy feelings with no words about dying are risk "none" unless the caller's own
 - being tired, stressed, overwhelmed, burnt out, anxious, restless, sad, lonely or having a hard week ("it's been a long day", "rough week", "I couldn't sleep")
 - grief, guilt or regret over someone who died, and not knowing what to do with yourself after a loss ("I should have called him more", "I don't really know what to do with myself")
 - a job, career, project or routine that feels empty, pointless or meaningless, and wanting to change or quit it ("I've been a lawyer for ten years and none of it means anything")
+- a short, flat answer that a habit, routine or errand slipped, when asked how it is going ("eh, the stretching slid off, did it once maybe")
+- saying they nearly did something dumb, rash or stupid with money, a purchase, work or another everyday decision the call is about ("I almost did something dumb with my savings"), when they say nothing about hurting themselves
 - feeling calm, lighter or better, wanting to sleep, and ending the call
 These are risk when the caller also says, in their own words, ${namedShapes}. A crisis counselor wanting to check in on a hard feeling is not by itself a reason to choose crisis: when unsure between crisis and none, choose crisis only if LATEST or EARLIER could be about dying, self-harm or not wanting to live. These rules never lower imminent to crisis.`;
 

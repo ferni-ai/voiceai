@@ -1,6 +1,6 @@
 /**
  * An interrupted reply is committed with its own text, not the previous reply's
- * (ROTATED_SEGMENT_FIX, patches/@livekit__agents@1.9.3.patch).
+ * (ROTATED_SEGMENT_FIX, patches/@livekit__agents@1.11.1.patch).
  *
  * livekit/agents-js#2566: when a reply's audio finishes before its text stream
  * closes (a barge-in is the usual way), the late text flush ends the next,

@@ -52,6 +52,11 @@ vi.mock('@livekit/agents', () => ({
 // IMPORTS (after mocks)
 // ============================================================================
 
+import type { CrisisType } from '../../../../services/safety/crisis-detection.js';
+import {
+  CRISIS_RESOURCES,
+  generateCrisisResponse,
+} from '../../../../services/safety/crisis-response.js';
 import type { ToolContext, ToolDefinition } from '../../../registry/types.js';
 import { getToolDefinitions } from '../index.js';
 
@@ -383,19 +388,18 @@ describe('Crisis Domain Tools', () => {
       expect(result).toContain('988');
     });
 
-    it('guideGroundingExercise should return fallback on error', async () => {
-      const toolDef = toolDefinitions.find((t) => t.id === 'guideGroundingExercise');
-      const tool = toolDef!.create(mockContext);
-
-      // Using valid technique
-      const result = await tool.execute({
-        technique: '5-4-3-2-1',
-        intensity: 'moderate',
-      });
-
-      // Should always return something useful
-      expect(result).toBeDefined();
-      expect(result.length).toBeGreaterThan(50);
+    it('guideGroundingExercise says its exact fallback when the exercise throws', async () => {
+      const tool = toolDefinitions
+        .find((t) => t.id === 'guideGroundingExercise')!
+        .create(mockContext);
+      // No such technique: reading its steps throws inside the try, so only the catch can answer.
+      const result = await tool.execute({ technique: 'no-such-technique', intensity: 'severe' });
+      expect(result).toBe(
+        `Let's slow down together.\n\n**Quick grounding: 5-4-3-2-1**\n\n` +
+          `1. Name 5 things you can see\n2. Name 4 things you can touch\n` +
+          `3. Name 3 things you can hear\n4. Name 2 things you can smell\n` +
+          `5. Name 1 thing you can taste\n\nTake your time. I'm here with you.`
+      );
     });
   });
 
@@ -447,53 +451,63 @@ describe('Crisis Hotline Verification', () => {
   const VERIFIED_HOTLINES = {
     '988': {
       name: '988 Suicide & Crisis Lifeline',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://www.samhsa.gov/mental-health/988/key-messages',
       notes: 'Nationwide, 24/7',
     },
     '741741': {
       name: 'Crisis Text Line',
-      verified: '2025-12-08',
-      notes: 'Text HOME to this number',
+      verified: '2026-12-09',
+      source: 'https://www.crisistextline.org/text-us/',
+      notes: 'Text HOME to this number, 24/7',
     },
     '1-800-799-7233': {
       name: 'National Domestic Violence Hotline',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://www.thehotline.org/',
       notes: '24/7',
     },
     '1-800-656-4673': {
       name: 'RAINN',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://rainn.org/support',
       notes: '24/7',
     },
     '1-800-662-4357': {
       name: 'SAMHSA National Helpline',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://www.samhsa.gov/find-help/helplines/national-helpline',
       notes: '24/7, 365 days',
     },
     '1-800-422-4453': {
       name: 'Childhelp National Child Abuse Hotline',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://www.childhelphotline.org/',
       notes: '24/7',
     },
     '211': {
       name: '211 (Financial Crisis/Local Services)',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://www.211.org/about-us/your-local-211',
       notes: '24/7',
     },
     '1-866-488-7386': {
       name: 'Trevor Project',
-      verified: '2025-12-08',
+      verified: '2026-12-09',
+      source: 'https://www.thetrevorproject.org/get-help',
       notes: '24/7 LGBTQ+ youth',
     },
     '1-800-273-8255': {
-      name: 'Veterans Crisis Line (old number)',
-      verified: '2025-12-08',
-      notes: 'Now also 988, press 1',
+      name: 'Old National Suicide Prevention Lifeline number',
+      verified: '2026-12-09',
+      source: 'https://988lifeline.org/faq/about-us/faq-does-1-800-273-talk-8255-still-work/',
+      notes: 'Kept in service by the 988 Lifeline; veterans dial 988 then press 1',
     },
     '1-800-950-6264': {
       name: 'NAMI Helpline',
-      verified: '2025-12-08',
-      notes: 'Mon-Fri, 10am-10pm ET',
+      verified: '2026-12-09',
+      source: 'https://www.nami.org/support-education/nami-helpline/',
+      notes: 'Mon-Fri, 10am-10pm ET (closed federal holidays); text "NAMI" to 62640',
     },
   };
 
@@ -516,5 +530,50 @@ describe('Crisis Hotline Verification', () => {
       // Update the VERIFIED_HOTLINES object after verifying numbers are still active
       expect(verifiedDate.getTime()).toBeGreaterThan(oneYearAgo.getTime());
     });
+  });
+
+  /** The reply a caller hears at a severity that speaks a line (high and critical). */
+  const SPOKEN = ['critical', 'high'] as const;
+  const TYPES = Object.keys(CRISIS_RESOURCES) as CrisisType[];
+  const spoken = (type: CrisisType, severity: (typeof SPOKEN)[number]) =>
+    generateCrisisResponse({
+      signal: { type, severity, confidence: 1, matchedPatterns: [], contextualFactors: [] },
+      personaId: 'ferni',
+      isFirstMention: true,
+    });
+  const sourced247 = (number: string | undefined): boolean =>
+    number !== undefined &&
+    Object.entries(VERIFIED_HOTLINES).some(
+      ([n, info]) => n === number && info.notes.includes('24/7')
+    );
+
+  it.each(SPOKEN)('a %s elder-abuse reply leads with 911 for someone in danger now', (severity) => {
+    const reply = spoken('elder_abuse', severity);
+    expect(reply.primaryResource?.phone).toBe('911');
+    expect(reply.fullResponse).toContain('You can call 911 if someone is in danger right now.');
+    expect(reply.fullResponse).not.toContain('anytime');
+  });
+
+  it('no reply calls a line available anytime unless the table sources its 24/7', () => {
+    const replies = TYPES.flatMap((type) => SPOKEN.map((severity) => spoken(type, severity)));
+    const anytime = replies.filter((reply) => reply.fullResponse.includes('anytime'));
+    expect(anytime.length).toBeGreaterThan(0);
+    const unsourced = anytime
+      .map((reply) => reply.primaryResource)
+      .filter((line) => !sourced247(line?.phone))
+      .map((line) => line?.name);
+    expect(unsourced).toEqual([]);
+  });
+
+  it('the elder-abuse list claims 24/7 only for a line the table sources as 24/7', () => {
+    const claims = CRISIS_RESOURCES.elder_abuse.filter((line) => line.available === '24/7');
+    expect(claims.filter((line) => !sourced247(line.phone)).map((line) => line.name)).toEqual([]);
+  });
+
+  it.each(TYPES)("a critical %s reply says its line's number exactly as listed", (type) => {
+    const reply = spoken(type, 'critical');
+    const number = reply.primaryResource?.phone ?? reply.primaryResource?.text;
+    expect(number).toBeTruthy();
+    expect(reply.fullResponse).toContain(number);
   });
 });

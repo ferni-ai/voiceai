@@ -16,6 +16,8 @@
 import { llm, log } from '@livekit/agents';
 import { isTeamByNeedEnabled } from '../../../../config/team-by-need-flag.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../../utils/reply-for-log.js';
+import { toolCallerId } from '../../../registry/per-caller-tool.js';
 import { z } from 'zod';
 import { getProductivityStore } from '../../../../services/stores/productivity-store.js';
 
@@ -932,8 +934,7 @@ export function createProactiveCoachingTools() {
       description: getToolDescription('checkForProactiveOpportunities'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const store = getProductivityStore();
 
@@ -1044,8 +1045,7 @@ export function createProactiveCoachingTools() {
         context: z.string().optional().describe('Additional context about the situation'),
       }),
       execute: async ({ triggerType, context }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const store = getProductivityStore();
         const tendency = store.getUserPreference(userId, 'fourTendency') as string | undefined;
@@ -1108,8 +1108,7 @@ export function createProactiveCoachingTools() {
         priority: z.enum(['low', 'medium', 'high']).optional(),
       }),
       execute: async ({ reason, timing, habitId, priority = 'medium' }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const store = getProductivityStore();
 
@@ -1149,7 +1148,7 @@ export function createProactiveCoachingTools() {
         store.setUserPreference(userId, 'scheduledFollowUps', followUps);
 
         getLogger().info(
-          { userId, reason, timing, date: followUpDate.toISOString() },
+          { userId, ...lengthsOf({ reason }), timing, date: followUpDate.toISOString() },
           '📅 Follow-up scheduled'
         );
 
@@ -1170,8 +1169,7 @@ export function createProactiveCoachingTools() {
       description: getToolDescription('getPendingFollowUps'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const store = getProductivityStore();
         const followUps =
@@ -1217,8 +1215,7 @@ export function createProactiveCoachingTools() {
         outcome: z.string().optional().describe('What happened when you followed up'),
       }),
       execute: async ({ followUpId, outcome }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const store = getProductivityStore();
         const followUps =
@@ -1271,8 +1268,7 @@ export function createProactiveCoachingTools() {
         details: z.string().describe('Specific details about the achievement'),
       }),
       execute: async ({ achievementType, details }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const celebrations: Record<string, string[]> = {
           streak_milestone: [
@@ -1320,7 +1316,10 @@ export function createProactiveCoachingTools() {
         const options = celebrations[achievementType] || celebrations.life_win;
         const celebration = options[Math.floor(Math.random() * options.length)];
 
-        getLogger().info({ userId, achievementType, details }, '🎉 Achievement celebrated');
+        getLogger().info(
+          { userId, achievementType, ...lengthsOf({ details }) },
+          '🎉 Achievement celebrated'
+        );
 
         return {
           celebration,

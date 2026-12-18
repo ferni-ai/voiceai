@@ -19,7 +19,8 @@
 set -uo pipefail
 
 # shellcheck source=scripts/ci/reviewable.sh
-source "$(git rev-parse --show-toplevel)/scripts/ci/reviewable.sh"
+repo_root=$(git rev-parse --show-toplevel)
+source "$repo_root/scripts/ci/reviewable.sh"
 
 zero=0000000000000000000000000000000000000000
 blocked=0

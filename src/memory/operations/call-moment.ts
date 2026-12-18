@@ -12,16 +12,23 @@
  * @module memory/operations/call-moment
  */
 
-const WEEK = 7;
+import { isValidTimeZone, wallTimeIn } from '../../utils/time-zone.js';
 
+const WEEK = 7;
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// The line reads the caller's clock from the shared per-zone formatter (wallTimeIn) and counts
+// the days ahead in UTC arithmetic, not from ten new Intl.DateTimeFormat objects per line.
 function validZone(timeZone: string | undefined): string | undefined {
-  if (!timeZone) return undefined;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return timeZone;
-  } catch {
-    return undefined;
-  }
+  return isValidTimeZone(timeZone) ? timeZone : undefined;
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** YYYY-MM-DD and weekday of a calendar date (month 1-12). */
+function dayOf(year: number, month: number, day: number): { ymd: string; weekday: string } {
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return { ymd: `${year}-${pad2(month)}-${pad2(day)}`, weekday };
 }
 
 /** Morning, afternoon, evening or night for a local hour (0-23). */
@@ -39,39 +46,34 @@ function dayPart(hour: number): string {
 
 /** Local HH:MM (24 h) of an instant in a zone. */
 function localTime(at: Date, timeZone: string): { hhmm: string; hour: number } {
-  const hhmm = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
-  return { hhmm, hour: Number(hhmm.slice(0, 2)) };
+  const { hour, minute } = wallTimeIn(at, timeZone);
+  return { hhmm: `${pad2(hour)}:${pad2(minute)}`, hour };
 }
 
 /** YYYY-MM-DD and weekday of an instant in a zone. */
 function localDay(at: Date, timeZone: string): { ymd: string; weekday: string } {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: 'long',
-  }).formatToParts(at);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return { ymd: `${get('year')}-${get('month')}-${get('day')}`, weekday: get('weekday') };
+  // wallTimeIn drops the era: a BC instant would come back as an AD year, so it throws as a year
+  // outside 1000-9999 does in addDays (the old formatter wrote such a date as if it were AD)
+  if (at.getUTCFullYear() < 1) throw new RangeError('Invalid time value');
+  const { year, month, day } = wallTimeIn(at, timeZone);
+  return dayOf(year, month, day);
 }
 
 /** The calendar day `days` after a YYYY-MM-DD, with its weekday. */
 function addDays(ymd: string, days: number): { ymd: string; weekday: string } {
   const d = new Date(`${ymd}T12:00:00Z`);
+  // A year outside 1000-9999 writes no four-digit date to parse; throw as the old formatter did,
+  // never pad the NaN fields into "NaN-NaN-NaN"
+  if (Number.isNaN(d.getTime())) throw new RangeError('Invalid time value');
   d.setUTCDate(d.getUTCDate() + days);
-  return localDay(d, 'UTC');
+  return dayOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
 }
 
 /**
  * The prompt line naming when the call took place. `timeZone` is the
  * caller's IANA zone where known; without it the date is given in UTC and
- * labelled so.
+ * labelled so. Throws RangeError for an instant that isn't a finite time (an
+ * invalid Date): a clock must never tell the model a guessed time.
  */
 export function callMomentLine(at: Date, timeZone?: string): string {
   const zone = validZone(timeZone);
