@@ -20,8 +20,9 @@
    Google. Both are variable fonts, so one woff2 per subset covers every
    weight. The two latin faces are preloaded so the hero headline and body
    text usually render in their own font on first paint.
-   includeMonoFont is kept for callers; JetBrains Mono's @font-face rules
-   are in the same file and download only where a page uses the font. #}
+   JetBrains Mono is declared (css/fonts-mono.css) only on pages that set
+   includeMonoFont, as before; elsewhere --font-mono uses the system face. #}
 <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/fonts.css?v=20261216">
+{% if includeMonoFont %}<link rel="stylesheet" href="/css/fonts-mono.css?v=20261218">{% endif %}
