@@ -12,7 +12,7 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { createManagedInterval, type ManagedInterval } from '../../utils/managed-interval.js';
 import type { RateLimitState, RateLimitResult, RateLimitConfig } from './types.js';
-import { INTEGRATIONS } from './integration-hub.js';
+import { INTEGRATIONS } from './integration-configs.js';
 
 const log = createLogger({ module: 'rate-limiter' });
 
