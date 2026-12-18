@@ -24,6 +24,7 @@ import {
   type CognitivePlaybookEntry,
   type DecisionRuleEntry,
   type LiveTurnCue,
+  type LowUpliftTurnTrace,
   type OvernightConsolidationInput,
   type ProspectiveIntentionEntry,
 } from '../../../services/cognitive-loop/index.js';
@@ -128,6 +129,41 @@ function parseDecisionRules(raw: unknown): DecisionRuleEntry[] | undefined {
     .filter((d) => d.lesson.length > 0);
 }
 
+function parseLowUpliftTraces(raw: unknown): LowUpliftTurnTrace[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_BATCH_ITEMS) return null;
+  const out: LowUpliftTurnTrace[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return null;
+    const rec = item as Record<string, unknown>;
+    if (
+      typeof rec.trigger !== 'string' ||
+      !rec.trigger.trim() ||
+      rec.trigger.length > 120 ||
+      typeof rec.styleUsed !== 'string' ||
+      !VALID_STYLES.has(rec.styleUsed) ||
+      asFiniteNumber(rec.upliftDelta) === undefined ||
+      typeof rec.bargeIn !== 'boolean' ||
+      typeof rec.ruptureDetected !== 'boolean' ||
+      typeof rec.highStress !== 'boolean'
+    ) {
+      return null;
+    }
+    const id =
+      typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim().slice(0, 48) : `tr-${i + 1}`;
+    out.push({
+      id,
+      trigger: rec.trigger.trim(),
+      styleUsed: rec.styleUsed as CoachingStyleArm,
+      upliftDelta: rec.upliftDelta as number,
+      bargeIn: rec.bargeIn,
+      ruptureDetected: rec.ruptureDetected,
+      highStress: rec.highStress,
+    });
+  }
+  return out;
+}
+
 export async function handleFrontierLoopRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -199,6 +235,16 @@ export async function handleFrontierLoopRoutes(
     return true;
   }
 
+  let lowUpliftTraces: LowUpliftTurnTrace[] | undefined;
+  if (flagOn('FRONTIER_SLEEP_TRAJECTORY_DISTILLER') && body.lowUpliftTraces !== undefined) {
+    const parsedTraces = parseLowUpliftTraces(body.lowUpliftTraces);
+    if (!parsedTraces) {
+      sendJson(res, 400, { error: 'Invalid lowUpliftTraces payload' });
+      return true;
+    }
+    lowUpliftTraces = parsedTraces;
+  }
+
   const current = await loadUserCognitiveState(auth.userId);
   const input: OvernightConsolidationInput = {
     nowIso: typeof body.nowIso === 'string' ? body.nowIso.slice(0, 40) : undefined,
@@ -215,6 +261,7 @@ export async function handleFrontierLoopRoutes(
       : undefined,
     newIntentions: parseIntentions(body.newIntentions),
     newDecisionRules: parseDecisionRules(body.newDecisionRules),
+    ...(lowUpliftTraces ? { lowUpliftTraces } : {}),
   };
 
   const consolidated = applyOvernightLoopConsolidation(current, input);
@@ -224,6 +271,7 @@ export async function handleFrontierLoopRoutes(
     success: true,
     persisted: saved.persisted,
     expiredIntentionsPruned: consolidated.expiredIntentionsPruned,
+    distilledTrajectories: consolidated.distilledTrajectories,
     nextDayBrief: consolidated.nextDayBrief,
     state: saved.state,
   });

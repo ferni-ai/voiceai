@@ -22,3 +22,5 @@ export {
   type LiveTurnCue,
   type OvernightConsolidationInput,
 } from './live-loop.js';
+
+export { type LowUpliftTurnTrace } from './trajectory-distiller.js';

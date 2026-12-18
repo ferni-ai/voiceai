@@ -14,6 +14,7 @@ import type {
   ProspectiveIntentionEntry,
   UserCognitiveState,
 } from './cognitive-store.js';
+import { distillGoldenTrajectories, type LowUpliftTurnTrace } from './trajectory-distiller.js';
 
 export interface LiveTurnCue {
   utteranceText: string;
@@ -44,11 +45,13 @@ export interface OvernightConsolidationInput {
   newCautions?: string[];
   newIntentions?: ProspectiveIntentionEntry[];
   newDecisionRules?: DecisionRuleEntry[];
+  lowUpliftTraces?: LowUpliftTurnTrace[];
 }
 
 export interface OvernightConsolidationResult {
   updatedState: UserCognitiveState;
   expiredIntentionsPruned: number;
+  distilledTrajectories: number;
   nextDayBrief: string;
 }
 
@@ -216,21 +219,37 @@ export function applyOvernightLoopConsolidation(
     cognitiveLoad: blend(state.fastState.cognitiveLoad, dayLoad, fastAlpha),
   };
 
+  const stt =
+    input.lowUpliftTraces && input.lowUpliftTraces.length > 0
+      ? distillGoldenTrajectories(input.lowUpliftTraces)
+      : null;
+
   const styleUplift: Record<CoachingStyleArm, number> = { ...state.styleUplift };
-  if (input.styleFeedback) {
-    for (const arm of Object.keys(styleUplift) as CoachingStyleArm[]) {
-      const obs = input.styleFeedback[arm];
-      if (typeof obs === 'number' && Number.isFinite(obs)) {
-        styleUplift[arm] = Number(clampSigned(0.75 * styleUplift[arm] + 0.25 * obs).toFixed(4));
-      }
+  const mergedStyleFeedback: Partial<Record<CoachingStyleArm, number>> = {
+    ...(stt?.aggregatedStyleFeedback ?? {}),
+    ...(input.styleFeedback ?? {}),
+  };
+  for (const arm of Object.keys(styleUplift) as CoachingStyleArm[]) {
+    const obs = mergedStyleFeedback[arm];
+    if (typeof obs === 'number' && Number.isFinite(obs)) {
+      styleUplift[arm] = Number(clampSigned(0.75 * styleUplift[arm] + 0.25 * obs).toFixed(4));
     }
   }
 
-  const playbooks = mergeById(state.playbooks, input.newPlaybooks)
+  const playbooks = mergeById(state.playbooks, [
+    ...(stt?.synthesizedPlaybooks ?? []),
+    ...(input.newPlaybooks ?? []),
+  ])
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, 24);
 
-  const cautions = [...new Set([...state.cautions, ...(input.newCautions ?? [])])]
+  const cautions = [
+    ...new Set([
+      ...state.cautions,
+      ...(stt?.synthesizedCautions ?? []),
+      ...(input.newCautions ?? []),
+    ]),
+  ]
     .filter((c) => c.trim().length > 0)
     .slice(0, 16);
 
@@ -274,6 +293,7 @@ export function applyOvernightLoopConsolidation(
       nextDayBrief,
     },
     expiredIntentionsPruned,
+    distilledTrajectories: stt?.corrections.length ?? 0,
     nextDayBrief,
   };
 }
