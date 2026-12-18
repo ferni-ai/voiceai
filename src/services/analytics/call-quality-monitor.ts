@@ -21,13 +21,10 @@ import { adoptCallerId, emitCallEnd, type CallSummary } from './bq-call-events.j
 import { gateSmallSamples } from './call-quality-sample.js';
 import * as firstResponse from './call-first-response.js';
 import { AlertIncidents, deliverAlert } from './call-quality-incidents.js';
+import { getWebRtcQualitySummary, type WebRtcQualitySummary } from './webrtc-quality-store.js';
 
 const log = createLogger({ module: 'CallQualityMonitor' });
-
-// ============================================================================
-// CONFIGURATION
-// ============================================================================
-
+// Configuration
 export interface CallQualityConfig {
   // Thresholds
   connectionSuccessRateWarning: number; // 0.95 = 95%
@@ -158,8 +155,9 @@ export interface CallQualityMetrics {
   handoffSuccesses: number;
   handoffSuccessRate: number;
 
-  // Quality score (0-100)
+  // Quality score (0-100) and client WebRTC audio summary
   qualityScore: number;
+  webrtcQuality?: WebRtcQualitySummary;
 }
 
 // ============================================================================
@@ -505,6 +503,7 @@ export function calculateMetrics(windowMs: number = 60 * 60 * 1000): CallQuality
     handoffSuccesses,
     handoffSuccessRate,
     qualityScore,
+    webrtcQuality: getWebRtcQualitySummary(),
   };
 }
 

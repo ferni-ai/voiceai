@@ -18,6 +18,7 @@ final class PushStoreTests: XCTestCase {
         enum PostAnswer { case ok, timeout, status(Int) }
         var signedIn: String? = "a"
         var failDeletes = false
+        var failDeletesRemaining = 0
         var postAnswer = PostAnswer.ok
         var postBody = #"{"success":true}"#
         var holdPosts = false
@@ -40,7 +41,15 @@ final class PushStoreTests: XCTestCase {
                 let method = request.httpMethod ?? ""
                 server.calls.append("\(method) as \(server.signedIn ?? "nobody")")
                 server.bodies.append((try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: String]) ?? [:])
-                var status = method == "DELETE" && server.failDeletes ? 503 : 200
+                var status = 200
+                if method == "DELETE" {
+                    if server.failDeletes {
+                        status = 503
+                    } else if server.failDeletesRemaining > 0 {
+                        server.failDeletesRemaining -= 1
+                        status = 503
+                    }
+                }
                 var body = #"{"success":true}"#
                 if method == "POST" {
                     if server.holdPosts { await withCheckedContinuation { server.heldPost = $0 } }
@@ -84,6 +93,58 @@ final class PushStoreTests: XCTestCase {
         XCTAssertEqual(server.calls.last, "DELETE as a")
         XCTAssertNil(vault.stored.owner)
         XCTAssertFalse(vault.stored.optedIn.contains("a"))
+    }
+
+    /// #2868 item 4: first DELETE fails transiently, second succeeds.
+    func testSignOutUnbindRetriesOnceAndSucceedsOnSecondAttempt() async {
+        let server = Server(), vault = Vault()
+        server.postBody = #"{"success":true,"recipientTag":"r-0123456789abcdefghij"}"#
+        let push = store(server, vault)
+        await push.received(deviceToken: token, uid: "a")
+        await push.optIn(uid: "a")
+        server.failDeletesRemaining = 1
+
+        let unbound = await push.unbindBeforeSignOut(uid: "a")
+        XCTAssertTrue(unbound, "second attempt succeeds after first DELETE returns 503")
+        XCTAssertEqual(server.calls, ["POST as a", "DELETE as a", "DELETE as a"])
+        XCTAssertNil(vault.stored.owner)
+        XCTAssertFalse(vault.stored.optedIn.contains("a"))
+        XCTAssertNil(vault.stored.recipientTag)
+    }
+
+    /// #2868 item 1: if DELETE fails offline and sign-out also fails, restoring restores
+    /// both opt-in AND recipientTag so the notification service extension does not drop pushes.
+    func testRestoreAfterFailedSignOutRestoresRecipientTagWhenDeleteFailed() async {
+        let server = Server(), vault = Vault()
+        server.postBody = #"{"success":true,"recipientTag":"r-0123456789abcdefghij"}"#
+        let push = store(server, vault)
+        await push.received(deviceToken: token, uid: "a")
+        await push.optIn(uid: "a")
+        let previousTag = vault.stored.recipientTag
+        server.failDeletes = true
+
+        let unbound = await push.unbindBeforeSignOut(uid: "a")
+        XCTAssertFalse(unbound)
+        XCTAssertEqual(vault.stored.owner, "a")
+        XCTAssertNil(vault.stored.recipientTag)
+
+        await push.restoreAfterFailedSignOut(uid: "a", recipientTag: previousTag)
+        XCTAssertTrue(push.hasOptedIn("a"))
+        XCTAssertEqual(vault.stored.owner, "a")
+        XCTAssertEqual(vault.stored.recipientTag, "r-0123456789abcdefghij")
+    }
+
+    func testRestoreAfterFailedSignOutRefusesWhenAnotherAccountIsSignedIn() async {
+        let server = Server(), vault = Vault()
+        let push = store(server, vault)
+        await push.received(deviceToken: token, uid: "a")
+        await push.optIn(uid: "a")
+        _ = await push.unbindBeforeSignOut(uid: "a")
+        server.signedIn = "b"
+
+        await push.restoreAfterFailedSignOut(uid: "a", recipientTag: "r-stale")
+        XCTAssertFalse(push.hasOptedIn("a"))
+        XCTAssertNil(vault.stored.recipientTag)
     }
 
     /// The failure case from the security review: DELETE fails, the binding is

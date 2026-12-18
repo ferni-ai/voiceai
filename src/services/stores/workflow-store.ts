@@ -586,17 +586,6 @@ export async function completeExecution(
 }
 
 /**
- * Fail workflow execution (convenience wrapper)
- */
-export async function failExecution(
-  userId: string,
-  executionId: string,
-  error: string
-): Promise<void> {
-  return completeExecution(userId, executionId, 'failed', error);
-}
-
-/**
  * Get execution history for a workflow
  */
 export async function getExecutionHistory(

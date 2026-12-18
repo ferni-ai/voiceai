@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  REQUIRED_BURN_RULE_IDS,
   REQUIRED_SLO_IDS,
-  SloCatalogSchema,
   WINDOW_MINUTES,
   loadDefaultSloCatalog,
   parseSloCatalog,
@@ -16,7 +14,6 @@ import type {
   SliType,
   SloCatalog,
   SloId,
-  SloMinEvents,
   SloTarget,
   WindowKey,
 } from '../slo-catalog.js';
@@ -24,7 +21,7 @@ import type {
 describe('slo-catalog', () => {
   it('loads and validates evals/baselines/sre-slo-targets.json with all 6 SLIs and 3 burn windows', () => {
     const catalog: Readonly<SloCatalog> = loadDefaultSloCatalog();
-    expect(SloCatalogSchema.safeParse(catalog).success).toBe(true);
+    expect(() => parseSloCatalog(catalog)).not.toThrow();
     expect(catalog.version).toBe(1);
     expect(catalog.windowDays).toBe(30);
 
@@ -32,7 +29,7 @@ describe('slo-catalog', () => {
     expect(sloIds).toEqual([...REQUIRED_SLO_IDS]);
 
     const ruleIds: BurnRuleId[] = catalog.burnWindows.map((rule: BurnWindowRule) => rule.id);
-    expect(ruleIds).toEqual([...REQUIRED_BURN_RULE_IDS]);
+    expect(ruleIds).toEqual(['fast_burn', 'medium_burn', 'slow_burn']);
 
     const byId = new Map(catalog.slos.map((slo) => [slo.id, slo]));
     expect(byId.get('voice_turn_g2g_latency')?.target).toBe(0.99);
@@ -49,7 +46,7 @@ describe('slo-catalog', () => {
     for (const slo of catalog.slos) {
       const { sliType, minEvents } = slo;
       const typedSli: SliType = sliType;
-      const typedMinEvents: SloMinEvents = minEvents;
+      const typedMinEvents: SloTarget['minEvents'] = minEvents;
       expect(['latency', 'availability', 'reliability', 'canary']).toContain(typedSli);
       expect(typedMinEvents.shortWindow).toBeGreaterThanOrEqual(1);
       expect(typedMinEvents.longWindow).toBeGreaterThanOrEqual(typedMinEvents.shortWindow);

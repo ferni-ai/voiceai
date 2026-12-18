@@ -178,12 +178,12 @@ export async function saveOAuthTokens(
 }
 
 /**
- * Get OAuth tokens for a user and provider
+ * Get OAuth tokens together with stored non-secret metadata (e.g. Jira site URL).
  */
-export async function getOAuthTokens(
+export async function getOAuthTokensWithMetadata(
   userId: string,
   provider: string
-): Promise<OAuthTokens | null> {
+): Promise<{ tokens: OAuthTokens; metadata?: Record<string, unknown> } | null> {
   const db = getFirestoreDb();
   if (!db) {
     recordDegradation('oauth-token-store', 'getOAuthTokens');
@@ -229,11 +229,22 @@ export async function getOAuthTokens(
       );
     });
 
-    return tokens;
+    return { tokens, metadata: data.metadata };
   } catch (error) {
     log.error({ error: String(error), userId, provider }, 'Failed to get OAuth tokens');
     return null;
   }
+}
+
+/**
+ * Get OAuth tokens for a user and provider
+ */
+export async function getOAuthTokens(
+  userId: string,
+  provider: string
+): Promise<OAuthTokens | null> {
+  const record = await getOAuthTokensWithMetadata(userId, provider);
+  return record ? record.tokens : null;
 }
 
 /**

@@ -6,6 +6,11 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
+import {
+  getDurableAppointmentsPort,
+  isDurableWorkflowEngineEnabled,
+  type DurableAppointmentRecord,
+} from '../../execution/index.js';
 import { getAppointmentFollowUpService } from '../../services/scheduling/appointment-followup.js';
 import {
   syncAppointmentToCalendar,
@@ -14,8 +19,60 @@ import {
 } from '../../services/calendar/calendar-bridge.js';
 import type { AppointmentType, AppointmentStatus, ScheduledAppointment } from './types.js';
 
-// In-memory storage (production would use database)
+// In-memory storage (used when DURABLE_WORKFLOW_ENGINE is off; Firestore store used when on)
 const appointments = new Map<string, ScheduledAppointment>();
+
+function toDurableRecord(apt: ScheduledAppointment): DurableAppointmentRecord {
+  return {
+    id: apt.id,
+    userId: apt.userId,
+    type: apt.type,
+    businessName: apt.businessName,
+    businessPhone: apt.businessPhone,
+    address: apt.address,
+    requestedDateTime: apt.requestedDateTime.toISOString(),
+    confirmedDateTime: apt.confirmedDateTime?.toISOString(),
+    duration: apt.duration,
+    partySize: apt.partySize,
+    forPerson: apt.forPerson,
+    specialRequests: apt.specialRequests,
+    status: apt.status,
+    callAttempts: apt.callAttempts,
+    lastCallAt: apt.lastCallAt?.toISOString(),
+    confirmationNumber: apt.confirmationNumber,
+    notes: [...apt.notes],
+    linkedMilestoneId: apt.linkedMilestoneId,
+    linkedEventName: apt.linkedEventName,
+    createdAt: apt.createdAt.toISOString(),
+    updatedAt: apt.updatedAt.toISOString(),
+  };
+}
+
+function fromDurableRecord(rec: DurableAppointmentRecord): ScheduledAppointment {
+  return {
+    id: rec.id,
+    userId: rec.userId,
+    type: rec.type as AppointmentType,
+    businessName: rec.businessName,
+    businessPhone: rec.businessPhone,
+    address: rec.address,
+    requestedDateTime: new Date(rec.requestedDateTime),
+    confirmedDateTime: rec.confirmedDateTime ? new Date(rec.confirmedDateTime) : undefined,
+    duration: rec.duration,
+    partySize: rec.partySize,
+    forPerson: rec.forPerson,
+    specialRequests: rec.specialRequests,
+    status: rec.status as AppointmentStatus,
+    callAttempts: rec.callAttempts,
+    lastCallAt: rec.lastCallAt ? new Date(rec.lastCallAt) : undefined,
+    confirmationNumber: rec.confirmationNumber,
+    notes: [...rec.notes],
+    linkedMilestoneId: rec.linkedMilestoneId,
+    linkedEventName: rec.linkedEventName,
+    createdAt: new Date(rec.createdAt),
+    updatedAt: new Date(rec.updatedAt),
+  };
+}
 
 // ============================================================================
 // APPOINTMENT MANAGEMENT
@@ -57,7 +114,11 @@ export async function createAppointmentRequest(params: {
     updatedAt: new Date(),
   };
 
-  appointments.set(id, appointment);
+  if (isDurableWorkflowEngineEnabled()) {
+    await getDurableAppointmentsPort().save(toDurableRecord(appointment));
+  } else {
+    appointments.set(id, appointment);
+  }
 
   // Also track in follow-up service for automatic retry logic
   try {
@@ -216,7 +277,9 @@ export async function updateAppointmentStatus(
   confirmedDateTime?: Date,
   confirmationNumber?: string
 ): Promise<ScheduledAppointment | null> {
-  const apt = appointments.get(id);
+  const durableEnabled = isDurableWorkflowEngineEnabled();
+  const cachedDurable = durableEnabled ? await getDurableAppointmentsPort().getById(id) : null;
+  const apt = cachedDurable ? fromDurableRecord(cachedDurable) : appointments.get(id);
   if (!apt) return null;
 
   apt.status = status;
@@ -226,7 +289,11 @@ export async function updateAppointmentStatus(
   if (confirmationNumber) apt.confirmationNumber = confirmationNumber;
   if (note) apt.notes.push(`[${new Date().toISOString()}] ${note}`);
 
-  appointments.set(id, apt);
+  if (isDurableWorkflowEngineEnabled()) {
+    await getDurableAppointmentsPort().save(toDurableRecord(apt));
+  } else {
+    appointments.set(id, apt);
+  }
 
   // Update or remove calendar event based on status
   try {
@@ -264,6 +331,10 @@ export async function updateAppointmentStatus(
  * Get an appointment by ID
  */
 export function getAppointment(id: string): ScheduledAppointment | undefined {
+  if (isDurableWorkflowEngineEnabled()) {
+    const rec = getDurableAppointmentsPort().getCached(id);
+    if (rec) return fromDurableRecord(rec);
+  }
   return appointments.get(id);
 }
 
@@ -271,6 +342,9 @@ export function getAppointment(id: string): ScheduledAppointment | undefined {
  * Get all appointments for a user
  */
 export function getUserAppointments(userId: string): ScheduledAppointment[] {
+  if (isDurableWorkflowEngineEnabled()) {
+    return getDurableAppointmentsPort().listCachedForUser(userId).map(fromDurableRecord);
+  }
   return Array.from(appointments.values()).filter((apt) => apt.userId === userId);
 }
 

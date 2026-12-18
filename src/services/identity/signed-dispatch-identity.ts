@@ -86,8 +86,31 @@ function isEvalCaller(
  * verified firebase_uid never reaches this fallback; it is identified by the
  * uid first.)
  */
-export function trustedDeviceId(metadata: Record<string, unknown>): string | null {
-  if (!flagOn('TRUST_UNSIGNED_DEVICE_ID')) return signedClaim(metadata, ['device_id', 'deviceId']);
+export function trustedDeviceId(
+  metadata: Record<string, unknown>,
+  secret: DispatchSecrets = dispatchVerifySecrets(),
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  if (flagOn('SIGNED_DISPATCH_IDENTITY', env) || !flagOn('TRUST_UNSIGNED_DEVICE_ID', env)) {
+    return signedClaim(metadata, ['device_id', 'deviceId'], secret, env);
+  }
   const value = metadata.device_id || metadata.deviceId;
+  return typeof value === 'string' && value ? value : null;
+}
+
+/**
+ * #1212: Firebase UID from dispatch metadata. When SIGNED_DISPATCH_IDENTITY=on,
+ * requires a fresh server signature on the dispatch (rejecting forged/unsigned
+ * firebase_uid claims fail-closed). Flag-off preserves existing behavior.
+ */
+export function trustedFirebaseUid(
+  metadata: Record<string, unknown>,
+  secret: DispatchSecrets = dispatchVerifySecrets(),
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  if (flagOn('SIGNED_DISPATCH_IDENTITY', env)) {
+    return signedClaim(metadata, ['firebase_uid', 'firebaseUid'], secret, env);
+  }
+  const value = metadata.firebase_uid || metadata.firebaseUid;
   return typeof value === 'string' && value ? value : null;
 }

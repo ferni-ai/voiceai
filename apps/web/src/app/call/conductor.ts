@@ -15,7 +15,7 @@
  * character, mood) lives in the injected ConductorPolicy; every write and drop
  * is traced. Time is injected. An adapter that fails 3 times turns the
  * conductor off for the call (`policy fallback`) and the legacy paths resume.
- * Not wired yet: nothing constructs a conductor outside tests.
+ * Wired into app.ts through call-orchestrator.ts.
  */
 
 import type { Sequence, SequenceStep } from '../../config/motion-sequences.js';

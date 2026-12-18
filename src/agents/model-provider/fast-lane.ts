@@ -20,6 +20,14 @@ import { llm, type APIConnectOptions } from '@livekit/agents';
 import { createLogger } from '../../utils/safe-logger.js';
 import { asksForTeammate } from '../../utils/teammate-talk.js';
 import { NO_NEW_WORDS_NOTE, TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
+import {
+  createFastLaneScorer,
+  extractFastLaneFeatures,
+  scoreFastLane,
+  type FastLaneScorer,
+  type FastLaneScorerConfig,
+  type ScoredLaneReason,
+} from './fast-lane-router.js';
 import { forwardPrewarm } from './forward-prewarm.js';
 import { mainLaneRequired } from './lane-request.js';
 
@@ -32,20 +40,11 @@ export function fastLaneEnabled(env: Env = process.env): boolean {
   return env.CASCADE_FAST_LANE === 'on';
 }
 
-/**
- * Words that may mean the turn needs a tool, as whole words. Too many is safe
- * (that turn just waits for the main model); too few is not.
- */
-const MAY_NEED_TOOL =
-  /\b(remind(?:er|ers)?|timer|timers|alarm|weather|forecast|rain(?:ing)?|snow(?:ing)?|play|playing|music|song|songs|playlist|spotify|pause|skip|volume|louder|quieter|schedule|calendar|appointment|meeting|call|text|message|email|remember|forget|note|notes|list|add|cancel|delete|look up|search|find|google|news|score|scores|stock|stocks|price|what time|time is it|date|book|order|directions|traffic|translate|convert|calculate|turn on|turn off|turn (?:it )?(?:up|down)|put on|throw on|lights?|set|minutes?|hours?|tomorrow|tonight|next week|recipe|define|meaning of)\b/i;
-
 /** Whether these words may ask for something a tool does (a timer, a reminder, music). */
 export function mayNeedTool(text: string): boolean {
-  return MAY_NEED_TOOL.test(text);
+  const f = extractFastLaneFeatures(text);
+  return f.toolImperative > 0 || f.toolDomainNoun > 0 || f.memoryDirective > 0;
 }
-
-/** A question to Ferni about himself ("what are you up to?") needs no tool. */
-const ABOUT_FERNI = /\b(you|your|you're|yourself)\b/i;
 
 interface ItemView {
   type?: string;
@@ -83,10 +82,10 @@ export function callerTurn(items: readonly ItemView[]): string | null {
 
 /** A question put to him about something other than himself ("should I tell her?"). */
 export function asksAQuestion(text: string): boolean {
-  return text.includes('?') && !ABOUT_FERNI.test(text);
+  return extractFastLaneFeatures(text).externalQuestion > 0;
 }
 
-type WordsReason = 'after_tool' | 'no_words' | 'teammate' | 'request' | 'question' | 'chat';
+type WordsReason = 'after_tool' | 'no_words' | 'teammate' | ScoredLaneReason;
 /** 'crisis': the crisis gate kept the request on the main model (routeOf). */
 type LaneReason = 'crisis' | WordsReason;
 
@@ -97,18 +96,20 @@ type LaneReason = 'crisis' | WordsReason;
  * Those words are not in MAY_NEED_TOOL on purpose: its other readers (tool acks, lead-ins,
  * the slow-turn sound) would then treat every "can I talk to Maya" as a tool request.
  */
-function laneReason(text: string | null): WordsReason {
-  if (text === null) return 'after_tool';
-  if (!text) return 'no_words';
-  if (asksForTeammate(text)) return 'teammate';
-  if (mayNeedTool(text)) return 'request';
-  if (asksAQuestion(text)) return 'question';
-  return 'chat';
+function laneDecision(
+  text: string | null,
+  scorer?: FastLaneScorer
+): { reason: WordsReason; score: number; scorerId: string } {
+  if (text === null) return { reason: 'after_tool', score: 1, scorerId: 'structural' };
+  if (!text) return { reason: 'no_words', score: 1, scorerId: 'structural' };
+  if (asksForTeammate(text)) return { reason: 'teammate', score: 1, scorerId: 'structural' };
+  const decision = scoreFastLane(text, scorer);
+  return { reason: decision.reason, score: decision.score, scorerId: decision.scorerId };
 }
 
 /** Whether a reply to these words can go to the fast model. */
-export function chitChat(text: string | null): boolean {
-  return laneReason(text) === 'chat';
+export function chitChat(text: string | null, scorer?: FastLaneScorer): boolean {
+  return laneDecision(text, scorer).reason === 'chat';
 }
 
 export interface LaneRoute {
@@ -119,26 +120,44 @@ export interface LaneRoute {
 /** What routeOf reads: a chat context, or any request with its items. */
 export type RoutedRequest = { items: readonly unknown[] };
 
+function routeWithScore(
+  request: RoutedRequest,
+  scorer?: FastLaneScorer
+): LaneRoute & { score: number; scorerId: string } {
+  if (mainLaneRequired(request)) {
+    return { lane: 'main', reason: 'crisis', score: 1, scorerId: 'gate' };
+  }
+  const { reason, score, scorerId } = laneDecision(
+    callerTurn(request.items as readonly ItemView[]),
+    scorer
+  );
+  return { lane: reason === 'chat' ? 'fast' : 'main', reason, score, scorerId };
+}
+
 /**
  * Where a request goes, for FastLaneLLM and the turn receipt alike: the main model when the
  * crisis gate marked it (lane-request.ts), else by the caller's words.
  */
-export function routeOf(request: RoutedRequest): LaneRoute {
-  const reason = mainLaneRequired(request)
-    ? 'crisis'
-    : laneReason(callerTurn(request.items as readonly ItemView[]));
-  return { lane: reason === 'chat' ? 'fast' : 'main', reason };
+export function routeOf(request: RoutedRequest, scorer?: FastLaneScorer): LaneRoute {
+  const { lane, reason } = routeWithScore(request, scorer);
+  return { lane, reason };
 }
 
 export class FastLaneLLM extends llm.LLM {
   /** Inner models whose prewarm failure was already logged. */
   private readonly prewarmWarned = new WeakSet<object>();
+  private readonly scorer: FastLaneScorer;
 
   constructor(
     readonly fast: llm.LLM,
-    readonly main: llm.LLM
+    readonly main: llm.LLM,
+    scorerOrConfig?: FastLaneScorer | FastLaneScorerConfig
   ) {
     super();
+    this.scorer =
+      scorerOrConfig && 'score' in scorerOrConfig
+        ? scorerOrConfig
+        : createFastLaneScorer(scorerOrConfig);
     // As in HedgedLLM: a failed child stream reports on its model's 'error'
     // event, and an unheard 'error' event would crash the process.
     for (const model of [fast, main]) {
@@ -163,10 +182,13 @@ export class FastLaneLLM extends llm.LLM {
 
   chat(opts: ChatOptions): llm.LLMStream {
     const items = opts.chatCtx.items as readonly ItemView[];
-    const { lane, reason } = routeOf(opts.chatCtx);
+    const { lane, reason, score, scorerId } = routeWithScore(opts.chatCtx, this.scorer);
     // The last few item types show what kept a turn on the main model.
     const tail = items.slice(-4).map((i) => (i.type === 'message' ? i.role : i.type));
-    log.info({ lane, reason, tail }, 'FAST_LANE');
+    log.info(
+      { lane, reason, score: Math.round(score * 1000) / 1000, scorer: scorerId, tail },
+      'FAST_LANE'
+    );
     return new LaneStream(this, opts, lane === 'fast' ? this.fast : this.main);
   }
 }

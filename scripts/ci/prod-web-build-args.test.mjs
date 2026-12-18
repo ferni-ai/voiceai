@@ -38,10 +38,6 @@ const WEB_HTML = 'apps/web/index.html';
  * Remove an entry once the build passes it (the test tells you to).
  */
 const KNOWN_UNBUILT = {
-  VITE_CALL_ROOM: 'unwired',
-  // Off in prod; one browser can turn it on with localStorage.
-  VITE_CLIENT_TIMING_SEND: 'unwired',
-  VITE_CUSTOM_AGENTS_UI: 'unwired',
   // Debug panel: dev and admin builds only. A key built into prod would ship in the
   // public bundle.
   VITE_DEV_PANEL_AUTO: 'dev-only',
@@ -55,34 +51,19 @@ const KNOWN_UNBUILT = {
   VITE_FIREBASE_MESSAGING_SENDER_ID: 'config',
   VITE_FIREBASE_PROJECT_ID: 'config',
   VITE_FIREBASE_STORAGE_BUCKET: 'config',
-  // A config value, but nothing delivers it to prod: Google One Tap never starts there.
-  VITE_GOOGLE_CLIENT_ID: 'unwired',
-  VITE_JOURNAL_CAPTURE: 'unwired',
-  VITE_LEGACY_SHARING: 'unwired',
-  // Also on whenever VITE_MEMORY_VIEW is, which the build does pass.
-  VITE_MEMORY_CONTROL: 'unwired',
-  VITE_OVERLAY_HOST: 'unwired',
-  VITE_PATTERN_INSIGHTS: 'unwired',
-  VITE_PERSONALIZE_EXTRAS: 'unwired',
-  VITE_PORCH_LIGHT: 'unwired',
-  VITE_REACH_OUT_ACTIONS: 'unwired',
-  VITE_ROSTER_STABLE: 'unwired',
-  VITE_SANCTUARY_CHAT: 'unwired',
-  VITE_SEEDS: 'unwired',
-  VITE_SPEAKER_CUES: 'unwired',
+  // Google One Tap was declined on 2026-11-09 (prod-web-flags.test.mjs forbids building it into prod).
+  VITE_GOOGLE_CLIENT_ID: 'declined',
   // Only read when import.meta.env.DEV; the e2e walks set it for their emulator build.
   VITE_USE_FIREBASE_EMULATORS: 'dev-only',
   // Only an override: with no build value, push-notifications.service.ts fetches the key
   // from the API's /api/push/vapid-key (src/servers/api/routes/push.ts).
   VITE_VAPID_PUBLIC_KEY: 'config',
-  VITE_VOICE_CLONE_CREATION: 'unwired',
-  VITE_WAITLIST_SCREEN: 'unwired',
 };
 
 /** Passed by the prod web build but read by nothing in apps/web/src, on main today. */
 const KNOWN_UNREAD = ['VITE_IDLE_LIFE'];
 
-const CATEGORIES = new Set(['config', 'dev-only', 'unwired']);
+const CATEGORIES = new Set(['config', 'dev-only', 'declined', 'unwired']);
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|vue)$/;
 const NOT_A_READ_FILE = /\.(?:test|spec)\.[^.]+$|\.d\.[cm]?ts$/;
 const NOT_A_READ_DIR = new Set(['__tests__', '__mocks__', 'node_modules']);
@@ -186,13 +167,30 @@ describe('prod web build args', () => {
     expect(ratchetErrors(reads, built, KNOWN_UNBUILT, KNOWN_UNREAD)).toEqual([]);
   });
 
-  it('keeps both lists sorted, and each reason one of config | dev-only | unwired', () => {
+  it('keeps both lists sorted, and each reason one of config | dev-only | declined | unwired', () => {
     const names = Object.keys(KNOWN_UNBUILT);
     expect(names).toEqual([...names].sort());
     expect(KNOWN_UNREAD).toEqual([...KNOWN_UNREAD].sort());
     for (const [name, reason] of Object.entries(KNOWN_UNBUILT)) {
       expect(CATEGORIES.has(reason), `${name}: "${reason}"`).toBe(true);
     }
+  });
+
+  it('leaves zero unwired product switches in KNOWN_UNBUILT', () => {
+    const unwired = Object.entries(KNOWN_UNBUILT)
+      .filter(([, reason]) => reason === 'unwired')
+      .map(([name]) => name);
+    expect(unwired).toEqual([]);
+  });
+
+  it('keeps .env.e2e-all-features in parity with every read switch built by deploy-firebase.yml', () => {
+    const envText = readFileSync('.env.e2e-all-features', 'utf8');
+    const inE2eEnv = new Set(
+      [...envText.matchAll(/^(VITE_[A-Z0-9_]+)=/gm)].map((m) => m[1])
+    );
+    const unread = new Set(KNOWN_UNREAD);
+    const missing = [...built].filter((name) => !unread.has(name) && !inE2eEnv.has(name)).sort();
+    expect(missing).toEqual([]);
   });
 
   it('fails on a new unbuilt read, a stale entry, and a new or stale unread name', () => {

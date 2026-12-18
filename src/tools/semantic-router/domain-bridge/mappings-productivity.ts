@@ -8,6 +8,13 @@
  * @module tools/semantic-router/domain-bridge/mappings-productivity
  */
 
+import {
+  normalizeCrisisResourceArgs,
+  normalizeDeEscalateAnxietyArgs,
+  normalizeGroundingArgs,
+  normalizeSafeResourceArgs,
+  normalizeSafetyPlanArgs,
+} from '../../../services/safety/index.js';
 import type { ToolMapping } from './types.js';
 
 export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
@@ -28,7 +35,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ taskId: args.taskId || args.id }),
   },
   productivity_notes: {
-    domainToolId: 'createNote',
+    domainToolId: 'saveNote',
     transformArgs: (args) => ({ title: args.title, content: args.content }),
   },
   productivity_get_notes: { domainToolId: 'getNotes' },
@@ -38,7 +45,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   },
   productivity_get_shopping: { domainToolId: 'getShoppingList' },
   productivity_focus: {
-    domainToolId: 'startFocusSession',
+    domainToolId: 'focusSession',
     transformArgs: (args) => ({ duration: args.duration ?? 25, mode: args.mode }),
   },
   productivity_pomodoro: {
@@ -90,7 +97,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   },
   communication_voicemail: { domainToolId: 'getVoicemail' },
   communication_check_in: {
-    domainToolId: 'checkInOnSomeone',
+    domainToolId: 'maintainFriendships',
     transformArgs: (args) => ({ contact: args.contact }),
   },
   communication_group_text: {
@@ -121,7 +128,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ content: args.content, tags: args.tags }),
   },
   memory_recall: {
-    domainToolId: 'recallMemory',
+    domainToolId: 'recallFromMemory',
     transformArgs: (args) => ({ query: args.query }),
   },
   memory_voice_memo: {
@@ -153,7 +160,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // 📞 TELEPHONY (6 tools)
   // ==========================================================================
   telephony_call: {
-    domainToolId: 'makeCall',
+    domainToolId: 'callOnBehalf',
     transformArgs: (args) => ({ contact: args.contact || args.number }),
   },
   telephony_end_call: { domainToolId: 'endCall' },
@@ -205,26 +212,35 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // 🆘 CRISIS & SAFETY (6 tools)
   // ==========================================================================
   crisis_detect: {
-    domainToolId: 'detectCrisis',
-    transformArgs: (args) => ({ text: args.text }),
+    domainToolId: 'provideCrisisResources',
+    transformArgs: normalizeCrisisResourceArgs,
   },
-  crisis_resources: { domainToolId: 'getCrisisResources' },
-  crisis_safety_plan: { domainToolId: 'getSafetyPlan' },
+  crisis_resources: {
+    domainToolId: 'provideCrisisResources',
+    transformArgs: normalizeCrisisResourceArgs,
+  },
+  crisis_safety_plan: {
+    domainToolId: 'createSafetyPlan',
+    transformArgs: normalizeSafetyPlanArgs,
+  },
   crisis_grounding: {
-    domainToolId: 'crisisGrounding',
-    transformArgs: (args) => ({ intensity: args.intensity }),
+    domainToolId: 'guideGroundingExercise',
+    transformArgs: normalizeGroundingArgs,
   },
-  crisis_check_in: { domainToolId: 'crisisCheckIn' },
+  crisis_check_in: {
+    domainToolId: 'deEscalateAnxiety',
+    transformArgs: normalizeDeEscalateAnxietyArgs,
+  },
   crisis_professional: {
-    domainToolId: 'findProfessionalHelp',
-    transformArgs: (args) => ({ need: args.need, location: args.location }),
+    domainToolId: 'findSafeResources',
+    transformArgs: normalizeSafeResourceArgs,
   },
 
   // ==========================================================================
   // 💐 GRIEF (7 tools)
   // ==========================================================================
   grief_support: {
-    domainToolId: 'griefSupport',
+    domainToolId: 'companionInGrief',
     transformArgs: (args) => ({ lossType: args.lossType }),
   },
   grief_wave: {
@@ -264,7 +280,7 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ dream: args.dream }),
   },
   dreams_bucket_list: {
-    domainToolId: 'manageBucketList',
+    domainToolId: 'bucketList',
     transformArgs: (args) => ({ action: args.action, item: args.item }),
   },
   dreams_vision_board: {
@@ -346,12 +362,12 @@ export const PRODUCTIVITY_MAPPINGS: Record<string, ToolMapping> = {
   // 💰 FINANCE (8 tools)
   // ==========================================================================
   finance_budget: {
-    domainToolId: 'createBudget',
+    domainToolId: 'budgetPlanner',
     transformArgs: (args) => ({ income: args.income }),
   },
-  finance_bills: { domainToolId: 'getUpcomingBills' },
+  finance_bills: { domainToolId: 'getBills' },
   finance_savings: {
-    domainToolId: 'savingsGoal',
+    domainToolId: 'createFinancialGoal',
     transformArgs: (args) => ({ goal: args.goal, amount: args.amount }),
   },
   finance_spending: {

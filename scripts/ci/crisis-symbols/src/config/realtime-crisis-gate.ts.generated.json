@@ -1,5 +1,5 @@
 {
-  "exported": ["realtimeCrisisGateOrFail"],
-  "screened": ["realtimeCrisisGateOrFail"],
-  "previouslyScreened": ["realtimeCrisisGateOrFail"]
+  "exported": ["GovernorHealthCheck", "realtimeCrisisGateOrFail"],
+  "screened": ["GovernorHealthCheck", "realtimeCrisisGateOrFail"],
+  "previouslyScreened": ["GovernorHealthCheck", "realtimeCrisisGateOrFail"]
 }

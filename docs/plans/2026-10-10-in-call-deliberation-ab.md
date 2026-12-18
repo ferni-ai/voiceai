@@ -31,6 +31,13 @@ and safety rules as B. Run C only once #709 is deployed to dev. If #684 is live 
 
 Optional extra arm if B or C wins but costs too much: add `DELIBERATION_THINKING_BUDGET=512`.
 
+Arm D (2026-12-15, [smarter Ferni plan](2026-12-15-smarter-ferni.md)): `DELIBERATION=on DELIBERATION_DEEP=on`,
+the deliberator on `gemini-3.1-pro-preview` at thinking HIGH with 8,192 output tokens
+(`personas/deliberation-model.ts`). Before it, B and C thought at LOW on every Gemini 3.x model:
+`DELIBERATION_THINKING_BUDGET` only sized the output cap there. D is judged against B with the
+same decision rule; its cost is measured from `DELIBERATION_SUMMARY`, since Pro output tokens cost
+several times Flash's.
+
 ## Scenarios (scripts/voice-eval/scenarios)
 
 | Scenario | Why |

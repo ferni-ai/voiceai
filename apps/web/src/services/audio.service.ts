@@ -14,20 +14,20 @@
 import { AUDIO } from '../config/index.js';
 import { createLogger } from '../utils/logger.js';
 import { computeGatedRms } from './audio-rms.js';
-import { proceduralSounds, playProceduralSound, type ProceduralSoundEffect } from './procedural-sounds.service.js';
+import {
+  proceduralSounds,
+  playProceduralSound,
+  type ProceduralSoundEffect,
+} from './procedural-sounds.service.js';
+import { getSharedAudioContext } from './shared-audio-context.js';
 import { soundGate, type Earcon } from './sound-director.js';
 
 export { computeGatedRms, RMS_GAIN, RMS_NOISE_GATE } from './audio-rms.js';
 
 const log = createLogger('Audio');
 
-// Safari compatibility: get AudioContext with webkit fallback
-const getAudioContext = (): AudioContext => {
-  const AudioContextClass =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  return new AudioContextClass();
-};
+// Share one tab-wide AudioContext to avoid Safari/iOS concurrent context limits
+const getAudioContext = (): AudioContext => getSharedAudioContext();
 
 // ============================================================================
 // TYPES
@@ -423,7 +423,7 @@ class AudioService {
       this.animationFrame = null;
     }
     this.visualizationCallback = null;
-    
+
     // MediaStreamSource can be safely disconnected (doesn't affect playback)
     // since audio plays through the HTML audio element, not Web Audio API
     if (this.mediaStreamSource) {
@@ -434,7 +434,7 @@ class AudioService {
       }
       this.mediaStreamSource = null;
     }
-    
+
     // Note: Don't disconnect mediaSource (MediaElementSource) - that would stop audio playback!
     // The connection remains until the audio element is removed from DOM
   }
@@ -492,14 +492,10 @@ class AudioService {
   dispose(): void {
     this.stopVisualization();
 
-    // Close audio context
-    if (this.audioContext) {
-      this.audioContext.close().catch(() => {
-        /* ignore */
-      });
-      this.audioContext = null;
-      this.analyser = null;
-    }
+    // Detach local nodes without closing the shared AudioContext used by sibling services.
+    try { this.analyser?.disconnect(); } catch { /* already disconnected */ }
+    this.analyser = null;
+    this.audioContext = null;
 
     // Clean up procedural sounds
     proceduralSounds.dispose();

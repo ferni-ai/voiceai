@@ -34,10 +34,17 @@ vi.mock('../../services/data/redis-pubsub.js', () => ({
 }));
 
 // Mock auth middleware. `viewer` is who the signed-in caller is for each test.
-const viewer = vi.hoisted(() => ({ userId: 'test-user', isAdmin: false }));
+const viewer = vi.hoisted(() => ({ userId: 'admin-user', isAdmin: true }));
 vi.mock('../auth-middleware.js', () => ({
   requireAuth: vi.fn(async () => ({ userId: viewer.userId, isAdmin: viewer.isAdmin })),
-  requireAdmin: vi.fn(async () => ({ userId: 'admin-user', isAdmin: true })),
+  requireAdmin: vi.fn(async (_req: unknown, res: ServerResponse) => {
+    if (!viewer.isAdmin) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Admin access required' }));
+      return null;
+    }
+    return { userId: viewer.userId, isAdmin: true };
+  }),
   rateLimit: vi.fn(() => false), // Don't rate limit in tests
 }));
 
@@ -133,8 +140,8 @@ describe('Observability Routes - Superhuman Endpoint', () => {
     // Clear superhuman events buffer for isolated tests
     clearSuperhumanActivationEvents();
     clearServedEvents();
-    viewer.userId = 'test-user';
-    viewer.isAdmin = false;
+    viewer.userId = 'admin-user';
+    viewer.isAdmin = true;
   });
 
   describe('recordSuperhumanActivation', () => {
@@ -391,47 +398,21 @@ describe('Observability Routes - Superhuman Endpoint', () => {
       return res._data;
     }
 
-    it("a non-admin's response contains no other caller's id anywhere", async () => {
+    it("refuses a non-admin with 403 and leaks no caller's id", async () => {
       seedTwoCallers();
       viewer.userId = USER_A;
       viewer.isAdmin = false;
 
-      const raw = await getBody();
-      expect(raw).not.toContain(USER_B);
-
-      const data = JSON.parse(raw);
-      expect(data.recentEvents).toHaveLength(3);
-      expect(data.count).toBe(3);
-      for (const e of data.recentEvents) expect(e.userId).toBe(USER_A);
-      // Totals still cover every call
-      expect(data.stats.totalActivations).toBe(6);
-      expect(data.stats.byPersona).toEqual({ ferni: 3, maya: 3 });
-    });
-
-    it('a non-admin with no calls of their own sees totals and no rows', async () => {
-      seedTwoCallers();
-      viewer.userId = 'synthetic-user-c-3333';
-      viewer.isAdmin = false;
-
-      const raw = await getBody();
-      expect(raw).not.toContain(USER_A);
-      expect(raw).not.toContain(USER_B);
-      const data = JSON.parse(raw);
-      expect(data.recentEvents).toEqual([]);
-      expect(data.count).toBe(0);
-      expect(data.stats.totalActivations).toBe(6);
-    });
-
-    it("limit counts the viewer's own rows, not everyone's", async () => {
-      seedTwoCallers();
-      viewer.userId = USER_A;
-      viewer.isAdmin = false;
-
-      const raw = await getBody('/api/observability/superhuman?limit=2');
-      expect(raw).not.toContain(USER_B);
-      const data = JSON.parse(raw);
-      expect(data.recentEvents).toHaveLength(2);
-      for (const e of data.recentEvents) expect(e.userId).toBe(USER_A);
+      const req = createMockRequest({
+        url: '/api/observability/superhuman',
+        method: 'GET',
+        headers: { host: 'localhost:3002' },
+      });
+      const res = createMockResponse();
+      expect(await handleObservabilityRoutes(req, res, '/api/observability/superhuman')).toBe(true);
+      expect(res._statusCode).toBe(403);
+      expect(res._data).not.toContain(USER_A);
+      expect(res._data).not.toContain(USER_B);
     });
 
     it("an admin still gets every caller's rows", async () => {

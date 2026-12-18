@@ -12,7 +12,6 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 import {
   SEVERITY_RANK,
-  computeBurnRate,
   computeRemainingBudgetPercent,
   evaluateWindowRule,
   pickHigherSeverity,
@@ -20,12 +19,7 @@ import {
 } from './burn-rate-math.js';
 
 import type { Env } from '../../config/env-flag.js';
-import type {
-  SloWindowSamples,
-  SuppressionReason,
-  WindowRuleEvaluation,
-  WindowSample,
-} from './burn-rate-math.js';
+import type { SloWindowSamples, WindowRuleEvaluation, WindowSample } from './burn-rate-math.js';
 import type {
   BurnRuleId,
   BurnSeverity,
@@ -37,8 +31,7 @@ import type {
   WindowKey,
 } from './slo-catalog.js';
 
-export { computeBurnRate, computeRemainingBudgetPercent };
-export type { SloWindowSamples, SuppressionReason, WindowRuleEvaluation, WindowSample };
+export type { SloWindowSamples, WindowRuleEvaluation, WindowSample };
 
 const log = createLogger({ module: 'slo-burn-rate' });
 

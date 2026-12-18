@@ -8,80 +8,19 @@
  * @module agents/integrations/quirk-gate
  */
 
+import { quirksAllowed, type PlayfulGateSnapshot } from '../../utils/playful-gate.js';
+
+export { quirksAllowed, type PlayfulGateSnapshot };
+
 export type PlayfulnessLevel = 'quiet' | 'subtle' | 'lively' | 'unfiltered';
 
 export const DEFAULT_PLAYFULNESS_LEVEL: PlayfulnessLevel = 'subtle';
-
-const PLAYFULNESS_RANK: Readonly<Record<PlayfulnessLevel, number>> = {
-  quiet: 0,
-  subtle: 1,
-  lively: 2,
-  unfiltered: 3,
-};
-
-/**
- * Pure structural gate input. Any state snapshot whose `state` is not strictly
- * `'none'`, or whose suppression flags are true, fails closed.
- */
-export interface PlayfulGateSnapshot {
-  readonly state?: string;
-  readonly suppressPlayfulSounds?: boolean;
-  readonly suppressCelebrations?: boolean;
-  readonly heavyCallSticky?: boolean;
-  readonly sessionPlayfulness?: PlayfulnessLevel;
-  readonly audienceScope?: string;
-}
 
 export interface QuirkGateOptions {
   /** Require verified solo owner scope (`'solo_verified_owner'`). */
   readonly requireSoloOwner?: boolean;
   /** Minimum session playfulness level required (default allows `'subtle'` and above). */
   readonly minPlayfulness?: Exclude<PlayfulnessLevel, 'quiet'>;
-}
-
-const VALID_PLAYFULNESS = new Set<string>(['quiet', 'subtle', 'lively', 'unfiltered']);
-
-function resolvePlayfulness(level: PlayfulnessLevel | undefined): PlayfulnessLevel {
-  if (level === undefined) return DEFAULT_PLAYFULNESS_LEVEL;
-  return VALID_PLAYFULNESS.has(level) ? level : 'quiet';
-}
-
-/**
- * Fail-closed gate for all playful quirks, sounds, and delights.
- *
- * Returns `false` if:
- * - `snapshot` is missing (`null` / `undefined`),
- * - `snapshot.state !== 'none'` (blocks every elevated or unknown state, even when `'unfiltered'`),
- * - `suppressPlayfulSounds === true` or `suppressCelebrations === true`,
- * - `heavyCallSticky === true`,
- * - `sessionPlayfulness === 'quiet'` (or unrecognized),
- * - `opts.requireSoloOwner` is true and `audienceScope !== 'solo_verified_owner'`,
- * - effective playfulness is below `opts.minPlayfulness`.
- */
-export function quirksAllowed(
-  snapshot: PlayfulGateSnapshot | null | undefined,
-  opts: QuirkGateOptions = {}
-): boolean {
-  if (!snapshot) return false;
-  if (snapshot.state !== 'none') return false;
-  if (snapshot.suppressPlayfulSounds === true) return false;
-  if (snapshot.suppressCelebrations === true) return false;
-  if (snapshot.heavyCallSticky === true) return false;
-
-  const level = resolvePlayfulness(snapshot.sessionPlayfulness);
-  if (level === 'quiet') return false;
-
-  if (opts.requireSoloOwner === true && snapshot.audienceScope !== 'solo_verified_owner') {
-    return false;
-  }
-
-  if (opts.minPlayfulness !== undefined) {
-    if (PLAYFULNESS_RANK[level] < PLAYFULNESS_RANK[opts.minPlayfulness]) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 /**

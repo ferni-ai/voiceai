@@ -12,8 +12,18 @@ import crypto from 'crypto';
 import { createLogger } from '../utils/safe-logger.js';
 import { registerInterval } from '../utils/interval-manager.js';
 import { sendError, sendJsonResponse, parseRequestBody } from './helpers.js';
-import { requireAuth, type AuthContext } from './auth-middleware.js';
-import { cleanForFirestore } from '../utils/firestore-utils.js';
+import { requireAuth } from './auth-middleware.js';
+import { isValidFirestoreDocId } from '../services/stores/durable-firestore.js';
+import {
+  listStoredOwnerWidgets,
+  loadStoredWidget,
+  saveStoredWidget,
+} from '../services/stores/widget-store.js';
+import {
+  handleDeleteOwnedWidget,
+  handleGetOwnedWidget,
+  handleUpdateWidget,
+} from './widget-owner-handlers.js';
 
 const log = createLogger({ module: 'WidgetRoutes' });
 
@@ -55,13 +65,6 @@ export interface WidgetSession {
   expiresAt: number;
   origin: string;
 }
-
-// ============================================================================
-// IN-MEMORY STORAGE (Replace with DB in production)
-// ============================================================================
-
-// Widget configurations (in production, store in Firestore)
-const widgetConfigs = new Map<string, WidgetConfig>();
 
 // Active sessions for rate limiting
 const activeSessions = new Map<string, WidgetSession[]>();
@@ -166,15 +169,24 @@ export async function handleWidgetRoutes(
       return handleListWidgets(req, res);
     }
 
-    // DELETE /api/widget/:widgetId - Delete a widget (authenticated)
-    const deleteMatch = path.match(/^\/api\/widget\/([^/]+)$/);
-    if (deleteMatch && method === 'DELETE') {
-      return handleDeleteWidget(req, res, deleteMatch[1]);
-    }
-
     // GET /api/widget/embed.js - Serve the embed script
     if (path === '/api/widget/embed.js' && method === 'GET') {
       return handleServeEmbedScript(req, res);
+    }
+
+    // GET / PUT / DELETE /api/widget/:widgetId - Owner-authenticated widget management
+    const widgetIdMatch = path.match(/^\/api\/widget\/([^/]+)$/);
+    if (widgetIdMatch && method === 'GET') {
+      return handleGetOwnedWidget(req, res, widgetIdMatch[1], getDailyUsageCount);
+    }
+    if (widgetIdMatch && method === 'PUT') {
+      return handleUpdateWidget(req, res, widgetIdMatch[1]);
+    }
+    if (widgetIdMatch && method === 'DELETE') {
+      return handleDeleteOwnedWidget(req, res, widgetIdMatch[1], (id) => {
+        activeSessions.delete(id);
+        dailyUsage.delete(id);
+      });
     }
 
     return false; // Route not handled
@@ -198,7 +210,7 @@ async function handleGetWidgetConfig(
   res: ServerResponse,
   widgetId: string
 ): Promise<boolean> {
-  const config = widgetConfigs.get(widgetId);
+  const config = await loadStoredWidget<WidgetConfig>(widgetId);
 
   if (!config) {
     sendError(res, 'Widget not found', 404);
@@ -236,12 +248,12 @@ async function handleCreateSession(req: IncomingMessage, res: ServerResponse): P
     visitorId?: string;
   }>(req);
 
-  if (!body?.widgetId) {
-    sendError(res, 'widgetId is required', 400);
+  if (!body?.widgetId || !isValidFirestoreDocId(body.widgetId)) {
+    sendError(res, 'Valid widgetId is required', 400);
     return true;
   }
 
-  const config = widgetConfigs.get(body.widgetId);
+  const config = await loadStoredWidget<WidgetConfig>(body.widgetId);
   if (!config) {
     sendError(res, 'Widget not found', 404);
     return true;
@@ -340,7 +352,7 @@ async function handleRegisterWidget(req: IncomingMessage, res: ServerResponse): 
     ownerId: userId,
   };
 
-  widgetConfigs.set(widgetId, config);
+  await saveStoredWidget(config);
   log.info({ widgetId, userId, displayName: body.displayName }, 'Widget registered');
 
   sendJsonResponse(res, 201, {
@@ -368,12 +380,7 @@ async function handleListWidgets(req: IncomingMessage, res: ServerResponse): Pro
   if (!auth) return true; // 401 already sent
   const { userId } = auth;
 
-  const userWidgets: WidgetConfig[] = [];
-  for (const config of widgetConfigs.values()) {
-    if (config.ownerId === userId) {
-      userWidgets.push(config);
-    }
-  }
+  const userWidgets = await listStoredOwnerWidgets<WidgetConfig>(userId);
 
   sendJsonResponse(res, 200, {
     widgets: userWidgets.map((w) => ({
@@ -386,41 +393,6 @@ async function handleListWidgets(req: IncomingMessage, res: ServerResponse): Pro
       todayUsage: getDailyUsageCount(w.widgetId),
     })),
   });
-
-  return true;
-}
-
-/**
- * DELETE /api/widget/:widgetId
- * Deletes a widget (requires ownership)
- */
-async function handleDeleteWidget(
-  req: IncomingMessage,
-  res: ServerResponse,
-  widgetId: string
-): Promise<boolean> {
-  // SECURITY: Use Firebase auth instead of deprecated x-user-id header
-  const auth = await requireAuth(req, res);
-  if (!auth) return true; // 401 already sent
-  const { userId } = auth;
-
-  const config = widgetConfigs.get(widgetId);
-  if (!config) {
-    sendError(res, 'Widget not found', 404);
-    return true;
-  }
-
-  if (config.ownerId !== userId) {
-    sendError(res, 'Not authorized', 403);
-    return true;
-  }
-
-  widgetConfigs.delete(widgetId);
-  activeSessions.delete(widgetId);
-  dailyUsage.delete(widgetId);
-
-  log.info({ widgetId, userId }, 'Widget deleted');
-  sendJsonResponse(res, 200, { deleted: true });
 
   return true;
 }
