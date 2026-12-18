@@ -6,7 +6,7 @@
  * @module api/review-content-hash
  */
 import { createHash } from 'node:crypto';
-import type { AgentManifest, ToolManifest } from '../marketplace/schema/types.js';
+import type { AgentManifest, ToolManifest } from '../marketplace/index.js';
 
 function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;

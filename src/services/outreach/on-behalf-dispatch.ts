@@ -19,11 +19,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { flagOn } from '../../config/env-flag.js';
-import type {
-  CallObjective,
-  CallType,
-  OnBehalfCallRequest,
-} from '../../tools/domains/telephony/types.js';
+import type { CallObjective, CallType, OnBehalfCallRequest } from '../../tools/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { liveRoomFor, type LiveRoom } from '../../tools/registry/live-session.js';
 import { callingPersonaOf } from '../../tools/domains/telephony/scripts/index.js';

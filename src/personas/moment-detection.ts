@@ -20,7 +20,7 @@
 
 import { getLogger } from '../utils/safe-logger.js';
 // UPDATED (Jan 2026): Import from intelligence/relationship (relationship-memory deleted)
-import type { SharedMomentType } from '../intelligence/relationship/types.js';
+import type { SharedMomentType } from '../intelligence/relationship/index.js';
 import {
   detectMomentsUnified,
   extractMemorableMoments as extractMemorableMomentsUnified,

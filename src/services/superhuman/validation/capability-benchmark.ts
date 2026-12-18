@@ -8,7 +8,7 @@
  * @module services/superhuman/validation/capability-benchmark
  */
 
-import type { AdversarialTestCase } from '../../better-than-human-validation/types.js';
+import type { AdversarialTestCase } from '../../better-than-human-validation/index.js';
 
 // ============================================================================
 // ADVERSARIAL TEST CASES

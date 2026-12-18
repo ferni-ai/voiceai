@@ -7,7 +7,7 @@
  * @module services/superhuman/validation/reading-between-lines-cases
  */
 
-import type { AdversarialTestCase } from '../../better-than-human-validation/types.js';
+import type { AdversarialTestCase } from '../../better-than-human-validation/index.js';
 
 /**
  * Adversarial test cases for reading between lines.

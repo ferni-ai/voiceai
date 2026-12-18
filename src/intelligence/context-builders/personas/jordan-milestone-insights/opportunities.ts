@@ -17,7 +17,7 @@ import type {
   PlanningMetrics,
   JordanInsightBriefing,
 } from './types.js';
-import type { CEOWin } from '../../../../tools/domains/ceo-coaching/types.js';
+import type { CEOWin } from '../../../../tools/index.js';
 
 // ============================================================================
 // CEO COACHING WIN PATTERNS

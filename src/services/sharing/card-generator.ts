@@ -23,7 +23,7 @@ import type {
   GameVictoryCardData,
   WeeklyRecapCardData,
   CreativeProfileCardData,
-} from '../musical-you/types.js';
+} from '../musical-you/index.js';
 
 const log = createLogger({ module: 'CardGenerator' });
 

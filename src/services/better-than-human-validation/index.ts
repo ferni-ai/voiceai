@@ -11,3 +11,5 @@ export {
   instrumentEmotionalVocabulary,
   instrumentVoiceBiomarkers,
 } from './instrumentation.js';
+
+export type { AdversarialTestCase } from './types.js';

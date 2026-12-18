@@ -140,10 +140,7 @@ export class VoiceHumanizationService {
     // Check immediate stop words
     for (const word of IMMEDIATE_STOP_WORDS) {
       if (normalized === word || normalized.startsWith(`${word} `)) {
-        log.info(
-          { trigger: word, textLen: normalized.length },
-          '🛑 Micro-interruption detected'
-        );
+        log.info({ trigger: word, textLen: normalized.length }, '🛑 Micro-interruption detected');
 
         this.state.interruptionPatterns.push({
           timestamp: Date.now(),

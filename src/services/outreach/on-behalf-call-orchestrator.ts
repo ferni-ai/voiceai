@@ -10,11 +10,7 @@
 
 import { EventEmitter } from 'events';
 import { getLogger } from '../../utils/safe-logger.js';
-import type {
-  CallOutcome,
-  OnBehalfCallRequest,
-  ResolvedContact,
-} from '../../tools/domains/telephony/types.js';
+import type { CallOutcome, OnBehalfCallRequest, ResolvedContact } from '../../tools/index.js';
 import { registerOnBehalfCallInitiator } from '../../tools/domains/telephony/call-on-behalf.js';
 import { bindConciergeCallBridge } from './concierge-bridge.js';
 import { selectScript, buildCallScript } from '../../tools/domains/telephony/scripts/index.js';

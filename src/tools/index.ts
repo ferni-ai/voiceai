@@ -74,3 +74,21 @@ export default {
   initializeTeamHandlers,
   shutdownTools,
 };
+
+export type {
+  HolisticContextSummary,
+  SemanticRouterResult,
+  ToolCategory,
+} from './semantic-router/types.js';
+
+export type { ToolContext, ToolDomain } from './registry/types.js';
+
+export type {
+  CallObjective,
+  CallOutcome,
+  CallType,
+  OnBehalfCallRequest,
+  ResolvedContact,
+} from './domains/telephony/types.js';
+
+export type { CEOBlocker, CEODecision, CEOWin } from './domains/ceo-coaching/types.js';

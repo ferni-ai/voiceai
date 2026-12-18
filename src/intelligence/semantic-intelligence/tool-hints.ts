@@ -11,7 +11,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { SemanticRouterResult, ToolCategory } from '../../tools/semantic-router/types.js';
+import type { SemanticRouterResult, ToolCategory } from '../../tools/index.js';
 
 const log = createLogger({ module: 'SemanticIntelligence.ToolHints' });
 

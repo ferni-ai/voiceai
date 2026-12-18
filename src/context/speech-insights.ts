@@ -7,7 +7,7 @@
 
 import type { SpeedControlResult } from '../speech/index.js';
 import type { EmotionalMomentum, ProsodyContinuityHints } from '../speech/emotional-contagion.js';
-import type { HumanListeningResult } from '../speech/human-listening-pipeline/types.js';
+import type { HumanListeningResult } from '../speech/human-listening-pipeline/index.js';
 
 import type { SpeechInsightsContext } from './types.js';
 
