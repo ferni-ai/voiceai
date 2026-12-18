@@ -1,20 +1,7 @@
 /**
- * One way for Ferni to text a member, with every guard in one place.
- *
- * About 15 places in the codebase send texts and only one honoured a STOP
- * (register, 2026-10-12). This is that one's guards, lifted out of the
- * after-call check-in so reminders and follow-ups use the same path:
- *
- * - only a number known to be theirs (sponsor-confirmed, verified on the
- *   account, or Firebase Auth's), never an unverified profile phone;
- * - never when they turned texts off in settings or sent STOP;
- * - never twice within `minGapMs` of the same kind of text, per person and
- *   per phone (two accounts can share a number);
- * - the number is stored only as a salted hash plus its last four digits,
- *   and Twilio errors are logged with numbers redacted.
- *
- * Every send is written to feature_checkins with its kind and the thing it
- * was about (`refId`), so a reply can be matched back to it.
+ * One guarded path for Ferni to text a member: verified numbers only, honours
+ * settings/STOP/Focus holds, enforces `minGapMs` per person and per phone, and
+ * writes a hashed feature_checkins record (`kind`, `refId`, non-PII `itemRefs`).
  *
  * @module services/outreach/guarded-text
  */
@@ -25,7 +12,9 @@ import {
   last4,
   phoneHash,
   phoneHashKey,
+  sanitizeItemRefs,
   toE164,
+  type CheckinItemRef,
   type CheckinRecord,
   type Env,
   type ReplyStore,
@@ -98,12 +87,11 @@ export interface GuardedText {
   readonly body: string;
   readonly kind: TextKind;
   readonly refId: string;
-  /** No second text of this kind to this person or phone within this many ms. */
   readonly minGapMs: number;
-  readonly personaId?: string; // SMS metadata persona; defaults to 'ferni' when omitted
-  /** The owner asked for it in the call just now: an unreadable consent record doesn't hold it (text-consent.ts). */
+  readonly personaId?: string;
   readonly askedNow?: boolean;
-  readonly personSet?: boolean; // a reminder they set: a pause doesn't hold it (outreach-pause.ts)
+  readonly personSet?: boolean;
+  readonly itemRefs?: readonly CheckinItemRef[];
 }
 
 export type TextSkip =
@@ -274,6 +262,7 @@ export async function sendGuardedText(
   // Their Focus holds what Ferni starts: held until it ends (focus-send-hold.ts), never dropped.
   if (await holdTextForFocus(t, userDoc, now, deps.focus)) return skip('focus-held');
   const phoneLast4 = last4(phone);
+  const itemRefs = sanitizeItemRefs(t.itemRefs);
   const record: CheckinRecord = {
     userId: storedId,
     sessionId: t.refId,
@@ -284,6 +273,8 @@ export async function sendGuardedText(
     phoneHash: hash,
     kind: t.kind,
     refId: t.refId,
+    ...(t.personaId ? { personaId: t.personaId } : {}),
+    ...(itemRefs ? { itemRefs } : {}),
   };
   const result = await lockedSend(deps, t.minGapMs, record, {
     to: phone,

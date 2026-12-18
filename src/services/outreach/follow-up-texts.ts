@@ -35,6 +35,7 @@ import {
 import { isForgotten } from '../../memory/recall/session-recall.js';
 import { countReason, logJobRun } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import type { CheckinItemRef } from './checkin-replies.js';
 import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
 import { isSavedQuietNow } from './quiet-hours.js';
 import { storedTextForOwner } from '../../tools/domains/proactive/outreach/index.js';
@@ -67,6 +68,7 @@ export interface FollowUpTextDeps {
     kind: 'follow-up';
     refId: string;
     minGapMs: number;
+    itemRefs?: readonly CheckinItemRef[];
   }) => Promise<{ sent: boolean; reason?: string }>;
   /** Topics they asked Ferni to forget (forget.ts forgottenTopicsOrNull); null when unreadable. */
   forgotten: (userId: string) => Promise<string[] | null>;
@@ -171,6 +173,7 @@ async function textOne(
     kind: 'follow-up',
     refId: pick.id,
     minGapMs: FOLLOW_UP_GAP_MS,
+    itemRefs: [{ store: 'follow_ups', ref: pick.id }],
   });
   const reason = outcome.sent ? 'sent' : (outcome.reason ?? 'unknown');
   logPromiseOutcome('follow-through-text', followUpTextOutcome(reason), { followUpId: pick.id });

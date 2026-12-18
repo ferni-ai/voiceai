@@ -143,6 +143,26 @@ describe('sendGuardedText', () => {
     expect(await sendGuardedText(followUp(), fallback.d)).toEqual({ sent: true });
     expect(fallback.d.send).toHaveBeenCalledWith(expect.objectContaining({ personaId: 'ferni' }));
   });
+
+  it('persists sanitized non-PII itemRefs and personaId on feature_checkins records', async () => {
+    const { d, added } = deps();
+    const dirtyRefs = [
+      { store: 'tasks' as const, ref: 'task-42', title: 'Secret medical title' },
+      { store: 'commitments' as const, ref: 'comm-7' },
+    ];
+    expect(
+      await sendGuardedText(
+        followUp({ kind: 'morning-brief', personaId: 'alex-chen', itemRefs: dirtyRefs }),
+        d
+      )
+    ).toEqual({ sent: true });
+    expect(added[0]?.personaId).toBe('alex-chen');
+    expect(added[0]?.itemRefs).toEqual([
+      { store: 'tasks', ref: 'task-42' },
+      { store: 'commitments', ref: 'comm-7' },
+    ]);
+    expect(JSON.stringify(added[0]?.itemRefs)).not.toContain('Secret medical title');
+  });
 });
 
 describe('lastSentAt', () => {

@@ -1,12 +1,4 @@
-/**
- * Twilio Webhook Handlers
- *
- * Handles incoming webhooks from Twilio for:
- * - SMS status updates (queued, sent, delivered, failed)
- * - SMS replies (inbound messages)
- * - Call status updates (initiated, ringing, answered, completed)
- * - Voicemail detection
- */
+/** Twilio webhook handlers for SMS status/replies, call status, and voicemail detection. */
 
 import twilio from 'twilio';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -24,6 +16,7 @@ import { inboundKeyword, keywordReply } from '../../messaging/sms-keywords.js';
 import { heldSenderStrict, last4 } from '../checkin-replies.js';
 import { answerCallMe, CALL_SCHEDULED, CALLING, NO_CALL } from '../sms-call-me.js';
 import { smsMemberReply } from '../sms-reply/sms-reply.js';
+import { handleQuickDismissSms } from '../sms-task-actions.js';
 import { allowDurableSmsReply } from '../sms-reply-store.js';
 import type { InboundSmsResult } from './inbound-sms-result.js';
 import { findAccountByVerifiedPhone } from './sms-sender-account.js';
@@ -273,6 +266,26 @@ export function isSignedInboundSms(
   return signed === 'valid';
 }
 
+async function updateContactTimingForSms(from: string): Promise<void> {
+  try {
+    const contactLookup = await findContactByPhone(from);
+    if (!contactLookup) return;
+    const mlResult = await markContactResponded(
+      contactLookup.userId,
+      contactLookup.contactId,
+      new Date()
+    );
+    if (mlResult.updated) {
+      log.info(
+        { contactId: contactLookup.contactId, userId: contactLookup.userId },
+        '📊 ML timing model updated - contact responded to outreach'
+      );
+    }
+  } catch (mlError) {
+    log.warn({ error: mlError, phoneLast4: last4(from) }, 'Failed to update ML timing for contact');
+  }
+}
+
 /**
  * Handle an inbound text. `called`: a "call me" text placed a call now, or for later.
  * `crisis`: the screen read a crisis (a "call me" then rings now); returned: SMS_REPLY's read did.
@@ -359,40 +372,18 @@ export async function handleInboundSMSWebhook(
   });
 
   if (isMemberIdentity(userId)) log.info({ userId }, 'SMS response attributed to user');
+  await updateContactTimingForSms(From);
 
-  // ML TIMING LEARNING: a reply from a number we texted (a contact) updates the timing model.
-  try {
-    const contactLookup = await findContactByPhone(From);
-    if (contactLookup) {
-      const mlResult = await markContactResponded(
-        contactLookup.userId,
-        contactLookup.contactId,
-        new Date()
-      );
-
-      if (mlResult.updated) {
-        log.info(
-          {
-            contactId: contactLookup.contactId,
-            userId: contactLookup.userId, // never the contact's name: they never signed up
-          },
-          '📊 ML timing model updated - contact responded to outreach'
-        );
-      }
-    }
-  } catch (mlError) {
-    // Don't fail the webhook if ML tracking fails
-    log.warn(
-      { error: mlError, phoneLast4: last4(From) },
-      'Failed to update ML timing for contact response'
-    );
-  }
-
-  // BIDIRECTIONAL ROUTING: to the right agent
+  // BIDIRECTIONAL ROUTING: quick-dismiss (after crisis/STOP/HELP and the MINOR_CARE hold, before
+  // smsMemberReply) -> agent. A held sender's reply never acts on a task: it takes the held path.
   if (isMemberIdentity(userId)) {
     try {
       const stop = said?.kind === 'maybe-opt-out';
       const held = await heldSenderStrict(userId, From); // MINOR_CARE: answered, not kept
+      if (!crisis && !stop && !held) {
+        const quickReply = await handleQuickDismissSms(userId, From, Body);
+        if (quickReply) return { success: true, twiml: generateTwiML(quickReply) };
+      }
       const routeResult = await routeInboundSMS(userId, From, Body, stop, held);
 
       log.info(

@@ -20,6 +20,7 @@ import { logJobRun } from '../../../utils/job-run.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { wallTimeIn, zonedWallTimeToUtc, type WallTime } from '../../../utils/time-zone.js';
 import type { BriefingClaimStore } from '../../../tasks/scheduled/calendar-briefing-job.js';
+import type { CheckinItemRef } from '../checkin-replies.js';
 import type { GuardedText, TextOutcome } from '../guarded-text.js';
 import { firstName } from '../proactive-channels/pondered-triggers.js';
 import { timezoneOf } from '../proactive-channels/proactive-tick.js';
@@ -363,6 +364,19 @@ export async function runMorningBriefs(
       report.segments.events += day.events.length;
       report.segments.due += day.reminders.length;
       report.segments.open += day.tasks.length + day.commitments.length;
+      const itemRefs: CheckinItemRef[] = day.refs
+        ? [
+            ...day.refs.reminders.flatMap((r): CheckinItemRef[] =>
+              r ? [{ store: 'reminders', ref: r.ref }] : []
+            ),
+            ...day.refs.tasks.flatMap((r): CheckinItemRef[] =>
+              r ? [{ store: 'tasks', ref: r.ref }] : []
+            ),
+            ...day.refs.commitments.flatMap((r): CheckinItemRef[] =>
+              r ? [{ store: 'commitments', ref: r.ref }] : []
+            ),
+          ]
+        : [];
       const text = await deps.sendText({
         userId,
         body,
@@ -370,6 +384,7 @@ export async function runMorningBriefs(
         refId: `morning-brief:${dateKey}`,
         minGapMs: MORNING_BRIEF_GAP_MS,
         personaId: ALEX,
+        ...(itemRefs.length > 0 ? { itemRefs } : {}),
       });
       if (text.sent) {
         report.sent++;
