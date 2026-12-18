@@ -13,7 +13,9 @@
 //! - `LiveKitRtcTransport` trait ready for direct `livekit` Rust SDK WebRTC track ownership.
 
 pub mod binary_protocol;
+pub mod livekit_transport;
 pub use binary_protocol::serve_binary_stdio;
+pub use livekit_transport::{DirectWebRtcOutputConfig, DirectWebRtcTransport};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use ferni_perf::acoustic_eot::{AcousticEotEngine, AcousticEotInput};
@@ -32,6 +34,9 @@ use std::time::Instant;
 /// trait directly against `livekit::webrtc::audio_source::native::NativeAudioSource`.
 pub trait LiveKitRtcTransport {
     fn publish_audio_frame(&mut self, pcm_i16: &[i16], sample_rate: u32, channels: u32);
+    fn clear_queue_instant(&mut self) -> u64 {
+        0
+    }
 }
 
 /// Loopback / in-process transport used for local testing and UDS streaming back to Node.js.
@@ -273,6 +278,7 @@ impl<T: LiveKitRtcTransport> MediaPlaneSession<T> {
         if immediate_cut && mode == OverlapMode::ConfirmedInterrupt {
             self.speech_gain = 0.0;
             self.speech_queue.clear();
+            let _ = self.transport.clear_queue_instant();
             self.interrupt_fade_complete = true;
         } else if mode != OverlapMode::ConfirmedInterrupt {
             self.interrupt_fade_complete = false;

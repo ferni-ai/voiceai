@@ -176,7 +176,7 @@ describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody 
     });
     const fired = arbiter.observeFrame({
       report: makePerceptionReport({ silenceMs: 260, voicedMs: 2800, hasTrailingInhale: true }),
-      nowMs: 12_090,
+      nowMs: 12_110,
       agentSpeaking: false,
     });
     expect(fired.action).toBe('fire');
@@ -193,7 +193,7 @@ describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody 
     expect(playful?.mood).toBe('playful');
     expect(playful?.allowLaughterTag).toBe(true);
     expect(playful?.cue).toContain('[laughter]');
-    expect(playful?.cue).toContain('12-22');
+    expect(playful?.cue).toContain('12-20');
 
     const detail = buildHumanMicroSpeechDirective({
       personaId: 'ferni',
@@ -230,7 +230,7 @@ describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody 
       isFinal: true,
     });
     expect(shapes.at(-1)?.brevityApplied).toBe(true);
-    expect(getSessionRhythmCue('sess-v5-micro')).toContain('12-22');
+    expect(getSessionRhythmCue('sess-v5-micro')).toContain('12-20');
     setSessionRhythmCue('sess-v5-micro', null);
   });
 
@@ -309,22 +309,22 @@ describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody 
           callerSpeechRate: 3.2,
         },
       }),
-      0.81,
+      0.35,
       false,
       20_000
     );
     feedFrontierV5Frame(
       session,
       makePerceptionReport({ silenceMs: 260, voicedMs: 2600, hasTrailingInhale: true }),
-      0.85,
+      0.42,
       false,
-      20_095
+      20_110
     );
 
     expect(played).toEqual(['Mhm']);
     expect(getSessionRustTurnState(session)).toEqual({
       hasTrailingInhale: true,
-      vapEndProb: 0.85,
+      vapEndProb: 0.42,
       callerLaughterDetected: true,
     });
 

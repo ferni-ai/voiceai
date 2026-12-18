@@ -20,6 +20,7 @@
 
 import type { voice } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { directRustWebRtcOutputOn, flushDirectWebRtcSource } from './direct-rust-webrtc-output.js';
 
 /** Whether sub-second full-duplex hardware queue drain + cue fast-path is active (off by default). */
 export function duplexFastYieldOn(env: Env = process.env): boolean {
@@ -67,6 +68,27 @@ function pauseResumeBufferNode(node: ChainNode, dropCut: boolean): boolean {
   return true;
 }
 
+function findChainAudioSource(start: ChainNode | null): ClearableAudioSource | undefined {
+  let node = start;
+  while (node) {
+    if (typeof node.audioSource?.clearQueue === 'function') return node.audioSource;
+    node = asChainNode(node.nextInChain);
+  }
+  return undefined;
+}
+
+function clearAudioSourceFallback(
+  audioSource: ClearableAudioSource | undefined,
+  env: Env
+): 'source_clear_queue' | 'none' {
+  if (flushDirectWebRtcSource(audioSource, env)) return 'source_clear_queue';
+  if (audioSource?.clearQueue && (audioSource.queuedDuration ?? 1) > 0) {
+    audioSource.clearQueue();
+    return 'source_clear_queue';
+  }
+  return 'none';
+}
+
 /**
  * Drain any hardware `rtc.AudioSource` queue in `output` before `clearBuffer()` or `session.interrupt()`.
  * Prefers `ResumeBufferOutput.pauseNow()` so `BARGE_IN_FAST_STOP` (`__ferniClearOnPause`) runs
@@ -78,22 +100,28 @@ export function drainOutputQueueBeforeClear(
   env: Env = process.env,
   dropCut = false
 ): 'resume_buffer_pause' | 'source_clear_queue' | 'none' {
-  if (!output || !duplexFastYieldOn(env)) return 'none';
+  const directOn = directRustWebRtcOutputOn(env);
+  if (!output || (!duplexFastYieldOn(env) && !directOn)) return 'none';
 
   let audioSource: ClearableAudioSource | undefined;
   let node = asChainNode(output);
   while (node) {
-    if (pauseResumeBufferNode(node, dropCut)) return 'resume_buffer_pause';
-    const { audioSource: src, nextInChain } = node;
-    if (!audioSource && typeof src?.clearQueue === 'function') audioSource = src;
-    node = asChainNode(nextInChain);
+    if (pauseResumeBufferNode(node, dropCut)) {
+      if (dropCut && directOn) {
+        flushDirectWebRtcSource(
+          audioSource ?? findChainAudioSource(asChainNode(node.nextInChain)),
+          env
+        );
+      }
+      return 'resume_buffer_pause';
+    }
+    if (!audioSource && typeof node.audioSource?.clearQueue === 'function') {
+      ({ audioSource } = node);
+    }
+    node = asChainNode(node.nextInChain);
   }
 
-  if (audioSource?.clearQueue && (audioSource.queuedDuration ?? 1) > 0) {
-    audioSource.clearQueue();
-    return 'source_clear_queue';
-  }
-  return 'none';
+  return clearAudioSourceFallback(audioSource, env);
 }
 
 /**

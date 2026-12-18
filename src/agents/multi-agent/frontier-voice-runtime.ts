@@ -2,7 +2,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   evaluateOpeningVocalRead,
   longitudinalAcousticMemoryOn,
@@ -261,7 +261,7 @@ export async function maybeStartSessionMediaPlane(
   }
   try {
     const state = ensureFrontierState(sessionId);
-    if (env.RUST_MEDIA_PLANE_BINARY === 'on') {
+    if (flagOn('RUST_MEDIA_PLANE_BINARY', env)) {
       const { client: bin } = await BinaryMediaPlaneClient.spawnBinaryStdio({ binaryPath });
       state.binaryMediaPlaneClient?.close();
       state.binaryMediaPlaneClient = bin;

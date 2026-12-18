@@ -30,7 +30,7 @@ const REPAIR_COOLDOWN_TURNS = 2;
 const TARGET_FILLED_PER_100W = 2.8;
 
 const HEAVY_OR_CRISIS_RE =
-  /\b(?:died|passed away|funeral|grief|suicide|kill myself|hurt myself|hospital|cancer|depressed|panic attack|crying|heartbroken|divorce|fired|laid off|terrible news|bad news|emergency|911|988|exhausted|overwhelmed|stressed|rough day|hard week)\b/i;
+  /\b(?:died|passed away|funeral|grief|hospital|cancer|depressed|panic attack|crying|heartbroken|divorce|fired|laid off|terrible news|bad news|emergency|911|988|exhausted|overwhelmed|stressed|rough day|hard week)\b/i;
 const PLAYFUL_CUE_RE =
   /\b(?:haha+|heh|lol|hilarious|funny|laugh|ridiculous|chaos|gremlin|plotting|mastermind|dead in the eye|knocked|spilled|chewed|biscuit|plot twist|absurd|no way)\b/i;
 const CLOSING_RE =

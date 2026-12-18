@@ -17,7 +17,10 @@
 //! - `0x82` MIX_TICK: `[u32 le tick_us][f32 le delivered_ms][f32 le queued_ms][f32 le gain][u8 flags][raw i16 le PCM]`
 //! - `0x83` MIC_REPORT: `[u8 should_yield][u8 burst_count][u16 le total_voiced_ms][f32 le rms_db]`
 
-use crate::{LiveKitRtcTransport, LoopbackTransport, MediaPlaneSession, OverlapMode};
+use crate::{
+    DirectWebRtcOutputConfig, DirectWebRtcTransport, LiveKitRtcTransport, MediaPlaneSession,
+    OverlapMode,
+};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::time::Instant;
 
@@ -269,11 +272,16 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
     Ok(())
 }
 
-/// Run binary stdio mode (`ferni-media-plane --binary --stdio`).
+/// Run binary stdio mode (`ferni-media-plane --binary --stdio`) backed by 80 ms DirectWebRtcTransport.
 pub fn serve_binary_stdio(sample_rate: u32, channels: u32) -> io::Result<()> {
     let stdin = io::stdin();
     let stdout = io::stdout();
-    let session = MediaPlaneSession::new(LoopbackTransport::default(), sample_rate, channels);
+    let transport = DirectWebRtcTransport::new(DirectWebRtcOutputConfig {
+        sample_rate,
+        channels,
+        queue_size_ms: 80,
+    });
+    let session = MediaPlaneSession::new(transport, sample_rate, channels);
     serve_binary_io(BufReader::new(stdin.lock()), BufWriter::new(stdout.lock()), session)
 }
 
@@ -308,7 +316,8 @@ mod tests {
         input.extend_from_slice(&encode_cmd(OP_SHUTDOWN, &[]));
 
         let mut output = Vec::new();
-        let session = MediaPlaneSession::new(LoopbackTransport::default(), 24_000, 1);
+        let transport = DirectWebRtcTransport::new(DirectWebRtcOutputConfig::default());
+        let session = MediaPlaneSession::new(transport, 24_000, 1);
         serve_binary_io(Cursor::new(input), &mut output, session).unwrap();
 
         let mut out_cursor = Cursor::new(output);

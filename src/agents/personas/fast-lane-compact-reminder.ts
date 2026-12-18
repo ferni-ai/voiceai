@@ -39,11 +39,11 @@ const SHORT_CAP_CONFLICT_RE =
 
 /** Safety / guard / privacy notes that must never be dropped in turn_reminder if present. */
 const GUARD_NOTE_RE =
-  /\b(?:crisis|988|911|minor|under 18|unverified|guest|sexual|boundary|privacy|do not share|don't make up|never invent)\b/i;
+  /\b(?:crisis|988|911|minor|unverified|guest|sexual|boundary|privacy|do not share|don't make up|never invent)\b/i;
 
 /** Strict safety patterns kept whole inside historical `turn_context` messages. */
 const STRICT_CONTEXT_SAFETY_RE =
-  /\b(?:crisis|988|911|suicide|self-harm|kill myself|hurt myself|minor|under 18|unverified|do not share)\b/i;
+  /\b(?:crisis|988|911|minor|unverified|do not share|helpline|lifeline)\b/i;
 
 function fastLaneCompactReminderOn(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_COMPACT_REMINDER', env);

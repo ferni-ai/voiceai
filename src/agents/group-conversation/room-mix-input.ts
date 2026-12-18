@@ -205,6 +205,7 @@ export class RoomMixInput extends voice.AudioInput {
     const atMs = mixClock();
     const guestIds: string[] = [];
     const guestPcms: Int16Array[] = [];
+    const guestNotes: Array<{ id: string; rms: number }> = [];
     for (const [identity, track] of this.tracks) {
       if (identity === this.owner) continue;
       const frame = track.queue.shift();
@@ -219,23 +220,25 @@ export class RoomMixInput extends voice.AudioInput {
       if (fits) {
         guestIds.push(identity);
         guestPcms.push(frame.data);
-      } else if (!this.rustMixer) {
-        this.ledger.note(identity, atMs, 0);
+        guestNotes.push({ id: identity, rms: frameRms(frame.data) });
+      } else {
+        guestNotes.push({ id: identity, rms: 0 });
       }
     }
     let mixedPcm: Int16Array;
     if (this.rustMixer) {
-      const res = this.rustMixer.mixFrame(ownerFrame.data, guestIds, guestPcms, atMs);
-      mixedPcm = res.mixedPcm;
-      // Keep TS TalkerLedger synchronized for callers inspecting `ledger.dominant()` directly
-      for (const speaker of res.activeSpeakers) this.ledger.note(speaker, atMs, 2000);
+      const { mixedPcm: rustMixed, ownerRms } = this.rustMixer.mixFrame(
+        ownerFrame.data,
+        guestIds,
+        guestPcms,
+        atMs
+      );
+      mixedPcm = rustMixed;
+      this.ledger.note(this.owner, atMs, ownerRms);
+      for (const g of guestNotes) this.ledger.note(g.id, atMs, g.rms);
     } else {
       this.ledger.note(this.owner, atMs, frameRms(ownerFrame.data));
-      for (let i = 0; i < guestIds.length; i++) {
-        const gid = guestIds[i];
-        const gpcm = guestPcms[i];
-        if (gid && gpcm) this.ledger.note(gid, atMs, frameRms(gpcm));
-      }
+      for (const g of guestNotes) this.ledger.note(g.id, atMs, g.rms);
       mixedPcm = mixFrames([ownerFrame.data, ...guestPcms]);
     }
     if (!this.attached || this.closed) return;
