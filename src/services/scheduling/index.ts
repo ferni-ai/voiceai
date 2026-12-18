@@ -4,4 +4,12 @@
  *
  * @module services/scheduling
  */
+import {
+  getPendingReminders,
+  loadRemindersFromFirestore,
+  sendVoiceMessage,
+  stopReminderScheduler,
+} from './reminder-scheduler.js';
+
 export { claimDueItems } from './due-items.js';
+export { getPendingReminders, loadRemindersFromFirestore, sendVoiceMessage, stopReminderScheduler };

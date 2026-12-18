@@ -19,6 +19,7 @@ import {
   UserIdentificationToken,
 } from './user-identification-di.js';
 import type { GlobalServices } from '../types.js';
+import { startReminderScheduler } from '../scheduling/reminder-scheduler.js';
 
 // ============================================================================
 // BOOTSTRAP OPTIONS
@@ -178,12 +179,7 @@ async function registerSchedulerServices(): Promise<void> {
 
   // Reminder Scheduler - use start function instead of getter
   container.registerSingleton(Tokens.ReminderScheduler, async () => {
-    try {
-      const { startReminderScheduler } = await import('../scheduling/reminder-scheduler.js');
-      return { start: startReminderScheduler };
-    } catch {
-      return null;
-    }
+    return { start: startReminderScheduler };
   });
 
   // Proactive Scheduler

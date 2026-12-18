@@ -422,6 +422,59 @@ export const endGatedTwilioCall = (
 ): Promise<{ ok: boolean; status?: number; notConfigured?: boolean; error?: string }> =>
   updateTwilioRestCallStatus({ ...params, status: 'completed' }, env ?? process.env);
 
+export interface TwilioListedMessage {
+  readonly sid: string;
+  readonly from: string;
+  readonly to: string;
+  readonly body: string;
+  readonly direction: string;
+  readonly status: string;
+  readonly dateSent?: Date;
+  readonly dateCreated?: Date;
+}
+
+/** Lists Twilio messages strictly scoped to `ownerPhone` (to or from). Returns null if Twilio is unconfigured. */
+export async function listTwilioMessagesForPhone(
+  ownerPhone: string,
+  options: { limit?: number; daysBack?: number } = {}
+): Promise<TwilioListedMessage[] | null> {
+  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN) {
+    log.warn('Twilio not configured - SMS reading disabled');
+    return null;
+  }
+  const client = await getTwilioClient();
+  if (!client) return null;
+
+  const { limit = 20, daysBack = 7 } = options;
+  const dateSentAfter = new Date();
+  dateSentAfter.setDate(dateSentAfter.getDate() - daysBack);
+  const pageSize = Math.min(limit, 100);
+
+  const [toOwner, fromOwner] = await Promise.all([
+    client.messages.list({ to: ownerPhone, dateSentAfter, limit: pageSize }),
+    client.messages.list({ from: ownerPhone, dateSentAfter, limit: pageSize }),
+  ]);
+
+  const seen = new Set<string>();
+  const out: TwilioListedMessage[] = [];
+  for (const msg of [...toOwner, ...fromOwner]) {
+    if (msg.to !== ownerPhone && msg.from !== ownerPhone) continue;
+    if (seen.has(msg.sid)) continue;
+    seen.add(msg.sid);
+    out.push({
+      sid: msg.sid,
+      from: msg.from || '',
+      to: msg.to || '',
+      body: msg.body || '',
+      direction: msg.direction || '',
+      status: msg.status || 'unknown',
+      dateSent: msg.dateSent,
+      dateCreated: msg.dateCreated,
+    });
+  }
+  return out;
+}
+
 export default {
   sendSMS,
   sendVerificationCode,

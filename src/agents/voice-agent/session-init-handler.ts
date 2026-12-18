@@ -880,7 +880,7 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
         (async () => {
           try {
             const { loadRemindersFromFirestore } =
-              await import('../../services/scheduling/reminder-scheduler.js');
+              await import('../../services/scheduling/index.js');
             const loadedCount = await loadRemindersFromFirestore(userId);
             if (loadedCount > 0) {
               diag.session('⏰ Reminders loaded from Firestore', { userId, loadedCount });
@@ -1135,8 +1135,7 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
   // ================================================================
   const lifeContextKey = `_lifeContext_${sessionId}`;
   const loadedLifeContext = (globalThis as Record<string, unknown>)[lifeContextKey] as
-    | import('../../intelligence/triggers/index.js').LifeContextSnapshot
-    | undefined;
+    import('../../intelligence/triggers/index.js').LifeContextSnapshot | undefined;
 
   if (loadedLifeContext) {
     userData.lifeContextSnapshot = loadedLifeContext;
@@ -1348,9 +1347,8 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
   // Call quality: prefer an earlier startCall (room-connect / identify) when
   // present so stage clocks measure real first-audio latency. Fall back here.
   try {
-    const { startCall, recordCallEvent, markCallStage, getActiveCalls } = await import(
-      '../../services/analytics/call-quality-monitor.js'
-    );
+    const { startCall, recordCallEvent, markCallStage, getActiveCalls } =
+      await import('../../services/analytics/call-quality-monitor.js');
     const alreadyStarted = getActiveCalls().some((call) => call.callId === sessionId);
     if (!alreadyStarted) {
       startCall(sessionId, userId, sessionPersona.id);

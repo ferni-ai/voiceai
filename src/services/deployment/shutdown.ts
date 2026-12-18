@@ -138,7 +138,7 @@ export async function shutdownServices(): Promise<void> {
 
   // Stop reminder scheduler
   try {
-    const { stopReminderScheduler } = await import('../scheduling/reminder-scheduler.js');
+    const { stopReminderScheduler } = await import('../scheduling/index.js');
     stopReminderScheduler();
     getLogger().info('⏰ Reminder scheduler stopped');
   } catch (error) {

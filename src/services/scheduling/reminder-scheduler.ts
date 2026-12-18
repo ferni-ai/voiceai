@@ -21,7 +21,7 @@ import {
 // Firestore access via superhuman firestore-utils for proper db instance
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { onReminderChange } from '../data-layer/hooks/index.js';
-import { sendEmail, sendSMS, textHeld } from '../communication-service.js';
+import { sendEmail, sendMMS, sendSMS, textHeld } from '../communication-service.js';
 import { recordOutcome } from '../contacts/optimal-timing.js';
 import { WallClock, zonedWallTimeToUtc } from '../../utils/time-zone.js';
 export { userTimeZone } from '../../utils/caller-time-zone.js';
@@ -767,40 +767,21 @@ export async function sendVoiceMessage(voiceMessageId: string, toPhone: string):
   // If we have an audio URL, send via MMS
   if (voiceMessage.audioUrl) {
     try {
-      // Send MMS with audio attachment via Twilio
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-      if (accountSid && authToken && fromNumber) {
-        const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
-        const response = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${auth}`,
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: new URLSearchParams({
-              To: e164Phone,
-              From: fromNumber,
-              Body: `🎤 Voice message from Alex`,
-              MediaUrl: voiceMessage.audioUrl,
-            }),
-          }
+      const sent = await sendMMS(
+        e164Phone,
+        '🎤 Voice message from Alex',
+        voiceMessage.audioUrl,
+        voiceMessage.userId
+      );
+      if (sent) {
+        voiceMessage.status = 'sent';
+        voiceMessage.deliveredAt = new Date();
+        voiceMessageStore.set(voiceMessageId, voiceMessage);
+        getLogger().info(
+          { voiceMessageId, audioUrl: voiceMessage.audioUrl },
+          '🎤 Voice message sent via MMS'
         );
-
-        if (response.ok) {
-          voiceMessage.status = 'sent';
-          voiceMessage.deliveredAt = new Date();
-          voiceMessageStore.set(voiceMessageId, voiceMessage);
-          getLogger().info(
-            { voiceMessageId, audioUrl: voiceMessage.audioUrl },
-            '🎤 Voice message sent via MMS'
-          );
-          return "Voice message sent! They'll receive an audio message.";
-        }
+        return "Voice message sent! They'll receive an audio message.";
       }
     } catch (mmsError) {
       getLogger().warn({ error: String(mmsError) }, 'MMS send failed, falling back to SMS');
