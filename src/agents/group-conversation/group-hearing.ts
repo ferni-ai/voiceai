@@ -32,6 +32,7 @@ import {
 } from './group-call-notes.js';
 import { isAdmittedGuest } from './guest-admission.js';
 import { guestDisplayName } from './guest-display-name.js';
+import { takePreattachedGroupMix } from './group-mix-preattach.js';
 import { MIX_SAMPLE_RATE, mixClock, RoomMixInput } from './room-mix-input.js';
 import { TalkerLedger } from './talker-ledger.js';
 import type { CallParticipant, CallRoom, CallSession, CallTrack } from './call-sdk-slices.js';
@@ -157,11 +158,13 @@ async function mixPersonTrack(
 function attachGroupHearing(args: GroupHearingArgs): () => void {
   const { session, agent, room, ownerIdentity: owner, sessionId } = args;
   hearings.get(sessionId)?.(); // a fresh session for the same call replaces the old one
-  const ledger = new TalkerLedger(owner);
+  const pre = takePreattachedGroupMix(session);
+  pre?.detachEarly();
+  const ledger = pre?.ledger ?? new TalkerLedger(owner);
   const names = new Map<string, string>();
-  let mix: RoomMixInput | undefined;
+  let mix: RoomMixInput | undefined = pre?.mix;
   /** The track each person is mixed from, so a track seen twice is read once. */
-  const mixed = new Map<string, CallTrack>();
+  const mixed = pre?.mixed ?? new Map<string, CallTrack>();
   const guests = new Set<string>();
   const maxGuests = flagOn('GROUP_CALL_MULTI_GUEST') ? MAX_MULTI_GUESTS : 1;
   /** When the last guest left (mixClock ms); STT labelling covers her late words. */
@@ -287,6 +290,10 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   activeGuestBySessionId.set(sessionId, hasGuests);
   sessionHearings.set(session, hearing);
 
+  if (pre) {
+    const ownerNow = room.remoteParticipants.get(owner);
+    if (ownerNow) addTracks(ownerNow);
+  }
   for (const person of room.remoteParticipants.values()) {
     if (isGuest(person)) onGuest(person);
   }

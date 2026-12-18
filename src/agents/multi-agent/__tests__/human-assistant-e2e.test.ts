@@ -50,6 +50,7 @@ vi.mock('../../../tools/domains/simple-utilities/voice-callbacks.js', async (imp
 
 import { ParticipantKind, RoomEvent } from '@livekit/rtc-node';
 import { noteLiveSession } from '../../../tools/registry/live-session.js';
+import { outreachConfirmListeners } from '../../../tools/domains/communication/outreach/outreach-confirm.js';
 import { definitions as groupTools } from '../../../tools/domains/group-conversation/index.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { resultRoomName, roomToTell } from '../../../services/outreach/owner-room.js';
@@ -269,7 +270,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
       cleanupFunctions: portCleanups,
     });
     for (const fn of portCleanups) fn();
-    const session = { input: { audio: null } };
+    const session = { input: { audio: null }, agentState: 'listening' };
+    const confirmListeners = outreachConfirmListeners(session);
     const release = noteLiveSession(session, 'sess-group-1', {
       name: 'room-group-1',
       sid: 'RM_g1',
@@ -302,10 +304,15 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
     const toolOn = inviteDef.create(toolCtx) as {
       execute: (args: unknown, opts: unknown) => Promise<string>;
     };
-    const dialed = await toolOn.execute(
-      { name: 'Mom', phoneNumber: '415-555-0199', relationship: 'mom' },
-      { ctx: { session } }
-    );
+    const inviteArgs = { name: 'Mom', phoneNumber: '415-555-0199', relationship: 'mom' };
+    const preview = await toolOn.execute(inviteArgs, { ctx: { session }, toolCallId: 'inv-1' });
+    confirmListeners.onToolsExecuted({ functionCalls: [{ callId: 'inv-1' }] });
+    expect(preview).toContain('NOT SENT YET');
+    expect(preview).toContain('Mom');
+    expect(mockDialGatedSip).not.toHaveBeenCalled();
+
+    confirmListeners.onTranscript({ transcript: 'Yes, go ahead', isFinal: true });
+    const dialed = await toolOn.execute(inviteArgs, { ctx: { session }, toolCallId: 'inv-2' });
     expect(dialed).toContain('Ringing Mom');
     expect(mockDialGatedSip).toHaveBeenCalledWith(
       expect.objectContaining({
