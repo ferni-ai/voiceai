@@ -70,3 +70,17 @@ struct SensorPackSettingsView: View {
         }
     }
 }
+
+extension SensorPackConsentStore {
+    static func live(api: FerniAPI) -> SensorPackConsentStore {
+        SensorPackConsentStore(
+            sensorPackFlag: { SensorPackGate.isSensorPackEnabled() },
+            visionFlag: { SensorPackGate.isLiveKitVisionEnabled() },
+            purgeHandler: { feed in
+                if feed == .health {
+                    _ = try await api.data("/api/ambient-mode/sensors/w7-health", method: "DELETE")
+                }
+            }
+        )
+    }
+}

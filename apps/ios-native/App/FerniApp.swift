@@ -104,8 +104,7 @@ final class AppModel {
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
-    let nextSteps: NextSteps
-    let sensorConsent: SensorPackConsentStore
+    let nextSteps: NextSteps; let sensorConsent: SensorPackConsentStore
     let onIt: OnItStore
     let keepsakes: KeepsakesStore
     let closedLoops: ClosedLoopsStore
@@ -245,10 +244,9 @@ final class AppModel {
     /// them), and the app says so (critic L3).
     func afterDeletion(uid: String?) {
         if let uid {
-            consent.forget(uid: uid)
-            sensorConsent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
-            EchoDotsProgressStore().forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -378,17 +376,15 @@ final class AppModel {
             return
         }
         if let uid {
-            consent.forget(uid: uid)
-            sensorConsent.forget(uid: uid)
-            EchoDotsProgressStore().forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid)
         }
         forgetPerson()
     }
 
     /// Every per-person store follows the signed-in account.
     func accountChanged(from old: String?, to uid: String?) {
-        consent.use(uid: uid)
-        sensorConsent.use(uid: uid)
+        consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
@@ -409,7 +405,7 @@ final class AppModel {
         keepsakes.reset()
         closedLoops.reset()
         team.reset()
-        call.forgetPerson()
+        call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
 
     /// - Parameters:
@@ -444,17 +440,7 @@ final class AppModel {
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
-        nextSteps = NextSteps(api: api)
-        let localAPI = api
-        sensorConsent = SensorPackConsentStore(
-            sensorPackFlag: { SensorPackGate.isSensorPackEnabled() },
-            visionFlag: { SensorPackGate.isLiveKitVisionEnabled() },
-            purgeHandler: { feed in
-                if feed == .health {
-                    _ = try await localAPI.data("/api/ambient-mode/sensors/w7-health", method: "DELETE")
-                }
-            }
-        )
+        nextSteps = NextSteps(api: api); sensorConsent = SensorPackConsentStore.live(api: api)
         homeLine = HomeLineStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
