@@ -22,12 +22,17 @@ public struct AvatarView: View {
     let wake: Int
     let personSpeaking: Bool
     let crisisSuppressed: Bool
+    let isSuppressed: @MainActor () -> Bool
+    let livingCraftEnabled: Bool
+    let playDelightEnabled: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @State private var rig = AliveRig()
+    @State private var tilt = DeviceTiltTracker()
+    @State private var quirkSession = AvatarQuirkSession()
     @State private var woke = Date()
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -52,7 +57,10 @@ public struct AvatarView: View {
         name: String = "Ferni", covered: Bool = false, wake: Int = 0, personSpeaking: Bool = false,
         crisisSuppressed: Bool = false,
         level: @escaping @Sendable () -> Float = { 0 },
-        reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil
+        reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil,
+        isSuppressed: @escaping @MainActor () -> Bool = { false },
+        livingCraftEnabled: Bool = false,
+        playDelightEnabled: Bool = false
     ) {
         self.persona = persona
         self.expression = expression
@@ -65,6 +73,15 @@ public struct AvatarView: View {
         self.wake = wake
         self.personSpeaking = personSpeaking
         self.crisisSuppressed = crisisSuppressed
+        self.isSuppressed = isSuppressed
+        self.livingCraftEnabled = livingCraftEnabled
+        self.playDelightEnabled = playDelightEnabled
+    }
+
+    private var currentlySuppressed: Bool { crisisSuppressed || isSuppressed() }
+
+    private var tiltEligible: Bool {
+        livingCraftEnabled && !reduceMotion && !lowPower && !hot && !covered && scenePhase == .active
     }
 
     public var body: some View {
@@ -80,9 +97,21 @@ public struct AvatarView: View {
                             covered: covered, active: scenePhase == .active
                         )
                         TimelineView(.animation(minimumInterval: clock.interval, paused: clock.paused)) { timeline in
-                            let u = frame(at: timeline.date)
+                            let suppressed = currentlySuppressed
+                            let u = frame(at: timeline.date, suppressed: suppressed)
                             let w = side * Self.canvas.width, h = side * Self.canvas.height, r = side * Self.radius
                             ZStack {
+                                VoiceResonanceAura(
+                                    persona: persona,
+                                    voiceLevel: rig.voiceLevel,
+                                    personSpeaking: personSpeaking,
+                                    activity: activity,
+                                    enabled: livingCraftEnabled,
+                                    reduceMotion: reduceMotion,
+                                    isSuppressed: suppressed
+                                )
+                                .frame(width: r * 2.6, height: r * 2.6)
+                                .offset(y: side * Self.lift)
                                 AliveMetalView(
                                     renderer: renderer, uniforms: u,
                                     radius: Float(Self.radius / Self.canvas.width), below: Float(Self.lift / Self.canvas.width),
@@ -113,12 +142,18 @@ public struct AvatarView: View {
             .onAppear {
                 rig.show(persona, animated: false)
                 if let moment = Self.launchMoment(reduceMotion: reduceMotion) { rig.play(moment) }
+                tilt.setActive(tiltEligible && !currentlySuppressed)
             }
+            .onDisappear { tilt.stop() }
+            .onChange(of: tiltEligible) { _, eligible in tilt.setActive(eligible && !currentlySuppressed) }
             .onChange(of: persona) { _, next in
                 // In a call a new teammate arrives at the family table; at home the light just changes.
                 if activity == .idle { rig.show(next) } else { rig.handOff(to: next) }
             }
             .onChange(of: activity) { previous, next in
+                if playDelightEnabled {
+                    quirkSession.noteActivityChange(from: previous, to: next, now: Date().timeIntervalSince(woke))
+                }
                 if next == .arriving, previous == .idle { arrivingSince = .now }
                 let waited = arrivingSince.map { Date.now.timeIntervalSince($0) } ?? 0
                 switch Self.joinPlan(from: previous, to: next, waited: waited, reduceMotion: reduceMotion, arrived: arrivedThisCall) {
@@ -132,12 +167,25 @@ public struct AvatarView: View {
                     rig.dismissGuest()
                 }
             }
+            .onChange(of: covered) { wasCovered, isCovered in
+                if playDelightEnabled, wasCovered, !isCovered {
+                    quirkSession.noteResume(now: Date().timeIntervalSince(woke))
+                }
+            }
+            .onChange(of: scenePhase) { previous, next in
+                if playDelightEnabled, previous != .active, next == .active {
+                    quirkSession.noteResume(now: Date().timeIntervalSince(woke))
+                }
+            }
             // Back after a long time away: he wakes where he is, as on opening the app.
             .onChange(of: wake) { _, _ in
+                if playDelightEnabled {
+                    quirkSession.noteWake(now: Date().timeIntervalSince(woke), isSuppressed: currentlySuppressed)
+                }
                 if activity == .idle, let moment = Self.launchMoment(reduceMotion: reduceMotion) { rig.play(moment) }
             }
             .onChange(of: expression) { _, next in
-                if Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking, crisisSuppressed: crisisSuppressed) { rig.play(.win) }
+                if Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking, crisisSuppressed: currentlySuppressed) { rig.play(.win) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -152,26 +200,71 @@ public struct AvatarView: View {
         let side = min(slot.width, slot.height)
         guard side > 0 else { return }
         let r = side * Self.radius
-        rig.poke(at: SIMD2((location.x - slot.width / 2) / r, (slot.height / 2 - location.y) / r))
+        let point = SIMD2((location.x - slot.width / 2) / r, (slot.height / 2 - location.y) / r)
+        rig.poke(at: point)
+        if playDelightEnabled,
+           let moment = quirkSession.handleTouch(
+               at: point, now: Date().timeIntervalSince(woke), activity: activity,
+               enabled: true, isSuppressed: currentlySuppressed, reduceMotion: reduceMotion
+           ) {
+            rig.play(moment)
+        }
     }
 
     /// One frame: this moment's inputs into the rig, out come the uniforms.
-    private func frame(at date: Date) -> AliveUniforms {
+    private func frame(at date: Date, suppressed: Bool) -> AliveUniforms {
         rig.activity = activity
         rig.expression = expression.rawValue
         rig.voiceLevel = level()
         rig.reduceMotion = reduceMotion
         rig.reading = reading
-        rig.isSuppressed = crisisSuppressed
+        rig.isUserSpeaking = personSpeaking
+        rig.isSuppressed = suppressed
+        rig.guestReactionsEnabled = livingCraftEnabled && !suppressed && !reduceMotion
         let dark = colorScheme == .dark
         rig.dark = dark
-        var u = rig.frame(at: date.timeIntervalSince(woke))
+        let elapsed = date.timeIntervalSince(woke)
+        // Step the rig first so `rig.time` reflects `elapsed` before any idle quirk starts.
+        var u = rig.frame(at: elapsed)
+        let localHour: Double? = (playDelightEnabled || livingCraftEnabled) ? {
+            let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+            return Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
+        }() : nil
+        if playDelightEnabled, let hour = localHour,
+           let moment = quirkSession.stepFrame(
+               now: elapsed, localHour: hour, activity: activity,
+               enabled: true, isSuppressed: suppressed, reduceMotion: reduceMotion
+           ) {
+            rig.play(moment)
+        }
         // After the frame, never during it: the app's handlers may change state.
         if let onCue, !rig.cues.isEmpty {
             let cues = rig.cues
             Task { @MainActor in cues.forEach(onCue) }
         }
+        if livingCraftEnabled {
+            let shouldTilt = tiltEligible && !suppressed
+            if tilt.isActive != shouldTilt {
+                Task { @MainActor [tilt] in tilt.setActive(shouldTilt) }
+            }
+        }
         u.light(dark: dark, roomTop: linear(hex: dark ? "#1e1a16" : "#faf8f5"), roomBottom: linear(hex: dark ? "#14110e" : "#efe9e0"))
+        if livingCraftEnabled, let hour = localHour {
+            let gate = AliveAtmosphere.GateSnapshot(
+                state: suppressed ? "crisis" : "none",
+                suppressPlayfulSounds: suppressed,
+                suppressCelebrations: suppressed,
+                heavyCallSticky: suppressed,
+                sessionPlayfulness: "subtle"
+            )
+            let atmosphere = AliveAtmosphere.resolve(
+                localHour: hour, isRaining: false, enabled: true, gate: gate, reduceMotion: reduceMotion
+            )
+            u.applyLivingPresence(
+                tilt: suppressed ? .zero : tilt.current, atmosphere: atmosphere, enabled: true,
+                gate: gate, reduceMotion: reduceMotion, isSuppressed: suppressed
+            )
+        }
         return u
     }
 

@@ -40,6 +40,11 @@ struct PlayArcadeView: View {
                         uid: model.account.user?.uid, progressStore: progressStore,
                         reduceMotion: reduceMotion, suppressed: isCrisisSuppressed
                     )
+                    AmbientSanctuaryCard(
+                        enabled: PlayArcadeFlag.isOn(),
+                        isCrisis: isCrisisSuppressed,
+                        inCall: model.call.isActive
+                    )
                     if let store {
                         ritualsSection(store: store)
                         gamesSection(store: store)
@@ -205,7 +210,11 @@ private struct EchoDotsBoardView: View {
                     Button { handleTap(color) } label: {
                         RoundedRectangle(cornerRadius: FerniRadius.large)
                             .fill(orbFill(for: color).opacity(isLit ? 1.0 : 0.88)).frame(height: 82)
-                            .overlay(Text(color.label).font(FerniType.caption).foregroundStyle(Color.white))
+                            .overlay(
+                                Text(color.label)
+                                    .font(FerniType.caption)
+                                    .foregroundStyle(color == .sage ? FerniColor.onAccent : Color.white)
+                            )
                             .scaleEffect(isLit && !reduceMotion ? 1.05 : 1.0)
                             .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.7), value: isLit)
                     }
@@ -265,7 +274,7 @@ private struct EchoDotsBoardView: View {
         }
     }
 
-    /// High-contrast botanical tones (>= 4.5:1 against white labels in light and dark modes).
+    /// High-contrast botanical tones (>= 4.5:1 in light and dark modes; Sage pairs with `FerniColor.onAccent`).
     private func orbFill(for color: EchoDotColor) -> Color {
         switch color {
         case .sage: FerniColor.accent

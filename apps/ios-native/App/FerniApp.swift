@@ -42,6 +42,7 @@ struct FerniApp: App {
                     await model.homeLine.refresh()
                     await model.refreshAppConfig()
                     await model.refreshHomeCards()
+                    await model.refreshClosedLoops()
                 }
                 .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
                     CrisisMarker.setEnabled(enabled)
@@ -107,6 +108,7 @@ final class AppModel {
     let sensorConsent: SensorPackConsentStore
     let onIt: OnItStore
     let keepsakes: KeepsakesStore
+    let closedLoops: ClosedLoopsStore
     let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
@@ -139,14 +141,28 @@ final class AppModel {
         _ = await (onItFetch, keepsakesFetch)
     }
 
+    /// Negotiates `/api/capabilities` and refreshes closed-loop reminders and
+    /// milestones when Memory Lock is off and no recent crisis hold is active.
+    func refreshClosedLoops() async {
+        guard !memoryLock.isEnabled, !CrisisMarker.latestCallHadCrisis else {
+            closedLoops.reset()
+            return
+        }
+        await closedLoops.refresh()
+    }
+
     /// Toggling Memory Lock on immediately clears cached personal cards and
     /// invalidates in-flight fetches; unlocking refreshes when the flag is on.
     func memoryLockChanged(enabled: Bool) {
         if enabled {
             onIt.reset()
             keepsakes.reset()
+            closedLoops.reset()
         } else {
-            Task { await refreshHomeCards() }
+            Task {
+                await refreshHomeCards()
+                await refreshClosedLoops()
+            }
         }
     }
 
@@ -161,6 +177,7 @@ final class AppModel {
             Task {
                 await homeLine.refresh()
                 await refreshHomeCards()
+                await refreshClosedLoops()
                 await refreshAppConfig()
             }
         }
@@ -380,6 +397,7 @@ final class AppModel {
             await team.refresh()
             await homeLine.refresh()
             await refreshHomeCards()
+            await refreshClosedLoops()
         }
     }
 
@@ -389,6 +407,7 @@ final class AppModel {
         homeLine.reset()
         onIt.reset()
         keepsakes.reset()
+        closedLoops.reset()
         team.reset()
         call.forgetPerson()
     }
@@ -407,7 +426,8 @@ final class AppModel {
          pushVault: (any PushVault)? = nil,
          consent: ConsentStore = ConsentStore(),
          homeCardsEnabled: Bool = HomeCardsFlag.isOn(),
-         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil) {
+         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil,
+         closedLoops: ClosedLoopsStore? = nil) {
         self.config = config
         self.consent = consent
         let backend: (any AuthBackend)? = authBackend ?? (firebaseReady ? FirebaseAuthBackend() : nil)
@@ -452,6 +472,7 @@ final class AppModel {
         self.feedback = feedback
         self.onIt = onIt ?? OnItStore(api: api)
         self.keepsakes = keepsakes ?? KeepsakesStore(api: api)
+        self.closedLoops = closedLoops ?? ClosedLoopsStore(api: api)
         self.homeCardsEnabled = homeCardsEnabled
         let level = AudioLevelMeter()
         let avatar = AvatarModel(play: { [feedback] in feedback.play($0) })

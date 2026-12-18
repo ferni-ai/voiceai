@@ -143,9 +143,14 @@
       "count": 2
     }
   },
+  "src/agents/shared/warm-greeting-building-blocks.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 1
+    }
+  },
   "src/agents/shared/warm-greeting.ts": {
     "ferni/no-spoken-ellipsis": {
-      "count": 4
+      "count": 3
     }
   },
   "src/agents/voice-agent-entry/constants.ts": {
@@ -513,14 +518,6 @@
   "src/personas/meaningful-silence-lines.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 9
-    }
-  },
-  "src/personas/meaningful-silence.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 11
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "src/personas/meaningful-silence/content.ts": {
@@ -949,11 +946,6 @@
   },
   "src/tests/frontend-backend-e2e.test.ts": {
     "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "src/tools/domains/career/index.ts": {
-    "no-useless-assignment": {
       "count": 1
     }
   },

@@ -13,7 +13,7 @@
       id: 'ferni',
       name: 'Ferni',
       initials: 'FE',
-      role: 'Life Coach',
+      role: 'Friend & Guide',
       color: '#4a6741',
       match: 'You need someone who listens deeply and asks the questions that unlock insight.',
       traits: ['emotional-support', 'clarity', 'presence'],

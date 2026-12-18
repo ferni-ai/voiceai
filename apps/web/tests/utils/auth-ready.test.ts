@@ -32,7 +32,9 @@ const authChanges = (next: string | null) => {
   [...authListeners].forEach((listener) => listener({ uid: next }));
 };
 const initCrossTeamNotifications = vi.fn();
+const disposeCrossTeamNotifications = vi.fn();
 const initVoiceEvents = vi.fn();
+const disposeVoiceEvents = vi.fn();
 
 vi.mock('../../src/utils/logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() }),
@@ -49,9 +51,11 @@ vi.mock('../../src/services/firebase-auth.service.js', () => ({
 }));
 vi.mock('../../src/services/cross-team-notifications.service.js', () => ({
   initCrossTeamNotifications: (id: string) => initCrossTeamNotifications(id),
+  disposeCrossTeamNotifications: () => disposeCrossTeamNotifications(),
 }));
 vi.mock('../../src/services/voice-events.service.js', () => ({
   initVoiceEvents: (id: string) => initVoiceEvents(id),
+  disposeVoiceEvents: () => disposeVoiceEvents(),
 }));
 
 const timedOut = () => warn.mock.calls.filter(([msg]) => String(msg).includes('timed out'));
@@ -62,7 +66,9 @@ beforeEach(() => {
   warn.mockReset();
   initAuth.mockClear();
   initCrossTeamNotifications.mockReset();
+  disposeCrossTeamNotifications.mockReset();
   initVoiceEvents.mockReset();
+  disposeVoiceEvents.mockReset();
   uid = null;
   authListeners.clear();
   localStorage.clear();
@@ -142,5 +148,66 @@ describe('per-person streams at load', () => {
     expect(initCrossTeamNotifications.mock.calls).toEqual([['uid-signed-in-later']]);
     expect(initVoiceEvents.mock.calls).toEqual([['uid-signed-in-later']]);
     expect(authListeners.size).toBe(0); // unsubscribed once started
+  });
+
+  it('does not start streams if disposed while auth is in flight', async () => {
+    const { startPerPersonStreams, disposePerPersonStreams } =
+      await import('../../src/app/per-person-streams.js');
+    const started = startPerPersonStreams();
+    disposePerPersonStreams();
+    answerAuth('uid-after-dispose');
+
+    await expect(started).resolves.toBeNull();
+    expect(initCrossTeamNotifications).not.toHaveBeenCalled();
+    expect(initVoiceEvents).not.toHaveBeenCalled();
+  });
+
+  it('unsubscribes the pending auth listener when disposed before sign-in', async () => {
+    const { startPerPersonStreams, disposePerPersonStreams } =
+      await import('../../src/app/per-person-streams.js');
+    const started = startPerPersonStreams();
+    answerAuth(null);
+    await expect(started).resolves.toBeNull();
+    expect(authListeners.size).toBe(1);
+
+    disposePerPersonStreams();
+    expect(authListeners.size).toBe(0);
+
+    authChanges('uid-after-dispose');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(initCrossTeamNotifications).not.toHaveBeenCalled();
+    expect(initVoiceEvents).not.toHaveBeenCalled();
+  });
+
+  it('disposes started streams and recovers after a transient load rejection', async () => {
+    let failOnce = true;
+    vi.doMock('../../src/services/voice-events.service.js', async () => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('transient chunk failure');
+      }
+      return {
+        initVoiceEvents: (id: string) => initVoiceEvents(id),
+        disposeVoiceEvents: () => disposeVoiceEvents(),
+      };
+    });
+
+    const { startPerPersonStreams, disposePerPersonStreams } =
+      await import('../../src/app/per-person-streams.js');
+
+    const first = startPerPersonStreams();
+    answerAuth('uid-retry');
+    await expect(first).rejects.toThrow();
+    expect(initCrossTeamNotifications).not.toHaveBeenCalled();
+
+    // Retry after transient failure must succeed (not permanently poisoned)
+    const second = startPerPersonStreams();
+    await expect(second).resolves.toBe('uid-retry');
+    expect(initCrossTeamNotifications).toHaveBeenCalledWith('uid-retry');
+    expect(initVoiceEvents).toHaveBeenCalledWith('uid-retry');
+
+    disposePerPersonStreams();
+    expect(disposeCrossTeamNotifications).toHaveBeenCalledTimes(1);
+    expect(disposeVoiceEvents).toHaveBeenCalledTimes(1);
   });
 });
