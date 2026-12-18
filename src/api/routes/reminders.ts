@@ -18,6 +18,7 @@ import { requireAuth } from '../auth-middleware.js';
 import { API_ERRORS } from '../error-messages.js';
 import { parseBody, parsePositiveInt, sendError, sendJSON } from '../helpers.js';
 import {
+  checkPatchAgainstStored,
   isReservedReminderId,
   parseCreateReminderInput,
   parsePatchReminderInput,
@@ -148,14 +149,22 @@ async function handleUpdateReminder(
       return;
     }
     const ref = db.collection('bogle_users').doc(userId).collection('reminders').doc(reminderId);
-    const snap = await ref.get();
-    if (!snap.exists) {
-      sendError(res, 'Reminder not found', 404);
+    // Read and write in one transaction so the delivery job cannot change status in between.
+    const outcome = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return { ok: false as const, status: 404, error: 'Reminder not found' };
+      const stored = snap.data() ?? {};
+      const check = checkPatchAgainstStored(stored, parsed.patch);
+      if (!check.ok) return check;
+      tx.update(ref, cleanForFirestore(parsed.patch));
+      return { ok: true as const, stored };
+    });
+    if (!outcome.ok) {
+      sendError(res, outcome.error, outcome.status);
       return;
     }
-    await ref.update(cleanForFirestore(parsed.patch));
     const updated = toReminderRecord(reminderId, userId, {
-      ...(snap.data() ?? {}),
+      ...outcome.stored,
       ...parsed.patch,
     });
     log.info({ reminderId, userId }, 'Reminder updated');
