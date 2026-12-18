@@ -43,6 +43,7 @@
 
 mod audio_processor;
 mod buffer_pool;
+mod duplex_mixer;
 mod feature_extraction;
 mod fft;
 mod nonverbal;
@@ -60,6 +61,7 @@ mod yin;
 
 // Re-export YIN NAPI functions
 pub use yin::{estimate_pitch_yin, batch_estimate_pitch_yin, NativeYinResult};
+pub use duplex_mixer::{NativeDuplexMixer, NativeDuplexMixerConfig, NativeMixFrameResult};
 pub use subband_aec::{NativeAecFrameResult, NativeSubbandAec};
 
 // Re-export Whisper STT (after pre-STT pipeline)

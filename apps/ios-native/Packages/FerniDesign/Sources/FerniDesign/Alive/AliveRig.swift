@@ -277,7 +277,7 @@ public final class AliveRig {
     /// Once a session, after 20 s at rest with no touch, a firefly wanders by
     /// for seven seconds and Ferni watches it.
     private func stepFirefly() -> SIMD4<Float> {
-        if activity != .idle || reduceMotion {
+        if activity != .idle || reduceMotion || isSuppressed {
             if fireflyStart != nil { fireflyStart = nil; fireflyDone = true }
             quietSince = max(quietSince, time)
             return .zero
@@ -299,7 +299,7 @@ public final class AliveRig {
     /// while the expression itself sparkles. None under Reduce Motion.
     private func stepParticles(_ face: Face, dt: Double) {
         sparks.removeAll { $0.kind == .firefly || time - $0.born > $0.life }
-        guard !reduceMotion else { sparks.removeAll(); particles = []; return }
+        guard !reduceMotion, !isSuppressed else { sparks.removeAll(); particles = []; return }
         func burst(_ kind: Particle.Kind, _ n: Int) {
             for _ in 0..<n {
                 let a = rng.range(0, 2 * .pi), r = rng.range(1.05, 1.3)

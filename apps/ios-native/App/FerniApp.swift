@@ -41,6 +41,7 @@ struct FerniApp: App {
                     await model.team.refresh()
                     await model.homeLine.refresh()
                     await model.refreshAppConfig()
+                    await model.refreshHomeCards()
                 }
                 .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
                     CrisisMarker.setEnabled(enabled)
@@ -76,6 +77,9 @@ struct FerniApp: App {
                 .onChange(of: model.account.user?.uid, initial: true) { old, uid in
                     model.accountChanged(from: old, to: uid)
                 }
+                .onChange(of: model.memoryLock.isEnabled) { _, enabled in
+                    model.memoryLockChanged(enabled: enabled)
+                }
         }
     }
 }
@@ -101,6 +105,9 @@ final class AppModel {
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
     let pendingAction: PendingActionStore
+    let onIt: OnItStore
+    let keepsakes: KeepsakesStore
+    let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
     /// Active `/p/:id` approval sheet presentation (`IOS_NATIVE_APPROVALS`, default off).
     struct PendingActionPresentation: Identifiable, Equatable { let id: String }
@@ -124,6 +131,30 @@ final class AppModel {
         CrisisMarker.setEnabled(minimumBuild.crisisModeEnabled)
     }
 
+    /// Fetches `/api/on-it` and `/api/keepsakes` when `IOS_HOME_CARDS` is on
+    /// and Memory Lock is off; otherwise clears any cached personal cards.
+    func refreshHomeCards() async {
+        guard homeCardsEnabled, !memoryLock.isEnabled, !CrisisMarker.latestCallHadCrisis else {
+            onIt.reset()
+            keepsakes.reset()
+            return
+        }
+        async let onItFetch: Void = onIt.refresh()
+        async let keepsakesFetch: Void = keepsakes.refresh()
+        _ = await (onItFetch, keepsakesFetch)
+    }
+
+    /// Toggling Memory Lock on immediately clears cached personal cards and
+    /// invalidates in-flight fetches; unlocking refreshes when the flag is on.
+    func memoryLockChanged(enabled: Bool) {
+        if enabled {
+            onIt.reset()
+            keepsakes.reset()
+        } else {
+            Task { await refreshHomeCards() }
+        }
+    }
+
     /// Back in the foreground: yesterday's goodbye goes, Ferni wakes after a
     /// long time away, and Home's line is fetched again (delight gap 1).
     func cameBack(now: Date) {
@@ -134,6 +165,7 @@ final class AppModel {
         if r.forgetCall || r.wake {
             Task {
                 await homeLine.refresh()
+                await refreshHomeCards()
                 await refreshAppConfig()
             }
         }
@@ -205,6 +237,7 @@ final class AppModel {
         if let uid {
             consent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
+            EchoDotsProgressStore().forget(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -333,7 +366,10 @@ final class AppModel {
             }
             return
         }
-        if let uid { consent.forget(uid: uid) }
+        if let uid {
+            consent.forget(uid: uid)
+            EchoDotsProgressStore().forget(uid: uid)
+        }
         forgetPerson()
     }
 
@@ -344,13 +380,19 @@ final class AppModel {
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
-        Task { await team.refresh(); await homeLine.refresh() }
+        Task {
+            await team.refresh()
+            await homeLine.refresh()
+            await refreshHomeCards()
+        }
     }
 
     private func forgetPerson() {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        onIt.reset()
+        keepsakes.reset()
         team.reset()
         pendingAction.reset()
         pendingActionPresentation = nil
@@ -370,7 +412,9 @@ final class AppModel {
          authBackend: (any AuthBackend)? = nil,
          apiSend: FerniAPI.Send? = nil,
          pushVault: (any PushVault)? = nil,
-         consent: ConsentStore = ConsentStore()) {
+         consent: ConsentStore = ConsentStore(),
+         homeCardsEnabled: Bool = HomeCardsFlag.isOn(),
+         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil) {
         self.config = config
         self.consent = consent
         let backend: (any AuthBackend)? = authBackend ?? (firebaseReady ? FirebaseAuthBackend() : nil)
@@ -404,6 +448,9 @@ final class AppModel {
         account.uploadAppleCode = AppleAuthorizationUpload.uploader(api: api)
         account.mergeLeftBehind = AnonymousMerge.merger(api: api)
         self.feedback = feedback
+        self.onIt = onIt ?? OnItStore(api: api)
+        self.keepsakes = keepsakes ?? KeepsakesStore(api: api)
+        self.homeCardsEnabled = homeCardsEnabled
         let level = AudioLevelMeter()
         let avatar = AvatarModel(play: { [feedback] in feedback.play($0) })
         #if DEBUG
@@ -440,24 +487,5 @@ final class AppModel {
         #endif
         watchRemote = WatchRemote(model: self)
         watchRemote?.start()
-    }
-
-    /// Siri, Control Center, the Action button and notifications can launch
-    /// the app cold and arrive before any view appears (critic H6), so they're
-    /// wired as soon as the model exists, before the app finishes launching.
-    private func installSystemHandlers() {
-        EndCallIntent.end = { [weak self] in await self?.call.end() }
-        MuteCallIntent.mute = { [weak self] in await self?.call.muteFromLockScreen() }
-        TalkIntent.handler = { [weak self] personaID in self?.talk(to: personaID) }
-        TeamMemberQuery.met = { [weak self] in self?.team.unlocked ?? [PersonaRegistry.ferni.id] }
-        FerniAppDelegate.onToken = { [weak self] token in
-            guard let self else { return }
-            Task { await self.push.received(deviceToken: token, uid: self.account.user?.uid) }
-        }
-        FerniAppDelegate.onShortcut = { [weak self] type in self?.performShortcut(type) }
-        FerniAppDelegate.onTalk = { [weak self] in
-            guard let self else { return }
-            self.talk(to: self.team.chosen)
-        }
     }
 }
