@@ -28,6 +28,9 @@ android {
 
     if (androidSuperpowersEnabled) {
         sourceSets.getByName("main").manifest.srcFile("src/superpowers/AndroidManifest.xml")
+        sourceSets.getByName("main").java.srcDir("src/superpowers/java")
+    } else {
+        sourceSets.getByName("main").java.srcDir("src/standard/java")
     }
 
     buildTypes {
@@ -59,10 +62,15 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    if (androidSuperpowersEnabled) {
+        implementation("io.livekit:livekit-android:2.23.4")
+    }
 
     testImplementation("junit:junit:4.13.2")
 }
