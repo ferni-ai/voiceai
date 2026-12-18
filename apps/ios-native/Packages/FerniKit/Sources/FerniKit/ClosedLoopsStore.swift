@@ -116,6 +116,11 @@ public final class ClosedLoopsStore {
     /// Bumped on every reset so stale responses from a prior account or before
     /// Memory Lock was enabled are dropped.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var refreshToken = 0
+    @ObservationIgnored private var remindersSnapshotVersion = 0
+    @ObservationIgnored private var reminderMutationVersion = 0
+    @ObservationIgnored private var inFlightTransitions: Set<String> = []
+    @ObservationIgnored private var settledTransitionVersion: [String: Int] = [:]
 
     public init(client: any ClosedLoopsClient) { self.client = client }
     public convenience init(api: FerniAPI) { self.init(client: api) }
@@ -123,6 +128,9 @@ public final class ClosedLoopsStore {
     /// Negotiates `/api/capabilities` and refreshes only advertised closed loops.
     public func refresh() async {
         let asked = generation
+        refreshToken += 1
+        let token = refreshToken
+        let mutationFloor = reminderMutationVersion
         isLoading = true
         lastError = nil
 
@@ -130,31 +138,49 @@ public final class ClosedLoopsStore {
         do {
             negotiated = try await client.fetchCapabilities()
         } catch is CancellationError {
-            if asked == generation { isLoading = false }
+            if asked == generation, token == refreshToken { isLoading = false }
             return
         } catch FerniAPIError.status(404) {
-            guard asked == generation else { return }
-            capabilities = ServerCapabilities(); reminders = []; milestones = []; isLoading = false
+            guard asked == generation, token == refreshToken else { return }
+            capabilities = ServerCapabilities(); reminders = []; milestones = []
+            remindersSnapshotVersion += 1
+            isLoading = false
             return
         } catch {
-            guard asked == generation else { return }
+            guard asked == generation, token == refreshToken else { return }
             lastError = String(localized: "Couldn't reach Ferni right now.")
             isLoading = false
             return
         }
 
-        guard asked == generation else { return }
+        guard asked == generation, token == refreshToken else { return }
         capabilities = negotiated
-        if !negotiated.reminders { reminders = [] }
+        if !negotiated.reminders {
+            reminders = []
+            remindersSnapshotVersion += 1
+        }
         if !negotiated.milestones { milestones = [] }
 
         async let remindersOutcome = negotiated.reminders ? loadReminders() : .skipped
         async let milestonesOutcome = negotiated.milestones ? loadMilestones() : .skipped
         let (rOutcome, mOutcome) = await (remindersOutcome, milestonesOutcome)
-        guard asked == generation else { return }
+        guard asked == generation, token == refreshToken else { return }
 
         var failed = false
-        applyOutcome(rOutcome, to: \.reminders, hadError: &failed)
+        switch rOutcome {
+        case .loaded(let items):
+            reminders = items.filter {
+                !inFlightTransitions.contains($0.id) && (settledTransitionVersion[$0.id] ?? 0) <= mutationFloor
+            }
+            remindersSnapshotVersion += 1
+        case .signedOut, .notFound:
+            reminders = []
+            remindersSnapshotVersion += 1
+        case .failed:
+            failed = true
+        case .skipped:
+            break
+        }
         applyOutcome(mOutcome, to: \.milestones, hadError: &failed)
         if failed { lastError = String(localized: "Couldn't refresh right now.") }
         isLoading = false
@@ -189,8 +215,9 @@ public final class ClosedLoopsStore {
 
         do {
             let created = try await client.createReminder(request)
-            guard asked == generation else { return nil }
-            if created.deliveryMethod == "in_app", created.status == "pending" {
+            guard asked == generation, capabilities.reminders else { return nil }
+            if created.deliveryMethod == "in_app", created.status == "pending", !inFlightTransitions.contains(created.id) {
+                settledTransitionVersion.removeValue(forKey: created.id)
                 reminders = Self.sanitizeReminders(reminders.filter { $0.id != created.id } + [created])
             }
             return created
@@ -198,10 +225,10 @@ public final class ClosedLoopsStore {
             return nil
         } catch FerniAPIError.notSignedIn {
             guard asked == generation else { return nil }
-            reminders = []; milestones = []; lastError = nil
+            reminders = []; milestones = []; lastError = nil; remindersSnapshotVersion += 1
             return nil
         } catch {
-            guard asked == generation else { return nil }
+            guard asked == generation, capabilities.reminders else { return nil }
             lastError = String(localized: "Couldn't save that reminder right now.")
             return nil
         }
@@ -212,6 +239,11 @@ public final class ClosedLoopsStore {
     /// The person signed out, switched accounts, or turned on Memory Lock.
     public func reset() {
         generation += 1
+        refreshToken += 1
+        remindersSnapshotVersion += 1
+        reminderMutationVersion = 0
+        inFlightTransitions = []
+        settledTransitionVersion = [:]
         capabilities = ServerCapabilities()
         reminders = []
         milestones = []
@@ -254,34 +286,47 @@ public final class ClosedLoopsStore {
     }
 
     private func transitionReminder(id: String, status: String, failureMessage: String) async -> Bool {
-        guard capabilities.reminders, let index = reminders.firstIndex(where: { $0.id == id }) else { return false }
+        guard capabilities.reminders, !inFlightTransitions.contains(id),
+              let index = reminders.firstIndex(where: { $0.id == id }) else { return false }
         let asked = generation
+        let snapshotVersion = remindersSnapshotVersion
         let original = reminders[index]
+        inFlightTransitions.insert(id)
         reminders.remove(at: index)
         lastError = nil
+        defer { if asked == generation { inFlightTransitions.remove(id) } }
 
         do {
             _ = try await client.updateReminder(id: id, UpdateInAppReminderRequest(status: status))
-            return asked == generation
-        } catch is CancellationError {
             guard asked == generation else { return false }
-            restoreReminder(original, at: index)
+            reminderMutationVersion += 1
+            settledTransitionVersion[id] = reminderMutationVersion
+            return true
+        } catch FerniAPIError.status(404) {
+            guard asked == generation else { return false }
+            reminderMutationVersion += 1
+            settledTransitionVersion[id] = reminderMutationVersion
+            return true
+        } catch is CancellationError {
+            rollbackIfCurrent(original, asked: asked, snapshotVersion: snapshotVersion)
             return false
         } catch FerniAPIError.notSignedIn {
             guard asked == generation else { return false }
-            reminders = []; milestones = []; lastError = nil
+            reminders = []; milestones = []; lastError = nil; remindersSnapshotVersion += 1
             return false
         } catch {
             guard asked == generation else { return false }
-            restoreReminder(original, at: index)
-            lastError = failureMessage
+            if snapshotVersion == remindersSnapshotVersion && capabilities.reminders {
+                reminders = Self.sanitizeReminders(reminders + [original])
+                lastError = failureMessage
+            }
             return false
         }
     }
 
-    private func restoreReminder(_ reminder: InAppReminder, at index: Int) {
-        guard !reminders.contains(where: { $0.id == reminder.id }) else { return }
-        reminders.insert(reminder, at: min(index, reminders.count))
+    private func rollbackIfCurrent(_ original: InAppReminder, asked: Int, snapshotVersion: Int) {
+        guard asked == generation, snapshotVersion == remindersSnapshotVersion, capabilities.reminders else { return }
+        reminders = Self.sanitizeReminders(reminders + [original])
     }
 
     nonisolated static func sanitizeReminders(_ items: [InAppReminder]) -> [InAppReminder] {
