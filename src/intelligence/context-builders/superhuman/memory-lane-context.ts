@@ -31,7 +31,7 @@ import type {
   MemoryHighlight,
   ProactiveSurfaceableMemory,
   SurfacingReason,
-} from '../../../services/memory-lane/types.js';
+} from '../../../services/memory-lane/index.js';
 
 const log = createLogger({ module: 'MemoryLaneContext' });
 

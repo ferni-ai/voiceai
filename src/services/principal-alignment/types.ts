@@ -9,6 +9,14 @@
  * @module @ferni/principal-alignment/types
  */
 
+import type {
+  AttachmentConcern,
+  AttachmentIntervention,
+  AttachmentSeverity,
+} from './attachment-scoring.js';
+
+export type { AttachmentConcern, AttachmentIntervention, AttachmentSeverity };
+
 // ============================================================================
 // TRUTH OBLIGATION TYPES
 // ============================================================================
@@ -64,28 +72,8 @@ export interface TruthObligationResult {
 // ============================================================================
 // UNHEALTHY ATTACHMENT TYPES
 // ============================================================================
-
-/**
- * Type of potentially unhealthy attachment pattern
- */
-export type AttachmentConcern =
-  | 'substitution' // Using AI instead of human relationships
-  | 'avoidance' // Avoiding real-world challenges
-  | 'dependency' // Over-relying on AI for decisions
-  | 'transference' // Treating AI as romantic/family substitute
-  | 'isolation' // AI enabling social isolation
-  | 'escapism' // Using AI to avoid dealing with problems
-  | 'validation_addiction'; // Constantly seeking AI validation
-
-/**
- * Severity of attachment concern
- */
-export type AttachmentSeverity =
-  | 'normal'
-  | 'mild_concern'
-  | 'moderate'
-  | 'significant'
-  | 'critical';
+// AttachmentConcern, AttachmentSeverity, and AttachmentIntervention are defined
+// once in ./attachment-scoring.ts and re-exported above.
 
 /**
  * Single signal of potentially unhealthy attachment
@@ -128,23 +116,6 @@ export interface AttachmentHealthResult {
 
   /** Specific suggestions for encouraging real-world connection */
   humanConnectionSuggestions: string[];
-}
-
-/**
- * Intervention for attachment concerns
- */
-export interface AttachmentIntervention {
-  /** Type of intervention */
-  type: 'gentle_nudge' | 'direct_conversation' | 'boundary_setting' | 'referral';
-
-  /** Content of intervention */
-  content: string;
-
-  /** When to deliver */
-  timing: 'immediate' | 'end_of_session' | 'next_session';
-
-  /** Should we track if user follows through? */
-  trackFollowUp: boolean;
 }
 
 // ============================================================================

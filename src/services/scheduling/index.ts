@@ -6,3 +6,7 @@
  */
 export { claimDueItems } from './due-items.js';
 export { getUpcomingEvents, type CalendarEvent } from './calendar-reminders.js';
+
+// Encapsulated public type re-exports
+export type { ReminderReach } from './reminder-outcome.js';
+export type { ScheduledReminder } from './reminder-scheduler.js';
