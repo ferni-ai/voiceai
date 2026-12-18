@@ -64,7 +64,7 @@ import { z } from 'zod';
 import { llm } from '@livekit/agents';
 import { getMusicPlayer } from '../../../audio/index.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-import { failure } from '../../utils/tool-wrapper.js';
+import { failure } from '../../utils/tool-result.js';
 
 /**
  * Create a proper musicControl tool that dispatches based on action.

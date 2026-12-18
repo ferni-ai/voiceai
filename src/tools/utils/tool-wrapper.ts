@@ -35,6 +35,7 @@ import { withResilience, humanizeError } from '../../services/self-healing/index
 import { isLifeCoachAnalyticsEnabled, trackToolUsage } from '../domains/shared/index.js';
 import type { Tool, ToolContext, ToolDefinition, ToolDomain } from '../registry/types.js';
 import { sanitizePlainText } from '../validation.js';
+import { failure, success } from './tool-result.js';
 
 const log = createLogger({ module: 'tool-wrapper' });
 
@@ -101,37 +102,9 @@ function recordToolExecution(toolId: string, success: boolean, durationMs: numbe
 // RESULT TYPE
 // ============================================================================
 
-/**
- * Standard Result type for tool returns
- */
-export type ToolResult<T = unknown> =
-  | { success: true; data: T; metadata?: ToolResultMetadata }
-  | { success: false; error: string; code?: string; metadata?: ToolResultMetadata };
-
-export interface ToolResultMetadata {
-  executionTimeMs?: number;
-  toolId?: string;
-  domain?: ToolDomain;
-  timestamp?: string;
-}
-
-/**
- * Create a success result
- */
-export function success<T>(data: T, metadata?: ToolResultMetadata): ToolResult<T> {
-  return { success: true, data, metadata };
-}
-
-/**
- * Create an error result
- */
-export function failure(
-  error: string,
-  code?: string,
-  metadata?: ToolResultMetadata
-): ToolResult<never> {
-  return { success: false, error, code, metadata };
-}
+// Lives in tool-result.ts (no runtime imports); re-exported so existing callers keep working.
+export { failure, success };
+export type { ToolResult, ToolResultMetadata } from './tool-result.js';
 
 // ============================================================================
 // WRAPPER OPTIONS

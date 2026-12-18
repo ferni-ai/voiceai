@@ -48,7 +48,7 @@ import { startWithin } from './music-start.js';
 import { listeningUnavailable, NOT_YOUR_SPOTIFY, notLinkedReply } from './music-honesty.js';
 import { noteMusicRequest, playAmbientMusic, resetAmbientSession } from './ambient-play.js';
 import { getParameterDescription, getToolDescription } from '../../utils/tool-descriptions.js';
-import { failure } from '../../utils/tool-wrapper.js';
+import { failure } from '../../utils/tool-result.js';
 
 // ============================================================================
 // MUSIC SOURCE CONFIGURATION
