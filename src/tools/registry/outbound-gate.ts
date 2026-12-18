@@ -37,6 +37,7 @@ import {
   reachOutConfirm,
   sendBatchConfirm,
 } from '../domains/communication/outreach/outreach-confirm-specs.js';
+import { inviteConfirm } from '../domains/group-conversation/invite-confirm.js';
 import { callConfirm } from '../domains/telephony/call-confirm.js';
 import { retryCallConfirm } from '../domains/telephony/call-retry-tool.js';
 import { webhookConfirm } from '../domains/webhooks/webhook-confirm.js';
@@ -54,6 +55,8 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   backgroundCall: argsConfirm('a call'),
   inviteFriendByCall: argsConfirm('a call'),
   sendSupportCall: argsConfirm('a call'),
+  // GROUP_CALL rings someone into this call (#3979); it asks only when it can dial
+  inviteParticipant: inviteConfirm,
   backgroundFollowUp: argsConfirm('an email'),
   postToTwitter: postConfirm('Twitter'),
   postToLinkedIn: postConfirm('LinkedIn'),
@@ -66,6 +69,35 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   scheduleReminder: reminderConfirm,
   // The owner's own automations (IFTTT, Zapier, Home Assistant): they can open a garage or a lock
   triggerWebhook: webhookConfirm,
+  // Workplace write tools always require spoken owner confirmation regardless of UNIFIED_ACTION_GATE
+  sendWorkplaceMessage: {
+    prepare: async (args) => {
+      const channel =
+        typeof args.channel === 'string' && args.channel.trim() ? args.channel.trim() : 'Slack';
+      const text =
+        typeof args.text === 'string' && args.text.trim() ? args.text.trim().slice(0, 140) : '';
+      const readBack = text
+        ? `post to Slack ${channel}: "${text}"`
+        : `post a message to Slack ${channel}`;
+      return { args, readBack };
+    },
+  },
+  createWorkplaceIssue: {
+    prepare: async (args) => {
+      const provider =
+        typeof args.provider === 'string' && args.provider.trim()
+          ? args.provider.trim()
+          : 'workplace';
+      const target =
+        typeof args.target === 'string' && args.target.trim() ? args.target.trim() : 'the project';
+      const title =
+        typeof args.title === 'string' && args.title.trim() ? args.title.trim().slice(0, 140) : '';
+      const readBack = title
+        ? `create a ${provider} issue in ${target}: "${title}"`
+        : `create a ${provider} issue in ${target}`;
+      return { args, readBack };
+    },
+  },
 };
 
 /**
