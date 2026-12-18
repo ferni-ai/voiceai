@@ -17,30 +17,66 @@ const log = createLogger('PerPersonStreams');
 
 /** Both streams start at most once per page, whichever path gets there first. */
 let started = false;
+let generation = 0;
+let authUnsubscribe: (() => void) | null = null;
+let crossTeamMod: typeof import('../services/cross-team-notifications.service.js') | null = null;
+let voiceEventsMod: typeof import('../services/voice-events.service.js') | null = null;
 
-async function startFor(uid: string): Promise<void> {
-  if (started) return;
+async function startFor(uid: string, gen: number): Promise<void> {
+  if (started || gen !== generation) return;
   started = true;
-  const [{ initCrossTeamNotifications }, { initVoiceEvents }] = await Promise.all([
-    import('../services/cross-team-notifications.service.js'),
-    import('../services/voice-events.service.js'),
-  ]);
-  initCrossTeamNotifications(uid);
-  initVoiceEvents(uid);
+  let crossTeam: typeof import('../services/cross-team-notifications.service.js');
+  let voiceEvents: typeof import('../services/voice-events.service.js');
+  try {
+    [crossTeam, voiceEvents] = await Promise.all([
+      import('../services/cross-team-notifications.service.js'),
+      import('../services/voice-events.service.js'),
+    ]);
+  } catch (error) {
+    if (gen === generation) started = false;
+    throw error;
+  }
+  if (gen !== generation) return;
+  crossTeamMod = crossTeam;
+  voiceEventsMod = voiceEvents;
+  crossTeam.initCrossTeamNotifications(uid);
+  voiceEvents.initVoiceEvents(uid);
+}
+
+/** Dispose both per-person streams if started and cancel any pending auth listener or in-flight load. */
+export function disposePerPersonStreams(): void {
+  generation += 1;
+  authUnsubscribe?.();
+  authUnsubscribe = null;
+  crossTeamMod?.disposeCrossTeamNotifications();
+  voiceEventsMod?.disposeVoiceEvents();
+  crossTeamMod = null;
+  voiceEventsMod = null;
+  started = false;
 }
 
 /** Start both streams once the uid of a signed-in person arrives, then stop listening. */
-function startOnSignIn(): void {
+function startOnSignIn(gen: number): void {
+  if (gen !== generation) return;
+  authUnsubscribe?.();
+  authUnsubscribe = null;
   let signedIn = false;
   let subscribed = false; // the listener runs once inside onAuthStateChange, before it returns
   const unsubscribe = onAuthStateChange((state) => {
-    if (signedIn || !state.uid) return;
+    if (signedIn || gen !== generation || !state.uid) return;
     signedIn = true;
-    if (subscribed) unsubscribe();
-    startFor(state.uid).catch((error) => log.warn('Per-person streams did not start after sign-in', error));
+    if (subscribed) {
+      unsubscribe();
+      if (authUnsubscribe === unsubscribe) authUnsubscribe = null;
+    }
+    startFor(state.uid, gen).catch((error) => log.warn('Per-person streams did not start after sign-in', error));
   });
   subscribed = true;
-  if (signedIn) unsubscribe();
+  if (signedIn || gen !== generation) {
+    unsubscribe();
+  } else {
+    authUnsubscribe = unsubscribe;
+  }
 }
 
 /**
@@ -48,11 +84,13 @@ function startOnSignIn(): void {
  * when nobody is signed in yet (they start later, on sign-in).
  */
 export async function startPerPersonStreams(): Promise<string | null> {
+  const gen = generation;
   const uid = await getSignedInUid();
+  if (gen !== generation) return null;
   if (!uid) {
-    startOnSignIn();
+    startOnSignIn(gen);
     return null;
   }
-  await startFor(uid);
-  return uid;
+  await startFor(uid, gen);
+  return gen === generation ? uid : null;
 }

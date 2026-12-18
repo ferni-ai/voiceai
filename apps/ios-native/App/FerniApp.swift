@@ -42,6 +42,7 @@ struct FerniApp: App {
                     await model.homeLine.refresh()
                     await model.refreshAppConfig()
                     await model.refreshHomeCards()
+                    await model.refreshClosedLoops()
                 }
                 .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
                     CrisisMarker.setEnabled(enabled)
@@ -102,18 +103,11 @@ final class AppModel {
     let minimumBuild: MinimumBuild
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
-    let homeLine: HomeLineStore
-    let nextSteps: NextSteps
-    let pendingAction: PendingActionStore
-    let onIt: OnItStore
-    let keepsakes: KeepsakesStore
-    let homeCardsEnabled: Bool
-    let teamSpotlight = TeamSpotlight()
-    /// Active `/p/:id` approval sheet presentation (`IOS_NATIVE_APPROVALS`, default off).
+    let homeLine: HomeLineStore; let nextSteps: NextSteps; let pendingAction: PendingActionStore
+    let onIt: OnItStore; let keepsakes: KeepsakesStore; let closedLoops: ClosedLoopsStore
+    let homeCardsEnabled: Bool; let teamSpotlight = TeamSpotlight()
     struct PendingActionPresentation: Identifiable, Equatable { let id: String }
-    var pendingActionPresentation: PendingActionPresentation?
-    /// Active tactile breathing sanctuary presentation.
-    var breathingPattern: BreathingPattern?
+    var pendingActionPresentation: PendingActionPresentation?; var breathingPattern: BreathingPattern?
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
     @ObservationIgnored var callEndedAt: Date?
@@ -144,14 +138,28 @@ final class AppModel {
         _ = await (onItFetch, keepsakesFetch)
     }
 
+    /// Negotiates `/api/capabilities` and refreshes closed-loop reminders and
+    /// milestones when Memory Lock is off and no recent crisis hold is active.
+    func refreshClosedLoops() async {
+        guard !memoryLock.isEnabled, !CrisisMarker.latestCallHadCrisis else {
+            closedLoops.reset()
+            return
+        }
+        await closedLoops.refresh()
+    }
+
     /// Toggling Memory Lock on immediately clears cached personal cards and
     /// invalidates in-flight fetches; unlocking refreshes when the flag is on.
     func memoryLockChanged(enabled: Bool) {
         if enabled {
             onIt.reset()
             keepsakes.reset()
+            closedLoops.reset()
         } else {
-            Task { await refreshHomeCards() }
+            Task {
+                await refreshHomeCards()
+                await refreshClosedLoops()
+            }
         }
     }
 
@@ -166,6 +174,7 @@ final class AppModel {
             Task {
                 await homeLine.refresh()
                 await refreshHomeCards()
+                await refreshClosedLoops()
                 await refreshAppConfig()
             }
         }
@@ -237,7 +246,7 @@ final class AppModel {
         if let uid {
             consent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
-            EchoDotsProgressStore().forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -368,7 +377,7 @@ final class AppModel {
         }
         if let uid {
             consent.forget(uid: uid)
-            EchoDotsProgressStore().forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid)
         }
         forgetPerson()
     }
@@ -384,20 +393,15 @@ final class AppModel {
             await team.refresh()
             await homeLine.refresh()
             await refreshHomeCards()
+            await refreshClosedLoops()
         }
     }
 
     private func forgetPerson() {
-        memory.reset()
-        memoryLock.reset()
-        homeLine.reset()
-        onIt.reset()
-        keepsakes.reset()
-        team.reset()
-        pendingAction.reset()
-        pendingActionPresentation = nil
-        breathingPattern = nil
-        call.forgetPerson()
+        memory.reset(); memoryLock.reset(); homeLine.reset(); onIt.reset()
+        keepsakes.reset(); closedLoops.reset(); team.reset()
+        pendingAction.reset(); pendingActionPresentation = nil; breathingPattern = nil
+        call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
 
     /// - Parameters:
@@ -414,7 +418,8 @@ final class AppModel {
          pushVault: (any PushVault)? = nil,
          consent: ConsentStore = ConsentStore(),
          homeCardsEnabled: Bool = HomeCardsFlag.isOn(),
-         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil) {
+         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil,
+         closedLoops: ClosedLoopsStore? = nil) {
         self.config = config
         self.consent = consent
         let backend: (any AuthBackend)? = authBackend ?? (firebaseReady ? FirebaseAuthBackend() : nil)
@@ -450,6 +455,7 @@ final class AppModel {
         self.feedback = feedback
         self.onIt = onIt ?? OnItStore(api: api)
         self.keepsakes = keepsakes ?? KeepsakesStore(api: api)
+        self.closedLoops = closedLoops ?? ClosedLoopsStore(api: api)
         self.homeCardsEnabled = homeCardsEnabled
         let level = AudioLevelMeter()
         let avatar = AvatarModel(play: { [feedback] in feedback.play($0) })

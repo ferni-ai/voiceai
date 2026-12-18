@@ -121,6 +121,7 @@ public final class PlayArcadeStore {
     public private(set) var milestones: [PlayMilestone] = []
     public private(set) var totalRitualDays = 0
     public private(set) var longestRitualStreak = 0
+    public private(set) var hasLoadedRituals = false
     public private(set) var isLoading = false
     public private(set) var notice: String?
 
@@ -186,6 +187,7 @@ public final class PlayArcadeStore {
         milestones = []
         totalRitualDays = 0
         longestRitualStreak = 0
+        hasLoadedRituals = false
         isLoading = false
         notice = nil
     }
@@ -231,6 +233,7 @@ public final class PlayArcadeStore {
         }
         totalRitualDays = max(0, response.stats?.totalRitualDays ?? 0)
         longestRitualStreak = max(0, response.stats?.longestOverallStreak ?? 0)
+        hasLoadedRituals = true
     }
 
     private static func mergeWithCurated(_ serverGames: [PlayGame]) -> [PlayGame] {

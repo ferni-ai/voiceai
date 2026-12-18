@@ -3,9 +3,12 @@ import FerniKit
 import FerniVoice
 import SwiftUI
 import UIKit
+#if FERNI_PLAY_DELIGHT
+import WidgetKit
+#endif
 
 /// Native Play & Daily Spark Arcade (#5383), gated behind `IOS_PLAY_DELIGHT` (default off).
-/// Combines Echo Dots (a calm tactile pattern game), one-tap Daily Rituals (`/api/rituals`),
+/// Combines Echo Dots, Constellation Connect, Ambient Soundscapes, one-tap Daily Rituals,
 /// unlocked Milestones, and the 19-game Play with Ferni library.
 struct PlayArcadeView: View {
     @Environment(AppModel.self) private var model
@@ -20,6 +23,7 @@ struct PlayArcadeView: View {
     @State private var completingRitualID: String?
 
     private let progressStore = EchoDotsProgressStore()
+    private let constellationProgressStore = ConstellationProgressStore()
     private var isCrisisSuppressed: Bool { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis }
 
     var body: some View {
@@ -40,6 +44,15 @@ struct PlayArcadeView: View {
                         uid: model.account.user?.uid, progressStore: progressStore,
                         reduceMotion: reduceMotion, suppressed: isCrisisSuppressed
                     )
+                    ConstellationBoardView(
+                        uid: model.account.user?.uid, progressStore: constellationProgressStore,
+                        reduceMotion: reduceMotion, suppressed: isCrisisSuppressed
+                    )
+                    AmbientSanctuaryCard(
+                        enabled: PlayArcadeFlag.isOn(),
+                        isCrisis: isCrisisSuppressed,
+                        inCall: model.call.isActive
+                    )
                     if let store {
                         ritualsSection(store: store)
                         gamesSection(store: store)
@@ -53,8 +66,13 @@ struct PlayArcadeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.account.user?.uid) {
             if store == nil { store = PlayArcadeStore(api: model.api) } else { store?.reset() }
-            guard !isCrisisSuppressed else { return }
+            guard !isCrisisSuppressed, model.account.user?.uid != nil else {
+                PlayDelightCleanup.clearWidget()
+                return
+            }
             await store?.refresh()
+            guard !Task.isCancelled, let store, store.hasLoadedRituals else { return }
+            PlayDelightCleanup.syncWidget(from: store, uid: model.account.user?.uid, isCrisis: isCrisisSuppressed)
         }
     }
 
@@ -152,8 +170,11 @@ struct PlayArcadeView: View {
     private func checkIn(ritual: DailyRitualCard, store: PlayArcadeStore) async {
         completingRitualID = ritual.id
         defer { completingRitualID = nil }
-        if await store.completeRitual(id: ritual.id), !reduceMotion, !isCrisisSuppressed {
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if await store.completeRitual(id: ritual.id) {
+            PlayDelightCleanup.syncWidget(from: store, uid: model.account.user?.uid, isCrisis: isCrisisSuppressed)
+            if !reduceMotion, !isCrisisSuppressed {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
         }
     }
 
@@ -169,6 +190,45 @@ struct PlayArcadeView: View {
     }
 
     private func closeArcade() { if let onDismissSheet { onDismissSheet() } else { dismiss() } }
+}
+
+/// Clears or updates per-account play progress and Lock Screen widget snapshots
+/// on sign-out, account deletion, account switch, ritual check-in, or crisis.
+enum PlayDelightCleanup {
+    @MainActor
+    static func syncWidget(from store: PlayArcadeStore, uid: String?, isCrisis: Bool) {
+        guard PlayArcadeFlag.isOn(), uid != nil, !isCrisis else {
+            clearWidget()
+            return
+        }
+        let completed = store.rituals.filter(\.completedToday).count
+        let best = max(store.longestRitualStreak, store.rituals.map(\.currentStreak).max() ?? 0)
+        let snapshot = RitualStreakSnapshot(
+            completedTodayCount: completed,
+            totalRituals: max(store.rituals.count, 1),
+            bestStreak: best,
+            dayISO: RitualStreakSnapshot.utcDayString()
+        )
+        RitualStreakSnapshotStore.shared.save(snapshot, isCrisis: false)
+        reloadWidget()
+    }
+
+    static func forget(uid: String) {
+        EchoDotsProgressStore().forget(uid: uid)
+        ConstellationProgressStore().forget(uid: uid)
+        clearWidget()
+    }
+
+    static func clearWidget() {
+        RitualStreakSnapshotStore.shared.clear()
+        reloadWidget()
+    }
+
+    static func reloadWidget() {
+        #if FERNI_PLAY_DELIGHT
+        WidgetCenter.shared.reloadTimelines(ofKind: RitualStreakSnapshotStore.widgetKind)
+        #endif
+    }
 }
 
 /// Calm 2×2 botanical orb memory board backed by `EchoDotsEngine`.
@@ -205,7 +265,11 @@ private struct EchoDotsBoardView: View {
                     Button { handleTap(color) } label: {
                         RoundedRectangle(cornerRadius: FerniRadius.large)
                             .fill(orbFill(for: color).opacity(isLit ? 1.0 : 0.88)).frame(height: 82)
-                            .overlay(Text(color.label).font(FerniType.caption).foregroundStyle(Color.white))
+                            .overlay(
+                                Text(color.label)
+                                    .font(FerniType.caption)
+                                    .foregroundStyle(color == .sage ? FerniColor.onAccent : Color.white)
+                            )
                             .scaleEffect(isLit && !reduceMotion ? 1.05 : 1.0)
                             .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.7), value: isLit)
                     }
@@ -265,7 +329,7 @@ private struct EchoDotsBoardView: View {
         }
     }
 
-    /// High-contrast botanical tones (>= 4.5:1 against white labels in light and dark modes).
+    /// High-contrast botanical tones (>= 4.5:1 in light and dark modes; Sage pairs with `FerniColor.onAccent`).
     private func orbFill(for color: EchoDotColor) -> Color {
         switch color {
         case .sage: FerniColor.accent
