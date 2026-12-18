@@ -1,0 +1,123 @@
+import { Readable } from 'node:stream';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { afterEach, describe, expect, it } from 'vitest';
+import { analyzeProsodyIncongruence } from '../index.js';
+import { handleFrontierProsodyRoutes } from '../../../servers/api/routes/frontier-prosody.js';
+
+function makeReq(method: string, body: unknown): IncomingMessage {
+  const stream = Readable.from([Buffer.from(JSON.stringify(body))]) as unknown as IncomingMessage;
+  stream.method = method;
+  return stream;
+}
+
+function makeRes(): { res: ServerResponse; status: () => number; body: () => unknown } {
+  let code = 0;
+  let text = '';
+  let sent = false;
+  const res = {
+    get headersSent() {
+      return sent;
+    },
+    writeHead(statusCode: number) {
+      code = statusCode;
+      sent = true;
+      return res;
+    },
+    end(chunk?: string) {
+      if (chunk) text += chunk;
+      return res;
+    },
+  } as unknown as ServerResponse;
+  return { res, status: () => code, body: () => (text ? JSON.parse(text) : null) };
+}
+
+describe('Acoustic-Lexical Incongruence & Paralinguistic Affective Sensor', () => {
+  afterEach(() => {
+    delete process.env.FRONTIER_PROSODY_INCONGRUENCE;
+  });
+
+  it('catches masked exhaustion when upbeat words diverge from drained prosody', () => {
+    const res = analyzeProsodyIncongruence({
+      pitchVarianceRatio: 0.42,
+      speechRateRatio: 0.65,
+      sighCount: 2,
+      pauseLatencyRatio: 2.1,
+      energyDbDelta: -6.5,
+      lexicalValence: 0.65,
+      utteranceText: "Yeah, I'm totally fine, no worries.",
+    });
+
+    expect(res.maskingDetected).toBe(true);
+    expect(res.affectState).toBe('masked_exhaustion');
+    expect(res.incongruenceScore).toBeGreaterThanOrEqual(0.6);
+    expect(res.recommendedVoiceDelivery.triggerRestraint).toBe(true);
+    expect(res.recommendedVoiceDelivery.paceMultiplier).toBeLessThan(0.95);
+    expect(res.fusionDirective).toContain('voice sounds drained');
+  });
+
+  it('recognizes congruent energized state without triggering restraint', () => {
+    const res = analyzeProsodyIncongruence({
+      pitchVarianceRatio: 1.05,
+      speechRateRatio: 1.04,
+      sighCount: 0,
+      pauseLatencyRatio: 0.95,
+      energyDbDelta: 1.2,
+      lexicalValence: 0.7,
+      utteranceText: 'Feeling great about shipping this milestone today.',
+    });
+
+    expect(res.maskingDetected).toBe(false);
+    expect(res.affectState).toBe('energized_congruent');
+    expect(res.recommendedVoiceDelivery.triggerRestraint).toBe(false);
+  });
+
+  it('preserves byte-identical flag-off parity and validates flag-on requests including literal null', async () => {
+    const offRes = makeRes();
+    expect(
+      await handleFrontierProsodyRoutes(
+        makeReq('POST', {}),
+        offRes.res,
+        '/api/ambient-mode/prosody-affect'
+      )
+    ).toBe(false);
+    expect(offRes.status()).toBe(0);
+
+    process.env.FRONTIER_PROSODY_INCONGRUENCE = 'on';
+
+    const nullRes = makeRes();
+    await handleFrontierProsodyRoutes(
+      makeReq('POST', null),
+      nullRes.res,
+      '/api/ambient-mode/prosody-affect'
+    );
+    expect(nullRes.status()).toBe(400);
+
+    const badRes = makeRes();
+    await handleFrontierProsodyRoutes(
+      makeReq('POST', { pitchVarianceRatio: 'flat' }),
+      badRes.res,
+      '/api/ambient-mode/prosody-affect'
+    );
+    expect(badRes.status()).toBe(400);
+
+    const okRes = makeRes();
+    await handleFrontierProsodyRoutes(
+      makeReq('POST', {
+        pitchVarianceRatio: 0.45,
+        speechRateRatio: 0.7,
+        sighCount: 2,
+        pauseLatencyRatio: 1.9,
+        energyDbDelta: -5,
+        lexicalValence: 0.6,
+        utteranceText: "I'm fine",
+      }),
+      okRes.res,
+      '/api/ambient-mode/prosody-affect'
+    );
+    expect(okRes.status()).toBe(200);
+    expect(okRes.body()).toMatchObject({
+      success: true,
+      analysis: { maskingDetected: true, affectState: 'masked_exhaustion' },
+    });
+  });
+});
