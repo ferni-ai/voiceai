@@ -20,9 +20,14 @@ function makeMockReq(method: string, body?: unknown): IncomingMessage {
 function makeMockRes(): { res: ServerResponse; status: () => number; body: () => string } {
   let code = 0;
   let payload = '';
+  let sent = false;
   const res = {
+    get headersSent() {
+      return sent;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
+      sent = true;
       return res;
     },
     end(chunk?: string) {
@@ -99,5 +104,16 @@ describe('Frontier 2027 Longitudinal Better-Than-Human Eval Harness', () => {
     expect(parsed.success).toBe(true);
     expect(parsed.summary.personas).toHaveLength(2);
     expect(parsed.summary.aggregate.overallWinRate).toBe(1);
+
+    const nullReq = makeMockReq('POST', null);
+    const nullRes = makeMockRes();
+    expect(
+      await handleFrontierEvalRoutes(
+        nullReq,
+        nullRes.res,
+        '/api/intelligent-routing/frontier-evals'
+      )
+    ).toBe(true);
+    expect(nullRes.status()).toBe(400);
   });
 });
