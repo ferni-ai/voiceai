@@ -146,14 +146,17 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
   const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
   const rmsDb = frameRmsDb(cleanedSamples);
-  const hasVoiceActivity = rmsDb >= -38 || (res.report ? res.report.silenceMs <= 120 : false);
+  // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
+  const actuatorVoiceActivity = rmsDb >= -38;
+  const hasVoiceActivity =
+    actuatorVoiceActivity || (res.report ? res.report.silenceMs <= 120 : false);
   const isSecondarySpeaker = res.report?.isSecondarySpeaker ?? false;
   if (actuator && frame.sampleRate > 0) {
     actuator.onMicFrame({
       frameDurationMs,
       pGenuine: res.pGenuine,
       rmsDb,
-      hasVoiceActivity,
+      hasVoiceActivity: actuatorVoiceActivity,
       wouldSuppress: res.wouldSuppress,
       isSecondarySpeaker,
       nowMs: at,

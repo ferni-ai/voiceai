@@ -43,6 +43,7 @@ pub mod voice_biomarkers;
 pub mod humanization;
 // Low-level acoustic perception sidecars: live speaker verification, acoustic EOT, 50 Hz VAP & 4-speaker AOSC diarizer
 pub mod acoustic_eot;
+pub mod group_mixer;
 pub mod multi_speaker_diarizer;
 pub mod whisper_mel;
 pub mod speaker_verifier;
@@ -50,6 +51,8 @@ pub mod vap_engine;
 
 #[cfg(feature = "napi")]
 pub use acoustic_eot::*;
+#[cfg(feature = "napi")]
+pub use group_mixer::*;
 #[cfg(feature = "napi")]
 pub use multi_speaker_diarizer::*;
 #[cfg(feature = "napi")]

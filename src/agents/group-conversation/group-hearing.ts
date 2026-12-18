@@ -113,7 +113,7 @@ const MAX_MULTI_GUESTS = 4;
 
 /** Build the GroupHearing facade exposed to stt-chain and speakerIsAccountOwner. */
 function buildGroupHearing(
-  ledger: TalkerLedger,
+  getWinner: (fromMs: number, toMs: number) => string | null,
   names: Map<string, string>,
   owner: string,
   session: CallSession,
@@ -124,7 +124,7 @@ function buildGroupHearing(
     guestLastOnAt: () => (hasGuests() ? mixClock() : getGuestLeftAt()),
     hasActiveGuest: hasGuests,
     dominantSpeakerLabel: (fromMs: number, toMs: number): string | null => {
-      const winner = ledger.dominant(fromMs, toMs);
+      const winner = getWinner(fromMs, toMs);
       if (!winner) return null;
       if (winner === owner) return ownerFirstName(session.userData) ?? 'Caller';
       return names.get(winner) ?? 'Guest';
@@ -149,6 +149,29 @@ async function mixPersonTrack(
   }
   const frames = mixStream(track, inputOptions?.noiseCancellation);
   if (isFrameStream(frames)) mix.addTrack(person.identity, frames);
+}
+
+function resolveDominantSpeaker(
+  getMix: () => RoomMixInput | undefined,
+  ledger: TalkerLedger,
+  owner: string,
+  sessionId: string
+): (fromMs: number, toMs: number) => string | null {
+  return (fromMs, toMs) => {
+    const activeMix = getMix();
+    const winner = activeMix
+      ? activeMix.dominantSpeaker(fromMs, toMs)
+      : ledger.dominant(fromMs, toMs);
+    log.info(
+      {
+        sessionId,
+        role: winner === null ? 'unclear' : winner === owner ? 'owner' : 'guest',
+        usingRustMixer: Boolean(activeMix?.isUsingRust),
+      },
+      'GROUP_CALL_SPEAKER_ATTR'
+    );
+    return winner;
+  };
 }
 
 /**
@@ -219,7 +242,12 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
     if (!ownerAway) addTracks(person);
     note(joinNote(name, ownerFirstName(session.userData)));
     log.info(
-      { sessionId, role: 'guest', guestCount: guests.size },
+      {
+        sessionId,
+        role: 'guest',
+        guestCount: guests.size,
+        usingRustMixer: Boolean(mix?.isUsingRust),
+      },
       'GROUP_CALL: guest is in the mix'
     );
   };
@@ -271,7 +299,8 @@ function attachGroupHearing(args: GroupHearingArgs): () => void {
   session.on(voice.AgentSessionEventTypes.AgentStateChanged, renote);
 
   const hasGuests = (): boolean => guests.size > 0;
-  const hearing = buildGroupHearing(ledger, names, owner, session, hasGuests, () => guestLeftAt);
+  const getWinner = resolveDominantSpeaker(() => mix, ledger, owner, sessionId);
+  const hearing = buildGroupHearing(getWinner, names, owner, session, hasGuests, () => guestLeftAt);
   const detach = (): void => {
     if (detached) return;
     detached = true;
