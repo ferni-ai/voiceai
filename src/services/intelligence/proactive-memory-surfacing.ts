@@ -13,7 +13,7 @@
  * @module services/proactive-memory-surfacing
  */
 
-import type { ExplainedMemory, MemoryItem, ReferenceStyle } from '../../memory/interfaces/index.js';
+import type { ExplainedMemory, MemoryItem, ReferenceStyle } from '../../memory/index.js';
 import { getLearningEngine } from '../../memory/learning-engine.js';
 import { getMemoryGraph } from '../../memory/memory-graph.js';
 import { getNaturalReferenceGenerator } from '../../memory/natural-reference-generator.js';

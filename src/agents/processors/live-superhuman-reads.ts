@@ -20,10 +20,7 @@
  */
 
 import type { RecallTriggerResult } from '../../intelligence/triggers/recall-trigger-engine.js';
-import type {
-  JoyAmplificationResult,
-  JoyMemoryPool,
-} from '../../memory/emotional/joy-amplification.js';
+import type { JoyAmplificationResult, JoyMemoryPool } from '../../memory/index.js';
 import type { LiveSuperhumanContext } from './live-superhuman-injections.js';
 
 export interface LiveSuperhumanReads {
