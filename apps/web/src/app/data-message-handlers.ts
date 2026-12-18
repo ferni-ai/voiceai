@@ -73,7 +73,7 @@ export function handleDataMessage(message: DataMessage): void {
   observeCrisisSignal(message); // crisis: calm faces only until the call ends; observes, never consumes
   void handoffService.processDataMessage(message); // handoff: async, fire and forget
 
-  if (handleConnectInviteMessage(message)) return;
+  handleConnectInviteMessage(message); // in-call connect chip (#3331); observes, never consumes
   if (dispatchGuardedMessage(message, handlerDeps)) return;
   dispatchTypedMessage(message, handlerDeps);
 }
