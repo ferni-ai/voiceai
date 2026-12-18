@@ -25,6 +25,11 @@
  * Detection is narrow, like name-correction's: a capitalised name after a
  * whole-word cue, never the owner's name or a teammate's.
  *
+ * GUEST_OWNER_RECLAIM=on (kill switch): when a send was refused for a guest on a
+ * signed-in app call, Ferni asks whether it's the owner (noteOwnerCheckAsked). The
+ * caller's plain yes within the minute empties this room and gives the call back
+ * its starting name; a new guest cue later puts a guest back as usual.
+ *
  * @module agents/personas/room-guests
  */
 
@@ -33,6 +38,8 @@ import { extractCallerName } from '../../utils/caller-name.js';
 import {
   guestNamesOwner,
   guestNamesOwnerEnabled,
+  guestOwnerReclaimOn,
+  ownerSaysYes,
   setGuestOnLineCheck,
 } from '../../utils/guest-names-owner.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -108,6 +115,9 @@ interface CallStart {
   named: boolean;
 }
 const callStarts = new Map<string, CallStart>();
+/** GUEST_OWNER_RECLAIM: when Ferni asked "am I talking to <owner>?", per session. */
+const ownerAsks = new Map<string, number>();
+const OWNER_YES_WINDOW_MS = 60_000;
 
 /** The account holder's names: the call's starting name and the profile's names. */
 function ownerNamesOf(sessionId: string, user: SessionUser): { names: string[]; start: CallStart } {
@@ -168,6 +178,46 @@ export function guestsPresent(session: object, env: Env = process.env): boolean 
 export function forgetRoom(sessionId: string): void {
   rooms.delete(sessionId);
   callStarts.delete(sessionId);
+  ownerAsks.delete(sessionId);
+}
+
+/** A send was refused for a guest on a signed-in app call and Ferni is asking (not-owner-reply.ts). */
+export function noteOwnerCheckAsked(sessionId: string, now = Date.now()): void {
+  if (!ownerAsks.has(sessionId) && ownerAsks.size >= MAX_ROOMS) {
+    ownerAsks.delete(ownerAsks.keys().next().value as string);
+  }
+  ownerAsks.set(sessionId, now);
+}
+
+/** The first word of the name this call started with, once a turn has been seen. */
+export function callStartFirstName(sessionId: string): string | undefined {
+  const name = callStarts.get(sessionId)?.userName;
+  return realName(name) ? name.trim().split(/\s+/)[0] : undefined;
+}
+
+/**
+ * GUEST_OWNER_RECLAIM: the caller's plain yes to the asked "is this <owner>?", within the
+ * minute, empties the room and puts back the call's starting name if a guest's replaced it.
+ */
+function reclaimOnOwnerYes(session: object, words: string, env: Env): void {
+  const user = (session as { userData?: SessionUser }).userData;
+  const sessionId = user?.services?.sessionId;
+  const asked = sessionId ? ownerAsks.get(sessionId) : undefined;
+  if (!user || !sessionId || asked === undefined || !words || !guestOwnerReclaimOn(env)) return;
+  if (Date.now() - asked > OWNER_YES_WINDOW_MS) {
+    ownerAsks.delete(sessionId);
+    return;
+  }
+  const { names, start } = ownerNamesOf(sessionId, user);
+  if (!ownerSaysYes(words, names)) return;
+  ownerAsks.delete(sessionId);
+  const room = rooms.get(sessionId);
+  if (user.userName && room?.has(user.userName) && realName(start.userName)) {
+    user.userName = start.userName;
+  }
+  rooms.delete(sessionId);
+  start.named = false; // a guest named again later is logged again
+  log.info({ sessionId }, 'NAME_GUEST_NAMES_OWNER guest cleared by owner yes');
 }
 
 /**
@@ -234,6 +284,7 @@ export function roomGuestsNote(
   env: Env = process.env,
   scriptFree = false
 ): string {
+  reclaimOnOwnerYes(session, callerWords, env);
   noteGuestNamingOwner(session, callerWords, env);
   if (!roomGuestsEnabled(env)) return '';
   const user = (session as { userData?: SessionUser }).userData;

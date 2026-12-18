@@ -149,6 +149,7 @@ vi.mock('@livekit/rtc-node', () => ({
 }));
 
 import { setupAllHandlers, type HandlerSetupInput } from '../handler-setup.js';
+import { noteCallerJoined } from '../sip-caller.js';
 
 function createFixture(overrides: Partial<HandlerSetupInput> = {}) {
   const room = Object.assign(new EventEmitter(), {
@@ -235,6 +236,20 @@ afterEach(() => {
 });
 
 describe('handler-setup resource lifecycle & tool-health fixes (VT-02, VT-06)', () => {
+  it('notes the caller (noteCallerJoined) before the multi-agent session starts', async () => {
+    mocks.runMultiAgentMode.mockResolvedValueOnce({ activated: true });
+    const { input, room } = createFixture();
+    await setupAllHandlers(input);
+    expect(noteCallerJoined).toHaveBeenCalledWith({
+      participant: { identity: 'caller-1' },
+      room,
+      sessionId: 'sess-1',
+    });
+    const [noted] = vi.mocked(noteCallerJoined).mock.invocationCallOrder;
+    const [started] = mocks.runMultiAgentMode.mock.invocationCallOrder;
+    expect(noted).toBeLessThan(started);
+  });
+
   it('skips setupVoiceHumanization when MULTI_AGENT_MODE activates and returns early', async () => {
     mocks.runMultiAgentMode.mockResolvedValueOnce({ activated: true });
     const { input, runAllCleanups } = createFixture();

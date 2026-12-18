@@ -43,13 +43,19 @@ import {
   outreachConfirmListeners,
 } from '../../tools/domains/communication/outreach/outreach-confirm.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
-import { sessionIsVerifiedOwner } from '../voice-agent-entry/caller-recognition.js';
+import {
+  callerRecognitionFor,
+  onPlacedCallSession,
+  ownerProvenOnLine,
+  sessionIsVerifiedOwner,
+} from '../voice-agent-entry/caller-recognition.js';
 import { createTurnKeeper } from './turn-keeper.js';
 import {
   followThroughOpenerEnabled,
   followThroughReplyListeners,
 } from './follow-through-opener.js';
 import { guestOnCall } from '../personas/room-guests.js';
+import { notOwnerReason } from './not-owner-reason.js';
 import { installNeverSilent } from './never-silent-install.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
@@ -308,8 +314,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
 
   // Texts, calls and emails wait for the caller's own yes (outreach-confirm.ts).
   if (isOutreachConfirmOn()) {
-    const owner = () => speakerIsAccountOwner(sessionId);
-    const confirm = outreachConfirmListeners(session, owner, confirmNote(session, sessionId));
+    const confirm = outreachGate(session, sessionId);
     const handlers = [
       { event: 'user_input_transcribed', handler: confirm.onTranscript },
       { event: 'function_tools_executed', handler: confirm.onToolsExecuted },
@@ -332,6 +337,20 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
     for (const { event, handler } of handlers) sessionWithEvents.on(event, handler);
     sessionEventHandlers.push(...handlers);
   }
+}
+
+type OutreachGate = ReturnType<typeof outreachConfirmListeners>;
+/** The outreach confirm gate. GUEST_OWNER_RECLAIM: whyNotOwner says why a send was refused. */
+function outreachGate(session: LiveCallBehaviorsInput['session'], sessionId: string): OutreachGate {
+  const owner = () => speakerIsAccountOwner(sessionId);
+  const whyNotOwner = (): ReturnType<typeof notOwnerReason> => {
+    const dispatchOwner =
+      callerRecognitionFor(sessionId) === undefined &&
+      !onPlacedCallSession(sessionId) &&
+      ownerProvenOnLine(sessionId, false);
+    return notOwnerReason(sessionId, dispatchOwner, session);
+  };
+  return outreachConfirmListeners(session, owner, confirmNote(session, sessionId), whyNotOwner);
 }
 
 /** OUTREACH_SERVER_CONFIRM: what the caller's yes sent reaches the model as a mid-call note. */
