@@ -25,10 +25,7 @@ export const builderCopy = () => ({
   },
   placeholders: {
     name: t('rituals.placeholders.name', 'My Morning Practice'),
-    description: t(
-      'rituals.placeholders.description',
-      "A brief description of what you'll do..."
-    ),
+    description: t('rituals.placeholders.description', "A brief description of what you'll do..."),
   },
   buttons: {
     preview: t('rituals.buttons.preview', 'Preview'),
@@ -67,7 +64,10 @@ export const ritualTemplates = (): RitualTemplate[] => [
       duration: '2 min',
       frequency: 'daily',
       preferredTime: 'morning',
-      description: t('rituals.templates.morningCheckin.description', 'Start the day with intention'),
+      description: t(
+        'rituals.templates.morningCheckin.description',
+        'Start the day with intention'
+      ),
     },
     keystonePotential: 85,
     habitLoop: {
@@ -186,7 +186,10 @@ export const ritualTemplates = (): RitualTemplate[] => [
       'rituals.templates.custom.tinyVersion',
       'Start with the smallest possible version'
     ),
-    outcomePreview: t('rituals.templates.custom.outcomePreview', "A practice that's uniquely yours"),
+    outcomePreview: t(
+      'rituals.templates.custom.outcomePreview',
+      "A practice that's uniquely yours"
+    ),
     mayaGuidance: t(
       'rituals.templates.custom.mayaGuidance',
       "Let's build something that fits your life perfectly. I'll help you make it stick."

@@ -70,7 +70,8 @@ export function renderDetailsStep(
           <select id="ritual-duration" class="engagement-select">
             ${durationOptions
               .map(
-                (d) => `<option value="${d}" ${ritual.duration === d ? 'selected' : ''}>${d}</option>`
+                (d) =>
+                  `<option value="${d}" ${ritual.duration === d ? 'selected' : ''}>${d}</option>`
               )
               .join('')}
           </select>

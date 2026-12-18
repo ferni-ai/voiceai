@@ -6,6 +6,8 @@
 
 import { DURATION, EASING, prefersReducedMotion } from '../../config/animation-constants.js';
 import { t } from '../../i18n/index.js';
+import { apiGet } from '../../utils/api.js';
+import { createLogger } from '../../utils/logger.js';
 import {
   createAnimationConfig,
   ICONS,
@@ -13,7 +15,32 @@ import {
   renderCloseButton,
 } from '../engagement-components.js';
 import { builderCopy } from './copy-and-templates.js';
-import { formatTime, type CustomRitual, type TimeSuggestion } from './types.js';
+import {
+  formatTime,
+  parseDurationToMinutes,
+  type CustomRitual,
+  type TimeSuggestion,
+} from './types.js';
+
+const log = createLogger('RitualBuilderUI');
+
+export async function fetchRitualTimeSuggestions(ritual: CustomRitual): Promise<TimeSuggestion[]> {
+  try {
+    const durationMinutes = parseDurationToMinutes(ritual.duration);
+    const params = new URLSearchParams({
+      durationMinutes: String(durationMinutes),
+      preferredTime: ritual.preferredTime,
+      frequency: ritual.frequency,
+    });
+    const response = await apiGet<{ suggestions?: TimeSuggestion[] }>(
+      `/api/practices/time-suggestions?${params}`
+    );
+    return response.ok && response.data ? (response.data.suggestions ?? []) : [];
+  } catch (err) {
+    log.warn('Time suggestions failed', err);
+    return [];
+  }
+}
 
 export interface CalendarStepContext {
   ritual: CustomRitual;

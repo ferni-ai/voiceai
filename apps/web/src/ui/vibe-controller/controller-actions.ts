@@ -16,6 +16,9 @@ import {
   type MusicAction,
 } from '../vibe-controller.api.js';
 import { toast } from '../whisper.ui.js';
+import { renderTemperatureSection } from './sections-climate.js';
+import { renderLightsSection } from './sections-lights.js';
+import { renderMusicSection, renderPresets } from './sections-presets-music.js';
 import type { LoadingState, VibeControllerCallbacks, VibePresetUI, VibeState } from './types.js';
 
 export function controlMusic(action: MusicAction, volume?: number): void {
@@ -104,4 +107,58 @@ export async function adjustVibeTemperature(
     loadingState.adjustingTemperature = false;
     render();
   }
+}
+
+export interface RenderVibeBodyOptions {
+  state: VibeState;
+  loadingState: LoadingState;
+  callbacks: VibeControllerCallbacks;
+  activityVibesExpanded: boolean;
+  showingLightsSetup: boolean;
+  showingThermostatSetup: boolean;
+  onToggleActivityVibes: (expanded: boolean) => void;
+  onSetLightsSetup: (showing: boolean) => void;
+  onSetThermostatSetup: (showing: boolean) => void;
+  onOpenSmartHome: () => Promise<void>;
+  onConnectEcobee: () => Promise<void>;
+  onRender: () => void;
+}
+
+export function renderVibeBody(content: Element, opts: RenderVibeBodyOptions): void {
+  content.textContent = '';
+  content.appendChild(
+    renderPresets({
+      state: opts.state,
+      loadingState: opts.loadingState,
+      activityVibesExpanded: opts.activityVibesExpanded,
+      onToggleActivityVibes: opts.onToggleActivityVibes,
+      onActivatePreset: (preset) =>
+        activateVibePreset(preset, opts.state, opts.loadingState, opts.callbacks, opts.onRender),
+    })
+  );
+  content.appendChild(renderMusicSection(opts.state, opts.loadingState, controlMusic));
+  content.appendChild(
+    renderLightsSection({
+      state: opts.state,
+      loadingState: opts.loadingState,
+      showingSetup: opts.showingLightsSetup,
+      onShowSetup: () => opts.onSetLightsSetup(true),
+      onHideSetup: () => opts.onSetLightsSetup(false),
+      onOpenSmartHome: opts.onOpenSmartHome,
+      onSetBrightness: setLightBrightness,
+      onSetColorTemp: setLightColorTemp,
+    })
+  );
+  content.appendChild(
+    renderTemperatureSection({
+      state: opts.state,
+      loadingState: opts.loadingState,
+      showingSetup: opts.showingThermostatSetup,
+      onShowSetup: () => opts.onSetThermostatSetup(true),
+      onHideSetup: () => opts.onSetThermostatSetup(false),
+      onConnectEcobee: opts.onConnectEcobee,
+      onAdjustTemperature: (delta) =>
+        adjustVibeTemperature(delta, opts.state, opts.loadingState, opts.onRender),
+    })
+  );
 }

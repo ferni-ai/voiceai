@@ -7,7 +7,16 @@
  */
 
 import { t } from '../../i18n/index.js';
-import type { VibePresetUI } from './types.js';
+import type { VibePresetLightPalette, VibePresetUI } from './types.js';
+
+let lightPalette: VibePresetLightPalette = {
+  socialColor: 'var(--color-natural-warm-amber)',
+  gamingColor: 'var(--color-peter)',
+};
+
+export function configurePresetLightColors(palette: VibePresetLightPalette): void {
+  lightPalette = palette;
+}
 
 const PRESET_ICONS: Record<string, string> = {
   focus: 'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
@@ -103,7 +112,7 @@ function buildPrimaryPresetData(): Record<string, PresetSpec> {
         'Having people over. Good music, warm inviting lights.'
       ),
       music: { genre: 'indie', energy: 'medium' },
-      lights: { brightness: 70, colorTemp: 3000, color: 'var(--color-natural-warm-amber)' },
+      lights: { brightness: 70, colorTemp: 3000, color: lightPalette.socialColor },
       temperature: { target: 70, mode: 'home' },
     },
   };
@@ -123,7 +132,10 @@ function buildActivityPresetData(): Record<string, PresetSpec> {
     },
     romantic: {
       name: t('vibe.presets.romantic.name', 'Romantic'),
-      description: t('vibe.presets.romantic.description', 'Date night. Soft music, dim warm lights.'),
+      description: t(
+        'vibe.presets.romantic.description',
+        'Date night. Soft music, dim warm lights.'
+      ),
       music: { genre: 'soul', energy: 'low' },
       lights: { brightness: 25, colorTemp: 2400 },
       temperature: { target: 72, mode: 'home' },
@@ -140,7 +152,10 @@ function buildActivityPresetData(): Record<string, PresetSpec> {
     },
     movie: {
       name: t('vibe.presets.movie.name', 'Movie Night'),
-      description: t('vibe.presets.movie.description', 'Cinema at home. Dim lights, immersive sound.'),
+      description: t(
+        'vibe.presets.movie.description',
+        'Cinema at home. Dim lights, immersive sound.'
+      ),
       music: { genre: 'cinematic', energy: 'low' },
       lights: { brightness: 10, colorTemp: 2400 },
       temperature: { target: 71, mode: 'home' },
@@ -192,7 +207,7 @@ function buildActivityPresetData(): Record<string, PresetSpec> {
         'Game on. Dynamic lighting, comfortable temp.'
       ),
       music: { genre: 'electronic', energy: 'medium' },
-      lights: { brightness: 30, colorTemp: 4500, color: 'var(--color-peter)' },
+      lights: { brightness: 30, colorTemp: 4500, color: lightPalette.gamingColor },
       temperature: { target: 68, mode: 'home' },
     },
     dinner: {

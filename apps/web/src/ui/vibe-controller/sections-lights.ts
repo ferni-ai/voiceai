@@ -124,7 +124,11 @@ export function renderLightsSection(ctx: LightsSectionHandlers): HTMLElement {
       {
         className: `vibe-not-connected__btn ${isConnecting ? 'vibe-not-connected__btn--loading' : ''}`,
       },
-      [isConnecting ? t('vibe.connecting', 'Connecting...') : t('vibe.lights.connect', 'Connect Lights')]
+      [
+        isConnecting
+          ? t('vibe.connecting', 'Connecting...')
+          : t('vibe.lights.connect', 'Connect Lights'),
+      ]
     );
     connectBtn.addEventListener('click', ctx.onShowSetup);
     notConnected.appendChild(connectBtn);
@@ -170,9 +174,7 @@ export function renderLightsSection(ctx: LightsSectionHandlers): HTMLElement {
     className: `vibe-control ${ctx.loadingState.adjustingColorTemp ? 'vibe-control--loading' : ''}`,
   });
   tempControl.appendChild(
-    createElement('span', { className: 'vibe-control__label' }, [
-      t('vibe.lights.warmth', 'Warmth'),
-    ])
+    createElement('span', { className: 'vibe-control__label' }, [t('vibe.lights.warmth', 'Warmth')])
   );
   const tempSlider = createElement('input', {
     className: 'vibe-control__slider',

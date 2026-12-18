@@ -2,7 +2,7 @@
  * Calendar Settings UI
  *
  * Thin facade orchestrating calendar provider sync settings and delegating
- * views, Apple setup, provider operations, and design-token styles to
+ * views, Apple setup, provider operations, and verbatim styles to
  * ./calendar-settings/.
  *
  * @module calendar-settings.ui
@@ -13,11 +13,14 @@ import { startOAuthConnect } from '../services/oauth-connect.service.js';
 import { showCalendarConflicts } from './calendar-conflicts.ui.js';
 import { showCalendarSelection } from './calendar-selection.ui.js';
 import { renderAppleSetupModal } from './calendar-settings/apple-setup.js';
-import { ICONS } from './calendar-settings/icons.js';
+import { configureProviderMarks, ICONS } from './calendar-settings/icons.js';
 import {
   bindCalendarActionListeners,
+  createCalendarPanelDom,
   fetchCalendarStatuses,
+  hasAnyConnectedProvider,
   postProviderAction,
+  setSyncButtonBusy,
 } from './calendar-settings/provider-actions.js';
 import {
   buildContentHtml,
@@ -26,19 +29,62 @@ import {
 } from './calendar-settings/provider-views.js';
 import { getCalendarBaseStyles } from './calendar-settings/styles-base.js';
 import { getCalendarFormStyles } from './calendar-settings/styles-forms.js';
+import { getCalendarMidnightStyles } from './calendar-settings/styles-midnight.js';
 import { getCalendarProviderStyles } from './calendar-settings/styles-providers.js';
 import type {
+  CalendarCssTokens,
   CalendarProvidersStatus,
   CalendarSettingsCallbacks,
   CalendarStatus,
   ProviderStatus,
 } from './calendar-settings/types.js';
 
-export type {
-  CalendarProvidersStatus,
-  CalendarSettingsCallbacks,
-  CalendarStatus,
-  ProviderStatus,
+export type { CalendarProvidersStatus, CalendarSettingsCallbacks, CalendarStatus, ProviderStatus };
+
+configureProviderMarks({
+  googleBlue: '#4285F4',
+  googleGreen: '#34A853',
+  googleYellow: '#FBBC05',
+  googleRed: '#EA4335',
+  apple: '#555',
+  outlook: '#0078d4',
+});
+
+const CALENDAR_CSS_TOKENS: CalendarCssTokens = {
+  c1: 'var(--color-background-elevated, #fffdfb)',
+  c2: 'var(--color-border-subtle, rgba(44, 37, 32, 0.05))',
+  c3: 'var(--color-accent-primary, #2d5a3d)',
+  c4: 'var(--color-text-primary, #2c2520)',
+  c5: 'var(--color-background-tertiary, #ebe6df)',
+  c6: 'var(--color-text-secondary, #5c544a)',
+  c7: 'var(--color-background-secondary, #f5f2ed)',
+  c8: 'var(--persona-tint, rgba(45, 90, 61, 0.1))',
+  c9: 'var(--color-semantic-success, #3d7a52)',
+  c10: 'var(--color-text-muted, #756a5e)',
+  c11: 'var(--color-background-secondary, rgba(44, 37, 32, 0.03))',
+  c12: 'var(--color-semantic-success-bg, rgba(74, 103, 65, 0.1))',
+  c13: 'var(--color-semantic-success, #4a6741)',
+  c14: 'var(--persona-tint, rgba(74, 103, 65, 0.08))',
+  c15: 'var(--color-border-subtle, rgba(44, 37, 32, 0.08))',
+  c16: 'var(--color-accent-primary, #4a6741)',
+  c17: 'var(--color-accent-secondary, #3d7a52)',
+  c18: 'var(--color-semantic-error, #b5453a)',
+  c19: 'var(--color-border-subtle, rgba(44, 37, 32, 0.1))',
+  c20: 'var(--color-background-elevated, #352e28)',
+  c21: 'var(--color-text-primary, #faf6f0)',
+  c22: 'var(--color-background-secondary, #1e1a16)',
+  c23: 'var(--color-background-tertiary, #2a241f)',
+  c24: 'var(--color-text-secondary, #f0ebe4)',
+  c25: 'var(--color-semantic-success-bg, rgba(74, 103, 65, 0.2))',
+  c26: 'var(--color-semantic-success, #7aaf70)',
+  c27: 'var(--color-background-primary, #fffdfb)',
+  c28: 'var(--color-border-subtle, rgba(44, 37, 32, 0.15))',
+  c29: 'var(--color-semantic-error-bg, rgba(181, 69, 58, 0.1))',
+  c30: 'var(--color-border-subtle, rgba(255, 255, 255, 0.1))',
+  c31: 'rgba(44, 37, 32, 0.75)',
+  c32: 'rgba(44, 37, 32, 0.15)',
+  d1: '1s',
+  d2: '0.8s',
 };
 
 class CalendarSettingsUI {
@@ -55,7 +101,11 @@ class CalendarSettingsUI {
     if (this.panel) return;
     document.querySelectorAll('.calendar-settings').forEach((el) => el.remove());
     this.injectStyles();
-    this.createPanel();
+    const { panel, wrapper } = createCalendarPanelDom(t('calendarSettings.title'), () =>
+      this.hide()
+    );
+    this.panel = panel;
+    this.wrapper = wrapper;
   }
 
   setCallbacks(callbacks: CalendarSettingsCallbacks): void {
@@ -65,7 +115,6 @@ class CalendarSettingsUI {
   async show(): Promise<void> {
     this.initialize();
     if (!this.panel || !this.wrapper) return;
-
     this.renderLoading();
     this.panel.classList.add('calendar-settings--visible');
     this.isVisible = true;
@@ -80,28 +129,8 @@ class CalendarSettingsUI {
   }
 
   toggle(): void {
-    if (this.isVisible) {
-      this.hide();
-    } else {
-      void this.show();
-    }
-  }
-
-  private createPanel(): void {
-    this.panel = document.createElement('div');
-    this.panel.className = 'calendar-settings';
-    this.panel.setAttribute('role', 'dialog');
-    this.panel.setAttribute('aria-label', t('calendarSettings.title'));
-
-    this.wrapper = document.createElement('div');
-    this.wrapper.className = 'calendar-settings__wrapper';
-    this.panel.appendChild(this.wrapper);
-
-    this.panel.addEventListener('click', (e) => {
-      if (e.target === this.panel) this.hide();
-    });
-
-    document.body.appendChild(this.panel);
+    if (this.isVisible) this.hide();
+    else void this.show();
   }
 
   private async loadStatus(): Promise<void> {
@@ -122,19 +151,19 @@ class CalendarSettingsUI {
     this.wrapper.innerHTML = buildContentHtml(
       this.status,
       this.providersStatus,
-      this.hasAnyProviderConnected()
+      hasAnyConnectedProvider(this.status, this.providersStatus)
     );
     this.bindCloseButton();
     bindCalendarActionListeners(this.wrapper, {
       onConnectGoogle: () => this.connectGoogle(),
-      onDisconnectGoogle: () => this.disconnectGoogle(),
-      onSyncGoogle: () => this.syncGoogle(),
+      onDisconnectGoogle: () => this.disconnectProvider('google'),
+      onSyncGoogle: () => this.syncProvider('google', '[data-action="sync"]'),
       onConnectApple: () => this.showAppleSetup(),
-      onDisconnectApple: () => this.disconnectApple(),
-      onSyncApple: () => this.syncApple(),
+      onDisconnectApple: () => this.disconnectProvider('apple'),
+      onSyncApple: () => this.syncProvider('apple', '[data-action="sync-apple"]'),
       onConnectOutlook: () => this.connectOutlook(),
-      onDisconnectOutlook: () => this.disconnectOutlook(),
-      onSyncOutlook: () => this.syncOutlook(),
+      onDisconnectOutlook: () => this.disconnectProvider('outlook'),
+      onSyncOutlook: () => this.syncProvider('outlook', '[data-action="sync-outlook"]'),
       onSelectCalendar: (provider) => showCalendarSelection(provider, () => void this.loadStatus()),
       onShowConflicts: () => showCalendarConflicts(),
     });
@@ -193,31 +222,13 @@ class CalendarSettingsUI {
     }
   }
 
-  private disconnectGoogle(): Promise<void> {
-    return this.disconnectProvider('google');
-  }
-
-  private disconnectApple(): Promise<void> {
-    return this.disconnectProvider('apple');
-  }
-
-  private disconnectOutlook(): Promise<void> {
-    return this.disconnectProvider('outlook');
-  }
-
   private async syncProvider(
     provider: 'google' | 'apple' | 'outlook',
     buttonSelector: string
   ): Promise<void> {
     if (this.isLoading) return;
     this.isLoading = true;
-
-    const syncButton = this.wrapper?.querySelector(buttonSelector) as HTMLButtonElement | null;
-    if (syncButton) {
-      syncButton.disabled = true;
-      syncButton.innerHTML = `${ICONS.refresh}<span>${t('calendarSettings.syncing')}</span>`;
-    }
-
+    setSyncButtonBusy(this.wrapper, buttonSelector, ICONS.refresh, t('calendarSettings.syncing'));
     try {
       await postProviderAction(provider, 'sync');
       await this.loadStatus();
@@ -226,18 +237,6 @@ class CalendarSettingsUI {
     } finally {
       this.isLoading = false;
     }
-  }
-
-  private syncGoogle(): Promise<void> {
-    return this.syncProvider('google', '[data-action="sync"]');
-  }
-
-  private syncApple(): Promise<void> {
-    return this.syncProvider('apple', '[data-action="sync-apple"]');
-  }
-
-  private syncOutlook(): Promise<void> {
-    return this.syncProvider('outlook', '[data-action="sync-outlook"]');
   }
 
   private showAppleSetup(): void {
@@ -249,19 +248,10 @@ class CalendarSettingsUI {
     });
   }
 
-  private hasAnyProviderConnected(): boolean {
-    return !!(
-      this.status?.connected ||
-      this.providersStatus?.google?.connected ||
-      this.providersStatus?.apple?.connected ||
-      this.providersStatus?.outlook?.connected
-    );
-  }
-
   private injectStyles(): void {
     if (this.styleElement) return;
     this.styleElement = document.createElement('style');
-    this.styleElement.textContent = `${getCalendarBaseStyles()}${getCalendarProviderStyles()}${getCalendarFormStyles()}`;
+    this.styleElement.textContent = `${getCalendarBaseStyles(CALENDAR_CSS_TOKENS)}\n${getCalendarProviderStyles(CALENDAR_CSS_TOKENS)}\n${getCalendarFormStyles(CALENDAR_CSS_TOKENS)}\n${getCalendarMidnightStyles(CALENDAR_CSS_TOKENS)}`;
     document.head.appendChild(this.styleElement);
   }
 

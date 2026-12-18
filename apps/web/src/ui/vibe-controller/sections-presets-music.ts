@@ -145,11 +145,7 @@ export function renderMusicSection(
       {
         className: `vibe-section__status ${state.music.playing ? 'vibe-section__status--connected' : ''}`,
       },
-      [
-        state.music.playing
-          ? t('vibe.music.playing', 'Playing')
-          : t('vibe.music.paused', 'Paused'),
-      ]
+      [state.music.playing ? t('vibe.music.playing', 'Playing') : t('vibe.music.paused', 'Paused')]
     )
   );
   section.appendChild(header);
@@ -182,9 +178,7 @@ export function renderMusicSection(
       : t('vibe.music.play', 'Play'),
   });
   playBtn.appendChild(createSvgIcon(state.music.playing ? ICONS.pause : ICONS.play));
-  playBtn.addEventListener('click', () =>
-    onControlMusic(state.music.playing ? 'pause' : 'resume')
-  );
+  playBtn.addEventListener('click', () => onControlMusic(state.music.playing ? 'pause' : 'resume'));
   controls.appendChild(playBtn);
 
   const skipBtn = createElement('button', {

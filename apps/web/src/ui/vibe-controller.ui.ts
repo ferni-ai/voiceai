@@ -2,7 +2,8 @@
  * Vibe Controller UI
  *
  * Thin facade orchestrating environment atmosphere controls (music, lights,
- * temperature) and delegating presets, renderers, and styles to ./vibe-controller/.
+ * temperature) and delegating presets, renderers, and verbatim styles to
+ * ./vibe-controller/.
  *
  * @module vibe-controller.ui
  */
@@ -12,53 +13,80 @@ import { getMusicStateManager } from '../services/music-state-manager.js';
 import { apiGet, apiPost } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
 import { getMusicSnapshot } from './vibe-controller.api.js';
-import {
-  activateVibePreset,
-  adjustVibeTemperature,
-  controlMusic,
-  fetchVibeState,
-  setLightBrightness,
-  setLightColorTemp,
-} from './vibe-controller/controller-actions.js';
+import { fetchVibeState, renderVibeBody } from './vibe-controller/controller-actions.js';
 import { createElement, createFocusTrap } from './vibe-controller/dom-helpers.js';
-import {
-  hideEcobeePinDialog,
-  renderTemperatureSection,
-  showEcobeePinDialog,
-} from './vibe-controller/sections-climate.js';
-import { renderLightsSection } from './vibe-controller/sections-lights.js';
-import {
-  renderHeader,
-  renderMusicSection,
-  renderPresets,
-} from './vibe-controller/sections-presets-music.js';
+import { configurePresetLightColors } from './vibe-controller/presets.js';
+import { hideEcobeePinDialog, showEcobeePinDialog } from './vibe-controller/sections-climate.js';
+import { renderHeader } from './vibe-controller/sections-presets-music.js';
 import { getVibeBaseStyles } from './vibe-controller/styles-base.js';
 import { getVibeControlsStyles } from './vibe-controller/styles-controls.js';
 import { getVibeSetupAndDialogStyles } from './vibe-controller/styles-ecobee.js';
+import { getVibeHeaderAndPresetStyles } from './vibe-controller/styles-header.js';
+import { getVibeClimateStyles } from './vibe-controller/styles-sliders.js';
 import {
   createInitialLoadingState,
   createInitialVibeState,
   type VibeControllerCallbacks,
+  type VibeCssTokens,
   type VibeState,
 } from './vibe-controller/types.js';
 import { toast } from './whisper.ui.js';
 
 const log = createLogger('VibeController');
 
-const VIBE_HEADER_STYLES = `
-  .vibe-header__left {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-2xs);
-  }
+configurePresetLightColors({ socialColor: '#c4a265', gamingColor: '#3a6b73' });
 
-  .vibe-header__eyebrow {
-    font-size: var(--text-2xs);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: var(--tracking-widest);
-    text-transform: uppercase;
-    color: var(--persona-text);
-  }
+const VIBE_CSS_TOKENS: VibeCssTokens = {
+  c1: 'var(--color-bg-elevated, #FFFDFB)',
+  c2: 'var(--color-border-subtle, rgba(44, 37, 32, 0.08))',
+  c3: 'var(--color-text-primary, #2C2520)',
+  c4: 'var(--color-text-muted, #756A5E)',
+  c5: 'var(--color-bg-secondary, rgba(44, 37, 32, 0.05))',
+  c6: 'var(--color-bg-secondary, rgba(44, 37, 32, 0.03))',
+  c7: 'var(--color-bg-tertiary, rgba(44, 37, 32, 0.06))',
+  c8: 'var(--color-ferni, #3D5A45)',
+  c9: 'var(--color-ferni-tint, rgba(61, 90, 69, 0.1))',
+  c10: 'var(--color-text-secondary, #5C544A)',
+  c11: 'var(--color-semantic-success, #22c55e)',
+  c12: 'var(--color-bg-tertiary, rgba(44, 37, 32, 0.1))',
+  c13: 'var(--color-ferni-tint, rgba(61, 90, 69, 0.2))',
+  c14: 'var(--color-ferni-hover, #4a6d52)',
+  c15: 'var(--color-border-medium, rgba(44, 37, 32, 0.1))',
+  c16: 'var(--color-text-dimmed, #A89D90)',
+  c17: 'var(--color-border-medium, rgba(44, 37, 32, 0.15))',
+  c18: 'var(--color-semantic-success-tint, rgba(34, 197, 94, 0.1))',
+  c19: 'var(--color-semantic-warning-tint, rgba(245, 158, 11, 0.1))',
+  c20: 'var(--color-semantic-warning, #f59e0b)',
+  c21: 'var(--color-border-subtle, rgba(44, 37, 32, 0.1))',
+  c22: 'rgba(44, 37, 32, 0.75)',
+  c23: 'rgba(44, 37, 32, 0.2)',
+  fs1: '1.5rem',
+  fs2: '0.9375rem',
+  fs3: '0.75rem',
+  fs4: '1rem',
+  fs5: '0.875rem',
+  fs6: '0.8125rem',
+  fs7: '3rem',
+  fs8: '1.125rem',
+  fs9: '1.25rem',
+  fs10: '2.5rem',
+  d1: '1s',
+};
+
+const VIBE_HEADER_STYLES = `    .vibe-header__left {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs, 2px);
+    }
+
+    .vibe-header__eyebrow {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--persona-text);
+    }
+
 `;
 
 let container: HTMLElement | null = null;
@@ -71,7 +99,6 @@ let callbacks: VibeControllerCallbacks = {};
 
 const currentState: VibeState = createInitialVibeState();
 const loadingState = createInitialLoadingState();
-
 const focusTrap = createFocusTrap(() => container);
 
 function cleanupOrphanedElements(): void {
@@ -80,7 +107,6 @@ function cleanupOrphanedElements(): void {
   document.querySelectorAll('style').forEach((el) => {
     if (el.textContent?.includes('.vibe-overlay')) el.remove();
   });
-
   container = null;
   styleElement = null;
   isVisible = false;
@@ -90,7 +116,7 @@ function cleanupOrphanedElements(): void {
 function injectStyles(): void {
   if (styleElement) return;
   styleElement = document.createElement('style');
-  styleElement.textContent = `${getVibeBaseStyles()}${VIBE_HEADER_STYLES}${getVibeControlsStyles()}${getVibeSetupAndDialogStyles()}`;
+  styleElement.textContent = `${getVibeBaseStyles(VIBE_CSS_TOKENS)}${VIBE_HEADER_STYLES}${getVibeHeaderAndPresetStyles(VIBE_CSS_TOKENS)}\n${getVibeControlsStyles(VIBE_CSS_TOKENS)}\n${getVibeClimateStyles(VIBE_CSS_TOKENS)}\n${getVibeSetupAndDialogStyles(VIBE_CSS_TOKENS)}`;
   document.head.appendChild(styleElement);
 }
 
@@ -156,57 +182,28 @@ async function connectThermostatViaEcobee(): Promise<void> {
 function render(): void {
   const content = container?.querySelector('.vibe-body');
   if (!content) return;
-
-  content.textContent = '';
-  content.appendChild(
-    renderPresets({
-      state: currentState,
-      loadingState,
-      activityVibesExpanded,
-      onToggleActivityVibes: (expanded) => {
-        activityVibesExpanded = expanded;
-      },
-      onActivatePreset: (preset) =>
-        activateVibePreset(preset, currentState, loadingState, callbacks, render),
-    })
-  );
-  content.appendChild(renderMusicSection(currentState, loadingState, controlMusic));
-  content.appendChild(
-    renderLightsSection({
-      state: currentState,
-      loadingState,
-      showingSetup: showingLightsSetup,
-      onShowSetup: () => {
-        showingLightsSetup = true;
-        render();
-      },
-      onHideSetup: () => {
-        showingLightsSetup = false;
-        render();
-      },
-      onOpenSmartHome: openSmartHomeForLights,
-      onSetBrightness: setLightBrightness,
-      onSetColorTemp: setLightColorTemp,
-    })
-  );
-  content.appendChild(
-    renderTemperatureSection({
-      state: currentState,
-      loadingState,
-      showingSetup: showingThermostatSetup,
-      onShowSetup: () => {
-        showingThermostatSetup = true;
-        render();
-      },
-      onHideSetup: () => {
-        showingThermostatSetup = false;
-        render();
-      },
-      onConnectEcobee: connectThermostatViaEcobee,
-      onAdjustTemperature: (delta) =>
-        adjustVibeTemperature(delta, currentState, loadingState, render),
-    })
-  );
+  renderVibeBody(content, {
+    state: currentState,
+    loadingState,
+    callbacks,
+    activityVibesExpanded,
+    showingLightsSetup,
+    showingThermostatSetup,
+    onToggleActivityVibes: (expanded) => {
+      activityVibesExpanded = expanded;
+    },
+    onSetLightsSetup: (showing) => {
+      showingLightsSetup = showing;
+      render();
+    },
+    onSetThermostatSetup: (showing) => {
+      showingThermostatSetup = showing;
+      render();
+    },
+    onOpenSmartHome: openSmartHomeForLights,
+    onConnectEcobee: connectThermostatViaEcobee,
+    onRender: render,
+  });
 }
 
 export function initialize(): void {
@@ -266,7 +263,6 @@ export async function show(): Promise<void> {
 
 export function hide(): void {
   if (!container) return;
-
   container.classList.remove('vibe-overlay--visible');
   isVisible = false;
   focusTrap.deactivate();
@@ -281,10 +277,4 @@ export function getState(): VibeState {
   return { ...currentState };
 }
 
-export default {
-  initialize,
-  show,
-  hide,
-  setCallbacks,
-  getState,
-};
+export default { initialize, show, hide, setCallbacks, getState };

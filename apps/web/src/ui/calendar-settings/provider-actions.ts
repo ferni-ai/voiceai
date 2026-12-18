@@ -97,10 +97,7 @@ export async function loadNotificationPreferences(wrapper: HTMLElement | null): 
   }
 }
 
-export async function saveNotificationPreference(
-  setting: string,
-  enabled: boolean
-): Promise<void> {
+export async function saveNotificationPreference(setting: string, enabled: boolean): Promise<void> {
   try {
     await apiPost('/api/calendar/notification-preferences', {
       userId: getCalendarAccountId(),
@@ -160,13 +157,61 @@ export function bindCalendarActionListeners(
   on('[data-action="select-outlook"]', () => handlers.onSelectCalendar('outlook'));
   on('[data-action="show-conflicts"]', handlers.onShowConflicts);
 
-  wrapper?.querySelectorAll('.calendar-settings__toggle input[type="checkbox"]').forEach((input) => {
-    input.addEventListener('change', (e) => {
-      const checkbox = e.target as HTMLInputElement;
-      const setting = checkbox.dataset.setting;
-      if (setting) void saveNotificationPreference(setting, checkbox.checked);
+  wrapper
+    ?.querySelectorAll('.calendar-settings__toggle input[type="checkbox"]')
+    .forEach((input) => {
+      input.addEventListener('change', (e) => {
+        const checkbox = e.target as HTMLInputElement;
+        const setting = checkbox.dataset.setting;
+        if (setting) void saveNotificationPreference(setting, checkbox.checked);
+      });
     });
-  });
 
   void loadNotificationPreferences(wrapper);
+}
+
+export function createCalendarPanelDom(
+  ariaLabel: string,
+  onBackdropClick: () => void
+): { panel: HTMLElement; wrapper: HTMLElement } {
+  const panel = document.createElement('div');
+  panel.className = 'calendar-settings';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', ariaLabel);
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'calendar-settings__wrapper';
+  panel.appendChild(wrapper);
+
+  panel.addEventListener('click', (e) => {
+    if (e.target === panel) onBackdropClick();
+  });
+
+  document.body.appendChild(panel);
+  return { panel, wrapper };
+}
+
+export function hasAnyConnectedProvider(
+  status: CalendarStatus | null,
+  providersStatus: CalendarProvidersStatus | null
+): boolean {
+  return !!(
+    status?.connected ||
+    providersStatus?.google?.connected ||
+    providersStatus?.apple?.connected ||
+    providersStatus?.outlook?.connected
+  );
+}
+
+export function setSyncButtonBusy(
+  wrapper: HTMLElement | null,
+  buttonSelector: string,
+  refreshIcon: string,
+  syncingLabel: string
+): void {
+  const syncButton = wrapper?.querySelector<HTMLButtonElement>(buttonSelector);
+  if (syncButton) {
+    syncButton.disabled = true;
+    syncButton.innerHTML = `${refreshIcon}<span>${syncingLabel}</span>`;
+  }
 }

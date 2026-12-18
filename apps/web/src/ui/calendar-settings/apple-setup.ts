@@ -135,9 +135,7 @@ export function renderAppleSetupModal(wrapper: HTMLElement, handlers: AppleSetup
   `;
 
   wrapper.querySelector('.calendar-settings__back')?.addEventListener('click', handlers.onBack);
-  wrapper
-    .querySelector('[data-action="cancel-apple"]')
-    ?.addEventListener('click', handlers.onBack);
+  wrapper.querySelector('[data-action="cancel-apple"]')?.addEventListener('click', handlers.onBack);
   wrapper.querySelector('.calendar-settings__close')?.addEventListener('click', handlers.onClose);
 
   const form = wrapper.querySelector<HTMLFormElement>('#apple-connect-form');

@@ -56,6 +56,48 @@ export interface VibeControllerCallbacks {
   onVibeChanged?: (preset: string) => void;
 }
 
+export interface VibePresetLightPalette {
+  socialColor: string;
+  gamingColor: string;
+}
+
+export interface VibeCssTokens {
+  c1: string;
+  c2: string;
+  c3: string;
+  c4: string;
+  c5: string;
+  c6: string;
+  c7: string;
+  c8: string;
+  c9: string;
+  c10: string;
+  c11: string;
+  c12: string;
+  c13: string;
+  c14: string;
+  c15: string;
+  c16: string;
+  c17: string;
+  c18: string;
+  c19: string;
+  c20: string;
+  c21: string;
+  c22: string;
+  c23: string;
+  fs1: string;
+  fs2: string;
+  fs3: string;
+  fs4: string;
+  fs5: string;
+  fs6: string;
+  fs7: string;
+  fs8: string;
+  fs9: string;
+  fs10: string;
+  d1: string;
+}
+
 export interface LoadingState {
   fetchingState: boolean;
   activatingPreset: string | null;

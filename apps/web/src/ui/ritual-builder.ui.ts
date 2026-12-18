@@ -2,35 +2,56 @@
  * Custom Ritual Builder UI
  *
  * Thin facade orchestrating the 4-step ritual builder wizard and delegating
- * templates, step renderers, and design-token styles to ./ritual-builder/.
+ * templates, step renderers, and verbatim styles to ./ritual-builder/.
  *
  * @module ritual-builder.ui
  */
 
 import { DURATION, EASING, prefersReducedMotion } from '../config/animation-constants.js';
-import { apiGet } from '../utils/api.js';
-import { createLogger } from '../utils/logger.js';
 import { createAnimationConfig, injectSharedStyles } from './engagement-components.js';
 import { builderCopy } from './ritual-builder/copy-and-templates.js';
-import { renderCalendarStep } from './ritual-builder/step-calendar.js';
+import { fetchRitualTimeSuggestions, renderCalendarStep } from './ritual-builder/step-calendar.js';
 import { renderDetailsStep } from './ritual-builder/step-details.js';
 import { renderPreviewStep } from './ritual-builder/step-preview.js';
 import { renderTemplateStep } from './ritual-builder/step-template.js';
 import { getRitualCoreStyles } from './ritual-builder/styles-core.js';
+import { getRitualMidnightStyles } from './ritual-builder/styles-midnight.js';
 import { getRitualPreviewStyles } from './ritual-builder/styles-preview.js';
 import { getRitualStepsStyles } from './ritual-builder/styles-steps.js';
 import {
   createDefaultRitual,
-  parseDurationToMinutes,
   type CustomRitual,
   type RitualBuilderUICallbacks,
+  type RitualCssTokens,
   type RitualTemplate,
   type TimeSuggestion,
 } from './ritual-builder/types.js';
 
 export type { CustomRitual, RitualBuilderUICallbacks, TimeSuggestion };
 
-const log = createLogger('RitualBuilderUI');
+const RITUAL_CSS_TOKENS: RitualCssTokens = {
+  c1: 'var(--persona-maya, #a67a6a)',
+  c2: 'var(--persona-tint, rgba(166, 122, 106, 0.1))',
+  c3: 'var(--color-semantic-success, #4caf50)',
+  c4: 'var(--persona-peter, #3a6b73)',
+  c5: 'var(--persona-jordan, #c4856a)',
+  c6: 'rgba(44, 37, 32, 0.75)',
+  c7: 'rgba(166, 122, 106, 0.08)',
+  c8: '#8a635a',
+  c9: 'rgba(166, 122, 106, 0.15)',
+  c10: 'rgba(76, 175, 80, 0.1)',
+  c11: 'rgba(58, 107, 115, 0.12)',
+  c12: 'rgba(166, 122, 106, 0.12)',
+  c13: 'rgba(196, 133, 106, 0.12)',
+  c14: 'rgba(196, 133, 106, 0.08)',
+  c15: 'rgba(196, 133, 106, 0.15)',
+  c16: '#a86d55',
+  c17: 'rgba(58, 107, 115, 0.2)',
+  c18: 'rgba(166, 122, 106, 0.2)',
+  c19: 'rgba(196, 133, 106, 0.2)',
+  c20: 'rgba(166, 122, 106, 0.1)',
+  imp: '!important',
+};
 
 class RitualBuilderUI {
   private panel: HTMLElement | null = null;
@@ -220,35 +241,16 @@ class RitualBuilderUI {
   private async fetchTimeSuggestions(): Promise<void> {
     this.loadingSuggestions = true;
     this.renderCalendar();
-
-    try {
-      const durationMinutes = parseDurationToMinutes(this.ritual.duration);
-      const params = new URLSearchParams({
-        durationMinutes: String(durationMinutes),
-        preferredTime: this.ritual.preferredTime,
-        frequency: this.ritual.frequency,
-      });
-
-      const response = await apiGet<{ suggestions?: TimeSuggestion[] }>(
-        `/api/practices/time-suggestions?${params}`
-      );
-      if (response.ok && response.data) {
-        this.timeSuggestions = response.data.suggestions ?? [];
-      }
-    } catch (err) {
-      log.warn('Time suggestions failed', err);
-      this.timeSuggestions = [];
-    } finally {
-      this.loadingSuggestions = false;
-      this.renderCalendar();
-    }
+    this.timeSuggestions = await fetchRitualTimeSuggestions(this.ritual);
+    this.loadingSuggestions = false;
+    this.renderCalendar();
   }
 
   private injectStyles(): void {
     if (this.styleElement) return;
     this.styleElement = document.createElement('style');
     this.styleElement.id = 'ritual-builder-styles';
-    this.styleElement.textContent = `${getRitualCoreStyles()}${getRitualStepsStyles()}${getRitualPreviewStyles()}`;
+    this.styleElement.textContent = `${getRitualCoreStyles(RITUAL_CSS_TOKENS)}\n${getRitualStepsStyles(RITUAL_CSS_TOKENS)}\n${getRitualPreviewStyles(RITUAL_CSS_TOKENS)}\n${getRitualMidnightStyles(RITUAL_CSS_TOKENS)}`;
     document.head.appendChild(this.styleElement);
   }
 
