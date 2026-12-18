@@ -24,16 +24,11 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 // TYPES
 // ============================================================================
 
-export type PersonaId =
-  | 'ferni'
-  | 'peter-john'
-  | 'alex-chen'
-  | 'maya-santos'
-  | 'jordan-taylor'
-  | 'nayan-patel';
-
+type TrustLearningPersonaId =
+  'ferni' | 'peter-john' | 'alex-chen' | 'maya-santos' | 'jordan-taylor' | 'nayan-patel';
+export type { TrustLearningPersonaId as PersonaId };
 export interface PersonaMemory {
-  personaId: PersonaId;
+  personaId: TrustLearningPersonaId;
   userId: string;
 
   // Interaction history with this persona
@@ -78,10 +73,10 @@ export interface PersonaObservation {
 
 export interface ShareableInsight {
   id: string;
-  fromPersona: PersonaId;
+  fromPersona: TrustLearningPersonaId;
   insightType: 'preference' | 'boundary' | 'pattern' | 'milestone' | 'context';
   summary: string;
-  relevantPersonas: PersonaId[];
+  relevantPersonas: TrustLearningPersonaId[];
   createdAt: Date;
   expiresAt: Date | null;
 }
@@ -91,13 +86,13 @@ export interface ShareableInsight {
 // ============================================================================
 
 const PERSONA_DOMAINS: Record<
-  PersonaId,
+  TrustLearningPersonaId,
   {
     name: string;
     specialty: string;
     learnsAbout: string[];
-    sharesInsights: PersonaId[];
-    receivesFrom: PersonaId[];
+    sharesInsights: TrustLearningPersonaId[];
+    receivesFrom: TrustLearningPersonaId[];
   }
 > = {
   ferni: {
@@ -166,11 +161,11 @@ const personaMemories = new Map<string, PersonaMemory>(); // key: `${userId}:${p
 // MEMORY MANAGEMENT
 // ============================================================================
 
-function getMemoryKey(userId: string, personaId: PersonaId): string {
+function getMemoryKey(userId: string, personaId: TrustLearningPersonaId): string {
   return `${userId}:${personaId}`;
 }
 
-function getOrCreateMemory(userId: string, personaId: PersonaId): PersonaMemory {
+function getOrCreateMemory(userId: string, personaId: TrustLearningPersonaId): PersonaMemory {
   const key = getMemoryKey(userId, personaId);
   let memory = personaMemories.get(key);
 
@@ -202,13 +197,16 @@ function getOrCreateMemory(userId: string, personaId: PersonaId): PersonaMemory 
   return memory;
 }
 
-export function getPersonaMemory(userId: string, personaId: PersonaId): PersonaMemory | null {
+export function getPersonaMemory(
+  userId: string,
+  personaId: TrustLearningPersonaId
+): PersonaMemory | null {
   return personaMemories.get(getMemoryKey(userId, personaId)) || null;
 }
 
 export function getAllPersonaMemories(userId: string): PersonaMemory[] {
   const memories: PersonaMemory[] = [];
-  for (const personaId of Object.keys(PERSONA_DOMAINS) as PersonaId[]) {
+  for (const personaId of Object.keys(PERSONA_DOMAINS) as TrustLearningPersonaId[]) {
     const memory = getPersonaMemory(userId, personaId);
     if (memory) {
       memories.push(memory);
@@ -226,7 +224,7 @@ export function getAllPersonaMemories(userId: string): PersonaMemory[] {
  */
 export function recordPersonaInteraction(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   durationMinutes: number,
   topicsDiscussed: string[]
 ): void {
@@ -263,7 +261,7 @@ export function recordPersonaInteraction(
  */
 export function learnDomainKnowledge(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   domain: string,
   knowledge: unknown
 ): void {
@@ -282,7 +280,7 @@ export function learnDomainKnowledge(
  */
 export function getPersonaDomainKnowledge(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   domain: string
 ): unknown | null {
   const memory = getPersonaMemory(userId, personaId);
@@ -298,7 +296,7 @@ export function getPersonaDomainKnowledge(
  */
 export function recordPersonaObservation(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   type: string,
   observation: string,
   confidence = 0.7
@@ -336,7 +334,7 @@ export function recordPersonaObservation(
  */
 export function getPersonaObservations(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   type?: string
 ): PersonaObservation[] {
   const memory = getPersonaMemory(userId, personaId);
@@ -358,7 +356,7 @@ export function getPersonaObservations(
  */
 function maybeCreateShareableInsight(
   userId: string,
-  fromPersonaId: PersonaId,
+  fromPersonaId: TrustLearningPersonaId,
   observation: PersonaObservation
 ): void {
   const personaDef = PERSONA_DOMAINS[fromPersonaId];
@@ -401,7 +399,7 @@ function maybeCreateShareableInsight(
  */
 function receiveSharedInsight(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   insight: ShareableInsight
 ): void {
   const memory = getOrCreateMemory(userId, personaId);
@@ -420,10 +418,11 @@ function receiveSharedInsight(
   });
 }
 
-/**
- * Get insights shared with a persona
- */
-export function getSharedInsights(userId: string, personaId: PersonaId): ShareableInsight[] {
+/** Get insights shared with a persona */
+export function getSharedInsights(
+  userId: string,
+  personaId: TrustLearningPersonaId
+): ShareableInsight[] {
   const memory = getPersonaMemory(userId, personaId);
   if (!memory) return [];
 
@@ -444,7 +443,7 @@ export function getSharedInsights(userId: string, personaId: PersonaId): Shareab
  */
 export function updatePersonaRapport(
   userId: string,
-  personaId: PersonaId,
+  personaId: TrustLearningPersonaId,
   update: {
     comfortDelta?: number;
     trustDelta?: number;
@@ -484,7 +483,7 @@ export function updatePersonaRapport(
  */
 export function getPersonaCommunicationStyle(
   userId: string,
-  personaId: PersonaId
+  personaId: TrustLearningPersonaId
 ): {
   tone: string;
   formality: number;
@@ -495,7 +494,7 @@ export function getPersonaCommunicationStyle(
 
   // Default styles per persona
   const defaults: Record<
-    PersonaId,
+    TrustLearningPersonaId,
     {
       tone: string;
       formality: number;
@@ -531,7 +530,7 @@ export function getPersonaCommunicationStyle(
 /**
  * Build context about the user for a specific persona
  */
-export function buildPersonaContext(userId: string, personaId: PersonaId): string {
+export function buildPersonaContext(userId: string, personaId: TrustLearningPersonaId): string {
   const memory = getPersonaMemory(userId, personaId);
   const sharedInsights = getSharedInsights(userId, personaId);
   const personaDef = PERSONA_DOMAINS[personaId];
@@ -604,10 +603,10 @@ export function buildPersonaContext(userId: string, personaId: PersonaId): strin
 /**
  * Export all persona memories for a user
  */
-export function exportPersonaMemories(userId: string): Record<PersonaId, unknown> {
-  const result: Partial<Record<PersonaId, unknown>> = {};
+export function exportPersonaMemories(userId: string): Record<TrustLearningPersonaId, unknown> {
+  const result: Partial<Record<TrustLearningPersonaId, unknown>> = {};
 
-  for (const personaId of Object.keys(PERSONA_DOMAINS) as PersonaId[]) {
+  for (const personaId of Object.keys(PERSONA_DOMAINS) as TrustLearningPersonaId[]) {
     const memory = getPersonaMemory(userId, personaId);
     if (memory) {
       result[personaId] = {
@@ -631,7 +630,7 @@ export function exportPersonaMemories(userId: string): Record<PersonaId, unknown
     }
   }
 
-  return result as Record<PersonaId, unknown>;
+  return result as Record<TrustLearningPersonaId, unknown>;
 }
 
 /**
@@ -639,13 +638,13 @@ export function exportPersonaMemories(userId: string): Record<PersonaId, unknown
  */
 export function importPersonaMemories(userId: string, data: Record<string, unknown>): void {
   for (const [personaId, memoryData] of Object.entries(data)) {
-    if (!PERSONA_DOMAINS[personaId as PersonaId]) continue;
+    if (!PERSONA_DOMAINS[personaId as TrustLearningPersonaId]) continue;
 
     const md = memoryData as Record<string, unknown>;
     const interactions = md.interactions as Record<string, unknown>;
 
     const memory: PersonaMemory = {
-      personaId: personaId as PersonaId,
+      personaId: personaId as TrustLearningPersonaId,
       userId,
       interactions: {
         totalConversations: (interactions?.totalConversations as number) || 0,
@@ -677,7 +676,7 @@ export function importPersonaMemories(userId: string, data: Record<string, unkno
       lastUpdated: md.lastUpdated ? new Date(md.lastUpdated as string) : new Date(),
     };
 
-    personaMemories.set(getMemoryKey(userId, personaId as PersonaId), memory);
+    personaMemories.set(getMemoryKey(userId, personaId as TrustLearningPersonaId), memory);
   }
 }
 

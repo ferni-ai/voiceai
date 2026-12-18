@@ -894,3 +894,42 @@ export declare class NapiEmbeddingCache {
   /** Get cache statistics */
   stats(): NapiCacheStats
 }
+export interface NativeAcousticEotInput {
+  terminalF0SlopeHzPerS: number
+  energyTrendDbPerS: number
+  finalSyllableLengthening: number
+  glottalCreakIndex: number
+  hasTrailingInhale: boolean
+  silenceMs: number
+  voicedMs: number
+  textEotProb?: number
+  webrtcRttMs?: number
+  webrtcJitterMs?: number
+  isSip?: boolean
+}
+export interface NativeAcousticEotDecision {
+  probability: number
+  threshold: number
+  endTurn: boolean
+  recommendedWaitMs: number
+  source: string
+  reason: string
+}
+export declare class NativeAcousticEot {
+  constructor(threshold?: number | undefined | null, sipThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
+  evaluate(input: NativeAcousticEotInput, trailingPcm?: Float32Array | undefined | null): NativeAcousticEotDecision
+  isUsingOnnx(): boolean
+}
+export interface NativeSpeakerVerifyResult {
+  primarySpeakerScore: number
+  isSecondarySpeaker: boolean
+  enrolled: boolean
+  enrolledMs: number
+  usingOnnx: boolean
+}
+export declare class NativeSpeakerVerifier {
+  constructor(minEnrollMs?: number | undefined | null, secondaryThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
+  enrollFrame(samples: Int16Array): boolean
+  scoreFrame(samples: Int16Array): NativeSpeakerVerifyResult
+  reset(): void
+}

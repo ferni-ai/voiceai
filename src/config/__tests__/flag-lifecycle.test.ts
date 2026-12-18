@@ -56,12 +56,11 @@ describe('flag lifecycle: the manifest', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('spreads the experiments that were already past 90 days, a few dates apart', () => {
+  it('has no remaining pre-2026-12-20 expired entries in the backfill', () => {
     const early = Object.values(FLAG_EXPIRY_BACKFILL)
       .map((b) => b.expires)
       .filter((e) => e < '2026-12-20');
-    expect(early.length).toBeGreaterThan(0);
-    expect(new Set(early).size).toBe(early.length);
+    expect(early).toEqual([]);
   });
 });
 
@@ -208,32 +207,16 @@ describe('flag lifecycle: the backfill file', () => {
     expect(parsed.size).toBeGreaterThan(200);
   });
 
-  it('expires every group 90 days after firstSeen, except the 7 single flags already past 90 days', () => {
+  it('expires every group 90 days after firstSeen (all pre-backfill >90d flags resolved)', () => {
     // The Flag expiry check compares against the merge base, and main has no backfill yet, so
     // nothing else stops a hand edit from pushing a group out by years.
-    const PAST_90_ON_DAY_ONE = [
-      'GOOGLE_GENAI_USE_VERTEXAI',
-      'INTELLIGENCE_PUBSUB_ENABLED',
-      'PERSONA_VOICE',
-      'USE_RUNTIME',
-      'USE_SMART_CONTEXT_ROUTING',
-      'USE_SONATA_STT',
-      'VITEST',
-    ];
     const DAY_MS = 24 * 60 * 60 * 1000;
     const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
     const off90 = Object.entries(FLAG_EXPIRY_BACKFILL)
       .filter(([, b]) => days(b.firstSeen, b.expires) !== 90)
       .map(([name]) => name)
       .sort();
-    expect(off90).toEqual(PAST_90_ON_DAY_ONE);
-    const early = Object.entries(FLAG_EXPIRY_BACKFILL).filter(([n]) =>
-      PAST_90_ON_DAY_ONE.includes(n)
-    );
-    for (const [name, b] of early) {
-      expect(b.expires < '2026-12-20', name).toBe(true);
-      expect(days(b.firstSeen, b.expires), name).toBeGreaterThan(90);
-    }
+    expect(off90).toEqual([]);
   });
 });
 

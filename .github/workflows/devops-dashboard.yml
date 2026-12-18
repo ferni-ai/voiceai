@@ -5,8 +5,8 @@ name: DevOps Dashboard
 
 on:
   schedule:
-    # Run daily at 6 AM UTC
-    - cron: '0 6 * * *'
+    # Run daily at 06:11 UTC (staggered off 06:00 peak)
+    - cron: '11 6 * * *'
   workflow_dispatch:
     inputs:
       publish:
@@ -14,11 +14,6 @@ on:
         required: false
         default: false
         type: boolean
-  # Also run when CI metrics workflow completes
-  workflow_run:
-    workflows: ["CI Metrics Collection"]
-    types:
-      - completed
 
 permissions:
   contents: read
