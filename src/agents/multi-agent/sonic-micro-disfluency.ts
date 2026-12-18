@@ -26,7 +26,7 @@ const MAX_SESSIONS = 256;
 const MAX_LAUGHS_PER_SESSION = 3;
 const LAUGH_COOLDOWN_TURNS = 2;
 const FILLED_COOLDOWN_TURNS = 2;
-const REPAIR_COOLDOWN_TURNS = 3;
+const REPAIR_COOLDOWN_TURNS = 2;
 const TARGET_FILLED_PER_100W = 2.8;
 
 const HEAVY_OR_CRISIS_RE =
@@ -162,13 +162,14 @@ function maybeThinkingBeat({ leadSpace, trimmed, state }: TextureInput): string 
 
 function maybeSelfRepair({ leadSpace, trimmed, state }: TextureInput): string | null {
   const eligible =
-    state.turns >= 3 &&
+    state.turns >= 2 &&
     state.turns - state.lastRepairTurn >= REPAIR_COOLDOWN_TURNS &&
-    !ALREADY_REPAIR_RE.test(trimmed) &&
-    !REACTION_OPENER_RE.test(trimmed);
+    !ALREADY_REPAIR_RE.test(trimmed);
   if (!eligible) return null;
   state.repairCount += 1;
   state.lastRepairTurn = state.turns;
+  const match = REACTION_OPENER_RE.exec(trimmed);
+  if (match) return `${leadSpace}${match[1]}, I mean, ${lowerContinuation(match[3])}`;
   return `${leadSpace}I mean, ${lowerContinuation(trimmed)}`;
 }
 

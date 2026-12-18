@@ -319,6 +319,22 @@ async function holdFirstAudio(
   }
 }
 
+const FAST_COMPLETE_SENTENCE_RE = /[.!]["')\]]*\s*$/;
+const FAST_SETUP_TAIL_RE =
+  /(?:this morning|last night|onto my \w+|all day|just now|a second ago|yesterday|have to tell you|gotta tell you|guess what happened|wait till you hear)[.!?"')\]]*\s*$/i;
+
+function canReleaseCompleteFastSentence(
+  words: string,
+  stopToCommitMs: number | null,
+  env: Env = process.env
+): boolean {
+  if (!flagOn('FAST_LANE_ZERO_TOOLS', env)) return false;
+  const clean = words.trim();
+  if (!clean || stopToCommitMs === null || stopToCommitMs < 550) return false;
+  if (!FAST_COMPLETE_SENTENCE_RE.test(clean) || FAST_SETUP_TAIL_RE.test(clean)) return false;
+  return clean.split(/\s+/).length >= 4;
+}
+
 /** At the commit: hold this turn's reply if ink hesitated (or live Multimodal EOT says hold). */
 function onCommit(
   st: HoldState,
@@ -342,7 +358,11 @@ function onCommit(
     (hint
       ? hint.action === 'hold_turn' && (eotSilenceMs ?? 0) > 0
       : hesitantCommit(st.words, leadMs, cfg));
-  const vapReleased = hesitant && !hint && acousticTurnComplete?.() === true;
+  const stopToCommitMs = stop === undefined ? null : now - stop;
+  const vapReleased =
+    hesitant &&
+    !hint &&
+    (acousticTurnComplete?.() === true || canReleaseCompleteFastSentence(st.words, stopToCommitMs));
   const hold = hesitant && !vapReleased;
   st.armed =
     hold && stop !== undefined
@@ -353,7 +373,6 @@ function onCommit(
           ...(eotSilenceMs !== undefined && { eotSilenceMs }),
         }
       : null;
-  const stopToCommitMs = stop === undefined ? null : now - stop;
   log.info(
     {
       sessionId,

@@ -113,12 +113,12 @@ export function fastYieldMinWords(
  *   inter-word pauses up to `MULTI_BURST_MAX_GAP_MS` (440 ms) and yield as soon as Burst 2
  *   reaches `SECOND_BURST_MIN_MS` (100 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (320 ms).
  */
-const SINGLE_BURST_CONFIRM_MS = 600;
+const SINGLE_BURST_CONFIRM_MS = 660;
 const FIRST_BURST_MIN_MS = 140;
-const MULTI_BURST_MIN_GAP_MS = 60;
+const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
 const SECOND_BURST_MIN_MS = 60;
-const MULTI_BURST_VOICED_MS = 260;
+const MULTI_BURST_VOICED_MS = 380;
 
 interface FastYieldAcousticVerdict {
   readonly shouldYield: boolean;

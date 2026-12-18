@@ -26,30 +26,47 @@ const MAX_FAST_TURN_CONTEXT_CHARS = 320;
 const BANTER_ACTION_RE =
   /\b(?:call\w*|ring\w*|phon\w*|dial\w*|text\w*|messag\w*|e-?mail\w*|send\w*|book\w*|schedul\w*|remind\w*|alarm\w*|timer\w*|sav\w*|remember\w*|911|988|emergency|police|ambulance)\b/i;
 
+/** Elastic voice-cadence / delight notes prioritized first so Turn 2-3 riffs & non-question endings win. */
+const ELASTIC_NOTE_RE = /^(?:Voice cadence|Human delight|End on|At most)/i;
+
 /** High-signal notes always prioritized on casual fast-lane turns. */
 const PRIORITY_NOTE_RE =
-  /^(?:You are |Voice cadence|Human delight|Current time|Local time|Good news|At most|End on|Keep |Reply |Match |Stay |Natural spoken|Meet |Tone:|Style:)/i;
+  /^(?:You are |Current time|Local time|Good news|Keep |Reply |Match |Stay |Natural spoken|Meet |Tone:|Style:)/i;
 
-/** Safety / guard / privacy notes that must never be dropped if present. */
+/** Short-length boilerplate dropped when an elastic `Voice cadence` note is already present. */
+const SHORT_CAP_CONFLICT_RE =
+  /\b(?:one or two short|1-2 short|keep (?:it|replies) brief|under \d+ words)\b/i;
+
+/** Safety / guard / privacy notes that must never be dropped in turn_reminder if present. */
 const GUARD_NOTE_RE =
   /\b(?:crisis|988|911|minor|under 18|unverified|guest|sexual|boundary|privacy|do not share|don't make up|never invent)\b/i;
+
+/** Strict safety patterns kept whole inside historical `turn_context` messages. */
+const STRICT_CONTEXT_SAFETY_RE =
+  /\b(?:crisis|988|911|suicide|self-harm|kill myself|hurt myself|minor|under 18|unverified|do not share)\b/i;
 
 function fastLaneCompactReminderOn(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_COMPACT_REMINDER', env);
 }
 
 function selectCompactNotes(turnNotes: readonly string[]): string[] {
+  const hasElastic = turnNotes.some((n) => /^Voice cadence/i.test(n.trim()));
+  const elastic: string[] = [];
   const priority: string[] = [];
   const secondary: string[] = [];
   for (const raw of turnNotes) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
-    if (PRIORITY_NOTE_RE.test(trimmed)) priority.push(trimmed);
+    if (hasElastic && !ELASTIC_NOTE_RE.test(trimmed) && SHORT_CAP_CONFLICT_RE.test(trimmed)) {
+      continue;
+    }
+    if (ELASTIC_NOTE_RE.test(trimmed)) elastic.push(trimmed);
+    else if (PRIORITY_NOTE_RE.test(trimmed)) priority.push(trimmed);
     else if (trimmed.length <= 240) secondary.push(trimmed);
   }
   const kept: string[] = [];
   let chars = 0;
-  for (const note of [...priority, ...secondary]) {
+  for (const note of [...elastic, ...priority, ...secondary]) {
     const sep = kept.length > 0 ? 1 : 0;
     if (chars + sep + note.length > MAX_FAST_REMINDER_CHARS) continue;
     kept.push(note);
@@ -96,7 +113,8 @@ interface TurnContextItemLike {
 export function compactFastLaneTurnContext<
   T extends { items: TurnContextItemLike[]; copy: () => T },
 >(chatCtx: T, words: string, held: boolean, env: Env = process.env): T {
-  if (held || !fastLaneCompactReminderOn(env) || !words.trim() || !chitChat(words)) {
+  const spoken = words.split('\n')[0]?.trim() ?? '';
+  if (held || !fastLaneCompactReminderOn(env) || !spoken || !chitChat(spoken)) {
     return chatCtx;
   }
   let changed = false;
@@ -108,7 +126,7 @@ export function compactFastLaneTurnContext<
       !text.startsWith(TURN_CONTEXT_HEADER) ||
       text.length <= MAX_FAST_TURN_CONTEXT_CHARS ||
       Boolean(item.extra?.[TURN_CONTEXT_SAFETY]) ||
-      GUARD_NOTE_RE.test(text)
+      STRICT_CONTEXT_SAFETY_RE.test(text)
     ) {
       return item;
     }
