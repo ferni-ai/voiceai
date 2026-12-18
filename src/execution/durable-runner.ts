@@ -209,10 +209,13 @@ export class DurableWorkflowRunner {
     const due = await this.persistence.listDueRuns(this.now().toISOString(), limit);
     const results: SagaExecutionResult[] = [];
     for (const run of due) {
+      const handlers = resolveHandlers(run);
+      // Skip runs whose step handlers this process cannot supply rather than failing them with HANDLER_MISSING.
+      if (Object.keys(handlers).length === 0) continue;
       const result = await this.resumeRun({
         userId: run.userId,
         runId: run.runId,
-        handlers: resolveHandlers(run),
+        handlers,
       });
       results.push(result);
     }
