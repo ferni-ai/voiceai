@@ -4,7 +4,7 @@
  *
  * 🎨 AUTO-GENERATED FROM design-system/tokens/
  * Do not edit directly - run: pnpm tokens:sync
- * Generated: 2026-12-16T14:27:42.268Z
+ * Generated: 2026-12-18T22:44:58.214Z
  */
 
 :root {
@@ -659,7 +659,7 @@
     --shadow-raised: 0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
     --shadow-overlay: 0 16px 32px rgba(0, 0, 0, 0.25), 0 8px 16px rgba(0, 0, 0, 0.2);
 
-    /* Persona Text Colors - WCAG AA on dark backgrounds */
+    /* Persona Text Colors - WCAG AA on light and dark backgrounds */
     --color-ferni-text: #a5c99a;
     --color-jack-text: #d4c4a8;
     --color-peter-text: #8bc4cf;
@@ -738,7 +738,7 @@
   --shadow-raised: 0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
   --shadow-overlay: 0 16px 32px rgba(0, 0, 0, 0.25), 0 8px 16px rgba(0, 0, 0, 0.2);
 
-  /* Persona Text Colors - WCAG AA on dark backgrounds */
+  /* Persona Text Colors - WCAG AA on light and dark backgrounds */
   --color-ferni-text: #a5c99a;
   --color-jack-text: #d4c4a8;
   --color-peter-text: #8bc4cf;

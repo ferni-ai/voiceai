@@ -236,7 +236,8 @@ function generateColorVars(colors) {
     lines.push(`  --color-${shortId}: ${persona.primary};`);
     lines.push(`  --color-${shortId}-secondary: ${persona.secondary};`);
     lines.push(`  --color-${shortId}-glow: ${persona.glow};`);
-    // Theme-aware text color: textOnLight is the AA shade where a primary is too faint
+    // Theme-aware text color: textOnLight is the AA shade where a primary is too
+    // faint; semantic-colors.json personaRoles.text.light names the same keys.
     lines.push(`  --color-${shortId}-text: ${persona.textOnLight || persona.primary};`);
     // Add subtle variant if present
     if (persona.subtle || persona.tint) {
