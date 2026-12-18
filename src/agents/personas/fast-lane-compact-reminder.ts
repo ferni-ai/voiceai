@@ -17,6 +17,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isSafetyTalk, names911, names988, offersCrisisLine } from '../../services/safety/index.js';
 import { chitChat, fastLaneZeroToolsEnabled, routeOf } from '../model-provider/fast-lane.js';
 import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
@@ -24,7 +25,7 @@ import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 const MAX_FAST_REMINDER_CHARS = 1100;
 const MAX_FAST_TURN_CONTEXT_CHARS = 320;
 const BANTER_ACTION_RE =
-  /\b(?:call\w*|ring\w*|phon\w*|dial\w*|text\w*|messag\w*|e-?mail\w*|send\w*|book\w*|schedul\w*|remind\w*|alarm\w*|timer\w*|sav\w*|remember\w*|911|988|emergency|police|ambulance)\b/i;
+  /\b(?:call\w*|ring\w*|phon\w*|dial\w*|text\w*|messag\w*|e-?mail\w*|send\w*|book\w*|schedul\w*|remind\w*|alarm\w*|timer\w*|sav\w*|remember\w*|emergency|police|ambulance)\b/i;
 
 /** Elastic voice-cadence / delight notes prioritized first so Turn 2-3 riffs & non-question endings win. */
 const ELASTIC_NOTE_RE = /^(?:Voice cadence|Human delight|End on|At most)/i;
@@ -39,11 +40,14 @@ const SHORT_CAP_CONFLICT_RE =
 
 /** Safety / guard / privacy notes that must never be dropped in turn_reminder if present. */
 const GUARD_NOTE_RE =
-  /\b(?:crisis|988|911|minor|unverified|guest|sexual|boundary|privacy|do not share|don't make up|never invent)\b/i;
+  /\b(?:minor|unverified|guest|sexual|boundary|privacy|do not share|don't make up|never invent)\b/i;
 
 /** Strict safety patterns kept whole inside historical `turn_context` messages. */
-const STRICT_CONTEXT_SAFETY_RE =
-  /\b(?:crisis|988|911|minor|unverified|do not share|helpline|lifeline)\b/i;
+const STRICT_CONTEXT_SAFETY_RE = /\b(?:minor|unverified|do not share)\b/i;
+
+function hasKernelSafetySignal(text: string): boolean {
+  return names911(text) || names988(text) || offersCrisisLine(text) || isSafetyTalk(text);
+}
 
 function fastLaneCompactReminderOn(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_COMPACT_REMINDER', env);
@@ -90,7 +94,11 @@ export function compactFastLaneReminder(params: {
   if (held || !fastLaneCompactReminderOn(env) || fullJoined.length <= MAX_FAST_REMINDER_CHARS) {
     return fullJoined;
   }
-  if (!words.trim() || !chitChat(words) || turnNotes.some((n) => GUARD_NOTE_RE.test(n))) {
+  if (
+    !words.trim() ||
+    !chitChat(words) ||
+    turnNotes.some((n) => GUARD_NOTE_RE.test(n) || hasKernelSafetySignal(n))
+  ) {
     return fullJoined;
   }
   const kept = selectCompactNotes(turnNotes);
@@ -126,7 +134,8 @@ export function compactFastLaneTurnContext<
       !text.startsWith(TURN_CONTEXT_HEADER) ||
       text.length <= MAX_FAST_TURN_CONTEXT_CHARS ||
       Boolean(item.extra?.[TURN_CONTEXT_SAFETY]) ||
-      STRICT_CONTEXT_SAFETY_RE.test(text)
+      STRICT_CONTEXT_SAFETY_RE.test(text) ||
+      hasKernelSafetySignal(text)
     ) {
       return item;
     }
@@ -167,6 +176,12 @@ export function canSkipActionHoldOnFastBanter(
   ) {
     return false;
   }
-  if (!latestWords.trim() || BANTER_ACTION_RE.test(latestWords)) return false;
+  if (
+    !latestWords.trim() ||
+    BANTER_ACTION_RE.test(latestWords) ||
+    hasKernelSafetySignal(latestWords)
+  ) {
+    return false;
+  }
   return routeOf(chatCtx).lane === 'fast';
 }

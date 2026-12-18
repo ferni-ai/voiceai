@@ -12,6 +12,8 @@
  * @module speech/adaptive-ssml/emotional-pacing
  */
 
+import { scoreCrisisLanguage } from '../../services/safety/index.js';
+
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -58,8 +60,6 @@ const HEAVY_EMOTIONS = new Set([
   'terrified',
   'hopeless',
   'despair',
-  'suicidal',
-  'crisis',
 ]);
 
 const MODERATE_EMOTIONS = new Set([
@@ -85,7 +85,7 @@ const HEAVY_TOPIC_PATTERNS = [
   // Health crises
   /\b(diagnosed|surgery|hospitalized|miscarriage|accident)\b/i,
   // Mental health
-  /\b(depressed|suicidal|panic attack|breakdown|can't go on)\b/i,
+  /\b(depressed|panic attack|breakdown|can't go on)\b/i,
   // Abuse/trauma
   /\b(abuse|assault|trauma|ptsd|violated)\b/i,
 ];
@@ -149,7 +149,12 @@ export function applyEmotionalPacing(
 
   // Check message content for heavy topics
   if (!isHeavy && message) {
+    if (scoreCrisisLanguage(message).severity > 0) {
+      isHeavy = true;
+      reason = 'heavy topic detected';
+    }
     for (const pattern of HEAVY_TOPIC_PATTERNS) {
+      if (isHeavy) break;
       if (pattern.test(message)) {
         isHeavy = true;
         reason = 'heavy topic detected';
@@ -207,6 +212,9 @@ export function applyEmotionalPacing(
  */
 export function isHeavyContent(message: string, emotion?: string): boolean {
   if (emotion && HEAVY_EMOTIONS.has(emotion.toLowerCase())) {
+    return true;
+  }
+  if (scoreCrisisLanguage(message).severity > 0) {
     return true;
   }
   return HEAVY_TOPIC_PATTERNS.some((pattern) => pattern.test(message));
