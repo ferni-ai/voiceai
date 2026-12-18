@@ -37,7 +37,10 @@ import type { ConversationAnalysis } from '../../services/index.js';
 import { startLiveSuperhumanReads } from './live-superhuman-reads.js';
 
 // Phase 13: Commitment E2E (lazy loaded for performance)
-import type { CommitmentE2EResult, ProgressUpdateResult } from '../../services/superhuman/index.js';
+import type {
+  CommitmentE2EResult,
+  ProgressUpdateResult,
+} from '../../services/superhuman/commitment-keeper-e2e.js';
 import type { PersonaId } from '../../memory/cross-persona/index.js';
 import { activePersonaIdOn } from '../../services/session/active-persona.js';
 
