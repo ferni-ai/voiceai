@@ -281,7 +281,7 @@ export async function connectToVoiceEvents(userId: string): Promise<void> {
     wsConnection.onmessage = handleMessage;
 
     wsConnection.onerror = (error) => {
-      log.warn({ error: String(error) }, 'Voice events WebSocket error');
+      log.warn({ type: error.type }, 'Voice events WebSocket error');
     };
 
     wsConnection.onclose = (event) => {
@@ -322,7 +322,7 @@ export function disconnectFromVoiceEvents(): void {
 // SSE + POLLING (Firebase Hosting fallback)
 // ============================================================================
 
-function startSSE(userId: string): boolean {
+function _startSSE(userId: string): boolean {
   if (typeof EventSource === 'undefined') {
     return false;
   }
@@ -353,7 +353,7 @@ function startSSE(userId: string): boolean {
 
     eventSource.addEventListener('user_event', (event) => {
       try {
-        const message = JSON.parse((event as MessageEvent).data) as UserEvent;
+        const message = JSON.parse((event).data) as UserEvent;
         processVoiceUserEvent(message);
       } catch (err) {
         log.warn({ error: String(err) }, 'Failed to parse SSE user_event');

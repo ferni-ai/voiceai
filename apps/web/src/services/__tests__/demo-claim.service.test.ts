@@ -39,7 +39,7 @@ describe('checkAndClaimDemoSession', () => {
     expect(url).toBe('/demo-claim');
     const headers = init.headers as Record<string, string>;
     expect(headers['Authorization']).toBe('Bearer id-token-abc');
-    expect(JSON.parse(String(init.body))).toEqual({ claim_token: 'claim-123' });
+    expect(JSON.parse(init.body as string)).toEqual({ claim_token: 'claim-123' });
   });
 
   it('does not call the server before the user is signed in', async () => {

@@ -223,8 +223,8 @@
       const context = {
         hour: new Date().getHours(),
         referrer: document.referrer || undefined,
-        isReturning: parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) > 1,
-        visitCount: parseInt(localStorage.getItem('ferni_visit_count') || '1', 10),
+        isReturning: window.FerniVisits?.isReturning() ?? false,
+        visitCount: window.FerniVisits?.count() ?? 1,
         device:
           window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop',
         sentiment: window.FerniSentience?.sentiment?.() || 0.5,
