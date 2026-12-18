@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildFrontierTurnDirective } from '../../cognitive-loop/index.js';
 import { runLongitudinalBehavioralEval } from '../longitudinal-harness.js';
 import { handleFrontierEvalRoutes } from '../../../servers/api/routes/frontier-evals.js';
 
@@ -38,7 +39,7 @@ function makeMockRes(): { res: ServerResponse; status: () => number; body: () =>
   return { res, status: () => code, body: () => payload };
 }
 
-describe('Frontier 2027 Longitudinal Better-Than-Human Eval Harness', () => {
+describe('Frontier 2027 Longitudinal Behavioral Eval Harness (wired to production modules)', () => {
   const originalFlag = process.env.FRONTIER_LONGITUDINAL_EVAL;
 
   afterEach(() => {
@@ -49,7 +50,7 @@ describe('Frontier 2027 Longitudinal Better-Than-Human Eval Harness', () => {
     }
   });
 
-  it('demonstrates clear 30-day behavioral wins across all four personas', () => {
+  it('demonstrates 30-day behavioral wins using live cognitive-loop and prospective-wisdom modules', () => {
     const result = runLongitudinalBehavioralEval({ horizonDays: 30, seed: 20270101 });
     expect(result.horizonDays).toBe(30);
     expect(result.personas).toHaveLength(4);
@@ -72,13 +73,61 @@ describe('Frontier 2027 Longitudinal Better-Than-Human Eval Harness', () => {
     }
   });
 
+  it('reports losses (overallWinRate = 0) when production restraint and rule matching regress', () => {
+    const degraded = runLongitudinalBehavioralEval({
+      horizonDays: 30,
+      seed: 20270101,
+      directiveRunner: () => ({
+        selectedStyle: 'direct_reframe',
+        restraintActive: false,
+        overloadScore: 0,
+        matchedPlaybooks: [],
+        matchedIntentions: [],
+        matchedDecisionRules: [],
+        promptDirective: 'Static degraded directive.',
+      }),
+    });
+    expect(degraded.aggregate.overallWinRate).toBe(0);
+    expect(degraded.aggregate.meanFalseNudgeReductionPct).toBe(0);
+    expect(degraded.aggregate.meanRegretPreventionRate).toBe(0);
+    expect(degraded.aggregate.meanCoachingUpliftDelta).toBe(0);
+    for (const report of degraded.personas) {
+      expect(report.frontierWon).toBe(false);
+    }
+
+    // Single-concern production mutant: disabling ONLY restraintActive in buildFrontierTurnDirective
+    // immediately causes falseNudgeReductionPct -> 0 and flips overallWinRate from 1 -> 0.
+    const noRestraintMutant = runLongitudinalBehavioralEval({
+      horizonDays: 30,
+      seed: 20270101,
+      directiveRunner: (state, cue) => ({
+        ...buildFrontierTurnDirective(state, cue),
+        restraintActive: false,
+      }),
+    });
+    expect(noRestraintMutant.aggregate.meanFalseNudgeReductionPct).toBe(0);
+    expect(noRestraintMutant.aggregate.overallWinRate).toBe(0);
+
+    // Single-concern production mutant: dropping ONLY matchedDecisionRules drops regretPreventionRate -> 0.
+    const noRulesMutant = runLongitudinalBehavioralEval({
+      horizonDays: 30,
+      seed: 20270101,
+      directiveRunner: (state, cue) => ({
+        ...buildFrontierTurnDirective(state, cue),
+        matchedDecisionRules: [],
+      }),
+    });
+    expect(noRulesMutant.aggregate.meanRegretPreventionRate).toBe(0);
+    expect(noRulesMutant.aggregate.overallWinRate).toBe(0);
+  });
+
   it('is 100% deterministic for identical seed and options', () => {
     const first = runLongitudinalBehavioralEval({ horizonDays: 30, seed: 424242 });
     const second = runLongitudinalBehavioralEval({ horizonDays: 30, seed: 424242 });
     expect(first).toEqual(second);
   });
 
-  it('preserves byte-identical flag-off parity and validates flag-on requests', async () => {
+  it('preserves byte-identical flag-off parity and validates flag-on requests including literal null', async () => {
     delete process.env.FRONTIER_LONGITUDINAL_EVAL;
     const offReq = makeMockReq('POST', { horizonDays: 30 });
     const offRes = makeMockRes();
