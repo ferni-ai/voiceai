@@ -27,6 +27,7 @@ interface ImportMetaEnv {
   readonly VITE_REPLY_TONE?: string;
   readonly VITE_SOUND_DIRECTOR?: string;
   readonly VITE_SIDEKICK_ACTING?: string;
+  readonly VITE_READABLE_CAPS?: string;
   /** "true" starts the seeds economy, toast and display (config/seeds-flag.ts). Off: seeds are cut. */
   readonly VITE_SEEDS?: string;
   /** "true" shows Cancel and Reschedule in When I'll Reach Out (config/reach-out-actions-flag.ts). */

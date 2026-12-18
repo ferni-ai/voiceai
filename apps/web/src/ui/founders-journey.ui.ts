@@ -59,7 +59,7 @@ let _styleElement: HTMLStyleElement | null = null;
 // ============================================================================
 
 let overlay: HTMLElement | null = null;
-let activeSection: SectionType = 'vision';
+let _activeSection: SectionType = 'vision';
 let previouslyFocusedElement: HTMLElement | null = null;
 let currentStoryIndex = 0;
 let storiesCarouselInterval: ReturnType<typeof setInterval> | null = null;
@@ -277,7 +277,7 @@ function createOverlay(): HTMLElement {
   // Tab navigation
   container.querySelectorAll('.founders-journey-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      const section = (tab as HTMLElement).dataset.section as typeof activeSection;
+      const section = (tab as HTMLElement).dataset.section as SectionType;
       if (section) switchSection(container, section);
     });
   });
@@ -296,8 +296,8 @@ function createOverlay(): HTMLElement {
   return container;
 }
 
-function switchSection(container: HTMLElement, section: typeof activeSection): void {
-  activeSection = section;
+function switchSection(container: HTMLElement, section: SectionType): void {
+  _activeSection = section;
 
   // Update tab states
   container.querySelectorAll('.founders-journey-tab').forEach((tab) => {
@@ -315,7 +315,7 @@ function switchSection(container: HTMLElement, section: typeof activeSection): v
   }
 }
 
-function getSectionContent(section: typeof activeSection): string {
+function getSectionContent(section: SectionType): string {
   switch (section) {
     case 'vision':
       return renderVisionSection();
@@ -332,7 +332,7 @@ function getSectionContent(section: typeof activeSection): string {
   }
 }
 
-function attachSectionListeners(container: HTMLElement, section: typeof activeSection): void {
+function attachSectionListeners(container: HTMLElement, section: SectionType): void {
   if (section === 'future') {
     // Roadmap feature cards
     container.querySelectorAll('[data-feature-id]').forEach((card) => {

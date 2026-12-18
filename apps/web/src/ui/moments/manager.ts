@@ -21,9 +21,6 @@ import { createTimeoutTracker } from '../../utils/tracked-timeout.js';
 import {
   MOMENT_DURATIONS,
   HAPTIC_MAP,
-  WHISPER_ANIMATION,
-  NOTICE_ANIMATION,
-  MILESTONE_ANIMATION,
 } from './constants.js';
 import { injectMomentStyles, removeMomentStyles } from './styles.js';
 import {
@@ -50,7 +47,6 @@ import type {
   MilestoneType,
   MomentEvents,
   MomentEventListener,
-  HapticPattern,
 } from './types.js';
 
 const log = createLogger('MomentsManager');
@@ -72,7 +68,7 @@ class MomentsManager {
   private queue: Array<{ id: string; config: WhisperConfig | NoticeConfig }> = [];
   private idCounter = 0;
   private haptics = getHapticsService();
-  private listeners: Map<string, Set<Function>> = new Map();
+  private listeners: Map<string, Set<(payload: never) => void>> = new Map();
   private initialized = false;
 
   // ==========================================================================
@@ -155,7 +151,7 @@ class MomentsManager {
     regionFor(this.regions, config).appendChild(element);
 
     // Play haptic
-    const hapticKey = `whisper:${type}` as keyof typeof HAPTIC_MAP;
+    const hapticKey = `whisper:${type}`;
     this.playHaptic(HAPTIC_MAP[hapticKey] ?? 'softTap');
 
     // Animate in
@@ -302,7 +298,7 @@ class MomentsManager {
     this.triggerAvatarPulse();
 
     // Play haptic
-    const hapticKey = `notice:${type}` as keyof typeof HAPTIC_MAP;
+    const hapticKey = `notice:${type}`;
     this.playHaptic(HAPTIC_MAP[hapticKey] ?? 'notification');
 
     // Animate in
@@ -647,11 +643,12 @@ class MomentsManager {
     if (!this.listeners.has(event)) {
       this.listeners.set(event, new Set());
     }
-    this.listeners.get(event)!.add(listener);
+    const fn = listener as (payload: never) => void;
+    this.listeners.get(event)!.add(fn);
 
     // Return unsubscribe function
     return () => {
-      this.listeners.get(event)?.delete(listener);
+      this.listeners.get(event)?.delete(fn);
     };
   }
 
@@ -689,7 +686,7 @@ class MomentsManager {
     }
   }
 
-  private playHaptic(pattern: HapticPattern | string): void {
+  private playHaptic(pattern: string): void {
     try {
       this.haptics.play(pattern);
     } catch (error) {
