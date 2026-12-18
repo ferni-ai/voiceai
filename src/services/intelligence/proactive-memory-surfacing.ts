@@ -14,6 +14,7 @@
  */
 
 import type { ExplainedMemory, MemoryItem, ReferenceStyle } from '../../memory/interfaces/index.js';
+import { loadFrontierMemoryBoosts } from './frontier-memory-reranker.js';
 import { getLearningEngine } from '../../memory/learning-engine.js';
 import { getMemoryGraph } from '../../memory/memory-graph.js';
 import { getNaturalReferenceGenerator } from '../../memory/natural-reference-generator.js';
@@ -26,9 +27,7 @@ import {
 
 const log = createLogger({ module: 'ProactiveMemorySurfacing' });
 
-// ============================================================================
 // TYPES
-// ============================================================================
 
 interface SurfacingContext {
   userId: string;
@@ -74,9 +73,7 @@ export interface SurfacingFeedback {
   followedUp?: boolean;
 }
 
-// ============================================================================
 // CONFIGURATION
-// ============================================================================
 
 interface SurfacingConfig {
   /** Minimum turns before proactive surfacing (default: 3) */
@@ -108,9 +105,7 @@ const DEFAULT_CONFIG: SurfacingConfig = {
   learningWeight: 0.1,
 };
 
-// ============================================================================
 // SESSION STATE
-// ============================================================================
 
 interface SessionState {
   surfaceCount: number;
@@ -398,30 +393,34 @@ Remember: Don't read this verbatim. Use it as inspiration for a natural callback
     context: SurfacingContext,
     memories: ExplainedMemory[]
   ): Promise<ExplainedMemory | null> {
-    // Get user learnings for personalized scoring
     const learnings = await this.learningEngine.getThresholds(context.userId);
     const sessionState = getSessionState(context.sessionId);
+    const seeds = [
+      ...(context.recentTopics ?? []),
+      ...(context.currentTopic ? [context.currentTopic] : []),
+      ...(context.personMentioned ? [context.personMentioned] : []),
+      ...Array.from(sessionState.surfacedMemoryIds),
+    ];
+    const frontierBoosts = await loadFrontierMemoryBoosts(
+      () => this.memoryGraph.getLinks(context.userId),
+      seeds,
+      memories
+    );
 
     let bestMemory: ExplainedMemory | null = null;
     let bestScore = 0;
 
     for (const explained of memories) {
-      // Skip already surfaced this session
-      if (sessionState.surfacedMemoryIds.has(explained.item.id)) {
-        continue;
-      }
-
-      // Calculate personalized score
+      if (sessionState.surfacedMemoryIds.has(explained.item.id)) continue;
       const baseScore =
         explained.connectionStrength === 'strong'
           ? 0.9
           : explained.connectionStrength === 'moderate'
             ? 0.6
             : 0.3;
-
-      // Apply learning modifier
       const learningModifier = learnings.minConfidence > 0.5 ? 1.2 : 1;
-      const finalScore = baseScore * learningModifier;
+      const finalScore =
+        baseScore * learningModifier * (frontierBoosts?.get(explained.item.id) ?? 1);
 
       if (finalScore > bestScore) {
         bestScore = finalScore;
