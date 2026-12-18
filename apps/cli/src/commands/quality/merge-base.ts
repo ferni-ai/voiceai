@@ -79,6 +79,15 @@ function queueBase(
 }
 
 /**
+ * QUALITY_BASE, when set on a local run: the base a verifier on a pinned main asks for.
+ * Undefined in GitHub Actions, where one variable must not be able to point every gate at HEAD.
+ * Gates with their own CI base (crisis-symbols, the allowlist ratchets) read just this.
+ */
+export function localBase(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.GITHUB_ACTIONS ? undefined : env.QUALITY_BASE?.trim() || undefined;
+}
+
+/**
  * The base commit a change is measured against (see the module comment). Throws when there is
  * none, or when fetching it takes longer than `fetchTimeoutMs`.
  */
@@ -87,8 +96,7 @@ export function resolveBase(
   env: NodeJS.ProcessEnv = process.env,
   { fetchTimeoutMs = 120_000 }: { fetchTimeoutMs?: number } = {}
 ): string {
-  // A local override only: in CI one variable must not be able to point every gate at HEAD.
-  let sha = env.GITHUB_ACTIONS ? undefined : env.QUALITY_BASE?.trim();
+  let sha = localBase(env);
   if (!sha && env.GITHUB_EVENT_PATH && existsSync(env.GITHUB_EVENT_PATH)) {
     const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) as {
       merge_group?: { base_ref?: string; head_sha?: string };
