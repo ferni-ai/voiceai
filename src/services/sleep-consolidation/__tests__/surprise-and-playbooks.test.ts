@@ -18,9 +18,14 @@ function makeReq(method: string, body: unknown): IncomingMessage {
 function makeRes(): { res: ServerResponse; status: () => number; body: () => unknown } {
   let code = 0;
   let text = '';
+  let sent = false;
   const res = {
+    get headersSent() {
+      return sent;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
+      sent = true;
       return res;
     },
     end(chunk?: string) {
@@ -163,5 +168,12 @@ describe('Frontier Sleep HTTP routes (flag-off parity and live execution)', () =
     );
     expect(sleepRes.status()).toBe(200);
     expect(sleepRes.body()).toMatchObject({ success: true, result: { replayedCount: 0 } });
+  });
+
+  it('returns 400 when a literal JSON null body is posted with flag on', async () => {
+    process.env.FRONTIER_SLEEP_PLAYBOOKS = 'on';
+    const nullRes = makeRes();
+    await handleFrontierSleepRoutes(makeReq('POST', null), nullRes.res, '/api/twin/surprise-gate');
+    expect(nullRes.status()).toBe(400);
   });
 });
