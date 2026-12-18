@@ -16,7 +16,12 @@ import {
   resolveBargeInConfirmMs,
   scalePcmWithRamp,
 } from './duplex-barge-in-flush.js';
-import { drainOutputQueueBeforeClear } from './duplex-fast-yield.js';
+import {
+  createFastYieldAcousticTracker,
+  drainOutputQueueBeforeClear,
+  duplexFastYieldOn,
+  evaluateAcousticYieldConfirm,
+} from './duplex-fast-yield.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 import {
@@ -227,19 +232,18 @@ export function createMicBargeInActuator(
   let quietAccumMs = 0;
   let ducked = false;
   let lastInterruptAt = -Infinity;
+  const tracker = createFastYieldAcousticTracker();
 
-  const setDuckTarget = (mode: 'clear' | 'ducked' | 'yield'): void => {
-    findDuplexMixerOutput(session.output?.audio)?.setOverlapTarget(mode);
+  const setDuck = (m: 'clear' | 'ducked' | 'yield'): void => {
+    findDuplexMixerOutput(session.output?.audio)?.setOverlapTarget(m);
   };
-
   const reset = (): void => {
-    speechAccumMs = 0;
-    quietAccumMs = 0;
-    if (ducked) {
-      ducked = false;
-      plane.setOverlapState('clear');
-      setDuckTarget('clear');
-    }
+    [speechAccumMs, quietAccumMs] = [0, 0];
+    tracker.reset();
+    if (!ducked) return;
+    ducked = false;
+    plane.setOverlapState('clear');
+    setDuck('clear');
   };
 
   return {
@@ -249,46 +253,39 @@ export function createMicBargeInActuator(
         reset();
         return 'clear';
       }
-
       if (!isPrimaryCallerSpeech(obs, plane)) {
-        quietAccumMs += obs.frameDurationMs;
-        if (quietAccumMs >= QUIET_RELEASE_MS) reset();
+        const expired = duplexFastYieldOn()
+          ? tracker.observeQuiet(obs.frameDurationMs)
+          : (quietAccumMs += obs.frameDurationMs) >= QUIET_RELEASE_MS;
+        if (expired) reset();
         return ducked ? 'ducked' : 'clear';
       }
-
       quietAccumMs = 0;
       speechAccumMs += obs.frameDurationMs;
       if (!ducked && speechAccumMs >= DUCK_ONSET_MS) {
         ducked = true;
         plane.setOverlapState('uncertain_overlap');
-        setDuckTarget('ducked');
+        setDuck('ducked');
       }
-
       const mixer = findDuplexMixerOutput(session.output?.audio);
       maybeApplyDeepDuck(mixer, ducked, speechAccumMs);
       const tuning = plane.telemetry.getCurrentTuning();
-      const confirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
-      const canInterrupt =
-        speechAccumMs >= confirmMs &&
-        obs.nowMs - lastInterruptAt >= INTERRUPT_COOLDOWN_MS &&
-        currentReplyInterruptible(session);
-      if (canInterrupt) {
-        lastInterruptAt = obs.nowMs;
-        speechAccumMs = 0;
-        ducked = false;
-        plane.setOverlapState('confirmed_interrupt');
-        setDuckTarget('yield');
-        const res = executeFastBargeInFlush(mixer, session);
-        if (res.interrupted) {
-          log.info(
-            { sessionId, confirmMs, flushed: res.flushed, route: tuning.route },
-            'DUPLEX_ACOUSTIC_BARGE_IN_YIELD'
-          );
-          return 'interrupted';
-        }
-      }
-
-      return ducked ? 'ducked' : 'clear';
+      const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
+      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning }); // prettier-ignore
+      if (
+        !v.shouldYield ||
+        obs.nowMs - lastInterruptAt < INTERRUPT_COOLDOWN_MS ||
+        !currentReplyInterruptible(session)
+      )
+        return ducked ? 'ducked' : 'clear';
+      [lastInterruptAt, speechAccumMs, ducked] = [obs.nowMs, 0, false];
+      tracker.reset();
+      plane.setOverlapState('confirmed_interrupt');
+      setDuck('yield');
+      const res = executeFastBargeInFlush(mixer, session);
+      if (!res.interrupted) return 'clear';
+      log.info({ sessionId, confirmMs: v.confirmMs, reason: v.reason, burstCount: v.burstCount, voicedMs: v.totalVoicedMs, flushed: res.flushed, route: tuning.route }, 'DUPLEX_ACOUSTIC_BARGE_IN_YIELD'); // prettier-ignore
+      return 'interrupted';
     },
   };
 }

@@ -26,7 +26,7 @@ import { withoutTag } from '../group-conversation/turn-label.js';
 import type { OverlapArbiterDecision, OverlapSignal } from '../../speech/turn-taking/index.js';
 import { createAcousticOverlapBridge } from './barge-in-acoustic.js';
 import type { SoftPause } from './barge-in-soft-pause.js';
-import { fastYieldMinWords } from './duplex-fast-yield.js';
+import { duplexFastYieldOn, fastYieldMinWords } from './duplex-fast-yield.js';
 
 /** Words that on their own signal "go on", not "stop". */
 const BACKCHANNEL_WORDS = new Set([
@@ -339,7 +339,11 @@ export function createBargeInFastPath(deps: {
     const after = graceEnd > windowEnd ? 'grace' : 'window';
     const ms = Math.min(cap, Math.max(windowEnd, graceEnd)) - Date.now();
     pending.timer = setTimer(
-      () => decide('resumed', { why: pending?.heard, after }),
+      () => {
+        if (duplexFastYieldOn() && callerSpeaking && pending?.heard === 'no-words')
+          decide('interrupted', { why: 'sustained-active' });
+        else decide('resumed', { why: pending?.heard, after });
+      },
       Math.max(0, ms)
     );
   };

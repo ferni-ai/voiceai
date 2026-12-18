@@ -104,3 +104,131 @@ export function fastYieldMinWords(
   if (EXPLICIT_INTERRUPT_CUES.has(first)) return 1;
   return Math.min(defaultMinWords, 2);
 }
+
+/**
+ * Two-rule acoustic barge-in physics for `DUPLEX_FAST_YIELD=on`:
+ * - Single-burst backchannels ("Mm-hmm" 460 ms, "Yeah" 420 ms, "Uh-huh" 552 ms) stay below
+ *   `SINGLE_BURST_CONFIRM_MS` (600 ms) and survive 100%.
+ * - Multi-burst floor takes ("Wait, [280 ms] sorry...", "No, [200 ms] hold on...") bridge
+ *   inter-word pauses up to `MULTI_BURST_MAX_GAP_MS` (440 ms) and yield as soon as Burst 2
+ *   reaches `SECOND_BURST_MIN_MS` (100 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (320 ms).
+ */
+const SINGLE_BURST_CONFIRM_MS = 600;
+const FIRST_BURST_MIN_MS = 180;
+const MULTI_BURST_MIN_GAP_MS = 60;
+const MULTI_BURST_MAX_GAP_MS = 440;
+const SECOND_BURST_MIN_MS = 100;
+const MULTI_BURST_VOICED_MS = 320;
+
+interface FastYieldAcousticVerdict {
+  readonly shouldYield: boolean;
+  readonly reason: 'multi_burst' | 'sustained' | 'none';
+  readonly burstCount: number;
+  readonly totalVoicedMs: number;
+  readonly confirmMs: number;
+}
+
+interface FastYieldAcousticTracker {
+  readonly reset: () => void;
+  readonly observeQuiet: (frameDurationMs: number) => boolean;
+  readonly observeSpeech: (
+    frameDurationMs: number,
+    tuning: { readonly bargeInMinSpeechMs: number; readonly route?: string }
+  ) => FastYieldAcousticVerdict;
+}
+
+/** Stateful multi-burst + sustained acoustic barge-in tracker for `createMicBargeInActuator`. */
+export function createFastYieldAcousticTracker(): FastYieldAcousticTracker {
+  let burstCount = 0;
+  let currentBurstMs = 0;
+  let totalVoicedMs = 0;
+  let quietGapMs = 0;
+  let inBurst = false;
+
+  const reset = (): void => {
+    burstCount = 0;
+    currentBurstMs = 0;
+    totalVoicedMs = 0;
+    quietGapMs = 0;
+    inBurst = false;
+  };
+
+  return {
+    reset,
+    observeQuiet(frameDurationMs: number): boolean {
+      quietGapMs += frameDurationMs;
+      if (inBurst && quietGapMs >= MULTI_BURST_MIN_GAP_MS) {
+        if (currentBurstMs >= FIRST_BURST_MIN_MS) burstCount += 1;
+        currentBurstMs = 0;
+        inBurst = false;
+      }
+      if (quietGapMs >= MULTI_BURST_MAX_GAP_MS) {
+        reset();
+        return true;
+      }
+      return false;
+    },
+    observeSpeech(frameDurationMs, tuning): FastYieldAcousticVerdict {
+      quietGapMs = 0;
+      inBurst = true;
+      currentBurstMs += frameDurationMs;
+      totalVoicedMs += frameDurationMs;
+
+      const confirmMs =
+        tuning.route === 'speakerphone'
+          ? Math.max(SINGLE_BURST_CONFIRM_MS, tuning.bargeInMinSpeechMs)
+          : SINGLE_BURST_CONFIRM_MS;
+
+      const multiBurstYield =
+        burstCount >= 1 &&
+        currentBurstMs >= SECOND_BURST_MIN_MS &&
+        totalVoicedMs >= MULTI_BURST_VOICED_MS;
+      if (multiBurstYield) {
+        return {
+          shouldYield: true,
+          reason: 'multi_burst',
+          burstCount: burstCount + 1,
+          totalVoicedMs,
+          confirmMs,
+        };
+      }
+      if (totalVoicedMs >= confirmMs) {
+        return {
+          shouldYield: true,
+          reason: 'sustained',
+          burstCount: Math.max(1, burstCount + 1),
+          totalVoicedMs,
+          confirmMs,
+        };
+      }
+      return {
+        shouldYield: false,
+        reason: 'none',
+        burstCount: burstCount + 1,
+        totalVoicedMs,
+        confirmMs,
+      };
+    },
+  };
+}
+
+/** Resolve acoustic yield confirmation for `createMicBargeInActuator` under `DUPLEX_FAST_YIELD`. */
+export function evaluateAcousticYieldConfirm(params: {
+  readonly tracker: FastYieldAcousticTracker;
+  readonly frameDurationMs: number;
+  readonly speechAccumMs: number;
+  readonly fallbackConfirmMs: number;
+  readonly tuning: { readonly bargeInMinSpeechMs: number; readonly route?: string };
+  readonly env?: Env;
+}): FastYieldAcousticVerdict {
+  if (duplexFastYieldOn(params.env)) {
+    return params.tracker.observeSpeech(params.frameDurationMs, params.tuning);
+  }
+  return {
+    shouldYield: params.speechAccumMs >= params.fallbackConfirmMs,
+    reason: 'sustained',
+    burstCount: 1,
+    totalVoicedMs: params.speechAccumMs,
+    confirmMs: params.fallbackConfirmMs,
+  };
+}

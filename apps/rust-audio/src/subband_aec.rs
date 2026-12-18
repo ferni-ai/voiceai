@@ -411,7 +411,8 @@ impl SubbandAec {
             }
         }
 
-        if best_corr >= 0.45 && best_lag >= 0 {
+        let mic_active = mic_mean > self.noise_floor_db + 6.0;
+        if mic_active && best_corr >= 0.55 && best_lag >= 0 {
             if (best_lag - self.candidate_lag).abs() <= 2 {
                 self.candidate_runs += 1;
             } else {
@@ -621,8 +622,12 @@ impl SubbandAec {
         } else if erle_db > 6.0 || (filter_trained && mean_coherence >= self.config.double_talk_threshold) {
             (0.22 * (1.0 - mean_coherence).max(0.05)).clamp(0.02, 0.22)
         } else {
-            // Unlocked or weak echo evidence -> conservative middle-high (fail open)
-            if self.lag_hops < 0 { 0.85 } else { 0.35 }
+            // Unlocked or zero echo-filter evidence -> fail open as genuine caller speech
+            if self.lag_hops < 0 || (!filter_trained && erle_db <= 3.0) {
+                0.85
+            } else {
+                0.35
+            }
         };
         self.p_genuine_smooth = 0.65 * self.p_genuine_smooth + 0.35 * p_instant;
 
@@ -917,5 +922,32 @@ mod tests {
         assert!(!res.would_suppress);
         assert!(res.p_genuine > 0.95);
         assert!((rms_i16(&res.cleaned_pcm) - rms_i16(&caller)).abs() < 0.01);
+    }
+
+    #[test]
+    fn fails_open_on_clean_headset_with_zero_echo() {
+        let mut aec = SubbandAec::new(SubbandAecConfig::default());
+        // Agent talks while headset caller is silent (no echo leaked into mic)
+        let silent = vec![0i16; 320];
+        for frame_idx in 0..80 {
+            let ref_frame = sine_i16(260.0, 0.5, 320, frame_idx * 320);
+            aec.push_reference_i16(&ref_frame, SAMPLE_RATE as u32);
+            aec.process_mic_i16(&silent);
+        }
+        // Caller interrupts cleanly while agent continues talking
+        let mut min_p = 1.0f32;
+        for frame_idx in 80..110 {
+            let offset = frame_idx * 320;
+            let ref_frame = sine_i16(260.0, 0.5, 320, offset);
+            let caller = sine_i16(880.0, 0.4, 320, offset);
+            aec.push_reference_i16(&ref_frame, SAMPLE_RATE as u32);
+            let res = aec.process_mic_i16(&caller);
+            assert!(!res.would_suppress, "Clean headset speech must never be suppressed");
+            min_p = min_p.min(res.p_genuine);
+        }
+        assert!(
+            min_p >= 0.75,
+            "Expected clean headset interruption to stay >= 0.75 p_genuine, got {min_p:.3}"
+        );
     }
 }
