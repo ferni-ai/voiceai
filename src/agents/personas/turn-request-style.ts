@@ -82,7 +82,14 @@ export function styleFor(
     },
     troubled
   );
-  const frontierHint = troubled?.crisisRisk ? '' : frontierTurnHint(session, said);
+  const frontierCareful = Boolean(
+    troubled?.crisisRisk ||
+    troubled?.supportFirst ||
+    troubled?.heavy ||
+    troubled?.careful ||
+    troubled?.trouble
+  );
+  const frontierHint = frontierTurnHint(session, said, { careful: frontierCareful });
   const finalText = frontierHint ? `${text} ${frontierHint}` : text;
   // At the moment the reply is asked for: what live mode would have had (shadow too).
   const understood = understandingStatusFor(session, said);

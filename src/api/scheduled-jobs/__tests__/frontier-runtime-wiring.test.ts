@@ -1,6 +1,12 @@
 import type { Firestore } from '@google-cloud/firestore';
-import { describe, expect, it } from 'vitest';
+import type { llm } from '@livekit/agents';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { frontierTurnHint } from '../../../agents/personas/frontier-turn-directive.js';
+import { styleFor } from '../../../agents/personas/turn-request-style.js';
+import { supportHeld } from '../../../agents/personas/turn-candor.js';
+import * as cognitiveLoop from '../../../services/cognitive-loop/index.js';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
+import { minorCareNote, resetMinorCare } from '../../../utils/minor-care.js';
 import { runNightlyFrontierConsolidation } from '../frontier-sleep-hook.js';
 
 function createMockFirestore(): { db: Firestore; store: Map<string, Record<string, unknown>> } {
@@ -25,9 +31,72 @@ function createMockFirestore(): { db: Firestore; store: Map<string, Record<strin
   return { db, store };
 }
 
+function makeChatCtx(userMessages: string[]): llm.ChatContext {
+  return {
+    items: userMessages.map((textContent) => ({
+      type: 'message',
+      role: 'user',
+      textContent,
+    })),
+  } as unknown as llm.ChatContext;
+}
+
+const SAMPLE_STATE = {
+  schemaVersion: 1 as const,
+  userId: 'user_voice_style',
+  updatedAtIso: '2026-12-18T00:00:00Z',
+  lastSleepRunIso: '2026-12-18T00:00:00Z',
+  slowBaseline: { energy: 0.6, stress: 0.4, cognitiveLoad: 0.4 },
+  fastState: { energy: 0.2, stress: 0.9, cognitiveLoad: 0.85 },
+  styleUplift: {
+    socratic_question: 0.4,
+    direct_reframe: 0.1,
+    micro_action: 0.2,
+    warm_validation: 0.1,
+    intentional_silence: 0.2,
+  },
+  playbooks: [
+    {
+      id: 'pb-sprint',
+      trigger: 'deadline sprint overwhelmed',
+      rule: 'Pick one essential item and defer the rest until tomorrow.',
+      confidence: 0.9,
+    },
+  ],
+  cautions: ['Do not add extra checklist items during high stress.'],
+  intentions: [],
+  decisionRules: [],
+  nextDayBrief: null,
+};
+
+async function flushMicrotasks(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 10);
+  });
+}
+
 describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () => {
-  it('returns empty string when FRONTIER_COGNITIVE_LOOP is off or turn is careful', () => {
-    const session = { userData: { userId: 'user_voice_1' } };
+  const prevEnv = {
+    FRONTIER_COGNITIVE_LOOP: process.env.FRONTIER_COGNITIVE_LOOP,
+    TURN_SHAPE: process.env.TURN_SHAPE,
+    CANDOR: process.env.CANDOR,
+    MINOR_CARE: process.env.MINOR_CARE,
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetCrisisCallRisk();
+    resetMinorCare();
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  it('returns empty string when FRONTIER_COGNITIVE_LOOP is off, careful, or minor-held', () => {
+    const session = {
+      userData: { userId: 'user_voice_1', services: { sessionId: 'sess-minor-1' } },
+    };
     expect(frontierTurnHint(session, 'Ready to plan my morning', undefined, {})).toBe('');
     expect(
       frontierTurnHint(
@@ -37,42 +106,37 @@ describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () =>
         { FRONTIER_COGNITIVE_LOOP: 'on' }
       )
     ).toBe('');
+
+    // Trigger real minor-care hold on the session and verify fail-closed suppression
+    minorCareNote('sess-minor-1', "I'm 14 years old and in middle school", {
+      careful: false,
+    });
+    expect(
+      frontierTurnHint(session, 'Help me plan my week', undefined, {
+        FRONTIER_COGNITIVE_LOOP: 'on',
+        MINOR_CARE: 'on',
+      })
+    ).toBe('');
+    expect(
+      frontierTurnHint(
+        { userData: { userId: 'user_voice_1', minorHeld: true } },
+        'Help me plan my week',
+        undefined,
+        { FRONTIER_COGNITIVE_LOOP: 'on' }
+      )
+    ).toBe('');
   });
 
-  it('preloads cognitive state non-blockingly on turn 1 and emits live directive on turn 2', async () => {
+  it('preloads cognitive state non-blockingly on turn 1, emits on turn 2, and caches preload failure', async () => {
     const { db, store } = createMockFirestore();
     store.set('bogle_users/user_voice_2/frontier_cognitive/state', {
-      schemaVersion: 1,
+      ...SAMPLE_STATE,
       userId: 'user_voice_2',
-      updatedAtIso: '2026-12-18T00:00:00Z',
-      lastSleepRunIso: '2026-12-18T00:00:00Z',
-      slowBaseline: { energy: 0.6, stress: 0.4, cognitiveLoad: 0.4 },
-      fastState: { energy: 0.2, stress: 0.9, cognitiveLoad: 0.85 },
-      styleUplift: {
-        socratic_question: 0.4,
-        direct_reframe: 0.1,
-        micro_action: 0.2,
-        warm_validation: 0.1,
-        intentional_silence: 0.2,
-      },
-      playbooks: [
-        {
-          id: 'pb-sprint',
-          trigger: 'deadline sprint overwhelmed',
-          rule: 'Pick one essential item and defer the rest until tomorrow.',
-          confidence: 0.9,
-        },
-      ],
-      cautions: ['Do not add extra checklist items during high stress.'],
-      intentions: [],
-      decisionRules: [],
-      nextDayBrief: null,
     });
 
     const session = { userData: { userId: 'user_voice_2' } };
     const env = { FRONTIER_COGNITIVE_LOOP: 'on' };
 
-    // Turn 1 starts preload and never blocks the live voice response
     expect(
       frontierTurnHint(
         session,
@@ -82,12 +146,8 @@ describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () =>
       )
     ).toBe('');
 
-    // Allow preload microtasks to settle
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    await flushMicrotasks();
 
-    // Turn 2 synchronously emits the restraint + playbook directive
     const hint = frontierTurnHint(
       session,
       'This deadline sprint is still overwhelming',
@@ -96,6 +156,78 @@ describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () =>
     );
     expect(hint).toContain('Protect their bandwidth');
     expect(hint).toContain('Pick one essential item');
+
+    // Failed preload caches failure instead of retrying Firestore on every turn
+    const failSpy = vi
+      .spyOn(cognitiveLoop, 'loadUserCognitiveState')
+      .mockRejectedValue(new Error('firestore unavailable'));
+    const failingSession = { userData: { userId: 'user_voice_fail' } };
+    expect(frontierTurnHint(failingSession, 'First turn', undefined, env)).toBe('');
+    await flushMicrotasks();
+    expect(frontierTurnHint(failingSession, 'Second turn', undefined, env)).toBe('');
+    expect(failSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires frontierTurnHint through styleFor with byte-identical off parity and drops on crisis, support, heavy, and minor holds', async () => {
+    vi.spyOn(cognitiveLoop, 'loadUserCognitiveState').mockResolvedValue(SAMPLE_STATE);
+    process.env.TURN_SHAPE = 'on';
+    process.env.CANDOR = 'on';
+    process.env.MINOR_CARE = 'on';
+
+    const ctx = makeChatCtx(['This deadline sprint is still overwhelming for me']);
+    const offSession = {
+      userData: { userId: 'user_voice_style', services: { sessionId: 's-off' } },
+    };
+    delete process.env.FRONTIER_COGNITIVE_LOOP;
+    const baselineOff = styleFor(ctx, offSession, true);
+
+    process.env.FRONTIER_COGNITIVE_LOOP = 'on';
+    const onSession = { userData: { userId: 'user_voice_style', services: { sessionId: 's-on' } } };
+    // Turn 1 starts preload
+    styleFor(ctx, onSession, true);
+    await flushMicrotasks();
+    // Turn 2 appends frontier hint
+    const withHint = styleFor(ctx, onSession, true);
+    expect(withHint.text).toContain('Protect their bandwidth');
+    expect(withHint.text).toContain('Pick one essential item');
+
+    // Flag off remains byte-identical on the same loaded session
+    delete process.env.FRONTIER_COGNITIVE_LOOP;
+    const afterOff = styleFor(ctx, offSession, true);
+    expect(afterOff.text).toBe(baselineOff.text);
+    expect(afterOff.text).not.toContain('Protect their bandwidth');
+
+    // Re-enable flag and prove every safety/care hold drops the hint inside styleFor
+    process.env.FRONTIER_COGNITIVE_LOOP = 'on';
+
+    // 1. Crisis risk hold on call
+    noteCrisisRisk('s-on');
+    const crisisRes = styleFor(ctx, onSession, true);
+    expect(crisisRes.text).not.toContain('Protect their bandwidth');
+    resetCrisisCallRisk();
+
+    // 2. Heavy moment (grief / hard news in recent turns)
+    const heavyCtx = makeChatCtx([
+      'My dad died last week and I am trying to keep going',
+      'This deadline sprint is still overwhelming for me',
+    ]);
+    const heavyRes = styleFor(heavyCtx, onSession, true);
+    expect(heavyRes.text).not.toContain('Protect their bandwidth');
+
+    // 3. Support hold (CANDOR supportFirst)
+    const supportSession = {
+      userData: { userId: 'user_voice_style', services: { sessionId: 's-support' } },
+    };
+    styleFor(ctx, supportSession, true);
+    await flushMicrotasks();
+    supportHeld(supportSession, 'my dad is in the hospital', true);
+    const supportRes = styleFor(ctx, supportSession, true);
+    expect(supportRes.text).not.toContain('Protect their bandwidth');
+
+    // 4. Minor-held session
+    minorCareNote('s-on', "I'm 15 years old and in high school", { careful: false });
+    const minorRes = styleFor(ctx, onSession, true);
+    expect(minorRes.text).not.toContain('Protect their bandwidth');
   });
 
   it('skips overnight consolidation when flag is off or user is minor-held', async () => {
