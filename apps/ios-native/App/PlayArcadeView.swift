@@ -18,6 +18,7 @@ struct PlayArcadeView: View {
     var onDismissSheet: (() -> Void)? = nil
 
     @State private var store: PlayArcadeStore?
+    @State private var coachingStore: FrontierCoachingStore?
     @State private var selectedCategory: PlayGame.Category = .music
     @State private var launchBanner: String?
     @State private var completingRitualID: String?
@@ -39,6 +40,25 @@ struct PlayArcadeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
                             .overlay(RoundedRectangle(cornerRadius: FerniRadius.medium).stroke(FerniColor.border))
+                    }
+                    if PlayArcadeFlag.isOn(), let coachingStore {
+                        FrontierCoachingStudioView(
+                            props: coachingProps(from: coachingStore),
+                            suppressed: isCrisisSuppressed,
+                            onRefreshPlaybook: { Task { await coachingStore.refreshMorningPlaybook(hadCrisis: isCrisisSuppressed) } },
+                            onSimulateCausal: { sleep, late in Task { await coachingStore.runCounterfactual(sleepHoursTarget: sleep, lateMeetingsTarget: late, hadCrisis: isCrisisSuppressed) } },
+                            onSaveDecision: { domain, rule, days in
+                                Task {
+                                    let draft = rule.isEmpty ? nil : DecisionCapsuleDraft(domain: domain, personalRule: rule, horizonDays: days)
+                                    await coachingStore.evaluateDecisionWisdom(newCapsule: draft, domainQuery: domain, hadCrisis: isCrisisSuppressed)
+                                }
+                            },
+                            onRunRehearsal: { topic, candid in
+                                Task { await coachingStore.runHonestMirror(domainLabel: topic, style: candid ? .candidPressureTest : .warmSparring, hadCrisis: isCrisisSuppressed) }
+                            },
+                            onStartVoiceRehearsal: { if !model.call.isActive { closeArcade(); model.talk() } }
+                        )
+                        .id(model.account.user?.uid)
                     }
                     EchoDotsBoardView(
                         uid: model.account.user?.uid, progressStore: progressStore,
@@ -64,8 +84,12 @@ struct PlayArcadeView: View {
         .background(FerniColor.background.ignoresSafeArea())
         .navigationTitle("Play & rituals")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: isCrisisSuppressed) { _, crisis in
+            if crisis { coachingStore?.reset() }
+        }
         .task(id: model.account.user?.uid) {
             if store == nil { store = PlayArcadeStore(api: model.api) } else { store?.reset() }
+            if coachingStore == nil { coachingStore = FrontierCoachingStore(api: model.api) } else { coachingStore?.reset() }
             guard !isCrisisSuppressed, model.account.user?.uid != nil else {
                 PlayDelightCleanup.clearWidget()
                 return
@@ -74,6 +98,47 @@ struct PlayArcadeView: View {
             guard !Task.isCancelled, let store, store.hasLoadedRituals else { return }
             PlayDelightCleanup.syncWidget(from: store, uid: model.account.user?.uid, isCrisis: isCrisisSuppressed)
         }
+    }
+
+    private func coachingProps(from coaching: FrontierCoachingStore) -> FrontierCoachingProps {
+        let noticeFor: (FrontierEngineStatus) -> String? = { status in
+            switch status {
+            case .unavailable: "Not enabled for this account yet."
+            case .failed(let msg): msg
+            default: nil
+            }
+        }
+        let formatDelta: (Double?) -> String? = { val in
+            guard let val, val.isFinite else { return nil }
+            return String(format: "%+.1f", val)
+        }
+        return FrontierCoachingProps(
+            playbookNotice: noticeFor(coaching.playbookStatus),
+            briefLines: coaching.playbook?.nextDayBrief ?? [],
+            playbooks: (coaching.playbook?.distilledPlaybooks ?? []).map {
+                .init(id: $0.id, title: $0.triggerLabel, steps: $0.steps, tone: $0.preferredTone)
+            },
+            causalNotice: noticeFor(coaching.causalStatus),
+            drivers: coaching.causalDrivers.map {
+                .init(
+                    id: $0.id,
+                    label: $0.cause.replacingOccurrences(of: "_", with: " ").capitalized,
+                    effectLabel: String(format: "%+.2f / unit", $0.totalEffectPerUnit),
+                    isPositive: $0.direction == "positive"
+                )
+            },
+            focusDeltaText: formatDelta(coaching.counterfactual?.deltas["focus"]),
+            energyDeltaText: formatDelta(coaching.counterfactual?.deltas["energy"]),
+            wisdomNotice: noticeFor(coaching.wisdomStatus),
+            wisdomRows: coaching.wisdomLessons.map {
+                .init(id: $0.id, domain: $0.domain, rule: $0.personalRule, horizonDays: $0.horizonDays)
+            },
+            rehearsalNotice: noticeFor(coaching.rehearsalStatus),
+            rehearsalStance: coaching.rehearsalAssessment?.stance.replacingOccurrences(of: "_", with: " ").capitalized,
+            rehearsalGuidance: coaching.rehearsalAssessment?.calibratedFrictionDirective,
+            isLoading: [coaching.playbookStatus, coaching.causalStatus, coaching.wisdomStatus, coaching.rehearsalStatus]
+                .contains(.loading)
+        )
     }
 
     private var calmSuppressedCard: some View {
