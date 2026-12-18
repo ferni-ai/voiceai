@@ -74,6 +74,31 @@ describe('Acoustic-Lexical Incongruence Adapter over voice-mismatch.ts', () => {
     expect(res.recommendedVoiceDelivery.triggerRestraint).toBe(true);
   });
 
+  it('does not misclassify negated phrases like "not feeling at all good" as masking', () => {
+    const sadProsody = {
+      pitchVarianceRatio: 0.45,
+      speechRateRatio: 0.65,
+      sighCount: 0,
+      pauseLatencyRatio: 1.0,
+      energyDbDelta: -6.0,
+      lexicalValence: -0.5,
+    };
+
+    const negated = analyzeProsodyIncongruence({
+      ...sadProsody,
+      utteranceText: "I'm not feeling at all good today.",
+    });
+    expect(negated.maskingDetected).toBe(false);
+    expect(negated.mismatch.type).toBe('none');
+
+    const affirmative = analyzeProsodyIncongruence({
+      ...sadProsody,
+      utteranceText: 'All good today.',
+    });
+    expect(affirmative.maskingDetected).toBe(true);
+    expect(affirmative.mismatch.type).toBe('masking_negative');
+  });
+
   it('recognizes congruent energized state without triggering restraint', () => {
     const res = analyzeProsodyIncongruence({
       pitchVarianceRatio: 1.05,
@@ -118,6 +143,21 @@ describe('Acoustic-Lexical Incongruence Adapter over voice-mismatch.ts', () => {
       '/api/ambient-mode/prosody-affect'
     );
     expect(badRes.status()).toBe(400);
+
+    const badSighRes = makeRes();
+    await handleFrontierProsodyRoutes(
+      makeReq('POST', {
+        pitchVarianceRatio: 0.45,
+        speechRateRatio: 0.7,
+        sighCount: 1e9,
+        pauseLatencyRatio: 1.9,
+        energyDbDelta: -5,
+        lexicalValence: 0.6,
+      }),
+      badSighRes.res,
+      '/api/ambient-mode/prosody-affect'
+    );
+    expect(badSighRes.status()).toBe(400);
 
     const okRes = makeRes();
     await handleFrontierProsodyRoutes(

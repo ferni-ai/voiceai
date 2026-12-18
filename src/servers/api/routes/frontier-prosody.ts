@@ -21,6 +21,7 @@ import {
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 
 const MAX_UTTERANCE_LEN = 1000;
+const MAX_SIGH_COUNT = 10;
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -36,6 +37,9 @@ function parseProsodyInput(body: Record<string, unknown>): ProsodyAffectInput | 
     !isFiniteNum(body.pitchVarianceRatio) ||
     !isFiniteNum(body.speechRateRatio) ||
     !isFiniteNum(body.sighCount) ||
+    !Number.isInteger(body.sighCount) ||
+    body.sighCount < 0 ||
+    body.sighCount > MAX_SIGH_COUNT ||
     !isFiniteNum(body.pauseLatencyRatio) ||
     !isFiniteNum(body.energyDbDelta) ||
     !isFiniteNum(body.lexicalValence)

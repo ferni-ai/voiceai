@@ -56,6 +56,18 @@ interface ProsodyAffectResult {
   fusionDirective: string;
 }
 
+const EXTRA_ENDPOINT_MASKING_RE = /\b(?:i['’]?m\s+totally\s+fine|all\s+good|no\s+worries)\b/i;
+const NEGATION_PREFIX_RE =
+  /\b(?:not|never|hardly|barely|isn['’]?t|aren['’]?t|wasn['’]?t|weren['’]?t|don['’]?t|doesn['’]?t)(?:\s+\w+){0,3}\s*$/i;
+
+function normalizeEndpointMaskingText(text: string): string {
+  const match = EXTRA_ENDPOINT_MASKING_RE.exec(text);
+  if (!match) return text;
+  const prefix = text.slice(0, match.index);
+  if (NEGATION_PREFIX_RE.test(prefix)) return text;
+  return `${text} i'm fine`;
+}
+
 function clamp(val: number, min: number, max: number): number {
   return Number.isFinite(val) ? Math.max(min, Math.min(max, val)) : min;
 }
@@ -192,7 +204,11 @@ export function analyzeProsodyIncongruence(input: ProsodyAffectInput): ProsodyAf
     confidence: clamp(0.55 + 0.4 * Math.abs(lexicalVal), 0.55, 0.95),
   };
 
-  const rawMismatch = detectMismatch(input.utteranceText ?? '', voiceEmotion, lexicalEmotion);
+  const rawMismatch = detectMismatch(
+    normalizeEndpointMaskingText(input.utteranceText ?? ''),
+    voiceEmotion,
+    lexicalEmotion
+  );
   const safetySuppressed = input.safetyHold === true;
   const mismatch: MismatchResult = safetySuppressed
     ? { ...rawMismatch, shouldSurface: false, surfacePhrase: undefined }
