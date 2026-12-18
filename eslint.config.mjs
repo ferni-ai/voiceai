@@ -90,7 +90,7 @@ export default [
       'apps/shared/**',
       'apps/sonata/**',
       'apps/vscode-extension/**',
-      'apps/web/**',
+      // apps/web uses its own apps/web/eslint.config.mjs (ignored at line 78)
       'apps/website/**',
       // apps/cli is linted (the deploy commands are production code); its other files are not yet.
       'marketplace-agents/**',
@@ -553,7 +553,6 @@ export default [
     ignores: [
       // Legacy files with many hardcoded strings - fix these separately
       'apps/web/src/ui/dev-panel.ui.ts',
-      'apps/web/src/ui/admin.ui.ts',
       'apps/web/src/ui/smart-home-settings.ui.ts',
       'apps/web/src/ui/marketplace.ui.ts',
       'apps/web/src/ui/custom-agent-editor.ui.ts',

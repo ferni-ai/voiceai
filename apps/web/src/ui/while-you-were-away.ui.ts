@@ -1,21 +1,13 @@
 /**
- * While You Were Away UI
- *
- * Displays a summary of background tasks that completed while the user
- * was disconnected. This is the visual representation of the "BETTER THAN HUMAN"
- * capability where Ferni and the team work for you even when you're not there.
- *
- * Features:
- * - Shows a brief card with pending updates
- * - Groups updates by type (calls, research, reservations, etc.)
- * - Prioritizes urgent items
- * - Dismissible with animation
+ * While You Were Away UI: displays background task updates completed while disconnected.
  */
 
 import { t } from '../i18n/index.js';
 import { createLogger } from '../utils/logger.js';
 import { soundUI } from './sound.ui.js';
+import { escapeHtml } from './engagement-components.js';
 import { getResultIcon, SECTION_ICONS } from './icons/hub-icons.js';
+import { callNeedsOwner, resultNeedsOwner } from './while-you-were-away-owner.js';
 
 const log = createLogger('WhileYouWereAwayUI');
 
@@ -176,8 +168,8 @@ function renderUpdates(): void {
       const urgentClass = item.priority === 'urgent' ? 'urgent' : '';
       html += `
         <div class="wywa-item ${urgentClass}">
-          <div class="wywa-item-title">${item.title}</div>
-          <div class="wywa-item-summary">${item.summary}</div>
+          <div class="wywa-item-title">${escapeHtml(item.title)}</div>
+          <div class="wywa-item-summary">${escapeHtml(item.summary)}</div>
           ${item.requiresAction ? `<span class="wywa-action-needed">${t('whileYouWereAway.actionNeeded')}</span>` : ''}
         </div>
       `;
@@ -259,7 +251,7 @@ function handleBackgroundComplete(event: Event): void {
     priority: detail.priority,
     contactName: detail.contactName,
     timestamp: new Date(),
-    requiresAction: detail.requiresCallback,
+    requiresAction: resultNeedsOwner(detail),
   };
 
   addUpdate(update);
@@ -273,10 +265,10 @@ function handleCallComplete(event: Event): void {
     type: 'call',
     title: t('whileYouWereAway.callTo', { name: detail.contactName }),
     summary: detail.outcome,
-    priority: detail.callbackRequired ? 'high' : 'normal',
+    priority: callNeedsOwner(detail) ? 'high' : 'normal',
     contactName: detail.contactName,
     timestamp: new Date(),
-    requiresAction: detail.callbackRequired,
+    requiresAction: callNeedsOwner(detail),
   };
 
   addUpdate(update);

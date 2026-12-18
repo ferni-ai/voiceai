@@ -34,6 +34,9 @@ env:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -195,6 +198,7 @@ jobs:
     name: Notify Results
     needs: benchmark
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # !cancelled(): the benchmark job fails on a regression, and that is when
     # the regression alert below has to run.
     if: ${{ !cancelled() && (vars.OPTIONAL_CI != 'off' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.notify_on_success == 'true')) }}
@@ -326,6 +330,7 @@ jobs:
     name: Store Benchmark History
     needs: benchmark
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: ${{ (vars.OPTIONAL_CI != 'off' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name == 'schedule' && needs.benchmark.outputs.has_regressions != 'true') }}
 
     steps:

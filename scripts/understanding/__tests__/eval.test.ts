@@ -78,6 +78,26 @@ describe('golden-set rows', () => {
     expect(() => loadGolden(sealedRow, { tz: 'UTC' })).toThrow(/--sealed/);
     expect(loadGolden(sealedRow, { tz: 'UTC', sealed: true })).toHaveLength(1);
   });
+
+  // A call time that doesn't parse would reach the rules as NaN and be scored (#4715).
+  it.each([['not-a-time'], [''], ['2026-13-45T10:00:00Z']])(
+    'refuses a row whose call_local_time is %j, naming the row',
+    (time) => {
+      const row = (callTime: string) =>
+        JSON.stringify({
+          id: 'bad-time',
+          split: 'dev',
+          call_local_time: callTime,
+          context: [{ speaker: 'ferni', text: 'How was the hike?' }],
+          text: 'Long, but the view was worth it.',
+        });
+      // Positive control: the same row with a real time loads.
+      expect(loadGolden(row('2026-10-22T10:00:00-04:00'), { tz: 'UTC' })).toHaveLength(1);
+      expect(() => loadGolden(row(time), { tz: 'UTC' })).toThrow(
+        /row bad-time: call_local_time is not a time/
+      );
+    }
+  );
 });
 
 describe('eval runner on the synthetic fixture', () => {

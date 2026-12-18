@@ -602,19 +602,19 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
     // FINAL TRANSCRIPT PROCESSING
     // ===============================================
     if (event.isFinal && event.transcript) {
-      // 🔍 E2E TRACE: STT complete. Never the words of a called person or a try-first visitor.
+      // 🔍 E2E TRACE: a length on prod for everyone, words on dev only (replyForLog, #4392).
       const sttCompleteTime = Date.now();
       const said = wordsNeverLogged(userId) ? '' : event.transcript;
       log().info(
         {
           trace: 'E2E_USER_INPUT',
-          transcript: said.slice(0, 100),
+          transcript: replyForLog(said, 100),
           fullLength: event.transcript.length,
           sessionId,
           userId,
           turnNumber: userData.turnCount || 0,
         },
-        `🔍 E2E TRACE [STT] User said: "${said.slice(0, 50)}..." (${event.transcript.length} chars)`
+        `🔍 E2E TRACE [STT] User said (${event.transcript.length} chars)` // miner marker, no words
       );
 
       // 📊 E2E LATENCY: Start tracking this turn
@@ -891,7 +891,7 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
       // 📊 MUSIC TRANSITION FEEDBACK
       // If music recently ended, record user's response for per-user learning
       // This helps the system learn what transition types work for each user
-      if (hasPendingMusicFeedback()) {
+      if (hasPendingMusicFeedback(sessionId)) {
         try {
           // Auto-detect feedback signals from what the user said
           const detectedFeedback = detectFeedbackFromResponse(cleanedTranscript);
@@ -2057,7 +2057,6 @@ function processTeamHuddleDetection(
 
       diag.info('Team huddle trigger sent', {
         triggerType: trigger.type,
-        topic: trigger.data?.topic,
       });
     }
   } catch (err) {

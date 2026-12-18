@@ -39,7 +39,7 @@ import type { RoutedRequest } from '../model-provider/fast-lane.js';
 import { toolRetrievalMode } from '../../tools/retrieval/turn-tool-retrieval.js';
 import type { EouMetric, LlmMetric } from './turn-metrics.js';
 import { eotReceiptField, PendingEot, type EotCall } from './turn-receipt-eot.js';
-import { keepLlm, replyRequest, tokensField, type RequestView } from './turn-receipt-llm.js';
+import * as llmReceipt from './turn-receipt-llm.js';
 import { receiptBuild } from './turn-receipt-flags.js';
 import { laneFields, type LaneShadow } from './turn-receipt-lane.js';
 import { PendingPreemptive, type PreemptiveCause } from './preemptive-cause.js';
@@ -47,14 +47,10 @@ import { latencyArmFor } from '../../services/platform/latency-arm.js';
 import { sentenceCount, userKindOf, type UserKind } from './turn-receipt-caller.js';
 import * as timed from './turn-receipt-timing.js';
 import * as steps from './turn-receipt-tool-timing.js';
+import { CallVoice, type SpokenItem } from './turn-receipt-overlap.js';
 import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer.js';
 import type { TurnTimingKind } from '../../speech/output-control/turn-timing.js';
-import {
-  promptSections,
-  type ItemView,
-  type PromptSection,
-  type ReminderNote,
-} from './prompt-sections.js';
+import * as promptSec from './prompt-sections.js';
 
 export const TURN_RECEIPT_VERSION = 1;
 export { sentenceCount, userKindOf, type UserKind } from './turn-receipt-caller.js';
@@ -71,7 +67,7 @@ interface OpenTurn {
   eou?: EouMetric;
   llm?: LlmMetric;
   /** The request `llm` measures: its prompt, tools, director and lane (turn-receipt-llm.ts). */
-  llmRequest?: RequestView;
+  llmRequest?: llmReceipt.RequestView;
   ttsTtfbMs?: number;
   ttsPushMs?: number;
   ttsCancelled: boolean;
@@ -80,12 +76,13 @@ interface OpenTurn {
   /** Ferni spoke, a tool ran or a reply was added: the reply is under way. */
   replied: boolean;
   requests: number;
-  sections: PromptSection[] | null;
+  sections: promptSec.PromptSection[] | null;
   lane: { lane: 'fast' | 'main'; reason: string } | null;
   laneShadow: LaneShadow | null; // FAST_LANE_SHADOW, lane off
-  director: Omit<ReminderNote, 'reminder' | 'directorNotes'> & { kept: number };
+  director: Omit<promptSec.ReminderNote, 'reminder' | 'directorNotes'> & { kept: number };
   toolsOffered: number | null;
   toolSchemaChars?: number;
+  requestRef?: object | null;
   called: string[];
   toolErrors: number;
   reply: {
@@ -139,7 +136,7 @@ const HEARD_MS = 1000;
 export class TurnReceiptRecorder {
   private turn: OpenTurn | null = null;
   private count = 0;
-  private reminder: ReminderNote | null = null;
+  private reminder: promptSec.ReminderNote | null = null;
   /** The latest end-of-turn prediction (eot_prediction); its commit claims it. */
   private readonly pendingEot = new PendingEot(() => this.now());
   private readonly pendingHold = new timed.PendingUnfinished(() => this.now());
@@ -153,10 +150,12 @@ export class TurnReceiptRecorder {
   private heldCut: { turn: OpenTurn; n: number } | null = null;
   /** Digest of the last reply text added, to spot a cut reply committed with it again. */
   private lastReplyDigest: string | null = null;
+  private readonly voice: CallVoice; // who was talking when
 
   constructor(private readonly opts: TurnReceiptOptions) {
     this.userKind = userKindOf(opts.userId, opts.env);
     this.now = opts.now ?? Date.now;
+    this.voice = new CallVoice(this.now);
   }
 
   private open(): OpenTurn {
@@ -194,6 +193,7 @@ export class TurnReceiptRecorder {
     if (!turn.user) turn.personaAtStart = this.opts.persona() ?? null;
     turn.user = true;
     turn.handling ??= this.opts.handling?.() ?? null;
+    this.voice.commit(turn);
     this.pendingEot.claim(turn);
     this.pendingHold.claim(turn);
     this.pendingPreemptive.claim(turn);
@@ -201,6 +201,7 @@ export class TurnReceiptRecorder {
 
   /** LiveKit's end-of-turn model judged the caller's pause (turn-receipt-eot.ts). */
   readonly onEot = (call: EotCall | null): void => this.pendingEot.note(call);
+  readonly onUserState = (state?: string): void => this.voice.caller(state, this.turn);
 
   /** LiveKit decided whether to keep its preemptive reply (PREEMPTIVE_DECISION); the commit follows. */
   readonly onPreemptive = (used: boolean, cause?: PreemptiveCause): void =>
@@ -228,7 +229,7 @@ export class TurnReceiptRecorder {
       this.onCommit();
       this.open().eou = metric as unknown as EouMetric;
     } else if (metric.type === 'llm_metrics') {
-      keepLlm(this.open(), metric as unknown as LlmMetric);
+      llmReceipt.keepLlm(this.open(), metric as unknown as LlmMetric);
       steps.noteRequestMetric(this.open().steps, metric as never);
     } else if (metric.type === 'tts_metrics' && this.turn) {
       this.turn.ttsTtfbMs ??= metric.ttfbMs as number;
@@ -236,21 +237,22 @@ export class TurnReceiptRecorder {
     }
   }
 
-  onReminder(note: ReminderNote): void {
+  onReminder(note: promptSec.ReminderNote): void {
     this.reminder = note;
   }
 
   /** A request to the model (preemptive, final or after tools): the last one's prompt counts. */
   onRequest(request: RoutedRequest, toolsOffered: number, schemaChars?: number): void {
-    const items = request.items as readonly ItemView[];
+    const items = request.items as readonly promptSec.ItemView[];
     const turn = this.open();
     const note = this.reminder;
     this.reminder = null;
     turn.requests += 1;
     steps.noteRequestSent(turn.steps, this.now);
-    turn.sections = promptSections(items, note ?? undefined);
+    turn.sections = promptSec.promptSections(items, note ?? undefined);
     turn.toolsOffered = toolsOffered;
     turn.toolSchemaChars = schemaChars;
+    turn.requestRef = request;
     turn.director = note
       ? {
           offered: note.offered,
@@ -276,7 +278,7 @@ export class TurnReceiptRecorder {
     if (pushMs !== undefined) this.turn.ttsPushMs ??= pushMs;
   }
 
-  onItem(item: { role?: string; interrupted?: boolean; textContent?: string } | undefined): void {
+  onItem(item: SpokenItem | undefined): void {
     if (item?.role === 'user') return this.onCommit();
     if (item?.role !== 'assistant') return;
     const text = item.textContent ?? '';
@@ -290,6 +292,7 @@ export class TurnReceiptRecorder {
     reply.sentences += sentenceCount(text);
     reply.interrupted ||= interrupted;
     reply.repeatsPrevious ||= repeats;
+    this.voice.heard(owner, item);
     owner.replied = true;
     if (owner === this.heldCut?.turn) this.releaseCut();
   }
@@ -331,6 +334,7 @@ export class TurnReceiptRecorder {
       steps.noteSpeaking(turn.steps, this.now);
       turn.replied = true;
     }
+    this.voice.agent(state, this.turn);
     if (state !== 'listening' || !this.turn?.replied) return;
     // Prod 2026-10-14..17: 9 of 12 REPLY_NOT_RECORDED fired at this pause, and in each
     // the reply's item was added once it resumed or was cut.
@@ -348,6 +352,7 @@ export class TurnReceiptRecorder {
     this.releaseCut();
     if (this.turn?.user) this.finish('session_end');
     this.turn = null;
+    this.voice.end(this.opts.sessionId);
   }
 
   /**
@@ -384,7 +389,6 @@ export class TurnReceiptRecorder {
       log.warn({ error: String(error) }, 'turn receipt not emitted');
     }
   }
-
   private finish(endedBy: EndedBy): void {
     const turn = this.turn;
     this.turn = null;
@@ -395,6 +399,7 @@ export class TurnReceiptRecorder {
       return;
     }
     const receipt = this.build(turn, endedBy);
+    timed.stitchReceiptSpans(turn, receipt, this.opts.env);
     if (receipt.tools.handoff.result === 'stayed' && endedBy === 'listening') {
       this.warn(receipt);
       this.heldHandoff = { receipt, from: turn.personaAtStart };
@@ -402,7 +407,6 @@ export class TurnReceiptRecorder {
     }
     this.report(receipt);
   }
-
   private warn(receipt: TurnReceipt): void {
     const at = { sessionId: this.opts.sessionId, turn: receipt.turn };
     // Prod 2026-10-12: after a cut-off, LiveKit stopped adding Ferni's replies to the
@@ -434,7 +438,7 @@ export class TurnReceiptRecorder {
     const { llm } = turn;
     const personaId = this.opts.persona() ?? null;
     const handoffTool = turn.called.find(isHandoffTool) ?? null;
-    const req = replyRequest(turn); // the request the tokens are from
+    const req = llmReceipt.replyRequest(turn); // the request the tokens are from
     const sections = req.sections ?? [];
     return steps.withToolTiming(turn, {
       event: 'TURN_RECEIPT' as const,
@@ -445,7 +449,8 @@ export class TurnReceiptRecorder {
       userKind: this.userKind,
       endedBy,
       timing: timed.timingField(turn, endedBy === 'listening' ? this.now() : undefined),
-      tokens: tokensField(llm),
+      tokens: llmReceipt.tokensField(llm),
+      explicitCache: llmReceipt.explicitCacheField(req.explicitCache, llm),
       prompt: {
         requests: turn.requests,
         estimate: 'chars/4' as const,
@@ -469,6 +474,7 @@ export class TurnReceiptRecorder {
       },
       reply: {
         ...turn.reply,
+        heardMs: this.voice.heardMs(turn), // audio that played out
         ttsCancelled: turn.ttsCancelled,
         /** Ferni spoke and the caller's turn ended, but no reply reached the chat history. */
         unrecorded: this.unrecorded(turn, endedBy),
@@ -483,6 +489,7 @@ export class TurnReceiptRecorder {
       interruptionMode: turn.handling?.interruptionMode ?? 'unknown',
       bargeInSource: turn.bargeInSource ?? (turn.reply.interrupted ? 'other' : null),
       ...eotReceiptField(turn.eot),
+      ...this.voice.fields(turn, turn.reply.interrupted || turn.bargeInSource !== null),
       ...timed.attributionFields(turn),
       ...receiptBuild(this.opts.env),
     });

@@ -43,16 +43,6 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { getExtractionModel, getOpenAIFallbackModel } from '../../src/config/gemini-config.js';
-import { fastCapture } from '../../src/memory/dynamic/fast-capture.js';
-import {
-  DeepExtractionWorker,
-  type DeepExtractionJob,
-  type ExtractionResult,
-} from '../../src/memory/dynamic/deep-extraction-worker.js';
-import {
-  buildExtractionFirestoreWritePayloads,
-  factDocId,
-} from '../../src/memory/dynamic/extraction-firestore-docs.js';
 import { summarizeWithLLM } from '../../src/memory/operations/summarizer.js';
 import { callLLM, createSummarizationLLMCaller } from '../../src/services/llm-utils.js';
 import { createMemoryRecall } from '../../src/agents/multi-agent/memory-recall-hook.js';
@@ -80,14 +70,14 @@ import {
   parseYesNo,
   promptHashes,
   type CaseResult,
+  type MemoryCase,
   type MemoryCategory,
   type SecondOpinion,
   type MemoryHistory,
 } from './longmem-lib.js';
 import { assertVertexOnly, writePrivate } from './real-data.js';
+import { factWriter } from './worker-write.js';
 import { longmemMetrics, newRunId, reportIfBq } from '../lib/eval-results-bq.js';
-
-const quiet = { debug: () => undefined };
 
 interface Memory {
   facts: Map<string, Record<string, unknown>>;
@@ -102,46 +92,14 @@ function sessionTime(days: RunDays, daysAgo: number): Date {
 async function writeHistory(history: MemoryHistory, days: RunDays): Promise<Memory> {
   const userId = `memeval-${history.id}`;
   const memory: Memory = { facts: new Map(), summaries: [] };
-  const worker = new DeepExtractionWorker();
-  const internals = worker as unknown as {
-    processJob(job: DeepExtractionJob): Promise<void>;
-    persistExtraction(
-      userId: string,
-      result: ExtractionResult,
-      job: DeepExtractionJob
-    ): Promise<void>;
-  };
-  internals.persistExtraction = async (uid, result, job) => {
-    const at = new Date(job.timestamp).toISOString();
-    const { facts } = buildExtractionFirestoreWritePayloads(uid, result, job, at, quiet);
-    for (const f of facts) {
-      memory.facts.set(factDocId(String(f.entityName), String(f.key), String(f.value)), f);
-    }
-  };
+  const write = factWriter(userId, memory.facts);
   const summarize = createSummarizationLLMCaller();
 
   for (const [i, session] of history.sessions.entries()) {
     const sessionId = `memeval-${history.id}-s${i + 1}`;
     const timestamp = sessionTime(days, session.daysAgo);
     for (const [turnNumber, transcript] of session.user.entries()) {
-      const hints = await fastCapture({ userId, sessionId, turnNumber, transcript, timestamp });
-      if (!hints.asyncJobId) continue; // the live gate said nothing worth extracting
-      await internals.processJob({
-        jobId: hints.asyncJobId,
-        userId,
-        sessionId,
-        turnNumber,
-        transcript,
-        timestamp,
-        priority: 'normal',
-        fastCaptureHints: {
-          mentionedEntities: hints.mentionedEntities,
-          emotionSignals: hints.emotionSignals,
-          topicHints: hints.topicHints,
-          dateSignals: hints.dateSignals,
-          relationshipSignals: hints.relationshipSignals,
-        },
-      });
+      await write(sessionId, turnNumber, transcript, timestamp);
     }
     const turns = callTurns(session.user).map((t) => ({ ...t, timestamp }));
     const summary = await summarizeWithLLM(sessionId, turns, summarize, {
@@ -238,8 +196,42 @@ interface SavedMemory {
 const quantile = (xs: number[], q: number) =>
   xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(q * xs.length))] : 0;
 
-async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
+type Judged = CaseResult & { second?: SecondOpinion };
+
+/** What a run asks, read and checked from the command line before any memory is written. */
+interface Run {
+  argv: string[];
+  casesFile?: string;
+  memoryFile?: string;
+  saved?: SavedMemory;
+  histories: MemoryHistory[];
+  cases: MemoryCase[];
+  judge2?: string;
+  runDate: string;
+  arms: Arm[];
+  days: RunDays;
+}
+
+/** Every source of the run date must agree: a saved memory, a cases file and --date. None: today. */
+function runDateOf(sources: Array<string | undefined>): string {
+  const dates = sources.filter((d): d is string => Boolean(d));
+  if (new Set(dates).size > 1) {
+    throw new Error(
+      `dates disagree: ${dates.join(', ')} (--memory, --cases and --date must match)`
+    );
+  }
+  return dates[0] ?? localDay(Date.now(), callerZone());
+}
+
+/** --arms: off, on or both, each once (default both). */
+function armsOf(value: string | undefined): Arm[] {
+  const arms = (value ?? 'off,on').split(',') as Arm[];
+  if (arms.some((a) => a !== 'off' && a !== 'on')) throw new Error(`bad --arms: ${arms.join(',')}`);
+  if (new Set(arms).size !== arms.length) throw new Error(`duplicate --arms: ${arms.join(',')}`);
+  return arms;
+}
+
+function parseRun(argv: string[]): Run {
   const flag = (name: string) => {
     const i = argv.indexOf(name);
     return i >= 0 ? argv[i + 1] : undefined;
@@ -264,116 +256,140 @@ async function main(): Promise<void> {
   if (onlyCategory && !CATEGORIES.includes(onlyCategory as MemoryCategory)) {
     throw new Error(`unknown --category: ${onlyCategory}`);
   }
-  const allCases = (external?.cases ?? CASES).filter(
+  const cases = (external?.cases ?? CASES).filter(
     (c) => !onlyCategory || c.category === onlyCategory
   );
-  const judge2 = flag('--judge2');
-  // Every source of the run date must agree: a saved memory, a cases file and --date.
-  const dates = [saved?.runDate, external?.runDate, flag('--date')].filter((d): d is string =>
-    Boolean(d)
-  );
-  if (new Set(dates).size > 1) {
-    throw new Error(
-      `dates disagree: ${dates.join(', ')} (--memory, --cases and --date must match)`
-    );
-  }
-  const runDate = dates[0] ?? localDay(Date.now(), callerZone());
-  const arms = (flag('--arms') ?? 'off,on').split(',') as Arm[];
-  if (arms.some((a) => a !== 'off' && a !== 'on')) throw new Error(`bad --arms: ${arms.join(',')}`);
-  if (new Set(arms).size !== arms.length) throw new Error(`duplicate --arms: ${arms.join(',')}`);
-  const days = new RunDays(runDate);
-  const histories = allHistories.filter((h) => !only || h.id === only);
-  const tracker = trackedEmbedder();
+  const runDate = runDateOf([saved?.runDate, external?.runDate, flag('--date')]);
+  const arms = armsOf(flag('--arms'));
+  return {
+    argv,
+    casesFile,
+    memoryFile,
+    saved,
+    histories: allHistories.filter((h) => !only || h.id === only),
+    cases,
+    judge2: flag('--judge2'),
+    runDate,
+    arms,
+    days: new RunDays(runDate),
+  };
+}
 
-  type Judged = CaseResult & { second?: SecondOpinion };
-  const results: Record<Arm, Judged[]> = { off: [], on: [] };
-  const written: Record<string, { facts: number; summaries: number }> = {};
-  const stored: Record<string, string[]> = {};
-  const toSave: SavedMemory = { runDate, histories: {} };
-  for (const history of histories) {
-    const kept = saved?.histories[history.id];
+/** One question under one recall arm: the note recall gives, Ferni's answer, and the judges' verdicts. */
+async function askCase(
+  run: Run,
+  tracker: ReturnType<typeof trackedEmbedder>,
+  { history, store }: { history: MemoryHistory; store: RecallStore },
+  c: MemoryCase,
+  arm: Arm
+): Promise<Judged> {
+  const { days, judge2 } = run;
+  const gold = c.gold(days);
+  const recall = createMemoryRecall({
+    userId: `memeval-${history.id}`,
+    userName: history.name,
+    store,
+    ledgerStore: noLedger,
+    checkIns: async () => [],
+    semantic: arm === 'on',
+    embed: tracker.embed,
+  });
+  await recall.ready;
+  await tracker.settled(); // the call has been going a while before the question
+  const interim = interimOf(c.ask);
+  const early = interim ? recall.noteFor(interim) : null;
+  await tracker.settled();
+  const note = [early, recall.noteFor(c.ask)].filter(Boolean).join('\n\n') || null;
+  const response = await ask(answerPrompt(history.name, days.today(), note, c.ask, c.category), 0);
+  // No answer is a failure: the judge is not asked to grade nothing.
+  const noAnswer = response === '';
+  const judgeReply = noAnswer ? null : await ask(judgePrompt(c.category, c.ask, gold, response), 0);
+  const correct = parseYesNo(judgeReply);
+  const evidenceReply = hasEvidence(c.category)
+    ? await ask(evidencePrompt(c.ask, gold, note), 0)
+    : null;
+  const retrieved = parseYesNo(evidenceReply);
+  const second: SecondOpinion | undefined =
+    judge2 && !noAnswer
+      ? {
+          judge: judge2,
+          correct: parseYesNo(
+            await askLocal(judge2, judgePrompt(c.category, c.ask, gold, response))
+          ),
+          retrieved: !hasEvidence(c.category)
+            ? null
+            : parseYesNo(await askLocal(judge2, evidencePrompt(c.ask, gold, note))),
+        }
+      : undefined;
+  return {
+    ...(second && { second }),
+    history: history.id,
+    category: c.category,
+    ask: c.ask,
+    gold,
+    note,
+    response,
+    noAnswer,
+    correct,
+    retrieved,
+    judgeReply,
+    evidenceReply,
+  };
+}
+
+interface Outcome {
+  results: Record<Arm, Judged[]>;
+  written: Record<string, { facts: number; summaries: number }>;
+  stored: Record<string, string[]>;
+  toSave: SavedMemory;
+}
+
+/** Writes (or reloads) each history's memory, then asks its questions under every arm. */
+async function runHistories(
+  run: Run,
+  tracker: ReturnType<typeof trackedEmbedder>
+): Promise<Outcome> {
+  const out: Outcome = {
+    results: { off: [], on: [] },
+    written: {},
+    stored: {},
+    toSave: { runDate: run.runDate, histories: {} },
+  };
+  for (const history of run.histories) {
+    const kept = run.saved?.histories[history.id];
     const memory: Memory = kept
       ? { facts: new Map(kept.facts), summaries: kept.summaries }
-      : await writeHistory(history, days);
-    toSave.histories[history.id] = { facts: [...memory.facts], summaries: memory.summaries };
-    written[history.id] = { facts: memory.facts.size, summaries: memory.summaries.length };
-    stored[history.id] = [...memory.facts.values()].map(
+      : await writeHistory(history, run.days);
+    out.toSave.histories[history.id] = { facts: [...memory.facts], summaries: memory.summaries };
+    out.written[history.id] = { facts: memory.facts.size, summaries: memory.summaries.length };
+    out.stored[history.id] = [...memory.facts.values()].map(
       (f) => `${String(f.entityName)} | ${String(f.key)} = ${String(f.value)}`
     );
     const store = storeOf(memory);
-    for (const c of allCases.filter((x) => x.history === history.id)) {
-      const gold = c.gold(days);
-      for (const arm of arms) {
-        const recall = createMemoryRecall({
-          userId: `memeval-${history.id}`,
-          userName: history.name,
-          store,
-          ledgerStore: noLedger,
-          checkIns: async () => [],
-          semantic: arm === 'on',
-          embed: tracker.embed,
-        });
-        await recall.ready;
-        await tracker.settled(); // the call has been going a while before the question
-        const interim = interimOf(c.ask);
-        const early = interim ? recall.noteFor(interim) : null;
-        await tracker.settled();
-        const note = [early, recall.noteFor(c.ask)].filter(Boolean).join('\n\n') || null;
-        const response = await ask(
-          answerPrompt(history.name, days.today(), note, c.ask, c.category),
-          0
-        );
-        // No answer is a failure: the judge is not asked to grade nothing.
-        const noAnswer = response === '';
-        const judgeReply = noAnswer
-          ? null
-          : await ask(judgePrompt(c.category, c.ask, gold, response), 0);
-        const correct = parseYesNo(judgeReply);
-        const evidenceReply = hasEvidence(c.category)
-          ? await ask(evidencePrompt(c.ask, gold, note), 0)
-          : null;
-        const retrieved = parseYesNo(evidenceReply);
-        const second: SecondOpinion | undefined =
-          judge2 && !noAnswer
-            ? {
-                judge: judge2,
-                correct: parseYesNo(
-                  await askLocal(judge2, judgePrompt(c.category, c.ask, gold, response))
-                ),
-                retrieved: !hasEvidence(c.category)
-                  ? null
-                  : parseYesNo(await askLocal(judge2, evidencePrompt(c.ask, gold, note))),
-              }
-            : undefined;
-        results[arm].push({
-          ...(second && { second }),
-          history: history.id,
-          category: c.category,
-          ask: c.ask,
-          gold,
-          note,
-          response,
-          noAnswer,
-          correct,
-          retrieved,
-          judgeReply,
-          evidenceReply,
-        });
+    for (const c of run.cases.filter((x) => x.history === history.id)) {
+      for (const arm of run.arms) {
+        const r = await askCase(run, tracker, { history, store }, c, arm);
+        out.results[arm].push(r);
         // Real calls: the question and answer stay out of the console (only the mark and category).
-        const mark = noAnswer ? '!' : correct ? '✓' : correct === false ? '✗' : '?';
+        const mark = r.noAnswer ? '!' : r.correct ? '✓' : r.correct === false ? '✗' : '?';
         console.log(
-          casesFile
+          run.casesFile
             ? `${mark} ${arm} [${c.category}]`
-            : `${mark} ${arm} [${c.category}] ${c.ask} → ${response}`
+            : `${mark} ${arm} [${c.category}] ${c.ask} → ${r.response}`
         );
       }
     }
   }
-  if (arms.includes('on') && tracker.failures() > 0) {
-    console.error(`${tracker.failures()} embedding calls failed: the "on" arm is not trustworthy`);
-    process.exitCode = 1;
-  }
+  return out;
+}
 
+/** Saves the memory and the report, prints the summary, and sends the numbers to BigQuery with --bq. */
+async function writeOutputs(
+  run: Run,
+  { results, written, stored, toSave }: Outcome,
+  tracker: ReturnType<typeof trackedEmbedder>
+): Promise<void> {
+  const { arms, casesFile, memoryFile, judge2, runDate } = run;
   // Real calls stay beside their cases file; seeded runs go to the temp dir.
   const dir = casesFile ? dirname(resolve(casesFile)) : join(tmpdir(), 'longmem');
   mkdirSync(dir, { recursive: true });
@@ -411,7 +427,7 @@ async function main(): Promise<void> {
     `\nWritten: ${JSON.stringify(written)}\n\n${sections.join('\n\n')}\n\nReport: ${file}\nMemory: ${memoryOut}`
   );
   const scenario = casesFile ? 'longmem_cases' : 'longmem';
-  await reportIfBq(argv.includes('--bq'), () => {
+  await reportIfBq(run.argv.includes('--bq'), () => {
     const runId = newRunId('longmem');
     return arms.map((arm) => ({
       runId,
@@ -421,6 +437,17 @@ async function main(): Promise<void> {
       flags: arm === 'on' ? ['SEMANTIC_RECALL'] : [],
     }));
   });
+}
+
+async function main(): Promise<void> {
+  const run = parseRun(process.argv.slice(2));
+  const tracker = trackedEmbedder();
+  const outcome = await runHistories(run, tracker);
+  if (run.arms.includes('on') && tracker.failures() > 0) {
+    console.error(`${tracker.failures()} embedding calls failed: the "on" arm is not trustworthy`);
+    process.exitCode = 1;
+  }
+  await writeOutputs(run, outcome, tracker);
 }
 
 // Exit explicitly: the memory modules leave timers and gRPC channels open, so

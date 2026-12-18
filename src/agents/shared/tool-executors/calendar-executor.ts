@@ -8,12 +8,12 @@
  */
 
 import {
-  createEvent,
   getEventsForDay,
   getEventsForWeek,
   isConnected,
   isTimeSlotAvailable,
 } from '../../../services/calendar/calendar-service.js';
+import { gatedCalendarCreate } from '../../../services/actions/index.js';
 import { describeFerniList } from '../../../services/calendar/ferni-list.js';
 import {
   NOT_CONNECTED_READ,
@@ -143,7 +143,7 @@ async function execute(
       return 'What would you like to schedule?';
     }
 
-    log.info({ title, date, time, userId: ctx.userId }, '📅 Creating calendar event');
+    log.info({ titleLength: title.length, userId: ctx.userId }, '📅 Creating calendar event');
 
     if (ctx.userId) {
       try {
@@ -156,7 +156,7 @@ async function execute(
         // Build end date
         const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
 
-        const event = await createEvent(ctx.userId, {
+        const event = await gatedCalendarCreate(ctx.userId, {
           title,
           startTime: startDate,
           endTime: endDate,
@@ -189,7 +189,7 @@ async function execute(
       return 'What should the meeting be about?';
     }
 
-    log.info({ title, attendees, userId: ctx.userId }, '📧 Sending meeting invite');
+    log.info({ titleLength: title.length, userId: ctx.userId }, '📧 Sending meeting invite');
 
     // Conversational fallback
     const attendeeList = Array.isArray(attendees) ? attendees.join(', ') : attendees;

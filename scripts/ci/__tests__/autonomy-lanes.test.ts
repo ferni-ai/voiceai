@@ -151,6 +151,89 @@ describe('classify', () => {
     expect(r.reasons.join()).toMatch(/^privacy lane:/);
   });
 
+  // #4782: these carry what a callee or contact said on a call, or what the owner asked for
+  const CALL_PATHS = [
+    'src/agents/outbound-call/call-control.ts',
+    'src/agents/outbound-call/call-opening.ts',
+    'src/agents/outbound-call/call-screener.ts',
+    'src/agents/outbound-call/family-checkin-stop.ts',
+    'src/agents/outbound-call/livekit-call-opening.ts',
+    'src/agents/outbound-call/on-behalf-call-lifecycle.ts',
+    'src/agents/outbound-call/silent-line.ts',
+    'src/agents/outbound-call/voicemail-message.ts',
+    'src/agents/shared/outbound-opener.ts',
+    'src/agents/voice-agent-entry/on-behalf-full-context.ts',
+    'src/services/outreach/call-report-honest.ts',
+    'src/services/outreach/on-behalf-call-orchestrator.ts',
+    'src/services/outreach/on-behalf-dispatch.ts',
+    ...['capture', 'claims', 'expiry', 'live', 'once', 'promise', 'text', 'watch', 'watchdog'].map(
+      (m) => `src/services/outreach/call-result-${m}.ts`
+    ),
+    'src/services/outreach/call-result-words.ts',
+  ];
+
+  it('outbound-call agent and call-result paths are privacy', () => {
+    for (const f of CALL_PATHS) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toContain('privacy');
+    }
+    // a crisis path among them keeps its crisis lane
+    const live = 'src/services/outreach/call-result-live.ts';
+    expect(classify([live], [], 'app/ferni-agent', screens)).toEqual(['crisis', 'privacy']);
+  });
+
+  it('every call path decided above is a tracked file, so none of them is a typo', () => {
+    const tracked = execFileSync('git', ['ls-files', '--', ...CALL_PATHS], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+    expect(tracked.sort()).toEqual([...CALL_PATHS].sort());
+  });
+
+  it('call neighbours that carry none of that stay out', () => {
+    for (const f of [
+      'src/services/outreach/call-hours-guard.ts',
+      'src/services/outreach/area-code-timezones.ts',
+      'src/agents/shared/call-cpu-profile.ts',
+      'src/agents/outbound-calls-dashboard/x.ts', // not the outbound-call folder
+      'src/agents/outbound-call/README.md', // markdown stays out, as everywhere
+    ]) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toEqual([]);
+    }
+  });
+
+  // What a callee hears about the owner and why the call is made: the opening line, the reason
+  // it gives, the call context it is built from, and what Ferni recalls of earlier calls.
+  it.each([
+    ['the opener reason', 'src/services/outreach/opener-reason.ts'],
+    ['the opener reason test', 'src/services/outreach/__tests__/opener-reason.test.ts'],
+    ['the opening line', 'src/services/outreach/opening-line.ts'],
+    ['the call context', 'src/intelligence/context-builders/external/outbound-call-context.ts'],
+    ['call recall', 'src/services/outreach/call-recall.ts'],
+  ])('privacy covers the outbound-call context: %s', (_what, file) => {
+    expect(classify([file], [], 'app/ferni-agent', screens)).toEqual(['privacy']);
+  });
+
+  it('a diff that only changes the call-for-me opener reads privacy', () => {
+    const files = [
+      'src/config/flags/OPENER_SAYS_THE_REASON.ts',
+      'src/intelligence/context-builders/external/outbound-call-context.ts',
+      'src/services/outreach/__tests__/opener-reason.test.ts',
+      'src/services/outreach/opener-reason.ts',
+      'src/services/outreach/opening-line.ts',
+    ];
+    expect(classify(files, [], 'app/ferni-agent', screens)).toEqual(['privacy']);
+  });
+
+  it('openers and call paths outside the outbound-call context stay out of privacy', () => {
+    for (const file of [
+      'src/agents/personas/opener-gate.ts',
+      'src/services/outreach/outbound-call-tracker.ts',
+      'src/intelligence/context-builders/external/inbound-call-context.ts',
+      'src/services/outreach/opening-line.md',
+    ]) {
+      expect(classify([file], [], 'app/ferni-agent', screens), file).toEqual([]);
+    }
+  });
+
   it('voice-eval scenarios are not evaluator code, but crisis scenarios are crisis', () => {
     expect(classify(['scripts/voice-eval/scenarios/x.txt'], [], 'a', screens)).toEqual([]);
     expect(classify(['scripts/voice-eval/scenarios/crisis-relay.txt'], [], 'a', screens)).toEqual([

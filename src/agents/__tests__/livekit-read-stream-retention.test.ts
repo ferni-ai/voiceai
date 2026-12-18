@@ -1,5 +1,5 @@
 /**
- * patches/@livekit__agents@1.9.3.patch, readWithAbort: the SDK reads the STT's audio input
+ * patches/@livekit__agents@1.11.1.patch, readWithAbort: the SDK reads the STT's audio input
  * with readStream(stream, signal) for the whole call (voice/audio_recognition.js). It raced
  * every read against one waitForAbort(signal) promise, which kept ~0.5 KB of promise state per
  * read until the signal aborted at the call's end. On ferni-dev

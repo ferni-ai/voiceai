@@ -35,6 +35,7 @@ import {
 import { isForgotten } from '../../memory/recall/session-recall.js';
 import { countReason, logJobRun } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
 import { isSavedQuietNow } from './quiet-hours.js';
 import { storedTextForOwner } from '../../tools/domains/proactive/outreach/index.js';
 
@@ -154,10 +155,19 @@ async function textOne(
     report.lostSaves++; // a call raised it first: no text
     return;
   }
+  const rawBody = followUpText(pick);
+  const body = isOutreachVoiceCompilerOn()
+    ? compileOutreachMessage({
+        personaId: 'ferni',
+        channel: 'sms',
+        surface: 'follow-up-texts',
+        draft: rawBody,
+      }).text
+    : rawBody;
   // A send that throws may still have gone out, so its claim stays.
   const outcome = await deps.sendText({
     userId: pick.userId,
-    body: followUpText(pick),
+    body,
     kind: 'follow-up',
     refId: pick.id,
     minGapMs: FOLLOW_UP_GAP_MS,

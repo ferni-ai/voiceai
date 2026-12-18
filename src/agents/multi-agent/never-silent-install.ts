@@ -8,6 +8,7 @@ import { getDJController } from '../../audio/dj-controller.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { isSessionClosing } from '../shared/session-closing-tracker.js';
 import { onToolCallRequested } from '../voice-agent/empty-response-watchdog.js';
+import { holdBypassedFor } from './crisis-hold-bypass.js';
 import { renderFallbackLine } from './fallback-line-render.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import { ensureResumeBuffer, replyPaused } from './resume-buffer.js';
@@ -17,6 +18,8 @@ import {
   neverSilentMode,
   type NeverSilentSession,
 } from './never-silent.js';
+import { createToolWait, toolWaitOn, withToolWait } from './never-silent-tool-wait.js';
+import { hasActiveMindPacedBridge } from '../cognition/dual-process/non-blocking-wiring.js';
 
 const log = getLogger();
 
@@ -45,12 +48,24 @@ export function installNeverSilent(
   const events = input.sessionWithEvents as {
     on: (event: string, handler: (ev: unknown) => void) => void;
   };
-  const guard = createNeverSilentGuard({
+  const shared = {
     session: session as unknown as NeverSilentSession,
     mode,
-    hangMs: hangMs(env),
     stayQuiet: () => isSessionClosing(sessionId) || musicPlaying(),
     replyPaused: () => replyPaused(session),
+  };
+  const wait = toolWaitOn(env)
+    ? createToolWait({
+        ...shared,
+        bridgeActive: () => hasActiveMindPacedBridge(session),
+        waitMs: hangMs(env),
+        log: (fields) => log.warn({ sessionId, ...fields }, 'NEVER_SILENT_FALLBACK'),
+      })
+    : null;
+  const inner = createNeverSilentGuard({
+    ...shared,
+    hangMs: hangMs(env),
+    toolWait: wait !== null,
     renderLine: async (text) => {
       const voiceId = sessionVoiceId(session);
       return voiceId ? render(text, voiceId, { env }) : { failure: 'no_voice' };
@@ -64,6 +79,7 @@ export function installNeverSilent(
           : 'NEVER_SILENT_FALLBACK'
       ),
   });
+  const guard = withToolWait(inner, wait);
   const handlers: Array<{ event: string; handler: (ev: unknown) => void }> = [
     { event: 'conversation_item_added', handler: guard.onItemAdded },
     { event: 'agent_state_changed', handler: guard.onAgentState },
@@ -78,7 +94,8 @@ export function installNeverSilent(
       ensureResumeBuffer(
         session as never,
         (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'),
-        env
+        env,
+        holdBypassedFor(sessionId)
       );
     wrap();
     for (const event of ['speech_created', 'agent_state_changed', 'user_state_changed'])

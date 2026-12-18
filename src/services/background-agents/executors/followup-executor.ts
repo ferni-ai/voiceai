@@ -10,7 +10,7 @@
  * - Supports multiple channels (email, text)
  */
 
-import { createLogger } from '../../../utils/safe-logger.js';
+import { createLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { captureBackgroundResult } from '../unified-result-capture.js';
 import type { OutcomeStatus, ResultPriority } from '../result-types.js';
 
@@ -54,7 +54,11 @@ export interface FollowupResult {
  */
 export async function executeFollowup(request: FollowupRequest): Promise<FollowupResult> {
   log.info(
-    { userId: request.userId, recipient: request.recipientName, channel: request.channel },
+    {
+      userId: request.userId,
+      recipient: replyForLog(request.recipientName),
+      channel: request.channel,
+    },
     'Executing follow-up'
   );
 
@@ -89,7 +93,7 @@ export async function executeFollowup(request: FollowupRequest): Promise<Followu
     });
 
     log.info(
-      { userId: request.userId, recipient: request.recipientName, sent: result.sent },
+      { userId: request.userId, recipient: replyForLog(request.recipientName), sent: result.sent },
       'Follow-up completed'
     );
 
@@ -118,7 +122,10 @@ export async function executeFollowup(request: FollowupRequest): Promise<Followu
  * Queue a follow-up for background execution.
  */
 export async function queueFollowup(request: FollowupRequest): Promise<string> {
-  log.info({ userId: request.userId, recipient: request.recipientName }, 'Queueing follow-up');
+  log.info(
+    { userId: request.userId, recipient: replyForLog(request.recipientName) },
+    'Queueing follow-up'
+  );
 
   const taskId = `followup_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -143,7 +150,7 @@ export async function queueFollowup(request: FollowupRequest): Promise<string> {
 export async function followupBlocker(request: FollowupRequest): Promise<string | null> {
   if (request.channel !== 'email') return 'I can only send follow-ups by email right now';
   if (!request.recipientEmail) return `I need ${request.recipientName}'s email address`;
-  const { isEmailDeliveryAvailable } = await import('../../outreach/delivery/email-delivery.js');
+  const { isEmailDeliveryAvailable } = await import('../../gated-outbound.js');
   if (!isEmailDeliveryAvailable()) return "email sending isn't set up here";
   return null;
 }
@@ -160,8 +167,8 @@ async function sendFollowupMessage(request: FollowupRequest): Promise<FollowupRe
   if (blocked) return failed(blocked);
 
   try {
-    const { sendEmail } = await import('../../outreach/delivery/email-delivery.js');
-    const result = await sendEmail({
+    const { sendGatedEmail } = await import('../../gated-outbound.js');
+    const result = await sendGatedEmail({
       to: request.recipientEmail!,
       toName: request.recipientName,
       subject: request.subject,

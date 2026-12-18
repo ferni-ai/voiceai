@@ -14,6 +14,7 @@ import '../../utils/log-redaction-install.js'; // mask phone numbers in all logs
 import '../../personas/roster/index.js'; // and consented clones' voice ids
 import express from 'express';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import type { ToolContext, ToolDefinition } from '../../tools/registry/types.js';
 import { initializeToolRegistry } from '../../tools/registry/loader.js';
@@ -144,7 +145,7 @@ app.post('/ferni.tools.v1.ToolService/Execute', async (req, res) => {
     res.json(response);
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
-    log.error({ toolId: request.toolId, error: err.message }, 'Tool execution failed');
+    log.error({ toolId: request.toolId, ...errorFields(error) }, 'Tool execution failed');
 
     const response: ExecuteResponse = {
       status: 'EXECUTION_STATUS_FAILED',
@@ -201,7 +202,7 @@ app.post('/ferni.tools.v1.ToolService/ListTools', async (req, res) => {
     res.json(response);
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
-    log.error({ error: err.message }, 'Failed to list tools');
+    log.error(errorFields(error), 'Failed to list tools');
     res.status(500).json({ error: err.message });
   }
 });
@@ -232,7 +233,7 @@ app.post('/ferni.tools.v1.ToolService/GetTool', async (req, res) => {
     });
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
-    log.error({ error: err.message }, 'Failed to get tool');
+    log.error(errorFields(error), 'Failed to get tool');
     res.status(500).json({ error: err.message });
   }
 });
@@ -269,6 +270,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  log.error({ error: String(error) }, 'Failed to start tool service');
+  log.error(errorFields(error), 'Failed to start tool service');
   process.exit(1);
 });

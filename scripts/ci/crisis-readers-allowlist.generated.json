@@ -4,7 +4,7 @@
   "src/agents/personas/emergency-claim.ts#regex": 1,
   "src/agents/personas/emergency-claim.ts#resource": 1,
   "src/agents/personas/listen-offer.ts#regex": 1,
-  "src/agents/personas/phrase-loops-safety.generated.ts#resource": 25,
+  "src/agents/personas/phrase-loops-safety.generated.ts#resource": 24,
   "src/agents/personas/phrase-loops-safety.generated.ts#word": 8,
   "src/agents/personas/phrase-loops.ts#resource": 5,
   "src/agents/personas/phrase-loops.ts#word": 4,

@@ -7,6 +7,7 @@
  */
 
 export { couldBePerson, nameAsSaid } from './person-name.js';
+export { containsContactData } from './contact-data.js';
 export { placeAfter, properNameAsSaid } from './place-name.js';
 export {
   groupOf,
@@ -17,3 +18,15 @@ export {
   relationOf,
 } from './person-key.js';
 export { relationWordNearest, relationWords } from './person-key.js';
+export type { RelationGroup } from './person-key.js';
+export {
+  getDomainAccess,
+  isSensitiveCalendarTitle,
+  maskSensitiveCalendarTitle,
+  releasesContent,
+  resolveDomainOwnerHint,
+} from './persona-visibility.js';
+export type { DomainAccess } from './persona-visibility.js';
+// The seven life domains the visibility matrix is keyed on.
+export { isOntologyDomain } from '../ontology/domain/ids.js';
+export type { OntologyDomain } from '../ontology/domain/ids.js';

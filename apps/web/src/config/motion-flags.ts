@@ -24,6 +24,8 @@
  * | expressionArbiter | ferni:expression-arbiter    | VITE_EXPRESSION_ARBITER   |
  * | replyTone         | ferni:reply-tone            | VITE_REPLY_TONE           |
  * | soundDirector     | ferni:sound-director        | VITE_SOUND_DIRECTOR       |
+ * | sidekickActing    | ferni:sidekick-acting       | VITE_SIDEKICK_ACTING      |
+ * | readableCaps      | ferni:readable-caps         | VITE_READABLE_CAPS        |
  *
  * This is the only place these switches are read
  * (tests/config/motion-flags.test.ts fails on a direct read anywhere else).
@@ -66,6 +68,14 @@ const SWITCHES = {
     key: 'ferni:sound-director',
     build: () => import.meta.env.VITE_SOUND_DIRECTOR,
   },
+  sidekickActing: {
+    key: 'ferni:sidekick-acting',
+    build: () => import.meta.env.VITE_SIDEKICK_ACTING,
+  },
+  readableCaps: {
+    key: 'ferni:readable-caps',
+    build: () => import.meta.env.VITE_READABLE_CAPS,
+  },
 } as const satisfies Record<string, { key: string; build: () => string | undefined }>;
 
 export type MotionFlag = keyof typeof SWITCHES;
@@ -75,18 +85,43 @@ export const MOTION_FLAG_KEYS = Object.fromEntries(
   Object.entries(SWITCHES).map(([flag, { key }]) => [flag, key])
 ) as { readonly [F in MotionFlag]: (typeof SWITCHES)[F]['key'] };
 
+/** Every switch, in the order of the table above. */
+export const MOTION_FLAGS = Object.keys(SWITCHES) as readonly MotionFlag[];
+
 const isOn = (value: unknown): boolean => value === 'on' || value === 'true';
 const isOff = (value: unknown): boolean => value === 'off' || value === 'false';
 
 /** Whether a motion switch is on: browser override, then build value, then off. */
 export function isMotionFlagOn(flag: MotionFlag): boolean {
-  const { key, build } = SWITCHES[flag];
+  const override = motionFlagOverride(flag);
+  if (override !== null) return override === 'on';
+  return motionFlagBuildDefault(flag);
+}
+
+/** A switch's build value alone, ignoring any browser override. */
+export function motionFlagBuildDefault(flag: MotionFlag): boolean {
+  return isOn(SWITCHES[flag].build());
+}
+
+/** A switch's browser override: 'on', 'off', or null when none is set. */
+export function motionFlagOverride(flag: MotionFlag): 'on' | 'off' | null {
   try {
-    const override = localStorage.getItem(key);
-    if (isOn(override)) return true;
-    if (isOff(override)) return false;
+    const stored = localStorage.getItem(SWITCHES[flag].key);
+    if (isOn(stored)) return 'on';
+    if (isOff(stored)) return 'off';
   } catch (error) {
     log.debug('localStorage unavailable for a motion switch', { flag, error: String(error) });
   }
-  return isOn(build());
+  return null;
+}
+
+/** Sets a switch's browser override, or removes it with null. Never throws. */
+export function setMotionFlagOverride(flag: MotionFlag, value: 'on' | 'off' | null): void {
+  const { key } = SWITCHES[flag];
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch (error) {
+    log.warn('could not store a motion switch override', { flag, value, error: String(error) });
+  }
 }

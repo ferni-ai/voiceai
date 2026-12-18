@@ -37,6 +37,7 @@
  * @module agents/multi-agent/never-silent
  */
 import { ReadableStream } from 'node:stream/web';
+import { agentAudible } from '../../utils/playing-through.js';
 
 export type NeverSilentMode = 'off' | 'shadow' | 'on';
 export type SilenceReason = 'abandoned' | 'hang';
@@ -164,6 +165,8 @@ export function createNeverSilentGuard(deps: {
   replyPaused?: () => boolean;
   /** Renders a line in the session's voice; without it every line goes through live TTS. */
   renderLine?: (text: string) => Promise<LineRender>;
+  /** NEVER_SILENT_TOOL_WAIT: a tool's own wait speaks (never-silent-tool-wait.ts), not the hold. */
+  toolWait?: boolean;
   log: (fields: Record<string, unknown>) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -213,7 +216,7 @@ export function createNeverSilentGuard(deps: {
   /** A reply was attempted for this turn, nobody interrupted it and the caller isn't talking. */
   const check = (reason: SilenceReason): void => {
     if (!turn) return;
-    if (session.userState === 'speaking' || session.agentState === 'speaking') return disarm();
+    if (session.userState === 'speaking' || agentAudible(session)) return disarm();
     // Paused for noise: the reply resumes ~1 s later; the hang deadline still stands.
     if (deps.replyPaused?.()) {
       if (reason === 'hang' && !timer) schedule(hang);
@@ -321,7 +324,9 @@ export function createNeverSilentGuard(deps: {
     onToolsRequested() {
       if (!turn) return;
       turn.toolPending = true;
-      schedule(toolHold);
+      // NEVER_SILENT_TOOL_WAIT: the tool's own wait speaks; this clock restarts when it returns.
+      if (deps.toolWait) clear();
+      else schedule(toolHold);
     },
     onToolsExecuted() {
       if (!turn) return;

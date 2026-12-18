@@ -7,6 +7,7 @@
  *
  * @module utils/minor-crisis-care
  */
+import { errorFields } from './error-class.js';
 import { createLogger } from './safe-logger.js';
 import { lastFerniLine, minorCrisisCare } from './minor-care.js';
 
@@ -47,7 +48,7 @@ export function minorCrisisScript(
       ? withYouthLine(script)
       : script;
   } catch (error) {
-    log.warn({ error: String(error) }, 'MINOR_CRISIS_CARE script line failed');
+    log.warn(errorFields(error), 'MINOR_CRISIS_CARE script line failed'); // never the message
     return script;
   }
 }

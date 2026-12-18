@@ -24,6 +24,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { hasMatchingKey } from '../utils/admin-key-auth.js';
 import { claimsFirebaseIssuer, verifyFirebaseToken } from '../services/identity/firebase-auth.js';
 import { rateLimiter } from '../services/rate-limiter.js';
 import {
@@ -38,6 +39,7 @@ import { getClientIp } from '../utils/ddos-protection.js';
 import { rateLimitUid } from './rate-limit-identity.js';
 import { API_ERRORS } from './error-messages.js';
 import { sendError } from './helpers.js';
+import { logUnauthorized } from './known-probe-log.js';
 import { authCheckUnavailable, verifyTokenOnce } from './verify-token-once.js';
 import { isAuthCheckUnavailable } from '../services/identity/token-revocation.js';
 
@@ -90,13 +92,7 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 // This was a critical security vulnerability allowing auth bypass
 // All clients must use Firebase auth or API keys
 
-// ============================================================================
-// HELPERS
-// ============================================================================
-
-/**
- * Extract header value (handles array case)
- */
+// Helpers
 function getHeader(req: IncomingMessage, name: string): string | undefined {
   const value = req.headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -118,10 +114,10 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
   const ip = getClientIP(req);
   const userAgent = getHeader(req, 'User-Agent');
 
-  // 1. Check API Key
+  // 1. Check API Key (constant-time)
   const apiKey = getHeader(req, 'X-API-Key');
   if (apiKey) {
-    if (ADMIN_API_KEYS.has(apiKey)) {
+    if (hasMatchingKey(ADMIN_API_KEYS, apiKey)) {
       return {
         userId: 'system',
         isAdmin: true,
@@ -129,7 +125,7 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
         authMethod: 'api_key',
       };
     }
-    if (VALID_API_KEYS.has(apiKey)) {
+    if (hasMatchingKey(VALID_API_KEYS, apiKey)) {
       // The key authenticates a service, never a user named by the client's X-User-Id.
       return {
         userId: 'api-user',
@@ -162,21 +158,18 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
     return null; // Will be handled async in requireAuth
   }
 
-  // 3. Check dev mode bypass (header only)
-  // Allow 'dev-mode' string in development OR configured ADMIN_KEY
+  // 3. Check dev mode bypass (development only): 'dev-mode' or configured ADMIN_KEY (constant-time)
   if (IS_DEV) {
     const adminKeyHeader = getHeader(req, 'X-Admin-Key');
-    const configuredAdminKey = process.env.ADMIN_KEY;
-    // Allow either 'dev-mode' string OR configured ADMIN_KEY in development
+    const configuredAdminKey = process.env.ADMIN_KEY?.trim();
     const isValidDevKey =
       adminKeyHeader === 'dev-mode' ||
-      (typeof configuredAdminKey === 'string' &&
-        configuredAdminKey.length > 0 &&
-        adminKeyHeader === configuredAdminKey);
+      (Boolean(adminKeyHeader) &&
+        Boolean(configuredAdminKey) &&
+        hasMatchingKey(new Set([configuredAdminKey!]), adminKeyHeader!));
     if (isValidDevKey) {
-      const devUserId = getHeader(req, 'X-User-Id') || 'dev-user';
       return {
-        userId: devUserId,
+        userId: getHeader(req, 'X-User-Id') || 'dev-user',
         isAdmin: true,
         isDevMode: true,
         authMethod: 'dev_mode',
@@ -184,8 +177,7 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
     }
   }
 
-  // SECURITY: Legacy X-User-Id auth has been removed - was a critical auth bypass vulnerability
-  // Log attempts to use the removed functionality for security monitoring
+  // Legacy X-User-Id auth removed: log attempts for security monitoring
   const legacyUserId = getHeader(req, 'X-User-Id');
   if (legacyUserId && !getHeader(req, 'Authorization') && !getHeader(req, 'X-API-Key')) {
     log.warn(
@@ -201,7 +193,11 @@ export function authenticate(req: IncomingMessage): AuthContext | null {
  * Verify the request's pending Firebase token (once per request: call via verifyTokenOnce).
  * Returns AuthContext if valid Firebase token, null otherwise.
  */
-async function tryFirebaseAuth(req: IncomingMessage, token: string, strict = false): Promise<AuthContext | null> {
+async function tryFirebaseAuth(
+  req: IncomingMessage,
+  token: string,
+  strict = false
+): Promise<AuthContext | null> {
   const ip = getClientIP(req);
   const userAgent = getHeader(req, 'User-Agent');
 
@@ -289,9 +285,8 @@ export async function requireAuth(
 
   // No auth found (a token that couldn't be checked is a 503, never a 401)
   if (!auth) {
-    if (authCheckUnavailable(req, res)) return null;
-    if (optional) return null;
-    log.warn({ url: req.url, method: req.method }, 'Unauthorized request');
+    if (authCheckUnavailable(req, res) || optional) return null;
+    logUnauthorized(req);
     sendError(res, API_ERRORS.AUTH_REQUIRED, 401);
     return null;
   }

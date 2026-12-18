@@ -28,6 +28,7 @@ import {
 import { noteCrisisRisk, notePatternRisk } from '../../../services/safety/crisis-call-risk.js';
 import {
   afterCheckLoneRead,
+  readersAgree,
   noteConfirmedRisk,
   type LoneRead,
 } from '../../../services/safety/crisis-confirmed-risk.js'; // CRISIS_CONFIRMED_CALL_RISK
@@ -77,7 +78,7 @@ import {
 } from '../../safety/crisis-guard.js';
 import { toGuardVoiceEmotion, type ProsodyEmotionLike } from '../../safety/crisis-shadow.js';
 import type { CrisisDetection } from '../types.js';
-import { noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
+import { markCrisisConfirmed, noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'TurnCrisis' });
@@ -123,7 +124,9 @@ type Settled = { crisis: CrisisDetectionResult; soft: boolean; guidance?: string
 
 /**
  * CRISIS_CONFIRMED_CALL_RISK: a classifier-escalated turn, after the after-check read for a
- * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts).
+ * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts). A classifier crisis
+ * that stands, or steps down to crisis guidance, confirms the call, as the reply gate's stood
+ * escalation does (crisis-gate.ts): post-call memory stays held (crisis-memory-hold.ts).
  */
 async function afterCheckSettled(
   crisis: CrisisDetectionResult,
@@ -131,9 +134,11 @@ async function afterCheckSettled(
 ): Promise<Settled> {
   const read = { ...lone, source: 'pipeline' as const };
   const eased = crisis === lone.detection ? null : await afterCheckLoneRead(read);
-  if (!eased) return { crisis, soft: false };
-  if (eased.crisis) return { crisis: eased.crisis, soft: false };
-  return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  if (eased && !eased.crisis) {
+    return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  }
+  if (crisis !== lone.detection) markCrisisConfirmed(lone.call);
+  return { crisis: eased?.crisis ?? crisis, soft: false };
 }
 
 /**
@@ -308,13 +313,14 @@ export function startTurnCrisis(
               log.info({ outcome, reads: verdicts.length }, 'CRISIS_AGREEMENT');
               return { crisis: patterns, soft: outcome === 'soft' };
             }
-            // Reads of this turn that agree on risk are never eased.
+            // Reads of this turn that agree on risk are never eased (every read counts here).
             if (
               verdicts.filter((v) => v?.risk === 'crisis' || v?.risk === 'imminent').length >= 2
             ) {
               softTransfer = false;
-              noteConfirmedRisk(call, env); // CRISIS_CONFIRMED_CALL_RISK: before any after-check
             }
+            // CRISIS_CONFIRMED_CALL_RISK, before any after-check: same-input runs are one reader.
+            if (readersAgree(verdicts, 'pipeline')) noteConfirmedRisk(call, env);
             // A classifier-only crisis gets a fuller second read (crisis-adjudicator.ts).
             const adjudicator = startCrisisAdjudicator(transcriptFrom(input), {
               pattern,

@@ -145,6 +145,7 @@ let dismissedHints: Set<string> = new Set();
 let hintRegistry: FeatureHint[] | null = null; // built on first use, after initI18n
 const registeredHints = (): FeatureHint[] => (hintRegistry ??= getFeatureHints());
 let checkInterval: ReturnType<typeof setInterval> | null = null;
+let stopStageWatch: (() => void) | null = null;
 
 // ============================================================================
 // INITIALIZATION
@@ -163,9 +164,7 @@ export function initFeatureHints(): void {
 
   // Start checking for hint opportunities
   checkInterval = setInterval(checkForHintOpportunities, 2000);
-
-  // Also check on stage changes
-  relationshipStageService.onStageChange(() => {
+  stopStageWatch = relationshipStageService.onStageChange(() => {
     trackedTimeout(checkForHintOpportunities, 1000);
   });
 
@@ -748,7 +747,7 @@ function injectStyles(): void {
       margin: 0 auto var(--space-3, 12px);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-radius: var(--radius-full, 9999px);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .hint-icon svg {
@@ -952,6 +951,7 @@ function injectStyles(): void {
 export function destroyFeatureHints(): void {
   if (checkInterval) clearInterval(checkInterval);
   checkInterval = null;
+  stopStageWatch?.(); // a stage change after teardown must not schedule a check
   clearAllTimeouts(); // a pending hint check must not run after teardown
 
   dismissAllHints();

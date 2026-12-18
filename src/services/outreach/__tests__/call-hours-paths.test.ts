@@ -39,7 +39,9 @@ vi.mock('livekit-server-sdk', () => ({
     createSipParticipant = createSipParticipant;
   },
 }));
-vi.mock('@livekit/agents', () => ({
+// The real package with llm and log stubbed: callOnBehalf names its caller through personas -> audio.
+vi.mock('@livekit/agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@livekit/agents')>()),
   llm: { tool: (config: Record<string, unknown>) => config },
   log: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
@@ -84,6 +86,8 @@ beforeEach(() => {
   rows = [];
   for (const k of Object.keys(docs)) delete docs[k];
   vi.clearAllMocks();
+  // Rows below set their own zone; clearAllMocks keeps that, mockReset puts New York back.
+  contactInfo.mockReset();
   vi.useFakeTimers({ toFake: ['Date'] });
   process.env.CALL_HOURS_GUARD = 'on';
 });

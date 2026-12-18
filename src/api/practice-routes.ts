@@ -148,7 +148,43 @@ Current step: ${stepTitle}
 
 Remember: Keep responses brief (2-3 sentences max), warm, and genuine. You're having a real conversation, not delivering content.`;
 
-  // Try OpenAI if available
+  // Prefer Vertex/Gemini (available on prod UI server where OPENAI_API_KEY is unset)
+  try {
+    const { getGeminiClient, getDefaultModel } = await import('../config/gemini-config.js');
+    const genai = (await getGeminiClient()) as {
+      models: {
+        generateContent: (req: unknown) => Promise<{ text?: string }>;
+      };
+    } | null;
+    if (genai) {
+      const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+      if (chatHistory && chatHistory.length > 0) {
+        for (const msg of chatHistory.slice(-8)) {
+          contents.push({
+            role: msg.role === 'ferni' ? 'model' : 'user',
+            parts: [{ text: msg.content }],
+          });
+        }
+      }
+      contents.push({ role: 'user', parts: [{ text: userMessage }] });
+      const res = await genai.models.generateContent({
+        model: getDefaultModel(),
+        contents,
+        config: {
+          systemInstruction: systemPrompt,
+          maxOutputTokens: MAX_TOKENS_SHORT,
+          temperature: TEMP_CONTENT,
+        },
+      });
+      if (res.text?.trim()) {
+        return res.text.trim();
+      }
+    }
+  } catch (error) {
+    log.warn({ error: String(error) }, 'Gemini practice chat failed, trying OpenAI fallback');
+  }
+
+  // Fallback to OpenAI if available
   const openaiKey = process.env.OPENAI_API_KEY;
   if (openaiKey) {
     try {

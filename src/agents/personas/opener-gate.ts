@@ -23,7 +23,13 @@ import { ReadableStream, type ReadableStreamDefaultController } from 'node:strea
 import { flagOn } from '../../config/env-flag.js';
 import { sessionIdIn, turnHoldTimer } from '../../speech/output-control/turn-timing.js';
 import { firstClauseFlushEnabled } from './first-clause-flush.js';
-import { leadingBurst, withoutBurst, withRenderedBurst } from './vocal-bursts.js';
+import {
+  burstPermits,
+  leadingBurst,
+  withoutBurst,
+  withRenderedBurst,
+  type BurstPermit,
+} from './vocal-bursts.js';
 import { contentOf, type ReplyChunk as Chunk } from './reply-chunks.js';
 
 export const OPENER_EVERY = 3;
@@ -38,6 +44,22 @@ const INTERJECTION = /^(?:oh+|ugh+|ha(?:ha)*|hah|yeah|yep|hmm+|mm+|ah+|aw+|wow|w
 /** FERNI_PLAYFUL: every reaction word Ferni opens with, so each one counts toward the limit. */
 export const PLAYFUL_INTERJECTION =
   /^(?:o+h+|ugh+|ha(?:ha)*|hah|heh|yeah|yep|hmm+|mm+|ah+|aw+|wow+|whoa+|dude|man|huh|yikes|geez|jeez|gosh|dang|damn|boy|whew|phew)\b[\s,.!…-]*/i;
+
+/**
+ * STOCK_ACK_OPENER=on: two-word stock acknowledgements count like a reaction
+ * word. "Fair enough." opened three Alex replies running on dev, and a director
+ * note naming it did not stop the next one (#5337); the one-word lists above
+ * never matched it. Only when punctuation follows, so "fair point about the
+ * rent" or "that's fair to say" is real content and stays.
+ */
+const STOCK_ACK = String.raw`(?:fair\s+(?:enough|point)|that'?s\s+fair)(?=[,.!…-])`;
+/** A reply so far that may still become a stock acknowledgement ("Fair", "Fair enou"). */
+const ACK_PENDING = /^(?:fair|that'?s)(?:\s+[a-z]*)?$/i;
+
+/** `words` with the stock acknowledgements as alternatives (STOCK_ACK_OPENER). */
+function withStockAcks(words: RegExp): RegExp {
+  return new RegExp(words.source.replace('^(?:', `^(?:${STOCK_ACK}|`), words.flags);
+}
 
 /**
  * Drop leading reaction words, keeping any leading markup tag. Leaves the
@@ -85,8 +107,10 @@ export function openingDecidable(text: string, words: RegExp = INTERJECTION): bo
     rest = rest.replace(/^[\s,.!?…-]+/, '');
     const word = WHOLE_WORD.exec(rest);
     if (!word) return false; // the next word (or markup) isn't whole yet
-    if (!words.test(rest)) return true; // a real word: nothing left to strip
-    rest = rest.slice(word[1].length);
+    const m = words.exec(rest);
+    // a real word: nothing left to strip, unless a stock acknowledgement may still arrive
+    if (!m) return !(words.source.includes(STOCK_ACK) && ACK_PENDING.test(rest));
+    rest = rest.slice(Math.max(word[1].length, m[0].replace(/[\s,.!…-]+$/, '').length));
   }
 }
 
@@ -124,15 +148,18 @@ export class OpenerGate {
    * FIRST_CLAUSE_FLUSH=on: a first clause shorter than DECIDE_AFTER would
    * otherwise wait here for its sentence (first-clause-flush.ts).
    * `playful`: FERNI_PLAYFUL=on, a bright turn may keep its word (mayKeep).
+   * `stockAck`: STOCK_ACK_OPENER=on, "Fair enough." counts as a reaction word.
    */
   constructor(
     private readonly every: number = OPENER_EVERY,
     private readonly early: boolean = process.env.OPENER_GATE_EARLY === 'on' ||
       firstClauseFlushEnabled(),
-    private readonly playful: boolean = flagOn('FERNI_PLAYFUL')
+    private readonly playful: boolean = flagOn('FERNI_PLAYFUL'),
+    stockAck: boolean = flagOn('STOCK_ACK_OPENER')
   ) {
     this.repliesSinceKept = every; // the first reply may keep one
-    this.words = playful ? PLAYFUL_INTERJECTION : INTERJECTION;
+    const words = playful ? PLAYFUL_INTERJECTION : INTERJECTION;
+    this.words = stockAck ? withStockAcks(words) : words;
   }
 
   /**
@@ -141,13 +168,14 @@ export class OpenerGate {
    * goes, and the clip counts as this reply's kept opener. `burst`
    * (VOCAL_BURSTS=on) is whether this reply may open with a vocal burst: one it
    * may is kept, in the spelling that renders; one it may not is dropped, as is
-   * any burst after a turn-opening clip. Undefined: as before. `bright`: the
+   * any burst after a turn-opening clip. VOCAL_BURSTS_PER_PERSONA=on: the ids
+   * offered, and one outside them is dropped. Undefined: as before. `bright`: the
    * reminder invited a reaction word on a bright turn (FERNI_PLAYFUL).
    */
-  decide(opening: string, openedBySound = false, burst?: boolean, bright = false): string {
+  decide(opening: string, openedBySound = false, burst?: BurstPermit, bright = false): string {
     this.turnsSinceKept++;
     const found = burst === undefined ? null : leadingBurst(opening);
-    if (found && burst && !openedBySound) {
+    if (found && burstPermits(burst, found.burst.id) && !openedBySound) {
       this.kept(null);
       return capitalizeStart(withRenderedBurst(opening, found));
     }
@@ -206,7 +234,7 @@ export class OpenerGate {
   wrap(
     input: ReadableStream<Chunk>,
     openedBySound: () => boolean = () => false,
-    burst?: boolean,
+    burst?: BurstPermit,
     bright = false
   ): ReadableStream<Chunk> {
     const decide = (opening: string): string =>

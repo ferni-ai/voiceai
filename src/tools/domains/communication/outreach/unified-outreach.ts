@@ -44,6 +44,7 @@ import { callWithPersonaVoice } from '../../../../services/voice/voice-call.js';
 import { craftPersonalizedMessage } from './message-crafting.js';
 import { emailSender, sendOutreachEmail, type EmailFrom } from './outreach-email.js';
 import { PLAN_ONLY, PLANNED, type Planned } from './outreach-confirm.js';
+import { rememberedContactContext } from './remembered-contact-context.js';
 
 const log = createLogger({ module: 'unified-outreach' });
 const notAgreed = (why: string): string =>
@@ -256,10 +257,8 @@ async function gatherOutreachContext(
   const last = contact.lastInteraction;
   const daysSinceLastContact = last ? Math.floor((Date.now() - last.getTime()) / 86_400_000) : 0;
 
-  const recentTopics = contact.topics?.slice(0, 5).map((t) => t.topic) || [];
-
-  const pendingFollowUp =
-    contact.pendingFollowUp?.completed === false ? contact.pendingFollowUp.reason : undefined;
+  // contact.topics and its pending follow-up, none about a forgotten topic (FORGET_EVERY_READER)
+  const { recentTopics, pendingFollowUp } = await rememberedContactContext(userId, contact);
 
   return {
     contact,
@@ -316,12 +315,7 @@ async function executeOutreach(
   if (refused) return { success: false, channel, message, ...plan, error: notAgreed(refused) };
 
   log.info(
-    {
-      channel,
-      contactName: contact.name,
-      intent,
-      messageLength: message.length,
-    },
+    { channel, contactId: contact.id, intent, messageLength: message.length },
     '🤝 Executing personalized outreach'
   );
 
@@ -538,7 +532,7 @@ async function executeOutreach(
       error: `I'm not sure how to reach ${contact.name}. What's the best way?`,
     };
   } catch (error) {
-    log.error({ error: String(error), channel, contactName: contact.name }, 'Outreach failed');
+    log.error({ error: String(error), channel, contactId: contact.id }, 'Outreach failed');
     return {
       success: false,
       channel,
@@ -615,7 +609,10 @@ Just tell me WHO and WHY. I'll handle the rest.`,
       const { contact, purpose, preferredChannel, customMessage } = params;
       const personaId = ctx.agentId || 'ferni';
 
-      log.info({ userId, contact, purpose, preferredChannel }, '🤝 Outreach initiated');
+      log.info(
+        { userId, preferredChannel, purposeLength: purpose.length },
+        '🤝 Outreach initiated'
+      );
 
       // Step 1: Resolve the contact
       let contactInfo: ContactRelationship | null = null;
@@ -625,7 +622,7 @@ Just tell me WHO and WHY. I'll handle the rest.`,
           contactInfo = matches[0];
         }
       } catch (err) {
-        log.warn({ error: String(err), contact }, 'Contact lookup failed');
+        log.warn({ error: String(err) }, 'Contact lookup failed');
       }
 
       // Try parsing as phone/email if not found

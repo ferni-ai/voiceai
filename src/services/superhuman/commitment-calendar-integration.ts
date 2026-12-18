@@ -10,17 +10,17 @@
  * @module superhuman/commitment-calendar-integration
  */
 
-import { createLogger } from '../../utils/safe-logger.js';
+import { createLogger, replyForLog, repliesForLog } from '../../utils/safe-logger.js';
+import { gatedCalendarCreate } from '../actions/index.js';
 import {
   getWeekOverview,
   findFreeTimeSlots,
-  createEvent,
   type CalendarEvent,
   type TimeSlot,
   type CreateEventInput,
 } from '../calendar/calendar-service.js';
 import type { Commitment } from './commitment-keeper.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'commitment-calendar' });
 
@@ -259,12 +259,12 @@ export async function createCalendarBlocksForCommitment(
     };
 
     try {
-      const event = await createEvent(userId, eventInput);
+      const event = await gatedCalendarCreate(userId, eventInput);
       if (event) {
         eventIds.push(event.id);
         totalMinutes += duration;
         log.debug(
-          { userId, eventId: event.id, commitment: commitment.text },
+          { userId, eventId: event.id, commitment: replyForLog(commitment.text) }, // #4392
           'Created calendar block for commitment'
         );
       }
@@ -403,7 +403,7 @@ function emitCommitmentConflictEvent(userId: string, conflicts: CommitmentConfli
         {
           userId,
           count: highPriorityConflicts.length,
-          commitments: highPriorityConflicts.map((c) => c.commitmentText),
+          commitments: repliesForLog(highPriorityConflicts.map((c) => c.commitmentText)), // #4392
         },
         '⚠️ High-priority commitment conflicts detected'
       );
@@ -426,11 +426,11 @@ async function storeCommitmentAlert(
   conflicts: CommitmentConflict[]
 ): Promise<void> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: process.env.FIRESTORE_DATABASE || '(default)',
-    });
+    const db = getFirestoreDb();
+    if (!db) {
+      log.warn({ userId }, 'Firestore not available for commitment alert');
+      return;
+    }
 
     await db
       .collection(`users/${userId}/superhuman_alerts`)
@@ -468,8 +468,7 @@ interface CommitmentRequirements {
 
 function parseCommitmentRequirements(
   commitment:
-    | Commitment
-    | { text: string; frequency?: { times: number; period: string }; duration?: number }
+    Commitment | { text: string; frequency?: { times: number; period: string }; duration?: number }
 ): CommitmentRequirements | null {
   const text = commitment.text?.toLowerCase() || '';
 

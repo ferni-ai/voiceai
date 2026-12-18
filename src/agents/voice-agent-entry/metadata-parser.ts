@@ -11,6 +11,7 @@ import type { JobContext } from '@livekit/agents';
 import type { ParsedMetadata } from './types.js';
 import {
   dispatchVerifySecrets,
+  keepPreferencesForRetry,
   parseOnBehalfDispatch,
   verifyOnBehalfDispatch,
 } from '../../services/outreach/on-behalf-dispatch.js';
@@ -21,7 +22,10 @@ import { errorClass } from '../../utils/error-class.js';
 import { errorText } from '../../utils/error-text.js';
 import { jobMetadataLine } from './startup-log.js';
 import { flagOn } from '../../config/env-flag.js';
-import { livePersonaId } from '../../personas/index.js';
+import { livePersonaId } from '../../personas/identity/index.js';
+import { callingPersonaName } from '../../tools/domains/telephony/scripts/index.js';
+import { enforceSignedDispatchMetadata } from '../../api/auth/dispatch-session-signature.js';
+import { signedCallContextOf } from './on-behalf-signed-context.js';
 
 // What a dispatch carries is the caller's (why Ferni calls, what to ask a
 // doctor, the last talk): logged as kinds and lengths only, through the safe
@@ -158,7 +162,7 @@ export function parseJobMetadata(ctx: JobContext): ParsedMetadata {
   }
 
   const callType = metadata.type as string | undefined;
-  // A retired persona's id can still sit in stored state (a scheduled check-in): Ferni takes the call.
+  enforceSignedDispatchMetadata(ctx.job.metadata, metadata);
   const personaId = livePersonaId(
     askedPersona(metadata, ctx.job.metadata) || process.env.PERSONA_ID || 'ferni'
   );
@@ -287,7 +291,7 @@ export async function setupCallTypeContexts(
       const { setOutboundCallContext } =
         await import('../../intelligence/context-builders/external/outbound-call-context.js');
       const roomNameForContext = roomName || `call-${metadata.callId}`;
-      const outboundContext = {
+      const placed = {
         callId: metadata.callId as string,
         recipientName: ((metadata.contact as Record<string, unknown>)?.name as string) || 'Unknown',
         recipientPhone: ((metadata.contact as Record<string, unknown>)?.phone as string) || '',
@@ -309,7 +313,11 @@ export async function setupCallTypeContexts(
         // Where answered-by writes (and a voicemail reports): only a signed requester.
         requesterUserId: trusted ? call?.requester.userId : undefined,
         kind: 'on_behalf' as const,
+        // CALL_AS_PERSONA: who the call says is calling; only a signed dispatch names a persona.
+        ...(trusted && call?.persona_id && { agentName: callingPersonaName(call.persona_id) }),
       };
+      // ON_BEHALF_FULL_CONTEXT and ON_BEHALF_PRIOR_CALLS, once per call, from the signed dispatch.
+      const outboundContext = signedCallContextOf(placed, trusted ? rawJobMetadata : undefined);
       setOutboundCallContext(roomNameForContext, outboundContext);
       setOutboundCallContext(sessionId, outboundContext);
 
@@ -319,6 +327,7 @@ export async function setupCallTypeContexts(
       const { beginOnBehalfCall } = await import('../outbound-call/on-behalf-call-lifecycle.js');
       if (call && trusted) {
         await beginOnBehalfCall(sessionId, call);
+        keepPreferencesForRetry(call.callId, rawJobMetadata); // signed only; for its retry (#4466)
         const { registerOnBehalfCallRoom } = await import('../outbound-call/call-control.js');
         registerOnBehalfCallRoom(sessionId, call.callId, roomNameForContext);
       }

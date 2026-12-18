@@ -51,7 +51,8 @@ import { createLogger } from '../utils/logger.js';
 import { expressionMotion, holdReturnTarget, noteExpressionSet } from './avatar-motion/expression-easing.js';
 import { resetFeelingPosture, tweenFeelingPosture } from './avatar-motion/feeling-posture.js';
 import { resetLidPathOwner, tweenLidPaths } from './avatar-motion/lid-path-owner.js';
-import { DOME_POSES, NEUTRAL_DOME_PATHS, domePaths, type DomePose } from './face/dome-poses.js';
+import { NEUTRAL_DOME_PATHS, domePaths, type DomePose } from './face/dome-poses.js';
+import { activeDomePoses } from './face/readable-domes.js';
 import { handOffToFaceEngine } from './face/face-engine.js';
 import { crisisAffectAllows } from './face/crisis-face-hold.js';
 
@@ -63,59 +64,58 @@ const toSeconds = (ms: number) => ms / 1000;
 // TYPES
 // ============================================================================
 
-/**
- * Emotional expressions for Ferni's avatar.
- * Each creates distinct eye lid configurations.
- */
-export type EmotionalExpression = 
+/** Every emotional expression for Ferni's avatar, each a distinct eye lid configuration. */
+export const EMOTIONAL_EXPRESSIONS = [
   // Core expressions
-  | 'neutral'      // Default - no lid
-  | 'happy'        // Squinted, warm
-  | 'delighted'    // Happy + warmth sparkle
-  | 'surprised'    // Wide eyes
-  | 'curious'      // Tilted, one brow up
-  | 'skeptical'    // One brow raised
-  | 'worried'      // Angled brows
-  | 'sad'          // Droopy lids
-  | 'sleepy'       // Heavy lids
-  | 'thinking'     // Look away
-  | 'empathetic'   // Soft, understanding
-  | 'excited'      // Wide + sparkle (grounded, not over-the-top)
-  | 'contemplative' // Deep thought (brand-aligned)
-  | 'noticing'     // Picking up on something subtle
-  | 'holdingSpace' // Emotional containment
+  'neutral',      // Default - no lid
+  'happy',        // Squinted, warm
+  'delighted',    // Happy + warmth sparkle
+  'surprised',    // Wide eyes
+  'curious',      // Tilted, one brow up
+  'skeptical',    // One brow raised
+  'worried',      // Angled brows
+  'sad',          // Droopy lids
+  'sleepy',       // Heavy lids
+  'thinking',     // Look away
+  'empathetic',   // Soft, understanding
+  'excited',      // Wide + sparkle (grounded, not over-the-top)
+  'contemplative', // Deep thought (brand-aligned)
+  'noticing',     // Picking up on something subtle
+  'holdingSpace', // Emotional containment
   // Phase 1: Listening States
-  | 'attentive'    // Active, engaged listening
-  | 'absorbing'    // Taking in heavy content
-  | 'receiving'    // Open, accepting vulnerability
-  | 'curiousLean'  // Leaning in with interest
+  'attentive',    // Active, engaged listening
+  'absorbing',    // Taking in heavy content
+  'receiving',    // Open, accepting vulnerability
+  'curiousLean',  // Leaning in with interest
   // Phase 2: Warmth Gradient
-  | 'warm'         // Baseline positive regard
-  | 'pleased'      // Mild satisfaction
-  | 'proud'        // Pride in user
-  | 'celebrating'  // Full celebration
+  'warm',         // Baseline positive regard
+  'pleased',      // Mild satisfaction
+  'proud',        // Pride in user
+  'celebrating',  // Full celebration
   // Phase 3: Presence States
-  | 'present'      // Fully here, grounded
-  | 'holding'      // Containing emotion
-  | 'accompanying' // Walking alongside
-  | 'waiting'      // Patient anticipation
+  'present',      // Fully here, grounded
+  'holding',      // Containing emotion
+  'accompanying', // Walking alongside
+  'waiting',      // Patient anticipation
   // Phase 4: Coaching Emotions
-  | 'encouraging'  // Gentle support
-  | 'challenging'  // Loving push
-  | 'reflecting'   // Mirroring back
-  | 'recognizing'  // "I see you" moment
+  'encouraging',  // Gentle support
+  'challenging',  // Loving push
+  'reflecting',   // Mirroring back
+  'recognizing',  // "I see you" moment
   // Phase 5: Relational Moments
-  | 'remembering'  // Callback moment
-  | 'reconnecting' // "Welcome back" energy
-  | 'insider'      // Shared history moment
-  | 'growing'      // Noticing evolution
+  'remembering',  // Callback moment
+  'reconnecting', // "Welcome back" energy
+  'insider',      // Shared history moment
+  'growing',      // Noticing evolution
   // Phase 6: Transition States
-  | 'processing'   // Taking it in
-  | 'realizing'    // Connecting dots
-  | 'shifting'     // Changing gears
-  | 'settling'     // Coming to rest
+  'processing',   // Taking it in
+  'realizing',    // Connecting dots
+  'shifting',     // Changing gears
+  'settling',     // Coming to rest
   // Phase 7: Farewell States
-  | 'farewell';    // Warm goodbye - gentle smile with slight melancholy
+  'farewell',    // Warm goodbye - gentle smile with slight melancholy
+] as const;
+export type EmotionalExpression = (typeof EMOTIONAL_EXPRESSIONS)[number];
 
 /**
  * Character-level reactions - how Ferni responds to moments.
@@ -131,9 +131,8 @@ export type CharacterReaction =
 // STATE
 // ============================================================================
 
-/** Every expression's domes (face/dome-poses.ts); typed here so a missing pose fails typecheck. */
-const EXPRESSION_DOMES: Readonly<Record<EmotionalExpression, DomePose>> = DOME_POSES;
-
+/** Every expression's domes (face/dome-poses.ts, or readable-domes.ts with readableCaps on); a missing pose fails typecheck. */
+const expressionDomes = (): Readonly<Record<EmotionalExpression, DomePose>> => activeDomePoses();
 let isInitialized = false;
 let currentExpression: EmotionalExpression = 'neutral';
 /** Target lid paths of the current expression (null until one is set); read by ferni:lid-blend. */
@@ -206,11 +205,9 @@ function createLidOverlay(): void {
   lidOverlay.innerHTML = `
     <svg viewBox="0 0 100 100" class="lid-svg" preserveAspectRatio="none">
       <!-- Top lid -->
-      <path class="lid-top" d="${NEUTRAL_DOME_PATHS.top}" fill="#ffffff"/>
+      <path class="lid-top" d="${NEUTRAL_DOME_PATHS.top}" fill="#faf8f5"/>
       <!-- Bottom lid (for squinting) -->
-      <path class="lid-bottom" d="${NEUTRAL_DOME_PATHS.bottom}" fill="#ffffff"/>
-      <!-- Rim: a soft persona-colour edge so the white caps never fringe against the head -->
-      <circle class="lid-rim" cx="50" cy="50" r="49.5" fill="none" vector-effect="non-scaling-stroke"/>
+      <path class="lid-bottom" d="${NEUTRAL_DOME_PATHS.bottom}" fill="#faf8f5"/>
       <!-- Dimples - subtle shadows that appear during warm expressions -->
       <!-- Positioned below eyes (cy=47) in cheek area, styled as soft shadows -->
       <ellipse class="dimple dimple-left" cx="28" cy="68" rx="4" ry="3" opacity="0"/>
@@ -274,7 +271,7 @@ export function setExpression(
   
   if (!lidTop || !lidBottom) return;
   
-  const config = EXPRESSION_DOMES[expression];
+  const config = expressionDomes()[expression];
   if (!config) return;
   const paths = domePaths(config);
   currentLidBase = paths;
@@ -312,9 +309,8 @@ export function setExpression(
   
   noteExpressionSet(expression, hold); // resting moods become the hold-return baseline
   if (hold > 0) {
-    tl.call(() => {
-      setExpression(holdReturnTarget('neutral', EXPRESSION_DOMES), DURATION.SLOW);
-    }, [], `+=${toSeconds(hold)}`);
+    const rest = (): void => setExpression(holdReturnTarget('neutral', expressionDomes()));
+    tl.call(rest, [], `+=${toSeconds(hold)}`);
   }
   
   log.debug('Expression set:', expression);
@@ -954,7 +950,7 @@ function injectStyles(): void {
   styleElement = document.createElement('style');
   styleElement.id = 'ferni-expressions-styles';
   styleElement.textContent = `
-    /* The lid overlay box, caps and rim live in inline-styles.css only; a copy here won the cascade. */
+    /* The lid overlay box, and caps live in inline-styles.css only; a copy here won the cascade. */
     .lid-svg {
       width: 100%;
       height: 100%;

@@ -142,7 +142,7 @@ If no recipient specified, sends to the user themselves.`,
         const personaId = ctx.agentId || 'ferni';
 
         log.info(
-          { userId, when: params.when, hasRecipient: !!params.recipient },
+          { userId, whenLength: params.when?.length, hasRecipient: !!params.recipient },
           '📱 Scheduling text message'
         );
 
@@ -200,7 +200,7 @@ const scheduleCallTool: ToolDefinition = {
         const elsewhere = recipient.forSomeoneElse(params, userId);
         if (elsewhere !== undefined) return elsewhere;
 
-        log.info({ userId, when: params.when }, '📞 Scheduling phone call');
+        log.info({ userId, whenLength: params.when?.length }, '📞 Scheduling phone call');
 
         const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
         const scheduledFor = parseScheduleTime(params.when, zone);
@@ -256,7 +256,7 @@ Use when the user says things like:
         const userId = ctx.userId || 'unknown';
         const personaId = ctx.agentId || 'ferni';
 
-        log.info({ userId, when: params.when, subject: params.subject }, '📧 Scheduling email');
+        log.info({ userId, subjectLength: params.subject.length }, '📧 Scheduling email');
 
         const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
         const scheduledFor = parseScheduleTime(params.when, zone);
@@ -536,7 +536,7 @@ Returns the ML-learned optimal time slot and day with confidence level.`,
       execute: async (params) => {
         const userId = ctx.userId || 'unknown';
 
-        log.info({ userId, contactName: params.contactName }, '🧠 Getting optimal send time');
+        log.info({ userId }, '🧠 Getting optimal send time');
 
         try {
           // Use contactId if provided, otherwise generate from name
@@ -622,10 +622,7 @@ Picks the time from the contact's learned response patterns.`,
         const userId = ctx.userId || 'unknown';
         const personaId = ctx.agentId || 'ferni';
 
-        log.info(
-          { userId, contactName: params.contactName, channel: params.channel },
-          '🧠 Scheduling at optimal time'
-        );
+        log.info({ userId, channel: params.channel }, '🧠 Scheduling at optimal time');
 
         try {
           // Get optimal timing

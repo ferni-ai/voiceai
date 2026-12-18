@@ -21,6 +21,7 @@ import { GoogleAuth } from 'google-auth-library';
 
 import {
   BQ_TABLES,
+  MAX_LIST,
   bqEnv,
   bqHash,
   buildRow,
@@ -124,6 +125,23 @@ describe('buildRow (the allowlist)', () => {
     expect(modelFamily('claude-sonnet-4-5-20250929')).toBe('claude-sonnet-4-5');
     expect(modelFamily('default')).toBe('default');
     expect(modelFamily('fine-tuned-on-pat@example.com')).toBe('other');
+  });
+
+  it('a refused list names its shape (a length and type names), never a value', () => {
+    const refusedWhy = (flags: unknown) => {
+      const built = buildRow('call_events', { event_type: 'e', flags });
+      return 'refused' in built ? built.refused : 'built';
+    };
+    expect(refusedWhy(Array.from({ length: MAX_LIST + 1 }, () => 'WRAP_UP'))).toBe(
+      `value of flags (array of ${MAX_LIST + 1})`
+    );
+    expect(refusedWhy(Array.from({ length: 260 }, () => 'WRAP_UP'))).toBe('built');
+    expect(refusedWhy(['WRAP_UP', { secret: 'pat@example.com' }])).toBe(
+      'value of flags (array of 2, has a object)'
+    );
+    expect(refusedWhy(['WRAP_UP', null])).toBe('value of flags (array of 2, has a null)');
+    expect(refusedWhy('pat@example.com')).toBe('value of flags (string, not an array)');
+    expect(refusedWhy(['WRAP_UP'])).toBe('built');
   });
 
   it('refuses ids or hashes passed as fields, a wrong type, and a missing required field', () => {
@@ -310,6 +328,63 @@ describe('emitEvent and flushing', () => {
     );
     await flushBqEvents();
     expect(sent).toHaveLength(0);
+  });
+
+  /** The refused-row records for `table` logged since `from` (an index into warn's calls). */
+  const refusedLines = (table: BqTable, from = 0) =>
+    warn.mock.calls
+      .slice(from)
+      .filter(([, msg]) => msg === `BigQuery events: row refused (${table})`)
+      .map(([ctx]) => ctx as { table: string; why: string; refused: number });
+  const tooMany = Array.from({ length: MAX_LIST + 1 }, () => 'WRAP_UP');
+  const refuseCallEvent = () =>
+    expect(emitEvent('call_events', { event_type: 'call_end', flags: tooMany }, {}, ON)).toBe(
+      false
+    );
+
+  it('the first refusal of each reason is logged with the running count, never the values', () => {
+    const from = warn.mock.calls.length;
+    for (let i = 0; i < 3; i++) refuseCallEvent();
+    expect(
+      emitEvent('call_events', { event_type: 'call_end', not_a_field: 'x' } as never, {}, ON)
+    ).toBe(false);
+    expect(emitEvent('turn_metrics', { turn: 'x' } as never, {}, ON)).toBe(false);
+    const lines = refusedLines('call_events', from);
+    expect(lines.map((l) => l.refused)).toEqual([1, 4]);
+    expect(lines[0]).toEqual({
+      table: 'call_events',
+      why: `value of flags (array of ${MAX_LIST + 1})`,
+      refused: 1,
+    });
+    expect(refusedLines('turn_metrics', from).map((l) => l.refused)).toEqual([1]);
+    expect(JSON.stringify(warn.mock.calls.slice(from))).not.toContain('WRAP_UP');
+  });
+
+  it('100 refusals back to back are a few records, the last one counting all 100', () => {
+    const from = warn.mock.calls.length;
+    for (let i = 0; i < 100; i++) refuseCallEvent();
+    const lines = refusedLines('call_events', from);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.length).toBeLessThanOrEqual(3);
+    expect(lines.at(-1)?.refused).toBe(100);
+  });
+
+  it('a quiet table is summarised again once the interval passes', () => {
+    vi.useFakeTimers();
+    const from = warn.mock.calls.length;
+    refuseCallEvent();
+    refuseCallEvent();
+    expect(refusedLines('call_events', from).map((l) => l.refused)).toEqual([1]);
+    vi.advanceTimersByTime(5 * 60_000);
+    refuseCallEvent();
+    expect(refusedLines('call_events', from).map((l) => l.refused)).toEqual([1, 3]);
+  });
+
+  it('a row that is written is not counted as refused', () => {
+    const from = warn.mock.calls.length;
+    expect(emitEvent('call_events', { event_type: 'call_end' }, {}, ON)).toBe(true);
+    refuseCallEvent();
+    expect(refusedLines('call_events', from).map((l) => l.refused)).toEqual([1]);
   });
 });
 

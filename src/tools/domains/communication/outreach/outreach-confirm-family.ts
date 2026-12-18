@@ -102,6 +102,14 @@ export function isKin(
   return related && sameTarget(kin.target, target);
 }
 
+/** What the model gets when a read-back is stored; `aside` follows it and is never read out. */
+export function notSentYetReply(toolId: string, readBack: string, aside?: string): string {
+  return (
+    `NOT SENT YET. Read this to the caller word for word and ask if you should go ahead: ` +
+    `${readBack}. Call ${toolId} again only after the caller says yes.${aside ? ` ${aside}` : ''}`
+  );
+}
+
 /** What a sibling call gets while the stored read-back still waits on the caller. */
 export function stillWaitingReply(readBack: string, toolId: string): string {
   return (
@@ -141,5 +149,20 @@ export function failedNote(toolId: string, readBack: string, result: unknown): s
   return (
     `${readBack} did not go through: ${toolId} reported ${said(result)}. Nothing was sent. ` +
     `Tell them it didn't go through, and ask if they want to try again.`
+  );
+}
+
+/**
+ * Recognises any reply built by the outbound/outreach confirmation gate that means
+ * nothing was sent (refusal, held read-back, still waiting on caller's yes, or failed send).
+ */
+export function isOutreachGateNonSentReply(reply: unknown): boolean {
+  if (typeof reply !== 'string') return false;
+  const trimmed = reply.trim();
+  if (!trimmed) return true;
+  return (
+    trimmed.startsWith('Nothing was sent') ||
+    trimmed.startsWith('NOT SENT YET') ||
+    trimmed.includes('Nothing was sent.')
   );
 }
