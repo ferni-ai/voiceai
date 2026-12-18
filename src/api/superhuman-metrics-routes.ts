@@ -58,14 +58,14 @@ async function getCommitmentsForUser(userId: string): Promise<SuperhumanMetrics[
     if (!db) {
       return { total: 0, completed: 0, pending: 0, upcoming: [] };
     }
-    const commitmentsRef = db.collection('users').doc(userId).collection('commitments');
+    const commitmentsRef = db.collection('bogle_users').doc(userId).collection('commitments');
     const snapshot = await commitmentsRef.orderBy('createdAt', 'desc').limit(20).get();
 
     const commitments = snapshot.docs.map((doc: FirebaseFirestore.QueryDocumentSnapshot) =>
       doc.data()
     );
     const completed = commitments.filter((c: any) => c.status === 'completed').length;
-    const pending = commitments.filter((c: any) => c.status === 'pending');
+    const pending = commitments.filter((c: any) => c.status === 'active' || c.status === 'pending');
 
     return {
       total: commitments.length,
@@ -73,7 +73,7 @@ async function getCommitmentsForUser(userId: string): Promise<SuperhumanMetrics[
       pending: pending.length,
       upcoming: pending
         .slice(0, 3)
-        .map((c: any) => c.description || c.text || 'Unnamed commitment'),
+        .map((c: any) => c.summary || c.description || c.text || 'Unnamed commitment'),
     };
   } catch (error) {
     log.warn({ error, userId }, 'Failed to fetch commitments');
@@ -92,7 +92,7 @@ async function getCapacityForUser(userId: string): Promise<SuperhumanMetrics['ca
     if (!db) {
       return { score: 70, trend: 'stable', riskFactors: [] };
     }
-    const wellbeingRef = db.collection('users').doc(userId).collection('wellbeing');
+    const wellbeingRef = db.collection('bogle_users').doc(userId).collection('wellbeing');
     const snapshot = await wellbeingRef.orderBy('timestamp', 'desc').limit(7).get();
 
     if (snapshot.empty) {
@@ -140,7 +140,7 @@ async function getValuesForUser(userId: string): Promise<SuperhumanMetrics['valu
         misalignedAreas: [],
       };
     }
-    const valuesRef = db.collection('users').doc(userId).collection('values');
+    const valuesRef = db.collection('bogle_users').doc(userId).collection('values');
     const snapshot = await valuesRef.limit(1).get();
 
     if (snapshot.empty) {
@@ -173,7 +173,7 @@ async function getNarrativeForUser(userId: string): Promise<SuperhumanMetrics['n
     if (!db) {
       return { currentChapter: 'Your story is being written', recentThemes: [], growthAreas: [] };
     }
-    const narrativeRef = db.collection('users').doc(userId).collection('narrative');
+    const narrativeRef = db.collection('bogle_users').doc(userId).collection('narrative');
     const snapshot = await narrativeRef.orderBy('createdAt', 'desc').limit(1).get();
 
     if (snapshot.empty) {
@@ -206,7 +206,7 @@ async function getDreamsForUser(userId: string): Promise<SuperhumanMetrics['drea
     if (!db) {
       return { active: [], progress: 0 };
     }
-    const dreamsRef = db.collection('users').doc(userId).collection('dreams');
+    const dreamsRef = db.collection('bogle_users').doc(userId).collection('dreams');
     const snapshot = await dreamsRef.where('status', '==', 'active').limit(10).get();
 
     const dreams = snapshot.docs.map((doc: FirebaseFirestore.QueryDocumentSnapshot) => doc.data());

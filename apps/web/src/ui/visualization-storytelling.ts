@@ -216,7 +216,7 @@ export function generateTurningPointNarrative(
   };
 
   // Add temporal context
-  let timeContext = '';
+  let timeContext: string;
   if (daysSince === 0) {
     timeContext = t('common.today');
   } else if (daysSince === 1) {

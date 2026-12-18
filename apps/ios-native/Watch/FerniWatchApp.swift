@@ -1,6 +1,9 @@
 import FerniLink
 import SwiftUI
 import WatchConnectivity
+#if canImport(WatchKit)
+import WatchKit
+#endif
 
 /// Ferni on the wrist: a remote for the call on your iPhone.
 @main
@@ -73,12 +76,28 @@ extension PhoneLink: WCSessionDelegate {
 /// main action: Mute in a call, Talk otherwise.
 struct RemoteView: View {
     let link: PhoneLink
+    let livingCraftEnabled: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(link: PhoneLink, livingCraftEnabled: Bool = Self.isLivingCraftEnabled()) {
+        self.link = link
+        self.livingCraftEnabled = livingCraftEnabled
+    }
+
+    static func isLivingCraftEnabled(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        (info?["FerniLivingCraft"] as? String) == "YES" || (info?["FerniLivingCraft"] as? Bool) == true
+    }
 
     var body: some View {
         let state = link.state
-        VStack(spacing: 8) {
+        VStack(spacing: livingCraftEnabled ? 6 : 8) {
+            if livingCraftEnabled {
+                WatchFerniOrb(phase: state.phase, muted: state.muted, reduceMotion: reduceMotion)
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+            }
             Text(state.name)
-                .font(.title3.bold())
+                .font(livingCraftEnabled ? .headline.bold() : .title3.bold())
             Text(Self.line(state))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -86,6 +105,7 @@ struct RemoteView: View {
             if state.inCall {
                 HStack {
                     Button {
+                        if livingCraftEnabled { playHaptic(.click) }
                         link.send(.mute)
                     } label: {
                         Image(systemName: state.muted ? "mic.slash.fill" : "mic.fill")
@@ -94,6 +114,7 @@ struct RemoteView: View {
                     .handGestureShortcut(.primaryAction)
                     .disabled(state.phase != .live)
                     Button(role: .destructive) {
+                        if livingCraftEnabled { playHaptic(.stop) }
                         link.send(.end)
                     } label: {
                         Image(systemName: "phone.down.fill")
@@ -103,6 +124,7 @@ struct RemoteView: View {
                 }
             } else {
                 Button {
+                    if livingCraftEnabled { playHaptic(.start) }
                     link.send(.talk)
                 } label: {
                     Label("Talk", systemImage: "waveform")
@@ -117,6 +139,18 @@ struct RemoteView: View {
         }
     }
 
+    private func playHaptic(_ kind: WatchHapticKind) {
+        #if canImport(WatchKit)
+        switch kind {
+        case .start: WKInterfaceDevice.current().play(.start)
+        case .click: WKInterfaceDevice.current().play(.click)
+        case .stop: WKInterfaceDevice.current().play(.stop)
+        }
+        #endif
+    }
+
+    private enum WatchHapticKind { case start, click, stop }
+
     static func line(_ state: RemoteState) -> String {
         switch state.phase {
         case .idle: String(localized: "On your iPhone, whenever you're ready.")
@@ -125,5 +159,62 @@ struct RemoteView: View {
         case .onHold: String(localized: "On hold")
         case .ended: String(localized: "Talk soon.")
         }
+    }
+}
+
+/// Miniature living Ferni face on the wrist: sage glow orb, D1 warm-ivory eyelid domes
+/// over OLED dark ink, gentle breathing scale, and subtle active-call pulse.
+private struct WatchFerniOrb: View {
+    let phase: RemoteState.Phase
+    let muted: Bool
+    let reduceMotion: Bool
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+
+    private let sage = Color(red: 0.557, green: 0.682, blue: 0.478)
+    private let ivoryLid = Color(red: 0.902, green: 0.875, blue: 0.831)
+    private let pupil = Color(red: 0.14, green: 0.12, blue: 0.10)
+
+    var body: some View {
+        let still = reduceMotion || luminanceReduced
+        TimelineView(.animation(minimumInterval: still ? 1.0 : 1.0 / 20.0, paused: still)) { timeline in
+            let t = still ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            let breath = still ? 1.0 : 1.0 + 0.035 * sin(t * (phase == .live ? 3.2 : 1.5))
+            let blinkCycle = t.truncatingRemainder(dividingBy: 4.4)
+            let lidDrop: CGFloat = (!still && blinkCycle > 4.22) ? 0.72 : (phase == .onHold ? 0.45 : 0.16)
+            ZStack {
+                if phase == .live && !muted {
+                    Circle()
+                        .stroke(sage.opacity(0.35), lineWidth: 2)
+                        .scaleEffect(breath * 1.12)
+                }
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [sage, Color(red: 0.24, green: 0.35, blue: 0.27)],
+                            center: UnitPoint(x: 0.38, y: 0.32),
+                            startRadius: 2,
+                            endRadius: 24
+                        )
+                    )
+                    .scaleEffect(breath)
+                HStack(spacing: 8) {
+                    watchEye(lidDrop: lidDrop)
+                    watchEye(lidDrop: lidDrop)
+                }
+                .offset(y: -1)
+            }
+        }
+    }
+
+    private func watchEye(lidDrop: CGFloat) -> some View {
+        ZStack(alignment: .top) {
+            Capsule()
+                .fill(pupil)
+                .frame(width: 6, height: 9)
+            Rectangle()
+                .fill(ivoryLid)
+                .frame(width: 7, height: 9 * lidDrop)
+        }
+        .clipShape(Capsule())
     }
 }

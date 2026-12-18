@@ -13,7 +13,6 @@ import { validatePhone, sanitizePhoneForLog } from '../validation.js';
 import { getToolDescription } from '../utils/tool-descriptions.js';
 import {
   createContact,
-  searchContacts,
   findContact,
   getUserContacts,
   getRecentContacts,
@@ -28,7 +27,7 @@ import {
   importFromCSV,
   type Contact,
 } from '../../services/contacts.js';
-import { rememberedContacts } from './remembered-contacts.js';
+import { findRemembered, primaryPhone, rememberedContacts } from './remembered-contacts.js';
 
 /** Contacts are per caller; without a session user there's no address book to read. */
 export const NO_SESSION_USER =
@@ -90,8 +89,7 @@ export function createContactsTools() {
         const userId = (ctx?.userData as { userId?: string } | undefined)?.userId;
         if (!userId) return NO_SESSION_USER;
 
-        const found = (await searchContacts(userId, query)).map((r) => r.contact);
-        const results = (await rememberedContacts(userId, found)).map((contact) => ({ contact }));
+        const results = (await findRemembered(userId, query)).map((contact) => ({ contact }));
 
         if (results.length === 0) {
           return `I don't have "${query}" in your contacts. Would you like to add them?`;
@@ -103,8 +101,8 @@ export function createContactsTools() {
           if (contact.relationship) response += ` (${contact.relationship})`;
           response += '\n';
 
-          if (contact.phones.length > 0) {
-            const primary = contact.phones.find((p) => p.primary) || contact.phones[0];
+          const primary = primaryPhone(contact);
+          if (primary) {
             response += `📞 ${formatPhoneForDisplay(primary.number)}`;
             if (primary.type !== 'mobile') response += ` (${primary.type})`;
             response += '\n';

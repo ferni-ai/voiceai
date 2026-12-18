@@ -101,13 +101,15 @@ vi.mock('../../services/data-layer/hooks/learning-hooks.js', () => ({
 // Data capture: the contact stores are storage.
 vi.mock('../../services/contacts.js', () => ({
   findContact: async () => null,
+  loadUserContacts: async () => ({ ok: true, contacts: [] }),
   updateContact: () => undefined,
-  createContact: async (userId: string) => {
+  createContact: (userId: string) => {
     written.push(`contacts/${userId}`);
     return { id: 'c1' };
   },
 }));
 vi.mock('../../services/contacts/contact-relationship-service.js', () => ({
+  loadContacts: async () => ({ ok: true, contacts: [] }),
   upsertContact: async (userId: string) => void written.push(`contact_relationships/${userId}`),
 }));
 

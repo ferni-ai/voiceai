@@ -9,6 +9,7 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import { ownerRefusal } from '../../../utils/consent-port.js';
+import { isConciergeLiveCallsEnabled, placeConciergeBusinessCall } from './live-call-bridge.js';
 import type {
   ConciergeTarget,
   ConciergeResult,
@@ -115,39 +116,48 @@ export class PhoneCaller {
     target: ConciergeTarget,
     domain: ConciergeDomain,
     requirements: ConciergeRequirements,
-    script: OutreachScript | undefined,
-    timeout: number
+    _script: OutreachScript | undefined,
+    _timeout: number
   ): Promise<CallResult> {
-    // MESSAGING_PIPELINE: a business needs this member's call grant too, and an opt-out stops it.
-    const refused = await ownerRefusal(this.userId, target.phone ?? '', 'call');
+    let refused: string | null;
+    try {
+      refused = await ownerRefusal(this.userId, target.phone ?? '', 'call');
+    } catch {
+      return { success: false, error: 'Not calling: consent unavailable' };
+    }
     if (refused) return { success: false, error: `Not calling: ${refused}` };
-    // This is where Twilio + LiveKit integration would happen
-    // For now, we'll create the infrastructure and document the flow
 
-    /*
-    Production flow:
-    1. Create Twilio call with TwiML pointing to our LiveKit agent
-    2. LiveKit agent answers and handles the conversation
-    3. Agent uses the script for greetings, questions, and data extraction
-    4. Transcript is parsed for key information
-    5. Results are structured and returned
-
-    const twilio = require('twilio')(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
-
-    const call = await twilio.calls.create({
-      to: target.phone,
-      from: TWILIO_PHONE_NUMBER,
-      url: `${process.env.API_BASE_URL}/api/concierge/call-handler`,
-      // No concierge status route exists yet; one must check Twilio's signature.
-      timeout: timeout,
-      machineDetection: 'DetectMessageEnd', // Handle voicemail
+    if (!isConciergeLiveCallsEnabled()) {
+      return {
+        success: false,
+        error: 'Live business calling is disabled (CONCIERGE_LIVE_CALLS=off); no call was placed.',
+      };
+    }
+    const outcome = await placeConciergeBusinessCall({
+      userId: this.userId,
+      userName: this.userName,
+      businessName: target.name,
+      phoneNumber: target.phone ?? '',
+      domain,
+      purpose: `Concierge ${domain} request`,
+      details: requirements.specialRequests?.join('; ').slice(0, 300),
     });
-    */
-
-    log.info({ target: target.name }, 'Twilio call would be initiated here');
-
-    // For now, simulate the call
-    return this.simulateCall(target, domain, requirements);
+    if (!outcome.ok) return { success: false, error: outcome.message };
+    return {
+      success: true,
+      callSid: outcome.callId,
+      result: {
+        id: `result_${Date.now()}`,
+        requestId: target.requestId,
+        targetId: target.id,
+        channel: 'phone',
+        attemptNumber: target.attempts + 1,
+        success: true,
+        summary: outcome.message,
+        data: {},
+        timestamp: new Date(),
+      },
+    };
   }
 
   /**

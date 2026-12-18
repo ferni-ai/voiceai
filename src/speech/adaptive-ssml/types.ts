@@ -4,7 +4,7 @@
  * Type definitions for adaptive SSML tagging.
  */
 
-import type { CognitiveGuidance } from '../../personas/cognitive-types.js';
+import type { CognitiveGuidance } from '../../personas/index.js';
 import type { SpeechContext } from '../speech-context.js';
 
 // ============================================================================

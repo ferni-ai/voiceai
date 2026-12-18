@@ -784,7 +784,7 @@ export async function handleIntegrationsRoutes(
       const cal = await getCalendarServices();
       cal.saveLocation(userId, name, type, latitude, longitude);
 
-      log.info({ userId, name, type }, 'Location saved');
+      log.info({ userId, type }, 'Location saved');
       sendJson(res, 200, { success: true });
       return true;
     }
@@ -879,7 +879,7 @@ export async function handleIntegrationsRoutes(
       const success = social.addImportantDate(userId, personName, date, type, label);
 
       if (success) {
-        log.info({ userId, personName, date, type }, 'Important date added');
+        log.info({ userId, type }, 'Important date added');
         sendJson(res, 200, { success: true });
       } else {
         sendJson(res, 400, { error: 'Failed to add date (person not found or duplicate)' });
