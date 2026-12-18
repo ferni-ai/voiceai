@@ -13,37 +13,37 @@ import type {
   CommunicationStyle,
   ConversationSummary,
   EmotionalPattern,
+  FamilyMember,
   KeyMoment,
+  PerPersonaRelationshipData,
+  PersonaRelationshipStage,
   SharedStory,
   SpeakingPace,
   VoiceSketch,
-} from './profile/core-types.js';
+} from './profile/shared-core-types.js';
 import type {
   FinancialGoal,
   FinancialSituation,
   InvestmentEvent,
-  LifeEvent,
-  LifeStage,
-  MusicMemory,
   PrimaryConcern,
   RiskProfile,
-  UserPreferences,
-} from './profile/financial-and-life.js';
+} from './profile/shared-financial-types.js';
 import type {
   AffinityScore,
   GameMemory,
   GameMilestone,
   GameSessionRecord,
   GuessTimingRecord,
+  MusicMemory,
   MusicalPersonalityTrait,
-} from './profile/game-memory.js';
+} from './profile/shared-entertainment-types.js';
 import type {
-  FamilyMember,
-  PerPersonaRelationshipData,
-  PersonaRelationshipStage,
+  LifeEvent,
+  LifeStage,
   UserHumanizingState,
+  UserPreferences,
   UserProfileStage,
-} from './profile/relationship-types.js';
+} from './profile/profile-core-fields.js';
 import type {
   UserConversationPatterns,
   UserEmotionalTrend,
