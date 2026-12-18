@@ -126,3 +126,110 @@ public struct LuxoQuirkEngine: Equatable, Sendable {
         idleAlternator = 0
     }
 }
+
+/// Stateful per-avatar coordinator that wires `LuxoQuirkEngine` into `AvatarView`
+/// without mutating SwiftUI `@State` during `TimelineView` frame evaluation.
+/// Enforces D9 (post-goodbye quiet, crisis reset, zero side effects when flag is off).
+@MainActor
+public final class AvatarQuirkSession {
+    /// Holds touch quirks until `.goodbye` (168 frames @ 60 fps = 2.8 s) has finished settling.
+    public static let goodbyeSettleSeconds: Double = 3.5
+
+    public private(set) var engine = LuxoQuirkEngine()
+    public private(set) var lastInteractionAt: Double = 0
+    public private(set) var postGoodbyeQuiet = false
+    private var goodbyeSettleUntil: Double = -.infinity
+    private var wasSuppressed = false
+
+    public init() {}
+
+    /// Tracks transitions in and out of calls so post-goodbye stays quiet (D9).
+    public func noteActivityChange(from previous: AvatarActivity, to next: AvatarActivity, now: Double) {
+        guard now.isFinite else { return }
+        lastInteractionAt = now
+        if next != .idle {
+            postGoodbyeQuiet = false
+            goodbyeSettleUntil = -.infinity
+            return
+        }
+        if previous != .idle, previous != .arriving {
+            postGoodbyeQuiet = true
+            goodbyeSettleUntil = now + Self.goodbyeSettleSeconds
+            engine.resetQuietStretch()
+        } else if previous == .arriving {
+            engine.resetQuietStretch()
+        }
+    }
+
+    /// Resets quiet tracking on a fresh calm return (e.g. foreground wake).
+    public func noteWake(now: Double, isSuppressed: Bool) {
+        guard now.isFinite else { return }
+        lastInteractionAt = now
+        syncSuppression(isSuppressed)
+        if !isSuppressed {
+            postGoodbyeQuiet = false
+            goodbyeSettleUntil = -.infinity
+            engine.resetQuietStretch()
+        }
+    }
+
+    /// Resets the quiet timer when the avatar becomes visible again (e.g. sheet closed or
+    /// foreground resume) so time hidden behind a sheet never counts as idle watching time.
+    public func noteResume(now: Double) {
+        guard now.isFinite else { return }
+        lastInteractionAt = now
+    }
+
+    /// Evaluates a tap on Ferni at rest; ignores taps during goodbye settle, calls, crisis, or flag-off.
+    /// Does not clear `postGoodbyeQuiet`, so D9 post-goodbye idle suppression stays intact until a fresh wake.
+    public func handleTouch(
+        at point: SIMD2<Double>,
+        now: Double,
+        activity: AvatarActivity,
+        enabled: Bool,
+        isSuppressed: Bool,
+        reduceMotion: Bool
+    ) -> KeyedMoment? {
+        syncSuppression(isSuppressed)
+        guard enabled, now.isFinite, !isSuppressed else { return nil }
+        lastInteractionAt = now
+        if now < goodbyeSettleUntil { return nil }
+        return engine.onTouch(
+            at: point, now: now, inCall: activity != .idle,
+            enabled: enabled, isSuppressed: isSuppressed, reduceMotion: reduceMotion
+        )
+    }
+
+    /// Evaluates an earned idle quirk once per quiet stretch while calm and not post-goodbye (D9).
+    public func stepFrame(
+        now: Double,
+        localHour: Double,
+        activity: AvatarActivity,
+        enabled: Bool,
+        isSuppressed: Bool,
+        reduceMotion: Bool
+    ) -> KeyedMoment? {
+        syncSuppression(isSuppressed)
+        guard enabled, now.isFinite, !isSuppressed, activity == .idle, !postGoodbyeQuiet, !reduceMotion else {
+            return nil
+        }
+        if now < lastInteractionAt { lastInteractionAt = now }
+        return engine.nextIdleQuirk(
+            quietSeconds: now - lastInteractionAt,
+            localHour: localHour,
+            now: now,
+            inCall: false,
+            enabled: true,
+            isSuppressed: false,
+            reduceMotion: false
+        )
+    }
+
+    private func syncSuppression(_ isSuppressed: Bool) {
+        if isSuppressed, !wasSuppressed {
+            engine.resetAll()
+            postGoodbyeQuiet = true
+        }
+        wasSuppressed = isSuppressed
+    }
+}

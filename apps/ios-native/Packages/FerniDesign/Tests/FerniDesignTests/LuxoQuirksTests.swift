@@ -167,4 +167,58 @@ final class LuxoQuirksTests: XCTestCase {
             .doubleTake
         )
     }
+
+    func testAvatarQuirkSessionEnforcesD9PostGoodbyeCrisisAndFlagOff() {
+        let session = AvatarQuirkSession()
+
+        // Flag off stays completely silent on touch and idle.
+        XCTAssertNil(session.stepFrame(now: 30, localHour: 14, activity: .idle, enabled: false, isSuppressed: false, reduceMotion: false))
+        for i in 0..<3 {
+            XCTAssertNil(session.handleTouch(at: SIMD2(0.1, 0.1), now: 31 + Double(i) * 0.2, activity: .idle, enabled: false, isSuppressed: false, reduceMotion: false))
+        }
+
+        // Calm idle after 18 s earns a daytime curiousTilt.
+        XCTAssertEqual(
+            session.stepFrame(now: 20, localHour: 14, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false),
+            .curiousTilt
+        )
+
+        // Ending an active call enters D9 post-goodbye quiet + 3.5 s goodbye settle window.
+        session.noteActivityChange(from: .speaking, to: .idle, now: 50)
+        XCTAssertTrue(session.postGoodbyeQuiet)
+        // Taps during goodbye settle must not interrupt the goodbye animation.
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.75, 0), now: 51.0, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.75, 0), now: 51.3, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        // Even a tap after the 3.5 s goodbye settle window must NOT clear D9 postGoodbyeQuiet.
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.1, 0.1), now: 55.0, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertTrue(session.postGoodbyeQuiet)
+        XCTAssertNil(session.stepFrame(now: 85, localHour: 23, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+
+        // Fresh calm wake clears post-goodbye quiet; noteResume restarts quiet clock (sheet/background).
+        session.noteWake(now: 90, isSuppressed: false)
+        XCTAssertFalse(session.postGoodbyeQuiet)
+        session.noteResume(now: 105)
+        XCTAssertNil(session.stepFrame(now: 115, localHour: 23, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertEqual(
+            session.stepFrame(now: 125, localHour: 23, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false),
+            .cozyYawn
+        )
+
+        // Active call and Reduce Motion always fail closed on touch and idle.
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.75, 0), now: 140, activity: .speaking, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(session.stepFrame(now: 165, localHour: 14, activity: .listening, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(session.stepFrame(now: 165, localHour: 14, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: true))
+
+        // Crisis suppression resets partial touch history within the 1.8 s tickle window and blocks quirks.
+        session.noteWake(now: 170, isSuppressed: false)
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.1, 0.0), now: 171.0, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.1, 0.0), now: 171.2, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.1, 0.0), now: 171.4, activity: .idle, enabled: true, isSuppressed: true, reduceMotion: false))
+        XCTAssertTrue(session.postGoodbyeQuiet)
+        // Even within 1.8 s of the first tap, a third tap after crisis reset must NOT complete a triple tap.
+        session.noteWake(now: 171.5, isSuppressed: false)
+        XCTAssertNil(session.handleTouch(at: SIMD2(0.1, 0.0), now: 171.6, activity: .idle, enabled: true, isSuppressed: false, reduceMotion: false))
+        XCTAssertNil(session.stepFrame(now: 200, localHour: 14, activity: .idle, enabled: true, isSuppressed: true, reduceMotion: false))
+        XCTAssertTrue(session.postGoodbyeQuiet)
+    }
 }
