@@ -180,8 +180,7 @@ struct OurStorySurface: View {
             Text(chapter.stageLabel).font(FerniType.headline).foregroundStyle(FerniColor.textPrimary).accessibilityAddTraits(.isHeader)
             ProgressView(value: Double(chapter.progress), total: 100).tint(FerniColor.accent)
             Text("\(chapter.totalConversations) conversations · \(chapter.currentStreak)-day rhythm").font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
-        }
-        .companionCard()
+        }.companionCard()
     }
 
     private var chronicleCard: some View {
@@ -200,13 +199,9 @@ struct OurStorySurface: View {
                         }
                     }.padding(.vertical, 4)
                 }
-            } else if store.conversationsState == .loading {
-                ProgressView()
-            } else {
-                Text("Your conversations will gather here after you talk.").font(FerniType.body).foregroundStyle(FerniColor.textSecondary)
-            }
-        }
-        .companionCard()
+            } else if store.conversationsState == .loading { ProgressView() }
+            else { Text("Your conversations will gather here after you talk.").font(FerniType.body).foregroundStyle(FerniColor.textSecondary) }
+        }.companionCard()
     }
 
     private func growthCard(_ entries: [CompanionStoryStore.GrowthEntry]) -> some View {
@@ -246,18 +241,6 @@ extension AppModel {
             if memoryLock.isLocked || account.user?.uid == nil { companionWorld.reset(); companionStory.reset() }
             return
         }
-        async let w: Void = companionWorld.refresh()
-        async let s: Void = companionStory.refresh()
-        _ = await (w, s)
-    }
-
-    func installSystemHandlers() {
-        EndCallIntent.end = { [weak self] in await self?.call.end() }
-        MuteCallIntent.mute = { [weak self] in await self?.call.muteFromLockScreen() }
-        TalkIntent.handler = { [weak self] personaID in self?.talk(to: personaID) }
-        TeamMemberQuery.met = { [weak self] in self?.team.unlocked ?? [PersonaRegistry.ferni.id] }
-        FerniAppDelegate.onToken = { [weak self] token in guard let self else { return }; Task { await self.push.received(deviceToken: token, uid: self.account.user?.uid) } }
-        FerniAppDelegate.onShortcut = { [weak self] type in self?.performShortcut(type) }
-        FerniAppDelegate.onTalk = { [weak self] in guard let self else { return }; self.talk(to: self.team.chosen) }
+        async let w: Void = companionWorld.refresh(); async let s: Void = companionStory.refresh(); _ = await (w, s)
     }
 }
