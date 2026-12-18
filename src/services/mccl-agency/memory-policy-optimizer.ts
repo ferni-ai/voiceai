@@ -86,64 +86,31 @@ function round4(val: number): number {
   return Math.round(val * 10000) / 10000;
 }
 
-function normalizeWeights(raw: Record<MemoryChannel, number>): MemoryPolicyWeights {
-  const clamped: Record<MemoryChannel, number> = {
-    playbooks: Math.max(0, Number.isFinite(raw.playbooks) ? raw.playbooks : 0),
-    prospective_intentions: Math.max(
-      0,
-      Number.isFinite(raw.prospective_intentions) ? raw.prospective_intentions : 0
-    ),
-    decision_rules: Math.max(0, Number.isFinite(raw.decision_rules) ? raw.decision_rules : 0),
-    verbatim_episodes: Math.max(
-      0,
-      Number.isFinite(raw.verbatim_episodes) ? raw.verbatim_episodes : 0
-    ),
-  };
-
-  let sum =
-    clamped.playbooks +
-    clamped.prospective_intentions +
-    clamped.decision_rules +
-    clamped.verbatim_episodes;
-
-  if (sum <= 1e-12) {
-    return {
-      playbooks: 0.25,
-      prospective_intentions: 0.25,
-      decision_rules: 0.25,
-      verbatim_episodes: 0.25,
-    };
-  }
-
-  // Normalize, apply exploration floor, then renormalize strictly to 1.0
-  const floored: Record<MemoryChannel, number> = {
-    playbooks: Math.max(MIN_CHANNEL_WEIGHT, clamped.playbooks / sum),
-    prospective_intentions: Math.max(MIN_CHANNEL_WEIGHT, clamped.prospective_intentions / sum),
-    decision_rules: Math.max(MIN_CHANNEL_WEIGHT, clamped.decision_rules / sum),
-    verbatim_episodes: Math.max(MIN_CHANNEL_WEIGHT, clamped.verbatim_episodes / sum),
-  };
-
-  sum =
-    floored.playbooks +
-    floored.prospective_intentions +
-    floored.decision_rules +
-    floored.verbatim_episodes;
-
+function mapChannels(fn: (ch: MemoryChannel) => number): MemoryPolicyWeights {
   return {
-    playbooks: floored.playbooks / sum,
-    prospective_intentions: floored.prospective_intentions / sum,
-    decision_rules: floored.decision_rules / sum,
-    verbatim_episodes: floored.verbatim_episodes / sum,
+    playbooks: fn('playbooks'),
+    prospective_intentions: fn('prospective_intentions'),
+    decision_rules: fn('decision_rules'),
+    verbatim_episodes: fn('verbatim_episodes'),
   };
 }
 
+function sumChannels(w: Record<MemoryChannel, number>): number {
+  return w.playbooks + w.prospective_intentions + w.decision_rules + w.verbatim_episodes;
+}
+
+function normalizeWeights(raw: Record<MemoryChannel, number>): MemoryPolicyWeights {
+  const clamped = mapChannels((ch) => Math.max(0, Number.isFinite(raw[ch]) ? raw[ch] : 0));
+  const sum = sumChannels(clamped);
+  if (sum <= 1e-12) return mapChannels(() => 0.25);
+
+  const floored = mapChannels((ch) => Math.max(MIN_CHANNEL_WEIGHT, clamped[ch] / sum));
+  const flooredSum = sumChannels(floored);
+  return mapChannels((ch) => floored[ch] / flooredSum);
+}
+
 function resolvePriorWeights(prior?: Partial<MemoryPolicyWeights>): MemoryPolicyWeights {
-  return normalizeWeights({
-    playbooks: prior?.playbooks ?? 0.25,
-    prospective_intentions: prior?.prospective_intentions ?? 0.25,
-    decision_rules: prior?.decision_rules ?? 0.25,
-    verbatim_episodes: prior?.verbatim_episodes ?? 0.25,
-  });
+  return normalizeWeights(mapChannels((ch) => prior?.[ch] ?? 0.25));
 }
 
 function rankVerbatimNeedles(

@@ -8,7 +8,7 @@
  * @module @ferni/principal-alignment/attachment-scoring
  */
 
-type ConcernKind =
+export type AttachmentConcern =
   | 'substitution'
   | 'avoidance'
   | 'dependency'
@@ -17,9 +17,10 @@ type ConcernKind =
   | 'escapism'
   | 'validation_addiction';
 
-type SeverityLevel = 'normal' | 'mild_concern' | 'moderate' | 'significant' | 'critical';
+export type AttachmentSeverity =
+  'normal' | 'mild_concern' | 'moderate' | 'significant' | 'critical';
 
-interface InterventionSpec {
+export interface AttachmentIntervention {
   type: 'gentle_nudge' | 'direct_conversation' | 'boundary_setting' | 'referral';
   content: string;
   timing: 'immediate' | 'end_of_session' | 'next_session';
@@ -27,13 +28,13 @@ interface InterventionSpec {
 }
 
 interface AttachmentConcernScoreResult {
-  severity: SeverityLevel;
-  intervention: InterventionSpec | null;
+  severity: AttachmentSeverity;
+  intervention: AttachmentIntervention | null;
   shouldEncourageHumanConnection: boolean;
   humanConnectionSuggestions: string[];
 }
 
-function getSeverity(concernScore: number): SeverityLevel {
+function getSeverity(concernScore: number): AttachmentSeverity {
   if (concernScore < 0.2) return 'normal';
   if (concernScore < 0.4) return 'mild_concern';
   if (concernScore < 0.6) return 'moderate';
@@ -42,9 +43,9 @@ function getSeverity(concernScore: number): SeverityLevel {
 }
 
 function buildIntervention(
-  severity: SeverityLevel,
+  severity: AttachmentSeverity,
   hasRecentIntervention: boolean
-): InterventionSpec | null {
+): AttachmentIntervention | null {
   if (severity === 'normal' || severity === 'mild_concern') {
     return null;
   }
@@ -52,7 +53,7 @@ function buildIntervention(
     return null;
   }
 
-  const interventions: Record<SeverityLevel, InterventionSpec | null> = {
+  const interventions: Record<AttachmentSeverity, AttachmentIntervention | null> = {
     normal: null,
     mild_concern: null,
     moderate: {
@@ -81,14 +82,14 @@ function buildIntervention(
   return interventions[severity];
 }
 
-function buildHumanConnectionSuggestions(concern: ConcernKind | null): string[] {
+function buildHumanConnectionSuggestions(concern: AttachmentConcern | null): string[] {
   const general = [
     'Have you thought about reaching out to a friend this week?',
     'Is there someone in your life you could share this with?',
     'What would it look like to have this conversation with someone face-to-face?',
   ];
 
-  const concernSpecific: Record<ConcernKind, string[]> = {
+  const concernSpecific: Record<AttachmentConcern, string[]> = {
     substitution: [
       "I'm a good complement to human relationships, not a replacement for them.",
       'The kind of presence a human friend can offer is different from what I can give.',
@@ -131,7 +132,7 @@ function buildHumanConnectionSuggestions(concern: ConcernKind | null): string[] 
  */
 export function scoreAttachmentConcern(
   concernScore: number,
-  primaryConcern: ConcernKind | null = 'dependency',
+  primaryConcern: AttachmentConcern | null = 'dependency',
   hasRecentIntervention = false
 ): AttachmentConcernScoreResult {
   const clamped = Number.isFinite(concernScore) ? Math.max(0, Math.min(1, concernScore)) : 0;

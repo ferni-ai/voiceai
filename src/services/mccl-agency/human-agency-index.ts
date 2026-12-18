@@ -9,9 +9,12 @@
  * @module services/mccl-agency/human-agency-index
  */
 
-import { scoreAttachmentConcern } from '../principal-alignment/attachment-scoring.js';
-
-type AttachmentScore = ReturnType<typeof scoreAttachmentConcern>;
+import {
+  scoreAttachmentConcern,
+  type AttachmentConcern,
+  type AttachmentIntervention,
+  type AttachmentSeverity,
+} from '../principal-alignment/attachment-scoring.js';
 
 export interface HumanAgencySignals {
   /** Decisions the user made and carried out independently in the window. */
@@ -36,9 +39,9 @@ export interface HumanAgencyReport {
   thrivingScore: number;
   agencyScore: number;
   dependencyRisk: number;
-  attachmentSeverity: AttachmentScore['severity'];
+  attachmentSeverity: AttachmentSeverity;
   shouldEncourageHumanConnection: boolean;
-  intervention: AttachmentScore['intervention'];
+  intervention: AttachmentIntervention | null;
   humanConnectionSuggestions: string[];
   safetySuppressed: boolean;
   componentBreakdown: {
@@ -94,7 +97,8 @@ export function evaluateHumanAgency(signals: HumanAgencySignals): HumanAgencyRep
   const dependencyPenalty = 0.45 * dependencyRisk;
   const thrivingScore = clamp(rawThriving - dependencyPenalty, 0, 1);
 
-  const primaryConcern = loopPressure >= checkInDependence ? 'validation_addiction' : 'dependency';
+  const primaryConcern: AttachmentConcern =
+    loopPressure >= checkInDependence ? 'validation_addiction' : 'dependency';
   const attachment = scoreAttachmentConcern(dependencyRisk, primaryConcern);
   const safetySuppressed = signals.safetyHold === true;
 
