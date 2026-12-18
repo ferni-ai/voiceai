@@ -127,7 +127,7 @@ jobs:
           java-version: '21'
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15.10.0 --no-audit --no-fund
 
       - name: Start Firestore Emulator
         run: |
@@ -278,7 +278,7 @@ jobs:
           java-version: '21'
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15.10.0 --no-audit --no-fund
 
       - name: Start Firestore Emulator
         run: |

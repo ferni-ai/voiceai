@@ -147,7 +147,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     id: 'flags',
     name: 'Feature Flags',
     icon: ICON_FLAGS,
-    description: 'Toggle features and rollouts',
+    description: 'Toggle capabilities and rollouts',
     component: async () => (await import('./sections/FlagsSection.js')).render(),
   },
   {

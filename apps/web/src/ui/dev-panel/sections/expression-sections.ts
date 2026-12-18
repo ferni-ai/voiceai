@@ -14,7 +14,7 @@ function renderAdvancedBehaviorsSection(): string {
         <div class="dev-subsection">
           <span class="dev-label">Voice Modes</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="Start Listening" class="dev-expression-btn dev-expression-btn--mode" data-mode="start-listening" title="Simulate user speaking">${ICONS.mic} Start Listening</button>
+            <button aria-label="Start Listening" class="dev-expression-btn dev-expression-btn--mode" data-mode="start-listening" title="Simulate someone speaking">${ICONS.mic} Start Listening</button>
             <button aria-label="Stop" class="dev-expression-btn dev-expression-btn--mode" data-mode="stop-listening" title="Stop listening mode">${ICONS.volumeOff} Stop Listening</button>
             <button aria-label="Volume" class="dev-expression-btn dev-expression-btn--mode" data-mode="start-speaking" title="Simulate agent speaking">${ICONS.speaker} Start Speaking</button>
             <button aria-label="Stop" class="dev-expression-btn dev-expression-btn--mode" data-mode="stop-speaking" title="Stop speaking mode">${ICONS.volumeOff} Stop Speaking</button>
@@ -27,7 +27,7 @@ function renderAdvancedBehaviorsSection(): string {
             <button aria-label="Morning" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="morning" title="Morning energy">${ICONS.sunrise} Morning</button>
             <button aria-label="Evening" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="evening" title="Evening calm">${ICONS.moon} Evening</button>
             <button aria-label="Late Night" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="latenight" title="Late night gentle">${ICONS.moon} Late Night</button>
-            <button aria-label="Welcome Back" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="welcomeback" title="Returning user">${ICONS.hand} Welcome Back</button>
+            <button aria-label="Welcome Back" class="dev-expression-btn dev-expression-btn--greeting" data-greeting="welcomeback" title="Returning friend">${ICONS.hand} Welcome Back</button>
           </div>
         </div>
 

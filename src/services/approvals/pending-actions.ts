@@ -22,8 +22,15 @@ export const APPROVAL_USE_MS = 2 * 60 * 1000;
 /** Firestore TTL field: the stored recipient and text are deleted a day later. */
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
-export type PendingActionKind = 'send_text' | 'place_call' | 'purchase';
-const KINDS: readonly PendingActionKind[] = ['send_text', 'place_call', 'purchase'];
+export type PendingActionKind =
+  'send_text' | 'place_call' | 'purchase' | 'send_message' | 'workplace_action';
+const KINDS: readonly PendingActionKind[] = [
+  'send_text',
+  'place_call',
+  'purchase',
+  'send_message',
+  'workplace_action',
+];
 const MONEY_MOVING: ReadonlySet<PendingActionKind> = new Set(['purchase']);
 
 /** Flat, so the page can show every field exactly as stored. */

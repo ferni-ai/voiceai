@@ -9,6 +9,7 @@
 
 import { DURATION, EASING } from '../../config/animation-constants.js';
 import { createLogger } from '../../utils/logger.js';
+import { isUnavailable, loadJson, renderUnavailable, type Unavailable } from '../../utils/unavailable.js';
 import { getAdminHeadersAsync } from '../admin-api.js';
 import {
   ICON_CHART,
@@ -41,9 +42,42 @@ interface TrustEvent {
 /**
  * Render the trust analytics section
  */
+function renderTrustUnavailable(label: string, reason: string, asCard = false): string {
+  const cls = asCard ? 'admin-card trust-unavailable' : 'trust-unavailable';
+  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn" data-action="retry-section">Retry</button></div>`;
+}
+
+function renderTrustMetrics(metrics: TrustMetrics | Unavailable): string {
+  if (isUnavailable(metrics)) return renderTrustUnavailable('Trust metrics', metrics.unavailable, true);
+  return `
+    <div class="admin-grid trust-stats">
+      <div class="admin-card trust-stat"><div class="trust-stat-icon">${iconSm(ICON_TEAM)}</div><div class="trust-stat-value">${metrics.totalProfiles}</div><div class="trust-stat-label">Trust Profiles</div></div>
+      <div class="admin-card trust-stat"><div class="trust-stat-icon">${iconSm(ICON_TRUST)}</div><div class="trust-stat-value">${metrics.avgTrustScore}%</div><div class="trust-stat-label">Avg Trust Score</div></div>
+      <div class="admin-card trust-stat"><div class="trust-stat-icon">${iconSm(ICON_HANDOFF)}</div><div class="trust-stat-value">${metrics.activeRelationships}</div><div class="trust-stat-label">Active Relationships</div></div>
+      <div class="admin-card trust-stat"><div class="trust-stat-icon">${iconSm(ICON_CROWN)}</div><div class="trust-stat-value">${metrics.milestonesReached}</div><div class="trust-stat-label">Milestones Reached</div></div>
+    </div>`;
+}
+
+function renderTrustSystems(systems: TrustSystem[] | Unavailable): string {
+  if (isUnavailable(systems)) return renderTrustUnavailable('Trust systems', systems.unavailable);
+  if (systems.length === 0) {
+    return `<div class="empty-state"><span class="admin-icon">${iconSm(ICON_DATABASE)}</span><h3>No Trust Systems Reported</h3><p>No active trust systems have been registered yet.</p></div>`;
+  }
+  return `<div class="systems-grid">${systems.map((s) => renderTrustSystem(s.id, s.name, s.description, s.active)).join('')}</div>`;
+}
+
+function renderWarmthStatsBlock(warmthStats: WarmthStats | Unavailable): string {
+  if (isUnavailable(warmthStats)) return renderTrustUnavailable('Warmth stats', warmthStats.unavailable);
+  return `
+    <div class="warmth-stats">
+      <div class="warmth-stat"><span class="warmth-stat-label">Avg Warmth (Everyone)</span><span class="warmth-stat-value">${warmthStats.avgWarmth > 0 ? warmthStats.avgWarmth.toFixed(2) : '—'}</span></div>
+      <div class="warmth-stat"><span class="warmth-stat-label">People at Max Warmth</span><span class="warmth-stat-value">${warmthStats.usersAtMaxWarmth}</span></div>
+      <div class="warmth-stat"><span class="warmth-stat-label">Warmth Increases Today</span><span class="warmth-stat-value">${warmthStats.warmthIncreasesToday > 0 ? `+${warmthStats.warmthIncreasesToday}` : '0'}</span></div>
+    </div>`;
+}
+
 export async function render(): Promise<string> {
   log.debug('Rendering trust section');
-
   const [metrics, events, stages, systems, warmthStats] = await Promise.all([
     fetchTrustMetrics(),
     fetchTrustEvents(),
@@ -51,32 +85,23 @@ export async function render(): Promise<string> {
     fetchTrustSystems(),
     fetchWarmthStats(),
   ]);
+  const metricsHtml = renderTrustMetrics(metrics);
+  const systemsHtml = renderTrustSystems(systems);
+  const stagesHtml = isUnavailable(stages)
+    ? renderTrustUnavailable('Stage distribution', stages.unavailable)
+    : `<div class="stages-chart">${stages.map((s) => renderStageBar(s.name, s.percent, getStageColor(s.stage))).join('')}</div>`;
+  const warmthStatsHtml = renderWarmthStatsBlock(warmthStats);
+  const eventsCountBadge = !isUnavailable(events) && events.length > 0 ? `<span class="events-count">${events.length}</span>` : '';
+  const eventsHtml = isUnavailable(events)
+    ? renderTrustUnavailable('Recent trust events', events.unavailable)
+    : events.length > 0
+      ? events.map((e) => renderTrustEvent(ICON_TRUST, e.description, e.timestamp)).join('')
+      : renderNoEvents();
 
   return `
     <div class="trust-section">
       <!-- Quick Stats -->
-      <div class="admin-grid trust-stats">
-        <div class="admin-card trust-stat">
-          <div class="trust-stat-icon">${iconSm(ICON_TEAM)}</div>
-          <div class="trust-stat-value">${metrics.totalProfiles}</div>
-          <div class="trust-stat-label">Trust Profiles</div>
-        </div>
-        <div class="admin-card trust-stat">
-          <div class="trust-stat-icon">${iconSm(ICON_TRUST)}</div>
-          <div class="trust-stat-value">${metrics.avgTrustScore}%</div>
-          <div class="trust-stat-label">Avg Trust Score</div>
-        </div>
-        <div class="admin-card trust-stat">
-          <div class="trust-stat-icon">${iconSm(ICON_HANDOFF)}</div>
-          <div class="trust-stat-value">${metrics.activeRelationships}</div>
-          <div class="trust-stat-label">Active Relationships</div>
-        </div>
-        <div class="admin-card trust-stat">
-          <div class="trust-stat-icon">${iconSm(ICON_CROWN)}</div>
-          <div class="trust-stat-value">${metrics.milestonesReached}</div>
-          <div class="trust-stat-label">Milestones Reached</div>
-        </div>
-      </div>
+      ${metricsHtml}
 
       <!-- Trust Systems -->
       <div class="admin-card trust-systems">
@@ -84,18 +109,7 @@ export async function render(): Promise<string> {
           <span class="admin-icon">${iconSm(ICON_DATABASE)}</span>
           Trust Systems
         </h2>
-        ${systems.length === 0 ? `
-          <div class="empty-state">
-            <span class="admin-icon">${iconSm(ICON_DATABASE)}</span>
-            <h3>No Trust Systems Available</h3>
-            <p>Trust systems will appear here when the API is available.</p>
-            <p class="empty-state-hint">Check that the backend is running and connected.</p>
-          </div>
-        ` : `
-          <div class="systems-grid">
-            ${systems.map((s) => renderTrustSystem(s.id, s.name, s.description, s.active)).join('')}
-          </div>
-        `}
+        ${systemsHtml}
       </div>
 
       <!-- Relationship Stages -->
@@ -104,9 +118,7 @@ export async function render(): Promise<string> {
           <span class="admin-icon">${iconSm(ICON_CHART)}</span>
           Relationship Stage Distribution
         </h2>
-        <div class="stages-chart">
-          ${stages.map((s) => renderStageBar(s.name, s.percent, getStageColor(s.stage))).join('')}
-        </div>
+        ${stagesHtml}
       </div>
 
       <!-- Relationship Warmth Visualization -->
@@ -127,20 +139,7 @@ export async function render(): Promise<string> {
           </div>
         </div>
 
-        <div class="warmth-stats">
-          <div class="warmth-stat">
-            <span class="warmth-stat-label">Avg Warmth (All Users)</span>
-            <span class="warmth-stat-value">${warmthStats.avgWarmth > 0 ? warmthStats.avgWarmth.toFixed(2) : '—'}</span>
-          </div>
-          <div class="warmth-stat">
-            <span class="warmth-stat-label">Users at Max Warmth</span>
-            <span class="warmth-stat-value">${warmthStats.usersAtMaxWarmth}</span>
-          </div>
-          <div class="warmth-stat">
-            <span class="warmth-stat-label">Warmth Increases Today</span>
-            <span class="warmth-stat-value">${warmthStats.warmthIncreasesToday > 0 ? `+${warmthStats.warmthIncreasesToday}` : '0'}</span>
-          </div>
-        </div>
+        ${warmthStatsHtml}
       </div>
 
       <!-- Recent Trust Events -->
@@ -148,14 +147,10 @@ export async function render(): Promise<string> {
         <h2 class="admin-section-title">
           <span class="admin-icon">${iconSm(ICON_HISTORY)}</span>
           Recent Trust Events
-          ${events.length > 0 ? `<span class="events-count">${events.length}</span>` : ''}
+          ${eventsCountBadge}
         </h2>
         <div class="events-list">
-          ${
-            events.length > 0
-              ? events.map((e) => renderTrustEvent(ICON_TRUST, e.description, e.timestamp)).join('')
-              : renderNoEvents()
-          }
+          ${eventsHtml}
         </div>
       </div>
     </div>
@@ -498,6 +493,14 @@ export async function render(): Promise<string> {
         font-family: var(--font-mono, 'JetBrains Mono', monospace);
         color: var(--persona-primary, #4a6741);
       }
+
+      .trust-unavailable {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-4);
+      }
     </style>
   `;
 }
@@ -539,49 +542,30 @@ function renderTrustEvent(icon: string, text: string, time: string): string {
   `;
 }
 
-async function fetchTrustMetrics(): Promise<TrustMetrics> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/trust/analytics/metrics', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        totalProfiles: data.totalProfiles ?? 0,
-        avgTrustScore: data.avgTrustScore ?? 0,
-        activeRelationships: data.activeRelationships ?? 0,
-        milestonesReached: data.milestonesReached ?? 0,
-      };
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch trust metrics');
-  }
+async function fetchTrustMetrics(): Promise<TrustMetrics | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<Partial<TrustMetrics>>(
+    fetch('/api/trust/analytics/metrics', { headers }),
+    'trust metrics'
+  );
+  if (isUnavailable(data)) return data;
 
-  // Return zeros to indicate no data (not fake data)
   return {
-    totalProfiles: 0,
-    avgTrustScore: 0,
-    activeRelationships: 0,
-    milestonesReached: 0,
+    totalProfiles: data.totalProfiles ?? 0,
+    avgTrustScore: data.avgTrustScore ?? 0,
+    activeRelationships: data.activeRelationships ?? 0,
+    milestonesReached: data.milestonesReached ?? 0,
   };
 }
 
-async function fetchTrustEvents(): Promise<TrustEvent[]> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/v1/admin/dashboard/activity/trust', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return data.activity ?? [];
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch trust events');
-  }
-
-  return [];
+async function fetchTrustEvents(): Promise<TrustEvent[] | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ activity?: TrustEvent[] }>(
+    fetch('/api/v1/admin/dashboard/activity/trust', { headers }),
+    'trust events'
+  );
+  if (isUnavailable(data)) return data;
+  return data.activity ?? [];
 }
 
 interface StageData {
@@ -591,28 +575,14 @@ interface StageData {
   percent: number;
 }
 
-async function fetchStageDistribution(): Promise<StageData[]> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/trust/analytics/stages', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return data.stages ?? [];
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch stage distribution');
-  }
-
-  // Return default stages with 0 percentages
-  return [
-    { stage: 'new', name: 'First Meeting', count: 0, percent: 0 },
-    { stage: 'building', name: 'Getting Started', count: 0, percent: 0 },
-    { stage: 'established', name: 'Building Trust', count: 0, percent: 0 },
-    { stage: 'deep', name: 'Established', count: 0, percent: 0 },
-    { stage: 'flourishing', name: 'Deep Partnership', count: 0, percent: 0 },
-  ];
+async function fetchStageDistribution(): Promise<StageData[] | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ stages?: StageData[] }>(
+    fetch('/api/trust/analytics/stages', { headers }),
+    'stage distribution'
+  );
+  if (isUnavailable(data)) return data;
+  return data.stages ?? [];
 }
 
 interface TrustSystem {
@@ -629,22 +599,14 @@ interface WarmthStats {
   warmthIncreasesToday: number;
 }
 
-async function fetchTrustSystems(): Promise<TrustSystem[]> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/trust/analytics/systems', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return data.systems ?? [];
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch trust systems');
-  }
-
-  // Return empty array - systems will appear when API is available
-  return [];
+async function fetchTrustSystems(): Promise<TrustSystem[] | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ systems?: TrustSystem[] }>(
+    fetch('/api/trust/analytics/systems', { headers }),
+    'trust systems'
+  );
+  if (isUnavailable(data)) return data;
+  return data.systems ?? [];
 }
 
 function getStageColor(stage: string): string {
@@ -658,25 +620,12 @@ function getStageColor(stage: string): string {
   return colors[stage] ?? 'var(--color-text-secondary, #a89a8c)';
 }
 
-async function fetchWarmthStats(): Promise<WarmthStats> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/trust/analytics/warmth', {
-      headers,
-    });
-    if (response.ok) {
-      return await response.json();
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch warmth stats');
-  }
-
-  // Return zeros - no warmth data yet
-  return {
-    avgWarmth: 0,
-    usersAtMaxWarmth: 0,
-    warmthIncreasesToday: 0,
-  };
+async function fetchWarmthStats(): Promise<WarmthStats | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  return loadJson<WarmthStats>(
+    fetch('/api/trust/analytics/warmth', { headers }),
+    'warmth stats'
+  );
 }
 
 function renderNoEvents(): string {

@@ -14,10 +14,11 @@
  * @module ui/hub-promises
  */
 import { t } from '../i18n/index.js';
-import { apiGet } from '../utils/api.js';
+import { apiGet, apiPost } from '../utils/api.js';
 import { escapeAttr } from './contact-settings-phone.js';
 import { SECTION_ICONS } from './icons/hub-icons.js';
 import { escapeHtml } from './trust-dashboard-data.js';
+import { toast } from './whisper.ui.js';
 
 export const PROMISES_PANEL_STORAGE_KEY = 'ferni:flag:promises-panel';
 
@@ -73,11 +74,26 @@ export function stateWords(row: PromiseRow, now = new Date()): string {
 /** Attribute values: escaped for HTML, then for the quoted attribute. */
 const attr = (value: unknown): string => escapeAttr(escapeHtml(value));
 
+const CLOSED_STATUSES = new Set(['done', 'released', 'expired', 'completed', 'dismissed']);
+
 function rowHtml(row: PromiseRow, now: Date): string {
+  const isClosed = CLOSED_STATUSES.has(row.status);
+  const idAttr = attr(row.id);
+  const actions = isClosed
+    ? ''
+    : `
+      <div class="ferni-hub-promise-actions">
+        <button type="button" class="ferni-hub-promise-btn" data-promise-action="complete" data-promise-id="${idAttr}">${escapeHtml(t('promises.markDone'))}</button>
+        <button type="button" class="ferni-hub-promise-btn" data-promise-action="dismiss" data-promise-id="${idAttr}">${escapeHtml(t('promises.letGo'))}</button>
+        <button type="button" class="ferni-hub-promise-btn ferni-hub-promise-btn--talk" data-promise-action="talk" data-promise-id="${idAttr}">${escapeHtml(t('promises.talkAboutThis'))}</button>
+      </div>`;
   return `
-    <li class="ferni-hub-promise" data-promise-id="${attr(row.id)}" data-status="${attr(row.status)}">
-      <span class="ferni-hub-promise-text">${escapeHtml(row.text)}</span>
-      <span class="ferni-hub-promise-state">${escapeHtml(stateWords(row, now))}</span>
+    <li class="ferni-hub-promise" data-promise-id="${idAttr}" data-status="${attr(row.status)}">
+      <div class="ferni-hub-promise-main">
+        <span class="ferni-hub-promise-text">${escapeHtml(row.text)}</span>
+        <span class="ferni-hub-promise-state">${escapeHtml(stateWords(row, now))}</span>
+      </div>
+      ${actions}
     </li>`;
 }
 
@@ -101,12 +117,24 @@ export function renderPromisesSection(promises: Promises | null, now = new Date(
 }
 
 const STYLES = `
-  .ferni-hub-promises-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-  .ferni-hub-promise { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem;
-    border-radius: 12px; background: var(--color-surface-secondary); }
+  .ferni-hub-promises-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .ferni-hub-promise { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg); background: var(--color-surface-secondary); }
+  .ferni-hub-promise-main { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
   .ferni-hub-promise-text { color: var(--color-text-primary); }
-  .ferni-hub-promise-state { color: var(--color-text-secondary); font-size: 0.875rem; white-space: nowrap; }
-  .ferni-hub-promise[data-status="done"] .ferni-hub-promise-text { color: var(--color-text-secondary); }
+  .ferni-hub-promise-state { color: var(--color-text-secondary); font-size: var(--text-sm); white-space: nowrap; }
+  .ferni-hub-promise[data-status="done"] .ferni-hub-promise-text,
+  .ferni-hub-promise[data-status="released"] .ferni-hub-promise-text { color: var(--color-text-secondary); }
+  .ferni-hub-promise-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .ferni-hub-promise-btn {
+    min-height: var(--tap-target-min, 44px); padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-full); border: 1px solid var(--color-border-medium);
+    background: transparent; color: var(--color-text-secondary); font: inherit; font-size: var(--text-xs); cursor: pointer;
+  }
+  .ferni-hub-promise-btn:hover,
+  .ferni-hub-promise-btn:focus-visible { color: var(--color-text-primary); border-color: var(--color-accent-primary); }
+  .ferni-hub-promise-btn--talk { color: var(--color-accent-text); border-color: var(--color-border-subtle); }
+  .ferni-hub-promise-btn:disabled { opacity: 0.5; cursor: default; }
   .ferni-hub-promises-note { color: var(--color-text-secondary); margin: 0; }
 `;
 
@@ -155,12 +183,75 @@ export async function loadPromises(): Promise<Promises | null> {
   return { open: res.data.open, recent: res.data.recent };
 }
 
+/** Mark a promise done or let it go via the server; returns true when confirmed. */
+export async function updatePromise(
+  id: string,
+  action: 'complete' | 'dismiss'
+): Promise<boolean> {
+  const res = await apiPost(`/api/promises/${encodeURIComponent(id)}/${action}`);
+  if (!res.ok) {
+    toast.error(t('promises.updateFailed'));
+  }
+  return res.ok;
+}
+
+/** Wire Done, Let go, and Talk about this buttons inside the mounted promises section. */
+export function bindPromiseActions(
+  root: ParentNode,
+  onStartTalk?: () => void
+): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-promise-action]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const action = btn.dataset.promiseAction;
+      const id = btn.dataset.promiseId;
+      if (!id || !action) return;
+
+      if (action === 'talk') {
+        onStartTalk?.();
+        window.dispatchEvent(
+          new CustomEvent('ferni:start-conversation', {
+            detail: { personaId: 'ferni', threadId: id },
+          })
+        );
+        return;
+      }
+
+      if (action !== 'complete' && action !== 'dismiss') return;
+      const rowEl = btn.closest<HTMLElement>('.ferni-hub-promise');
+      const rowButtons = rowEl?.querySelectorAll<HTMLButtonElement>('button') ?? [];
+      rowButtons.forEach((b) => {
+        b.disabled = true;
+      });
+      void updatePromise(id, action).then((ok) => {
+        if (ok && rowEl) {
+          const nextStatus = action === 'complete' ? 'done' : 'released';
+          rowEl.dataset.status = nextStatus;
+          const stateEl = rowEl.querySelector('.ferni-hub-promise-state');
+          if (stateEl) {
+            stateEl.textContent =
+              action === 'complete' ? t('promises.done') : t('promises.released');
+          }
+          rowEl.querySelector('.ferni-hub-promise-actions')?.remove();
+        } else {
+          rowButtons.forEach((b) => {
+            b.disabled = false;
+          });
+        }
+      });
+    });
+  });
+}
+
 /**
  * Adds the Promises section to the hub's content, above Quick Connections,
  * when the flag is on and the server supports PROMISES_PANEL. Never throws;
  * degrades cleanly without requesting /api/promises when the server flag is off.
  */
-export async function mountPromisesSection(content: Element): Promise<void> {
+export async function mountPromisesSection(
+  content: Element,
+  options?: { onStartTalk?: () => void }
+): Promise<void> {
   if (!promisesPanelEnabled()) return;
   if ((await serverSupportsPromises()) === false) return;
   const promises = await loadPromises().catch(() => null);
@@ -176,4 +267,6 @@ export async function mountPromisesSection(content: Element): Promise<void> {
   const html = renderPromisesSection(promises);
   if (anchor) anchor.insertAdjacentHTML('beforebegin', html);
   else content.insertAdjacentHTML('beforeend', html);
+  const section = content.querySelector('.ferni-hub-promises');
+  if (section) bindPromiseActions(section, options?.onStartTalk);
 }

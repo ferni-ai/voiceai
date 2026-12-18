@@ -43,7 +43,7 @@ vi.mock('../services/observability/index.js', () => ({
   memoryMetrics: {
     getSnapshot: vi.fn(),
   },
-  costMetrics: {
+  finops: {
     getSnapshot: vi.fn(),
   },
   errorMetrics: {
@@ -62,7 +62,7 @@ import {
   connectionHealthMetrics,
   uxQualityMetrics,
   memoryMetrics,
-  costMetrics,
+  finops,
   errorMetrics,
   personaMetrics,
 } from '../services/observability/index.js';
@@ -171,7 +171,7 @@ describe('Observability Routes', () => {
       satisfactionScore: 0.85,
     });
     vi.mocked(memoryMetrics.getSnapshot).mockReturnValue({ hitRate: 0.75, avgQueryTime: 50 });
-    vi.mocked(costMetrics.getSnapshot).mockReturnValue({ totalCost: 15.5, costPerRequest: 0.001 });
+    vi.mocked(finops.getSnapshot).mockReturnValue({ totalCost: 15.5, costPerRequest: 0.001 });
     vi.mocked(errorMetrics.getSnapshot).mockReturnValue({ totalErrors: 5, recoveryRate: 0.8 });
     vi.mocked(personaMetrics.getSnapshot).mockReturnValue({
       activePersonas: 3,
@@ -302,7 +302,7 @@ describe('Observability Routes', () => {
       const handled = await handleObservabilityRoutes(req, res, '/api/observability/cost');
 
       expect(handled).toBe(true);
-      expect(costMetrics.getSnapshot).toHaveBeenCalled();
+      expect(finops.getSnapshot).toHaveBeenCalled();
       expect(getWrittenData().status).toBe(200);
       const data = JSON.parse(getWrittenData().body || '{}');
       expect(data.totalCost).toBe(15.5);
