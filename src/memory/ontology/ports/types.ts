@@ -9,7 +9,12 @@ type SourceRecordKind =
   | 'healthkit_daily_totals'
   | 'eventkit_call_snapshot'
   | 'contacts_uri_hint'
-  | 'place_arrival_geofence';
+  | 'place_arrival_geofence'
+  | 'google_calendar_snapshot'
+  | 'gmail_thread_summary'
+  | 'plaid_account_snapshot'
+  | 'whoop_recovery_snapshot'
+  | 'spotify_listening_snapshot';
 
 interface SourceRecordEnvelope<K extends SourceRecordKind, P> {
   kind: K;
