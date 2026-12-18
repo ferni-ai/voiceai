@@ -85,7 +85,7 @@ function resolvePersonaGreeting(personaId: string, ctx?: GreetingContext): strin
   const hour = ctx?.hour ?? new Date().getHours();
   if (personaId === 'ferni') return buildDynamicFerniGreeting(hour, ctx);
   if (personaId === 'nayan-patel') return buildDynamicNayanGreeting(hour, ctx);
-  const profiled = buildProfiledPersonaGreeting(personaId, ctx);
+  const profiled = buildProfiledPersonaGreeting(personaId, hour, ctx);
   if (profiled !== null) return profiled;
   return pick(INSTANT_GREETINGS[personaId] || DEFAULT_GREETINGS);
 }

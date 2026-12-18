@@ -163,13 +163,14 @@ const ALL_PROFILES: Record<string, PersonaGreetingProfile> = {
 /** Build a context-aware greeting for a profile-backed persona, or null if unhandled. */
 export function buildProfiledPersonaGreeting(
   personaId: string,
+  hour: number,
   ctx?: GreetingContext
 ): string | null {
+  if (!Object.hasOwn(ALL_PROFILES, personaId)) return null;
   const profile = ALL_PROFILES[personaId];
-  if (!profile) return null;
 
   const context = ctx || {};
-  const timePeriod = getTimePeriod(context.hour ?? new Date().getHours());
+  const timePeriod = getTimePeriod(hour);
   const opener = pick(profile.openers[timePeriod]);
   const middle = pick(profile.middles[selectMiddleBucket(ctx, timePeriod)]);
   return buildHumanizedGreeting(opener, middle, context, profile.options);
