@@ -298,33 +298,6 @@
       }, { passive: true });
     }
     
-    // ========== MOBILE MENU ==========
-    const mobileToggle = document.getElementById('mobileMenuToggle');
-    const mobileMenu = document.getElementById('mobileMenu');
-    const mobileClose = document.querySelector('.mobile-menu__close');
-    
-    if (mobileToggle && mobileMenu) {
-      mobileToggle.addEventListener('click', () => {
-        mobileMenu.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
-      });
-      
-      if (mobileClose) {
-        mobileClose.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      }
-      
-      // Close on link click
-      mobileMenu.querySelectorAll('a').forEach(link => {
-        link.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      });
-    }
-    
     // ========== MOBILE CTA VISIBILITY ==========
     const mobileCta = document.getElementById('mobileCta');
     const hero = document.querySelector('.hero');
@@ -516,5 +489,6 @@
     
   })();
   </script>
+  <script defer src="/js/mobile-menu.js"></script>
 </body>
 </html>
