@@ -303,6 +303,48 @@ describe('createMemoryRecall', () => {
     }
   });
 
+  describe('shared bits with KEEPSAKE_ARTIFACTS', () => {
+    const twoBits = {
+      facts: store.facts,
+      summaries: async () => [
+        {
+          insideJokes: [
+            {
+              bit: 'the mushroom thing',
+              quote: 'the fungus incident in the risotto',
+              speaker: 'user',
+            },
+            {
+              bit: 'the risotto saga',
+              quote: 'risotto fungus all over the stove',
+              speaker: 'user',
+            },
+          ],
+        },
+      ],
+    };
+    const bitsOffered = async (keepsakes: 'on' | 'off') => {
+      vi.stubEnv('INSIDE_JOKES', 'on');
+      vi.stubEnv('KEEPSAKE_ARTIFACTS', keepsakes);
+      try {
+        const recall = createMemoryRecall({ userId: 'u1', store: twoBits });
+        await recall.ready;
+        const note = recall.noteFor('The fungus is back in my risotto') ?? '';
+        return ['- the mushroom thing', '- the risotto saga'].filter((b) => note.includes(b));
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    };
+
+    it('offers every matching bit when the flag is off, as before', async () => {
+      expect(await bitsOffered('off')).toEqual(['- the mushroom thing', '- the risotto saga']);
+    });
+
+    it('offers at most one matching bit when the flag is on', async () => {
+      expect(await bitsOffered('on')).toEqual(['- the mushroom thing']);
+    });
+  });
+
   it('is on by default and turns off with MEMORY_RECALL=off', () => {
     expect(memoryRecallMode({})).toBe(true);
     expect(memoryRecallMode({ MEMORY_RECALL: 'off' })).toBe(false);
