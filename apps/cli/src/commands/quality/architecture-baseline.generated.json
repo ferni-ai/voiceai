@@ -1,7 +1,5 @@
 {
  "upward": [
-  "src/agents/integrations/developer-tool-integration.ts -> src/api/v1/developers/shared/developer-auth.ts",
-  "src/agents/integrations/developer-tool-integration.ts -> src/api/v2/developers/shared/types.ts",
   "src/agents/integrations/on-behalf-transcript-capture.ts -> src/agents/outbound-call/silent-line.ts",
   "src/agents/model-provider/cache-warm.ts -> src/agents/personas/turn-request.ts",
   "src/agents/model-provider/fast-lane.ts -> src/agents/multi-agent/turn-context-header.ts",
@@ -38,14 +36,12 @@
   "src/services/conversation-thread/inbound-router.ts -> src/services/outreach/conversation-context-bridge.ts",
   "src/services/conversation-thread/outbound-initiator.ts -> src/services/outreach/conversation-context-bridge.ts",
   "src/services/data/cached-imports.ts -> src/intelligence/context-builders/behavioral/integration.ts",
-  "src/services/external-apis/itunes.ts -> src/config/feature-flags.ts",
   "src/services/family/checkin-call-hours.ts -> src/services/outreach/call-hours-guard.ts",
   "src/services/family/family-checkin-caller.ts -> src/intelligence/context-builders/family/family-wellbeing-context.ts",
   "src/services/family/family-checkin-caller.ts -> src/services/outreach/on-behalf-dispatch.ts",
   "src/services/family/family-checkin-caller.ts -> src/services/outreach/urgent-alert.ts",
   "src/services/integrations/developer-webhook-dispatcher.ts -> src/api/v1/developers/shared/developer-auth.ts",
   "src/services/memory/memory-monitor.ts -> src/intelligence/context-builders/index.ts",
-  "src/services/performance/diagnostic-logger.ts -> src/config/feature-flags.ts",
   "src/services/performance/ops-orchestrator.ts -> src/agents/shared/crash-analytics.ts",
   "src/services/personal-journey/session-integration.ts -> src/config/feature-flags.ts",
   "src/services/scheduling/calendar-busy-detection.ts -> src/services/outreach/timing-intelligence.ts",
@@ -61,7 +57,6 @@
   "src/services/trust-systems/notification-delivery.ts -> src/services/outreach/persona-outreach-formatter.ts",
   "src/services/trust-systems/outreach-integration.ts -> src/services/outreach/delivery/push-notifications.ts",
   "src/services/trust-systems/outreach-integration.ts -> src/services/outreach/persona-outreach-formatter.ts",
-  "src/services/trust-systems/relationship-health.ts -> src/api/v1/admin/dashboard.ts",
   "src/services/workflows/action-executor.ts -> src/services/outreach/delivery/push-notifications.ts",
   "src/services/workflows/calendar-trigger-worker.ts -> src/services/outreach/unified-delivery.ts",
   "src/services/workflows/scheduled-actions.ts -> src/services/outreach/delivery/push-notifications.ts",
@@ -105,7 +100,6 @@
   "src/tools/handoff/introduce-member.ts -> src/intelligence/context-builders/team/team-availability.ts",
   "src/tools/handoff/locked-teammates.ts -> src/intelligence/context-builders/team/team-availability.ts",
   "src/tools/handoff/pre-validation.ts -> src/intelligence/context-builders/team/team-availability.ts",
-  "src/tools/orchestrator/orchestrator-helpers.ts -> src/api/observability-routes.ts",
   "src/tools/semantic-router/capability-checker.ts -> src/config/linkedin-flag.ts",
   "src/tools/semantic-router/embedding-worker-integration.ts -> src/config/feature-flags.ts",
   "src/tools/semantic-router/integration/intelligent-router-integration.ts -> src/agents/shared/sanitizer/index.ts",
@@ -1036,7 +1030,6 @@
   "src/tools/utils/tool-wrapper.ts -> src/personas/bundles/extensibility-integration.ts"
  ],
  "type-upward": [
-  "src/agents/integrations/developer-tool-integration.ts -> src/api/v2/developers/shared/types.ts",
   "src/services/ceo-coaching/proactive-triggers.ts -> src/services/outreach/llm-content-generator.ts",
   "src/services/conversation-thread/group-outreach-triggers.ts -> src/services/outreach/decision-engine-types.ts",
   "src/services/data/cached-imports.ts -> src/intelligence/context-builders/behavioral/integration.ts",

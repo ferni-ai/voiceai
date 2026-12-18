@@ -144,6 +144,62 @@ export interface WebhookDeliveryLog {
 }
 
 // ============================================================================
+// ============================================================================
+// DEVELOPER TOOL TYPES
+// ============================================================================
+
+export interface JSONSchema {
+  type?: string | string[];
+  properties?: Record<string, JSONSchema>;
+  required?: string[];
+  items?: JSONSchema;
+  enum?: unknown[];
+  description?: string;
+  default?: unknown;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  format?: string;
+  additionalProperties?: boolean | JSONSchema;
+  oneOf?: JSONSchema[];
+  anyOf?: JSONSchema[];
+  allOf?: JSONSchema[];
+  $ref?: string;
+  $defs?: Record<string, JSONSchema>;
+}
+
+/** Tool execution type */
+export type ToolExecutionType = 'webhook' | 'mcp' | 'prompt';
+
+/** Tool execution configuration */
+export interface ToolConfig {
+  url?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  headers?: Record<string, string>;
+  serverId?: string;
+  toolName?: string;
+  prompt?: string;
+}
+
+/** Developer-registered custom tool */
+export interface DeveloperTool extends BaseEntity {
+  personaId?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  llmDescription: string;
+  type: ToolExecutionType;
+  config: ToolConfig;
+  parameters: JSONSchema;
+  returns?: JSONSchema;
+  enabled: boolean;
+  requiresAuth: boolean;
+  version: string;
+}
+
+// ============================================================================
 // FIRESTORE COLLECTION NAMES
 // ============================================================================
 

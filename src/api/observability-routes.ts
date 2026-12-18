@@ -83,50 +83,11 @@ import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parsePositiveInt, sendError, sendJSON } from './helpers.js';
 import { handleObservabilitySreRoutes } from './observability-sre-routes.js';
 
+import { getToolIntelligenceEvents } from '../utils/tool-intelligence-events.js';
+
 const log = createLogger({ module: 'ObservabilityAPI' });
 
-// Tool intelligence event ring buffer (for dashboard and debugging)
-
-interface ToolIntelligenceEvent {
-  type: string;
-  data: Record<string, unknown>;
-  timestamp: string;
-}
-
-const toolIntelligenceEvents: ToolIntelligenceEvent[] = [];
-const MAX_TOOL_INTELLIGENCE_EVENTS = 100;
-
-/**
- * Emit a tool intelligence event for monitoring/debugging
- * Used by tool-orchestrator.ts and other tool intelligence components
- *
- * @param type Event type (e.g., 'tool_selection', 'ftis_routing', 'outcome_tracked')
- * @param data Event payload
- */
-export function emitToolIntelligenceEvent(type: string, data: Record<string, unknown>): void {
-  const event: ToolIntelligenceEvent = {
-    type,
-    data,
-    timestamp: new Date().toISOString(),
-  };
-
-  // Add to buffer (ring buffer behavior - oldest removed when full)
-  toolIntelligenceEvents.push(event);
-  if (toolIntelligenceEvents.length > MAX_TOOL_INTELLIGENCE_EVENTS) {
-    toolIntelligenceEvents.shift();
-  }
-
-  // Log at debug level for immediate observability
-  log.debug({ type, ...data }, `🧠 Tool intelligence: ${type}`);
-}
-
-/**
- * Get recent tool intelligence events
- * @param limit Max number of events to return (default: 50)
- */
-export function getToolIntelligenceEvents(limit = 50): ToolIntelligenceEvent[] {
-  return toolIntelligenceEvents.slice(-limit);
-}
+export { getToolIntelligenceEvents };
 
 /**
  * Parse window minutes from query string

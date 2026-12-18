@@ -23,7 +23,7 @@ import { indexTrustMilestone } from '../data-layer/integrations/trust-integratio
 
 const log = createLogger({ module: 'RelationshipHealth' });
 
-// Activity recording helper (lazy import to avoid circular deps)
+// Activity recording helper (lazy import to avoid circular deps, shared once-init)
 async function recordTrustActivity(event: {
   type: string;
   action: string;
@@ -31,15 +31,10 @@ async function recordTrustActivity(event: {
   metadata?: Record<string, unknown>;
 }): Promise<void> {
   try {
-    const dashboard = await import('../../api/v1/admin/dashboard.js');
-    dashboard.recordActivity({
-      type: event.type as 'trust',
-      action: event.action,
-      description: event.description,
-      metadata: event.metadata,
-    });
-  } catch {
-    // Silently fail if dashboard module not available
+    const { recordActivitySafely } = await import('../admin-activity.js');
+    recordActivitySafely({ ...event, type: event.type as 'trust' });
+  } catch (error) {
+    log.error({ error }, 'Failed to record activity');
   }
 }
 
@@ -95,11 +90,7 @@ export interface HealthTrend {
 export interface RelationshipMilestone {
   id: string;
   type:
-    | 'first_callback'
-    | 'boundary_respected'
-    | 'growth_noticed'
-    | 'deep_share'
-    | 'trust_level_up';
+    'first_callback' | 'boundary_respected' | 'growth_noticed' | 'deep_share' | 'trust_level_up';
   description: string;
   achievedAt: Date;
   score: number;

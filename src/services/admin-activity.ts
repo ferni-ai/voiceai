@@ -55,7 +55,7 @@ const COLLECTION = 'admin_activity_log';
 /**
  * Initialize Firestore for activity logging
  */
-export async function initializeActivityLog(): Promise<boolean> {
+async function initializeActivityLog(): Promise<boolean> {
   try {
     const { getApps, initializeApp } = await import('firebase-admin/app');
     const { getAdminFirestore } = await import('../utils/firebase-admin-app.js');
@@ -82,6 +82,23 @@ export async function initializeActivityLog(): Promise<boolean> {
   }
 }
 
+let activityLogInitialized = false;
+
+/** Initialize the activity log at most once per process. */
+export async function ensureActivityLogInitialized(): Promise<void> {
+  if (!activityLogInitialized) {
+    await initializeActivityLog();
+    activityLogInitialized = true;
+  }
+}
+
+/** Initialize once if needed and record an activity event, logging any error. */
+export function recordActivitySafely(event: Omit<ActivityEvent, 'id' | 'timestamp'>): void {
+  ensureActivityLogInitialized()
+    .then(() => recordActivity(event))
+    .catch((error) => log.error({ error }, 'Failed to record activity'));
+}
+
 // ============================================================================
 // ACTIVITY RECORDING
 // ============================================================================
@@ -89,9 +106,7 @@ export async function initializeActivityLog(): Promise<boolean> {
 /**
  * Record an activity event
  */
-export async function recordActivity(
-  event: Omit<ActivityEvent, 'id' | 'timestamp'>
-): Promise<void> {
+async function recordActivity(event: Omit<ActivityEvent, 'id' | 'timestamp'>): Promise<void> {
   const newEvent: ActivityEvent = {
     ...event,
     id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -330,8 +345,8 @@ export async function cleanupOldEvents(): Promise<number> {
 // ============================================================================
 
 export default {
-  initializeActivityLog,
-  recordActivity,
+  ensureActivityLogInitialized,
+  recordActivitySafely,
   getRecentActivity,
   getActivityByType,
   getActivityCounts,
