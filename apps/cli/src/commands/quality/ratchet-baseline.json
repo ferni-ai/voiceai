@@ -1441,13 +1441,13 @@
   "no-purple-colors": 35
  },
  "bundle": {
-  "totalKB": 7481.1,
-  "initialKB": 1507.3,
-  "maxChunkKB": 767.9
+  "totalKB": 7472.6,
+  "initialKB": 1508.6,
+  "maxChunkKB": 769.2
  },
  "webEslint": {
-  "@typescript-eslint/no-unused-vars": 2,
-  "@typescript-eslint/no-unnecessary-type-assertion": 12,
+  "@typescript-eslint/no-unused-vars": 0,
+  "@typescript-eslint/no-unnecessary-type-assertion": 6,
   "@typescript-eslint/unbound-method": 0,
   "@typescript-eslint/no-redundant-type-constituents": 2,
   "@typescript-eslint/ban-ts-comment": 0,
@@ -1460,9 +1460,9 @@
   "preserve-caught-error": 0
  },
  "designEslint": {
-  "@ferni/design-system/no-banned-words": 66,
-  "@ferni/design-system/no-hardcoded-colors": 4449,
-  "@ferni/design-system/no-direct-persona-colors": 679,
+  "@ferni/design-system/no-banned-words": 64,
+  "@ferni/design-system/no-hardcoded-colors": 4188,
+  "@ferni/design-system/no-direct-persona-colors": 675,
   "@ferni/design-system/no-hardcoded-durations": 317,
   "@ferni/design-system/no-console-in-ui": 3,
   "@ferni/design-system/prefer-design-tokens": 136
