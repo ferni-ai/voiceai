@@ -115,13 +115,9 @@
       return;
     }
 
-    const tagline = document.querySelector('.hero__tagline');
+    // The tagline is the brand line and never changes (award plan Q8).
     const headline = document.querySelector('.hero__headline');
     const subhead = document.querySelector('.hero__subhead');
-
-    if (tagline) {
-      tagline.textContent = variant.tagline;
-    }
 
     if (headline) {
       headline.innerHTML = variant.headline;
