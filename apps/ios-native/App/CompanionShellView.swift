@@ -218,8 +218,7 @@ struct OurStorySurface: View {
                     Text(entry.content).font(FerniType.caption).foregroundStyle(FerniColor.textSecondary)
                 }.padding(.vertical, 2)
             }
-        }
-        .companionCard()
+        }.companionCard()
     }
 }
 
@@ -235,30 +234,20 @@ private struct SurfaceHeader: View {
 
 private extension View {
     func companionCard() -> some View {
-        self.padding(FerniSpace.rest)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        self.padding(FerniSpace.rest).frame(maxWidth: .infinity, alignment: .leading)
             .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
             .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).strokeBorder(FerniColor.border, lineWidth: 1))
     }
 }
 
 extension AppModel {
-    /// Siri, Control Center, the Action button and notifications can launch
-    /// the app cold and arrive before any view appears (critic H6), so they're
-    /// wired as soon as the model exists, before the app finishes launching.
     func installSystemHandlers() {
         EndCallIntent.end = { [weak self] in await self?.call.end() }
         MuteCallIntent.mute = { [weak self] in await self?.call.muteFromLockScreen() }
         TalkIntent.handler = { [weak self] personaID in self?.talk(to: personaID) }
         TeamMemberQuery.met = { [weak self] in self?.team.unlocked ?? [PersonaRegistry.ferni.id] }
-        FerniAppDelegate.onToken = { [weak self] token in
-            guard let self else { return }
-            Task { await self.push.received(deviceToken: token, uid: self.account.user?.uid) }
-        }
+        FerniAppDelegate.onToken = { [weak self] token in guard let self else { return }; Task { await self.push.received(deviceToken: token, uid: self.account.user?.uid) } }
         FerniAppDelegate.onShortcut = { [weak self] type in self?.performShortcut(type) }
-        FerniAppDelegate.onTalk = { [weak self] in
-            guard let self else { return }
-            self.talk(to: self.team.chosen)
-        }
+        FerniAppDelegate.onTalk = { [weak self] in guard let self else { return }; self.talk(to: self.team.chosen) }
     }
 }
