@@ -41,7 +41,7 @@ import {
   directorDirects,
   directsDeliberationSystem,
 } from './director-directs.js';
-import { deliberationModel } from './deliberation-model.js';
+import { deliberationModel, deliberationTimeoutMs } from './deliberation-model.js';
 import { hardNews } from './turn-candor.js';
 import { callerVenting } from './turn-extras.js';
 import { callerMove } from './turn-shape.js';
@@ -315,7 +315,10 @@ export class Deliberator {
     const started = Date.now();
     const controller = new globalThis.AbortController();
     this.activeController = controller;
-    const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 15_000);
+    const timer = setTimeout(
+      () => controller.abort(),
+      this.opts.timeoutMs ?? deliberationTimeoutMs()
+    );
     try {
       const aborted = new Promise<never>((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(new Error('timeout')));
