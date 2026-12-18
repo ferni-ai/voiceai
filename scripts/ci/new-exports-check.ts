@@ -6,14 +6,14 @@
  * importing. It follows knip.json and production mode: entries marked `!` and ignoreIssues are
  * skipped, a value used only by tests or tooling is reported, a type only when wholly unused.
  * An approximation (regex-read imports, importer reachability unchecked): Quality Gates decides.
- * Exit 0: nothing found. 1: one line per unused export. 2: the check could not run.
+ * Exit 0: none found. 1: one line per unused export, then the count line. 2: could not run.
  */
 import { spawnSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { join, posix } from 'path';
 import { pathToFileURL } from 'url';
 
-import * as mb from '../../apps/cli/src/commands/quality/merge-base.js';
+import type * as MergeBaseModule from '../../apps/cli/src/commands/quality/merge-base.js';
 
 export interface Exported {
   name: string;
@@ -304,27 +304,26 @@ const SEALED = new RegExp(WORDS.join('|'));
 const SCOPE = ['--', 'src', 'scripts', 'tests', 'e2e', ...WORDS.map((w) => `:(exclude)*${w}*`)];
 const CODE = /\.[cm]?[jt]sx?$/;
 
-function main(root = process.cwd()): number {
+const checkable = (p: string): boolean =>
+  CODE.test(p) && !p.endsWith('.d.ts') && !SEALED.test(p) && isProduction(p);
+
+function main(root: string, mb: typeof MergeBaseModule): string[] {
   const base = mb.resolveBase(root);
-  const diff = mb.diffAgainstBase(base, ['src']);
-  const paths = diff.changed.filter((p) => CODE.test(p) && !p.endsWith('.d.ts') && isProduction(p));
-  const baseOf = new Map(paths.map((p) => [p, mb.basePathOf(diff, p)]));
-  const atBase = mb.readAtBase(
-    base,
-    [...[...baseOf.values()].filter((p): p is string => p !== null), ...diff.deleted],
-    root
-  );
-  const changes: Change[] = paths.map((p) => {
-    const b = baseOf.get(p) ?? null;
-    return {
-      path: p,
-      head: readFileSync(join(root, p), 'utf8'),
-      base: b === null ? null : (atBase.get(b) ?? null),
-      basePath: b ?? undefined,
-    };
-  });
-  for (const d of diff.deleted)
-    if (atBase.has(d) && isProduction(d)) changes.push({ path: d, head: '', base: atBase.get(d)! });
+  const diff = mb.diffAgainstBase(base, ['src'], root);
+  // Sealed evaluation data is never read: not a changed file, its old path, or a deleted file.
+  const baseOf = new Map(diff.changed.filter(checkable).map((p) => [p, mb.basePathOf(diff, p)]));
+  for (const [p, b] of baseOf) if (b !== null && SEALED.test(b)) baseOf.delete(p);
+  const deleted = diff.deleted.filter(checkable);
+  const old = [...baseOf.values(), ...deleted].filter((p): p is string => p !== null);
+  const atBase = mb.readAtBase(base, old, root);
+  const changes: Change[] = [...baseOf].map(([p, b]) => ({
+    path: p,
+    head: readFileSync(join(root, p), 'utf8'),
+    base: b === null ? null : (atBase.get(b) ?? null),
+    basePath: b ?? undefined,
+  }));
+  for (const d of deleted)
+    if (atBase.has(d)) changes.push({ path: d, head: '', base: atBase.get(d)! });
 
   const git = (args: string[]): { status: number | null; out: string[] } => {
     const r = spawnSync('git', args, { cwd: root, maxBuffer: 256 * 1024 * 1024 });
@@ -348,16 +347,25 @@ function main(root = process.cwd()): number {
     mention,
   };
   const rules = knipRules(readFileSync(join(root, 'knip.json'), 'utf8'));
-  const found = unusedExports(changes, tree, rules);
-  for (const line of found) console.log(line);
-  return found.length > 0 ? 1 : 0;
+  return unusedExports(changes, tree, rules);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+/** Exit code; merge-base.js loads inside the try. The hook needs the count line for a 1. */
+export async function run(
+  root = process.cwd(),
+  load: () => Promise<typeof MergeBaseModule> = () =>
+    import('../../apps/cli/src/commands/quality/merge-base.js')
+): Promise<number> {
   try {
-    process.exit(main());
+    const found = main(root, await load());
+    for (const line of found) console.log(line);
+    console.log(`new-exports-check: ${found.length} unused exports`);
+    return found.length > 0 ? 1 : 0;
   } catch (err) {
     console.error(`new-exports-check: ${(err as Error).message}`);
-    process.exit(2);
+    return 2;
   }
 }
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+  void run().then((code) => process.exit(code));
