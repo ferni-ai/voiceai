@@ -5,6 +5,7 @@ export const RUST_MEDIA_PLANE_BINARY = {
   default: 'off',
   owner: 'voice',
   kind: 'experiment',
-  expires: '2027-06-18',
+  expires: '2027-05-31',
+  issue: '#5523',
   context: 'zero-copy binary IPC framing for out-of-process Rust media-plane sidecar',
 } as const satisfies FlagSpec;
