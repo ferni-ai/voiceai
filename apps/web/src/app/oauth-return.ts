@@ -9,17 +9,19 @@
  *
  * @module app/oauth-return
  */
-import {
-  WEARABLE_PROVIDERS,
-  fetchWearableProviders,
-  getPlatformConfig,
-} from '../services/biometrics.service.js';
 import { handleLinkedInCallback } from '../services/linkedin.service.js';
 import { toast } from '../ui/whisper.ui.js';
 
 /** Handle `<provider>_linked` / `<provider>_error` for the first wearable named in the URL. */
 export async function handleWearableOAuthReturn(): Promise<void> {
   const url = new URL(window.location.href);
+  const hasWearableParam = [...url.searchParams.keys()].some(
+    (k) => k.endsWith('_linked') || k.endsWith('_error')
+  );
+  if (!hasWearableParam) return;
+
+  const { WEARABLE_PROVIDERS, fetchWearableProviders, getPlatformConfig } =
+    await import('../services/biometrics.service.js');
   for (const provider of WEARABLE_PROVIDERS) {
     const linked = url.searchParams.get(`${provider}_linked`) === 'true';
     const error = url.searchParams.get(`${provider}_error`);

@@ -17,11 +17,16 @@ import { clearConnectInviteOnCallEnd } from '../ui/connect-invite-chip.ui.js';
 import { releaseCrisisFace } from '../ui/face/crisis-face-hold.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import { createLogger } from '../utils/logger.js';
-import { forgetGameStarts } from './agent-ack-handlers.js';
 import { holdToastsPastCard } from './call-end-paths.js';
 import { isCallWrapUpEnabled } from '../config/call-wrap-up-flag.js';
 
 const log = createLogger('CallEnd');
+
+/** Registered lazily by agent-ack-handlers when loaded, so call-end never pulls eq/ into the entry chunk. */
+let forgetGameStartsHook: (() => void) | null = null;
+export function registerForgetGameStarts(fn: () => void): void {
+  forgetGameStartsHook = fn;
+}
 
 /** Lets the hang-up settle before the card slides in. */
 export const POST_CALL_CARD_DELAY_MS = 800;
@@ -58,7 +63,7 @@ async function showPostCall(): Promise<void> {
 /** The call is over, by goodbye, hang-up or drop. Safe to call more than once. */
 export function onCallEnded(): void {
   // A game start still waiting for the agent must not say "didn't start" after the call
-  forgetGameStarts();
+  forgetGameStartsHook?.();
   clearConnectInviteOnCallEnd();
   // A crisis holds the calm faces for the whole call, and only for that call.
   releaseCrisisFace();
