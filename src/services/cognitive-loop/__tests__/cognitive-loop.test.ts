@@ -302,6 +302,18 @@ describe('cognitive loop routes with FRONTIER_COGNITIVE_LOOP on', () => {
     ['an array body', 'directive', ['hi'], 'user_a'],
     ['a directive with no utteranceText', 'directive', {}, 'user_a'],
     [
+      'a directive whose utteranceText is only whitespace',
+      'directive',
+      { utteranceText: ' \n\t ' },
+      'user_a',
+    ],
+    [
+      'a directive whose utteranceText is over 2000 chars',
+      'directive',
+      { utteranceText: 'a'.repeat(2001) },
+      'user_a',
+    ],
+    [
       'a consolidation missing the day numbers',
       'consolidate',
       { observedDayEnergy: 0.4 },
