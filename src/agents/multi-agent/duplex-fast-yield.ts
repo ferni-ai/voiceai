@@ -49,42 +49,49 @@ interface ChainNode {
   readonly nextInChain?: unknown;
   readonly audioSource?: ClearableAudioSource;
   pauseNow?: () => void;
+  dropCutReply?: () => void;
   pause?: () => void;
   readonly canPause?: boolean;
 }
 
+function asChainNode(value: unknown): ChainNode | null {
+  return value !== null && value !== undefined && typeof value === 'object'
+    ? (value as ChainNode)
+    : null;
+}
+
+function pauseResumeBufferNode(node: ChainNode, dropCut: boolean): boolean {
+  if (typeof node.pauseNow !== 'function') return false;
+  node.pauseNow();
+  if (dropCut && typeof node.dropCutReply === 'function') node.dropCutReply();
+  return true;
+}
+
 /**
- * Drain any hardware `rtc.AudioSource` queue in `output` before `clearBuffer()` runs.
+ * Drain any hardware `rtc.AudioSource` queue in `output` before `clearBuffer()` or `session.interrupt()`.
  * Prefers `ResumeBufferOutput.pauseNow()` so `BARGE_IN_FAST_STOP` (`__ferniClearOnPause`) runs
- * with exact `sourceDiscardedDuration` and `reportRun` caption alignment; falls back to direct
- * `audioSource.clearQueue()` when no `ResumeBufferOutput` sits in the chain.
+ * with exact `sourceDiscardedDuration` and `reportRun` caption alignment; when `dropCut` is true,
+ * also calls `dropCutReply()` so the forwarder stops immediately without waiting on LiveKit's gate.
  */
 export function drainOutputQueueBeforeClear(
   output: voice.AudioOutput | null | undefined,
-  env: Env = process.env
+  env: Env = process.env,
+  dropCut = false
 ): 'resume_buffer_pause' | 'source_clear_queue' | 'none' {
   if (!output || !duplexFastYieldOn(env)) return 'none';
 
   let audioSource: ClearableAudioSource | undefined;
-  let cursor: unknown = output;
-  while (cursor !== null && cursor !== undefined && typeof cursor === 'object') {
-    const { pauseNow, audioSource: src, nextInChain } = cursor as ChainNode;
-    if (typeof pauseNow === 'function') {
-      (cursor as { pauseNow: () => void }).pauseNow();
-      return 'resume_buffer_pause';
-    }
-    if (!audioSource && src && typeof src.clearQueue === 'function') {
-      audioSource = src;
-    }
-    cursor = nextInChain;
+  let node = asChainNode(output);
+  while (node) {
+    if (pauseResumeBufferNode(node, dropCut)) return 'resume_buffer_pause';
+    const { audioSource: src, nextInChain } = node;
+    if (!audioSource && typeof src?.clearQueue === 'function') audioSource = src;
+    node = asChainNode(nextInChain);
   }
 
-  if (audioSource && typeof audioSource.clearQueue === 'function') {
-    const queued = audioSource.queuedDuration;
-    if (queued === undefined || queued > 0) {
-      audioSource.clearQueue();
-      return 'source_clear_queue';
-    }
+  if (audioSource?.clearQueue && (audioSource.queuedDuration ?? 1) > 0) {
+    audioSource.clearQueue();
+    return 'source_clear_queue';
   }
   return 'none';
 }

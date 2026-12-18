@@ -31,6 +31,7 @@ import {
   liveCallSoftPause,
   onBargeInVerdict,
 } from './barge-in-soft-pause.js';
+import { drainOutputQueueBeforeClear } from './duplex-fast-yield.js';
 import { installCrisisCallProbe } from './crisis-resume-bypass.js';
 import {
   isOutreachConfirmOn,
@@ -122,10 +123,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   }
 
   const unlabel = (t: string): string => stripTurnLabel(session, t); // GROUP_CALL turn labels
-  // Stop Ferni within ~a second of a clear interruption (barge-in-fastpath.ts);
-  // LiveKit's barge-in model still handles backchannels and short overlaps.
   if (process.env.BARGE_IN_FASTPATH !== 'off') {
-    // BARGE_IN_SOFT_PAUSE=on: pause first, cut only when confirmed (barge-in-soft-pause.ts).
     const softPause = liveCallSoftPause(input);
     const classifyOverlap = overlapArbiterForSession(sessionId, process.env, session);
     const onHoldFloor = overlapHoldFloorForSession(session);
@@ -133,6 +131,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
     const bargeIn = createBargeInFastPath({
       interrupt: () => {
         noteBargeIn(session, 'fastpath');
+        drainOutputQueueBeforeClear(session.output?.audio, process.env, true);
         try {
           session.interrupt();
           return true;

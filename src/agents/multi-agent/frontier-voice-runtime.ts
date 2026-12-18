@@ -1,16 +1,4 @@
-/**
- * Live Call Loop Runtime Bridge for Frontier Human-Audio Capabilities.
- *
- * Connects the per-session `HumanAudioPlane` to:
- * - `LONGITUDINAL_ACOUSTIC_MEMORY`: Turn-1 opening vocal read vs 30-day scalar baseline
- * - `EXPRESSIVE_TTS_PROSODY`: Continuous Sonic-3 / TTS speed, volume, emotion & warmth shelf
- * - `AUDIO_DIRECT_TURN`: Selective 16 kHz WAV inlineData attachment for Gemini Flash
- * - `RUST_MEDIA_PLANE`: Optional out-of-process Rust sidecar (`ferni-media-plane --stdio`)
- *
- * Strictly gated behind off-by-default flags; zero overhead when all flags are off.
- *
- * @module agents/multi-agent/frontier-voice-runtime
- */
+/** Live Call Loop Runtime Bridge for Frontier Human-Audio Capabilities. @module agents/multi-agent/frontier-voice-runtime */
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -31,6 +19,7 @@ import { directorSessions } from '../../speech/tts-gateway/director/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { AudioDirectTriggerInput, GeminiInlineAudioPart } from './audio-direct-turn.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
+import { BinaryMediaPlaneClient } from './rust-media-plane-binary.js';
 import { RustMediaPlaneClient, rustMediaPlaneOn } from './rust-media-plane-client.js';
 
 const log = createLogger({ module: 'FrontierVoiceRuntime' });
@@ -47,6 +36,7 @@ interface SessionFrontierState {
   rhythmCue: string | null;
   acousticSceneCue: string | null;
   mediaPlaneClient: RustMediaPlaneClient | null;
+  binaryMediaPlaneClient: BinaryMediaPlaneClient | null;
 }
 
 const sessionStates = new Map<string, SessionFrontierState>();
@@ -71,6 +61,7 @@ function ensureFrontierState(sessionId: string): SessionFrontierState {
       rhythmCue: null,
       acousticSceneCue: null,
       mediaPlaneClient: null,
+      binaryMediaPlaneClient: null,
     };
     sessionStates.set(sessionId, state);
   }
@@ -273,6 +264,11 @@ export async function maybeStartSessionMediaPlane(
     const state = ensureFrontierState(sessionId);
     state.mediaPlaneClient?.close();
     state.mediaPlaneClient = client;
+    if (env.RUST_MEDIA_PLANE_BINARY === 'on') {
+      const { client: bin } = await BinaryMediaPlaneClient.spawnBinaryStdio({ binaryPath });
+      state.binaryMediaPlaneClient?.close();
+      state.binaryMediaPlaneClient = bin;
+    }
     log.info({ sessionId, binaryPath }, 'Started out-of-process ferni-media-plane sidecar');
     return client;
   } catch (error) {
@@ -291,5 +287,6 @@ export function cleanupSessionFrontierRuntime(sessionId: string): void {
   const state = sessionStates.get(sessionId);
   if (!state) return;
   state.mediaPlaneClient?.close();
+  state.binaryMediaPlaneClient?.close();
   sessionStates.delete(sessionId);
 }

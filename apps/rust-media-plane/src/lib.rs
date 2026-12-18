@@ -12,6 +12,9 @@
 //! - Audio-native `AcousticEotEngine` (prosody + inhale + WebRTC RTT grace)
 //! - `LiveKitRtcTransport` trait ready for direct `livekit` Rust SDK WebRTC track ownership.
 
+pub mod binary_protocol;
+pub use binary_protocol::serve_binary_stdio;
+
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use ferni_perf::acoustic_eot::{AcousticEotEngine, AcousticEotInput};
 use ferni_perf::speaker_verifier::{SpeakerVerifier, SpeakerVerifierConfig};
@@ -151,7 +154,7 @@ pub enum MediaPlaneEvent {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OverlapMode {
+pub enum OverlapMode {
     Clear,
     UncertainOverlap,
     ConfirmedInterrupt,
@@ -238,6 +241,52 @@ impl<T: LiveKitRtcTransport> MediaPlaneSession<T> {
 
     pub fn transport(&self) -> &T {
         &self.transport
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    pub fn channels(&self) -> u32 {
+        self.channels
+    }
+
+    pub fn begin_reply_fast(&mut self) {
+        self.speech_queue.clear();
+        self.delivered_speech_samples = 0;
+        self.overlap = OverlapMode::Clear;
+        self.speech_gain = 1.0;
+        self.interrupt_fade_complete = false;
+    }
+
+    pub fn push_speech_i16(&mut self, samples: &[i16]) -> f64 {
+        if self.overlap != OverlapMode::ConfirmedInterrupt {
+            for &s in samples {
+                self.speech_queue.push_back(s as f32 / 32768.0);
+            }
+        }
+        (self.speech_queue.len() as f64 * 1000.0) / self.sample_rate as f64
+    }
+
+    pub fn set_overlap_fast(&mut self, mode: OverlapMode, immediate_cut: bool) -> f64 {
+        self.overlap = mode;
+        if immediate_cut && mode == OverlapMode::ConfirmedInterrupt {
+            self.speech_gain = 0.0;
+            self.speech_queue.clear();
+            self.interrupt_fade_complete = true;
+        } else if mode != OverlapMode::ConfirmedInterrupt {
+            self.interrupt_fade_complete = false;
+        }
+        (self.delivered_speech_samples as f64 * 1000.0) / self.sample_rate as f64
+    }
+
+    pub fn render_tick_fast(&mut self, samples_per_channel: usize) -> (Vec<i16>, f64, f64, f32, bool) {
+        let pcm = self.render_mix_frame(samples_per_channel);
+        self.transport
+            .publish_audio_frame(&pcm, self.sample_rate, self.channels);
+        let delivered_ms = (self.delivered_speech_samples as f64 * 1000.0) / self.sample_rate as f64;
+        let queued_ms = (self.speech_queue.len() as f64 * 1000.0) / self.sample_rate as f64;
+        (pcm, delivered_ms, queued_ms, self.speech_gain, self.interrupt_fade_complete)
     }
 
     pub fn handle_command(&mut self, cmd: MediaControlCommand) -> (MediaPlaneEvent, bool) {

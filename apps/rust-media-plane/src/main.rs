@@ -3,13 +3,14 @@
 //! Usage:
 //!   ferni-media-plane --socket /tmp/ferni-media.sock [--sample-rate 24000] [--channels 1]
 
-use ferni_media_plane::{serve_stdio, serve_unix_socket};
+use ferni_media_plane::{serve_binary_stdio, serve_stdio, serve_unix_socket};
 use std::path::PathBuf;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut socket_path: Option<PathBuf> = None;
     let mut use_stdio = false;
+    let mut use_binary = false;
     let mut sample_rate = 24_000u32;
     let mut channels = 1u32;
 
@@ -18,6 +19,10 @@ fn main() {
         match args[i].as_str() {
             "--stdio" => {
                 use_stdio = true;
+                i += 1;
+            }
+            "--binary" => {
+                use_binary = true;
                 i += 1;
             }
             "--socket" if i + 1 < args.len() => {
@@ -36,7 +41,9 @@ fn main() {
         }
     }
 
-    let res = if use_stdio {
+    let res = if use_binary {
+        serve_binary_stdio(sample_rate, channels)
+    } else if use_stdio {
         serve_stdio(sample_rate, channels)
     } else {
         let path = socket_path.unwrap_or_else(|| PathBuf::from("/tmp/ferni-media-plane.sock"));
