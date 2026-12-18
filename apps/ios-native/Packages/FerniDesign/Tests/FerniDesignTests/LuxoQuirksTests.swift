@@ -17,14 +17,6 @@ final class LuxoQuirksTests: XCTestCase {
         return u
     }
 
-    func testPlayDelightFlagDefaultsOffAndRejectsPlaceholder() {
-        XCTAssertFalse(PlayDelightFlag.isOn(nil))
-        XCTAssertFalse(PlayDelightFlag.isOn([PlayDelightFlag.infoKey: "NO"]))
-        XCTAssertFalse(PlayDelightFlag.isOn([PlayDelightFlag.infoKey: "$(IOS_PLAY_DELIGHT)"]))
-        XCTAssertTrue(PlayDelightFlag.isOn([PlayDelightFlag.infoKey: "YES"]))
-        XCTAssertTrue(PlayDelightFlag.isOn([PlayDelightFlag.infoKey: true]))
-    }
-
     func testLuxoChoreographyMomentsDriveRigAndSettleCleanly() {
         // 1. Curious tilt cocks head noticeably then returns to rest.
         let tiltRig = AliveRig(seed: 10)

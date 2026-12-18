@@ -1,17 +1,8 @@
 import Foundation
 import simd
 
-/// Feature flag for Luxo Jr. character quirks, tactile Echo Dots, and Play Arcade (`IOS_PLAY_DELIGHT`, default off).
-/// Reads `FerniPlayDelight` from Info.plist so 1.0 builds stay byte-identical when off.
-public enum PlayDelightFlag: Sendable {
-    public static let infoKey = "FerniPlayDelight"
-
-    public static func isOn(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
-        (info?[infoKey] as? String) == "YES" || (info?[infoKey] as? Bool) == true
-    }
-}
-
 /// Pure, deterministic character quirk scheduler inspired by Pixar's Luxo Jr. (#5383).
+/// Callers gate invocations with `FerniKit.PlayArcadeFlag.isOn()` (`IOS_PLAY_DELIGHT`, off by default).
 ///
 /// Governs playful touch combos (tickle -> `.chuckle`, rim double-tap -> `.doubleTake` / `.curiousTilt`)
 /// and strictly earned idle quirks (D9: never fires in crisis, during calls, under Reduce Motion,
