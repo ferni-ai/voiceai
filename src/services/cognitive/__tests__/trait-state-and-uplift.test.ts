@@ -201,5 +201,64 @@ describe('Frontier Coaching HTTP routes (flag-off parity and live execution)', (
       '/api/frontier/coaching/uplift'
     );
     expect(nullRes.status()).toBe(400);
+
+    // Oversized dim must be rejected with 400 before any allocation
+    const hugeDimRes = makeRes();
+    await handleFrontierCoachingRoutes(
+      makeReq('POST', { bandit: { dim: 300_000_000, alpha: 0.5, arms: {} } }),
+      hugeDimRes.res,
+      '/api/frontier/coaching/uplift'
+    );
+    expect(hugeDimRes.status()).toBe(400);
+
+    // Missing arm in bandit.arms must return 400
+    const missingArmRes = makeRes();
+    await handleFrontierCoachingRoutes(
+      makeReq('POST', {
+        bandit: {
+          dim: 2,
+          alpha: 0.5,
+          arms: {
+            socratic_question: {
+              aInv: [
+                [1, 0],
+                [0, 1],
+              ],
+              b: [0, 0],
+              pulls: 0,
+            },
+          },
+        },
+      }),
+      missingArmRes.res,
+      '/api/frontier/coaching/uplift'
+    );
+    expect(missingArmRes.status()).toBe(400);
+
+    // Malformed snapshot must return 400
+    const badSnapRes = makeRes();
+    await handleFrontierCoachingRoutes(
+      makeReq('POST', { snapshot: { updatedAtMs: 123, traits: {}, liveState: {} } }),
+      badSnapRes.res,
+      '/api/frontier/coaching/state'
+    );
+    expect(badSnapRes.status()).toBe(400);
+
+    // Oversized questionCandidates (> 32) must return 400
+    const tooManyQsRes = makeRes();
+    await handleFrontierCoachingRoutes(
+      makeReq('POST', {
+        questionCandidates: Array.from({ length: 33 }, (_, i) => ({
+          id: `q${i}`,
+          question: 'How are you?',
+          epistemicGain: 0.5,
+          pragmaticValue: 0.5,
+          frictionCost: 0.1,
+        })),
+      }),
+      tooManyQsRes.res,
+      '/api/frontier/coaching/uplift'
+    );
+    expect(tooManyQsRes.status()).toBe(400);
   });
 });
