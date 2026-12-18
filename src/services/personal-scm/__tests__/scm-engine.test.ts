@@ -14,8 +14,10 @@ function makeRes(): { res: ServerResponse; status: () => number; body: () => unk
   let code = 0;
   let text = '';
   const res = {
+    headersSent: false,
     writeHead(statusCode: number) {
       code = statusCode;
+      (res as unknown as { headersSent: boolean }).headersSent = true;
       return res;
     },
     end(chunk?: string) {
@@ -110,5 +112,28 @@ describe('Frontier SCM HTTP route (flag-off parity and live execution)', () => {
     );
     expect(res.status()).toBe(200);
     expect(res.body()).toMatchObject({ success: true });
+  });
+
+  it('rejects prototype-named variables and literal JSON null bodies with 400', async () => {
+    process.env.FRONTIER_PERSONAL_SCM = 'on';
+
+    const protoRes = makeRes();
+    await handleFrontierScmRoutes(
+      makeReq('POST', {
+        graph: { variables: ['toString'], parents: {} },
+        observations: [{ toString: 1 }],
+      }),
+      protoRes.res,
+      '/api/ambient-mode/scm/analyze'
+    );
+    expect(protoRes.status()).toBe(400);
+
+    const nullRes = makeRes();
+    await handleFrontierScmRoutes(
+      makeReq('POST', null),
+      nullRes.res,
+      '/api/ambient-mode/scm/analyze'
+    );
+    expect(nullRes.status()).toBe(400);
   });
 });

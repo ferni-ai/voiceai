@@ -23,6 +23,19 @@ import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 
 const MAX_VARIABLES = 16;
 const MAX_OBSERVATIONS = 365;
+const SAFE_VAR_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+const FORBIDDEN_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+]);
+
+function isSafeVarName(v: unknown): v is string {
+  return typeof v === 'string' && SAFE_VAR_RE.test(v) && !FORBIDDEN_KEYS.has(v);
+}
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -43,7 +56,7 @@ function parseGraphSpec(raw: unknown): CausalGraphSpec | null {
     !Array.isArray(rec.variables) ||
     rec.variables.length === 0 ||
     rec.variables.length > MAX_VARIABLES ||
-    !rec.variables.every((v) => typeof v === 'string' && v.trim().length > 0)
+    !rec.variables.every(isSafeVarName)
   ) {
     return null;
   }
@@ -51,12 +64,12 @@ function parseGraphSpec(raw: unknown): CausalGraphSpec | null {
   if (typeof parentsRaw !== 'object' || parentsRaw === null || Array.isArray(parentsRaw)) {
     return null;
   }
-  const parents: Record<string, string[]> = {};
+  const parents: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
   for (const [k, v] of Object.entries(parentsRaw as Record<string, unknown>)) {
-    if (!Array.isArray(v) || !v.every((item) => typeof item === 'string')) return null;
+    if (!isSafeVarName(k) || !Array.isArray(v) || !v.every(isSafeVarName)) return null;
     parents[k] = v;
   }
-  return { variables: rec.variables as string[], parents };
+  return { variables: rec.variables, parents };
 }
 
 export async function handleFrontierScmRoutes(
@@ -73,9 +86,8 @@ export async function handleFrontierScmRoutes(
   }
 
   const parsed = await parseJsonBodySafe<unknown>(req, res);
-  if (parsed === null) return true;
-  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-    sendJson(res, 400, { error: 'Invalid JSON body' });
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!res.headersSent) sendJson(res, 400, { error: 'Invalid JSON body' });
     return true;
   }
   const body = parsed as Record<string, unknown>;

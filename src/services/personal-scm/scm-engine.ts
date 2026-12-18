@@ -179,7 +179,8 @@ export function fitPersonalSCM(
 
   for (const v of spec.variables) {
     const vIdx = indexOf.get(v) ?? 0;
-    const validParents = (spec.parents[v] ?? []).filter((p) => {
+    const rawParents = Object.hasOwn(spec.parents, v) ? (spec.parents[v] ?? []) : [];
+    const validParents = rawParents.filter((p) => {
       const pIdx = indexOf.get(p);
       return pIdx !== undefined && pIdx < vIdx;
     });
@@ -203,13 +204,18 @@ export function simulateCounterfactual(
   interventions: Readonly<Record<string, number>>
 ): CounterfactualResult {
   // 1. Abduction: recover exogenous residuals U_v for every variable
-  const residuals: Record<string, number> = {};
+  const residuals: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const v of scm.variables) {
-    const eq = scm.equations[v];
+    const eq = Object.hasOwn(scm.equations, v) ? scm.equations[v] : undefined;
     if (!eq) continue;
     let predicted = eq.intercept;
-    for (const p of eq.parents) predicted += (eq.weights[p] ?? 0) * (observedDay[p] ?? 0);
-    residuals[v] = (observedDay[v] ?? predicted) - predicted;
+    for (const p of eq.parents) {
+      const pObs = Object.hasOwn(observedDay, p) ? (observedDay[p] ?? 0) : 0;
+      const pW = Object.hasOwn(eq.weights, p) ? (eq.weights[p] ?? 0) : 0;
+      predicted += pW * pObs;
+    }
+    const vObs = Object.hasOwn(observedDay, v) ? observedDay[v] : undefined;
+    residuals[v] = (vObs ?? predicted) - predicted;
   }
 
   // 2. Action + 3. Prediction: propagate in topological order
@@ -217,18 +223,24 @@ export function simulateCounterfactual(
   const deltas: Record<string, number> = {};
 
   for (const v of scm.variables) {
-    const doVal = interventions[v];
+    const doVal = Object.hasOwn(interventions, v) ? interventions[v] : undefined;
     if (typeof doVal === 'number' && Number.isFinite(doVal)) {
       counterfactual[v] = Number(doVal.toFixed(4));
     } else {
-      const eq = scm.equations[v];
+      const eq = Object.hasOwn(scm.equations, v) ? scm.equations[v] : undefined;
       let val = (eq?.intercept ?? 0) + (residuals[v] ?? 0);
       for (const p of eq?.parents ?? []) {
-        val += (eq?.weights[p] ?? 0) * (counterfactual[p] ?? observedDay[p] ?? 0);
+        const pW = eq && Object.hasOwn(eq.weights, p) ? (eq.weights[p] ?? 0) : 0;
+        const pVal = Object.hasOwn(counterfactual, p)
+          ? counterfactual[p]
+          : Object.hasOwn(observedDay, p)
+            ? observedDay[p]
+            : 0;
+        val += pW * (pVal ?? 0);
       }
       counterfactual[v] = Number(val.toFixed(4));
     }
-    const obsVal = observedDay[v] ?? 0;
+    const obsVal = Object.hasOwn(observedDay, v) ? (observedDay[v] ?? 0) : 0;
     deltas[v] = Number(((counterfactual[v] ?? obsVal) - obsVal).toFixed(4));
   }
 
