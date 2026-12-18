@@ -94,10 +94,8 @@
 
     root.setAttribute('data-time', timeOfDay);
 
-    // Subtle warmth adjustment for night visits
+    // Slower breath at night
     if (timeOfDay === 'night') {
-      root.style.setProperty('--warmth-filter', 'sepia(5%) saturate(95%)');
-      // Slower breath at night
       root.style.setProperty('--eq-breath-normal', `${EQ.breath.calm}ms`);
     }
 
