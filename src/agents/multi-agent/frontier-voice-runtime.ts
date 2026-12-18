@@ -260,16 +260,24 @@ export async function maybeStartSessionMediaPlane(
     return null;
   }
   try {
-    const { client } = await RustMediaPlaneClient.spawnStdio({ binaryPath });
     const state = ensureFrontierState(sessionId);
-    state.mediaPlaneClient?.close();
-    state.mediaPlaneClient = client;
     if (env.RUST_MEDIA_PLANE_BINARY === 'on') {
       const { client: bin } = await BinaryMediaPlaneClient.spawnBinaryStdio({ binaryPath });
       state.binaryMediaPlaneClient?.close();
       state.binaryMediaPlaneClient = bin;
+      log.info(
+        { sessionId, binaryPath, protocol: 'binary' },
+        'Started out-of-process ferni-media-plane sidecar'
+      );
+      return null;
     }
-    log.info({ sessionId, binaryPath }, 'Started out-of-process ferni-media-plane sidecar');
+    const { client } = await RustMediaPlaneClient.spawnStdio({ binaryPath });
+    state.mediaPlaneClient?.close();
+    state.mediaPlaneClient = client;
+    log.info(
+      { sessionId, binaryPath, protocol: 'ndjson' },
+      'Started out-of-process ferni-media-plane sidecar'
+    );
     return client;
   } catch (error) {
     log.warn({ sessionId, error: String(error) }, 'Failed to start ferni-media-plane sidecar');
