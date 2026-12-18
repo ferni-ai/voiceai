@@ -51,7 +51,7 @@ export function render(): string {
         <div class="header-actions" role="button" tabindex="0">
           <span class="live-indicator" role="status" aria-live="polite" aria-atomic="true">
             <span class="live-dot" aria-hidden="true"></span>
-            <span id="concurrent-count" aria-label="Active users now">--</span> active now
+            <span id="concurrent-count" aria-label="Active people now">--</span> active now
           </span>
           <button class="btn-secondary" data-bm-refresh aria-label="Refresh business metrics">
             <span aria-hidden="true">${ICONS.refresh}</span> Refresh
@@ -67,7 +67,7 @@ export function render(): string {
           <div class="metric-icon" aria-hidden="true">${ICONS.team}</div>
           <div class="metric-content">
             <div class="metric-value" id="dau-value" aria-describedby="dau-label">--</div>
-            <div class="metric-label" id="dau-label">Daily Active Users</div>
+            <div class="metric-label" id="dau-label">Daily Active People</div>
             <div class="metric-trend" id="dau-trend" role="status" aria-live="polite"></div>
           </div>
         </article>
@@ -76,7 +76,7 @@ export function render(): string {
           <div class="metric-icon" aria-hidden="true">${ICONS.chart}</div>
           <div class="metric-content">
             <div class="metric-value" id="wau-value" aria-describedby="wau-label">--</div>
-            <div class="metric-label" id="wau-label">Weekly Active Users</div>
+            <div class="metric-label" id="wau-label">Weekly Active People</div>
           </div>
         </article>
 
@@ -84,7 +84,7 @@ export function render(): string {
           <div class="metric-icon" aria-hidden="true">${ICONS.chart}</div>
           <div class="metric-content">
             <div class="metric-value" id="mau-value" aria-describedby="mau-label">--</div>
-            <div class="metric-label" id="mau-label">Monthly Active Users</div>
+            <div class="metric-label" id="mau-label">Monthly Active People</div>
           </div>
         </article>
 
@@ -170,11 +170,11 @@ export function render(): string {
         </section>
       </div>
 
-      <!-- User Breakdown -->
+      <!-- Member Breakdown -->
       <section class="subsection" aria-labelledby="breakdown-heading">
-        <h3 id="breakdown-heading"><span aria-hidden="true">${ICONS.team}</span> User Breakdown (Today)</h3>
+        <h3 id="breakdown-heading"><span aria-hidden="true">${ICONS.team}</span> Member Breakdown (Today)</h3>
         <div class="user-breakdown" id="user-breakdown" role="figure" aria-labelledby="breakdown-heading">
-          <div class="breakdown-bar" role="img" aria-label="User breakdown bar chart">
+          <div class="breakdown-bar" role="img" aria-label="Member breakdown bar chart">
             <div class="bar-segment new" id="new-users-bar" style="width: 0%" role="presentation" aria-hidden="true"></div>
             <div class="bar-segment returning" id="returning-users-bar" style="width: 0%" role="presentation" aria-hidden="true"></div>
           </div>
@@ -189,7 +189,7 @@ export function render(): string {
             </span>
           </div>
           <!-- Screen reader summary -->
-          <p class="sr-only" id="breakdown-summary" aria-live="polite">User breakdown: Loading data...</p>
+          <p class="sr-only" id="breakdown-summary" aria-live="polite">Member breakdown: Loading data...</p>
         </div>
       </section>
 
@@ -588,7 +588,7 @@ function updateUI(analytics: AnalyticsSummary): void {
   const concurrentEl = document.getElementById('concurrent-count');
   if (concurrentEl) {
     concurrentEl.textContent = analytics.currentConcurrent.toString();
-    concurrentEl.setAttribute('aria-label', `${analytics.currentConcurrent} users active now`);
+    concurrentEl.setAttribute('aria-label', `${analytics.currentConcurrent} people active now`);
   }
 
   // Top personas with accessible list items
@@ -656,15 +656,15 @@ function updateUI(analytics: AnalyticsSummary): void {
     const returningPct = (analytics.today.returningUsers / totalUsers) * 100;
     if (newUsersBar) {
       newUsersBar.style.width = `${newPct}%`;
-      newUsersBar.setAttribute('aria-label', `New users: ${newPct.toFixed(1)}%`);
+      newUsersBar.setAttribute('aria-label', `New members: ${newPct.toFixed(1)}%`);
     }
     if (returningUsersBar) {
       returningUsersBar.style.width = `${returningPct}%`;
-      returningUsersBar.setAttribute('aria-label', `Returning users: ${returningPct.toFixed(1)}%`);
+      returningUsersBar.setAttribute('aria-label', `Returning members: ${returningPct.toFixed(1)}%`);
     }
     // Update screen reader summary
     if (breakdownSummary) {
-      breakdownSummary.textContent = `User breakdown: ${analytics.today.newUsers} new users (${newPct.toFixed(1)}%), ${analytics.today.returningUsers} returning users (${returningPct.toFixed(1)}%)`;
+      breakdownSummary.textContent = `Member breakdown: ${analytics.today.newUsers} new (${newPct.toFixed(1)}%), ${analytics.today.returningUsers} returning (${returningPct.toFixed(1)}%)`;
     }
   }
   if (newUsersCount) newUsersCount.textContent = analytics.today.newUsers.toString();

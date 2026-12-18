@@ -188,7 +188,7 @@ export function turnSettleMs(): number {
 }
 
 type GetRoom = () => CueRoom | null;
-const defaultGetRoom: GetRoom = () => connectionService.getRoom() as CueRoom | null;
+const defaultGetRoom: GetRoom = () => connectionService.getRoom();
 
 let enabled = false;
 let getRoom: GetRoom = defaultGetRoom;

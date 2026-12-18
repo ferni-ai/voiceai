@@ -14,12 +14,12 @@
  *   - Preset vibes for quick setup
  *   - Individual controls for fine-tuning
  *   - Warm, earthy Ferni brand colors
- *   - Smooth animations per brand guidelines
  */
-
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiGet, apiPost } from '../utils/api.js';
+import { createLogger } from '../utils/logger.js';
 import { getMusicStateManager } from '../services/music-state-manager.js';
+const log = createLogger('VibeController');
 import {
   activatePresetOnServer,
   fetchLightsStatus,
@@ -1925,7 +1925,7 @@ async function connectThermostatViaEcobee(): Promise<void> {
   } catch (error) {
     loadingState.connectingThermostat = false;
     render();
-    if (import.meta.env?.DEV) console.debug('Failed to connect Ecobee:', error);
+    if (import.meta.env?.DEV) log.debug('Failed to connect Ecobee:', error);
     toast.error(t('vibe.couldNotConnect', "Couldn't connect. Try again?"));
   }
 }
