@@ -24,7 +24,10 @@ android {
         buildConfigField("String", "FERNI_API_BASE_URL", "\"https://app.ferni.ai\"")
         buildConfigField("boolean", "COMPANION_SHELL_ENABLED", companionShellEnabled.toString())
         buildConfigField("boolean", "ANDROID_SUPERPOWERS_ENABLED", androidSuperpowersEnabled.toString())
-        manifestPlaceholders["androidSuperpowersEnabled"] = androidSuperpowersEnabled.toString()
+    }
+
+    if (androidSuperpowersEnabled) {
+        sourceSets.getByName("main").manifest.srcFile("src/superpowers/AndroidManifest.xml")
     }
 
     buildTypes {

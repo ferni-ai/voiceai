@@ -5,7 +5,6 @@ import ai.ferni.nativeapp.domain.AvatarExpression
 import ai.ferni.nativeapp.domain.CallPhase
 import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
-import ai.ferni.nativeapp.domain.CompanionUiState
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
 import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.platform.FerniCallNotification
@@ -65,17 +64,9 @@ class CompanionViewModel : ViewModel() {
     var pendingAction by mutableStateOf<String?>(null)
         private set
 
-    fun syncState() {
-        uiState = controller.state
-    }
-
-    fun queueAction(action: String) {
-        pendingAction = action
-    }
-
-    fun clearAction() {
-        pendingAction = null
-    }
+    fun syncState() { uiState = controller.state }
+    fun queueAction(action: String) { pendingAction = action }
+    fun clearAction() { pendingAction = null }
 }
 
 class MainActivity : ComponentActivity() {
@@ -85,9 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         viewModel = ViewModelProvider(this)[CompanionViewModel::class.java]
-        if (savedInstanceState == null) {
-            captureAuthenticIntent(intent)
-        }
+        if (savedInstanceState == null) captureAuthenticIntent(intent)
         setContent {
             FerniTheme {
                 FerniCompanionRoot(
@@ -104,11 +93,9 @@ class MainActivity : ComponentActivity() {
         captureAuthenticIntent(intent)
     }
 
-    /** Only trusts intents signed with our per-process cryptographic nonce, then clears the Activity intent to prevent replay. */
+    /** Only trusts intents signed with our per-process nonce, then clears the Activity intent to prevent replay. */
     private fun captureAuthenticIntent(incoming: Intent?) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || !InternalIntentAuth.isAuthentic(incoming)) {
-            return
-        }
+        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || !InternalIntentAuth.isAuthentic(incoming)) return
         when {
             incoming?.action == FerniCallNotification.ACTION_HANG_UP ->
                 viewModel.queueAction(FerniCallNotification.ACTION_HANG_UP)
@@ -132,37 +119,30 @@ fun FerniCompanionRoot(
     val incomingAction = viewModel.pendingAction
     val reduceMotion = !ValueAnimator.areAnimatorsEnabled()
 
+    fun beginConnecting() {
+        if (!superpowersEnabled || viewModel.controller.state.phase.isActive) return
+        viewModel.hapticPolicy.resetCall()
+        viewModel.controller.startTalk()
+        FerniHaptics.play(context, EmotionalHapticCue.ARRIVAL, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
+        viewModel.syncState()
+    }
+
     LaunchedEffect(incomingAction) {
         if (superpowersEnabled) {
             when (incomingAction) {
-                FerniQuickSettingsTileService.ACTION_QUICK_TALK -> {
-                    viewModel.hapticPolicy.resetCall()
-                    viewModel.controller.startTalk()
-                    viewModel.controller.markLive(AvatarExpression.LISTENING)
-                    FerniHaptics.play(context, EmotionalHapticCue.ARRIVAL, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
-                    viewModel.syncState()
-                }
-                FerniCallNotification.ACTION_TOGGLE_MUTE -> {
-                    viewModel.controller.toggleMute()
-                    viewModel.syncState()
-                }
-                FerniCallNotification.ACTION_HANG_UP -> {
-                    viewModel.controller.endCall()
-                    viewModel.syncState()
-                }
+                FerniQuickSettingsTileService.ACTION_QUICK_TALK -> beginConnecting()
+                FerniCallNotification.ACTION_TOGGLE_MUTE -> { viewModel.controller.toggleMute(); viewModel.syncState() }
+                FerniCallNotification.ACTION_HANG_UP -> { viewModel.controller.endCall(); viewModel.syncState() }
             }
         }
         if (incomingAction != null) viewModel.clearAction()
     }
 
     LaunchedEffect(superpowersEnabled, uiState.phase, uiState.isMuted) {
-        val spec = AndroidCallNotificationSpec.build(
-            superpowersEnabled = superpowersEnabled,
-            phase = uiState.phase,
-            personaName = "Ferni",
-            isMuted = uiState.isMuted,
+        FerniCallNotification.sync(
+            context,
+            AndroidCallNotificationSpec.build(superpowersEnabled, uiState.phase, "Ferni", uiState.isMuted),
         )
-        FerniCallNotification.sync(context, spec)
     }
 
     val showsNav = uiState.showsNavigation(shellEnabled)
@@ -180,10 +160,7 @@ fun FerniCompanionRoot(
                         }
                         NavigationBarItem(
                             selected = surface == item,
-                            onClick = {
-                                viewModel.controller.selectSurface(item)
-                                viewModel.syncState()
-                            },
+                            onClick = { viewModel.controller.selectSurface(item); viewModel.syncState() },
                             icon = { Icon(vector, contentDescription = item.subtitle) },
                             label = { Text(item.title) },
                         )
@@ -205,23 +182,9 @@ fun FerniCompanionRoot(
                 onTapAvatar = {
                     FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, superpowersEnabled, uiState.hadCrisis, reduceMotion)
                 },
-                onStartTalk = {
-                    if (superpowersEnabled) {
-                        viewModel.hapticPolicy.resetCall()
-                        viewModel.controller.startTalk()
-                        viewModel.controller.markLive(AvatarExpression.LISTENING)
-                        FerniHaptics.play(context, EmotionalHapticCue.ARRIVAL, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
-                        viewModel.syncState()
-                    }
-                },
-                onToggleMute = {
-                    viewModel.controller.toggleMute()
-                    viewModel.syncState()
-                },
-                onEndCall = {
-                    viewModel.controller.endCall()
-                    viewModel.syncState()
-                },
+                onStartTalk = { beginConnecting() },
+                onToggleMute = { viewModel.controller.toggleMute(); viewModel.syncState() },
+                onEndCall = { viewModel.controller.endCall(); viewModel.syncState() },
                 modifier = mod,
             )
             CompanionSurface.OUR_STORY -> CompanionPlaceholderScreen(surface, "Your conversations and moments of growth gather here.", mod)
@@ -257,19 +220,23 @@ private fun TheRoomScreen(
         )
         Spacer(Modifier.height(24.dp))
         val headline = when {
-            phase.isActive && isMuted -> "You're muted."
-            phase.isActive -> "Ferni's listening."
+            phase == CallPhase.CONNECTING || phase == CallPhase.WAITING_FOR_FERNI -> "Calling Ferni…"
+            phase == CallPhase.RECONNECTING -> "Reconnecting…"
+            phase == CallPhase.LIVE && isMuted -> "You're muted."
+            phase == CallPhase.LIVE -> "Ferni's listening."
             else -> "Whenever you're ready."
         }
         Text(headline, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(24.dp))
         if (phase.isActive) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onToggleMute, shape = CircleShape, modifier = Modifier.height(52.dp)) {
-                    Text(if (isMuted) "Unmute" else "Mute")
+                if (phase == CallPhase.LIVE) {
+                    OutlinedButton(onClick = onToggleMute, shape = CircleShape, modifier = Modifier.height(52.dp)) {
+                        Text(if (isMuted) "Unmute" else "Mute")
+                    }
                 }
                 Button(onClick = onEndCall, shape = CircleShape, modifier = Modifier.height(52.dp)) {
-                    Text("End")
+                    Text(if (phase == CallPhase.LIVE) "End" else "Cancel")
                 }
             }
         } else {

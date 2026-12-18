@@ -113,7 +113,7 @@ fun FerniAvatar(
             .then(tapModifier)
             .semantics { contentDescription = "Ferni" },
     ) {
-        val radius = (this.size.minDimension / 2f) * 0.84f * breathState.value
+        val radius = (this.size.minDimension / 2f) * (if (superpowersEnabled) 0.84f else 0.88f) * breathState.value
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val headBounds = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
         val headClip = Path().apply { addOval(headBounds) }
