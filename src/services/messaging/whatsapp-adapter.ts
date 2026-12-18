@@ -69,6 +69,34 @@ function sanitizeInboundText(raw: string): string {
   return out.trim();
 }
 
+function extractMetaMessage(payload: Record<string, unknown>): Record<string, unknown> | null {
+  const entry = Array.isArray(payload.entry) ? payload.entry[0] : null;
+  if (!isPlainRecord(entry)) return null;
+  const change = Array.isArray(entry.changes) ? entry.changes[0] : null;
+  if (!isPlainRecord(change) || !isPlainRecord(change.value)) return null;
+  const msg = Array.isArray(change.value.messages) ? change.value.messages[0] : null;
+  if (!isPlainRecord(msg)) return null;
+  const textObj = isPlainRecord(msg.text) ? msg.text : null;
+  const interactive = isPlainRecord(msg.interactive) ? msg.interactive : null;
+  const btnReply =
+    interactive && isPlainRecord(interactive.button_reply) ? interactive.button_reply : null;
+  const tsSec = typeof msg.timestamp === 'string' ? Number(msg.timestamp) : NaN;
+  return {
+    messageId: typeof msg.id === 'string' ? msg.id : '',
+    from: typeof msg.from === 'string' ? msg.from : '',
+    body:
+      typeof textObj?.body === 'string'
+        ? textObj.body
+        : typeof btnReply?.title === 'string'
+          ? btnReply.title
+          : '',
+    receivedAtIso: Number.isFinite(tsSec)
+      ? new Date(tsSec * 1000).toISOString()
+      : new Date().toISOString(),
+    ...(typeof btnReply?.id === 'string' ? { interactiveReplyId: btnReply.id } : {}),
+  };
+}
+
 export function parseWhatsAppInbound(
   payload: unknown
 ):
@@ -81,11 +109,12 @@ export function parseWhatsAppInbound(
       reason: 'WhatsApp webhook payload must be an object',
     };
   }
-  const messageId = typeof payload.messageId === 'string' ? payload.messageId.trim() : '';
-  const from = typeof payload.from === 'string' ? payload.from.trim() : '';
-  const body = typeof payload.body === 'string' ? sanitizeInboundText(payload.body) : '';
+  const source = extractMetaMessage(payload) ?? payload;
+  const messageId = typeof source.messageId === 'string' ? source.messageId.trim() : '';
+  const from = typeof source.from === 'string' ? source.from.trim() : '';
+  const body = typeof source.body === 'string' ? sanitizeInboundText(source.body) : '';
   const timestampRaw =
-    typeof payload.receivedAtIso === 'string' ? payload.receivedAtIso : new Date().toISOString();
+    typeof source.receivedAtIso === 'string' ? source.receivedAtIso : new Date().toISOString();
 
   if (!messageId || !from || !body) {
     log.warn(
@@ -108,8 +137,8 @@ export function parseWhatsAppInbound(
 
   const senderHash = hashChannelSender(from);
   const postbackActionId =
-    typeof payload.interactiveReplyId === 'string' && payload.interactiveReplyId.trim().length > 0
-      ? payload.interactiveReplyId.trim().slice(0, 128)
+    typeof source.interactiveReplyId === 'string' && source.interactiveReplyId.trim().length > 0
+      ? source.interactiveReplyId.trim().slice(0, 128)
       : undefined;
 
   log.info(

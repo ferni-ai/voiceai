@@ -394,8 +394,7 @@
     state.startTime = Date.now();
 
     // Check if returning visitor (simple check based on previous visit count)
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) + 1;
-    localStorage.setItem('ferni_visit_count', String(visitCount));
+    const visitCount = window.FerniVisits?.count() ?? 1;
     state.visitCount = visitCount;
     state.isReturning = visitCount > 1;
 

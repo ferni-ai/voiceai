@@ -255,11 +255,6 @@
       "count": 2
     }
   },
-  "src/audio/music-humanization.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 1
-    }
-  },
   "src/audio/music-memory-integration.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 3
@@ -500,11 +495,6 @@
       "count": 1
     }
   },
-  "src/personas/cognitive-advanced.ts": {
-    "no-useless-assignment": {
-      "count": 2
-    }
-  },
   "src/personas/cognitive-differentiation.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 12
@@ -523,14 +513,6 @@
   "src/personas/meaningful-silence-lines.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 9
-    }
-  },
-  "src/personas/meaningful-silence.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 11
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "src/personas/meaningful-silence/content.ts": {
@@ -962,11 +944,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/career/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/tools/domains/communication/communication-coaching.ts": {
     "no-useless-assignment": {
       "count": 2
@@ -1119,11 +1096,6 @@
     }
   },
   "src/tools/domains/routines/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/tools/domains/second-chances/index.ts": {
     "no-useless-assignment": {
       "count": 1
     }

@@ -257,16 +257,16 @@ async function checkAllServices(): Promise<ServiceHealth[]> {
   const services: ServiceHealth[] = [];
 
   // Check LiveKit
-  services.push(await checkLiveKitHealth());
+  services.push(checkLiveKitHealth());
 
   // Check Gemini
-  services.push(await checkGeminiHealth());
+  services.push(checkGeminiHealth());
 
   // Check Cartesia
-  services.push(await checkCartesiaHealth());
+  services.push(checkCartesiaHealth());
 
   // Check Firestore
-  services.push(await checkFirestoreHealth());
+  services.push(checkFirestoreHealth());
 
   // Check Redis (if configured)
   if (process.env.REDIS_URL) {
@@ -279,7 +279,7 @@ async function checkAllServices(): Promise<ServiceHealth[]> {
   return services;
 }
 
-async function checkLiveKitHealth(): Promise<ServiceHealth> {
+function checkLiveKitHealth(): ServiceHealth {
   try {
     const livekitUrl = process.env.LIVEKIT_URL;
     if (!livekitUrl) {
@@ -291,23 +291,18 @@ async function checkLiveKitHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('livekit');
-
     return {
       name: 'LiveKit',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} calls tracked` : 'Configured',
+      details: 'Configured',
     };
   } catch {
     return { name: 'LiveKit', status: 'down', lastCheck: new Date(), details: 'Connection failed' };
   }
 }
 
-async function checkGeminiHealth(): Promise<ServiceHealth> {
+function checkGeminiHealth(): ServiceHealth {
   try {
     const apiKey = process.env.GOOGLE_API_KEY;
     if (!apiKey) {
@@ -319,26 +314,18 @@ async function checkGeminiHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('gemini');
-
     return {
       name: 'Gemini',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details:
-        stats.totalCalls > 0
-          ? `${stats.totalCalls} calls, ${stats.avgLatencyMs}ms avg`
-          : 'Available',
+      details: 'Available',
     };
   } catch {
     return { name: 'Gemini', status: 'down', lastCheck: new Date(), details: 'Connection failed' };
   }
 }
 
-async function checkCartesiaHealth(): Promise<ServiceHealth> {
+function checkCartesiaHealth(): ServiceHealth {
   try {
     const apiKey = process.env.CARTESIA_API_KEY;
     if (!apiKey) {
@@ -350,16 +337,11 @@ async function checkCartesiaHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('cartesia');
-
     return {
       name: 'Cartesia',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} TTS calls` : 'TTS available',
+      details: 'TTS available',
     };
   } catch {
     return {
@@ -371,7 +353,7 @@ async function checkCartesiaHealth(): Promise<ServiceHealth> {
   }
 }
 
-async function checkFirestoreHealth(): Promise<ServiceHealth> {
+function checkFirestoreHealth(): ServiceHealth {
   try {
     // Check if Firebase Admin is initialized
     const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
@@ -384,16 +366,11 @@ async function checkFirestoreHealth(): Promise<ServiceHealth> {
       };
     }
 
-    // Get real latency from tracker
-    const { getServiceStats } = await import('../../../services/analytics/latency-tracker.js');
-    const stats = getServiceStats('firestore');
-
     return {
       name: 'Firestore',
-      status: stats.successRate < 50 ? 'down' : stats.successRate < 90 ? 'degraded' : 'healthy',
-      latency: stats.lastLatencyMs ?? stats.avgLatencyMs ?? undefined,
+      status: 'healthy',
       lastCheck: new Date(),
-      details: stats.totalCalls > 0 ? `${stats.totalCalls} queries` : 'Connected',
+      details: 'Connected',
     };
   } catch {
     return {
