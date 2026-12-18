@@ -40,6 +40,11 @@ struct PlayArcadeView: View {
                         uid: model.account.user?.uid, progressStore: progressStore,
                         reduceMotion: reduceMotion, suppressed: isCrisisSuppressed
                     )
+                    AmbientSanctuaryCard(
+                        enabled: PlayArcadeFlag.isOn(),
+                        isCrisis: isCrisisSuppressed,
+                        inCall: model.call.isActive
+                    )
                     if let store {
                         ritualsSection(store: store)
                         gamesSection(store: store)

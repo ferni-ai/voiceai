@@ -1,0 +1,14 @@
+// Opt-in internal TestFlight dogfood configuration (#5383).
+// NOT included by default `Ferni.xcconfig`, so default 1.0 builds stay 100% flag-off.
+// Usage:
+//   xcodebuild -xcconfig Config/Dogfood.xcconfig -scheme Ferni ...
+
+#include "Ferni.xcconfig"
+
+// Flags present on main (companion shell & native approvals join once their PRs merge).
+IOS_LIVING_CRAFT = YES
+IOS_PLAY_DELIGHT = YES
+IOS_EMOTIONAL_HAPTICS = YES
+IOS_HOME_CARDS = YES
+
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FERNI_PLAY_DELIGHT
