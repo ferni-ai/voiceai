@@ -37,6 +37,7 @@ import {
   reachOutConfirm,
   sendBatchConfirm,
 } from '../domains/communication/outreach/outreach-confirm-specs.js';
+import { inviteConfirm } from '../domains/group-conversation/invite-confirm.js';
 import { callConfirm } from '../domains/telephony/call-confirm.js';
 import { retryCallConfirm } from '../domains/telephony/call-retry-tool.js';
 import { webhookConfirm } from '../domains/webhooks/webhook-confirm.js';
@@ -54,6 +55,8 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   backgroundCall: argsConfirm('a call'),
   inviteFriendByCall: argsConfirm('a call'),
   sendSupportCall: argsConfirm('a call'),
+  // GROUP_CALL rings someone into this call (#3979); it asks only when it can dial
+  inviteParticipant: inviteConfirm,
   backgroundFollowUp: argsConfirm('an email'),
   postToTwitter: postConfirm('Twitter'),
   postToLinkedIn: postConfirm('LinkedIn'),
