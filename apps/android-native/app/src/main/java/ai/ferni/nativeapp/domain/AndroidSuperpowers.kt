@@ -49,6 +49,16 @@ class CompanionController(
         )
     }
 
+    fun markWaitingForFerni() {
+        if (state.phase != CallPhase.CONNECTING) return
+        state = state.copy(phase = CallPhase.WAITING_FOR_FERNI)
+    }
+
+    fun markReconnecting() {
+        if (!state.phase.isActive) return
+        state = state.copy(phase = CallPhase.RECONNECTING)
+    }
+
     fun markLive(expression: AvatarExpression = AvatarExpression.LISTENING) {
         if (!state.phase.isActive) return
         val nextExpression = if (state.hadCrisis) AvatarExpression.COMFORTING else expression

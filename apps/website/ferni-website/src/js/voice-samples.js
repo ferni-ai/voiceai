@@ -335,7 +335,7 @@
 
     // Persona design tokens - see design-system/tokens/persona-kits.json
     const personas = {
-      ferni: { name: 'Ferni', role: 'Life Coach', color: '#4a6741', initials: 'FE' },
+      ferni: { name: 'Ferni', role: 'Friend & Guide', color: '#4a6741', initials: 'FE' },
       maya: { name: 'Maya', role: 'Habit Architect', color: '#a67a6a', initials: 'MY' },
       peter: { name: 'Peter', role: 'Research Guide', color: '#3a6b73', initials: 'PL' },
       alex: { name: 'Alex', role: 'Communications Coach', color: '#5a6b8a', initials: 'AX' },

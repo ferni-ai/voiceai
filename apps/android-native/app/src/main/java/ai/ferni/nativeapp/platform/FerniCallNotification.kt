@@ -7,6 +7,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,9 +17,9 @@ import androidx.core.content.ContextCompat
 
 /**
  * Ongoing `CATEGORY_CALL` notification with signed Mute/Unmute and End actions.
- * Deliberately uses a standard ongoing call notification rather than `Notification.CallStyle`
- * until the dedicated microphone foreground service lands, avoiding Android 14–16's
- * `IllegalArgumentException` when posting `CallStyle` outside a foreground service.
+ * - [buildForegroundCallNotification] uses real Android 12+ `Notification.CallStyle.forOngoingCall`
+ *   when posted inside [FerniCallForegroundService.startForeground].
+ * - [sync] uses a standard ongoing call notification when running outside a foreground service.
  */
 object FerniCallNotification {
     const val ACTION_HANG_UP: String = "ai.ferni.nativeapp.action.HANG_UP"
@@ -27,6 +28,11 @@ object FerniCallNotification {
     private const val REQUEST_OPEN: Int = 4110
     private const val REQUEST_TOGGLE_MUTE: Int = 4111
     private const val REQUEST_HANG_UP: Int = 4112
+
+    fun cancel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.cancel(AndroidCallNotificationSpec.NOTIFICATION_ID)
+    }
 
     fun sync(context: Context, spec: AndroidCallNotificationSpec) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -41,12 +47,32 @@ object FerniCallNotification {
         }
         ensureChannel(manager)
         try {
-            manager.notify(AndroidCallNotificationSpec.NOTIFICATION_ID, buildNotification(context, spec))
+            manager.notify(AndroidCallNotificationSpec.NOTIFICATION_ID, buildStandardNotification(context, spec))
         } catch (e: SecurityException) {
             Log.w(TAG, "Call notification blocked by permission: ${e.message}")
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Call notification rejected by system: ${e.message}")
         }
+    }
+
+    /** Builds the FGS call notification, using Android 12+ `Notification.CallStyle.forOngoingCall` on API 31+. */
+    fun buildForegroundCallNotification(context: Context, spec: AndroidCallNotificationSpec): Notification {
+        context.getSystemService(NotificationManager::class.java)?.let(::ensureChannel)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val caller = Person.Builder().setName(spec.personaName).setImportant(true).build()
+            val callStyle = Notification.CallStyle.forOngoingCall(caller, hangUpPendingIntent(context))
+            return Notification.Builder(context, AndroidCallNotificationSpec.CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle(spec.personaName)
+                .setContentText(spec.statusText)
+                .setContentIntent(openPendingIntent(context))
+                .setOngoing(true)
+                .setCategory(Notification.CATEGORY_CALL)
+                .setStyle(callStyle)
+                .addAction(Notification.Action.Builder(null, spec.muteActionLabel, mutePendingIntent(context)).build())
+                .build()
+        }
+        return buildStandardNotification(context, spec)
     }
 
     private fun ensureChannel(manager: NotificationManager) {
@@ -62,14 +88,16 @@ object FerniCallNotification {
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(context: Context, spec: AndroidCallNotificationSpec): Notification {
-        val openIntent = PendingIntent.getActivity(
+    private fun openPendingIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
             context,
             REQUEST_OPEN,
             Intent(context, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP) },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val muteIntent = PendingIntent.getActivity(
+
+    private fun mutePendingIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
             context,
             REQUEST_TOGGLE_MUTE,
             InternalIntentAuth.sign(
@@ -80,7 +108,9 @@ object FerniCallNotification {
             ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val hangUpIntent = PendingIntent.getActivity(
+
+    private fun hangUpPendingIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
             context,
             REQUEST_HANG_UP,
             InternalIntentAuth.sign(
@@ -92,15 +122,15 @@ object FerniCallNotification {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        return Notification.Builder(context, AndroidCallNotificationSpec.CHANNEL_ID)
+    private fun buildStandardNotification(context: Context, spec: AndroidCallNotificationSpec): Notification =
+        Notification.Builder(context, AndroidCallNotificationSpec.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(spec.personaName)
             .setContentText(spec.statusText)
-            .setContentIntent(openIntent)
+            .setContentIntent(openPendingIntent(context))
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_CALL)
-            .addAction(Notification.Action.Builder(null, spec.muteActionLabel, muteIntent).build())
-            .addAction(Notification.Action.Builder(null, "End", hangUpIntent).build())
+            .addAction(Notification.Action.Builder(null, spec.muteActionLabel, mutePendingIntent(context)).build())
+            .addAction(Notification.Action.Builder(null, "End", hangUpPendingIntent(context)).build())
             .build()
-    }
 }

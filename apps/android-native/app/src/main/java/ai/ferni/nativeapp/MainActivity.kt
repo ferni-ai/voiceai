@@ -6,19 +6,28 @@ import ai.ferni.nativeapp.domain.CallPhase
 import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
+import ai.ferni.nativeapp.domain.FerniVoiceSession
 import ai.ferni.nativeapp.domain.HapticCuePolicy
+import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
 import ai.ferni.nativeapp.platform.FerniQuickSettingsTileService
+import ai.ferni.nativeapp.platform.HttpVoiceTokenClient
 import ai.ferni.nativeapp.platform.InternalIntentAuth
+import ai.ferni.nativeapp.platform.LiveKitVoiceRoomFactory
 import ai.ferni.nativeapp.ui.FerniAvatar
 import ai.ferni.nativeapp.ui.FerniTheme
+import android.Manifest
 import android.animation.ValueAnimator
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,8 +61,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.TimeZone
 
 /** Survives configuration changes (rotation, dark mode) so active calls, crisis lock, and D5 budget persist. */
 class CompanionViewModel : ViewModel() {
@@ -66,10 +82,69 @@ class CompanionViewModel : ViewModel() {
     var talkNotice by mutableStateOf<String?>(null)
         private set
 
-    fun syncState() { uiState = controller.state }
+    private var appContext: Context? = null
+    private var voiceSession: FerniVoiceSession? = null
+    private var callJob: Job? = null
+
+    /** Supplied once native Android Firebase Auth attaches; suspend so Firebase getIdToken never blocks Main. */
+    var bearerTokenProvider: suspend () -> String? = { null }
+
+    fun attachAppContext(context: Context) {
+        if (appContext == null) appContext = context.applicationContext
+    }
+
+    fun syncState() { uiState = controller.state; syncCallService(uiState) }
     fun queueAction(action: String) { pendingAction = action }
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
+
+    fun startVoiceCall(context: Context, personaId: String = "ferni") {
+        attachAppContext(context)
+        if (!LiveKitVoiceRoomFactory.IS_SUPPORTED || controller.state.phase.isActive) return
+        val app = context.applicationContext
+        hapticPolicy.resetCall()
+        val session = voiceSession ?: FerniVoiceSession(
+            controller = controller,
+            tokenClient = HttpVoiceTokenClient(BuildConfig.FERNI_API_BASE_URL),
+            roomFactory = { LiveKitVoiceRoomFactory.create(app) },
+            onUpdate = { nextState, notice ->
+                uiState = nextState
+                if (notice != null || !nextState.phase.isActive) talkNotice = notice
+                syncCallService(nextState)
+            },
+        ).also { voiceSession = it }
+        callJob?.cancel()
+        callJob = viewModelScope.launch {
+            session.start(personaId = personaId, bearerToken = bearerTokenProvider(), timezone = TimeZone.getDefault().id)
+        }
+    }
+
+    fun toggleVoiceMute() {
+        val session = voiceSession ?: run { controller.toggleMute(); syncState(); return }
+        viewModelScope.launch { session.toggleMute() }
+    }
+
+    fun endVoiceCall() {
+        callJob?.cancel(); callJob = null
+        val session = voiceSession ?: run { controller.endCall(); talkNotice = null; syncState(); return }
+        viewModelScope.launch { session.end(notice = null) }
+    }
+
+    private fun syncCallService(state: ai.ferni.nativeapp.domain.CompanionUiState) {
+        val ctx = appContext ?: return
+        val spec = AndroidCallNotificationSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, state.phase, "Ferni", state.isMuted)
+        if (BuildConfig.ANDROID_SUPERPOWERS_ENABLED) FerniCallForegroundService.sync(ctx, spec) else FerniCallNotification.cancel(ctx)
+    }
+
+    override fun onCleared() {
+        callJob?.cancel(); callJob = null
+        val session = voiceSession; voiceSession = null
+        appContext?.let { ctx ->
+            FerniCallForegroundService.sync(ctx, AndroidCallNotificationSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, CallPhase.IDLE, "Ferni", false))
+        }
+        if (session != null) CoroutineScope(Dispatchers.Main.immediate).launch { session.end() }
+        super.onCleared()
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -79,6 +154,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         viewModel = ViewModelProvider(this)[CompanionViewModel::class.java]
+        viewModel.attachAppContext(applicationContext)
         if (savedInstanceState == null) captureAuthenticIntent(intent)
         setContent {
             FerniTheme {
@@ -122,11 +198,26 @@ fun FerniCompanionRoot(
     val incomingAction = viewModel.pendingAction
     val reduceMotion = !ValueAnimator.areAnimatorsEnabled()
 
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.startVoiceCall(context.applicationContext)
+        } else {
+            viewModel.showTalkNotice("Microphone permission is needed to talk with Ferni.")
+        }
+    }
+
     fun requestTalk() {
         if (!superpowersEnabled || viewModel.controller.state.phase.isActive) return
         viewModel.controller.selectSurface(CompanionSurface.THE_ROOM)
         FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
-        viewModel.showTalkNotice("Voice calling connects once LiveKit audio transport is attached.")
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            viewModel.startVoiceCall(context.applicationContext)
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
         viewModel.syncState()
     }
 
@@ -134,18 +225,11 @@ fun FerniCompanionRoot(
         if (superpowersEnabled) {
             when (incomingAction) {
                 FerniQuickSettingsTileService.ACTION_QUICK_TALK -> requestTalk()
-                FerniCallNotification.ACTION_TOGGLE_MUTE -> { viewModel.controller.toggleMute(); viewModel.syncState() }
-                FerniCallNotification.ACTION_HANG_UP -> { viewModel.controller.endCall(); viewModel.showTalkNotice(null); viewModel.syncState() }
+                FerniCallNotification.ACTION_TOGGLE_MUTE -> viewModel.toggleVoiceMute()
+                FerniCallNotification.ACTION_HANG_UP -> viewModel.endVoiceCall()
             }
         }
         if (incomingAction != null) viewModel.clearAction()
-    }
-
-    LaunchedEffect(superpowersEnabled, uiState.phase, uiState.isMuted) {
-        FerniCallNotification.sync(
-            context,
-            AndroidCallNotificationSpec.build(superpowersEnabled, uiState.phase, "Ferni", uiState.isMuted),
-        )
     }
 
     val showsNav = uiState.showsNavigation(shellEnabled)
@@ -187,8 +271,8 @@ fun FerniCompanionRoot(
                     FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, superpowersEnabled, uiState.hadCrisis, reduceMotion)
                 },
                 onStartTalk = { requestTalk() },
-                onToggleMute = { viewModel.controller.toggleMute(); viewModel.syncState() },
-                onEndCall = { viewModel.controller.endCall(); viewModel.showTalkNotice(null); viewModel.syncState() },
+                onToggleMute = { viewModel.toggleVoiceMute() },
+                onEndCall = { viewModel.endVoiceCall() },
                 modifier = mod,
             )
             CompanionSurface.OUR_STORY -> CompanionPlaceholderScreen(surface, "Your conversations and moments of growth gather here.", mod)
