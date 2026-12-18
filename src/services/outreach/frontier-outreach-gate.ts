@@ -3,8 +3,10 @@
  *
  * Uses merged Trait–State Kalman filter & Contextual Uplift Bandit (#5458) inside
  * `cadenceHold` (`outreach-cadence.ts`, called by `automated-scheduler.ts`) behind
- * `FRONTIER_LIVE_MEMORY_OUTREACH` to hold back proactive outreach when the caller's
- * stress/overload/fatigue context favors `intentional_silence` over another nudge.
+ * `FRONTIER_LIVE_MEMORY_OUTREACH` to hold back proactive outreach when real
+ * `bogle_users` cadence signals (unanswered outreach count, engagement level, and
+ * days since last contact) indicate fatigue where `intentional_silence` beats
+ * sending another check-in.
  *
  * @module services/outreach/frontier-outreach-gate
  */
@@ -19,40 +21,45 @@ import {
   updateTraitState,
 } from '../cognitive/index.js';
 
-function readUnitMetric(user: Record<string, unknown>, key: string, fallback: number): number {
-  const val = Object.hasOwn(user, key) ? user[key] : undefined;
-  return typeof val === 'number' && Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : fallback;
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const LEVEL_FATIGUE: Record<'high' | 'medium' | 'low' | 'silent', number> = {
+  high: 0.1,
+  medium: 0.35,
+  low: 0.65,
+  silent: 0.85,
+};
 
 /**
  * Returns a restraint hold reason when `FRONTIER_LIVE_MEMORY_OUTREACH=on` and
- * the caller's Trait–State / Causal Uplift context favors `intentional_silence`,
- * or `null` when off or safe to reach out.
+ * real `bogle_users` unanswered-outreach + disengagement cadence signals favor
+ * `intentional_silence`, or `null` when off or safe to reach out.
  */
 export function causalOutreachRestraintHold(
-  user: Record<string, unknown>,
   unanswered: number,
   level: 'high' | 'medium' | 'low' | 'silent',
+  lastTalkedMs: number | undefined,
+  now = Date.now(),
   env: Env = process.env
 ): string | null {
   if (!flagOn('FRONTIER_LIVE_MEMORY_OUTREACH', env)) return null;
 
-  const observedStress = readUnitMetric(user, 'recentStress', 0.35);
-  const observedLoad = readUnitMetric(user, 'recentCognitiveLoad', 0.35);
-  const observedEnergy = readUnitMetric(user, 'recentEnergy', 0.65);
+  const daysQuiet = lastTalkedMs !== undefined ? Math.max(0, (now - lastTalkedMs) / DAY_MS) : 21;
+  const quietPressure = Math.min(1, daysQuiet / 21);
+  const unansweredPressure = Math.min(1, Math.max(0, unanswered) / 2.2);
+  const levelPressure = LEVEL_FATIGUE[level];
 
-  const fatiguePressure = Math.min(
+  const fatigueLoad = Math.min(
     1,
-    unanswered * 0.28 + (level === 'silent' ? 0.25 : level === 'low' ? 0.15 : 0)
+    0.5 * unansweredPressure + 0.3 * levelPressure + 0.2 * quietPressure
   );
-  const effectiveStress = Math.min(1, observedStress + fatiguePressure * 0.35);
-  const effectiveLoad = Math.min(1, observedLoad + fatiguePressure * 0.3);
+  const receptivityReserve = Math.max(0.05, 1 - fatigueLoad);
 
   const snapshot = updateTraitState(createInitialTraitState(), {
     stateSignals: {
-      stressLevel: effectiveStress,
-      cognitiveLoad: effectiveLoad,
-      energyReserve: observedEnergy,
+      stressLevel: fatigueLoad,
+      cognitiveLoad: Math.min(1, 0.6 * unansweredPressure + 0.4 * levelPressure),
+      energyReserve: receptivityReserve,
     },
   });
 
@@ -62,7 +69,6 @@ export function causalOutreachRestraintHold(
     0.35 * snapshot.liveState.cognitiveLoad.mean +
     0.2 * (1 - snapshot.liveState.energyReserve.mean);
 
-  // Seed bandit prior with causal penalty for nudging under overload vs restraint
   let bandit = createUpliftBandit(ctx.length, 0.25);
   bandit = recordDelayedOutcome(bandit, 'intentional_silence', [0.85, 0.85, 0.2, 0.5, 0.5], 0.8);
   bandit = recordDelayedOutcome(bandit, 'micro_step', [0.85, 0.85, 0.2, 0.5, 0.5], -0.6);
@@ -70,10 +76,10 @@ export function causalOutreachRestraintHold(
 
   const decision = selectCoachingMove(bandit, ctx);
   if (
-    overloadScore >= 0.68 ||
-    (overloadScore >= 0.58 && decision.chosenArm === 'intentional_silence')
+    overloadScore >= 0.64 ||
+    (overloadScore >= 0.55 && decision.chosenArm === 'intentional_silence')
   ) {
-    return 'Causal restraint hold (overload/fatigue)';
+    return 'Causal restraint hold (unanswered/disengagement fatigue)';
   }
 
   return null;

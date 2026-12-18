@@ -395,15 +395,16 @@ Remember: Don't read this verbatim. Use it as inspiration for a natural callback
   ): Promise<ExplainedMemory | null> {
     const learnings = await this.learningEngine.getThresholds(context.userId);
     const sessionState = getSessionState(context.sessionId);
-    const seeds = [
-      ...(context.recentTopics ?? []),
-      ...(context.currentTopic ? [context.currentTopic] : []),
-      ...(context.personMentioned ? [context.personMentioned] : []),
+    const strongIds = memories
+      .filter((m) => m.connectionStrength === 'strong')
+      .map((m) => m.item.id);
+    const seedIds = [
       ...Array.from(sessionState.surfacedMemoryIds),
+      ...(strongIds.length > 0 ? strongIds : memories.slice(0, 1).map((m) => m.item.id)),
     ];
     const frontierBoosts = await loadFrontierMemoryBoosts(
       () => this.memoryGraph.getLinks(context.userId),
-      seeds,
+      seedIds,
       memories
     );
 

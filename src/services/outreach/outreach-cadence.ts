@@ -96,5 +96,5 @@ export function cadenceHold(
   if (lastOutreach !== undefined && now - lastOutreach < COOLDOWN_DAYS[level] * DAY_MS) {
     return 'Contacted recently';
   }
-  return causalOutreachRestraintHold(user, unanswered, level, env);
+  return causalOutreachRestraintHold(unanswered, level, lastTalkedAt(user), now, env);
 }
