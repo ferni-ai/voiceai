@@ -63,10 +63,13 @@ class CompanionViewModel : ViewModel() {
         private set
     var pendingAction by mutableStateOf<String?>(null)
         private set
+    var talkNotice by mutableStateOf<String?>(null)
+        private set
 
     fun syncState() { uiState = controller.state }
     fun queueAction(action: String) { pendingAction = action }
     fun clearAction() { pendingAction = null }
+    fun showTalkNotice(message: String?) { talkNotice = message }
 }
 
 class MainActivity : ComponentActivity() {
@@ -119,20 +122,20 @@ fun FerniCompanionRoot(
     val incomingAction = viewModel.pendingAction
     val reduceMotion = !ValueAnimator.areAnimatorsEnabled()
 
-    fun beginConnecting() {
+    fun requestTalk() {
         if (!superpowersEnabled || viewModel.controller.state.phase.isActive) return
-        viewModel.hapticPolicy.resetCall()
-        viewModel.controller.startTalk()
-        FerniHaptics.play(context, EmotionalHapticCue.ARRIVAL, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
+        viewModel.controller.selectSurface(CompanionSurface.THE_ROOM)
+        FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
+        viewModel.showTalkNotice("Voice calling connects once LiveKit audio transport is attached.")
         viewModel.syncState()
     }
 
     LaunchedEffect(incomingAction) {
         if (superpowersEnabled) {
             when (incomingAction) {
-                FerniQuickSettingsTileService.ACTION_QUICK_TALK -> beginConnecting()
+                FerniQuickSettingsTileService.ACTION_QUICK_TALK -> requestTalk()
                 FerniCallNotification.ACTION_TOGGLE_MUTE -> { viewModel.controller.toggleMute(); viewModel.syncState() }
-                FerniCallNotification.ACTION_HANG_UP -> { viewModel.controller.endCall(); viewModel.syncState() }
+                FerniCallNotification.ACTION_HANG_UP -> { viewModel.controller.endCall(); viewModel.showTalkNotice(null); viewModel.syncState() }
             }
         }
         if (incomingAction != null) viewModel.clearAction()
@@ -179,12 +182,13 @@ fun FerniCompanionRoot(
                 hadCrisis = uiState.hadCrisis,
                 superpowersEnabled = superpowersEnabled,
                 reduceMotion = reduceMotion,
+                talkNotice = viewModel.talkNotice,
                 onTapAvatar = {
                     FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, superpowersEnabled, uiState.hadCrisis, reduceMotion)
                 },
-                onStartTalk = { beginConnecting() },
+                onStartTalk = { requestTalk() },
                 onToggleMute = { viewModel.controller.toggleMute(); viewModel.syncState() },
-                onEndCall = { viewModel.controller.endCall(); viewModel.syncState() },
+                onEndCall = { viewModel.controller.endCall(); viewModel.showTalkNotice(null); viewModel.syncState() },
                 modifier = mod,
             )
             CompanionSurface.OUR_STORY -> CompanionPlaceholderScreen(surface, "Your conversations and moments of growth gather here.", mod)
@@ -200,6 +204,7 @@ private fun TheRoomScreen(
     hadCrisis: Boolean,
     superpowersEnabled: Boolean,
     reduceMotion: Boolean,
+    talkNotice: String?,
     onTapAvatar: () -> Unit,
     onStartTalk: () -> Unit,
     onToggleMute: () -> Unit,
@@ -227,6 +232,10 @@ private fun TheRoomScreen(
             else -> "Whenever you're ready."
         }
         Text(headline, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        if (talkNotice != null && !phase.isActive) {
+            Spacer(Modifier.height(8.dp))
+            Text(talkNotice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Spacer(Modifier.height(24.dp))
         if (phase.isActive) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
