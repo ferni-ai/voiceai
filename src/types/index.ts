@@ -368,6 +368,23 @@ export {
 } from './migration/index.js';
 
 // ============================================================================
+// OPENAPI SCHEMA GENERATION
+// ============================================================================
+
+export {
+  OpenAPIDocumentBuilder,
+  createStandardResponses,
+  jsonContent,
+  schemaRef,
+  zodToOpenAPI,
+  type OpenAPIDocument,
+  type OpenAPIOperation,
+  type OpenAPIParameter,
+  type OpenAPIPathItem,
+  type OpenAPISchema,
+} from './openapi/index.js';
+
+// ============================================================================
 // DOMAIN-SPECIFIC TYPES (Re-exports for convenience)
 // ============================================================================
 
