@@ -8,10 +8,9 @@
  * @module services/seed-economy
  */
 
-import { type Firestore } from 'firebase-admin/firestore';
 import { getLogger } from '../../utils/safe-logger.js';
 import { awardDailyConversation } from '../seeds/earn.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { getAdminFirestore, type Firestore } from '../../utils/firebase-admin-app.js';
 
 /**
  * Get Firestore instance, returns null if not initialized.

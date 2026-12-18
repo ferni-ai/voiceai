@@ -16,6 +16,7 @@ import type {
 import { getFirestoreVectorStore } from '../firestore-vector-store/index.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { buildExtractionFirestoreWritePayloads, factDocId } from './extraction-firestore-docs.js';
+import { extractionValidity } from './fact-validity.js';
 import { withFactEmbeddings } from './fact-embeddings.js';
 import { buildExtractionVectorDocuments } from './extraction-vector-docs.js';
 import {
@@ -506,7 +507,7 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
       const payloads = buildExtractionFirestoreWritePayloads(
         userId,
         result,
-        job,
+        { ...job, validity: await extractionValidity(userId, job) },
         timestamp,
         this.log
       );
@@ -572,7 +573,6 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
         'Persisted extraction results to Firestore'
       );
 
-      // This is the critical missing piece - without this, context builders return empty
       await this.persistToVectorStore(userId, result, job, timestamp);
       const toFacts = () => mapDynamicFacts(written, job.sessionId, result.relationships);
       await dualWriteFacts(userId, 'dynamic_facts', toFacts, { getDb: () => db }); // never throws

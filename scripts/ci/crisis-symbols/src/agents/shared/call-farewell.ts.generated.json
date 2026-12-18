@@ -1,0 +1,38 @@
+{
+  "exported": [
+    "IDLE_AFTER_GOODBYE_MS",
+    "clearFarewell",
+    "containsLine",
+    "farewellSaid",
+    "goodbyesSaid",
+    "markFarewell",
+    "reopenFarewell",
+    "stayQuiet",
+    "stayQuietOn",
+    "watchFarewell"
+  ],
+  "screened": [
+    "IDLE_AFTER_GOODBYE_MS",
+    "clearFarewell",
+    "containsLine",
+    "farewellSaid",
+    "goodbyesSaid",
+    "markFarewell",
+    "reopenFarewell",
+    "stayQuiet",
+    "stayQuietOn",
+    "watchFarewell"
+  ],
+  "previouslyScreened": [
+    "IDLE_AFTER_GOODBYE_MS",
+    "clearFarewell",
+    "containsLine",
+    "farewellSaid",
+    "goodbyesSaid",
+    "markFarewell",
+    "reopenFarewell",
+    "stayQuiet",
+    "stayQuietOn",
+    "watchFarewell"
+  ]
+}

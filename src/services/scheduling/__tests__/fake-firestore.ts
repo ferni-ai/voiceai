@@ -1,7 +1,8 @@
 /**
  * Just enough Firestore for collection-group "due items" queries and claim
- * transactions: where ==/<=, orderBy, limit, runTransaction(get/update), and
- * bogle_users/{uid}/{collection}/{id} get/set/create/update.
+ * transactions: where ==/<=, orderBy, limit, runTransaction(get/update/delete), and
+ * bogle_users/{uid}/{collection}/{id} get/set/create/update/delete, plus where() on a user's
+ * own subcollection.
  */
 export type Row = { id: string; userId: string; collection: string; data: Record<string, unknown> };
 
@@ -13,19 +14,21 @@ const cmp = (a: unknown, b: unknown): number => {
 
 export function fakeFirestore(rows: Row[]) {
   const ref = (row: Row) => ({ id: row.id, parent: { parent: { id: row.userId } }, _row: row });
+  // A collection-group query, or one user's own subcollection when uid is given.
   const query = (
     collection: string,
     filters: Array<[string, string, unknown]> = [],
     order?: string,
-    n = Infinity
+    n = Infinity,
+    uid?: string
   ) => ({
     where: (f: string, op: string, v: unknown) =>
-      query(collection, [...filters, [f, op, v]], order, n),
-    orderBy: (f: string) => query(collection, filters, f, n),
-    limit: (k: number) => query(collection, filters, order, k),
+      query(collection, [...filters, [f, op, v]], order, n, uid),
+    orderBy: (f: string) => query(collection, filters, f, n, uid),
+    limit: (k: number) => query(collection, filters, order, k, uid),
     get: async () => {
       const docs = rows
-        .filter((r) => r.collection === collection)
+        .filter((r) => r.collection === collection && (uid === undefined || r.userId === uid))
         .filter((r) =>
           filters.every(([f, op, v]) =>
             op === '==' ? r.data[f] === v : op === '<=' ? cmp(r.data[f], v) <= 0 : false
@@ -40,6 +43,8 @@ export function fakeFirestore(rows: Row[]) {
   // bogle_users/{uid}/{collection}/{id}.set(): replaces the matching row's data.
   const userDoc = (uid: string) => ({
     collection: (c: string) => ({
+      where: (f: string, op: string, v: unknown) =>
+        query(c, [[f, op, v]], undefined, Infinity, uid),
       doc: (id: string) => ({
         // So a transaction can read and update this document by its ref.
         get _row() {
@@ -67,6 +72,11 @@ export function fakeFirestore(rows: Row[]) {
           }
           rows.push({ id, userId: uid, collection: c, data: { ...data } });
         },
+        // Like Firestore's delete(): removes the document if it exists.
+        delete: async () => {
+          const at = rows.findIndex((r) => r.collection === c && r.id === id && r.userId === uid);
+          if (at >= 0) rows.splice(at, 1);
+        },
       }),
     }),
   });
@@ -87,6 +97,10 @@ export function fakeFirestore(rows: Row[]) {
         get: async (r: { _row?: Row }) => ({ exists: !!r._row, data: () => r._row?.data }),
         update: (r: { _row: Row }, patch: Record<string, unknown>) =>
           Object.assign(r._row.data, patch),
+        delete: (r: { _row?: Row }) => {
+          const at = r._row ? rows.indexOf(r._row) : -1;
+          if (at >= 0) rows.splice(at, 1);
+        },
       }),
   };
 }

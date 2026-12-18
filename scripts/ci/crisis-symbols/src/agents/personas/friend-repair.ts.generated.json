@@ -1,0 +1,45 @@
+{
+  "exported": [
+    "CallerTurn",
+    "FactCorrection",
+    "REPAIRS_CARRIED",
+    "REPAIR_DAYS",
+    "RepairFact",
+    "RepairRecord",
+    "RepairStore",
+    "factCorrection",
+    "factsToRetire",
+    "friendRepairEnabled",
+    "loadRepairRecall",
+    "recordFriendRepair",
+    "repairNote"
+  ],
+  "screened": [
+    "FactCorrection",
+    "REPAIRS_CARRIED",
+    "REPAIR_DAYS",
+    "RepairFact",
+    "RepairRecord",
+    "RepairStore",
+    "factCorrection",
+    "factsToRetire",
+    "friendRepairEnabled",
+    "loadRepairRecall",
+    "recordFriendRepair",
+    "repairNote"
+  ],
+  "previouslyScreened": [
+    "FactCorrection",
+    "REPAIRS_CARRIED",
+    "REPAIR_DAYS",
+    "RepairFact",
+    "RepairRecord",
+    "RepairStore",
+    "factCorrection",
+    "factsToRetire",
+    "friendRepairEnabled",
+    "loadRepairRecall",
+    "recordFriendRepair",
+    "repairNote"
+  ]
+}

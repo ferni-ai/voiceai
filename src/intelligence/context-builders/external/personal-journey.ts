@@ -27,7 +27,6 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import {
   createHintInjection,
   createStandardInjection,
-  registerContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
@@ -290,24 +289,6 @@ async function buildPersonalJourneyContext(
 
   return injections;
 }
-
-// ============================================================================
-// REGISTER BUILDER
-// ============================================================================
-
-/**
- * Register the personal journey context builder
- * Priority: 50 (after world awareness at 45, before celebration at 55)
- */
-registerContextBuilder({
-  name: 'personal_journey',
-  description:
-    'Personal Journey Awareness - milestones, seasonal memory, life chapters, growth mirrors. Better Than Human remembers YOUR journey.',
-  priority: 50,
-  build: buildPersonalJourneyContext,
-});
-
-log.debug('Personal journey context builder registered');
 
 /**
  * Get a journey-aware greeting enhancement

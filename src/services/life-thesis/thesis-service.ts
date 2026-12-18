@@ -6,7 +6,7 @@
  * when you're struggling.
  */
 
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from '../../utils/firebase-admin-app.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { onLifeThesisComponentChange } from '../data-layer/hooks/wisdom-hooks.js';

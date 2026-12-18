@@ -1,0 +1,5 @@
+{
+  "exported": ["safetyFailureWords", "safetyFallback"],
+  "screened": ["safetyFailureWords", "safetyFallback"],
+  "previouslyScreened": ["safetyFailureWords", "safetyFallback"]
+}

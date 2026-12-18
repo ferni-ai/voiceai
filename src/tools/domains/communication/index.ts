@@ -317,7 +317,7 @@ const backgroundFollowUpDef: ToolDefinition = {
       }),
       execute: async ({ recipientName, recipientEmail, subject, message, context, channel }) => {
         const userId = ctx.userId || 'anonymous';
-        log.info({ userId, recipientName, channel }, 'Queueing background follow-up');
+        log.info({ userId, channel }, 'Queueing background follow-up');
 
         try {
           const { queueFollowup, followupBlocker } =

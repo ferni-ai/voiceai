@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { JOB_PATHS } from '../../../src/api/scheduled-jobs/job-paths.js';
 import {
   diffScheduler,
+  findOidcIssues,
   parseLiveJobs,
   parseSchedulerYaml,
   readYamlJobs,
@@ -47,26 +48,119 @@ describe('infra yaml, JOB_PATHS and UNSCHEDULED agree', () => {
     expect(stale).toEqual([]);
     for (const reason of Object.values(UNSCHEDULED)) expect(reason.trim()).not.toBe('');
   });
+
+  it('every yaml job declares oidcToken with serviceAccountEmail and matching audience', () => {
+    expect(findOidcIssues(yamlJobs)).toEqual([]);
+  });
+
+  it('schedules memory-nightly-maintenance against /api/memory/maintenance with OIDC', () => {
+    const job = yamlJobs.find((j) => j.name === 'memory-nightly-maintenance');
+    expect(job).toBeDefined();
+    expect(job?.path).toBe('/api/memory/maintenance');
+    expect(job?.oidcToken?.serviceAccountEmail).toBe(
+      'scheduler-invoker@johnb-2025.iam.gserviceaccount.com'
+    );
+    expect(job?.oidcToken?.audience).toBe('https://app.ferni.ai/api/memory/maintenance');
+  });
+
+  it('schedules /api/jobs/person-model in cloud-scheduler-memory.yaml (no longer UNSCHEDULED)', () => {
+    expect(JOB_PATHS.has('/api/jobs/person-model')).toBe(true);
+    expect('/api/jobs/person-model' in UNSCHEDULED).toBe(false);
+    const job = yamlJobs.find((j) => pathname(j.path) === '/api/jobs/person-model');
+    expect(job).toEqual({
+      name: 'person-model',
+      path: '/api/jobs/person-model',
+      file: 'cloud-scheduler-memory.yaml',
+      uri: 'https://app.ferni.ai/api/jobs/person-model',
+      oidcToken: {
+        serviceAccountEmail: 'scheduler-invoker@johnb-2025.iam.gserviceaccount.com',
+        audience: 'https://app.ferni.ai/api/jobs/person-model',
+      },
+    });
+  });
 });
 
 describe('parseSchedulerYaml', () => {
-  it('reads httpTarget.uri and a bare uri, without the host', () => {
+  it('reads httpTarget.uri, oidcToken, and a bare uri without the host', () => {
     const text = [
       'jobs:',
       '  - name: a',
-      '    httpTarget: { uri: "https://x.run.app/api/jobs/a" }',
+      '    httpTarget:',
+      '      uri: "https://x.run.app/api/jobs/a"',
+      '      oidcToken:',
+      '        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"',
+      '        audience: "https://x.run.app/api/jobs/a"',
       '  - name: b',
       '    uri: "https://y.example/process?limit=5"',
     ].join('\n');
     expect(parseSchedulerYaml(text, 'f.yaml')).toEqual([
-      { name: 'a', path: '/api/jobs/a', file: 'f.yaml' },
-      { name: 'b', path: '/process?limit=5', file: 'f.yaml' },
+      {
+        name: 'a',
+        path: '/api/jobs/a',
+        file: 'f.yaml',
+        uri: 'https://x.run.app/api/jobs/a',
+        oidcToken: {
+          serviceAccountEmail: 'scheduler-invoker@johnb-2025.iam.gserviceaccount.com',
+          audience: 'https://x.run.app/api/jobs/a',
+        },
+      },
+      {
+        name: 'b',
+        path: '/process?limit=5',
+        file: 'f.yaml',
+        uri: 'https://y.example/process?limit=5',
+      },
     ]);
   });
 
   it('throws on a file with no jobs list rather than reading it as empty', () => {
     expect(() => parseSchedulerYaml('schedules: []', 'f.yaml')).toThrow(/no jobs list/);
     expect(() => parseSchedulerYaml('jobs:\n  - name: a\n', 'f.yaml')).toThrow(/name and uri/);
+  });
+});
+
+describe('findOidcIssues', () => {
+  it('flags missing oidcToken, missing email, and mismatched audience', () => {
+    const jobs: YamlJob[] = [
+      {
+        name: 'no-oidc',
+        path: '/api/jobs/a',
+        file: 'f.yaml',
+        uri: 'https://app.ferni.ai/api/jobs/a',
+      },
+      {
+        name: 'bad-email',
+        path: '/api/jobs/b',
+        file: 'f.yaml',
+        uri: 'https://app.ferni.ai/api/jobs/b',
+        oidcToken: { serviceAccountEmail: '', audience: 'https://app.ferni.ai/api/jobs/b' },
+      },
+      {
+        name: 'wrong-aud',
+        path: '/api/jobs/c',
+        file: 'f.yaml',
+        uri: 'https://app.ferni.ai/api/jobs/c',
+        oidcToken: {
+          serviceAccountEmail: 'scheduler-invoker@johnb-2025.iam.gserviceaccount.com',
+          audience: 'https://other.example/api/jobs/c',
+        },
+      },
+      {
+        name: 'ok',
+        path: '/api/jobs/d',
+        file: 'f.yaml',
+        uri: 'https://app.ferni.ai/api/jobs/d',
+        oidcToken: {
+          serviceAccountEmail: 'scheduler-invoker@johnb-2025.iam.gserviceaccount.com',
+          audience: 'https://app.ferni.ai/api/jobs/d',
+        },
+      },
+    ];
+    expect(findOidcIssues(jobs)).toEqual([
+      'f.yaml: no-oidc (/api/jobs/a) missing oidcToken',
+      'f.yaml: bad-email (/api/jobs/b) missing valid oidcToken.serviceAccountEmail',
+      'f.yaml: wrong-aud (/api/jobs/c) oidcToken.audience (https://other.example/api/jobs/c) does not match uri (https://app.ferni.ai/api/jobs/c)',
+    ]);
   });
 });
 
