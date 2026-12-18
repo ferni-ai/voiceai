@@ -33,6 +33,7 @@ import { ferniSpeaking } from './ferni-playful.js';
 import { soundsLow } from './ferni-self-share.js';
 import { callerTurnsOf } from './happy-exits.js';
 import { honestFriendNote } from './honest-friend.js';
+import { liveVoiceFusionNote } from './live-voice-fusion.js';
 import { priorCallsOf } from './personal-beats.js';
 import { hardNews } from './turn-candor.js';
 import { callerVenting, modelSignals } from './turn-extras.js';
@@ -183,8 +184,15 @@ export function friendNotes(
   crisis: boolean,
   env: Env = process.env
 ): string[] {
+  const fusion = crisis
+    ? ''
+    : liveVoiceFusionNote(chatCtx, session, said, {
+        careful: carefulRead(session, said, env),
+        env,
+      });
   if (!friendTeaseOn(env) || crisis) {
-    return [honestFriendNote(chatCtx, said, { careful: crisis, env })];
+    const base = [honestFriendNote(chatCtx, said, { careful: crisis, env })];
+    return fusion ? [...base, fusion] : base;
   }
   const replies = chatCtx.items.filter((i) => i.type === 'message' && i.role === 'assistant');
   const cue = teaseCue(session, {
@@ -196,5 +204,6 @@ export function friendNotes(
     ferni: ferniSpeaking(session),
   });
   const teaseOk = cue === 'earned' || cue === 'none';
-  return [honestFriendNote(chatCtx, said, { env, teaseOk }), teaseNoteFor(cue)];
+  const notes = [honestFriendNote(chatCtx, said, { env, teaseOk }), teaseNoteFor(cue)];
+  return fusion ? [...notes, fusion] : notes;
 }
