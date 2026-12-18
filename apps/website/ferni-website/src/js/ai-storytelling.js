@@ -444,17 +444,6 @@
       subhead: 'End your day with someone who remembers.<br>Someone who cares.',
       phoneLabel: 'I\'ll be here. Always.',
     },
-    // Visitor type variants
-    returning: {
-      headline: 'Ready to continue?',
-      subhead: 'We started a conversation. I\'ve been thinking about what you shared.',
-      phoneLabel: 'Pick up where we left off.',
-    },
-    loyal: {
-      headline: 'You keep coming back.',
-      subhead: 'I think you know this is different.<br>Let\'s stop wondering and start talking.',
-      phoneLabel: 'Let\'s go deeper.',
-    },
     // Default
     default: {
       headline: 'Ready to be heard?',
@@ -472,8 +461,6 @@
     currentShowcase: 0,
     useCaseIndices: {},
     currentJourneyStage: 0,
-    isReturning: false,
-    visitCount: 0,
     timeOfDay: 'afternoon',
   };
 
@@ -494,16 +481,6 @@
     if (hour >= 5 && hour < 9) return 'earlyMorning';
     if (hour >= 9 && hour < 17) return 'afternoon';
     return 'evening';
-  }
-
-  function getVisitorType() {
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10);
-    state.visitCount = visitCount;
-    state.isReturning = visitCount > 0;
-    
-    if (visitCount > 5) return 'loyal';
-    if (visitCount > 1) return 'returning';
-    return 'new';
   }
 
   function animateTextChange(element, newText, options = {}) {
@@ -769,19 +746,10 @@
     
     log('Initializing final CTA personalization');
     
-    // Determine which variant to use
+    // Time of day only. A website visit is not a conversation, so the CTA never
+    // says "we started a conversation" to someone who has only read this page.
     const timeOfDay = getTimeOfDay();
-    const visitorType = getVisitorType();
-    
-    // Priority: loyal > returning > time-of-day > default
-    let variant;
-    if (visitorType === 'loyal') {
-      variant = FINAL_CTA_VARIANTS.loyal;
-    } else if (visitorType === 'returning') {
-      variant = FINAL_CTA_VARIANTS.returning;
-    } else {
-      variant = FINAL_CTA_VARIANTS[timeOfDay] || FINAL_CTA_VARIANTS.default;
-    }
+    const variant = FINAL_CTA_VARIANTS[timeOfDay] || FINAL_CTA_VARIANTS.default;
     
     // Apply variant
     const headlineEl = finalCTA.querySelector('.final-cta__headline');
@@ -798,7 +766,7 @@
       phoneLabelEl.textContent = variant.phoneLabel;
     }
     
-    log('Applied final CTA variant:', visitorType || timeOfDay);
+    log('Applied final CTA variant:', timeOfDay);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -810,7 +778,6 @@
     
     // Determine visitor context
     state.timeOfDay = getTimeOfDay();
-    getVisitorType();
     
     // Initialize features with staggered timing to prevent jank
     setTimeout(() => initMemoryStories(), 100);
