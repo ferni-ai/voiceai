@@ -255,11 +255,6 @@
       "count": 2
     }
   },
-  "src/audio/music-humanization.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 1
-    }
-  },
   "src/audio/music-memory-integration.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 3
@@ -1114,11 +1109,6 @@
     }
   },
   "src/tools/domains/routines/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/tools/domains/second-chances/index.ts": {
     "no-useless-assignment": {
       "count": 1
     }

@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   calls: [] as Array<{ level: string; fields: Record<string, unknown>; msg?: string }>,
   background: [] as Array<Promise<unknown>>,
   findContact: vi.fn(async (): Promise<{ id: string } | null> => null),
+  saved: [] as Array<Record<string, unknown>>,
   capture: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
   upsert: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
 }));
@@ -49,10 +50,12 @@ vi.mock('../../memory/entity-store/integration.js', () => ({
 }));
 vi.mock('../../services/contacts.js', () => ({
   findContact: h.findContact,
-  createContact: async () => ({ id: 'contact-new-1' }),
+  loadUserContacts: async () => ({ ok: true, contacts: h.saved }),
+  createContact: () => ({ id: 'contact-new-1' }),
   updateContact: () => undefined,
 }));
 vi.mock('../../services/contacts/contact-relationship-service.js', () => ({
+  loadContacts: async () => ({ ok: true, contacts: [] }),
   upsertContact: (...args: unknown[]) => h.upsert(...args),
 }));
 
@@ -78,6 +81,7 @@ beforeEach(() => {
   h.calls.length = 0;
   h.background.length = 0;
   h.findContact.mockClear();
+  h.saved.length = 0;
   h.capture.mockReset().mockResolvedValue(undefined);
   h.upsert.mockReset().mockResolvedValue(undefined);
 });
@@ -118,6 +122,7 @@ describe('people the user talks about stay out of the logs', () => {
     ).toMatchObject({ contactId: 'contact-new-1', relationship: 'sister' });
 
     h.findContact.mockResolvedValueOnce({ id: 'contact-old-7' });
+    h.saved.push({ id: 'contact-old-7', relationship: 'sister', nicknames: [], emails: [] });
     h.background.length = 0;
     await processDataCapture({
       userId: USER,

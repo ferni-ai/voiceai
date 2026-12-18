@@ -35,4 +35,40 @@ final class CallActivityStateTests: XCTestCase {
         let state = try JSONDecoder().decode(CallActivityAttributes.ContentState.self, from: Data(old.utf8))
         XCTAssertFalse(state.muted)
     }
+
+    func testPresenceSymbolAndAnimationState() {
+        XCTAssertEqual(CallActivityState.speaking.statusSymbol(muted: false), "waveform")
+        XCTAssertEqual(CallActivityState.listening.statusSymbol(muted: false), "mic.fill")
+        XCTAssertEqual(CallActivityState.thinking.statusSymbol(muted: false), "ellipsis")
+        XCTAssertEqual(CallActivityState.onHold.statusSymbol(muted: false), "pause.fill")
+        XCTAssertEqual(CallActivityState.reconnecting.statusSymbol(muted: false), "wifi.exclamationmark")
+        XCTAssertEqual(CallActivityState.calling.statusSymbol(muted: false), "phone.arrow.up.right")
+        XCTAssertEqual(CallActivityState.arriving.statusSymbol(muted: false), "phone.arrow.up.right")
+        XCTAssertEqual(CallActivityState.ended.statusSymbol(muted: false), "checkmark")
+        XCTAssertEqual(CallActivityState.couldNotJoin.statusSymbol(muted: false), "exclamationmark.triangle")
+
+        XCTAssertEqual(CallActivityState.speaking.statusSymbol(muted: true), "mic.slash.fill")
+        XCTAssertEqual(CallActivityState.ended.statusSymbol(muted: true), "checkmark")
+        XCTAssertEqual(CallActivityState.couldNotJoin.statusSymbol(muted: true), "exclamationmark.triangle")
+
+        XCTAssertTrue(CallActivityState.speaking.animatesPresence(muted: false))
+        XCTAssertTrue(CallActivityState.thinking.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.speaking.animatesPresence(muted: true))
+        XCTAssertFalse(CallActivityState.thinking.animatesPresence(muted: true))
+        XCTAssertFalse(CallActivityState.listening.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.reconnecting.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.calling.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.arriving.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.onHold.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.ended.animatesPresence(muted: false))
+        XCTAssertFalse(CallActivityState.couldNotJoin.animatesPresence(muted: false))
+    }
+
+    func testPresenceFlagDefaultsOffAndRejectsUnexpandedPlaceholder() {
+        XCTAssertFalse(CallActivityPresenceFlag.isOn(nil))
+        XCTAssertFalse(CallActivityPresenceFlag.isOn([CallActivityPresenceFlag.infoKey: "NO"]))
+        XCTAssertFalse(CallActivityPresenceFlag.isOn([CallActivityPresenceFlag.infoKey: "$(IOS_LIVING_CRAFT)"]))
+        XCTAssertTrue(CallActivityPresenceFlag.isOn([CallActivityPresenceFlag.infoKey: "YES"]))
+        XCTAssertTrue(CallActivityPresenceFlag.isOn([CallActivityPresenceFlag.infoKey: true]))
+    }
 }

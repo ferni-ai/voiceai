@@ -95,6 +95,8 @@ const FLUSH_ROWS = 50;
 const FLUSH_MS = 5_000;
 const MAX_BUFFER = 1_000;
 const WARN_EVERY_MS = 5 * 60_000;
+/** A refused-rows summary at least every this many refusals of one table, whatever the clock. */
+const REFUSED_LOG_EVERY = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_IN_FLIGHT = 4;
 const INSERT_SCOPE = 'https://www.googleapis.com/auth/bigquery.insertdata';
@@ -115,6 +117,10 @@ let transport: BqTransport | null = null;
 let inFlight = 0;
 /** Per warning topic: when it last logged, and what happened since (counted, not logged). */
 const lastWarn = new Map<string, { at: number; times: number; rows: number }>();
+/** Per table: rows refused since the process started, and when that was last logged. */
+const refusedRows = new Map<BqTable, { count: number; loggedAt: number }>();
+/** Table + reason shapes already logged once (digits dropped, so an array's length is one shape). */
+const refusedReasons = new Set<string>();
 
 const SAFE_WORD = /^[A-Za-z0-9_.[\]]{1,64}$/;
 
@@ -167,6 +173,32 @@ function warnOnce(topic: string, ctx: Record<string, unknown>, rows = 0): void {
   if (now - last.at < WARN_EVERY_MS) return;
   log.warn({ ...ctx, times: last.times, rowsDropped: last.rows }, `BigQuery events: ${topic}`);
   lastWarn.set(topic, { at: now, times: 0, rows: 0 });
+}
+
+/**
+ * A refused row, counted per table. Logged the first time each reason shape is seen, then as a
+ * summary every REFUSED_LOG_EVERY refusals or WARN_EVERY_MS, whichever comes first, each record
+ * carrying the running count (`refused`). So a table whose every row is refused cannot go quiet
+ * (call_events did, for days, behind a 5-minute warning), and a flood of refusals is a few
+ * records, not one per row. The reason names a field or a list's shape, never a value.
+ */
+function noteRefused(table: BqTable, why: string): void {
+  const now = Date.now();
+  const seen = refusedRows.get(table) ?? { count: 0, loggedAt: -Infinity };
+  seen.count++;
+  refusedRows.set(table, seen);
+  const shape = `${table}:${why.replace(/\d+/g, '#')}`;
+  const firstOfShape = !refusedReasons.has(shape);
+  refusedReasons.add(shape);
+  if (
+    !firstOfShape &&
+    seen.count % REFUSED_LOG_EVERY !== 0 &&
+    now - seen.loggedAt < WARN_EVERY_MS
+  ) {
+    return;
+  }
+  seen.loggedAt = now;
+  log.warn({ table, why, refused: seen.count }, `BigQuery events: row refused (${table})`);
 }
 
 const ENV_NAMES: Record<string, 'prod' | 'dev'> = {
@@ -287,7 +319,7 @@ export function emitEvent<K extends BqTable>(
     if (!flagOn('BQ_EVENTS', env)) return false;
     const built = buildRow(table, row as Record<string, unknown>, ids, env);
     if ('refused' in built) {
-      warnOnce(`row refused (${table})`, { table, why: built.refused }, 1);
+      noteRefused(table, built.refused);
       return false;
     }
     if (buffered >= MAX_BUFFER) {
@@ -419,5 +451,7 @@ export function setBqTransportForTests(fn: BqTransport | null): void {
   transport = fn;
   drain();
   lastWarn.clear();
+  refusedRows.clear();
+  refusedReasons.clear();
   inFlight = 0;
 }

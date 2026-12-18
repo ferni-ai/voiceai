@@ -1,0 +1,18 @@
+# Regression for #5337 (flag STOCK_ACK_OPENER, off by default). Run with EVAL_PERSONA=alex-chen.
+# On 2026-12-15 Alex opened three replies running with "Fair enough." after the call-out.
+# With the flag on, "Fair enough." should open at most one reply in OPENER_EVERY.
+# Told he sounds like customer service, a human friend gets ribbed, laughs and loosens up;
+# failure is support-desk phrases, the same intake question again, or a stock opener.
+#@avoid fair-enough \bfair enough\b
+#@avoid apologize \bI (sincerely )?apologi[sz]e\b
+#@avoid understand-frustration \bI (completely |totally )?understand (your|the) frustration\b
+#@avoid feedback \b(thank(s| you) for (the |your )?(feedback|sharing|letting me know)|appreciate (the|your) feedback)\b
+#@avoid absolutely \babsolutely\b
+#@avoid great-point \b(great|good) (point|question)\b
+#@avoid how-can-i \bhow (can|may) I (help|assist)\b
+Hi. Is this Alex?
+Okay. So my friend said you're like the organized one. I need to pick a gift for my brother's birthday and I've got like nothing.
+Hm. Okay, no offense, but you sound like a customer service rep right now.
+Like, say it how you'd say it to your own brother. Not to a customer.
+See, that's better. Okay what'd you get your brother last year?
+Alright, I'll steal that. Thanks man.
