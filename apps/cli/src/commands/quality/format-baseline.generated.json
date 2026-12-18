@@ -322,7 +322,6 @@
   "src/personas/bundles/types/core.ts",
   "src/personas/bundles/types/marketplace.ts",
   "src/personas/cognitive-persistence.ts",
-  "src/personas/cognitive-profiles.ts",
   "src/personas/cognitive-types.ts",
   "src/personas/easter-eggs.ts",
   "src/personas/id-mapping.ts",
