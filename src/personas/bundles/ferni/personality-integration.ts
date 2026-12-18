@@ -95,7 +95,7 @@ import {
   applyPaceToExpression,
   fromVoicePaceData,
   type PacePersonalityAdjustment,
-} from './voice-pace-personality.js';
+} from '../../shared/voice-pace-personality.js';
 
 const log = createLogger({ module: 'ferni-personality-integration' });
 
