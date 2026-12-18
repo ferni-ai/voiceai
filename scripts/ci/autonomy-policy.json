@@ -43,6 +43,7 @@
         "src/agents/personas/late-words.ts",
         "src/agents/personas/laugh-ledger.ts",
         "src/agents/personas/listen-offer.ts",
+        "src/agents/personas/live-voice-fusion.ts",
         "src/agents/personas/phrase-loops.ts",
         "src/agents/personas/question-pace.ts",
         "src/agents/personas/told-this-call.ts",

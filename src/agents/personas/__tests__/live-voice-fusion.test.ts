@@ -61,7 +61,7 @@ describe('Wire 1 — Live Voice Turn & Prosody Fusion (via friendNotes)', () => 
     expect(friendNotes(ctx, session, "I'm fine", false, {})).toEqual(['']);
   });
 
-  it('surfaces live alliance micro-rupture repair when caller withdraws abruptly', () => {
+  it('surfaces live alliance micro-rupture repair on real chatCtx + voiceEmotion with zero synthetic fields', () => {
     const env = { FRONTIER_LIVE_VOICE_FUSION: 'on' };
     const ctx = makeCtx([
       'I have been trying to figure out how to restructure the engineering team this quarter without burning anyone out.',
@@ -70,13 +70,24 @@ describe('Wire 1 — Live Voice Turn & Prosody Fusion (via friendNotes)', () => 
     const session = {
       userData: {
         userId: 'u_rupture',
-        recentBargeIns: 2,
         voiceEmotion: makeSadVoiceEmotion(),
       },
     };
     const notes = friendNotes(ctx, session, 'Sure, fine, thanks.', false, env);
     expect(notes.length).toBe(2);
     expect(notes[1]?.toLowerCase()).toMatch(/pause|repair|back up|advice|warm/);
+  });
+
+  it('triggers withdrawal rupture on 3-word curt shutdown even without voiceEmotion', () => {
+    const env = { FRONTIER_LIVE_VOICE_FUSION: 'on' };
+    const ctx = makeCtx([
+      'I have been trying to figure out how to restructure the engineering team this quarter without burning anyone out.',
+      'Sure, fine, thanks.',
+    ]);
+    const session = { userData: { userId: 'u_rupture_text_only' } };
+    const notes = friendNotes(ctx, session, 'Sure, fine, thanks.', false, env);
+    expect(notes.length).toBe(2);
+    expect(notes[1]?.toLowerCase()).toMatch(/pull-back|pause advice/);
   });
 
   it('delegates live voice/text masking to canonical voice-mismatch.ts with stress pacing cue', () => {

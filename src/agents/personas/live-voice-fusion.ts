@@ -38,7 +38,7 @@ import { withCrisisRisk } from './turn-holds.js';
 const sessionSnapshots = new WeakMap<object, TraitStateSnapshot>();
 
 const CURT_SHUTDOWN_RE =
-  /^\s*(sure|fine|ok(ay)?|whatever|never\s*mind|got\s*it|thanks|all\s*good)[.,!\s]*(thanks|fine|whatever|ok(ay)?)?[.,!\s]*$/i;
+  /^\s*(?:sure|fine|ok(?:ay)?|whatever|never\s+mind|nevermind|got\s+it|thanks|all\s+good)(?:[.,!\s]+(?:sure|fine|ok(?:ay)?|whatever|never\s+mind|nevermind|got\s+it|thanks|all\s+good)){0,3}[.,!\s]*$/i;
 const HIGH_CONVICTION_RE =
   /\b(100%\s*(sure|certain)|definitely\s+going\s+to|no\s+doubt|guaranteed|already\s+decided|can['’]?t\s+go\s+wrong)\b/i;
 const HIGH_STAKES_RE =
@@ -50,7 +50,6 @@ interface SessionView {
     userId?: unknown;
     minorHeld?: unknown;
     voiceEmotion?: VoiceEmotionResult;
-    recentBargeIns?: unknown;
     services?: { sessionId?: unknown };
   };
 }
@@ -64,7 +63,6 @@ function readSessionContext(session: object): {
   sessionId?: string;
   minorFlag: boolean;
   voiceEmotion?: VoiceEmotionResult;
-  recentBargeIns: number;
 } {
   const ud = (session as SessionView).userData;
   const userId = typeof ud?.userId === 'string' && ud.userId ? ud.userId : undefined;
@@ -75,13 +73,11 @@ function readSessionContext(session: object): {
   const minorFlag = ud?.minorHeld === true;
   const voiceEmotion =
     ud?.voiceEmotion && typeof ud.voiceEmotion.primary === 'string' ? ud.voiceEmotion : undefined;
-  const rawBarge = typeof ud?.recentBargeIns === 'number' ? ud.recentBargeIns : 0;
   return {
     userId,
     sessionId,
     minorFlag,
     voiceEmotion,
-    recentBargeIns: Number.isFinite(rawBarge) ? Math.max(0, Math.min(10, Math.floor(rawBarge))) : 0,
   };
 }
 
@@ -141,10 +137,12 @@ export function liveVoiceFusionNote(
   const curtPolitenessScore = CURT_SHUTDOWN_RE.test(said) ? 0.85 : 0;
   const warmthDelta = ctx.voiceEmotion ? Math.max(-1, Math.min(1, ctx.voiceEmotion.valence)) : 0;
 
-  // 1. Alliance micro-rupture repair takes precedence over coaching/friction
+  // 1. Alliance micro-rupture repair takes precedence over coaching/friction.
+  // Live session.userData does not track a barge-in counter, so pass 0 and score
+  // from real reply-length contraction, curt shutdown phrasing, and voice warmth.
   const rupture = assessAllianceRupture({
     replyLengthRatio,
-    recentBargeIns: ctx.recentBargeIns,
+    recentBargeIns: 0,
     curtPolitenessScore,
     ignoredSuggestions: curtPolitenessScore > 0 && replyLengthRatio < 0.45 ? 2 : 0,
     warmthDelta,
