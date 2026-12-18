@@ -51,6 +51,7 @@
 		775B0EC80FED93D54BCEEF37 /* TalkIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCECCB59D014D61AE3AD2BFD /* TalkIntent.swift */; };
 		78E7BB2CF29B9CB32F9054E3 /* arrival.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = FADB5DC0AC364E861BD63F4D /* arrival.mp3 */; };
 		7B10CD5879B52B5C5F028B4F /* FerniApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 974DF185A4FA58E1F08FD688 /* FerniApp.swift */; };
+		A10054004E1A9C0123456702 /* AppModel+SystemHandlers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10054004E1A9C0123456701 /* AppModel+SystemHandlers.swift */; };
 		7C091827B71428685858522D /* FerniWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 3BE4238DB6F5DAD2E6F74A33 /* FerniWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8008F255B971A496A174CC6F /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E0556D7156242BE3423D87 /* Notifications.swift */; };
 		80B3324091516CE8022F9CFD /* TalkOnPhoneIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AA352150CE2DBF9E6254A20 /* TalkOnPhoneIntent.swift */; };
@@ -259,6 +260,7 @@
 		94F50B2CC9B38F03C94B7E3D /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B10030014E1A9C0123456702 /* SensorPackSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorPackSettingsView.swift; sourceTree = "<group>"; };
 		974DF185A4FA58E1F08FD688 /* FerniApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FerniApp.swift; sourceTree = "<group>"; };
+		A10054004E1A9C0123456701 /* AppModel+SystemHandlers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+SystemHandlers.swift"; sourceTree = "<group>"; };
 		9BD3D9DDFE0E010B045913FF /* CallCueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallCueTests.swift; sourceTree = "<group>"; };
 		A0BB2FE484F27D7679C79CD7 /* ReportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportSheet.swift; sourceTree = "<group>"; };
 		A1E200020000000000000002 /* KeepsakeArtifactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepsakeArtifactsView.swift; sourceTree = "<group>"; };
@@ -458,6 +460,7 @@
 				D0E100020000000000000002 /* DoneReportsCardView.swift */,
 				F0356DF8A0D911077889805D /* Ferni.entitlements */,
 				974DF185A4FA58E1F08FD688 /* FerniApp.swift */,
+				A10054004E1A9C0123456701 /* AppModel+SystemHandlers.swift */,
 				148438D4C1E42EF27B5A09AC /* FerniSceneDelegate.swift */,
 				766CF4344E77F81DF8043439 /* FerniShortcuts.swift */,
 				F5DA2EFBCED4FF730752F95D /* GoogleService-Info.plist */,
@@ -851,6 +854,7 @@
 				9D3C3C27AA79ECED1768D30E /* EndCallIntent.swift in Sources */,
 				BA91CADB35515959A53067BF /* EventKitBridge.swift in Sources */,
 				7B10CD5879B52B5C5F028B4F /* FerniApp.swift in Sources */,
+				A10054004E1A9C0123456702 /* AppModel+SystemHandlers.swift in Sources */,
 				DA508231BAC73A0C503073A2 /* FerniSceneDelegate.swift in Sources */,
 				EA64D0860B43223CE3A8D6EB /* FerniShortcuts.swift in Sources */,
 				06C356E587414D332A09A295 /* GeofenceR2Bridge.swift in Sources */,
