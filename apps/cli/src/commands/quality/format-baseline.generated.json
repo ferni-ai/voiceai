@@ -44,7 +44,6 @@
   "src/agents/personas/prompt-loader.ts",
   "src/agents/personas/speech-markup-notes.ts",
   "src/agents/processors/__tests__/easter-egg-hint.test.ts",
-  "src/agents/processors/context-injection-builder.ts",
   "src/agents/processors/injection-builders/deep-human-builders.ts",
   "src/agents/processors/injection-builders/humanization-builders.ts",
   "src/agents/processors/injection-builders/index.ts",
