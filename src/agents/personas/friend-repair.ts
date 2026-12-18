@@ -25,7 +25,7 @@
  * @module agents/personas/friend-repair
  */
 
-import type { StoredFact } from '../../memory/dynamic/fact-supersession.js';
+import type { StoredFact } from '../../memory/index.js';
 import { contentWords } from '../../memory/recall/session-recall.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';

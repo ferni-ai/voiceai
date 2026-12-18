@@ -5,7 +5,7 @@
  * @module agents/multi-agent/recall-firestore-store
  */
 
-import type { VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
+import type { VectorRecallStore } from '../../memory/index.js';
 import { snapshotTopics } from '../../memory/recall/forget-every-reader.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
