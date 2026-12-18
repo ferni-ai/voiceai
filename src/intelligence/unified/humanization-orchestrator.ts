@@ -17,7 +17,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import type { UnifiedAnalysisResult } from './unified-analyzer.js';
 
 const log = createLogger({ module: 'HumanizationOrchestrator' });

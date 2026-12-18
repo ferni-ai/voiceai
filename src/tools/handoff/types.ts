@@ -4,7 +4,7 @@
  */
 
 import type { AgentId } from '../../services/agent-bus.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 // NOTE: getPersona is dynamically imported below to avoid circular dependency
 
 /**

@@ -31,7 +31,7 @@ import { buildSeasonalContext } from '../../services/superhuman/seasonal-awarene
 import { buildNarrativeContextString } from '../../services/superhuman/life-narrative.js';
 import { getSessionState } from '../state/session.js';
 import { immediateTime, type MomentTime } from './immediate-time.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 
 const log = createLogger({ module: 'context-assembler' });
 

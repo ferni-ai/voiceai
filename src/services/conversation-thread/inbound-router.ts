@@ -15,7 +15,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 import type { EngagementChannel, InboundRouteDecision, ThreadMessage } from './types.js';
 import { getActiveThread, getOrCreateThread, addMessage, getMessages } from './thread-manager.js';
 import { getConversationBridgeContext } from '../outreach/conversation-context-bridge.js';

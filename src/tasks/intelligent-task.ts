@@ -6,8 +6,7 @@
  */
 
 import { type llm, type voice } from '@livekit/agents';
-import type { EmotionResult } from '../intelligence/detectors/emotion.js';
-import type { IntentResult } from '../intelligence/index.js';
+import type { EmotionResult, IntentResult } from '../intelligence/index.js';
 import type { ConversationAnalysis, SessionServices } from '../services/index.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { AgentTask, TaskRegressionError } from './agent-task.js';

@@ -23,7 +23,7 @@ import {
 import type { BundleRuntimeEngine } from '../../personas/bundles/index.js';
 import { generateGreeting, type PersonaMemoryForGreeting } from '../../personas/greetings.js';
 import { convertFromUserProfileEvents } from '../../personas/shared/life-events.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import { getTrialWelcomePrompt } from '../../services/first-taste-trial.js';
 import {

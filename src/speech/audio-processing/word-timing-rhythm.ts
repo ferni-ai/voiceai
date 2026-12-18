@@ -16,7 +16,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import type { ProsodyFeatures } from '../audio-prosody.js';
+import type { ProsodyFeatures } from '../index.js';
 
 const log = getLogger().child({ module: 'WordTimingRhythm' });
 

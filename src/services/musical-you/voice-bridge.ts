@@ -14,7 +14,7 @@
  * Part of the "Better than Human" experience - Ferni notices what humans might miss.
  */
 
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();

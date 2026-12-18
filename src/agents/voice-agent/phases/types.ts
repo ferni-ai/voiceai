@@ -8,7 +8,7 @@
 
 import type { JobContext, voice as voiceType, llm, tts } from '@livekit/agents';
 import type { BundleRuntimeEngine } from '../../../personas/bundles/runtime.js';
-import type { PersonaConfig } from '../../../personas/types.js';
+import type { PersonaConfig } from '../../../personas/identity/index.js';
 import type { SessionServices } from '../../../services/index.js';
 import type { UserData } from '../../shared/types.js';
 import type { SessionStateManager } from '../../session/session-state.js';

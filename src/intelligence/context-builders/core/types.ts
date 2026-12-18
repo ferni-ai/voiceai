@@ -7,7 +7,7 @@
  * @module intelligence/context-builders/types
  */
 
-import type { PersonaConfig } from '../../../personas/types.js';
+import type { PersonaConfig } from '../../../personas/identity/index.js';
 import type { UserProfile } from '../../../types/user-profile.js';
 import type { BuilderCategory } from './categories.js';
 

@@ -12,7 +12,7 @@
 import type { AudioFrame } from '@livekit/rtc-node';
 import * as interruptionModule from '../../conversation/interruption-handler.js';
 import * as turnTakingModule from '../../conversation/turn-taking.js';
-import type { EmotionResult } from '../../intelligence/detectors/emotion.js';
+import type { EmotionResult } from '../../intelligence/index.js';
 import * as topicTrackerModule from '../../intelligence/topic-tracker.js';
 import { getBackchannelManager } from '../../speech/backchanneling/index.js';
 import type { TopicWeight } from '../../speech/index.js';

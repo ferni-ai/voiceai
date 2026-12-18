@@ -6,7 +6,7 @@
  */
 import { voice } from '@livekit/agents';
 import { loadWorldFactsForCall } from '../../intelligence/world-model/temporal/in-call-load.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import { SonataSTT } from '../../speech/providers/sonata-stt-adapter.js';
 import type { SessionServices } from '../../services/types.js';
 import { getLogger } from '../../utils/safe-logger.js';

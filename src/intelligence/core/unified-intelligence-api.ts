@@ -47,7 +47,7 @@ import {
   type SurfaceMoment,
   type ProactiveIntelligenceInsight,
 } from '../proactive/proactive-engine.js';
-import type { Persona } from '../../personas/types.js';
+import type { Persona } from '../../personas/identity/index.js';
 
 const log = createLogger({ module: 'unified-intelligence-api' });
 

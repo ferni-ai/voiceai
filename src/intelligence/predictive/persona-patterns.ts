@@ -18,7 +18,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { loadBundleById } from '../../personas/bundles/loader.js';
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 
 const log = createLogger({ module: 'PersonaPatterns' });
 

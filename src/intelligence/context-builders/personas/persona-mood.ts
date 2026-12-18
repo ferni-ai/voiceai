@@ -14,7 +14,7 @@
  * - Energy in delivery
  */
 
-import type { PersonaConfig } from '../../../personas/types.js';
+import type { PersonaConfig } from '../../../personas/identity/index.js';
 import type { MoodState } from '../../../types/humanizing-types.js';
 
 // ============================================================================

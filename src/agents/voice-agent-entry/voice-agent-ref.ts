@@ -10,7 +10,7 @@
  * @module agents/voice-agent-entry/voice-agent-ref
  */
 
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import type { VoiceAgentRef } from '../shared/handoff/types.js';
 import type { BundleRuntimeEngine } from '../../personas/bundles/runtime.js';
 

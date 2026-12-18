@@ -9,7 +9,7 @@
  * "I hear you saying you're fine, but something in your voice..."
  */
 
-import type { VoiceEmotionResult } from '../../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../../speech/index.js';
 import type { EmotionResult } from '../../emotion-detector.js';
 
 // ============================================================================

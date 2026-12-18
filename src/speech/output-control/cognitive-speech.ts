@@ -9,7 +9,7 @@
  */
 
 import type { ReasoningStyle } from '../../personas/index.js';
-import type { SpeechCharacteristics } from '../../personas/types.js';
+import type { SpeechCharacteristics } from '../../personas/identity/index.js';
 
 // ============================================================================
 // TYPES

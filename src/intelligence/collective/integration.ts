@@ -20,7 +20,7 @@ import {
   type StoryResonance,
 } from './community-insights.js';
 import { getAgentEvolution, type PersonaAdjustment } from './agent-evolution.js';
-import type { EmotionResult } from '../detectors/emotion.js';
+import type { EmotionResult } from '../index.js';
 import type { IntentResult } from '../detectors/intent.js';
 
 const log = createLogger({ module: 'CollectiveLearning' });

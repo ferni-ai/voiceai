@@ -7,7 +7,7 @@
  * additional types specific to voice agent operations.
  */
 
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 
 // Re-export UserData from the canonical source
 export type { UserData } from '../shared/types.js';

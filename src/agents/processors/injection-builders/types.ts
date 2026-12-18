@@ -4,7 +4,7 @@
  * All shared interfaces and type aliases used across injection builder modules.
  */
 
-import type { PersonaConfig } from '../../../personas/types.js';
+import type { PersonaConfig } from '../../../personas/identity/index.js';
 import type { ConversationAnalysis } from '../../../services/index.js';
 import type { SessionServices } from '../../../services/types.js';
 import type { UserData } from '../../shared/types.js';

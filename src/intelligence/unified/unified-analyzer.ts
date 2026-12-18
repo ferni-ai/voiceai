@@ -14,9 +14,9 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 
 // Core analyzers (imported dynamically to avoid circular deps)
 const log = createLogger({ module: 'UnifiedAnalyzer' });

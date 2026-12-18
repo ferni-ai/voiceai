@@ -13,7 +13,7 @@ import type { SilenceAnalysis } from '../../intelligence/index.js';
 import type { BundleRuntimeState, UserBundleState } from '../../personas/bundles/index.js';
 import type { ConversationStateManager } from '../../services/conversation-state.js';
 import type { SessionServices } from '../../services/index.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import type { VoiceState } from '../../speech/voice-biomarkers/index.js';
 import type { VoiceEmotionModulation } from '../../speech/index.js';
 import type { LaughterDetectionResult } from '../../speech/voice-humanization.js';

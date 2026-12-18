@@ -17,7 +17,7 @@
  */
 
 import type { JobContext, voice } from '@livekit/agents';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
 import { CAMEO_TIMING } from '../../services/cameo/cameo-timing.js';
 import type { CameoDataMessage, CameoEvent } from '../../services/cameo/index.js';

@@ -9,7 +9,7 @@
  */
 
 import type { JobContext } from '@livekit/agents';
-import type { PersonaConfig } from '../../../personas/types.js';
+import type { PersonaConfig } from '../../../personas/identity/index.js';
 import { signedClaim } from '../../../services/identity/signed-dispatch-identity.js';
 import { errorClass } from '../../../utils/error-class.js';
 import type { PersonaPhaseResult } from './types.js';
