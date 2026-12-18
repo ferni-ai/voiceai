@@ -98,7 +98,9 @@ describe('Sleep-Time Trajectory Distiller & Beyond-Frontier E2E Composition', ()
     });
 
     expect(withStt.distilledTrajectories).toBe(1);
-    expect(withStt.updatedState.playbooks.some((p) => p.id === 'stt-rupture-1')).toBe(true);
+    expect(
+      withStt.updatedState.playbooks.some((p) => p.id.startsWith('stt-startup_launch_deadline'))
+    ).toBe(true);
     expect(withStt.updatedState.cautions.length).toBeGreaterThan(0);
     expect(withStt.updatedState.styleUplift.warm_validation).toBeGreaterThan(
       baseState.styleUplift.warm_validation
@@ -139,7 +141,9 @@ describe('Sleep-Time Trajectory Distiller & Beyond-Frontier E2E Composition', ()
       '/api/agents/cognitive-loop/consolidate'
     );
     expect(offRes.status()).toBe(200);
-    expect(offRes.body()).toMatchObject({ success: true, distilledTrajectories: 0 });
+    const offBody = offRes.body() as Record<string, unknown>;
+    expect(offBody.success).toBe(true);
+    expect('distilledTrajectories' in offBody).toBe(false);
 
     // Flag ON validates traces strictly (malformed -> 400)
     process.env.FRONTIER_SLEEP_TRAJECTORY_DISTILLER = 'on';

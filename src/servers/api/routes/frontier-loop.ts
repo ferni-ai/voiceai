@@ -149,8 +149,16 @@ function parseLowUpliftTraces(raw: unknown): LowUpliftTurnTrace[] | null {
     ) {
       return null;
     }
+    const triggerSlug = rec.trigger
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 28);
     const id =
-      typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim().slice(0, 48) : `tr-${i + 1}`;
+      typeof rec.id === 'string' && rec.id.trim()
+        ? rec.id.trim().slice(0, 48)
+        : `${triggerSlug || `tr-${i + 1}`}-${rec.styleUsed}`.slice(0, 48);
     out.push({
       id,
       trigger: rec.trigger.trim(),
@@ -235,8 +243,9 @@ export async function handleFrontierLoopRoutes(
     return true;
   }
 
+  const sttEnabled = flagOn('FRONTIER_SLEEP_TRAJECTORY_DISTILLER');
   let lowUpliftTraces: LowUpliftTurnTrace[] | undefined;
-  if (flagOn('FRONTIER_SLEEP_TRAJECTORY_DISTILLER') && body.lowUpliftTraces !== undefined) {
+  if (sttEnabled && body.lowUpliftTraces !== undefined) {
     const parsedTraces = parseLowUpliftTraces(body.lowUpliftTraces);
     if (!parsedTraces) {
       sendJson(res, 400, { error: 'Invalid lowUpliftTraces payload' });
@@ -271,7 +280,7 @@ export async function handleFrontierLoopRoutes(
     success: true,
     persisted: saved.persisted,
     expiredIntentionsPruned: consolidated.expiredIntentionsPruned,
-    distilledTrajectories: consolidated.distilledTrajectories,
+    ...(sttEnabled ? { distilledTrajectories: consolidated.distilledTrajectories } : {}),
     nextDayBrief: consolidated.nextDayBrief,
     state: saved.state,
   });
