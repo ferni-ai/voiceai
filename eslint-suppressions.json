@@ -515,11 +515,6 @@
       "count": 9
     }
   },
-  "src/personas/meaningful-silence.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/personas/meaningful-silence/content.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 12
