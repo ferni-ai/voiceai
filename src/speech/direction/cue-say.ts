@@ -101,13 +101,20 @@ export async function directedText(sessionId: string, cue: Cue): Promise<Directe
   }
 }
 
-/** Speak a cue through the coordinator. Fire and forget, like coordinatedSay. */
+/**
+ * Speak a cue through the coordinator. Fire and forget, like coordinatedSay.
+ * `onText` gets the line that will be spoken (actor's or understudy's).
+ */
 export function cueSay(
   sessionId: string,
   cue: Cue,
-  options?: { allowInterruptions?: boolean }
+  options?: { allowInterruptions?: boolean; onText?: (text: string) => void }
 ): void {
-  void directedText(sessionId, cue).then((line) => coordinatedSay(sessionId, line.text, options));
+  const { onText, ...sayOptions } = options ?? {};
+  void directedText(sessionId, cue).then((line) => {
+    onText?.(line.text);
+    coordinatedSay(sessionId, line.text, options ? sayOptions : undefined);
+  });
 }
 
 /**

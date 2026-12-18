@@ -25,12 +25,10 @@ export {
   // Re-exports from feedback-store
   recordFeedback,
   recordCorrection,
-  getUserVocabulary,
   updateCalibration,
   calibrateConfidence,
   getFeedbackStats,
   type LearningContext,
-  type LearningOutcome,
   type EnhancedRouting,
 } from './learning-loop.js';
 
@@ -255,20 +253,14 @@ export {
 // ============================================================================
 
 export {
-  // Voice prosody → tool boost
-  analyzeVoiceProsodyForToolBoost,
   // Explanation transparency
   generateRoutingExplanation,
   generateSpokenExplanation,
   // Emotional arc tracking
   recordEmotionalDataPoint,
-  analyzeEmotionalArc,
   getEmotionalArcSummary,
   persistEmotionalHistory,
   loadEmotionalHistory,
-  // Speaking pace detection
-  analyzeSpeakingPace,
-  getToolBoostFromPace,
   // Combined analysis
   performBetterThanHumanAnalysis,
   // Types

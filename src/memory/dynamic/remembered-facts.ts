@@ -49,12 +49,12 @@ import {
   forgottenWithin,
 } from '../recall/forget-every-reader.js';
 import { credentialCategory, logCredentialDrops } from '../spoken-credential.js';
+import { CALLER_ASSERTED } from '../domain/fact-source.js';
 import { factDocId } from './extraction-firestore-docs.js';
 import { withFactEmbeddings, type FactEmbeddingDeps } from './fact-embeddings.js';
 
 const log = createLogger({ module: 'RememberedFacts' });
 
-export const CALLER_ASSERTED = 'caller_asserted';
 /** The caller themself, as the extractor names them; recall reads it as "they". */
 export const REMEMBERED_ENTITY = 'user';
 export const REMEMBERED_KEY = 'asked_to_remember';

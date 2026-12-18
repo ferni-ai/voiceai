@@ -21,12 +21,16 @@ public struct AvatarView: View {
     let reading: Bool
     let wake: Int
     let personSpeaking: Bool
+    let crisisSuppressed: Bool
+    let isSuppressed: @MainActor () -> Bool
+    let livingCraftEnabled: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @State private var rig = AliveRig()
+    @State private var tilt = DeviceTiltTracker()
     @State private var woke = Date()
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -49,8 +53,11 @@ public struct AvatarView: View {
     public init(
         persona: WindowPersona, expression: AvatarExpression, activity: AvatarActivity,
         name: String = "Ferni", covered: Bool = false, wake: Int = 0, personSpeaking: Bool = false,
+        crisisSuppressed: Bool = false,
         level: @escaping @Sendable () -> Float = { 0 },
-        reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil
+        reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil,
+        isSuppressed: @escaping @MainActor () -> Bool = { false },
+        livingCraftEnabled: Bool = false
     ) {
         self.persona = persona
         self.expression = expression
@@ -62,6 +69,15 @@ public struct AvatarView: View {
         self.reading = reading
         self.wake = wake
         self.personSpeaking = personSpeaking
+        self.crisisSuppressed = crisisSuppressed
+        self.isSuppressed = isSuppressed
+        self.livingCraftEnabled = livingCraftEnabled
+    }
+
+    private var currentlySuppressed: Bool { crisisSuppressed || isSuppressed() }
+
+    private var tiltEligible: Bool {
+        livingCraftEnabled && !reduceMotion && !lowPower && !hot && !covered && scenePhase == .active
     }
 
     public var body: some View {
@@ -77,9 +93,21 @@ public struct AvatarView: View {
                             covered: covered, active: scenePhase == .active
                         )
                         TimelineView(.animation(minimumInterval: clock.interval, paused: clock.paused)) { timeline in
-                            let u = frame(at: timeline.date)
+                            let suppressed = currentlySuppressed
+                            let u = frame(at: timeline.date, suppressed: suppressed)
                             let w = side * Self.canvas.width, h = side * Self.canvas.height, r = side * Self.radius
                             ZStack {
+                                VoiceResonanceAura(
+                                    persona: persona,
+                                    voiceLevel: rig.voiceLevel,
+                                    personSpeaking: personSpeaking,
+                                    activity: activity,
+                                    enabled: livingCraftEnabled,
+                                    reduceMotion: reduceMotion,
+                                    isSuppressed: suppressed
+                                )
+                                .frame(width: r * 2.6, height: r * 2.6)
+                                .offset(y: side * Self.lift)
                                 AliveMetalView(
                                     renderer: renderer, uniforms: u,
                                     radius: Float(Self.radius / Self.canvas.width), below: Float(Self.lift / Self.canvas.width),
@@ -110,7 +138,10 @@ public struct AvatarView: View {
             .onAppear {
                 rig.show(persona, animated: false)
                 if let moment = Self.launchMoment(reduceMotion: reduceMotion) { rig.play(moment) }
+                tilt.setActive(tiltEligible && !currentlySuppressed)
             }
+            .onDisappear { tilt.stop() }
+            .onChange(of: tiltEligible) { _, eligible in tilt.setActive(eligible && !currentlySuppressed) }
             .onChange(of: persona) { _, next in
                 // In a call a new teammate arrives at the family table; at home the light just changes.
                 if activity == .idle { rig.show(next) } else { rig.handOff(to: next) }
@@ -134,7 +165,7 @@ public struct AvatarView: View {
                 if activity == .idle, let moment = Self.launchMoment(reduceMotion: reduceMotion) { rig.play(moment) }
             }
             .onChange(of: expression) { _, next in
-                if Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking) { rig.play(.win) }
+                if Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking, crisisSuppressed: currentlySuppressed) { rig.play(.win) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -153,12 +184,15 @@ public struct AvatarView: View {
     }
 
     /// One frame: this moment's inputs into the rig, out come the uniforms.
-    private func frame(at date: Date) -> AliveUniforms {
+    private func frame(at date: Date, suppressed: Bool) -> AliveUniforms {
         rig.activity = activity
         rig.expression = expression.rawValue
         rig.voiceLevel = level()
         rig.reduceMotion = reduceMotion
         rig.reading = reading
+        rig.isUserSpeaking = personSpeaking
+        rig.isSuppressed = suppressed
+        rig.guestReactionsEnabled = livingCraftEnabled && !suppressed && !reduceMotion
         let dark = colorScheme == .dark
         rig.dark = dark
         var u = rig.frame(at: date.timeIntervalSince(woke))
@@ -167,7 +201,31 @@ public struct AvatarView: View {
             let cues = rig.cues
             Task { @MainActor in cues.forEach(onCue) }
         }
+        if livingCraftEnabled {
+            let shouldTilt = tiltEligible && !suppressed
+            if tilt.isActive != shouldTilt {
+                Task { @MainActor [tilt] in tilt.setActive(shouldTilt) }
+            }
+        }
         u.light(dark: dark, roomTop: linear(hex: dark ? "#1e1a16" : "#faf8f5"), roomBottom: linear(hex: dark ? "#14110e" : "#efe9e0"))
+        if livingCraftEnabled {
+            let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+            let hour = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
+            let gate = AliveAtmosphere.GateSnapshot(
+                state: suppressed ? "crisis" : "none",
+                suppressPlayfulSounds: suppressed,
+                suppressCelebrations: suppressed,
+                heavyCallSticky: suppressed,
+                sessionPlayfulness: "subtle"
+            )
+            let atmosphere = AliveAtmosphere.resolve(
+                localHour: hour, isRaining: false, enabled: true, gate: gate, reduceMotion: reduceMotion
+            )
+            u.applyLivingPresence(
+                tilt: suppressed ? .zero : tilt.current, atmosphere: atmosphere, enabled: true,
+                gate: gate, reduceMotion: reduceMotion, isSuppressed: suppressed
+            )
+        }
         return u
     }
 
@@ -187,9 +245,12 @@ public struct AvatarView: View {
     }
 
     /// The big win (a spin and hops) plays for a celebrating face, never while
-    /// the person is speaking (it would spin over them) and not under Reduce Motion.
-    static func winPlays(_ expression: AvatarExpression, reduceMotion: Bool, personSpeaking: Bool) -> Bool {
-        wins.contains(expression) && !reduceMotion && !personSpeaking
+    /// the person is speaking (it would spin over them), not under Reduce Motion,
+    /// and never during a crisis (#2868 item 46).
+    static func winPlays(
+        _ expression: AvatarExpression, reduceMotion: Bool, personSpeaking: Bool, crisisSuppressed: Bool = false
+    ) -> Bool {
+        wins.contains(expression) && !reduceMotion && !personSpeaking && !crisisSuppressed
     }
 
     /// Ferni draws at the screen's own scale (3x on most iPhones, gap 8), at
