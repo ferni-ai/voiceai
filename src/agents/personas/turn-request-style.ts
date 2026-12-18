@@ -33,6 +33,7 @@ import { burstLine } from './vocal-bursts.js';
 import { withHeavyMoment } from './heavy-turn.js';
 import { withLaughCap } from './laugh-ledger.js';
 import { SCRIPT_FREE_BASE, scriptFreeShapeFor } from './script-free.js';
+import { frontierTurnHint } from './frontier-turn-directive.js';
 
 const log = createLogger({ module: 'FerniAgent' });
 
@@ -81,13 +82,15 @@ export function styleFor(
     },
     troubled
   );
+  const frontierHint = troubled?.crisisRisk ? '' : frontierTurnHint(session, said);
+  const finalText = frontierHint ? `${text} ${frontierHint}` : text;
   // At the moment the reply is asked for: what live mode would have had (shadow too).
   const understood = understandingStatusFor(session, said);
   log.info(
     { move: turn.move, shape: turn.shape, extras, source, understood, answering },
     'TURN_SHAPE'
   );
-  return { text, turn };
+  return { text: finalText, turn };
 }
 
 /**
