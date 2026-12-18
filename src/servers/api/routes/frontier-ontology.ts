@@ -131,9 +131,8 @@ export async function handleFrontierOntologyRoutes(
   }
 
   const parsed = await parseJsonBodySafe<unknown>(req, res);
-  if (parsed === null) return true;
-  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-    sendJson(res, 400, { error: 'Invalid JSON body' });
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!res.headersSent) sendJson(res, 400, { error: 'Invalid JSON body' });
     return true;
   }
   const body = parsed as Record<string, unknown>;

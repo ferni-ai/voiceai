@@ -19,9 +19,14 @@ function makeReq(method: string, body: unknown): IncomingMessage {
 function makeRes(): { res: ServerResponse; status: () => number; body: () => unknown } {
   let code = 0;
   let text = '';
+  let sent = false;
   const res = {
+    get headersSent() {
+      return sent;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
+      sent = true;
       return res;
     },
     end(chunk?: string) {
@@ -215,5 +220,9 @@ describe('Frontier Ontology HTTP routes (flag-off parity and live execution)', (
       success: true,
       embeddedCount: 2,
     });
+
+    const nullRes = makeRes();
+    await handleFrontierOntologyRoutes(makeReq('POST', null), nullRes.res, 'sheaf-coherence');
+    expect(nullRes.status()).toBe(400);
   });
 });
