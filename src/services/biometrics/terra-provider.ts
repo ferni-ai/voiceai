@@ -8,7 +8,6 @@
  * @module services/biometrics/terra-provider
  */
 
-import { getCircuitBreaker } from '../../utils/circuit-breaker.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createMockSnapshot } from './mock-snapshot.js';
 import { biometricsConfig } from './oauth-config.js';
@@ -22,93 +21,6 @@ import type {
 } from './types.js';
 
 const log = createLogger({ module: 'Biometrics' });
-
-const terraCircuitBreaker = getCircuitBreaker('terra-biometrics', {
-  failureThreshold: 5,
-  resetTimeout: 120_000, // 2 minutes
-  successThreshold: 2,
-});
-
-interface TerraSessionResponse {
-  status: string;
-  session_id: string;
-  url: string;
-  expires_at: string;
-}
-
-/**
- * Generate a Terra authentication session.
- * Creates a widget session URL that allows users to connect 300+ wearables
- * including Apple Health, Garmin, Samsung Health, and more.
- */
-export async function generateTerraSession(
-  userId: string,
-  options?: {
-    providers?: string[];
-    language?: string;
-    redirectUrl?: string;
-  }
-): Promise<
-  | { success: true; url: string; sessionId: string; expiresAt: Date }
-  | { success: false; error: string }
-> {
-  if (!biometricsConfig.terra.devId || !biometricsConfig.terra.apiKey) {
-    return {
-      success: false,
-      error: 'Terra API not configured. Set TERRA_DEV_ID and TERRA_API_KEY env vars.',
-    };
-  }
-
-  try {
-    const redirectUrl =
-      options?.redirectUrl ||
-      `${process.env.APP_URL || 'https://app.ferni.ai'}/api/v1/integrations/biometrics/callback/terra`;
-
-    const response = await terraCircuitBreaker.execute(() =>
-      fetch('https://api.tryterra.co/v2/auth/generateWidgetSession', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'dev-id': biometricsConfig.terra.devId,
-          'x-api-key': biometricsConfig.terra.apiKey,
-        },
-        body: JSON.stringify({
-          reference_id: userId,
-          providers: options?.providers?.join(',') || undefined,
-          language: options?.language || 'en',
-          auth_success_redirect_url: redirectUrl,
-          auth_failure_redirect_url: `${redirectUrl}?error=auth_failed`,
-        }),
-        signal: AbortSignal.timeout(10000),
-      })
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      log.error({ status: response.status, error: errorText }, 'Terra session generation failed');
-      return { success: false, error: `Terra API error: ${response.status}` };
-    }
-
-    const data = (await response.json()) as TerraSessionResponse;
-
-    if (data.status !== 'success' || !data.url) {
-      log.error({ data }, 'Terra session generation returned unexpected response');
-      return { success: false, error: 'Invalid Terra response' };
-    }
-
-    log.info({ userId, sessionId: data.session_id }, 'Terra session generated');
-
-    return {
-      success: true,
-      url: data.url,
-      sessionId: data.session_id,
-      expiresAt: new Date(data.expires_at),
-    };
-  } catch (error) {
-    log.error({ error: String(error) }, 'Terra session generation error');
-    return { success: false, error: String(error) };
-  }
-}
 
 /**
  * Apply incoming Terra data webhook payload onto the user's biometric snapshot.
