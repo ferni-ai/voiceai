@@ -10,11 +10,11 @@
 
 import { DURATION, prefersReducedMotion } from '../config/animation-constants.js';
 import { createFrameLoop, type FrameLoop } from '../utils/frame-loop.js';
+import { createLogger } from '../utils/logger.js';
 import { getBreathSync } from './breath-sync.js';
 
-// ─────────────────────────────────────────────────────────────────────────────
+const log = createLogger('EmotionalColor');
 // Types
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface EmotionalColorState {
   /** Color temperature: -1 = cool (blue), 0 = neutral, 1 = warm (amber) */
@@ -421,7 +421,7 @@ class EmotionalColorManager {
       try {
         listener(stateCopy);
       } catch (e) {
-        console.error('[EmotionalColor] Listener error:', e);
+        log.error('Listener error:', e);
       }
     });
   }

@@ -33,7 +33,6 @@ import {
   setModal,
   getCurrentTab,
   setCurrentTab,
-  getCurrentAgent,
   setCurrentAgent,
   getEntries,
   setEntries,
