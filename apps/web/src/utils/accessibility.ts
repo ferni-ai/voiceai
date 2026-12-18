@@ -266,7 +266,8 @@ export function setupDisclosure(
 
   const toggle = () => {
     const isExpanded = trigger.getAttribute('aria-expanded') === 'true';
-    isExpanded ? collapse() : expand();
+    if (isExpanded) collapse();
+    else expand();
   };
 
   trigger.addEventListener('click', toggle);

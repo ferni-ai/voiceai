@@ -40,6 +40,9 @@ struct RootView: View {
             .onChange(of: model.isShowingHelp, initial: true) { _, showing in
                 if showing { HelpSheet.present { model.isShowingHelp = false } }
             }
+            .onChange(of: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis, initial: true) { _, crisis in
+                if crisis { PlayDelightCleanup.clearWidget() }
+            }
             .alert(model.notice ?? "", isPresented: Binding(
                 get: { model.notice != nil }, set: { if !$0 { model.notice = nil; model.noticeDetail = nil } }
             )) {

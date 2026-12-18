@@ -185,7 +185,7 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         const pendingData = pendingRes.data ?? {};
         log.info({ pending: pendingData }, 'Pending outreach');
         // eslint-disable-next-line no-console
-        console.log('[Pending Outreach]', pendingData);
+        log.info('[Pending Outreach]', pendingData);
         setStatus(`${pendingData.count || 0} pending (see console)`);
         break;
       }
@@ -201,7 +201,7 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         const historyData = historyRes.data ?? {};
         log.info({ history: historyData }, 'Outreach history');
         // eslint-disable-next-line no-console
-        console.log('[Outreach History]', historyData);
+        log.info('[Outreach History]', historyData);
         setStatus(`${historyData.count || 0} in history (see console)`);
         break;
       }
@@ -216,7 +216,7 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         }
         log.info({ context: contextRes.data }, 'User context');
         // eslint-disable-next-line no-console
-        console.log('[User Context]', contextRes.data);
+        log.info('[User Context]', contextRes.data);
         setStatus('Context loaded (see console)');
         break;
       }
@@ -231,7 +231,7 @@ export async function handleOutreachAction(action: string, getUserId: () => stri
         }
         log.info({ timing: timingRes.data }, 'Timing patterns');
         // eslint-disable-next-line no-console
-        console.log('[Timing Patterns]', timingRes.data);
+        log.info('[Timing Patterns]', timingRes.data);
         setStatus('Timing loaded (see console)');
         break;
       }

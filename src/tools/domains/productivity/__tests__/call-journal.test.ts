@@ -19,6 +19,7 @@ import {
 const h = vi.hoisted(() => ({
   state: undefined as unknown as ReturnType<typeof newFakeFirestoreState>,
   productivityWrites: [] as unknown[],
+  forgotten: [] as string[] | null,
 }));
 h.state = newFakeFirestoreState();
 // The tools module loads (and builds the registry list) while the flag is on, as it
@@ -30,6 +31,16 @@ const db = createFakeFirestore(h.state)()!;
 vi.mock('../../../../utils/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getFirestoreDb: () => (h.state.up ? db : null),
+}));
+vi.mock('../../../../utils/shared-firestore.js', () => ({
+  sharedFirestore: () => {
+    if (!h.state.up) throw new Error('Firestore down');
+    return db;
+  },
+}));
+vi.mock('../../../../memory/recall/forget.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../memory/recall/forget.js')>()),
+  forgottenTopicsOrNull: async () => h.forgotten,
 }));
 vi.mock('../../../../services/custom-agent/custom-agent-persistence-service.js', () => ({
   listCustomAgents: vi.fn(async () => []),
@@ -75,6 +86,7 @@ const chronicle = async (owner = uid) => getJournalService().getAllEntries(owner
 beforeEach(() => {
   resetFakeFirestore(h.state);
   h.productivityWrites.length = 0;
+  h.forgotten = [];
   n++;
   uid = `caller-${n}`; // fresh uid per test: the JournalService cache is per uid
   vi.stubEnv('JOURNAL_ONE_STORE', 'on');
@@ -165,6 +177,34 @@ describe('CALL_JOURNAL on', () => {
     const reply = await runTool('journal', { action: 'history' });
     expect(reply).toContain('Walked by the river.');
     expect(reply).not.toContain('Not mine.');
+  });
+
+  it('search finds matching journal entries by topic and respects forgotten topics', async () => {
+    await runTool('journal', {
+      action: 'write',
+      entry: 'Practiced piano sonata for forty minutes tonight.',
+    });
+    await runTool('journal', {
+      action: 'write',
+      entry: 'Cooked roasted garlic pasta for dinner.',
+    });
+
+    const pianoReply = await runTool('journal', { action: 'search', query: 'piano sonata' });
+    expect(pianoReply).toContain('Matching journal entries');
+    expect(pianoReply).toContain('Practiced piano sonata');
+    expect(pianoReply).not.toContain('garlic pasta');
+
+    const recentReply = await runTool('journal', { action: 'search' });
+    expect(recentReply).toContain('recent journal highlights');
+    expect(recentReply).toContain('garlic pasta');
+
+    h.forgotten = ['piano'];
+    const forgottenReply = await runTool('journal', { action: 'search', query: 'piano sonata' });
+    expect(forgottenReply).toContain('No journal entries found matching that topic.');
+    h.forgotten = [];
+
+    const missReply = await runTool('journal', { action: 'search', query: 'astronomy' });
+    expect(missReply).toContain('No journal entries found matching that topic.');
   });
 });
 
