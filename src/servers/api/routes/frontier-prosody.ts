@@ -1,7 +1,9 @@
 /**
- * Beyond-Frontier 2027 Acoustic-Lexical Incongruence Route:
- * - POST /api/ambient-mode/prosody-affect — fuses paralinguistic cues with
- *   lexical valence to detect masked exhaustion/distress and guide pacing.
+ * Beyond-Frontier 2027 Acoustic-Lexical Incongruence Endpoint:
+ * - POST /api/ambient-mode/prosody-affect — evaluates caller-supplied acoustic
+ *   deltas via the canonical `voice-mismatch.ts` detector and returns mismatch
+ *   details + prosodic pacing targets (endpoint-only; live voice-loop client
+ *   wiring to follow).
  *
  * Mounted inside `handleAmbientSurfacesRoutes` AFTER Firebase user authentication.
  * Uses shared `parseJsonBodySafe` (`!res.headersSent` -> 400) and is flag-gated
@@ -46,6 +48,9 @@ function parseProsodyInput(body: Record<string, unknown>): ProsodyAffectInput | 
   ) {
     return null;
   }
+  if (body.safetyHold !== undefined && typeof body.safetyHold !== 'boolean') {
+    return null;
+  }
   return {
     pitchVarianceRatio: body.pitchVarianceRatio,
     speechRateRatio: body.speechRateRatio,
@@ -54,6 +59,7 @@ function parseProsodyInput(body: Record<string, unknown>): ProsodyAffectInput | 
     energyDbDelta: body.energyDbDelta,
     lexicalValence: body.lexicalValence,
     utteranceText: body.utteranceText,
+    ...(body.safetyHold !== undefined ? { safetyHold: body.safetyHold } : {}),
   };
 }
 

@@ -31,12 +31,12 @@ function makeRes(): { res: ServerResponse; status: () => number; body: () => unk
   return { res, status: () => code, body: () => (text ? JSON.parse(text) : null) };
 }
 
-describe('Acoustic-Lexical Incongruence & Paralinguistic Affective Sensor', () => {
+describe('Acoustic-Lexical Incongruence Adapter over voice-mismatch.ts', () => {
   afterEach(() => {
     delete process.env.FRONTIER_PROSODY_INCONGRUENCE;
   });
 
-  it('catches masked exhaustion when upbeat words diverge from drained prosody', () => {
+  it('delegates masking detection to voice-mismatch.ts when upbeat words diverge from drained prosody', () => {
     const res = analyzeProsodyIncongruence({
       pitchVarianceRatio: 0.42,
       speechRateRatio: 0.65,
@@ -48,11 +48,30 @@ describe('Acoustic-Lexical Incongruence & Paralinguistic Affective Sensor', () =
     });
 
     expect(res.maskingDetected).toBe(true);
-    expect(res.affectState).toBe('masked_exhaustion');
+    expect(res.mismatch.type).toBe('masking_negative');
+    expect(res.mismatch.hasMismatch).toBe(true);
     expect(res.incongruenceScore).toBeGreaterThanOrEqual(0.6);
     expect(res.recommendedVoiceDelivery.triggerRestraint).toBe(true);
     expect(res.recommendedVoiceDelivery.paceMultiplier).toBeLessThan(0.95);
-    expect(res.fusionDirective).toContain('voice sounds drained');
+    expect(res.fusionDirective).toBe(res.mismatch.suggestedApproach);
+  });
+
+  it('suppresses surfacing directives when safetyHold is active', () => {
+    const res = analyzeProsodyIncongruence({
+      pitchVarianceRatio: 1.55,
+      speechRateRatio: 1.45,
+      sighCount: 2,
+      pauseLatencyRatio: 1.8,
+      energyDbDelta: 2,
+      lexicalValence: 0.5,
+      utteranceText: "I'm fine",
+      safetyHold: true,
+    });
+
+    expect(res.safetySuppressed).toBe(true);
+    expect(res.mismatch.shouldSurface).toBe(false);
+    expect(res.fusionDirective).toBe('');
+    expect(res.recommendedVoiceDelivery.triggerRestraint).toBe(true);
   });
 
   it('recognizes congruent energized state without triggering restraint', () => {
@@ -67,7 +86,7 @@ describe('Acoustic-Lexical Incongruence & Paralinguistic Affective Sensor', () =
     });
 
     expect(res.maskingDetected).toBe(false);
-    expect(res.affectState).toBe('energized_congruent');
+    expect(res.mismatch.type).toBe('none');
     expect(res.recommendedVoiceDelivery.triggerRestraint).toBe(false);
   });
 
@@ -117,7 +136,10 @@ describe('Acoustic-Lexical Incongruence & Paralinguistic Affective Sensor', () =
     expect(okRes.status()).toBe(200);
     expect(okRes.body()).toMatchObject({
       success: true,
-      analysis: { maskingDetected: true, affectState: 'masked_exhaustion' },
+      analysis: {
+        maskingDetected: true,
+        mismatch: { type: 'masking_negative', hasMismatch: true },
+      },
     });
   });
 });

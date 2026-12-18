@@ -1,22 +1,23 @@
 /**
- * Acoustic-Lexical Incongruence & Paralinguistic Affective Fusion (PAER / DuplexSLA)
+ * Acoustic-Lexical Incongruence Adapter over `voice-mismatch.ts` (PAER / DuplexSLA)
  *
- * Detects when a caller's spoken words ("I'm totally fine") diverge from their
- * paralinguistic delivery (flattened pitch, slow cadence, heavy sighs, high pause
- * latency, or vocal tension), computing fused energy/stress estimates and
- * recommended prosodic pacing + restraint signals for the live voice loop.
+ * Maps continuous baseline-relative paralinguistic deltas (pitch variance,
+ * speaking rate, sigh count, pre-utterance pause latency, loudness delta) into
+ * `VoiceEmotionResult` and delegates mismatch classification, masking-phrase
+ * detection, and suggested approaches to the single canonical detector in
+ * `src/intelligence/detectors/voice-mismatch.ts`.
  *
- * Pure L3 domain module: zero Firestore, vendor SDK, or env-flag imports.
+ * Endpoint-only adapter behind `FRONTIER_PROSODY_INCONGRUENCE`; live voice-loop
+ * client integration will pass call-level `safetyHold` (crisis/support/minor).
  *
  * @module services/prosody-affect/incongruence-sensor
  */
 
-type AffectFusionState =
-  | 'masked_exhaustion'
-  | 'masked_distress'
-  | 'overwhelmed_congruent'
-  | 'energized_congruent'
-  | 'steady';
+import {
+  detectMismatch,
+  type MismatchResult,
+} from '../../intelligence/detectors/voice-mismatch.js';
+import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
 
 export interface ProsodyAffectInput {
   /** Pitch variance relative to caller baseline (1.0 = normal, < 0.65 = flat/drained, > 1.4 = tense). */
@@ -31,8 +32,10 @@ export interface ProsodyAffectInput {
   energyDbDelta: number;
   /** Transcript lexical sentiment valence in [-1, 1]. */
   lexicalValence: number;
-  /** Optional caller utterance text to check for classic minimizing phrases ("i'm fine", "all good"). */
+  /** Optional caller utterance text forwarded to `voice-mismatch.ts` (`detectMismatch`). */
   utteranceText?: string;
+  /** True when call-level crisis, support, or minor hold is active (suppresses surfacing directives). */
+  safetyHold?: boolean;
 }
 
 interface VoiceDeliveryTarget {
@@ -43,17 +46,15 @@ interface VoiceDeliveryTarget {
 }
 
 interface ProsodyAffectResult {
-  affectState: AffectFusionState;
+  mismatch: MismatchResult;
   acousticEnergy: number;
   acousticStress: number;
   incongruenceScore: number;
   maskingDetected: boolean;
+  safetySuppressed: boolean;
   recommendedVoiceDelivery: VoiceDeliveryTarget;
   fusionDirective: string;
 }
-
-const MASKING_PHRASE_RE =
-  /\b(i['’]?m\s+(totally\s+|completely\s+)?fine|all\s+good|no\s+worries|it['’]?s\s+fine|i['’]?m\s+okay|don['’]?t\s+worry\s+about\s+me)\b/i;
 
 function clamp(val: number, min: number, max: number): number {
   return Number.isFinite(val) ? Math.max(min, Math.min(max, val)) : min;
@@ -63,9 +64,77 @@ function round4(val: number): number {
   return Number(val.toFixed(4));
 }
 
+function buildVoiceEmotionFromProsody(
+  pitchVar: number,
+  speechRate: number,
+  sighs: number,
+  pauseRatio: number,
+  dbDelta: number,
+  depletionScore: number,
+  pressuredTension: number,
+  acousticStress: number,
+  acousticValence: number
+): VoiceEmotionResult {
+  const isAnxious = pressuredTension >= 0.45 || (acousticStress >= 0.55 && speechRate >= 1.15);
+  const isDrained = depletionScore >= 0.45;
+  const primary = isAnxious
+    ? 'anxious'
+    : isDrained
+      ? 'sad'
+      : acousticValence >= 0.35
+        ? 'happy'
+        : 'neutral';
+
+  const signalStrength = Math.max(depletionScore, pressuredTension, Math.abs(acousticValence));
+  const confidence = clamp(0.45 + 0.5 * signalStrength, 0.45, 0.95);
+  const arousal = clamp(
+    0.5 + 0.45 * pressuredTension - 0.45 * depletionScore + (acousticValence > 0.35 ? 0.2 : 0),
+    -1,
+    1
+  );
+
+  const paralinguisticEvents = Array.from({ length: sighs }, (_, idx) => ({
+    kind: 'sigh' as const,
+    confidence: 0.8,
+    timestampMs: idx * 500,
+    durationMs: 320,
+  }));
+
+  return {
+    primary,
+    confidence,
+    valence: acousticValence,
+    arousal,
+    dominance: clamp(0.5 - 0.35 * depletionScore, -1, 1),
+    stressLevel: acousticStress,
+    anxietyMarkers: isAnxious || sighs >= 2,
+    prosody: {
+      pitchMean: 150,
+      pitchVariance: pitchVar * 25,
+      pitchRange: pitchVar * 80,
+      pitchContour: pitchVar < 0.7 ? 'flat' : pitchVar > 1.3 ? 'rising' : 'dynamic',
+      energyMean: -20 + dbDelta,
+      energyVariance: 4,
+      energyPeaks: 2,
+      speechRate: speechRate * 4,
+      pauseDuration: pauseRatio * 350,
+      pauseFrequency: pauseRatio * 8,
+      jitter: 0.01,
+      shimmer: 0.03,
+      breathiness: clamp(0.2 + 0.12 * sighs, 0, 1),
+      paralinguisticEvents,
+      measuredVoiceQuality: true,
+      utteranceDuration: 3000,
+      speakingRatio: clamp(0.75 / Math.max(0.5, pauseRatio), 0.15, 0.95),
+    },
+    sampleCount: 1,
+    processingTimeMs: 0,
+  };
+}
+
 /**
- * Fuses live acoustic/paralinguistic cues with lexical valence to catch masked
- * exhaustion or distress and recommend prosodic delivery + restraint.
+ * Evaluates continuous acoustic-prosody deltas through `voice-mismatch.ts`
+ * and returns canonical mismatch classification + recommended pacing targets.
  */
 export function analyzeProsodyIncongruence(input: ProsodyAffectInput): ProsodyAffectResult {
   const pitchVar = clamp(input.pitchVarianceRatio, 0.1, 3);
@@ -101,72 +170,59 @@ export function analyzeProsodyIncongruence(input: ProsodyAffectInput): ProsodyAf
     0,
     1
   );
-
   const acousticValence = clamp(
     1 - 1.4 * Math.max(depletionScore, pressuredTension) - 0.3 * sighBurden,
     -1,
     1
   );
-  const hasMaskingPhrase =
-    typeof input.utteranceText === 'string' && MASKING_PHRASE_RE.test(input.utteranceText);
 
-  const positiveWordsVsHeavyVoice = clamp((lexicalVal - acousticValence) / 1.5, 0, 1);
+  const voiceEmotion = buildVoiceEmotionFromProsody(
+    pitchVar,
+    speechRate,
+    sighs,
+    pauseRatio,
+    dbDelta,
+    depletionScore,
+    pressuredTension,
+    acousticStress,
+    acousticValence
+  );
+  const lexicalEmotion = {
+    primary: lexicalVal >= 0.2 ? 'happy' : lexicalVal <= -0.25 ? 'sad' : 'neutral',
+    confidence: clamp(0.55 + 0.4 * Math.abs(lexicalVal), 0.55, 0.95),
+  };
+
+  const rawMismatch = detectMismatch(input.utteranceText ?? '', voiceEmotion, lexicalEmotion);
+  const safetySuppressed = input.safetyHold === true;
+  const mismatch: MismatchResult = safetySuppressed
+    ? { ...rawMismatch, shouldSurface: false, surfacePhrase: undefined }
+    : rawMismatch;
+
   const incongruenceScore = clamp(
-    positiveWordsVsHeavyVoice +
-      (hasMaskingPhrase && (depletionScore >= 0.45 || acousticStress >= 0.5) ? 0.22 : 0),
+    Math.max(mismatch.hasMismatch ? mismatch.confidence : 0, (lexicalVal - acousticValence) / 1.5),
     0,
     1
   );
-  const maskingDetected =
-    incongruenceScore >= 0.48 && (depletionScore >= 0.45 || acousticStress >= 0.5);
-
-  let affectState: AffectFusionState = 'steady';
-  if (maskingDetected && depletionScore >= pressuredTension) {
-    affectState = 'masked_exhaustion';
-  } else if (maskingDetected) {
-    affectState = 'masked_distress';
-  } else if (depletionScore >= 0.6 || acousticStress >= 0.65) {
-    affectState = 'overwhelmed_congruent';
-  } else if (acousticEnergy >= 0.72 && lexicalVal >= 0.25 && acousticStress <= 0.35) {
-    affectState = 'energized_congruent';
-  }
-
+  const maskingDetected = mismatch.hasMismatch;
   const triggerRestraint =
-    affectState === 'masked_exhaustion' ||
-    affectState === 'masked_distress' ||
-    affectState === 'overwhelmed_congruent';
+    safetySuppressed || maskingDetected || depletionScore >= 0.6 || acousticStress >= 0.65;
 
   const paceMultiplier = triggerRestraint
     ? 0.88
-    : affectState === 'energized_congruent'
+    : acousticEnergy >= 0.72 && lexicalVal >= 0.25
       ? 1.04
       : 0.98;
   const pausePaddingMs = triggerRestraint ? 320 : 120;
   const warmthBoost = triggerRestraint ? 0.85 : 0.45;
-
-  let fusionDirective: string;
-  if (affectState === 'masked_exhaustion') {
-    fusionDirective =
-      'Their words sound upbeat, but their voice sounds drained. Slow your pace, soften your tone, skip extra tasks, and gently check how their energy really feels.';
-  } else if (affectState === 'masked_distress') {
-    fusionDirective =
-      'Their voice carries tension underneath calm words. Give them breathing room, stay steady and warm, and ask one soft open question.';
-  } else if (affectState === 'overwhelmed_congruent') {
-    fusionDirective =
-      'Both words and voice show heavy load. Keep your reply short, calm, and protective of their bandwidth.';
-  } else if (affectState === 'energized_congruent') {
-    fusionDirective =
-      'Energy and tone are aligned and bright. Match their momentum cleanly and support forward motion.';
-  } else {
-    fusionDirective = 'Voice and words are aligned and steady. Keep delivery natural and grounded.';
-  }
+  const fusionDirective = safetySuppressed ? '' : mismatch.suggestedApproach;
 
   return {
-    affectState,
+    mismatch,
     acousticEnergy: round4(acousticEnergy),
     acousticStress: round4(acousticStress),
     incongruenceScore: round4(incongruenceScore),
     maskingDetected,
+    safetySuppressed,
     recommendedVoiceDelivery: {
       paceMultiplier,
       pausePaddingMs,

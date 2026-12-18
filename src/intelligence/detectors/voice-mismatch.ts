@@ -94,9 +94,12 @@ const NEUTRAL_EMOTIONS = ['neutral', 'curious', 'confused', 'bored'];
 // Common phrases used to mask true feelings
 const MASKING_PHRASES = [
   "i'm fine",
+  "i'm totally fine",
   "i'm okay",
   "i'm good",
   "i'm alright",
+  'all good',
+  'no worries',
   "it's fine",
   "it's okay",
   'no big deal',
