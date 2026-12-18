@@ -23,9 +23,14 @@ function makeReq(method: string, body: unknown): IncomingMessage {
 function makeRes(): { res: ServerResponse; status: () => number; body: () => unknown } {
   let code = 0;
   let text = '';
+  let sent = false;
   const res = {
+    get headersSent() {
+      return sent;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
+      sent = true;
       return res;
     },
     end(chunk?: string) {
@@ -180,5 +185,16 @@ describe('Frontier Wisdom HTTP routes (flag-off parity and live execution)', () 
     );
     expect(wisdomRes.status()).toBe(200);
     expect(wisdomRes.body()).toMatchObject({ success: true });
+  });
+
+  it('returns 400 when a literal JSON null body is posted with flag on', async () => {
+    process.env.FRONTIER_PROSPECTIVE_WISDOM = 'on';
+    const nullRes = makeRes();
+    await handleFrontierWisdomRoutes(
+      makeReq('POST', null),
+      nullRes.res,
+      '/api/frontier/wisdom/spread'
+    );
+    expect(nullRes.status()).toBe(400);
   });
 });
