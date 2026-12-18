@@ -1,10 +1,11 @@
 /**
- * deploy-worker.yml builds the Pub/Sub and outreach worker images on pull
- * requests and pushes whose files match its `paths:` filter. The filter used
- * to name five src files while the images COPY all of src/, the workspace
- * manifests, patches/ and .npmrc, so a change that broke an image could merge
- * without the build ever running. Every COPY source of every Dockerfile the
- * workflow builds must match one of its paths.
+ * deploy-worker.yml builds the Pub/Sub and outreach worker images on pushes to
+ * main whose files match its `paths:` filter. The filter used to name five src
+ * files while the images COPY all of src/, the workspace manifests, patches/ and
+ * .npmrc, so a change that broke an image could land without the build ever
+ * running. Every COPY source of every Dockerfile the workflow builds must match
+ * one of the push paths. Pull requests watch the same list minus the source
+ * trees: the recipes and dependency inputs still build before merge.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
@@ -52,9 +53,20 @@ describe('the worker image build runs whenever an image input changes', () => {
     expect(triggerPaths('push').length).toBeGreaterThan(5);
   });
 
-  it('pull requests and pushes watch the same paths', () => {
-    expect(triggerPaths('pull_request')).toEqual(triggerPaths('push'));
+  it('pull requests watch the push paths minus the source trees', () => {
+    const sourceTrees = ['src/**', 'design-system/**'];
+    expect(triggerPaths('push')).toEqual(expect.arrayContaining(sourceTrees));
+    expect(triggerPaths('pull_request')).toEqual(
+      triggerPaths('push').filter((g) => !sourceTrees.includes(g))
+    );
   });
+
+  it.each([...dockerfiles(), 'package.json', 'pnpm-lock.yaml', '.npmrc', 'patches/x.patch'])(
+    'a change to %s runs the build on a pull request',
+    (f) => {
+      expect(triggerPaths('pull_request').some((g) => matchesGlob(f, g))).toBe(true);
+    }
+  );
 
   it.each(sources)('a change to %s runs the build', (src) => {
     expect(triggerPaths('push').some((g) => matchesGlob(src, g))).toBe(true);
