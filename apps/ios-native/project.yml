@@ -209,6 +209,7 @@ targets:
       - path: LiveActivity
         excludes:
           - Info.plist
+          - "*.entitlements"
       - path: Shared
     dependencies:
       - package: FerniDesign
@@ -221,6 +222,11 @@ targets:
         FerniLivingCraft: $(IOS_LIVING_CRAFT)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: LiveActivity/FerniLive.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.sethdford.ferni
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.live
