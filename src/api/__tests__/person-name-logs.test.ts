@@ -108,8 +108,12 @@ describe('people the user names stay out of the API logs', () => {
     expectNothingSaid();
   });
 
-  it('twilio routes: a pending call registered for a named recipient', () => {
-    registerPendingCall('CA-test-1', { recipientName: NAME, personaId: 'ferni', purpose: 'intro' });
+  it('twilio routes: a pending call registered for a named recipient', async () => {
+    await registerPendingCall('CA-test-1', {
+      recipientName: NAME,
+      personaId: 'ferni',
+      purpose: 'intro',
+    });
     expect(h.calls.find((c) => c.msg === 'Registered pending call')?.fields).toMatchObject({
       callSid: 'CA-test-1',
     });
