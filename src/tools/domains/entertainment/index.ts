@@ -21,7 +21,6 @@ import { createMusicTools } from './music.js';
 import { createSpotifyTools } from './spotify.js';
 
 import { appleMusicTools } from './apple-music-tools.js';
-
 import { spotifyConnectTools } from './spotify-connect.js';
 
 import { createSonosMusicTools } from './sonos-music.js';
@@ -65,6 +64,7 @@ import { z } from 'zod';
 import { llm } from '@livekit/agents';
 import { getMusicPlayer } from '../../../audio/index.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { failure } from '../../utils/tool-wrapper.js';
 
 /**
  * Create a proper musicControl tool that dispatches based on action.
@@ -183,7 +183,7 @@ function createMusicControlTool(legacyTools: ReturnType<typeof createMusicTools>
         }
       } catch (error) {
         log.error({ action, error: String(error) }, '🎵 TOOL: musicControl ERROR');
-        return `Hmm, couldn't ${action} the music right now. Let me try again?`;
+        return failure(`Couldn't ${action} the music, so nothing changed.`, 'NOT_DONE');
       }
     },
   });
@@ -230,13 +230,13 @@ function createMusicInfoTool(legacyTools: ReturnType<typeof createMusicTools>) {
             { mood: moodText },
             {} as Parameters<typeof legacyTools.suggestMusic.execute>[1]
           );
-          return result;
+          return result || failure('No music suggestions came back.', 'EMPTY');
         }
 
         return "Let me check what's playing for you.";
       } catch (error) {
         log.error({ action, error: String(error) }, '🎵 TOOL: musicInfo ERROR');
-        return "Couldn't get that info right now. What else can I help with?";
+        return failure("Couldn't read the music player, so there's no answer.", 'UNAVAILABLE');
       }
     },
   });
@@ -481,9 +481,9 @@ const entertainmentTools: ToolDefinition[] = [];
 try {
   const unifiedTools = getUnifiedMusicToolDefinitions();
   entertainmentTools.push(...unifiedTools);
-  log.info({ count: unifiedTools.length, ids: unifiedTools.map((t) => t.id) }, '🎵 [DIAG] Unified music tools loaded');
+  log.info({ ids: unifiedTools.map((t) => t.id) }, '🎵 [DIAG] Unified music tools loaded');
 } catch (err) {
-  log.error({ error: String(err) }, '🚨 CRITICAL: Failed to load unified music tools (playMusic, etc.)');
+  log.error({ error: String(err) }, '🚨 CRITICAL: Failed to load unified music tools');
   process.stderr.write(`\n🚨 CRITICAL: Unified music tools failed to load: ${err}\n`);
 }
 
