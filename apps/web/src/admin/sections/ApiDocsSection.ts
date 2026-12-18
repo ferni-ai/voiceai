@@ -445,9 +445,9 @@ function getApiCategories(): ApiCategory[] {
       icon: ICON_USER,
       endpoints: [
         { method: 'GET', path: '/api/relationship/progress', description: 'Get relationship progress', auth: 'user' },
-        { method: 'GET', path: '/api/habits', description: 'Get user habits', auth: 'user' },
+        { method: 'GET', path: '/api/habits', description: 'Get personal habits', auth: 'user' },
         { method: 'POST', path: '/api/habits', description: 'Create habit', auth: 'user' },
-        { method: 'GET', path: '/api/rituals', description: 'Get user rituals', auth: 'user' },
+        { method: 'GET', path: '/api/rituals', description: 'Get personal rituals', auth: 'user' },
         { method: 'POST', path: '/api/rituals/:id/complete', description: 'Complete ritual', auth: 'user' },
       ],
     },

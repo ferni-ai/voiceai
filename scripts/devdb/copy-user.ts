@@ -162,6 +162,8 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
     'consent-gated prod life-outcome and cohort-attribution ledger (LIFE_OUTCOME_LEDGER): stays in prod',
   brief_item_ledger:
     'per-env morning-brief surfacing backoff ledger (store, refHash, count, time; no text); dev tracks its own sends',
+  frontier_cognitive:
+    'derived Frontier 2027 cognitive beliefs, playbooks, and reminders (FRONTIER_COGNITIVE_LOOP): dev builds its own',
   family_checkin_schedules: SCHEDULING,
   meeting_followup_tasks: SCHEDULING,
   family_checkin_calls: `${OTHERS}: family members' phones`,
@@ -209,6 +211,8 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
   owner_reports:
     "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
+  keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
+  becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 
 /**

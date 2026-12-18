@@ -54,6 +54,22 @@ public struct FerniAPI: Sendable {
         return try accept(retryData, retryStatus)
     }
 
+    /// Public endpoint request: attaches `Authorization: Bearer` when a token is available,
+    /// without failing when signed out (e.g. `GET /api/capabilities`).
+    public func publicData(
+        _ path: String,
+        method: String = "GET",
+        query: [URLQueryItem] = [],
+        timeout: TimeInterval = 15
+    ) async throws -> Data {
+        var request = try makeRequest(path, method: method, query: query, body: nil, timeout: timeout)
+        if let token = await idToken(false) {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, status) = try await perform(request)
+        return try accept(data, status)
+    }
+
     private func makeRequest(
         _ path: String, method: String, query: [URLQueryItem], body: (any Encodable & Sendable)?,
         timeout: TimeInterval
