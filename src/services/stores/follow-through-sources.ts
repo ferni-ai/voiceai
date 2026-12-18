@@ -109,7 +109,7 @@ async function openTasks(
   const data = user?.productivityData as { tasks?: unknown } | undefined;
   const tasks: unknown[] = Array.isArray(data?.tasks) ? data.tasks : [];
   return tasks.flatMap((t) => {
-    if (!t || typeof t !== 'object') return [];
+    if (t === null || typeof t !== 'object') return [];
     const task = t as Record<string, unknown>;
     const text = typeof task.title === 'string' ? task.title.trim() : '';
     const open = task.status === 'pending' || task.status === 'in_progress';
