@@ -1,0 +1,38 @@
+{
+  "exported": [
+    "GIVEN",
+    "GivenNumber",
+    "OwnerContact",
+    "SaveOutcome",
+    "askAboutNumber",
+    "oneNumber",
+    "ownerRefKey",
+    "rememberOnYes",
+    "resolveOwnerContact",
+    "savableNumber"
+  ],
+  "screened": [
+    "GIVEN",
+    "GivenNumber",
+    "OwnerContact",
+    "SaveOutcome",
+    "askAboutNumber",
+    "oneNumber",
+    "ownerRefKey",
+    "rememberOnYes",
+    "resolveOwnerContact",
+    "savableNumber"
+  ],
+  "previouslyScreened": [
+    "GIVEN",
+    "GivenNumber",
+    "OwnerContact",
+    "SaveOutcome",
+    "askAboutNumber",
+    "oneNumber",
+    "ownerRefKey",
+    "rememberOnYes",
+    "resolveOwnerContact",
+    "savableNumber"
+  ]
+}

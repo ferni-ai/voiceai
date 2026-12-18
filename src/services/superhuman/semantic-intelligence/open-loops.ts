@@ -17,7 +17,7 @@ import { createInsight } from './insight-broker.js';
 import { onCoachingInsightChange } from '../../data-layer/hooks/coaching-hooks.js';
 
 import { expireStoredLoop, isLoopLive, shouldExpireLoop } from './open-loop-expiry.js';
-import { sameLoop } from './open-loop-text.js';
+import { oneLoopPerWording, sameLoop } from './open-loop-text.js';
 import { rememberedLoops } from './remembered-loops.js';
 const log = createLogger({ module: 'open-loops' });
 
@@ -171,17 +171,17 @@ export async function createOpenLoop(
 export async function getLoopsReadyForFollowUp(userId: string): Promise<OpenLoop[]> {
   const loops = await rememberedLoops(userId, await loadOpenLoops(userId));
   const now = new Date();
-
-  return loops
-    .filter((loop) => {
-      if (loop.status !== 'open') return false;
-      if (now < loop.followUpAfter) return false;
-      if (now > loop.followUpBefore) return false;
-      if (loop.followUpCount >= CONFIG.MAX_FOLLOW_UPS) return false;
-
-      return true;
-    })
-    .sort((a, b) => b.priority - a.priority);
+  return oneLoopPerWording(
+    loops
+      .filter(
+        (l) =>
+          l.status === 'open' &&
+          now >= l.followUpAfter &&
+          now <= l.followUpBefore &&
+          l.followUpCount < CONFIG.MAX_FOLLOW_UPS
+      )
+      .sort((a, b) => b.priority - a.priority)
+  );
 }
 
 /**
@@ -500,7 +500,7 @@ function generateFollowUpText(loop: OpenLoop): string | null {
 // PERSISTENCE
 // ============================================================================
 
-async function loadOpenLoops(userId: string): Promise<OpenLoop[]> {
+export async function loadOpenLoops(userId: string): Promise<OpenLoop[]> {
   const cached = loopCache.get(userId);
   if (cached) return cached;
 
@@ -545,7 +545,7 @@ async function loadOpenLoops(userId: string): Promise<OpenLoop[]> {
   }
 }
 
-async function saveOpenLoop(userId: string, loop: OpenLoop): Promise<void> {
+export async function saveOpenLoop(userId: string, loop: OpenLoop): Promise<void> {
   const db = getFirestoreDb();
   if (!db) return;
 

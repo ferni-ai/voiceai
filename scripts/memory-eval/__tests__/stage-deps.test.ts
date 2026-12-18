@@ -7,12 +7,20 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { depsOf } from '../stage-deps.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getExtractionModel } from '../../../src/config/gemini-config.js';
+import { callLLM } from '../../../src/services/llm-utils.js';
+import { depsOf, flag, providerOf } from '../stage-deps.js';
+import { TRAP, bounded, offlineEnv } from './offline-run.js';
+
+// The live provider's one model call; no row here reaches the network.
+vi.mock('../../../src/services/llm-utils.js', async (original) => ({
+  ...(await original<object>()),
+  callLLM: vi.fn(),
+}));
+afterEach(() => vi.mocked(callLLM).mockReset());
 
 const DIR = join(import.meta.dirname, '..');
-// spawnSync blocks the worker, so vitest's own timeout can't stop a hung CLI: SIGKILL at 60 s.
-const bounded = { timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' } as const;
 
 const CASES = {
   runDate: '2026-04-01',
@@ -65,39 +73,6 @@ writeFileSync(process.env.MEMEVAL_REPLIES, JSON.stringify(replies));
 process.exit();
 `;
 
-/**
- * Refuses every network connection and lookup, and says on exit how many were tried. A connect to
- * a local socket file (tsx's own IPC between its processes) is not the network and goes through.
- */
-const TRAP = `data:text/javascript,${encodeURIComponent(`
-import net from 'node:net';
-import dns from 'node:dns';
-let tries = 0;
-const refuse = () => { tries += 1; throw new Error('no network in an offline run'); };
-const connect = net.Socket.prototype.connect;
-net.Socket.prototype.connect = function (...args) {
-  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
-  const path = typeof first === 'string' && Number.isNaN(Number(first)) ? first : first?.path;
-  return path ? connect.apply(this, args) : refuse();
-};
-dns.lookup = refuse;
-dns.promises.lookup = refuse;
-process.on('exit', () => process.stderr.write('network tries: ' + tries + '\\n'));
-`)}`;
-
-/** The environment of a run with no model credentials and supersession unset. */
-function offlineEnv(over: Record<string, string>): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...over };
-  for (const key of [
-    'OPENAI_API_KEY',
-    'GOOGLE_CLOUD_PROJECT',
-    'USE_VERTEX_AI',
-    'FACT_SUPERSESSION',
-  ])
-    delete env[key];
-  return env;
-}
-
 describe('depsOf', () => {
   it('wires supersession only when FACT_SUPERSESSION is on in the env it is given', () => {
     const model = () => Promise.resolve(null);
@@ -140,7 +115,7 @@ describe('pnpm eval:memory with recorded replies', () => {
     );
     expect(run.status, run.stderr).toBe(0);
     expect(run.stderr).toContain('network tries: 0');
-    expect(run.stderr).not.toContain('no recorded reply');
+    expect(run.stderr).not.toContain('got no reply');
     const lines = run.stdout
       .split('\n')
       .filter((l) => l.startsWith('{'))
@@ -156,5 +131,67 @@ describe('pnpm eval:memory with recorded replies', () => {
     expect(lines[0]).toMatchObject({ stage: 'extraction', written: 1, precision: 1 });
     expect(lines[1]).toMatchObject({ stage: 'update', supersession: 'off' });
     expect(lines[2]).toMatchObject({ stage: 'recall', arm: 'ours', questions: 1, correct: 1 });
+
+    // With no recorded replies at all, every model call goes unanswered: the run is incomplete.
+    const empty = join(tmp, 'empty.json');
+    writeFileSync(empty, '{}');
+    const incomplete = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', join(DIR, 'stages.ts'), '--cases', cases, '--replies', empty],
+      { env, ...bounded }
+    );
+    expect(incomplete.status, incomplete.stderr).toBe(1);
+    expect(incomplete.stderr).toMatch(/\d+ model calls got no reply: the run is incomplete/);
   }, 150_000);
+});
+
+describe('flag', () => {
+  it('gives the one value after a flag, and refuses a flag given twice rather than pick one', () => {
+    expect(flag(['--budget', '500'], '--budget')).toBe('500');
+    expect(flag([], '--budget')).toBeUndefined();
+    expect(() => flag(['--budget', '500', '--budget', '900'], '--budget')).toThrow(
+      'pass --budget once'
+    );
+    expect(() => providerOf(['--replies', 'a.json', '--replies', 'b.json'], {})).toThrow(
+      'pass --replies once'
+    );
+  });
+});
+
+describe('providerOf', () => {
+  const vertex: NodeJS.ProcessEnv = { GOOGLE_CLOUD_PROJECT: 'demo-project' };
+
+  it('gives the stub with no flag, recorded replies with --replies, and refuses both live and recorded', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'memeval-provider-'));
+    const replies = join(tmp, 'replies.json');
+    writeFileSync(replies, '{}');
+    expect(providerOf([], vertex).source).toBe('stub');
+    expect(providerOf(['--replies', replies], vertex).source).toBe('recorded');
+    expect(() => providerOf(['--live', '--replies', replies], vertex)).toThrow(
+      'pass one of --live or --replies'
+    );
+    expect(callLLM).not.toHaveBeenCalled();
+  });
+
+  it('refuses a live run that could reach a model off Vertex AI, before any call', () => {
+    expect(() => providerOf(['--live'], { ...vertex, OPENAI_API_KEY: 'sk-x' })).toThrow(
+      /refusing to run/
+    );
+    expect(() => providerOf(['--live'], {})).toThrow(/GOOGLE_CLOUD_PROJECT is unset/);
+    expect(callLLM).not.toHaveBeenCalled();
+  });
+
+  it('answers a live run at temperature 0, names its model, and counts calls with no reply', async () => {
+    vi.mocked(callLLM).mockResolvedValueOnce('a reply').mockResolvedValueOnce(null);
+    const live = providerOf(['--live'], vertex);
+    expect(live).toMatchObject({ source: 'live', modelId: getExtractionModel() });
+    expect(await live.model('first prompt')).toBe('a reply');
+    expect(live.unrecorded()).toBe(0);
+    expect(await live.model('second prompt')).toBeNull();
+    expect(live.unrecorded()).toBe(1);
+    expect(vi.mocked(callLLM).mock.calls[0]).toEqual([
+      'first prompt',
+      expect.objectContaining({ temperature: 0 }),
+    ]);
+  });
 });

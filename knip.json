@@ -49,10 +49,8 @@
     // R8: code-owned files whose exports only the R8 builders above, or tests, still use.
     // Remove with R8, by 2026-11-19.
     "src/intelligence/context-builders/coaching/scientific-coaching.ts": ["exports"],
-    "src/intelligence/context-builders/intelligence/predictive-context.ts": ["exports"],
     "src/intelligence/context-builders/relationship/arc/first-meeting-magic.ts": ["exports"],
     "src/intelligence/context-builders/safety/honesty-guardrail.ts": ["exports", "types"],
-    "src/personality/emotional-data-shape.ts": ["exports"],
     "src/services/principal-alignment/agent-transparency.ts": ["exports"],
     "src/services/principal-alignment/human-referral.ts": ["exports"],
     "src/services/principal-alignment/index.ts": ["exports", "types"],
@@ -96,11 +94,52 @@
     "src/services/coach-media/feedback.ts": ["exports"],
     "src/services/contacts/outreach-nudges.ts": ["exports"],
     "src/services/superhuman/commitment-checkin-cooldown.ts": ["exports"],
-    "src/types/user-profile.ts": ["types"],
     "src/utils/cognitive-metrics.ts": ["exports"],
     // The one owner-keyed write-hold check, built before its caller: only its tests call
     // writeHold until the held-write guard does. Remove this entry in that PR.
-    "src/utils/write-hold.ts": ["exports", "types"]
+    "src/utils/write-hold.ts": ["exports", "types"],
+    // #3682 Wave 2 staged ontology core public API (PR 2.1 + PR 2.3): shared IDs/primitives,
+    // entity hygiene, concept lattice, and evolution surface consumed by stacked Wave 2/3/4
+    // wiring PRs. Remove these entries once Wave 2/3 live callers are wired.
+    "src/memory/ontology/index.ts": ["exports", "types"],
+    "src/memory/ontology/domain/ids.ts": ["exports", "types"],
+    "src/memory/ontology/domain/primitives.ts": ["exports", "types"],
+    "src/memory/ontology/domain/entity.ts": ["exports", "types"],
+    "src/memory/ontology/domain/entity-hygiene.ts": ["exports", "types"],
+    "src/memory/ontology/domain/concept-schema.ts": ["exports"],
+    "src/memory/ontology/domain/concept-lattice.ts": ["exports"],
+    "src/memory/ontology/domain/core-seed-concepts.ts": ["exports"],
+    "src/memory/ontology/use-cases/entity-writer.ts": ["exports", "types"],
+    "src/memory/ontology/use-cases/concept-promotion.ts": ["exports"],
+    "src/memory/ontology/use-cases/concept-merge-split.ts": ["exports"],
+    "src/memory/ontology/adapters/firestore/entity-store.ts": ["exports"],
+    // Wave S2 PR S2.4 registers voice-trace-context into safe-logger via a dependency-free
+    // callback before PR S2.2/S2.3 wire voice-trace-context into production entry points.
+    // Remove this entry once PR S2.2/S2.3 land.
+    "src/utils/logger-trace-context.ts": ["exports"],
+    // Wave S2 distributed tracing primitives (PR S2.1 + S2.2): remaining helpers/types are
+    // consumed by unit tests and upcoming Wave S2.3 (client W3C traceparent) / S2.4 (tool &
+    // memory spans). Tighten once S2.4 lands.
+    "src/observability/tracing/otlp-exporter.ts": ["exports", "types"],
+    "src/observability/tracing/otlp-serializer.ts": ["exports"],
+    "src/observability/tracing/pipeline-span-stitcher.ts": ["exports", "types"],
+    "src/observability/tracing/span-attributes.ts": ["exports"],
+    "src/observability/tracing/voice-span-recorder.ts": ["exports", "types"],
+    "src/observability/tracing/voice-trace-context.ts": ["exports", "types"],
+    // #3682 Wave 2 staged ontology graph/prediction public API (PR 2.2): consumed by stacked
+    // Wave 2 wiring PRs. Remove these entries once Wave 2 live callers are wired.
+    "src/memory/ontology/domain/hyperedge.ts": ["exports", "types"],
+    "src/memory/ontology/domain/relationship.ts": ["exports", "types"],
+    "src/memory/ontology/domain/topic.ts": ["exports"],
+    "src/memory/ontology/domain/prediction.ts": ["exports", "types"],
+    "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
+    "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],
+    "src/memory/ontology/adapters/firestore/graph-store.ts": ["exports"],
+    "src/memory/ontology/adapters/firestore/prediction-store.ts": ["exports"],
+    // #4916 Horizon Life-Outcome Ledger: remaining constants/types/helpers are covered by unit
+    // tests and staged for stepped-wedge attribution & passive HealthKit/Oura/Plaid sync callers.
+    "src/services/outcomes/life-outcome-ledger.ts": ["exports", "types"],
+    "src/services/outcomes/outcome-micro-checkin.ts": ["exports", "types"]
   },
   "ignoreDependencies": [".*"],
   "ignoreBinaries": [".*"],

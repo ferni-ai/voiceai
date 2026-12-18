@@ -7,7 +7,7 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { lengthsOf } from '../../../utils/log-lengths.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { isFerniSpelling, nameCaptureStrict, rejectsAsName } from '../../../utils/caller-name.js';
 import { accountNameHeld, callOnlyNote } from '../../../utils/guest-names-owner.js';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { SessionServices } from '../../../services/types.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-import { callMeVocativeEnabled, rememberNameConfirmed } from './remember-name.js';
+import { nameNeedsYes, rememberNameConfirmed } from './remember-name.js';
 // ============================================================================
 // TYPE DEFINITIONS
 // ============================================================================
@@ -61,8 +61,8 @@ export function createConversationTools() {
           ),
       }),
       execute: async ({ name }, { ctx }) => {
-        // CALL_ME_VOCATIVE=on: ask before saving a name (remember-name.ts); else as below
-        if (callMeVocativeEnabled()) return rememberNameConfirmed(name, ctx.userData, ctx.session);
+        // CALL_ME_VOCATIVE or NAME_SAVE_NEEDS_YES on: ask before saving a name (remember-name.ts)
+        if (nameNeedsYes()) return rememberNameConfirmed(name, ctx.userData, ctx.session);
         const personaNames = new Set(
           'ferni|maya|peter|alex|jordan|nayan|santos|chen|taylor|john|patel|maya santos|alex chen|jordan taylor|peter john|nayan patel'.split(
             '|'
@@ -416,7 +416,7 @@ export function createConversationTools() {
         const personaId = userData.services?.personaId;
 
         getLogger().warn(
-          { reason, ...lengthsOf({ briefNote }), userId, personaId },
+          { reason, ...lengthsOf({ briefNote: briefNote ?? '' }), userId, personaId },
           '🛑 Agent-initiated graceful exit'
         );
 
@@ -729,7 +729,7 @@ export function createConversationTools() {
         reason: z.string().optional().describe("Why they're interested, if mentioned"),
       }),
       execute: async ({ topic, reason }, { ctx }) => {
-        getLogger().info(lengthsOf({ topic, reason }), 'Noting interest');
+        getLogger().info(lengthsOf({ topic, reason: reason ?? '' }), 'Noting interest');
         const userData = ctx.userData as UserData;
         if (!userData.topics) {
           userData.topics = [];

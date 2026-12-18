@@ -12,10 +12,33 @@ import { createLogger } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
 import { sendJSON } from './helpers.js';
 import { ensureFinOpsSettings, handleFinOpsSettingsSave } from './finops-settings-routes.js';
+import { readFinOpsSummaryFromBq } from '../services/analytics/bq-admin-reader.js';
 import { finops } from '../services/observability/finops.js';
 import { FinOpsSettingsUnavailableError } from '../services/observability/finops-settings/index.js';
 
 const log = createLogger({ module: 'FinOpsRoutes' });
+
+async function enrichSnapshotWithBigQuery(snapshot: ReturnType<typeof finops.getSnapshot>) {
+  if (snapshot.costThisMonth > 0 || snapshot.costLast24h > 0) return snapshot;
+  const bq = await readFinOpsSummaryFromBq(30);
+  if (!bq) return snapshot;
+  return {
+    ...snapshot,
+    costLast24h: bq.todayCost,
+    costThisMonth: bq.monthCost,
+    projectedMonthCost: Math.round((bq.monthCost / Math.max(1, bq.windowDays)) * 30 * 100) / 100,
+    avgCostPerConversation: bq.avgCostPerConversation,
+    costByService: {
+      ...snapshot.costByService,
+      llm: bq.llmCost,
+      tts: bq.ttsCost,
+      stt: bq.sttCost,
+      livekit: bq.livekitCost,
+    },
+    dataSource: 'bigquery' as const,
+    bigquerySummary: bq,
+  };
+}
 
 // ============================================================================
 // ROUTE HANDLER
@@ -50,8 +73,7 @@ export async function handleFinOpsRoutes(
 
     // GET /api/finops/snapshot
     if (pathname === '/api/finops/snapshot' && req.method === 'GET') {
-      const snapshot = finops.getSnapshot();
-      sendJSON(res, snapshot);
+      sendJSON(res, await enrichSnapshotWithBigQuery(finops.getSnapshot()));
       return true;
     }
 

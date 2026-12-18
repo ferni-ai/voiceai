@@ -10,6 +10,7 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { keepRemembered } from '../recall/forget-every-reader.js';
 import { resolvePerson } from './entity-resolver.js';
+import { attributePhone } from './person-phone.js';
 import { createMention, recordMention, hasEntityStore } from './storage.js';
 import { extractFacts, extractTopics } from './capture-extraction.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
@@ -411,41 +412,35 @@ export async function captureMultiplePeople(
 // ============================================================================
 
 /**
- * Find a contact for telephony (call/text)
- *
- * This replaces the fragmented contact lookup used by telephony tools.
+ * A contact to call or text: the saved contact.phone only. `captured` also takes a number from
+ * conversation (attributes.phone) when none is saved; telephony asks last (savedThenCaptured).
  */
 export async function findContactForTelephony(
   userId: string,
-  query: string
+  query: string,
+  { captured = false }: { captured?: boolean } = {}
 ): Promise<{
   name: string;
   phone: string;
   relationship?: string;
 } | null> {
-  if (!isEntityStoreReady()) {
-    // Fall back to legacy lookup
-    return null;
-  }
+  if (!isEntityStoreReady()) return null; // the caller falls back to the legacy lookup
 
   const { findEntityByAlias, searchEntities } = await import('./storage.js');
 
-  // Try exact match first
   let entity = await findEntityByAlias(userId, query, 'person');
 
-  // Try search if exact match fails
   if (!entity) {
     const results = await searchEntities(userId, query, { types: ['person'], limit: 1 });
     entity = results[0] || null;
   }
 
-  if (!entity || !entity.contact?.phone) {
-    return null;
-  }
+  const phone = entity?.contact?.phone || (captured ? attributePhone(entity?.attributes) : '');
+  if (!entity || !phone) return null;
 
   return {
     name: entity.canonicalName,
-    phone: entity.contact.phone,
+    phone,
     relationship: entity.specificRelation,
   };
 }

@@ -45,9 +45,9 @@ The voice agent uses a **clean architecture** with the following layers:
 - **`core/`** - Core abstractions (Result type, Pipeline, Errors)
 - **`adapters/`** - External service adapters (LiveKit, Cartesia TTS)
 - **`orchestrator/`** - Session orchestration and pipeline steps
-- **`worker.ts`** - Unified GCE-optimized worker entry point
+- **`worker.ts`** - Unified worker entry point
 
-See `docs/architecture/GCE-CLEAN-ARCHITECTURE.md` for details.
+See `ARCHITECTURE.md` and `docs/runbooks/deploy.md` for details.
 
 ## 🚀 Quick Start
 
@@ -316,6 +316,7 @@ pnpm vitest run -u
 
 ## 📚 Related Documentation
 
-- [GCE-CLEAN-ARCHITECTURE.md](../../docs/architecture/GCE-CLEAN-ARCHITECTURE.md) - Architecture overview
+- [ARCHITECTURE.md](../../../ARCHITECTURE.md) - Architecture overview
+- [deploy.md](../../../docs/runbooks/deploy.md) - LiveKit Cloud deployment runbook
 - [voice-agent-entry.ts](../voice-agent-entry.ts) - Session entry handlers
 - [worker.ts](../worker.ts) - Unified worker entry point

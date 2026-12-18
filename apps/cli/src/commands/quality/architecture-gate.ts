@@ -23,6 +23,8 @@ import { dirname, join, relative, resolve } from 'path';
 import ts from 'typescript';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { CONTEXTS, LAYER_MAP, type Context, type Layer } from './architecture-layers.js';
+import { formatRemediationHint } from './architecture-remediation.js';
+import { actionGateBypassGate } from './action-gate-bypass.js';
 import { kernelDuplicateGate } from './kernel-duplicates.js';
 import { basePathOf, diffAgainstBase, listAtBase, readAtBase, resolveBase, type BaseDiff } from './merge-base.js';
 
@@ -344,15 +346,6 @@ export function enforcement(added: Violation[], today: string): { errors: Violat
   return { errors: added.filter((v) => !warnOnly(v)), warnings: added.filter(warnOnly) };
 }
 
-const HINT: Record<string, string> = {
-  upward: 'move the code down a layer, or have the caller pass it in',
-  'core-to-platform': 'depend on a port (interface) in L2/L3 and let L4 hand in the adapter',
-  'context-internal': "import the other context's index.ts, or publish a domain event",
-  'orchestration-internal': "import the context's index.ts (export what you need there), or ask it through a published query",
-  cycle: 'import siblings directly instead of the barrel, or invert one edge',
-  vendor: 'depend on a port (interface) in L2/L3 and have an L1 adapter implement it (#1673)',
-};
-
 /** Markdown scoreboard: unique violating edges per layer pair and per context, cycles, unassigned. */
 export function scoreboard(files: string[], edges: Edge[], violations: Violation[], map = LAYER_MAP): string {
   const place = (f: string): Placement | null => placementOf(f, map);
@@ -406,6 +399,7 @@ function main(args: string[]): void {
   say(`${board}\n\nScanned ${graph.files.length} files, ${graph.edges.length} imports in ${Date.now() - started} ms.`);
   const isKernel = (f: string): boolean => placementOf(f)?.layer === 'L2';
   const kernelFailed = kernelDuplicateGate(root, graph.files, isKernel, args, say);
+  const bypassFailed = actionGateBypassGate(root, graph.files, args, say);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Architecture gate\n\n${board}\n`);
 
   const base = resolveBase(root);
@@ -416,8 +410,7 @@ function main(args: string[]): void {
   // The committed baseline is a scoreboard: --update lowers it; it never blocks.
   const scored = existsSync(BASELINE) ? compare(JSON.parse(readFileSync(BASELINE, 'utf8')) as Baseline, now) : null;
   if (scored && args.includes('--update')) writeFileSync(BASELINE, JSON.stringify(scored.lowered, null, 1) + '\n');
-  const fixFor = (v: Violation): string =>
-    v.rule.endsWith('orchestration-internal') ? orchestrationHint(v.to, root) : (HINT[v.rule.replace('type-', '')] ?? '');
+  const fixFor = (v: Violation): string => formatRemediationHint(v, root);
   const today = new Date().toISOString().slice(0, 10);
   const { errors, warnings } = enforcement(added, today);
   if (warnings.length > 0) {
@@ -436,7 +429,7 @@ function main(args: string[]): void {
     say('\nLayer map: apps/cli/src/commands/quality/architecture-layers.ts (owners review changes to it).');
     process.exit(1);
   }
-  if (kernelFailed) process.exit(1);
+  if (kernelFailed || bypassFailed) process.exit(1);
   const updated = args.includes('--update') && scored ? ` ${scored.fixed} fixed edge(s) removed from the scoreboard.` : '';
   say(`\n✅ No architecture violations added${warnings.length > 0 ? ' (warnings above)' : ''}.${updated}`);
 }

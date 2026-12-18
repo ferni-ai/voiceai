@@ -23,6 +23,7 @@
  */
 
 import { commitmentsShown } from './commitment-forget.js';
+import { entityKind, entityName, readEntities } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from './firestore-utils.js';
 import type { UserProfile } from '../../types/user-profile.js';
@@ -394,40 +395,25 @@ export async function buildUnifiedUserKnowledge(
     // ========================================================================
     if (opts.includeDynamicMemory) {
       try {
-        // Entities
-        const entitiesSnap = await db
-          .collection('bogle_users')
-          .doc(userId)
-          .collection('dynamic_entities')
-          .orderBy('lastSeenAt', 'desc')
-          .limit(20)
-          .get();
-
-        if (!entitiesSnap.empty) {
-          sources.push('dynamic_entities');
-
-          for (const doc of entitiesSnap.docs) {
-            const entity = doc.data();
-            if (entity.type === 'person') {
-              const existingPerson = knowledge.people.find(
-                (p) => p.name.toLowerCase() === entity.value.toLowerCase()
-              );
-              if (!existingPerson) {
-                knowledge.people.push({
-                  name: entity.value,
-                  relationship: entity.context || 'mentioned',
-                  lastMentioned: entity.lastSeenAt?.toDate?.()?.toISOString(),
-                  importance: entity.frequency > 3 ? 'high' : 'medium',
-                });
-              }
-            }
-          }
+        // Entities, newest first, by the fields the writer stores (memory/dynamic/entity-docs.ts)
+        const userRef = db.collection('bogle_users').doc(userId);
+        const entities = await readEntities(userRef.collection('dynamic_entities'), 20);
+        if (entities.length > 0) sources.push('dynamic_entities');
+        for (const doc of entities) {
+          const entity = doc.data();
+          const name = entityName(entity);
+          if (!name || entityKind(entity.type) !== 'person') continue;
+          if (knowledge.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) continue;
+          knowledge.people.push({
+            name,
+            relationship: 'mentioned',
+            lastMentioned: typeof entity.extractedAt === 'string' ? entity.extractedAt : undefined,
+            importance: 'medium',
+          });
         }
 
         // Facts
-        const factsSnap = await db
-          .collection('bogle_users')
-          .doc(userId)
+        const factsSnap = await userRef
           .collection('dynamic_facts')
           .orderBy('extractedAt', 'desc')
           .limit(20)
@@ -439,27 +425,17 @@ export async function buildUnifiedUserKnowledge(
         }
 
         // Relationships
-        const relSnap = await db
-          .collection('bogle_users')
-          .doc(userId)
-          .collection('dynamic_relationships')
-          .limit(30)
-          .get();
+        const relSnap = await userRef.collection('dynamic_relationships').limit(30).get();
 
         if (!relSnap.empty) {
           sources.push('dynamic_relationships');
 
+          // The writer stores source, target and type (extraction-firestore-docs.ts).
           for (const doc of relSnap.docs) {
             const rel = doc.data();
-            if (rel.sourceType === 'person' || rel.targetType === 'person') {
-              const personName = rel.sourceType === 'person' ? rel.source : rel.target;
-              const existingPerson = knowledge.people.find(
-                (p) => p.name.toLowerCase() === personName.toLowerCase()
-              );
-              if (existingPerson && rel.relationship) {
-                existingPerson.relationship = rel.relationship;
-              }
-            }
+            const ends = [rel.source, rel.target].map((n) => String(n ?? '').toLowerCase());
+            const person = knowledge.people.find((p) => ends.includes(p.name.toLowerCase()));
+            if (person && typeof rel.type === 'string' && rel.type) person.relationship = rel.type;
           }
         }
       } catch (e) {
