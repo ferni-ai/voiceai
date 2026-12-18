@@ -26,11 +26,13 @@ export function rustBreathValleyBackchannelOn(env: Env = process.env): boolean {
 
 const BREATH_VALLEY_LIMITS = {
   minVoicedBeforeBcMs: 1800,
-  valleyMinSilenceMs: 140,
-  valleyMaxSilenceMs: 320,
+  valleyMinSilenceMs: 160,
+  valleyMaxSilenceMs: 280,
   cooldownMs: 7500,
   tokenDedupeMs: 60_000,
-  resumeAbortGuardMs: 80,
+  resumeAbortGuardMs: 100,
+  postFireAbortGuardMs: 320,
+  vapShiftBlockProb: 0.55,
   maxEnergyTrendDbPerS: -2.5,
 } as const;
 
@@ -68,6 +70,7 @@ export class BreathValleyBackchannelArbiter {
   private pendingArmedAtMs: number | null = null;
   private pendingToken: string | null = null;
   private pendingValleyMs = 0;
+  private postFireAbortPending = false;
   private readonly recentTokenAt = new Map<string, number>();
   private firedCount = 0;
   private abortedOnResumeCount = 0;
@@ -77,10 +80,77 @@ export class BreathValleyBackchannelArbiter {
     this.personaId = personaId;
   }
 
+  private checkPostFireAbort(
+    silenceMs: number,
+    isDoubleTalk: boolean,
+    nowMs: number
+  ): BreathValleyDecision | null {
+    if (!this.postFireAbortPending) return null;
+    if (nowMs - this.lastFiredAtMs > BREATH_VALLEY_LIMITS.postFireAbortGuardMs) {
+      this.postFireAbortPending = false;
+      return null;
+    }
+    if (silenceMs === 0 || isDoubleTalk) {
+      this.postFireAbortPending = false;
+      this.abortedOnResumeCount += 1;
+      return {
+        action: 'abort_resumed',
+        token: null,
+        valleyOffsetMs: null,
+        reason: 'caller_resumed_post_fire',
+      };
+    }
+    return null;
+  }
+
+  private checkPendingArmed(
+    silenceMs: number,
+    isDoubleTalk: boolean,
+    nowMs: number,
+    vapEndProb: number
+  ): BreathValleyDecision | null {
+    if (this.pendingArmedAtMs === null || this.pendingToken === null) return null;
+    if (silenceMs === 0 || isDoubleTalk) {
+      this.abortedOnResumeCount += 1;
+      this.clearPending();
+      return {
+        action: 'abort_resumed',
+        token: null,
+        valleyOffsetMs: null,
+        reason: 'caller_resumed_in_guard_window',
+      };
+    }
+    if (vapEndProb >= BREATH_VALLEY_LIMITS.vapShiftBlockProb) {
+      this.clearPending();
+      return {
+        action: 'skip',
+        token: null,
+        valleyOffsetMs: null,
+        reason: 'vap_turn_shift_imminent',
+      };
+    }
+    if (silenceMs > BREATH_VALLEY_LIMITS.valleyMaxSilenceMs + 60) {
+      this.clearPending();
+      return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'became_turn_end' };
+    }
+    if (nowMs - this.pendingArmedAtMs >= BREATH_VALLEY_LIMITS.resumeAbortGuardMs) {
+      const token = this.pendingToken;
+      const offsetMs = Math.round(silenceMs);
+      this.lastFiredAtMs = nowMs;
+      this.postFireAbortPending = true;
+      this.recentTokenAt.set(token, nowMs);
+      this.firedCount += 1;
+      this.lastOffsetMs = offsetMs;
+      this.clearPending();
+      return { action: 'fire', token, valleyOffsetMs: offsetMs, reason: 'breath_valley_locked' };
+    }
+    return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'guard_window_pending' };
+  }
+
   /**
    * Evaluate one Rust acoustic perception frame.
-   * Two-stage arm -> commit across `resumeAbortGuardMs` (80 ms): if the caller resumes
-   * speaking during the 80 ms guard window, abort cleanly instead of stepping on them.
+   * Two-stage arm -> commit across `resumeAbortGuardMs` (100 ms): if the caller resumes
+   * speaking during the guard window or within `postFireAbortGuardMs` (320 ms), abort cleanly.
    */
   observeFrame(params: {
     readonly report: Pick<
@@ -89,42 +159,30 @@ export class BreathValleyBackchannelArbiter {
     >;
     readonly nowMs: number;
     readonly agentSpeaking: boolean;
+    readonly vapEndProb?: number;
   }): BreathValleyDecision {
-    const { report, nowMs, agentSpeaking } = params;
-
+    const { report, nowMs, agentSpeaking, vapEndProb = 0 } = params;
     if (agentSpeaking) {
       this.clearPending();
+      this.postFireAbortPending = false;
       return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'agent_speaking' };
     }
-
-    // Check armed backchannel against caller speech resumption
-    if (this.pendingArmedAtMs !== null && this.pendingToken !== null) {
-      if (report.silenceMs === 0 || report.isDoubleTalk) {
-        this.abortedOnResumeCount += 1;
-        this.clearPending();
-        return {
-          action: 'abort_resumed',
-          token: null,
-          valleyOffsetMs: null,
-          reason: 'caller_resumed_in_guard_window',
-        };
-      }
-      if (report.silenceMs > BREATH_VALLEY_LIMITS.valleyMaxSilenceMs + 60) {
-        // Silence stretched past a breath valley into an end-of-turn pause — yield to full reply
-        this.clearPending();
-        return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'became_turn_end' };
-      }
-      if (nowMs - this.pendingArmedAtMs >= BREATH_VALLEY_LIMITS.resumeAbortGuardMs) {
-        const token = this.pendingToken;
-        const offsetMs = Math.round(report.silenceMs);
-        this.lastFiredAtMs = nowMs;
-        this.recentTokenAt.set(token, nowMs);
-        this.firedCount += 1;
-        this.lastOffsetMs = offsetMs;
-        this.clearPending();
-        return { action: 'fire', token, valleyOffsetMs: offsetMs, reason: 'breath_valley_locked' };
-      }
-      return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'guard_window_pending' };
+    const postAbort = this.checkPostFireAbort(report.silenceMs, report.isDoubleTalk, nowMs);
+    if (postAbort) return postAbort;
+    const pendingDecision = this.checkPendingArmed(
+      report.silenceMs,
+      report.isDoubleTalk,
+      nowMs,
+      vapEndProb
+    );
+    if (pendingDecision) return pendingDecision;
+    if (vapEndProb >= BREATH_VALLEY_LIMITS.vapShiftBlockProb) {
+      return {
+        action: 'skip',
+        token: null,
+        valleyOffsetMs: null,
+        reason: 'vap_turn_shift_imminent',
+      };
     }
 
     if (nowMs - this.lastFiredAtMs < BREATH_VALLEY_LIMITS.cooldownMs) {

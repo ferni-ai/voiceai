@@ -60,6 +60,7 @@ import { callerMove, rngFor } from './turn-shape.js';
 import { understandingFor } from './turn-understanding.js';
 import { getWrapUp } from './wrap-up.js';
 import { turnStyleReminderEnabled, withTurnStyleReminder } from './turn-style.js';
+import { compactFastLaneReminder } from './fast-lane-compact-reminder.js';
 import { callSeed, signalsFor } from './turn-request-style.js';
 import { scriptFreeOn } from './script-free.js';
 import * as safe from './turn-notes-guarded.js';
@@ -306,9 +307,10 @@ function reminderText(session: object, words: string, turnNotes: string[], held:
   const unverified = unverifiedReminder(turnNotes);
   if (unverified !== undefined) return unverified;
   const joined = [...facts, ...turnNotes].filter(Boolean).join(' ');
+  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held });
   return packet
-    ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), joined)
-    : joined;
+    ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), compact)
+    : compact;
 }
 
 /** A note given twice, unless it pushes him into his internals (no-invented-internals.ts). */

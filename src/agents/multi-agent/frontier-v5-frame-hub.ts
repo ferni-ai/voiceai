@@ -107,7 +107,7 @@ export function feedFrontierV5Frame(
   hub.prosody?.observeReport(report);
 
   if (hub.breathValley) {
-    const decision = hub.breathValley.observeFrame({ report, nowMs, agentSpeaking });
+    const decision = hub.breathValley.observeFrame({ report, nowMs, agentSpeaking, vapEndProb });
     if (decision.action === 'fire' && decision.token !== null) {
       log.debug(
         { sessionId: hub.sessionId, token: decision.token, offsetMs: decision.valleyOffsetMs },

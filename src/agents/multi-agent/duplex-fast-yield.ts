@@ -114,11 +114,11 @@ export function fastYieldMinWords(
  *   reaches `SECOND_BURST_MIN_MS` (100 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (320 ms).
  */
 const SINGLE_BURST_CONFIRM_MS = 600;
-const FIRST_BURST_MIN_MS = 180;
+const FIRST_BURST_MIN_MS = 140;
 const MULTI_BURST_MIN_GAP_MS = 60;
 const MULTI_BURST_MAX_GAP_MS = 440;
-const SECOND_BURST_MIN_MS = 100;
-const MULTI_BURST_VOICED_MS = 320;
+const SECOND_BURST_MIN_MS = 60;
+const MULTI_BURST_VOICED_MS = 260;
 
 interface FastYieldAcousticVerdict {
   readonly shouldYield: boolean;

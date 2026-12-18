@@ -60,13 +60,15 @@ export function buildHumanDelightCue(input: DelightCueInput): string | null {
 
   const quirk = PERSONA_DELIGHT_QUIRK[input.personaId ?? 'ferni'] ?? PERSONA_DELIGHT_QUIRK.ferni;
   const celebratory = CELEBRATION_RE.test(input.transcript);
+  const thinkingBeat =
+    'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, and give the thought 16-28 spoken words to breathe.';
   if (celebratory) {
-    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared.`;
+    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared. ${thinkingBeat}`;
   }
   if (input.turnIndex >= 2) {
-    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation.`;
+    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation. ${thinkingBeat}`;
   }
-  return `Human delight: ${quirk}`;
+  return `Human delight: ${quirk} ${thinkingBeat}`;
 }
 
 export interface BackchannelValleyGuardInput {
