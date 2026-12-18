@@ -47,8 +47,7 @@ import {
 } from '../../../services/superhuman/life-narrative.js';
 import { detectConflict, loadUserValues } from '../../../services/superhuman/values-alignment.js';
 import { recordCheckInPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
-import { MINOR_CARE_NOT_SAVED } from '../../../utils/minor-care.js';
-import { contentWriteHeld } from '../../../utils/write-hold.js';
+import { contentWrite, notSavedLine } from '../../../utils/write-hold.js';
 
 const log = createLogger({ module: 'proactive-tools' });
 
@@ -91,7 +90,7 @@ const trackCommitmentDef: ToolDefinition = {
         }
         try {
           const importanceToWeight = { low: 0.3, medium: 0.6, high: 0.9 };
-          const { commitment, notActionable } = await saveCommitment(
+          const { commitment, notActionable, notSaved } = await saveCommitment(
             {
               userId: ctx.userId,
               type: type as CommitmentType,
@@ -113,7 +112,7 @@ const trackCommitmentDef: ToolDefinition = {
             { sessionId: ctx.sessionId } // this call's holds, crisis included
           );
           if (notActionable) return 'Not tracked: that is a goodbye or a pleasantry.';
-          if (contentWriteHeld(ctx.userId, ctx.sessionId)) return MINOR_CARE_NOT_SAVED; // the save held too
+          if (notSaved) return notSavedLine(notSaved); // no "I'll remember this"
           let response = `**Got it. I'll remember this.** ✓\n\n`;
           response += `**Commitment:** ${summary}\n`;
           response += `**Type:** ${type}\n`;
@@ -300,7 +299,8 @@ const recordPatternDef: ToolDefinition = {
         if (!ctx.userId) {
           return 'I noticed something interesting—but I need to know who you are to track patterns.';
         }
-        if (contentWriteHeld(ctx.userId, ctx.sessionId)) return MINOR_CARE_NOT_SAVED;
+        const write = await contentWrite(ctx.userId, ctx.sessionId);
+        if (write !== 'open') return notSavedLine(write);
         try {
           const now = new Date();
           await recordObservation(ctx.userId, {

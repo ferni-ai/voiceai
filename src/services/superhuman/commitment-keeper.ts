@@ -7,7 +7,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { contentWriteHeld } from '../../utils/write-hold.js';
+import { contentWrite, type ContentWrite } from '../../utils/write-hold.js';
 import { abuseHoldsOutreach } from '../safety/index.js';
 import { judgeCommitment } from '../../utils/commitment-quality.js';
 import { getFirestoreDb, cleanForFirestore, recordDegradation } from './firestore-utils.js';
@@ -329,13 +329,19 @@ export function detectCommitment(
 // STORAGE
 // ============================================================================
 
-const held = async (userId: string, sessionId?: string) =>
-  contentWriteHeld(userId, sessionId) || abuseHoldsOutreach({ userId });
+/** A write from no particular call: held while the owner is (crisis, minor care, abuse). */
+const held = async (userId: string) =>
+  (await contentWrite(userId)) !== 'open' || abuseHoldsOutreach({ userId });
 
 export async function saveCommitment(
   commitment: Omit<Commitment, 'id'>,
   options?: { validateCalendar?: boolean; createCalendarBlocks?: boolean; sessionId?: string }
-): Promise<{ commitment: Commitment; feasibility?: CommitmentFeasibility; notActionable?: true }> {
+): Promise<{
+  commitment: Commitment;
+  feasibility?: CommitmentFeasibility;
+  notActionable?: true;
+  notSaved?: Exclude<ContentWrite, 'open'>; // write-hold.ts: held, or its crisis read never settled
+}> {
   const id = `commit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const verdict = judgeCommitment(commitment.statement); // a sign-off or "call her" is never stored
   const fullCommitment: Commitment = {
@@ -352,7 +358,10 @@ export async function saveCommitment(
     log.info({ userId: commitment.userId, reason: verdict.reason }, 'Commitment not stored');
     return { commitment: fullCommitment, notActionable: true };
   }
-  if (await held(commitment.userId, options?.sessionId)) return { commitment: fullCommitment }; // not stored
+  const write = await contentWrite(commitment.userId, options?.sessionId);
+  if (write !== 'open') return { commitment: fullCommitment, notSaved: write }; // not stored
+  if (await abuseHoldsOutreach({ userId: commitment.userId }))
+    return { commitment: fullCommitment }; // K1e, silent
   let feasibility: CommitmentFeasibility | undefined;
   if (options?.validateCalendar !== false) {
     try {
@@ -384,7 +393,6 @@ export async function saveCommitment(
         .doc(id)
         .set(cleanForFirestore(fullCommitment));
     }
-
     // Index to semantic memory for cross-domain awareness
     void onCommitmentKeeperChange(
       commitment.userId,
@@ -397,7 +405,6 @@ export async function saveCommitment(
       },
       'create'
     );
-
     // Auto-create blocks when there's a target date (better than human by default)
     const shouldCreateBlocks = options?.createCalendarBlocks ?? !!commitment.targetDate;
     if (shouldCreateBlocks && feasibility?.suggestedSlots?.length) {
@@ -407,10 +414,8 @@ export async function saveCommitment(
           fullCommitment,
           feasibility.suggestedSlots
         );
-
         if (blocks.eventIds.length > 0) {
           fullCommitment.calendarEventIds = blocks.eventIds;
-
           if (db) {
             await db
               .collection('bogle_users')
@@ -419,7 +424,6 @@ export async function saveCommitment(
               .doc(id)
               .update(cleanForFirestore({ calendarEventIds: blocks.eventIds }));
           }
-
           log.info(
             {
               userId: commitment.userId,
@@ -433,7 +437,6 @@ export async function saveCommitment(
         log.warn({ error: String(error) }, 'Failed to create calendar blocks (non-blocking)');
       }
     }
-
     if (commitment.targetDate) {
       try {
         await syncCommitmentToCalendar(
@@ -454,7 +457,6 @@ export async function saveCommitment(
 
     // Only a list read from the store is cached: seeding one with just this commitment hid the rest
     commitmentCache.get(commitment.userId)?.push(fullCommitment);
-
     try {
       await onCommitmentMade(commitment.userId, {
         id,
@@ -465,14 +467,12 @@ export async function saveCommitment(
       // Outreach is optional - don't fail commitment save
       log.debug({ error: String(outreachError) }, 'Outreach scheduling failed (non-blocking)');
     }
-
     log.info(
       { userId: commitment.userId, commitmentId: id, type: fullCommitment.type },
       'Commitment saved'
     );
 
     // Memory Lane shows a commitment once it's kept (memory-collector.ts), not when it's made.
-
     return { commitment: fullCommitment, feasibility };
   } catch (error) {
     log.error({ error: String(error), userId: commitment.userId }, 'Failed to save commitment');

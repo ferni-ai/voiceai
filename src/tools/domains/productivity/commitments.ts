@@ -14,8 +14,7 @@ import { llm } from '@livekit/agents';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
-import { MINOR_CARE_NOT_SAVED } from '../../../utils/minor-care.js';
-import { contentWriteHeld } from '../../../utils/write-hold.js';
+import { contentWrite, notSavedLine } from '../../../utils/write-hold.js';
 import {
   detectCommitment,
   saveCommitment,
@@ -100,6 +99,8 @@ const recordCommitmentDef: ToolDefinition = {
           log.info({ userId: ctx.userId, reason: verdict.reason }, 'Commitment not recorded');
           return 'Not recorded: that is a goodbye or a pleasantry, not something they will do.';
         }
+        const write = await contentWrite(ctx.userId, ctx.sessionId); // asked first: no promise either
+        if (write !== 'open') return notSavedLine(write);
 
         // Parse target date if provided
         let targetDateMs: number | undefined;
@@ -136,7 +137,7 @@ const recordCommitmentDef: ToolDefinition = {
             { sessionId: ctx.sessionId } // this call's holds, crisis included
           );
 
-          if (contentWriteHeld(ctx.userId, ctx.sessionId)) return MINOR_CARE_NOT_SAVED; // the save held too: no promise
+          if (result.notSaved) return notSavedLine(result.notSaved); // held since: no promise
           // Build a human-friendly response
           let response = `Got it - I'll remember that you ${summary}`;
 

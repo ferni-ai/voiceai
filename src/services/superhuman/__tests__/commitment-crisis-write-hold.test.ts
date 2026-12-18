@@ -4,6 +4,8 @@
  * outreach all stay untouched, whether the model calls the tool or the semantic router runs it.
  * The hold is session-keyed (crisis-memory-hold.ts), so each writer asks write-hold.ts with the
  * call's session; a write that names none is held while one of the owner's calls is crisis-held.
+ * A save made while the call's crisis read is still running waits for it (bounded): it lands when
+ * the read settles clean, keeps nothing when the read holds the call or never settles.
  * Only Firestore and the side-effect modules are faked; the same calls write on a call that is
  * not held. Every id below is invented.
  */
@@ -85,10 +87,12 @@ import {
 } from '../../../utils/minor-care.js';
 import {
   beginCrisisRead,
+  CRISIS_READ_WAIT,
   crisisMemoryHeld,
   holdForCrisis,
   resetCrisisMemoryHold,
 } from '../../../utils/crisis-memory-hold.js';
+import { CONTENT_NOT_SAVED_NOW } from '../../../utils/write-hold.js';
 
 type Exec = (args: Record<string, unknown>, opts: unknown) => Promise<unknown>;
 type Case = 'held' | 'open';
@@ -154,6 +158,7 @@ beforeEach(() => {
   usePersonFlagLookup(async () => undefined);
 });
 afterEach(() => {
+  vi.useRealTimers();
   resetMinorCare();
   resetCrisisMemoryHold();
   vi.unstubAllEnvs();
@@ -229,15 +234,67 @@ describe('a crisis-held call stores no commitment', () => {
     }
   );
 
-  it('a crisis read still running holds the save until it settles', async () => {
+  const LINE = 'An invented line the caller said.';
+  const routedSave = (ctx: { userId: string; sessionId: string }) =>
+    executeDomainTool(
+      'commitment_track',
+      TRACK,
+      { ...ctx, personaId: 'ferni', conversationHistory: [], services: null },
+      { commitment_track: { domainToolId: 'trackCommitment' } }
+    );
+  const tick = () =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+  it('a crisis read in flight, then clean: the save waits for it and lands (model and router)', async () => {
     const ctx = call('open');
-    const read = beginCrisisRead(ctx.sessionId, 'An invented line the caller said.');
-    const reply = await run(trackCommitmentDef, ctx)(TRACK);
-    expect(commitmentEffects()).toEqual(NOTHING);
-    expect(reply).toBe(MINOR_CARE_NOT_SAVED);
+    const read = beginCrisisRead(ctx.sessionId, LINE);
+    const reply = run(trackCommitmentDef, ctx)(TRACK);
+    const viaRouter = routedSave(ctx);
+    await tick();
+    expect(writes).toEqual([]); // waiting on the read, not dropped
     read.end();
-    await run(trackCommitmentDef, ctx)(TRACK); // settled and not held: it lands
-    expect(writes).toContain('set');
+    expect(await reply).not.toMatch(/^Not saved/);
+    expect((await viaRouter).success).toBe(true);
+    expect(writes.filter((w) => w === 'set')).toHaveLength(2);
+    expect(fx.outreach).toHaveLength(2);
+  });
+
+  it('a crisis read in flight, then held: nothing is kept anywhere', async () => {
+    const ctx = call('open');
+    const read = beginCrisisRead(ctx.sessionId, LINE);
+    const reply = run(trackCommitmentDef, ctx)(TRACK);
+    const viaRouter = routedSave(ctx);
+    await tick();
+    holdForCrisis(ctx.sessionId); // the read found risk
+    read.end();
+    expect(await reply).toBe(MINOR_CARE_NOT_SAVED);
+    expect((await viaRouter).naturalResponse).toBe(MINOR_CARE_NOT_SAVED);
+    expect(commitmentEffects()).toEqual(NOTHING);
+  });
+
+  it('a crisis read that never settles in time: nothing kept, and the model hears it was a miss', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const ctx = call('open');
+    const read = beginCrisisRead(ctx.sessionId, LINE);
+    const reply = run(trackCommitmentDef, ctx)(TRACK);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(CRISIS_READ_WAIT.settleMs);
+    expect(await reply).toBe(CONTENT_NOT_SAVED_NOW); // not "nothing from this call is kept"
+    expect(commitmentEffects()).toEqual(NOTHING);
+    expect(crisisMemoryHeld(ctx.sessionId)).toBe(true); // an unsettled read counts as risk
+    read.end();
+  });
+
+  it("a save naming no session does not wait: the owner's read in flight holds it, as before", async () => {
+    const { userId, sessionId } = call('open');
+    const read = beginCrisisRead(sessionId, LINE);
+    const saved = await saveCommitment(draft(userId), { validateCalendar: false });
+    expect(saved.notSaved).toBe('held');
+    expect(writes).toEqual([]);
+    read.end();
   });
 });
 

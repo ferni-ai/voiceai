@@ -18,8 +18,7 @@ import { z } from 'zod';
 import { saveWin, logEnergy, logGratitude, saveJournalEntry, getEnergyTrend } from './storage.js';
 import { checkImmediateTrigger } from '../../../services/ceo-coaching/proactive-triggers.js';
 import { OWN_NOTE_REFUSAL, refuseOwnNote } from '../../utils/own-note.js';
-import { MINOR_CARE_NOT_SAVED } from '../../../utils/minor-care.js';
-import { contentWriteHeld } from '../../../utils/write-hold.js';
+import { contentWrite, notSavedLine } from '../../../utils/write-hold.js';
 
 const log = getLogger();
 
@@ -229,7 +228,8 @@ export const logGratitudeDef: ToolDefinition = {
         if (!userId) {
           return 'I need to know who you are to log your gratitude.';
         }
-        if (contentWriteHeld(userId, ctx.sessionId)) return MINOR_CARE_NOT_SAVED;
+        const write = await contentWrite(userId, ctx.sessionId);
+        if (write !== 'open') return notSavedLine(write);
 
         log.info({ agentId: ctx.agentId, userId }, 'Logging gratitude');
 
@@ -277,7 +277,8 @@ export const quickJournalDef: ToolDefinition = {
         if (!userId) {
           return 'I need to know who you are to save your journal entry.';
         }
-        if (contentWriteHeld(userId, ctx.sessionId)) return MINOR_CARE_NOT_SAVED;
+        const write = await contentWrite(userId, ctx.sessionId);
+        if (write !== 'open') return notSavedLine(write);
 
         log.info({ agentId: ctx.agentId, userId, mood }, 'Quick journal entry');
 
