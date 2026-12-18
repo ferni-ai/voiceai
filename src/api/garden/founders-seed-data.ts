@@ -8,6 +8,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { sendError, sendJSON } from '../helpers.js';
 import {
   MOCK_FOUNDER_STATS,
@@ -35,15 +36,20 @@ export async function seedFoundersData(): Promise<{
   try {
     const statsDoc = await db.collection('founder_stats').doc('current').get();
     if (!statsDoc.exists) {
-      await db.collection('founder_stats').doc('current').set({
-        totalFounders: MOCK_FOUNDER_STATS.totalFounders,
-        thisMonthFounders: MOCK_FOUNDER_STATS.thisMonthFounders,
-        conversationsSupported: MOCK_FOUNDER_STATS.conversationsSupported,
-        conversationsThisMonth: MOCK_FOUNDER_STATS.conversationsThisMonth,
-        featuresUnlocked: MOCK_FOUNDER_STATS.featuresUnlocked,
-        monthlyRecurring: MOCK_FOUNDER_STATS.monthlyRecurring,
-        lastUpdated: new Date(),
-      });
+      await db
+        .collection('founder_stats')
+        .doc('current')
+        .set(
+          cleanForFirestore({
+            totalFounders: MOCK_FOUNDER_STATS.totalFounders,
+            thisMonthFounders: MOCK_FOUNDER_STATS.thisMonthFounders,
+            conversationsSupported: MOCK_FOUNDER_STATS.conversationsSupported,
+            conversationsThisMonth: MOCK_FOUNDER_STATS.conversationsThisMonth,
+            featuresUnlocked: MOCK_FOUNDER_STATS.featuresUnlocked,
+            monthlyRecurring: MOCK_FOUNDER_STATS.monthlyRecurring,
+            lastUpdated: new Date(),
+          })
+        );
       result.stats = true;
       gardenLog.info('Seeded founder_stats');
     }
@@ -52,11 +58,14 @@ export async function seedFoundersData(): Promise<{
     if (foundersSnap.empty) {
       const batch = db.batch();
       for (const founder of MOCK_FOUNDERS) {
-        batch.set(db.collection('founders').doc(founder.id), {
-          ...founder,
-          joinedAt: new Date(founder.joinedAt),
-          createdAt: new Date(),
-        });
+        batch.set(
+          db.collection('founders').doc(founder.id),
+          cleanForFirestore({
+            ...founder,
+            joinedAt: new Date(founder.joinedAt),
+            createdAt: new Date(),
+          })
+        );
         result.founders++;
       }
       await batch.commit();
@@ -67,11 +76,14 @@ export async function seedFoundersData(): Promise<{
     if (storiesSnap.empty) {
       const batch = db.batch();
       for (const story of MOCK_STORIES) {
-        batch.set(db.collection('founder_stories').doc(story.id), {
-          ...story,
-          approved: true,
-          createdAt: new Date(),
-        });
+        batch.set(
+          db.collection('founder_stories').doc(story.id),
+          cleanForFirestore({
+            ...story,
+            approved: true,
+            createdAt: new Date(),
+          })
+        );
         result.stories++;
       }
       await batch.commit();
@@ -82,11 +94,14 @@ export async function seedFoundersData(): Promise<{
     if (milestonesSnap.empty) {
       const batch = db.batch();
       for (const milestone of MOCK_MILESTONES) {
-        batch.set(db.collection('community_milestones').doc(milestone.id), {
-          ...milestone,
-          reachedAt: milestone.reachedAt ? new Date(milestone.reachedAt) : null,
-          createdAt: new Date(),
-        });
+        batch.set(
+          db.collection('community_milestones').doc(milestone.id),
+          cleanForFirestore({
+            ...milestone,
+            reachedAt: milestone.reachedAt ? new Date(milestone.reachedAt) : null,
+            createdAt: new Date(),
+          })
+        );
         result.milestones++;
       }
       await batch.commit();
