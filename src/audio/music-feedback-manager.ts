@@ -34,114 +34,145 @@ export interface MusicFeedback {
 export type MusicFeedbackRecorder = (feedback: MusicFeedback) => void;
 
 // ============================================================================
-// SINGLETON STATE
+// PER-SESSION STATE (keyed by sessionId so concurrent calls stay isolated)
 // ============================================================================
 
-let currentFeedbackRecorder: MusicFeedbackRecorder | null = null;
-let lastMusicEndedTimestamp: number | null = null;
-let lastSessionId: string | null = null;
+const FEEDBACK_WINDOW_MS = 2 * 60 * 1000;
+
+interface SessionMusicFeedback {
+  recorder: MusicFeedbackRecorder;
+  lastMusicEndedTimestamp: number | null;
+}
+
+const sessionFeedback = new Map<string, SessionMusicFeedback>();
+
+function resolveSessionEntry(
+  sessionId?: string
+): { sessionId: string; entry: SessionMusicFeedback } | null {
+  if (sessionId) {
+    const entry = sessionFeedback.get(sessionId);
+    return entry ? { sessionId, entry } : null;
+  }
+  if (sessionFeedback.size === 1) {
+    const first = sessionFeedback.entries().next().value;
+    return first ? { sessionId: first[0], entry: first[1] } : null;
+  }
+  return null;
+}
 
 // ============================================================================
 // PUBLIC API
 // ============================================================================
 
 /**
- * Register the feedback recorder for the current session
- * Called by setupMusicHandler when music handler is initialized
+ * Register the feedback recorder for a session.
+ * Called by setupMusicHandler when music handler is initialized.
  */
 export function registerMusicFeedbackRecorder(
   sessionId: string,
   recorder: MusicFeedbackRecorder
 ): void {
-  currentFeedbackRecorder = recorder;
-  lastSessionId = sessionId;
+  const existing = sessionFeedback.get(sessionId);
+  sessionFeedback.set(sessionId, {
+    recorder,
+    lastMusicEndedTimestamp: existing?.lastMusicEndedTimestamp ?? null,
+  });
   log.debug({ sessionId }, '📊 Music feedback recorder registered');
 }
 
 /**
- * Mark that music has ended (call when transition happens)
- * This starts the window for feedback recording
+ * Mark that music has ended for a session (call when transition happens).
+ * This starts the window for feedback recording.
  */
-export function markMusicEnded(): void {
-  lastMusicEndedTimestamp = Date.now();
-  log.debug({ timestamp: lastMusicEndedTimestamp }, '📊 Music ended timestamp marked');
+export function markMusicEnded(sessionId?: string): void {
+  const resolved = resolveSessionEntry(sessionId);
+  if (!resolved) {
+    log.debug({ sessionId, activeSessions: sessionFeedback.size }, '📊 Cannot mark music ended');
+    return;
+  }
+  const now = Date.now();
+  resolved.entry.lastMusicEndedTimestamp = now;
+  log.debug({ sessionId: resolved.sessionId, timestamp: now }, '📊 Music ended timestamp marked');
 }
 
 /**
- * Record feedback for the last music transition
- * Call this when user speaks to update per-user learning
+ * Record feedback for the last music transition.
+ * Call this when user speaks to update per-user learning.
  *
  * @param feedback - The feedback signals
  * @param sessionId - Session ID to verify correct session
  * @returns Whether feedback was recorded
  */
 export function recordMusicFeedback(feedback: MusicFeedback, sessionId?: string): boolean {
-  // Verify correct session
-  if (sessionId && lastSessionId && sessionId !== lastSessionId) {
-    log.debug({ sessionId, lastSessionId }, '📊 Session mismatch, skipping feedback');
+  const resolved = resolveSessionEntry(sessionId);
+  if (!resolved) {
+    log.debug(
+      { sessionId, activeSessions: sessionFeedback.size },
+      '📊 No feedback recorder available for session'
+    );
     return false;
   }
 
-  // No recorder available
-  if (!currentFeedbackRecorder) {
-    log.debug('📊 No feedback recorder available');
+  const { entry } = resolved;
+  if (entry.lastMusicEndedTimestamp === null) {
+    log.debug(
+      { sessionId: resolved.sessionId },
+      '📊 No recent music ending to record feedback for'
+    );
     return false;
   }
 
-  // No recent music ending
-  if (!lastMusicEndedTimestamp) {
-    log.debug('📊 No recent music ending to record feedback for');
+  const timeSinceTransition = Date.now() - entry.lastMusicEndedTimestamp;
+  if (timeSinceTransition > FEEDBACK_WINDOW_MS) {
+    log.debug(
+      { sessionId: resolved.sessionId, ageMs: timeSinceTransition },
+      '📊 Music transition too old for feedback'
+    );
     return false;
   }
 
-  // Check if within feedback window (2 minutes)
-  const timeSinceTransition = Date.now() - lastMusicEndedTimestamp;
-  if (timeSinceTransition > 2 * 60 * 1000) {
-    log.debug({ ageMs: timeSinceTransition }, '📊 Music transition too old for feedback');
-    return false;
-  }
-
-  // Record the feedback
   try {
-    currentFeedbackRecorder({
+    entry.recorder({
       ...feedback,
       timeSinceTransitionMs: timeSinceTransition,
     });
 
     // Clear timestamp to prevent duplicate recording
-    lastMusicEndedTimestamp = null;
+    entry.lastMusicEndedTimestamp = null;
 
     return true;
   } catch (e) {
-    log.warn({ error: String(e) }, '📊 Failed to record music feedback');
+    log.warn({ sessionId: resolved.sessionId, error: String(e) }, '📊 Failed to record feedback');
     return false;
   }
 }
 
 /**
- * Check if there's a recent music transition to provide feedback on
+ * Check if there's a recent music transition to provide feedback on.
  */
-export function hasPendingMusicFeedback(): boolean {
-  if (!lastMusicEndedTimestamp || !currentFeedbackRecorder) {
+export function hasPendingMusicFeedback(sessionId?: string): boolean {
+  const resolved = resolveSessionEntry(sessionId);
+  if (resolved?.entry.lastMusicEndedTimestamp == null) {
     return false;
   }
 
-  const timeSinceTransition = Date.now() - lastMusicEndedTimestamp;
-  return timeSinceTransition < 2 * 60 * 1000;
+  const timeSinceTransition = Date.now() - resolved.entry.lastMusicEndedTimestamp;
+  return timeSinceTransition < FEEDBACK_WINDOW_MS;
 }
 
 /**
- * Clear the feedback recorder (call on session end)
+ * Clear the feedback recorder (call on session end).
  */
 export function clearMusicFeedbackRecorder(sessionId?: string): void {
-  if (sessionId && lastSessionId && sessionId !== lastSessionId) {
-    return; // Don't clear if session doesn't match
+  if (sessionId) {
+    sessionFeedback.delete(sessionId);
+    log.debug({ sessionId }, '📊 Music feedback recorder cleared');
+    return;
   }
-
-  currentFeedbackRecorder = null;
-  lastMusicEndedTimestamp = null;
-  lastSessionId = null;
-  log.debug('📊 Music feedback recorder cleared');
+  if (sessionFeedback.size === 1) {
+    sessionFeedback.clear();
+    log.debug('📊 Music feedback recorder cleared');
+  }
 }
 
 /**
@@ -152,13 +183,7 @@ interface SemanticPattern {
   pattern: RegExp;
   weight: number; // 0.1 (weak) to 1.0 (strong)
   category:
-    | 'gratitude'
-    | 'relief'
-    | 'enjoyment'
-    | 'emotional'
-    | 'practical'
-    | 'energy'
-    | 'negative';
+    'gratitude' | 'relief' | 'enjoyment' | 'emotional' | 'practical' | 'energy' | 'negative';
 }
 
 const POSITIVE_PATTERNS: SemanticPattern[] = [

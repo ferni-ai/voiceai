@@ -56,6 +56,19 @@ export {
 export { type ValueDomain } from './values-coaching.js';
 
 // ============================================================================
+// KEEPSAKE ARTIFACTS
+// ============================================================================
+
+export {
+  buildMonthlyBecomingLetter,
+  buildWhatShiftedCard,
+  type MonthlyBecomingInput,
+  type MonthlyBecomingLetter,
+  type WhatShiftedCard,
+  type WhatShiftedInput,
+} from './keepsake-artifacts.js';
+
+// ============================================================================
 // UNIFIED API
 // ============================================================================
 

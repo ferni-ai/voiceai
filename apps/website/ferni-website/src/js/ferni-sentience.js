@@ -97,7 +97,7 @@
 
     init() {
       // Check returning visitor
-      if (localStorage.getItem('ferni_visited')) {
+      if (window.FerniVisits?.isReturning()) {
         this.adjustSentiment('returnVisitor');
       }
 

@@ -25,11 +25,203 @@ export interface DeliveryIntentResult {
   reason: string;
 }
 
+const VALID_ASYNC_CHANNELS = new Set<Exclude<DeliveryChannel, 'none'>>(['push', 'sms', 'email']);
+
+function parseTimestampMs(value: unknown): number | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (
+    typeof value === 'object' &&
+    'toDate' in value &&
+    typeof (value as { toDate: unknown }).toDate === 'function'
+  ) {
+    const date = (value as { toDate: () => Date }).toDate();
+    return date instanceof Date && Number.isFinite(date.getTime()) ? date.getTime() : null;
+  }
+  return null;
+}
+
+function parseClockMinutes(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const hour = Math.trunc(value);
+    if (hour === 24) return 0;
+    return hour >= 0 && hour <= 23 ? hour * 60 : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    const match = /^(\d{1,2})(?::(\d{2}))?$/.exec(trimmed);
+    if (!match) return null;
+    const hour = Number.parseInt(match[1], 10);
+    const minute = match[2] ? Number.parseInt(match[2], 10) : 0;
+    if (hour === 24 && minute === 0) return 0;
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) return hour * 60 + minute;
+  }
+  return null;
+}
+
+function resolveTimezone(userData: Record<string, unknown>): string {
+  const prefs = userData.outreachPreferences as Record<string, unknown> | undefined;
+  const messagingPrefs = userData.messagingPrefs as Record<string, unknown> | undefined;
+  const contactInfo = userData.contactInfo as Record<string, unknown> | undefined;
+  const candidates = [
+    prefs?.timezone,
+    messagingPrefs?.timezone,
+    userData.timezone,
+    contactInfo?.timezone,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: candidate.trim() });
+        return candidate.trim();
+      } catch {
+        // Ignore invalid timezone strings
+      }
+    }
+  }
+  return 'America/Los_Angeles';
+}
+
+function getLocalMinutesOfDay(timezone: string, now: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: timezone,
+  }).formatToParts(now);
+  const hour = Number.parseInt(parts.find((p) => p.type === 'hour')?.value ?? '0', 10);
+  const minute = Number.parseInt(parts.find((p) => p.type === 'minute')?.value ?? '0', 10);
+  return (hour % 24) * 60 + minute;
+}
+
+export function getQuietHoursRemainingMinutes(
+  userData: Record<string, unknown>,
+  now: Date = new Date(),
+  opts: { useDefault?: boolean } = {}
+): number {
+  const prefs = userData.outreachPreferences as Record<string, unknown> | undefined;
+  const messagingPrefs = userData.messagingPrefs as Record<string, unknown> | undefined;
+  const prefQuiet = prefs?.quietHours as Record<string, unknown> | undefined;
+  const msgQuiet = messagingPrefs?.quietHours as Record<string, unknown> | undefined;
+
+  let startMin: number | null = null;
+  let endMin: number | null = null;
+
+  if (prefQuiet && typeof prefQuiet === 'object') {
+    if (prefQuiet.enabled === false) return 0;
+    startMin = parseClockMinutes(prefQuiet.start);
+    endMin = parseClockMinutes(prefQuiet.end);
+  }
+  if (startMin === null || endMin === null) {
+    const startCandidate = parseClockMinutes(prefs?.quietHoursStart);
+    const endCandidate = parseClockMinutes(prefs?.quietHoursEnd);
+    if (startCandidate !== null && endCandidate !== null) {
+      startMin = startCandidate;
+      endMin = endCandidate;
+    }
+  }
+  if ((startMin === null || endMin === null) && msgQuiet && typeof msgQuiet === 'object') {
+    if (msgQuiet.enabled === false) return 0;
+    const startCandidate = parseClockMinutes(msgQuiet.start);
+    const endCandidate = parseClockMinutes(msgQuiet.end);
+    if (startCandidate !== null && endCandidate !== null) {
+      startMin = startCandidate;
+      endMin = endCandidate;
+    }
+  }
+  if (startMin === null || endMin === null) {
+    if (!opts.useDefault) return 0;
+    startMin = 22 * 60;
+    endMin = 8 * 60;
+  }
+  if (startMin === endMin) return 0;
+
+  const localMin = getLocalMinutesOfDay(resolveTimezone(userData), now);
+  if (startMin > endMin) {
+    if (localMin >= startMin) return 1440 - localMin + endMin;
+    if (localMin < endMin) return endMin - localMin;
+    return 0;
+  }
+  if (localMin >= startMin && localMin < endMin) {
+    return endMin - localMin;
+  }
+  return 0;
+}
+
+export function getOutreachBlockReason(
+  userData: Record<string, unknown>,
+  now: Date = new Date()
+): string | null {
+  if (userData.erasing === true) return 'account is being erased';
+  if (userData.minorHeld === true) return 'minor-care hold active';
+  if (userData.activeCrisis === true || userData.emotionalState === 'crisis') {
+    return 'active crisis safety hold';
+  }
+  if (userData.outreachOptOut === true) return 'user opted out of outreach';
+
+  const prefs = userData.outreachPreferences as Record<string, unknown> | undefined;
+  if (prefs?.enabled === false) return 'user disabled outreach';
+
+  const freq =
+    typeof prefs?.proactiveFrequency === 'string' ? prefs.proactiveFrequency.toLowerCase() : '';
+  if (freq === 'off' || freq === 'none') return 'proactive outreach frequency is off';
+
+  const pauseCandidates = [userData.pauseUntil, prefs?.pauseUntil, prefs?.proactiveSnoozeUntil];
+  for (const candidate of pauseCandidates) {
+    const pauseMs = parseTimestampMs(candidate);
+    if (pauseMs !== null && pauseMs > now.getTime()) {
+      return 'outreach paused';
+    }
+  }
+
+  return null;
+}
+
+export function getAllowedAsyncChannels(
+  userData: Record<string, unknown>
+): Array<Exclude<DeliveryChannel, 'none'>> | null {
+  const prefs = userData.outreachPreferences as Record<string, unknown> | undefined;
+  const rawChannels = Array.isArray(prefs?.allowedChannels)
+    ? prefs.allowedChannels
+    : Array.isArray(prefs?.channels)
+      ? prefs.channels
+      : null;
+  if (!rawChannels) return null;
+  const allowed: Array<Exclude<DeliveryChannel, 'none'>> = [];
+  for (const entry of rawChannels) {
+    if (
+      typeof entry === 'string' &&
+      VALID_ASYNC_CHANNELS.has(entry as Exclude<DeliveryChannel, 'none'>)
+    ) {
+      const ch = entry as Exclude<DeliveryChannel, 'none'>;
+      if (!allowed.includes(ch)) allowed.push(ch);
+    }
+  }
+  return allowed;
+}
+
+export function getDailyOutreachCap(userData: Record<string, unknown>): number {
+  const prefs = userData.outreachPreferences as Record<string, unknown> | undefined;
+  const freq =
+    typeof prefs?.proactiveFrequency === 'string' ? prefs.proactiveFrequency.toLowerCase() : '';
+  if (freq === 'off' || freq === 'none') return 0;
+  if (freq === 'light' || freq === 'gentle' || freq === 'low') return 1;
+  if (freq === 'high' || freq === 'frequent') return 3;
+  return 2;
+}
+
 interface UserDeliveryContact {
   phone?: string;
   email?: string;
   pushTokens: string[];
   blockedReason?: string;
+  allowedChannels?: Array<Exclude<DeliveryChannel, 'none'>> | null;
+  quietHoursRemainingMinutes?: number;
 }
 
 type ContactLookupResult =
@@ -122,18 +314,15 @@ async function loadUserDeliveryContact(
     if (!snap?.exists) return { ok: true, contact: null };
     const data = snap.data?.() ?? {};
 
-    if (data.erasing === true) {
-      return { ok: true, contact: { pushTokens: [], blockedReason: 'account is being erased' } };
+    const blockReason = getOutreachBlockReason(data);
+    if (blockReason) {
+      return { ok: true, contact: { pushTokens: [], blockedReason: blockReason } };
     }
-    if (data.minorHeld === true) {
-      return { ok: true, contact: { pushTokens: [], blockedReason: 'minor-care hold active' } };
-    }
-    if (data.activeCrisis === true || data.emotionalState === 'crisis') {
-      return { ok: true, contact: { pushTokens: [], blockedReason: 'active crisis safety hold' } };
-    }
-    if (data.outreachOptOut === true) {
-      return { ok: true, contact: { pushTokens: [], blockedReason: 'user opted out of outreach' } };
-    }
+
+    const allowedChannels = getAllowedAsyncChannels(data);
+    const quietHoursRemainingMinutes = getQuietHoursRemainingMinutes(data, new Date(), {
+      useDefault: false,
+    });
 
     const contact = (data.contact as Record<string, unknown> | undefined) ?? {};
     const phone =
@@ -155,7 +344,16 @@ async function loadUserDeliveryContact(
     if (typeof data.pushToken === 'string' && data.pushToken) rawTokens.push(data.pushToken);
     if (typeof data.fcmToken === 'string' && data.fcmToken) rawTokens.push(data.fcmToken);
 
-    return { ok: true, contact: { phone, email, pushTokens: Array.from(new Set(rawTokens)) } };
+    return {
+      ok: true,
+      contact: {
+        phone,
+        email,
+        pushTokens: Array.from(new Set(rawTokens)),
+        allowedChannels,
+        quietHoursRemainingMinutes,
+      },
+    };
   } catch (error) {
     log.warn({ userId, error: String(error) }, 'Failed to load user delivery contact');
     return { ok: false, reason: 'contact_lookup_failed' };
@@ -457,14 +655,40 @@ export async function fulfillDeliveryIntent(
       };
     }
 
-    if (decision.delayMinutes && decision.delayMinutes > 0) {
-      const deferredUntil = new Date(Date.now() + decision.delayMinutes * 60_000);
-      const deferReason = decision.reason || `deferred for ${decision.delayMinutes} minutes`;
+    if (
+      contact?.allowedChannels !== undefined &&
+      contact.allowedChannels !== null &&
+      !contact.allowedChannels.includes(decision.channel)
+    ) {
+      const reason = `channel ${decision.channel} not permitted by user preferences`;
+      await triggerRef.update({
+        status: 'skipped',
+        processedAt: new Date(),
+        cancelReason: reason,
+        dryRun: false,
+      });
+      return {
+        triggerId: trigger.id,
+        status: 'skipped',
+        dryRun: false,
+        channel: decision.channel,
+        reason,
+      };
+    }
+
+    const quietDelayMinutes = contact?.quietHoursRemainingMinutes ?? 0;
+    const effectiveDelayMinutes = Math.max(decision.delayMinutes || 0, quietDelayMinutes);
+    if (effectiveDelayMinutes > 0) {
+      const deferredUntil = new Date(Date.now() + effectiveDelayMinutes * 60_000);
+      const deferReason =
+        quietDelayMinutes > 0 && !(decision.delayMinutes && decision.delayMinutes > 0)
+          ? 'user is in quiet hours'
+          : decision.reason || `deferred for ${effectiveDelayMinutes} minutes`;
       await triggerRef.update({
         status: 'processing',
         processedAt: new Date(),
         deferredUntil,
-        delayMinutes: decision.delayMinutes,
+        delayMinutes: effectiveDelayMinutes,
         deferReason,
         decision: decisionSummary,
         deliveryIntent,

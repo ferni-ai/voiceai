@@ -689,13 +689,9 @@
   // ═══════════════════════════════════════════════════════════════════════════
 
   function initVisitorMemory() {
-    const hasVisited = localStorage.getItem('ferni_visited');
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) + 1;
+    const visitCount = window.FerniVisits?.count() ?? 1;
 
-    localStorage.setItem('ferni_visited', 'true');
-    localStorage.setItem('ferni_visit_count', visitCount.toString());
-
-    if (hasVisited) {
+    if (visitCount > 1) {
       document.documentElement.setAttribute('data-returning', 'true');
 
       // Could use this to show subtle "welcome back" elements

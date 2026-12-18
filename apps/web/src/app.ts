@@ -367,6 +367,8 @@ import {
 
 // Panel methods (extracted for file size)
 import {
+  openFerniHub,
+  openWhatFerniKnows,
   showAnalyticsDashboard,
   showCognitiveInsights,
   showConversationHistory,
@@ -1467,12 +1469,17 @@ class VoiceAIApp {
     });
     this.safeInit('EngagementTriggerUI', () =>
       initEngagementTriggerUI({
-        // Show InsightsView ("What I'm Noticing") - the relationship-focused daily check-in
-        onEngagementClick: () => getInsightsView().toggle(),
+        onEngagementClick: () => void openFerniHub(),
         onPredictionsClick: () => isPanelEventVisible('ferni:open-predictions') && getPredictionsUI().toggle(),
-        onInsightsClick: () => teamInsightsUI.toggle(),
+        onInsightsClick: () => void openWhatFerniKnows(),
       })
     );
+
+    // Calm, dismissible Home Return Cue (signed-in & idle only)
+    this.deferredInit('HomeReturnCue', 900, async () => {
+      const { initHomeReturnCue } = await import('./ui/home-return-cue.ui.js');
+      initHomeReturnCue({ onOpenYourDay: () => void openFerniHub() });
+    });
 
     // 🔔 Notifications UI - Proactive engagement notifications
     this.safeInit('NotificationsUI', () => initNotificationsUI());
@@ -1731,12 +1738,7 @@ class VoiceAIApp {
         },
         onDiscoverAgentsClick: () => void openMarketplace(),
         onJournalClick: () => void openChronicle(),
-        onHubClick: () => {
-          // Open Ferni Hub - "Your Day with Ferni"
-          void import('./ui/ferni-hub.ui.js').then(({ show }) => {
-            void show();
-          });
-        },
+        onHubClick: () => void openFerniHub(),
         onWhatIDoForYouClick: () => {
           // Open "What I Do For You" - Ferni's care routines
           void import('./ui/ferni-care/index.js').then(({ showFerniCareDashboard }) => {
@@ -1800,22 +1802,15 @@ class VoiceAIApp {
 
     // 🎤 Voice-Activated Navigation - Handle panel open events from voice commands
     // These are triggered by the ui-navigation tool domain via show_view events
-    this.addTrackedListener(window, 'ferni:open-your-story', () => {
-      void showYourStoryDashboard();
-    });
-    this.addTrackedListener(window, 'ferni:open-memory-lane', () => {
-      void openMemoryLane();
-    });
-    this.addTrackedListener(window, 'ferni:open-history', () => {
-      void showConversationHistory();
-    });
+    this.addTrackedListener(window, 'ferni:open-your-story', () => void showYourStoryDashboard());
+    this.addTrackedListener(window, 'ferni:open-hub', () => void openFerniHub());
+    this.addTrackedListener(window, 'ferni:open-known', () => void openWhatFerniKnows());
+    this.addTrackedListener(window, 'ferni:open-trust-dashboard', () => void showTrustDashboard());
+    this.addTrackedListener(window, 'ferni:open-memory-lane', () => void openMemoryLane());
+    this.addTrackedListener(window, 'ferni:open-history', () => void showConversationHistory());
     this.addTrackedListener(window, 'ferni:open-calendar', () => void openCalendarView());
-    this.addTrackedListener(window, 'ferni:open-contacts', () => {
-      void openYourPeople();
-    });
-    this.addTrackedListener(window, 'ferni:open-journal', () => {
-      void openChronicle();
-    });
+    this.addTrackedListener(window, 'ferni:open-contacts', () => void openYourPeople());
+    this.addTrackedListener(window, 'ferni:open-journal', () => void openChronicle());
     this.addTrackedListener(window, 'ferni:open-year-with-ferni', () => {
       import('./ui/your-year-with-ferni.ui.js')
         .then(({ openYourYearWithFerni }) => openYourYearWithFerni())
