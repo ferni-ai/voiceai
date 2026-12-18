@@ -54,6 +54,8 @@ export const CONTENT = new RegExp(
     String.raw`\benriched(?:Message|Text|Purpose|Content)?\b(?!\??\.(?:metadata|primary|mismatch|confidence))`,
     String.raw`\b(?:region|country)(?:Code)?\b`,
     String.raw`\brequest\??\.reason\b`,
+    // A routine's or workflow's action: its spoken message and reminder text are what its owner wrote.
+    String.raw`\bparams\??\.message\b`,
     // #4469: what a call was for (ownerPurpose, callPurpose), what the person called said in a
     // stored outcome, and the earlier-calls entries whole.
     String.raw`\w*Purpose\b|\boutcome\??\.(?:message|summary|transcript|notes?|text|reason|quote)\b|\b(?:lastCalls|priorCalls)\b`,

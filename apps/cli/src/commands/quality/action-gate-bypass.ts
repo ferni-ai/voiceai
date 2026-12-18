@@ -9,8 +9,8 @@
  *
  * @module quality/action-gate-bypass
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from 'fs';
-import { dirname, join, relative, resolve } from 'path';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
 import ts from 'typescript';
 import { fileURLToPath } from 'url';
 import {
@@ -20,6 +20,7 @@ import {
   RAW_WRITE_SYMBOLS,
   TWILIO_MESSAGES_URL,
 } from './action-gate-bypass-rules.js';
+import { reexportsOf, resolveRelativeFile } from './action-gate-bypass-reexports.js';
 
 const ACTION_GATE_BYPASS_BASELINE = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -30,6 +31,8 @@ export interface ActionGateBypassFinding {
   readonly file: string;
   readonly line: number;
   readonly primitive: string;
+  /** For a key reached through a re-export: how the imported names were found. */
+  readonly via?: TakenHow;
 }
 
 export interface ActionGateBypassBaseline {
@@ -53,22 +56,6 @@ function isTypeOnlyClause(node: ts.ImportDeclaration | ts.ExportDeclaration): bo
   );
 }
 
-function resolveRelativeFile(root: string, from: string, spec: string): string | null {
-  if (!spec.startsWith('.')) return null;
-  const base = relative(root, resolve(root, dirname(from), spec)).replace(/\.(js|ts|mjs|cjs)$/, '');
-  for (const candidate of [
-    `${base}.ts`,
-    `${base}.tsx`,
-    `${base}/index.ts`,
-    `${base}/index.tsx`,
-    base,
-  ]) {
-    const abs = join(root, candidate);
-    if (existsSync(abs) && statSync(abs).isFile()) return candidate;
-  }
-  return null;
-}
-
 function rawPackageOf(spec: string): string | null {
   for (const pkg of RAW_OUTBOUND_PACKAGES) {
     if (spec === pkg || spec.startsWith(`${pkg}/`)) return pkg;
@@ -84,6 +71,112 @@ function namedRuntimeImports(node: ts.ImportDeclaration): string[] {
     .map((el) => (el.propertyName ?? el.name).text);
 }
 
+/**
+ * How an import's names were found: listed in the import, read from its uses (`ns.x`,
+ * `const { x } = await import(...)`), or not resolvable, in which case every name counts.
+ */
+type TakenHow = 'named' | 'resolved' | 'fallback';
+type Taken = { readonly how: TakenHow; readonly names: readonly string[] };
+const FALLBACK: Taken = { how: 'fallback', names: [] };
+
+/** True when `n` is only a property or member name, not a use of a variable called that. */
+function isMemberName(n: ts.Identifier): boolean {
+  const p = n.parent;
+  if (ts.isPropertyAccessExpression(p)) return p.name === n;
+  if (ts.isQualifiedName(p)) return p.right === n;
+  if (ts.isBindingElement(p)) return p.propertyName === n;
+  const named =
+    ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p);
+  return (named || ts.isPropertySignature(p) || ts.isEnumMember(p)) && p.name === n;
+}
+
+/** Properties read off the variable `id` in its file; null when it is used any other way. */
+function propertiesRead(id: ts.Identifier): string[] | null {
+  const names: string[] = [];
+  let escapes = false;
+  const visit = (n: ts.Node): void => {
+    if (ts.isIdentifier(n) && n !== id && n.text === id.text && !isMemberName(n)) {
+      const p = n.parent;
+      if (ts.isPropertyAccessExpression(p) && p.expression === n) names.push(p.name.text);
+      else if (ts.isElementAccessExpression(p) && ts.isStringLiteralLike(p.argumentExpression)) {
+        names.push(p.argumentExpression.text);
+      } else if (!ts.isTypeQueryNode(p) && !ts.isQualifiedName(p)) escapes = true;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(id.getSourceFile());
+  return escapes ? null : names;
+}
+
+/** Names taken by binding a module to `name`: a destructuring pattern or a variable. */
+function boundNames(name: ts.BindingName): Taken {
+  if (ts.isIdentifier(name)) {
+    const read = propertiesRead(name);
+    return read ? { how: 'resolved', names: read } : FALLBACK;
+  }
+  if (!ts.isObjectBindingPattern(name)) return FALLBACK;
+  const keys = name.elements.map((el) =>
+    el.dotDotDotToken ? undefined : (el.propertyName ?? el.name)
+  );
+  if (!keys.every((k) => k !== undefined && ts.isIdentifier(k))) return FALLBACK;
+  return { how: 'resolved', names: keys.map((k) => (k as ts.Identifier).text) };
+}
+
+/** Names a dynamic `import()` or `require()` takes, from how its result is used. */
+function dynamicNames(call: ts.CallExpression): Taken {
+  let e: ts.Node = call;
+  while (ts.isAwaitExpression(e.parent) || ts.isParenthesizedExpression(e.parent)) e = e.parent;
+  const p = e.parent;
+  if (ts.isPropertyAccessExpression(p) && p.name.text === 'then' && ts.isCallExpression(p.parent)) {
+    const fn = p.parent.arguments[0];
+    const param =
+      fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) ? fn.parameters[0] : undefined;
+    return param ? boundNames(param.name) : FALLBACK;
+  }
+  if (ts.isPropertyAccessExpression(p)) return { how: 'resolved', names: [p.name.text] };
+  return ts.isVariableDeclaration(p) && p.initializer === e ? boundNames(p.name) : FALLBACK;
+}
+
+/** Names an import, `export … from`, `import()` or `require()` takes from its module. */
+function takenNames(node: ts.Node): Taken {
+  if (ts.isCallExpression(node)) return dynamicNames(node);
+  if (ts.isExportDeclaration(node)) {
+    const c = node.exportClause;
+    if (!c || !ts.isNamedExports(c)) return FALLBACK;
+    const names = c.elements
+      .filter((e) => !e.isTypeOnly)
+      .map((e) => (e.propertyName ?? e.name).text);
+    return { how: 'named', names };
+  }
+  if (!ts.isImportDeclaration(node)) return FALLBACK;
+  const clause = node.importClause;
+  const named = [...namedRuntimeImports(node), ...(clause?.name ? ['default'] : [])];
+  const ns =
+    clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)
+      ? clause.namedBindings.name
+      : undefined;
+  const vars = [clause?.name, ns].flatMap((v) => (v ? [boundNames(v)] : []));
+  if (vars.length === 0) return { how: 'named', names: named };
+  if (vars.some((v) => v.how === 'fallback')) return FALLBACK;
+  return { how: 'resolved', names: [...named, ...vars.flatMap((v) => v.names)] };
+}
+
+/** Raw modules an import reaches through the re-exported names it takes. */
+function sendsThroughReexports(
+  root: string,
+  target: string,
+  node: ts.Node
+): Array<[string, TakenHow]> {
+  const names = reexportsOf(root, target);
+  if (names.size === 0) return [];
+  const taken = takenNames(node);
+  return [...names]
+    .filter(([name]) => taken.how === 'fallback' || taken.names.includes(name))
+    .flatMap(([, { mods, whole }]) =>
+      mods.map((mod): [string, TakenHow] => [mod, whole ? 'fallback' : taken.how])
+    );
+}
+
 export function scanFileForActionGateBypasses(
   root: string,
   file: string,
@@ -93,11 +186,11 @@ export function scanFileForActionGateBypasses(
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const findings: ActionGateBypassFinding[] = [];
   const seen = new Set<string>();
-  const add = (node: ts.Node, primitive: string): void => {
+  const add = (node: ts.Node, primitive: string, via?: TakenHow): void => {
     if (seen.has(primitive)) return;
     seen.add(primitive);
     const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-    findings.push({ file, line, primitive });
+    findings.push(via ? { file, line, primitive, via } : { file, line, primitive });
   };
 
   const inspectSpec = (spec: string, node: ts.Node, names?: string[]): void => {
@@ -111,6 +204,9 @@ export function scanFileForActionGateBypasses(
     if (RAW_OUTBOUND_MODULES.has(target)) {
       add(node, `mod:${target}`);
       return;
+    }
+    for (const [mod, via] of sendsThroughReexports(root, target, node)) {
+      add(node, `mod:${mod}`, via);
     }
     const watched = RAW_WRITE_SYMBOLS[target];
     if (!watched) return;
@@ -229,6 +325,12 @@ export function actionGateBypassGate(
   say(
     `\nActionGate send-bypass ratchet: ${current.totalBypasses} raw outbound send/write bypass(es) across ${Object.keys(current.files).length} file(s).`
   );
+  const unresolved = now.filter((f) => f.via === 'fallback').length;
+  if (unresolved > 0) {
+    say(
+      `  ${unresolved} of them through barrel imports whose used names could not be read: every sending re-exported raw module counted.`
+    );
+  }
   const write = (b: ActionGateBypassBaseline): void =>
     writeFileSync(ACTION_GATE_BYPASS_BASELINE, `${JSON.stringify(b, null, 2)}\n`);
 
@@ -250,7 +352,7 @@ export function actionGateBypassGate(
   say(`\n❌ ${added.length} new raw outbound send/write bypass(es) outside UnifiedActionGate:`);
   for (const f of added) {
     say(
-      `  action-gate-bypass  ${f.file}:${f.line} uses ${f.primitive}\n` +
+      `  action-gate-bypass  ${f.file}:${f.line} uses ${f.primitive}${f.via === 'fallback' ? ' (used names not resolvable)' : ''}\n` +
         '      fix: route outbound sends/writes through UnifiedActionGate (src/services/actions/index.ts)'
     );
   }

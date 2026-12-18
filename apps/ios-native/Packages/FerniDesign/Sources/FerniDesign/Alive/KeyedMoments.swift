@@ -55,6 +55,7 @@ public enum KeyedCue: Equatable, Sendable {
 /// drive the pose and physics adds the overlap. From the alive prototype's KEYED.
 public enum KeyedMoment: String, CaseIterable, Sendable {
     case arrival, win, goodbye, wake, join
+    case curiousTilt, doubleTake, chuckle, cozyYawn
 
     public struct Key: Sendable {
         public let frame: Double, value: Double, ease: KeyEase
@@ -67,6 +68,10 @@ public enum KeyedMoment: String, CaseIterable, Sendable {
         case .goodbye: 168
         case .wake: 66
         case .join: 84
+        case .curiousTilt: 62
+        case .doubleTake: 74
+        case .chuckle: 68
+        case .cozyYawn: 96
         }
     }
 
@@ -89,6 +94,10 @@ public enum KeyedMoment: String, CaseIterable, Sendable {
         case .goodbye: Self.goodbyeKeys
         case .wake: Self.wakeKeys
         case .join: Self.joinKeys
+        case .curiousTilt: Self.curiousTiltKeys
+        case .doubleTake: Self.doubleTakeKeys
+        case .chuckle: Self.chuckleKeys
+        case .cozyYawn: Self.cozyYawnKeys
         }
     }
 
@@ -99,6 +108,10 @@ public enum KeyedMoment: String, CaseIterable, Sendable {
         case .goodbye: [(16, .heart)]
         case .wake: []
         case .join: [(12, .arrivalChime), (24, .sparkle), (28, .land)]
+        case .curiousTilt: []
+        case .doubleTake: [(22, .hop)]
+        case .chuckle: [(14, .giggle), (26, .sparkle)]
+        case .cozyYawn: []
         }
     }
 
@@ -188,5 +201,49 @@ public enum KeyedMoment: String, CaseIterable, Sendable {
         .top: k([(0, 0.05, .linear), (86, 0.05, .linear), (98, 0.4, .inOut), (122, 0.6, .inOut), (144, 1, .inOut)]),
         .glow: k([(0, 0.5, .linear), (60, 0.6, .inOut), (168, 0.1, .inOut)]),
         .halo: k([(0, 0.4, .linear), (168, 0.05, .inOut)]),
+    ]
+
+    /// Luxo Jr. inquisitive head-cock: quick anticipation dip, curious ~14° roll,
+    /// wide-eyed focus, subtle stretch, then gentle settle.
+    private static let curiousTiltKeys: [KeyChannel: [Key]] = [
+        .roll: k([(0, 0, .linear), (8, -0.04, .out), (20, 0.24, .overshoot), (42, 0.22, .linear), (60, 0, .inOut)]),
+        .squash: k([(0, 1, .linear), (8, 0.94, .out), (18, 1.07, .overshoot), (42, 1.02, .linear), (60, 1, .inOut)]),
+        .eyeSY: k([(0, 1, .linear), (12, 1.14, .out), (42, 1.12, .linear), (60, 1, .inOut)]),
+        .gazeX: k([(0, 0, .linear), (16, 0.22, .out), (44, 0.18, .linear), (60, 0, .inOut)]),
+        .gazeY: k([(0, 0, .linear), (16, 0.12, .out), (44, 0.10, .linear), (60, 0, .inOut)]),
+        .glow: k([(0, 0.3, .linear), (20, 0.55, .out), (60, 0.3, .inOut)]),
+    ]
+
+    /// Classic Pixar double-take: casual glance left, snap-back overshoot with a
+    /// micro-hop and wide eyes, finishing in an amused smile.
+    private static let doubleTakeKeys: [KeyChannel: [Key]] = [
+        .gazeX: k([(0, 0, .linear), (12, -0.45, .out), (18, -0.45, .linear), (24, 0.42, .snap), (52, 0.25, .inOut), (72, 0, .inOut)]),
+        .yaw: k([(0, 0, .linear), (12, -0.14, .out), (24, 0.18, .overshoot), (52, 0.08, .inOut), (72, 0, .inOut)]),
+        .posY: k([(0, 0, .linear), (18, -0.05, .out), (26, 0.20, .out), (36, -0.03, .in), (44, 0, .out)]),
+        .squash: k([(0, 1, .linear), (18, 0.90, .out), (24, 1.14, .snap), (36, 0.92, .in), (46, 1.03, .out), (62, 1, .inOut)]),
+        .eyeSY: k([(0, 1, .linear), (20, 1, .hold), (24, 1.22, .snap), (46, 1, .inOut)]),
+        .arch: k([(0, 0, .linear), (36, 0, .hold), (46, 0.50, .out), (62, 0.45, .linear), (72, 0, .inOut)]),
+    ]
+
+    /// Playful 3-beat belly chuckle: rhythmic squash bounces, happy squint arches, warm blush.
+    private static let chuckleKeys: [KeyChannel: [Key]] = [
+        .squash: k([(0, 1, .linear), (8, 0.90, .out), (14, 1.10, .snap), (22, 0.91, .in),
+                    (28, 1.09, .snap), (36, 0.92, .in), (42, 1.07, .snap), (54, 1, .inOut)]),
+        .posY: k([(0, 0, .linear), (14, 0.08, .out), (22, -0.02, .in), (28, 0.07, .out),
+                  (36, -0.02, .in), (42, 0.05, .out), (54, 0, .inOut)]),
+        .arch: k([(0, 0, .linear), (10, 0.65, .out), (50, 0.65, .linear), (66, 0, .inOut)]),
+        .roll: k([(0, 0, .linear), (14, 0.09, .inOut), (28, -0.09, .inOut), (42, 0.07, .inOut), (58, 0, .inOut)]),
+        .blush: k([(0, 0, .linear), (14, 0.65, .out), (52, 0.55, .linear), (66, 0, .inOut)]),
+        .glow: k([(0, 0.3, .linear), (26, 0.72, .out), (66, 0.3, .inOut)]),
+    ]
+
+    /// Earned late-night cozy yawn: slow upward stretch, drowsy heavy eyelids,
+    /// tiny satisfied settle, then blinks awake.
+    private static let cozyYawnKeys: [KeyChannel: [Key]] = [
+        .squash: k([(0, 1, .linear), (24, 1.12, .inOut), (52, 1.10, .linear), (72, 0.94, .inOut), (88, 1, .out)]),
+        .posY: k([(0, 0, .linear), (26, 0.08, .inOut), (54, 0.07, .linear), (74, -0.03, .inOut), (90, 0, .out)]),
+        .top: k([(0, 0.10, .linear), (24, 0.72, .inOut), (56, 0.78, .linear), (76, 0.14, .out), (82, 0.95, .snap), (92, 0.10, .out)]),
+        .pitch: k([(0, 0, .linear), (26, 0.10, .inOut), (54, 0.08, .linear), (76, 0, .inOut)]),
+        .glow: k([(0, 0.3, .linear), (36, 0.20, .inOut), (88, 0.32, .out)]),
     ]
 }

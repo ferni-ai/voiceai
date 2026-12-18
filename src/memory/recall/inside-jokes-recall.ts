@@ -27,3 +27,23 @@ export function jokesForTurn(jokes: InsideJokeRef[], text: string): InsideJokeRe
     return shared.length >= 2 || shared.some((w) => jokeWords(j.bit).has(w));
   });
 }
+
+/**
+ * The first bit that fits this turn and isn't in usedBitsThisCall, or null. With
+ * KEEPSAKE_ARTIFACTS on, the recall hook offers this one bit instead of every match,
+ * once a call (jokeOffered). It passes no opts: nothing sets crisisRisk or
+ * heavyDistress yet, so this does not hold a bit back on a heavy turn.
+ */
+export function pickSafeLoreCallback(
+  jokes: InsideJokeRef[],
+  text: string,
+  opts: {
+    crisisRisk?: boolean;
+    heavyDistress?: boolean;
+    usedBitsThisCall?: ReadonlySet<string>;
+  } = {}
+): InsideJokeRef | null {
+  if (opts.crisisRisk || opts.heavyDistress) return null;
+  const matches = jokesForTurn(jokes, text).filter((j) => !opts.usedBitsThisCall?.has(j.bit));
+  return matches[0] ?? null;
+}

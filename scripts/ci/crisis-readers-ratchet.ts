@@ -34,7 +34,13 @@ import { dirname, join, relative, sep } from 'path';
 import ts from 'typescript';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { TEST_FILE } from '../codemods/firestore-database-sites.js';
-import { allowlistAt, raised, total, type Allowlist } from './firestore-database-ratchet.js';
+import {
+  allowlistAt,
+  allowlistRef,
+  raised,
+  total,
+  type Allowlist,
+} from './firestore-database-ratchet.js';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const BASELINE = join(
@@ -285,22 +291,23 @@ function main(): void {
     console.log(`Allowlist: ${Object.keys(sorted).length} entries, ${total(sorted)} sites.`);
     return;
   }
+  const ref = allowlistRef();
   let atMain: ReturnType<typeof allowlistAt>;
   try {
-    atMain = allowlistAt(REPO, 'origin/main', relative(REPO, BASELINE).split(sep).join('/'));
+    atMain = allowlistAt(REPO, ref, relative(REPO, BASELINE).split(sep).join('/'));
   } catch (error) {
-    console.error(`❌ Could not read origin/main's allowlist: ${String(error)}`);
+    console.error(`❌ Could not read ${ref}'s allowlist: ${String(error)}`);
     process.exit(1);
   }
   if (atMain === 'no-ref' && process.env.CI) {
-    console.error('❌ origin/main is not fetched, so an allowlist raised above main would pass.');
+    console.error(`❌ ${ref} is not fetched, so an allowlist raised above main would pass.`);
     process.exit(1);
   }
   const onMain = typeof atMain === 'object' ? atMain : undefined;
   const worse = [...regressions(allow, sites), ...(onMain ? raised(onMain, allow) : [])];
   console.log(
     `Crisis readers ratchet: ${sites.length} sites now, allowlist ${total(allow)}` +
-      (onMain ? `, origin/main's ${total(onMain)}.` : ' (no allowlist on origin/main yet).')
+      (onMain ? `, ${ref}'s ${total(onMain)}.` : ` (no allowlist on ${ref} yet).`)
   );
   if (worse.length > 0) {
     console.error(

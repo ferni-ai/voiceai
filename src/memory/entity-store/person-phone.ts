@@ -1,5 +1,5 @@
 /**
- * The two entity-store reads and writes telephony needs for a person's phone
+ * The entity-store reads and writes telephony needs for a person's phone
  * (tools/domains/telephony/owner-contact.ts), kept out of storage.ts, which may not grow.
  *
  * @module memory/entity-store/person-phone
@@ -43,4 +43,10 @@ export async function setPersonPhone(
   await ref.update({ ...fields, updatedAt: new Date() }); // every value set: nothing to clean
   invalidateEntity(userId, entityId);
   invalidateUserCache(userId);
+}
+
+/** The phone a person entity's attributes hold (a number captured in conversation), trimmed. */
+export function attributePhone(attributes: unknown): string | undefined {
+  const phone = (attributes as { phone?: unknown } | undefined)?.phone;
+  return typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
 }
