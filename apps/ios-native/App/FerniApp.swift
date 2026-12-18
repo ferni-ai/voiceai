@@ -105,8 +105,8 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
-    let connectInvite = ConnectInviteController()
-    var connectSheetURL: IdentifiableURL?
+    let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
+    let connectInvite = ConnectInviteController(); var connectSheetURL: IdentifiableURL?
     let onIt: OnItStore
     let keepsakes: KeepsakesStore
     let closedLoops: ClosedLoopsStore
@@ -248,7 +248,7 @@ final class AppModel {
         if let uid {
             consent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
-            EchoDotsProgressStore().forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -382,7 +382,7 @@ final class AppModel {
         }
         if let uid {
             consent.forget(uid: uid)
-            EchoDotsProgressStore().forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid)
         }
         forgetPerson()
     }
@@ -406,13 +406,13 @@ final class AppModel {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
-        connectInvite.resetForCall()
-        connectSheetURL = nil
+        companionWorld.reset(); companionStory.reset()
+        connectInvite.resetForCall(); connectSheetURL = nil
         onIt.reset()
         keepsakes.reset()
         closedLoops.reset()
         team.reset()
-        call.forgetPerson()
+        call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
 
     /// - Parameters:
@@ -449,6 +449,8 @@ final class AppModel {
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
         homeLine = HomeLineStore(api: api)
+        companionWorld = CompanionWorldStore(api: api)
+        companionStory = CompanionStoryStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"

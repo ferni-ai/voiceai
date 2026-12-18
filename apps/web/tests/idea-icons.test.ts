@@ -96,7 +96,10 @@ describe('the server sends icon names the client knows', () => {
     [...read(file).matchAll(/^\s*icon:\s*'([^']*)'/gm)].map((m) => m[1]);
 
   it.each([
-    'src/services/workflows/templates/template-library.ts',
+    'src/services/workflows/templates/daily-routine-templates.ts',
+    'src/services/workflows/templates/home-and-life-templates.ts',
+    'src/services/workflows/templates/mindfulness-templates.ts',
+    'src/services/workflows/templates/event-and-location-templates.ts',
     'src/services/workflows/workflow-engine.ts',
     'src/tools/domains/routines/index.ts',
   ])('%s', (file) => {
