@@ -133,4 +133,100 @@ struct PlayGameWithFerniIntent: AppIntent {
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
+
+/// Focus mode posture options exposed to iOS Focus Filters (`#5383`).
+enum FocusPostureOption: String, AppEnum {
+    case personal
+    case work
+    case sleep
+    case quiet
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Ferni Focus Posture"
+    static let caseDisplayRepresentations: [FocusPostureOption: DisplayRepresentation] = [
+        .personal: "Warm and open",
+        .work: "Focused and concise",
+        .sleep: "Quiet wind-down",
+        .quiet: "Calm and minimal",
+    ]
+
+    var posture: FerniFocusPosture {
+        FerniFocusPosture(rawValue: rawValue) ?? .personal
+    }
+}
+
+/// Adapts Ferni's tone and playful-cue posture automatically when an iOS Focus activates (#5383).
+struct FerniFocusFilterIntent: SetFocusFilterIntent {
+    static let title: LocalizedStringResource = "Set Ferni Focus posture"
+    static let description: IntentDescription? = IntentDescription("Adapt how brief and quiet Ferni stays during this Focus.")
+
+    @Parameter(title: "Posture", default: .personal)
+    var posture: FocusPostureOption
+
+    init() {}
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "Ferni Focus", subtitle: "\(posture.posture.summaryLabel)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let isCrisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+        let store = FocusFilterPostureStore()
+        if PlayArcadeFlag.isOn() {
+            store.save(posture.posture, hadCrisis: isCrisis)
+        } else {
+            store.clear()
+        }
+        if isCrisis { OfflineMemoTriageStore.shared.clear() }
+        return .result()
+    }
+}
+
+/// "Capture a thought for Ferni": distills a quick note locally on-device with zero network (#5383).
+struct CaptureOfflineThoughtIntent: AppIntent {
+    static let title: LocalizedStringResource = "Capture a thought for Ferni"
+    static let description = IntentDescription("Distill a quick private note on-device without leaving what you're doing.")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "Thought")
+    var thought: String
+
+    init() {}
+
+    init(thought: String) {
+        self.thought = thought
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let isCrisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+        if isCrisis { OfflineMemoTriageStore.shared.clear() }
+        let gate = PlayRitualIntentRouter.gate(playDelightEnabled: PlayArcadeFlag.isOn(), isCrisis: isCrisis)
+        guard gate == .allow else {
+            return .result(dialog: IntentDialog(stringLiteral: PlayRitualIntentRouter.unavailableDialog(for: gate)))
+        }
+        guard let model = AppModel.shared else {
+            OfflineMemoTriageStore.shared.useAccount(nil)
+            return .result(dialog: "Open Ferni to capture a private thought.")
+        }
+        if model.account.user == nil {
+            await model.account.start()
+        }
+        guard !model.account.needsSignIn, let uid = model.account.user?.uid, !uid.isEmpty else {
+            OfflineMemoTriageStore.shared.useAccount(nil)
+            return .result(dialog: "Sign in to Ferni to capture private thoughts.")
+        }
+        OfflineMemoTriageStore.shared.useAccount(uid)
+        guard let envelope = OfflineMemoTriageStore.shared.capture(rawText: thought, hadCrisis: isCrisis) else {
+            return .result(dialog: "Say or type a short note to capture it.")
+        }
+        let label = switch envelope.kind {
+        case .promise: "promise"
+        case .rehearsal: "conversation prep"
+        case .energy: "energy note"
+        case .reflection: "reflection"
+        }
+        return .result(dialog: "Saved locally as a private \(label).")
+    }
+}
 #endif
