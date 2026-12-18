@@ -30,6 +30,7 @@ import { createPackageTools } from '../home/packages.js';
 import { createTravelTools } from '../travel/travel.js';
 import { createReminderTools } from './reminders.js';
 import { createCommitmentTools } from './commitments.js';
+import { createWorkplaceTools } from './workplace-tools.js';
 
 // ============================================================================
 // LEGACY TOOL WRAPPER
@@ -327,6 +328,7 @@ const productivityTools: ToolDefinition[] = [
   ...getTravelToolDefinitions(),
   ...getReminderToolDefinitions(),
   ...getCommitmentToolDefinitions(),
+  ...createWorkplaceTools(),
 ];
 
 // ============================================================================

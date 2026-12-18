@@ -209,6 +209,8 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
   owner_reports:
     "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
+  keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
+  becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 
 /**
@@ -247,7 +249,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
   ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
   coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
-  common_ground communication_debts communication_events communication_profiles
+  common_ground communication_debts communication_events communication_profiles decision_journal
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads

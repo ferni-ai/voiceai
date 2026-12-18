@@ -25,6 +25,7 @@
  * | replyTone         | ferni:reply-tone            | VITE_REPLY_TONE           |
  * | soundDirector     | ferni:sound-director        | VITE_SOUND_DIRECTOR       |
  * | sidekickActing    | ferni:sidekick-acting       | VITE_SIDEKICK_ACTING      |
+ * | readableCaps      | ferni:readable-caps         | VITE_READABLE_CAPS        |
  *
  * This is the only place these switches are read
  * (tests/config/motion-flags.test.ts fails on a direct read anywhere else).
@@ -70,6 +71,10 @@ const SWITCHES = {
   sidekickActing: {
     key: 'ferni:sidekick-acting',
     build: () => import.meta.env.VITE_SIDEKICK_ACTING,
+  },
+  readableCaps: {
+    key: 'ferni:readable-caps',
+    build: () => import.meta.env.VITE_READABLE_CAPS,
   },
 } as const satisfies Record<string, { key: string; build: () => string | undefined }>;
 

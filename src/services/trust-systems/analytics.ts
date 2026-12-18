@@ -11,7 +11,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from '../../utils/firebase-admin-app.js';
 import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'TrustAnalytics' });
