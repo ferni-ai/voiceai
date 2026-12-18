@@ -52,7 +52,7 @@ export const WHISPER_ANIMATION = {
     options: {
       duration: DURATION.SLOW,
       easing: EASING.SPRING,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
   exit: {
@@ -63,7 +63,7 @@ export const WHISPER_ANIMATION = {
     options: {
       duration: DURATION.NORMAL,
       easing: EASING.STANDARD,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
 } as const;
@@ -78,7 +78,7 @@ export const NOTICE_ANIMATION = {
     options: {
       duration: DURATION.FAST,
       easing: EASING.ANTICIPATE,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
   avatarPulse: {
@@ -90,7 +90,7 @@ export const NOTICE_ANIMATION = {
     options: {
       duration: DURATION.CELEBRATION,
       easing: EASING.SPRING,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
   enter: {
@@ -103,7 +103,7 @@ export const NOTICE_ANIMATION = {
       duration: DURATION.SLOW,
       easing: EASING.SPRING,
       delay: DURATION.FAST,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
   exit: {
@@ -114,7 +114,7 @@ export const NOTICE_ANIMATION = {
     options: {
       duration: DURATION.NORMAL,
       easing: EASING.EXPO_OUT,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
 } as const;
@@ -178,7 +178,7 @@ export const MILESTONE_ANIMATION = {
     options: {
       duration: DURATION.SLOW,
       easing: EASING.STANDARD,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
   card: {
@@ -190,7 +190,7 @@ export const MILESTONE_ANIMATION = {
       duration: DURATION.DRAMATIC,
       easing: EASING.SPRING,
       delay: DURATION.NORMAL,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
   content: {
@@ -201,7 +201,7 @@ export const MILESTONE_ANIMATION = {
     options: {
       duration: DURATION.DELIBERATE,
       easing: EASING.EXPO_OUT,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
     stagger: STAGGER.RELAXED,
     elements: ['icon', 'eyebrow', 'title', 'message', 'stats', 'action'],
@@ -214,7 +214,7 @@ export const MILESTONE_ANIMATION = {
     options: {
       duration: DURATION.SLOW,
       easing: EASING.STANDARD,
-      fill: 'forwards' as FillMode,
+      fill: 'forwards',
     } as AnimationOptions,
   },
 } as const;

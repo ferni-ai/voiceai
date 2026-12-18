@@ -94,6 +94,21 @@ export const IDLE_TIMEOUT = {
    * Gives the TTS time to finish speaking
    */
   DISCONNECT_DELAY_MS: 3000,
+
+  /**
+   * After the goodbye, how long the caller's voice holds off the hang-up while we wait
+   * for their words (ms). Words that aren't the goodbye heard back cancel it.
+   */
+  ECHO_CONFIRM_MS: 4000,
+
+  /**
+   * Goodbyes in a row, with no words from the caller between them, before the last one
+   * ends the call whatever the mic hears. Words that stop a goodbye may be the goodbye
+   * coming back through a speakerphone, so they don't count; without this bound a
+   * misheard echo could keep the call open, saying goodbye every two minutes. Three, not
+   * two: a quiet caller who answers "still here" to two goodbyes in a row stays on.
+   */
+  MAX_IDLE_GOODBYES: 3,
 } as const;
 
 // ============================================================================

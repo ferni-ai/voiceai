@@ -13,6 +13,7 @@ import {
   noteReplyText,
   replyAudioHoldMs,
 } from '../output-control/reply-activity.js';
+import { waitForFalseStartGuard } from '../output-control/false-start-guard.js';
 import { waitForPauseHold } from '../output-control/pause-hold.js';
 import { noteTurnTiming } from '../output-control/turn-timing.js';
 
@@ -125,6 +126,7 @@ export function createFirstAudioObserver({
       holds.openerClipMs = Date.now() - at;
       at = Date.now();
       await waitForPauseHold(sessionId);
+      await waitForFalseStartGuard(sessionId);
       holds.pauseHoldMs = Date.now() - at;
     },
   });

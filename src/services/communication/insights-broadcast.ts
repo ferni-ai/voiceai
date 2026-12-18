@@ -190,6 +190,16 @@ class InsightsBroadcast extends EventEmitter {
   }
 
   /**
+   * Record insights a client has already been sent (the websocket's initial_state), so the
+   * next scan does not push them again as new. No-op for a user who isn't being monitored.
+   */
+  markKnown(userId: string, insightIds: readonly string[]): void {
+    const knownInsights = this.userKnownInsights.get(userId);
+    if (!knownInsights) return;
+    for (const id of insightIds) knownInsights.add(id);
+  }
+
+  /**
    * Notify about a new insight (called by cross-persona-insights when insights are recorded)
    */
   notifyNewInsight(userId: string, insight: CrossPersonaInsight): void {

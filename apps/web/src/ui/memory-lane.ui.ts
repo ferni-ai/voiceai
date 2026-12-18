@@ -1,21 +1,5 @@
 /**
- * Memory Lane UI - Your Journey with Ferni
- *
- * A centered modal that surfaces meaningful moments from past conversations,
- * creating a sense of shared history between the user and Ferni.
- *
- * Features:
- * - Highlights tab: Top-scored memorable moments
- * - On This Day tab: Anniversary memories from previous years
- * - Timeline tab: Chronological view grouped by month
- * - Reaction buttons: Love or dismiss memories
- *
- * Design principles:
- * - Centered modal (per brand guidelines, not side drawer)
- * - Warm, nostalgic feel with emotional theming
- * - Deepens the relationship feeling
- *
- * @module ui/memory-lane
+ * Memory Lane UI - Centered modal surfacing highlights, anniversaries, and timeline moments.
  */
 
 import { DURATION, EASING } from '../config/animation-constants.js';
@@ -23,7 +7,7 @@ import { createLogger } from '../utils/logger.js';
 import { apiGet, apiPatch } from '../utils/api.js';
 import { toast } from './whisper.ui.js';
 import { getAuthState } from '../services/firebase-auth.service.js';
-import { getMemoryMoodIcon, ANALYTICS_ICONS } from './icons/shared-icons.js';
+import { getMemoryMoodIcon } from './icons/shared-icons.js';
 import { createEmptyState } from './components/empty-state.js';
 import { t } from '../i18n/index.js';
 import { requestAttention } from '../services/attention-queue.js';
@@ -556,8 +540,19 @@ function renderEmptyState(container: HTMLElement, tab: TabId): void {
     return;
   }
 
-  // Use shared empty state for highlights and timeline
-  const emptyState = createEmptyState('memory-lane', true);
+  // Use shared empty state for highlights and timeline with calm Talk to Ferni CTA
+  const emptyState = createEmptyState('memory-lane', {
+    compact: true,
+    actionLabel: t('emptyState.talkToFerni'),
+    onAction: () => {
+      closeMemoryLane();
+      window.dispatchEvent(
+        new CustomEvent('ferni:start-conversation', {
+          detail: { personaId: 'ferni' },
+        })
+      );
+    },
+  });
   container.appendChild(emptyState);
 }
 

@@ -16,10 +16,11 @@ import { handleFamilyCheckinWebhookRoutes } from '../../../api/family-checkin-we
 import { handleOutboundCallRoutes } from '../../../api/outbound-call-handler.js';
 import { handleProactiveRoutes } from '../../../api/proactive-routes.js';
 import { handlePredictionsRoutes } from '../../../api/routes/predictions.js';
+import { handleMilestonesRoutes } from '../../../api/routes/milestones.js';
+import { handleRemindersRoutes } from '../../../api/routes/reminders.js';
 import { handleYearInReviewRoutes } from '../../../api/year-in-review-routes.js';
 import { handleLLMContentRoutes } from '../../../api/llm-content-routes.js';
 import { handleVoiceHumanizationRoutes } from '../../../api/voice-humanization-routes.js';
-import { handleLifeContextRoutes } from '../../../api/life-context-routes.js';
 import { handleSpeechMetricsRoutes } from '../../../api/speech-metrics-routes.js';
 import { handleVoiceAuthRoutes } from '../../../api/voice-auth.routes.js';
 import { handleSponsoredIdentityRoutes } from '../../../api/sponsored-identity-routes.js';
@@ -112,12 +113,6 @@ async function dispatchOpsAndVoiceRoutes(
     return true;
   }
   if (
-    pathname.startsWith('/api/life-context') &&
-    (await handleLifeContextRoutes(req, res, pathname))
-  ) {
-    return true;
-  }
-  if (
     pathname.startsWith('/api/speech-metrics') &&
     (await handleSpeechMetricsRoutes(req, res, pathname))
   ) {
@@ -145,6 +140,18 @@ async function dispatchUserAndGrowthRoutes(
     return true;
   }
   if (pathname.startsWith('/api/waitlist') && (await handleWaitlistRoutes(req, res))) return true;
+  if (
+    pathname.startsWith('/api/milestones') &&
+    (await handleMilestonesRoutes(req, res, pathname))
+  ) {
+    return true;
+  }
+  if (
+    pathname.startsWith('/api/reminders') &&
+    (await handleRemindersRoutes(req, res, pathname, parsedUrl))
+  ) {
+    return true;
+  }
   if (
     pathname.startsWith('/api/habits') &&
     (await handleHabitRoutes(req, res, pathname, parsedUrl))

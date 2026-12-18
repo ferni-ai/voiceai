@@ -482,7 +482,7 @@ export function updateMockContact(
     const baseContact = MOCK_CONTACTS[baseIndex];
     if (!baseContact) return undefined;
     // We can't mutate MOCK_CONTACTS, so create an entry in additionalContacts
-    const updated: MockContact = { ...baseContact, ...updates } as MockContact;
+    const updated: MockContact = { ...baseContact, ...updates };
     // Remove if already in additionalContacts
     additionalContacts = additionalContacts.filter(
       c => c.id !== contactId && c.contactId !== contactId
@@ -501,7 +501,7 @@ export function updateMockContact(
     additionalContacts[additionalIndex] = {
       ...existingContact,
       ...updates,
-    } as MockContact;
+    };
     return additionalContacts[additionalIndex];
   }
 

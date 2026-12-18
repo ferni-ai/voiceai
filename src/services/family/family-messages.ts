@@ -13,7 +13,7 @@
  * @module services/family/family-messages
  */
 
-import { type DocumentSnapshot, FieldValue } from 'firebase-admin/firestore';
+import { type DocumentSnapshot, FieldValue } from '@google-cloud/firestore';
 import { getFirestore } from '../../memory/firestore-factory.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
