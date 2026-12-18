@@ -17,7 +17,6 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { isSafetyTalk, names911, names988, offersCrisisLine } from '../../services/safety/index.js';
 import { chitChat, fastLaneZeroToolsEnabled, routeOf } from '../model-provider/fast-lane.js';
 import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
@@ -40,14 +39,10 @@ const SHORT_CAP_CONFLICT_RE =
 
 /** Safety / guard / privacy notes that must never be dropped in turn_reminder if present. */
 const GUARD_NOTE_RE =
-  /\b(?:minor|unverified|guest|sexual|boundary|privacy|do not share|don't make up|never invent)\b/i;
+  /\b(?:minor|unverified|guest|sexual|boundary|privacy|safety|emergency|do not share|don't make up|never invent)\b/i;
 
 /** Strict safety patterns kept whole inside historical `turn_context` messages. */
-const STRICT_CONTEXT_SAFETY_RE = /\b(?:minor|unverified|do not share)\b/i;
-
-function hasKernelSafetySignal(text: string): boolean {
-  return names911(text) || names988(text) || offersCrisisLine(text) || isSafetyTalk(text);
-}
+const STRICT_CONTEXT_SAFETY_RE = /\b(?:minor|unverified|safety|emergency|do not share)\b/i;
 
 function fastLaneCompactReminderOn(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_COMPACT_REMINDER', env);
@@ -94,11 +89,7 @@ export function compactFastLaneReminder(params: {
   if (held || !fastLaneCompactReminderOn(env) || fullJoined.length <= MAX_FAST_REMINDER_CHARS) {
     return fullJoined;
   }
-  if (
-    !words.trim() ||
-    !chitChat(words) ||
-    turnNotes.some((n) => GUARD_NOTE_RE.test(n) || hasKernelSafetySignal(n))
-  ) {
+  if (!words.trim() || !chitChat(words) || turnNotes.some((n) => GUARD_NOTE_RE.test(n))) {
     return fullJoined;
   }
   const kept = selectCompactNotes(turnNotes);
@@ -134,8 +125,7 @@ export function compactFastLaneTurnContext<
       !text.startsWith(TURN_CONTEXT_HEADER) ||
       text.length <= MAX_FAST_TURN_CONTEXT_CHARS ||
       Boolean(item.extra?.[TURN_CONTEXT_SAFETY]) ||
-      STRICT_CONTEXT_SAFETY_RE.test(text) ||
-      hasKernelSafetySignal(text)
+      STRICT_CONTEXT_SAFETY_RE.test(text)
     ) {
       return item;
     }
@@ -176,11 +166,7 @@ export function canSkipActionHoldOnFastBanter(
   ) {
     return false;
   }
-  if (
-    !latestWords.trim() ||
-    BANTER_ACTION_RE.test(latestWords) ||
-    hasKernelSafetySignal(latestWords)
-  ) {
+  if (!latestWords.trim() || BANTER_ACTION_RE.test(latestWords)) {
     return false;
   }
   return routeOf(chatCtx).lane === 'fast';
