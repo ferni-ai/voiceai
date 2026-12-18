@@ -63,24 +63,3 @@ struct IdentifiableURL: Identifiable, Equatable {
     let url: URL
     var id: String { url.absoluteString }
 }
-
-extension AppModel {
-    /// Siri, Control Center, the Action button and notifications can launch
-    /// the app cold and arrive before any view appears (critic H6), so they're
-    /// wired as soon as the model exists, before the app finishes launching.
-    func installSystemHandlers() {
-        EndCallIntent.end = { [weak self] in await self?.call.end() }
-        MuteCallIntent.mute = { [weak self] in await self?.call.muteFromLockScreen() }
-        TalkIntent.handler = { [weak self] personaID in self?.talk(to: personaID) }
-        TeamMemberQuery.met = { [weak self] in self?.team.unlocked ?? [PersonaRegistry.ferni.id] }
-        FerniAppDelegate.onToken = { [weak self] token in
-            guard let self else { return }
-            Task { await self.push.received(deviceToken: token, uid: self.account.user?.uid) }
-        }
-        FerniAppDelegate.onShortcut = { [weak self] type in self?.performShortcut(type) }
-        FerniAppDelegate.onTalk = { [weak self] in
-            guard let self else { return }
-            self.talk(to: self.team.chosen)
-        }
-    }
-}
