@@ -106,7 +106,7 @@ export function createWorkplaceTools(opts: WorkplaceClientOptions = {}): ToolDef
             }
             return res.message;
           } catch (err) {
-            log.warn({ userId: ctx.userId, channel, err }, 'sendWorkplaceMessage failed');
+            log.warn({ userId: ctx.userId, err }, 'sendWorkplaceMessage failed');
             return { success: false, error: "I couldn't send that Slack message right now." };
           }
         },
@@ -151,7 +151,7 @@ export function createWorkplaceTools(opts: WorkplaceClientOptions = {}): ToolDef
             }
             return res.url ? `${res.message} (${res.url})` : res.message;
           } catch (err) {
-            log.warn({ userId: ctx.userId, provider, target, err }, 'createWorkplaceIssue failed');
+            log.warn({ userId: ctx.userId, provider, err }, 'createWorkplaceIssue failed');
             return {
               success: false,
               error: `I couldn't create that ${workplaceProviderLabel(provider)} issue right now.`,
