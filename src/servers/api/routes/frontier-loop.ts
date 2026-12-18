@@ -151,12 +151,18 @@ export async function handleFrontierLoopRoutes(
   }
 
   const parsed = await parseJsonBodySafe<unknown>(req, res);
-  if (parsed === null) return true;
-  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-    sendJson(res, 400, { error: 'Invalid JSON body' });
+  // null is either a body the parser already answered (too large, bad JSON, timeout) or the
+  // JSON literal `null`, which it passes through unanswered.
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!res.headersSent) sendJson(res, 400, { error: 'Invalid JSON body' });
     return true;
   }
   const body = parsed as Record<string, unknown>;
+  // State is always the signed-in user's own; a body naming someone else is refused, not ignored.
+  if (body.userId !== undefined && body.userId !== auth.userId) {
+    sendJson(res, 403, { error: 'userId does not match the signed-in user' });
+    return true;
+  }
 
   if (isDirective) {
     if (

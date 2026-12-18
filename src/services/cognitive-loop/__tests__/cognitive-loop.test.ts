@@ -1,10 +1,31 @@
 import { EventEmitter } from 'events';
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Firestore } from '@google-cloud/firestore';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadUserCognitiveState, saveUserCognitiveState } from '../cognitive-store.js';
 import { applyOvernightLoopConsolidation, buildFrontierTurnDirective } from '../live-loop.js';
 import { handleFrontierLoopRoutes } from '../../../servers/api/routes/frontier-loop.js';
+
+const routeDb = vi.hoisted(() => ({ current: null as unknown }));
+
+// Signed in as the x-test-uid header; no header gets requireAuth's 401.
+vi.mock('../../../api/auth-middleware.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  requireAuth: async (req: IncomingMessage, res: ServerResponse) => {
+    const uid = req.headers['x-test-uid'];
+    if (typeof uid !== 'string') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Authentication required' }));
+      return null;
+    }
+    return { userId: uid };
+  },
+}));
+// The routes read the default database; rows point it at a mock Firestore.
+vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getFirestoreDb: () => routeDb.current,
+}));
 
 function createMockFirestore(): { db: Firestore; store: Map<string, Record<string, unknown>> } {
   const store = new Map<string, Record<string, unknown>>();
@@ -28,15 +49,22 @@ function createMockFirestore(): { db: Firestore; store: Map<string, Record<strin
   return { db, store };
 }
 
-function makeMockReq(method: string, body?: unknown): IncomingMessage {
+function makeMockReq(method: string, body?: unknown, uid?: string): IncomingMessage {
   const req = new EventEmitter() as IncomingMessage;
   req.method = method;
-  req.headers = { 'content-type': 'application/json' };
+  req.headers = { 'content-type': 'application/json', ...(uid ? { 'x-test-uid': uid } : {}) };
   req.socket = { remoteAddress: '127.0.0.1' } as IncomingMessage['socket'];
   if (body !== undefined) {
-    void Promise.resolve().then(() => {
-      req.emit('data', Buffer.from(JSON.stringify(body)));
-      req.emit('end');
+    // Send the body once the handler listens for it: the routes read it only after the
+    // async auth check, and an event sent earlier would be lost.
+    let sent = false;
+    req.on('newListener', (event: string) => {
+      if (event !== 'end' || sent) return;
+      sent = true;
+      setTimeout(() => {
+        req.emit('data', Buffer.from(JSON.stringify(body)));
+        req.emit('end');
+      }, 0);
     });
   }
   return req;
@@ -46,6 +74,9 @@ function makeMockRes(): { res: ServerResponse; status: () => number; body: () =>
   let code = 0;
   let payload = '';
   const res = {
+    get headersSent() {
+      return code !== 0;
+    },
     writeHead(statusCode: number) {
       code = statusCode;
       return res;
@@ -211,5 +242,97 @@ describe('Frontier 2027 Cognitive Store & Live Loop', () => {
     );
     expect(handled).toBe(false);
     expect(mockRes.status()).toBe(0);
+  });
+});
+
+describe('cognitive loop routes with FRONTIER_COGNITIVE_LOOP on', () => {
+  const originalFlag = process.env.FRONTIER_COGNITIVE_LOOP;
+  const DAY = { observedDayEnergy: 0.4, observedDayStress: 0.6, observedDayCognitiveLoad: 0.5 };
+  let store: Map<string, Record<string, unknown>>;
+
+  beforeEach(() => {
+    process.env.FRONTIER_COGNITIVE_LOOP = 'true';
+    const { db, store: fresh } = createMockFirestore();
+    store = fresh;
+    routeDb.current = db;
+  });
+
+  afterEach(() => {
+    routeDb.current = null;
+    if (originalFlag === undefined) delete process.env.FRONTIER_COGNITIVE_LOOP;
+    else process.env.FRONTIER_COGNITIVE_LOOP = originalFlag;
+  });
+
+  async function call(
+    route: 'directive' | 'consolidate',
+    opts: { method?: string; body?: unknown; uid?: string }
+  ): Promise<{ handled: boolean; status: number; body: string }> {
+    const req = makeMockReq(opts.method ?? 'POST', opts.body, opts.uid);
+    const mockRes = makeMockRes();
+    const handled = await handleFrontierLoopRoutes(
+      req,
+      mockRes.res,
+      `/api/agents/cognitive-loop/${route}`
+    );
+    return { handled, status: mockRes.status(), body: mockRes.body() };
+  }
+
+  it('answers 401 and stores nothing without a signed-in user', async () => {
+    const out = await call('consolidate', { body: DAY });
+    expect(out).toMatchObject({ handled: true, status: 401 });
+    expect(store.size).toBe(0);
+  });
+
+  it('answers 405 to anything but POST', async () => {
+    const out = await call('directive', {
+      method: 'GET',
+      body: { utteranceText: 'hi' },
+      uid: 'user_a',
+    });
+    expect(out).toMatchObject({ handled: true, status: 405 });
+  });
+
+  it('answers 400 to a body that is the JSON literal null', async () => {
+    const out = await call('consolidate', { body: null, uid: 'user_a' });
+    expect(out).toMatchObject({ handled: true, status: 400 });
+    expect(store.size).toBe(0);
+  });
+
+  it.each([
+    ['an array body', 'directive', ['hi'], 'user_a'],
+    ['a directive with no utteranceText', 'directive', {}, 'user_a'],
+    [
+      'a consolidation missing the day numbers',
+      'consolidate',
+      { observedDayEnergy: 0.4 },
+      'user_a',
+    ],
+    ['a signed-in id that is not a safe document id', 'consolidate', DAY, 'bad/uid'],
+  ] as const)('answers 400 to %s and stores nothing', async (_label, route, body, uid) => {
+    const out = await call(route, { body, uid });
+    expect(out).toMatchObject({ handled: true, status: 400 });
+    expect(store.size).toBe(0);
+  });
+
+  it('answers 403 when the body names another user, and stores nothing', async () => {
+    const out = await call('consolidate', { body: { ...DAY, userId: 'user_b' }, uid: 'user_a' });
+    expect(out).toMatchObject({ handled: true, status: 403 });
+    expect(store.size).toBe(0);
+  });
+
+  it("saves a consolidation under the signed-in user's own record only", async () => {
+    const out = await call('consolidate', { body: { ...DAY, userId: 'user_a' }, uid: 'user_a' });
+    expect(out).toMatchObject({ handled: true, status: 200 });
+    expect(JSON.parse(out.body)).toMatchObject({ success: true, persisted: true });
+    expect([...store.keys()]).toEqual(['bogle_users/user_a/frontier_cognitive/state']);
+  });
+
+  it('answers 200 with a turn directive for the signed-in user', async () => {
+    const out = await call('directive', {
+      body: { utteranceText: 'I feel stuck today' },
+      uid: 'user_a',
+    });
+    expect(out).toMatchObject({ handled: true, status: 200 });
+    expect(JSON.parse(out.body)).toMatchObject({ success: true, directive: expect.any(Object) });
   });
 });
