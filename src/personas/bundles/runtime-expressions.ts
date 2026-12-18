@@ -101,7 +101,7 @@ export function pickListeningSound(
 ): string | null {
   const emotionSounds = microExpressions?.listening_sounds?.with_emotion?.[emotion];
   const sound = pickRandom(emotionSounds?.sounds);
-  if (!sound) return null;
+  if (sound === null) return null;
   return emotionSounds?.ssml ? `${emotionSounds.ssml}${sound}` : sound;
 }
 
@@ -165,7 +165,7 @@ export function pickDayOfWeekAcknowledgment(
 
   if (today === 'saturday' || today === 'sunday') {
     const weekendAck = pickRandom(contextualNuances.day_of_week.weekend?.acknowledgments);
-    if (weekendAck) return weekendAck;
+    if (weekendAck !== null) return weekendAck;
   }
 
   return pickRandom(contextualNuances.day_of_week[today]?.acknowledgments);
