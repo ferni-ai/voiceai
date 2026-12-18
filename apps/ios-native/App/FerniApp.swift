@@ -104,6 +104,7 @@ final class AppModel {
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore; let nextSteps: NextSteps; let pendingAction: PendingActionStore
+    let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
     let onIt: OnItStore; let keepsakes: KeepsakesStore; let closedLoops: ClosedLoopsStore
     let homeCardsEnabled: Bool; let teamSpotlight = TeamSpotlight()
     struct PendingActionPresentation: Identifiable, Equatable { let id: String }
@@ -398,8 +399,8 @@ final class AppModel {
     }
 
     private func forgetPerson() {
-        memory.reset(); memoryLock.reset(); homeLine.reset(); onIt.reset()
-        keepsakes.reset(); closedLoops.reset(); team.reset()
+        memory.reset(); memoryLock.reset(); homeLine.reset(); companionWorld.reset(); companionStory.reset()
+        onIt.reset(); keepsakes.reset(); closedLoops.reset(); team.reset()
         pendingAction.reset(); pendingActionPresentation = nil; breathingPattern = nil
         call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
@@ -439,6 +440,8 @@ final class AppModel {
         nextSteps = NextSteps(api: api)
         pendingAction = PendingActionStore(api: api)
         homeLine = HomeLineStore(api: api)
+        companionWorld = CompanionWorldStore(api: api)
+        companionStory = CompanionStoryStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"
