@@ -20,7 +20,7 @@
 
 import { getEngagementStore } from '../engagement/engagement-store.js';
 import { getConversationHistoryService } from '../stores/conversation-history.js';
-import { getCognitiveMemoryService } from '../memory/cognitive-memory.js';
+import { getCognitiveMemoryService } from '../memory/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GDPR export uses generic shapes
 type AnyRecord = Record<string, any>;

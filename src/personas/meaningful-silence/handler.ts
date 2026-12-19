@@ -9,7 +9,7 @@
 import {
   playAmbientMusic as playAmbient,
   stopAmbientMusic as stopAmbient,
-} from '../../audio/ambient-music.js';
+} from '../../audio/index.js';
 import type { PersonaConfig } from '../types.js';
 import { getMeaningfulSilenceResponse } from './response-generator.js';
 import type { SilenceContext, SilenceResponse, SilenceResponseType } from './types.js';
