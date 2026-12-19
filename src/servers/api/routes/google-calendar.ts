@@ -28,6 +28,7 @@ import {
   googleCalendarClientSecret,
   googleCalendarRedirectUri,
 } from '../../../config/google-calendar-oauth-env.js';
+import { handleFrontierAudioQoeRoutes } from './frontier-audio-qoe.js';
 
 const log = createLogger({ module: 'GoogleCalendarRoutes' });
 
@@ -64,6 +65,7 @@ export async function handleGoogleCalendarRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierAudioQoeRoutes(req, res, pathname)) return true;
   // Google Calendar OAuth login: only with a state from POST /auth/oauth/start,
   // never a user id from the URL. /auth/google/calendar is an older alias.
   if (pathname === '/auth/google/login' || pathname === '/auth/google/calendar') {
