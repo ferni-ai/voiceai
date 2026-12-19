@@ -29,6 +29,7 @@ import {
 import { getLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded } from './helpers.js';
+import { handleVoiceQoeCorrelatorRoute } from '../servers/api/routes/frontier-voice-qoe-correlator.js';
 
 const log = getLogger().child({ module: 'SpeechMetricsRoutes' });
 
@@ -116,6 +117,11 @@ export async function handleSpeechMetricsRoutes(
   };
 
   try {
+    // Route: /api/speech-metrics/qoe-correlator (POST)
+    if (pathname === '/api/speech-metrics/qoe-correlator') {
+      return await handleVoiceQoeCorrelatorRoute(req, res, method);
+    }
+
     // Route: /api/speech-metrics/dashboard (includes alerts)
     if (pathname === '/api/speech-metrics/dashboard') {
       if (method !== 'GET') {
