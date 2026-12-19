@@ -30,8 +30,8 @@ function speculativePrewarmActuatorOn(env: Env = process.env): boolean {
   return flagOn('SPECULATIVE_PREWARM_ACTUATOR', env);
 }
 
-const FAST_COMMIT_DELAY_MS = 100;
-const BASE_COMMIT_DELAY_MS = 450;
+const FAST_COMMIT_DELAY_MS = 60;
+const BASE_COMMIT_DELAY_MS = 420;
 
 export interface EndpointingSessionLike {
   agentState?: string;
@@ -111,20 +111,40 @@ export function installSpeculativeTurnActuator(
   const epSession: EndpointingSessionLike = session;
 
   let turnIndex = 0;
+  let preTightenedInterim = false;
   const onTranscript = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (typeof rec?.transcript !== 'string') return;
+    const trimmed = rec.transcript.trim();
     if (rec.isFinal === true) {
       turnIndex += 1;
+      preTightenedInterim = false;
       const shaped = applySpeculativeTurnShape({
         session: epSession,
         sessionId,
-        transcript: rec.transcript,
+        transcript: trimmed,
         personaId: epSession.userData?.personaId ?? 'ferni',
         turnIndex,
         env,
       });
       onShape?.(shaped);
+      return;
+    }
+    if (
+      !preTightenedInterim &&
+      /[.?!]$/.test(trimmed) &&
+      trimmed.split(/\s+/).filter(Boolean).length >= 4 &&
+      !isTrailingTagSetupClause(trimmed) &&
+      epSession.agentState !== 'speaking'
+    ) {
+      preTightenedInterim = true;
+      try {
+        epSession.updateOptions?.({
+          turnHandling: { endpointing: { minDelay: FAST_COMMIT_DELAY_MS } },
+        });
+      } catch {
+        // Ignore if session closing
+      }
     }
   };
   const onAgentState = (ev: unknown): void => {
