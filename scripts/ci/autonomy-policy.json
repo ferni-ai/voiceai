@@ -254,7 +254,11 @@
         "scripts/ci/autonomy-policy.json",
         "scripts/ci/crisis-symbols/**",
         "scripts/ci/crisis-symbols.ts",
-        "scripts/ci/crisis-symbols-store.ts"
+        "scripts/ci/crisis-symbols-store.ts",
+        "src/agents/multi-agent/beyond-frontier-human-behaviors.ts",
+        "src/agents/multi-agent/human-delight-engine.ts",
+        "src/services/sentient-calibration/calibration-store.ts",
+        "src/services/sentient-loop/closed-loop-orchestrator.ts"
       ],
       "changedLinePatterns": [
         "\\b988\\b",
