@@ -123,28 +123,33 @@ export function buildBeyondFrontierHumanCue(ctx: BeyondFrontierContext): BeyondF
     };
   }
 
-  // 4. Extreme turn elasticity — genuine 2-6 word punch or trail-off on high-impact moments.
-  if (HIGH_IMPACT_PUNCH_RE.test(clean) || (ctx.turnIndex === 1 && clean.split(/\s+/).length <= 8)) {
-    return {
-      mode: 'short_punch',
-      cue: `Punchy human beat: react in 3-8 vivid spoken words or a warm trail-off instead of a tidy paragraph — let the silence pull them forward. ${antiFabrication}`,
-    };
-  }
-
-  // 5. Genuine opinions & playful pushback (never sycophantic).
-  if (OPINION_OR_CHOICE_RE.test(clean)) {
-    return {
-      mode: 'opinion_pushback',
-      cue: `Real friend stance: take a concrete opinionated pick or playfully push back on the safe cliché instead of politely agreeing with everything. ${antiFabrication}`,
-    };
-  }
-
-  // 6. Naturally circle back to an unfinished/interrupted thread on a calm lull.
+  // 4. Naturally circle back to an unfinished/interrupted thread on a calm lull.
   const thread = consumeUnfinishedThreadOnLull(ctx.sessionId, ctx.turnIndex);
   if (thread && ctx.mood !== 'heavy') {
     return {
       mode: 'unfinished_thread',
       cue: `Unfinished thread: if it fits naturally, briefly circle back to "${thread}" like a friend who didn't forget. ${antiFabrication}`,
+    };
+  }
+
+  // 5. Extreme turn elasticity — genuine 3-9 word punch or trail-off on high-impact or concise vents.
+  const words = clean.split(/\s+/).filter(Boolean).length;
+  const conciseEmotionalBeat =
+    !OPINION_OR_CHOICE_RE.test(clean) &&
+    ((ctx.turnIndex === 1 && words <= 10) ||
+      ((ctx.turnIndex === 2 || ctx.turnIndex === 3) && words <= 14 && !clean.includes('?')));
+  if (HIGH_IMPACT_PUNCH_RE.test(clean) || conciseEmotionalBeat) {
+    return {
+      mode: 'short_punch',
+      cue: `Punchy human beat: keep this whole reply to 5-10 vivid spoken words (one crisp reaction or warm trail-off, zero follow-up question) so the conversation breathes. ${antiFabrication}`,
+    };
+  }
+
+  // 6. Genuine opinions & playful pushback (never sycophantic).
+  if (OPINION_OR_CHOICE_RE.test(clean)) {
+    return {
+      mode: 'opinion_pushback',
+      cue: `Real friend stance: take a concrete opinionated pick or playfully push back on the safe cliché instead of politely agreeing with everything. ${antiFabrication}`,
     };
   }
 
