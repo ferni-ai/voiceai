@@ -12,7 +12,7 @@ import {
   detectProactiveTriggers,
   type ProactiveTrigger,
 } from '../../../../tools/domains/proactive/coaching/index.js';
-import type { CEODecision } from '../../../../tools/domains/ceo-coaching/types.js';
+import type { CEODecision } from '../../../../tools/domains/ceo-coaching/index.js';
 import type { HabitInsights, ProactiveCoachingInsights } from './types.js';
 
 const log = createLogger({ module: 'context:peter-opportunities' });

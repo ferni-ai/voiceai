@@ -14,10 +14,7 @@ import { installToolErrorPort } from './tool-error-adapter.js';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { errorFields } from '../../utils/error-class.js';
-import {
-  createBargeInJudge,
-  registerBargeInJudge,
-} from '../../speech/graceful-interrupt/barge-in-judge.js';
+import { createBargeInJudge, registerBargeInJudge } from '../../speech/graceful-interrupt/index.js';
 import { createCallAlertSpeaker } from '../shared/call-alerts.js';
 import { noteLiveSession, type LiveRoom } from '../../tools/registry/live-session.js';
 import { installMoveLog, noteMove } from '../personas/move-log.js';
@@ -36,7 +33,7 @@ import { installCrisisCallProbe } from './crisis-resume-bypass.js';
 import {
   isOutreachConfirmOn,
   outreachConfirmListeners,
-} from '../../tools/domains/communication/outreach/outreach-confirm.js';
+} from '../../tools/domains/communication/index.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { sessionIsVerifiedOwner } from '../voice-agent-entry/caller-recognition.js';
 import { createTurnKeeper } from './turn-keeper.js';

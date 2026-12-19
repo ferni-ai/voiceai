@@ -10,7 +10,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { isOutreachConfirmOn } from '../../../tools/domains/communication/outreach/outreach-confirm.js';
+import { isOutreachConfirmOn } from '../../../tools/domains/communication/index.js';
 import { noAccountRefusal } from '../../../tools/registry/outbound-gate.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 

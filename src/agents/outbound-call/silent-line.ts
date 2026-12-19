@@ -23,7 +23,7 @@
  *
  * @module agents/outbound-call/silent-line
  */
-import { coordinatedSay } from '../../speech/coordination/session-integration.js';
+import { coordinatedSay } from '../../speech/coordination/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { deleteRoom } from '../shared/phone-goodbye.js';
 import { isAgentSpeaking } from '../shared/response-orchestrator.js';

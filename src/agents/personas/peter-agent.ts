@@ -26,11 +26,11 @@ import {
   getRelationshipSummaryDef,
   updateMemoryDef,
   forgetMemoryDef,
-} from '../../tools/domains/memory/tools.js';
+} from '../../tools/domains/memory/index.js';
 
 // Research tools - Peter's specialty (from domains)
 import { createResearchTools, createInsightsAnalysisTools } from '../../tools/domains/agent.js';
-import { createMarketDataTools } from '../../tools/domains/finance/market-data.js';
+import { createMarketDataTools } from '../../tools/domains/finance/index.js';
 
 // Superhuman tools - Peter's "Better than Human" capabilities
 import { superhumanTools } from '../../tools/domains/research/superhuman-tools/index.js';
@@ -47,7 +47,7 @@ import {
   type EphemeralPlaidSnapshot,
   type PeterFinanceAnalysis,
 } from '../cognition/data-science-sandbox/index.js';
-import { getToolDescription } from '../../tools/utils/tool-descriptions.js';
+import { getToolDescription } from '../../tools/utils/index.js';
 // ============================================================================
 // TYPES
 // ============================================================================

@@ -19,10 +19,7 @@ import { CALL_JOURNAL_TOOLS } from '../../config/tool-config.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import { loadToolDomainsLazy } from '../../tools/registry/loader.js';
 import type { ToolContext } from '../../tools/registry/types.js';
-import {
-  callJournalGratitude,
-  callJournalOn,
-} from '../../tools/domains/productivity/call-journal.js';
+import { callJournalGratitude, callJournalOn } from '../../tools/domains/productivity/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();

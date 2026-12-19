@@ -89,3 +89,4 @@ export {
 } from './persona-tools.js';
 
 export default getToolDefinitions;
+export { setRememberMomentPorts } from './remember-moment.js';

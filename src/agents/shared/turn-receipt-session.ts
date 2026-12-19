@@ -7,7 +7,7 @@
  * @module agents/shared/turn-receipt-session
  */
 import { onGatewayFirstAudio } from '../../speech/tts-gateway/first-audio-observer.js';
-import { onPauseHoldReleased } from '../../speech/output-control/pause-hold.js';
+import { onPauseHoldReleased } from '../../speech/output-control/index.js';
 import { onTurnTiming } from '../../speech/output-control/turn-timing.js';
 import {
   interruptionModeInUse,

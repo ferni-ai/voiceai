@@ -8,7 +8,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { shouldSkipGenerateReply } from '../../handoff/unified-state.js';
 import { diag } from '../../services/diagnostic-logger.js';
-import { getStateMetrics } from '../../speech/coordination/sanitizer-integration.js';
+import { getStateMetrics } from '../../speech/coordination/index.js';
 import { armSilentLine } from '../outbound-call/silent-line.js';
 import { goodbyesSaid } from '../shared/call-farewell.js';
 import { canTriggerProactive } from '../shared/response-orchestrator.js';

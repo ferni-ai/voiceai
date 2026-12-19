@@ -6,3 +6,4 @@
  */
 export { pauseHoldHolding, updatePauseHoldEotHint } from './pause-hold.js';
 export { attachFalseStartGuard } from './false-start-guard.js';
+export { onPauseHoldReleased } from './pause-hold.js';
