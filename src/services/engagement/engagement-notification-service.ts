@@ -24,7 +24,7 @@ import { createPersistenceStore, type PersistenceStore } from '../persistence/in
 import { createReminder, type ScheduledReminder } from '../scheduling/reminder-scheduler.js';
 import { getProductivityStore } from '../stores/productivity-store.js';
 import { isUserBusy, getNextOutreachWindow } from '../scheduling/calendar-busy-detection.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/firestore-document-clean.js';
 import { verifiedAddressFor } from './engagement-reach-port.js';
 
 // ============================================================================

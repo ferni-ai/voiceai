@@ -13,7 +13,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../../services/superhuman/firestore-utils.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/firestore-document-clean.js';
 import { ALARM_CANT_RING } from './alarm-ring.js';
 import { alarmOneShape, storedAlarms } from './alarm-shape.js';
 

@@ -15,7 +15,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from './firestore-utils.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/firestore-document-clean.js';
 import { onCapacityStateChange } from '../data-layer/hooks/superhuman-hooks.js';
 
 const log = createLogger({ module: 'SocialBattery' });
