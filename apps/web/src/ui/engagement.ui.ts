@@ -1,84 +1,54 @@
 /**
  * Engagement UI Component - "Daily Check-in"
  *
- * A centered floating modal for daily rituals, streaks, and emotional weather.
- * Redesigned to match the Menu/Predictions modal treatment.
+ * Thin facade orchestrating the centered floating modal for daily rituals,
+ * streaks, and emotional weather, delegating section renderers and verbatim
+ * styles to ./engagement/.
  *
- * Design System Compliance:
- * - Uses CSS variables from tokens.css
- * - Uses DURATION/EASING from animation-constants.ts
- * - Uses shared components from engagement-components.ts
- * - Respects prefers-reduced-motion
- * - Centered floating modal with backdrop blur
+ * @module ui/engagement
  */
 
-import { DURATION, EASING, prefersReducedMotion } from '../config/animation-constants.js';
-import { isNoStreaksOn } from '../config/no-streaks.js';
+import { DURATION, prefersReducedMotion } from '../config/animation-constants.js';
+import { t } from '../i18n/index.js';
+import { getDemoEngagementData, isDemoDataEnabled } from '../services/engagement-demo-data.js';
+import { engagementService } from '../services/engagement.service.js';
+import { createLogger } from '../utils/logger.js';
+import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import {
-  ICONS,
-  WEATHER_COPY,
-  ENERGY_COPY,
   STAGGER_DELAYS,
   getStaggerDelay,
   injectSharedStyles,
-  escapeHtml,
   renderCloseButton,
-  renderStreakDots,
   renderEmptyState,
-  getStreakMilestoneMessage,
-  type IconName,
 } from './engagement-components.js';
-import { formatDate, t } from '../i18n/index.js';
-import { tp } from '../i18n/plural.js';
-import { engagementService } from '../services/engagement.service.js';
-import { isDemoDataEnabled, getDemoEngagementData } from '../services/engagement-demo-data.js';
-import { createLogger } from '../utils/logger.js';
-import { createTimeoutTracker } from '../utils/tracked-timeout.js';
+import {
+  renderStatsSection,
+  renderStreaksSection,
+  renderWeatherSection,
+  renderWeatherTrend,
+} from './engagement/render-sections.js';
+import { getEngagementLayoutStyles } from './engagement/styles-layout.js';
+import { getEngagementSectionsStyles } from './engagement/styles-sections.js';
+import { getEngagementThemeStyles } from './engagement/styles-themes.js';
+import type {
+  EmotionalWeatherData,
+  EngagementCssTokens,
+  EngagementData,
+  EngagementStats,
+  RitualStreakData,
+} from './engagement/types.js';
+
+export type { EmotionalWeatherData, EngagementData, EngagementStats, RitualStreakData };
 
 const log = createLogger('EngagementUI');
-
-// FIX BUG: Track all setTimeout calls for proper cleanup
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-export interface RitualStreakData {
-  ritualId: string;
-  ritualName: string;
-  personaId: string;
-  currentStreak: number;
-  longestStreak: number;
-  lastCompletedAt: string | null;
-  dueToday: boolean;
-}
-
-export interface EmotionalWeatherData {
-  primary: 'sunny' | 'partly-cloudy' | 'cloudy' | 'rainy' | 'stormy' | 'foggy' | 'rainbow';
-  energy: 'high' | 'medium' | 'low';
-  note?: string;
-  recordedAt: string;
-}
-
-export interface EngagementStats {
-  totalRitualDays: number;
-  longestOverallStreak: number;
-  currentActiveStreaks: number;
-  predictionAccuracy?: number;
-  teamHuddlesAttended: number;
-}
-
-export interface EngagementData {
-  ritualStreaks: RitualStreakData[];
-  weatherHistory: EmotionalWeatherData[];
-  stats: EngagementStats;
-  lastEngagementAt: string | null;
-}
-
-// ============================================================================
-// ENGAGEMENT UI CLASS
-// ============================================================================
+const ENGAGEMENT_CSS_TOKENS: EngagementCssTokens = {
+  backdrop: 'rgba(44, 37, 32, 0.75)',
+  cardBg: 'var(--color-background-elevated, #fffdfb)',
+  trendPointDelay: 'calc(var(--index) * 60ms)',
+  imp: '!important',
+};
 
 export class EngagementUI {
   private container: HTMLElement | null = null;
@@ -86,26 +56,17 @@ export class EngagementUI {
   private styleElement: HTMLStyleElement | null = null;
   private hasDataLoaded: boolean = false;
 
-  /**
-   * Initialize the engagement UI
-   */
   initialize(): void {
-    // HMR protection - avoid duplicate panels
     if (this.container) return;
-    
-    // Clean up any orphaned elements from HMR
+
     const existingPanel = document.getElementById('engagement-panel');
     if (existingPanel) existingPanel.remove();
-    
-    // Inject shared design system styles
+
     injectSharedStyles();
     this.createStyles();
     this.createPanel();
   }
 
-  /**
-   * Create the engagement panel container - CENTERED FLOATING MODAL
-   */
   private createPanel(): void {
     this.container = document.createElement('div');
     this.container.id = 'engagement-panel';
@@ -130,14 +91,12 @@ export class EngagementUI {
 
     document.body.appendChild(this.container);
 
-    // Bind events
     const backdrop = this.container.querySelector('.engagement-panel__backdrop');
     backdrop?.addEventListener('click', () => this.hide());
-    
+
     const closeBtn = this.container.querySelector('.engagement-close-btn');
     closeBtn?.addEventListener('click', () => this.hide());
-    
-    // Close on escape
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.panelVisible) {
         this.hide();
@@ -147,45 +106,31 @@ export class EngagementUI {
 
   /** No check-ins yet: say what fills this panel, never invented habits or streaks. */
   private renderEmptyState(): string {
-    return renderEmptyState('sunny', t('engagementPanel.emptyTitle'), t('engagementPanel.emptyMessage'));
+    return renderEmptyState(
+      'sunny',
+      t('engagementPanel.emptyTitle'),
+      t('engagementPanel.emptyMessage')
+    );
   }
 
-  /**
-   * Update the panel with engagement data
-   */
   update(data: EngagementData): void {
     if (!this.container) return;
-
-    // Mark data as loaded when receiving data (e.g., from LiveKit)
     this.hasDataLoaded = true;
 
     const content = this.container.querySelector('#engagement-content');
     if (!content) return;
 
     const sections: string[] = [];
-
-    // Emotional Weather - most recent
     const latestWeather = data.weatherHistory[0];
-    if (latestWeather) {
-      sections.push(this.renderWeatherSection(latestWeather));
-    }
-
-    // Weather Trend - visualization of last 7 days
+    if (latestWeather) sections.push(renderWeatherSection(latestWeather));
     if (data.weatherHistory.length > 1) {
-      sections.push(this.renderWeatherTrend(data.weatherHistory.slice(0, 7)));
+      sections.push(renderWeatherTrend(data.weatherHistory.slice(0, 7)));
     }
-
-    // Active streaks - the heart of daily practice
-    if (data.ritualStreaks.length > 0) {
-      sections.push(this.renderStreaksSection(data.ritualStreaks));
-    }
-
-    // Summary stats
-    sections.push(this.renderStatsSection(data.stats));
+    if (data.ritualStreaks.length > 0) sections.push(renderStreaksSection(data.ritualStreaks));
+    sections.push(renderStatsSection(data.stats));
 
     content.innerHTML = sections.join('');
 
-    // Staggered entrance animations
     if (!prefersReducedMotion()) {
       const cards = content.querySelectorAll('.engagement-card');
       cards.forEach((card, index) => {
@@ -195,203 +140,6 @@ export class EngagementUI {
     }
   }
 
-  /**
-   * Render weather trend visualization
-   */
-  private renderWeatherTrend(history: EmotionalWeatherData[]): string {
-    // Map weather to numeric values for the chart
-    const weatherValues: Record<string, number> = {
-      'sunny': 5,
-      'rainbow': 5,
-      'partly-cloudy': 4,
-      'cloudy': 3,
-      'foggy': 2,
-      'rainy': 2,
-      'stormy': 1,
-    };
-
-    // Reverse to show oldest to newest (left to right)
-    const reversed = [...history].reverse();
-
-    const dots = reversed.map((day, index) => {
-      const value = weatherValues[day.primary] || 3;
-      const date = new Date(day.recordedAt);
-      const dayName = formatDate(date, { weekday: 'short' });
-      const bottom = ((value - 1) / 4) * 60; // Scale to 60px height
-      const icon = ICONS[day.primary as IconName] || ICONS.cloudy;
-      
-      return `
-        <div class="weather-trend__point" style="--index: ${index}; --bottom: ${bottom}px" title="${dayName}: ${WEATHER_COPY[day.primary] ? t(WEATHER_COPY[day.primary].labelKey) : day.primary}">
-          <span class="weather-trend__icon">${icon}</span>
-          <span class="weather-trend__day">${dayName}</span>
-        </div>
-      `;
-    }).join('');
-
-    // Create trend line path
-    const pathPoints = reversed.map((day, index) => {
-      const value = weatherValues[day.primary] || 3;
-      const x = (index / Math.max(reversed.length - 1, 1)) * 100;
-      const y = 100 - ((value - 1) / 4) * 100;
-      return `${x},${y}`;
-    }).join(' ');
-
-    return `
-      <section class="engagement-card engagement-card--trend">
-        <div class="engagement-section-header">
-          <span class="engagement-section-label">${t('engagementPanel.yourWeek')}</span>
-          <span class="engagement-trend-hint">${t('engagementPanel.weatherTrend')}</span>
-        </div>
-        <div class="weather-trend">
-          <svg class="weather-trend__line" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <polyline 
-              points="${pathPoints}" 
-              fill="none" 
-              stroke="var(--persona-primary, var(--color-accent-primary))" 
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              opacity="0.3"
-            />
-          </svg>
-          <div class="weather-trend__points">
-            ${dots}
-          </div>
-        </div>
-      </section>
-    `;
-  }
-
-  /**
-   * Render emotional weather section
-   */
-  private renderWeatherSection(weather: EmotionalWeatherData): string {
-    const icon = ICONS[weather.primary as IconName] || ICONS.cloudy;
-    const copy = WEATHER_COPY[weather.primary];
-    const energyCopy = ENERGY_COPY[weather.energy];
-    const energyClass = `energy-${weather.energy}`;
-
-    return `
-      <section class="engagement-card engagement-card--weather ${energyClass}">
-        <div class="engagement-section-header">
-          <span class="engagement-section-label">${t('engagementPanel.howYouFeel')}</span>
-        </div>
-        <div class="engagement-weather">
-          <div class="engagement-weather__icon" aria-hidden="true">
-            ${icon}
-          </div>
-          <div class="engagement-weather__info">
-            <span class="engagement-weather__label">${escapeHtml(t(copy.labelKey))}</span>
-            <span class="engagement-weather__energy">${t('engagementPanel.energyLabel', { energy: escapeHtml(t(energyCopy.labelKey)) })}</span>
-          </div>
-        </div>
-        <p class="engagement-weather__encouragement">${escapeHtml(t(copy.encouragementKey))}</p>
-        ${weather.note ? `<p class="engagement-weather__note">"${escapeHtml(weather.note)}"</p>` : ''}
-      </section>
-    `;
-  }
-
-  /**
-   * Render streaks section
-   */
-  private renderStreaksSection(streaks: RitualStreakData[]): string {
-    const activeStreaks = streaks.filter((s) => s.currentStreak > 0);
-    const dueStreaks = streaks.filter((s) => s.dueToday);
-
-    const streakItems = activeStreaks
-      .sort((a, b) => b.currentStreak - a.currentStreak)
-      .slice(0, 4)
-      .map((streak) => this.renderStreakItem(streak))
-      .join('');
-
-    const dueLabel = dueStreaks.length > 0
-      ? `<span class="engagement-badge">${tp('engagementPanel.readyForYou', dueStreaks.length)}</span>`
-      : '';
-
-    return `
-      <section class="engagement-card engagement-card--streaks">
-        <div class="engagement-section-header">
-          <span class="engagement-section-label">${t('engagementPanel.yourRituals')}</span>
-          ${dueLabel}
-        </div>
-        <div class="engagement-streaks">
-          ${activeStreaks.length > 0 ? streakItems : this.renderNoStreaksMessage()}
-        </div>
-      </section>
-    `;
-  }
-
-  /**
-   * Render no streaks message - encouraging
-   */
-  private renderNoStreaksMessage(): string {
-    return `
-      <p class="engagement-streaks__empty">
-        ${t('engagementPanel.noRitualsMessage')}<br/>
-        <span class="engagement-streaks__cta">${t('engagementPanel.noRitualsCta')}</span>
-      </p>
-    `;
-  }
-
-  /** Render a ritual. Under VITE_NO_STREAKS: name and due state only, no count. */
-  private renderStreakItem(streak: RitualStreakData): string {
-    const noStreaks = isNoStreaksOn();
-    const isPersonalBest = !noStreaks && streak.currentStreak >= streak.longestStreak && streak.currentStreak > 1;
-    const milestoneMessage = noStreaks ? null : getStreakMilestoneMessage(streak.currentStreak);
-    const isDue = streak.dueToday;
-
-    return `
-      <div class="engagement-streak ${isDue ? 'engagement-streak--due' : ''}" data-persona="${escapeHtml(streak.personaId)}">
-        <div class="engagement-streak__header">
-          <span class="engagement-streak__name">${escapeHtml(streak.ritualName)}</span>
-          ${isPersonalBest ? `<span class="engagement-streak__best">${t('engagementPanel.personalBest')}</span>` : ''}
-        </div>
-        ${noStreaks ? '' : `<div class="engagement-streak__body">
-          <span class="engagement-streak__count">
-            ${tp('engagementPanel.streakDays', streak.currentStreak)}
-          </span>
-          ${renderStreakDots(streak.currentStreak, 7, streak.personaId)}
-        </div>`}
-        ${milestoneMessage ? `<p class="engagement-streak__milestone">${escapeHtml(milestoneMessage)}</p>` : ''}
-      </div>
-    `;
-  }
-
-  /**
-   * Render stats section
-   */
-  private renderStatsSection(stats: EngagementStats): string {
-    const statsItems: { value: number | string; label: string }[] = [
-      { value: stats.totalRitualDays, label: t('engagementPanel.totalDays') },
-      ...(isNoStreaksOn() ? [] : [{ value: stats.longestOverallStreak, label: t('engagementPanel.bestStreak') }]),
-      { value: stats.currentActiveStreaks, label: t('engagementPanel.activeRituals') },
-    ];
-
-    const statsHtml = statsItems
-      .map(stat => `
-        <div class="engagement-stat">
-          <span class="engagement-stat__value">${stat.value}</span>
-          <span class="engagement-stat__label">${stat.label}</span>
-        </div>
-      `)
-      .join('');
-
-    return `
-      <section class="engagement-card engagement-card--stats">
-        <div class="engagement-section-header">
-          <span class="engagement-section-label">${t('accessibility.yourJourney')}</span>
-        </div>
-        <div class="engagement-stats">
-          ${statsHtml}
-        </div>
-      </section>
-    `;
-  }
-
-  /**
-   * Show the panel with smooth animation.
-   * Fetches data from API if not already loaded.
-   */
   show(): void {
     if (!this.container) return;
 
@@ -399,19 +147,12 @@ export class EngagementUI {
     this.container.classList.add('engagement-panel--visible');
     this.container.setAttribute('aria-hidden', 'false');
 
-    // Fetch data if not already loaded
-    if (!this.hasDataLoaded) {
-      void this.loadData();
-    }
+    if (!this.hasDataLoaded) void this.loadData();
   }
 
-  /**
-   * Load engagement data from API or demo data.
-   */
   private async loadData(): Promise<void> {
     log.debug('Loading engagement data...');
 
-    // Try to get cached data from engagement service
     const cachedData = engagementService.getCachedData();
     if (cachedData) {
       log.debug('Using cached engagement data');
@@ -420,7 +161,6 @@ export class EngagementUI {
       return;
     }
 
-    // Try to fetch from API
     const userId = localStorage.getItem('ferni_user_id');
     if (userId) {
       const data = await engagementService.fetchEngagementData(userId);
@@ -432,7 +172,6 @@ export class EngagementUI {
       }
     }
 
-    // Fall back to demo data if enabled
     if (isDemoDataEnabled()) {
       log.debug('Loading demo engagement data');
       const demoData = getDemoEngagementData();
@@ -444,527 +183,52 @@ export class EngagementUI {
     // A failed load is not "nothing here yet"; the next open retries.
     const content = this.container?.querySelector('#engagement-content');
     if (userId && content) {
-      content.innerHTML = renderEmptyState('cloudy', t('engagementPanel.loadFailedTitle'), t('engagementPanel.loadFailedMessage'));
+      content.innerHTML = renderEmptyState(
+        'cloudy',
+        t('engagementPanel.loadFailedTitle'),
+        t('engagementPanel.loadFailedMessage')
+      );
     }
   }
 
-  /**
-   * Hide the panel with smooth animation
-   */
   hide(): void {
     if (!this.container) return;
 
     this.panelVisible = false;
     this.container.setAttribute('aria-hidden', 'true');
-    
-    // Wait for animation before hiding
-    trackedTimeout(() => {
-      this.container?.classList.remove('engagement-panel--visible');
-    }, prefersReducedMotion() ? 0 : DURATION.NORMAL);
+
+    trackedTimeout(
+      () => {
+        this.container?.classList.remove('engagement-panel--visible');
+      },
+      prefersReducedMotion() ? 0 : DURATION.NORMAL
+    );
   }
 
-  /**
-   * Toggle panel visibility
-   */
   toggle(): void {
-    if (this.panelVisible) {
-      this.hide();
-    } else {
-      this.show();
-    }
+    if (this.panelVisible) this.hide();
+    else this.show();
   }
 
-  /**
-   * Check if panel is visible
-   */
   isVisible(): boolean {
     return this.panelVisible;
   }
 
-  /**
-   * Create component-specific styles - CENTERED FLOATING MODAL
-   */
   private createStyles(): void {
     const styleId = 'engagement-ui-styles';
     if (document.getElementById(styleId)) return;
 
     this.styleElement = document.createElement('style');
     this.styleElement.id = styleId;
-    this.styleElement.textContent = `
-      /* ========================================
-         ENGAGEMENT PANEL - CENTERED FLOATING MODAL
-         Matches Menu/Predictions treatment
-         ======================================== */
-
-      .engagement-panel {
-        position: fixed;
-        inset: 0;
-        z-index: var(--z-modal);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: var(--ma-silence, 34px);
-        opacity: 0;
-        visibility: hidden;
-        transition: opacity ${DURATION.NORMAL}ms ${EASING.STANDARD},
-                    visibility ${DURATION.NORMAL}ms ${EASING.STANDARD};
-      }
-
-      .engagement-panel--visible {
-        opacity: 1;
-        visibility: visible;
-      }
-
-      /* Backdrop */
-      .engagement-panel__backdrop {
-        position: absolute;
-        inset: 0;
-        background: rgba(44, 37, 32, 0.75);
-      }
-
-      /* Card */
-      .engagement-panel__card {
-        position: relative;
-        width: 100%;
-        max-width: clamp(294px, 90vw, 420px);
-        max-height: 80vh;
-        background: var(--color-background-elevated, #fffdfb);
-        border-radius: var(--radius-2xl, 1.5rem);
-        box-shadow: var(--shadow-2xl);
-        border: 1px solid var(--color-border-subtle);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        transform: translateY(20px) scale(0.95);
-        opacity: 0;
-        transition: transform ${DURATION.MODERATE}ms ${EASING.SPRING},
-                    opacity ${DURATION.MODERATE}ms ${EASING.STANDARD};
-      }
-
-      .engagement-panel--visible .engagement-panel__card {
-        transform: translateY(0) scale(1);
-        opacity: 1;
-      }
-
-      /* Header */
-      .engagement-panel__header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--space-5, 20px) var(--space-6, 24px);
-        border-bottom: 1px solid var(--color-border-subtle);
-        flex-shrink: 0;
-      }
-
-      .engagement-panel__title {
-        font-family: var(--font-display);
-        font-size: var(--text-xl, 1.25rem);
-        font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-primary);
-        margin: 0;
-      }
-
-      /* Content */
-      .engagement-panel__content {
-        flex: 1;
-        overflow-y: auto;
-        padding: var(--space-5, 20px);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4, 16px);
-      }
-
-      /* Section Header */
-      .engagement-section-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: var(--space-3, 12px);
-      }
-
-      .engagement-section-label {
-        font-family: var(--font-body);
-        font-size: var(--text-xs, 0.75rem);
-        font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-text-muted);
-        text-transform: uppercase;
-        letter-spacing: var(--tracking-wider, 0.05em);
-      }
-
-      .engagement-badge {
-        font-size: var(--text-xs, 0.75rem);
-        font-weight: var(--font-weight-medium, 500);
-        color: var(--color-accent-text);
-        background: var(--persona-tint, var(--color-accent-subtle));
-        padding: var(--space-1, 4px) var(--space-2, 8px);
-        border-radius: var(--radius-full, 9999px);
-      }
-
-      /* Cards */
-      .engagement-card {
-        background: var(--color-background-secondary);
-        border: 1px solid var(--color-border-subtle);
-        border-radius: var(--radius-xl, 1.25rem);
-        padding: var(--space-4, 16px);
-        animation: engagementCardEnter ${DURATION.MODERATE}ms ${EASING.SPRING} forwards;
-        opacity: 0;
-        transform: translateY(8px);
-      }
-
-      @keyframes engagementCardEnter {
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      /* Weather Section */
-      .engagement-weather {
-        display: flex;
-        align-items: center;
-        gap: var(--space-4, 16px);
-      }
-
-      .engagement-weather__icon {
-        width: 56px;
-        height: 56px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--color-background-tertiary);
-        border-radius: var(--radius-xl, 1.25rem);
-        color: var(--color-text-secondary);
-      }
-
-      .engagement-weather__icon svg {
-        width: 32px;
-        height: 32px;
-      }
-
-      /* Energy colors */
-      .energy-high .engagement-weather__icon {
-        color: var(--color-semantic-success);
-        background: var(--color-semantic-success-glow);
-      }
-
-      .energy-medium .engagement-weather__icon {
-        color: var(--color-accent-text);
-        background: var(--persona-tint, var(--color-accent-subtle));
-      }
-
-      .energy-low .engagement-weather__icon {
-        color: var(--color-text-dimmed);
-        background: var(--color-background-tertiary);
-      }
-
-      .engagement-weather__info {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .engagement-weather__label {
-        font-family: var(--font-body);
-        font-size: var(--text-base);
-        font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-primary);
-      }
-
-      .engagement-weather__energy {
-        font-size: var(--text-sm);
-        color: var(--color-text-muted);
-      }
-
-      .engagement-weather__encouragement {
-        margin: var(--space-3, 12px) 0 0 0;
-        font-size: var(--text-sm);
-        color: var(--color-text-secondary);
-        font-style: italic;
-        line-height: var(--leading-relaxed);
-      }
-
-      .engagement-weather__note {
-        margin-top: var(--space-3, 12px);
-        padding-top: var(--space-3, 12px);
-        border-top: 1px solid var(--color-border-subtle);
-        font-size: var(--text-sm);
-        color: var(--color-text-secondary);
-      }
-
-      /* Streaks */
-      .engagement-streaks {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2, 8px);
-      }
-
-      .engagement-streaks__empty {
-        font-size: var(--text-sm);
-        color: var(--color-text-secondary);
-        text-align: center;
-        padding: var(--space-4, 16px) 0;
-        line-height: var(--leading-relaxed);
-      }
-
-      .engagement-streaks__cta {
-        color: var(--color-accent-text);
-        font-weight: var(--font-weight-medium, 500);
-      }
-
-      .engagement-streak {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2, 8px);
-        padding: var(--space-3, 12px);
-        border-radius: var(--radius-lg, 1rem);
-        background: var(--color-background-elevated);
-        border: 1px solid var(--color-border-subtle);
-      }
-
-      .engagement-streak--due {
-        background: var(--persona-tint, var(--color-accent-subtle));
-        border-left: 3px solid var(--persona-primary, var(--color-accent-primary));
-      }
-
-      .engagement-streak__header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-
-      .engagement-streak__name {
-        font-size: var(--text-sm);
-        font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-primary);
-      }
-
-      .engagement-streak__best {
-        font-size: var(--text-2xs, 0.625rem);
-        font-weight: var(--font-weight-semibold, 600);
-        color: var(--color-semantic-success);
-        text-transform: uppercase;
-        letter-spacing: var(--tracking-wider);
-      }
-
-      .engagement-streak__body {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-
-      .engagement-streak__count {
-        font-size: var(--text-sm);
-        color: var(--color-text-muted);
-      }
-
-      .engagement-streak__milestone {
-        font-size: var(--text-xs);
-        color: var(--color-text-secondary);
-        font-style: italic;
-        margin: 0;
-        padding-top: var(--space-2, 8px);
-        border-top: 1px solid var(--color-border-subtle);
-      }
-
-      /* Weather Trend */
-      .engagement-card--trend {
-        background: var(--color-background-secondary);
-      }
-
-      .engagement-trend-hint {
-        font-size: var(--text-2xs, 0.625rem);
-        color: var(--color-text-dimmed);
-        text-transform: none;
-        letter-spacing: normal;
-      }
-
-      .weather-trend {
-        position: relative;
-        height: 90px;
-        margin-top: var(--space-2, 8px);
-      }
-
-      .weather-trend__line {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 60px;
-        top: 10px;
-      }
-
-      .weather-trend__points {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-end;
-        height: 100%;
-        padding: 0 var(--space-1, 4px);
-      }
-
-      .weather-trend__point {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: var(--space-1, 4px);
-        position: relative;
-        animation: weatherPointFadeIn ${DURATION.MODERATE}ms ${EASING.SPRING} forwards;
-        animation-delay: calc(var(--index) * 60ms);
-        opacity: 0;
-        transform: translateY(8px);
-        margin-bottom: var(--bottom, 0);
-      }
-
-      @keyframes weatherPointFadeIn {
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      .weather-trend__icon {
-        width: 28px;
-        height: 28px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--color-background-elevated);
-        border-radius: var(--radius-full);
-        box-shadow: var(--shadow-sm);
-        color: var(--color-accent-text);
-        transition: transform ${DURATION.FAST}ms ${EASING.STANDARD};
-      }
-
-      .weather-trend__icon svg {
-        width: 14px;
-        height: 14px;
-      }
-
-      .weather-trend__point:hover .weather-trend__icon {
-        transform: scale(1.15);
-      }
-
-      .weather-trend__day {
-        font-size: var(--text-2xs, 0.625rem);
-        color: var(--color-text-dimmed);
-        font-weight: var(--font-weight-medium, 500);
-      }
-
-      /* Stats */
-      .engagement-stats {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: var(--space-3, 12px);
-      }
-
-      .engagement-stat {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-        padding: var(--space-3, 12px);
-        background: var(--color-background-elevated);
-        border-radius: var(--radius-lg, 1rem);
-      }
-
-      .engagement-stat__value {
-        font-family: var(--font-display);
-        font-size: var(--text-2xl, 1.5rem);
-        font-weight: var(--font-weight-bold, 700);
-        color: var(--color-text-primary);
-        line-height: 1;
-      }
-
-      .engagement-stat__label {
-        font-size: var(--text-2xs, 0.625rem);
-        font-weight: var(--font-weight-medium, 500);
-        color: var(--color-text-muted);
-        text-transform: uppercase;
-        letter-spacing: var(--tracking-wide);
-        text-align: center;
-      }
-
-      /* Dark Theme */
-      [data-theme="midnight"] .engagement-panel__backdrop {
-        background: var(--backdrop-heavy);
-      }
-
-      [data-theme="midnight"] .engagement-panel__card {
-        background: var(--color-background-elevated);
-        border-color: var(--color-border-medium);
-      }
-
-      [data-theme="midnight"] .engagement-card {
-        background: var(--color-background-tertiary);
-        border-color: var(--color-border-subtle);
-      }
-
-      [data-theme="midnight"] .engagement-streak {
-        background: var(--color-background-secondary);
-      }
-
-      [data-theme="midnight"] .engagement-stat {
-        background: var(--color-background-secondary);
-      }
-
-      /* Dark Theme Text - WCAG AA Compliant */
-      [data-theme="midnight"] .engagement-card__title,
-      [data-theme="midnight"] .engagement-streaks__title,
-      [data-theme="midnight"] .engagement-streak__title,
-      [data-theme="midnight"] .engagement-stat__value {
-        color: var(--color-text-primary);
-      }
-
-      [data-theme="midnight"] .engagement-card__value,
-      [data-theme="midnight"] .engagement-card__description,
-      [data-theme="midnight"] .engagement-weather__description,
-      [data-theme="midnight"] .engagement-streaks__content,
-      [data-theme="midnight"] .engagement-streaks__empty,
-      [data-theme="midnight"] .engagement-streak__milestone {
-        color: var(--color-text-secondary);
-      }
-
-      [data-theme="midnight"] .engagement-card__label,
-      [data-theme="midnight"] .engagement-weather__energy,
-      [data-theme="midnight"] .engagement-streak__count,
-      [data-theme="midnight"] .engagement-stat__label {
-        color: var(--color-text-muted);
-      }
-
-      /* Responsive */
-      @media (max-width: 480px) {
-        .engagement-panel {
-          padding: var(--space-4, 16px);
-        }
-
-        .engagement-panel__card {
-          max-height: 90vh;
-          border-radius: var(--radius-xl, 1.25rem);
-        }
-
-        .engagement-stats {
-          grid-template-columns: repeat(3, 1fr);
-        }
-      }
-
-      /* Reduced Motion */
-      @media (prefers-reduced-motion: reduce) {
-        .engagement-panel,
-        .engagement-panel__card,
-        .engagement-card {
-          animation: none !important;
-          transition: opacity ${DURATION.FAST}ms linear !important;
-          transform: none !important;
-        }
-      }
-    `;
+    this.styleElement.textContent =
+      getEngagementLayoutStyles(ENGAGEMENT_CSS_TOKENS) +
+      getEngagementSectionsStyles(ENGAGEMENT_CSS_TOKENS) +
+      getEngagementThemeStyles(ENGAGEMENT_CSS_TOKENS);
 
     document.head.appendChild(this.styleElement);
   }
 
-  /**
-   * Cleanup - properly dispose all resources
-   */
   destroy(): void {
-    // FIX: Clear all tracked timeouts to prevent memory leaks
     _clearAllTimeouts();
 
     if (this.container) {
@@ -977,28 +241,20 @@ export class EngagementUI {
       this.styleElement = null;
     }
 
-    // Reset state
     this.panelVisible = false;
     this.hasDataLoaded = false;
   }
 }
 
-// ============================================================================
-// SINGLETON EXPORT
-// ============================================================================
-
 let engagementUI: EngagementUI | null = null;
 
 export function getEngagementUI(): EngagementUI {
-  if (!engagementUI) {
-    engagementUI = new EngagementUI();
-  }
+  if (!engagementUI) engagementUI = new EngagementUI();
   return engagementUI;
 }
 
 export function initializeEngagementUI(): void {
-  const ui = getEngagementUI();
-  ui.initialize();
+  getEngagementUI().initialize();
 }
 
 export default EngagementUI;
