@@ -26,8 +26,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { commitmentKey, isAskableCommitment } from '../../utils/commitment-filters.js';
-import type { ContextWindow } from '../context-assembler.js';
-import type { CrossDomainCorrelation } from '../patterns/cross-domain-correlator.js';
+import type { ContextWindow, CrossDomainCorrelation } from '../index.js';
 
 const log = createLogger({ module: 'proactive-engine' });
 

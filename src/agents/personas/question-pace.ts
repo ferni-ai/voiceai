@@ -19,7 +19,7 @@
  * @module agents/personas/question-pace
  */
 import { flagOn } from '../../config/env-flag.js';
-import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskNoted } from '../../services/safety/index.js';
 import { isSafetyLine, isSafetyTopic } from './phrase-loops.js';
 
 export function questionPaceOn(env: Record<string, string | undefined> = process.env): boolean {

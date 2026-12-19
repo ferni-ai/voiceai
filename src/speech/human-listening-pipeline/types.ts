@@ -10,12 +10,14 @@ import type {
   HedgingAnalysisResult,
   SelfSoothingResult,
 } from '../../intelligence/index.js';
-import type { BreathPatternResult } from '../breath-detection.js';
-import type { EnergyDynamicsResult } from '../energy-dynamics.js';
-import type { FillerAnalysisResult } from '../filler-analysis.js';
-import type { FluencyAnalysisResult } from '../fluency-analysis.js';
-import type { VoiceTremorResult } from '../voice-tremor.js';
-import type { VolumeDynamicsState } from '../volume-dynamics.js';
+import type {
+  BreathPatternResult,
+  EnergyDynamicsResult,
+  FillerAnalysisResult,
+  FluencyAnalysisResult,
+  VoiceTremorResult,
+  VolumeDynamicsState,
+} from '../index.js';
 
 // ============================================================================
 // INPUT TYPES

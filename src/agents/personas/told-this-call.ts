@@ -18,7 +18,7 @@
  * @module agents/personas/told-this-call
  */
 
-import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskNoted } from '../../services/safety/index.js';
 import { reachesHelp } from '../safety/crisis-guard.js';
 import type { Line } from './director-notes.js';
 import {

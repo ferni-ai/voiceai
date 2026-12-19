@@ -10,7 +10,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
-import { hadRecentCrisis } from '../../intelligence/pondering/pondering-opener.js';
+import { hadRecentCrisis } from '../../intelligence/pondering/index.js';
 import { parseSince, rememberedFromCall } from '../../memory/recall/call-remembered.js';
 import { listRemembered, type MemoryControlStore } from '../../memory/recall/memory-control.js';
 import { firestoreMemoryControlStore } from '../../memory/storage/memory-control-store.js';

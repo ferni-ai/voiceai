@@ -72,7 +72,7 @@ import {
   minorCareHoldReason,
   type MinorCareHoldReason,
 } from './minor-care-end-hold.js';
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { setPhoneMoveEnd } from '../../tools/domains/proactive/outreach/call-me-moves-to-phone.js';
 import { coordinatedSay } from '../../speech/coordination/session-integration.js';
 import { directedText, type Cue } from '../../speech/direction/index.js';

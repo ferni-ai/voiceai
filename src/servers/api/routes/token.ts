@@ -34,7 +34,7 @@ import {
 } from '../../token/demo-rate-limit-shared.js';
 
 // Developer Platform: marketplace registry for persona→publisher lookup
-import { getAgentAsync } from '../../../marketplace/registry.js';
+import { getAgentAsync } from '../../../marketplace/index.js';
 import { isSignedInAccount } from '../../../services/identity/verified-caller.js';
 
 const log = createLogger({ module: 'TokenRoutes' });

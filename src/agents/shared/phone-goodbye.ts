@@ -22,7 +22,7 @@ import { llm } from '@livekit/agents';
 import { ParticipantKind } from '@livekit/rtc-node';
 import { z } from 'zod';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   MINOR_CARE_HOLD,

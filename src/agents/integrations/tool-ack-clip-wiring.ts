@@ -8,7 +8,7 @@
 
 import { voice, type llm } from '@livekit/agents';
 import { getVoiceIdForPersona } from '../../config/voice-ids.js';
-import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskNoted } from '../../services/safety/index.js';
 import { isCustomAgentId } from '../../services/custom-agent/custom-agent-ids.js';
 import { likelyMinor } from '../../utils/minor-care.js';
 import { noteTurnOpened } from '../personas/laugh-ledger.js';
