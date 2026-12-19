@@ -41,6 +41,7 @@ import {
   LINKEDIN_PROVIDER,
   isLinkedInConfigured,
 } from '../../../api/linkedin-routes.js';
+import { handleFrontierTurnTakingRoute } from './frontier-turn-taking-arbiter.js';
 
 export const OAUTH_START_PATH = '/auth/oauth/start';
 const CONNECT_INVITE_START_PATH = '/auth/oauth/start-from-invite';
@@ -117,6 +118,7 @@ export async function handleOAuthStartRoute(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handleFrontierTurnTakingRoute(req, res, pathname)) return true;
   if (pathname === CONNECT_INVITE_START_PATH && anyConnectMomentOn()) {
     return handleStartFromInvite(req, res);
   }
