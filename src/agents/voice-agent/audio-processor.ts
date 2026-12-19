@@ -295,30 +295,28 @@ export async function processAudioStream(
           }
         }
 
-        // Feed to Gemini stream
         if (geminiEmotionStream && frame.data) {
-          const audioBuffer = new Int16Array(frame.data).buffer;
-          geminiEmotionStream.sendAudio(audioBuffer);
+          geminiEmotionStream.sendAudio(new Int16Array(frame.data).buffer);
         }
-
-        // Speaker change detector, not while Ferni is audible: speaker-change-feed.ts
         if (sessionId) {
-          feedSpeakerChangeDetector(sessionId, frame.data, nativeAudioEnabled, userData);
-
-          // Feed to breath pause detector
+          feedSpeakerChangeDetector(
+            sessionId,
+            frame.data,
+            nativeAudioEnabled,
+            userData,
+            Date.now(),
+            frame.sampleRate
+          );
           try {
             const breathDetector = getBreathPauseDetector(sessionId);
             const wasInPause = userData?.isInBreathPause ?? false;
-
             breathDetector.processAudioFrame({
               data: frame.data,
               sampleRate: frame.sampleRate,
               channels: frame.channels,
             });
-
             const isNowInPause = breathDetector.isBreathPause();
             const currentSpeechDurationMs = breathDetector.getCurrentSpeechDuration();
-
             if (userData) {
               userData.isInBreathPause = isNowInPause;
               userData.currentSpeechDurationMs = currentSpeechDurationMs;

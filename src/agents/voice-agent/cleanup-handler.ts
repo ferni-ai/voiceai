@@ -1245,23 +1245,21 @@ async function executeSessionCleanup(ctx: CleanupContext, cleanupStart: number):
       cleanupSessionState(sessionId);
     })(),
 
-    // Response Orchestrator cleanup (prevents stale SDK state tracking)
+    // Response Orchestrator & speaker-check cleanup (stale state + 2s timer leaks)
     (async () => {
-      const { cleanupSession: cleanupOrchestrator } =
-        await import('../shared/response-orchestrator.js');
+      const { cleanupSession: cleanupOrchestrator } = await import('../shared/response-orchestrator.js');
+      const { cleanupSpeakerCheckSession } = await import('./speaker-check.js');
       cleanupOrchestrator(sessionId);
+      cleanupSpeakerCheckSession(sessionId);
     })(),
-
-    // Semantic tool presence cleanup ("Better than Human" tool feedback)
+    // Semantic tool presence cleanup
     (async () => {
       const { cleanupSessionToolPresence } = await import('../../tools/execution/index.js');
       cleanupSessionToolPresence(sessionId);
     })(),
-
-    // Tool timing context cleanup (for natural LLM response framing)
+    // Tool timing context cleanup
     (async () => {
-      const { clearToolTimings } =
-        await import('../../intelligence/context-builders/awareness/tool-timing-awareness.js');
+      const { clearToolTimings } = await import('../../intelligence/context-builders/awareness/tool-timing-awareness.js');
       clearToolTimings(sessionId);
     })(),
 

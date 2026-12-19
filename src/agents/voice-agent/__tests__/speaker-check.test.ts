@@ -58,6 +58,14 @@ describe('createSpeakerCheckGate', () => {
     expect(gate.shouldAsk(0.3, later)).toBe(false);
     expect(gate.shouldAsk(0.9, later + 1)).toBe(true);
   });
+
+  it('suppressForCall silences all future prompts for the rest of the call', () => {
+    const gate = createSpeakerCheckGate(START, 0.6);
+    const first = START + SPEAKER_CHECK_QUIET_START_MS;
+    expect(gate.shouldAsk(0.9, first)).toBe(true);
+    gate.suppressForCall();
+    expect(gate.shouldAsk(0.99, first + SPEAKER_CHECK_MIN_INTERVAL_MS * 10)).toBe(false);
+  });
 });
 
 describe('parseSpeakerCheckReply', () => {

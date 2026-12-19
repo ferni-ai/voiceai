@@ -41,20 +41,47 @@ function int16ToFloat32(samples: Int16Array): Float32Array {
   return out;
 }
 
+const TARGET_SAMPLE_RATE = 16000;
+
+function resampleTo16k(samples: Float32Array, sampleRate: number): Float32Array {
+  if (!sampleRate || sampleRate === TARGET_SAMPLE_RATE || samples.length < 2) return samples;
+  const ratio = sampleRate / TARGET_SAMPLE_RATE;
+  const outLen = Math.max(1, Math.floor(samples.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const next = Math.min(idx + 1, samples.length - 1);
+    out[i] = samples[idx] * (1 - frac) + samples[next] * frac;
+  }
+  return out;
+}
+
 /**
  * Feed one caller frame to the session's detector unless Ferni is audible
- * (strict). Returns whether it was fed.
+ * (strict). Resamples non-16kHz frames (e.g. LiveKit 24kHz RoomIO) to 16kHz
+ * and flushes buffered audio while Ferni speaks so pre/post-TTS frames never splice.
  */
 export function feedSpeakerChangeDetector(
   sessionId: string,
   samples: Int16Array,
   nativeAudio: boolean,
   userData?: Pick<UserData, 'lastAgentSpeechEndTime'>,
-  now = Date.now()
+  now = Date.now(),
+  sampleRate = TARGET_SAMPLE_RATE
 ): boolean {
-  if (speakerCheckStrict() && agentAudibleOnCallerTrack(sessionId, userData, now)) return false;
+  if (speakerCheckStrict() && agentAudibleOnCallerTrack(sessionId, userData, now)) {
+    try {
+      getSpeakerChangeDetector(sessionId).clearAudioBuffer();
+    } catch {
+      // Detector not initialized
+    }
+    return false;
+  }
   try {
-    const audio = nativeAudio ? convertI16ToF32(samples) : int16ToFloat32(samples);
+    const raw = nativeAudio ? convertI16ToF32(samples) : int16ToFloat32(samples);
+    const audio = resampleTo16k(raw, sampleRate);
     getSpeakerChangeDetector(sessionId).feedAudio(audio);
   } catch {
     // Detector not initialized, or the native conversion is unavailable

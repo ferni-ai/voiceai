@@ -25,7 +25,12 @@ import { diag } from '../../services/diagnostic-logger.js';
 import { errorClass } from '../../utils/error-class.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { prefetchUserCommitments } from '../../services/superhuman/commitment-prefetch.js';
-import { createSpeakerChangePrompter, listenForSpeakerCheckReplies } from './speaker-check.js';
+import { flagOn } from '../../config/env-flag.js';
+import {
+  createSpeakerChangePrompter,
+  listenForSpeakerCheckReplies,
+  registerSpeakerCheckSession,
+} from './speaker-check.js';
 import {
   accountNamedByDispatch,
   rememberDispatchIdentity,
@@ -337,57 +342,32 @@ function setupSpeakerChangeDetection(
     const promptIfDue = createSpeakerChangePrompter(
       room,
       Date.now(),
-      speakerChangeDetector.getChangeConfidenceThreshold()
+      speakerChangeDetector.getChangeConfidenceThreshold(),
+      sessionId
     );
-    speakerChangeDetector.on('speaker_changed', (event: SpeakerChangeEvent) => {
+    const onSpeakerChanged = (event: SpeakerChangeEvent): void => {
       diag.session('👥 Speaker change detected', {
         previousSpeaker: event.previousSpeakerId,
         newSpeaker: event.currentSpeakerId,
         confidence: event.confidence,
         isNewSpeaker: event.isNewSpeaker,
       });
-      promptIfDue(event);
-
-      // Trigger identity re-evaluation on speaker change
-      void handleSpeakerChangeIdentity(sessionId, event);
+      // Only prompt the web client when multi-speaker prompting is explicitly enabled
+      if (flagOn('SPEAKER_CHANGE_PROMPT')) {
+        promptIfDue(event);
+      }
+    };
+    speakerChangeDetector.on('speaker_changed', onSpeakerChanged);
+    const stopReplies = listenForSpeakerCheckReplies(room, sessionId, userId);
+    registerSpeakerCheckSession(sessionId, () => {
+      speakerChangeDetector.off('speaker_changed', onSpeakerChanged);
+      stopReplies();
     });
-    listenForSpeakerCheckReplies(room, sessionId, userId);
     speakerChangeDetector.start(userId);
     diag.session('🎤 Speaker change detection initialized');
   } catch (speakerChangeErr) {
     diag.warn('Speaker change detection init failed (non-fatal)', {
       error: String(speakerChangeErr),
-    });
-  }
-}
-
-/**
- * Handle identity verification when speaker changes
- */
-async function handleSpeakerChangeIdentity(
-  sessionId: string,
-  event: SpeakerChangeEvent
-): Promise<void> {
-  try {
-    const { onUserMessage } =
-      await import('../../services/trust-and-identity/voice-agent-integration.js');
-    // Process as a "speaker change" event - the message indicates a verification need
-    const identityUpdate = await onUserMessage(
-      sessionId,
-      `[SPEAKER_CHANGE: ${event.previousSpeakerId} -> ${event.currentSpeakerId}]`,
-      0 // No emotional intensity for system messages
-    );
-
-    if (identityUpdate.requiresVerification ?? false) {
-      diag.session('🔐 Speaker change requires verification', {
-        newSpeaker: event.currentSpeakerId,
-        confidence: event.confidence,
-      });
-      // Frontend will handle the verification prompt via speaker_changed data message
-    }
-  } catch (identityErr) {
-    diag.warn('Speaker change identity update failed', {
-      error: String(identityErr),
     });
   }
 }
