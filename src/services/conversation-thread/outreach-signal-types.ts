@@ -7,7 +7,7 @@
  * @module services/conversation-thread/outreach-signal-types
  */
 
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 
 // ============================================================================
 // SIGNAL TYPES - What we're listening for

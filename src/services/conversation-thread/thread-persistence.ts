@@ -21,7 +21,7 @@ import type {
   ThreadStatus,
   EngagementChannel,
 } from './types.js';
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 
 const log = createLogger({ module: 'ThreadPersistence' });
 

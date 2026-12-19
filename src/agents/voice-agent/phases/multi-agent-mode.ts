@@ -16,7 +16,7 @@
 import type { JobContext } from '@livekit/agents';
 import type { RemoteParticipant, Room } from '@livekit/rtc-node';
 import type { SessionServices } from '../../../services/types.js';
-import type { Persona } from '../../../personas/types.js';
+import type { Persona } from '../../../personas/identity/index.js';
 import type { UserData } from '../types.js';
 import { startInCallChannels } from '../../multi-agent/live-data-context.js';
 import type { CallerChecks } from '../data-sender.js';

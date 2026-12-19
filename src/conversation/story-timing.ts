@@ -14,7 +14,7 @@
 
 import { seededChance, seededPick, seededIndex } from './utils/random-generator.js';
 import { getLogger } from '../utils/safe-logger.js';
-import type { PersonaConfig, StoryConfig } from '../personas/types.js';
+import type { PersonaConfig, StoryConfig } from '../personas/identity/index.js';
 import type { EmotionalArc } from './emotional-arc.js';
 
 // ============================================================================

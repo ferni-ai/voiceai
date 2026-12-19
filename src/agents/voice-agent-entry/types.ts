@@ -5,7 +5,7 @@
  */
 
 import type { JobContext } from '@livekit/agents';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 
 /** Session initialization phase tracker */
 export type SessionPhase =

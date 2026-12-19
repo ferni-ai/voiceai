@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import { detectEmotion } from '../../services/emotion-detection.js';
 import { recordInsight, type PersonaId } from '../../services/cross-persona-insights.js';
 
