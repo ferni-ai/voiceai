@@ -15,7 +15,7 @@
  */
 
 import type { CustomAgent, CustomAgentStatus } from '../../types/custom-agent-api.js';
-import { customAgentVoiceAllowed } from '../../services/custom-agent/custom-agent-voice-policy.js';
+import { customAgentVoiceAllowed } from '../../services/custom-agent/index.js';
 
 const EDITABLE_FIELDS = new Set([
   'name',

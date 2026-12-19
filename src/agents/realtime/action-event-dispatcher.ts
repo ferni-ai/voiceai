@@ -30,7 +30,7 @@ import {
   type PendingAction,
   type ActionCategory,
   type ActionCreatedEvent,
-} from '../../services/automation/trust-level-system.js';
+} from '../../services/automation/index.js';
 
 const log = createLogger({ module: 'ActionEventDispatcher' });
 

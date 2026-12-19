@@ -18,3 +18,9 @@ export type {
   DayOfWeek,
   FamilyCheckinSchedule,
 } from './proactive-family-checkin.js';
+export {
+  createCheckinSchedule,
+  deleteCheckinSchedule,
+  getCheckinSchedules,
+  updateCheckinSchedule,
+} from './proactive-family-checkin.js';

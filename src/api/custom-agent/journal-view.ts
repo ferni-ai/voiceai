@@ -12,8 +12,7 @@
  * @module api/custom-agent/journal-view
  */
 
-import { getJournalService } from '../../services/journal/index.js';
-import { journalOneStoreOn } from '../../services/journal/journal-ports.js';
+import { getJournalService, journalOneStoreOn } from '../../services/journal/index.js';
 import { firestoreJournalStore } from '../../services/stores/journal-store.js';
 import type { CustomAgent, CustomAgentMemory } from '../../types/custom-agent-api.js';
 

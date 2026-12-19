@@ -8,7 +8,7 @@
  *
  * @module agents/journal-store-register
  */
-import { useJournalEntryStore } from '../services/journal/journal-ports.js';
+import { useJournalEntryStore } from '../services/journal/index.js';
 import { firestoreJournalStore } from '../services/stores/journal-store.js';
 
 useJournalEntryStore(firestoreJournalStore);

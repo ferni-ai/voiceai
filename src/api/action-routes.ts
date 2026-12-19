@@ -19,7 +19,7 @@ import {
   getAllTrustProfiles,
   ACTION_TYPES,
   type ActionPreview,
-} from '../services/automation/trust-level-system.js';
+} from '../services/automation/index.js';
 import { bridgeTrustLevelCheck, isUnifiedActionGateEnabled } from '../services/actions/index.js';
 import { getActionTracker } from '../services/action-tracker/index.js';
 import {

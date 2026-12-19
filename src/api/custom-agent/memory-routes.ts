@@ -11,10 +11,10 @@ import {
   getCustomAgent,
   addMemoryToAgent,
   removeMemoryFromAgent,
-} from '../../services/custom-agent/custom-agent-persistence-service.js';
-import { isJournalPlaceholder } from '../../services/custom-agent/journal-placeholder.js';
+  isJournalPlaceholder,
+} from '../../services/custom-agent/index.js';
 import { deleteVoiceJournalAudio } from '../../services/custom-agent/gcs-storage-service.js';
-import { journalOneStoreOn } from '../../services/journal/journal-ports.js';
+import { journalOneStoreOn } from '../../services/journal/index.js';
 import { firestoreJournalStore as journalStore } from '../../services/stores/journal-store.js';
 import { journalChanged } from './journal-view.js';
 import type { MemoryBody } from './types.js';

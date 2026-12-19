@@ -6,10 +6,7 @@
  */
 
 import type { ServerResponse } from 'http';
-import {
-  ClipTooLongError,
-  TranscribeBudgetSpentError,
-} from '../services/custom-agent/transcribe-budget.js';
+import { ClipTooLongError, TranscribeBudgetSpentError } from '../services/custom-agent/index.js';
 import { sendJSON } from './helpers.js';
 
 /** Who a transcription is charged to: the person, or the address for an anonymous caller. */

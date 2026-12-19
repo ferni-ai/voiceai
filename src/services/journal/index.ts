@@ -673,10 +673,7 @@ export function getJournalService(): JournalService {
   return instance;
 }
 
-// ============================================================================
-// RE-EXPORTS
-// ============================================================================
-
+// Re-exports
 export {
   normalizeMood,
   getMoodLabel,
@@ -685,3 +682,4 @@ export {
   getMoodTrend,
 } from './mood-conversion.js';
 export type { MoodId, UnifiedMood } from './mood-conversion.js';
+export { journalOneStoreOn, useJournalEntryStore } from './journal-ports.js';
