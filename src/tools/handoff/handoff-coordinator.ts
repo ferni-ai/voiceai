@@ -40,7 +40,7 @@
 import { EventEmitter } from 'events';
 import type { AgentId } from '../../services/agent-bus.js';
 import type { UserProfile } from '../../types/user-profile.js';
-import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/index.js';
 import { getPersonaAsyncCached } from '../../services/cached-imports.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { HANDOFF_TIMING } from '../../config/handoff-timing.js';

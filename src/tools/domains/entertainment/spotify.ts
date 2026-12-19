@@ -25,7 +25,7 @@ import {
   stopAutoRefresh,
 } from '../../../services/identity/spotify-auth.js';
 import { findTrack as findItunesTrack } from '../../../services/itunes.js';
-import { getMusicReaction, shouldReactToMusic } from '../../../speech/music-reactions.js';
+import { getMusicReaction, shouldReactToMusic } from '../../../speech/index.js';
 import { getLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { getMusicCommentary, hasArtistInfo } from './music-commentary.js';
 import {

@@ -18,7 +18,7 @@ import {
   CHIEF_OF_STAFF_ID,
   type ChiefOfStaffTool,
 } from '../../config/alex-chief-of-staff-flag.js';
-import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId } from '../../personas/index.js';
 import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
 import { withRegistryTools } from './registry-tools.js';
 

@@ -12,8 +12,8 @@
  * @module outbound-ssml
  */
 
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
-import { getEmotionProfile } from '../../speech/voice-manager/config.js';
+import { getPersonaDisplayName } from '../../personas/index.js';
+import { getEmotionProfile } from '../../speech/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 // ============================================================================

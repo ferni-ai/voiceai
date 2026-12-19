@@ -25,7 +25,7 @@ import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
 import { wireDeferredHandlers, wireHandoffAgent } from './greeting-wiring.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import type { UserData } from '../shared/types.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/index.js';
 import { goodbyeLeft, takeEarlyGoodbye } from '../../tools/handoff/early-goodbye.js';
 import { greetingOrResume } from './resume-after-drop.js';
 import { isSwappable, singleSessionHandoffs, swapPersona } from './persona-swap.js';

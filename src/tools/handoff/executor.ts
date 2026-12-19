@@ -10,16 +10,9 @@
  *   await executeHandoff('peter-john', 'User wants stock research', { userId: '123' });
  */
 
-import {
-  detectUserMoodFromContext,
-  getAliveEntranceForHandoff,
-} from '../../personas/alive-entrances.js';
-import { AgentRegistry } from '../../personas/registry/unified-registry.js';
-import {
-  getCanonicalPersonaId,
-  getPersonaDisplayName,
-  getVoiceId,
-} from '../../personas/voice-registry.js';
+import { detectUserMoodFromContext, getAliveEntranceForHandoff } from '../../personas/index.js';
+import { AgentRegistry } from '../../personas/index.js';
+import { getCanonicalPersonaId, getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
 import type { AgentId } from '../../services/agent-bus.js';
 import { checkHandoffUnlocked } from './handoff-unlock-check.js';
 import { handoffNotConfirmed } from './unconfirmed-handoff.js';
@@ -46,8 +39,8 @@ import {
   buildHandoffContext as buildTeamChemistryContext,
   generateHandoffNote,
   getTeamDynamics,
-} from '../../personas/shared/team-chemistry.js';
-import type { RelationshipStage } from '../../intelligence/relationship/types.js';
+} from '../../personas/index.js';
+import type { RelationshipStage } from '../../intelligence/index.js';
 import { HANDOFF_TIMING } from '../../config/handoff-timing.js';
 // Persona Affinity Tracking - "Better Than Human" smart routing
 import { personaAffinity } from '../../services/superhuman/persona-affinity.js';

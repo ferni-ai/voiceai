@@ -14,7 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import type { PersonaConfig } from '../../personas/types.js';
 

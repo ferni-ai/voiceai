@@ -18,17 +18,11 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import {
-  buildCommitmentContext,
-  loadUserCommitments,
-} from '../../services/superhuman/commitment-keeper.js';
-import {
-  buildCapacityContext,
-  assessBurnoutRisk,
-} from '../../services/superhuman/capacity-guardian.js';
-import { buildNetworkContext } from '../../services/superhuman/relationship-network.js';
-import { buildSeasonalContext } from '../../services/superhuman/seasonal-awareness.js';
-import { buildNarrativeContextString } from '../../services/superhuman/life-narrative.js';
+import { buildCommitmentContext, loadUserCommitments } from '../../services/superhuman/index.js';
+import { buildCapacityContext, assessBurnoutRisk } from '../../services/superhuman/index.js';
+import { buildNetworkContext } from '../../services/superhuman/index.js';
+import { buildSeasonalContext } from '../../services/superhuman/index.js';
+import { buildNarrativeContextString } from '../../services/superhuman/index.js';
 import { getSessionState } from '../state/session.js';
 import { immediateTime, type MomentTime } from './immediate-time.js';
 import type { PersonaConfig } from '../../personas/types.js';

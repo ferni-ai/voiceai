@@ -32,6 +32,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import {
+  getAgentEvolution,
   getCollectiveLearningSchedulerStatus,
   getCommunityInsights,
 } from '../intelligence/index.js';
@@ -69,7 +70,6 @@ import { getProactiveStats } from '../tools/semantic-router/advanced/proactive-s
 import { getDefenseStats } from '../tools/semantic-router/defense/index.js';
 import { getOnlineLearningStats } from '../tools/semantic-router/learning/online-learning-loop.js';
 import { getAggregateRoutingStats } from '../tools/semantic-router/integration/routing-observability.js';
-import { getAgentEvolution } from '../intelligence/agent-evolution.js';
 import { questionShapeOf, safeTopic } from '../intelligence/collective/community-labels.js';
 import {
   getAllCircuitStats,

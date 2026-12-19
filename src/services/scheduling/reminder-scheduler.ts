@@ -22,7 +22,7 @@ import {
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { onReminderChange } from '../data-layer/hooks/index.js';
 import { sendEmail, sendSMS, textHeld } from '../communication-service.js';
-import { recordOutcome } from '../contacts/optimal-timing.js';
+import { recordOutcome } from '../contacts/index.js';
 import { WallClock, zonedWallTimeToUtc } from '../../utils/time-zone.js';
 export { userTimeZone } from '../../utils/caller-time-zone.js';
 import { clockTime } from './clock-time.js';

@@ -21,7 +21,7 @@
  * duplicate "good question" phrases from multiple systems.
  */
 
-import { requestThinkingPhrase } from '../../conversation/thinking-phrase-coordinator.js';
+import { requestThinkingPhrase } from '../../conversation/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
