@@ -128,8 +128,8 @@ describe('Frontier v8 Sonic-3 Clause Streaming, Pause-Hold EOT Release & Living 
       env,
     });
     expect(maya?.cue).not.toBe(peter?.cue);
-    expect(maya?.cue).toContain('storytelling');
-    expect(peter?.cue).toContain('observant');
+    expect(maya?.cue).toContain('life-habits coach');
+    expect(peter?.cue).toContain('insights quant');
 
     // Explicit list requests remain completely unconstrained
     expect(

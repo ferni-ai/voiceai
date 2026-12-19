@@ -14,16 +14,21 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { detectCrisis } from '../safety/crisis-guard.js';
 
 function humanDelightPresenceOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_DELIGHT_PRESENCE', env);
+}
+
+function microSpeechProsodyActive(env: Env): boolean {
+  return flagOn('LIVING_SONIC_TEXTURE', env) || flagOn('HUMAN_MICRO_SPEECH_PROSODY', env);
 }
 
 const CELEBRATION_RE =
   /\b(?:engaged|proposed|she said yes|he said yes|got the job|promoted|best news|won the|graduated|pregnant|new puppy|new kitten|bucket list|made my day|surprised me with)\b/i;
 
 const GRIEF_OR_LOSS_RE =
-  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|suicide|kill myself)\b/i;
+  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying)\b/i;
 
 const MAX_SAFE_BC_PAUSE_MS = 420;
 const OPEN_CLAUSE_MAX_BC_PAUSE_MS = 430;
@@ -59,21 +64,30 @@ export interface DelightCueInput {
 export function buildHumanDelightCue(input: DelightCueInput): string | null {
   const env = input.env ?? process.env;
   if (!humanDelightPresenceOn(env)) return null;
-  if (input.mood === 'heavy' || GRIEF_OR_LOSS_RE.test(input.transcript)) return null;
+  if (
+    input.mood === 'heavy' ||
+    GRIEF_OR_LOSS_RE.test(input.transcript) ||
+    detectCrisis(input.transcript, undefined, { env }).isCrisis
+  ) {
+    return null;
+  }
 
   const quirk = PERSONA_DELIGHT_QUIRK[input.personaId ?? 'ferni'] ?? PERSONA_DELIGHT_QUIRK.ferni;
   const celebratory = CELEBRATION_RE.test(input.transcript);
   const thinkingBeat =
     input.turnIndex <= 1
       ? 'Keep the opening reaction crisp and unforced, matching the turn length budget.'
-      : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
+      : microSpeechProsodyActive(env)
+        ? ''
+        : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
+  const beatSuffix = thinkingBeat ? ` ${thinkingBeat}` : '';
   if (celebratory) {
-    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared. ${thinkingBeat}`;
+    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared.${beatSuffix}`;
   }
   if (input.turnIndex >= 2) {
-    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation. ${thinkingBeat}`;
+    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation.${beatSuffix}`;
   }
-  return `Human delight: ${quirk} ${thinkingBeat}`;
+  return `Human delight: ${quirk}${beatSuffix}`;
 }
 
 export interface BackchannelValleyGuardInput {
