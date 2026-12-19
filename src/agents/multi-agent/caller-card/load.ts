@@ -10,7 +10,7 @@ import { isMemberIdentity } from '../../../services/identity/member-identity.js'
 import { isUnverifiedUserId } from '../../../services/identity/unverified-user-id.js';
 import { withTimeout } from '../../../services/session/utils.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { registerCleanup } from '../../session/event-cleanup-registry.js';
+import { registerCleanup } from '../../session/index.js';
 import type { CallerCardPorts } from './ports.js';
 import type { CallerCard } from './types.js';
 

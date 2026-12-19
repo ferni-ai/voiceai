@@ -41,7 +41,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { takeHandoffReason } from '../../tools/handoff/handoff-reasons.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import { noteHandoffComplete } from '../../services/session/active-persona.js';
-import type { SessionServices } from '../../services/types.js';
+import type { SessionServices } from '../../services/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import type { UserData } from '../shared/types.js';
 import {

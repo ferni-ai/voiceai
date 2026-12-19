@@ -23,7 +23,7 @@ import {
   assembleCacheStablePrompt,
   cacheWarmPrimaryEnabled,
 } from '../model-provider/prefix-cache.js';
-import type { PromptModuleConfig } from '../model-provider/types.js';
+import type { PromptModuleConfig } from '../model-provider/index.js';
 import {
   assertPrefixInvariance,
   compilePrefixStableContext,

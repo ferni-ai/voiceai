@@ -15,7 +15,7 @@
  */
 import { voice } from '@livekit/agents';
 import { flagOn } from '../../config/env-flag.js';
-import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'persona-speaking-attribute' });

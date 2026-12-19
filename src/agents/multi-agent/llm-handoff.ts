@@ -14,7 +14,7 @@ import { handoffEvents } from '../../handoff/index.js';
 import { earlyGoodbyePending, toolHandoffSuperseded } from '../../tools/handoff/early-goodbye.js';
 import { offerAgent, withdrawAgent } from '../../tools/handoff/ready-agents.js';
 import { handoffUndone } from '../../tools/handoff/index.js';
-import type { SessionServices } from '../../services/types.js';
+import type { SessionServices } from '../../services/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { noteTurnTiming } from '../../speech/output-control/turn-timing.js';
 import { handoffStartMessages } from './handoff-messages.js';

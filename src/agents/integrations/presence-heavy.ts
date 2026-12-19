@@ -27,7 +27,7 @@
  * @module agents/integrations/presence-heavy
  */
 
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { HEAVY_LOOKBACK, isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 import { callerVenting } from '../personas/turn-extras.js';

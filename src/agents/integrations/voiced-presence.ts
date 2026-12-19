@@ -61,7 +61,7 @@ import type { ConductedSound, SoundGate } from './sound-conductor.js';
 import { flagOn } from '../../config/env-flag.js';
 import { recordQuirk, type QuirkKind } from '../../services/session/quirk-log.js';
 import { shouldSkipGenerateReply } from '../../handoff/unified-state.js';
-import { getStateMetrics } from '../../speech/coordination/sanitizer-integration.js';
+import { getStateMetrics } from '../../speech/coordination/index.js';
 import type { QuirkBudgetLedger } from './quirk-budget.js';
 import { PostLaughWarmthTracker } from './voiced-reaction-triggers.js';
 import { reactionTriggers } from './voiced-presence-reactions.js';
