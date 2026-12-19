@@ -22,7 +22,9 @@ import { generateFeedbackInsights } from '../services/feedback/feedback-insights
 import type { FeedbackReaction } from '../services/feedback/types.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { resolveActingUser } from './acting-user.js';
+import { requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
+import { handleFrontierOutcomeLoopRoute } from '../servers/api/routes/frontier-outcome-loop.js';
 
 const log = createLogger({ module: 'FeedbackRoutes' });
 
@@ -58,6 +60,14 @@ export async function handleFeedbackRoutes(
   }
 
   try {
+    // POST /api/feedback/outcome-optimize - Admin closed-loop outcome optimizer
+    if (pathname === '/api/feedback/outcome-optimize' && req.method === 'POST') {
+      const auth = await requireAdmin(req, res);
+      if (auth === null) return true;
+      await handleFrontierOutcomeLoopRoute(req, res);
+      return true;
+    }
+
     // POST /api/feedback - Record a reaction
     if (pathname === '/api/feedback' && req.method === 'POST') {
       const body = (await parseBody(req)) as Record<string, unknown>;
