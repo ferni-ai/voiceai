@@ -143,7 +143,7 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
   it('restores baseline on T2 mid-turn continuation and pre-tightens crisply on VAD silence for T2 and T3', () => {
     const h = makeBridgeHarness({ initialMinDelay: 300 });
 
-    // T2 sentence 1 ("Work was just a lot.") pre-tightens, then caller continues mid-turn
+    // T2 sentence 1 ("Work was just a lot.") never pre-tightens mid-speech while caller is speaking (v48)
     h.emitter.emit('user_state_changed', { newState: 'speaking' });
     h.emitter.emit('user_input_transcribed', {
       transcript: 'Work was just a lot.',
@@ -154,10 +154,21 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
       transcript: 'Work was just a lot.',
       isFinal: false,
     });
+    expect(h.evals.at(-1)).toMatchObject({
+      action: 'wait',
+      appliedMinDelayMs: null,
+      reason: 'caller_speaking',
+    });
+    expect(h.appliedDelays).toEqual([]);
+
+    // Brief VAD pause after sentence 1 pre-tightens to 60 ms, then caller resumes mid-turn
+    h.setNow(10_200);
+    h.emitter.emit('user_state_changed', { newState: 'listening' });
     expect(h.evals.at(-1)).toMatchObject({ action: 'pre_tighten', appliedMinDelayMs: 60 });
 
     // Caller continues into sentence 2 -> immediately unwinds back to 300 ms baseline
     h.setNow(10_500);
+    h.emitter.emit('user_state_changed', { newState: 'speaking' });
     h.emitter.emit('user_input_transcribed', {
       transcript: 'Work was just a lot. My',
       isFinal: false,
@@ -426,10 +437,33 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
         transcript: 'She looked right at me calmly.',
         isFinal: true,
       });
+      h.emitter.emit('user_input_transcribed', {
+        transcript: 'Oh, and Biscuit chewed up my phone charger this morning.',
+        isFinal: true,
+      });
       expect(h.appliedDelays).toEqual([]);
     } finally {
       setPlayingThrough(h.session as object, false);
       h.detach?.();
     }
+  });
+
+  it('restores captured baseline (never 420/450 ms) on detail requests (v48 guard)', () => {
+    const h = makeBridgeHarness({ initialMinDelay: 240, sessionId: 'sess-v48-detail-baseline' });
+    h.emitter.emit('user_state_changed', { newState: 'speaking' });
+    h.emitter.emit('user_input_transcribed', {
+      transcript: 'Give me three gift ideas and tell me why each one fits.',
+      isFinal: false,
+    });
+    h.emitter.emit('user_state_changed', { newState: 'listening' });
+    h.emitter.emit('user_input_transcribed', {
+      transcript: 'Give me three gift ideas and tell me why each one fits.',
+      isFinal: true,
+    });
+    expect(h.appliedDelays).toEqual([240, 240]);
+    expect(h.appliedDelays).not.toContain(60);
+    expect(h.appliedDelays).not.toContain(420);
+    expect(h.appliedDelays).not.toContain(450);
+    h.detach?.();
   });
 });

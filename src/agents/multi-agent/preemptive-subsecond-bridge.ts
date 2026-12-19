@@ -2,11 +2,11 @@
  * Sub-Second Preemptive Turn Bridge & Zero-False-Start Guard (`PREEMPTIVE_SUBSECOND_BRIDGE`).
  *
  * Captures the session's initial `endpointing.minDelay` baseline (never inflating to 420/450 ms on
- * `speaking`), pre-tightens to `min(60 ms, baseline)` on complete punctuated non-setup statements
- * once stable (`>= 50 ms`), VAP-ready (`>= 0.56`), VAD-ended (`user_state_changed: 'listening'`),
- * or finalized, restores baseline on mid-turn continuation, and strictly holds trailing-tag setup
- * clauses (`isTrailingTagSetupClause`) on BOTH interims and mid-story finals (`380 ms` + `650 ms`
- * `PAUSE_HOLD`) until a complete (`>= 3` word) sentence-final punchline arrives.
+ * `speaking` or detail requests), pre-tightens to `min(60 ms, baseline)` on complete punctuated
+ * non-setup statements once stable (`>= 50 ms`), VAP-ready (`>= 0.56`), VAD-ended (`listening`),
+ * or finalized — never tightening mid-utterance while `speaking` and never clobbering active
+ * Smart-Turn holds (`1,200-2,100 ms`). Restores baseline on continuation/detail requests and holds
+ * trailing-tag setup clauses on interims and finals until a `>= 3`-word closing punchline lands.
  *
  * @module agents/multi-agent/preemptive-subsecond-bridge
  */
@@ -17,6 +17,8 @@ import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { endpointingDelays } from '../shared/turn-patience.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
+import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
+import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import {
   commitSpeculativeVap,
   getSpeculativeVapSnapshot,
@@ -28,8 +30,6 @@ import {
   resetSpeculativeSonicTurn,
   resolveSpeculativeSonicCommit,
 } from './speculative-sonic-pregen.js';
-import { callerRequestedDetail, isTrailingTagSetupClause } from './human-micro-speech.js';
-import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import type { EndpointingSessionLike } from './speculative-turn-actuator.js';
 
 const log = createLogger({ module: 'PreemptiveSubsecondBridge' });
@@ -62,9 +62,34 @@ interface RustTurnState {
   readonly hasTrailingInhale: boolean;
   readonly vapEndProb: number;
 }
+interface EvalParams {
+  readonly transcript: string;
+  readonly isFinal: boolean;
+  readonly nowMs: number;
+  readonly hasTrailingInhale?: boolean;
+  readonly vapEndProb?: number;
+  readonly agentSpeaking?: boolean;
+  readonly callerSpeaking?: boolean;
+  readonly vadEnded?: boolean;
+}
+interface DelayController {
+  readonly applyDelay: (minDelay: number) => void;
+  readonly applyDetailBaseline: () => void;
+  readonly restoreBaseline: () => void;
+}
+interface BridgeListeners {
+  readonly onTranscript: (ev: unknown) => void;
+  readonly onUserState: (ev: unknown) => void;
+  readonly onAgentState: (ev: unknown) => void;
+}
 
 const normalizeClause = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase();
 const wordCount = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
+const waitResult = (reason: string): InterimBridgeEvaluation => ({
+  action: 'wait',
+  appliedMinDelayMs: null,
+  reason,
+});
 
 function resolveBaselineMinDelayMs(session: EndpointingSessionLike, env: Env): number {
   const configured = (session as SessionWithEndpointingOptions).sessionOptions?.turnHandling
@@ -77,7 +102,6 @@ function resolveBaselineMinDelayMs(session: EndpointingSessionLike, env: Env): n
 
 /** Pure per-session tracker deciding when an interim is finished vs. mid-setup for a punchline. */
 class PreemptiveSubsecondTracker {
-  private readonly baselineMinDelayMs: number;
   private readonly tightenedMinDelayMs: number;
   private readonly tagHoldMinDelayMs: number;
   private lastInterimNorm = '';
@@ -91,8 +115,7 @@ class PreemptiveSubsecondTracker {
   private tagHoldCount = 0;
   private resetCount = 0;
 
-  constructor(baselineMinDelayMs: number) {
-    this.baselineMinDelayMs = baselineMinDelayMs;
+  constructor(private readonly baselineMinDelayMs: number) {
     this.tightenedMinDelayMs = Math.min(PRE_FINAL_MIN_DELAY_MS, baselineMinDelayMs);
     this.tagHoldMinDelayMs = Math.max(TRAILING_TAG_HOLD_DELAY_MS, baselineMinDelayMs);
   }
@@ -113,37 +136,8 @@ class PreemptiveSubsecondTracker {
       this.tagHoldCount += 1;
     }
     this.heldClauseNorm = norm;
-    this.tightenedThisTurn = false;
-    this.tightenedClauseNorm = '';
+    this.clearTighten();
     return { action: 'hold_for_tag', appliedMinDelayMs: this.tagHoldMinDelayMs, reason };
-  }
-
-  private isPostHoldPunchline(
-    raw: string,
-    norm: string,
-    hasTerminalPunct: boolean,
-    isDangling: boolean
-  ): boolean {
-    return (
-      this.heldThisTurn &&
-      norm !== this.heldClauseNorm &&
-      hasTerminalPunct &&
-      !isDangling &&
-      !isTrailingTagSetupClause(raw) &&
-      wordCount(raw) >= MIN_POST_HOLD_PUNCHLINE_WORDS
-    );
-  }
-
-  private shouldPreTighten(
-    raw: string,
-    isFinal: boolean,
-    vapReady: boolean,
-    vadEnded: boolean
-  ): boolean {
-    if (callerRequestedDetail(raw)) return false;
-    const ended = TERMINAL_PUNCT_RE.test(raw) || vapReady;
-    const stable = this.stableHits >= 2 || isFinal || vapReady || vadEnded;
-    return ended && stable;
   }
 
   private preTighten(norm: string, reason: string): InterimBridgeEvaluation {
@@ -155,43 +149,61 @@ class PreemptiveSubsecondTracker {
     return { action: 'pre_tighten', appliedMinDelayMs: this.tightenedMinDelayMs, reason };
   }
 
-  private isContinuation(norm: string, hasTerminalPunct: boolean, isDangling: boolean): boolean {
+  private isContinuation(norm: string, hasPunct: boolean, isDangling: boolean): boolean {
+    return this.tightenedThisTurn && norm !== this.tightenedClauseNorm && (!hasPunct || isDangling);
+  }
+
+  private isPostHoldPunchline(raw: string, norm: string, ok: boolean): boolean {
     return (
-      this.tightenedThisTurn &&
-      norm !== this.tightenedClauseNorm &&
-      (!hasTerminalPunct || isDangling)
+      this.heldThisTurn &&
+      norm !== this.heldClauseNorm &&
+      ok &&
+      !isTrailingTagSetupClause(raw) &&
+      wordCount(raw) >= MIN_POST_HOLD_PUNCHLINE_WORDS
     );
   }
 
-  private preTightenReason(postHold: boolean, vapReady: boolean, vadEnded: boolean): string {
-    if (postHold) return 'post_hold_punchline';
-    if (vapReady) return 'vap_end_prob';
-    return vadEnded ? 'vad_ended_punctuated_clause' : 'stable_punctuated_interim';
+  private evaluatePreTighten(
+    raw: string,
+    norm: string,
+    hasPunct: boolean,
+    postHold: boolean,
+    params: EvalParams
+  ): InterimBridgeEvaluation {
+    const vapReady = (params.vapEndProb ?? 0) >= VAP_READY_PROB;
+    const vadEnded = params.vadEnded === true;
+    const stable = this.stableHits >= 2 || params.isFinal || vapReady || vadEnded;
+    if (callerRequestedDetail(raw) || !(hasPunct || vapReady) || !stable) {
+      return waitResult('awaiting_stability');
+    }
+    if (params.callerSpeaking && !params.isFinal) return waitResult('caller_speaking');
+    const reason = postHold
+      ? 'post_hold_punchline'
+      : vapReady
+        ? 'vap_end_prob'
+        : vadEnded
+          ? 'vad_ended_punctuated_clause'
+          : 'stable_punctuated_interim';
+    return this.preTighten(norm, reason);
   }
 
-  evaluateInterim(params: {
-    readonly transcript: string;
-    readonly isFinal: boolean;
-    readonly nowMs: number;
-    readonly hasTrailingInhale?: boolean;
-    readonly vapEndProb?: number;
-    readonly agentSpeaking?: boolean;
-    readonly vadEnded?: boolean;
-  }): InterimBridgeEvaluation {
-    if (params.agentSpeaking) {
-      return { action: 'wait', appliedMinDelayMs: null, reason: 'agent_speaking' };
-    }
+  clearTighten(): void {
+    this.tightenedThisTurn = false;
+    this.tightenedClauseNorm = '';
+  }
+
+  evaluateInterim(params: EvalParams): InterimBridgeEvaluation {
+    if (params.agentSpeaking) return waitResult('agent_speaking');
     const raw = params.transcript.trim();
-    if (!raw) return { action: 'wait', appliedMinDelayMs: null, reason: 'empty' };
+    if (!raw) return waitResult('empty');
 
     const norm = normalizeClause(raw);
     this.recordStability(norm, params.nowMs);
-    const hasTerminalPunct = TERMINAL_PUNCT_RE.test(raw);
+    const hasPunct = TERMINAL_PUNCT_RE.test(raw);
     const isDangling = DANGLING_CONNECTIVE_RE.test(raw);
 
-    if (this.isContinuation(norm, hasTerminalPunct, isDangling)) {
-      this.tightenedThisTurn = false;
-      this.tightenedClauseNorm = '';
+    if (this.isContinuation(norm, hasPunct, isDangling)) {
+      this.clearTighten();
       return {
         action: 'restore_base',
         appliedMinDelayMs: this.baselineMinDelayMs,
@@ -199,39 +211,27 @@ class PreemptiveSubsecondTracker {
       };
     }
 
-    const postHold = this.isPostHoldPunchline(raw, norm, hasTerminalPunct, isDangling);
+    const postHold = this.isPostHoldPunchline(raw, norm, hasPunct && !isDangling);
     const minWords = postHold ? MIN_POST_HOLD_PUNCHLINE_WORDS : MIN_STABLE_WORDS;
-    if (isDangling || wordCount(raw) < minWords) {
-      return { action: 'wait', appliedMinDelayMs: null, reason: 'incomplete_clause' };
-    }
+    if (isDangling || wordCount(raw) < minWords) return waitResult('incomplete_clause');
     if (params.hasTrailingInhale) return this.holdForTag('rust_trailing_inhale', norm);
     if (isTrailingTagSetupClause(raw)) return this.holdForTag('setup_clause_tag_guard', norm);
-
-    const vapReady = (params.vapEndProb ?? 0) >= VAP_READY_PROB;
-    const vadEnded = params.vadEnded === true;
-    if (this.shouldPreTighten(raw, params.isFinal, vapReady, vadEnded)) {
-      return this.preTighten(norm, this.preTightenReason(postHold, vapReady, vadEnded));
-    }
-    return { action: 'wait', appliedMinDelayMs: null, reason: 'awaiting_stability' };
+    return this.evaluatePreTighten(raw, norm, hasPunct, postHold, params);
   }
 
   resetTurn(): void {
     this.lastInterimNorm = '';
     this.lastInterimAtMs = 0;
     this.stableHits = 0;
-    this.tightenedThisTurn = false;
-    this.tightenedClauseNorm = '';
+    this.clearTighten();
     this.heldThisTurn = false;
     this.heldClauseNorm = '';
     this.resetCount += 1;
   }
 
   snapshot(): InterimBridgeSnapshot {
-    return {
-      preTightenCount: this.preTightenCount,
-      tagHoldCount: this.tagHoldCount,
-      resetCount: this.resetCount,
-    };
+    const { preTightenCount, tagHoldCount, resetCount } = this;
+    return { preTightenCount, tagHoldCount, resetCount };
   }
 }
 
@@ -254,18 +254,15 @@ function syncPauseHoldForAction(
 function handleBridgeFinalCommit(sessionId: string, transcript: string, nowMs: number): void {
   resolveSpeculativeSonicCommit(sessionId, transcript, nowMs);
   const savedMs = commitSpeculativeVap(sessionId, transcript, nowMs);
-  if (savedMs > 0) {
-    const snap = getSpeculativeVapSnapshot(sessionId);
-    log.debug({ sessionId, savedMs, hits: snap?.hits ?? 0 }, 'PREEMPTIVE_VAP_COMMIT');
-  }
+  if (savedMs <= 0) return;
+  const hits = getSpeculativeVapSnapshot(sessionId)?.hits ?? 0;
+  log.debug({ sessionId, savedMs, hits }, 'PREEMPTIVE_VAP_COMMIT');
 }
 
-interface BridgeRuntime {
+interface BridgeRuntime extends DelayController {
   readonly epSession: EndpointingSessionLike;
   readonly sessionId: string;
   readonly env: Env;
-  readonly applyDelay: (minDelay: number) => void;
-  readonly restoreBaseline: () => void;
   hintAppliedThisTurn: boolean;
   detached: boolean;
   turnEpoch: number;
@@ -274,7 +271,7 @@ interface BridgeRuntime {
 function createDelayController(
   epSession: EndpointingSessionLike,
   baselineMinDelayMs: number
-): { readonly applyDelay: (minDelay: number) => void; readonly restoreBaseline: () => void } {
+): DelayController {
   let lastApplied: number | null = null;
   const setDelay = (minDelay: number): void => {
     try {
@@ -289,6 +286,10 @@ function createDelayController(
       setDelay(minDelay);
       lastApplied = minDelay;
     },
+    applyDetailBaseline(): void {
+      setDelay(baselineMinDelayMs);
+      lastApplied = baselineMinDelayMs;
+    },
     restoreBaseline(): void {
       if (lastApplied === null) return;
       if (lastApplied !== baselineMinDelayMs) setDelay(baselineMinDelayMs);
@@ -297,19 +298,52 @@ function createDelayController(
   };
 }
 
+function clearSpeculativeBridgeState(rt: BridgeRuntime): void {
+  resetSpeculativeSonicTurn(rt.sessionId, false);
+  if (rt.hintAppliedThisTurn && flagOn('SONIC_CLAUSE_STREAM_FLUSH', rt.env)) {
+    updatePauseHoldEotHint(rt.sessionId, null);
+  }
+  rt.hintAppliedThisTurn = false;
+}
+
+function handleDetailRequestGuard(
+  rt: BridgeRuntime,
+  tracker: PreemptiveSubsecondTracker,
+  transcript: string,
+  nowMs: number
+): void {
+  if (!callerRequestedDetail(transcript)) return;
+  tracker.clearTighten();
+  clearSpeculativeBridgeState(rt);
+  if (!agentAudible(rt.epSession) && !isSmartTurnHoldActive(rt.sessionId, nowMs)) {
+    rt.applyDetailBaseline();
+  }
+}
+
+interface ApplyEvalCtx {
+  readonly transcript: string;
+  readonly isFinal: boolean;
+  readonly rust: RustTurnState;
+  readonly nowMs: number;
+  readonly fromVadEnd: boolean;
+  readonly callerSpeaking: boolean;
+}
+interface BridgeCallbacks {
+  readonly getRustTurnState: () => RustTurnState;
+  readonly now: () => number;
+  readonly onEval?: (ev: InterimBridgeEvaluation, snap: InterimBridgeSnapshot) => void;
+}
+
 function applyEvaluationResult(
   rt: BridgeRuntime,
   res: InterimBridgeEvaluation,
-  ctx: {
-    readonly transcript: string;
-    readonly isFinal: boolean;
-    readonly rust: RustTurnState;
-    readonly nowMs: number;
-    readonly fromVadEnd: boolean;
-  }
+  ctx: ApplyEvalCtx
 ): void {
   if (res.appliedMinDelayMs === null) return;
-  if (res.action === 'pre_tighten' && isSmartTurnHoldActive(rt.sessionId, ctx.nowMs)) return;
+  // Never tighten while caller is actively mid-utterance (prevents splitting multi-sentence requests),
+  // and never clobber an active Smart-Turn 1,200-2,100 ms setup/story hold with a shorter delay.
+  if (res.action === 'pre_tighten' && ctx.callerSpeaking && !ctx.isFinal) return;
+  if (isSmartTurnHoldActive(rt.sessionId, ctx.nowMs)) return;
   rt.applyDelay(res.appliedMinDelayMs);
   if (res.action === 'pre_tighten') {
     if (!ctx.isFinal) armSpeculativeSonicTurn(rt.sessionId, ctx.transcript, ctx.nowMs, rt.env);
@@ -319,9 +353,7 @@ function applyEvaluationResult(
       if (ctx.fromVadEnd && pauseHoldHolding(rt.sessionId)) {
         const epoch = rt.turnEpoch;
         void Promise.resolve().then(() => {
-          if (rt.detached || rt.turnEpoch !== epoch || agentAudible(rt.epSession)) {
-            return;
-          }
+          if (rt.detached || rt.turnEpoch !== epoch || agentAudible(rt.epSession)) return;
           syncPauseHoldForAction(rt.sessionId, 'end_turn', ctx.rust.vapEndProb, rt.env);
         });
       }
@@ -331,11 +363,7 @@ function applyEvaluationResult(
       rt.hintAppliedThisTurn = true;
     }
   } else if (res.action === 'restore_base') {
-    resetSpeculativeSonicTurn(rt.sessionId, false);
-    if (rt.hintAppliedThisTurn && flagOn('SONIC_CLAUSE_STREAM_FLUSH', rt.env)) {
-      updatePauseHoldEotHint(rt.sessionId, null);
-    }
-    rt.hintAppliedThisTurn = false;
+    clearSpeculativeBridgeState(rt);
   }
   log.debug(
     { sessionId: rt.sessionId, action: res.action, reason: res.reason },
@@ -346,38 +374,23 @@ function applyEvaluationResult(
 function createBridgeListeners(
   rt: BridgeRuntime,
   tracker: PreemptiveSubsecondTracker,
-  cb: {
-    readonly getRustTurnState: () => RustTurnState;
-    readonly now: () => number;
-    readonly onEval?: (ev: InterimBridgeEvaluation, snap: InterimBridgeSnapshot) => void;
-  }
-): {
-  readonly onTranscript: (ev: unknown) => void;
-  readonly onUserState: (ev: unknown) => void;
-  readonly onAgentState: (ev: unknown) => void;
-} {
-  let latestTranscript = '';
-  let latestIsFinal = false;
-  let callerQuiet = false;
+  cb: BridgeCallbacks
+): BridgeListeners {
+  const st = { transcript: '', isFinal: false, speaking: false, quiet: false };
 
-  const evaluateAndApply = (
-    transcript: string,
-    isFinal: boolean,
-    rust: RustTurnState,
-    nowMs: number,
-    fromVadEnd: boolean
-  ): void => {
+  const evaluateAndApply = (ctx: Omit<ApplyEvalCtx, 'callerSpeaking'>): void => {
     const res = tracker.evaluateInterim({
-      transcript,
-      isFinal,
-      nowMs,
-      hasTrailingInhale: rust.hasTrailingInhale,
-      vapEndProb: rust.vapEndProb,
+      transcript: ctx.transcript,
+      isFinal: ctx.isFinal,
+      nowMs: ctx.nowMs,
+      hasTrailingInhale: ctx.rust.hasTrailingInhale,
+      vapEndProb: ctx.rust.vapEndProb,
       agentSpeaking: agentAudible(rt.epSession),
-      vadEnded: fromVadEnd || callerQuiet,
+      callerSpeaking: st.speaking,
+      vadEnded: ctx.fromVadEnd || st.quiet,
     });
     cb.onEval?.(res, tracker.snapshot());
-    applyEvaluationResult(rt, res, { transcript, isFinal, rust, nowMs, fromVadEnd });
+    applyEvaluationResult(rt, res, { ...ctx, callerSpeaking: st.speaking });
   };
 
   const onTranscript = (ev: unknown): void => {
@@ -387,8 +400,9 @@ function createBridgeListeners(
     const nowMs = cb.now();
     const rust = cb.getRustTurnState();
     const isFinal = rec.isFinal === true;
-    latestTranscript = rec.transcript;
-    latestIsFinal = isFinal;
+    st.transcript = rec.transcript;
+    st.isFinal = isFinal;
+    handleDetailRequestGuard(rt, tracker, rec.transcript, nowMs);
     if (!isFinal) {
       observeSpeculativeVap(rt.sessionId, {
         endOfTurnProb: rust.vapEndProb,
@@ -398,29 +412,35 @@ function createBridgeListeners(
     } else {
       handleBridgeFinalCommit(rt.sessionId, rec.transcript, nowMs);
     }
-    evaluateAndApply(rec.transcript, isFinal, rust, nowMs, false);
+    evaluateAndApply({ transcript: rec.transcript, isFinal, rust, nowMs, fromVadEnd: false });
   };
 
   const onUserState = (ev: unknown): void => {
     if (rt.detached) return;
     const newState = (ev as { newState?: string } | undefined)?.newState;
     if (newState === 'speaking') {
-      callerQuiet = false;
+      st.speaking = true;
+      st.quiet = false;
       rt.turnEpoch += 1;
       return;
     }
     if (newState !== 'listening') return;
-    callerQuiet = true;
-    if (!latestTranscript || agentAudible(rt.epSession)) return;
-    evaluateAndApply(latestTranscript, latestIsFinal, cb.getRustTurnState(), cb.now(), true);
+    st.speaking = false;
+    st.quiet = true;
+    if (!st.transcript || agentAudible(rt.epSession)) return;
+    evaluateAndApply({
+      transcript: st.transcript,
+      isFinal: st.isFinal,
+      rust: cb.getRustTurnState(),
+      nowMs: cb.now(),
+      fromVadEnd: true,
+    });
   };
 
   const onAgentState = (ev: unknown): void => {
     if (rt.detached || (ev as { newState?: string } | undefined)?.newState !== 'speaking') return;
     rt.turnEpoch += 1;
-    latestTranscript = '';
-    latestIsFinal = false;
-    callerQuiet = false;
+    Object.assign(st, { transcript: '', isFinal: false, speaking: false, quiet: false });
     rt.hintAppliedThisTurn = false;
     tracker.resetTurn();
     rt.restoreBaseline();
@@ -444,13 +464,11 @@ export function installPreemptiveSubsecondBridge(
   const epSession: EndpointingSessionLike = session;
   const baselineMinDelayMs = resolveBaselineMinDelayMs(epSession, env);
   const tracker = new PreemptiveSubsecondTracker(baselineMinDelayMs);
-  const { applyDelay, restoreBaseline } = createDelayController(epSession, baselineMinDelayMs);
   const rt: BridgeRuntime = {
     epSession,
     sessionId,
     env,
-    applyDelay,
-    restoreBaseline,
+    ...createDelayController(epSession, baselineMinDelayMs),
     hintAppliedThisTurn: false,
     detached: false,
     turnEpoch: 0,
@@ -460,15 +478,15 @@ export function installPreemptiveSubsecondBridge(
     now: opts?.now ?? Date.now,
     onEval: opts?.onEval,
   });
-
-  sessionWithEvents.on?.('user_input_transcribed', onTranscript);
-  sessionWithEvents.on?.('user_state_changed', onUserState);
-  sessionWithEvents.on?.('agent_state_changed', onAgentState);
-  sessionEventHandlers.push(
+  const bindings = [
     { event: 'user_input_transcribed', handler: onTranscript },
     { event: 'user_state_changed', handler: onUserState },
-    { event: 'agent_state_changed', handler: onAgentState }
-  );
+    { event: 'agent_state_changed', handler: onAgentState },
+  ] as const;
+  for (const b of bindings) {
+    sessionWithEvents.on?.(b.event, b.handler);
+    sessionEventHandlers.push(b);
+  }
   return () => {
     rt.detached = true;
     rt.turnEpoch += 1;
