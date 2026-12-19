@@ -163,7 +163,9 @@ function applyEvaluationResult(params: {
 }): void {
   const { sessionId, endpointActuator, evaluation, trigger, nowMs } = params;
   const { tunedWaitMs, effectiveEnd } = resolveSmartTurnTiming(params);
-  recordSmartTurnHoldState(sessionId, effectiveEnd, tunedWaitMs, nowMs);
+  // Only clear explicit setup-clause holds on confirmed turn end; never let transient mid-sentence
+  // `vad_end` ONNX dips lock out speculative pre-tightening for 1,000+ ms.
+  if (effectiveEnd) recordSmartTurnHoldState(sessionId, true, 0, nowMs);
   const minDelayMs = endpointActuator.onAcousticEot({
     ...evaluation,
     endTurn: effectiveEnd,
