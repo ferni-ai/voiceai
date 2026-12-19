@@ -97,6 +97,9 @@ export class YourYearWithFerni {
   private container: HTMLElement | null = null;
   private data: YearData | null = null;
   private isOpen = false;
+  private onKeydown = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') void this.close();
+  };
 
   constructor() {
     this.cleanupOrphaned();
@@ -122,12 +125,12 @@ export class YourYearWithFerni {
     // Check if user has meaningful data (more than 0 conversations)
     const hasData = this.data && this.data.stats && this.data.stats.totalConversations > 0;
 
-    // Create and show UI (empty state or full visualization)
     if (hasData) {
       this.createUI();
     } else {
       this.createEmptyStateUI(loaded === 'error');
     }
+    document.addEventListener('keydown', this.onKeydown);
     await this.animateIn();
   }
 
@@ -211,13 +214,11 @@ export class YourYearWithFerni {
     document.body.appendChild(this.container);
   }
 
-  /**
-   * Close the visualization.
-   */
   async close(): Promise<void> {
     const container = this.container;
     if (!this.isOpen || !container) return;
-    this.isOpen = false; // before the await, so an overlapping close() bails out
+    this.isOpen = false;
+    document.removeEventListener('keydown', this.onKeydown);
     await this.animateOut();
     container.remove();
     if (this.container === container) this.container = null;
@@ -525,13 +526,8 @@ export class YourYearWithFerni {
       .join('');
   }
 
-  // ============================================================================
-  // STYLES
-  // ============================================================================
-
   private addStyles(): void {
     if (document.getElementById('your-year-styles')) return;
-
     const style = document.createElement('style');
     style.id = 'your-year-styles';
     style.textContent = `
