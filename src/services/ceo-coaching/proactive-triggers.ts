@@ -31,7 +31,7 @@ import {
   scheduleProactiveCall,
   type ProactiveCallRequest,
 } from '../outreach/proactive-call-scheduler.js';
-import type { OutreachType, UserContext } from '../outreach/llm-content-generator.js';
+import type { OutreachType, UserContext } from '../../types/outreach-kernel.js';
 
 const log = createLogger({ module: 'ceo-proactive-triggers' });
 

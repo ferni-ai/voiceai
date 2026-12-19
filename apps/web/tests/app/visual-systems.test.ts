@@ -5,8 +5,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { initVisualSystems } from '../../src/app/visual-systems.js';
-import { destroyTranscendentSystems } from '../../src/systems/index.js';
+import { disposeVisualSystems, initVisualSystems } from '../../src/app/visual-systems.js';
 
 const STYLE_IDS = [
   'ferni-time-fading-styles',
@@ -31,7 +30,7 @@ describe('initVisualSystems', () => {
   });
 
   afterEach(() => {
-    destroyTranscendentSystems();
+    disposeVisualSystems();
     document.head.querySelectorAll('style[id]').forEach((s) => s.remove());
     document.documentElement.removeAttribute('style');
   });
@@ -83,10 +82,27 @@ describe('initVisualSystems', () => {
   it('seeds the mood palette from the active persona', () => {
     initVisualSystems('ferni');
     const ferni = rootVar('--mood-primary');
-    destroyTranscendentSystems();
+    disposeVisualSystems();
 
     initVisualSystems('maya');
 
     expect(rootVar('--mood-primary')).not.toBe(ferni);
+  });
+
+  it('disposeVisualSystems tears down transcendent systems started by initVisualSystems', async () => {
+    vi.resetModules();
+    const destroySpy = vi.fn();
+    vi.doMock('../../src/systems/index.js', () => ({
+      initTranscendentSystems: vi.fn(),
+      destroyTranscendentSystems: destroySpy,
+    }));
+    const fresh = await import('../../src/app/visual-systems.js');
+    try {
+      fresh.initVisualSystems('ferni');
+      fresh.disposeVisualSystems();
+      expect(destroySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doUnmock('../../src/systems/index.js');
+    }
   });
 });

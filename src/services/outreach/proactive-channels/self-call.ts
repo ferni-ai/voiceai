@@ -113,7 +113,7 @@ async function livekitSip(): Promise<SipApi> {
       await new RoomServiceClient(url, key, secret).createRoom({
         name,
         emptyTimeout: 300,
-        maxParticipants: 2,
+        maxParticipants: 6,
       });
     },
     async dispatchAgent(room, metadata) {

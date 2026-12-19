@@ -1,24 +1,43 @@
 package ai.ferni.nativeapp
 
+import ai.ferni.nativeapp.domain.AndroidAuthSession
+import ai.ferni.nativeapp.domain.AndroidAuthSessionStore
 import ai.ferni.nativeapp.domain.AndroidCallNotificationSpec
 import ai.ferni.nativeapp.domain.AvatarExpression
 import ai.ferni.nativeapp.domain.CallPhase
 import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
+import ai.ferni.nativeapp.domain.EchoDotsBestPersistence
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
+import ai.ferni.nativeapp.domain.FerniVoiceSession
 import ai.ferni.nativeapp.domain.HapticCuePolicy
+import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
+import ai.ferni.nativeapp.domain.PlayAndRitualsStore
+import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
+import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
 import ai.ferni.nativeapp.platform.FerniQuickSettingsTileService
+import ai.ferni.nativeapp.platform.HttpPlayRitualsClient
+import ai.ferni.nativeapp.platform.HttpVoiceTokenClient
 import ai.ferni.nativeapp.platform.InternalIntentAuth
+import ai.ferni.nativeapp.platform.LiveKitVoiceRoomFactory
+import ai.ferni.nativeapp.platform.SharedPrefsEchoDotsPersistence
 import ai.ferni.nativeapp.ui.FerniAvatar
 import ai.ferni.nativeapp.ui.FerniTheme
+import ai.ferni.nativeapp.ui.OurStoryScreen
+import ai.ferni.nativeapp.ui.YourWorldScreen
+import android.Manifest
 import android.animation.ValueAnimator
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +52,6 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -52,8 +70,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.TimeZone
 
 /** Survives configuration changes (rotation, dark mode) so active calls, crisis lock, and D5 budget persist. */
 class CompanionViewModel : ViewModel() {
@@ -65,11 +90,145 @@ class CompanionViewModel : ViewModel() {
         private set
     var talkNotice by mutableStateOf<String?>(null)
         private set
+    var authSession by mutableStateOf<AndroidAuthSession?>(null)
+        private set
+    var authNotice by mutableStateOf<String?>(null)
+        private set
+    var playState by mutableStateOf(PlayAndRitualsUiState())
+        private set
 
-    fun syncState() { uiState = controller.state }
+    private var appContext: Context? = null
+    private var voiceSession: FerniVoiceSession? = null
+    private var callJob: Job? = null
+    private var playRefreshJob: Job? = null
+    private var ritualJob: Job? = null
+    private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
+    private val playStore = PlayAndRitualsStore(
+        api = HttpPlayRitualsClient(BuildConfig.FERNI_API_BASE_URL),
+        onStateChanged = { playState = it },
+    )
+    private val authStore = AndroidAuthSessionStore(
+        onResetPersonalData = { previousUid ->
+            playStore.reset()
+            if (!previousUid.isNullOrBlank()) echoPersistence.forget(previousUid)
+        },
+    )
+
+    /** Fed by `AndroidAuthSessionStore` (or overridden in tests / future Play Services sign-in). */
+    var bearerTokenProvider: suspend () -> String? = { authStore.bearerToken() }
+
+    fun attachAppContext(context: Context) {
+        if (appContext == null) {
+            appContext = context.applicationContext
+            if (BuildConfig.COMPANION_SHELL_ENABLED) {
+                echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
+            }
+        }
+    }
+
+    fun syncState() {
+        uiState = controller.state
+        if (uiState.hadCrisis) playStore.reset()
+        syncCallService(uiState)
+    }
+
     fun queueAction(action: String) { pendingAction = action }
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
+
+    fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
+    fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
+
+    fun signInWithToken(token: String) {
+        val prevUid = authSession?.uid
+        playRefreshJob?.cancel(); playRefreshJob = null
+        ritualJob?.cancel(); ritualJob = null
+        if (authStore.signInWithToken(token)) {
+            if (prevUid != null && prevUid != authStore.session?.uid) endVoiceCall()
+            authSession = authStore.session
+            authNotice = null
+            talkNotice = null
+            refreshPlayAndRituals()
+        } else {
+            authNotice = "Enter a valid Ferni session token to connect."
+        }
+    }
+
+    fun signOut() {
+        playRefreshJob?.cancel(); playRefreshJob = null
+        ritualJob?.cancel(); ritualJob = null
+        endVoiceCall()
+        authStore.signOut()
+        authSession = null
+        authNotice = null
+    }
+
+    fun refreshPlayAndRituals() {
+        playRefreshJob?.cancel()
+        playRefreshJob = viewModelScope.launch {
+            playStore.refresh(bearerToken = bearerTokenProvider(), hadCrisis = controller.state.hadCrisis)
+        }
+    }
+
+    fun completeRitual(ritualId: String, onSuccess: () -> Unit = {}) {
+        ritualJob?.cancel()
+        ritualJob = viewModelScope.launch {
+            if (playStore.completeRitual(ritualId, bearerToken = bearerTokenProvider(), hadCrisis = controller.state.hadCrisis)) {
+                onSuccess()
+            }
+        }
+    }
+
+    fun startVoiceCall(context: Context, personaId: String = "ferni") {
+        attachAppContext(context)
+        if (!LiveKitVoiceRoomFactory.IS_SUPPORTED || controller.state.phase.isActive) return
+        val app = context.applicationContext
+        hapticPolicy.resetCall()
+        val session = voiceSession ?: FerniVoiceSession(
+            controller = controller,
+            tokenClient = HttpVoiceTokenClient(BuildConfig.FERNI_API_BASE_URL),
+            roomFactory = { LiveKitVoiceRoomFactory.create(app) },
+            onUpdate = { nextState, notice ->
+                uiState = nextState
+                if (nextState.hadCrisis) playStore.reset()
+                if (notice != null || !nextState.phase.isActive) talkNotice = notice
+                syncCallService(nextState)
+            },
+        ).also { voiceSession = it }
+        callJob?.cancel()
+        callJob = viewModelScope.launch {
+            session.start(personaId = personaId, bearerToken = bearerTokenProvider(), timezone = TimeZone.getDefault().id)
+        }
+    }
+
+    fun toggleVoiceMute() {
+        val session = voiceSession ?: run { controller.toggleMute(); syncState(); return }
+        viewModelScope.launch { session.toggleMute() }
+    }
+
+    fun endVoiceCall() {
+        callJob?.cancel(); callJob = null
+        val session = voiceSession ?: run { controller.endCall(); talkNotice = null; syncState(); return }
+        viewModelScope.launch { session.end(notice = null) }
+    }
+
+    private fun syncCallService(state: ai.ferni.nativeapp.domain.CompanionUiState) {
+        val ctx = appContext ?: return
+        val spec = AndroidCallNotificationSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, state.phase, "Ferni", state.isMuted)
+        if (BuildConfig.ANDROID_SUPERPOWERS_ENABLED) FerniCallForegroundService.sync(ctx, spec) else FerniCallNotification.cancel(ctx)
+    }
+
+    override fun onCleared() {
+        playRefreshJob?.cancel(); playRefreshJob = null
+        ritualJob?.cancel(); ritualJob = null
+        callJob?.cancel(); callJob = null
+        val session = voiceSession; voiceSession = null
+        appContext?.let { ctx ->
+            FerniCallForegroundService.sync(ctx, AndroidCallNotificationSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, CallPhase.IDLE, "Ferni", false))
+        }
+        if (session != null) CoroutineScope(Dispatchers.Main.immediate).launch { session.end() }
+        super.onCleared()
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -79,6 +238,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         viewModel = ViewModelProvider(this)[CompanionViewModel::class.java]
+        viewModel.attachAppContext(applicationContext)
         if (savedInstanceState == null) captureAuthenticIntent(intent)
         setContent {
             FerniTheme {
@@ -122,11 +282,26 @@ fun FerniCompanionRoot(
     val incomingAction = viewModel.pendingAction
     val reduceMotion = !ValueAnimator.areAnimatorsEnabled()
 
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.startVoiceCall(context.applicationContext)
+        } else {
+            viewModel.showTalkNotice("Microphone permission is needed to talk with Ferni.")
+        }
+    }
+
     fun requestTalk() {
         if (!superpowersEnabled || viewModel.controller.state.phase.isActive) return
         viewModel.controller.selectSurface(CompanionSurface.THE_ROOM)
         FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
-        viewModel.showTalkNotice("Voice calling connects once LiveKit audio transport is attached.")
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            viewModel.startVoiceCall(context.applicationContext)
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
         viewModel.syncState()
     }
 
@@ -134,18 +309,11 @@ fun FerniCompanionRoot(
         if (superpowersEnabled) {
             when (incomingAction) {
                 FerniQuickSettingsTileService.ACTION_QUICK_TALK -> requestTalk()
-                FerniCallNotification.ACTION_TOGGLE_MUTE -> { viewModel.controller.toggleMute(); viewModel.syncState() }
-                FerniCallNotification.ACTION_HANG_UP -> { viewModel.controller.endCall(); viewModel.showTalkNotice(null); viewModel.syncState() }
+                FerniCallNotification.ACTION_TOGGLE_MUTE -> viewModel.toggleVoiceMute()
+                FerniCallNotification.ACTION_HANG_UP -> viewModel.endVoiceCall()
             }
         }
         if (incomingAction != null) viewModel.clearAction()
-    }
-
-    LaunchedEffect(superpowersEnabled, uiState.phase, uiState.isMuted) {
-        FerniCallNotification.sync(
-            context,
-            AndroidCallNotificationSpec.build(superpowersEnabled, uiState.phase, "Ferni", uiState.isMuted),
-        )
     }
 
     val showsNav = uiState.showsNavigation(shellEnabled)
@@ -174,7 +342,23 @@ fun FerniCompanionRoot(
     ) { padding ->
         val mod = Modifier.padding(padding)
         when (surface) {
-            CompanionSurface.YOUR_WORLD -> CompanionPlaceholderScreen(surface, "Your open promises and daily check-ins gather here.", mod)
+            CompanionSurface.YOUR_WORLD -> YourWorldScreen(
+                playState = viewModel.playState,
+                hadCrisis = uiState.hadCrisis,
+                reduceMotion = reduceMotion,
+                uid = viewModel.authSession?.uid,
+                initialEchoBest = viewModel.echoDotsBestStreak(),
+                onEchoBestChanged = { viewModel.recordEchoDotsBest(it) },
+                onSoftHaptic = {
+                    FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, superpowersEnabled, uiState.hadCrisis, reduceMotion)
+                },
+                onCompleteRitual = { ritualId ->
+                    viewModel.completeRitual(ritualId) {
+                        FerniHaptics.play(context, EmotionalHapticCue.WARM_ACK, viewModel.hapticPolicy, superpowersEnabled, viewModel.controller.state.hadCrisis, reduceMotion)
+                    }
+                },
+                modifier = mod,
+            )
             CompanionSurface.THE_ROOM -> TheRoomScreen(
                 phase = uiState.phase,
                 expression = uiState.expression,
@@ -187,11 +371,20 @@ fun FerniCompanionRoot(
                     FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, superpowersEnabled, uiState.hadCrisis, reduceMotion)
                 },
                 onStartTalk = { requestTalk() },
-                onToggleMute = { viewModel.controller.toggleMute(); viewModel.syncState() },
-                onEndCall = { viewModel.controller.endCall(); viewModel.showTalkNotice(null); viewModel.syncState() },
+                onToggleMute = { viewModel.toggleVoiceMute() },
+                onEndCall = { viewModel.endVoiceCall() },
                 modifier = mod,
             )
-            CompanionSurface.OUR_STORY -> CompanionPlaceholderScreen(surface, "Your conversations and moments of growth gather here.", mod)
+            CompanionSurface.OUR_STORY -> OurStoryScreen(
+                session = viewModel.authSession,
+                playState = viewModel.playState,
+                hadCrisis = uiState.hadCrisis,
+                authNotice = viewModel.authNotice,
+                onSignInWithToken = { viewModel.signInWithToken(it) },
+                onSignOut = { viewModel.signOut() },
+                onRefresh = { viewModel.refreshPlayAndRituals() },
+                modifier = mod,
+            )
         }
     }
 }
@@ -253,14 +446,5 @@ private fun TheRoomScreen(
                 Text("Talk with Ferni")
             }
         }
-    }
-}
-
-@Composable
-private fun CompanionPlaceholderScreen(surface: CompanionSurface, body: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(surface.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-        Text(surface.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(Modifier.fillMaxWidth()) { Text(body, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(20.dp)) }
     }
 }

@@ -1,0 +1,264 @@
+/**
+ * Smart-Turn v3.2 Neural ONNX + LiveKit VAD Endpointing Bridge (`SMART_TURN_VAD_EOT`, off by default).
+ *
+ * Pairs Cartesia Ink-2 streaming transcription with LiveKit Silero VAD + async Rust Smart-Turn v3.2
+ * CPU ONNX (`[1, 80, 800]` FFT Whisper log-Mel on libuv's worker thread pool -> 0 ms event-loop stall):
+ * - Complete punctuated turns commit at 140 ms (`PAUSE_HOLD` 0 ms release)
+ * - Unpunctuated `vad_end` partials hold briefly (360 ms) until Ink-2 delivers punctuation (zero false starts)
+ * - Trailing setup clauses (`"...onto my keyboard."`) hold at 580 ms; incomplete ONNX pauses hold >= 650 ms
+ *
+ * @module agents/multi-agent/smart-turn-vad-eot
+ */
+
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
+import type { AcousticEotEvaluation } from '../../speech/turn-taking/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import { isStoryOpenerClause, isTrailingTagSetupClause } from './human-micro-speech.js';
+import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
+
+const log = createLogger({ module: 'SmartTurnVadEot' });
+
+const COMPLETE_TURN_MIN_DELAY_MS = 140;
+const CONFIDENT_DELIGHT_MIN_DELAY_MS = 100;
+const UNPUNCTUATED_VAD_HOLD_MS = 360;
+const TRAILING_SETUP_HOLD_MS = 580;
+const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
+const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
+const INCOMPLETE_HOLD_MIN_MS = 650;
+const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
+
+interface SmartTurnPlaneLike {
+  readonly flags: { readonly rustAcousticEot: boolean };
+  readonly perception: {
+    readonly isAcousticEotActive: boolean;
+    readonly isUsingOnnxEot: boolean;
+    readonly resetTurn: () => void;
+  } | null;
+  readonly evaluateEndOfTurn: (opts?: { readonly textEotProb?: number }) => AcousticEotEvaluation;
+  readonly evaluateEndOfTurnAsync?: (opts?: {
+    readonly textEotProb?: number;
+  }) => Promise<AcousticEotEvaluation>;
+}
+
+interface HoldParams {
+  readonly sessionId?: string;
+  readonly endpointActuator: VapEndpointingActuator;
+  readonly waitMs: number;
+  readonly reason: string;
+  readonly trigger: 'vad_end' | 'transcript';
+  readonly nowMs: number;
+}
+
+function smartTurnVadEotOn(env: Env = process.env): boolean {
+  return flagOn('SMART_TURN_VAD_EOT', env);
+}
+
+function applyHold(p: HoldParams): void {
+  const minDelayMs = p.endpointActuator.onAcousticEot({
+    probability: 0.32,
+    threshold: 0.58,
+    endTurn: false,
+    recommendedWaitMs: p.waitMs,
+    source: 'prosodic_acoustic_eot',
+    reason: p.reason,
+  });
+  if (p.sessionId) {
+    updatePauseHoldEotHint(p.sessionId, {
+      action: 'hold_turn',
+      recommendedWaitMs: p.waitMs,
+      probability: 0.32,
+      recordedAt: p.nowMs,
+    });
+  }
+  log.info(
+    { sessionId: p.sessionId, trigger: p.trigger, minDelayMs, reason: p.reason },
+    'SMART_TURN_EOT_DECISION'
+  );
+}
+
+function applyEvaluationResult(params: {
+  readonly sessionId?: string;
+  readonly endpointActuator: VapEndpointingActuator;
+  readonly evaluation: AcousticEotEvaluation;
+  readonly trigger: 'vad_end' | 'transcript';
+  readonly unpunctuated: boolean;
+  readonly delightOn: boolean;
+  readonly nowMs: number;
+}): void {
+  const { sessionId, endpointActuator, evaluation, trigger, unpunctuated, delightOn, nowMs } =
+    params;
+  const completeFloor =
+    delightOn && evaluation.probability >= 0.8
+      ? CONFIDENT_DELIGHT_MIN_DELAY_MS
+      : COMPLETE_TURN_MIN_DELAY_MS;
+  const endFloor = trigger === 'vad_end' && unpunctuated ? UNPUNCTUATED_VAD_HOLD_MS : completeFloor;
+  const tunedWaitMs = evaluation.endTurn
+    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
+    : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
+  const effectiveEnd = evaluation.endTurn && !(trigger === 'vad_end' && unpunctuated);
+  const minDelayMs = endpointActuator.onAcousticEot({
+    ...evaluation,
+    endTurn: effectiveEnd,
+    recommendedWaitMs: tunedWaitMs,
+  });
+  if (sessionId) {
+    updatePauseHoldEotHint(sessionId, {
+      action: effectiveEnd ? 'end_turn' : 'hold_turn',
+      recommendedWaitMs: effectiveEnd ? 0 : tunedWaitMs,
+      probability: evaluation.probability,
+      recordedAt: nowMs,
+    });
+  }
+  log.info(
+    {
+      sessionId,
+      trigger,
+      source: evaluation.source,
+      probability: Number(evaluation.probability.toFixed(3)),
+      endTurn: effectiveEnd,
+      tunedWaitMs,
+      minDelayMs,
+      reason: evaluation.reason,
+    },
+    'SMART_TURN_EOT_DECISION'
+  );
+}
+
+function dispatchSmartTurnEval(params: {
+  readonly sessionId?: string;
+  readonly plane: SmartTurnPlaneLike;
+  readonly endpointActuator: VapEndpointingActuator;
+  readonly latestTranscript: string;
+  readonly trigger: 'vad_end' | 'transcript';
+  readonly textEotProb?: number;
+  readonly delightOn: boolean;
+  readonly getSeq: () => number;
+  readonly nextSeq: () => number;
+}): void {
+  const { sessionId, plane, endpointActuator, latestTranscript, trigger, textEotProb, delightOn } =
+    params;
+  if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
+    params.nextSeq();
+    const isStoryOpener = delightOn && isStoryOpenerClause(latestTranscript);
+    const waitMs = isStoryOpener
+      ? STORY_OPENER_DELIGHT_HOLD_MS
+      : delightOn
+        ? TRAILING_TAG_DELIGHT_HOLD_MS
+        : TRAILING_SETUP_HOLD_MS;
+    applyHold({
+      sessionId,
+      endpointActuator,
+      waitMs,
+      reason: isStoryOpener ? 'story_opener_hold' : 'trailing_setup_clause',
+      trigger,
+      nowMs: Date.now(),
+    });
+    return;
+  }
+  const seq = params.nextSeq();
+  const unpunctuated = !TERMINAL_PUNCT_RE.test(latestTranscript);
+  const finish = (evaluation: AcousticEotEvaluation): void => {
+    if (seq !== params.getSeq()) return;
+    applyEvaluationResult({
+      sessionId,
+      endpointActuator,
+      evaluation,
+      trigger,
+      unpunctuated,
+      delightOn,
+      nowMs: Date.now(),
+    });
+  };
+  if (typeof plane.evaluateEndOfTurnAsync === 'function') {
+    void plane
+      .evaluateEndOfTurnAsync({ textEotProb })
+      .then(finish)
+      .catch(() => undefined);
+  } else {
+    finish(plane.evaluateEndOfTurn({ textEotProb }));
+  }
+}
+
+/**
+ * Attach live async Rust Smart-Turn v3.2 ONNX endpointing control to a session's VAD turn loop.
+ * Zero-cost no-op when `SMART_TURN_VAD_EOT` is off.
+ */
+export function attachSmartTurnVadEot(
+  input: LiveCallBehaviorsInput,
+  plane: SmartTurnPlaneLike,
+  endpointActuator: VapEndpointingActuator,
+  env: Env = process.env
+): boolean {
+  if (!smartTurnVadEotOn(env) || !plane.flags.rustAcousticEot) return false;
+  const events = input.sessionWithEvents as {
+    on?: (event: string, h: (ev: unknown) => void) => void;
+  };
+  if (!events.on) return false;
+
+  const { sessionId } = input;
+  const delightOn = flagOn('HUMAN_DELIGHT_PRESENCE', env);
+  log.info(
+    {
+      sessionId,
+      usingOnnx: plane.perception?.isUsingOnnxEot ?? false,
+      isAcousticEotActive: plane.perception?.isAcousticEotActive ?? false,
+    },
+    'SMART_TURN_VAD_EOT_ACTIVE'
+  );
+
+  let latestTranscript = '';
+  let evalSeq = 0;
+  const getSeq = (): number => evalSeq;
+  const nextSeq = (): number => ++evalSeq;
+
+  const onUserState = (ev: unknown): void => {
+    if ((ev as { newState?: string } | undefined)?.newState !== 'listening') return;
+    dispatchSmartTurnEval({
+      sessionId,
+      plane,
+      endpointActuator,
+      latestTranscript,
+      trigger: 'vad_end',
+      delightOn,
+      getSeq,
+      nextSeq,
+    });
+  };
+  const onTranscript = (ev: unknown): void => {
+    const t = (ev as { transcript?: string; isFinal?: boolean } | undefined) ?? {};
+    if (t.transcript) latestTranscript = t.transcript.trim();
+    if (!latestTranscript) return;
+    if (isTrailingTagSetupClause(latestTranscript) || t.isFinal) {
+      dispatchSmartTurnEval({
+        sessionId,
+        plane,
+        endpointActuator,
+        latestTranscript,
+        trigger: 'transcript',
+        textEotProb: t.isFinal ? 0.82 : undefined,
+        delightOn,
+        getSeq,
+        nextSeq,
+      });
+    }
+  };
+  const onAgentState = (ev: unknown): void => {
+    if ((ev as { newState?: string } | undefined)?.newState !== 'speaking') return;
+    evalSeq += 1;
+    latestTranscript = '';
+    plane.perception?.resetTurn();
+    endpointActuator.restoreBaseDelay();
+  };
+
+  events.on('user_state_changed', onUserState);
+  events.on('user_input_transcribed', onTranscript);
+  events.on('agent_state_changed', onAgentState);
+  input.sessionEventHandlers.push(
+    { event: 'user_state_changed', handler: onUserState },
+    { event: 'user_input_transcribed', handler: onTranscript },
+    { event: 'agent_state_changed', handler: onAgentState }
+  );
+  return true;
+}

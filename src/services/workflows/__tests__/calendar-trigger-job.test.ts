@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let pushUp = false;
 let workflowUsers: string[] = [];
 const collections: string[] = [];
-const getEvents = vi.fn(async () => []);
+const getEvents = vi.fn(async (): Promise<unknown[]> => []);
 
 const snap = (ids: string[]) => ({
   docs: ids.map((id) => ({
@@ -43,7 +43,16 @@ vi.mock('../../calendar/unified-calendar-store.js', () => ({ getEvents }));
 const listTokenUsers = vi.fn(async () => ['cal-user']);
 vi.mock('../../identity/google-calendar-token-store.js', () => ({ listTokenUsers }));
 
+const sendNotification = vi.fn(async () => true);
+vi.mock('../../push-notifications.js', () => ({
+  getPushNotificationsService: () => ({ sendNotification }),
+}));
+vi.mock('../../calendar/meeting-memory-service.js', () => ({
+  enrichPreMeetingBriefing: vi.fn(async () => null),
+}));
+
 const { runCalendarTriggerCheck } = await import('../calendar-trigger-worker.js');
+const { setMeetingDossierPort } = await import('../anticipatory-meeting-dossier.js');
 
 beforeEach(() => {
   pushUp = false;
@@ -81,6 +90,45 @@ describe('runCalendarTriggerCheck', () => {
     listTokenUsers.mockResolvedValueOnce(['google-only-user']);
     await runCalendarTriggerCheck();
     expect(collections).not.toContain('google_calendar_tokens');
-    expect(getEvents).toHaveBeenCalledWith('google-only-user', expect.anything(), expect.anything());
+    expect(getEvents).toHaveBeenCalledWith(
+      'google-only-user',
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  it('writes 48h meeting-dossier dedupe only after push delivery succeeds', async () => {
+    pushUp = true;
+    listTokenUsers.mockResolvedValue(['u-dedupe']);
+    const startSoon = new Date(Date.now() + 15 * 60 * 1000);
+    const endSoon = new Date(startSoon.getTime() + 30 * 60 * 1000);
+    getEvents.mockResolvedValue([
+      {
+        id: 'evt-dedupe-1',
+        title: 'Sync with Sarah Chen',
+        startTime: startSoon,
+        endTime: endSoon,
+        attendees: ['Sarah Chen <sarah.chen@example.com>'],
+        provider: 'google',
+      },
+    ]);
+
+    const markDedupe = vi.fn(async () => undefined);
+    setMeetingDossierPort({
+      loadInputs: async () => ({ openCommitments: [], waitingOnItems: [] }),
+      hasDedupe: async () => false,
+      markDedupe,
+    });
+
+    // Push failure must NOT write dedupe.
+    sendNotification.mockResolvedValue(false);
+    await runCalendarTriggerCheck();
+    expect(sendNotification).toHaveBeenCalled();
+    expect(markDedupe).not.toHaveBeenCalled();
+
+    // Push success MUST write dedupe.
+    sendNotification.mockResolvedValue(true);
+    await runCalendarTriggerCheck();
+    expect(markDedupe).toHaveBeenCalledWith('u-dedupe', 'evt-dedupe-1');
   });
 });

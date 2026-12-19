@@ -18,6 +18,19 @@ use std::f32::consts::PI;
 use napi::bindgen_prelude::*;
 #[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(feature = "napi")]
+use std::collections::HashMap;
+#[cfg(feature = "napi")]
+use std::sync::{Arc, Mutex, OnceLock};
+
+#[cfg(feature = "napi")]
+type SharedSpeakerOnnx = Arc<Mutex<ort::session::Session>>;
+
+#[cfg(feature = "napi")]
+fn shared_speaker_sessions() -> &'static Mutex<HashMap<String, SharedSpeakerOnnx>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, SharedSpeakerOnnx>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 const SAMPLE_RATE: f32 = 16_000.0;
 const FFT_SIZE: usize = 512;
@@ -150,7 +163,7 @@ pub struct SpeakerVerifier {
     enroll_count: u32,
     enrolled_ms: f32,
     #[cfg(feature = "napi")]
-    onnx_session: Option<ort::session::Session>,
+    onnx_session: Option<SharedSpeakerOnnx>,
     using_onnx: bool,
 }
 
@@ -183,23 +196,41 @@ impl SpeakerVerifier {
     }
 
     #[cfg(feature = "napi")]
-    fn try_load_onnx(path: Option<&str>) -> (Option<ort::session::Session>, bool) {
+    fn try_load_onnx(path: Option<&str>) -> (Option<SharedSpeakerOnnx>, bool) {
         let Some(p) = path else {
             return (None, false);
         };
-        if p.trim().is_empty() || !std::path::Path::new(p).exists() {
+        let trimmed = p.trim();
+        if trimmed.is_empty() || !std::path::Path::new(trimmed).exists() {
             return (None, false);
+        }
+        if let Ok(cache) = shared_speaker_sessions().lock() {
+            if let Some(existing) = cache.get(trimmed) {
+                return (Some(Arc::clone(existing)), true);
+            }
         }
         let builder = match ort::session::Session::builder() {
             Ok(b) => b,
             Err(_) => return (None, false),
         };
+        let cpu = ort::execution_providers::CPUExecutionProvider::default()
+            .with_arena_allocator(false)
+            .build();
         match builder
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
             .and_then(|b| b.with_intra_threads(2))
-            .and_then(|b| b.commit_from_file(p))
+            .and_then(|b| b.with_inter_threads(1))
+            .and_then(|b| b.with_memory_pattern(false))
+            .and_then(|b| b.with_execution_providers([cpu]))
+            .and_then(|b| b.commit_from_file(trimmed))
         {
-            Ok(session) => (Some(session), true),
+            Ok(session) => {
+                let shared = Arc::new(Mutex::new(session));
+                if let Ok(mut cache) = shared_speaker_sessions().lock() {
+                    cache.insert(trimmed.to_string(), Arc::clone(&shared));
+                }
+                (Some(shared), true)
+            }
             Err(_) => (None, false),
         }
     }
@@ -222,18 +253,20 @@ impl SpeakerVerifier {
 
         // If ONNX speaker encoder is loaded, attempt raw-waveform embedding extraction first
         #[cfg(feature = "napi")]
-        if let Some(ref mut session) = self.onnx_session {
+        if let Some(ref shared_session) = self.onnx_session {
             if let Ok(tensor) = ort::value::Tensor::from_array((
                 vec![1i64, samples.len() as i64],
                 samples.to_vec().into_boxed_slice(),
             )) {
-                if let Ok(outputs) = session.run(ort::inputs![tensor]) {
-                    if let Some((_, val)) = outputs.iter().next() {
-                        if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
-                            let mut emb = data.to_vec();
-                            if !emb.is_empty() {
-                                l2_normalize(&mut emb);
-                                return Some(emb);
+                if let Ok(mut session) = shared_session.lock() {
+                    if let Ok(outputs) = session.run(ort::inputs![tensor]) {
+                        if let Some((_, val)) = outputs.iter().next() {
+                            if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
+                                let mut emb = data.to_vec();
+                                if !emb.is_empty() {
+                                    l2_normalize(&mut emb);
+                                    return Some(emb);
+                                }
                             }
                         }
                     }

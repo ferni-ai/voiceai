@@ -40,7 +40,7 @@ import { getHandoffTimeoutMs } from '../utils/environment.js';
 import { createLogger } from '../utils/logger.js';
 import { audioService, type SoundEffect } from './audio.service.js';
 // 🌟 Transcendent Animation Systems - Signature handoff moments
-import { handleMomentTrigger, setEmotionalState } from '../systems/index.js';
+const triggerHandoffMoment = (m: 'recognition' | 'handoff'): void => { void import('../systems/index.js').then((mod) => mod.handleMomentTrigger(m)); };
 
 const log = createLogger('Handoff');
 
@@ -565,7 +565,7 @@ class HandoffService {
       if (this._soundPlayedForCurrentHandoff) {
         try {
           // Play disconnect sound as "failure" indicator
-          await audioService.playSound(SOUND_EFFECTS.DISCONNECT as SoundEffect);
+          await audioService.playSound(SOUND_EFFECTS.DISCONNECT);
           log.debug('Played recovery sound after failed handoff');
         } catch (soundErr) {
           // Non-critical - FIX BUG: Log for debugging even if not re-throwing
@@ -1167,7 +1167,7 @@ class HandoffService {
     // 🌟 Transcendent: Trigger recognition moment for first meetings
     // This is the powerful "I see you" moment that creates instant connection
     if (isFirstMeeting) {
-      handleMomentTrigger('recognition');
+      triggerHandoffMoment('recognition');
     }
 
     // Calculate post-sound pause for human-like timing
@@ -1191,9 +1191,9 @@ class HandoffService {
 
     // 🌟 Transcendent: Trigger the signature handoff moment
     // This creates a multi-phase orchestrated transition animation
-    handleMomentTrigger('handoff');
+    triggerHandoffMoment('handoff');
     // Set emotional state to anticipation (excitement for the new persona)
-    setEmotionalState('anticipation');
+    void import('../systems/index.js').then((mod) => mod.setEmotionalState('anticipation'));
 
     // Notify all callbacks
     for (const callback of this.callbacks) {
@@ -1241,24 +1241,24 @@ class HandoffService {
       soundToPlay = toPersona.handoffSound as SoundEffect;
     } else if (isFirstMeeting && handoff.direction === 'coach-to-team') {
       // First meeting gets dramatic entrance
-      soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE as SoundEffect;
+      soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE;
     } else {
       // Fall back to direction-based sounds
       switch (handoff.direction) {
         case 'jack-to-peter':
-          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_PETER as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_PETER;
           break;
         case 'peter-to-jack':
-          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_JACK as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.HANDOFF_TO_JACK;
           break;
         case 'coach-to-team':
-          soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.DRAMATIC_ENTRANCE;
           break;
         case 'team-to-coach':
-          soundToPlay = SOUND_EFFECTS.CONNECT as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.CONNECT;
           break;
         default:
-          soundToPlay = SOUND_EFFECTS.CONNECT as SoundEffect;
+          soundToPlay = SOUND_EFFECTS.CONNECT;
       }
     }
 

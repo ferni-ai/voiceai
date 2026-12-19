@@ -34,10 +34,7 @@ import type {
   DreamItem,
   CommitmentItem,
 } from './types.js';
-import type { Dream } from '../../services/superhuman/dream-keeper.js';
-import type { Commitment } from '../../services/superhuman/commitment-keeper.js';
-import type { EmotionalArc } from '../../services/superhuman/semantic-intelligence/emotional-trajectories.js';
-import type { UserValue } from '../../services/superhuman/values-alignment.js';
+import type { Commitment, Dream, EmotionalArc, UserValue } from '../../services/superhuman/index.js';
 import type { OpenLoop } from '../../services/superhuman/semantic-intelligence/open-loops.js';
 
 const log = createLogger({ module: 'UserKnowledgeAggregator' });
