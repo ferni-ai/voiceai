@@ -19,6 +19,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { firestoreVoiceConsentStore } from '../../services/stores/voice-consent-store.js';
 import type { VoiceConsentStore } from '../../services/custom-agent/index.js';
+import { speakerPrintOf } from '../../services/custom-agent/speaker-print.js';
 import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'VoiceConsentGate' });
@@ -57,15 +58,25 @@ export function openConsentGate(
   return { on: true, store, consentId };
 }
 
-/** True, with a 403 sent, when the consent doesn't allow recording samples now. */
+/**
+ * True, with a 403 sent, when the consent doesn't allow recording samples now. With
+ * TWIN_CONSENT_SPEAKER_MATCH on, `sample` must also be the voice that read the consent.
+ */
 export async function refusedSamples(
   res: ServerResponse,
   gate: ConsentGate,
   userId: string,
-  agentId: string
+  agentId: string,
+  sample: Buffer
 ): Promise<boolean> {
   if (!gate.on) return false;
-  const refusal = await gate.store.sampleRefusal(userId, gate.consentId, agentId, Date.now());
+  const { store, consentId } = gate;
+  let refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now());
+  // The print costs a decode and a model run, so only for samples the consent allows
+  if (!refusal && flagOn('TWIN_CONSENT_SPEAKER_MATCH')) {
+    const print = await speakerPrintOf(sample);
+    refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), print);
+  }
   if (!refusal) return false;
   log.info({ userId, agentId, refusal }, 'Voice samples refused: no usable consent');
   sendJson(res, 403, { error: refusal });

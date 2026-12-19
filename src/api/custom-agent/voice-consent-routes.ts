@@ -62,6 +62,7 @@ const VERIFY_STATUS = {
   already_verified: 409,
   too_many_tries: 429,
   transcription_failed: 502,
+  speaker_check_unavailable: 503,
 } as const;
 
 const text = (value: unknown, max: number): string | undefined =>

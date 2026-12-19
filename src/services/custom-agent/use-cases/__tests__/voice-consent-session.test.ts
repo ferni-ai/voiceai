@@ -9,6 +9,7 @@ import {
   type VoiceConsentDeps,
 } from '../voice-consent-session.js';
 import { claimOutcome, type VoiceConsentRecord } from '../../domain/voice-consent-record.js';
+import type { SpeakerPrint } from '../../domain/consent-speaker.js';
 import type { VoiceConsentStore } from '../../ports/voice-consent-store.js';
 
 /** The rule under test: a consent lasts 15 minutes and allows 5 tries. */
@@ -29,10 +30,25 @@ function memoryStore(): VoiceConsentStore & { docs: Map<string, VoiceConsentReco
       if (outcome.ok) docs.set(`${uid}/${id}`, outcome.record);
       return outcome;
     }),
-    markVerified: vi.fn(async (uid: string, id: string, verifiedAt: number, transcript: string) => {
-      const doc = docs.get(`${uid}/${id}`);
-      if (doc) docs.set(`${uid}/${id}`, { ...doc, status: 'verified', verifiedAt, transcript });
-    }),
+    markVerified: vi.fn(
+      async (
+        uid: string,
+        id: string,
+        verifiedAt: number,
+        transcript: string,
+        speakerPrint?: SpeakerPrint
+      ) => {
+        const doc = docs.get(`${uid}/${id}`);
+        if (!doc) return;
+        docs.set(`${uid}/${id}`, {
+          ...doc,
+          status: 'verified',
+          verifiedAt,
+          transcript,
+          speakerPrint,
+        });
+      }
+    ),
     sampleRefusal: vi.fn(async () => 'no_consent' as const),
     attachUpload: vi.fn(async () => undefined),
     spendOnClone: vi.fn(async () => 'no_consent' as const),
@@ -226,5 +242,54 @@ describe('verifyVoiceConsent', () => {
       ok: false,
       error: 'already_verified',
     });
+  });
+});
+
+describe('verifyVoiceConsent with the speaker check (TWIN_CONSENT_SPEAKER_MATCH)', () => {
+  const PRINT: SpeakerPrint = { vector: [0.6, 0.8, 0], method: 'neural' };
+
+  async function started(speakerPrint: VoiceConsentDeps['speakerPrint']) {
+    const d = deps({ speakerPrint });
+    const result = await startVoiceConsent(d, 'uid-1', 'agent-1', { forWhom: 'self' });
+    if (!result.ok) throw new Error('start failed');
+    return { d, text: result.text };
+  }
+
+  it("keeps the reader's print on a passing reading", async () => {
+    const print = vi.fn(async () => PRINT);
+    const { d, text } = await started(print);
+    vi.mocked(d.transcribe).mockResolvedValueOnce(text);
+    const result = await verifyVoiceConsent(d, 'uid-1', 'agent-1', 'consent-1', READING);
+    expect(result).toEqual({ ok: true, verified: true, consentId: 'consent-1' });
+    expect(print).toHaveBeenCalledWith(READING.audio, READING.mimeType);
+    expect(d.store.docs.get('uid-1/consent-1')?.speakerPrint).toEqual(PRINT);
+  });
+
+  it('does not verify when no neural print could be made', async () => {
+    for (const made of [null, { vector: [1, 0, 0], method: 'dsp' as const }]) {
+      const { d, text } = await started(async () => made);
+      vi.mocked(d.transcribe).mockResolvedValueOnce(text);
+      expect(await verifyVoiceConsent(d, 'uid-1', 'agent-1', 'consent-1', READING)).toEqual({
+        ok: false,
+        error: 'speaker_check_unavailable',
+      });
+      expect(d.store.markVerified).not.toHaveBeenCalled();
+      expect(d.store.docs.get('uid-1/consent-1')?.status).toBe('pending');
+    }
+  });
+
+  it('makes no print for a reading that did not match', async () => {
+    const print = vi.fn(async () => PRINT);
+    const { d, text } = await started(print);
+    vi.mocked(d.transcribe).mockResolvedValueOnce(text.replace('I agree', 'she agrees'));
+    await verifyVoiceConsent(d, 'uid-1', 'agent-1', 'consent-1', READING);
+    expect(print).not.toHaveBeenCalled();
+  });
+
+  it('keeps no print with the check off', async () => {
+    const { d, text } = await started(undefined);
+    vi.mocked(d.transcribe).mockResolvedValueOnce(text);
+    await verifyVoiceConsent(d, 'uid-1', 'agent-1', 'consent-1', READING);
+    expect(d.store.docs.get('uid-1/consent-1')?.speakerPrint).toBeUndefined();
   });
 });
