@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+/// Dedicated feature flag for Frontier Coaching Studio (`IOS_FRONTIER_COACHING`, default off
+/// everywhere including Dogfood until per-user server inputs replace sample previews).
+public enum FrontierCoachingFlag: Sendable {
+    public static let infoKey = "FerniFrontierCoaching"
+    public static func isOn(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        (info?[infoKey] as? String) == "YES" || (info?[infoKey] as? Bool) == true
+    }
+}
+
 /// Availability state for a Frontier Coaching Studio engine whose server flag may be off.
 public enum FrontierEngineStatus: Equatable, Sendable {
     case idle, loading, ready, unavailable, failed(String)

@@ -41,7 +41,7 @@ struct PlayArcadeView: View {
                             .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
                             .overlay(RoundedRectangle(cornerRadius: FerniRadius.medium).stroke(FerniColor.border))
                     }
-                    if PlayArcadeFlag.isOn(), let coachingStore {
+                    if FrontierCoachingFlag.isOn(), let coachingStore {
                         FrontierCoachingStudioView(
                             props: coachingProps(from: coachingStore),
                             suppressed: isCrisisSuppressed,
@@ -89,7 +89,13 @@ struct PlayArcadeView: View {
         }
         .task(id: model.account.user?.uid) {
             if store == nil { store = PlayArcadeStore(api: model.api) } else { store?.reset() }
-            if coachingStore == nil { coachingStore = FrontierCoachingStore(api: model.api) } else { coachingStore?.reset() }
+            if FrontierCoachingFlag.isOn() {
+                coachingStore?.reset()
+                coachingStore = FrontierCoachingStore(api: model.api)
+            } else {
+                coachingStore?.reset()
+                coachingStore = nil
+            }
             guard !isCrisisSuppressed, model.account.user?.uid != nil else {
                 PlayDelightCleanup.clearWidget()
                 return

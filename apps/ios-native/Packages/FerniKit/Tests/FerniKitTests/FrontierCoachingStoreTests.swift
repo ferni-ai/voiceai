@@ -136,6 +136,14 @@ final class FrontierCoachingStoreTests: XCTestCase {
         XCTAssertNil(store.rehearsalAssessment)
         XCTAssertEqual(store.rehearsalStatus, .idle)
     }
+
+    func testFrontierCoachingFlagDefaultsOffAndRejectsPlaceholder() {
+        XCTAssertFalse(FrontierCoachingFlag.isOn(nil))
+        XCTAssertFalse(FrontierCoachingFlag.isOn([FrontierCoachingFlag.infoKey: "NO"]))
+        XCTAssertFalse(FrontierCoachingFlag.isOn([FrontierCoachingFlag.infoKey: "$(IOS_FRONTIER_COACHING)"]))
+        XCTAssertTrue(FrontierCoachingFlag.isOn([FrontierCoachingFlag.infoKey: "YES"]))
+        XCTAssertTrue(FrontierCoachingFlag.isOn([FrontierCoachingFlag.infoKey: true]))
+    }
 }
 
 private final class RequestCaptureBox: @unchecked Sendable {
