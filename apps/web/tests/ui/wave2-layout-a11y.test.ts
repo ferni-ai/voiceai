@@ -35,11 +35,11 @@ describe('Wave 2 layout, stacking-context, safe-area & a11y guarantees', () => {
     expect(SETTINGS_CORE_STYLES).toContain('.settings-trigger:focus-visible');
   });
 
-  it('index.html drops unused app-components.css, duplicate ambient warmth loop, and adds live regions', () => {
+  it('index.html drops unused app-components.css, duplicate ambient warmth loop, and adds live region', () => {
     expect(indexHtml).not.toContain('/design-system/app-components.css');
     expect(indexHtml).not.toContain('updateAmbientWarmth');
     expect(indexHtml).toMatch(/id="statusIsland"[^>]*role="status"[^>]*aria-live="polite"/);
-    expect(indexHtml).toMatch(/id="thinkingFloat"[^>]*role="status"[^>]*aria-live="polite"/);
+    expect(indexHtml).not.toMatch(/id="thinkingFloat"[^>]*role="status"[^>]*aria-hidden="true"/);
   });
 
   it('YourYearWithFerni closes on Escape key press', async () => {

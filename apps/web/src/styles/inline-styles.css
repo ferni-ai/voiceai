@@ -9705,7 +9705,7 @@ body {
   padding: var(--space-md) var(--space-lg);
   background: linear-gradient(135deg, var(--persona-primary), var(--persona-secondary));
   border-radius: var(--radius-full);
-  color: var(--color-text-on-accent, #ffffff);
+  color: var(--color-text-on-accent);
   font-weight: 600;
   box-shadow: var(--shadow-lg);
   opacity: 0;
