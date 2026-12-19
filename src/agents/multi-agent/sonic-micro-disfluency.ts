@@ -38,7 +38,11 @@ const CLOSING_RE =
 const ALREADY_FILLED_RE = /\b(?:uh|um|uhm|erm|er)\b/i;
 const ALREADY_LAUGH_RE = /\[laughter\]|\b(?:haha+|ha|heh|hah)\b/i;
 const ALREADY_REPAIR_RE = /\b(?:i mean|wait,? no|or,? actually|well,? actually)\b/i;
-const REACTION_OPENER_RE = /^(Oh|Wait|Honestly|Yeah|Well|Okay|Man|Whoa|Seriously|Nice)(,\s+)(.+)$/;
+const INTERJECTION_OPENER_RE =
+  /^(?:ugh+|ah+|aww+|oof|yikes|heh|haha+|whoa|huh|mm+|hmm+|oh\s+(?:no|man|wow|god|gosh|yeah|wait|boy|geez))\b/i;
+const REACTION_OPENER_RE =
+  /^(Oh(?:\s+(?:man|no|yeah|boy|gosh))?|Wait|Honestly|Yeah|Yep|Well|Okay|Man|Whoa|Wow|Ugh+|Ah+|Aw+|Hmm+|Mm+|Seriously|Nice)(,\s+)(.+)$/;
+const LEADING_TAG_PREFIX_RE = /^((?:\[[^\]]+\]|<[^>]+>)\s+)(.+)$/;
 const LOWERCASE_SAFE_RE =
   /^(That(?:'s|\b)|This\b|It(?:'s|\b)|She(?:'s|\b)|He(?:'s|\b)|They(?:'re|\b)|You(?:'re|\b)|We(?:'re|\b)|The\b|A\b|My\b|Your\b|There(?:'s|\b)|Here(?:'s|\b)|Honestly\b|Totally\b|Definitely\b|Sounds\b|Classic\b)/;
 
@@ -60,6 +64,7 @@ interface SessionProsodyState {
   lastFilledTurn: number;
   lastLaughTurn: number;
   lastRepairTurn: number;
+  usedStockOpeners: Set<string>;
 }
 
 const sessionStates = new Map<string, SessionProsodyState>();
@@ -80,6 +85,7 @@ function getSessionState(sessionId: string): SessionProsodyState {
       lastFilledTurn: -Infinity,
       lastLaughTurn: -Infinity,
       lastRepairTurn: -Infinity,
+      usedStockOpeners: new Set<string>(),
     };
     sessionStates.set(sessionId, st);
   }
@@ -150,7 +156,8 @@ function maybeThinkingBeat({ leadSpace, trimmed, state }: TextureInput): string 
   const eligible =
     state.turns - state.lastFilledTurn >= FILLED_COOLDOWN_TURNS &&
     currentRate < TARGET_FILLED_PER_100W &&
-    !ALREADY_FILLED_RE.test(trimmed);
+    !ALREADY_FILLED_RE.test(trimmed) &&
+    !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
   state.filledCount += 1;
   state.lastFilledTurn = state.turns;
@@ -173,6 +180,28 @@ function maybeSelfRepair({ leadSpace, trimmed, state }: TextureInput): string | 
   return `${leadSpace}I mean, ${lowerContinuation(trimmed)}`;
 }
 
+function canonicalOpenerKey(raw: string): string {
+  const lower = raw.toLowerCase().trim();
+  if (/^oh(?:\s|$)/.test(lower)) return 'oh';
+  if (/^(?:hmm+|mm+)$/.test(lower)) return 'hmm';
+  if (/^(?:yeah|yep)$/.test(lower)) return 'yeah';
+  if (/^(?:ugh+|ah+|aw+|wow|whoa)$/.test(lower)) return 'interjection';
+  return lower;
+}
+
+function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState): string {
+  const match = REACTION_OPENER_RE.exec(trimmed);
+  if (!match) return trimmed;
+  const openerKey = canonicalOpenerKey(match[1]);
+  const rest = match[3].trimStart();
+  if (!rest) return trimmed;
+  if (state.usedStockOpeners.has(openerKey)) {
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  state.usedStockOpeners.add(openerKey);
+  return trimmed;
+}
+
 function applyOpeningMicroTexture(
   text: string,
   callerWords: string,
@@ -180,18 +209,32 @@ function applyOpeningMicroTexture(
   state: SessionProsodyState,
   env: Env
 ): string {
-  const trimmed = text.trimStart();
-  if (!trimmed || trimmed.startsWith('<') || trimmed.startsWith('[')) return text;
-  if (CLOSING_RE.test(trimmed) || countWords(trimmed) < 3) return text;
+  const trimmedRaw = text.trimStart();
+  if (!trimmedRaw) return text;
+  const leadSpace = text.slice(0, text.length - trimmedRaw.length);
+  const tagMatch = LEADING_TAG_PREFIX_RE.exec(trimmedRaw);
+  if (tagMatch) {
+    // v38: Still deduplicate stock openers ("Oh,", "Oh man,") that follow [laughter] / <emotion>.
+    const dedupedBody = dedupeRepeatedStockOpener(tagMatch[2], state);
+    return `${leadSpace}${tagMatch[1]}${dedupedBody}`;
+  }
+  if (trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
+  if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
+  const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state);
   const input: TextureInput = {
-    leadSpace: text.slice(0, text.length - trimmed.length),
+    leadSpace,
     trimmed,
     callerWords,
     personaId,
     state,
     env,
   };
-  return maybeLaughter(input) ?? maybeThinkingBeat(input) ?? maybeSelfRepair(input) ?? text;
+  return (
+    maybeLaughter(input) ??
+    maybeThinkingBeat(input) ??
+    maybeSelfRepair(input) ??
+    `${leadSpace}${trimmed}`
+  );
 }
 
 function replaceChunkText(chunk: ReplyChunk, nextText: string): ReplyChunk {
