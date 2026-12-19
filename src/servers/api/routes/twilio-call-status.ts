@@ -22,7 +22,7 @@ import { voicemailWords } from '../../../services/outreach/voicemail-outcome.js'
 import { agentNeverJoinedOutcome } from '../../../services/outreach/agent-join.js';
 import { retryOffer } from '../../../services/background-agents/call-follow-up/index.js';
 import { isSignedByTwilio } from '../../../api/twilio-callback-signature.js';
-import type { CallOutcome } from '../../../tools/domains/telephony/types.js';
+import type { CallOutcome } from '../../../tools/domains/telephony/index.js';
 import {
   trackOutboundCall,
   getPendingCall,

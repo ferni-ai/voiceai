@@ -30,7 +30,7 @@ import {
   callJournalOn,
   callerUid,
   journalSavedInCall,
-} from '../../tools/domains/productivity/call-journal.js';
+} from '../../tools/domains/productivity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { isSessionClosing } from '../shared/session-closing-tracker.js';

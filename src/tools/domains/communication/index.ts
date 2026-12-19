@@ -422,3 +422,6 @@ export {
 } from './communication-tools.js';
 
 export default getToolDefinitions;
+export { isOutreachConfirmOn, outreachConfirmListeners } from './outreach/outreach-confirm.js';
+export { setConfirmThreadPort } from './outreach/confirm-thread.js';
+export type { ConfirmThreadPort } from './outreach/confirm-thread.js';

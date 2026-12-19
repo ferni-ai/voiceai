@@ -414,3 +414,4 @@ export default {
   CUSHION_TIMING,
   TRAILING_TRIGGERS,
 };
+export { createBargeInJudge, noteReplyLead, registerBargeInJudge } from './barge-in-judge.js';

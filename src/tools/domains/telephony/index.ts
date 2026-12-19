@@ -252,3 +252,4 @@ export type { CallOutcome, OnBehalfCallRequest } from './types.js';
 export type { CallQuery, CallRecallPort, RecalledCall, SeenCall } from './call-status-tool.js';
 
 export default getToolDefinitions;
+export type { CallObjective, CallType, ResolvedContact } from './types.js';

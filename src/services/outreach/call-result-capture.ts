@@ -20,7 +20,7 @@ import { resultRoomName, roomToTell } from './owner-room.js';
 import { notePushOutcome } from './delivery/push-outcome.js';
 import { logCallResultOutcome } from '../follow-through/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
-import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
+import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/index.js';
 import { voicemailWords } from './voicemail-outcome.js';
 import { completedAtFor, contactForOwner, type StepOutcome } from './call-result-words.js';
 import { callResultExpireAt } from './call-result-expiry.js';

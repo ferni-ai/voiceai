@@ -8,7 +8,7 @@
 import {
   setConfirmThreadPort,
   type ConfirmThreadPort,
-} from '../../tools/domains/communication/outreach/confirm-thread.js';
+} from '../../tools/domains/communication/index.js';
 import { firestoreFollowUpStore } from '../stores/follow-through-store.js';
 import { getUserContactInfo } from './user-contact.js';
 

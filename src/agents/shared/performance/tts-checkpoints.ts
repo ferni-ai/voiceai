@@ -20,7 +20,7 @@ import {
   type ReadableStream as NodeReadableStream,
 } from 'node:stream/web';
 
-import { noteReplyLead } from '../../../speech/graceful-interrupt/barge-in-judge.js';
+import { noteReplyLead } from '../../../speech/graceful-interrupt/index.js';
 import { isReplyAudioLeadFrame } from './reply-audio-stage.js';
 
 /** `markTurnCheckpoint` from the turn profiler (injected; keeps this module services-free). */

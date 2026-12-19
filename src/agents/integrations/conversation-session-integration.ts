@@ -24,7 +24,7 @@
  */
 
 import { isStrictCoach as isCoach } from '../../personas/index.js';
-import { scriptedPersonalityEnabled } from '../../personas/shared/scripted-personality-gate.js';
+import { scriptedPersonalityEnabled } from '../../personas/shared/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   createConversationSession,

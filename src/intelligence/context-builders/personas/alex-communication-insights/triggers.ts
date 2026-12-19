@@ -14,7 +14,7 @@ import type {
   CommunicationMetrics,
   ProactiveTrigger,
 } from './types.js';
-import type { CEOBlocker } from '../../../../tools/domains/ceo-coaching/types.js';
+import type { CEOBlocker } from '../../../../tools/domains/ceo-coaching/index.js';
 
 // ============================================================================
 // CEO COACHING INTEGRATION - Blockers needing communication

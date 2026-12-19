@@ -91,3 +91,4 @@ export {
   resetMigrationTracking,
   type MigrationOptions,
 } from './migrate-tool-responses.js';
+export { getToolDescription } from './tool-descriptions.js';

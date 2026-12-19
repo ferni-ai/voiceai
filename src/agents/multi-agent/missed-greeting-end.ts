@@ -34,10 +34,7 @@
  * @module agents/multi-agent/missed-greeting-end
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
-import {
-  CoordinatorState,
-  getSpeechCoordinator,
-} from '../../speech/coordination/speech-coordinator.js';
+import { CoordinatorState, getSpeechCoordinator } from '../../speech/coordination/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();

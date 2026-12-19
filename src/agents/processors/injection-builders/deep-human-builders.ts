@@ -26,7 +26,7 @@ import { buildLaughterContagionContext } from '../../../intelligence/context-bui
 // Personality A/B Testing
 import {
   getVariant,
-} from '../../../personas/shared/personality-ab-testing.js';
+} from '../../../personas/shared/index.js';
 
 import type {
   DeepHumanInjectionContext,

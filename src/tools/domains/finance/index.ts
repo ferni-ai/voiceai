@@ -315,3 +315,4 @@ export {
 };
 
 export default getToolDefinitions;
+export { createMarketDataTools } from './market-data.js';

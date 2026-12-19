@@ -26,7 +26,7 @@ import {
   getRelationshipSummaryDef,
   updateMemoryDef,
   forgetMemoryDef,
-} from '../../tools/domains/memory/tools.js';
+} from '../../tools/domains/memory/index.js';
 
 // Habit tools - Maya's specialty (from domains)
 import {
@@ -46,7 +46,7 @@ import {
   verifyNumericProvenance,
   type MayaHealthAnalysis,
 } from '../cognition/data-science-sandbox/index.js';
-import { getToolDescription } from '../../tools/utils/tool-descriptions.js';
+import { getToolDescription } from '../../tools/utils/index.js';
 // ============================================================================
 // TYPES
 // ============================================================================

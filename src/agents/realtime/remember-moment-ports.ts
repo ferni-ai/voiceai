@@ -7,7 +7,7 @@
  */
 
 import { forgottenInProcess, forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
-import { setRememberMomentPorts } from '../../tools/domains/memory/remember-moment.js';
+import { setRememberMomentPorts } from '../../tools/domains/memory/index.js';
 
 interface RoomSender {
   sendData: (type: string, payload: Record<string, unknown>) => Promise<boolean>;

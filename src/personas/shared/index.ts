@@ -126,3 +126,5 @@ export {
   prunePatterns,
   type PersonaVoice,
 } from './cross-persona-learning.js';
+export { scriptedPersonalityEnabled } from './scripted-personality-gate.js';
+export { getVariant } from './personality-ab-testing.js';

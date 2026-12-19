@@ -23,7 +23,7 @@ import type {
   CallObjective,
   CallType,
   OnBehalfCallRequest,
-} from '../../tools/domains/telephony/types.js';
+} from '../../tools/domains/telephony/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { liveRoomFor, type LiveRoom } from '../../tools/registry/live-session.js';
 import { callingPersonaOf } from '../../tools/domains/telephony/scripts/index.js';
