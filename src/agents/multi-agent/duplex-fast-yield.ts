@@ -159,11 +159,11 @@ const CONSONANT_RMS_DB = -30;
 const CONSONANT_MIN_ZCR = 0.08;
 const CONSONANT_CONFIRM_MS = 60;
 const CONSONANT_MIN_VOICED_MS = 220;
-const FIRST_BURST_MIN_MS = 120;
+const FIRST_BURST_MIN_MS = 180;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
 const SECOND_BURST_MIN_MS = 40;
-const MULTI_BURST_VOICED_MS = 300;
+const MULTI_BURST_VOICED_MS = 360;
 
 export interface FastYieldAcousticFeatures {
   readonly rmsDb?: number;

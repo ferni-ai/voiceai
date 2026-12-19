@@ -40,6 +40,7 @@ export {
 
 export {
   RustHumanPerceptionSession,
+  resamplePcmTo16k,
   rustAcousticEotOn,
   type AcousticEotEvaluation,
   type AcousticSceneCue,

@@ -46,6 +46,40 @@ export function rustAcousticEotOn(env: Env = process.env): boolean {
   return flagOn('RUST_ACOUSTIC_EOT', env);
 }
 
+const PIPELINE_SAMPLE_RATE = 16_000;
+
+/**
+ * Resample inbound mono PCM to the 16 kHz cadence required by Rust `NativeSessionAudioPipeline`
+ * (`SubbandAec`, `AudioProcessor`, `AcousticPerception`, `VocalEntrainer`, `NativeSpeakerVerifier`).
+ * Uses a 3-tap anti-aliased decimation for 48 kHz WebRTC frames and linear interpolation otherwise.
+ */
+export function resamplePcmTo16k(samples: Int16Array, sampleRate: number): Int16Array {
+  if (samples.length === 0 || sampleRate <= 0 || sampleRate === PIPELINE_SAMPLE_RATE) {
+    return samples;
+  }
+  if (sampleRate === 48_000) {
+    const outLen = Math.floor(samples.length / 3);
+    const out = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const b = i * 3;
+      out[i] = Math.round(((samples[b] ?? 0) + (samples[b + 1] ?? 0) + (samples[b + 2] ?? 0)) / 3);
+    }
+    return out;
+  }
+  const ratio = sampleRate / PIPELINE_SAMPLE_RATE;
+  const outLen = Math.max(1, Math.round(samples.length / ratio));
+  const out = new Int16Array(outLen);
+  const last = samples.length - 1;
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.min(Math.floor(pos), last);
+    const next = Math.min(idx + 1, last);
+    const frac = pos - idx;
+    out[i] = Math.round((samples[idx] ?? 0) * (1 - frac) + (samples[next] ?? 0) * frac);
+  }
+  return out;
+}
+
 /**
  * Per-session low-level acoustic perception engine combining Rust AEC, prosody/inhale/scene
  * extraction, live speaker verification, and audio-native EOT evaluation.
@@ -158,11 +192,12 @@ export class RustHumanPerceptionSession {
   ): PerceptionFrameReport {
     if (!this.pipeline) return this.fallbackFrameReport(samples, sampleRate);
 
-    const r = this.pipeline.processMicFrame(samples, timestampMs);
+    const pcm16k = resamplePcmTo16k(samples, sampleRate);
+    const r = this.pipeline.processMicFrame(pcm16k, timestampMs);
 
-    // v37: Only feed actively voiced frames into speakerBuffer (never silence+consonant).
+    // v37/v50: Only feed actively voiced 16 kHz frames into EOT ring and speakerBuffer.
     if (!r.wouldSuppress && r.cleanedPcm.length > 0) {
-      if (this.acousticEot) this.eotPcmRing.pushInt16(r.cleanedPcm, sampleRate);
+      if (this.acousticEot) this.eotPcmRing.pushInt16(r.cleanedPcm, PIPELINE_SAMPLE_RATE);
       if (
         this.speakerVerifier &&
         r.perception.silenceMs <= 40 &&
