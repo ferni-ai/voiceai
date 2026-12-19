@@ -1,15 +1,8 @@
 /**
  * Proactive Domain Tools - Better Than Human
  *
- * Ferni's superhuman capabilities as LLM tools, the ones that beat any human friend:
- *
- * - Perfect memory of every commitment
- * - Pattern recognition across conversations
- * - Proactive check-ins based on predicted needs
- * - Life narrative synthesis
- * - Values alignment detection
- *
- * DOMAIN: proactive. PERSONA AFFINITY: all personas (superhuman capabilities are cross-cutting)
+ * Cross-cutting superhuman tools: commitment memory, pattern recognition,
+ * proactive check-ins, life narrative synthesis, and values alignment.
  *
  * TOOLS:
  *   Commitment: trackCommitment, reviewCommitments, celebrateCompletion
@@ -27,15 +20,17 @@ import { z } from 'zod';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 
-import { requestedFieldsFor } from '../../../services/superhuman/index.js';
 import {
+  requestedFieldsFor,
   saveCommitment,
   loadUserCommitments,
   updateCommitmentStatus,
   getFollowUpsForUser,
   type Commitment,
   type CommitmentType,
-} from '../../../services/superhuman/commitment-keeper.js';
+  detectConflict,
+  loadUserValues,
+} from '../../../services/superhuman/index.js';
 
 import {
   recordObservation,
@@ -49,7 +44,6 @@ import {
   buildNarrativeContextString,
   buildNarrativeContext,
 } from '../../../services/superhuman/life-narrative.js';
-import { detectConflict, loadUserValues } from '../../../services/superhuman/values-alignment.js';
 import { recordCheckInPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
 import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
 

@@ -23,7 +23,7 @@
 import type { Server } from 'node:http';
 
 import { flagOn, flagValueUnrecognised, type Env } from '../../config/env-flag.js';
-import { initializeVoiceRegistry } from '../../personas/voice-registry.js';
+import { initializeVoiceRegistry } from '../../personas/index.js';
 import {
   attachTwilioStreamBridgeToServer,
   initializeTwilioStreamBridge,

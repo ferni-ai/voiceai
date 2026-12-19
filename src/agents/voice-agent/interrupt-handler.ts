@@ -12,7 +12,7 @@
  */
 
 import { diag } from '../../services/diagnostic-logger.js';
-import { senseInterrupt, getTrailingSsml } from '../../speech/graceful-interrupt/index.js';
+import { senseInterrupt, getTrailingSsml } from '../../speech/index.js';
 import type { ConversationManager } from '../../services/conversation-manager.js';
 import type { IntegrationResult as VoiceHumanizationIntegration } from '../integrations/voice-humanization-integration.js';
 import type { UserData } from '../shared/types.js';

@@ -1,17 +1,16 @@
 /**
  * Turn Processor - Main Turn Processing
  *
- * Orchestrates all processing for a single user turn:
- * - Message analysis
- * - Context building
- * - Emotional tracking
- * - Response guidance
- * - Identity reinforcement
- *
- * This is the main entry point that coordinates all turn processing.
+ * Orchestrates message analysis, context building, emotional tracking,
+ * response guidance, and identity reinforcement for a single user turn.
  */
 
-import type { ContextUserData } from '../../../intelligence/context-builders/index.js';
+import {
+  type ContextUserData,
+  initializeVoiceTracking,
+  recordVoiceTurn,
+  processDataCapture,
+} from '../../../intelligence/index.js';
 import type {
   ContextInjection,
   ResonanceCheckResult,
@@ -101,7 +100,6 @@ import {
 
 import { createTurnTrace } from '../../shared/dev-telemetry.js';
 
-import { initializeVoiceTracking, recordVoiceTurn } from '../../../intelligence/voice-signals.js';
 import { analyzeAndPreload } from '../../shared/performance/speculative-preloading.js';
 
 import { recordMemoryResponse } from '../../../intelligence/memory-intelligence/turn-processor-integration.js';
@@ -121,7 +119,6 @@ import {
   recordNamesSaid,
 } from '../../../services/superhuman/relationship-network.js';
 
-import { processDataCapture } from '../../../intelligence/data-capture/index.js';
 import { recordTemporalObservation } from '../../../intelligence/patterns/temporal-patterns.js';
 import {
   extractPreferences,

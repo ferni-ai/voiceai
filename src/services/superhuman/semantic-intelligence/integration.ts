@@ -23,8 +23,7 @@ import { recordConversationData, growthFingerprint } from './growth-fingerprint.
 import { recordMoment, crossSessionThreading } from './cross-session-threading.js';
 
 // Import existing extractors for reuse
-import { extractPersonMentions } from '../../../intelligence/relational-network.js';
-import { extractSmallDetails } from '../../../intelligence/conversation-quality.js';
+import { extractPersonMentions, extractSmallDetails } from '../../../intelligence/index.js';
 
 // Import enhanced extraction/matching (V3.1 improvements)
 import { extractPersons, getPrimaryPersonName } from './person-extractor.js';

@@ -15,7 +15,7 @@
 
 import { EventEmitter } from 'events';
 import { ownerRefusal } from '../messaging/consent-reach.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { emergencyDialRefusal } from '../../utils/dialable-number.js';
 import { generateStreamTwiml, getTwilioStreamBridge } from './twilio-stream-bridge.js';

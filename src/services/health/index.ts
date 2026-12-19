@@ -170,7 +170,7 @@ export const healthService = {
 // CONTEXT BUILDER INTEGRATION
 // ============================================================================
 
-import type { ContextInjection } from '../../intelligence/context-builders/core/types.js';
+import type { ContextInjection } from '../../intelligence/index.js';
 
 /**
  * Build health awareness context injection

@@ -14,7 +14,7 @@
  */
 
 import type { EnglishAccent } from '../../config/voice-accents.js';
-import type { PersonaAwareTTS } from '../../speech/tts/persona-aware.js';
+import type { PersonaAwareTTS } from '../../speech/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger().child({ module: 'tts-registry' });

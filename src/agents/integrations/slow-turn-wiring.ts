@@ -5,7 +5,7 @@
  * @module agents/integrations/slow-turn-wiring
  */
 
-import { getDJController } from '../../audio/dj-controller.js';
+import { getDJController } from '../../audio/index.js';
 import { mayNeedTool } from '../model-provider/fast-lane.js';
 import { noteTurnOpened } from '../personas/laugh-ledger.js';
 import { crisisDecidedOn, crisisVerdictPending } from '../safety/crisis-gate-signal.js';

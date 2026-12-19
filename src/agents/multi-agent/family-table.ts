@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { getBundleSearchPaths } from '../../personas/bundles/loader.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/index.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { crisisDecidedOn } from '../safety/crisis-gate-signal.js';

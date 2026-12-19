@@ -16,8 +16,8 @@
  * @module outbound-call-templates
  */
 
-import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
-import { getEmotionProfile } from '../../speech/voice-manager/config.js';
+import { getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
+import { getEmotionProfile } from '../../speech/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'outbound-call-templates' });

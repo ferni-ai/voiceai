@@ -13,7 +13,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { writeHeld } from '../../utils/minor-care.js';
-import type { SharedMomentType } from '../../intelligence/relationship/types.js';
+import type { SharedMomentType } from '../../intelligence/index.js';
 import type { VoiceFeatures } from '../domain/interfaces/voice-analyzer.js';
 import type { PersonalityDomainEvent } from '../domain/model/personality-profile.js';
 import {

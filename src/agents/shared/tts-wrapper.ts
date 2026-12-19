@@ -32,7 +32,7 @@ import {
   replyLanguage,
 } from '../../services/safety/crisis-line-speech.js';
 import { markTurnCheckpoint } from '../../services/performance/turn-profiler.js';
-import { createInterruptAwareTransform } from '../../speech/graceful-interrupt/speech-wrapper.js';
+import { createInterruptAwareTransform } from '../../speech/index.js';
 import { spokenPunctuation } from '../../speech/output-control/spoken-punctuation.js';
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { getModelProvider } from '../model-provider/index.js';

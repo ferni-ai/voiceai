@@ -39,7 +39,7 @@ import { registerNotifier } from '../../../services/concierge/index.js';
 import { placeConciergeBusinessCall } from '../../../services/concierge/outreach/live-call-bridge.js';
 
 // Superhuman calendar prep service
-import { buildCalendarPrepContext } from '../../../services/superhuman/calendar-prep-coaching.js';
+import { buildCalendarPrepContext } from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

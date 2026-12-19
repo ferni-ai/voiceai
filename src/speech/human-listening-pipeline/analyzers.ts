@@ -27,13 +27,14 @@ import {
 } from '../volume-dynamics.js';
 
 // Text-based analyzers
-import { getCognitiveLoadDetector } from '../../intelligence/cognitive-load.js';
-import { getHedgingDetector } from '../../intelligence/hedging-detection.js';
-import { getSelfSoothingDetector } from '../../intelligence/self-soothing-detection.js';
+import {
+  getCognitiveLoadDetector,
+  getHedgingDetector,
+  getSelfSoothingDetector,
+} from '../../intelligence/index.js';
 
 // Conversation-based analyzers
-import { getEngagementScorer } from '../../conversation/engagement-scoring.js';
-import { getNarrativeArcTracker } from '../../conversation/narrative-arc.js';
+import { getEngagementScorer, getNarrativeArcTracker } from '../../conversation/index.js';
 
 const log = getLogger().child({ module: 'HumanListeningAnalyzers' });
 

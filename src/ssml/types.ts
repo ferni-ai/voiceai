@@ -273,7 +273,7 @@ export function isCartesiaSupportedEmotion(emotion: string): boolean {
 // =============================================================================
 
 // Import the actual types from source modules
-import type { BreathGroupConfig, FillerConfig } from '../speech/advanced-humanization.js';
+import type { BreathGroupConfig, FillerConfig } from '../speech/index.js';
 import type { ThinkingContext, ThinkingInjection } from '../conversation/thinking-time-injector.js';
 
 /**

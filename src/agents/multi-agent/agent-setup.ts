@@ -42,7 +42,7 @@ import { isMemberIdentity } from '../../services/identity/member-identity.js';
 // Get the model provider (singleton)
 const modelProvider = getModelProvider();
 // FIX: Import speech cleanup to prevent memory leaks on agent cleanup
-import { cleanupSpeechSession } from '../../speech/session-cleanup.js';
+import { cleanupSpeechSession } from '../../speech/index.js';
 // FIX: Import retry counter cleanup for WeakMap session GC
 import { clearRetryCounter } from '../shared/sanitizer/index.js';
 // Speech coordination for centralized speech management

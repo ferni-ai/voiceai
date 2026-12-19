@@ -24,8 +24,7 @@ import {
 } from './sanctuary-content.js';
 import { getUserId, parseBody, sendJSON } from './helpers.js';
 import { requireAuth } from './auth-middleware.js';
-import { buildSuperhumanContext, type SuperhumanContext } from '../services/superhuman/index.js';
-import { loadUserPatterns } from '../services/superhuman/predictive-coaching.js';
+import { buildSuperhumanContext, type SuperhumanContext, loadUserPatterns } from '../services/superhuman/index.js';
 import { getInsightsToSurface } from '../services/superhuman/semantic-intelligence/insight-broker.js';
 import { getFirestoreDb, cleanForFirestore } from '../services/superhuman/firestore-utils.js';
 import { timeOfDay, wallClock } from './local-clock.js';

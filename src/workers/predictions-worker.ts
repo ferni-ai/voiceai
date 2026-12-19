@@ -34,7 +34,7 @@ import {
 // cleanForFirestore removed - not used in this worker
 
 // Superhuman observations - now in services layer for proper architecture compliance
-import { getSuperhumanObservations } from '../services/superhuman/observations.js';
+import { getSuperhumanObservations } from '../services/superhuman/index.js';
 
 const log = createLogger({ module: 'PredictionsWorker' });
 
