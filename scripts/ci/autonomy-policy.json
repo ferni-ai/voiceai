@@ -38,6 +38,7 @@
         "src/agents/personas/emergency-claim.ts",
         "src/agents/personas/emergency-correction.ts",
         "src/agents/personas/ferni-agent.ts",
+        "src/agents/personas/frontier-turn-directive.ts",
         "src/agents/personas/grounded-addresses.ts",
         "src/agents/personas/honest-line.ts",
         "src/agents/personas/late-words.ts",
