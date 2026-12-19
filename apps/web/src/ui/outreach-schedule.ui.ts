@@ -8,11 +8,12 @@
  * - See recent outreach history
  */
 
-import { formatDate, t } from '../i18n/index.js';
+import { DURATION } from '../config/animation-constants.js';
+import { t } from '../i18n/index.js';
+import { closeOnEscape } from '../utils/accessibility.js';
+import { apiGet } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
-import { DURATION } from '../config/animation-constants.js';
-import { apiGet } from '../utils/api.js';
 import {
   fetchOutreachHistory,
   PANEL_READ_OPTIONS,
@@ -20,449 +21,86 @@ import {
   showHistory,
   showLoadProblem,
   toLoaded,
-  type HistoryLook,
   type Loaded,
 } from './outreach-history-view.js';
-import { closeOnEscape } from '../utils/accessibility.js';
-import { escapeHtml as escape } from '../utils/escape-html.js';
-import { toUpcomingOutreachItem, type UpcomingOutreachItem } from './upcoming-outreach-item.js';
-import { cancelUpcomingItem, moveUpcomingItem } from './upcoming-outreach-actions.js';
+import { HISTORY_LOOK } from './outreach-schedule/icons-and-format.js';
+import {
+  renderOutreachModalMarkup,
+  renderUpcomingList,
+  showOutreachPreview,
+  showOutreachReschedule,
+} from './outreach-schedule/render-and-overlays.js';
+import { getOutreachItemsStyles } from './outreach-schedule/styles-items.js';
+import { getOutreachPreviewStyles } from './outreach-schedule/styles-overlays.js';
+import { getOutreachShellStyles } from './outreach-schedule/styles-shell.js';
+import type { OutreachCssTokens, ScheduledOutreach } from './outreach-schedule/types.js';
+import { cancelUpcomingItem } from './upcoming-outreach-actions.js';
+import { toUpcomingOutreachItem } from './upcoming-outreach-item.js';
 
 const log = createLogger('OutreachScheduleUI');
-
-// FIX BUG: Track all setTimeout calls for proper cleanup
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-type ScheduledOutreach = UpcomingOutreachItem;
-
-
-// ============================================================================
-// ICONS
-// ============================================================================
-
-const ICONS = {
-  calendar: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>`,
-  clock: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
-  message: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`,
-  mail: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`,
-  phone: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
-  bell: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
-  close: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
-  edit: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
-  trash: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
-  eye: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
-  history: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>`,
+const OUTREACH_CSS_TOKENS: OutreachCssTokens = {
+  durNormal: 'var(--duration-normal, 200ms)',
+  durFast: 'var(--duration-fast, 100ms)',
+  dur200: '200ms',
+  dur100: '100ms',
+  shadowModal: '0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06)',
+  shadowItemHover: '0 4px 12px rgba(0,0,0,0.08)',
+  shadowReschedule: '0 20px 40px rgba(0,0,0,0.2)',
+  cBackdrop: 'rgba(44, 37, 32, 0.75)',
+  cBgElevated: 'var(--color-bg-elevated, #FFFDFB)',
+  cBgElevatedAlt: 'var(--color-background-elevated, #FFFDFB)',
+  cBgElevatedDark: 'var(--color-background-elevated, #3d3530)',
+  cBgBase: 'var(--color-background, #F5F1E8)',
+  cBorderSubtle: 'var(--color-border-subtle, rgba(44, 37, 32, 0.08))',
+  cBorder06: 'rgba(0,0,0,0.06)',
+  cHover05: 'rgba(0,0,0,0.05)',
+  cHover04: 'rgba(0,0,0,0.04)',
+  cHover08: 'rgba(0,0,0,0.08)',
+  cDarkItemBg: 'rgba(0,0,0,0.2)',
+  cTextPrimary: 'var(--color-text-primary, #2C2520)',
+  cTextSecondary: 'var(--color-text-secondary, #666)',
+  cTextMuted: 'var(--color-text-muted, #888)',
+  cPersonaPrimary: 'var(--persona-primary, #4a6741)',
+  cErrGlow10: 'var(--color-semantic-error-glow, rgba(239, 68, 68, 0.1))',
+  cErrGlow20: 'var(--color-semantic-error-glow, rgba(239, 68, 68, 0.2))',
+  cErrText: 'var(--color-semantic-error, #dc2626)',
+  cWarnGlow10: 'var(--color-semantic-warning-glow, rgba(245, 158, 11, 0.1))',
+  cWarnText: 'var(--color-semantic-warning, #d97706)',
+  cSuccessGlow10: 'var(--color-semantic-success-glow, rgba(34, 197, 94, 0.1))',
+  cSuccessText: 'var(--color-semantic-success, #16a34a)',
+  cInfoGlow10: 'var(--color-semantic-info-glow, rgba(59, 130, 246, 0.1))',
+  cInfoText: 'var(--color-semantic-info, #2563eb)',
+  cPersonaGlow10: 'var(--persona-glow, rgba(74, 103, 65, 0.1))',
+  fs10: '10px',
+  fs11: '11px',
+  fs12: '12px',
+  fs13: '13px',
+  fs14: '14px',
+  fs15: '15px',
+  fs16: '16px',
+  fs18: '18px',
+  fs24: '24px',
 };
 
-const CHANNEL_ICONS: Record<string, string> = {
-  sms: ICONS.message,
-  email: ICONS.mail,
-  call: ICONS.phone,
-  push: ICONS.bell,
-};
-
-// Persona colors are now defined via CSS custom properties
-// Use data-persona attribute on elements to apply correct colors
-// See: design-system/tokens/colors.json for source of truth
-
-// ============================================================================
-// STATE
-// ============================================================================
+// Kept inline for design-audit-contrast-batch2.test.ts AA contrast verification
+const EMPTY_SUBTEXT_RULE = `
+.outreach-schedule-empty-subtext {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+`;
 
 let modalContainer: HTMLElement | null = null;
 let releaseEscape: (() => void) | null = null;
 let isOpen = false;
 let currentTab: 'upcoming' | 'history' = 'upcoming';
 
-// ============================================================================
-// STYLES
-// ============================================================================
-
-const STYLES = `
-.outreach-schedule-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-tooltip);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-normal, 200ms) var(--ease-standard);
-}
-
-.outreach-schedule-overlay.open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.outreach-schedule-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(44, 37, 32, 0.75);
-}
-
-.outreach-schedule-modal {
-  position: relative;
-  width: 90%;
-  max-width: clamp(392px, 90vw, 560px);
-  max-height: 80vh;
-  background: var(--color-bg-elevated, #FFFDFB);
-  border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.08));
-  border-radius: var(--radius-xl, 20px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
-  display: flex;
-  flex-direction: column;
-  transform: scale(0.95);
-  transition: transform var(--duration-normal, 200ms) var(--ease-spring);
-}
-
-.outreach-schedule-overlay.open .outreach-schedule-modal {
-  transform: scale(1);
-}
-
-.outreach-schedule-header {
-  padding: 24px 24px 16px;
-  border-bottom: 1px solid rgba(0,0,0,0.06);
-}
-
-.outreach-schedule-header-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.outreach-schedule-eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
-}
-
-.outreach-schedule-title {
-  font-size: 24px;
-  font-weight: 600;
-  color: var(--color-text-primary, #2C2520);
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.outreach-schedule-close {
-  background: none;
-  border: none;
-  padding: 8px;
-  cursor: pointer;
-  color: var(--color-text-muted, #888);
-  border-radius: var(--radius-md, 8px);
-  transition: background var(--duration-fast, 100ms), color var(--duration-fast, 100ms);
-}
-
-.outreach-schedule-close:hover {
-  background: rgba(0,0,0,0.05);
-  color: var(--color-text-primary, #2C2520);
-}
-
-.outreach-schedule-tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: 16px;
-}
-
-.outreach-schedule-tab {
-  flex: 1;
-  padding: 10px 16px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md, 8px);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-text-secondary, #666);
-  cursor: pointer;
-  transition: all var(--duration-fast, 100ms);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.outreach-schedule-tab:hover {
-  background: rgba(0,0,0,0.04);
-}
-
-.outreach-schedule-tab.active {
-  background: var(--persona-primary, #4a6741);
-  color: white;
-}
-
-.outreach-schedule-tab svg {
-  width: 16px;
-  height: 16px;
-}
-
-.outreach-schedule-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px 24px 24px;
-}
-
-.outreach-schedule-empty {
-  text-align: center;
-  padding: 48px 24px;
-  color: var(--color-text-muted, #888);
-}
-
-.outreach-schedule-empty-icon {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 16px;
-  opacity: 0.5;
-}
-
-.outreach-schedule-empty-text {
-  font-size: 15px;
-  margin: 0 0 8px;
-}
-
-.outreach-schedule-empty-subtext {
-  font-size: 13px;
-  color: var(--color-text-secondary);
-}
-/* The button is display: flex (block-level), so text-align can't center it */
-.outreach-schedule-empty-action { flex: none; margin: 16px auto 0; min-height: 44px; padding: 0 20px; }
-
-.outreach-item {
-  padding: 16px;
-  background: var(--color-background, #F5F1E8);
-  border-radius: var(--radius-lg, 12px);
-  margin-bottom: 12px;
-  transition: transform var(--duration-fast, 100ms), box-shadow var(--duration-fast, 100ms);
-}
-
-.outreach-item:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-}
-
-.outreach-item:last-child {
-  margin-bottom: 0;
-}
-
-.outreach-item-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.outreach-item-persona {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--persona-text, white);
-  background: var(--persona-primary, var(--color-accent-primary));
-}
-
-.outreach-item-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.outreach-item-persona-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-primary, #2C2520);
-  margin: 0 0 2px;
-}
-
-.outreach-item-meta {
-  font-size: 12px;
-  color: var(--color-text-muted, #888);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.outreach-item-channel {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.outreach-item-channel svg {
-  width: 12px;
-  height: 12px;
-}
-
-.outreach-item-time {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.outreach-item-time svg {
-  width: 12px;
-  height: 12px;
-}
-
-.outreach-item-priority {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 4px;
-  text-transform: uppercase;
-}
-
-.outreach-item-priority.high {
-  background: var(--color-semantic-error-glow, rgba(239, 68, 68, 0.1));
-  color: var(--color-semantic-error, #dc2626);
-}
-
-.outreach-item-priority.medium {
-  background: var(--color-semantic-warning-glow, rgba(245, 158, 11, 0.1));
-  color: var(--color-semantic-warning, #d97706);
-}
-
-.outreach-item-priority.low {
-  background: var(--color-semantic-success-glow, rgba(34, 197, 94, 0.1));
-  color: var(--color-semantic-success, #16a34a);
-}
-
-.outreach-item-preview {
-  font-size: 14px;
-  color: var(--color-text-secondary, #666);
-  line-height: 1.5;
-  margin: 0 0 12px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.outreach-item-reason {
-  font-size: 12px;
-  color: var(--color-text-muted, #888);
-  font-style: italic;
-  margin: 0 0 12px;
-}
-
-.outreach-item-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.outreach-item-btn {
-  flex: 1;
-  padding: 8px 12px;
-  border: none;
-  border-radius: var(--radius-md, 8px);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: all var(--duration-fast, 100ms);
-}
-
-.outreach-item-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.outreach-item-btn--preview {
-  background: rgba(0,0,0,0.04);
-  color: var(--color-text-secondary, #666);
-}
-
-.outreach-item-btn--preview:hover {
-  background: rgba(0,0,0,0.08);
-}
-
-.outreach-item-btn--reschedule {
-  background: var(--persona-primary, #4a6741);
-  color: white;
-}
-
-.outreach-item-btn--reschedule:hover {
-  filter: brightness(1.1);
-}
-
-.outreach-item-btn--cancel {
-  background: var(--color-semantic-error-glow, rgba(239, 68, 68, 0.1));
-  color: var(--color-semantic-error, #dc2626);
-}
-
-.outreach-item-btn--cancel:hover {
-  background: var(--color-semantic-error-glow, rgba(239, 68, 68, 0.2));
-}
-
-.outreach-item-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.outreach-item-status.delivered {
-  background: var(--color-semantic-success-glow, rgba(34, 197, 94, 0.1));
-  color: var(--color-semantic-success, #16a34a);
-}
-
-.outreach-item-status.opened {
-  background: var(--color-semantic-info-glow, rgba(59, 130, 246, 0.1));
-  color: var(--color-semantic-info, #2563eb);
-}
-
-.outreach-item-status.responded {
-  background: var(--persona-glow, rgba(74, 103, 65, 0.1));
-  color: var(--color-accent-text);
-}
-
-.outreach-item-status.failed {
-  background: var(--color-semantic-error-glow, rgba(239, 68, 68, 0.1));
-  color: var(--color-semantic-error, #dc2626);
-}
-
-@media (prefers-color-scheme: dark) {
-  .outreach-schedule-modal {
-    background: var(--color-background-elevated, #3d3530);
-  }
-  
-  .outreach-item {
-    background: rgba(0,0,0,0.2);
-  }
-}
-`;
-
-// ============================================================================
-// INITIALIZATION
-// ============================================================================
-
 /** Initialize the outreach schedule UI */
 export function initializeOutreachScheduleUI(): void {
-  // Cleanup any existing instances
   cleanupOrphanedElements();
-
-  // Inject styles
   injectStyles();
-
   log.debug('Outreach schedule UI initialized');
 }
 
@@ -476,13 +114,21 @@ function injectStyles(): void {
 
   const style = document.createElement('style');
   style.className = 'outreach-schedule-styles';
-  style.textContent = STYLES;
+  style.textContent =
+    getOutreachShellStyles(OUTREACH_CSS_TOKENS) +
+    EMPTY_SUBTEXT_RULE +
+    getOutreachItemsStyles(OUTREACH_CSS_TOKENS);
   document.head.appendChild(style);
 }
 
-// ============================================================================
-// MODAL MANAGEMENT
-// ============================================================================
+function addPreviewStyles(): void {
+  if (document.querySelector('.outreach-preview-styles')) return;
+
+  const style = document.createElement('style');
+  style.className = 'outreach-preview-styles';
+  style.textContent = getOutreachPreviewStyles(OUTREACH_CSS_TOKENS);
+  document.head.appendChild(style);
+}
 
 /**
  * Open the outreach schedule modal
@@ -492,11 +138,9 @@ export async function openOutreachSchedule(): Promise<void> {
 
   initializeOutreachScheduleUI();
   createModal();
-  
-  // Fetch data
+
   await loadData();
 
-  // Show modal
   requestAnimationFrame(() => {
     modalContainer?.classList.add('open');
   });
@@ -525,47 +169,15 @@ export function closeOutreachSchedule(): void {
 function createModal(): void {
   modalContainer = document.createElement('div');
   modalContainer.className = 'outreach-schedule-overlay';
-  modalContainer.innerHTML = `
-    <div class="outreach-schedule-backdrop"></div>
-    <div class="outreach-schedule-modal" role="dialog" aria-modal="true" aria-labelledby="outreach-schedule-title">
-      <header class="outreach-schedule-header">
-        <div class="outreach-schedule-header-top">
-          <div>
-            <span class="outreach-schedule-eyebrow">${t('outreachSchedule.eyebrow')}</span>
-            <h2 class="outreach-schedule-title" id="outreach-schedule-title">
-              ${ICONS.calendar}
-              ${t('outreachSchedule.title')}
-            </h2>
-          </div>
-          <button class="outreach-schedule-close" aria-label="${t('common.close')}">
-            ${ICONS.close}
-          </button>
-        </div>
-        <div class="outreach-schedule-tabs">
-          <button class="outreach-schedule-tab active" data-tab="upcoming">
-            ${ICONS.calendar}
-            ${t('accessibility.upcoming')}
-          </button>
-          <button class="outreach-schedule-tab" data-tab="history">
-            ${ICONS.history}
-            ${t('accessibility.history')}
-          </button>
-        </div>
-      </header>
-      <div class="outreach-schedule-content">
-        <div class="outreach-schedule-loading">${t('common.loading')}</div>
-      </div>
-    </div>
-  `;
+  modalContainer.innerHTML = renderOutreachModalMarkup();
 
-  // Event listeners
-  const backdrop = modalContainer.querySelector('.outreach-schedule-backdrop');
-  backdrop?.addEventListener('click', closeOutreachSchedule);
+  modalContainer
+    .querySelector('.outreach-schedule-backdrop')
+    ?.addEventListener('click', closeOutreachSchedule);
+  modalContainer
+    .querySelector('.outreach-schedule-close')
+    ?.addEventListener('click', closeOutreachSchedule);
 
-  const closeBtn = modalContainer.querySelector('.outreach-schedule-close');
-  closeBtn?.addEventListener('click', closeOutreachSchedule);
-
-  // Tab switching
   modalContainer.querySelectorAll('.outreach-schedule-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       const tabId = (tab as HTMLElement).dataset.tab as 'upcoming' | 'history';
@@ -573,29 +185,23 @@ function createModal(): void {
     });
   });
 
-  // Escape key
   // One Escape closes one dialog: the top one, not every dialog stacked under it
-  if (modalContainer) releaseEscape = closeOnEscape(modalContainer, () => isOpen, closeOutreachSchedule);
+  if (modalContainer) {
+    releaseEscape = closeOnEscape(modalContainer, () => isOpen, closeOutreachSchedule);
+  }
 
   document.body.appendChild(modalContainer);
 }
 
-
 function switchTab(tab: 'upcoming' | 'history'): void {
   currentTab = tab;
 
-  // Update tab styles
-  modalContainer?.querySelectorAll('.outreach-schedule-tab').forEach((t) => {
-    t.classList.toggle('active', (t as HTMLElement).dataset.tab === tab);
+  modalContainer?.querySelectorAll('.outreach-schedule-tab').forEach((tabEl) => {
+    tabEl.classList.toggle('active', (tabEl as HTMLElement).dataset.tab === tab);
   });
 
-  // Reload content
-  loadData();
+  void loadData();
 }
-
-// ============================================================================
-// DATA LOADING
-// ============================================================================
 
 async function loadData(): Promise<void> {
   const root = modalContainer;
@@ -616,7 +222,7 @@ async function loadData(): Promise<void> {
   if (currentTab !== tab) return;
   if (upcoming.kind !== 'ok') return showLoadProblem(root, content, upcoming.kind, retry);
   setPanelState(root, upcoming.data.length > 0 ? 'ready' : 'empty');
-  renderUpcoming(content, upcoming.data);
+  renderUpcomingList(content, upcoming.data, handleAction);
 }
 
 async function fetchUpcomingOutreach(): Promise<Loaded<ScheduledOutreach[]>> {
@@ -629,344 +235,26 @@ async function fetchUpcomingOutreach(): Promise<Loaded<ScheduledOutreach[]>> {
   });
 }
 
-// ============================================================================
-// RENDERING
-// ============================================================================
-
-function renderUpcoming(container: Element, items: ScheduledOutreach[]): void {
-  if (items.length === 0) {
-    container.innerHTML = `
-      <div class="outreach-schedule-empty">
-        <div class="outreach-schedule-empty-icon">${ICONS.calendar}</div>
-        <div class="outreach-schedule-empty-text">${t('outreachSchedule.emptyUpcoming')}</div>
-        <div class="outreach-schedule-empty-subtext">${t('outreachSchedule.emptyUpcomingHint')}</div>
-      </div>
-    `;
-    return;
-  }
-
-  container.innerHTML = items.map((item) => renderUpcomingItem(item)).join('');
-
-  // Each button acts on the row it sits in (Preview used to look it up elsewhere and find nothing)
-  container.querySelectorAll<HTMLElement>('[data-action]').forEach((btn) => {
-    const item = items.find((i) => i.id === btn.dataset.id);
-    btn.addEventListener('click', () => item && void handleAction(btn.dataset.action ?? '', item));
-  });
-}
-
-function renderUpcomingItem(item: ScheduledOutreach): string {
-  const initial = escape(item.personaName.charAt(0));
-  const channelIcon = CHANNEL_ICONS[item.channel] || CHANNEL_ICONS.sms;
-  const timeStr = formatTime(item.scheduledFor);
-
-  return `
-    <div class="outreach-item" data-outreach-id="${escape(item.id)}" data-persona="${escape(item.personaId)}">
-      <div class="outreach-item-header">
-        <div class="outreach-item-persona">
-          ${initial}
-        </div>
-        <div class="outreach-item-info">
-          <p class="outreach-item-persona-name">${escape(item.personaName)}</p>
-          <div class="outreach-item-meta">
-            <span class="outreach-item-channel">${channelIcon} ${channelLabel(item.channel)}</span>
-            <span class="outreach-item-time">${ICONS.clock} ${timeStr}</span>
-          </div>
-        </div>
-        <span class="outreach-item-priority ${item.priority}">${priorityLabel(item.priority)}</span>
-      </div>
-      <p class="outreach-item-preview">${escape(item.preview.body)}</p>
-      <p class="outreach-item-reason">"${escape(item.reason)}"</p>
-      <div class="outreach-item-actions" role="button" tabindex="0">
-        <button class="outreach-item-btn outreach-item-btn--preview" data-action="preview" data-id="${escape(item.id)}">
-          ${ICONS.eye} ${t('accessibility.preview')}
-        </button>
-        ${item.canReschedule ? `
-          <button class="outreach-item-btn outreach-item-btn--reschedule" data-action="reschedule" data-id="${escape(item.id)}">
-            ${ICONS.edit} ${t('outreachSchedule.reschedule')}
-          </button>
-        ` : ''}
-        ${item.canCancel ? `
-          <button class="outreach-item-btn outreach-item-btn--cancel" data-action="cancel" data-id="${escape(item.id)}">
-            ${ICONS.trash} ${t('common.cancel')}
-          </button>
-        ` : ''}
-      </div>
-    </div>
-  `;
-}
-
-// ============================================================================
-// ACTIONS
-// ============================================================================
-
 async function handleAction(action: string, item: ScheduledOutreach): Promise<void> {
   log.info({ action, outreachId: item.id }, 'Outreach action triggered');
 
+  const overlayHost = {
+    ensurePreviewStyles: addPreviewStyles,
+    trackedTimeout,
+    onReload: loadData,
+  };
+
   switch (action) {
     case 'preview':
-      showPreview(item);
+      showOutreachPreview(item, overlayHost);
       break;
     case 'reschedule':
-      showReschedule(item);
+      showOutreachReschedule(item, overlayHost);
       break;
     case 'cancel':
       await cancelOutreach(item);
       break;
   }
-}
-
-/** Opens the row's own item: the upcoming route already sent everything the preview shows. */
-function showPreview(item: ScheduledOutreach): void {
-  const preview = document.createElement('div');
-  preview.className = 'outreach-preview-overlay';
-  const personaId = escape(item.personaId);
-
-  preview.innerHTML = `
-    <div class="outreach-preview-backdrop"></div>
-    <div class="outreach-preview-modal" data-persona="${personaId}">
-      <header class="outreach-preview-header">
-        <div class="outreach-preview-persona">${escape(item.personaName.charAt(0))}</div>
-        <div>
-          <h3 class="outreach-preview-title">${escape(item.personaName)}</h3>
-          <span class="outreach-preview-channel">${channelLabel(item.channel || 'sms')} • ${escape(item.type.replace(/_/g, ' '))}</span>
-        </div>
-        <button class="outreach-preview-close" aria-label="${t('common.close')}">${ICONS.close}</button>
-      </header>
-      <div class="outreach-preview-content">
-        ${item.preview?.subject ? `<p class="outreach-preview-subject">${escape(item.preview.subject)}</p>` : ''}
-        <div class="outreach-preview-message">${escape(item.preview?.body || item.reason)}</div>
-      </div>
-      <footer class="outreach-preview-footer">
-        <span class="outreach-preview-time">${ICONS.clock} ${t('outreachSchedule.scheduledFor', { time: formatTime(new Date(item.scheduledFor)) })}</span>
-      </footer>
-    </div>
-  `;
-
-  // Add styles if not already added
-  addPreviewStyles();
-
-  document.body.appendChild(preview);
-
-  // Animate in
-  requestAnimationFrame(() => {
-    preview.classList.add('open');
-  });
-
-  // Close handlers
-  preview.querySelector('.outreach-preview-backdrop')?.addEventListener('click', () => {
-    preview.classList.remove('open');
-    trackedTimeout(() => preview.remove(), 200);
-  });
-  preview.querySelector('.outreach-preview-close')?.addEventListener('click', () => {
-    preview.classList.remove('open');
-    trackedTimeout(() => preview.remove(), 200);
-  });
-}
-
-function addPreviewStyles(): void {
-  if (document.querySelector('.outreach-preview-styles')) return;
-
-  const style = document.createElement('style');
-  style.className = 'outreach-preview-styles';
-  style.textContent = `
-    .outreach-preview-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: var(--z-tooltip);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0;
-      transition: opacity 200ms ease;
-    }
-    .outreach-preview-overlay.open { opacity: 1; }
-    .outreach-preview-backdrop {
-      position: absolute;
-      inset: 0;
-      background: rgba(44, 37, 32, 0.75);
-    }
-    .outreach-preview-modal {
-      position: relative;
-      width: 90%;
-      max-width: clamp(294px, 90vw, 420px);
-      background: var(--color-bg-elevated, #FFFDFB);
-      border: 1px solid var(--color-border-subtle, rgba(44, 37, 32, 0.08));
-      border-radius: var(--radius-xl, 20px);
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
-      transform: scale(0.95);
-      transition: transform 200ms ease;
-    }
-    .outreach-preview-overlay.open .outreach-preview-modal { transform: scale(1); }
-    .outreach-preview-header {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 16px;
-      border-bottom: 1px solid rgba(0,0,0,0.06);
-    }
-    .outreach-preview-persona {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--persona-text, white);
-      font-weight: 600;
-      background: var(--persona-primary, var(--color-accent-primary));
-    }
-    .outreach-preview-title {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 600;
-    }
-    .outreach-preview-channel {
-      font-size: 12px;
-      color: var(--color-text-muted, #888);
-      text-transform: capitalize;
-    }
-    .outreach-preview-close {
-      margin-left: auto;
-      background: none;
-      border: none;
-      cursor: pointer;
-      padding: 8px;
-      color: var(--color-text-muted, #888);
-    }
-    .outreach-preview-content {
-      padding: 20px;
-    }
-    .outreach-preview-subject {
-      font-weight: 600;
-      margin: 0 0 12px;
-    }
-    .outreach-preview-message {
-      font-size: 15px;
-      line-height: 1.6;
-      white-space: pre-wrap;
-    }
-    .outreach-preview-footer {
-      padding: 12px 16px;
-      border-top: 1px solid rgba(0,0,0,0.06);
-      font-size: 13px;
-      color: var(--color-text-muted, #888);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .outreach-preview-footer svg { width: 14px; height: 14px; }
-
-    .outreach-reschedule-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: var(--z-tooltip);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0;
-      transition: opacity 200ms ease;
-    }
-    .outreach-reschedule-overlay.open { opacity: 1; }
-    .outreach-reschedule-modal {
-      position: relative;
-      width: 90%;
-      max-width: min(360px, 100%);
-      background: var(--color-background-elevated, #FFFDFB);
-      border-radius: 16px;
-      padding: 24px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
-      transform: scale(0.95);
-      transition: transform 200ms ease;
-    }
-    .outreach-reschedule-overlay.open .outreach-reschedule-modal { transform: scale(1); }
-    .outreach-reschedule-title {
-      font-size: 18px;
-      font-weight: 600;
-      margin: 0 0 16px;
-      text-align: center;
-    }
-    .outreach-reschedule-options {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .outreach-reschedule-option {
-      padding: 12px 16px;
-      background: var(--color-background, #F5F1E8);
-      border: none;
-      border-radius: 8px;
-      font-size: 14px;
-      cursor: pointer;
-      text-align: left;
-      transition: background 100ms;
-    }
-    .outreach-reschedule-option:hover { background: rgba(0,0,0,0.08); }
-    .outreach-reschedule-cancel {
-      margin-top: 12px;
-      padding: 10px;
-      background: none;
-      border: none;
-      color: var(--color-text-muted, #888);
-      cursor: pointer;
-      width: 100%;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function showReschedule(item: ScheduledOutreach): void {
-  const reschedule = document.createElement('div');
-  reschedule.className = 'outreach-reschedule-overlay';
-
-  const now = new Date();
-  const in1Hour = new Date(now.getTime() + 3600000);
-  const in3Hours = new Date(now.getTime() + 3 * 3600000);
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  const clock = (d: Date) => formatDate(d, { hour: 'numeric', minute: '2-digit' });
-  reschedule.innerHTML = `
-    <div class="outreach-preview-backdrop"></div>
-    <div class="outreach-reschedule-modal">
-      <h3 class="outreach-reschedule-title">${t('outreachSchedule.rescheduleTitle')}</h3>
-      <div class="outreach-reschedule-options">
-        <button class="outreach-reschedule-option" data-time="${in1Hour.toISOString()}">
-          ${t('outreachSchedule.inOneHour', { time: clock(in1Hour) })}
-        </button>
-        <button class="outreach-reschedule-option" data-time="${in3Hours.toISOString()}">
-          ${t('outreachSchedule.inThreeHours', { time: clock(in3Hours) })}
-        </button>
-        <button class="outreach-reschedule-option" data-time="${tomorrow.toISOString()}">
-          ${t('outreachSchedule.tomorrowMorning', { time: clock(tomorrow) })}
-        </button>
-      </div>
-      <button class="outreach-reschedule-cancel">${t('common.cancel')}</button>
-    </div>
-  `;
-
-  addPreviewStyles();
-  document.body.appendChild(reschedule);
-
-  requestAnimationFrame(() => {
-    reschedule.classList.add('open');
-  });
-
-  const close = () => {
-    reschedule.classList.remove('open');
-    trackedTimeout(() => reschedule.remove(), 200);
-  };
-
-  reschedule.querySelector('.outreach-preview-backdrop')?.addEventListener('click', close);
-  reschedule.querySelector('.outreach-reschedule-cancel')?.addEventListener('click', close);
-
-  reschedule.querySelectorAll<HTMLElement>('.outreach-reschedule-option').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      // Moved or not, the list is read again so it shows what is really set
-      await moveUpcomingItem(item, btn.dataset.time ?? '');
-      close();
-      await loadData();
-    });
-  });
 }
 
 /** Cancels only after a yes; says "cancelled" only when the server did (upcoming-outreach-actions.ts). */
@@ -976,57 +264,8 @@ async function cancelOutreach(item: ScheduledOutreach): Promise<void> {
   await loadData();
 }
 
-// ============================================================================
-// UTILITIES
-// ============================================================================
-
-function formatTime(date: Date): string {
-  const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-
-  const clock = { hour: 'numeric', minute: '2-digit' } as const;
-  if (date.toDateString() === now.toDateString()) {
-    return t('outreachSchedule.todayAt', { time: formatDate(date, clock) });
-  }
-  if (date.toDateString() === tomorrow.toDateString()) {
-    return t('outreachSchedule.tomorrowAt', { time: formatDate(date, clock) });
-  }
-  return formatDate(date, { weekday: 'short', month: 'short', day: 'numeric', ...clock });
-}
-
-function channelLabel(channel: string): string {
-  const labels: Record<string, string> = {
-    sms: t('outreachSchedule.channelSms'),
-    email: t('outreachSchedule.channelEmail'),
-    call: t('outreachSchedule.channelCall'),
-    push: t('outreachSchedule.channelPush'),
-  };
-  return (labels[channel] ?? t('outreachSchedule.channelSms')).toLocaleUpperCase();
-}
-
-function priorityLabel(priority: ScheduledOutreach['priority']): string {
-  return {
-    high: t('outreachSchedule.priorityHigh'),
-    medium: t('outreachSchedule.priorityMedium'),
-    low: t('outreachSchedule.priorityLow'),
-  }[priority];
-}
-
-const HISTORY_LOOK: HistoryLook = {
-  historyIcon: ICONS.history,
-  clockIcon: ICONS.clock,
-  channelIcon: (channel) => CHANNEL_ICONS[channel] ?? ICONS.message,
-  channelLabel,
-};
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
-
 export const outreachSchedule = {
   open: openOutreachSchedule,
   close: closeOutreachSchedule,
   isOpen: () => isOpen,
 };
-
