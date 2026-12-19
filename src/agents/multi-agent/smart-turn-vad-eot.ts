@@ -187,10 +187,11 @@ function dispatchSmartTurnEval(params: {
   } = params;
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
-    const isStoryOpener = delightOn && isStoryOpenerClause(latestTranscript);
+    const holdExtended = delightOn || Boolean(params.speculativeOn);
+    const isStoryOpener = holdExtended && isStoryOpenerClause(latestTranscript);
     const waitMs = isStoryOpener
       ? STORY_OPENER_DELIGHT_HOLD_MS
-      : delightOn
+      : holdExtended
         ? TRAILING_TAG_DELIGHT_HOLD_MS
         : TRAILING_SETUP_HOLD_MS;
     applyHold({
