@@ -14,7 +14,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { scoreCrisisLanguage } from '../../services/safety/index.js';
+import { detectCrisis } from '../safety/crisis-guard.js';
 
 function humanDelightPresenceOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_DELIGHT_PRESENCE', env);
@@ -63,7 +63,7 @@ export function buildHumanDelightCue(input: DelightCueInput): string | null {
   if (
     input.mood === 'heavy' ||
     GRIEF_OR_LOSS_RE.test(input.transcript) ||
-    scoreCrisisLanguage(input.transcript).isCrisis
+    detectCrisis(input.transcript, undefined, { env }).isCrisis
   ) {
     return null;
   }
