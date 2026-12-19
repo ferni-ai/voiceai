@@ -62,6 +62,28 @@ struct RootView: View {
             .onChange(of: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis, initial: true) { _, crisis in
                 if crisis { PlayDelightCleanup.clearWidget() }
             }
+            .onChange(of: model.account.user?.uid, initial: true) { old, uid in
+                if old != nil, uid == nil { UniversalLinkStore.shared.clear() }
+                guard let uid else { return }
+                Task {
+                    if await UniversalLinkStore.shared.redeemPendingReferral(api: model.api, uid: uid) == .redeemed {
+                        model.notice = String(localized: "Invite applied")
+                        model.noticeDetail = String(localized: "Your friend's invite bonus is ready in your garden.")
+                    }
+                }
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                guard let url = activity.webpageURL,
+                      UniversalLinkStore.shared.handle(url) != nil else { return }
+                Task {
+                    if await UniversalLinkStore.shared.redeemPendingReferral(
+                        api: model.api, uid: model.account.user?.uid
+                    ) == .redeemed {
+                        model.notice = String(localized: "Invite applied")
+                        model.noticeDetail = String(localized: "Your friend's invite bonus is ready in your garden.")
+                    }
+                }
+            }
             .alert(model.notice ?? "", isPresented: Binding(
                 get: { model.notice != nil }, set: { if !$0 { model.notice = nil; model.noticeDetail = nil } }
             )) {
