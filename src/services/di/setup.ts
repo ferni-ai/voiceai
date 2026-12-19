@@ -14,6 +14,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import { getContainer, Tokens, resetContainer } from './container.js';
+import { startReminderScheduler } from '../scheduling/reminder-scheduler.js';
 import {
   registerUserIdentificationService,
   UserIdentificationToken,
@@ -178,12 +179,8 @@ async function registerSchedulerServices(): Promise<void> {
 
   // Reminder Scheduler - use start function instead of getter
   container.registerSingleton(Tokens.ReminderScheduler, async () => {
-    try {
-      const { startReminderScheduler } = await import('../scheduling/reminder-scheduler.js');
-      return { start: startReminderScheduler };
-    } catch {
-      return null;
-    }
+    await Promise.resolve();
+    return { start: startReminderScheduler };
   });
 
   // Proactive Scheduler

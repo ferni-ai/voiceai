@@ -15,6 +15,7 @@ import { getConversationState } from '../../services/conversation-state.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import type { TrialCheckResult } from '../../services/first-taste-trial.js';
 import { createSessionServices, type SessionServices } from '../../services/index.js';
+import { loadRemindersFromFirestore } from '../../services/scheduling/reminder-scheduler.js';
 import {
   createFirestoreSuperhumanStore,
   loadSuperhumanData,
@@ -879,8 +880,6 @@ export async function initializeSession(ctx: SessionInitContext): Promise<Sessio
         // This ensures reminders created in previous sessions are active for this session
         (async () => {
           try {
-            const { loadRemindersFromFirestore } =
-              await import('../../services/scheduling/reminder-scheduler.js');
             const loadedCount = await loadRemindersFromFirestore(userId);
             if (loadedCount > 0) {
               diag.session('⏰ Reminders loaded from Firestore', { userId, loadedCount });

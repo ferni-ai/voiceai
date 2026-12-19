@@ -8,6 +8,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import { clearAllSessions } from '../session-manager.js';
 import { resetGlobalServices } from '../global-services.js';
+import { stopReminderScheduler } from '../scheduling/reminder-scheduler.js';
 
 /**
  * Gracefully shut down all services
@@ -138,7 +139,6 @@ export async function shutdownServices(): Promise<void> {
 
   // Stop reminder scheduler
   try {
-    const { stopReminderScheduler } = await import('../scheduling/reminder-scheduler.js');
     stopReminderScheduler();
     getLogger().info('⏰ Reminder scheduler stopped');
   } catch (error) {
