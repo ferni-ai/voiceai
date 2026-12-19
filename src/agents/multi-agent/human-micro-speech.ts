@@ -43,10 +43,10 @@ export function isTrailingTagSetupClause(transcript: string): boolean {
 }
 
 const PLAYFUL_OR_FUNNY_RE =
-  /\b(?:cat|dog|puppy|kitten|biscuit|knocked|spilled|chewed|dead in the eye|plotting|mastermind|hilarious|funny|laugh|haha|ridiculous|disaster|chaos|plot twist|gremlin)\b/i;
+  /\b(?:knocked|spilled|chewed|dead in the eye|plotting|mastermind|hilarious|funny|laugh|haha|ridiculous|disaster|chaos|plot twist|gremlin)\b/i;
 
 const HEAVY_OR_TIRED_RE =
-  /\b(?:long day|exhausted|drained|overwhelmed|deadline|stressed|burnt out|rough day|tired|hard week)\b/i;
+  /\b(?:long day|exhausted|drained|overwhelmed|deadline|stressed|burnt out|rough day|tired|hard week|died|passed away|funeral|grief|grieving|cancer|hospital|sick|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired)\b/i;
 
 const PERSONA_TEXTURE: Readonly<Record<string, string>> = {
   ferni:
@@ -98,8 +98,10 @@ function resolveMood(
   transcript: string,
   callerLaughterDetected?: boolean
 ): MicroSpeechDirective['mood'] {
+  // Grief/heavy/crisis content ALWAYS overrides playful keywords (e.g. "My dog died").
+  if (HEAVY_OR_TIRED_RE.test(transcript)) return 'heavy';
   if (callerLaughterDetected || PLAYFUL_OR_FUNNY_RE.test(transcript)) return 'playful';
-  return HEAVY_OR_TIRED_RE.test(transcript) ? 'heavy' : 'casual';
+  return 'casual';
 }
 
 function resolveElasticLength(

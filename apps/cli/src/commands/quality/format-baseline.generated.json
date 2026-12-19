@@ -461,7 +461,6 @@
   "src/speech/tts-gateway/director/__tests__/gateway-identity.test.ts",
   "src/speech/tts-gateway/director/__tests__/prosody-response.test.ts",
   "src/speech/tts-gateway/director/prosody-response.ts",
-  "src/speech/tts-gateway/gateway-tts-node.ts",
   "src/speech/tts-gateway/gateway.ts",
   "src/speech/tts-gateway/providers/sonata.ts",
   "src/speech/tts/__tests__/cartesia-markup-filter.test.ts",

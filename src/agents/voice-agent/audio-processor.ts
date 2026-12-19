@@ -333,8 +333,18 @@ export async function processAudioStream(
                 200,
                 Math.min(1500, currentSpeechDurationMs * 0.1)
               );
+              const rawSpeechRate = userData?.voiceEmotion?.prosody?.speechRate;
+              // `prosody.speechRate` is in syllables/sec (~1.5-7); convert to WPM (~42 words per syl/s) when < 25.
+              const speechRateWPM =
+                typeof rawSpeechRate === 'number' &&
+                Number.isFinite(rawSpeechRate) &&
+                rawSpeechRate > 0
+                  ? rawSpeechRate < 25
+                    ? Math.round(rawSpeechRate * 42)
+                    : Math.round(rawSpeechRate)
+                  : undefined;
               void dispatchSpeechPause(sessionId, sendDataMessage, estimatedPauseDuration, {
-                speechRateWPM: userData?.voiceEmotion?.prosody?.speechRate,
+                speechRateWPM,
                 emotion: userData?.voiceEmotion?.primary,
               });
             }

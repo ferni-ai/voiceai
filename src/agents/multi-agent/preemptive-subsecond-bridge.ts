@@ -21,6 +21,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import {
@@ -28,6 +29,7 @@ import {
   getSpeculativeVapSnapshot,
   observeSpeculativeVap,
 } from './living-voice-rhythm.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 import {
   armSpeculativeSonicTurn,
   resetSpeculativeSonicTurn,
@@ -256,10 +258,11 @@ export function installPreemptiveSubsecondBridge(
       nowMs,
       hasTrailingInhale: rust.hasTrailingInhale,
       vapEndProb: rust.vapEndProb,
-      agentSpeaking: epSession.agentState === 'speaking',
+      agentSpeaking: agentAudible(epSession),
     });
     opts?.onEval?.(res, tracker.snapshot());
     if (res.appliedMinDelayMs === null) return;
+    if (res.action === 'pre_tighten' && isSmartTurnHoldActive(sessionId, nowMs)) return;
     applyDelay(res.appliedMinDelayMs);
     if (res.action === 'pre_tighten') {
       armSpeculativeSonicTurn(sessionId, rec.transcript, nowMs, env);

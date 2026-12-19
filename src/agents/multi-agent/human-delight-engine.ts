@@ -20,7 +20,10 @@ function humanDelightPresenceOn(env: Env = process.env): boolean {
 }
 
 const CELEBRATION_RE =
-  /\b(?:engaged|proposed|she said yes|he said yes|got the job|promoted|drove up|two years|finally|best news|won|graduated|pregnant|new puppy|new kitten|bucket list|made my day)\b/i;
+  /\b(?:engaged|proposed|she said yes|he said yes|got the job|promoted|best news|won the|graduated|pregnant|new puppy|new kitten|bucket list|made my day|surprised me with)\b/i;
+
+const GRIEF_OR_LOSS_RE =
+  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|suicide|kill myself)\b/i;
 
 const MAX_SAFE_BC_PAUSE_MS = 310;
 const OPEN_CLAUSE_MAX_BC_PAUSE_MS = 270;
@@ -56,7 +59,7 @@ export interface DelightCueInput {
 export function buildHumanDelightCue(input: DelightCueInput): string | null {
   const env = input.env ?? process.env;
   if (!humanDelightPresenceOn(env)) return null;
-  if (input.mood === 'heavy') return null;
+  if (input.mood === 'heavy' || GRIEF_OR_LOSS_RE.test(input.transcript)) return null;
 
   const quirk = PERSONA_DELIGHT_QUIRK[input.personaId ?? 'ferni'] ?? PERSONA_DELIGHT_QUIRK.ferni;
   const celebratory = CELEBRATION_RE.test(input.transcript);

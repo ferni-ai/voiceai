@@ -458,11 +458,13 @@ async function createStreamingOverlapTTS(
   // One continuous generation per reply: tone and pacing carry across sentences.
   if (provider.openReplyStream && process.env.TTS_REPLY_CONTINUATIONS !== 'false') {
     metrics.gatewaySyntheses++;
-    const directed = directSpeech(provider.openReplyStream(voiceId), opts);
+    const directed = directSpeech(provider.openReplyStream(voiceId, undefined, sessionId), opts);
     return createContinuationTTS({
       textStream: directed.textStream,
       reply: directed.reply,
-      openReply: emotionContextOpener(voiceId, () => provider.openReplyStream!(voiceId)),
+      openReply: emotionContextOpener(voiceId, () =>
+        provider.openReplyStream!(voiceId, undefined, sessionId)
+      ),
       sanitize: (chunk) => sanitizeChunkForTTS(chunk, ssmlProcessor),
       openingTags: prosodyTags,
       emotion,
@@ -500,7 +502,9 @@ async function createStreamingOverlapTTS(
           try {
             if (err) controller.error(err);
             else controller.close();
-          } catch { /* already closed or errored */ }
+          } catch {
+            /* already closed or errored */
+          }
         }
       };
 
@@ -618,7 +622,10 @@ async function createStreamingOverlapTTS(
               if (!useProviderChunkStreaming && !cancelled) {
                 const nextEnd = findChunkEnd(buffer, MIN_CHUNK);
                 if (nextEnd !== null) {
-                  const nextSanitized = sanitizeChunkForTTS(buffer.slice(0, nextEnd), ssmlProcessor);
+                  const nextSanitized = sanitizeChunkForTTS(
+                    buffer.slice(0, nextEnd),
+                    ssmlProcessor
+                  );
                   if (nextSanitized.text) {
                     const nextProsody: SSMLProsodyConfig = {
                       ...nextSanitized.prosody,
@@ -648,7 +655,11 @@ async function createStreamingOverlapTTS(
           closeStream(err instanceof Error ? err : new Error(String(err)));
         }
       } finally {
-        try { reader?.releaseLock(); } catch { /* already released */ }
+        try {
+          reader?.releaseLock();
+        } catch {
+          /* already released */
+        }
         if (!cancelled) closeStream();
       }
     },
@@ -746,7 +757,11 @@ export function createGatewayTTSNode(
         fullText += value;
       }
     } finally {
-      try { reader.releaseLock(); } catch { /* already released */ }
+      try {
+        reader.releaseLock();
+      } catch {
+        /* already released */
+      }
     }
 
     if (!fullText.trim()) {
@@ -800,7 +815,13 @@ export function createGatewayTTSNode(
     if (containsInstructionBlocks(cleanText)) {
       finalText = stripInstructionBlocks(cleanText);
       log.warn(
-        { original: replyForLog(cleanText), cleaned: replyForLog(finalText), sessionId, personaId, trace: 'GATEWAY_TTS_INSTRUCTION_STRIPPED' },
+        {
+          original: replyForLog(cleanText),
+          cleaned: replyForLog(finalText),
+          sessionId,
+          personaId,
+          trace: 'GATEWAY_TTS_INSTRUCTION_STRIPPED',
+        },
         '🚫 Gateway TTS: Stripped instruction blocks from speech'
       );
       if (!finalText.trim()) {
@@ -812,7 +833,10 @@ export function createGatewayTTSNode(
     if (containsGuidanceBlocks(finalText)) {
       const guidanceStripped = stripGuidanceBlocks(finalText);
       if (guidanceStripped !== finalText) {
-        log.warn({ sessionId, personaId, trace: 'GATEWAY_TTS_GUIDANCE_STRIPPED' }, '🚫 Gateway TTS: Stripped guidance blocks from speech');
+        log.warn(
+          { sessionId, personaId, trace: 'GATEWAY_TTS_GUIDANCE_STRIPPED' },
+          '🚫 Gateway TTS: Stripped guidance blocks from speech'
+        );
         finalText = guidanceStripped;
         if (!finalText.trim()) {
           log.debug({ sessionId }, 'Empty text after guidance stripping');
@@ -953,13 +977,19 @@ export function createGatewayTTSNode(
       if (enableCache && cache) {
         const durationMs = Math.round((audio.byteLength / 2 / sampleRate) * 1000);
         await cache.set(finalText, voiceId, audio, durationMs, prosody);
-        log.debug({ text: replyForLog(finalText), voiceId, durationMs }, 'Cached synthesized audio');
+        log.debug(
+          { text: replyForLog(finalText), voiceId, durationMs },
+          'Cached synthesized audio'
+        );
       }
 
       return createAudioFrameStream(audio, sampleRate, frameDurationMs, markFirstAudio);
     } catch (error) {
       metrics.errors++;
-      log.error({ error: String(error), text: replyForLog(finalText), voiceId, sessionId }, 'Gateway TTS synthesis failed');
+      log.error(
+        { error: String(error), text: replyForLog(finalText), voiceId, sessionId },
+        'Gateway TTS synthesis failed'
+      );
       return createEmptyAudioStream();
     }
   };
