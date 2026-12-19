@@ -46,6 +46,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FerniCompanionShell</key>
+	<string>$(IOS_COMPANION_SHELL)</string>
 	<key>FerniAPIBaseURL</key>
 	<string>$(FERNI_API_BASE_URL)</string>
 	<key>FerniHomeCards</key>

@@ -21,24 +21,50 @@ import { ReadableStream } from 'node:stream/web';
 /** An unclosed '<' or '[' this far back is ordinary text, not a tag. */
 const MAX_PENDING = 80;
 const TAG = /<\/?[A-Za-z][^>]*>/g;
-const CUE = /\[[A-Za-z][A-Za-z ]{0,30}\]/g;
+const CUE = /\[[A-Za-z][A-Za-z _-]{0,30}\]/g;
+const LEADING_MARKUP = /^\s*(?:<\/?[A-Za-z][^>]*>|\[[A-Za-z][A-Za-z _-]{0,30}\])/;
 
 export class CaptionFilter {
   private pending = '';
   private endsWithComma = false;
   private endsWithSpace = false;
+  private emittedAny = false;
+  private strippedLeadingTag = false;
 
   push(chunk: string): string {
     const text = this.pending + chunk;
     const cut = this.unclosedStart(text);
     this.pending = cut === -1 ? '' : text.slice(cut);
-    return this.oneComma(clean(cut === -1 ? text : text.slice(0, cut)));
+    const ready = cut === -1 ? text : text.slice(0, cut);
+    if (!this.emittedAny && LEADING_MARKUP.test(ready)) this.strippedLeadingTag = true;
+    return this.finishLeading(this.oneComma(clean(ready)));
   }
 
   flush(): string {
     const rest = this.pending;
     this.pending = '';
-    return /^[<[]/.test(rest) && rest.length <= MAX_PENDING ? '' : this.oneComma(clean(rest));
+    if (/^[<[]/.test(rest) && rest.length <= MAX_PENDING) return '';
+    if (!this.emittedAny && LEADING_MARKUP.test(rest)) this.strippedLeadingTag = true;
+    return this.finishLeading(this.oneComma(clean(rest)));
+  }
+
+  private finishLeading(text: string): string {
+    let out = text;
+    if (!this.emittedAny && this.strippedLeadingTag) {
+      if (/^\s*[,;:]/.test(out)) {
+        out = out.replace(/^\s*[,;:]+\s*/, '');
+        if (/^[a-z]/.test(out)) out = out[0].toUpperCase() + out.slice(1);
+      } else if (/^\s+$/.test(out)) {
+        return '';
+      } else if (/^\s+/.test(out)) {
+        out = out.trimStart();
+      }
+    }
+    if (out.trim()) {
+      this.emittedAny = true;
+      this.strippedLeadingTag = false;
+    }
+    return out;
   }
 
   private oneComma(text: string): string {

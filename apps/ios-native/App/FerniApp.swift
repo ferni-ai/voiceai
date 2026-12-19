@@ -104,7 +104,8 @@ final class AppModel {
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
-    let nextSteps: NextSteps
+    let nextSteps: NextSteps; let sensorConsent: SensorPackConsentStore
+    let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
     let onIt: OnItStore
     let keepsakes: KeepsakesStore
     let closedLoops: ClosedLoopsStore
@@ -244,7 +245,7 @@ final class AppModel {
     /// them), and the app says so (critic L3).
     func afterDeletion(uid: String?) {
         if let uid {
-            consent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
             PlayDelightCleanup.forget(uid: uid)
         }
@@ -376,7 +377,7 @@ final class AppModel {
             return
         }
         if let uid {
-            consent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             PlayDelightCleanup.forget(uid: uid)
         }
         forgetPerson()
@@ -384,7 +385,7 @@ final class AppModel {
 
     /// Every per-person store follows the signed-in account.
     func accountChanged(from old: String?, to uid: String?) {
-        consent.use(uid: uid)
+        consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
@@ -401,6 +402,8 @@ final class AppModel {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        companionWorld.reset()
+        companionStory.reset()
         onIt.reset()
         keepsakes.reset()
         closedLoops.reset()
@@ -440,8 +443,10 @@ final class AppModel {
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
-        nextSteps = NextSteps(api: api)
+        nextSteps = NextSteps(api: api); sensorConsent = SensorPackConsentStore.live(api: api)
         homeLine = HomeLineStore(api: api)
+        companionWorld = CompanionWorldStore(api: api)
+        companionStory = CompanionStoryStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"

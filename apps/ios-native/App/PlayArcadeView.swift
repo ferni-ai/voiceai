@@ -41,24 +41,11 @@ struct PlayArcadeView: View {
                             .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
                             .overlay(RoundedRectangle(cornerRadius: FerniRadius.medium).stroke(FerniColor.border))
                     }
-                    if FrontierCoachingFlag.isOn(), let coachingStore {
-                        FrontierCoachingStudioView(
-                            props: coachingProps(from: coachingStore),
-                            suppressed: isCrisisSuppressed,
-                            onRefreshPlaybook: { Task { await coachingStore.refreshMorningPlaybook(hadCrisis: isCrisisSuppressed) } },
-                            onSimulateCausal: { sleep, late in Task { await coachingStore.runCounterfactual(sleepHoursTarget: sleep, lateMeetingsTarget: late, hadCrisis: isCrisisSuppressed) } },
-                            onSaveDecision: { domain, rule, days in
-                                Task {
-                                    let draft = rule.isEmpty ? nil : DecisionCapsuleDraft(domain: domain, personalRule: rule, horizonDays: days)
-                                    await coachingStore.evaluateDecisionWisdom(newCapsule: draft, domainQuery: domain, hadCrisis: isCrisisSuppressed)
-                                }
-                            },
-                            onRunRehearsal: { topic, candid in
-                                Task { await coachingStore.runHonestMirror(domainLabel: topic, style: candid ? .candidPressureTest : .warmSparring, hadCrisis: isCrisisSuppressed) }
-                            },
-                            onStartVoiceRehearsal: { if !model.call.isActive { closeArcade(); model.talk() } }
-                        )
-                        .id(model.account.user?.uid)
+                    if PlayArcadeFlag.isOn(),
+                       let currentUid = model.account.user?.uid,
+                       OfflineMemoTriageStore.shared.activeUid == currentUid,
+                       !OfflineMemoTriageStore.shared.items.isEmpty {
+                        capturedThoughtsSection(items: OfflineMemoTriageStore.shared.items)
                     }
                     EchoDotsBoardView(
                         uid: model.account.user?.uid, progressStore: progressStore,
@@ -85,16 +72,18 @@ struct PlayArcadeView: View {
         .navigationTitle("Play & rituals")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: isCrisisSuppressed) { _, crisis in
-            if crisis { coachingStore?.reset() }
+            if crisis {
+                OfflineMemoTriageStore.shared.wipeAllPersisted()
+            } else {
+                OfflineMemoTriageStore.shared.useAccount(model.account.user?.uid)
+            }
         }
         .task(id: model.account.user?.uid) {
             if store == nil { store = PlayArcadeStore(api: model.api) } else { store?.reset() }
-            if FrontierCoachingFlag.isOn() {
-                coachingStore?.reset()
-                coachingStore = FrontierCoachingStore(api: model.api)
+            if isCrisisSuppressed {
+                OfflineMemoTriageStore.shared.wipeAllPersisted()
             } else {
-                coachingStore?.reset()
-                coachingStore = nil
+                OfflineMemoTriageStore.shared.useAccount(model.account.user?.uid)
             }
             guard !isCrisisSuppressed, model.account.user?.uid != nil else {
                 PlayDelightCleanup.clearWidget()
@@ -106,47 +95,32 @@ struct PlayArcadeView: View {
         }
     }
 
-    private func coachingProps(from coaching: FrontierCoachingStore) -> FrontierCoachingProps {
-        let noticeFor: (FrontierEngineStatus) -> String? = { status in
-            switch status {
-            case .unavailable: "Not enabled for this account yet."
-            case .failed(let msg): msg
-            default: nil
+    private func capturedThoughtsSection(items queued: [DistilledContextEnvelope]) -> some View {
+        VStack(alignment: .leading, spacing: FerniSpace.pause) {
+            HStack {
+                Text("Private captured thoughts").font(FerniType.section).foregroundStyle(FerniColor.textPrimary)
+                Spacer()
+                Text("\(queued.count) saved on device").font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
             }
-        }
-        let formatDelta: (Double?) -> String? = { val in
-            guard let val, val.isFinite else { return nil }
-            return String(format: "%+.1f", val)
-        }
-        return FrontierCoachingProps(
-            playbookSampleBanner: FrontierCoachingStore.playbookSampleBanner,
-            playbookNotice: noticeFor(coaching.playbookStatus),
-            briefLines: coaching.playbook?.nextDayBrief ?? [],
-            playbooks: (coaching.playbook?.distilledPlaybooks ?? []).map {
-                .init(id: $0.id, title: $0.triggerLabel, steps: $0.steps, tone: $0.preferredTone)
-            },
-            causalSampleBanner: FrontierCoachingStore.causalSampleBanner,
-            causalNotice: noticeFor(coaching.causalStatus),
-            drivers: coaching.causalDrivers.map {
-                .init(
-                    id: $0.id,
-                    label: $0.cause.replacingOccurrences(of: "_", with: " ").capitalized,
-                    effectLabel: String(format: "%+.2f / unit", $0.totalEffectPerUnit),
-                    isPositive: $0.direction == "positive"
+            ForEach(queued) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.kind.rawValue.capitalized).font(FerniType.caption).foregroundStyle(FerniColor.accent)
+                    Text(item.redactedSnippet).font(FerniType.footnote).foregroundStyle(FerniColor.textPrimary)
+                }
+                .padding(FerniSpace.breath).frame(maxWidth: .infinity, alignment: .leading)
+                .background(FerniColor.background, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
+            }
+            Button("Mark reviewed & clear") {
+                _ = OfflineMemoTriageStore.shared.drainForSync(
+                    forUid: model.account.user?.uid,
+                    hadCrisis: isCrisisSuppressed
                 )
-            },
-            focusDeltaText: formatDelta(coaching.counterfactual?.deltas["focus"]),
-            energyDeltaText: formatDelta(coaching.counterfactual?.deltas["energy"]),
-            wisdomNotice: noticeFor(coaching.wisdomStatus),
-            wisdomRows: coaching.wisdomLessons.map {
-                .init(id: $0.id, domain: $0.domain, rule: $0.personalRule, horizonDays: $0.horizonDays)
-            },
-            rehearsalNotice: noticeFor(coaching.rehearsalStatus),
-            rehearsalStance: coaching.rehearsalAssessment?.stance.replacingOccurrences(of: "_", with: " ").capitalized,
-            rehearsalGuidance: coaching.rehearsalAssessment?.calibratedFrictionDirective,
-            isLoading: [coaching.playbookStatus, coaching.causalStatus, coaching.wisdomStatus, coaching.rehearsalStatus]
-                .contains(.loading)
-        )
+            }
+            .font(FerniType.button).foregroundStyle(FerniColor.accent)
+        }
+        .padding(FerniSpace.rest).frame(maxWidth: .infinity, alignment: .leading)
+        .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.large))
+        .overlay(RoundedRectangle(cornerRadius: FerniRadius.large).stroke(FerniColor.border))
     }
 
     private var calmSuppressedCard: some View {
@@ -286,14 +260,22 @@ enum PlayDelightCleanup {
         reloadWidget()
     }
 
+    @MainActor
     static func forget(uid: String) {
         EchoDotsProgressStore().forget(uid: uid)
         ConstellationProgressStore().forget(uid: uid)
+        OfflineMemoTriageStore.shared.forget(uid: uid)
         clearWidget()
     }
 
+    @MainActor
     static func clearWidget() {
         RitualStreakSnapshotStore.shared.clear()
+        if CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis {
+            OfflineMemoTriageStore.shared.wipeAllPersisted()
+        } else {
+            OfflineMemoTriageStore.shared.useAccount(nil)
+        }
         reloadWidget()
     }
 

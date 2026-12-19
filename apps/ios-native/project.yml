@@ -75,6 +75,8 @@ targets:
         CFBundleDisplayName: Ferni
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Wave 2 (#5380) 3-surface Liquid Glass companion shell (off by default).
+        FerniCompanionShell: $(IOS_COMPANION_SHELL)
         FerniAPIBaseURL: $(FERNI_API_BASE_URL)
         # IOS_EMOTIONAL_HAPTICS: felt-presence CoreHaptics cues (off by default).
         FerniEmotionalHaptics: $(IOS_EMOTIONAL_HAPTICS)
@@ -165,6 +167,7 @@ targets:
         PRODUCT_NAME: Ferni
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni
         TARGETED_DEVICE_FAMILY: "1,2"
+        IOS_COMPANION_SHELL: "NO"
         FERNI_API_BASE_URL: "https://app.ferni.ai"
         IOS_EMOTIONAL_HAPTICS: "NO"
         IOS_LIVING_CRAFT: "NO"
