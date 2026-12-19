@@ -306,3 +306,8 @@ export {
   hasMusicContext,
   type ExtractedMusicPreference,
 } from './music-preference-extractor.js';
+export {
+  purgeMusicLearning,
+  setMusicHeldWindow,
+  withoutHeldMusicMemories,
+} from './music-learning-persistence.js';

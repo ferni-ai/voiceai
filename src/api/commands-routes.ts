@@ -9,11 +9,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import {
-  getCommand,
-  loadCommandsWithCache,
-  renderCommand,
-} from '../personas/bundles/commands-loader.js';
+import { getCommand, loadCommandsWithCache, renderCommand } from '../personas/bundles/index.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { parseRequestBody, sendError, sendJsonResponse, sendJSONEdgeCached } from './helpers.js';
 

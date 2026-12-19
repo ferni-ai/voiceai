@@ -20,7 +20,7 @@ import {
   getDashboardData,
   getHealthStatus,
   getRecentMetrics,
-} from '../services/trust-systems/monitoring.js';
+} from '../services/trust-systems/index.js';
 
 const log = createLogger({ module: 'MonitoringRoutes' });
 

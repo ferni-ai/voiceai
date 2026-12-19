@@ -34,7 +34,7 @@ import {
   staticCoreToolsEnabled,
 } from '../../config/tool-config.js';
 import { countMenuPinned } from '../../config/menu-tools-pinned.js';
-import { withoutSharedHandoffs } from '../../tools/handoff/handoff-availability.js';
+import { withoutSharedHandoffs } from '../../tools/handoff/index.js';
 import {
   forbiddenToolsFor,
   withoutForbiddenTools,

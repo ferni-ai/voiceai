@@ -375,3 +375,6 @@ async function performPriorityBundleDiscovery(
 
   return { ...discoveryCache, backgroundLoadPromise };
 }
+export { preloadAllBundles } from './preloader.js';
+export { configureModelProvider } from './model-provider-config.js';
+export { getCommand, loadCommandsWithCache, renderCommand } from './commands-loader.js';

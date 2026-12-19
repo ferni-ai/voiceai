@@ -26,7 +26,7 @@ import {
   verifyWebhookSignature,
 } from '../../marketplace/billing/stripe-webhooks.js';
 import { getAgent, getTool, listInstallations } from '../../marketplace/index.js';
-import type { MarketplaceId, UserId } from '../../marketplace/schema/types.js';
+import type { MarketplaceId, UserId } from '../../marketplace/schema/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
   parseBody,

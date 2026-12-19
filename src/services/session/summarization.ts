@@ -10,7 +10,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import { withTimeout } from './utils.js';
 import { SUMMARIZE_TIMEOUT_MS } from './constants.js';
-import { fallbackCallSummary } from '../memory/call-summary-fallback.js';
+import { fallbackCallSummary } from '../memory/index.js';
 import {
   indexConversationSummary,
   summarizeConversation,

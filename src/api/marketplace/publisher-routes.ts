@@ -21,7 +21,7 @@ import {
   registerAgent,
   registerTool,
 } from '../../marketplace/index.js';
-import type { AgentManifest, ToolManifest, TrustLevel } from '../../marketplace/schema/types.js';
+import type { AgentManifest, ToolManifest, TrustLevel } from '../../marketplace/schema/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
   parseBody,

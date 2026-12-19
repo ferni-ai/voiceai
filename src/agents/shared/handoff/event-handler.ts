@@ -35,7 +35,7 @@ import { getNextMessageSeqSync } from './session-state.js';
 import {
   getToolContextForHandoff,
   getSessionState,
-} from '../../../tools/handoff/session-state.js';
+} from '../../../tools/handoff/index.js';
 
 const log = getLogger();
 

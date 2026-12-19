@@ -18,7 +18,7 @@ import {
   listInstallations,
   uninstallItem,
 } from '../../marketplace/index.js';
-import type { PermissionScope } from '../../marketplace/schema/types.js';
+import type { PermissionScope } from '../../marketplace/schema/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { parseBody, sendJson, getUserId } from './helpers.js';
 

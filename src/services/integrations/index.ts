@@ -66,3 +66,11 @@ export {
 } from './instacart/instacart-client.js';
 export { UberClient, getUberClient, resetUberClient } from './uber/uber-client.js';
 export { LyftClient, getLyftClient, resetLyftClient } from './lyft/lyft-client.js';
+export {
+  dispatchSessionEnded,
+  dispatchSessionStarted,
+  dispatchToolCalled,
+  dispatchToolCompleted,
+  dispatchToolFailed,
+} from './developer-webhook-dispatcher.js';
+export { notifyRollout } from './slack-notifications.js';

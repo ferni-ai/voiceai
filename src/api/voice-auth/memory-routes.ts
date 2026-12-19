@@ -14,7 +14,7 @@ import {
   getConversationContextForAPI,
   getConversationsWithTurnsForAPI,
   getUserMemoryForAPI,
-} from '../../services/memory/realtime-memory.js';
+} from '../../services/memory/index.js';
 import { sendJson, getUserId } from './helpers.js';
 
 interface ForgetView {
