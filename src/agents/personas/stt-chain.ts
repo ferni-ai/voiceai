@@ -60,10 +60,16 @@ function guestInTurn(session: object, windowStartMs: number): boolean {
  * blank final stays as it is, so the SDK still drops it rather than taking a turn of
  * just the label.
  */
-function unclear(event: stt.SpeechEvent, session: object): stt.SpeechEvent {
+function labelTurnWithSpeaker(
+  event: stt.SpeechEvent,
+  session: object,
+  windowStart: number,
+  windowEnd: number
+): stt.SpeechEvent {
   const [first, ...rest] = event.alternatives ?? [];
   if (!first?.text.trim()) return event;
-  const text = labelTurn(session, 'unclear', first.text);
+  const speaker = groupHearingFor(session)?.dominantSpeakerLabel?.(windowStart, windowEnd);
+  const text = labelTurn(session, speaker ?? 'unclear', first.text);
   return { ...event, alternatives: [{ ...first, text }, ...rest] };
 }
 
@@ -84,8 +90,11 @@ function labelGuestTurns<E extends Event>(
       if (typeof value === 'string' || value.type !== stt.SpeechEventType.FINAL_TRANSCRIPT) {
         return controller.enqueue(value);
       }
-      const labelled = guestInTurn(session, windowStart) ? unclear(value, session) : value;
-      windowStart = mixClock();
+      const nowMs = mixClock();
+      const labelled = guestInTurn(session, windowStart)
+        ? labelTurnWithSpeaker(value, session, windowStart, nowMs)
+        : value;
+      windowStart = nowMs;
       controller.enqueue(labelled as E);
     },
     async cancel(reason) {

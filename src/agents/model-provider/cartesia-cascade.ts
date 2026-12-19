@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { ThinkingLevel } from '@google/genai';
 import * as cartesia from '@livekit/agents-plugin-cartesia';
 import * as google from '@livekit/agents-plugin-google';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { geminiBillingLabels, labelLlmChat } from '../../config/gemini-billing-labels.js';
 import { geminiLocation, vertexBaseUrl } from '../../config/vertex-endpoint.js';
 import { withTraceparentHttpOptions } from '../../observability/tracing/outbound-trace-headers.js';
@@ -35,8 +36,6 @@ import type {
 } from './types.js';
 
 const log = createLogger({ module: 'CartesiaCascadeProvider' });
-
-type Env = Record<string, string | undefined>;
 
 export interface CascadeLLMOptions {
   model: string;
@@ -132,7 +131,9 @@ export function inkTurnProfile(env: Env = process.env): InkTurnDetection {
   const name = (env.CASCADE_TURN_PROFILE || 'responsive').toLowerCase();
   const base =
     INK_TURN_PROFILES[name as keyof typeof INK_TURN_PROFILES] ?? INK_TURN_PROFILES.responsive;
-  const profile = withEndOverride(base, env.CASCADE_TURN_END);
+  const endOverride =
+    env.CASCADE_TURN_END ?? (flagOn('SMART_TURN_VAD_EOT', env) ? '0.45' : undefined);
+  const profile = withEndOverride(base, endOverride);
   if (env.CASCADE_TURN_EAGER === undefined || env.CASCADE_TURN_EAGER === '') return profile;
   const eager = Number(env.CASCADE_TURN_EAGER);
   if (eager > profile.endThreshold && eager < profile.startThreshold) {
@@ -448,13 +449,13 @@ export class CartesiaCascadeProvider implements ModelProvider {
   }
 
   /**
-   * ink-2 decides when the caller has finished (it emits turn start/end) from
-   * what was said, not just silence. The VAD path ends a turn after a fixed
-   * silence (endpointing 150-450ms), so a thinking pause can end it early.
-   * CASCADE_TURN_DETECTION=vad restores the silence timer.
+   * ink-2 decides turn end unless CASCADE_TURN_DETECTION=vad or SMART_TURN_VAD_EOT=on
+   * hands endpointing to Silero VAD + Rust Smart-Turn v3.2 ONNX + 50 Hz VAP.
    */
   getSessionTurnDetection(): AgentSessionTurnDetection {
-    return process.env.CASCADE_TURN_DETECTION === 'vad' ? 'vad' : 'stt';
+    return process.env.CASCADE_TURN_DETECTION === 'vad' || flagOn('SMART_TURN_VAD_EOT')
+      ? 'vad'
+      : 'stt';
   }
 
   needsPrewarm(): boolean {
