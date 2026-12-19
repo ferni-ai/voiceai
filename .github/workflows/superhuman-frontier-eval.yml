@@ -10,9 +10,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'src/speech/**'
-      - 'src/agents/**'
-      - 'src/services/**'
+      - 'src/**'
       - 'scripts/superhuman-eval/**'
       - '.github/workflows/superhuman-frontier-eval.yml'
   merge_group:

@@ -25,6 +25,8 @@ on:
     paths:
       - 'apps/ios-native/**'
       - '.github/workflows/build-apps.yml'
+      - '.github/workflows/ios-testflight.yml'
+      - '.github/workflows/codeql-swift.yml'
   merge_group:
   workflow_dispatch:
     inputs:
