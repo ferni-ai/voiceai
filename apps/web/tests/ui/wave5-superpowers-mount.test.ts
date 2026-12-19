@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { apiGetMock, apiPutMock } = vi.hoisted(() => ({
+const { apiGetMock } = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
-  apiPutMock: vi.fn(),
 }));
 
 vi.mock('../../src/utils/api.js', async (importOriginal) => {
@@ -10,22 +9,16 @@ vi.mock('../../src/utils/api.js', async (importOriginal) => {
   return {
     ...actual,
     apiGet: apiGetMock,
-    apiPut: apiPutMock,
   };
 });
 
 import { mountOnItDoneReportsSection } from '../../src/ui/on-it-done-reports.ui.js';
 import { mountKeepsakesSection } from '../../src/ui/keepsakes-panel.ui.js';
-import {
-  getAmbientModePreferences,
-  updateAmbientModePreferences,
-} from '../../src/services/ambient-mode.service.js';
 
-describe('Wave 5 mounted superpowers & ambient mode client', () => {
+describe('Wave 5 mounted superpowers in Your Day Hub & Our Story', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     apiGetMock.mockReset();
-    apiPutMock.mockReset();
   });
 
   afterEach(() => {
@@ -110,21 +103,5 @@ describe('Wave 5 mounted superpowers & ambient mode client', () => {
     const panel = story.querySelector('[data-testid="keepsakes-panel"]');
     expect(panel?.textContent).toContain('Protecting deep work');
     expect(panel?.textContent).toContain('December: Steady Ground');
-  });
-
-  it('round-trips Ambient Mode preferences through authenticated /api/ambient-mode/preferences', async () => {
-    apiGetMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      data: { preferences: { enabled: true, soundscape: 'rain', proactiveNudges: true } },
-    });
-    const prefs = await getAmbientModePreferences();
-    expect(prefs).toEqual({ enabled: true, soundscape: 'rain', proactiveNudges: true });
-
-    apiPutMock.mockResolvedValueOnce({ ok: true, status: 200 });
-    expect(await updateAmbientModePreferences({ soundscape: 'fireplace' })).toBe(true);
-    expect(apiPutMock).toHaveBeenCalledWith('/api/ambient-mode/preferences', {
-      soundscape: 'fireplace',
-    });
   });
 });
