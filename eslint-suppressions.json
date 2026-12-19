@@ -252,14 +252,6 @@
       "count": 11
     }
   },
-  "src/audio/intelligent-music-transitions.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 15
-    },
-    "no-useless-assignment": {
-      "count": 2
-    }
-  },
   "src/audio/music-memory-integration.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 3
