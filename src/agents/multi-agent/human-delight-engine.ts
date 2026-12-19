@@ -20,6 +20,10 @@ function humanDelightPresenceOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_DELIGHT_PRESENCE', env);
 }
 
+function microSpeechProsodyActive(env: Env): boolean {
+  return flagOn('LIVING_SONIC_TEXTURE', env) || flagOn('HUMAN_MICRO_SPEECH_PROSODY', env);
+}
+
 const CELEBRATION_RE =
   /\b(?:engaged|proposed|she said yes|he said yes|got the job|promoted|best news|won the|graduated|pregnant|new puppy|new kitten|bucket list|made my day|surprised me with)\b/i;
 
@@ -73,14 +77,17 @@ export function buildHumanDelightCue(input: DelightCueInput): string | null {
   const thinkingBeat =
     input.turnIndex <= 1
       ? 'Keep the opening reaction crisp and unforced, matching the turn length budget.'
-      : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
+      : microSpeechProsodyActive(env)
+        ? ''
+        : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
+  const beatSuffix = thinkingBeat ? ` ${thinkingBeat}` : '';
   if (celebratory) {
-    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared. ${thinkingBeat}`;
+    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared.${beatSuffix}`;
   }
   if (input.turnIndex >= 2) {
-    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation. ${thinkingBeat}`;
+    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation.${beatSuffix}`;
   }
-  return `Human delight: ${quirk} ${thinkingBeat}`;
+  return `Human delight: ${quirk}${beatSuffix}`;
 }
 
 export interface BackchannelValleyGuardInput {
