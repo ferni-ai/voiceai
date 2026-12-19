@@ -21,7 +21,7 @@ import {
   updateCheckinSchedule,
   type DayOfWeek,
   type FamilyCheckinSchedule,
-} from '../services/family/proactive-family-checkin.js';
+} from '../services/family/index.js';
 
 const log = getLogger().child({ module: 'family-checkin-schedule-routes' });
 

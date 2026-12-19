@@ -43,3 +43,25 @@ export function defaultVoiceConsentDeps(store: VoiceConsentStore): VoiceConsentD
     newId: () => randomUUID(),
   };
 }
+export {
+  addMemoryToAgent,
+  createCustomAgent,
+  getCustomAgent,
+  listCustomAgents,
+  removeMemoryFromAgent,
+  updateAgentVoice,
+  updateCustomAgent,
+} from './custom-agent-persistence-service.js';
+export {
+  customAgentVoiceAllowed,
+  isForbiddenCustomAgentVoiceId,
+  isStockCustomAgentVoiceId,
+} from './custom-agent-voice-policy.js';
+export { isJournalPlaceholder } from './journal-placeholder.js';
+export {
+  MAX_FILE_SIZE_BYTES,
+  createVoiceClone,
+  generateVoicePreview,
+  processVoiceUpload,
+} from './voice-clone-service.js';
+export { ClipTooLongError, TranscribeBudgetSpentError } from './transcribe-budget.js';

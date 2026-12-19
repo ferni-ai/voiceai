@@ -12,7 +12,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendJSON, sendError } from '../../helpers.js';
 import { requirePublisherFromToken } from './shared/developer-auth.js';
 import { CARTESIA_API_VERSION, CARTESIA_MODEL } from '../../../config/voice-ids.js';
-import { isForbiddenCustomAgentVoiceId } from '../../../services/custom-agent/custom-agent-voice-policy.js';
+import { isForbiddenCustomAgentVoiceId } from '../../../services/custom-agent/index.js';
 
 const log = getLogger().child({ module: 'developers-voices' });
 
