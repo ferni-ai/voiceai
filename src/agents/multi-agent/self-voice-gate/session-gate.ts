@@ -197,13 +197,20 @@ function maybeForwardMicToSidecar(
     .catch(() => {});
 }
 
-function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): boolean {
+function feedPlaneMicFrame(
+  session: object,
+  plane: HumanAudioPlane,
+  frame: AudioFrame,
+  gateP?: number
+): boolean {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
-  // v52: Trust SubbandAec's ref_active lag window (not agentState) so 150-400 ms post-speech
-  // speakerphone echo tails are suppressed cleanly while double-talk & silence still fail open.
-  const suppressed = res.wouldSuppress && !res.isDoubleTalk;
+  // v52/v53: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
+  // GateV0 (locked lag + echo gain + 150 ms tail, failing open at p=1 on clean calls and p>=0.73
+  // on double-talk >=6 dB above predicted echo).
+  const gateEcho = plane.flags.rustSubbandAec && gateP !== undefined && gateP < 0.35;
+  const suppressed = (res.wouldSuppress || gateEcho) && !res.isDoubleTalk;
   markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
   const frameDurationMs =
@@ -216,7 +223,7 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
   const rmsDb = Math.min(rawMicRmsDb, cleanedRmsDb);
   // v39: Use raw non-echo frame.data for ZCR so SubbandAec FFT overlap-add doesn't smooth
   // crisp unvoiced consonant onsets ("W-/s-") on real barge-ins; rmsDb still uses cleanedSamples.
-  const zcrSamples = res.wouldSuppress ? cleanedSamples : frame.data;
+  const zcrSamples = suppressed ? cleanedSamples : frame.data;
   const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
   const actuatorVoiceActivity = rawMicRmsDb >= -38 && cleanedRmsDb >= -38;
@@ -227,11 +234,11 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
   if (actuator && frame.sampleRate > 0) {
     actuator.onMicFrame({
       frameDurationMs,
-      pGenuine: res.pGenuine,
+      pGenuine: gateEcho && gateP !== undefined ? Math.min(res.pGenuine, gateP) : res.pGenuine,
       rmsDb,
       zcr,
       hasVoiceActivity: actuatorVoiceActivity,
-      wouldSuppress: res.wouldSuppress,
+      wouldSuppress: suppressed,
       isSecondarySpeaker,
       nowMs: at,
     });
@@ -264,31 +271,26 @@ export function micFrameTap(
   let suppressed = false;
   const plane = humanPlanes.get(session);
   const state = states.get(session);
-  let micStartMs: number | null = null;
+  let gateP: number | undefined;
   if (state) {
     try {
       state.clock ??= new MediaClock(frame.sampleRate);
-      micStartMs = state.clock.stamp(frame.samplesPerChannel, now());
+      const micStartMs = state.clock.stamp(frame.samplesPerChannel, now());
       if (plane) pushPlayoutReferenceForMicFrame(plane, state.room, state.clip, micStartMs, frame);
+      state.gate.pushMic(frame.data, micStartMs, frame.channels, frame.sampleRate);
+      gateP = state.gate.lastP();
     } catch (error) {
-      log.warn({ sessionId: state.sessionId, error: String(error) }, 'playout ref sync failed');
+      log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
     }
   }
   if (plane) {
     try {
-      suppressed = feedPlaneMicFrame(session, plane, frame);
+      suppressed = feedPlaneMicFrame(session, plane, frame, gateP);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }
   }
   if (!suppressed) backchannel?.processAudioFrame(frame);
-  if (state && micStartMs !== null) {
-    try {
-      state.gate.pushMic(frame.data, micStartMs, frame.channels, frame.sampleRate);
-    } catch (error) {
-      log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
-    }
-  }
   return suppressed
     ? AudioFrame.create(frame.sampleRate, frame.channels, frame.samplesPerChannel)
     : frame;
