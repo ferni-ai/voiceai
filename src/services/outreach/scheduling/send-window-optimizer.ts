@@ -10,11 +10,7 @@
  * @module SendWindowOptimizer
  */
 
-import {
-  getTimingRecommendation,
-  type TimeSlot,
-  type DayOfWeek,
-} from '../../contacts/optimal-timing.js';
+import { getTimingRecommendation, type TimeSlot, type DayOfWeek } from '../../contacts/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { UserOutreachState } from '../decision-engine-types.js';
 import type { OutreachTrigger } from '../decision-engine-types.js';

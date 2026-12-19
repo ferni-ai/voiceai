@@ -5,7 +5,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import type { AgentManifest, ToolManifest } from '../../marketplace/schema/types.js';
+import type { AgentManifest, ToolManifest } from '../../marketplace/index.js';
 import { getSubscriptionInfo } from '../../services/billing/stripe-subscription.js';
 import type { SubscriptionTier } from '../../types/subscription.js';
 import { createLogger } from '../../utils/safe-logger.js';

@@ -11,3 +11,4 @@ export {
   instrumentEmotionalVocabulary,
   instrumentVoiceBiomarkers,
 } from './instrumentation.js';
+export { getAllCapabilityTelemetry, getBufferStats } from './production-telemetry.js';
