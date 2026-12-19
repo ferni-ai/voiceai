@@ -259,17 +259,18 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
       nowMs: at,
     });
   }
+  const cleanedSr = res.cleanedFrame.sampleRate;
   feedRoomVoiceprintFrame(session, cleanedSamples, {
     isSecondarySpeaker,
     hasVoiceActivity,
     frameDurationMs,
-    sampleRate: frame.sampleRate,
+    sampleRate: cleanedSr,
     nowMs: at,
   });
   feedAcousticSceneFrame(session, cleanedSamples, {
     hasVoiceActivity,
     frameDurationMs,
-    sampleRate: frame.sampleRate,
+    sampleRate: cleanedSr,
   });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
   maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);

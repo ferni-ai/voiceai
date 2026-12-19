@@ -35,6 +35,7 @@ export {
   getDeliveredBoundaryLedger,
   getSessionBoundaryLedger,
   taste2BoundaryTruncationOn,
+  type DeliveredBoundaryLedger,
   type DeliveredTruncationResult,
   type ProvenanceSpan,
   type WordTimingEntry,
@@ -42,6 +43,7 @@ export {
 
 export {
   RustHumanPerceptionSession,
+  resamplePcmTo16k,
   rustAcousticEotOn,
   type AcousticEotEvaluation,
   type AcousticSceneCue,

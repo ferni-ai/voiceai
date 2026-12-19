@@ -45,7 +45,7 @@ export function isTrailingTagSetupClause(transcript: string): boolean {
 }
 
 const PLAYFUL_OR_FUNNY_RE =
-  /\b(?:knocked|spilled|chewed|dead in the eye|plotting|mastermind|hilarious|funny|laugh|haha|ridiculous|disaster|chaos|plot twist|gremlin)\b/i;
+  /\b(?:knocked|spilled|chewed|dead in the eye|right in the eye|looked me|on purpose|chose violence|plotting|mastermind|hilarious|funny|laugh|haha|ridiculous|disaster|chaos|plot twist|gremlin)\b/i;
 
 const HEAVY_OR_TIRED_RE =
   /\b(?:long day|exhausted|drained|overwhelmed|deadline|stressed|burnt out|rough day|tired|hard week|died|passed away|funeral|grief|grieving|cancer|hospital|sick|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired)\b/i;
@@ -128,13 +128,13 @@ function resolveElasticLength(
     if (turnIndex >= 4 && turnIndex % 2 === 0 && mood !== 'playful') {
       return 'aim for 8-13 natural spoken words (one crisp, witty reaction — vary your pace like a real friend)';
     }
-    return 'OVERRIDE general brevity on this turn — stretch out to 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take, concrete detail, or playful riff — do NOT stop at a 7-word quip, never a stiff lecture)';
+    return 'OVERRIDE general brevity on this turn — stretch out to 32-46 natural spoken words across 2-3 relaxed sentences (add a vivid personal take, concrete callback, or playful riff — do NOT stop after one short sentence, never a stiff lecture)';
   }
   if (livingTexture && turnIndex === 2 && (mood === 'playful' || len >= 40)) {
     return 'aim for 16-24 natural spoken words (1-2 lively sentences with a sharp playful take — do NOT stop at a 7-word quip, never a stiff lecture)';
   }
   if (livingTexture && turnIndex <= 1) {
-    return 'SHORT punchy reaction — strictly 7-11 natural spoken words (one crisp, warm sentence, do NOT ramble past 12 words)';
+    return 'SHORT punchy reaction — STRICTLY 7-11 natural spoken words (one crisp warm sentence, do NOT ramble past 11 words)';
   }
   return 'aim for 12-20 natural spoken words (1-2 crisp sentences, not a lecture and not a 4-word stub)';
 }

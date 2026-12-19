@@ -423,7 +423,9 @@ export async function startTurnSounds(input: TurnSoundsInput) {
             // openerClip: the same clip, reported as 'opener' (CLIENT_SIGNALS_V2, sound-signal.ts).
             playClip: (text) => {
               const played = heard(clips.openerClip(text));
-              if (played) noteTurnOpened(sessionId);
+              if (played && !/^(?:mm+|mhm|mm-?hmm|uh-?huh|yeah|hm+)\b/i.test(text.trim())) {
+                noteTurnOpened(sessionId);
+              }
               return played;
             },
           },

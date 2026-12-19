@@ -198,6 +198,43 @@ function applyEvaluationResult(params: {
   );
 }
 
+interface EotDispatchFlightState {
+  inFlight: boolean;
+  pendingRun: (() => void) | null;
+}
+
+function scheduleAsyncEotEval(
+  flight: EotDispatchFlightState,
+  isCurrent: () => boolean,
+  plane: SmartTurnPlaneLike,
+  textEotProb: number | undefined,
+  finish: (evaluation: AcousticEotEvaluation) => void
+): void {
+  const startRun = (): void => {
+    if (!isCurrent()) return;
+    const evalAsync = plane.evaluateEndOfTurnAsync;
+    if (typeof evalAsync !== 'function') return;
+    flight.inFlight = true;
+    const onSettled = (): void => {
+      flight.inFlight = false;
+      const next = flight.pendingRun;
+      flight.pendingRun = null;
+      next?.();
+    };
+    void evalAsync.call(plane, { textEotProb }).then(
+      (evaluation) => {
+        finish(evaluation);
+        onSettled();
+      },
+      () => {
+        onSettled();
+      }
+    );
+  };
+  if (flight.inFlight) flight.pendingRun = startRun;
+  else startRun();
+}
+
 function dispatchSmartTurnEval(params: {
   readonly sessionId?: string;
   readonly plane: SmartTurnPlaneLike;
@@ -210,6 +247,7 @@ function dispatchSmartTurnEval(params: {
   readonly speculativeOn?: boolean;
   readonly getSeq: () => number;
   readonly nextSeq: () => number;
+  readonly flight: EotDispatchFlightState;
 }): void {
   const {
     sessionId,
@@ -220,9 +258,11 @@ function dispatchSmartTurnEval(params: {
     trigger,
     textEotProb,
     delightOn,
+    flight,
   } = params;
   if (latestTranscript.length > 0 && isIncompleteMidThoughtClause(latestTranscript)) {
     params.nextSeq();
+    flight.pendingRun = null;
     const nowMs = Date.now();
     recordSmartTurnHoldState(sessionId, false, MID_THOUGHT_HOLD_MS, nowMs);
     applyHold({
@@ -237,6 +277,7 @@ function dispatchSmartTurnEval(params: {
   }
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
+    flight.pendingRun = null;
     const holdExtended = delightOn || Boolean(params.speculativeOn);
     const isStoryOpener = holdExtended && isStoryOpenerClause(latestTranscript);
     const waitMs = isStoryOpener
@@ -279,10 +320,7 @@ function dispatchSmartTurnEval(params: {
     });
   };
   if (typeof plane.evaluateEndOfTurnAsync === 'function') {
-    void plane
-      .evaluateEndOfTurnAsync({ textEotProb })
-      .then(finish)
-      .catch(() => undefined);
+    scheduleAsyncEotEval(flight, () => seq === params.getSeq(), plane, textEotProb, finish);
   } else {
     finish(plane.evaluateEndOfTurn({ textEotProb }));
   }
@@ -324,12 +362,13 @@ export function attachSmartTurnVadEot(
   let latestTranscript = '';
   let latestIsFinal = false;
   let evalSeq = 0;
+  const flight: EotDispatchFlightState = { inFlight: false, pendingRun: null };
   const getSeq = (): number => evalSeq;
   const nextSeq = (): number => ++evalSeq;
 
   const onUserState = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState !== 'listening') return;
-    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'vad_end', getSeq, nextSeq }); // prettier-ignore
+    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'vad_end', getSeq, nextSeq, flight }); // prettier-ignore
   };
   const onTranscript = (ev: unknown): void => {
     const t = (ev as { transcript?: string; isFinal?: boolean } | undefined) ?? {};
@@ -344,11 +383,12 @@ export function attachSmartTurnVadEot(
         !t.isFinal)
     )
       return;
-    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'transcript', textEotProb: t.isFinal ? 0.82 : undefined, getSeq, nextSeq }); // prettier-ignore
+    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'transcript', textEotProb: t.isFinal ? 0.82 : undefined, getSeq, nextSeq, flight }); // prettier-ignore
   };
   const onAgentState = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState !== 'speaking') return;
     evalSeq += 1;
+    flight.pendingRun = null;
     latestTranscript = '';
     latestIsFinal = false;
     plane.perception?.resetTurn();
