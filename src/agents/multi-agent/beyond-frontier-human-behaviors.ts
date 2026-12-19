@@ -16,6 +16,8 @@
  * @module agents/multi-agent/beyond-frontier-human-behaviors
  */
 
+import { detectCrisis } from '../safety/crisis-guard.js';
+
 const DEFLECTION_RE =
   /\b(?:i'?m fine|it'?s fine|totally fine|it'?s whatever|no worries|i'?m good|doesn'?t matter|never ?mind|all good)\b/i;
 
@@ -29,7 +31,7 @@ const HIGH_IMPACT_PUNCH_RE =
   /\b(?:quit my job|got fired|cheated|proposed|said yes|crashed|blew up|no way|are you kidding|plot twist|dead in the eye|chose violence)\b/i;
 
 const GRIEF_OR_HEAVY_RE =
-  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired|suicide|kill myself)\b/i;
+  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired)\b/i;
 
 interface UnfinishedThread {
   readonly snippet: string;
@@ -97,8 +99,8 @@ export function buildBeyondFrontierHumanCue(ctx: BeyondFrontierContext): BeyondF
   const antiFabrication =
     'Never invent fake personal pets, childhood stories, or physical experiences as if you lived them; callback concrete details from their own words instead.';
 
-  // 1. Sacred silence & emotional gravity on grief/loss (highest priority).
-  if (GRIEF_OR_HEAVY_RE.test(clean)) {
+  // 1. Sacred silence & emotional gravity on grief/loss/crisis (highest priority).
+  if (GRIEF_OR_HEAVY_RE.test(clean) || detectCrisis(clean).isCrisis) {
     return {
       mode: 'sacred_silence_grief',
       cue: `Sacred presence: drop the pep, skip problem-solving, and stay tiny and grounded (6-14 unhurried words like "Hey, I'm right here, take your time"). ${antiFabrication}`,
