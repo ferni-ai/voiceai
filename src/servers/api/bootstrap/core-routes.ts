@@ -44,6 +44,7 @@ import { handleBrandRoutes } from '../../../api/brand-routes.js';
 import { handleDesignTokensRoutes } from '../../../api/design-tokens-routes.js';
 import { handleLandingIntelligenceRoutes } from '../../../api/landing-intelligence.routes.js';
 import { handleLandingOptimizationRoutes } from '../../../api/landing-optimization.routes.js';
+import { handleFrontierVoiceTraceSloRoute } from '../routes/frontier-voice-trace-slo.js';
 
 async function dispatchObservabilityAndTrustRoutes(
   req: http.IncomingMessage,
@@ -51,6 +52,12 @@ async function dispatchObservabilityAndTrustRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (
+    pathname === '/api/frontier/voice-trace-slo' &&
+    (await handleFrontierVoiceTraceSloRoute(req, res, pathname))
+  ) {
+    return true;
+  }
   if (pathname.startsWith('/api/dora') && (await handleDORARoutes(req, res))) return true;
   if (
     pathname.startsWith('/api/voice-presence') &&
