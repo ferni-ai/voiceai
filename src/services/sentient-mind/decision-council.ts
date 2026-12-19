@@ -9,7 +9,8 @@
  * deliberation record under `bogle_users/{uid}/frontier_cognitive/deliberations`
  * (never injecting caller-supplied text into cognitive-state model directives).
  *
- * Strictly fail-closed on server-verified minor/care holds (`backgroundHeld`).
+ * Strictly fail-closed on server-verified recent crisis signals (`hadCrisisWithin`)
+ * and minor/care holds (`backgroundHeld`).
  *
  * @module services/sentient-mind/decision-council
  */
@@ -17,6 +18,7 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { isValidUserId } from '../cognitive-loop/index.js';
 import { evaluateEpistemicAntiSycophancy } from '../epistemic-repair/index.js';
+import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
 import { solveLifeParetoFrontier, type LifeParetoInput } from '../life-pareto/index.js';
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import { backgroundHeld } from '../../utils/minor-care-background-hold.js';
@@ -103,14 +105,26 @@ function scoreOption(opt: CouncilOptionInput, stakes: number): RankedCouncilOpti
 
 /**
  * Runs multi-perspective test-time deliberation for a high-stakes decision and
- * persists the ranked plan + follow-up decision rule for adult accounts.
+ * persists the bounded deliberation record under `frontier_cognitive/deliberations`
+ * (never writing `decisionRules` or caller-supplied text into `frontier_cognitive/state`).
+ * Fails closed on server-verified crisis signals (`hadCrisisWithin`) and minor/care
+ * holds (`backgroundHeld`).
  */
 export async function runDecisionCouncil(
   userId: string,
   input: DecisionCouncilInput,
   dbOverride?: Firestore | null
 ): Promise<DecisionCouncilResult> {
-  if (!isValidUserId(userId) || (await backgroundHeld(userId))) {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const parsedNow = Date.parse(nowIso);
+  const now = Number.isFinite(parsedNow) ? new Date(parsedNow) : new Date();
+  const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
+
+  if (
+    !isValidUserId(userId) ||
+    (await backgroundHeld(userId)) ||
+    (db !== null && (await hadCrisisWithin(db, userId, CRISIS_QUIET_DAYS, now)))
+  ) {
     return {
       persisted: false,
       suppressed: true,
@@ -122,7 +136,6 @@ export async function runDecisionCouncil(
     };
   }
 
-  const nowIso = input.nowIso ?? new Date().toISOString();
   const stakes = clamp(input.stakes, 0, 1);
   const epistemic = evaluateEpistemicAntiSycophancy({
     claimConfidence: clamp(input.claimConfidence, 0, 1),
@@ -161,7 +174,6 @@ export async function runDecisionCouncil(
       )
     : `No viable options ranked for ${topic}.`;
 
-  const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
   if (!db) {
     return {
       persisted: false,

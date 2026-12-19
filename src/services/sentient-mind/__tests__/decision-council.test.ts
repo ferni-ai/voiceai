@@ -11,10 +11,28 @@ function createMockFirestore(): {
   store: Map<string, Record<string, unknown>>;
 } {
   const store = new Map<string, Record<string, unknown>>();
-  const makeDoc = (path: string) => ({
-    collection: (sub: string) => ({
-      doc: (id: string) => makeDoc(`${path}/${sub}/${id}`),
+  const makeCollection = (prefix: string) => ({
+    doc: (id: string) => makeDoc(`${prefix}/${id}`),
+    where: (field: string, _op: string, value: unknown) => ({
+      orderBy: (_orderField: string, _dir?: string) => ({
+        limit: (n: number) => ({
+          get: async () => {
+            const docs: Array<{ data: () => Record<string, unknown> }> = [];
+            for (const [k, v] of store.entries()) {
+              if (!k.startsWith(`${prefix}/`) || k.slice(prefix.length + 1).includes('/')) continue;
+              const fv = v[field];
+              if (typeof fv === 'string' && typeof value === 'string' && fv >= value) {
+                docs.push({ data: () => v });
+              }
+            }
+            return { docs: docs.slice(0, n) };
+          },
+        }),
+      }),
     }),
+  });
+  const makeDoc = (path: string) => ({
+    collection: (sub: string) => makeCollection(`${path}/${sub}`),
     get: async () => ({
       exists: store.has(path),
       data: () => store.get(path),
@@ -25,9 +43,7 @@ function createMockFirestore(): {
     },
   });
   const db = {
-    collection: (name: string) => ({
-      doc: (id: string) => makeDoc(`${name}/${id}`),
-    }),
+    collection: (name: string) => makeCollection(name),
   } as unknown as Firestore;
   return { db, store };
 }
@@ -182,5 +198,47 @@ describe('Sentient Mind S3 — Test-Time-Compute Decision Council & L5 Plans', (
     expect(minor.suppressed).toBe(true);
     expect(minor.persisted).toBe(false);
     expect(store.size).toBe(0);
+  });
+
+  it('fails closed on a recent server-side crisis_signals record with zero Firestore writes', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db, store } = createMockFirestore();
+
+    store.set('bogle_users/u_crisis/crisis_signals/sig-1', {
+      timestamp: '2026-12-17T12:00:00Z',
+      signals: { severity: 9, suicidalIdeation: true },
+    });
+
+    const result = await runDecisionCouncil(
+      'u_crisis',
+      {
+        topic: 'Career switch',
+        domain: 'career',
+        claimConfidence: 0.85,
+        supportingEvidenceCount: 2,
+        counterEvidenceCount: 1,
+        stakes: 0.8,
+        domainRegretRate: 0.4,
+        horizonDays: 90,
+        options: [
+          {
+            id: 'o1',
+            label: 'Pilot first',
+            expectedUpside: 0.7,
+            downsideRisk: 0.2,
+            reversible: true,
+            rollbackStep: 'Pause pilot',
+            executionSteps: ['Step 1'],
+          },
+        ],
+        nowIso: '2026-12-18T20:15:00Z',
+      },
+      db
+    );
+
+    expect(result.suppressed).toBe(true);
+    expect(result.persisted).toBe(false);
+    expect(result.rankedOptions).toEqual([]);
+    expect(store.has('bogle_users/u_crisis/frontier_cognitive/deliberations')).toBe(false);
   });
 });
