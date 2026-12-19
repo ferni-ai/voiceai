@@ -1,0 +1,158 @@
+/**
+ * Show Ferni: the call button, sharing a camera or screen, and the frames sent
+ * to Ferni on the vision byte-stream topic.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../i18n/index.js', () => ({ t: (key: string) => key }));
+const conn = vi.hoisted(() => ({ room: null as unknown }));
+vi.mock('../../../services/connection.service.js', () => ({
+  connectionService: { getRoom: () => conn.room },
+}));
+const frames = vi.hoisted(() => ({
+  next: new Uint8Array([0xff, 0xd8, 1, 2]) as Uint8Array | null,
+}));
+vi.mock('../frame-sender.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../frame-sender.js')>()),
+  captureFrame: () => Promise.resolve(frames.next),
+}));
+
+const { asFrameRoom, fitWithin, sendFrame, VISION_FRAME_TOPIC, MAX_FRAME_SIDE } =
+  await import('../frame-sender.js');
+const ui = await import('../show-ferni.ui.js');
+const { SHOW_FERNI_STORAGE_KEY } = await import('../show-ferni-flag.js');
+
+function fakeRoom() {
+  const sent: { options: Record<string, unknown>; bytes: Uint8Array[]; closed: boolean }[] = [];
+  return {
+    sent,
+    remoteParticipants: new Map([['agent-AJ_1', { identity: 'agent-AJ_1', isAgent: true }]]),
+    localParticipant: {
+      streamBytes(options: Record<string, unknown>) {
+        const entry = { options, bytes: [] as Uint8Array[], closed: false };
+        sent.push(entry);
+        return Promise.resolve({
+          write: (chunk: Uint8Array) => {
+            entry.bytes.push(chunk);
+            return Promise.resolve();
+          },
+          close: () => {
+            entry.closed = true;
+            return Promise.resolve();
+          },
+        });
+      },
+    },
+  };
+}
+
+function fakeStream() {
+  const track = new EventTarget() as EventTarget & { stop: ReturnType<typeof vi.fn> };
+  track.stop = vi.fn();
+  return { track, stream: { getTracks: () => [track], getVideoTracks: () => [track] } };
+}
+
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+const button = (): HTMLButtonElement | null => document.querySelector('#showFerniBtn');
+
+describe('frame sender', () => {
+  it('scales the longer side down to the cap and never up', () => {
+    expect(fitWithin(4032, 3024)).toEqual([MAX_FRAME_SIDE, 768]);
+    expect(fitWithin(640, 480)).toEqual([640, 480]);
+  });
+
+  it('only accepts a room that can send byte streams', () => {
+    expect(asFrameRoom(null)).toBeNull();
+    expect(asFrameRoom({ localParticipant: {} })).toBeNull();
+    expect(asFrameRoom(fakeRoom())).not.toBeNull();
+  });
+
+  it('sends one JPEG on the vision topic with its source', async () => {
+    const room = fakeRoom();
+    await sendFrame(room, new Uint8Array([1, 2, 3]), 'screen');
+    expect(room.sent).toHaveLength(1);
+    expect(room.sent[0]?.options).toMatchObject({
+      topic: VISION_FRAME_TOPIC,
+      mimeType: 'image/jpeg',
+      totalSize: 3,
+      attributes: { source: 'screen' },
+    });
+    expect(room.sent[0]?.closed).toBe(true);
+  });
+});
+
+describe('Show Ferni in a call', () => {
+  let getUserMedia: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    document.body.innerHTML = '<div class="controls"><button id="muteBtn"></button></div>';
+    localStorage.clear();
+    conn.room = fakeRoom();
+    getUserMedia = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    });
+  });
+  afterEach(() => ui.stopSharing());
+
+  it('shows no button when the flag is off', () => {
+    ui.initShowFerni();
+    document.dispatchEvent(new CustomEvent('ferni:connected'));
+    expect(button()).toBeNull();
+  });
+
+  it('adds the button on connect, and removes it on hang-up', () => {
+    localStorage.setItem(SHOW_FERNI_STORAGE_KEY, 'true');
+    ui.initShowFerni();
+    document.dispatchEvent(new CustomEvent('ferni:connected'));
+    expect(button()?.getAttribute('aria-pressed')).toBe('false');
+    document.dispatchEvent(new CustomEvent('ferni:disconnected'));
+    expect(button()).toBeNull();
+  });
+
+  it('shares the camera, sends a frame once there is a picture, and Stop ends it', async () => {
+    const { stream, track } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    const video = document.querySelector<HTMLVideoElement>('#showFerniPanel video');
+    expect(video).not.toBeNull();
+    video?.dispatchEvent(new Event('playing'));
+    await settle();
+    const room = conn.room as ReturnType<typeof fakeRoom>;
+    expect(room.sent).toHaveLength(1);
+    expect(room.sent[0]?.options).toMatchObject({
+      topic: 'ferni.vision',
+      attributes: { source: 'camera' },
+      destinationIdentities: ['agent-AJ_1'],
+    });
+    document.querySelector<HTMLButtonElement>('.show-ferni-stop')?.click();
+    expect(track.stop).toHaveBeenCalled();
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+  });
+
+  it('sends nothing while Ferni is not in the room', async () => {
+    const room = fakeRoom();
+    room.remoteParticipants.clear();
+    conn.room = room;
+    const { stream } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    document.querySelector('#showFerniPanel video')?.dispatchEvent(new Event('playing'));
+    await settle();
+    expect(room.sent).toHaveLength(0);
+  });
+
+  it("ends when the browser's own Stop sharing ends the track", async () => {
+    const { stream, track } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    track.dispatchEvent(new Event('ended'));
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+  });
+
+  it('leaves things as they were when camera permission is refused', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+    await ui.startSharing('camera');
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+  });
+});
