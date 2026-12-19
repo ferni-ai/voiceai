@@ -13,7 +13,7 @@
  * Needs: macOS (`say`, `afconvert`), Application Default Credentials for the
  * Firebase project, and the project's public web API key in FIREBASE_WEB_API_KEY.
  *
- *   FIREBASE_WEB_API_KEY=... node scripts/voice-eval/twin-clone-e2e.mjs \
+ *   FIREBASE_WEB_API_KEY=... node scripts/e2e/twin-clone-e2e.mjs \
  *     [--base https://ferni-ui-dev-1031920444452.us-central1.run.app] [--keep]
  *
  * Prints step names, statuses and ids only: never tokens, keys or audio.
