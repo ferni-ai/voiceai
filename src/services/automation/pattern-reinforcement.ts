@@ -21,7 +21,7 @@ const log = createLogger({ module: 'pattern-reinforcement' });
 // Types
 // ============================================================================
 
-export type PatternType =
+type PatternType =
   | 'habit_consistency'
   | 'mood_improvement'
   | 'communication_growth'
@@ -35,14 +35,14 @@ export type PatternType =
   | 'energy_management'
   | 'work_life_balance';
 
-export type ReinforcementMoment =
+type ReinforcementMoment =
   | 'in_conversation' // During active chat
   | 'session_start' // At beginning of next session
   | 'session_end' // At end of session
   | 'proactive_outreach' // Via push/SMS/email
   | 'milestone'; // At specific achievement points
 
-export interface PatternOccurrence {
+interface PatternOccurrence {
   id: string;
   userId: string;
   patternType: PatternType;
@@ -86,7 +86,7 @@ export interface ReinforcementMessage {
   createdAt: string;
 }
 
-export interface ReinforcementTemplate {
+interface ReinforcementTemplate {
   id: string;
   patternType: PatternType;
   status: DetectedPattern['status'];
@@ -120,7 +120,7 @@ const PATTERN_THRESHOLDS = {
 // Reinforcement Templates (Persona-voiced)
 // ============================================================================
 
-export const REINFORCEMENT_TEMPLATES: ReinforcementTemplate[] = [
+const REINFORCEMENT_TEMPLATES: ReinforcementTemplate[] = [
   // Habit Consistency
   {
     id: 'habit_emerging',
@@ -368,7 +368,7 @@ export const REINFORCEMENT_TEMPLATES: ReinforcementTemplate[] = [
 /**
  * Record a pattern occurrence
  */
-export async function recordPatternOccurrence(
+async function recordPatternOccurrence(
   occurrence: Omit<PatternOccurrence, 'id'>
 ): Promise<PatternOccurrence> {
   const db = getFirestoreDb();
@@ -547,7 +547,7 @@ function formatPatternName(patternType: PatternType): string {
 /**
  * Get all detected patterns for a user
  */
-export async function getUserPatterns(userId: string): Promise<DetectedPattern[]> {
+async function getUserPatterns(userId: string): Promise<DetectedPattern[]> {
   const db = getFirestoreDb();
   if (!db) return [];
 
@@ -570,7 +570,7 @@ export async function getUserPatterns(userId: string): Promise<DetectedPattern[]
 /**
  * Get patterns eligible for reinforcement
  */
-export async function getPatternsForReinforcement(userId: string): Promise<DetectedPattern[]> {
+async function getPatternsForReinforcement(userId: string): Promise<DetectedPattern[]> {
   const patterns = await getUserPatterns(userId);
   return patterns.filter((p) => p.reinforcementEligible);
 }
@@ -578,7 +578,7 @@ export async function getPatternsForReinforcement(userId: string): Promise<Detec
 /**
  * Generate a reinforcement message for a pattern
  */
-export function generateReinforcementMessage(
+function generateReinforcementMessage(
   pattern: DetectedPattern,
   context?: Record<string, string>
 ): ReinforcementMessage | null {

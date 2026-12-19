@@ -41,7 +41,7 @@ interface BaseMessage {
 /**
  * Handoff started message
  */
-export interface HandoffStartedMessage extends BaseMessage {
+interface HandoffStartedMessage extends BaseMessage {
   type: 'handoff_started';
   newAgent: string;
   previousAgent: string;
@@ -56,7 +56,7 @@ export interface HandoffStartedMessage extends BaseMessage {
 /**
  * Handoff complete message
  */
-export interface HandoffCompleteMessage extends BaseMessage {
+interface HandoffCompleteMessage extends BaseMessage {
   type: 'handoff_complete';
   newAgent: string;
   previousAgent: string;
@@ -66,7 +66,7 @@ export interface HandoffCompleteMessage extends BaseMessage {
 /**
  * Handoff failed message
  */
-export interface HandoffFailedMessage extends BaseMessage {
+interface HandoffFailedMessage extends BaseMessage {
   type: 'handoff_failed';
   newAgent: string;
   previousAgent?: string;
@@ -76,7 +76,7 @@ export interface HandoffFailedMessage extends BaseMessage {
 /**
  * Handoff acknowledged message
  */
-export interface HandoffAcknowledgedMessage extends BaseMessage {
+interface HandoffAcknowledgedMessage extends BaseMessage {
   type: 'handoff_acknowledged';
   target: string;
   success: boolean;
@@ -86,7 +86,7 @@ export interface HandoffAcknowledgedMessage extends BaseMessage {
 /**
  * Emotion update message
  */
-export interface EmotionMessage extends BaseMessage {
+interface EmotionMessage extends BaseMessage {
   type: 'emotion';
   emotion: string;
   confidence: number;
@@ -96,7 +96,7 @@ export interface EmotionMessage extends BaseMessage {
 /**
  * Mood update message
  */
-export interface MoodMessage extends BaseMessage {
+interface MoodMessage extends BaseMessage {
   type: 'mood';
   state: string;
   energyLevel: number;
@@ -107,7 +107,7 @@ export interface MoodMessage extends BaseMessage {
 /**
  * Celebration message
  */
-export interface CelebrationMessage extends BaseMessage {
+interface CelebrationMessage extends BaseMessage {
   type: 'celebration';
   celebrationType: string;
   effect: 'fireworks' | 'sparkles';
@@ -126,7 +126,7 @@ export interface CelebrationMessage extends BaseMessage {
  * - 'stopped' = Playback stopped
  * - 'idle' = No music loaded
  */
-export interface MusicStateMessage extends BaseMessage {
+interface MusicStateMessage extends BaseMessage {
   type: 'music_state';
   state: 'playing' | 'ducking' | 'fading' | 'changing' | 'paused' | 'stopped' | 'idle';
   track?: {
@@ -162,7 +162,7 @@ export interface EngagementDataMessage extends BaseMessage {
  * The frontend will change the locale WITHOUT reloading, keeping
  * the LiveKit connection alive.
  */
-export interface SetLanguageMessage extends BaseMessage {
+interface SetLanguageMessage extends BaseMessage {
   type: 'set_language';
   language: string;
 }
@@ -189,7 +189,7 @@ export interface GameStateMessage extends BaseMessage {
 /**
  * Game started message - notify frontend to show game board
  */
-export interface GameStartedMessage extends BaseMessage {
+interface GameStartedMessage extends BaseMessage {
   type: 'game_started';
   gameId: string;
   gameType: string;
@@ -199,7 +199,7 @@ export interface GameStartedMessage extends BaseMessage {
 /**
  * Game ended message - notify frontend to hide game board
  */
-export interface GameEndedMessage extends BaseMessage {
+interface GameEndedMessage extends BaseMessage {
   type: 'game_ended';
   gameType: string;
   result?: string;
@@ -211,7 +211,7 @@ export interface GameEndedMessage extends BaseMessage {
  * Part of the AGI-like experience: Ferni shows what action she wants to take
  * and asks for permission. The UI displays a card with approve/reject buttons.
  */
-export interface PendingActionMessage extends BaseMessage {
+interface PendingActionMessage extends BaseMessage {
   type: 'pending_action';
   action: {
     id: string;
@@ -230,7 +230,7 @@ export interface PendingActionMessage extends BaseMessage {
 /**
  * Action resolved message - notify frontend that action was approved/rejected
  */
-export interface ActionResolvedMessage extends BaseMessage {
+interface ActionResolvedMessage extends BaseMessage {
   type: 'action_resolved';
   actionId: string;
   status: 'approved' | 'rejected' | 'expired' | 'executed';

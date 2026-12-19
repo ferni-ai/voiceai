@@ -29,7 +29,7 @@ export interface EntityEmbeddingUpdate {
   timestamp: number;
 }
 
-export interface EntityMentionEvent {
+interface EntityMentionEvent {
   userId: string;
   entityId: string;
   entityName: string;
@@ -53,7 +53,7 @@ export interface EntityTrajectoryLink {
 /**
  * Generate embedding text for an entity
  */
-export function buildEntityEmbeddingText(entity: Entity): string {
+function buildEntityEmbeddingText(entity: Entity): string {
   const parts: string[] = [entity.canonicalName];
 
   // Add aliases
@@ -120,7 +120,7 @@ export function buildEntityEmbeddingText(entity: Entity): string {
 /**
  * Generate embedding for an entity
  */
-export async function generateEntityEmbedding(entity: Entity): Promise<number[]> {
+async function generateEntityEmbedding(entity: Entity): Promise<number[]> {
   const text = buildEntityEmbeddingText(entity);
   const embedding = await embed(text);
 
@@ -135,9 +135,7 @@ export async function generateEntityEmbedding(entity: Entity): Promise<number[]>
 /**
  * Batch generate embeddings for multiple entities
  */
-export async function generateEntityEmbeddingsBatch(
-  entities: Entity[]
-): Promise<Map<string, number[]>> {
+async function generateEntityEmbeddingsBatch(entities: Entity[]): Promise<Map<string, number[]>> {
   const results = new Map<string, number[]>();
 
   // Generate in parallel with concurrency limit
@@ -163,7 +161,7 @@ export async function generateEntityEmbeddingsBatch(
 /**
  * Feed entity mention into trajectory patterns
  */
-export async function feedEntityMentionToTrajectory(
+async function feedEntityMentionToTrajectory(
   userId: string,
   mention: EntityMentionEvent
 ): Promise<void> {
@@ -191,10 +189,7 @@ export async function feedEntityMentionToTrajectory(
 /**
  * Link entity to avoidance pattern if relevant
  */
-export async function checkEntityForAvoidanceLink(
-  userId: string,
-  entity: Entity
-): Promise<boolean> {
+async function checkEntityForAvoidanceLink(userId: string, entity: Entity): Promise<boolean> {
   const { semanticAvoidance } = await import('./semantic-avoidance.js');
 
   // Get entity embedding
@@ -221,7 +216,7 @@ export async function checkEntityForAvoidanceLink(
 /**
  * Record entity involvement in breakthrough
  */
-export async function recordEntityInBreakthrough(
+async function recordEntityInBreakthrough(
   userId: string,
   entityIds: string[],
   breakthroughId: string,
@@ -242,7 +237,7 @@ export async function recordEntityInBreakthrough(
 /**
  * Sync entity changes to domain space
  */
-export async function syncEntityToDomainSpace(userId: string, entity: Entity): Promise<void> {
+async function syncEntityToDomainSpace(userId: string, entity: Entity): Promise<void> {
   const { rippleEmbeddingSpace } = await import('./ripple-embedding-space.js');
 
   const domain = entityTypeToDomain(entity.type);
@@ -270,7 +265,7 @@ export async function syncEntityToDomainSpace(userId: string, entity: Entity): P
 /**
  * Suggest entities that should be created based on predictive patterns
  */
-export async function suggestEntitiesFromPatterns(
+async function suggestEntitiesFromPatterns(
   userId: string
 ): Promise<Array<{ name: string; type: EntityType; reason: string }>> {
   const suggestions: Array<{ name: string; type: EntityType; reason: string }> = [];
@@ -291,7 +286,7 @@ export async function suggestEntitiesFromPatterns(
 /**
  * Update entity salience based on predictive patterns
  */
-export async function updateEntitySalienceFromPatterns(
+async function updateEntitySalienceFromPatterns(
   userId: string,
   entityId: string,
   factor: 'avoidance' | 'breakthrough' | 'trajectory' | 'intervention'
@@ -368,7 +363,7 @@ function parseEmotionalValence(emotionalContext: string): number {
 /**
  * Full sync of all entities to predictive intelligence
  */
-export async function syncAllEntitiesToPredictive(userId: string): Promise<{
+async function syncAllEntitiesToPredictive(userId: string): Promise<{
   entitiesProcessed: number;
   avoidanceLinksFound: number;
   domainUpdates: number;

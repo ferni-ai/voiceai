@@ -37,7 +37,7 @@ export interface Goal {
   updatedAt: Date;
 }
 
-export interface GoalMilestone {
+interface GoalMilestone {
   id: string;
   title: string;
   targetProgress: number; // 0-100
@@ -46,7 +46,7 @@ export interface GoalMilestone {
   celebrationSent: boolean;
 }
 
-export interface Streak {
+interface Streak {
   id: string;
   userId: string;
   habitName: string;
@@ -58,7 +58,7 @@ export interface Streak {
   riskAlertSent: boolean;
 }
 
-export interface HabitCheckIn {
+interface HabitCheckIn {
   userId: string;
   habitName: string;
   completed: boolean;
@@ -242,7 +242,7 @@ function persistStreaks(userId: string): void {
 /**
  * Record a habit check-in and update streak
  */
-export async function recordCheckIn(checkIn: HabitCheckIn): Promise<{
+async function recordCheckIn(checkIn: HabitCheckIn): Promise<{
   streak: Streak;
   celebration?: string;
 }> {
@@ -415,7 +415,7 @@ function getOptimalSendTime(baseTime: Date, prefs: ReturnType<typeof getPreferen
 /**
  * Check for at-risk streaks and send alerts
  */
-export async function checkAtRiskStreaks(): Promise<number> {
+async function checkAtRiskStreaks(): Promise<number> {
   let alertsSent = 0;
   const now = new Date();
 
@@ -527,7 +527,7 @@ export async function createGoal(params: {
 /**
  * Update goal progress and check for milestone celebrations
  */
-export async function updateGoalProgress(
+async function updateGoalProgress(
   userId: string,
   goalId: string,
   newProgress: number
@@ -612,7 +612,7 @@ export async function updateGoalProgress(
 /**
  * Get user's active goals
  */
-export async function getActiveGoals(userId: string): Promise<Goal[]> {
+async function getActiveGoals(userId: string): Promise<Goal[]> {
   // Ensure user data is loaded from persistence
   await ensureUserLoaded(userId);
   const goals = goalStore.get(userId) || [];
@@ -622,7 +622,7 @@ export async function getActiveGoals(userId: string): Promise<Goal[]> {
 /**
  * Check for goals at risk (deadline approaching)
  */
-export async function checkGoalDeadlines(): Promise<number> {
+async function checkGoalDeadlines(): Promise<number> {
   let alertsSent = 0;
   const now = new Date();
 
@@ -678,7 +678,7 @@ function getDeadlineMessage(goal: Goal, daysLeft: number): string {
 /**
  * Check for users who haven't engaged and send nudges
  */
-export async function sendMissedCheckInNudges(maxDaysSinceContact = 3): Promise<number> {
+async function sendMissedCheckInNudges(maxDaysSinceContact = 3): Promise<number> {
   let nudgesSent = 0;
 
   try {
@@ -790,7 +790,7 @@ const GOAL_MONITORING_INTERVAL = 'goal-outreach-monitoring';
 /**
  * Start the goal monitoring background job
  */
-export function startGoalMonitoring(intervalMs: number = 60 * 60 * 1000): void {
+function startGoalMonitoring(intervalMs: number = 60 * 60 * 1000): void {
   if (hasInterval(GOAL_MONITORING_INTERVAL)) {
     getLogger().warn('Goal monitoring already running');
     return;
@@ -821,7 +821,7 @@ export function startGoalMonitoring(intervalMs: number = 60 * 60 * 1000): void {
 /**
  * Stop the goal monitoring background job
  */
-export function stopGoalMonitoring(): void {
+function stopGoalMonitoring(): void {
   clearNamedInterval(GOAL_MONITORING_INTERVAL);
   getLogger().info('Goal monitoring stopped');
 }

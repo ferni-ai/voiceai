@@ -84,7 +84,7 @@ const RESPOND_FAST_INDICATORS = [
 /**
  * Record a response timing outcome.
  */
-export async function recordResponseTiming(
+async function recordResponseTiming(
   userId: string,
   record: Omit<StrategicSilenceRecord, 'id' | 'recordedAt'>
 ): Promise<StrategicSilenceRecord> {
@@ -127,7 +127,7 @@ export async function recordResponseTiming(
 /**
  * Get response timing history with a contact.
  */
-export async function getTimingHistory(
+async function getTimingHistory(
   userId: string,
   contactName: string
 ): Promise<StrategicSilenceRecord[]> {
@@ -154,7 +154,7 @@ export async function getTimingHistory(
 /**
  * Get all timing records.
  */
-export async function getAllTimingRecords(userId: string): Promise<StrategicSilenceRecord[]> {
+async function getAllTimingRecords(userId: string): Promise<StrategicSilenceRecord[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -181,7 +181,7 @@ export async function getAllTimingRecords(userId: string): Promise<StrategicSile
 /**
  * Analyze response timing patterns for a contact.
  */
-export async function analyzeTimingPatterns(
+async function analyzeTimingPatterns(
   userId: string,
   contactName: string
 ): Promise<ResponseTimingPattern | null> {
@@ -243,7 +243,7 @@ export async function analyzeTimingPatterns(
 /**
  * Get real-time recommendation for a situation.
  */
-export async function getTimingRecommendation(
+async function getTimingRecommendation(
   userId: string,
   situation: string,
   contactName?: string
@@ -352,7 +352,7 @@ const heldMessages = new Map<string, HeldMessage>();
 /**
  * Hold a message for later review.
  */
-export function holdMessage(
+function holdMessage(
   userId: string,
   contactName: string,
   message: string,
@@ -380,7 +380,7 @@ export function holdMessage(
 /**
  * Check if any held messages are ready for review.
  */
-export function getReadyMessages(userId: string): HeldMessage[] {
+function getReadyMessages(userId: string): HeldMessage[] {
   const now = Date.now();
   const ready: HeldMessage[] = [];
 
@@ -396,7 +396,7 @@ export function getReadyMessages(userId: string): HeldMessage[] {
 /**
  * Release a held message (user reviewed and wants to send).
  */
-export function releaseMessage(messageId: string): boolean {
+function releaseMessage(messageId: string): boolean {
   const held = heldMessages.get(messageId);
   if (held && held.status === 'held') {
     held.status = 'released';
@@ -408,7 +408,7 @@ export function releaseMessage(messageId: string): boolean {
 /**
  * Discard a held message (user changed their mind).
  */
-export function discardMessage(messageId: string): boolean {
+function discardMessage(messageId: string): boolean {
   const held = heldMessages.get(messageId);
   if (held && held.status === 'held') {
     held.status = 'discarded';
@@ -493,7 +493,7 @@ export async function buildSilenceContext(userId: string): Promise<string> {
 /**
  * Generate cooling-off period prompts.
  */
-export function generateCoolingPrompt(contactName: string, situation: string): string {
+function generateCoolingPrompt(contactName: string, situation: string): string {
   const prompts = [
     `Before you send this to ${contactName} - how do you think you'll feel about this message tomorrow morning?`,
     `I can hold this message for you. If you still want to send it in 24 hours, I'll remind you. Sound good?`,

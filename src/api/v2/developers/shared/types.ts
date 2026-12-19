@@ -47,7 +47,7 @@ import type {
 
 // JSON Schema type (simplified from json-schema package)
 // Using inline type to avoid dependency issues
-export interface JSONSchema {
+interface JSONSchema {
   type?: string | string[];
   properties?: Record<string, JSONSchema>;
   required?: string[];
@@ -143,7 +143,7 @@ export interface MCPServerTestResult {
 // ============================================================================
 
 /** Tool execution type */
-export type ToolExecutionType = 'webhook' | 'mcp' | 'prompt';
+type ToolExecutionType = 'webhook' | 'mcp' | 'prompt';
 
 /** Developer-registered custom tool */
 export interface DeveloperTool extends BaseEntity {
@@ -172,7 +172,7 @@ export interface DeveloperTool extends BaseEntity {
 }
 
 /** Tool execution configuration */
-export interface ToolConfig {
+interface ToolConfig {
   // For webhook
   url?: string;
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -255,7 +255,7 @@ export interface UpdateWebhookInput {
 // ============================================================================
 
 /** Activity status */
-export type ActivityStatus = 'started' | 'completed' | 'failed';
+type ActivityStatus = 'started' | 'completed' | 'failed';
 
 /** Developer activity tracking */
 export interface DeveloperActivity extends BaseEntity {
@@ -306,10 +306,10 @@ export interface ActivityStats {
 // ============================================================================
 
 /** Workflow trigger types */
-export type WorkflowTriggerType = 'voice_command' | 'tool_call' | 'schedule' | 'event' | 'api';
+type WorkflowTriggerType = 'voice_command' | 'tool_call' | 'schedule' | 'event' | 'api';
 
 /** Workflow node types */
-export type WorkflowNodeType =
+type WorkflowNodeType =
   | 'start'
   | 'end'
   | 'mcp_call'
@@ -324,7 +324,7 @@ export type WorkflowNodeType =
   | 'sub_workflow';
 
 /** Workflow execution status */
-export type WorkflowExecutionStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+type WorkflowExecutionStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 /** Workflow trigger configuration */
 export interface WorkflowTrigger {
@@ -338,7 +338,7 @@ export interface WorkflowTrigger {
 }
 
 /** Workflow node */
-export interface WorkflowNode {
+interface WorkflowNode {
   id: string;
   name: string;
   type: WorkflowNodeType;
@@ -347,7 +347,7 @@ export interface WorkflowNode {
 }
 
 /** Node configuration */
-export interface NodeConfig {
+interface NodeConfig {
   // For mcp_call
   serverId?: string;
   toolName?: string;
@@ -382,7 +382,7 @@ export interface NodeConfig {
 }
 
 /** Workflow edge connecting nodes */
-export interface WorkflowEdge {
+interface WorkflowEdge {
   id: string;
   sourceId: string;
   targetId: string;
@@ -391,7 +391,7 @@ export interface WorkflowEdge {
 }
 
 /** Retry policy for workflows */
-export interface WorkflowRetryPolicy {
+interface WorkflowRetryPolicy {
   maxAttempts: number;
   backoffMs: number;
   backoffMultiplier: number;

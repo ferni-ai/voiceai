@@ -23,7 +23,7 @@ const log = createLogger({ module: 'CrossDomainSynthesis' });
 // Types
 // ============================================================================
 
-export interface LifeDomain {
+interface LifeDomain {
   name: DomainName;
   currentScore: number; // 0-100
   trend: 'improving' | 'stable' | 'declining';
@@ -32,10 +32,10 @@ export interface LifeDomain {
   recentChanges: DomainChange[];
 }
 
-export type DomainName =
+type DomainName =
   'health' | 'career' | 'relationships' | 'finances' | 'personal_growth' | 'emotional_wellbeing';
 
-export interface DomainMetric {
+interface DomainMetric {
   name: string;
   value: number;
   unit?: string;
@@ -43,14 +43,14 @@ export interface DomainMetric {
   significance: 'high' | 'medium' | 'low';
 }
 
-export interface DomainChange {
+interface DomainChange {
   date: string;
   description: string;
   impact: number; // -10 to 10
   source: string; // What detected this change
 }
 
-export interface CrossDomainConnection {
+interface CrossDomainConnection {
   fromDomain: DomainName;
   toDomain: DomainName;
   connectionType: ConnectionType;
@@ -60,14 +60,14 @@ export interface CrossDomainConnection {
   recommendation?: string;
 }
 
-export type ConnectionType =
+type ConnectionType =
   | 'causal' // A causes B
   | 'correlational' // A and B move together
   | 'enabling' // A enables B to improve
   | 'blocking' // A blocks B from improving
   | 'competing'; // A and B compete for resources;
 
-export interface CascadeEffect {
+interface CascadeEffect {
   trigger: {
     domain: DomainName;
     change: string;
@@ -109,7 +109,7 @@ export interface LifeSynthesis {
   opportunities: OpportunityWindow[];
 }
 
-export interface SynthesisInsight {
+interface SynthesisInsight {
   id: string;
   title: string;
   description: string;
@@ -122,7 +122,7 @@ export interface SynthesisInsight {
   ferniInsight: string; // What Ferni sees that humans can't
 }
 
-export interface UnifiedRecommendation {
+interface UnifiedRecommendation {
   id: string;
   title: string;
   description: string;
@@ -137,7 +137,7 @@ export interface UnifiedRecommendation {
   reasoning: string;
 }
 
-export interface RiskAlert {
+interface RiskAlert {
   id: string;
   title: string;
   description: string;
@@ -149,7 +149,7 @@ export interface RiskAlert {
   timeToImpact?: string;
 }
 
-export interface OpportunityWindow {
+interface OpportunityWindow {
   id: string;
   title: string;
   description: string;

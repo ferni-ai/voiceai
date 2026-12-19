@@ -28,11 +28,11 @@ const log = getLogger().child({ module: 'persona-affinity' });
 // TYPES
 // ============================================================================
 
-export interface PersonaAffinity extends PersonaAffinityEntity {
+interface PersonaAffinity extends PersonaAffinityEntity {
   id: string;
 }
 
-export interface PersonaRecommendation {
+interface PersonaRecommendation {
   personaId: string;
   personaName: string;
   score: number;
@@ -69,7 +69,7 @@ const PERSONA_DOMAINS: Record<string, string[]> = {
 /**
  * Update persona affinity after a session
  */
-export async function updateAffinityAfterSession(
+async function updateAffinityAfterSession(
   userId: string,
   sessionData: {
     personaId: string;
@@ -184,7 +184,7 @@ export async function updateAffinityAfterSession(
 /**
  * Get all persona affinities for a user
  */
-export async function getAllAffinities(userId: string): Promise<PersonaAffinity[]> {
+async function getAllAffinities(userId: string): Promise<PersonaAffinity[]> {
   try {
     const db = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     const snapshot = await db
@@ -205,10 +205,7 @@ export async function getAllAffinities(userId: string): Promise<PersonaAffinity[
 /**
  * Get affinity for a specific persona
  */
-export async function getAffinity(
-  userId: string,
-  personaId: string
-): Promise<PersonaAffinity | null> {
+async function getAffinity(userId: string, personaId: string): Promise<PersonaAffinity | null> {
   try {
     const db = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     const doc = await db.doc(`bogle_users/${userId}/persona_affinities/${personaId}`).get();
@@ -227,7 +224,7 @@ export async function getAffinity(
 /**
  * Record a successful handoff
  */
-export async function recordHandoff(
+async function recordHandoff(
   userId: string,
   handoff: {
     fromPersona: string;
@@ -285,7 +282,7 @@ export async function recordHandoff(
 /**
  * Get handoff preferences
  */
-export async function getHandoffPreferences(
+async function getHandoffPreferences(
   userId: string
 ): Promise<Array<HandoffPreferenceEntity & { id: string }>> {
   try {
@@ -312,7 +309,7 @@ export async function getHandoffPreferences(
  * read those docs (only the TTL sweep pruned them), so that write and its reader
  * are gone (memory v2 C5a).
  */
-export async function recordInteraction(
+async function recordInteraction(
   userId: string,
   interaction: Omit<PersonaInteractionHistoryEntity, 'date'>
 ): Promise<void> {
@@ -335,7 +332,7 @@ export async function recordInteraction(
 /**
  * Recommend the best persona for a given topic/context
  */
-export async function recommendPersona(
+async function recommendPersona(
   userId: string,
   context: {
     topic?: string;
@@ -457,7 +454,7 @@ export async function recommendPersona(
 /**
  * Should we suggest a handoff?
  */
-export async function shouldSuggestHandoff(
+async function shouldSuggestHandoff(
   userId: string,
   currentPersona: string,
   topics: string[]

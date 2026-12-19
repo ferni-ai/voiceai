@@ -147,7 +147,7 @@ function getState(sessionId: string): FeedbackTriggerState {
 /**
  * Clear state for a session (call on disconnect).
  */
-export function clearFeedbackState(sessionId: string): void {
+function clearFeedbackState(sessionId: string): void {
   sessionStates.delete(sessionId);
   clearTopicHistory(sessionId);
   log.debug({ sessionId }, 'Cleared feedback trigger state');
@@ -160,7 +160,7 @@ export function clearFeedbackState(sessionId: string): void {
 /**
  * Update state when agent starts speaking.
  */
-export function onAgentStartSpeaking(sessionId: string): void {
+function onAgentStartSpeaking(sessionId: string): void {
   const state = getState(sessionId);
   state.agentSpeaking = true;
 }
@@ -168,7 +168,7 @@ export function onAgentStartSpeaking(sessionId: string): void {
 /**
  * Update state when agent finishes speaking.
  */
-export function onAgentFinishedSpeaking(sessionId: string, message: string): void {
+function onAgentFinishedSpeaking(sessionId: string, message: string): void {
   const state = getState(sessionId);
   state.agentSpeaking = false;
   state.agentStoppedAt = Date.now();
@@ -179,7 +179,7 @@ export function onAgentFinishedSpeaking(sessionId: string, message: string): voi
 /**
  * Update state when user speaks.
  */
-export function onUserMessage(sessionId: string, message: string): void {
+function onUserMessage(sessionId: string, message: string): void {
   const state = getState(sessionId);
   state.lastUserMessage = message;
 }
@@ -188,7 +188,7 @@ export function onUserMessage(sessionId: string, message: string): void {
  * Update current topic and detect transitions.
  * Returns true if this was a topic transition (good moment for feedback).
  */
-export function onTopicChange(sessionId: string, topic: string): boolean {
+function onTopicChange(sessionId: string, topic: string): boolean {
   const state = getState(sessionId);
   const wasTransition = isTopicTransition(sessionId, topic);
   state.currentTopic = topic;
@@ -198,10 +198,7 @@ export function onTopicChange(sessionId: string, topic: string): boolean {
 /**
  * Update emotional tone.
  */
-export function onEmotionalToneChange(
-  sessionId: string,
-  tone: FeedbackContext['emotionalTone']
-): void {
+function onEmotionalToneChange(sessionId: string, tone: FeedbackContext['emotionalTone']): void {
   const state = getState(sessionId);
   state.emotionalTone = tone;
 }
@@ -214,7 +211,7 @@ export function onEmotionalToneChange(
  * Check if we should trigger a feedback prompt.
  * Called during natural pauses after agent speech.
  */
-export function shouldTriggerFeedback(
+function shouldTriggerFeedback(
   sessionId: string,
   pauseDurationMs: number,
   config: Partial<FeedbackTriggerConfig> = {}
@@ -299,7 +296,7 @@ function isInsightMoment(message: string): boolean {
  * Check if we should trigger feedback due to a topic transition.
  * This is called separately from the pause-based trigger.
  */
-export function shouldTriggerOnTopicTransition(
+function shouldTriggerOnTopicTransition(
   sessionId: string,
   newTopic: string,
   config: Partial<FeedbackTriggerConfig> = {}
@@ -363,14 +360,14 @@ export function shouldTriggerOnTopicTransition(
 /**
  * Send data message function type
  */
-export type SendDataMessageFn = (type: string, payload: Record<string, unknown>) => Promise<void>;
+type SendDataMessageFn = (type: string, payload: Record<string, unknown>) => Promise<void>;
 
 /**
  * Execute a feedback trigger - creates record and sends event to frontend.
  *
  * @returns The feedback ID if successful, null otherwise
  */
-export async function triggerFeedback(
+async function triggerFeedback(
   sessionId: string,
   userId: string,
   personaId: string,
@@ -439,7 +436,7 @@ export async function triggerFeedback(
  *
  * @returns The feedback ID if triggered, null otherwise
  */
-export async function checkAndTriggerFeedback(
+async function checkAndTriggerFeedback(
   sessionId: string,
   userId: string,
   personaId: string,

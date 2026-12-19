@@ -20,7 +20,7 @@ import type { ReasoningStyle } from '../../personas/index.js';
 // TYPES
 // ============================================================================
 
-export type CognitiveBroadcastEventType =
+type CognitiveBroadcastEventType =
   | 'cognitive_mode'
   | 'user_style'
   | 'voice_emotion'
@@ -32,7 +32,7 @@ export type CognitiveBroadcastEventType =
   | 'session_start'
   | 'session_end';
 
-export interface CognitiveModeEvent {
+interface CognitiveModeEvent {
   type: 'cognitive_mode';
   personaId: string;
   mode: ReasoningStyle;
@@ -40,7 +40,7 @@ export interface CognitiveModeEvent {
   timestamp: Date;
 }
 
-export interface UserStyleEvent {
+interface UserStyleEvent {
   type: 'user_style';
   userId: string;
   style: ReasoningStyle;
@@ -49,7 +49,7 @@ export interface UserStyleEvent {
   timestamp: Date;
 }
 
-export interface VoiceEmotionEvent {
+interface VoiceEmotionEvent {
   type: 'voice_emotion';
   userId: string;
   emotion: string;
@@ -58,7 +58,7 @@ export interface VoiceEmotionEvent {
   timestamp: Date;
 }
 
-export interface ConfidenceEvent {
+interface ConfidenceEvent {
   type: 'confidence';
   personaId: string;
   level: number;
@@ -66,7 +66,7 @@ export interface ConfidenceEvent {
   timestamp: Date;
 }
 
-export interface ApproachHistoryEvent {
+interface ApproachHistoryEvent {
   type: 'approach_history';
   personaId: string;
   approach: ReasoningStyle;
@@ -75,7 +75,7 @@ export interface ApproachHistoryEvent {
   timestamp: Date;
 }
 
-export interface QuirkActivatedEvent {
+interface QuirkActivatedEvent {
   type: 'quirk_activated';
   personaId: string;
   quirkName: string;
@@ -84,7 +84,7 @@ export interface QuirkActivatedEvent {
   timestamp: Date;
 }
 
-export interface InsightGeneratedEvent {
+interface InsightGeneratedEvent {
   type: 'insight_generated';
   personaId: string;
   insightType: string;
@@ -93,7 +93,7 @@ export interface InsightGeneratedEvent {
   timestamp: Date;
 }
 
-export interface MetricsEvent {
+interface MetricsEvent {
   type: 'metrics';
   avgTotalOverhead: number;
   p95TotalOverhead: number;
@@ -104,7 +104,7 @@ export interface MetricsEvent {
   timestamp: Date;
 }
 
-export interface SessionStartEvent {
+interface SessionStartEvent {
   type: 'session_start';
   userId: string;
   personaId: string;
@@ -113,7 +113,7 @@ export interface SessionStartEvent {
   timestamp: Date;
 }
 
-export interface SessionEndEvent {
+interface SessionEndEvent {
   type: 'session_end';
   userId: string;
   personaId: string;
@@ -254,7 +254,7 @@ export const cognitiveBroadcast = new CognitiveBroadcastService();
 /**
  * Broadcast performance metrics
  */
-export function broadcastMetrics(metrics: Omit<MetricsEvent, 'type' | 'timestamp'>): void {
+function broadcastMetrics(metrics: Omit<MetricsEvent, 'type' | 'timestamp'>): void {
   cognitiveBroadcast.broadcast({
     type: 'metrics',
     ...metrics,

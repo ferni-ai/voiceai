@@ -13,7 +13,7 @@
  * Distress level thresholds for triggering different task behaviors.
  * Scale: 0.0 (calm) to 1.0 (extreme distress)
  */
-export const DISTRESS_THRESHOLDS = {
+const DISTRESS_THRESHOLDS = {
   /** Minimal distress - user is slightly uncomfortable */
   MINIMAL: 0.3,
   /** Low distress - noticeable discomfort, worth monitoring */
@@ -32,16 +32,16 @@ export const DISTRESS_THRESHOLDS = {
  * Emotion improvement threshold - how much distress must decrease
  * before considering it "improved"
  */
-export const DISTRESS_IMPROVEMENT_THRESHOLD = 0.2;
+const DISTRESS_IMPROVEMENT_THRESHOLD = 0.2;
 
 /** Default emotion threshold for IntelligentTask support mode */
-export const DEFAULT_EMOTION_THRESHOLD = 0.5;
+const DEFAULT_EMOTION_THRESHOLD = 0.5;
 
 /** More sensitive threshold for support-focused tasks */
-export const SENSITIVE_EMOTION_THRESHOLD = 0.4;
+const SENSITIVE_EMOTION_THRESHOLD = 0.4;
 
 /** Very sensitive threshold for crisis detection */
-export const CRISIS_EMOTION_THRESHOLD = 0.3;
+const CRISIS_EMOTION_THRESHOLD = 0.3;
 
 // ============================================================================
 // TASK PRIORITIES
@@ -50,7 +50,7 @@ export const CRISIS_EMOTION_THRESHOLD = 0.3;
 /**
  * Task priority levels (1-10 scale, higher = more important)
  */
-export const TASK_PRIORITIES = {
+const TASK_PRIORITIES = {
   /** Background monitoring tasks */
   BACKGROUND: 1,
   /** Domain-specific educational content */
@@ -96,7 +96,7 @@ export const TASK_PRIORITIES = {
 /**
  * Default turn counts for task completion
  */
-export const TASK_TURN_COUNTS = {
+const TASK_TURN_COUNTS = {
   /** Single-turn micro tasks */
   MICRO: 1,
   /** Brief exchanges */
@@ -114,7 +114,7 @@ export const TASK_TURN_COUNTS = {
 // ============================================================================
 
 /** Primary emotions that tasks can respond to */
-export const EMOTIONS = {
+const EMOTIONS = {
   SADNESS: 'sadness',
   FEAR: 'fear',
   ANGER: 'anger',
@@ -127,14 +127,14 @@ export const EMOTIONS = {
 } as const;
 
 /** Emotion valence categories */
-export const VALENCE = {
+const VALENCE = {
   POSITIVE: 'positive',
   NEGATIVE: 'negative',
   NEUTRAL: 'neutral',
 } as const;
 
 /** User intents that tasks can respond to */
-export const INTENTS = {
+const INTENTS = {
   SEEKING_ADVICE: 'seeking_advice',
   ASKING_QUESTION: 'asking_question',
   REQUESTING_INFO: 'requesting_info',

@@ -28,9 +28,9 @@ const log = createLogger({ module: 'LearningStyle' });
 
 export type ProcessingStyle = 'analytical' | 'intuitive' | 'balanced';
 export type PacingStyle = 'fast' | 'moderate' | 'slow' | 'adaptive';
-export type StructureStyle = 'detailed' | 'big_picture' | 'flexible';
-export type ExampleStyle = 'concrete' | 'abstract' | 'metaphorical' | 'mixed';
-export type ValidationStyle = 'direct' | 'exploratory' | 'supportive';
+type StructureStyle = 'detailed' | 'big_picture' | 'flexible';
+type ExampleStyle = 'concrete' | 'abstract' | 'metaphorical' | 'mixed';
+type ValidationStyle = 'direct' | 'exploratory' | 'supportive';
 
 export interface LearningProfile {
   userId: string;
@@ -52,7 +52,7 @@ export interface LearningProfile {
   lastUpdated: Date;
 }
 
-export interface ProcessingDimension {
+interface ProcessingDimension {
   style: ProcessingStyle;
   indicators: {
     asksForData: number;
@@ -63,7 +63,7 @@ export interface ProcessingDimension {
   confidence: number;
 }
 
-export interface PacingDimension {
+interface PacingDimension {
   style: PacingStyle;
   avgResponseTime: number; // seconds before they respond
   prefersBreaks: boolean;
@@ -71,7 +71,7 @@ export interface PacingDimension {
   confidence: number;
 }
 
-export interface StructureDimension {
+interface StructureDimension {
   style: StructureStyle;
   prefersSteps: boolean;
   prefersOverview: boolean;
@@ -79,13 +79,13 @@ export interface StructureDimension {
   confidence: number;
 }
 
-export interface ExampleDimension {
+interface ExampleDimension {
   style: ExampleStyle;
   respondsBestTo: Array<'stories' | 'data' | 'metaphors' | 'analogies' | 'real_examples'>;
   confidence: number;
 }
 
-export interface ValidationDimension {
+interface ValidationDimension {
   style: ValidationStyle;
   needsReassurance: number; // 0-1
   prefersChallenge: number; // 0-1
@@ -93,7 +93,7 @@ export interface ValidationDimension {
   confidence: number;
 }
 
-export interface LearningPattern {
+interface LearningPattern {
   id: string;
   pattern: string;
   observation: string;
@@ -101,7 +101,7 @@ export interface LearningPattern {
   detectedAt: Date;
 }
 
-export interface AdaptationRecord {
+interface AdaptationRecord {
   timestamp: Date;
   adaptation: string;
   reception: 'positive' | 'neutral' | 'negative';
@@ -124,7 +124,7 @@ export interface DeliveryGuidance {
   avoidances: string[];
 }
 
-export interface DeliveryFormat {
+interface DeliveryFormat {
   useSteps: boolean;
   useBullets: boolean;
   useMetaphors: boolean;

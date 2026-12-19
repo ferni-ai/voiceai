@@ -78,26 +78,26 @@ export interface GrowthInsights {
   growthScore: number; // 0-100
 }
 
-export interface GrowthArea {
+interface GrowthArea {
   area: string;
   progress: 'significant' | 'steady' | 'emerging' | 'maintained';
   evidence: string;
 }
 
-export interface Breakthrough {
+interface Breakthrough {
   description: string;
   date: Date;
   significance: string;
 }
 
-export interface ThemeInsights {
+interface ThemeInsights {
   topThemes: Theme[];
   emergingThemes: string[];
   resolvedThemes: string[];
   recurringPatterns: string[];
 }
 
-export interface Theme {
+interface Theme {
   name: string;
   frequency: number;
   trend: 'increasing' | 'stable' | 'decreasing';
@@ -112,33 +112,33 @@ export interface WinsInsights {
   celebrationMoments: string[];
 }
 
-export interface ChallengeInsights {
+interface ChallengeInsights {
   mainChallenges: string[];
   progressOnChallenges: ChallengeProgress[];
   supportProvided: string[];
 }
 
-export interface ChallengeProgress {
+interface ChallengeProgress {
   challenge: string;
   status: 'improving' | 'working_on' | 'persistent';
   insight: string;
 }
 
-export interface RelationshipInsights {
+interface RelationshipInsights {
   trustLevel: 'new' | 'building' | 'established' | 'deep' | 'flourishing';
   trustChange: 'grew' | 'maintained' | 'tested';
   connectionMoments: string[];
   sharedHistory: string[];
 }
 
-export interface LookingAhead {
+interface LookingAhead {
   focusAreas: string[];
   upcomingEvents: string[];
   intentions: string[];
   encouragement: string;
 }
 
-export interface ReportData {
+interface ReportData {
   sessions: SessionData[];
   emotions: EmotionData[];
   topics: TopicData[];
@@ -159,7 +159,7 @@ export interface EmotionData {
   intensity: number;
 }
 
-export interface TopicData {
+interface TopicData {
   topic: string;
   frequency: number;
   sentiment: 'positive' | 'neutral' | 'negative';

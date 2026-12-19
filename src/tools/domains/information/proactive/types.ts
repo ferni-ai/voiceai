@@ -71,7 +71,7 @@ export interface ProactiveAlert {
 /**
  * An action the user can take in response to an alert
  */
-export interface AlertAction {
+interface AlertAction {
   /** Action identifier */
   id: string;
 
@@ -106,7 +106,7 @@ export interface AlertTrigger {
   enabled: boolean;
 }
 
-export type TriggerType =
+type TriggerType =
   | 'weather_change'
   | 'weather_calendar_conflict'
   | 'traffic_spike'
@@ -119,7 +119,7 @@ export type TriggerType =
   | 'birthday_reminder'
   | 'calendar_reminder';
 
-export type TriggerParams =
+type TriggerParams =
   | WeatherTriggerParams
   | TrafficTriggerParams
   | EnvironmentalTriggerParams
@@ -127,7 +127,7 @@ export type TriggerParams =
   | SportsTriggerParams
   | RelationshipTriggerParams;
 
-export interface WeatherTriggerParams {
+interface WeatherTriggerParams {
   type: 'weather_change' | 'weather_calendar_conflict';
   /** Threshold for significant temperature change (°F) */
   tempChangeThreshold?: number;
@@ -137,7 +137,7 @@ export interface WeatherTriggerParams {
   severeWeatherAlert?: boolean;
 }
 
-export interface TrafficTriggerParams {
+interface TrafficTriggerParams {
   type: 'traffic_spike' | 'commute_alert';
   /** Threshold for traffic delay (minutes) */
   delayThreshold?: number;
@@ -145,7 +145,7 @@ export interface TrafficTriggerParams {
   alertLeadTime?: number;
 }
 
-export interface EnvironmentalTriggerParams {
+interface EnvironmentalTriggerParams {
   type: 'air_quality_threshold' | 'pollen_threshold' | 'uv_threshold';
   /** AQI threshold for alert */
   aqiThreshold?: number;
@@ -159,7 +159,7 @@ export interface EnvironmentalTriggerParams {
   userHasRespiratoryConditions?: boolean;
 }
 
-export interface FinanceTriggerParams {
+interface FinanceTriggerParams {
   type: 'stock_movement';
   /** Percentage change to trigger alert */
   percentageThreshold: number;
@@ -167,7 +167,7 @@ export interface FinanceTriggerParams {
   direction: 'up' | 'down' | 'both';
 }
 
-export interface SportsTriggerParams {
+interface SportsTriggerParams {
   type: 'game_day';
   /** Alert before game (hours) */
   alertBeforeGame: number;
@@ -175,7 +175,7 @@ export interface SportsTriggerParams {
   inGameUpdates: boolean;
 }
 
-export interface RelationshipTriggerParams {
+interface RelationshipTriggerParams {
   type: 'birthday_reminder';
   /** Days before to remind */
   daysBeforeReminder: number;

@@ -35,7 +35,7 @@ export interface SystemMetrics {
   };
 }
 
-export interface AlertConfig {
+interface AlertConfig {
   id: string;
   name: string;
   metric: string;
@@ -72,11 +72,7 @@ const MAX_METRICS_HISTORY = 1000;
 /**
  * Record a metric value
  */
-export function recordMetric(
-  name: string,
-  value: number,
-  labels: Record<string, string> = {}
-): void {
+function recordMetric(name: string, value: number, labels: Record<string, string> = {}): void {
   const point: MetricPoint = {
     timestamp: new Date(),
     value,
@@ -94,7 +90,7 @@ export function recordMetric(
 /**
  * Record a system call (for tracking usage and latency)
  */
-export function recordSystemCall(
+function recordSystemCall(
   systemId: string,
   latencyMs: number,
   success: boolean,
@@ -130,7 +126,7 @@ export function recordSystemCall(
 /**
  * Timing wrapper for system calls
  */
-export async function withMonitoring<T>(systemId: string, fn: () => Promise<T>): Promise<T> {
+async function withMonitoring<T>(systemId: string, fn: () => Promise<T>): Promise<T> {
   const start = Date.now();
   let success = true;
   let error: Error | undefined;
@@ -150,7 +146,7 @@ export async function withMonitoring<T>(systemId: string, fn: () => Promise<T>):
 /**
  * Sync version of timing wrapper
  */
-export function withMonitoringSync<T>(systemId: string, fn: () => T): T {
+function withMonitoringSync<T>(systemId: string, fn: () => T): T {
   const start = Date.now();
   let success = true;
   let error: Error | undefined;
@@ -174,7 +170,7 @@ export function withMonitoringSync<T>(systemId: string, fn: () => T): T {
 /**
  * Get metrics for a specific system
  */
-export function getSystemMetrics(systemId: string): SystemMetrics | null {
+function getSystemMetrics(systemId: string): SystemMetrics | null {
   return systemMetrics.get(systemId) || null;
 }
 
@@ -194,7 +190,7 @@ export function getAllSystemMetrics(): Record<string, SystemMetrics> {
 /**
  * Get error rate for a system
  */
-export function getErrorRate(systemId: string): number {
+function getErrorRate(systemId: string): number {
   const metrics = systemMetrics.get(systemId);
 
   if (!metrics || metrics.calls === 0) {
@@ -207,7 +203,7 @@ export function getErrorRate(systemId: string): number {
 /**
  * Get average latency for a system
  */
-export function getAverageLatency(systemId: string): number {
+function getAverageLatency(systemId: string): number {
   const metrics = systemMetrics.get(systemId);
 
   if (!metrics || metrics.calls === 0) {
@@ -477,7 +473,7 @@ export function getDashboardData(): DashboardData {
 /**
  * Reset all metrics (for testing)
  */
-export function resetMetrics(): void {
+function resetMetrics(): void {
   systemMetrics.clear();
   recentMetrics.length = 0;
   activeAlerts.length = 0;
