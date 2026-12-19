@@ -26,6 +26,7 @@ import {
 } from '../../../services/vibe/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
+import { handleFrontierEpistemicRoutes } from './frontier-epistemic.js';
 
 const log = createLogger({ module: 'vibe-routes' });
 
@@ -138,6 +139,8 @@ export async function handleVibeRoutes(
     sendError(res, 401, 'Authentication required');
     return true;
   }
+
+  if (await handleFrontierEpistemicRoutes(req, res, pathname)) return true;
 
   // ============================================================================
   // GET /api/vibe/state - Get current vibe state

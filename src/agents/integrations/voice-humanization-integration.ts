@@ -29,8 +29,8 @@ import {
 
 // Re-export VoiceContext for external use
 export type { VoiceContext };
-import type { EmotionalArcTracker, EmotionalArc } from '../../conversation/emotional-arc.js';
-import type { EnhancedTurnPrediction } from '../../speech/prosody-turn-bridge.js';
+import type { EmotionalArcTracker, EmotionalArc } from '../../conversation/index.js';
+import type { EnhancedTurnPrediction } from '../../speech/index.js';
 
 const log = getLogger().child({ module: 'VoiceHumanizationIntegration' });
 

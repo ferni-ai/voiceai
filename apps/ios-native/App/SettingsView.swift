@@ -14,9 +14,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if PlayArcadeFlag.isOn() {
+                    Section {
+                        NavigationLink("Play & rituals") { PlayArcadeView(onDismissSheet: { dismiss() }) }
+                    }
+                }
                 Section {
                     NavigationLink("Your team") { TeamScreen(team: model.team) { dismiss() } }
                     NavigationLink("What Ferni remembers") { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
+                    if model.sensorConsent.isHubAvailable {
+                        NavigationLink("Device sharing") { SensorPackSettingsView(store: model.sensorConsent) }
+                    }
                     SoundsToggle()
                 }
                 AccountSection(account: model.account, signOut: model.signOut, signingIn: $signingIn)
@@ -196,6 +204,9 @@ struct HelpView: View {
             Section {
                 Link(destination: URL(string: "tel:988")!) { Label("Call 988", systemImage: "phone") }
                 Link(destination: URL(string: "sms:988")!) { Label("Text 988", systemImage: "message") }
+                Link(destination: URL(string: "https://988lifeline.org/chat/")!) {
+                    Label("Chat with 988 online", systemImage: "bubble.left.and.bubble.right")
+                }
             } header: {
                 SettingsHeader("Suicide & Crisis Lifeline (US)")
             } footer: {

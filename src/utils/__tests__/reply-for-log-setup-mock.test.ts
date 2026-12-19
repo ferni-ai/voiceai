@@ -42,6 +42,14 @@ describe('the setup mock of safe-logger', () => {
     expect(isFullLoggingEnabled()).toBe(true);
   });
 
+  it('carries the real lengthsOf: lengths, never the words (routine logs import it here)', async () => {
+    vi.stubEnv('FIRESTORE_DATABASE', 'ferni-dev');
+    const { lengthsOf } = await loadSetupMock();
+
+    expect(vi.isMockFunction(lengthsOf)).toBe(true);
+    expect(lengthsOf({ message: 'some words', count: 3 })).toEqual({ messageLength: 10 });
+  });
+
   it('is a mock function a test can re-point at the real one', async () => {
     vi.stubEnv('FIRESTORE_DATABASE', undefined);
     const { replyForLog } = await loadSetupMock();

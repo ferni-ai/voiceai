@@ -132,3 +132,6 @@ export {
   useRememberedFactControl,
   type ReplaceOutcome,
 } from '../../memory/dynamic/replace-remembered.js';
+
+// Encapsulated public type re-exports
+export type { VoiceSimilarityResult } from './voice-memory.js';

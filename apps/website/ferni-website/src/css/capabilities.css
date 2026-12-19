@@ -3058,12 +3058,12 @@
   border-color: var(--persona-accent);
 }
 
-.persona-card[data-persona="ferni"] { --persona-accent: var(--color-ferni); }
-.persona-card[data-persona="maya"] { --persona-accent: var(--color-maya); }
-.persona-card[data-persona="peter"] { --persona-accent: var(--color-peter); }
-.persona-card[data-persona="jordan"] { --persona-accent: var(--color-jordan); }
-.persona-card[data-persona="alex"] { --persona-accent: var(--color-alex); }
-.persona-card[data-persona="nayan"] { --persona-accent: var(--color-nayan); }
+.persona-card[data-persona="ferni"] { --persona-accent: var(--color-ferni); --persona-text: var(--color-ferni-text); }
+.persona-card[data-persona="maya"] { --persona-accent: var(--color-maya); --persona-text: var(--color-maya-text); }
+.persona-card[data-persona="peter"] { --persona-accent: var(--color-peter); --persona-text: var(--color-peter-text); }
+.persona-card[data-persona="jordan"] { --persona-accent: var(--color-jordan); --persona-text: var(--color-jordan-text); }
+.persona-card[data-persona="alex"] { --persona-accent: var(--color-alex); --persona-text: var(--color-alex-text); }
+.persona-card[data-persona="nayan"] { --persona-accent: var(--color-nayan); --persona-text: var(--color-nayan-text); }
 
 .persona-avatar {
   width: 56px;
@@ -3091,7 +3091,7 @@
 .persona-role {
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--persona-accent);
+  color: var(--persona-text, var(--persona-accent));
   margin: 0 0 16px;
 }
 
@@ -3112,7 +3112,7 @@
 }
 
 .persona-power strong {
-  color: var(--persona-accent);
+  color: var(--persona-text, var(--persona-accent));
 }
 
 /* Service Grid - New Style */
