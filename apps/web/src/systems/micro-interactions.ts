@@ -205,20 +205,17 @@ export function cardPress(
 ): void {
   const { intensity = 1, haptic = true } = config;
 
+  const clamped = Math.min(1.5, Math.max(0.2, intensity));
   element.style.transition = `transform ${DURATION.FAST}ms ease-out`;
-  element.style.transform = `scale(${0.98 * (1 / intensity)})`;
+  element.style.transform = `scale(${(1 - 0.02 * clamped).toFixed(4)})`;
 
   if (haptic) {
     triggerHaptic('light');
   }
 }
 
-/**
- * Apply card release.
- */
 export function cardRelease(element: HTMLElement): void {
   const physics = getPresetPhysics('card');
-
   element.style.transition = `transform ${physics.duration}ms ${physics.timing}`;
   element.style.transform = 'scale(1)';
 }
@@ -313,10 +310,10 @@ export function toggleSnap(
   if (thumb) {
     thumb.style.transition = `transform ${DURATION.FAST}ms ${EASING.SPRING}`;
 
-    // Squash in direction of movement
-    const squash = active
-      ? `translateX(100%) scaleX(${1.2 * intensity}) scaleY(${0.9 / intensity})`
-      : `translateX(0) scaleX(${1.2 * intensity}) scaleY(${0.9 / intensity})`;
+    const clamped = Math.min(1.5, Math.max(0.2, intensity));
+    const sx = (1 + 0.2 * clamped).toFixed(4);
+    const sy = (1 - 0.1 * clamped).toFixed(4);
+    const squash = active ? `translateX(100%) scaleX(${sx}) scaleY(${sy})` : `translateX(0) scaleX(${sx}) scaleY(${sy})`;
 
     thumb.style.transform = squash;
 

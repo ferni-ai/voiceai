@@ -90,11 +90,10 @@ export class VoiceAnalyzer {
   private frequencyArray: Uint8Array | null = null;
   private updateInterval: ReturnType<typeof setInterval> | null = null;
   private isRunning: boolean = false;
-
-  // Metrics
+  private ownsStream: boolean = false;
   private currentMetrics: VoiceMetrics;
   private smoothedAmplitude: number = 0;
-  private lastSpeechTime: number = 0;
+  private lastSpeechTime: number = Date.now();
   private speechHistory: boolean[] = [];
 
   // 🚀 Ferni EQ: Pause detection for active listening
@@ -133,6 +132,7 @@ export class VoiceAnalyzer {
         },
       });
 
+      this.ownsStream = true;
       await this.setupAnalyzer(this.stream);
 
       log.info('Started microphone analysis');
@@ -147,10 +147,9 @@ export class VoiceAnalyzer {
    */
   async startFromStream(stream: MediaStream): Promise<void> {
     if (this.isRunning) return;
-
+    this.ownsStream = false;
     this.stream = stream;
     await this.setupAnalyzer(stream);
-
     log.info('Started stream analysis');
   }
 
@@ -198,8 +197,9 @@ export class VoiceAnalyzer {
     }
 
     if (this.stream) {
-      this.stream.getTracks().forEach((track) => track.stop());
+      if (this.ownsStream) this.stream.getTracks().forEach((track) => track.stop());
       this.stream = null;
+      this.ownsStream = false;
     }
 
     if (this.audioContext) {
@@ -252,7 +252,7 @@ export class VoiceAnalyzer {
   // ==========================================================================
 
   private analyze(): void {
-    if (!this.analyser || !this.dataArray || !this.frequencyArray) return;
+    if (!this.analyser || !this.dataArray || !this.frequencyArray || document.hidden) return;
 
     // Get time domain data (waveform)
     // Cast to satisfy TypeScript's strict Uint8Array generics

@@ -47,8 +47,12 @@ export function springEasing(p: SpringParams): SpringEasing {
   const hit = cache.get(key);
   if (hit) return hit;
   const { samples, seconds } = sampleSpring(p);
-  const stride = Math.max(1, Math.ceil(samples.length / MAX_POINTS));
-  const points = samples.filter((_, i) => i % stride === 0 || i === samples.length - 1);
+  const last = samples.length - 1;
+  const count = Math.min(last, MAX_POINTS - 1);
+  const points =
+    count <= 0
+      ? samples
+      : Array.from({ length: count + 1 }, (_, k) => samples[Math.round((k / count) * last)]!);
   const easing = `linear(${points.map((x) => Number(x.toFixed(4))).join(', ')})`;
   const made = { easing, durationMs: Math.round(seconds * 1000) };
   cache.set(key, made);

@@ -70,6 +70,8 @@ class AudioService {
   private visualizationCallback: AudioVisualizationCallback | null = null;
   private audioContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private freqBuffer: Uint8Array<ArrayBuffer> | null = null;
+  private timeBuffer: Uint8Array<ArrayBuffer> | null = null;
   private animationFrame: number | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   /**
@@ -438,18 +440,12 @@ class AudioService {
     // The connection remains until the audio element is removed from DOM
   }
 
-  /**
-   * Get current audio volume (0-1).
-   * Uses frequency data for volume detection.
-   */
   getCurrentVolume(): number {
     if (!this.analyser) return 0;
-
-    // Use frequency data - more intuitive for volume
-    const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+    const binCount = this.analyser.frequencyBinCount;
+    if (!this.freqBuffer || this.freqBuffer.length !== binCount) this.freqBuffer = new Uint8Array(binCount);
+    const dataArray = this.freqBuffer;
     this.analyser.getByteFrequencyData(dataArray);
-
-    // Find max value in frequency bins (good for detecting any sound)
     let max = 0;
     let sum = 0;
     for (let i = 0; i < dataArray.length; i++) {
@@ -457,23 +453,17 @@ class AudioService {
       if (val > max) max = val;
       sum += val;
     }
-
-    // Use combination of max and average for robust volume
-    const avg = sum / dataArray.length;
-    const combined = (max * 0.6 + avg * 0.4) / 255;
-
-    // Amplify - voice often has low values
-    const amplified = Math.min(1, combined * 3);
-
-    return amplified;
+    return Math.min(1, ((max * 0.6 + (sum / dataArray.length) * 0.4) / 255) * 3);
   }
 
   /** Gated time-domain RMS of the agent audio (0-1), or null with no analyser. */
   getRmsVolume(): number | null {
     if (!this.analyser) return null;
-    const samples = new Uint8Array(this.analyser.fftSize);
-    this.analyser.getByteTimeDomainData(samples);
-    return computeGatedRms(samples);
+    if (!this.timeBuffer || this.timeBuffer.length !== this.analyser.fftSize) {
+      this.timeBuffer = new Uint8Array(this.analyser.fftSize);
+    }
+    this.analyser.getByteTimeDomainData(this.timeBuffer);
+    return computeGatedRms(this.timeBuffer);
   }
 
   /**
