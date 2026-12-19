@@ -13,15 +13,16 @@ private enum LiveVisionSessionStore {
 }
 
 public extension CallSession {
-    /// Sends one ephemeral camera or screen frame to Ferni over the active LiveKit room.
-    /// Fails closed when the `LIVEKIT_VISION_TRACK` flag is off, during/after a crisis,
-    /// when the call is not live, or when the frame is oversized, throttled, or duplicate.
-    /// Frames stay strictly in memory and are never persisted.
+    /// Sends one ephemeral visual frame to Ferni over an agent-targeted LiveKit Byte Stream
+    /// (`ferni.vision`), bypassing the 15 KiB reliable data-packet cap and never broadcasting
+    /// to guests or secondary devices. Fails closed when `LIVEKIT_VISION_TRACK` is off,
+    /// during/after a crisis, when the call is not live, when no agent is present, or when
+    /// the frame is oversized, throttled, or duplicate. Frames stay strictly in memory.
     @discardableResult
     func sendLiveVisionFrame(
         data: Data,
         mimeType: String = "image/jpeg",
-        source: LiveVisionSource = .camera,
+        source: LiveVisionSource = .photo,
         captionHint: String? = nil,
         enabled: Bool,
         nowSec: Double = Date().timeIntervalSince1970
@@ -43,7 +44,7 @@ public extension CallSession {
             entry = LiveVisionSessionStore.Entry(roomName: roomName, gate: LiveVisionGate())
         }
 
-        guard let payload = entry.gate.prepareFrame(
+        guard let frame = entry.gate.prepareFrame(
             data: data,
             mimeType: mimeType,
             source: source,
@@ -57,13 +58,16 @@ public extension CallSession {
         }
         LiveVisionSessionStore.entries[key] = entry
 
-        guard let encoded = try? JSONEncoder().encode(payload) else { return false }
         do {
-            try await activeRoom.send(encoded)
-            return true
+            return try await activeRoom.sendByteStream(
+                frame.data,
+                topic: LiveVisionGate.byteStreamTopic,
+                mimeType: frame.mimeType,
+                attributes: frame.attributes
+            )
         } catch {
             Logger(subsystem: "com.sethdford.ferni", category: "call")
-                .error("Live vision frame not sent: \(error.localizedDescription, privacy: .public)")
+                .error("Live vision byte stream not sent: \(error.localizedDescription, privacy: .public)")
             return false
         }
     }

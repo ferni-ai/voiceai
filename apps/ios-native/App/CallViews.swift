@@ -304,7 +304,7 @@ private struct ShowFerniVisionButton: View {
                 await call.sendLiveVisionFrame(
                     data: jpeg,
                     mimeType: "image/jpeg",
-                    source: .camera,
+                    source: .photo,
                     enabled: SensorPackGate.isLiveKitVisionEnabled()
                 )
             }

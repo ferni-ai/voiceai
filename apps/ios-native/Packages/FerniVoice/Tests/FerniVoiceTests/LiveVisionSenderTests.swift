@@ -3,10 +3,46 @@ import Foundation
 import XCTest
 @testable import FerniVoice
 
-/// Unit tests for ephemeral "Show Ferni" live vision frame encoding, throttling,
-/// size caps, flag-off inertness, and crisis cutoff (#5383).
+/// Unit tests for ephemeral "Show Ferni" live vision Byte Stream delivery (`ferni.vision`),
+/// throttling, size caps, agent-only fail-closed routing, flag-off inertness, and crisis cutoff (#5383).
 @MainActor
 final class LiveVisionSenderTests: XCTestCase {
+    private final class FakeByteStreamRoom: VoiceRoom, @unchecked Sendable {
+        struct SentStream: Equatable {
+            let data: Data
+            let topic: String
+            let mimeType: String
+            let attributes: [String: String]
+        }
+
+        let events: AsyncStream<RoomEvent>
+        private let continuation: AsyncStream<RoomEvent>.Continuation
+        var hasAgent = true
+        private(set) var sent: [Data] = []
+        private(set) var byteStreams: [SentStream] = []
+
+        init() {
+            (events, continuation) = AsyncStream.makeStream(of: RoomEvent.self)
+        }
+
+        func connect(url: String, token: String) async throws {
+            continuation.yield(.agentJoined(attributes: ["lk.agent.state": "listening"]))
+        }
+        func setMicrophone(enabled: Bool) async throws {}
+        func send(_ data: Data) async throws { sent.append(data) }
+        func sendByteStream(
+            _ data: Data,
+            topic: String,
+            mimeType: String,
+            attributes: [String: String]
+        ) async throws -> Bool {
+            guard hasAgent else { return false }
+            byteStreams.append(SentStream(data: data, topic: topic, mimeType: mimeType, attributes: attributes))
+            return true
+        }
+        func disconnect() async { continuation.finish() }
+    }
+
     private var defaultsSuite = ""
 
     override func setUp() async throws {
@@ -21,8 +57,8 @@ final class LiveVisionSenderTests: XCTestCase {
         }
     }
 
-    private func makeLiveSession() async -> (CallSession, CallSessionTests.FakeRoom) {
-        let room = CallSessionTests.FakeRoom(agentOnConnect: ["lk.agent.state": "listening"])
+    private func makeLiveSession() async -> (CallSession, FakeByteStreamRoom) {
+        let room = FakeByteStreamRoom()
         let audio = CallSessionTests.FakeAudio()
         let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
         let session = CallSession(
@@ -48,34 +84,51 @@ final class LiveVisionSenderTests: XCTestCase {
             nowSec: 100.0
         )
         XCTAssertFalse(sent)
+        XCTAssertTrue(room.byteStreams.isEmpty)
         XCTAssertTrue(room.sent.isEmpty)
 
         await session.end()
     }
 
-    func testValidFrameEncodesExactBackendContractAndCapsCaptionHint() async throws {
+    func testFullSizeFrameStreamsOverFerniVisionByteStreamWithPhotoSourceAndCappedHint() async {
         let (session, room) = await makeLiveSession()
-        let jpegBytes = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x10, 0x20, 0x30])
+        // 100 KB frame — well past LiveKit's 15 KiB reliable data-packet cap.
+        let jpegBytes = Data(repeating: 0xD8, count: 100_000)
         let longHint = "  " + String(repeating: "a", count: 150) + "  "
 
         let sent = await session.sendLiveVisionFrame(
             data: jpegBytes,
             mimeType: "IMAGE/JPEG",
-            source: .camera,
+            source: .photo,
             captionHint: longHint,
             enabled: true,
             nowSec: 200.0
         )
         XCTAssertTrue(sent)
-        XCTAssertEqual(room.sent.count, 1)
+        XCTAssertTrue(room.sent.isEmpty)
+        XCTAssertEqual(room.byteStreams.count, 1)
 
-        let decoded = try JSONDecoder().decode(LiveVisionFramePayload.self, from: room.sent[0])
-        XCTAssertEqual(decoded.type, "vision_frame")
-        XCTAssertEqual(decoded.mimeType, "image/jpeg")
-        XCTAssertEqual(decoded.base64, jpegBytes.base64EncodedString())
-        XCTAssertEqual(decoded.source, "camera")
-        XCTAssertEqual(decoded.captionHint?.count, 120)
+        let stream = room.byteStreams[0]
+        XCTAssertEqual(stream.topic, LiveVisionGate.byteStreamTopic)
+        XCTAssertEqual(stream.mimeType, "image/jpeg")
+        XCTAssertEqual(stream.data, jpegBytes)
+        XCTAssertEqual(stream.attributes["source"], "photo")
+        XCTAssertEqual(stream.attributes["captionHint"]?.count, 120)
 
+        await session.end()
+    }
+
+    func testFailsClosedWhenNoAgentParticipantCanReceiveByteStream() async {
+        let (session, room) = await makeLiveSession()
+        room.hasAgent = false
+        let sent = await session.sendLiveVisionFrame(
+            data: Data([0xFF, 0xD8, 0x10, 0x20]),
+            source: .photo,
+            enabled: true,
+            nowSec: 300.0
+        )
+        XCTAssertFalse(sent)
+        XCTAssertTrue(room.byteStreams.isEmpty)
         await session.end()
     }
 
@@ -88,7 +141,7 @@ final class LiveVisionSenderTests: XCTestCase {
         XCTAssertNil(gate.prepareFrame(data: Data(), enabled: true, hadCrisis: false, nowSec: 10.0))
         XCTAssertNil(gate.prepareFrame(data: frameA, mimeType: "image/gif", enabled: true, hadCrisis: false, nowSec: 10.0))
 
-        // Over 450_000 base64 chars (~337_500 raw bytes) fails closed.
+        // Over 337_500 raw bytes fails closed.
         let oversized = Data(repeating: 0xAB, count: 340_000)
         XCTAssertNil(gate.prepareFrame(data: oversized, enabled: true, hadCrisis: false, nowSec: 10.0))
 
@@ -103,8 +156,8 @@ final class LiveVisionSenderTests: XCTestCase {
 
         // Distinct frame after throttle window succeeds.
         let second = gate.prepareFrame(data: frameB, source: .screen, enabled: true, hadCrisis: false, nowSec: 12.0)
-        XCTAssertEqual(second?.source, "screen")
-        XCTAssertEqual(second?.base64, frameB.base64EncodedString())
+        XCTAssertEqual(second?.source, .screen)
+        XCTAssertEqual(second?.data, frameB)
     }
 
     func testCrisisAndCallEndFailClosedImmediately() async {
@@ -115,12 +168,12 @@ final class LiveVisionSenderTests: XCTestCase {
         CrisisMarker.mark()
         let duringCrisis = await session.sendLiveVisionFrame(data: frameA, enabled: true, nowSec: 500.0)
         XCTAssertFalse(duringCrisis)
-        XCTAssertTrue(room.sent.isEmpty)
+        XCTAssertTrue(room.byteStreams.isEmpty)
 
         await session.end()
         CrisisMarker.reset()
         let afterEnd = await session.sendLiveVisionFrame(data: frameB, enabled: true, nowSec: 505.0)
         XCTAssertFalse(afterEnd)
-        XCTAssertTrue(room.sent.isEmpty)
+        XCTAssertTrue(room.byteStreams.isEmpty)
     }
 }
