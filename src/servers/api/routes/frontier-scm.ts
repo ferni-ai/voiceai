@@ -20,6 +20,7 @@ import {
   type DailyObservation,
 } from '../../../services/personal-scm/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handlePostFrontierSynthesisRoutes } from './post-frontier-synthesis.js';
 
 const MAX_VARIABLES = 16;
 const MAX_OBSERVATIONS = 365;
@@ -77,6 +78,7 @@ export async function handleFrontierScmRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handlePostFrontierSynthesisRoutes(req, res, pathname)) return true;
   if (pathname !== '/api/ambient-mode/scm/analyze') return false;
   if (!flagOn('FRONTIER_PERSONAL_SCM')) return false;
 
