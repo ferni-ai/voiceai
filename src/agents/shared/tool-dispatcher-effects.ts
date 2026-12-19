@@ -18,6 +18,7 @@ import {
   onToolFailed as dispatchToolFailedWebhook,
 } from '../integrations/developer-webhook-integration.js';
 import { recordActualToolExecution } from '../../tools/semantic-router/learning/implicit-correction-capture.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 
 const log = createLogger({ module: 'tool-dispatcher-effects' });
 
@@ -50,7 +51,16 @@ export function extractDomainFromTool(toolName: string): string {
 }
 
 function extractTargetFromArgs(args: Record<string, unknown>): string | undefined {
-  for (const key of ['contact', 'contactName', 'recipient', 'to', 'target', 'name', 'phone', 'email']) {
+  for (const key of [
+    'contact',
+    'contactName',
+    'recipient',
+    'to',
+    'target',
+    'name',
+    'phone',
+    'email',
+  ]) {
     if (typeof args[key] === 'string' && args[key]) {
       return args[key] as string;
     }
@@ -141,6 +151,13 @@ function recordPostExecution(
   sessionId: string,
   error?: string
 ): void {
+  pipelineSpanStitcher.recordToolSpan({
+    sessionId,
+    durationMs,
+    status: success ? 'ok' : 'error',
+    persona: ctx.personaId,
+    isSpeculative: false,
+  });
   if (ctx.userId) {
     const resultSummary = success
       ? truncateForLog(typeof result === 'string' ? result : JSON.stringify(result), 200)

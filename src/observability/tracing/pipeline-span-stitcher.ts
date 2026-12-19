@@ -8,6 +8,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 import { OtlpTraceExporter } from './otlp-exporter.js';
 import {
+  buildToolSpanAttributes,
   buildTurnStageAttributes,
   clampNonNegativeMs,
   resolveTurnStages,
@@ -27,6 +28,7 @@ import type { Env } from '../../config/env-flag.js';
 import type {
   CallLaunchSpanInput,
   RustStageTimingReader,
+  ToolSpanInput,
   TurnSpanStitchInput,
 } from './outbound-trace-headers.js';
 import type { VoiceSpan, VoiceSpanKind } from './voice-span-recorder.js';
@@ -245,6 +247,25 @@ export class PipelineSpanStitcher {
     const parentSpanId =
       turn?.turnSpanId ?? explicitParent ?? active.turnSpanId ?? generateSpanId();
     return { callTraceId, parentSpanId };
+  }
+
+  public recordToolSpan(input: ToolSpanInput): VoiceSpan | null {
+    const env = input.env ?? this.defaultEnv;
+    if (!isVoiceTracingEnabled(env)) return null;
+    const e = this.calls.get(input.sessionId);
+    const dur = clampNonNegativeMs(input.durationMs) ?? 0;
+    const endMs = this.nowWallMs();
+    return this.emit(
+      this.recorder.recordSpan({
+        kind: input.isSpeculative ? 'tool_speculative_prefetch' : 'tool_dispatch',
+        status: input.status ?? 'ok',
+        traceId: e?.callTraceId,
+        parentSpanId: e?.rootSpanId,
+        startTimeMs: Math.max(0, endMs - dur),
+        endTimeMs: endMs,
+        attributes: buildToolSpanAttributes(input, dur),
+      })
+    );
   }
 
   public endCall(jobId: string, env?: Env): void {
