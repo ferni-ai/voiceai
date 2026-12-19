@@ -22,6 +22,9 @@ on:
       - '.github/workflows/build-apps.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'apps/ios-native/**'
+      - '.github/workflows/build-apps.yml'
   merge_group:
   workflow_dispatch:
     inputs:
