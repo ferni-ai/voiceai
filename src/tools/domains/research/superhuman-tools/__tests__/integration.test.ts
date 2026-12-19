@@ -118,8 +118,8 @@ describe('Superhuman Tools Integration', () => {
         },
         createMockContext()
       );
-      expect(decisionResult).toBeDefined();
-      expect(decisionResult.toLowerCase()).toContain('decision');
+      expect(typeof decisionResult).toBe('string');
+      expect(String(decisionResult).toLowerCase()).toContain('decision');
     });
 
     it('should analyze decision quality', async () => {
@@ -139,8 +139,8 @@ describe('Superhuman Tools Integration', () => {
         },
         createMockContext()
       );
-      expect(result).toBeDefined();
-      expect(result.toLowerCase()).toContain('sleep');
+      expect(typeof result).toBe('string');
+      expect(String(result).toLowerCase()).toContain('sleep');
     });
 
     it('should record energy levels', async () => {
@@ -151,8 +151,8 @@ describe('Superhuman Tools Integration', () => {
         },
         createMockContext()
       );
-      expect(result).toBeDefined();
-      expect(result.toLowerCase()).toContain('energy');
+      expect(typeof result).toBe('string');
+      expect(String(result).toLowerCase()).toContain('energy');
     });
   });
 

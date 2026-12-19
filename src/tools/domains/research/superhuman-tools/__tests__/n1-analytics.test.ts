@@ -113,8 +113,8 @@ describe('N=1 Personal Analytics Tools', () => {
 
       const result = await n1AnalyticsTools.recordDecision.execute(params, createMockContext());
 
-      expect(result).toBeDefined();
-      expect(result.length).toBeGreaterThan(50);
+      expect(typeof result).toBe('string');
+      expect(String(result).length).toBeGreaterThan(50);
       expect(persistence.saveDecision).toHaveBeenCalled();
     });
   });
@@ -201,8 +201,8 @@ describe('N=1 Personal Analytics Tools', () => {
 
       const result = await n1AnalyticsTools.recordSleepData.execute(params, createMockContext());
 
-      expect(result).toBeDefined();
-      expect(result.toLowerCase()).toContain('sleep');
+      expect(typeof result).toBe('string');
+      expect(String(result).toLowerCase()).toContain('sleep');
       expect(persistence.saveSleepData).toHaveBeenCalled();
     });
   });
@@ -240,8 +240,8 @@ describe('N=1 Personal Analytics Tools', () => {
 
       const result = await n1AnalyticsTools.recordEnergyLevel.execute(params, createMockContext());
 
-      expect(result).toBeDefined();
-      expect(result.toLowerCase()).toContain('energy');
+      expect(typeof result).toBe('string');
+      expect(String(result).toLowerCase()).toContain('energy');
       expect(persistence.saveEnergyData).toHaveBeenCalled();
     });
   });
