@@ -11,6 +11,7 @@ import { handleWellbeingRoutes } from '../../../api/wellbeing.routes.js';
 import { handleSyncedItemsRoutes } from '../../../api/routes/synced-items.js';
 import { handleTwinProfileRoutes } from '../routes/twin-profile.js';
 import { handleFrontierWisdomRoutes } from '../routes/frontier-wisdom.js';
+import { handlePostFrontierTomRoutes } from '../routes/post-frontier-tom.js';
 import { handleYourStoryRoutes } from '../../../api/your-story-routes.js';
 import { handlePredictiveInsightsRequest } from '../../../api/predictive-insights-routes.js';
 import { handleIntelligenceRoutes } from '../../../api/routes/intelligence-routes.js';
@@ -100,6 +101,12 @@ async function dispatchPersonalAndIntelligenceRoutes(
   if (
     pathname.startsWith('/api/frontier/wisdom') &&
     (await handleFrontierWisdomRoutes(req, res, pathname))
+  ) {
+    return true;
+  }
+  if (
+    pathname.startsWith('/api/frontier/post-frontier') &&
+    (await handlePostFrontierTomRoutes(req, res, pathname))
   ) {
     return true;
   }
