@@ -104,11 +104,13 @@ public final class UniversalLinkStore {
         guard let uid, !uid.isEmpty else { return .deferred }
 
         struct Body: Encodable, Sendable { let referralCode: String }
+        struct Answer: Decodable { let success: Bool? }
         do {
-            _ = try await api.data("/api/seeds/referral", method: "POST", json: Body(referralCode: code))
+            let data = try await api.data("/api/seeds/referral", method: "POST", json: Body(referralCode: code))
+            let answer = try? JSONDecoder().decode(Answer.self, from: data)
             clear()
-            return .redeemed
-        } catch FerniAPIError.status(let status) where [400, 404, 409].contains(status) {
+            return answer?.success == true ? .redeemed : .alreadyHandled
+        } catch FerniAPIError.status(let status) where [400, 404].contains(status) {
             clear()
             return .alreadyHandled
         } catch FerniAPIError.notSignedIn {

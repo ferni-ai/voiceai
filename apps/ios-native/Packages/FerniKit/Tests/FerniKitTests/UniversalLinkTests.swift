@@ -22,6 +22,7 @@ final class UniversalLinkTests: XCTestCase {
     private final class MockServer: @unchecked Sendable {
         var requests: [(method: String, path: String, body: [String: String])] = []
         var status = 200
+        var responseBody = #"{"success":true}"#
         var shouldFailTransport = false
 
         func api() -> FerniAPI {
@@ -38,7 +39,7 @@ final class UniversalLinkTests: XCTestCase {
                         httpVersion: nil,
                         headerFields: nil
                     )!
-                    return (Data("{\"success\":true}".utf8), response)
+                    return (Data(self.responseBody.utf8), response)
                 }
             )
         }
@@ -72,6 +73,20 @@ final class UniversalLinkTests: XCTestCase {
         XCTAssertNil(restarted.pendingReferralCode)
     }
 
+    /// #5704 F1: seeds-routes.ts returns HTTP 200 {"success":false,"error":"Already referred by someone"}.
+    /// Treat success != true as .alreadyHandled so no false "Invite applied" banner shows.
+    func testAlreadyReferred200SuccessFalseReturnsAlreadyHandled() async {
+        let store = UniversalLinkStore(defaults: defaults)
+        let server = MockServer()
+        server.status = 200
+        server.responseBody = #"{"success":false,"error":"Already referred by someone"}"#
+
+        _ = store.handle(URL(string: "https://app.ferni.ai/grow/k3j9x2-meadow")!)
+        let outcome = await store.redeemPendingReferral(api: server.api(), uid: "user-123")
+        XCTAssertEqual(outcome, .alreadyHandled)
+        XCTAssertNil(store.pendingReferralCode)
+    }
+
     func testPermanentRejectionClearsCodeWhileTransientFailureRetainsForRetry() async {
         let store = UniversalLinkStore(defaults: defaults)
         let server = MockServer()
@@ -82,7 +97,7 @@ final class UniversalLinkTests: XCTestCase {
         XCTAssertEqual(failed, .failed)
         XCTAssertEqual(store.pendingReferralCode, "pine_42", "transient network errors must retain the code for retry")
 
-        // Permanent 404 (invalid code) or 400 (already referred / self-referral) clears it.
+        // Permanent 404 (invalid code) or 400 (self-referral) clears it.
         server.shouldFailTransport = false
         server.status = 404
         let handled = await store.redeemPendingReferral(api: server.api(), uid: "user-123")
