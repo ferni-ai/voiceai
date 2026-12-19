@@ -25,6 +25,11 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { isCallerName } from '../domain/person-key.js';
 import { contentWords } from '../recall/session-recall.js';
+import {
+  bitemporalMemoryEnabled,
+  supersedeContradictingClaims,
+  type BiTemporalClaim,
+} from '../ontology/use-cases/bitemporal-recall.js';
 import { closingTime } from './fact-validity.js';
 
 const log = createLogger({ module: 'fact-supersession' });
@@ -180,6 +185,34 @@ function closed(
  * facts from the call that just ended. `validity` (MEMORY_VALIDITY) also
  * closes each replaced fact. Returns how many were marked.
  */
+function deterministicBiTemporalMarks(
+  newer: readonly StoredFact[],
+  older: readonly StoredFact[]
+): Array<{ id: string; by: string }> {
+  const toClaim = (f: StoredFact): BiTemporalClaim => ({
+    id: f.id,
+    subjectKey: subject(f.entityName),
+    predicate: keyOf(f),
+    value: f.value,
+    text: line(f),
+    validFrom: f.validAt ?? f.extractedAt,
+    validTo: f.invalidAt ?? f.supersededAt ?? null,
+    recordedAt: f.extractedAt,
+    confidence: 1,
+  });
+  let claims: readonly BiTemporalClaim[] = older.map(toClaim);
+  const marks = new Map<string, string>();
+  for (const n of newer) {
+    const incoming = toClaim(n);
+    const out = supersedeContradictingClaims(claims, incoming, n.extractedAt);
+    claims = out.updatedClaims;
+    for (const id of out.supersededIds) {
+      marks.set(id, n.id);
+    }
+  }
+  return [...marks].map(([id, by]) => ({ id, by }));
+}
+
 export async function supersedeNewFacts(
   userId: string,
   deps: {
@@ -205,7 +238,18 @@ export async function supersedeNewFacts(
   );
   const latest = newer.reduce((m, f) => (f.extractedAt > m ? f.extractedAt : m), cursor);
   if (older.length > 0) {
-    const read = parseSupersession(await deps.llm(supersessionPrompt(newer, older)), newer, older);
+    const llmRead = parseSupersession(
+      await deps.llm(supersessionPrompt(newer, older)),
+      newer,
+      older
+    );
+    const merged = new Map(llmRead.map((m) => [m.id, m.by]));
+    if (bitemporalMemoryEnabled()) {
+      for (const m of deterministicBiTemporalMarks(newer, older)) {
+        if (!merged.has(m.id)) merged.set(m.id, m.by);
+      }
+    }
+    const read = [...merged].map(([id, by]) => ({ id, by }));
     const marks = deps.validity ? closed(read, [...newer, ...older]) : read;
     if (marks.length > 0) {
       await store.markSuperseded(userId, marks, (deps.now ?? new Date()).toISOString());
