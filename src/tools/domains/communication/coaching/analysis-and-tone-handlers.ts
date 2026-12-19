@@ -8,6 +8,7 @@
  * @module tools/domains/communication/coaching/analysis-and-tone-handlers
  */
 
+import { lengthsOf } from '../../../../utils/reply-for-log.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import {
   analyzeIncomingContent,
@@ -117,7 +118,7 @@ export function handleAnalyzeIncomingMessage(params: {
 }): string {
   const { incomingMessage, sender, userGoal } = params;
   getLogger().info(
-    { sender, messageLength: incomingMessage.length },
+    { ...lengthsOf({ sender }), messageLength: incomingMessage.length },
     '📨 Alex: Analyzing incoming message'
   );
 
@@ -162,7 +163,7 @@ export function handleAnalyzeCommPattern(params: {
   challenge: string;
 }): string {
   const { sampleMessages, context, challenge } = params;
-  getLogger().info({ context }, '🔍 Alex: Analyzing communication patterns');
+  getLogger().info(lengthsOf({ context }), '🔍 Alex: Analyzing communication patterns');
 
   const patterns = analyzePatterns(sampleMessages);
 

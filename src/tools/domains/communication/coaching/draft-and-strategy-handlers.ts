@@ -7,6 +7,7 @@
  * @module tools/domains/communication/coaching/draft-and-strategy-handlers
  */
 
+import { lengthsOf } from '../../../../utils/reply-for-log.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import {
   type ConversationType,
@@ -148,7 +149,7 @@ export function handlePracticeConversation(params: {
   anticipatedChallenges?: string;
 }): string {
   const { scenario, otherPerson, userGoal, anticipatedChallenges } = params;
-  getLogger().info({ scenario, otherPerson }, '🎭 Alex: Starting role-play practice');
+  getLogger().info(lengthsOf({ scenario, otherPerson }), '🎭 Alex: Starting role-play practice');
 
   let response = `🎭 **Practice Session: ${scenario}**\n\n`;
   response += `I'll play ${otherPerson}. Your goal is: ${userGoal}\n\n`;
@@ -215,7 +216,7 @@ export function handlePlanCommunicationStrategy(params: {
   timeline?: string;
 }): string {
   const { situation, goal, constraints, timeline } = params;
-  getLogger().info({ situation }, '🎯 Alex: Planning communication strategy');
+  getLogger().info(lengthsOf({ situation }), '🎯 Alex: Planning communication strategy');
 
   let response = `🎯 **Communication Strategy**\n\n`;
   response += `**Situation:** ${situation}\n`;
