@@ -6,6 +6,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { requireAuth } from '../../../api/auth-middleware.js';
+import { handleHorizon0DyadicSilenceRoutes as handleDyadicSilence } from './horizon0-dyadic-silence.js';
 import * as spotifyService from '../services/spotify.js';
 
 // Spotify configuration
@@ -20,6 +21,8 @@ export async function handleMusicRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/music/horizon0/dyadic-silence')
+    return handleDyadicSilence(req, res, pathname);
   const method = req.method || 'GET';
 
   // Music player status - returns info about music system readiness
