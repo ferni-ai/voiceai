@@ -122,7 +122,7 @@ export function inkTurnProfile(env: Env = process.env): InkTurnDetection {
   const autoFrontier =
     !env.CASCADE_TURN_PROFILE &&
     flagOn('SMART_TURN_VAD_EOT', env) &&
-    flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env);
+    (flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env) || flagOn('SPECULATIVE_PREWARM_ACTUATOR', env));
   const name = (
     env.CASCADE_TURN_PROFILE || (autoFrontier ? 'frontier' : 'responsive')
   ).toLowerCase();
