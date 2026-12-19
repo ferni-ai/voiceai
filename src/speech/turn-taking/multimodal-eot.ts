@@ -48,9 +48,9 @@ interface MultimodalEotConfig {
 }
 
 interface MultimodalEotEvaluator {
-  evaluate(input: EotInput): Promise<EotDecision>;
-  setPriorAgentUtterance(text: string): void;
-  getPriorAgentUtterance(): string;
+  evaluate: (input: EotInput) => Promise<EotDecision>;
+  setPriorAgentUtterance: (text: string) => void;
+  getPriorAgentUtterance: () => string;
 }
 
 interface InkTurnThresholds {
@@ -111,12 +111,23 @@ export function scoreLocalConditioned(input: EotInput): { probability: number; r
   let score = 0.42 + silDelta;
   let reason = 'balanced';
 
-  if (/(?:,|\.{2,}|--|—)$/.test(trimmed) || TRAILING_INCOMPLETE.has(last)) {
+  const midThought = /(?:,|\.{2,}|--|—)$/.test(trimmed) || TRAILING_INCOMPLETE.has(last);
+  if (midThought) {
     score -= 0.36;
     reason = 'mid_thought_connector';
   } else if (terminal) {
     score += prompt === 'closed_question' || tokens.length >= 2 ? 0.26 : 0.16;
     reason = 'terminal_punctuation';
+  } else if (
+    tokens.length >= 4 &&
+    input.silenceMs >= 420 &&
+    !h?.trailingFiller &&
+    !h?.hasTrailingBreath
+  ) {
+    // Unpunctuated complete clause past a natural pause (>= 420 ms): avoid trapping
+    // `0.42 + 0.14 = 0.56 < 0.58` in `hold_turn` for 900+ ms before Ink-2 punctuation lands.
+    score += 0.08;
+    reason = 'complete_clause_pause';
   }
 
   if (prompt === 'closed_question' && !TRAILING_INCOMPLETE.has(last)) {
@@ -178,9 +189,10 @@ export function multimodalEotInkProfile(
 ): InkTurnThresholds {
   if (!livekitEotV11On(env)) return base;
   if (!caller.phone) {
+    const maxEnd = flagOn('SMART_TURN_VAD_EOT', env) ? 0.48 : 0.35;
     return {
       ...base,
-      endThreshold: Math.min(0.35, Math.max(0.25, base.endThreshold)),
+      endThreshold: Math.min(maxEnd, Math.max(0.25, base.endThreshold)),
       endTimeoutMs: Math.min(base.endTimeoutMs, 4200),
     };
   }

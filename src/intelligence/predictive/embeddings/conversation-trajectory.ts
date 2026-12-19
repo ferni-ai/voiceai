@@ -13,7 +13,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { embed, cosineSimilarity } from '../../../memory/embeddings.js';
+import { embed, cosineSimilarity } from '../../../memory/index.js';
 
 const log = createLogger({ module: 'ConversationTrajectory' });
 

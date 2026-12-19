@@ -17,8 +17,8 @@ import type { AcousticEotEvaluation, VapProjectionReport } from '../../speech/tu
 
 const log = createLogger({ module: 'VapEndpointingActuator' });
 
-const SPECULATIVE_MIN_DELAY_MS = 120;
-const MIN_ALLOWED_DELAY_MS = 100;
+const SPECULATIVE_MIN_DELAY_MS = 80;
+const MIN_ALLOWED_DELAY_MS = 60;
 const MAX_ALLOWED_DELAY_MS = 1200;
 const STORY_OPENER_MAX_DELAY_MS = 2200;
 

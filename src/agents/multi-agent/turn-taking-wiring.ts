@@ -26,11 +26,12 @@ import {
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
 import { registerLocalEotRunner } from '../shared/turn-patience.js';
-import { ResumeBufferOutput } from './resume-buffer.js';
+import { findResumeBuffer } from './resume-buffer.js';
 import {
   getSessionEndpointingActuator,
   getSessionHumanAudioPlane,
 } from './self-voice-gate/session-gate.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 import { setMultimodalEotHoldHint } from './unfinished-turn.js';
 
 const VAD_HANGOVER_MS = 350;
@@ -57,8 +58,10 @@ export function overlapHoldFloorForSession(
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
   return (decision) => {
     if (decision.shouldInterrupt || decision.classification === 'genuine_interrupt') return;
-    const audio = (session as { output?: { audio?: unknown } }).output?.audio;
-    if (audio instanceof ResumeBufferOutput) audio.holdFloorForOverlap(decision.classification);
+    const audio = (
+      session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+    ).output?.audio;
+    findResumeBuffer(audio)?.holdFloorForOverlap(decision.classification);
   };
 }
 
@@ -72,11 +75,10 @@ export function boundaryRecorderForSession(
     const ledger = getDeliveredBoundaryLedger(session) ?? getSessionBoundaryLedger(sessionId);
     const replyId = ledger?.latestReplyId();
     if (!ledger || !replyId) return;
-    const audio = (session as { output?: { audio?: unknown } }).output?.audio;
-    ledger.recordInterruptBoundary(
-      replyId,
-      audio instanceof ResumeBufferOutput ? audio.deliveredPlaybackMs() : undefined
-    );
+    const audio = (
+      session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+    ).output?.audio;
+    ledger.recordInterruptBoundary(replyId, findResumeBuffer(audio)?.deliveredPlaybackMs());
   };
 }
 
@@ -144,11 +146,20 @@ function buildEotHandlers(
         const recordedAt = Date.now();
         setMultimodalEotHoldHint(opts.session, { transcript: clean, action: d.action, recommendedWaitMs: d.recommendedWaitMs, recordedAt }); // prettier-ignore
         updatePauseHoldEotHint(opts.sessionId, { action: d.action, recommendedWaitMs: d.recommendedWaitMs, probability: d.probability, recordedAt }); // prettier-ignore
-        const acoustic = getSessionHumanAudioPlane(opts.session)?.evaluateEndOfTurn({
-          textEotProb: d.probability,
-        });
-        if (acoustic) {
+        const plane = getSessionHumanAudioPlane(opts.session);
+        const applyAcoustic = (
+          acoustic: ReturnType<NonNullable<typeof plane>['evaluateEndOfTurn']>
+        ): void => {
+          if (seq !== st.evalSeq || isSmartTurnHoldActive(opts.sessionId)) return;
           getSessionEndpointingActuator(opts.session)?.onAcousticEot(acoustic);
+        };
+        if (plane && typeof plane.evaluateEndOfTurnAsync === 'function') {
+          void plane
+            .evaluateEndOfTurnAsync({ textEotProb: d.probability })
+            .then(applyAcoustic)
+            .catch(() => undefined);
+        } else if (plane) {
+          applyAcoustic(plane.evaluateEndOfTurn({ textEotProb: d.probability }));
         }
         opts.onEotDecision?.(d);
       })

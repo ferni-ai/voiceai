@@ -181,7 +181,7 @@ describe('Frontier v19: Sub-1s Turn-1 Release, 7-8/8 vsHuman & 100% Backchannel 
       }
     }
 
-    // Real multi-word interruption: 340 ms ("Wait,") + 280 ms comma pause + 60 ms ("sorry...") -> yields at 680 ms!
+    // Real multi-word interruption: 340 ms ("Wait,") + 280 ms comma pause + 40 ms ("sorry...") -> yields at 660 ms!
     const intTracker = createFastYieldAcousticTracker();
     let yieldedAt: number | null = null;
     for (let t = 20; t <= 900; t += 20) {
@@ -192,6 +192,6 @@ describe('Frontier v19: Sub-1s Turn-1 Release, 7-8/8 vsHuman & 100% Backchannel 
         intTracker.observeQuiet(20);
       }
     }
-    expect(yieldedAt).toBe(680);
+    expect(yieldedAt).toBe(660);
   });
 });

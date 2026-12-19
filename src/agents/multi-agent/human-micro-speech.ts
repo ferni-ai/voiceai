@@ -11,6 +11,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { buildBeyondFrontierHumanCue } from './beyond-frontier-human-behaviors.js';
 import { buildHumanDelightCue } from './human-delight-engine.js';
 
 function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
@@ -43,24 +44,24 @@ export function isTrailingTagSetupClause(transcript: string): boolean {
 }
 
 const PLAYFUL_OR_FUNNY_RE =
-  /\b(?:cat|dog|puppy|kitten|biscuit|knocked|spilled|chewed|dead in the eye|plotting|mastermind|hilarious|funny|laugh|haha|ridiculous|disaster|chaos|plot twist|gremlin)\b/i;
+  /\b(?:knocked|spilled|chewed|dead in the eye|plotting|mastermind|hilarious|funny|laugh|haha|ridiculous|disaster|chaos|plot twist|gremlin)\b/i;
 
 const HEAVY_OR_TIRED_RE =
-  /\b(?:long day|exhausted|drained|overwhelmed|deadline|stressed|burnt out|rough day|tired|hard week)\b/i;
+  /\b(?:long day|exhausted|drained|overwhelmed|deadline|stressed|burnt out|rough day|tired|hard week|died|passed away|funeral|grief|grieving|cancer|hospital|sick|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired)\b/i;
 
 const PERSONA_TEXTURE: Readonly<Record<string, string>> = {
   ferni:
     'warm, wry close friend — relaxed spoken cadence, dry humor, natural "honestly," or "I mean," beats, never clinical',
   'maya-santos':
-    'expressive, affectionate storytelling friend — lively emotional warmth, vivid imagery, gentle chuckles',
+    'warm, upbeat life-habits coach — lively emotional warmth, quick to celebrate tiny wins, vivid encouraging imagery',
   'alex-chen':
-    'crisp, sharp builder buddy — playful deadpan wit, quick pragmatic riffs, grounded camaraderie',
+    'calm, sharp communication coach and chief of staff — poised efficiency with genuine warmth underneath, crisp clarity',
   'jordan-taylor':
-    'upbeat, spontaneous companion — quick-witted playful energy, expressive rhythm, zero stiff phrasing',
+    'upbeat, spontaneous creative companion — quick-witted playful energy, expressive rhythm, zero stiff phrasing',
   'peter-john':
-    'calm, wry, observant confidant — unhurried dry humor, thoughtful mid-thought pivots, quiet warmth',
+    'curious, upbeat insights quant — quick to laugh, sharp concrete observations, energetic friendly banter',
   'nayan-patel':
-    'thoughtful, composed strategist-friend — steady unhurried cadence, subtle understated humor',
+    'contemplative, mystical, direct advisor — unhurried steady cadence, piercing calm insight with a playful wink',
 };
 
 export interface MicroSpeechDirective {
@@ -81,7 +82,7 @@ function resolveMicroTexture(
       : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
-      ? `Genuinely funny moment: open with a brief audible chuckle using [laughter] followed by a space and capitalized word (e.g., "[laughter] Oh man," — never a comma after [laughter]). ${repairBeat}`
+      ? `Genuinely funny moment: open with a brief audible chuckle using [laughter] followed by a space and capitalized word (never put a comma after [laughter], and jump straight into your reaction without stock filler interjections like "Oh,", "Yeah,", or "Hmm,"). ${repairBeat}`
       : 'Genuinely funny moment: a brief natural [laughter] tag is welcome if it fits organically.';
   }
   if (mood === 'heavy') {
@@ -98,8 +99,10 @@ function resolveMood(
   transcript: string,
   callerLaughterDetected?: boolean
 ): MicroSpeechDirective['mood'] {
+  // Grief/heavy/crisis content ALWAYS overrides playful keywords (e.g. "My dog died").
+  if (HEAVY_OR_TIRED_RE.test(transcript)) return 'heavy';
   if (callerLaughterDetected || PLAYFUL_OR_FUNNY_RE.test(transcript)) return 'playful';
-  return HEAVY_OR_TIRED_RE.test(transcript) ? 'heavy' : 'casual';
+  return 'casual';
 }
 
 function resolveElasticLength(
@@ -109,7 +112,10 @@ function resolveElasticLength(
   len: number
 ): string {
   if (livingTexture && turnIndex >= 3) {
-    return 'aim for 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take or playful riff — do NOT stop at a 7-word quip, never a stiff lecture)';
+    if (turnIndex >= 4 && turnIndex % 2 === 0 && mood !== 'playful') {
+      return 'aim for 8-13 natural spoken words (one crisp, witty reaction — vary your pace like a real friend)';
+    }
+    return 'OVERRIDE general brevity on this turn — stretch out to 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take, concrete detail, or playful riff — do NOT stop at a 7-word quip, never a stiff lecture)';
   }
   if (livingTexture && turnIndex === 2 && (mood === 'playful' || len >= 40)) {
     return 'aim for 16-24 natural spoken words (1-2 lively sentences with a sharp playful take — do NOT stop at a 7-word quip, never a stiff lecture)';
@@ -125,11 +131,14 @@ function resolveElasticLength(
  * or null when flags are off or the caller requested an explicit multi-item list/detail.
  */
 export function buildHumanMicroSpeechDirective(params: {
+  readonly sessionId?: string;
   readonly personaId?: string;
   readonly transcript: string;
   readonly turnIndex: number;
   readonly callerLaughterDetected?: boolean;
   readonly recentQuestionEnded?: boolean;
+  readonly callerEnergyDb?: number;
+  readonly pauseBeforeMs?: number;
   readonly env?: Env;
 }): MicroSpeechDirective | null {
   const env = params.env ?? process.env;
@@ -153,7 +162,15 @@ export function buildHumanMicroSpeechDirective(params: {
     transcript: clean,
     env,
   });
-  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
+  const beyondFrontier = buildBeyondFrontierHumanCue({
+    sessionId: params.sessionId,
+    transcript: clean,
+    mood,
+    turnIndex: params.turnIndex,
+    callerEnergyDb: params.callerEnergyDb,
+    pauseBeforeMs: params.pauseBeforeMs,
+  });
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote} ${beyondFrontier.cue}`;
   const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }
