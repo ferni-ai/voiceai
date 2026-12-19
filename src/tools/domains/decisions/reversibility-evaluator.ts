@@ -18,7 +18,7 @@ export interface OptionValueInput {
   readonly discountFactor?: number;
 }
 
-export type DoorType = 'two_way_door' | 'one_way_door';
+type DoorType = 'two_way_door' | 'one_way_door';
 export type OptionAction = 'commit_now' | 'probe_and_wait' | 'hold_back';
 export type DownsideBand = 'low' | 'moderate' | 'high';
 
