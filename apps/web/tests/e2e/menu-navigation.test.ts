@@ -1,8 +1,9 @@
 /**
- * E2E Contract Tests — Menu & Panel Visibility (real production modules).
+ * Menu & Panel Visibility Predicate Contract Tests (real production module).
  *
- * Exercises `src/config/menu-visibility.ts` directly to verify that hidden/unshipped
- * surfaces cannot leak through menu actions, bottom-sheet tiles, or voice events.
+ * Exercises the visibility predicates in `src/config/menu-visibility.ts` directly
+ * (not full rendered menu DOM interactions, which live in Playwright menu E2E specs)
+ * to verify hidden/unshipped surfaces are filtered across actions, sheets, and events.
  */
 
 import { describe, expect, it } from 'vitest';

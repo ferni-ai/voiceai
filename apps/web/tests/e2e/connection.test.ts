@@ -30,21 +30,26 @@ describe('Connection Service E2E Contracts', () => {
   });
 
   it('fails closed cleanly when token fetch fails without leaving a dangling room', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network offline'));
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
 
     const connected = await connectionService.connect();
     expect(connected).toBe(false);
     expect(connectionService.isConnected()).toBe(false);
     expect(connectionService.getRoom()).toBeNull();
-    expect(connectionService.getLastFailure()).not.toBeNull();
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/token'))).toBe(true);
+    expect(connectionService.getLastFailure()?.kind).toBe('network');
   });
 
-  it('aborts an in-flight connect cleanly via AbortSignal', async () => {
+  it('aborts a pre-aborted connect cleanly via AbortSignal with cancelled status', async () => {
     const controller = new AbortController();
     controller.abort();
 
     const connected = await connectionService.connect({ signal: controller.signal });
     expect(connected).toBe(false);
     expect(connectionService.getRoom()).toBeNull();
+    expect(connectionService.getLastFailure()?.kind).toBe('cancelled');
+    expect(appState.get('connection')).toBe('disconnected');
   });
 });

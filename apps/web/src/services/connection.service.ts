@@ -377,10 +377,10 @@ class ConnectionService {
 
     try {
       this.lastFailure = null;
+      throwIfAborted();
       this.updateState('connecting');
 
-      // CRITICAL FIX: Wait for Firebase Auth to initialize before connecting
-      // This ensures we have the Firebase UID for proper user identification
+      // Wait for Firebase Auth before connecting so we have Firebase UID if available
       try {
         const { initializeAuth } = await import('./auth-init.service.js');
         await initializeAuth();
@@ -432,17 +432,12 @@ class ConnectionService {
         claimedDemoConversation,
       };
 
-      // Debug: Log identity being used for connection
-      log.info('Connection identity', {
-        firebaseUid: state.firebaseUid ? state.firebaseUid.substring(0, 8) + '...' : 'none',
-        deviceId: state.deviceId.substring(0, 16) + '...',
-        hasFirebaseUid: !!state.firebaseUid,
-      });
-
       let tokenResponse;
       try {
+        throwIfAborted();
         tokenResponse = await fetchConnectionToken(tokenRequest);
       } catch (tokenError) {
+        throwIfAborted();
         log.error('Token fetch failed:', tokenError);
         throw tokenError;
       }
