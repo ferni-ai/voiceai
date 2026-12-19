@@ -50,6 +50,7 @@ export class GateV0 {
   private candidateRuns = 0;
   private lowRuns = 0;
   private lockConf = 0;
+  private peakLockConf = 0;
   private gainDb = 0;
   private failed = false;
 
@@ -84,6 +85,11 @@ export class GateV0 {
   /** p of the newest hop (1 before any). */
   lastP(): number {
     return this.hop ? this.pRing[(this.hop - 1) % WIN] : 1;
+  }
+
+  /** True only when locked onto a real echo path with high correlation (prevents clean-call false locks). */
+  isConfidentLock(): boolean {
+    return this.lag >= 0 && !this.failed && (this.lockConf >= 0.55 || this.peakLockConf >= 0.72);
   }
 
   /** The last ~1 s, for the shadow log. */
@@ -162,11 +168,17 @@ export class GateV0 {
     if (best < 0) return; // too little of Ferni to judge: hold
     const bestC = this.corr[best];
     if (this.lag < 0) {
-      if (bestC >= 0.55 && this.confirm(best, 2)) this.lock(best, bestC, h, WIN);
+      if (bestC >= 0.62) {
+        const needed = bestC >= 0.68 ? 2 : 3;
+        if (this.confirm(best, needed)) this.lock(best, bestC, h, WIN);
+      } else {
+        this.candidateRuns = 0;
+      }
       return;
     }
     const current = this.corr[this.lag];
     this.lockConf = 0.7 * this.lockConf + 0.3 * current;
+    if (this.lockConf > this.peakLockConf) this.peakLockConf = this.lockConf;
     if (best !== this.lag && bestC > current + 0.1) {
       if (this.confirm(best, 3)) {
         this.lag = best;
@@ -180,10 +192,11 @@ export class GateV0 {
         if (est !== null) this.gainDb = 0.7 * this.gainDb + 0.3 * est;
       }
     }
-    this.lowRuns = current < 0.2 ? this.lowRuns + 1 : 0;
-    if (this.lowRuns >= 20) {
-      this.lag = -1; // ~2 s without the echo: search again
+    this.lowRuns = current < 0.25 ? this.lowRuns + 1 : 0;
+    if (this.lowRuns >= 15) {
+      this.lag = -1; // ~1.5 s without the echo: search again
       this.lockConf = 0;
+      this.peakLockConf = 0;
     }
   }
 
@@ -242,11 +255,12 @@ export class GateV0 {
     return slice[Math.floor(n * 0.5)];
   }
 
-  /** Lock, initializing echo gain from the lower quartile of (mic - reference) in the window. */
+  /** Lock, initializing echo gain from the median of (mic - reference) in the window. */
   private lock(lag: number, conf: number, h: number, win = WIN): void {
     this.gainDb = this.estimateGainDb(lag, h, win) ?? -18;
     this.lag = lag;
     this.lockConf = conf;
+    this.peakLockConf = conf;
     this.candidateRuns = 0;
     this.lowRuns = 0;
   }
