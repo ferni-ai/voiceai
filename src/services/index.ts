@@ -348,8 +348,6 @@ export {
 // ============================================================================
 
 export {
-  cancelReminder,
-  createReminder,
   createVoiceMessage,
   deliverReminder,
   getDueReminders,

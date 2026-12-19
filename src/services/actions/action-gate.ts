@@ -8,6 +8,10 @@
 import { randomBytes } from 'node:crypto';
 import type { Env } from '../../config/env-flag.js';
 import { evaluateVoiceShield } from '../../security/voice-shield/index.js';
+import type {
+  createReminder as rawCreateReminder,
+  ScheduledReminder,
+} from '../scheduling/reminder-scheduler.js';
 import { ActionGateLedger, type PendingDraft } from './action-gate-store.js';
 import type {
   ActionConfirmInput,
@@ -296,4 +300,52 @@ const defaultGateHolder: { instance: UnifiedActionGate | null } = { instance: nu
 export function getUnifiedActionGate(): UnifiedActionGate {
   if (!defaultGateHolder.instance) defaultGateHolder.instance = new UnifiedActionGate();
   return defaultGateHolder.instance;
+}
+
+const loadReminderScheduler = async () => import('../scheduling/reminder-scheduler.js');
+
+/** Routes reminder creation through UnifiedActionGate (T1 reversible local action). */
+export async function createGatedReminder(
+  params: Parameters<typeof rawCreateReminder>[0]
+): Promise<ScheduledReminder> {
+  const result = await getUnifiedActionGate().authorizeAndExecute(
+    {
+      userId: params.userId,
+      kind: 'scheduleReminder',
+      channel: 'reminder',
+      payload: {
+        deliveryMethod: params.deliveryMethod,
+        scheduledFor: params.scheduledFor.toISOString(),
+      },
+      safety: { speakerVerified: true, actorKind: 'owner' },
+    },
+    undefined,
+    async () => {
+      const { createReminder } = await loadReminderScheduler();
+      return createReminder(params);
+    }
+  );
+  if (!result.ok || !result.value) {
+    throw new Error(`ActionGate blocked reminder creation (${result.reasonCode})`);
+  }
+  return result.value;
+}
+
+/** Routes reminder cancellation through UnifiedActionGate (T1 reversible local action). */
+export async function cancelGatedReminder(userId: string, reminderId: string): Promise<boolean> {
+  const result = await getUnifiedActionGate().authorizeAndExecute(
+    {
+      userId,
+      kind: 'cancelReminder',
+      channel: 'reminder',
+      payload: { reminderId },
+      safety: { speakerVerified: true, actorKind: 'owner' },
+    },
+    undefined,
+    async () => {
+      const { cancelReminder } = await loadReminderScheduler();
+      return cancelReminder(reminderId);
+    }
+  );
+  return result.ok && Boolean(result.value);
 }

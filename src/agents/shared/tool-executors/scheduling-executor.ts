@@ -15,6 +15,11 @@
 import { createLogger } from '../../../utils/safe-logger.js';
 import { outboundFields } from '../../../utils/reply-for-log.js';
 import { userTimeZone } from '../../../utils/caller-time-zone.js';
+import {
+  getPendingReminders,
+  parseNaturalTime,
+} from '../../../services/scheduling/reminder-scheduler.js';
+import { cancelGatedReminder } from '../../../services/actions/index.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 import { saveContact } from './save-contact.js';
 import { WHERE_TO_ADD_NUMBER } from '../../../tools/shared/where-to-add-number.js';
@@ -127,7 +132,6 @@ async function execute(
 
   // Lazy load dependencies
   const loadOutreach = async () => import('../../../tools/domains/proactive/outreach/index.js');
-  const loadScheduler = async () => import('../../../services/scheduling/reminder-scheduler.js');
 
   // ========================================
   // SCHEDULE MESSAGE / TEXT
@@ -147,7 +151,6 @@ async function execute(
 
     try {
       const { scheduleText } = await loadOutreach();
-      const { parseNaturalTime } = await loadScheduler();
 
       const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
       const scheduledFor = parseNaturalTime(when || 'in 1 hour', zone);
@@ -198,7 +201,6 @@ async function execute(
 
     try {
       const { scheduleCall } = await loadOutreach();
-      const { parseNaturalTime } = await loadScheduler();
 
       const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
       const scheduledFor = parseNaturalTime(when || 'in 1 hour', zone);
@@ -255,7 +257,6 @@ async function execute(
 
     try {
       const { scheduleEmail } = await loadOutreach();
-      const { parseNaturalTime } = await loadScheduler();
 
       const zone = userTimeZone({ sessionId: ctx.sessionId, userId }); // the call's own, never the raw profile's
       const scheduledFor = parseNaturalTime(when || 'in 1 hour', zone);
@@ -401,7 +402,6 @@ async function execute(
     log.info({ userId }, '📋 Listing scheduled items');
 
     try {
-      const { getPendingReminders } = await loadScheduler();
       const pending = getPendingReminders(userId);
 
       if (pending.length === 0) {
@@ -441,7 +441,6 @@ async function execute(
     log.info({ whichLength: which?.length ?? 0, userId }, '❌ Canceling scheduled item');
 
     try {
-      const { getPendingReminders, cancelReminder } = await loadScheduler();
       const pending = getPendingReminders(userId);
 
       if (pending.length === 0) {
@@ -450,7 +449,7 @@ async function execute(
 
       // If only one, cancel it
       if (pending.length === 1) {
-        const cancelled = await cancelReminder(pending[0].id);
+        const cancelled = await cancelGatedReminder(userId, pending[0].id);
         if (cancelled) {
           return `Done! I cancelled: "${pending[0].message.slice(0, 50)}..."`;
         }
@@ -462,7 +461,7 @@ async function execute(
         const num = parseInt(which);
         if (!isNaN(num) && num >= 1 && num <= pending.length) {
           const item = pending[num - 1];
-          const cancelled = await cancelReminder(item.id);
+          const cancelled = await cancelGatedReminder(userId, item.id);
           if (cancelled) {
             return `Cancelled #${num}: "${item.message.slice(0, 50)}..."`;
           }
@@ -475,7 +474,7 @@ async function execute(
             r.deliveryMethod.includes(which.toLowerCase())
         );
         if (match) {
-          const cancelled = await cancelReminder(match.id);
+          const cancelled = await cancelGatedReminder(userId, match.id);
           if (cancelled) {
             return `Cancelled: "${match.message.slice(0, 50)}..."`;
           }
