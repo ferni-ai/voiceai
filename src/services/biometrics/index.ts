@@ -251,10 +251,12 @@ export async function exchangeCodeForTokens(
   userId: string
 ): Promise<boolean> {
   try {
-    if (platform === 'terra') {
-      log.info({ userId }, 'Terra authentication handled via webhooks');
-      return true;
+    const platformConfig = biometricsConfig[platform as keyof typeof biometricsConfig];
+    if (!platformConfig || !('clientId' in platformConfig)) {
+      log.error({ platform }, 'Platform not configured');
+      return false;
     }
+
     if (platform === 'healthkit') {
       log.warn({ platform }, 'HealthKit requires native iOS app integration');
       return false;
@@ -350,9 +352,10 @@ async function refreshToken(userId: string): Promise<boolean> {
   log.debug({ userId, platform: user.platform }, 'Refreshing OAuth token');
 
   try {
-    if (user.platform === 'terra') {
-      log.debug({ platform: user.platform }, 'Terra uses persistent sessions, no refresh needed');
-      return true;
+    const platformConfig = biometricsConfig[user.platform as keyof typeof biometricsConfig];
+    if (!platformConfig || !('clientId' in platformConfig)) {
+      log.error({ platform: user.platform }, 'Platform not configured for refresh');
+      return false;
     }
 
     const tokens = await requestOAuthTokenRefresh(user.platform, user.refreshToken);
