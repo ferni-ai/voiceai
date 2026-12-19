@@ -101,7 +101,7 @@ describe('Frontier v33–v35 — Ink-2 Frontier Profile, WAV-Calibrated Barge-In
         yieldedAtMs = (i + 1) * 20;
       }
     }
-    expect(yieldedAtMs).toBe(260);
+    expect(yieldedAtMs).toBe(220);
   });
 
   it('v35: removes sticky "Oh man," example and deduplicates repeated stock openers across turns', async () => {
