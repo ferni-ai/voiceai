@@ -10,7 +10,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import { getCognitiveDifferentiation } from '../../personas/cognitive-differentiation.js';
+import { getCognitiveDifferentiation } from '../../personas/index.js';
 import type { CognitiveDifferentiation } from '../../personas/index.js';
 
 const log = getLogger();

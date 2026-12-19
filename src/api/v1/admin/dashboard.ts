@@ -286,7 +286,7 @@ async function getAggregatedStats(): Promise<AggregatedStats> {
 
 async function getAgentStats(): Promise<{ total: number; active: number }> {
   try {
-    const { AgentRegistry } = await import('../../../personas/registry/unified-registry.js');
+    const { AgentRegistry } = await import('../../../personas/index.js');
     const agents = await AgentRegistry.getEnabledAgents();
     return {
       total: agents?.length || 6,

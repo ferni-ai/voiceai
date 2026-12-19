@@ -124,7 +124,7 @@ const TIMING_THRESHOLDS = {
  */
 async function getMusicState(): Promise<SystemStateContext['music']> {
   try {
-    const { getDJController } = await import('../../../audio/dj-controller.js');
+    const { getDJController } = await import('../../../audio/index.js');
     const djController = getDJController();
     const djState = djController.getState();
 

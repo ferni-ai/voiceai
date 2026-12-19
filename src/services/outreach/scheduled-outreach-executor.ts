@@ -321,7 +321,7 @@ export async function executeDueScheduledOutreach(
   const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
   const db = getFirestoreDb();
   if (!db) throw new Error('Firestore not available');
-  const { claimDueItems } = await import('../scheduling/due-items.js');
+  const { claimDueItems } = await import('../scheduling/index.js');
   const { outreachFromDoc } = await import('./scheduled-multi-outreach.js');
   const claim = await claimDueItems(db, {
     collection: 'scheduled_outreach',

@@ -551,7 +551,7 @@ async function installAgent(agentId: string, source: string): Promise<void> {
     // Clear registry cache so the new agent is discovered immediately
     info('Refreshing agent registry...');
     try {
-      const { AgentRegistry } = await import('../personas/registry/unified-registry.js');
+      const { AgentRegistry } = await import('../personas/index.js');
       await AgentRegistry.refresh();
       success('Agent registry refreshed');
     } catch {

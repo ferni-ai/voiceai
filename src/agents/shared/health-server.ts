@@ -217,7 +217,7 @@ async function handleMemoryAPI(url: string, res: ServerResponse): Promise<void> 
   setMonitoringCorsHeaders(res);
 
   try {
-    const { getMemoryMonitor } = await import('../../services/memory/memory-monitor.js');
+    const { getMemoryMonitor } = await import('../../services/memory/index.js');
     const monitor = getMemoryMonitor();
 
     if (url === '/api/memory' || url === '/api/memory/metrics') {
@@ -692,7 +692,7 @@ async function handleWarmupAPI(res: ServerResponse): Promise<void> {
  */
 async function handlePrometheusMetrics(res: ServerResponse): Promise<void> {
   try {
-    const { exportPrometheusMetrics } = await import('../../services/memory/memory-monitor.js');
+    const { exportPrometheusMetrics } = await import('../../services/memory/index.js');
     const metrics = await exportPrometheusMetrics();
     res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
     res.end(metrics);

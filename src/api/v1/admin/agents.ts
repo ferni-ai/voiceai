@@ -122,7 +122,7 @@ export async function handleAdminAgentsRoutes(
 
   try {
     // Dynamically import AgentRegistry
-    const { AgentRegistry } = await import('../../../personas/registry/unified-registry.js');
+    const { AgentRegistry } = await import('../../../personas/index.js');
 
     // LIST ALL AGENTS
     if (subPath === '/' && method === 'GET') {

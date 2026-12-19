@@ -168,7 +168,7 @@ async function handleGetPatternInsights(
 
   try {
     const { getStore } = await import('../../memory/store-factory.js');
-    const { extractLearnedMemories } = await import('../../services/memory/learned-memories.js');
+    const { extractLearnedMemories } = await import('../../services/memory/index.js');
 
     const store = await getStore();
     const profile = await store.getProfile(userId);

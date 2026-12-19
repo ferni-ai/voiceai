@@ -71,7 +71,7 @@ async function execute(
 
   // Music control actions
   if (fnLower === 'musiccontrol') {
-    const { getMusicPlayer } = await import('../../../audio/music-player.js');
+    const { getMusicPlayer } = await import('../../../audio/index.js');
     const musicPlayer = getMusicPlayer();
     const action = (args.action as string)?.toLowerCase();
 
@@ -107,7 +107,7 @@ async function execute(
 
   // Music info
   if (fnLower === 'musicinfo') {
-    const { getMusicPlayer } = await import('../../../audio/music-player.js');
+    const { getMusicPlayer } = await import('../../../audio/index.js');
     const musicPlayer = getMusicPlayer();
     const action = (args.action as string)?.toLowerCase();
 
@@ -145,7 +145,7 @@ async function execute(
 
   // Legacy pause aliases
   if (fnLower === 'pausemusic' || fnLower === 'pausecallmusic') {
-    const { getMusicPlayer } = await import('../../../audio/music-player.js');
+    const { getMusicPlayer } = await import('../../../audio/index.js');
     const musicPlayer = getMusicPlayer();
     log.info({ fn }, '🎵 Legacy pause tool');
     musicPlayer.pause();
@@ -154,7 +154,7 @@ async function execute(
 
   // Legacy stop aliases
   if (fnLower === 'stopmusic' || fnLower === 'stopcallmusic') {
-    const { getMusicPlayer } = await import('../../../audio/music-player.js');
+    const { getMusicPlayer } = await import('../../../audio/index.js');
     const musicPlayer = getMusicPlayer();
     log.info({ fn }, '🎵 Legacy stop tool');
     musicPlayer.stop();
@@ -163,7 +163,7 @@ async function execute(
 
   // Legacy resume aliases
   if (fnLower === 'resumemusic' || fnLower === 'resumecallmusic') {
-    const { getMusicPlayer } = await import('../../../audio/music-player.js');
+    const { getMusicPlayer } = await import('../../../audio/index.js');
     const musicPlayer = getMusicPlayer();
     log.info({ fn }, '🎵 Legacy resume tool');
     await musicPlayer.resume();
@@ -172,7 +172,7 @@ async function execute(
 
   // Legacy skip aliases
   if (fnLower === 'skipmusic' || fnLower === 'nextsong' || fnLower === 'skipsong') {
-    const { getMusicPlayer } = await import('../../../audio/music-player.js');
+    const { getMusicPlayer } = await import('../../../audio/index.js');
     const musicPlayer = getMusicPlayer();
     log.info({ fn }, '🎵 Legacy skip tool');
     musicPlayer.skip();

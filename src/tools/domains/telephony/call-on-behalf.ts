@@ -98,7 +98,7 @@ async function findContact(
     // =========================================================================
     // FALLBACK: Legacy contact_relationships collection
     // =========================================================================
-    const store = await import('../../../services/contacts/contact-relationship-service.js');
+    const store = await import('../../../services/contacts/index.js');
     // A phoneless first row yields to its same-named duplicate; CONTACT_PICK_V2 scores (contact-pick.ts)
     const { findContactToCall } = await import('./contact-pick.js');
     const list = async (id: string) => store.getContacts(id);
@@ -309,8 +309,7 @@ async function saveContactForFuture(
 ): Promise<void> {
   if (flagOn('CONTACT_SAVE_ON_YES')) return; // saved on the yes instead (call-confirm.ts onYes), or refused
   try {
-    const { upsertContact } =
-      await import('../../../services/contacts/contact-relationship-service.js');
+    const { upsertContact } = await import('../../../services/contacts/index.js');
 
     const { saveFieldsFor } = await import('./contact-pick.js');
     const fields = saveFieldsFor(contactQuery, inferRelationshipFromQuery(contactQuery));
