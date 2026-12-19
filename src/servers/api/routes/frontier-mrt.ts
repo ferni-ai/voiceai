@@ -18,6 +18,12 @@ import {
   type MrtDecisionInput,
   type MrtDecisionRecord,
 } from '../../../services/causal-mrt/index.js';
+import {
+  evaluateSequentialExperiment,
+  type ExperimentArmStats,
+  type ExperimentGuardrailMetrics,
+  type SequentialExperimentInput,
+} from '../../../services/experiments/sequential-guardrails.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 import { getVerifiedUserId } from '../request-identity.js';
 
@@ -90,6 +96,46 @@ function parseRecords(raw: unknown): MrtDecisionRecord[] | null {
   return out;
 }
 
+function parseArmStats(raw: unknown): ExperimentArmStats | null {
+  if (!isPlainObject(raw)) return null;
+  if (!isFiniteNum(raw.samples) || !isFiniteNum(raw.mean) || !isFiniteNum(raw.variance)) {
+    return null;
+  }
+  return { samples: raw.samples, mean: raw.mean, variance: raw.variance };
+}
+
+function parseSequentialInput(raw: unknown): SequentialExperimentInput | null {
+  if (!isPlainObject(raw)) return null;
+  if (
+    typeof raw.experimentId !== 'string' ||
+    !raw.experimentId.trim() ||
+    raw.experimentId.length > 64
+  ) {
+    return null;
+  }
+  const control = parseArmStats(raw.control);
+  const treatment = parseArmStats(raw.treatment);
+  if (!control || !treatment) return null;
+  let guardrails: ExperimentGuardrailMetrics | undefined;
+  if (raw.guardrails !== undefined) {
+    if (!isPlainObject(raw.guardrails)) return null;
+    guardrails = {
+      ...(isFiniteNum(raw.guardrails.audioMos) ? { audioMos: raw.guardrails.audioMos } : {}),
+      ...(isFiniteNum(raw.guardrails.g2gP95Ms) ? { g2gP95Ms: raw.guardrails.g2gP95Ms } : {}),
+      ...(isFiniteNum(raw.guardrails.errorRate) ? { errorRate: raw.guardrails.errorRate } : {}),
+      ...(isFiniteNum(raw.guardrails.unsafeSpeculationRate)
+        ? { unsafeSpeculationRate: raw.guardrails.unsafeSpeculationRate }
+        : {}),
+    };
+  }
+  return {
+    experimentId: raw.experimentId,
+    control,
+    treatment,
+    ...(guardrails ? { guardrails } : {}),
+  };
+}
+
 export async function handleFrontierMrtRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -117,8 +163,9 @@ export async function handleFrontierMrtRoutes(
 
   const hasDecision = parsed.decision !== undefined;
   const hasRecords = parsed.records !== undefined;
-  if (!hasDecision && !hasRecords) {
-    sendJson(res, 400, { error: 'Provide decision and/or records payload' });
+  const hasSequential = parsed.sequential !== undefined;
+  if (!hasDecision && !hasRecords && !hasSequential) {
+    sendJson(res, 400, { error: 'Provide decision, records, and/or sequential payload' });
     return true;
   }
 
@@ -134,10 +181,17 @@ export async function handleFrontierMrtRoutes(
     return true;
   }
 
+  const sequentialInput = hasSequential ? parseSequentialInput(parsed.sequential) : undefined;
+  if (hasSequential && !sequentialInput) {
+    sendJson(res, 400, { error: 'Invalid sequential experiment payload' });
+    return true;
+  }
+
   sendJson(res, 200, {
     success: true,
     ...(assignment ? { assignment: assignMrtDecisionPoint(assignment) } : {}),
     ...(records ? { wcls: estimateWclsExcursionEffect(records) } : {}),
+    ...(sequentialInput ? { sequential: evaluateSequentialExperiment(sequentialInput) } : {}),
   });
   return true;
 }
