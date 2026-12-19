@@ -81,6 +81,18 @@ const COMPLETE_CONVERSATIONAL_TURNS = [
   'Just because.',
   'Look at this.',
   'Who is that for?',
+  'No reply yet though.',
+  'No reply yet though',
+  'The move got pushed back to November, the apartment fell through.',
+  'Thanks for helping me think it through.',
+  "You're honestly useless, you know that?",
+  "I can't wait!",
+  "I can't wait.",
+  "It's worth the wait.",
+  'Yeah, kind of.',
+  'Sort of.',
+  "It's the same.",
+  "What's that for.",
 ];
 
 function makeBridgeSession(delays: number[]) {
