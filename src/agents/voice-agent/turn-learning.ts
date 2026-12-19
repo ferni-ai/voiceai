@@ -33,7 +33,7 @@ import {
 } from '../../intelligence/capability-learning.js';
 
 // "Our Songs" - shared musical memories ("Better Than Human" feature)
-import { getMusicPlayer } from '../../audio/music-player.js';
+import { getMusicPlayer } from '../../audio/index.js';
 import { detectSignificantMoment, recordOurSong } from '../../services/trust-systems/our-songs.js';
 
 // User Corrections - learn from mistakes ("Better Than Human" feature)

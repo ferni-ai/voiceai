@@ -11,7 +11,12 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ToolContext } from '../../tools/registry/types.js';
+import {
+  createGoalManagementTools,
+  createEventPlanningTools,
+  createLifeFirstsTools,
+  type ToolContext,
+} from '../../tools/index.js';
 import { loadSystemPrompt } from './prompt-loader.js';
 import { PersonaVoiceAgent, type PersonaVoiceAgentOptions } from './ferni-agent.js';
 
@@ -29,10 +34,6 @@ import {
 } from '../../tools/domains/memory/tools.js';
 
 // Life planning tools - Jordan's specialty (from domains)
-import { createGoalManagementTools } from '../../tools/domains/life-planning/goal-management.js';
-import { createEventPlanningTools } from '../../tools/domains/life-planning/event-planning.js';
-import { createLifeFirstsTools } from '../../tools/domains/life-planning/life-firsts-tracker.js';
-
 // Conversation tools - wrap up, end conversation, graceful exit (from domains)
 import { createConversationTools } from '../../tools/domains/conversation/index.js';
 

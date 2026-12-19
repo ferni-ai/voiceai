@@ -7,7 +7,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '../../utils/safe-logger.js';
 import { sendJSON, sendError } from '../helpers.js';
-import { getWeekOverview } from '../../services/calendar/calendar-service.js';
+import { getWeekOverview } from '../../services/calendar/index.js';
 import { analyzeCalendarPatterns } from '../../services/calendar/calendar-intelligence.js';
 import { getCalendarLoadFactors } from '../../services/calendar/calendar-load-service.js';
 import { detectRecoveryNeeds } from '../../services/calendar/recovery-protection.js';

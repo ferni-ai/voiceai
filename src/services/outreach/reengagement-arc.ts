@@ -23,7 +23,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getTimingRecommendation } from '../contacts/optimal-timing.js';
+import { getTimingRecommendation } from '../contacts/index.js';
 
 const log = createLogger({ module: 'ReengagementArc' });
 

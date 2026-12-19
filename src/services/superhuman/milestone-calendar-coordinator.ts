@@ -25,7 +25,7 @@ import {
   getWeekOverview,
   type DayOverview,
   type WeekOverview,
-} from '../calendar/calendar-service.js';
+} from '../calendar/index.js';
 
 const log = createLogger({ module: 'milestone-calendar-coordinator' });
 

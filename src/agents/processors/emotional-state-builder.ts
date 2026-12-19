@@ -11,7 +11,7 @@ import {
   detectMismatch,
   type MismatchResult,
 } from '../../intelligence/detectors/voice-mismatch.js';
-import { getEmotionGuidance } from '../../speech/emotion-matching.js';
+import { getEmotionGuidance } from '../../speech/index.js';
 import type { EmotionalState, TurnAnalysisResult, TurnContext } from './types.js';
 
 // ============================================================================

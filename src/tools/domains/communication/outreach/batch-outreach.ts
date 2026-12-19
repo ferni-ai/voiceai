@@ -25,15 +25,13 @@ import type { ToolContext, ToolDefinition, Tool } from '../../../registry/types.
 import {
   searchContacts,
   getContacts,
-  type ContactRelationship,
-} from '../../../../services/contacts/contact-relationship-service.js';
-import {
   getGroups,
   getGroup,
   createGroup,
   addToGroup,
   getGroupsForOccasion,
-} from '../../../../services/contacts/contact-groups.js';
+  type ContactRelationship,
+} from '../../../../services/contacts/index.js';
 import type { ContactGroup } from '../../../../types/contacts.js';
 
 // Message crafting

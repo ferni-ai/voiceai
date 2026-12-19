@@ -12,7 +12,7 @@ import {
   getEventsForWeek,
   isConnected,
   isTimeSlotAvailable,
-} from '../../../services/calendar/calendar-service.js';
+} from '../../../services/calendar/index.js';
 import { gatedCalendarCreate } from '../../../services/actions/index.js';
 import { describeFerniList } from '../../../services/calendar/ferni-list.js';
 import {

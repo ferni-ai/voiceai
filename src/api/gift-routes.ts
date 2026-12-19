@@ -35,7 +35,7 @@ import {
   getGiftAnalytics,
   type Gift,
 } from '../services/contacts/gift-tracking-service.js';
-import { recordInteraction } from '../services/contacts/contact-relationship-service.js';
+import { recordInteraction } from '../services/contacts/index.js';
 
 const log = createLogger({ module: 'GiftAPI' });
 

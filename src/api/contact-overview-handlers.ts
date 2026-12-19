@@ -14,8 +14,8 @@ import { createLogger } from '../utils/safe-logger.js';
 import {
   getRelationshipInsights,
   loadContacts,
-} from '../services/contacts/contact-relationship-service.js';
-import { buildNudgeContext } from '../services/contacts/outreach-nudges.js';
+  buildNudgeContext,
+} from '../services/contacts/index.js';
 import { PeopleUnavailableError } from '../services/contacts/people-list.js';
 import { buildRelationshipInsightsView } from '../services/contacts/relationship-insights-view.js';
 import { getUserId, sendError, sendJSON } from './helpers.js';

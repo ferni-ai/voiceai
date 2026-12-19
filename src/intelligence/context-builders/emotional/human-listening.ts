@@ -22,10 +22,7 @@ import {
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
-import {
-  getHumanListeningPipeline,
-  type HumanListeningResult,
-} from '../../../speech/human-listening-pipeline.js';
+import { getHumanListeningPipeline, type HumanListeningResult } from '../../../speech/index.js';
 
 const log = getLogger().child({ module: 'context:human-listening' });
 

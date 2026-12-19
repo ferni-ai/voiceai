@@ -14,7 +14,7 @@ import {
   getWeekOverview,
   getEventsForDay,
   findFreeTimeSlots,
-} from '../../services/calendar/calendar-service.js';
+} from '../../services/calendar/index.js';
 import { gatedCalendarCreate as createEvent } from '../../services/actions/index.js';
 import {
   generateDailyBriefing,

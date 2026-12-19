@@ -19,7 +19,7 @@
 
 import { toolUsageAnalytics } from '../services/analytics/tool-usage-analytics.js';
 import { toolRegistry } from '../tools/registry/index.js';
-import { initializeToolRegistry } from '../tools/registry/loader.js';
+import { initializeToolRegistry } from '../tools/index.js';
 import { deprecationService } from '../tools/deprecation.js';
 import { versioningService } from '../tools/versioning.js';
 import { abTestingService } from '../tools/ab-testing.js';

@@ -11,13 +11,13 @@ import {
   type DJController,
 } from '../../audio/dj-controller.js';
 import { resetSessionDJTimingEngine } from '../../audio/dj-timing-engine.js';
-import { clearMusicFeedbackRecorder } from '../../audio/music-feedback-manager.js';
 import {
+  clearMusicFeedbackRecorder,
   isMusicPlayerOwnedBy,
   resetMusicPlayer,
+  clearMusicContext,
   type CallMusicPlayer,
-} from '../../audio/music-player.js';
-import { clearMusicContext } from '../../audio/music-session-context.js';
+} from '../../audio/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'MusicHandler' });

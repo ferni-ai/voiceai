@@ -21,34 +21,31 @@ import { coordinatedSay } from '../../speech/coordination/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 // New DJ Architecture
-import { getDJController, type DJEvent } from '../../audio/dj-controller.js';
 import {
+  getDJController,
   shouldSpeakIntro,
   shouldSpeakOutro,
-  type DecisionContext,
-} from '../../audio/dj-decision-engine.js';
-import {
   getCheckInPhrase,
   getDropPhrase,
   getInterjection,
   getMomentPhrase,
   getOutroPhrase,
   prewarmInterjectionCache,
-  type TrackSpeechContext,
-} from '../../audio/dj-speech-engine.js';
-import { getDJTimingEngine } from '../../audio/dj-timing-engine.js';
-import { djCommandFor } from './music-state-bridge.js';
-import {
+  getDJTimingEngine,
   getMusicPlayer,
   initializeMusicPlayer,
+  registerMusicFeedbackRecorder,
+  ensureMusicLearningLoaded,
+  endMusicContext,
+  startMusicContext,
+  type DJEvent,
+  type DecisionContext,
+  type TrackSpeechContext,
   type MusicState,
   type MusicTrack,
-} from '../../audio/music-player.js';
-
+} from '../../audio/index.js';
+import { djCommandFor } from './music-state-bridge.js';
 // Music learning and analytics
-import { registerMusicFeedbackRecorder } from '../../audio/music-feedback-manager.js';
-import { ensureMusicLearningLoaded } from '../../audio/music-learning-persistence.js';
-import { endMusicContext, startMusicContext } from '../../audio/music-session-context.js';
 import { startAnalyticsPersistence } from '../../audio/music-transition-analytics.js';
 
 // Frontend communication
