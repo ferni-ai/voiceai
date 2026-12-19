@@ -15,16 +15,48 @@ function duplexFastBargeInFlushOn(env: Env = process.env): boolean {
 }
 
 export const FAST_BARGE_IN_THRESHOLDS = {
-  /** Confirm threshold when fast flush is enabled (past typical 320-430 ms "mm-hmm"). */
+  /** Confirm threshold when fast flush is enabled (protects 400 ms single-burst backchannels). */
   confirmMs: 460,
-  /** Deep reversible duck onset (-16 dB) for sustained overlap prior to cut. */
-  deepDuckOnsetMs: 260,
-  /** Linear gain for -16 dB deep reversible duck. */
-  deepDuckGain: 0.158,
+  /** Deep reversible duck onset (-18 dB) for sustained overlap prior to cut. */
+  deepDuckOnsetMs: 180,
+  /** Linear gain for -18 dB deep reversible duck (matches Rust SoftDuckHardFlushController). */
+  deepDuckGain: 0.126,
 } as const;
 
+export interface DeliveredWordBoundary {
+  readonly deliveredText: string;
+  readonly unheardText: string;
+  readonly ratio: number;
+}
+
+/**
+ * v27: Exact word-boundary interruption truthfulness — maps Rust/mixer `deliveredMs` onto the
+ * spoken text so interrupted replies commit only the words the caller actually heard.
+ */
+export function computeDeliveredWordBoundary(
+  spokenText: string,
+  deliveredMs: number,
+  totalDurationMs: number
+): DeliveredWordBoundary {
+  const words = spokenText.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || !Number.isFinite(deliveredMs) || deliveredMs <= 0) {
+    return { deliveredText: '', unheardText: spokenText.trim(), ratio: 0 };
+  }
+  const safeTotal = Number.isFinite(totalDurationMs) && totalDurationMs > 0 ? totalDurationMs : 0;
+  if (safeTotal === 0 || deliveredMs >= safeTotal) {
+    return { deliveredText: words.join(' '), unheardText: '', ratio: 1 };
+  }
+  const ratio = Math.max(0, Math.min(1, deliveredMs / safeTotal));
+  const keptCount = Math.max(1, Math.min(words.length, Math.round(words.length * ratio)));
+  return {
+    deliveredText: words.slice(0, keptCount).join(' '),
+    unheardText: words.slice(keptCount).join(' '),
+    ratio,
+  };
+}
+
 export interface FastFlushMixerLike {
-  immediateYieldFlush: () => void;
+  immediateYieldFlush: (env?: Env) => void;
   setDeepDuck: () => void;
 }
 
@@ -104,7 +136,7 @@ export function executeFastBargeInFlush(
   const fast = duplexFastBargeInFlushOn(env);
   const flushed = Boolean(fast && mixer);
   if (flushed && mixer) {
-    mixer.immediateYieldFlush();
+    mixer.immediateYieldFlush(env);
   }
   try {
     session.interrupt?.(fast ? { force: true } : undefined);

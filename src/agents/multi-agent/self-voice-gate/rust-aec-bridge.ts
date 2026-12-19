@@ -17,6 +17,7 @@
 import { createRequire } from 'node:module';
 import { AudioFrame } from '@livekit/rtc-node';
 import { flagOn, type Env } from '../../../config/env-flag.js';
+import { resamplePcmTo16k } from '../../../speech/turn-taking/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'RustSubbandAecBridge' });
@@ -122,13 +123,10 @@ export class RustSubbandAecBridge {
     try {
       const pcm = toInt16View(frame.data);
       const mono = frame.channels > 1 ? downsampleToMono(pcm, frame.channels) : pcm;
-      const res = this.native.processMicFrame(mono);
-      const cleanedFrame = new AudioFrame(
-        res.cleanedPcm,
-        frame.sampleRate,
-        1,
-        res.cleanedPcm.length
-      );
+      const pcm16k = resamplePcmTo16k(mono, frame.sampleRate);
+      const res = this.native.processMicFrame(pcm16k);
+      const outSr = pcm16k !== mono ? 16_000 : frame.sampleRate;
+      const cleanedFrame = new AudioFrame(res.cleanedPcm, outSr, 1, res.cleanedPcm.length);
       return {
         frame: cleanedFrame,
         pGenuine: res.pGenuine,
