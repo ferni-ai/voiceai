@@ -14,9 +14,12 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../../config/env-flag.js';
 import {
   ALL_EVAL_PERSONAS,
+  runCounterfactualReplay,
   runLongitudinalBehavioralEval,
+  type CounterfactualReplayPolicy,
   type EvalHorizonDays,
   type EvalPersonaId,
+  type ReplayEpisode,
 } from '../../../services/frontier-evals/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 
@@ -27,13 +30,61 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown): void 
   res.end(JSON.stringify(data));
 }
 
+function isReplayRoute(pathname: string): boolean {
+  return pathname === '/api/intelligent-routing/frontier-evals/replay';
+}
+
+async function handleReplayRoute(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' });
+    return true;
+  }
+  const parsed = await parseJsonBodySafe<unknown>(req, res);
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!res.headersSent) sendJson(res, 400, { error: 'Invalid JSON body' });
+    return true;
+  }
+  const body = parsed as Record<string, unknown>;
+  if (!Array.isArray(body.episodes) || body.episodes.length === 0) {
+    sendJson(res, 400, { error: 'episodes must be a non-empty array' });
+    return true;
+  }
+  const policyObj = body.policy as Record<string, unknown> | undefined;
+  if (!policyObj || typeof policyObj.policyId !== 'string' || !policyObj.policyId.trim()) {
+    sendJson(res, 400, { error: 'policy.policyId must be a non-empty string' });
+    return true;
+  }
+  const policy: CounterfactualReplayPolicy = {
+    policyId: policyObj.policyId.trim(),
+    minSpeculativeConfidence:
+      typeof policyObj.minSpeculativeConfidence === 'number'
+        ? policyObj.minSpeculativeConfidence
+        : undefined,
+    minF1Score: typeof policyObj.minF1Score === 'number' ? policyObj.minF1Score : undefined,
+    minKvCacheHitRatio:
+      typeof policyObj.minKvCacheHitRatio === 'number' ? policyObj.minKvCacheHitRatio : undefined,
+    maxPrefixChurnRate:
+      typeof policyObj.maxPrefixChurnRate === 'number' ? policyObj.maxPrefixChurnRate : undefined,
+    allowSpeculativePrefetch:
+      typeof policyObj.allowSpeculativePrefetch === 'boolean'
+        ? policyObj.allowSpeculativePrefetch
+        : undefined,
+  };
+  const report = runCounterfactualReplay(body.episodes as ReplayEpisode[], policy);
+  sendJson(res, 200, { success: true, report });
+  return true;
+}
+
 export async function handleFrontierEvalRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (pathname !== '/api/intelligent-routing/frontier-evals') return false;
+  const isMain = pathname === '/api/intelligent-routing/frontier-evals';
+  const isReplay = isReplayRoute(pathname);
+  if (!isMain && !isReplay) return false;
   if (!flagOn('FRONTIER_LONGITUDINAL_EVAL')) return false;
+  if (isReplay) return handleReplayRoute(req, res);
 
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed' });
