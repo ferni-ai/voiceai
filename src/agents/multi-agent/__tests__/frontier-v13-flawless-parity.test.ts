@@ -119,6 +119,7 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
       turnIndex: 2,
       env: { LIVING_SONIC_TEXTURE: 'on', HUMAN_DELIGHT_PRESENCE: 'on' },
     });
-    expect(playful?.cue).toContain('[laughter] Oh man,');
+    expect(playful?.cue).toContain('[laughter]');
+    expect(playful?.cue).toContain('never put a comma after [laughter]');
   });
 });
