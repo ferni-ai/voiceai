@@ -60,6 +60,8 @@ export class RustHumanPerceptionSession {
   private lastSpeakerScore = 1.0;
   private lastIsSecondary = false;
   private speakerEnrolled = false;
+  private speakerVerifyInFlight = false;
+  private speakerResetEpoch = 0;
   private lastReport: PerceptionFrameReport | null = null;
 
   constructor(options: HumanPerceptionOptions = {}) {
@@ -113,6 +115,39 @@ export class RustHumanPerceptionSession {
   resetTurn(): void {
     this.pipeline?.resetTurn();
     this.eotPcmRing.reset();
+    // v37: Clear partial speaker buffer and stale secondary latch between turns so
+    // silence+consonant onset frames never blind acoustic barge-in on the next reply.
+    this.speakerBufOffset = 0;
+    this.lastIsSecondary = false;
+    this.speakerResetEpoch += 1;
+  }
+
+  private fallbackFrameReport(samples: Int16Array, sampleRate: number): PerceptionFrameReport {
+    if (this.acousticEot) this.eotPcmRing.pushInt16(samples, sampleRate);
+    const fallback: PerceptionFrameReport = {
+      cleanedPcm: samples,
+      pGenuine: 1.0,
+      echoReturnLossDb: 0,
+      lagMs: null,
+      isDoubleTalk: false,
+      wouldSuppress: false,
+      terminalF0SlopeHzPerS: 0,
+      energyTrendDbPerS: 0,
+      finalSyllableLengthening: 1.0,
+      glottalCreakIndex: 0,
+      hasTrailingInhale: false,
+      silenceMs: 0,
+      voicedMs: 0,
+      micProximityScore: 0.7,
+      noiseFloorDb: -60,
+      sceneEvent: null,
+      entrainment: DEFAULT_ENTRAINMENT,
+      primarySpeakerScore: this.lastSpeakerScore,
+      isSecondarySpeaker: this.lastIsSecondary,
+      speakerEnrolled: this.speakerEnrolled,
+    };
+    this.lastReport = fallback;
+    return fallback;
   }
 
   /** Ingest one inbound mono mic frame and update all low-level sensors in one hop. */
@@ -121,40 +156,18 @@ export class RustHumanPerceptionSession {
     timestampMs: number,
     sampleRate = 16_000
   ): PerceptionFrameReport {
-    if (!this.pipeline) {
-      if (this.acousticEot) this.eotPcmRing.pushInt16(samples, sampleRate);
-      const fallback: PerceptionFrameReport = {
-        cleanedPcm: samples,
-        pGenuine: 1.0,
-        echoReturnLossDb: 0,
-        lagMs: null,
-        isDoubleTalk: false,
-        wouldSuppress: false,
-        terminalF0SlopeHzPerS: 0,
-        energyTrendDbPerS: 0,
-        finalSyllableLengthening: 1.0,
-        glottalCreakIndex: 0,
-        hasTrailingInhale: false,
-        silenceMs: 0,
-        voicedMs: 0,
-        micProximityScore: 0.7,
-        noiseFloorDb: -60,
-        sceneEvent: null,
-        entrainment: DEFAULT_ENTRAINMENT,
-        primarySpeakerScore: this.lastSpeakerScore,
-        isSecondarySpeaker: this.lastIsSecondary,
-        speakerEnrolled: this.speakerEnrolled,
-      };
-      this.lastReport = fallback;
-      return fallback;
-    }
+    if (!this.pipeline) return this.fallbackFrameReport(samples, sampleRate);
 
     const r = this.pipeline.processMicFrame(samples, timestampMs);
 
-    // Feed echo-cleaned genuine speech chunks into 500 ms speaker verification & 8 s EOT ring
+    // v37: Only feed actively voiced frames into speakerBuffer (never silence+consonant).
     if (!r.wouldSuppress && r.cleanedPcm.length > 0) {
       if (this.acousticEot) this.eotPcmRing.pushInt16(r.cleanedPcm, sampleRate);
-      if (this.speakerVerifier) {
+      if (
+        this.speakerVerifier &&
+        r.perception.silenceMs <= 40 &&
+        r.entrainment.callerEnergyDb >= -38
+      ) {
         this.appendForSpeakerVerification(r.cleanedPcm, !r.isDoubleTalk && r.pGenuine > 0.85);
       }
     }
@@ -211,15 +224,52 @@ export class RustHumanPerceptionSession {
       srcOff += take;
 
       if (this.speakerBufOffset >= this.speakerBuffer.length) {
-        if (!this.speakerEnrolled && cleanPrimaryCandidate) {
-          this.speakerEnrolled = this.speakerVerifier.enrollFrame(this.speakerBuffer);
-        } else if (this.speakerEnrolled) {
-          const scored = this.speakerVerifier.scoreFrame(this.speakerBuffer);
-          this.lastSpeakerScore = scored.primarySpeakerScore;
-          this.lastIsSecondary = scored.isSecondarySpeaker;
-          this.speakerEnrolled = scored.enrolled;
-        }
+        const snapshot = new Int16Array(this.speakerBuffer);
         this.speakerBufOffset = 0;
+        const verifier = this.speakerVerifier;
+        if (!this.speakerEnrolled && cleanPrimaryCandidate) {
+          if (typeof verifier.enrollFrameAsync === 'function') {
+            if (!this.speakerVerifyInFlight) {
+              this.speakerVerifyInFlight = true;
+              const epoch = this.speakerResetEpoch;
+              void verifier
+                .enrollFrameAsync(snapshot)
+                .then((enrolled) => {
+                  if (epoch === this.speakerResetEpoch) this.speakerEnrolled = enrolled;
+                })
+                .catch(() => {})
+                .finally(() => {
+                  this.speakerVerifyInFlight = false;
+                });
+            }
+          } else {
+            this.speakerEnrolled = verifier.enrollFrame(snapshot);
+          }
+        } else if (this.speakerEnrolled) {
+          if (typeof verifier.scoreFrameAsync === 'function') {
+            if (!this.speakerVerifyInFlight) {
+              this.speakerVerifyInFlight = true;
+              const epoch = this.speakerResetEpoch;
+              void verifier
+                .scoreFrameAsync(snapshot)
+                .then((scored) => {
+                  if (epoch !== this.speakerResetEpoch) return;
+                  this.lastSpeakerScore = scored.primarySpeakerScore;
+                  this.lastIsSecondary = scored.isSecondarySpeaker;
+                  this.speakerEnrolled = scored.enrolled;
+                })
+                .catch(() => {})
+                .finally(() => {
+                  this.speakerVerifyInFlight = false;
+                });
+            }
+          } else {
+            const scored = verifier.scoreFrame(snapshot);
+            this.lastSpeakerScore = scored.primarySpeakerScore;
+            this.lastIsSecondary = scored.isSecondarySpeaker;
+            this.speakerEnrolled = scored.enrolled;
+          }
+        }
       }
     }
   }
