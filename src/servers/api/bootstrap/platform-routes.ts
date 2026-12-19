@@ -15,6 +15,7 @@ import handleMigrationRoutes from '../../../api/migration-routes.js';
 import handleAccountRoutes from '../../../api/account-routes.js';
 import handleAuthMonitoringRoutes from '../../../api/auth-monitoring-routes.js';
 import handleSessionAccentRoutes from '../../../api/session-accent-routes.js';
+import { handleFrontierDistributedLeaseRoute } from '../routes/frontier-distributed-lease.js';
 import { runIsolatedRoute } from './route-helpers.js';
 
 async function dispatchMarketplaceAndVersionedRoutes(
@@ -75,6 +76,13 @@ export async function dispatchPlatformRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (pathname === '/api/frontier/distributed-lease') {
+    const handled = await runIsolatedRoute('Frontier distributed lease', res, () =>
+      handleFrontierDistributedLeaseRoute(req, res, pathname)
+    );
+    if (handled) return true;
+  }
+
   if (await dispatchMarketplaceAndVersionedRoutes(req, res, pathname, parsedUrl)) {
     return true;
   }
