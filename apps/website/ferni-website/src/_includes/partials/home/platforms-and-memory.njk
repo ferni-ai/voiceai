@@ -1,0 +1,46 @@
+{# Cross-Platform Presence & Interactive Memory Control Showcase #}
+<section class="section sota-band" id="platforms">
+  <div class="container">
+    <div class="section__header">
+      <p class="section__eyebrow">Everywhere You Are</p>
+      <h2 class="section__title">One continuous friend across every device</h2>
+      <p class="section__subtitle">Start a conversation on a walk, pick it up on your desk, or call from any phone. Your story stays with you.</p>
+    </div>
+
+    <div class="sota-platforms content-grid">
+      <article class="sota-platform-card">
+        <span class="sota-platform-card__tag">iOS &amp; Apple Watch</span>
+        <h3 class="sota-platform-card__title">Native iPhone &amp; Watch</h3>
+        <p class="sota-platform-card__desc">Real-time living avatar, gentle tactile haptics, Dynamic Island call status, Face ID memory lock, and wrist controls.</p>
+      </article>
+      <article class="sota-platform-card">
+        <span class="sota-platform-card__tag">Android</span>
+        <h3 class="sota-platform-card__title">Native Android</h3>
+        <p class="sota-platform-card__desc">Fast Material 3 companion with Quick Settings tile, ongoing call controls, tactile feedback, and instant voice.</p>
+      </article>
+      <article class="sota-platform-card">
+        <span class="sota-platform-card__tag">Web</span>
+        <h3 class="sota-platform-card__title">Any Browser</h3>
+        <p class="sota-platform-card__desc">Zero download required. Open the web app on laptop or tablet to talk, read transcripts, and manage your memory.</p>
+      </article>
+      <article class="sota-platform-card">
+        <span class="sota-platform-card__tag">Phone</span>
+        <h3 class="sota-platform-card__title">Dial {{ site.phone }}</h3>
+        <p class="sota-platform-card__desc">Call from any US phone whenever your hands are full or you just want a calm voice at 2am.</p>
+      </article>
+    </div>
+
+    <div class="sota-memory-box" id="memory-control">
+      <div class="sota-memory-box__head">
+        <h3 class="sota-memory-box__title">Try memory control (interactive example)</h3>
+        <p class="sota-memory-box__status" data-memory-status aria-live="polite">3 of 3 example memories kept. Tap any memory to forget or restore it.</p>
+      </div>
+      <div class="sota-memory-chips">
+        <button type="button" class="sota-memory-chip" data-memory-chip aria-pressed="false">Mom's follow-up appointment next Tuesday</button>
+        <button type="button" class="sota-memory-chip" data-memory-chip aria-pressed="false">Training for a fall half-marathon</button>
+        <button type="button" class="sota-memory-chip" data-memory-chip aria-pressed="false">Prefers direct coaching over pep talks</button>
+      </div>
+      <button type="button" class="sota-memory-restore" data-memory-restore hidden>Restore example memories</button>
+    </div>
+  </div>
+</section>
