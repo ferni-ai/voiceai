@@ -72,7 +72,7 @@ const CONFLICT_WINDOW_MS = 5000;
 const pendingUpdates = new Map<string, { data: unknown; timestamp: number }>();
 const syncListeners = new Set<SyncListener>();
 const deviceIds = new Map<string, string>(); // userId -> deviceId
-let syncDebounceTimer: NodeJS.Timeout | null = null;
+const syncDebounceTimers = new Map<string, NodeJS.Timeout>(); // userId -> timer
 
 // ============================================================================
 // DEVICE ID MANAGEMENT
@@ -96,9 +96,14 @@ export function setDeviceId(userId: string, deviceId: string): void {
 // ============================================================================
 
 export function getSyncState(userId: string): SyncState {
+  let userPending = 0;
+  const prefix = `${userId}:`;
+  for (const key of pendingUpdates.keys()) {
+    if (key.startsWith(prefix)) userPending += 1;
+  }
   return {
     lastSyncTime: null, // Would be stored in Firestore
-    pendingChanges: pendingUpdates.size,
+    pendingChanges: userPending,
     isConnected: true, // Server is always connected
     deviceId: getDeviceId(userId),
     conflictsResolved: 0,
@@ -148,6 +153,11 @@ export function startRealTimeSync(
  * Stop listening for a user
  */
 export function stopRealTimeSync(userId: string): void {
+  const existingTimer = syncDebounceTimers.get(userId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    syncDebounceTimers.delete(userId);
+  }
   log.debug({ userId }, 'Stopping sync');
 }
 
@@ -171,13 +181,16 @@ export async function syncWrite(
     await performWrite(userId, systemId, data);
     pendingUpdates.delete(pendingKey);
   } else {
-    if (syncDebounceTimer) {
-      clearTimeout(syncDebounceTimer);
+    const existingTimer = syncDebounceTimers.get(userId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
     }
 
-    syncDebounceTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
+      syncDebounceTimers.delete(userId);
       void flushPendingWrites(userId);
     }, SYNC_DEBOUNCE_MS);
+    syncDebounceTimers.set(userId, timer);
   }
 }
 
@@ -217,16 +230,22 @@ async function performWrite(userId: string, systemId: string, data: unknown): Pr
 }
 
 async function flushPendingWrites(userId: string): Promise<void> {
-  if (pendingUpdates.size === 0) return;
+  const userEntries: Array<[string, string, { data: unknown; timestamp: number }]> = [];
+  for (const [key, pending] of pendingUpdates) {
+    const sep = key.indexOf(':');
+    const uid = sep === -1 ? key : key.slice(0, sep);
+    const systemId = sep === -1 ? '' : key.slice(sep + 1);
+    if (uid === userId && systemId) {
+      userEntries.push([key, systemId, pending]);
+    }
+  }
+  if (userEntries.length === 0) return;
 
   try {
     const db = getAdminFirestore();
     const batch = db.batch();
 
-    for (const [key, pending] of pendingUpdates) {
-      const [uid, systemId] = key.split(':');
-      if (uid !== userId) continue;
-
+    for (const [, systemId, pending] of userEntries) {
       const docRef = db
         .collection(TRUST_COLLECTION)
         .doc(userId)
@@ -248,17 +267,15 @@ async function flushPendingWrites(userId: string): Promise<void> {
 
     await batch.commit();
 
-    // Clear pending for this user
-    for (const key of pendingUpdates.keys()) {
-      if (key.startsWith(`${userId}:`)) {
-        pendingUpdates.delete(key);
-      }
+    // Clear only the flushed entries for this user
+    for (const [key] of userEntries) {
+      pendingUpdates.delete(key);
     }
 
     emitSyncEvent({
       type: 'sync_complete',
       timestamp: new Date(),
-      details: { flushedCount: pendingUpdates.size },
+      details: { flushedCount: userEntries.length },
     });
   } catch (err) {
     log.error({ error: err, userId }, 'Flush failed');
@@ -374,8 +391,8 @@ export function cleanup(): void {
   syncListeners.clear();
   deviceIds.clear();
 
-  if (syncDebounceTimer) {
-    clearTimeout(syncDebounceTimer);
-    syncDebounceTimer = null;
+  for (const timer of syncDebounceTimers.values()) {
+    clearTimeout(timer);
   }
+  syncDebounceTimers.clear();
 }

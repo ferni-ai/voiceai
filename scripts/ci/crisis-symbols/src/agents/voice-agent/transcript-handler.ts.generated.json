@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "TranscriptEvent",
+    "TranscriptHandlerContext",
+    "TranscriptHandlerResult",
+    "createTranscriptHandler",
+    "getCachedResponseIfAvailable"
+  ],
+  "screened": [
+    "TranscriptEvent",
+    "TranscriptHandlerContext",
+    "TranscriptHandlerResult",
+    "createTranscriptHandler",
+    "getCachedResponseIfAvailable"
+  ],
+  "previouslyScreened": [
+    "TranscriptEvent",
+    "TranscriptHandlerContext",
+    "TranscriptHandlerResult",
+    "createTranscriptHandler",
+    "getCachedResponseIfAvailable"
+  ]
+}

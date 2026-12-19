@@ -8,6 +8,30 @@ import { llm } from '@livekit/agents';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mixer = vi.hoisted(() => ({ plays: 0 }));
+const loggedCalls = vi.hoisted(() => [] as Array<{ level: string; args: unknown[] }>);
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const record =
+    (level: string) =>
+    (...args: unknown[]) => {
+      loggedCalls.push({ level, args });
+    };
+  const make = () => ({
+    debug: record('debug'),
+    info: record('info'),
+    warn: record('warn'),
+    error: record('error'),
+    trace: record('trace'),
+    fatal: record('fatal'),
+    child: () => make(),
+  });
+  return {
+    ...actual,
+    createLogger: () => make(),
+    getLogger: () => make(),
+    safeLog: () => make(),
+  };
+});
 vi.mock('@livekit/agents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@livekit/agents')>();
   class FakeBackgroundAudioPlayer {
@@ -28,10 +52,14 @@ const { startBackchannelClips } = await import('../../integrations/clip-player.j
 const { withTurnReminder } = await import('../turn-request.js');
 const { quirkEvents, recordQuirk, takeQuirks } =
   await import('../../../services/session/quirk-log.js');
-const { ASK_WINDOW_MS } = await import('../quirk-note.js');
+const { ASK_WINDOW_MS, quirkTurnNote } = await import('../quirk-note.js');
+const { InsideJokeLedger } = await import('../../../intelligence/quirks/index.js');
 const { rememberQuirks } = await import('../../integrations/quirk-memory-register.js');
 const { drainAfterCallTasks, runAfterCallTasks } =
   await import('../../../services/session/after-call-tasks.js');
+const { getEnvironmentTracker, resetEnvironmentTracker } =
+  await import('../../../speech/ambient-reactivity/index.js');
+const { DoorbellHoldController } = await import('../../shared/turn-patience.js');
 
 const pcm = () => new Int16Array(2400).fill(8000).buffer;
 let sid = 0;
@@ -248,5 +276,361 @@ describe('a quirk that landed is remembered after the call', () => {
     runAfterCallTasks(ctx('s-registry'));
     expect(await drainAfterCallTasks(1000)).toBe(0);
     expect(quirkEvents('s-registry')).toEqual([]);
+  });
+});
+
+describe('ambient room winks in quirkTurnNote (PR Q2.4)', () => {
+  const BASELINE_GATE = {
+    state: 'none' as const,
+    suppressPlayfulSounds: false,
+    suppressCelebrations: false,
+    heavyCallSticky: false,
+    sessionPlayfulness: 'subtle' as const,
+  };
+
+  afterEach(() => {
+    resetEnvironmentTracker('room-note-sess');
+  });
+
+  it('produces identical output when AMBIENT_ROOM_WINKS is off (flag-off parity)', () => {
+    const tracker = getEnvironmentTracker('room-note-sess');
+    const now = Date.now();
+    tracker.recordRoomCue(
+      { kind: 'dog_bark', petName: 'Mochi' },
+      {
+        gate: { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' },
+        env: { AMBIENT_ROOM_WINKS: 'on' },
+        turn: 1,
+        now,
+      }
+    );
+    const note = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'Anyway, back to the budget.',
+      { now, turnIndex: 1, gate: BASELINE_GATE },
+      { QUIRK_AWARENESS: 'on', AMBIENT_ROOM_WINKS: 'off' }
+    );
+    expect(note).toBe('');
+  });
+
+  it('injects dog bark + pet name once and expires cleanly on the next turn', () => {
+    loggedCalls.length = 0;
+    const tracker = getEnvironmentTracker('room-note-sess');
+    const now = Date.now();
+    const envOn = { QUIRK_AWARENESS: 'on', AMBIENT_ROOM_WINKS: 'on' };
+
+    const soloGate = { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' };
+    tracker.recordRoomCue(
+      { kind: 'dog_bark', petName: 'MochiSecretPet' },
+      { gate: soloGate, env: envOn, turn: 2, now }
+    );
+
+    const first = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'Oh sorry, hang on.',
+      { now: now + 500, turnIndex: 2, gate: soloGate },
+      envOn
+    );
+    expect(first).toContain('[Ambient room cue (this turn only):');
+    expect(first).toContain('MochiSecretPet');
+
+    // Scope downgrade on consume turn drops pet name to generic dog-bark line
+    tracker.recordRoomCue(
+      { kind: 'dog_bark', petName: 'MochiSecretPet' },
+      { gate: soloGate, env: envOn, turn: 3, now: now + 1000 }
+    );
+    const downgraded = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'Someone walked in.',
+      {
+        now: now + 1200,
+        turnIndex: 3,
+        gate: { ...BASELINE_GATE, audienceScope: 'multi_speaker' },
+      },
+      envOn
+    );
+    expect(downgraded).toContain('[Ambient room cue (this turn only):');
+    expect(downgraded).not.toContain('MochiSecretPet');
+    expect(downgraded).toContain('furry friend');
+
+    // Next turn gets nothing (single-turn expiry)
+    const second = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'Okay, where were we?',
+      { now: now + 1500, turnIndex: 4, gate: soloGate },
+      envOn
+    );
+    expect(second).toBe('');
+
+    // Zero PII / pet name / caller text logged across every logger instance
+    const logged = loggedCalls.map((c) => JSON.stringify(c.args)).join(' ');
+    expect(logged).toContain('AMBIENT_ROOM_WINK_CONSUMED');
+    expect(logged).not.toContain('MochiSecretPet');
+    expect(logged).not.toContain('Oh sorry, hang on.');
+  });
+
+  it('arms DoorbellHoldController on doorbell cue and fails closed on crisis/quiet override', () => {
+    const tracker = getEnvironmentTracker('room-note-sess');
+    const hold = new DoorbellHoldController();
+    const now = Date.now();
+    const envOn = { QUIRK_AWARENESS: 'on', AMBIENT_ROOM_WINKS: 'on' };
+
+    tracker.recordRoomCue({ kind: 'doorbell' }, { gate: BASELINE_GATE, env: envOn, turn: 1, now });
+    const doorbellNote = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'One sec, someone is at the door.',
+      { now: now + 200, turnIndex: 1, gate: BASELINE_GATE, doorbellHold: hold },
+      envOn
+    );
+    expect(doorbellNote).toContain('doorbell');
+    expect(hold.getStatus(now + 1000, BASELINE_GATE, envOn).active).toBe(true);
+
+    // Spoken quiet override ("be serious right now") suppresses & cancels doorbell hold
+    tracker.recordRoomCue(
+      { kind: 'espresso_kettle' },
+      { gate: BASELINE_GATE, env: envOn, turn: 2, now: now + 2000 }
+    );
+    const blockedByOverride = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'Please be serious right now.',
+      { now: now + 2100, turnIndex: 2, gate: BASELINE_GATE, doorbellHold: hold },
+      envOn
+    );
+    expect(blockedByOverride).toBe('');
+    expect(hold.getStatus(now + 2200, BASELINE_GATE, envOn).active).toBe(false);
+
+    // Watch/crisis gate fails closed too
+    tracker.recordRoomCue(
+      { kind: 'steady_rain' },
+      { gate: BASELINE_GATE, env: envOn, turn: 3, now: now + 3000 }
+    );
+    expect(
+      quirkTurnNote(
+        'room-note-sess',
+        llm.ChatContext.empty(),
+        'It is pouring.',
+        { now: now + 3100, turnIndex: 3, gate: { ...BASELINE_GATE, state: 'watch' } },
+        envOn
+      )
+    ).toBe('');
+  });
+
+  it('suppresses ambient room cues and clears pending hints when caller is upset despite baseline gate', () => {
+    const tracker = getEnvironmentTracker('room-note-sess');
+    const hold = new DoorbellHoldController();
+    const now = Date.now();
+    const envOn = { QUIRK_AWARENESS: 'on', AMBIENT_ROOM_WINKS: 'on' };
+    const soloGate = { ...BASELINE_GATE, audienceScope: 'solo_verified_owner' };
+
+    tracker.recordRoomCue({ kind: 'steady_rain' }, { gate: soloGate, env: envOn, turn: 10, now });
+    const suppressedCareful = quirkTurnNote(
+      'room-note-sess',
+      llm.ChatContext.empty(),
+      'I just need a minute.',
+      { now: now + 200, turnIndex: 10, gate: soloGate, careful: true, doorbellHold: hold },
+      envOn
+    );
+    expect(suppressedCareful).toBe('');
+    // Pending hint was cleared, so a subsequent non-upset turn on the same index gets nothing
+    expect(
+      quirkTurnNote(
+        'room-note-sess',
+        llm.ChatContext.empty(),
+        'Okay, better now.',
+        { now: now + 400, turnIndex: 10, gate: soloGate },
+        envOn
+      )
+    ).toBe('');
+
+    // Heavy mood also suppresses even when effectiveGate is baseline
+    tracker.recordRoomCue(
+      { kind: 'espresso_kettle' },
+      { gate: soloGate, env: envOn, turn: 11, now: now + 1000 }
+    );
+    expect(
+      quirkTurnNote(
+        'room-note-sess',
+        llm.ChatContext.empty(),
+        'Yeah, tough week.',
+        { now: now + 1200, turnIndex: 11, gate: soloGate, mood: 'grief' },
+        envOn
+      )
+    ).toBe('');
+  });
+});
+
+describe('INSIDE_JOKE_CALLBACKS in quirk-note.ts', () => {
+  const T0 = 1_770_000_000_000;
+  const HOUR_MS = 60 * 60 * 1_000;
+  const SOLO_GATE = {
+    state: 'none',
+    suppressPlayfulSounds: false,
+    suppressCelebrations: false,
+    heavyCallSticky: false,
+    sessionPlayfulness: 'lively' as const,
+    audienceScope: 'solo_verified_owner',
+    minorHeld: false,
+  };
+
+  function makeChat(replyAt: number): llm.ChatContext {
+    const chat = llm.ChatContext.empty();
+    chat.addMessage({ role: 'assistant', content: 'Sounds good.', createdAt: replyAt });
+    return chat;
+  }
+
+  function makeSeededLedger() {
+    const ledger = new InsideJokeLedger();
+    ledger.captureInsideJoke({
+      id: 'joke-toast',
+      cue: 'the legendary burnt-sourdough toaster incident',
+      topicTags: ['breakfast'],
+      originAtMs: T0,
+      laughVerified: true,
+      gate: SOLO_GATE,
+    });
+    ledger.capturePreferenceQuirk({
+      id: 'wink-cilantro',
+      cue: 'anti-cilantro on taco night',
+      topicTags: ['cilantro'],
+      originAtMs: T0,
+      gate: SOLO_GATE,
+    });
+    return ledger;
+  }
+
+  it('produces byte-for-bit identical output when INSIDE_JOKE_CALLBACKS is off or unset', () => {
+    const sessionId = 'ij-parity';
+    const replyAt = T0 + 80 * HOUR_MS;
+    recordQuirk(sessionId, { kind: 'snore', source: 'clip', reason: 'quiet line' });
+    const chat = makeChat(replyAt - 10_000);
+    const ledger = makeSeededLedger();
+
+    const baseline = quirkTurnNote(
+      sessionId,
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt },
+      { QUIRK_AWARENESS: 'on' }
+    );
+    const withCallbackOff = quirkTurnNote(
+      sessionId,
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'on', INSIDE_JOKE_CALLBACKS: 'off' }
+    );
+    const withCallbackUnset = quirkTurnNote(
+      sessionId,
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'on' }
+    );
+    expect(withCallbackOff).toBe(baseline);
+    expect(withCallbackUnset).toBe(baseline);
+
+    const offEmpty = quirkTurnNote(
+      'ij-empty',
+      chat,
+      'Making cilantro tacos today.',
+      { now: replyAt, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'off', INSIDE_JOKE_CALLBACKS: 'off' }
+    );
+    expect(offEmpty).toBe('');
+  });
+
+  it('appends at most 1 concise hint when INSIDE_JOKE_CALLBACKS=on and gate passes', () => {
+    const now = T0 + 80 * HOUR_MS;
+    const ledger = makeSeededLedger();
+    const note = quirkTurnNote(
+      'ij-on',
+      makeChat(now - 5_000),
+      'Making street tacos without cilantro tonight.',
+      { now, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+      { QUIRK_AWARENESS: 'on', INSIDE_JOKE_CALLBACKS: 'on' }
+    );
+    expect(note).toContain('Optional petty-detail wink');
+    expect(note).toContain('anti-cilantro on taco night');
+    expect(note.split('\n')).toHaveLength(1);
+  });
+
+  it('blocks callbacks on non-solo audience, minorHeld, crisis/suppression states, or careful turn', () => {
+    const now = T0 + 80 * HOUR_MS;
+    const ledger = makeSeededLedger();
+    const env = { QUIRK_AWARENESS: 'on', INSIDE_JOKE_CALLBACKS: 'on' };
+    const chat = makeChat(now - 5_000);
+
+    const blockedGates = [
+      undefined,
+      null,
+      { ...SOLO_GATE, audienceScope: 'guest_present' },
+      { ...SOLO_GATE, audienceScope: 'group' },
+      { ...SOLO_GATE, audienceScope: 'unknown' },
+      { ...SOLO_GATE, audienceScope: undefined },
+      { ...SOLO_GATE, minorHeld: true },
+      { ...SOLO_GATE, state: 'watch' },
+      { ...SOLO_GATE, state: 'elevated' },
+      { ...SOLO_GATE, state: 'acute' },
+      { ...SOLO_GATE, state: 'post_crisis_deescalation' },
+      { ...SOLO_GATE, suppressPlayfulSounds: true },
+      { ...SOLO_GATE, suppressCelebrations: true },
+      { ...SOLO_GATE, heavyCallSticky: true },
+      { ...SOLO_GATE, sessionPlayfulness: 'quiet' as const },
+    ];
+
+    for (const gate of blockedGates) {
+      expect(
+        quirkTurnNote(
+          'ij-blocked',
+          chat,
+          'cilantro breakfast',
+          { now, callback: { gate, callIndex: 10, ledger } },
+          env
+        )
+      ).toBe('');
+    }
+
+    expect(
+      quirkTurnNote(
+        'ij-careful',
+        chat,
+        'cilantro breakfast',
+        { now, careful: true, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+        env
+      )
+    ).toBe('');
+
+    expect(
+      quirkTurnNote(
+        'ij-serious',
+        chat,
+        'Serious mode today — also cilantro tacos.',
+        { now, callback: { gate: SOLO_GATE, callIndex: 10, ledger } },
+        env
+      )
+    ).toBe('');
+  });
+
+  it('not wired yet: through withTurnReminder, the request with the flag on equals the one with it off', async () => {
+    // turn-request.ts passes no `callback`, so the flag must change nothing a call sends.
+    const words = 'Making cilantro tacos tonight, ha.';
+    const requestWith = async (flag: 'on' | 'off') => {
+      vi.stubEnv('INSIDE_JOKE_CALLBACKS', flag);
+      vi.setSystemTime(T0);
+      const { session } = await call();
+      const replyAt = Date.now();
+      vi.advanceTimersByTime(30_000); // a long quiet: the snore plays, so the quirk note is real
+      return nextRequest(session, words, replyAt);
+    };
+    const off = await requestWith('off');
+    const on = await requestWith('on');
+    expect(off).toContain('mock snore');
+    expect(on).toBe(off);
   });
 });

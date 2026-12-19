@@ -55,9 +55,9 @@ import {
   decideEmotion,
   readValence,
   toStableEmotion,
+  type DirectorEmotion,
   type EmotionDecision,
   type EmotionInput,
-  type StableEmotion,
   type Valence,
 } from './emotion.js';
 import { ferniRestingSpeed } from './ferni-resting-voice.js';
@@ -104,7 +104,7 @@ const BENIGN =
 const STRONG_CARE =
   /\b(?:i'?m|i am) (?:so |really |truly )?sorry\b(?!,? (?:i'?m late|for the wait|to interrupt))|\b(?:sounds|must be|must have been|that's|that is) (?:so |really |incredibly )?(?:hard|awful|terrible|painful|scary|rough|heartbreaking)\b(?!\s+(?:question|call|choice|decision))/i;
 /** Replies that keep the Director's own pace and tone. */
-const CAREFUL: ReadonlySet<StableEmotion | undefined> = new Set([
+const CAREFUL: ReadonlySet<DirectorEmotion | undefined> = new Set([
   'sympathetic',
   'calm',
   'contemplative',

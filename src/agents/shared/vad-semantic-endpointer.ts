@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { learnedEouEnabled, predictLearnedEou } from './learned-eou-adapter.js';
 import { isOptimizationEnabled } from './performance/latency-feature-flags.js';
 
 const log = createLogger({ module: 'SemanticEndpointer' });
@@ -39,6 +40,8 @@ export interface VoiceFeatures {
   pitchTrend?: 'rising' | 'falling' | 'flat';
   /** Normalized energy level 0–1 */
   energy?: number;
+  /** Observed trailing silence in milliseconds */
+  silenceDurationMs?: number;
 }
 
 export interface EndpointAnalysis {
@@ -74,6 +77,20 @@ export function analyzeEndpoint(
   transcript: string,
   voiceFeatures?: VoiceFeatures
 ): EndpointAnalysis {
+  if (learnedEouEnabled()) {
+    const eou = predictLearnedEou({
+      transcript,
+      pitchTrend: voiceFeatures?.pitchTrend,
+      energy: voiceFeatures?.energy,
+      silenceDurationMs: voiceFeatures?.silenceDurationMs,
+    });
+    return {
+      confidence: eou.probability,
+      recommendedVADMs: eou.recommendedVADMs,
+      signals: eou.signals,
+    };
+  }
+
   if (!isOptimizationEnabled('SEMANTIC_VAD')) {
     return { confidence: 0, recommendedVADMs: DEFAULT_VAD_MS, signals: ['disabled'] };
   }
@@ -98,7 +115,11 @@ export function analyzeEndpoint(
     signals.push('exclamation');
   }
 
-  if (COMPLETE_SENTENCE_PATTERN.test(trimmed) && !signals.includes('question_mark') && !signals.includes('exclamation')) {
+  if (
+    COMPLETE_SENTENCE_PATTERN.test(trimmed) &&
+    !signals.includes('question_mark') &&
+    !signals.includes('exclamation')
+  ) {
     confidence += 0.2;
     signals.push('complete_sentence');
   }

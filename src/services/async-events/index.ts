@@ -79,8 +79,6 @@ export type EventType =
   // Summarization (for Pub/Sub workers)
   | 'summarization:conversation'
   | 'summarization:memory-consolidation'
-  | 'summarization:topic-threading'
-  | 'summarization:emotional-journey'
 
   // Context (for Pub/Sub workers)
   | 'context:warmup'
@@ -301,8 +299,6 @@ class AsyncEventBus {
       'embedding:cache-warmup',
       'summarization:conversation',
       'summarization:memory-consolidation',
-      'summarization:topic-threading',
-      'summarization:emotional-journey',
       'context:warmup',
       // Prediction worker events
       'prediction:observation',
@@ -509,32 +505,6 @@ export function queueBatchEmbeddings(
   context?: { userId?: string; sessionId?: string }
 ): void {
   AsyncEvents.emit('embedding:batch-generate', { texts, ...context }, context);
-}
-
-/**
- * Queue conversation summarization (processed by Pub/Sub worker).
- */
-export function queueConversationSummary(context: {
-  userId: string;
-  sessionId: string;
-  turns: unknown[];
-  emotionalHighlight?: string;
-}): void {
-  AsyncEvents.emit(
-    'summarization:conversation',
-    {
-      turns: context.turns,
-      emotionalHighlight: context.emotionalHighlight,
-    },
-    context
-  );
-}
-
-/**
- * Queue memory consolidation (processed by Pub/Sub worker).
- */
-export function queueMemoryConsolidation(userId: string): void {
-  AsyncEvents.emit('summarization:memory-consolidation', {}, { userId });
 }
 
 /**

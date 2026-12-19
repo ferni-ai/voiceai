@@ -16,7 +16,7 @@
  * - each handler must actually be dispatched by src/servers/api/index.ts.
  */
 
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { Readable } from 'stream';
 import type { IncomingMessage, ServerResponse } from 'http';
@@ -70,7 +70,8 @@ const WEB_FILES = [
   'ui/vibe-controller.api.ts',
   'ui/practice-experience.ui.ts',
   'ui/bth-analytics-api.ts',
-  'ui/relationship-card.ui.ts',
+  'ui/relationship-card/data.ts',
+  'ui/relationship-card/actions.ts',
 ];
 
 type Handler = (
@@ -84,6 +85,8 @@ interface Router {
   prefix: string;
   /** Name the server (or the v1 router) dispatches. */
   mountedAs: string;
+  /** Override negative-control probe when a one-segment /:id route claims `${prefix}/__no_such_route__`. */
+  negativeControlPath?: string;
   load: () => Promise<Handler>;
 }
 
@@ -146,8 +149,17 @@ const ROUTERS: Router[] = [
     mountedAs: 'handleEngagementRoutes',
     load: async () => (await import('../../../../api/engagement-routes.js')).handleEngagementRoutes,
   },
-  // Conversation history, analytics and memories (#253) are engagement routes too.
-  ...['/api/conversations', '/api/analytics/user', '/api/cognitive/memories'].map((prefix) => ({
+  {
+    // GET /api/conversations/:id claims any one-segment path, so the negative
+    // control goes one segment deeper while keeping prefix '/api/conversations'
+    // matching GET /api/conversations and GET /api/conversations/:id calls.
+    prefix: '/api/conversations',
+    negativeControlPath: '/api/conversations/x/__no_such_route__',
+    mountedAs: 'handleEngagementRoutes',
+    load: async () => (await import('../../../../api/engagement-routes.js')).handleEngagementRoutes,
+  },
+  // Analytics and memories (#253) are engagement routes too.
+  ...['/api/analytics/user', '/api/cognitive/memories'].map((prefix) => ({
     prefix,
     mountedAs: 'handleEngagementRoutes',
     load: async () => (await import('../../../../api/engagement-routes.js')).handleEngagementRoutes,
@@ -214,9 +226,11 @@ function resolveTemplate(raw: string, src: string): string {
 const API_CALL = /\bapi(Get|Post|Put|Delete)\s*(?:<[\s\S]*?>)?\s*\(\s*(['`])([\s\S]*?)\2/g;
 const NAVIGATION = /window\.location\.href\s*=\s*(['`])([\s\S]*?)\1/g;
 const FETCH = /\bfetch\(\s*(['`])([\s\S]*?)\1/g;
-/** apiFetch(path) with no options is a GET; calls with options aren't read. */
+/** apiFetch(path) with no options is a GET; calls with options carry an explicit method. */
 const API_FETCH_GET = /\bapiFetch\(\s*(['`])([^'`\n]*)\1\s*\)/g;
-const API_CALL_SITES = /\bapi(Get|Post|Put|Delete)\s*[<(]/g;
+const API_FETCH_WITH_OPTIONS =
+  /\bapiFetch\(\s*(['`])([^'`\n]*)\1\s*,\s*\{[\s\S]*?\bmethod\s*:\s*['"]([A-Z]+)['"]/g;
+const API_CALL_SITES = /\bapi(?:Get|Post|Put|Delete|Fetch)\s*[<(]/g;
 
 function extractCalls(file: string): {
   calls: WebCall[];
@@ -229,16 +243,22 @@ function extractCalls(file: string): {
     calls.push({ file, method, path: resolveTemplate(raw, src).split('?')[0] });
   };
   const apiMatches = [...src.matchAll(API_CALL)];
+  const apiFetchGetMatches = [...src.matchAll(API_FETCH_GET)];
+  const apiFetchOptionMatches = [...src.matchAll(API_FETCH_WITH_OPTIONS)];
   for (const m of apiMatches) add(m[1].toUpperCase(), m[3]);
   for (const m of src.matchAll(NAVIGATION)) add('GET', m[2]);
   for (const m of src.matchAll(FETCH)) add('GET', m[2]);
-  for (const m of src.matchAll(API_FETCH_GET)) add('GET', m[2]);
+  for (const m of apiFetchGetMatches) add('GET', m[2]);
+  for (const m of apiFetchOptionMatches) add(m[3].toUpperCase(), m[2]);
   return {
     // Navigations to external sites (e.g. OAuth providers) aren't ours to check.
     // ('/' is a reload of the app shell, served statically.)
     calls: calls.filter((c) => c.path.startsWith('/') && c.path !== '/'),
     apiCallSites: [...src.matchAll(API_CALL_SITES)].length,
-    apiCallsParsed: apiMatches.filter((m) => resolveTemplate(m[3], src).startsWith('/')).length,
+    apiCallsParsed:
+      apiMatches.filter((m) => resolveTemplate(m[3], src).startsWith('/')).length +
+      apiFetchGetMatches.filter((m) => resolveTemplate(m[2], src).startsWith('/')).length +
+      apiFetchOptionMatches.filter((m) => resolveTemplate(m[2], src).startsWith('/')).length,
   };
 }
 
@@ -313,15 +333,26 @@ async function isServed(method: string, path: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 describe('web → UI server route contract', () => {
-  const serverIndex = readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8');
+  const bootstrapDir = resolve(ROOT, 'src/servers/api/bootstrap');
+  const serverIndex = [
+    readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8'),
+    ...readdirSync(bootstrapDir)
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => readFileSync(resolve(bootstrapDir, f), 'utf8')),
+  ].join('\n');
 
   it.each(ROUTERS.map((r) => [r.prefix, r] as const))(
     '%s handler is mounted by the UI server and rejects unknown paths',
     async (_prefix, router) => {
       expect(serverIndex).toContain(`${router.mountedAs}(req, res, pathname`);
-      expect(await isServed('GET', `${router.prefix}/__no_such_route__`)).toBe(false);
+      const bogus = router.negativeControlPath ?? `${router.prefix}/__no_such_route__`;
+      expect(await isServed('GET', bogus)).toBe(false);
     }
   );
+
+  it('GET /api/conversations/:id is served by the mounted engagement handler', async () => {
+    expect(await isServed('GET', '/api/conversations/sample-call-id')).toBe(true);
+  });
 
   it.each(WEB_FILES)('%s: every api call site is extracted with a literal path', (file) => {
     const { calls, apiCallSites, apiCallsParsed } = extractCalls(file);

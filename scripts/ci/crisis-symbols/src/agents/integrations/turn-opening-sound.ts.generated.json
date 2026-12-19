@@ -1,0 +1,38 @@
+{
+  "exported": [
+    "EarlyOpening",
+    "TURN_OPENING",
+    "TurnOpeningMoment",
+    "attachTurnOpeningSound",
+    "earlyOpeningClip",
+    "earlyOpeningWaitMs",
+    "replyOpenedBySound",
+    "turnOpenedSince",
+    "turnOpeningClip",
+    "turnOpeningSoundEnabled"
+  ],
+  "screened": [
+    "EarlyOpening",
+    "TURN_OPENING",
+    "TurnOpeningMoment",
+    "attachTurnOpeningSound",
+    "earlyOpeningClip",
+    "earlyOpeningWaitMs",
+    "replyOpenedBySound",
+    "turnOpenedSince",
+    "turnOpeningClip",
+    "turnOpeningSoundEnabled"
+  ],
+  "previouslyScreened": [
+    "EarlyOpening",
+    "TURN_OPENING",
+    "TurnOpeningMoment",
+    "attachTurnOpeningSound",
+    "earlyOpeningClip",
+    "earlyOpeningWaitMs",
+    "replyOpenedBySound",
+    "turnOpenedSince",
+    "turnOpeningClip",
+    "turnOpeningSoundEnabled"
+  ]
+}

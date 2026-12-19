@@ -11,7 +11,6 @@
 
 import { EventEmitter } from 'events';
 import type { Room, RemoteParticipant } from '@livekit/rtc-node';
-import Twilio, { type Twilio as TwilioClient } from 'twilio';
 import { getLogger } from '../../utils/safe-logger.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import { GroupConversationManager } from './group-conversation-manager.js';
@@ -132,7 +131,7 @@ export class ConferenceCallManager extends EventEmitter {
   private readonly manager: GroupConversationManager;
   private readonly externalParticipants = new Map<string, ExternalParticipantInfo>();
   private readonly agentBehavior: GroupAgentConfig;
-  private readonly twilioClient: TwilioClient | null = null;
+  private readonly hasTwilioConfig: boolean;
 
   private state: ConferenceCallState = {
     activeCalls: new Map(),
@@ -146,21 +145,11 @@ export class ConferenceCallManager extends EventEmitter {
     this.config = config;
     this.agentBehavior = config.agentBehavior ?? DEFAULT_AGENT_BEHAVIOR;
 
-    // Initialize Twilio client if credentials are provided
-    if (config.twilio) {
-      try {
-        this.twilioClient = Twilio(config.twilio.accountSid, config.twilio.authToken);
-        log.info(
-          { sessionId: config.sessionId },
-          '✅ Twilio client initialized for conference calls'
-        );
-      } catch (error) {
-        log.error(
-          { error: String(error), sessionId: config.sessionId },
-          'Failed to initialize Twilio client'
-        );
-      }
-    }
+    this.hasTwilioConfig = Boolean(
+      config.twilio?.accountSid && config.twilio?.authToken && config.twilio?.phoneNumber
+    );
+    if (this.hasTwilioConfig)
+      log.info({ sessionId: config.sessionId }, '✅ Twilio configured for conference calls');
 
     // Use existing manager or create new one
     if (config.manager) {
@@ -180,7 +169,7 @@ export class ConferenceCallManager extends EventEmitter {
       {
         sessionId: config.sessionId,
         hasTwilio: !!config.twilio,
-        hasTwilioClient: !!this.twilioClient,
+        hasTwilioClient: this.hasTwilioConfig,
         hasSip: !!config.sip,
       },
       '📞 ConferenceCallManager created'
@@ -209,7 +198,7 @@ export class ConferenceCallManager extends EventEmitter {
       return { success: false, error: `${name} is already in the call` };
     }
 
-    log.info({ phoneNumber: e164, name, relationship }, '📞 Adding participant to conference');
+    log.info({ phoneNumber: e164, relationship }, '📞 Adding participant to conference');
 
     // Announce to room if requested
     if (announceToRoom) {
@@ -251,10 +240,7 @@ export class ConferenceCallManager extends EventEmitter {
 
       this.emit('participant_calling', { participant: participantInfo });
 
-      log.info(
-        { participantId: participantInfo.id, name, callSid: result.callSid },
-        '📞 Call initiated'
-      );
+      log.info({ participantId: participantInfo.id, callSid: result.callSid }, '📞 Call initiated');
 
       return {
         success: true,
@@ -262,7 +248,7 @@ export class ConferenceCallManager extends EventEmitter {
         callSid: result.callSid,
       };
     } catch (error) {
-      log.error({ error: String(error), phoneNumber: e164, name }, '📞 Failed to add participant');
+      log.error({ error: String(error), phoneNumber: e164 }, '📞 Failed to add participant');
       return { success: false, error: 'Failed to initiate call' };
     }
   }
@@ -277,10 +263,7 @@ export class ConferenceCallManager extends EventEmitter {
       return false;
     }
 
-    log.info(
-      { participantId, name: participant.name, reason },
-      '📞 Removing participant from conference'
-    );
+    log.info({ participantId, reason }, '📞 Removing participant from conference');
 
     // Hang up the call
     await this.hangupCall(participant.callSid);
@@ -307,7 +290,7 @@ export class ConferenceCallManager extends EventEmitter {
       return;
     }
 
-    log.info({ callSid, status, name: participant.name }, '📞 Call status update');
+    log.info({ callSid, status, participantId: participant.id }, '📞 Call status update');
 
     switch (status) {
       case 'ringing':
@@ -529,32 +512,37 @@ export class ConferenceCallManager extends EventEmitter {
       return { success: false, error: 'Not calling: held' }; // MINOR_CARE_SHARED_HOLD
     const refused = await thirdPartyRefusal(this.config.userId, phoneNumber, 'call'); // MESSAGING_PIPELINE
     if (refused) return { success: false, error: `Not calling: ${refused}` };
-    if (!this.config.twilio || !this.twilioClient) {
+    if (!this.config.twilio || !this.hasTwilioConfig) {
       log.warn('📞 Twilio not configured - simulating call');
       return this.simulateCall(callId, phoneNumber, name);
     }
 
     try {
       const twimlUrl = this.buildAnswerTwimlUrl(name, introduction);
-
       const statusCallbackUrl = `${this.config.webhookBaseUrl}/api/group/call/status`;
+      // Never the name, nor the answer URL, which carries the name and introduction
+      log.info({ callId, phoneNumber }, '📞 Initiating Twilio call');
 
-      log.info({ callId, phoneNumber, name, twimlUrl }, '📞 Initiating Twilio call');
-
-      const call = await this.twilioClient.calls.create({
-        to: phoneNumber,
-        from: this.config.twilio.phoneNumber,
-        url: twimlUrl,
-        statusCallback: statusCallbackUrl,
-        statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
-        statusCallbackMethod: 'POST',
-        machineDetection: 'DetectMessageEnd',
-        machineDetectionTimeout: 5,
-        timeout: 45, // 45 seconds to answer
-      });
-
-      log.info({ callId, callSid: call.sid, phoneNumber, name }, '📞 Twilio call created');
-
+      const { initiateGatedTwilioCall } = await import('../../services/outreach/delivery/index.js');
+      const call = await initiateGatedTwilioCall(
+        {
+          to: phoneNumber,
+          url: twimlUrl,
+          credentials: this.config.twilio,
+          userId: this.config.userId,
+          extraParams: {
+            StatusCallback: statusCallbackUrl,
+            StatusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+            StatusCallbackMethod: 'POST',
+            MachineDetection: 'DetectMessageEnd',
+            MachineDetectionTimeout: '5',
+            Timeout: '45',
+          },
+        },
+        { toolId: 'makePhoneCall' }
+      );
+      if (!call.ok) return { success: false, error: call.error || 'Failed to create Twilio call' };
+      log.info({ callId, callSid: call.sid, phoneNumber }, '📞 Twilio call created');
       return { success: true, callSid: call.sid };
     } catch (error) {
       log.error({ error: String(error), callId, phoneNumber }, '📞 Failed to create Twilio call');
@@ -595,15 +583,17 @@ export class ConferenceCallManager extends EventEmitter {
       return;
     }
 
-    // Use Twilio client to hang up the call
-    if (!this.twilioClient) {
-      log.warn({ callSid }, '📞 Cannot hang up - Twilio client not available');
+    if (!this.config.twilio || !this.hasTwilioConfig) {
+      log.warn({ callSid }, '📞 Cannot hang up - Twilio credentials not available');
       return;
     }
-
     try {
-      await this.twilioClient.calls(callSid).update({ status: 'completed' });
-      log.info({ callSid }, '📞 Call ended via Twilio');
+      const { endGatedTwilioCall } = await import('../../services/outreach/delivery/index.js');
+      const { accountSid, authToken } = this.config.twilio;
+      const res = await endGatedTwilioCall({ callSid, credentials: { accountSid, authToken } });
+      if (res.ok) log.info({ callSid }, '📞 Call ended via Twilio');
+      else
+        log.error({ status: res.status, error: res.error, callSid }, '📞 Failed to hang up call');
     } catch (error) {
       log.error({ error: String(error), callSid }, '📞 Failed to hang up call');
     }

@@ -1,0 +1,5 @@
+{
+  "exported": ["FAREWELL_PASSIVE_PATTERNS"],
+  "screened": ["FAREWELL_PASSIVE_PATTERNS"],
+  "previouslyScreened": ["FAREWELL_PASSIVE_PATTERNS"]
+}

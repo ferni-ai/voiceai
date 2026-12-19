@@ -11,11 +11,11 @@
 {%- if pricing.showPrices %}{{ paid }}{% else %}{{ free }}{% endif -%}
 {%- endmacro %}
 
-{# Card price badge: the given label when prices are shown, "Free" otherwise. #}
+{# Card price badge: the given label when prices are shown, "Preview" while marketplace personas are unavailable in the app. #}
 {% macro priceBadge(label) -%}
 {%- if pricing.showPrices -%}
 <span class="persona-price{% if label.indexOf('Free') == 0 %} free{% endif %}">{{ label }}</span>
 {%- else -%}
-<span class="persona-price free">Free</span>
+<span class="persona-price free">Preview</span>
 {%- endif -%}
 {%- endmacro %}

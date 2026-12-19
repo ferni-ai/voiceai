@@ -441,7 +441,6 @@ export function generateCallMessage(
     {
       templateType,
       personaId,
-      recipientName: context.recipientName,
       wordCount,
       estimatedDuration,
     },

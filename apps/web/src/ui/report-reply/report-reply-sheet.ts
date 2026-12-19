@@ -198,7 +198,7 @@ export function openReportSheet(
   dialog.append(form);
 
   const selected = (name: string): string | undefined =>
-    (form.querySelector(`input[name=${name}]:checked`) as HTMLInputElement | null)?.value;
+    form.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)?.value;
   form.addEventListener('change', () => {
     submit.disabled = selected('reason') === undefined;
   });

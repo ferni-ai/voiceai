@@ -72,98 +72,6 @@ export interface ConversationMemoryCallbacks {
 }
 
 // ============================================================================
-// DEMO MODE - Mock data when no real data exists
-// ============================================================================
-
-const demoConversations = (): Conversation[] => [
-  {
-    id: 'demo_001',
-    startedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-    summary: t('conversationMemory.demo.summary1', 'We talked about your morning routine and waking up earlier'),
-    topics: ['morning routine', 'sleep', 'habits'],
-    turnCount: 12,
-    voiceVerified: true,
-  },
-  {
-    id: 'demo_002',
-    startedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    summary: t('conversationMemory.demo.summary2', 'You mentioned wanting to build a consistent exercise habit'),
-    topics: ['exercise', 'fitness', 'motivation'],
-    turnCount: 8,
-    voiceVerified: true,
-  },
-  {
-    id: 'demo_003',
-    startedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-    summary: t('conversationMemory.demo.summary3', 'We explored your goals for the new year'),
-    topics: ['goals', 'career', 'growth'],
-    turnCount: 15,
-    voiceVerified: false,
-  },
-  {
-    id: 'demo_004',
-    startedAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
-    summary: t('conversationMemory.demo.summary4', 'You shared about a difficult conversation with a friend'),
-    topics: ['relationships', 'communication'],
-    turnCount: 18,
-    voiceVerified: true,
-  },
-  {
-    id: 'demo_005',
-    startedAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-    summary: t('conversationMemory.demo.summary5', 'Talked about feeling overwhelmed and finding balance'),
-    topics: ['stress', 'work-life balance', 'self-care'],
-    turnCount: 20,
-    voiceVerified: true,
-  },
-];
-
-const demoMemory = (): ConversationMemory => ({
-  hasMemory: true,
-  totalConversations: 5,
-  totalDuration: 73, // minutes
-  firstConversation: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-  topics: ['morning routine', 'exercise', 'goals', 'relationships', 'stress'],
-  rememberedDetails: [
-    t('conversationMemory.demo.detail1', 'You want to wake up at 6:30am'),
-    t('conversationMemory.demo.detail2', 'Exercise is important to you but hard to maintain'),
-    t('conversationMemory.demo.detail3', "You're working toward a promotion at work"),
-    t('conversationMemory.demo.detail4', 'Your friend Sarah is someone you value deeply'),
-    t('conversationMemory.demo.detail5', 'Weekends are your recharge time'),
-  ],
-});
-
-const demoContext = (): ConversationContext => ({
-  recentTopics: ['morning routine', 'exercise', 'goals'],
-  unfinishedThreads: ['Your morning routine experiment'],
-  rememberedDetails: demoMemory().rememberedDetails || [],
-  suggestedFollowUps: [t('conversationMemory.demo.followUp1', 'How is the early wake-up going?'), t('conversationMemory.demo.followUp2', 'Did you try the exercise habit?')],
-});
-
-/**
- * Check if demo mode should be active
- * Demo mode shows when:
- * 1. ?demo URL param is present
- * 2. Dev mode is enabled
- * 3. No real data exists (fallback)
- */
-function shouldShowDemoMode(): boolean {
-  // Check URL param
-  if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('demo')) return true;
-  }
-  // Check dev mode
-  if (localStorage.getItem('ferni_dev_mode') === 'true') {
-    // In dev mode, show demo if no real data
-    return !memory?.hasMemory && conversations.length === 0;
-  }
-  return false;
-}
-
-let isDemoMode = false;
-
-// ============================================================================
 // STATE
 // ============================================================================
 
@@ -1044,7 +952,6 @@ async function loadData(): Promise<void> {
   isLoading = true;
   hasError = false;
   errorMessage = '';
-  isDemoMode = false;
   renderContent(activeTab);
 
   try {
@@ -1070,35 +977,15 @@ async function loadData(): Promise<void> {
       }
     }
 
-    // If no real data, check if we should show demo mode
-    if (!hasError && shouldShowDemoMode()) {
-      isDemoMode = true;
-      memory = demoMemory();
-      conversations = demoConversations();
-      context = demoContext();
-      log.debug('Using demo mode - showing mock data');
-    }
-
     renderStats();
     renderContent(activeTab);
     renderFooter();
   } catch (error) {
     log.error('Failed to load memory data:', error);
     isLoading = false;
-    
-    // On error, try demo mode instead of showing error
-    if (shouldShowDemoMode()) {
-      isDemoMode = true;
-      memory = demoMemory();
-      conversations = demoConversations();
-      context = demoContext();
-      hasError = false;
-      log.debug('Using demo mode after fetch error');
-    } else {
-      hasError = true;
-      errorMessage = 'generic';
-    }
-    
+    hasError = true;
+    errorMessage = 'generic';
+
     renderStats();
     renderContent(activeTab);
   }
@@ -1183,16 +1070,7 @@ function renderStats(): void {
       })
     : '—';
 
-  // Demo mode banner
-  const demoBanner = isDemoMode ? `
-    <div class="memory-demo-banner" role="status">
-      <span class="memory-demo-banner__icon">${ICONS.brain}</span>
-      <span class="memory-demo-banner__text">${t('conversationMemory.demoBanner', 'Demo mode - showing example data')}</span>
-    </div>
-  ` : '';
-
   statsEl.innerHTML = `
-    ${demoBanner}
     <div class="memory-stat">
       <div class="memory-stat__value">${memory.totalConversations}</div>
       <div class="memory-stat__label">${t('memoryBrowser.stats.conversations')}</div>

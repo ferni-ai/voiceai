@@ -13,6 +13,7 @@ before acting on them, and when you fix or retire one, update this list.
 | [ONBOARDING.md](../ONBOARDING.md) | First-day setup, local processes, checks, first PR |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Code rules and the PR process |
 | [AGENTS.md](../AGENTS.md) | The stack today, how work ships, hard rules |
+| [decisions/register.md](./decisions/register.md) | Standing product and design decisions (CI-enforced) |
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | Where code lives: layers, contexts, entry points, where to add things |
 | [CORE-PRINCIPLES.md](../CORE-PRINCIPLES.md) | The mission behind product decisions |
 
@@ -22,17 +23,15 @@ before acting on them, and when you fix or retire one, update this list.
 |---|---|
 | [agent/operating-model.md](./agent/operating-model.md) | Issues, the board, work in flight, review |
 | [agent/fleet-rules.md](./agent/fleet-rules.md) | Rules for parallel agent sessions |
-| [agent/fleet-handoff.md](./agent/fleet-handoff.md) | A dated snapshot of the fleet queue (check `gh` before acting) |
 | [DEFINITION-OF-CLEAN.md](./DEFINITION-OF-CLEAN.md) | The quality bar the ratchet enforces |
 
 ## The system
 
 | Doc | Read it for |
 |---|---|
-| [VOICE-STACK-DIRECTION.md](./VOICE-STACK-DIRECTION.md) | The Cartesia cascade, and what was removed |
-| [FOCUS-EVERYTHING-ELSE.md](./FOCUS-EVERYTHING-ELSE.md) | What to fix, wire or prove next |
 | [architecture/ci-deployment-current.md](./architecture/ci-deployment-current.md) | CI and the deploy workflows |
 | [guides/environment-variables.md](./guides/environment-variables.md) | Environment variables |
+| [testing/E2E-DEV-STACK.md](./testing/E2E-DEV-STACK.md) | Local dev servers, Firebase emulators, and health checks |
 
 ## Runbooks
 
@@ -51,3 +50,5 @@ before acting on them, and when you fix or retire one, update this list.
   exact commands for shipping, deploying and live-call evals.
 - [archive/2026-10-08-former-claude-md.md](./archive/2026-10-08-former-claude-md.md):
   the old 2,000-line CLAUDE.md, with subsystem overviews. Partly outdated.
+- [archive/README.md](./archive/README.md): retired architecture docs, status snapshots,
+  and completed/superseded plans.

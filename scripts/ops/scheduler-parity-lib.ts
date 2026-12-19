@@ -11,11 +11,20 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, parseAllDocuments } from 'yaml';
 
+export interface YamlOidcToken {
+  readonly serviceAccountEmail: string;
+  readonly audience: string;
+}
+
 export interface YamlJob {
   readonly name: string;
   /** Pathname plus query of the job's uri, e.g. `/api/jobs/bq-erasure`. */
   readonly path: string;
   readonly file: string;
+  /** Full URI declared in the YAML target. */
+  readonly uri?: string;
+  /** OIDC token block declared on the HTTP target, if present. */
+  readonly oidcToken?: YamlOidcToken;
 }
 
 export interface LiveJob {
@@ -66,7 +75,6 @@ export const UNSCHEDULED: Readonly<Record<string, string>> = {
   '/api/jobs/flush-ml-state': SCRIPT_ONLY,
   '/api/jobs/gtm-daily-publishing': SCRIPT_ONLY,
   '/api/jobs/gtm-weekly-content': SCRIPT_ONLY,
-  '/api/jobs/person-model': NO_ENTRY,
   '/api/jobs/process-insight-actions': SCRIPT_ONLY,
   '/api/jobs/reply-reports-summary': NO_ENTRY,
   '/api/jobs/reset-weekly-counters': SCRIPT_ONLY,
@@ -110,8 +118,51 @@ export function parseSchedulerYaml(text: string, file: string): YamlJob[] {
     if (typeof name !== 'string' || typeof uri !== 'string') {
       throw new Error(`${file}: job ${i} needs a string name and uri`);
     }
-    return { name, path: uriPath(uri), file };
+    const oidcToken = isRecord(target) ? parseOidcToken(target) : undefined;
+    return {
+      name,
+      path: uriPath(uri),
+      file,
+      uri,
+      ...(oidcToken ? { oidcToken } : {}),
+    };
   });
+}
+
+function parseOidcToken(target: Record<string, unknown>): YamlOidcToken | undefined {
+  const raw = target.oidcToken;
+  if (!isRecord(raw)) return undefined;
+  const serviceAccountEmail =
+    typeof raw.serviceAccountEmail === 'string' ? raw.serviceAccountEmail.trim() : '';
+  const audience = typeof raw.audience === 'string' ? raw.audience.trim() : '';
+  if (!serviceAccountEmail && !audience) return undefined;
+  return { serviceAccountEmail, audience };
+}
+
+/**
+ * Validates that every Cloud Scheduler HTTP job defines an OIDC token with a
+ * service account email and an audience matching its target URI.
+ */
+export function findOidcIssues(yamlJobs: readonly YamlJob[]): string[] {
+  const issues: string[] = [];
+  for (const job of yamlJobs) {
+    const label = `${job.file}: ${job.name} (${job.path})`;
+    if (!job.oidcToken) {
+      issues.push(`${label} missing oidcToken`);
+      continue;
+    }
+    if (!job.oidcToken.serviceAccountEmail || !job.oidcToken.serviceAccountEmail.includes('@')) {
+      issues.push(`${label} missing valid oidcToken.serviceAccountEmail`);
+    }
+    if (!job.oidcToken.audience) {
+      issues.push(`${label} missing oidcToken.audience`);
+    } else if (job.uri && job.oidcToken.audience !== job.uri) {
+      issues.push(
+        `${label} oidcToken.audience (${job.oidcToken.audience}) does not match uri (${job.uri})`
+      );
+    }
+  }
+  return issues;
 }
 
 function jobList(doc: unknown, file: string): unknown[] {

@@ -895,7 +895,7 @@ export class CreativeYouDashboard {
       // Animate in
       requestAnimationFrame(() => {
         modal.style.opacity = '0';
-        modal.offsetHeight;
+        void modal.offsetHeight;
         modal.style.transition = 'opacity 200ms ease';
         modal.style.opacity = '1';
       });
@@ -1154,7 +1154,7 @@ export class CreativeYouDashboard {
     // Animate in
     requestAnimationFrame(() => {
       modal.style.opacity = '0';
-      modal.offsetHeight; // Force reflow
+      void modal.offsetHeight; // Force reflow
       modal.style.transition = 'opacity 200ms ease';
       modal.style.opacity = '1';
     });

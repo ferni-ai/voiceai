@@ -139,6 +139,7 @@
 /src/services/superhuman/commitment-keeper.ts @sethdford
 /src/services/superhuman/validation/benchmark-runner.ts @sethdford
 /src/services/wellbeing-tracking/after-call.ts @sethdford
+/src/services/outcomes/after-call-outcome.ts @sethdford
 /src/services/wellbeing-tracking/early-warning.ts @sethdford
 /src/services/wellbeing-tracking/warning-injection.ts @sethdford
 /src/speech/adaptive-ssml/heavy-moment.ts @sethdford
@@ -158,6 +159,9 @@
 /src/tools/handoff/handoff-consent.ts @sethdford
 /src/tools/handoff/locked-teammates.ts @sethdford
 /src/tools/registry/loader.ts @sethdford
+/src/tools/semantic-router/domain-bridge/executor.ts @sethdford
+/src/tools/semantic-router/domain-bridge/fallbacks.ts @sethdford
+/src/tools/semantic-router/domain-bridge/mappings-productivity.ts @sethdford
 /src/tools/semantic-router/tool-definitions/index.ts @sethdford
 /src/utils/safety-whole-word.ts @sethdford
 /src/utils/dialable-number.ts @sethdford
@@ -180,6 +184,7 @@
 # screen, and the crisis content crisis modules read (phrase-match, helplines...).
 /src/agents/group-conversation/roundtable-turns.ts @sethdford
 /src/agents/multi-agent/agent-setup.ts @sethdford
+/src/agents/multi-agent/micro-checkin-hook.ts @sethdford
 /src/agents/multi-agent/first-turn-defer.ts @sethdford
 /src/agents/multi-agent/prediction-check-in.ts @sethdford
 /src/agents/multi-agent/resume-after-drop.ts @sethdford
@@ -189,6 +194,7 @@
 /src/agents/personas/phrase-loops-safety.generated.ts @sethdford
 /src/agents/personas/repair-check.ts @sethdford
 /src/agents/personas/turn-request.ts @sethdford
+/src/agents/processors/ftis-turn-result.ts @sethdford
 /src/agents/processors/live-superhuman-injections.ts @sethdford
 /src/agents/processors/live-superhuman-writes.ts @sethdford
 /src/agents/processors/turn-processor/process-turn.ts @sethdford
@@ -242,6 +248,7 @@
 /src/services/data/realtime-persistence.ts @sethdford
 /src/services/feedback/conversation-feedback-store.ts @sethdford
 /src/services/games/game-store.ts @sethdford
+/src/services/landing-intelligence/landing-ai-guard.ts @sethdford
 /src/services/memory-lane/highlight-scorer.ts @sethdford
 /src/services/memory-lane/kept-commitments.ts @sethdford
 /src/services/memory-lane/memory-collector.ts @sethdford
@@ -295,8 +302,9 @@
 /scripts/voice-eval/release-check.mjs @sethdford
 /scripts/autonomy/** @sethdford
 /scripts/ci/autonomy-policy.json @sethdford
-/scripts/ci/autonomy-crisis-symbols.generated.json @sethdford
+/scripts/ci/crisis-symbols/** @sethdford
 /scripts/ci/crisis-symbols.ts @sethdford
+/scripts/ci/crisis-symbols-store.ts @sethdford
 /scripts/ci/autonomy-lanes.ts @sethdford
 /scripts/ci/lead-verified.ts @sethdford
 # The crisis eval gate and its baselines (measure crisis-guard against bands).

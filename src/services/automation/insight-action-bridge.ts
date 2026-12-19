@@ -39,8 +39,8 @@ export type SuperhumanCapability =
 export type ActionType = 'outreach' | 'task' | 'notification' | 'calendar' | 'internal';
 
 // Shared types used across automation services
-export type PersonaId = 'ferni' | 'maya' | 'peter-john' | 'alex' | 'jordan' | 'nayan';
-
+type InsightBridgePersonaId = 'ferni' | 'maya' | 'peter-john' | 'alex' | 'jordan' | 'nayan';
+export type { InsightBridgePersonaId as PersonaId };
 export type OutreachChannel = 'sms' | 'email' | 'push' | 'voice';
 
 export interface SuperhumanInsight {
@@ -70,7 +70,7 @@ export interface SuperhumanInsight {
 
 export interface AutomatedAction {
   type: ActionType;
-  persona?: PersonaId;
+  persona?: InsightBridgePersonaId;
   template?: string;
   channel?: OutreachChannel;
   priority?: 'low' | 'normal' | 'high' | 'urgent';

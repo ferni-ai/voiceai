@@ -13,7 +13,10 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { recordPredictiveInsightFeedback } from '../services/predictive-insights/feedback-store.js';
 import { runPredictiveAnalysis } from '../services/predictive-insights/index.js';
+import { getAdminFirestore } from '../utils/firebase-admin-app.js';
+import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';
+import { requireAuth } from './auth-middleware.js';
 import { parseBody, sendJSON, sendError } from './helpers.js';
 
 const log = getLogger().child({ module: 'PredictiveInsightsAPI' });
@@ -35,17 +38,36 @@ function sendJson(res: ServerResponse, data: unknown, status = 200): void {
 // HANDLERS
 // ============================================================================
 
+async function getDismissedInsightIds(userId: string): Promise<Set<string>> {
+  try {
+    const db = getAdminFirestore();
+    const snapshot = await db
+      .collection('bogle_users')
+      .doc(userId)
+      .collection('dismissed_insights')
+      .get();
+    return new Set(snapshot.docs.map((doc) => doc.id));
+  } catch (error) {
+    log.warn({ error: String(error), userId }, 'Failed to read dismissed insights');
+    return new Set();
+  }
+}
+
 /**
  * GET /api/insights/predictions
  * Fetch current predictive insights for the authenticated user
  */
 async function handleGetPredictions(
-  req: IncomingMessage,
+  _req: IncomingMessage,
   res: ServerResponse,
   userId: string
 ): Promise<void> {
   try {
-    const insights = await runPredictiveAnalysis(userId);
+    const [allInsights, dismissedIds] = await Promise.all([
+      runPredictiveAnalysis(userId),
+      getDismissedInsightIds(userId),
+    ]);
+    const insights = allInsights.filter((insight) => !dismissedIds.has(insight.id));
 
     // Transform for API response
     const response = insights.map((insight) => ({
@@ -85,15 +107,32 @@ async function handleDismissInsight(
 ): Promise<void> {
   try {
     const body = await parseBody<Record<string, unknown>>(req);
-    const insightId = body.insightId as string;
+    const insightId = typeof body.insightId === 'string' ? body.insightId.trim() : '';
 
-    if (!insightId) {
-      sendError(res, 'insightId required', 400);
+    if (
+      !insightId ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(insightId) ||
+      insightId === '.' ||
+      insightId === '..' ||
+      /^__.*__$/.test(insightId)
+    ) {
+      sendError(res, 'Valid insightId required', 400);
       return;
     }
 
-    // Store dismissal (could persist to Firestore)
-    // For now, just acknowledge
+    const db = getAdminFirestore();
+    await db
+      .collection('bogle_users')
+      .doc(userId)
+      .collection('dismissed_insights')
+      .doc(insightId)
+      .set(
+        cleanForFirestore({
+          insightId,
+          dismissedAt: new Date().toISOString(),
+        })
+      );
+
     log.info({ userId, insightId }, '👋 Insight dismissed');
 
     sendJson(res, { success: true, dismissed: insightId });
@@ -162,7 +201,11 @@ async function handleGetSummary(
   userId: string
 ): Promise<void> {
   try {
-    const insights = await runPredictiveAnalysis(userId);
+    const [allInsights, dismissedIds] = await Promise.all([
+      runPredictiveAnalysis(userId),
+      getDismissedInsightIds(userId),
+    ]);
+    const insights = allInsights.filter((insight) => !dismissedIds.has(insight.id));
 
     const summary = {
       totalInsights: insights.length,
@@ -195,33 +238,43 @@ async function handleGetSummary(
 export async function handlePredictiveInsightsRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  parsedUrl: URL,
-  userId: string
+  parsedUrl: URL
 ): Promise<boolean> {
   const path = parsedUrl.pathname;
+  const method = req.method || 'GET';
 
-  // Route matching
-  if (path === '/api/insights/predictions' && req.method === 'GET') {
+  const isPredictions = path === '/api/insights/predictions' && method === 'GET';
+  const isDismiss = path === '/api/insights/dismiss' && method === 'POST';
+  const isFeedback = path === '/api/insights/feedback' && method === 'POST';
+  const isSummary = path === '/api/insights/summary' && method === 'GET';
+
+  if (!isPredictions && !isDismiss && !isFeedback && !isSummary) {
+    return false;
+  }
+
+  const auth = await requireAuth(req, res);
+  if (!auth) {
+    return true;
+  }
+  const { userId } = auth;
+
+  if (isPredictions) {
     await handleGetPredictions(req, res, userId);
     return true;
   }
 
-  if (path === '/api/insights/dismiss' && req.method === 'POST') {
+  if (isDismiss) {
     await handleDismissInsight(req, res, userId);
     return true;
   }
 
-  if (path === '/api/insights/feedback' && req.method === 'POST') {
+  if (isFeedback) {
     await handleInsightFeedback(req, res, userId);
     return true;
   }
 
-  if (path === '/api/insights/summary' && req.method === 'GET') {
-    await handleGetSummary(req, res, userId);
-    return true;
-  }
-
-  return false;
+  await handleGetSummary(req, res, userId);
+  return true;
 }
 
 export default {

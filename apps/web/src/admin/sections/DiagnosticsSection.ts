@@ -9,6 +9,7 @@
 
 import { createLogger } from '../../utils/logger.js';
 import { DURATION, EASING } from '../../config/animation-constants.js';
+import { isUnavailable, loadJson, renderUnavailable, type Unavailable } from '../../utils/unavailable.js';
 import { getAdminHeadersAsync } from '../admin-api.js';
 import {
   ICON_HANDOFF,
@@ -47,37 +48,55 @@ interface ServiceHealth {
   details?: string;
 }
 
-/**
- * Render the diagnostics section
- */
+function renderUnavailableBlock(label: string, reason: string, asCard = false): string {
+  const cls = asCard ? 'admin-card diagnostics-unavailable' : 'diagnostics-unavailable';
+  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn diagnostics-retry-btn" data-action="retry-section">Retry</button></div>`;
+}
+
+function renderMetricsBlock(metrics: HandoffMetrics | Unavailable): string {
+  if (isUnavailable(metrics)) return renderUnavailableBlock('Handoff metrics', metrics.unavailable, true);
+  return `
+    <div class="admin-grid diagnostics-stats">
+      <div class="admin-card diagnostics-stat"><div class="diagnostics-stat-value">${metrics.totalHandoffs}</div><div class="diagnostics-stat-label">Total Handoffs</div></div>
+      <div class="admin-card diagnostics-stat"><div class="diagnostics-stat-value diagnostics-stat-value--success">${metrics.successRate}%</div><div class="diagnostics-stat-label">Success Rate</div></div>
+      <div class="admin-card diagnostics-stat"><div class="diagnostics-stat-value">${metrics.avgDuration}ms</div><div class="diagnostics-stat-label">Avg Duration</div></div>
+      <div class="admin-card diagnostics-stat"><div class="diagnostics-stat-value diagnostics-stat-value--warning">${metrics.failedHandoffs}</div><div class="diagnostics-stat-label">Failed (24h)</div></div>
+    </div>`;
+}
+
+function renderEventsBlock(events: HandoffEvent[] | Unavailable): string {
+  if (isUnavailable(events)) return renderUnavailableBlock('Recent handoffs', events.unavailable);
+  if (events.length === 0) return `<div class="empty-state"><p>No recent handoffs recorded yet.</p></div>`;
+  return `
+    <table class="admin-table">
+      <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Trigger</th><th scope="col">Duration</th><th scope="col">Status</th><th scope="col">Time</th></tr></thead>
+      <tbody>${events.map((e) => renderHandoffRow(e)).join('')}</tbody>
+    </table>`;
+}
+
+function renderServicesBlock(services: ServiceHealth[] | Unavailable): string {
+  if (isUnavailable(services)) return renderUnavailableBlock('Service health', services.unavailable);
+  if (services.length === 0) {
+    return `<div class="empty-state"><span class="admin-icon">${iconSm(ICON_HEALTH)}</span><h3>No Services Reported</h3><p>Service status will appear when the backend reports components.</p></div>`;
+  }
+  return `<div class="health-grid">${services.map((s) => renderHealthItem(s.name, s.status, formatServiceDetail(s))).join('')}</div>`;
+}
+
 export async function render(): Promise<string> {
   log.debug('Rendering diagnostics section');
-
-  const metrics = await fetchHandoffMetrics();
-  const events = await fetchRecentHandoffs();
-  const services = await fetchServiceHealth();
+  const [metrics, events, services] = await Promise.all([
+    fetchHandoffMetrics(),
+    fetchRecentHandoffs(),
+    fetchServiceHealth(),
+  ]);
+  const metricsHtml = renderMetricsBlock(metrics);
+  const eventsHtml = renderEventsBlock(events);
+  const servicesHtml = renderServicesBlock(services);
 
   return `
     <div class="diagnostics-section">
       <!-- Handoff Stats -->
-      <div class="admin-grid diagnostics-stats">
-        <div class="admin-card diagnostics-stat">
-          <div class="diagnostics-stat-value">${metrics.totalHandoffs}</div>
-          <div class="diagnostics-stat-label">Total Handoffs</div>
-        </div>
-        <div class="admin-card diagnostics-stat">
-          <div class="diagnostics-stat-value diagnostics-stat-value--success">${metrics.successRate}%</div>
-          <div class="diagnostics-stat-label">Success Rate</div>
-        </div>
-        <div class="admin-card diagnostics-stat">
-          <div class="diagnostics-stat-value">${metrics.avgDuration}ms</div>
-          <div class="diagnostics-stat-label">Avg Duration</div>
-        </div>
-        <div class="admin-card diagnostics-stat">
-          <div class="diagnostics-stat-value diagnostics-stat-value--warning">${metrics.failedHandoffs}</div>
-          <div class="diagnostics-stat-label">Failed (24h)</div>
-        </div>
-      </div>
+      ${metricsHtml}
 
       <!-- Handoff Flow Diagram -->
       <div class="admin-card diagnostics-flow">
@@ -96,21 +115,7 @@ export async function render(): Promise<string> {
           <span class="admin-icon">${iconSm(ICON_HISTORY)}</span>
           Recent Handoffs
         </h2>
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th scope="col">From</th>
-              <th scope="col">To</th>
-              <th scope="col">Trigger</th>
-              <th scope="col">Duration</th>
-              <th scope="col">Status</th>
-              <th scope="col">Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${events.map(e => renderHandoffRow(e)).join('')}
-          </tbody>
-        </table>
+        ${eventsHtml}
       </div>
 
       <!-- System Health -->
@@ -119,17 +124,7 @@ export async function render(): Promise<string> {
           <span class="admin-icon">${iconSm(ICON_HEALTH)}</span>
           System Components
         </h2>
-        ${services.length === 0 ? `
-          <div class="empty-state">
-            <span class="admin-icon">${iconSm(ICON_HEALTH)}</span>
-            <h3>Service Health Unavailable</h3>
-            <p>Service status will appear when the backend is connected.</p>
-          </div>
-        ` : `
-          <div class="health-grid">
-            ${services.map(s => renderHealthItem(s.name, s.status, formatServiceDetail(s))).join('')}
-          </div>
-        `}
+        ${servicesHtml}
       </div>
     </div>
 
@@ -346,6 +341,14 @@ export async function render(): Promise<string> {
         margin: 0;
         font-size: 0.875rem;
       }
+
+      .diagnostics-unavailable {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-4);
+      }
     </style>
   `;
 }
@@ -400,62 +403,32 @@ function renderHealthItem(name: string, status: 'healthy' | 'degraded' | 'down',
   `;
 }
 
-async function fetchHandoffMetrics(): Promise<HandoffMetrics> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/v1/admin/diagnostics/handoff/metrics', {
-      headers,
-    });
-    if (response.ok) {
-      return await response.json();
-    }
-  } catch {
-    // API unavailable - return empty state (not mock data)
-  }
-
-  // Return real empty state - no handoffs recorded yet
-  return {
-    totalHandoffs: 0,
-    successRate: 100,
-    avgDuration: 0,
-    failedHandoffs: 0,
-  };
+async function fetchHandoffMetrics(): Promise<HandoffMetrics | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  return loadJson<HandoffMetrics>(
+    fetch('/api/v1/admin/diagnostics/handoff/metrics', { headers }),
+    'handoff metrics'
+  );
 }
 
-async function fetchRecentHandoffs(): Promise<HandoffEvent[]> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/v1/admin/diagnostics/handoff/recent', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return data.events ?? [];
-    }
-  } catch {
-    // API unavailable - return empty array (not mock data)
-  }
-
-  // Return empty array - handoffs will appear when they actually happen
-  return [];
+async function fetchRecentHandoffs(): Promise<HandoffEvent[] | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ events?: HandoffEvent[] }>(
+    fetch('/api/v1/admin/diagnostics/handoff/recent', { headers }),
+    'recent handoffs'
+  );
+  if (isUnavailable(data)) return data;
+  return data.events ?? [];
 }
 
-async function fetchServiceHealth(): Promise<ServiceHealth[]> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/v1/admin/diagnostics/services', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return data.services ?? [];
-    }
-  } catch {
-    // API unavailable - return empty array
-  }
-
-  // Return empty array - services will appear when backend is connected
-  return [];
+async function fetchServiceHealth(): Promise<ServiceHealth[] | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ services?: ServiceHealth[] }>(
+    fetch('/api/v1/admin/diagnostics/services', { headers }),
+    'service health'
+  );
+  if (isUnavailable(data)) return data;
+  return data.services ?? [];
 }
 
 function formatServiceDetail(service: ServiceHealth): string {

@@ -1,0 +1,25 @@
+{
+  "exported": [
+    "MEMORY_SAVED",
+    "MemorySavedSend",
+    "SavedMemory",
+    "announceMemorySaved",
+    "memoryIsSensitive",
+    "opaqueMemoryId",
+    "setMemorySavedSender"
+  ],
+  "screened": [
+    "MEMORY_SAVED",
+    "SavedMemory",
+    "announceMemorySaved",
+    "memoryIsSensitive",
+    "opaqueMemoryId"
+  ],
+  "previouslyScreened": [
+    "MEMORY_SAVED",
+    "SavedMemory",
+    "announceMemorySaved",
+    "memoryIsSensitive",
+    "opaqueMemoryId"
+  ]
+}

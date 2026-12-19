@@ -22,11 +22,11 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 // TYPES
 // ============================================================================
 
-export type RelationshipStage = 'new' | 'building' | 'established' | 'deep';
+type OutreachAdapterStage = 'new' | 'building' | 'established' | 'deep';
 
 export interface RelationshipProfile {
   userId: string;
-  stage: RelationshipStage;
+  stage: OutreachAdapterStage;
 
   // Metrics that determine stage
   metrics: {
@@ -109,7 +109,7 @@ const STAGE_THRESHOLDS = {
   },
 };
 
-const STAGE_TONE_SETTINGS: Record<RelationshipStage, ToneAdjustment> = {
+const STAGE_TONE_SETTINGS: Record<OutreachAdapterStage, ToneAdjustment> = {
   new: {
     formality: 'formal',
     emojiLevel: 'minimal',
@@ -248,7 +248,7 @@ function createNewProfile(userId: string): RelationshipProfile {
 /**
  * Calculate relationship stage from metrics
  */
-export function calculateStage(profile: RelationshipProfile): RelationshipStage {
+export function calculateStage(profile: RelationshipProfile): OutreachAdapterStage {
   const { metrics, memory } = profile;
 
   // Calculate days since first interaction
@@ -288,7 +288,7 @@ export function calculateStage(profile: RelationshipProfile): RelationshipStage 
 /**
  * Update stage based on current metrics
  */
-export function updateStage(userId: string): RelationshipStage {
+export function updateStage(userId: string): OutreachAdapterStage {
   const profile = getRelationshipProfile(userId);
   const newStage = calculateStage(profile);
 
@@ -533,7 +533,7 @@ export function getMessageAdjustment(
   return adjustment;
 }
 
-function generateGreeting(stage: RelationshipStage, tone: ToneAdjustment): string {
+function generateGreeting(stage: OutreachAdapterStage, tone: ToneAdjustment): string {
   switch (stage) {
     case 'new':
       return tone.shouldAskPermission
@@ -550,7 +550,7 @@ function generateGreeting(stage: RelationshipStage, tone: ToneAdjustment): strin
   }
 }
 
-function generateClosing(stage: RelationshipStage): string {
+function generateClosing(stage: OutreachAdapterStage): string {
   switch (stage) {
     case 'new':
       return 'Take care';
