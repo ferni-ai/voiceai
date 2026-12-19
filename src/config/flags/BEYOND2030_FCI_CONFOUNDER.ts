@@ -5,7 +5,7 @@ export const BEYOND2030_FCI_CONFOUNDER = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Beyond-2030 B2: Fast Causal Inference (FCI) Partial Ancestral Graph discovery detecting latent confounders via bidirected edges and generating 4-day randomized micro-experiments.',

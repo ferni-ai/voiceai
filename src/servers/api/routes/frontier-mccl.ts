@@ -200,7 +200,7 @@ export async function handleFrontierMcclRoutes(
   res: ServerResponse,
   subPath: string
 ): Promise<boolean> {
-  if (await handleBeyond2030FciRoutes(req, res, subPath)) return true;
+  if (subPath === 'fci-confounder') return handleBeyond2030FciRoutes(req, res, subPath);
   if (req.method !== 'POST' || subPath !== 'mccl-agency') {
     return false;
   }
