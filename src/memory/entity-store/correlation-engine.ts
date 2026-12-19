@@ -24,7 +24,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore, toSafeDate } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, toSafeDate } from '../../utils/record-normalization.js';
 import { getEntityStore } from './store.js';
 
 const log = createLogger({ module: 'CorrelationEngine' });

@@ -375,7 +375,7 @@ export async function incrementDecisionCount(
 // ============================================================================
 
 import type { UserUtilityPatterns } from './pattern-intelligence.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/record-normalization.js';
 
 /**
  * Sync in-memory patterns to Firestore

@@ -16,7 +16,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
-import { cleanForFirestore, toSafeDate } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, toSafeDate } from '../../utils/record-normalization.js';
 import { onCommunicationPreferenceChange } from '../data-layer/hooks/contacts-hooks.js';
 import { findContactByPhone } from '../identity/contacts/contact-phone-keys.js';
 

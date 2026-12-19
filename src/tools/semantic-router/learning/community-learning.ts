@@ -27,7 +27,7 @@ import {
   initializeFirestorePersistence,
 } from '../persistence/index.js';
 import type { RoutingCorrection } from './correction-store.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/record-normalization.js';
 
 const log = createLogger({ module: 'semantic-router:community-learning' });
 

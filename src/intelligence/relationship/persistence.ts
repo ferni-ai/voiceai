@@ -11,7 +11,7 @@
 
 import { Timestamp } from '@google-cloud/firestore';
 import { sharedFirestore, type Firestore } from '../../utils/shared-firestore.js';
-import { toSafeDate, toSafeDateOptional } from '../../utils/firestore-utils.js';
+import { toSafeDate, toSafeDateOptional } from '../../utils/record-normalization.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { unexpiredMoments } from '../../utils/shared-moment-retention.js';
 import type {

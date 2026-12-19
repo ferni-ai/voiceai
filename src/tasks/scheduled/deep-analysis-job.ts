@@ -13,7 +13,7 @@
  * because we remember EVERYTHING and can connect dots across months.
  */
 
-import { toSafeDate } from '../../utils/firestore-utils.js';
+import { toSafeDate } from '../../utils/record-normalization.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { ScheduledJob, type BaseJobConfig, type JobContext, type BaseJobResult } from './base-job.js';
 import {
