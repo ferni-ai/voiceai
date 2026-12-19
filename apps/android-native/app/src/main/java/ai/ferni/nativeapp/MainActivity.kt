@@ -3,10 +3,12 @@ package ai.ferni.nativeapp
 import ai.ferni.nativeapp.domain.AndroidAuthSession
 import ai.ferni.nativeapp.domain.AndroidAuthSessionStore
 import ai.ferni.nativeapp.domain.AndroidCallNotificationSpec
+import ai.ferni.nativeapp.domain.AppFunctionIntentDispatcher
 import ai.ferni.nativeapp.domain.AvatarExpression
 import ai.ferni.nativeapp.domain.CallPhase
 import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
+import ai.ferni.nativeapp.domain.DistilledContextEnvelope
 import ai.ferni.nativeapp.domain.EchoDotsBestPersistence
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
 import ai.ferni.nativeapp.domain.FerniVoiceSession
@@ -14,6 +16,7 @@ import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
 import ai.ferni.nativeapp.domain.PlayAndRitualsStore
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
+import ai.ferni.nativeapp.platform.AppFunctionBridgeProvider
 import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
@@ -96,6 +99,8 @@ class CompanionViewModel : ViewModel() {
         private set
     var playState by mutableStateOf(PlayAndRitualsUiState())
         private set
+    var queuedPrivateNotes by mutableStateOf<List<DistilledContextEnvelope>>(emptyList())
+        private set
 
     private var appContext: Context? = null
     private var voiceSession: FerniVoiceSession? = null
@@ -111,6 +116,8 @@ class CompanionViewModel : ViewModel() {
         onResetPersonalData = { previousUid ->
             playStore.reset()
             if (!previousUid.isNullOrBlank()) echoPersistence.forget(previousUid)
+            AppFunctionBridgeProvider.handler.clearOnSignOutOrCrisis(previousUid)
+            queuedPrivateNotes = emptyList()
         },
     )
 
@@ -123,18 +130,55 @@ class CompanionViewModel : ViewModel() {
             if (BuildConfig.COMPANION_SHELL_ENABLED) {
                 echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
             }
+            if (BuildConfig.ANDROID_SUPERPOWERS_ENABLED) {
+                AppFunctionBridgeProvider.attachAppContext(context.applicationContext)
+                refreshQueuedPrivateNotes()
+            }
         }
     }
 
     fun syncState() {
         uiState = controller.state
-        if (uiState.hadCrisis) playStore.reset()
+        if (uiState.hadCrisis) {
+            playStore.reset()
+            AppFunctionBridgeProvider.handler.clearOnSignOutOrCrisis(authSession?.uid)
+            queuedPrivateNotes = emptyList()
+        }
         syncCallService(uiState)
     }
 
     fun queueAction(action: String) { pendingAction = action }
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
+
+    fun refreshQueuedPrivateNotes() {
+        queuedPrivateNotes = AppFunctionBridgeProvider.handler.queuedNotes(authSession?.uid, controller.state.hadCrisis)
+    }
+
+    fun drainQueuedPrivateNotes(): List<DistilledContextEnvelope> {
+        val drained = AppFunctionBridgeProvider.handler.drainQueuedNotes(authSession?.uid, controller.state.hadCrisis)
+        queuedPrivateNotes = emptyList()
+        return drained
+    }
+
+    fun handleSignedAppFunction(functionWireId: String?, payloadText: String?, isAuthentic: Boolean) {
+        AppFunctionIntentDispatcher.dispatchSignedShortcut(
+            handler = AppFunctionBridgeProvider.handler,
+            superpowersEnabled = BuildConfig.ANDROID_SUPERPOWERS_ENABLED,
+            isAuthenticCaller = isAuthentic,
+            hadCrisis = controller.state.hadCrisis,
+            uid = authSession?.uid,
+            functionWireId = functionWireId,
+            payloadText = payloadText,
+            onSelectSurface = { surface ->
+                controller.selectSurface(surface)
+                syncState()
+            },
+            onRequestQuickTalk = { queueAction(FerniQuickSettingsTileService.ACTION_QUICK_TALK) },
+            onNotice = { notice -> talkNotice = notice },
+        )
+        refreshQueuedPrivateNotes()
+    }
 
     fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
     fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
@@ -148,6 +192,7 @@ class CompanionViewModel : ViewModel() {
             authSession = authStore.session
             authNotice = null
             talkNotice = null
+            refreshQueuedPrivateNotes()
             refreshPlayAndRituals()
         } else {
             authNotice = "Enter a valid Ferni session token to connect."
@@ -190,7 +235,11 @@ class CompanionViewModel : ViewModel() {
             roomFactory = { LiveKitVoiceRoomFactory.create(app) },
             onUpdate = { nextState, notice ->
                 uiState = nextState
-                if (nextState.hadCrisis) playStore.reset()
+                if (nextState.hadCrisis) {
+                    playStore.reset()
+                    AppFunctionBridgeProvider.handler.clearOnSignOutOrCrisis(authSession?.uid)
+                    queuedPrivateNotes = emptyList()
+                }
                 if (notice != null || !nextState.phase.isActive) talkNotice = notice
                 syncCallService(nextState)
             },
@@ -259,7 +308,14 @@ class MainActivity : ComponentActivity() {
     /** Only trusts intents signed with our per-process nonce, then clears the Activity intent to prevent replay. */
     private fun captureAuthenticIntent(incoming: Intent?) {
         if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || !InternalIntentAuth.isAuthentic(incoming)) return
+        val appFunctionId = incoming?.getStringExtra(AppFunctionIntentDispatcher.EXTRA_FUNCTION_ID)
         when {
+            !appFunctionId.isNullOrBlank() ->
+                viewModel.handleSignedAppFunction(
+                    functionWireId = appFunctionId,
+                    payloadText = incoming.getStringExtra(AppFunctionIntentDispatcher.EXTRA_PAYLOAD_TEXT),
+                    isAuthentic = true,
+                )
             incoming?.action == FerniCallNotification.ACTION_HANG_UP ->
                 viewModel.queueAction(FerniCallNotification.ACTION_HANG_UP)
             incoming?.action == FerniCallNotification.ACTION_TOGGLE_MUTE ->
@@ -382,7 +438,9 @@ fun FerniCompanionRoot(
                 authNotice = viewModel.authNotice,
                 onSignInWithToken = { viewModel.signInWithToken(it) },
                 onSignOut = { viewModel.signOut() },
-                onRefresh = { viewModel.refreshPlayAndRituals() },
+                onRefresh = { viewModel.refreshPlayAndRituals(); viewModel.refreshQueuedPrivateNotes() },
+                queuedPrivateNotes = if (superpowersEnabled) viewModel.queuedPrivateNotes else emptyList(),
+                onDrainQueuedPrivateNotes = { viewModel.drainQueuedPrivateNotes() },
                 modifier = mod,
             )
         }
