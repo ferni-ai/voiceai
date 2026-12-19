@@ -87,6 +87,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'holder_verification_sends/{uid}': 'a send-rate counter: throttles dev verification texts',
   'sms_rate_limits/{uid}': 'a send-rate counter: throttles dev SMS replies and reminder cooldowns',
   'call_capture_consent/{uid}': "consent to keep the person's prod calls, never a dev call's",
+  'gdpr_exports[userId]': 'a finished export kept for a day: a second copy of everything above',
   'outreach_profiles/{uid}': SCHEDULING,
   'outreach_context/{uid}': SCHEDULING,
   'outreach_history/{uid}': SCHEDULING,
