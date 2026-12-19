@@ -11,7 +11,7 @@
  * @module agents/multi-agent/emergency-toolset
  */
 
-import { CANONICAL_IDS, DISPLAY_NAMES } from '../../personas/persona-ids.js';
+import { CANONICAL_IDS, DISPLAY_NAMES } from '../../personas/index.js';
 import {
   assignHandoffToolNames,
   type NameableAgent,

@@ -14,7 +14,7 @@
 
 import type { llm } from '@livekit/agents';
 
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { latestUserText } from '../../tools/retrieval/turn-tool-retrieval.js';
 import { callerTurnsOf } from './happy-exits.js';
 import { regexSignals, type TurnSignals } from './turn-extras.js';

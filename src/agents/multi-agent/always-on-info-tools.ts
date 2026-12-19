@@ -19,7 +19,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import { loadToolDomainsLazy } from '../../tools/registry/loader.js';
-import type { ToolContext } from '../../tools/registry/types.js';
+import type { ToolContext } from '../../tools/registry/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
