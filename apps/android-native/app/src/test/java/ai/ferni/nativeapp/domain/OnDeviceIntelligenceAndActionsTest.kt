@@ -153,4 +153,145 @@ class OnDeviceIntelligenceAndActionsTest {
             pool.shutdownNow()
         }
     }
+
+    @Test
+    fun `dispatcher routes signed shortcuts end-to-end through main-set seam`() {
+        val persistence = InMemoryOfflineMemoTriagePersistence()
+        val queue = OfflineMemoTriageQueue(distiller, nowMs = { 1_700_000_000_000L }, initialPersistence = persistence)
+        val router = FerniAppFunctionRouter(queue)
+        val handler = object : AppFunctionShortcutHandler {
+            override val isSupported: Boolean = true
+            override fun handleSignedShortcut(
+                functionWireId: String?,
+                payloadText: String?,
+                isAuthenticCaller: Boolean,
+                hadCrisis: Boolean,
+                uid: String?,
+            ): AppFunctionOutcome {
+                val fn = FerniAppFunction.fromWireId(functionWireId) ?: return AppFunctionOutcome.Blocked("Unknown Ferni shortcut.")
+                return router.execute(fn, true, isAuthenticCaller, hadCrisis, uid, payloadText)
+            }
+            override fun queuedNotes(uid: String?, hadCrisis: Boolean): List<DistilledContextEnvelope> {
+                if (hadCrisis) { queue.reset(); return emptyList() }
+                queue.useAccount(uid)
+                return queue.items
+            }
+            override fun drainQueuedNotes(uid: String?, hadCrisis: Boolean): List<DistilledContextEnvelope> =
+                queue.drainForSync(uid, hadCrisis)
+            override fun clearOnSignOutOrCrisis(uid: String?) {
+                if (!uid.isNullOrBlank()) queue.forget(uid)
+                queue.reset()
+            }
+        }
+
+        var selectedSurface: CompanionSurface? = null
+        var quickTalkCount = 0
+        var lastNotice: String? = null
+
+        // Flag off blocks before reaching handler.
+        val blockedOff = AppFunctionIntentDispatcher.dispatchSignedShortcut(
+            handler = handler,
+            superpowersEnabled = false,
+            isAuthenticCaller = true,
+            hadCrisis = false,
+            uid = "u1",
+            functionWireId = FerniAppFunction.START_BRIEFING.wireId,
+            payloadText = null,
+            onSelectSurface = { selectedSurface = it },
+            onRequestQuickTalk = { quickTalkCount += 1 },
+            onNotice = { lastNotice = it },
+        )
+        assertTrue(blockedOff is AppFunctionOutcome.Blocked)
+        assertNull(selectedSurface)
+        assertEquals(0, quickTalkCount)
+
+        // Signed capturePromise shortcut distills, persists, and surfaces confirmation notice.
+        val captured = AppFunctionIntentDispatcher.dispatchSignedShortcut(
+            handler = handler,
+            superpowersEnabled = true,
+            isAuthenticCaller = true,
+            hadCrisis = false,
+            uid = "u1",
+            functionWireId = FerniAppFunction.CAPTURE_PROMISE.wireId,
+            payloadText = "Promise to send report to ops@example.com tomorrow",
+            onSelectSurface = { selectedSurface = it },
+            onRequestQuickTalk = { quickTalkCount += 1 },
+            onNotice = { lastNotice = it },
+        )
+        assertTrue(captured is AppFunctionOutcome.Captured)
+        assertEquals("Noted for now as a private promise.", lastNotice)
+        assertEquals(1, handler.queuedNotes("u1", hadCrisis = false).size)
+
+        // Signed startBriefing shortcut routes to THE_ROOM and queues Quick Talk.
+        val briefing = AppFunctionIntentDispatcher.dispatchSignedShortcut(
+            handler = handler,
+            superpowersEnabled = true,
+            isAuthenticCaller = true,
+            hadCrisis = false,
+            uid = "u1",
+            functionWireId = FerniAppFunction.START_BRIEFING.wireId,
+            payloadText = null,
+            onSelectSurface = { selectedSurface = it },
+            onRequestQuickTalk = { quickTalkCount += 1 },
+            onNotice = { lastNotice = it },
+        )
+        assertTrue(briefing is AppFunctionOutcome.RouteToSurface)
+        assertEquals(CompanionSurface.THE_ROOM, selectedSurface)
+        assertEquals(1, quickTalkCount)
+
+        // Signed checkRituals routes to YOUR_WORLD without auto-starting talk.
+        val rituals = AppFunctionIntentDispatcher.dispatchSignedShortcut(
+            handler = handler,
+            superpowersEnabled = true,
+            isAuthenticCaller = true,
+            hadCrisis = false,
+            uid = "u1",
+            functionWireId = FerniAppFunction.CHECK_RITUALS.wireId,
+            payloadText = null,
+            onSelectSurface = { selectedSurface = it },
+            onRequestQuickTalk = { quickTalkCount += 1 },
+            onNotice = { lastNotice = it },
+        )
+        assertTrue(rituals is AppFunctionOutcome.RouteToSurface)
+        assertEquals(CompanionSurface.YOUR_WORLD, selectedSurface)
+        assertEquals(1, quickTalkCount)
+    }
+
+    @Test
+    fun `offline triage queue persists per account across recreation and wipes on drain forget and crisis`() {
+        val sharedPersistence = InMemoryOfflineMemoTriagePersistence()
+
+        val first = OfflineMemoTriageQueue(distiller, nowMs = { 1_700_000_000_000L }, initialPersistence = sharedPersistence)
+        assertNotNull(first.captureForAccount("user-a", "Promise to call (555) 014-8821 tomorrow", hadCrisis = false))
+        assertNotNull(first.captureForAccount("user-b", "Calm walk after work", hadCrisis = false))
+
+        // Simulate process restart with a brand-new queue backed by the same persistence store.
+        val restarted = OfflineMemoTriageQueue(distiller, nowMs = { 1_700_000_000_000L }, initialPersistence = sharedPersistence)
+        restarted.useAccount("user-a")
+        assertEquals(1, restarted.items.size)
+        assertEquals(DistilledNoteKind.PROMISE, restarted.items.single().kind)
+        assertFalse(restarted.items.single().redactedSnippet.contains("014-8821"))
+
+        // Drain consumes items and clears persisted storage for user-a.
+        val drained = restarted.drainForSync("user-a", hadCrisis = false)
+        assertEquals(1, drained.size)
+        val afterDrain = OfflineMemoTriageQueue(distiller, initialPersistence = sharedPersistence)
+        afterDrain.useAccount("user-a")
+        assertTrue(afterDrain.items.isEmpty())
+
+        // user-b stayed isolated until forget (sign-out) wipes persisted storage.
+        afterDrain.useAccount("user-b")
+        assertEquals(1, afterDrain.items.size)
+        afterDrain.forget("user-b")
+        val afterForget = OfflineMemoTriageQueue(distiller, initialPersistence = sharedPersistence)
+        afterForget.useAccount("user-b")
+        assertTrue(afterForget.items.isEmpty())
+
+        // Crisis wipes persisted storage too.
+        assertNotNull(afterForget.captureForAccount("user-c", "Evening reflection", hadCrisis = false))
+        assertNull(afterForget.captureForAccount("user-c", "Blocked", hadCrisis = true))
+        val afterCrisis = OfflineMemoTriageQueue(distiller, initialPersistence = sharedPersistence)
+        afterCrisis.useAccount("user-c")
+        assertTrue(afterCrisis.items.isEmpty())
+    }
 }

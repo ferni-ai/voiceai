@@ -7,7 +7,7 @@ enum class DistilledNoteKind { PROMISE, REHEARSAL, ENERGY, REFLECTION }
 
 enum class CoarseValence { BRIGHT, STEADY, STRETCHED }
 
-/** Privacy-safe summary produced strictly on-device; never holds raw emails, phones, URLs, or currency figures. */
+/** Local distilled summary produced strictly on-device; strips emails, phones, URLs, and currency figures locally and stays strictly on-device. */
 data class DistilledContextEnvelope(
     val id: String,
     val kind: DistilledNoteKind,
@@ -102,20 +102,50 @@ class DeterministicOnDeviceDistiller : OnDeviceDistiller {
     }
 }
 
+/** Per-account persistence seam for locally-distilled private notes (cleared on drain, sign-out/forget, and crisis). */
+interface OfflineMemoTriagePersistence {
+    fun load(uid: String): List<DistilledContextEnvelope>
+    fun save(uid: String, items: List<DistilledContextEnvelope>)
+    fun forget(uid: String)
+}
+
+class InMemoryOfflineMemoTriagePersistence : OfflineMemoTriagePersistence {
+    private val byUid = LinkedHashMap<String, List<DistilledContextEnvelope>>()
+    override fun load(uid: String): List<DistilledContextEnvelope> = byUid[uid].orEmpty()
+    override fun save(uid: String, items: List<DistilledContextEnvelope>) {
+        if (items.isEmpty()) byUid.remove(uid) else byUid[uid] = items.toList()
+    }
+    override fun forget(uid: String) { byUid.remove(uid) }
+}
+
 /**
- * Thread-safe, UID-isolated, bounded in-memory offline voice-memo & thought triage queue (`#5382`).
- * Never stores raw PII; fails closed when signed out (`activeUid == null`) or in crisis.
+ * Thread-safe, UID-isolated, bounded offline voice-memo & thought triage queue (`#5382`).
+ * Persists locally-distilled envelopes per account via [OfflineMemoTriagePersistence] and clears
+ * persisted data on drain, sign-out/forget, or crisis.
  */
 class OfflineMemoTriageQueue(
     private val distiller: OnDeviceDistiller = DeterministicOnDeviceDistiller(),
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    initialPersistence: OfflineMemoTriagePersistence = InMemoryOfflineMemoTriagePersistence(),
 ) {
     private val lock = Any()
     private val queue = ArrayDeque<DistilledContextEnvelope>()
     private var _activeUid: String? = null
+    private var persistence: OfflineMemoTriagePersistence = initialPersistence
 
     val activeUid: String? get() = synchronized(lock) { _activeUid }
     val items: List<DistilledContextEnvelope> get() = synchronized(lock) { queue.toList() }
+
+    fun attachPersistence(next: OfflineMemoTriagePersistence) {
+        synchronized(lock) {
+            persistence = next
+            val uid = _activeUid
+            if (uid != null) {
+                queue.clear()
+                persistence.load(uid).takeLast(MAX_QUEUED_ITEMS).forEach { queue.addLast(it) }
+            }
+        }
+    }
 
     fun useAccount(uid: String?) {
         val clean = uid?.trim()?.takeIf { it.isNotEmpty() }
@@ -123,37 +153,46 @@ class OfflineMemoTriageQueue(
             if (clean != _activeUid) {
                 queue.clear()
                 _activeUid = clean
+                if (clean != null) {
+                    persistence.load(clean).takeLast(MAX_QUEUED_ITEMS).forEach { queue.addLast(it) }
+                }
             }
         }
     }
 
     fun capture(rawText: String, hadCrisis: Boolean): DistilledContextEnvelope? = synchronized(lock) {
-        if (hadCrisis || _activeUid == null) {
+        val uid = _activeUid
+        if (hadCrisis || uid == null) {
             queue.clear()
+            if (uid != null) persistence.forget(uid)
             return null
         }
         val envelope = distiller.distill(rawText, nowMs = nowMs()) ?: return null
         queue.addLast(envelope)
         while (queue.size > MAX_QUEUED_ITEMS) queue.removeFirst()
+        persistence.save(uid, queue.toList())
         envelope
     }
 
-    /** Atomically switches to `uid` (wiping prior user's items on change) and enqueues under the same lock. */
+    /** Atomically switches to `uid` (loading or scoping persisted items) and enqueues under the same lock. */
     fun captureForAccount(uid: String?, rawText: String, hadCrisis: Boolean): DistilledContextEnvelope? {
         val clean = uid?.trim()?.takeIf { it.isNotEmpty() }
         return synchronized(lock) {
             if (hadCrisis || clean == null) {
                 queue.clear()
-                if (clean == null) _activeUid = null
+                _activeUid?.let { persistence.forget(it) }
+                if (clean != null) persistence.forget(clean) else _activeUid = null
                 return null
             }
             if (clean != _activeUid) {
                 queue.clear()
                 _activeUid = clean
+                persistence.load(clean).takeLast(MAX_QUEUED_ITEMS).forEach { queue.addLast(it) }
             }
             val envelope = distiller.distill(rawText, nowMs = nowMs()) ?: return null
             queue.addLast(envelope)
             while (queue.size > MAX_QUEUED_ITEMS) queue.removeFirst()
+            persistence.save(clean, queue.toList())
             envelope
         }
     }
@@ -163,18 +202,44 @@ class OfflineMemoTriageQueue(
         return synchronized(lock) {
             if (hadCrisis) {
                 queue.clear()
+                _activeUid?.let { persistence.forget(it) }
+                if (clean != null) persistence.forget(clean)
                 return emptyList()
             }
             if (_activeUid == null || clean == null || clean != _activeUid) return emptyList()
             val batch = queue.toList()
             queue.clear()
+            persistence.forget(clean)
             batch
         }
     }
 
-    fun clear() { synchronized(lock) { queue.clear() } }
+    fun forget(uid: String) {
+        val clean = uid.trim()
+        if (clean.isEmpty()) return
+        synchronized(lock) {
+            persistence.forget(clean)
+            if (_activeUid == clean) {
+                queue.clear()
+                _activeUid = null
+            }
+        }
+    }
 
-    fun reset() { synchronized(lock) { _activeUid = null; queue.clear() } }
+    fun clear() {
+        synchronized(lock) {
+            queue.clear()
+            _activeUid?.let { persistence.forget(it) }
+        }
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            _activeUid?.let { persistence.forget(it) }
+            _activeUid = null
+            queue.clear()
+        }
+    }
 
     companion object { const val MAX_QUEUED_ITEMS = 25 }
 }
@@ -247,4 +312,53 @@ class FerniAppFunctionRouter(private val triageQueue: OfflineMemoTriageQueue) {
     }
 
     companion object { const val MAX_PAYLOAD_CHARS = 500 }
+}
+
+/** Main-set seam implemented in `src/superpowers` (`FerniAppFunctionBridge`) and stubbed in `src/standard`. */
+interface AppFunctionShortcutHandler {
+    val isSupported: Boolean
+    fun handleSignedShortcut(
+        functionWireId: String?,
+        payloadText: String?,
+        isAuthenticCaller: Boolean,
+        hadCrisis: Boolean,
+        uid: String?,
+    ): AppFunctionOutcome
+    fun queuedNotes(uid: String?, hadCrisis: Boolean): List<DistilledContextEnvelope>
+    fun drainQueuedNotes(uid: String?, hadCrisis: Boolean): List<DistilledContextEnvelope>
+    fun clearOnSignOutOrCrisis(uid: String? = null)
+}
+
+/** Pure JVM-testable dispatcher wiring signed shortcut intents from `MainActivity` to [AppFunctionShortcutHandler]. */
+object AppFunctionIntentDispatcher {
+    const val EXTRA_FUNCTION_ID = "ai.ferni.nativeapp.extra.APP_FUNCTION_ID"
+    const val EXTRA_PAYLOAD_TEXT = "ai.ferni.nativeapp.extra.APP_FUNCTION_TEXT"
+
+    fun dispatchSignedShortcut(
+        handler: AppFunctionShortcutHandler,
+        superpowersEnabled: Boolean,
+        isAuthenticCaller: Boolean,
+        hadCrisis: Boolean,
+        uid: String?,
+        functionWireId: String?,
+        payloadText: String?,
+        onSelectSurface: (CompanionSurface) -> Unit,
+        onRequestQuickTalk: () -> Unit,
+        onNotice: (String) -> Unit,
+    ): AppFunctionOutcome {
+        if (!superpowersEnabled || !handler.isSupported) {
+            return AppFunctionOutcome.Blocked("System shortcuts are off in this build.")
+        }
+        val outcome = handler.handleSignedShortcut(functionWireId, payloadText, isAuthenticCaller, hadCrisis, uid)
+        when (outcome) {
+            is AppFunctionOutcome.Captured -> onNotice(outcome.summary)
+            is AppFunctionOutcome.RouteToSurface -> {
+                onSelectSurface(outcome.surface)
+                onNotice(outcome.summary)
+                if (outcome.startTalk) onRequestQuickTalk()
+            }
+            is AppFunctionOutcome.Blocked -> onNotice(outcome.reason)
+        }
+        return outcome
+    }
 }
