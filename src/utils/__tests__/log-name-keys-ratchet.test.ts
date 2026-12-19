@@ -28,7 +28,6 @@ type Calls = Record<string, string[]>;
 const PENDING_4590: Calls = {
   'src/api/scheduled-jobs/brand-jobs.ts': ['userName: story.userName'],
   'src/api/user-routes.ts': ['name: body.userName'],
-  'src/services/data-layer/fast-session-init.ts': ['name: options.userName'],
   'src/services/identity/contacts/contacts-management.ts': ['name: contact.displayName'],
   'src/services/identity/sponsored-identity.ts': [
     'displayName: identity.displayName',

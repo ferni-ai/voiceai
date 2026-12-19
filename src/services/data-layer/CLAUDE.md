@@ -4,7 +4,7 @@
 
 ## Role
 
-Bridges **structured domain stores** (`src/services/stores/`: productivity, financial, life data, booking prefs) and **semantic memory** (`src/memory/`) behind a single facade (`index.ts`: `getUnifiedContext`, `searchUserContext`, `buildLLMContext`, `fastSessionStart`/`fastSessionEnd`, `getIntelligentLoader`).
+Bridges **structured domain stores** (`src/services/stores/`: productivity, financial, life data, booking prefs) and **semantic memory** (`src/memory/`) behind a single facade (`index.ts`: `getUnifiedContext`, `searchUserContext`, `buildLLMContext`, `getIntelligentLoader`).
 
 ## Key Modules
 
@@ -14,15 +14,15 @@ Bridges **structured domain stores** (`src/services/stores/`: productivity, fina
 | `hooks/`, `store-hooks.ts`, `hook-generator.ts` | Debounced (~2 s) auto-index hooks called when domain stores mutate |
 | `indexing-policy.ts`, `index-expiry.ts`, `held-index-purge.ts` | What gets indexed to semantic memory, TTL expiry, and held-memory purge |
 | `query-router.ts`, `semantic-context-builder.ts`, `domain-signals.ts` | Routes queries (`structured` / `semantic` / `hybrid`) and formats LLM context |
-| `fast-session-init.ts`, `intelligent-loader.ts`, `session-integration.ts` | Parallel session startup, lazy domain loading, disconnect flush, shutdown handler |
-| `memory-cache-manager.ts`, `profile-cache.ts`, `profile-pruning.ts` | Per-user LRU caches with TTL eviction and bounded profile array pruning |
+| `intelligent-loader.ts`, `session-integration.ts` | Lazy domain loading, disconnect flush, shutdown handler |
+| `memory-cache-manager.ts`, `profile-cache.ts` | Per-user LRU caches with TTL eviction |
 | `firestore-pagination.ts`, `max-per-user.ts`, `ttl-cleanup.ts` | Bounded Firestore queries (`safeQueryAll`, `SAFE_LIMITS`), caps, and TTL cleanup |
 | `health.ts`, `monitoring.ts`, `observability.ts`, `name-sync.ts` | Diagnostics, metrics, and cross-store name sync |
 
 ## Non-Inferable Invariants & Gotchas
 
 1. **Import hooks from `hooks/*.ts`, never `integrations/`:** `integrations/` holds deprecated wrappers. Every domain-store mutation that affects recall must invoke its hook (e.g., `onCommitmentChange`, `onHabitChange`) rather than bypassing debounce to index directly.
-2. **Always flush and prune on session end:** Call `onSessionEnd` / `fastSessionEnd` and `flushPendingChanges()` on disconnect so debounced index writes are not dropped, per-user caches (`clearUserCaches`) are released, and unbounded profile arrays are pruned (`pruneProfileOnSessionEnd`). Register `registerShutdownHandler()` once at process startup.
+2. **Always flush caches on session end:** Call `onSessionEnd` and `flushPendingChanges()` on disconnect so debounced index writes are not dropped and per-user caches (`clearUserCaches`) are released. Register `registerShutdownHandler()` once at process startup.
 3. **Never run unbounded Firestore reads:** Use `safeQueryAll` / `recentItemsQuery` (`firestore-pagination.ts`) and enforce `SAFE_LIMITS` / `max-per-user.ts`.
 4. **Context builders go through this facade:** Context builders should call `getUnifiedContext` / `searchUserContext` / `buildLLMContext` instead of querying individual domain stores directly.
 5. **Respect memory holds & privacy:** Do not index held/forgotten topics; `held-index-purge.ts` and `src/memory/domain/` govern erasure and holds. Note `store-hooks.ts` is in the crisis lane (`scripts/ci/autonomy-policy.json`).

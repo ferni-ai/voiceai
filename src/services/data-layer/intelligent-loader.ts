@@ -338,7 +338,7 @@ export class IntelligentDataLoader {
     const loadPromises = detectedDomains.map((domain) => this.loadDomain(domain).catch(() => null));
 
     // Return immediately - loading happens in background
-    Promise.all(loadPromises);
+    void Promise.all(loadPromises);
 
     return detectedDomains;
   }
@@ -752,19 +752,6 @@ export function getIntelligentLoader(userId: string, sessionId: string): Intelli
   }
 
   return loader;
-}
-
-/**
- * Clean up loader for a session
- */
-export function cleanupLoader(userId: string, sessionId: string): void {
-  const key = `${userId}_${sessionId}`;
-  const loader = activeLoaders.get(key);
-
-  if (loader) {
-    loader.clearCache();
-    activeLoaders.delete(key);
-  }
 }
 
 /**
