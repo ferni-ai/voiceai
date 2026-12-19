@@ -107,6 +107,7 @@ class OnDeviceIntelligenceAndActionsTest {
             "Promise to call (555) 014-8821 tomorrow about the launch",
         ) as AppFunctionOutcome.Captured
         assertEquals(DistilledNoteKind.PROMISE, captured.envelope.kind)
+        assertEquals("Noted for now as a private promise.", captured.summary)
         assertFalse(captured.envelope.redactedSnippet.contains("014-8821"))
         assertEquals(1, queue.items.size)
 

@@ -228,8 +228,8 @@ class FerniAppFunctionRouter(private val triageQueue: OfflineMemoTriageQueue) {
             FerniAppFunction.CAPTURE_PROMISE -> {
                 val raw = payloadText?.trim().orEmpty().take(MAX_PAYLOAD_CHARS)
                 val saved = triageQueue.captureForAccount(cleanUid, raw, hadCrisis = false)
-                    ?: return AppFunctionOutcome.Blocked("Share a short note so Ferni can save it locally.")
-                AppFunctionOutcome.Captured(saved, "Saved locally as a private ${saved.kind.name.lowercase(Locale.US)}.")
+                    ?: return AppFunctionOutcome.Blocked("Share a short note so Ferni can note it for now.")
+                AppFunctionOutcome.Captured(saved, "Noted for now as a private ${saved.kind.name.lowercase(Locale.US)}.")
             }
             FerniAppFunction.REHEARSE_REPLY -> {
                 triageQueue.useAccount(cleanUid)
