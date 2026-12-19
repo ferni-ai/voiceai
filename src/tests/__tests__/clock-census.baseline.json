@@ -442,7 +442,6 @@
     "src/tools/domains/communication/communication-tools.ts#createCommunicationTools"
   ],
   "src/tools/domains/finance/__tests__/plaid-per-caller.test.ts": [
-    "src/tools/domains/finance/financial-habits.ts#createFinancialHabitsTools",
     "src/tools/domains/finance/plaid.ts#createPlaidTools"
   ],
   "src/tools/domains/information/relationships/__tests__/relationships.test.ts": [

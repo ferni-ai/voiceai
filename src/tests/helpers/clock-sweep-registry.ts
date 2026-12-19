@@ -202,7 +202,6 @@ export const NOT_SWEPT: Record<string, string> = {
   'src/tools/domains/communication/superhuman-tools/llm-tools.ts#createSuperhumanCommunicationTools':
     TOOLS,
   'src/tools/domains/finance/bills.ts#createBillTools': TOOLS,
-  'src/tools/domains/finance/financial-habits.ts#createFinancialHabitsTools': TOOLS,
   'src/tools/domains/finance/market-data.ts#createMarketDataTools': TOOLS,
   'src/tools/domains/finance/plaid.ts#createPlaidTools': TOOLS,
   'src/tools/domains/finance/retirement-planning.ts#createRetirementPlanningTools': TOOLS,
