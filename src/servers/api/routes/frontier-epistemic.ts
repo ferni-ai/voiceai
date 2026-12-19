@@ -83,7 +83,8 @@ export async function handleFrontierEpistemicRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handleBeyond2030CertificateRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/vibe/epistemic-certificate')
+    return handleBeyond2030CertificateRoutes(req, res, pathname);
   const isEpistemic = pathname === '/api/vibe/epistemic-check';
   const isRepair = pathname === '/api/vibe/alliance-repair';
   if (!isEpistemic && !isRepair) return false;
