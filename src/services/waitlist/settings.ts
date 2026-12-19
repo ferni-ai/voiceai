@@ -17,7 +17,6 @@ export interface WaitlistSettings {
 
 export const SETTINGS_DOC = { collection: 'waitlist_settings', id: 'current' } as const;
 export const WAVE_HOUR_UTC = 17;
-export const SEAT_DAYS = 7;
 
 export const DEFAULT_SETTINGS: Readonly<WaitlistSettings> = {
   waveSize: 100,
