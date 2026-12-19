@@ -13,7 +13,7 @@ import type { buildIntegratedContext as BuildIntegratedContextFn } from '../../i
 
 interface CachedModuleRefs {
   buildIntegratedContext: typeof BuildIntegratedContextFn | null;
-  checkForEasterEgg: typeof import('../../personas/easter-eggs.js').checkForEasterEgg | null;
+  checkForEasterEgg: typeof import('../../personas/index.js').checkForEasterEgg | null;
   getTaskManager: typeof import('../../tasks/task-manager.js').getTaskManager | null;
 }
 
@@ -50,7 +50,7 @@ export async function getEasterEggChecker(): Promise<
   NonNullable<CachedModuleRefs['checkForEasterEgg']>
 > {
   if (!cachedModules.checkForEasterEgg) {
-    const mod = await import('../../personas/easter-eggs.js');
+    const mod = await import('../../personas/index.js');
     cachedModules.checkForEasterEgg = mod.checkForEasterEgg;
   }
   return cachedModules.checkForEasterEgg!;

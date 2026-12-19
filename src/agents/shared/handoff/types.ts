@@ -33,7 +33,7 @@ export interface HandoffPersona {
  * Adapts the new persona system to the handoff handler's expected format
  */
 export function toHandoffPersona(
-  persona: import('../../../personas/types.js').PersonaConfig
+  persona: import('../../../personas/index.js').PersonaConfig
 ): HandoffPersona {
   const isCoach = persona.isCoordinator ?? (persona.id === 'ferni');
   return {

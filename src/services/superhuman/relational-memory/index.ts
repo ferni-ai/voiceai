@@ -5,7 +5,7 @@
  * This shim preserves backward compatibility for existing importers.
  *
  * @module @ferni/services/superhuman/relational-memory
- * @deprecated Import from '../../memory/knowledge-graph/index.js' instead
+ * @deprecated Import from '../../memory/index.js' instead
  */
 
 // Types
@@ -17,9 +17,9 @@ export type {
   RelationalMemory,
   RelationshipStats,
   IRelationalMemory,
-} from '../../memory/knowledge-graph/index.js';
+} from '../../memory/index.js';
 
-export { RelationalMemoryToken } from '../../memory/knowledge-graph/index.js';
+export { RelationalMemoryToken } from '../../memory/index.js';
 
 // Engine
 export {
@@ -28,4 +28,4 @@ export {
   createRelationalMemory,
   resetRelationalMemory,
   clearUserData,
-} from '../../memory/knowledge-graph/index.js';
+} from '../../memory/index.js';

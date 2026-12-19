@@ -79,8 +79,7 @@ async function execute(
       }
 
       // Find the contact
-      const { searchContacts } =
-        await import('../../../services/contacts/contact-relationship-service.js');
+      const { searchContacts } = await import('../../../services/contacts/index.js');
       const matches = await searchContacts(ctx.userId, contactName);
 
       if (matches.length === 0) {
@@ -158,8 +157,7 @@ async function execute(
 
     try {
       // Find the contact
-      const { searchContacts } =
-        await import('../../../services/contacts/contact-relationship-service.js');
+      const { searchContacts } = await import('../../../services/contacts/index.js');
       const matches = await searchContacts(ctx.userId, contactName);
 
       if (matches.length === 0) {
@@ -225,8 +223,7 @@ async function execute(
 
     try {
       // Find the contact
-      const { searchContacts } =
-        await import('../../../services/contacts/contact-relationship-service.js');
+      const { searchContacts } = await import('../../../services/contacts/index.js');
       const matches = await searchContacts(ctx.userId, contactName);
 
       if (matches.length === 0) {

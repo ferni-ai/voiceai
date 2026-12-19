@@ -688,7 +688,7 @@ export async function onNeedsTeamRoundtable(
 
     const result = await initiateGroupOutreach({
       userId,
-      personas: personas as import('../../personas/types.js').PersonaId[],
+      personas: personas as import('../../personas/index.js').PersonaId[],
       leadPersona: 'ferni',
       preferredChannel: 'voice',
       triggerType: 'team_insight',
