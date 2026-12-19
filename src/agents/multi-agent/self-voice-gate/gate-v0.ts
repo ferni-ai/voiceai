@@ -39,6 +39,7 @@ export class GateV0 {
   private readonly micDb = new Float32Array(HIST).fill(FLOOR_DB);
   private readonly pRing = new Float32Array(WIN).fill(1);
   private readonly corr = new Float32Array(MAX_LAG + 1);
+  private readonly gainBuf = new Float32Array(WIN);
   private hop = 0;
   private acc = 0;
   private accN = 0;
@@ -167,8 +168,18 @@ export class GateV0 {
     const current = this.corr[this.lag];
     this.lockConf = 0.7 * this.lockConf + 0.3 * current;
     if (best !== this.lag && bestC > current + 0.1) {
-      if (this.confirm(best)) this.lag = best;
-    } else this.candidateRuns = 0;
+      if (this.confirm(best)) {
+        this.lag = best;
+        const est = this.estimateGainDb(best, h);
+        if (est !== null) this.gainDb = est;
+      }
+    } else {
+      this.candidateRuns = 0;
+      if (current >= 0.75) {
+        const est = this.estimateGainDb(this.lag, h);
+        if (est !== null) this.gainDb = 0.7 * this.gainDb + 0.3 * est;
+      }
+    }
     this.lowRuns = current < 0.2 ? this.lowRuns + 1 : 0;
     if (this.lowRuns >= 20) {
       this.lag = -1; // ~2 s without the echo: search again
@@ -215,13 +226,25 @@ export class GateV0 {
     return best;
   }
 
-  /** Lock, starting the echo gain at the lowest (mic - reference) of the window: echo alone. */
-  private lock(lag: number, conf: number, h: number): void {
-    this.gainDb = 0;
+  /** Lower-quartile (p25) echo gain across active hops: immune to single-hop drops and double-talk. */
+  private estimateGainDb(lag: number, h: number): number | null {
+    let n = 0;
     for (let k = h - WIN + 1; k <= h; k++) {
       const r = this.refAt(k - lag);
-      if (r > ACTIVE_DB) this.gainDb = Math.min(this.gainDb, this.micDb[k % HIST] - r);
+      const m = this.micDb[k % HIST];
+      if (r > ACTIVE_DB && m > FLOOR_DB + 5) {
+        this.gainBuf[n++] = Math.min(0, m - r);
+      }
     }
+    if (n < 5) return null;
+    const slice = this.gainBuf.subarray(0, n);
+    slice.sort();
+    return slice[Math.floor(n * 0.25)];
+  }
+
+  /** Lock, initializing echo gain from the lower quartile of (mic - reference) in the window. */
+  private lock(lag: number, conf: number, h: number): void {
+    this.gainDb = this.estimateGainDb(lag, h) ?? -18;
     this.lag = lag;
     this.lockConf = conf;
     this.candidateRuns = 0;
