@@ -179,7 +179,7 @@ struct FerniFocusFilterIntent: SetFocusFilterIntent {
         } else {
             store.clear()
         }
-        if isCrisis { OfflineMemoTriageStore.shared.clear() }
+        if isCrisis { OfflineMemoTriageStore.shared.wipeAllPersisted() }
         return .result()
     }
 }
@@ -202,7 +202,7 @@ struct CaptureOfflineThoughtIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let isCrisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
-        if isCrisis { OfflineMemoTriageStore.shared.clear() }
+        if isCrisis { OfflineMemoTriageStore.shared.wipeAllPersisted() }
         let gate = PlayRitualIntentRouter.gate(playDelightEnabled: PlayArcadeFlag.isOn(), isCrisis: isCrisis)
         guard gate == .allow else {
             return .result(dialog: IntentDialog(stringLiteral: PlayRitualIntentRouter.unavailableDialog(for: gate)))
@@ -214,15 +214,20 @@ struct CaptureOfflineThoughtIntent: AppIntent {
         if model.account.user == nil {
             await model.account.start()
         }
+        let crisisNow = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+        if crisisNow {
+            OfflineMemoTriageStore.shared.wipeAllPersisted()
+            return .result(dialog: IntentDialog(stringLiteral: PlayRitualIntentRouter.unavailableDialog(for: .crisisSuppressed)))
+        }
         guard !model.account.needsSignIn, let uid = model.account.user?.uid, !uid.isEmpty else {
             OfflineMemoTriageStore.shared.useAccount(nil)
             return .result(dialog: "Sign in to Ferni to capture private thoughts.")
         }
         OfflineMemoTriageStore.shared.useAccount(uid)
-        guard let envelope = OfflineMemoTriageStore.shared.capture(rawText: thought, hadCrisis: isCrisis) else {
+        guard let envelope = OfflineMemoTriageStore.shared.capture(rawText: thought, hadCrisis: crisisNow) else {
             return .result(dialog: "Say or type a short note to capture it.")
         }
-        let posture = FocusFilterPostureStore().load(hadCrisis: isCrisis)
+        let posture = FocusFilterPostureStore().load(hadCrisis: crisisNow)
         let message = PlayRitualIntentRouter.capturedThoughtDialog(kind: envelope.kind, posture: posture)
         return .result(dialog: IntentDialog(stringLiteral: message))
     }

@@ -40,8 +40,11 @@ struct PlayArcadeView: View {
                             .background(FerniColor.surfaceRaised, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
                             .overlay(RoundedRectangle(cornerRadius: FerniRadius.medium).stroke(FerniColor.border))
                     }
-                    if PlayArcadeFlag.isOn(), !OfflineMemoTriageStore.shared.items.isEmpty {
-                        capturedThoughtsSection
+                    if PlayArcadeFlag.isOn(),
+                       let currentUid = model.account.user?.uid,
+                       OfflineMemoTriageStore.shared.activeUid == currentUid,
+                       !OfflineMemoTriageStore.shared.items.isEmpty {
+                        capturedThoughtsSection(items: OfflineMemoTriageStore.shared.items)
                     }
                     EchoDotsBoardView(
                         uid: model.account.user?.uid, progressStore: progressStore,
@@ -68,12 +71,16 @@ struct PlayArcadeView: View {
         .navigationTitle("Play & rituals")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: isCrisisSuppressed) { _, crisis in
-            if crisis { OfflineMemoTriageStore.shared.clear() }
+            if crisis {
+                OfflineMemoTriageStore.shared.wipeAllPersisted()
+            } else {
+                OfflineMemoTriageStore.shared.useAccount(model.account.user?.uid)
+            }
         }
         .task(id: model.account.user?.uid) {
             if store == nil { store = PlayArcadeStore(api: model.api) } else { store?.reset() }
             if isCrisisSuppressed {
-                OfflineMemoTriageStore.shared.clear()
+                OfflineMemoTriageStore.shared.wipeAllPersisted()
             } else {
                 OfflineMemoTriageStore.shared.useAccount(model.account.user?.uid)
             }
@@ -87,9 +94,8 @@ struct PlayArcadeView: View {
         }
     }
 
-    private var capturedThoughtsSection: some View {
-        let queued = OfflineMemoTriageStore.shared.items
-        return VStack(alignment: .leading, spacing: FerniSpace.pause) {
+    private func capturedThoughtsSection(items queued: [DistilledContextEnvelope]) -> some View {
+        VStack(alignment: .leading, spacing: FerniSpace.pause) {
             HStack {
                 Text("Private captured thoughts").font(FerniType.section).foregroundStyle(FerniColor.textPrimary)
                 Spacer()
@@ -253,16 +259,22 @@ enum PlayDelightCleanup {
         reloadWidget()
     }
 
+    @MainActor
     static func forget(uid: String) {
         EchoDotsProgressStore().forget(uid: uid)
         ConstellationProgressStore().forget(uid: uid)
-        OfflineMemoTriageStore.forgetPersisted(uid: uid)
-        Task { @MainActor in OfflineMemoTriageStore.shared.forget(uid: uid) }
+        OfflineMemoTriageStore.shared.forget(uid: uid)
         clearWidget()
     }
 
+    @MainActor
     static func clearWidget() {
         RitualStreakSnapshotStore.shared.clear()
+        if CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis {
+            OfflineMemoTriageStore.shared.wipeAllPersisted()
+        } else {
+            OfflineMemoTriageStore.shared.useAccount(nil)
+        }
         reloadWidget()
     }
 

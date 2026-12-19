@@ -106,17 +106,20 @@ final class OnDevicePrivacyDistillerTests: XCTestCase {
         store.useAccount("user-b")
         XCTAssertTrue(store.items.isEmpty)
 
-        // Crisis during capture wipes populated queue.
+        // Crisis during capture wipes populated queue and clears active account binding.
         XCTAssertNotNil(store.capture(rawText: "Calm walk after work", hadCrisis: false))
         XCTAssertEqual(store.items.count, 1)
         XCTAssertNil(store.capture(rawText: "Another note", hadCrisis: true))
         XCTAssertTrue(store.items.isEmpty)
+        XCTAssertNil(store.activeUid)
 
         // Crisis during drain wipes populated queue and returns empty.
+        store.useAccount("user-b")
         XCTAssertNotNil(store.capture(rawText: "Morning reflection", hadCrisis: false))
         XCTAssertEqual(store.items.count, 1)
         XCTAssertTrue(store.drainForSync(forUid: "user-b", hadCrisis: true).isEmpty)
         XCTAssertTrue(store.items.isEmpty)
+        XCTAssertNil(store.activeUid)
     }
 
     func testFocusPostureChangesRuntimePlayfulCueGateAndReplyStyle() {
@@ -198,5 +201,43 @@ final class OnDevicePrivacyDistillerTests: XCTestCase {
         let afterCrisis = OfflineMemoTriageStore(suiteName: suite)
         afterCrisis.useAccount("user-c")
         XCTAssertTrue(afterCrisis.items.isEmpty)
+    }
+
+    func testCrisisWipeAfterColdRestartClearsPersistedDataEvenWhenActiveUidIsNil() {
+        let suite = "ferni.test.triage.coldcrisis.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        // Capture thoughts for two accounts before cold restart.
+        let beforeRestart = OfflineMemoTriageStore(nowMs: { 1_700_000_000_000 }, suiteName: suite)
+        beforeRestart.useAccount("user-c")
+        XCTAssertNotNil(beforeRestart.capture(rawText: "Evening reflection for user-c", hadCrisis: false))
+        beforeRestart.useAccount("user-d")
+        XCTAssertNotNil(beforeRestart.capture(rawText: "Promise to follow up for user-d", hadCrisis: false))
+
+        // Cold restart: fresh store with activeUid == nil receives crisis capture.
+        let coldStore = OfflineMemoTriageStore(suiteName: suite)
+        XCTAssertNil(coldStore.activeUid)
+        XCTAssertNil(coldStore.capture(rawText: "Should wipe all persisted", hadCrisis: true))
+        XCTAssertNil(coldStore.activeUid)
+        XCTAssertTrue(coldStore.items.isEmpty)
+
+        // Third store checks both accounts: persisted data must be completely gone.
+        let verifyAfterCapture = OfflineMemoTriageStore(suiteName: suite)
+        verifyAfterCapture.useAccount("user-c")
+        XCTAssertTrue(verifyAfterCapture.items.isEmpty)
+        verifyAfterCapture.useAccount("user-d")
+        XCTAssertTrue(verifyAfterCapture.items.isEmpty)
+
+        // Also verify direct wipeAllPersisted() after cold restart with activeUid == nil.
+        verifyAfterCapture.useAccount("user-c")
+        XCTAssertNotNil(verifyAfterCapture.capture(rawText: "Another private thought", hadCrisis: false))
+
+        let coldStoreForWipe = OfflineMemoTriageStore(suiteName: suite)
+        XCTAssertNil(coldStoreForWipe.activeUid)
+        coldStoreForWipe.wipeAllPersisted()
+
+        let verifyAfterWipe = OfflineMemoTriageStore(suiteName: suite)
+        verifyAfterWipe.useAccount("user-c")
+        XCTAssertTrue(verifyAfterWipe.items.isEmpty)
     }
 }

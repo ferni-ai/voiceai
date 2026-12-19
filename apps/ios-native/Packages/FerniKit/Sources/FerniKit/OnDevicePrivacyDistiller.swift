@@ -261,12 +261,15 @@ public final class OfflineMemoTriageStore {
 
     @discardableResult
     public func capture(rawText: String, hadCrisis: Bool) -> DistilledContextEnvelope? {
-        if hadCrisis || activeUid == nil {
+        if hadCrisis {
+            wipeAllPersisted()
+            return nil
+        }
+        guard let uid = activeUid else {
             clear()
             return nil
         }
-        guard let uid = activeUid,
-              let envelope = distiller.distill(rawText: rawText, id: UUID().uuidString, nowMs: nowMs()) else {
+        guard let envelope = distiller.distill(rawText: rawText, id: UUID().uuidString, nowMs: nowMs()) else {
             return nil
         }
         items.append(envelope)
@@ -280,8 +283,7 @@ public final class OfflineMemoTriageStore {
     public func drainForSync(forUid uid: String?, hadCrisis: Bool) -> [DistilledContextEnvelope] {
         let clean = uid?.trimmingCharacters(in: .whitespacesAndNewlines)
         if hadCrisis {
-            clear()
-            if let clean, !clean.isEmpty { Self.forgetPersisted(uid: clean, suiteName: suiteName) }
+            wipeAllPersisted()
             return []
         }
         guard let activeUid, let clean, !clean.isEmpty, clean == activeUid else {
@@ -300,6 +302,14 @@ public final class OfflineMemoTriageStore {
         }
     }
 
+    /// Clears in-memory items/account binding and wipes every persisted per-account queue on disk,
+    /// including after a cold restart when `activeUid == nil`.
+    public func wipeAllPersisted() {
+        items = []
+        activeUid = nil
+        Self.clearAllPersisted(suiteName: suiteName)
+    }
+
     public func forget(uid: String) {
         let clean = uid.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
@@ -315,6 +325,15 @@ public final class OfflineMemoTriageStore {
         let clean = uid.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         defaults(for: suiteName).removeObject(forKey: storageKeyPrefix + clean)
+    }
+
+    /// Synchronous wipe of every persisted per-account triage queue on disk,
+    /// even when no account is currently bound in memory.
+    public nonisolated static func clearAllPersisted(suiteName: String? = nil) {
+        let store = defaults(for: suiteName)
+        for key in store.dictionaryRepresentation().keys where key.hasPrefix(storageKeyPrefix) {
+            store.removeObject(forKey: key)
+        }
     }
 
     private func persist(_ envelopes: [DistilledContextEnvelope], forUid uid: String) {
