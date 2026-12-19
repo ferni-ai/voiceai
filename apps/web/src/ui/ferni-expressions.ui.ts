@@ -1,26 +1,27 @@
 /**
  * Ferni Expressions UI - Character-Level Animation System
  *
- * Thin facade orchestrating avatar lid expressions, reactions, text-to-icon
- * morphs, convenience helpers, and verbatim styles in ./ferni-expressions/.
+ * Thin facade owning the verbatim lid overlay SVG & stylesheet (asserted by
+ * source-level dome/lid-colour tests) and delegating animation engine,
+ * reactions, text-to-icon morphs, and convenience helpers to
+ * ./ferni-expressions/.
  *
  * @module ferni-expressions.ui
  */
 
 import { DURATION } from '../config/animation-constants.js';
-import { gsap } from '../utils/gsap-setup.js';
 import { createLogger } from '../utils/logger.js';
-import {
-  expressionMotion,
-  holdReturnTarget,
-  noteExpressionSet,
-} from './avatar-motion/expression-easing.js';
-import { resetFeelingPosture, tweenFeelingPosture } from './avatar-motion/feeling-posture.js';
-import { resetLidPathOwner, tweenLidPaths } from './avatar-motion/lid-path-owner.js';
-import { domePaths, type DomePose } from './face/dome-poses.js';
-import { handOffToFaceEngine } from './face/face-engine.js';
-import { activeDomePoses } from './face/readable-domes.js';
+import { NEUTRAL_DOME_PATHS } from './face/dome-poses.js';
 import { createConvenienceExpressions } from './ferni-expressions/convenience.js';
+import {
+  applyExpression,
+  disposeExpressionEngine,
+  getExpressionState,
+  getLidBasePathsState,
+  getSparkleContainerElement,
+  initExpressionEngine,
+  type ExpressionEngineHooks,
+} from './ferni-expressions/engine.js';
 import { disposeMorphIcon, morphIconToText, morphTextToIcon } from './ferni-expressions/morph.js';
 import {
   disposeReactions,
@@ -32,81 +33,131 @@ import {
   type ReactionDeps,
 } from './ferni-expressions/reactions.js';
 import {
-  buildFerniExpressionsCss,
-  buildLidOverlayHtml,
-  cleanupOrphanedElements,
-} from './ferni-expressions/styles.js';
-import {
   EMOTIONAL_EXPRESSIONS,
   type CharacterReaction,
   type EmotionalExpression,
-  type FerniExpressionsCssTokens,
 } from './ferni-expressions/types.js';
 
 export { EMOTIONAL_EXPRESSIONS, type CharacterReaction, type EmotionalExpression };
 
 const log = createLogger('FerniExpressions');
-const toSeconds = (ms: number): number => ms / 1000;
+const SPARKLE_WARNING_COLOR = 'var(--color-semantic-warning, #b8956a)';
 
-const FERNI_EXPRESSIONS_CSS_TOKENS: FerniExpressionsCssTokens = {
-  lidFill: '#faf8f5',
-  sparkleWarningColor: 'var(--color-semantic-warning, #b8956a)',
-  dimpleFill: 'rgba(0, 0, 0, 0.12)',
-  dimpleTransition: 'opacity 0.3s ease',
-  dimpleLightFill: 'rgba(0, 0, 0, 0.08)',
-  sparkleBoxShadow:
-    'box-shadow: \n        0 0 4px var(--color-semantic-warning, #b8956a),\n        0 0 8px var(--color-semantic-warning, #b8956a)',
-  morphSvgFilter: 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15))',
-};
-
-const expressionDomes = (): Readonly<Record<EmotionalExpression, DomePose>> => activeDomePoses();
-let isInitialized = false;
-let currentExpression: EmotionalExpression = 'neutral';
-let currentLidBase: { top: string; bottom: string } | null = null;
-let lidOverlay: HTMLElement | null = null;
-let sparkleContainer: HTMLElement | null = null;
-let styleElement: HTMLStyleElement | null = null;
-let expressionTimeline: gsap.core.Timeline | null = null;
-
-export function initFerniExpressions(): void {
-  if (isInitialized) return;
-  cleanupOrphanedElements();
-  injectStyles();
-  createLidOverlay();
-  createSparkleContainer();
-  isInitialized = true;
-  log.info('Ferni expressions system initialized');
-}
-
-function createLidOverlay(): void {
+function createLidOverlay(): HTMLElement | null {
   const coachAvatar = document.getElementById('coachAvatar');
-  if (!coachAvatar) return;
+  if (!coachAvatar) return null;
 
-  lidOverlay = document.createElement('div');
+  const lidOverlay = document.createElement('div');
   lidOverlay.id = 'avatarLidOverlay';
   lidOverlay.className = 'avatar-lid-overlay';
-  lidOverlay.innerHTML = buildLidOverlayHtml(FERNI_EXPRESSIONS_CSS_TOKENS);
+  lidOverlay.innerHTML = `
+    <svg viewBox="0 0 100 100" class="lid-svg" preserveAspectRatio="none">
+      <!-- Top lid -->
+      <path class="lid-top" d="${NEUTRAL_DOME_PATHS.top}" fill="#faf8f5"/>
+      <!-- Bottom lid (for squinting) -->
+      <path class="lid-bottom" d="${NEUTRAL_DOME_PATHS.bottom}" fill="#faf8f5"/>
+      <!-- Dimples - subtle shadows that appear during warm expressions -->
+      <!-- Positioned below eyes (cy=47) in cheek area, styled as soft shadows -->
+      <ellipse class="dimple dimple-left" cx="28" cy="68" rx="4" ry="3" opacity="0"/>
+      <ellipse class="dimple dimple-right" cx="72" cy="68" rx="4" ry="3" opacity="0"/>
+    </svg>
+    <!-- Warmth sparkle overlay -->
+    <div class="warmth-sparkles"></div>
+  `;
 
   coachAvatar.appendChild(lidOverlay);
   log.debug('Lid overlay created');
+  return lidOverlay;
 }
 
-function createSparkleContainer(): void {
-  const coach = document.getElementById('coach');
-  if (!coach) return;
-
-  sparkleContainer = document.createElement('div');
-  sparkleContainer.id = 'emotionSparkles';
-  sparkleContainer.className = 'emotion-sparkles-container';
-  coach.appendChild(sparkleContainer);
-}
-
-function injectStyles(): void {
-  if (styleElement) return;
-  styleElement = document.createElement('style');
+function injectStyles(): HTMLStyleElement {
+  const styleElement = document.createElement('style');
   styleElement.id = 'ferni-expressions-styles';
-  styleElement.textContent = buildFerniExpressionsCss(FERNI_EXPRESSIONS_CSS_TOKENS);
+  styleElement.textContent = `
+    /* The lid overlay box, and caps live in inline-styles.css only; a copy here won the cascade. */
+    .lid-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    
+    /* Lid colour lives in inline-styles.css only: the page colour, the light "cap" that carries
+       the expression (Seth, 2026-10-11). A fill here outranked it in light mode. */
+    
+    /* Dimples - subtle shadow indents for warm expressions */
+    .dimple {
+      /* Semi-transparent dark creates shadow/indent effect */
+      /* Works across all themes since it darkens the avatar color */
+      fill: rgba(0, 0, 0, 0.12);
+      transition: opacity 0.3s ease;
+      filter: blur(0.5px);
+    }
+    
+    /* Slightly softer dimples in light themes */
+    [data-theme="light"] .dimple,
+    [data-theme="zen"] .dimple {
+      fill: rgba(0, 0, 0, 0.08);
+    }
+    
+    /* Warmth sparkles */
+    .warmth-sparkles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    
+    /* Emotion sparkles container */
+    .emotion-sparkles-container {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: var(--z-dropdown);
+    }
+    
+    .emotion-sparkle {
+      box-shadow: 
+        0 0 4px var(--color-semantic-warning, #b8956a),
+        0 0 8px var(--color-semantic-warning, #b8956a);
+    }
+    
+    /* Morph icon container */
+    .morph-icon-container {
+      z-index: var(--z-docked);
+    }
+    
+    .morph-icon-container svg {
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
+    }
+    
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      .lid-top, .lid-bottom {
+        transition: none;
+      }
+      
+      .emotion-sparkle {
+        display: none;
+      }
+    }
+  `;
+
   document.head.appendChild(styleElement);
+  return styleElement;
+}
+
+const engineHooks: ExpressionEngineHooks = {
+  injectStyles,
+  createLidOverlay,
+  onSparkle: () => triggerWarmthSparkle(),
+  onDisposeExtra: () => {
+    disposeReactions();
+    disposeMorphIcon();
+  },
+  log,
+};
+
+export function initFerniExpressions(): void {
+  initExpressionEngine(engineHooks);
 }
 
 export function setExpression(
@@ -114,82 +165,25 @@ export function setExpression(
   duration: number = DURATION.SLOW,
   hold: number = 0
 ): void {
-  if (handOffToFaceEngine(expression, 'reaction', hold)) return;
-  if (!isInitialized) initFerniExpressions();
-  if (!lidOverlay || expression === currentExpression) return;
-  if (expressionTimeline) expressionTimeline.kill();
-
-  const prevExpression = currentExpression;
-  currentExpression = expression;
-
-  const lidTop = lidOverlay.querySelector('.lid-top') as SVGPathElement;
-  const lidBottom = lidOverlay.querySelector('.lid-bottom') as SVGPathElement;
-  const dimpleLeft = lidOverlay.querySelector('.dimple-left') as SVGEllipseElement;
-  const dimpleRight = lidOverlay.querySelector('.dimple-right') as SVGEllipseElement;
-  const sparkles = lidOverlay.querySelector('.warmth-sparkles') as HTMLElement;
-
-  if (!lidTop || !lidBottom) return;
-
-  const config = expressionDomes()[expression];
-  if (!config) return;
-  const paths = domePaths(config);
-  currentLidBase = paths;
-
-  const tl = gsap.timeline();
-  expressionTimeline = tl;
-  const motion = expressionMotion(expression, duration);
-  const at = {
-    durationS: toSeconds(motion.durationMs),
-    ease: motion.ease,
-    atS: toSeconds(motion.delayMs),
-  };
-
-  if (motion.anticipate && (prevExpression !== 'neutral' || expression !== 'neutral')) {
-    tl.to(
-      [lidTop, lidBottom],
-      { scaleY: 0.95, duration: toSeconds(DURATION.MICRO), ease: 'power2.in' },
-      0
-    );
-  }
-  tl.to([lidTop, lidBottom], { scaleY: 1, duration: at.durationS, ease: motion.ease }, at.atS);
-  tweenLidPaths(tl, lidTop, lidBottom, paths, at);
-  tweenFeelingPosture(tl, lidOverlay.closest('.avatar-container'), motion.liftPx, at);
-
-  if (dimpleLeft && dimpleRight) {
-    const dimpleOpacity = config.dimpleOpacity ?? 0;
-    tl.to(
-      [dimpleLeft, dimpleRight],
-      {
-        opacity: dimpleOpacity,
-        duration: toSeconds(motion.durationMs * 0.8),
-        ease: dimpleOpacity > 0 ? 'power2.out' : 'power2.in',
-      },
-      toSeconds(motion.delayMs)
-    );
-  }
-
-  if (config.sparkle && sparkles) triggerWarmthSparkle();
-
-  noteExpressionSet(expression, hold);
-  if (hold > 0) {
-    const rest = (): void => setExpression(holdReturnTarget('neutral', expressionDomes()));
-    tl.call(rest, [], `+=${toSeconds(hold)}`);
-  }
-  log.debug('Expression set:', expression);
+  applyExpression(engineHooks, expression, duration, hold);
 }
 
 export function getExpression(): EmotionalExpression {
-  return currentExpression;
+  return getExpressionState();
 }
 
 export function getLidBasePaths(): { top: string; bottom: string } | null {
-  return currentLidBase;
+  return getLidBasePathsState();
+}
+
+export function dispose(): void {
+  disposeExpressionEngine(engineHooks);
 }
 
 const reactionDeps: ReactionDeps = {
   setExpression,
-  getSparkleContainer: () => sparkleContainer,
-  tokens: FERNI_EXPRESSIONS_CSS_TOKENS,
+  getSparkleContainer: getSparkleContainerElement,
+  sparkleWarningColor: SPARKLE_WARNING_COLOR,
   log,
 };
 
@@ -231,25 +225,6 @@ export const {
   expressListening,
   expressSpeaking,
 } = convenience;
-
-export function dispose(): void {
-  if (expressionTimeline) expressionTimeline.kill();
-  disposeReactions();
-  lidOverlay?.remove();
-  sparkleContainer?.remove();
-  styleElement?.remove();
-  disposeMorphIcon();
-
-  lidOverlay = null;
-  sparkleContainer = null;
-  styleElement = null;
-  currentExpression = 'neutral';
-  currentLidBase = null;
-  resetLidPathOwner();
-  resetFeelingPosture();
-  isInitialized = false;
-  log.debug('Ferni expressions disposed');
-}
 
 export const ferniExpressions = {
   init: initFerniExpressions,

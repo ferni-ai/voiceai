@@ -67,13 +67,3 @@ export type CharacterReaction =
   | 'contemplation' // Thinking drift
   | 'noticing' // Picking up on subtle signals
   | 'warmthSparkle'; // Eyes brighten with care
-
-export interface FerniExpressionsCssTokens {
-  lidFill: string;
-  sparkleWarningColor: string;
-  dimpleFill: string;
-  dimpleTransition: string;
-  dimpleLightFill: string;
-  sparkleBoxShadow: string;
-  morphSvgFilter: string;
-}

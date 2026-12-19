@@ -7,14 +7,14 @@
 import { DURATION } from '../../config/animation-constants.js';
 import { gsap } from '../../utils/gsap-setup.js';
 import { crisisAffectAllows } from '../face/crisis-face-hold.js';
-import type { EmotionalExpression, FerniExpressionsCssTokens } from './types.js';
+import type { EmotionalExpression } from './types.js';
 
 const toSeconds = (ms: number): number => ms / 1000;
 
 export interface ReactionDeps {
   setExpression: (expression: EmotionalExpression, duration?: number, hold?: number) => void;
   getSparkleContainer: () => HTMLElement | null;
-  tokens: FerniExpressionsCssTokens;
+  sparkleWarningColor: string;
   log: { debug: (...args: unknown[]) => void };
 }
 
@@ -210,7 +210,7 @@ export function runWarmthSparkle(deps: ReactionDeps): void {
       top: 50%;
       width: ${size}px;
       height: ${size}px;
-      background: ${deps.tokens.sparkleWarningColor};
+      background: ${deps.sparkleWarningColor};
       border-radius: 50%;
       transform: translate(-50%, -50%);
       opacity: 0;
