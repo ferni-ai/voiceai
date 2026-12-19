@@ -12,7 +12,7 @@
 
 import type { PersonaConfig } from '../../personas/types.js';
 import type { VoiceAgentRef } from '../shared/handoff/types.js';
-import type { BundleRuntimeEngine } from '../../personas/bundles/runtime.js';
+import type { BundleRuntimeEngine } from '../../personas/bundles/index.js';
 
 export function createLightweightVoiceAgentRef(
   agent: { _instructions?: string },

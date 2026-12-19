@@ -10,7 +10,7 @@
  * @module agents/gce/process-runtime
  */
 
-import { configureAsyncEvents } from '../../memory/dynamic/async-events-config.js';
+import { configureAsyncEvents } from '../../memory/dynamic/index.js';
 import { startDeepExtractionWorker } from '../../memory/dynamic/index.js';
 import { initializeKnowledgeCapture } from '../../memory/knowledge-graph/index.js';
 import { memoryAsyncEvents } from '../../services/async-events/index.js';

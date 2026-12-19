@@ -27,7 +27,7 @@ import {
 import type { SanitizerStreamOptions } from '../types.js';
 import { recordFTISV2JsonBypass } from '../../../../services/observability/routing-metrics.js';
 import { isFtisEnabled } from '../../../../config/tool-config.js';
-import { analyzeResponseAlignment } from '../../../../intelligence/feedback/injection-tracker.js';
+import { analyzeResponseAlignment } from '../../../../intelligence/feedback/index.js';
 import {
   detectVulnerabilityWithContext,
   dispatchVisibleVulnerability,

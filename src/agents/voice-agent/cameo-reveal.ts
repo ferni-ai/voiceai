@@ -6,7 +6,7 @@
  * roster, the intro) never ran. The emitter is shared by every call in the process,
  * so each call forwards only the reveals tagged with its own session.
  */
-import { cameoUnlockEvents } from '../../tools/handoff/state.js';
+import { cameoUnlockEvents } from '../../tools/handoff/index.js';
 import { createDataMessageSender, type DataMessageRoom } from '../shared/data-message-envelope.js';
 import type { CameoUnlockEventData } from './cleanup-handler.js';
 
