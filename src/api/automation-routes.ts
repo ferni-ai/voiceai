@@ -14,7 +14,8 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, parseRequestBody, sendJsonResponse } from './helpers.js';
-import { requireAuth, rateLimit } from './auth-middleware.js';
+import { requireAdmin, requireAuth, rateLimit } from './auth-middleware.js';
+import { handleFrontierDurableWorkflowRoute } from '../servers/api/routes/frontier-durable-workflow.js';
 
 const log = createLogger({ module: 'AutomationRoutes' });
 
@@ -60,6 +61,13 @@ export async function handleAutomationRoutes(
   const { userId } = auth;
 
   try {
+    // POST /api/automation/workflow-plan (admin-only durable DAG planner)
+    if (route === '/workflow-plan' && method === 'POST') {
+      const adminAuth = await requireAdmin(req, res);
+      if (!adminAuth) return true;
+      return handleFrontierDurableWorkflowRoute(req, res);
+    }
+
     // Sending a text or email, and creating a calendar event, for the member
     // used to be open here (POST /send-message[/execute], /create-event[/execute]):
     // any signed-in account could relay a message to any number or address.
@@ -115,10 +123,7 @@ export async function handleAutomationRoutes(
 
       const url = new URL(req.url || '', `http://${req.headers.host}`);
       const category = url.searchParams.get('category') as
-        | 'messaging'
-        | 'calendar'
-        | 'booking'
-        | null;
+        'messaging' | 'calendar' | 'booking' | null;
       const status = url.searchParams.get('status');
       const actionType = url.searchParams.get('actionType');
       const limit = parseInt(url.searchParams.get('limit') || '50', 10);

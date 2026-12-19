@@ -122,7 +122,6 @@
   "src/api/__tests__/year-in-review-auth.test.ts",
   "src/api/__tests__/year-in-review-no-streaks.test.ts",
   "src/api/acting-user.ts",
-  "src/api/automation-routes.ts",
   "src/api/background-results-routes.ts",
   "src/api/call-telemetry/__tests__/fixtures/felt-off.json",
   "src/api/call-telemetry/__tests__/fixtures/summary.json",
