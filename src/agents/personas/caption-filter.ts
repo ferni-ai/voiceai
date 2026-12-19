@@ -21,8 +21,8 @@ import { ReadableStream } from 'node:stream/web';
 /** An unclosed '<' or '[' this far back is ordinary text, not a tag. */
 const MAX_PENDING = 80;
 const TAG = /<\/?[A-Za-z][^>]*>/g;
-const CUE = /\[[A-Za-z][A-Za-z ]{0,30}\]/g;
-const LEADING_MARKUP = /^\s*(?:<\/?[A-Za-z][^>]*>|\[[A-Za-z][A-Za-z ]{0,30}\])/;
+const CUE = /\[[A-Za-z][A-Za-z _-]{0,30}\]/g;
+const LEADING_MARKUP = /^\s*(?:<\/?[A-Za-z][^>]*>|\[[A-Za-z][A-Za-z _-]{0,30}\])/;
 
 export class CaptionFilter {
   private pending = '';
