@@ -11,8 +11,8 @@
 
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
-import { getDJDropPhrase } from '../../../audio/ambient-music.js';
 import {
+  getDJDropPhrase,
   getDJController,
   getMusicPlayer,
   isMusicAvailable,
@@ -42,7 +42,7 @@ import {
   getPlayfulMusicComment,
   getPlayfulMusicIntro,
   shouldReactToMusic,
-} from '../../../speech/music-reactions.js';
+} from '../../../speech/index.js';
 import { getLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { startWithin } from './music-start.js';
 import { listeningUnavailable, NOT_YOUR_SPOTIFY, notLinkedReply } from './music-honesty.js';

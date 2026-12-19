@@ -12,11 +12,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { gatedCalendarCreate } from '../actions/index.js';
-import {
-  getEventsForDay,
-  type CalendarEvent,
-  type CreateEventInput,
-} from '../calendar/calendar-service.js';
+import { getEventsForDay, type CalendarEvent, type CreateEventInput } from '../calendar/index.js';
 
 const log = createLogger({ module: 'milestone-calendar' });
 

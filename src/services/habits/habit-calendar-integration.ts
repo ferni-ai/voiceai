@@ -11,7 +11,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getDayOverview, getWeekOverview, type DayOverview } from '../calendar/calendar-service.js';
+import { getDayOverview, getWeekOverview, type DayOverview } from '../calendar/index.js';
 import { getCalendarLoadFactors } from '../calendar/calendar-load-service.js';
 
 const log = createLogger({ module: 'habit-calendar' });

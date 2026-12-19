@@ -15,13 +15,13 @@ import { createLogger } from '../utils/safe-logger.js';
 import { requireAdmin } from './auth-middleware.js';
 
 // Import analytics functions
-import { getTransitionAnalyticsDashboard } from '../audio/intelligent-music-transitions.js';
-import { getTransitionAnalytics } from '../audio/music-transition-analytics.js';
-
-import { getUserLearningStats } from '../audio/music-user-learning.js';
-import { getUserMusicMemoryStats } from '../audio/music-memory-integration.js';
-import { getMusicLearningStats } from '../audio/music-learning-persistence.js';
-
+import {
+  getTransitionAnalyticsDashboard,
+  getTransitionAnalytics,
+  getUserLearningStats,
+  getUserMusicMemoryStats,
+  getMusicLearningStats,
+} from '../audio/index.js';
 const log = createLogger({ module: 'MusicAnalyticsRoutes' });
 
 // ============================================================================

@@ -42,7 +42,7 @@ import {
   createGroup,
   updateGroup,
   deleteGroup,
-} from '../services/contacts/contact-groups.js';
+} from '../services/contacts/index.js';
 import { acceptedContactEdits, contactEdits } from './contact-edits.js';
 import { groupEdits } from './contact-group-edits.js';
 import { findPerson, listPeople } from '../services/contacts/people-list.js';

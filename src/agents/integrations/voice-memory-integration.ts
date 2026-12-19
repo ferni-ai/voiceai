@@ -24,7 +24,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ProsodyFeatures } from '../../speech/audio-prosody/types.js';
+import type { ProsodyFeatures } from '../../speech/index.js';
 import {
   voiceCaptureEnhanced,
   type VoiceCaptureInput,

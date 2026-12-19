@@ -10,7 +10,7 @@ import {
   checkCalendarRateLimit,
   getCalendarRateLimitStatus,
 } from '../../services/calendar/utils/rate-limiter.js';
-import type { CalendarEvent } from '../../services/calendar/calendar-service.js';
+import type { CalendarEvent } from '../../services/calendar/index.js';
 
 const parsedBodies = new WeakMap<IncomingMessage, Promise<unknown>>();
 

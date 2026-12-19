@@ -19,22 +19,19 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../../utils/safe-logger.js';
 import type { ToolContext, ToolDefinition, Tool } from '../../../registry/types.js';
-
-// Contact & relationship services
 import {
   searchContacts,
+  getGroups,
   type ContactRelationship,
-} from '../../../../services/contacts/contact-relationship-service.js';
-import { getGroups } from '../../../../services/contacts/contact-groups.js';
+} from '../../../../services/contacts/index.js';
 import type { ContactGroup } from '../../../../types/contacts.js';
-
-// Outreach services
 import { onBehalfNotSent, textOnBehalf } from '../../../../services/outreach/guarded-text.js';
 import { sendGatedEmail } from '../../../../services/gated-outbound.js';
 import { callWithPersonaVoice } from '../../../../services/voice/voice-call.js';
-import { makeConversationalCall } from '../../../../services/outreach/conversational-calls.js';
-import type { OutboundCallContext } from '../../../../services/outreach/conversational-calls.js';
-
+import {
+  makeConversationalCall,
+  type OutboundCallContext,
+} from '../../../../services/outreach/conversational-calls.js';
 // Message crafting
 import { craftPersonalizedMessage, type MessageCraftingContext } from './message-crafting.js';
 import type { OutreachIntent, Channel } from './unified-outreach.js';

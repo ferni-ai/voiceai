@@ -6,11 +6,7 @@
  * with TTS verbal fallbacks for reliability.
  */
 
-import {
-  getVerbalSound,
-  playSessionSound,
-  type SessionSoundType,
-} from '../../audio/session-sounds.js';
+import { getVerbalSound, playSessionSound, type SessionSoundType } from '../../audio/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
