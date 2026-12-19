@@ -26,7 +26,7 @@ export async function setupFrontendPublisher(
 
     try {
       const { initHumanizationSignalEmitter, releaseHumanizationSignalEmitter } =
-        await import('../../services/humanization/humanization-signal-emitter.js');
+        await import('../../services/humanization/index.js');
       initHumanizationSignalEmitter(sessionId, async (type, payload) => {
         if (publisher.isConnected()) await publisher.sendData(type, payload);
       });

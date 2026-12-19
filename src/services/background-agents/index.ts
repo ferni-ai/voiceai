@@ -87,6 +87,7 @@ export {
 export {
   captureBackgroundResult,
   getPendingResults,
+  getResultHistory,
   markResultsDelivered,
   buildPendingResultsContext,
 } from './unified-result-capture.js';

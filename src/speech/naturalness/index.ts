@@ -36,8 +36,8 @@ import {
   resetAmbientAwareness,
   type AmbientAnalysisResult,
 } from '../ambient-awareness.js';
-import { getRapportScorer, resetRapportScorer } from '../../conversation/rapport/rapport-scorer.js';
-import type { TurnObservation } from '../../conversation/rapport/types.js';
+import { getRapportScorer, resetRapportScorer } from '../../conversation/rapport/index.js';
+import type { TurnObservation } from '../../conversation/rapport/index.js';
 import {
   combineAdjustments,
   mergeContextInjections,

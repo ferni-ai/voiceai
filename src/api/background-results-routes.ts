@@ -59,7 +59,7 @@ export async function handleBackgroundResultsRoutes(
       log.info({ userId, limit }, 'Fetching pending background results');
 
       const { getPendingResults, buildPendingResultsContext } =
-        await import('../services/background-agents/unified-result-capture.js');
+        await import('../services/background-agents/index.js');
 
       const results = await getPendingResults(userId, { limit });
       const contextMessage = await buildPendingResultsContext(userId);
@@ -96,7 +96,7 @@ export async function handleBackgroundResultsRoutes(
       log.info({ userId, resultIds: body.resultIds }, 'Marking results as delivered');
 
       const { markResultsDelivered } =
-        await import('../services/background-agents/unified-result-capture.js');
+        await import('../services/background-agents/index.js');
 
       await markResultsDelivered(userId, body.resultIds, body.deliveryMethod);
 
@@ -123,7 +123,7 @@ export async function handleBackgroundResultsRoutes(
       log.info({ userId, limit, type }, 'Fetching background results history');
 
       const { getResultHistory } =
-        await import('../services/background-agents/unified-result-capture.js');
+        await import('../services/background-agents/index.js');
 
       const results = await getResultHistory(userId, limit, type);
 

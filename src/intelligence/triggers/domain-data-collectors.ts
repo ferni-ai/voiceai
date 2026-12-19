@@ -803,7 +803,7 @@ export const habitsDataCollector: DomainDataCollector<HabitsDomainData> = {
       } | null = null;
 
       try {
-        const habitStorage = await import('../../tools/habit-coaching/storage.js');
+        const habitStorage = await import('../../tools/habit-coaching/index.js');
         if (typeof habitStorage.getUserCoachData === 'function') {
           habitCoachData = habitStorage.getUserCoachData(userId);
         }

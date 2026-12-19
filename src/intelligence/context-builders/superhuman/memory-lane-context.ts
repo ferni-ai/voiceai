@@ -100,8 +100,8 @@ async function findRelevantMemories(
 
   try {
     const { loadMemories, loadOnThisDayMemories } =
-      await import('../../../services/memory-lane/memory-collector.js');
-    const { scoreMemory } = await import('../../../services/memory-lane/highlight-scorer.js');
+      await import('../../../services/memory-lane/index.js');
+    const { scoreMemory } = await import('../../../services/memory-lane/index.js');
 
     const scoringContext = {
       currentDate: new Date(),
@@ -332,8 +332,7 @@ Only surface if it feels natural. Don't force it.`,
  */
 async function markMemoryAsSurfaced(userId: string, memoryId: string): Promise<void> {
   try {
-    const { markMemorySurfaced } =
-      await import('../../../services/memory-lane/highlight-scorer.js');
+    const { markMemorySurfaced } = await import('../../../services/memory-lane/index.js');
     await markMemorySurfaced(userId, memoryId, 'conversation');
   } catch {
     // Non-critical, don't log

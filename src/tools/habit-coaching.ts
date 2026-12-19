@@ -36,10 +36,10 @@ export {
   ACCOUNTABILITY_TIPS,
   ENVIRONMENT_BUILD_STRATEGIES,
   ENVIRONMENT_BREAK_STRATEGIES,
-} from './habit-coaching/constants.js';
+} from './habit-coaching/index.js';
 
 // Data
-export { THIRTY_DAY_CHALLENGES } from './habit-coaching/challenges.js';
+export { THIRTY_DAY_CHALLENGES } from './habit-coaching/index.js';
 export {
   HABIT_TEMPLATES,
   getTemplatesByDomain,
@@ -47,15 +47,15 @@ export {
   getKeystoneTemplates,
   getTemplateById,
   getTemplatesForStage,
-} from './habit-coaching/templates.js';
+} from './habit-coaching/index.js';
 export {
   HABIT_BUNDLES,
   getBundle,
   getBundleKeys,
   getBundleCoreHabits,
   getBundleEnhancements,
-} from './habit-coaching/bundles.js';
-export { LIFE_TRANSITION_SUPPORT } from './habit-coaching/transitions.js';
+} from './habit-coaching/index.js';
+export { LIFE_TRANSITION_SUPPORT } from './habit-coaching/index.js';
 
 // Helpers
 export {
@@ -82,10 +82,10 @@ export {
   clearAllCache,
   updateCachedData,
   type UserHabitCoachData,
-} from './habit-coaching/storage.js';
+} from './habit-coaching/index.js';
 
 // Tool creator
-export { createHabitCoachingTools } from './habit-coaching/tools.js';
+export { createHabitCoachingTools } from './habit-coaching/index.js';
 
 // ============================================================================
 // TYPE RE-EXPORTS
@@ -131,10 +131,10 @@ export type {
   // Enhanced habits
   EnhancedHabit,
   HabitTemplate,
-} from './habit-coaching/types.js';
+} from './habit-coaching/index.js';
 
 // ============================================================================
 // DEFAULT EXPORT
 // ============================================================================
 
-export { default } from './habit-coaching/tools.js';
+export { habitCoachingToolsDefault as default } from './habit-coaching/index.js';

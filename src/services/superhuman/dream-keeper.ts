@@ -254,7 +254,7 @@ export async function saveDream(dream: Dream): Promise<void> {
 
   // Memory Lane: Capture dream as potential memory
   try {
-    const { captureDream } = await import('../memory-lane/real-time-collector.js');
+    const { captureDream } = await import('../memory-lane/index.js');
     void captureDream({
       userId: dream.userId,
       dreamId: dream.id,

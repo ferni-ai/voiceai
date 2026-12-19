@@ -274,7 +274,7 @@ async function saveMilestone(milestone: RelationshipMilestone): Promise<void> {
 
   // Memory Lane: Capture milestone as potential memory
   try {
-    const { captureMilestone } = await import('../memory-lane/real-time-collector.js');
+    const { captureMilestone } = await import('../memory-lane/index.js');
     void captureMilestone({
       userId: milestone.userId,
       milestoneId: milestone.id,
