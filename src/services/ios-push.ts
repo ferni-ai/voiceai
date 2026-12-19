@@ -152,7 +152,10 @@ export async function sendIosPush(
     if (!(await deps.isOn(userId))) return false;
     const sender = deps.sender();
     if (!sender) return false;
-    const devices = (await deps.devices(userId)).filter((d) => d.bundleId === sender.topic);
+    const devices = (await deps.devices(userId)).filter(
+      (d) =>
+        d.platform === 'ios' && (d.tokenKind ?? 'apns') === 'apns' && d.bundleId === sender.topic
+    );
     if (devices.length === 0) return false;
 
     const alert = apnsAlert(payload, recipientTag(userId));

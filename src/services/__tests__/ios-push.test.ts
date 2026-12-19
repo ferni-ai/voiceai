@@ -163,6 +163,25 @@ describe('push service → iPhone', () => {
     expect(h.sent).toEqual([]);
   });
 
+  it('skips Android FCM devices and iOS Live Activity push-to-start tokens', async () => {
+    await registerDevice('alice', {
+      platform: 'android',
+      token: `cFerniDeviceToken_0123456789:APA91b${'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-'.repeat(3)}`,
+      tokenKind: 'fcm',
+      bundleId: 'com.sethdford.ferni',
+      environment: 'production',
+      appVersion: '0.1.0',
+    });
+    await registerDevice('alice', {
+      ...device(2),
+      tokenKind: 'live_activity_start',
+    });
+    h.on.add('alice');
+
+    expect(await send('alice')).toBe(false);
+    expect(h.sent).toEqual([]);
+  });
+
   it('forgets a token Apple says is gone, keeps the one that worked', async () => {
     await registerDevice('alice', device(1));
     await registerDevice('alice', device(2));

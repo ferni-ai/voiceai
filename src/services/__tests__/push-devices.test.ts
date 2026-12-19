@@ -38,15 +38,43 @@ const at = (minute: number) => new Date(Date.UTC(2026, 9, 18, 12, minute));
 
 describe('parseDeviceRegistration', () => {
   const valid = { ...phone(1), token: token(1).toUpperCase() };
+  const validFcmToken = `cFerniDeviceToken_0123456789:APA91b${'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-'.repeat(3)}`;
+  const validAndroid = {
+    platform: 'android' as const,
+    token: validFcmToken,
+    bundleId: 'ai.ferni.nativeapp',
+    environment: 'production' as const,
+    appVersion: '0.1.0',
+  };
 
   it('accepts an iOS registration and lowercases the token', () => {
     const parsed = parseDeviceRegistration(valid);
     expect(parsed).toEqual({ ok: true, device: { ...phone(1) } });
   });
 
+  it('accepts an iOS Live Activity push-to-start token', () => {
+    const parsed = parseDeviceRegistration({ ...valid, tokenKind: 'live_activity_start' });
+    expect(parsed).toEqual({
+      ok: true,
+      device: { ...phone(1), tokenKind: 'live_activity_start' },
+    });
+  });
+
+  it('accepts an Android FCM registration while preserving token case', () => {
+    const parsed = parseDeviceRegistration(validAndroid);
+    expect(parsed).toEqual({
+      ok: true,
+      device: { ...validAndroid, tokenKind: 'fcm' },
+    });
+    expect(deviceDocId(validFcmToken)).not.toBe(deviceDocId(validFcmToken.toLowerCase()));
+  });
+
   it.each([
     ['web platform', { ...valid, platform: 'web' }],
-    ['android platform', { ...valid, platform: 'android' }],
+    ['android platform with short APNs-like token', { ...valid, platform: 'android' }],
+    ['android platform with spaces in token', { ...validAndroid, token: `${validFcmToken} bad` }],
+    ['android platform with apns tokenKind', { ...validAndroid, tokenKind: 'apns' }],
+    ['ios platform with fcm tokenKind', { ...valid, tokenKind: 'fcm' }],
     ['no token', { ...valid, token: undefined }],
     ['a token that is not hex', { ...valid, token: 'z'.repeat(64) }],
     ['a short token', { ...valid, token: 'ab' }],

@@ -3,21 +3,25 @@ package ai.ferni.nativeapp
 import ai.ferni.nativeapp.domain.AndroidAuthSession
 import ai.ferni.nativeapp.domain.AndroidAuthSessionStore
 import ai.ferni.nativeapp.domain.AndroidCallNotificationSpec
+import ai.ferni.nativeapp.domain.AndroidPushRegistrar
 import ai.ferni.nativeapp.domain.AvatarExpression
 import ai.ferni.nativeapp.domain.CallPhase
 import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
 import ai.ferni.nativeapp.domain.EchoDotsBestPersistence
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
+import ai.ferni.nativeapp.domain.EncryptedAuthTokenVault
 import ai.ferni.nativeapp.domain.FerniVoiceSession
 import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
 import ai.ferni.nativeapp.domain.PlayAndRitualsStore
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
+import ai.ferni.nativeapp.platform.AndroidSessionVaultFactory
 import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
 import ai.ferni.nativeapp.platform.FerniQuickSettingsTileService
+import ai.ferni.nativeapp.platform.HttpAndroidPushDeviceApi
 import ai.ferni.nativeapp.platform.HttpPlayRitualsClient
 import ai.ferni.nativeapp.platform.HttpVoiceTokenClient
 import ai.ferni.nativeapp.platform.InternalIntentAuth
@@ -102,7 +106,15 @@ class CompanionViewModel : ViewModel() {
     private var callJob: Job? = null
     private var playRefreshJob: Job? = null
     private var ritualJob: Job? = null
+    private var pushSyncJob: Job? = null
+    private var latestFcmToken: String? = null
+    private var authVault: EncryptedAuthTokenVault? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
+    private val pushRegistrar = AndroidPushRegistrar(
+        api = HttpAndroidPushDeviceApi(BuildConfig.FERNI_API_BASE_URL),
+        enabled = BuildConfig.ANDROID_SUPERPOWERS_ENABLED,
+        appVersion = BuildConfig.VERSION_NAME,
+    )
     private val playStore = PlayAndRitualsStore(
         api = HttpPlayRitualsClient(BuildConfig.FERNI_API_BASE_URL),
         onStateChanged = { playState = it },
@@ -118,17 +130,24 @@ class CompanionViewModel : ViewModel() {
     var bearerTokenProvider: suspend () -> String? = { authStore.bearerToken() }
 
     fun attachAppContext(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            if (BuildConfig.COMPANION_SHELL_ENABLED) {
-                echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
+        if (appContext != null) return
+        val app = context.applicationContext
+        appContext = app
+        if (!BuildConfig.COMPANION_SHELL_ENABLED) return
+        echoPersistence = SharedPrefsEchoDotsPersistence(app)
+        authVault = AndroidSessionVaultFactory.create(app).also { vault ->
+            if (authSession == null) vault.restoreToken()?.let { restored ->
+                if (authStore.signInWithToken(restored)) {
+                    authSession = authStore.session
+                    refreshPlayAndRituals(); syncPushRegistration()
+                } else vault.clear()
             }
         }
     }
 
     fun syncState() {
         uiState = controller.state
-        if (uiState.hadCrisis) playStore.reset()
+        if (uiState.hadCrisis) { playStore.reset(); unregisterPushForCrisis() }
         syncCallService(uiState)
     }
 
@@ -138,6 +157,7 @@ class CompanionViewModel : ViewModel() {
 
     fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
     fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
+    fun onFcmTokenReceived(token: String) { latestFcmToken = token.trim().ifEmpty { null }; syncPushRegistration() }
 
     fun signInWithToken(token: String) {
         val prevUid = authSession?.uid
@@ -145,10 +165,9 @@ class CompanionViewModel : ViewModel() {
         ritualJob?.cancel(); ritualJob = null
         if (authStore.signInWithToken(token)) {
             if (prevUid != null && prevUid != authStore.session?.uid) endVoiceCall()
-            authSession = authStore.session
-            authNotice = null
-            talkNotice = null
-            refreshPlayAndRituals()
+            authSession = authStore.session; authVault?.saveToken(token)
+            authNotice = null; talkNotice = null
+            refreshPlayAndRituals(); syncPushRegistration()
         } else {
             authNotice = "Enter a valid Ferni session token to connect."
         }
@@ -157,10 +176,23 @@ class CompanionViewModel : ViewModel() {
     fun signOut() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
-        endVoiceCall()
-        authStore.signOut()
-        authSession = null
-        authNotice = null
+        pushSyncJob?.cancel(); pushSyncJob = null
+        val previousBearer = authVault?.restoreToken()
+        endVoiceCall(); authVault?.clear(); authStore.signOut()
+        authSession = null; authNotice = null
+        viewModelScope.launch { pushRegistrar.onSignOut(previousBearer) }
+    }
+
+    private fun syncPushRegistration() {
+        pushSyncJob?.cancel()
+        pushSyncJob = viewModelScope.launch {
+            pushRegistrar.syncToken(latestFcmToken, bearerTokenProvider(), authSession?.uid, controller.state.hadCrisis)
+        }
+    }
+
+    private fun unregisterPushForCrisis() {
+        pushSyncJob?.cancel()
+        pushSyncJob = viewModelScope.launch { pushRegistrar.onCrisis(bearerTokenProvider()) }
     }
 
     fun refreshPlayAndRituals() {
@@ -190,7 +222,10 @@ class CompanionViewModel : ViewModel() {
             roomFactory = { LiveKitVoiceRoomFactory.create(app) },
             onUpdate = { nextState, notice ->
                 uiState = nextState
-                if (nextState.hadCrisis) playStore.reset()
+                if (nextState.hadCrisis) {
+                    playStore.reset()
+                    unregisterPushForCrisis()
+                }
                 if (notice != null || !nextState.phase.isActive) talkNotice = notice
                 syncCallService(nextState)
             },
