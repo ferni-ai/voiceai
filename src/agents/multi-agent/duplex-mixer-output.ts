@@ -28,6 +28,7 @@ import {
   type HardFlushBoundaryContext,
 } from './duplex-fast-yield.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
+import { isPlayoutClockRefActive } from './self-voice-gate/playout-ref-sync.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 import {
   polishSpeculativeSonicOnset,
@@ -108,7 +109,9 @@ export class DuplexMixerOutput extends voice.AudioOutput {
       this.yieldedAtMs = 0;
     }
     const shaped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
-    this.plane.pushReferenceFrame(shaped);
+    if (!isPlayoutClockRefActive(this.plane)) {
+      this.plane.pushReferenceFrame(shaped);
+    }
     await this.inner.captureFrame(shaped);
     const frameDurationMs =
       frame.sampleRate > 0 ? (frame.samplesPerChannel / frame.sampleRate) * 1000 : 0;
