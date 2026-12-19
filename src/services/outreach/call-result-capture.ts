@@ -456,14 +456,12 @@ async function sendCallResultEmail(
   try {
     const email = await getUserEmail(request.userId);
     if (!email) {
-      log.debug(
-        { callId, userId: request.userId },
-        'No email configured, skipping email notification'
-      );
+      log.debug({ callId, userId: request.userId }, 'No email configured, skipping notification');
       return 'skipped';
     }
 
-    const { sendEmail, isEmailDeliveryAvailable } = await import('./delivery/email-delivery.js');
+    const { sendGatedEmail: sendEmail, isEmailDeliveryAvailable } =
+      await import('./delivery/index.js');
 
     if (!isEmailDeliveryAvailable()) {
       log.debug({ callId }, 'Email delivery not available, skipping');

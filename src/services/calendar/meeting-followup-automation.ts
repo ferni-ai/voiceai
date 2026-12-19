@@ -12,8 +12,8 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb, cleanForFirestore } from '../superhuman/firestore-utils.js';
-import { createEvent, type CreateEventInput } from './calendar-service.js';
-import type { CalendarEvent } from './types.js';
+import { gatedCalendarCreate } from '../actions/index.js';
+import type { CreateEventInput } from './calendar-service.js';
 import { onCommitmentKeeperChange } from '../data-layer/hooks/superhuman-hooks.js';
 
 const log = createLogger({ module: 'meeting-followup' });
@@ -397,7 +397,7 @@ async function createFollowUpReminder(
   };
 
   try {
-    const event = await createEvent(userId, eventInput);
+    const event = await gatedCalendarCreate(userId, eventInput);
 
     const task = await saveFollowUpTask(userId, {
       commitmentId: commitment.id,

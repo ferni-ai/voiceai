@@ -838,66 +838,16 @@ export class HumanizationOrchestrator {
 // SINGLETON MANAGEMENT
 // ============================================================================
 
-const orchestrators = new Map<string, HumanizationOrchestrator>();
+import {
+  registerHumanizationOrchestratorFactory,
+  resetAllHumanization,
+} from './orchestrator-registry.js';
 
-/**
- * Get or create a humanization orchestrator for a session
- */
-export function getHumanizationOrchestrator(
-  sessionId: string,
-  config?: Partial<HumanizationOrchestratorConfig>,
-  userId?: string
-): HumanizationOrchestrator {
-  if (!orchestrators.has(sessionId)) {
-    orchestrators.set(sessionId, new HumanizationOrchestrator(sessionId, config, userId));
-  }
-  return orchestrators.get(sessionId)!;
-}
+registerHumanizationOrchestratorFactory(
+  (sessionId, config, userId) => new HumanizationOrchestrator(sessionId, config, userId)
+);
 
-/**
- * Reset humanization for a session
- */
-export function resetHumanization(sessionId: string, userId?: string): void {
-  const orchestrator = orchestrators.get(sessionId);
-  if (orchestrator) {
-    orchestrator.reset();
-    orchestrators.delete(sessionId);
-  }
-
-  // Also reset individual engines
-  // Phase 1
-  resetSelfCorrectionEngine(sessionId);
-  resetDisfluencyEngine(sessionId);
-  resetPhoneticMirroringEngine(sessionId);
-  resetCatchingYourselfEngine(sessionId);
-  // Phase 2
-  resetVocalFatigueEngine(sessionId);
-  resetSessionDynamicsEngine(sessionId);
-  resetComfortProgressionEngine(sessionId);
-  // Phase 3
-  if (userId) {
-    resetVoicePrintEngine(userId);
-  }
-  resetAmbientAwarenessEngine(sessionId);
-  // Phase 4
-  resetEmotionalLeadingEngine(sessionId);
-  resetBreathingSyncEngine(sessionId);
-  // Phase 5 - don't reset cross-session by default
-  // Phase 6 - Voice pattern learning (session-scoped engine)
-  resetVoicePatternEngine(sessionId);
-  // Phase 7 - Rapport scoring (conversational health)
-  resetRapportScorer(sessionId);
-}
-
-/**
- * Reset all humanization instances
- */
-export function resetAllHumanization(): void {
-  for (const orchestrator of orchestrators.values()) {
-    orchestrator.reset();
-  }
-  orchestrators.clear();
-}
+export { resetAllHumanization };
 
 // ============================================================================
 // CONVENIENCE EXPORT

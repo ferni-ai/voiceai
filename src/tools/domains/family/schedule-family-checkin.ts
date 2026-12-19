@@ -16,7 +16,7 @@
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import type { DayOfWeek } from '../../../services/family/proactive-family-checkin.js';
+import type { DayOfWeek } from '../../../services/family/index.js';
 
 const log = getLogger().child({ module: 'schedule-family-checkin' });
 

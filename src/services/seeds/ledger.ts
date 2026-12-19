@@ -17,7 +17,7 @@ import {
   type DocumentReference,
   type Firestore,
   type Transaction,
-} from 'firebase-admin/firestore';
+} from '@google-cloud/firestore';
 
 /** Seeds every account starts with (one starter entry per account). */
 export const STARTER_SEEDS = 25;

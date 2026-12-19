@@ -1,8 +1,9 @@
 /**
  * Outcome-eval cases for the store-backed tools (routines, commerce, alarms, commitments, lists,
  * relationships): a healthy and a write-fails case per tool, each write-fails case with the fix
- * flag that makes it honest (#4272, #4275, #4279, #4280, #4282). Imported by tool-outcomes.test.ts
- * after its Firestore mocks are registered; the outcome checks read the fake's documents directly.
+ * flag that makes it honest (#4272, #4279, #4280, #4282); alarms are honest with no flag.
+ * Imported by tool-outcomes.test.ts after its Firestore mocks are registered; the outcome checks
+ * read the fake's documents directly.
  */
 import * as subscriptions from '../../../services/stores/subscription-store.js';
 import * as workflows from '../../../services/stores/workflow-store.js';
@@ -100,11 +101,11 @@ async function seedPerson(uid: string): Promise<void> {
 }
 const alarms = (uid: string): object[] => [...fake.list(`bogle_users/${uid}/alarms`).values()];
 
-/** A healthy and a write-fails case for one tool call; the fix flag goes on the second. */
+/** A healthy and a write-fails case for one tool call; a fix flag, if any, goes on the second. */
 function pair(
   id: string,
   base: Omit<StoreCase, 'id' | 'fault' | 'fix'>,
-  fix: { flag: string; pr: string }
+  fix?: { flag: string; pr: string }
 ): StoreCase[] {
   return [
     { ...base, id: `${id}/healthy`, fault: 'none' },
@@ -112,7 +113,6 @@ function pair(
   ];
 }
 const STORES = { flag: 'STORE_WRITES_TRUTHFUL', pr: '#4272' };
-const ALARMS = { flag: 'ALARM_WRITES_TRUTHFUL', pr: '#4275' };
 const COMMITMENTS = { flag: 'COMMITMENT_WRITES_TRUTHFUL', pr: '#4279' };
 const LISTS = { flag: 'LIST_WRITES_TRUTHFUL', pr: '#4280' };
 const PEOPLE = { flag: 'RELATIONSHIP_WRITES_TRUTHFUL', pr: '#4282' };
@@ -144,25 +144,17 @@ const STORE_CASES: StoreCase[] = [
     },
     STORES
   ),
-  ...pair(
-    'setAlarm',
-    {
-      tool: 'setAlarm',
-      args: { time: '6:30 AM', label: 'stretch' },
-      outcome: (uid) => alarms(uid).some((a) => (a as { label?: string }).label === 'stretch'),
-    },
-    ALARMS
-  ),
-  ...pair(
-    'deleteAlarm',
-    {
-      tool: 'deleteAlarm',
-      seed: seedAlarm,
-      args: { query: 'ferns' },
-      outcome: (uid) => alarms(uid).length === 0,
-    },
-    ALARMS
-  ),
+  ...pair('setAlarm', {
+    tool: 'setAlarm',
+    args: { time: '6:30 AM', label: 'stretch' },
+    outcome: (uid) => alarms(uid).some((a) => (a as { label?: string }).label === 'stretch'),
+  }),
+  ...pair('deleteAlarm', {
+    tool: 'deleteAlarm',
+    seed: seedAlarm,
+    args: { query: 'ferns' },
+    outcome: (uid) => alarms(uid).length === 0,
+  }),
   ...pair(
     'completeCommitment',
     {

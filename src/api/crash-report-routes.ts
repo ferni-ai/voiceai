@@ -12,6 +12,10 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
+import {
+  getWebRtcQualitySummary,
+  recordWebRtcQualitySample,
+} from '../services/analytics/webrtc-quality-store.js';
 import { setCorsHeaders } from '../servers/shared/cors.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { sendError } from './helpers.js';
@@ -131,12 +135,13 @@ async function handleDisconnectDiagnostic(
     const id = `disconnect_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const receivedAt = new Date().toISOString();
 
-    // Store diagnostic
+    // Store diagnostic and record WebRTC audio quality sample
     const stored = { ...diagnostic, id, receivedAt };
     recentDisconnectDiagnostics.unshift(stored);
     if (recentDisconnectDiagnostics.length > MAX_STORED_DIAGNOSTICS) {
       recentDisconnectDiagnostics.pop();
     }
+    recordWebRtcQualitySample(diagnostic.rtcStats);
 
     // Determine severity
     const isUnexpected = !diagnostic.wasGraceful;
@@ -251,6 +256,7 @@ async function handleGetDiagnostics(_req: IncomingMessage, res: ServerResponse):
       byIceState,
       byVisibility,
     },
+    webrtcQuality: getWebRtcQualitySummary(),
     recentDiagnostics: recentDisconnectDiagnostics.slice(0, 20).map((d) => ({
       id: d.id,
       receivedAt: d.receivedAt,

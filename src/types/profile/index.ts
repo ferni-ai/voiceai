@@ -50,7 +50,6 @@ export {
   type FamilyMember,
   type KeyMoment,
   type RelationshipContext,
-  type RelationshipStage,
   type SharedStory,
 } from './relationship.js';
 
@@ -128,7 +127,7 @@ export {
 
 import type { PersonalJourneyData } from '../personal-journey.js';
 import type { SubscriptionData } from '../subscription.js';
-import type { LifeEvent } from '../user-profile.js';
+import type { UserProfile } from '../user-profile.js';
 import type { CommunicationProfile } from './communication.js';
 import type { ConversationMemory } from './conversation-memory.js';
 import type { EntertainmentProfile } from './entertainment.js';
@@ -174,7 +173,7 @@ export interface CompositeUserProfile {
 
   // Life context
   lifeStage?: LifeStage;
-  lifeEvents?: LifeEvent[];
+  lifeEvents?: UserProfile['lifeEvents'];
 
   // Current session state
   currentSessionId?: string;

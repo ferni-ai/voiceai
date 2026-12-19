@@ -8,6 +8,8 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
+import { lengthsOf } from '../../utils/reply-for-log.js';
+import { toolCallerId } from '../registry/per-caller-tool.js';
 import { z } from 'zod';
 import { validatePhone, sanitizePhoneForLog } from '../validation.js';
 import { parseNaturalTime, createReminder } from '../../services/scheduling/reminder-scheduler.js';
@@ -53,8 +55,7 @@ export function createAppointmentTools() {
           return `When would you like the reservation? Give me a date and time like "tomorrow at 7pm" or "Saturday at 6:30".`;
         }
 
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         const apt = await createAppointmentRequest({
           userId,
@@ -116,8 +117,7 @@ export function createAppointmentTools() {
           return `When would you like the appointment? Something like "next Tuesday at 2pm" or "tomorrow morning"?`;
         }
 
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         const apt = await createAppointmentRequest({
           userId,
@@ -243,7 +243,7 @@ export function createAppointmentTools() {
           {
             business: businessName,
             date: dateStr,
-            reason,
+            ...lengthsOf({ reason }),
           },
           '📞 Cancelling appointment'
         );
@@ -260,8 +260,7 @@ export function createAppointmentTools() {
         includeCompleted: z.boolean().default(false).describe('Include past appointments'),
       }),
       execute: async ({ includeCompleted }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         const userAppts = getUserAppointments(userId)
           .filter((a) => includeCompleted || !['completed', 'cancelled'].includes(a.status))
@@ -345,8 +344,7 @@ export function createAppointmentTools() {
           return `When should I schedule the ${appointmentType} for ${eventName}? Give me a date like "next Saturday" or "December 15th".`;
         }
 
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         const apt = await createAppointmentRequest({
           userId,
@@ -381,7 +379,7 @@ export function createAppointmentTools() {
           {
             phone: sanitizePhoneForLog(validation.sanitized as string),
             business: businessName,
-            purpose,
+            ...lengthsOf({ purpose }),
           },
           '📞 Quick call'
         );
@@ -401,8 +399,7 @@ export function createAppointmentTools() {
         notes: z.string().optional().describe('Any additional notes'),
       }),
       execute: async ({ businessName, confirmationNumber, confirmedTime, notes }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         // Find the matching appointment
         const userAppts = getUserAppointments(userId)
@@ -470,8 +467,7 @@ export function createAppointmentTools() {
         businessName: z.string().describe('Business to call again'),
       }),
       execute: async ({ businessName }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         const apt = getUserAppointments(userId).find(
           (a) =>
@@ -491,8 +487,7 @@ export function createAppointmentTools() {
       description: getToolDescription('getFollowUpStatus'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         const followUpService = getAppointmentFollowUpService();
         const pending = followUpService
@@ -568,7 +563,7 @@ export function createAppointmentTools() {
         const userData = ctx?.userData as
           | { userId?: string; userProfile?: { contactInfo?: { phone?: string; email?: string } } }
           | undefined;
-        const userId = userData?.userId || 'unknown';
+        const userId = toolCallerId({ ctx });
 
         // Get contact from profile if not provided
         let contactToUse = contact;

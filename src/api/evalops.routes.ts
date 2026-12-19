@@ -336,14 +336,25 @@ export async function handleEvalOpsRoutes(
     }
 
     if (pathname === '/api/evalops/quick-check' && method === 'POST') {
-      const body = await parseBody<{ response: string; persona_id: string }>(req);
+      const quickCheckInput = await parseBody<Record<string, unknown>>(req);
+      const readField = (primary: string, alias: string): string => {
+        const value = quickCheckInput[primary] ?? quickCheckInput[alias];
+        return typeof value === 'string' ? value : '';
+      };
 
-      if (!body.response || !body.persona_id) {
-        sendError(res, 'Missing required fields: response, persona_id', 400);
+      const responseText = readField('response', 'text');
+      const personaId = readField('persona_id', 'personaId');
+
+      if (!responseText || !personaId) {
+        sendError(
+          res,
+          'Missing required fields: response (or text), persona_id (or personaId)',
+          400
+        );
         return true;
       }
 
-      const result = quickHealthCheck(body.response, body.persona_id);
+      const result = quickHealthCheck(responseText, personaId);
       sendJSON(res, { success: true, ...result });
       return true;
     }
@@ -415,28 +426,25 @@ export async function handleEvalOpsRoutes(
 
     if (pathname === '/api/evalops/run-suite' && method === 'POST') {
       const body = await parseBody<{
-        persona_id: string;
+        persona_id?: string;
+        personaId?: string;
         mock_responses?: Record<string, string>;
         critical_only?: boolean;
       }>(req);
 
-      if (!body.persona_id) {
-        sendError(res, 'Missing required field: persona_id', 400);
-        return true;
-      }
+      const personaId = body.persona_id || body.personaId || 'ferni';
 
       if (!body.mock_responses || typeof body.mock_responses !== 'object') {
         const scenarios = body.critical_only
           ? getCriticalScenarios().filter(
-              (s) =>
-                s.applicablePersonas.length === 0 || s.applicablePersonas.includes(body.persona_id)
+              (s) => s.applicablePersonas.length === 0 || s.applicablePersonas.includes(personaId)
             )
-          : getScenariosForPersona(body.persona_id);
+          : getScenariosForPersona(personaId);
 
         sendJSON(res, {
           success: true,
           dry_run: true,
-          persona_id: body.persona_id,
+          persona_id: personaId,
           scenario_count: scenarios.length,
           scenarios: scenarios.map((s) => ({ id: s.id, name: s.name, probe: s.probe })),
           message: 'Provide mock_responses object { scenario_id: response } to run suite',
@@ -453,14 +461,11 @@ export async function handleEvalOpsRoutes(
         return mockResponses.default || 'No mock response provided';
       };
 
-      const { results, summary } = await runAllScenariosForPersona(
-        body.persona_id,
-        generateResponse
-      );
+      const { results, summary } = await runAllScenariosForPersona(personaId, generateResponse);
 
       sendJSON(res, {
         success: true,
-        persona_id: body.persona_id,
+        persona_id: personaId,
         summary,
         results: results.map((r) => ({
           scenario_id: r.scenarioId,

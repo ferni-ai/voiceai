@@ -793,15 +793,12 @@ export class FrontendPublisher {
 
     try {
       const message = JSON.stringify({ ...buildDataMessage(type, payload), timestamp: Date.now() });
-
       await this.room.localParticipant.publishData(new TextEncoder().encode(message), {
         reliable: true,
       });
-
       if (this.config.verbose) {
         this.logger.debug({ type }, 'Generic message sent to frontend');
       }
-
       return true;
     } catch (error) {
       this.logger.warn({ type, error: String(error) }, 'Failed to send generic message');
@@ -810,6 +807,8 @@ export class FrontendPublisher {
   }
 }
 
+import { registerFrontendPublisherClass } from './session-publishers.js';
+registerFrontendPublisherClass(FrontendPublisher);
 export {
   getFrontendPublisher,
   initializeFrontendPublisher,

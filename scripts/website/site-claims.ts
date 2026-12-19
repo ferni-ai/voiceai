@@ -11,7 +11,11 @@
  * prod (#1457), Google Calendar and bank data, which aren't configured (#1446),
  * and recall shown as a real interaction (#1455). On 2026-11-13 the terms still said
  * interactions may be used to improve AI models, against the privacy policy's "we don't
- * train models on your conversations"; that wording is banned too. A phrase may stay only on an
+ * train models on your conversations"; that wording is banned too. On 2026-12-15 the
+ * award-level plan retired "better than human", "surpass" and "superhuman" (Ferni is a friend,
+ * not a rival to people), "life coach" and "AI coaching" (California SB 243 bars a companion
+ * presenting as a health professional, and "coach" invites that reading), and "remembers
+ * everything" (memory can be wrong and phone calls start fresh). A phrase may stay only on an
  * ALLOWED line, with a reason.
  *
  * Usage: pnpm tsx scripts/website/site-claims.ts   (exits 1 on a hit)
@@ -38,24 +42,43 @@ export const BANNED: ReadonlyArray<{ id: string; pattern: RegExp }> = [
   { id: 'sso saml', pattern: /\bSSO\/SAML\b/ },
   { id: 'data residency', pattern: /\bdata residency\b/i },
   { id: 'created by clinicians', pattern: /\bcreated by mental health professionals\b/i },
-  { id: 'professionals and technologists', pattern: /\bprofessionals[.,]?\s+(?:and\s+)?technologists\b/i },
+  {
+    id: 'professionals and technologists',
+    pattern: /\bprofessionals[.,]?\s+(?:and\s+)?technologists\b/i,
+  },
   { id: 'mental health wisdom', pattern: /\blifetime of mental health wisdom\b/i },
   { id: 'built by healers', pattern: /\bbuilt by a family of healers\b/i },
-  { id: 'predicts distress', pattern: /\b(?:predicts|detects) distress\b|\bdistress signals from voice\b/i },
+  {
+    id: 'predicts distress',
+    pattern: /\b(?:predicts|detects) distress\b|\bdistress signals from voice\b/i,
+  },
   {
     id: 'predicts burnout',
-    pattern: /\bbefore you (?:crash|hit the wall)\b|\bwarns? (?:you )?before burnout\b|\bburnout prevention\b/i,
+    pattern:
+      /\bbefore you (?:crash|hit the wall)\b|\bwarns? (?:you )?before burnout\b|\bburnout prevention\b/i,
   },
   { id: 'voice identification', pattern: /\bspeaker identification\b|\bvoice recognition\b/i },
   { id: 'messages in your voice', pattern: /\byour words, your voice\b/i },
-  { id: 'knows your calendar', pattern: /\b(?:I|we) know your calendar\b|\bmanages your calendar\b/i },
+  {
+    id: 'knows your calendar',
+    pattern: /\b(?:I|we) know your calendar\b|\bmanages your calendar\b/i,
+  },
   { id: 'spending patterns', pattern: /\bspending patterns\b|\bacross your spending\b/i },
   { id: 'perfect recall', pattern: /\bperfect recall\b/i },
   {
     id: 'trains on your data',
     pattern:
       /\bmay be used to (?:train|improve) (?:our |the |AI )*models\b|\bdata for training\b|\bopt out of training\b/i,
+  }, // Script and stylesheet names (better-than-human.js) are file names, not copy.
+  {
+    id: 'better than human',
+    pattern: /\bbetter[- ]than[- ](?:a )?humans?\b(?![\w-]*\.(?:js|css)\b)/i,
   },
+  { id: 'surpasses people', pattern: /\bsurpass(?:es|ing)?\b/i },
+  { id: 'superhuman', pattern: /\bsuperhuman\b/i },
+  { id: 'life coach', pattern: /\blife[- ]coach(?:es|ing)?\b/i },
+  { id: 'ai coaching', pattern: /\bAI coach(?:es|ing)?\b/i },
+  { id: 'remembers everything', pattern: /\bremembers? everything\b/i },
 ];
 
 /** File (relative to SITE_SRC) and phrase id that may stay, with the reason. */
@@ -74,6 +97,116 @@ export const ALLOWED: ReadonlyArray<{ file: string; id: string; reason: string }
     file: 'blog/how-ai-helped-design-its-own-brain.md',
     id: 'perfect recall',
     reason: 'Names "perfect recall of irrelevant things" as a failure mode; it does not claim it.',
+  },
+  {
+    file: 'dev-blog/week-2-changelog.md',
+    id: 'better than human',
+    reason: 'Dated engineering changelog naming an internal plan, not product copy.',
+  },
+  {
+    file: 'blog/how-ai-helped-design-its-own-brain.md',
+    id: 'remembers everything',
+    reason: 'Argues that good memory does not remember everything.',
+  },
+  {
+    file: 'blog/why-we-let-ai-help-build-ferni.md',
+    id: 'remembers everything',
+    reason: 'Says Ferni chose not to remember everything.',
+  },
+  {
+    file: 'blog/daily-standup-with-ai.md',
+    id: 'remembers everything',
+    reason: 'About the dev assistant the team uses, not Ferni.',
+  },
+  {
+    file: 'building/claude-as-cobuilder.md',
+    id: 'ai coaching',
+    reason: 'Dated founder story describing where the project started.',
+  },
+  {
+    file: 'building/designing-the-personas.md',
+    id: 'life coach',
+    reason: 'Dated founder story describing early user feedback.',
+  },
+  {
+    file: 'building/the-garden-model.md',
+    id: 'ai coaching',
+    reason: 'Dated founder story quoting an early conversation.',
+  },
+  {
+    file: 'building/the-garden-model.md',
+    id: 'life coach',
+    reason: 'Dated founder story describing the funding idea.',
+  },
+  {
+    file: 'audio/README.md',
+    id: 'life coach',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'images/eye-moodboard.html',
+    id: 'life coach',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'pages/cinematic-demo.njk',
+    id: 'ai coaching',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'pages/cinematic-demo.njk',
+    id: 'life coach',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'pages/index.njk',
+    id: 'ai coaching',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'pages/index.njk',
+    id: 'life coach',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'privacy.njk',
+    id: 'ai coaching',
+    reason: 'Legal text; wording changes go through the owner, not a copy pass.',
+  },
+  {
+    file: 'sms-consent.njk',
+    id: 'ai coaching',
+    reason: 'Legal text; wording changes go through the owner, not a copy pass.',
+  },
+  {
+    file: 'story-brand.njk',
+    id: 'better than human',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'story-brand.njk',
+    id: 'life coach',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'story-brand.njk',
+    id: 'remembers everything',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
+  },
+  {
+    file: 'terms.njk',
+    id: 'ai coaching',
+    reason: 'Legal text; wording changes go through the owner, not a copy pass.',
+  },
+  {
+    file: 'terms.njk',
+    id: 'life coach',
+    reason: 'Legal text; wording changes go through the owner, not a copy pass.',
+  },
+  {
+    file: 'waitlist-index.njk',
+    id: 'life coach',
+    reason: 'Internal page, to be unpublished (award plan Q6).',
   },
 ];
 

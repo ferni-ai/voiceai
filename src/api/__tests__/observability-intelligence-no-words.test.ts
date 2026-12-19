@@ -149,11 +149,9 @@ async function get(token: string): Promise<{ status: number; text: string; body:
 }
 
 describe('GET /api/observability/intelligence shows no one’s words', () => {
-  it('a signed-in non-admin gets totals only, with none of their own or anyone else’s words', async () => {
+  it('refuses a signed-in non-admin with 403 and leaks none of anyone’s words', async () => {
     const { status, text, body } = await get('tok-A');
-    expect(status).toBe(200);
-    // The store really holds rows, so an empty answer is not why the words are missing
-    expect(body.communityInsights.totalEffectiveQuestions).toBeGreaterThan(0);
+    expect(status).toBe(403);
     expect(body).not.toHaveProperty('topBreakthroughQuestions');
     expect(body).not.toHaveProperty('topResonatingStories');
     expect(body).not.toHaveProperty('topResponsePatterns');

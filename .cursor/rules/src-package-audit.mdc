@@ -15,7 +15,7 @@ When you change or add code under `src/`, treat the **package** (top-level folde
    - `pnpm quality:check` (as any, console, file size)
    - `pnpm quality:arch` (layer boundaries, no circular deps)
 
-2. **Apply the six criteria** (see `docs/audits/SRC-PACKAGE-AUDIT.md`):
+2. **Apply the six criteria** (see `AGENTS.md` and `docs/DEFINITION-OF-CLEAN.md`):
    - **Clean code:** No `as any`/console, files ≤500 lines, single responsibility, JSDoc on public APIs, Result/throw discipline.
    - **Clean architecture:** Imports respect layers; no circular deps.
    - **Fully wired:** Barrel exports, DI/startup registration, routes registered if HTTP; no dead code.

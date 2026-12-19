@@ -44,7 +44,7 @@ import { attunementNote as raw_attunementNote } from './turn-attunement.js';
 import { newsNote as raw_newsNote } from './turn-toward-bids.js';
 import { callerSetsDepthNote as raw_callerSetsDepthNote } from './caller-sets-depth.js';
 import { repairNoteFor as raw_repairNoteFor } from './repair-check.js';
-import { formatNotes as raw_formatNotes } from './director-notes.js';
+import { formatNotes as raw_formatNotes } from './notes-before-words.js';
 import { listeningNotes as raw_listeningNotes } from './listen-first-turn.js';
 import { ferniStateStays as raw_ferniStateTurn } from './self-share-stays.js'; // SELF_SHARE_STAYS
 import { styleFor as raw_styleFor } from './turn-request-style.js';

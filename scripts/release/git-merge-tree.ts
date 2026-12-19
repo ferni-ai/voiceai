@@ -50,6 +50,12 @@ export function isGitAncestor(refA: string, refB: string, cwd: string): boolean 
   return runGit(['merge-base', '--is-ancestor', refA, refB], cwd).status === 0;
 }
 
+export function mergeBaseOf(refA: string, refB: string, cwd: string): string | null {
+  const res = runGit(['merge-base', refA, refB], cwd);
+  const sha = res.stdout.trim();
+  return res.status === 0 && sha.length > 0 ? sha : null;
+}
+
 /**
  * Runs modern `git merge-tree --write-tree` against two commit-ish refs without
  * touching the working tree or index. Fails closed on exit codes > 1.

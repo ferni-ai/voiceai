@@ -96,21 +96,6 @@ async function getFirestore(): Promise<FirestoreType | null> {
   initAttempted = true;
 
   try {
-    const { getApps, initializeApp } = await import('firebase-admin/app');
-
-    if (getApps().length === 0) {
-      const projectId =
-        process.env.GCP_PROJECT_ID ||
-        process.env.FIREBASE_PROJECT_ID ||
-        process.env.GOOGLE_CLOUD_PROJECT;
-
-      if (projectId) {
-        initializeApp({ projectId });
-      } else {
-        initializeApp();
-      }
-    }
-
     firestoreInstance = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     log.info('Firestore initialized for semantic intelligence persistence');
     return firestoreInstance;

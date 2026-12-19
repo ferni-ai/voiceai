@@ -55,6 +55,8 @@ describe('quirk-gate: Adversarial Mutation 1 — Crisis State Firewall', () => {
     expect(quirksAllowed({ state: 'none' })).toBe(true);
     expect(quirksAllowed(BASELINE_UNFILTERED)).toBe(true);
     expect(DEFAULT_PLAYFULNESS_LEVEL).toBe('subtle');
+    expect(quirksAllowed({ state: 'none' }, { minPlayfulness: 'subtle' })).toBe(true);
+    expect(quirksAllowed({ state: 'none' }, { minPlayfulness: 'lively' })).toBe(false);
   });
 
   it('imports zero safety-lane modules (strict none autonomy lane)', () => {

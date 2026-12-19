@@ -1,22 +1,8 @@
 /**
  * Persona Memories Service
  *
- * Each persona remembers things naturally, like a friend would:
- *
- * Ferni (Life Coach): Your preferences, wins, favorite topics
- * Nayan (index investing): Your investing philosophy, funds discussed
- * Peter John: Stocks researched, companies you know, watchlist
- * Maya: Merchants, bills, savings goals, spending patterns
- * Jordan: Important dates, venues, vendors, dream plans
- * Alex: Contacts (separate service), communication preferences
- *
- * Designed to feel human, not database-like:
- * - "Remember I like Vanguard funds"
- * - "Peter, add Apple to my watchlist"
- * - "Maya, I always overspend at Target"
- * - "Jordan, my anniversary is June 15th"
- *
- * PERSISTENCE: stored in UserProfile.personaMemories, kept across sessions (Firestore/PostgreSQL).
+ * Persists per-persona memories (Ferni, Nayan, Peter, Maya, Jordan, Alex) in
+ * UserProfile.personaMemories across sessions (Firestore/PostgreSQL).
  */
 
 import { getProfileStore } from '../../memory/profile-store.js';
@@ -28,11 +14,14 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 // TYPES
 // ============================================================================
 
-export type PersonaId =
+type LegacyMemoryPersonaId =
   'jack-b' | 'nayan-patel' | 'peter-john' | 'spend-save' | 'event-planner' | 'comm-specialist';
 
 // Map persona IDs to profile field names
-const PERSONA_FIELD_MAP: Record<PersonaId, keyof NonNullable<UserProfile['personaMemories']>> = {
+const PERSONA_FIELD_MAP: Record<
+  LegacyMemoryPersonaId,
+  keyof NonNullable<UserProfile['personaMemories']>
+> = {
   'jack-b': 'jackie',
   'nayan-patel': 'bogle',
   'peter-john': 'peter',
@@ -60,7 +49,7 @@ interface BasePersonaMemoryEntry {
 export interface Memory {
   id: string;
   userId: string;
-  personaId: PersonaId;
+  personaId: LegacyMemoryPersonaId;
 
   // What's being remembered
   type: string; // Persona-specific types
@@ -291,7 +280,7 @@ async function loadMemoriesForUser(userId: string): Promise<void> {
 
       const personaId = Object.entries(PERSONA_FIELD_MAP).find(
         ([, v]) => v === personaKey
-      )?.[0] as PersonaId;
+      )?.[0] as LegacyMemoryPersonaId;
       if (!personaId) continue;
 
       for (const mem of memories) {
@@ -384,7 +373,7 @@ export async function saveMemoriesForUser(userId: string): Promise<void> {
  */
 export async function remember<T extends Memory>(
   userId: string,
-  personaId: PersonaId,
+  personaId: LegacyMemoryPersonaId,
   data: Omit<T, 'id' | 'userId' | 'personaId' | 'timesReferenced' | 'createdAt' | 'updatedAt'>
 ): Promise<T> {
   await loadMemoriesForUser(userId);
@@ -431,7 +420,7 @@ export async function remember<T extends Memory>(
  */
 export async function recall(
   userId: string,
-  personaId: PersonaId,
+  personaId: LegacyMemoryPersonaId,
   options?: {
     type?: string;
     sentiment?: Memory['sentiment'];
@@ -491,7 +480,7 @@ export async function recall(
  */
 export async function findMemory(
   userId: string,
-  personaId: PersonaId,
+  personaId: LegacyMemoryPersonaId,
   nameOrTicker: string
 ): Promise<Memory | null> {
   await loadMemoriesForUser(userId);

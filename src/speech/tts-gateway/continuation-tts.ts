@@ -22,6 +22,7 @@ import {
   findFirstWordEnd,
   isShortVocativeOpening,
 } from './chunk-boundary.js';
+import { isIncompleteShortOpening } from '../output-control/false-start-guard.js';
 import { leadSilenceTrimEnabled, trimLeadingSilence } from './lead-silence.js';
 import { decideEmotion, STABLE_EMOTIONS } from './director/emotion.js';
 import { withFallingVocative } from './name-intonation.js';
@@ -47,6 +48,8 @@ import { flagOn } from '../../config/env-flag.js';
 // between turns; only the measured-stable set reaches Cartesia (#180).
 const STABLE = new Set<string>(STABLE_EMOTIONS);
 const stable = (e?: string): string | undefined => (e && STABLE.has(e) ? e : undefined);
+const needsOpeningGrace = (opening: string): boolean =>
+  isShortVocativeOpening(opening) || isIncompleteShortOpening(opening);
 
 /** The first piece may be a clause (see findFirstChunkEnd): start talking sooner. */
 const MIN_FIRST_CHUNK = 12;
@@ -264,8 +267,8 @@ export function createContinuationTTS(opts: ContinuationOptions): NodeReadableSt
           const end =
             findFirstWordEnd(buffer, MIN_FIRST_CHUNK) ??
             findFirstWordEnd(buffer, MIN_EXPIRED_FIRST_CHUNK);
-          // Give a bare opening vocative ("Hey Seth, ") one bounded grace wait so the next word joins it.
-          if (end !== null && !vocativeGraceUsed && isShortVocativeOpening(buffer.slice(0, end))) {
+          // Give a bare opening vocative ("Hey Seth, ") or <=2-word opener ("Ugh, puppy ") one grace wait.
+          if (end !== null && !vocativeGraceUsed && needsOpeningGrace(buffer.slice(0, end))) {
             vocativeGraceUsed = true;
             firstTextAt = Date.now() - Math.max(0, waitMs - Math.min(100, waitMs));
             continue;

@@ -47,23 +47,16 @@ export {
   // Type guards
   isUserIdLike,
   unsafeAsEventId,
-  unsafeAsGoalId,
-  unsafeAsMemoryId,
-  unsafeAsOrganizationId,
   unsafeAsPersonaId,
   unsafeAsRoomId,
-  unsafeAsSessionId,
   unsafeAsStripeCustomerId,
   unsafeAsStripeSubscriptionId,
   unsafeAsToolId,
-  // Unsafe coercion (use at system boundaries)
-  unsafeAsUserId,
   // Brand utility
   type Brand,
   type EventId,
   type GoalId,
   type MemoryId,
-  type OrganizationId,
   type PersonaId,
   type RoomId,
   type SessionId,
@@ -390,30 +383,6 @@ export {
   type OpenAPIPathItem,
   type OpenAPISchema,
 } from './openapi/index.js';
-
-// ============================================================================
-// FIRESTORE CONVERTERS
-// ============================================================================
-
-export {
-  convertDatesForFirestore,
-  convertDocuments,
-  convertTimestampsToDate,
-  createFirestoreConverter,
-  createGoalConverter,
-  createMemoryConverter,
-  createNestedUpdate,
-  createOrganizationConverter,
-  createPartialUpdate,
-  createSessionConverter,
-  createUserProfileConverter,
-  prepareBatchData,
-  safeParseFromFirestore,
-  toBrandedId,
-  validateForFirestore,
-  type ConverterOptions,
-  type FirestoreConverter,
-} from './firestore/index.js';
 
 // ============================================================================
 // DOMAIN-SPECIFIC TYPES (Re-exports for convenience)

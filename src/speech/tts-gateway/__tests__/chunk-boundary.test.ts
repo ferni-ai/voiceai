@@ -216,6 +216,14 @@ describe('findFirstChunkEnd', () => {
     expect(text.slice(0, findFirstChunkEnd(text, 12)!)).toBe('That is a great first idea. ');
   });
 
+  it('holds <=2-word non-terminal reaction fragments like "Ugh, puppy, " until the clause finishes', async () => {
+    const { findFirstChunkEnd } = await import('../chunk-boundary.js');
+    expect(findFirstChunkEnd('Ugh, puppy, ', 12)).toBeNull();
+    expect(findFirstChunkEnd('Ugh, puppy, that is rough. ', 12)).toBe(
+      'Ugh, puppy, that is rough. '.length
+    );
+  });
+
   it('identifies short vocative openings without catching questions or discourse words', async () => {
     const { isShortVocativeOpening } = await import('../chunk-boundary.js');
     for (const voc of [

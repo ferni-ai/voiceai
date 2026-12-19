@@ -340,7 +340,6 @@ pnpm vitest src/services/
 - `outreach/CLAUDE.md` - Outreach and delivery system
 
 ### Architecture Enforcement
-- `scripts/lint/architecture-boundaries.ts` - L60→L100 violation checker, file size auditor, duplicate filename finder
 - `scripts/create-reexport-shim.ts` - CLI tool for creating backward-compatible re-export shims
 
 ---

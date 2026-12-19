@@ -8,7 +8,7 @@
  *
  * @module services/seeds/earn
  */
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore } from '@google-cloud/firestore';
 import { isTeamByNeedEnabled } from '../../config/team-by-need-flag.js';
 import { isValidTimeZone } from '../../utils/time-zone.js';
 import { commitSeeds, prepareMoreSeeds, prepareSeeds, type SeedResult } from './ledger.js';

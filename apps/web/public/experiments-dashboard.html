@@ -738,88 +738,20 @@
         renderTemplates();
       } catch (error) {
         console.error('Failed to load experiment data:', error);
-        showError();
+        showError(error instanceof Error ? error.message : 'unavailable');
       }
     }
     
     async function fetchExperimentData() {
-      // Try to fetch from API, fall back to sample data
-      try {
-        const response = await fetch(`${API_BASE}/experiments/dashboard`, {
-          headers: { 'Accept': 'application/json' },
-        });
-        if (response.ok) {
-          const result = await response.json();
-          // API returns { success: true, data: {...} }
-          return result.data || result;
-        }
-      } catch (e) {
-        console.log('API not available, using sample data');
+      const response = await fetch(`${API_BASE}/experiments/dashboard`, {
+        headers: { 'Accept': 'application/json' },
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
-      
-      // Sample data for demonstration
-      return {
-        summary: {
-          total: 3,
-          running: 2,
-          concluded: 1,
-          draft: 0,
-          totalSamples: 247,
-          avgImprovement: 0.12
-        },
-        experiments: [
-          {
-            id: 'exp_ferni_1733471234567',
-            name: 'Humor Frequency Test',
-            personaId: 'ferni',
-            status: 'running',
-            hypothesis: 'More frequent light humor improves engagement',
-            trafficAllocation: 0.5,
-            minimumSampleSize: 100,
-            currentSamples: 87,
-            progress: 87,
-            controlEngagement: 0.62,
-            treatmentEngagement: 0.71,
-            improvement: 0.09,
-            startedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
-          },
-          {
-            id: 'exp_ferni_1733384834567',
-            name: 'Question Style Test',
-            personaId: 'ferni',
-            status: 'running',
-            hypothesis: 'Open-ended questions lead to deeper conversations',
-            trafficAllocation: 0.5,
-            minimumSampleSize: 100,
-            currentSamples: 45,
-            progress: 45,
-            controlEngagement: 0.58,
-            treatmentEngagement: 0.67,
-            improvement: 0.09,
-            startedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
-          },
-          {
-            id: 'exp_ferni_1733211234567',
-            name: 'Empathy Expression Test',
-            personaId: 'ferni',
-            status: 'concluded',
-            hypothesis: 'Explicit empathy statements increase satisfaction',
-            trafficAllocation: 0.5,
-            minimumSampleSize: 100,
-            currentSamples: 115,
-            progress: 100,
-            winner: 'treatment',
-            winnerConfidence: 0.94,
-            controlEngagement: 0.55,
-            treatmentEngagement: 0.70,
-            improvement: 0.15,
-            startedAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
-            endedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
-          }
-        ],
-        adjustments: [],
-        breakthroughs: []
-      };
+      const result = await response.json();
+      // API returns { success: true, data: {...} }
+      return result.data || result;
     }
     
     // ================================================================
@@ -1044,15 +976,21 @@
       }
     }
     
-    function showError() {
+    function showError(reason) {
+      document.getElementById('runningCount').textContent = '--';
+      document.getElementById('concludedCount').textContent = '--';
+      document.getElementById('totalSamples').textContent = '--';
+      document.getElementById('avgImprovement').textContent = '--';
+      const detail = reason ? ` (${escapeHtml(String(reason))})` : '';
       document.getElementById('experimentsList').innerHTML = `
-        <div class="empty-state">
+        <div class="empty-state" role="alert">
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="10"/>
             <path d="M12 8v4M12 16h.01"/>
           </svg>
-          <h3>Unable to load experiments</h3>
-          <p>Please check your connection and try again.</p>
+          <h3>Experiments unavailable${detail}</h3>
+          <p>Unable to reach the experiments API. No sample data is shown.</p>
+          <button type="button" class="refresh-btn" style="margin: var(--space-4) auto 0;" onclick="loadData()">Retry</button>
         </div>
       `;
     }
@@ -1062,9 +1000,12 @@
     // ================================================================
     
     function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
+      return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
     
     // ================================================================

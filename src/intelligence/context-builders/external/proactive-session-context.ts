@@ -20,7 +20,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   createHighInjection,
   type ContextBuilder,
@@ -343,7 +342,5 @@ export const proactiveSessionContextBuilder: ContextBuilder = {
     ];
   },
 };
-
-registerContextBuilder(proactiveSessionContextBuilder);
 
 export default proactiveSessionContextBuilder;
