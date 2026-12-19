@@ -9,6 +9,9 @@
  * @module OutreachCadence
  */
 
+import type { Env } from '../../config/env-flag.js';
+import { causalOutreachRestraintHold } from './frontier-outreach-gate.js';
+
 export type EngagementLevel = 'high' | 'medium' | 'low' | 'silent';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -84,12 +87,14 @@ export function unansweredCount(user: Record<string, unknown>): number {
 export function cadenceHold(
   user: Record<string, unknown>,
   level: EngagementLevel,
-  now = Date.now()
+  now = Date.now(),
+  env: Env = process.env
 ): string | null {
-  if (unansweredCount(user) >= MAX_UNANSWERED) return 'Unanswered limit reached';
+  const unanswered = unansweredCount(user);
+  if (unanswered >= MAX_UNANSWERED) return 'Unanswered limit reached';
   const lastOutreach = toTime(user.lastOutreachDate);
   if (lastOutreach !== undefined && now - lastOutreach < COOLDOWN_DAYS[level] * DAY_MS) {
     return 'Contacted recently';
   }
-  return null;
+  return causalOutreachRestraintHold(unanswered, level, lastTalkedAt(user), now, env);
 }
