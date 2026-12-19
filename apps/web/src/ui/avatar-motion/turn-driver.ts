@@ -141,8 +141,6 @@ export function createTurnDriver(targets: AvatarTargets, settleMs: number): Turn
 
   return {
     update(signals) {
-      // Instant 0ms barge-in when the caller starts speaking over Ferni
-      if (shown === 'ferni' && signals.userSpeaking) return show('user');
       const next = speakerFrom(signals);
       if (shown === null) return show(next); // first signal of a call: no flicker to filter
       if (next === shown) return clearTimer(); // a brief flip came back

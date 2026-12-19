@@ -2,13 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardPress } from '../../src/systems/micro-interactions.js';
 import { animateSpring, getPresetPhysics } from '../../src/systems/physics.js';
 import { haptics } from '../../src/utils/haptics.js';
-import {
-  createTurnDriver,
-  TURN_SETTLE_MS,
-  type AvatarTargets,
-} from '../../src/ui/avatar-motion/turn-driver.js';
+import { VoiceAnalyzer } from '../../src/services/voice-analyzer.service.js';
+import { audioService } from '../../src/services/audio.service.js';
 
-describe('Wave 3 physics stability, haptics, and 0 ms barge-in guarantees', () => {
+describe('Wave 3 physics stability, haptics, and audio buffer guarantees', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -67,34 +64,62 @@ describe('Wave 3 physics stability, haptics, and 0 ms barge-in guarantees', () =
     expect(seq[2]).toBeGreaterThanOrEqual(10);
   });
 
-  it('turn driver switches to caller with 0 ms delay on barge-in over Ferni', () => {
-    const targets: AvatarTargets = {
-      setAudioState: vi.fn(),
-      setSpeaking: vi.fn(),
-      setListening: vi.fn(),
-      setEyes: vi.fn(),
-      showThinking: vi.fn(),
-      hideThinking: vi.fn(),
-      setWaveSpeaking: vi.fn(),
-      setWaveListening: vi.fn(),
+  it('VoiceAnalyzer.stop() preserves caller-owned MediaStream tracks', async () => {
+    const trackStop = vi.fn();
+    const fakeStream = { getTracks: () => [{ stop: trackStop }] } as unknown as MediaStream;
+    const fakeAnalyser = {
+      fftSize: 256,
+      smoothingTimeConstant: 0.8,
+      frequencyBinCount: 128,
+      disconnect: vi.fn(),
+      getByteTimeDomainData: vi.fn(),
+      getByteFrequencyData: vi.fn(),
     };
-    const driver = createTurnDriver(targets, TURN_SETTLE_MS);
-    driver.update({
-      agentState: 'speaking',
-      userSpeaking: false,
-      userLevel: 0,
-      canInterrupt: true,
+    const fakeSource = { connect: vi.fn(), disconnect: vi.fn() };
+    const FakeAudioContext = vi.fn(function FakeAudioContextImpl() {
+      return {
+        createAnalyser: () => fakeAnalyser,
+        createMediaStreamSource: () => fakeSource,
+        close: vi.fn(),
+      };
     });
-    expect(driver.shown()).toBe('ferni');
+    vi.stubGlobal('AudioContext', FakeAudioContext);
 
-    // Caller speaks while LiveKit agentState is still 'speaking' -> immediate 0ms barge-in!
-    driver.update({
-      agentState: 'speaking',
-      userSpeaking: true,
-      userLevel: 0.6,
-      canInterrupt: true,
-    });
-    expect(driver.shown()).toBe('user');
-    expect(targets.setListening).toHaveBeenLastCalledWith(true);
+    const analyzer = new VoiceAnalyzer();
+    await analyzer.startFromStream(fakeStream);
+    analyzer.stop();
+
+    expect(trackStop).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('audioService.getCurrentVolume() reuses its pre-allocated frequency buffer across frames', () => {
+    const seenBuffers: Uint8Array[] = [];
+    const fakeAnalyser = {
+      frequencyBinCount: 64,
+      getByteFrequencyData: (buf: Uint8Array) => {
+        seenBuffers.push(buf);
+        buf.fill(80);
+      },
+    };
+    const svc = audioService as unknown as {
+      analyser: typeof fakeAnalyser | null;
+      freqBuffer: Uint8Array | null;
+    };
+    const prevAnalyser = svc.analyser;
+    const prevBuf = svc.freqBuffer;
+    svc.analyser = fakeAnalyser;
+    svc.freqBuffer = null;
+    try {
+      const v1 = audioService.getCurrentVolume();
+      const v2 = audioService.getCurrentVolume();
+      expect(v1).toBeGreaterThan(0);
+      expect(v2).toBe(v1);
+      expect(seenBuffers).toHaveLength(2);
+      expect(seenBuffers[0]).toBe(seenBuffers[1]);
+    } finally {
+      svc.analyser = prevAnalyser;
+      svc.freqBuffer = prevBuf;
+    }
   });
 });
