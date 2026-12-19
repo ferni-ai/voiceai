@@ -87,7 +87,7 @@ async function main(): Promise<void> {
     }
 
     // Process each user
-    const { collectAllMemories } = await import('../services/memory-lane/memory-collector.js');
+    const { collectAllMemories } = await import('../services/memory-lane/index.js');
 
     for (let i = 0; i < userIds.length; i++) {
       const userId = userIds[i];

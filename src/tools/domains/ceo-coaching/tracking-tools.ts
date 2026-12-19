@@ -16,7 +16,7 @@ import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { z } from 'zod';
 import { saveWin, logEnergy, logGratitude, saveJournalEntry, getEnergyTrend } from './storage.js';
-import { checkImmediateTrigger } from '../../../services/ceo-coaching/proactive-triggers.js';
+import { checkImmediateTrigger } from '../../../services/ceo-coaching/index.js';
 import { OWN_NOTE_REFUSAL, refuseOwnNote } from '../../utils/own-note.js';
 
 const log = getLogger();

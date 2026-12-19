@@ -213,6 +213,7 @@ export {
   signalSpontaneousThought,
   signalTopicWeightShift,
   signalVulnerability,
+  releaseHumanizationSignalEmitter,
   type ConversationRhythmPayload,
   type EmotionalArcPayload,
   type HumanizationSignalPayload,
