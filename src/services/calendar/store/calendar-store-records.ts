@@ -51,8 +51,9 @@ function generateEventId(): string {
   return `evt_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
 }
 
-function computeEndTime(startTime: Date, endTime?: Date, durationMinutes = 60): Date {
-  return endTime || new Date(startTime.getTime() + durationMinutes * 60 * 1000);
+function computeEndTime(startTime: Date, endTime?: Date, durationMinutes?: number): Date {
+  const mins = durationMinutes || 60;
+  return endTime || new Date(startTime.getTime() + mins * 60 * 1000);
 }
 
 export function buildNewCalendarEvent(
