@@ -1,105 +1,26 @@
-import CoreHaptics
 import FerniDesign
 import FerniKit
 import SwiftUI
 
-/// Continuous CoreHaptics breathing engine that translates inhale / hold / exhale
-/// phases into gentle organic tactile swells (suppressed on crisis, Reduce Motion, or opt-out).
-@MainActor
-final class BreathingHapticsPlayer {
-    private var engine: CHHapticEngine?
-    private var activePlayer: CHHapticPatternPlayer?
-
-    func play(phase: BreathingPattern.Phase, hadCrisis: Bool, reduceMotion: Bool, userOptedIn: Bool) {
-        guard BreathingPattern.allowsTactileHaptics(hadCrisis: hadCrisis, reduceMotion: reduceMotion, userOptedIn: userOptedIn),
-              CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
-            stop()
-            return
-        }
-        stopActivePlayer()
-        do {
-            let engine = try ensureEngine()
-            let duration = TimeInterval(max(1, phase.seconds))
-            let (startIntensity, endIntensity): (Float, Float) = switch phase.kind {
-            case .inhale: (0.18, 0.58)
-            case .hold: (0.28, 0.28)
-            case .exhale: (0.52, 0.12)
-            case .rest: (0.10, 0.10)
-            }
-            let event = CHHapticEvent(
-                eventType: .hapticContinuous,
-                parameters: [
-                    CHHapticEventParameter(parameterID: .hapticIntensity, value: startIntensity),
-                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.22),
-                ],
-                relativeTime: 0,
-                duration: duration
-            )
-            let curve = CHHapticParameterCurve(
-                parameterID: .hapticIntensityControl,
-                controlPoints: [
-                    .init(relativeTime: 0, value: startIntensity),
-                    .init(relativeTime: duration, value: endIntensity),
-                ],
-                relativeTime: 0
-            )
-            let pattern = try CHHapticPattern(events: [event], parameterCurves: [curve])
-            let player = try engine.makePlayer(with: pattern)
-            activePlayer = player
-            try player.start(atTime: CHHapticTimeImmediate)
-        } catch {
-            // Haptics are optional delight; reset cached engine so future phases can recover cleanly.
-            stop()
-        }
-    }
-
-    func stop() {
-        stopActivePlayer()
-        engine?.stop(completionHandler: nil)
-        engine = nil
-    }
-
-    private func stopActivePlayer() {
-        try? activePlayer?.stop(atTime: CHHapticTimeImmediate)
-        activePlayer = nil
-    }
-
-    private func ensureEngine() throws -> CHHapticEngine {
-        if let engine { return engine }
-        let created = try CHHapticEngine()
-        created.isAutoShutdownEnabled = true
-        created.stoppedHandler = { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.activePlayer = nil
-                self?.engine = nil
-            }
-        }
-        created.resetHandler = { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.activePlayer = nil
-                self?.engine = nil
-            }
-        }
-        try created.start()
-        engine = created
-        return created
-    }
-}
-
-/// Tactile breathing sanctuary sheet (#5380) syncing visual rhythm with optional CoreHaptics swells.
+/// Tactile breathing sanctuary sheet (#5380) syncing visual rhythm with optional
+/// CoreHaptics grounding waves routed through `CallFeedback` (`EmotionalHapticsGate` + `CoreHapticsPlayer`).
 struct BreathingSanctuaryView: View {
     @State var pattern: BreathingPattern
     let isCrisisActive: @MainActor () -> Bool
+    let playGroundingBreath: @MainActor (Bool) -> EmotionalHapticsDecision
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phaseIndex = 0
     @State private var isRunning = true
     @State private var hapticsOptIn = false
-    @State private var haptics = BreathingHapticsPlayer()
 
     private var currentPhase: BreathingPattern.Phase {
         let phases = pattern.phases
         return phases[phaseIndex % phases.count]
+    }
+
+    private var hapticsToggleDisabled: Bool {
+        isCrisisActive() || reduceMotion || !EmotionalHapticsFlag.isOn()
     }
 
     var body: some View {
@@ -112,7 +33,6 @@ struct BreathingSanctuaryView: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: pattern) { _, _ in
-                    haptics.stop()
                     phaseIndex = 0
                 }
 
@@ -139,20 +59,13 @@ struct BreathingSanctuaryView: View {
 
                 Toggle("Gentle tactile pulse", isOn: $hapticsOptIn)
                     .tint(FerniColor.accent)
-                    .disabled(isCrisisActive() || reduceMotion)
-                    .onChange(of: hapticsOptIn) { _, on in
-                        if !on { haptics.stop() }
-                    }
+                    .disabled(hapticsToggleDisabled)
                     .onChange(of: reduceMotion) { _, reduced in
-                        if reduced {
-                            hapticsOptIn = false
-                            haptics.stop()
-                        }
+                        if reduced { hapticsOptIn = false }
                     }
 
                 Button(isRunning ? "Pause" : "Resume") {
                     isRunning.toggle()
-                    if !isRunning { haptics.stop() }
                 }
                 .font(FerniType.button)
                 .tint(FerniColor.accent)
@@ -164,7 +77,7 @@ struct BreathingSanctuaryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { haptics.stop(); dismiss() }
+                    Button("Done") { dismiss() }
                 }
             }
             .task(id: "\(pattern.rawValue)-\(isRunning)-\(hapticsOptIn)-\(reduceMotion)") {
@@ -172,13 +85,14 @@ struct BreathingSanctuaryView: View {
                     let phase = currentPhase
                     let crisis = isCrisisActive()
                     if crisis && hapticsOptIn { hapticsOptIn = false }
-                    haptics.play(phase: phase, hadCrisis: crisis, reduceMotion: reduceMotion, userOptedIn: hapticsOptIn)
+                    if phase.kind == .inhale && hapticsOptIn && !reduceMotion && !crisis {
+                        _ = playGroundingBreath(true)
+                    }
                     try? await Task.sleep(for: .seconds(phase.seconds))
                     guard isRunning && !Task.isCancelled else { break }
                     phaseIndex = (phaseIndex + 1) % pattern.phases.count
                 }
             }
-            .onDisappear { haptics.stop() }
         }
     }
 

@@ -60,32 +60,4 @@ public enum BreathingPattern: String, CaseIterable, Identifiable, Equatable, Sen
              .init(kind: .exhale, seconds: 5, cue: "Breathe out")]
         }
     }
-
-    /// Maps `breathing_exercise` voice payloads using the same precedence as web (`technique` -> `purpose` -> `pattern`).
-    public static func from(technique: String? = nil, purpose: String? = nil, pattern: String? = nil) -> BreathingPattern {
-        switch technique?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "simple": return .relaxing
-        case "box": return .box
-        case "4-7-8": return .sleep
-        case "coherent": return .focus
-        default: break
-        }
-        switch purpose?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "calm": return .relaxing
-        case "presence": return .box
-        case "sleep": return .sleep
-        case "energize": return .focus
-        default: break
-        }
-        if let raw = pattern?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-           let parsed = BreathingPattern(rawValue: raw) {
-            return parsed
-        }
-        return .relaxing
-    }
-
-    /// Tactile CoreHaptics breathing swells require explicit opt-in and never play during crisis or Reduce Motion.
-    public static func allowsTactileHaptics(hadCrisis: Bool, reduceMotion: Bool, userOptedIn: Bool) -> Bool {
-        userOptedIn && !hadCrisis && !reduceMotion
-    }
 }

@@ -64,23 +64,13 @@ final class BreathingAndApprovalsTests: XCTestCase {
         """
     }
 
-    func testBreathingPatternMappingAndHapticSuppression() {
-        XCTAssertEqual(BreathingPattern.from(technique: "box"), .box)
-        XCTAssertEqual(BreathingPattern.from(technique: "4-7-8"), .sleep)
-        XCTAssertEqual(BreathingPattern.from(technique: "coherent"), .focus)
-        XCTAssertEqual(BreathingPattern.from(purpose: "sleep"), .sleep)
-        XCTAssertEqual(BreathingPattern.from(pattern: "box"), .box)
-        XCTAssertEqual(BreathingPattern.from(), .relaxing)
-
+    func testBreathingPatternsDefineNonEmptyPhasesAndCleanCopy() {
+        XCTAssertEqual(BreathingPattern.allCases.count, 4)
         for pattern in BreathingPattern.allCases {
             XCTAssertFalse(pattern.phases.isEmpty)
+            XCTAssertTrue(pattern.phases.allSatisfy { $0.seconds > 0 && !$0.cue.isEmpty })
             XCTAssertFalse(pattern.title.localizedCaseInsensitiveContains(" ai "))
         }
-
-        XCTAssertTrue(BreathingPattern.allowsTactileHaptics(hadCrisis: false, reduceMotion: false, userOptedIn: true))
-        XCTAssertFalse(BreathingPattern.allowsTactileHaptics(hadCrisis: true, reduceMotion: false, userOptedIn: true))
-        XCTAssertFalse(BreathingPattern.allowsTactileHaptics(hadCrisis: false, reduceMotion: true, userOptedIn: true))
-        XCTAssertFalse(BreathingPattern.allowsTactileHaptics(hadCrisis: false, reduceMotion: false, userOptedIn: false))
     }
 
     func testNativeApprovalsFlagAndURLParsing() {
@@ -106,22 +96,27 @@ final class BreathingAndApprovalsTests: XCTestCase {
 
         // 1. Refusing Face ID returns to .ready without sending POST.
         let clock1 = MutableClock(start)
-        let deniedStore = PendingActionStore(api: api, ownerCheck: FakeOwnerCheck(result: false), now: { clock1.now })
+        let deniedCheck = FakeOwnerCheck(result: false)
+        let deniedStore = PendingActionStore(api: api, ownerCheck: deniedCheck, now: { clock1.now })
         await deniedStore.load(actionID: validID)
-        clock1.advance(by: 0.5)
+        clock1.advance(by: 2.0)
         await deniedStore.decide(.approve)
-        XCTAssertFalse(server.recorded.contains { $0.method == "POST" })
-        clock1.advance(by: 1.5)
-        await deniedStore.decide(.approve)
+        XCTAssertEqual(deniedCheck.callCount, 1)
         XCTAssertFalse(server.recorded.contains { $0.method == "POST" })
         if case .ready = deniedStore.state {} else { XCTFail("Expected .ready after cancelled Face ID") }
 
-        // 2. Armed + Face ID confirmed sends exact actionHash.
+        // 2. Early approve at 0.5s is blocked even when owner check would succeed; armed at 2.0s sends exact actionHash.
         let clock2 = MutableClock(start)
-        let store = PendingActionStore(api: api, ownerCheck: FakeOwnerCheck(result: true), now: { clock2.now })
+        let armedCheck = FakeOwnerCheck(result: true)
+        let store = PendingActionStore(api: api, ownerCheck: armedCheck, now: { clock2.now })
         await store.load(actionID: validID)
-        clock2.advance(by: 2.0)
+        clock2.advance(by: 0.5)
         await store.decide(.approve)
+        XCTAssertEqual(armedCheck.callCount, 0)
+        XCTAssertFalse(server.recorded.contains { $0.method == "POST" })
+        clock2.advance(by: 1.5)
+        await store.decide(.approve)
+        XCTAssertEqual(armedCheck.callCount, 1)
         XCTAssertEqual(store.state, .completed("Approved. Ferni will take it from here."))
         let post = server.recorded.first { $0.method == "POST" }
         XCTAssertEqual(post?.path, "/api/pending-actions/\(validID)/decision")
