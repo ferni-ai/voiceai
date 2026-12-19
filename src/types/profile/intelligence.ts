@@ -6,33 +6,12 @@
  */
 
 import type { MoodState } from '../humanizing-types.js';
+import type { PerPersonaRelationshipData, PersonaRelationshipStage } from './shared-core-types.js';
+export type { PerPersonaRelationshipData, PersonaRelationshipStage };
 
 // ============================================================================
 // HUMANIZING STATE (Per-User Relationship Depth)
 // ============================================================================
-
-/**
- * Per-persona relationship stage
- */
-export type PersonaRelationshipStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor';
-
-/**
- * Detailed relationship data for a specific persona
- */
-export interface PerPersonaRelationshipData {
-  conversationCount: number;
-  totalMinutes: number;
-  keyMoments: Array<{
-    type: 'breakthrough' | 'vulnerability' | 'celebration' | 'support' | 'humor';
-    summary: string;
-    timestamp: Date;
-  }>;
-  storiesTold: string[];
-  vulnerabilityCount: number;
-  frequentTopics: string[];
-  lastInteraction?: Date;
-  firstInteraction?: Date;
-}
 
 /**
  * Humanizing state - makes personas feel like real relationships
@@ -93,13 +72,7 @@ export interface HumanizingState {
  * Cognitive style detected from interactions
  */
 export type CognitiveStyle =
-  | 'analytical'
-  | 'emotional'
-  | 'practical'
-  | 'narrative'
-  | 'systematic'
-  | 'intuitive'
-  | 'unknown';
+  'analytical' | 'emotional' | 'practical' | 'narrative' | 'systematic' | 'intuitive' | 'unknown';
 
 /**
  * Approach effectiveness tracking
