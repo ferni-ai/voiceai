@@ -148,15 +148,17 @@ export function fastYieldMinWords(
  *   inter-word pauses up to `MULTI_BURST_MAX_GAP_MS` (440 ms) and yield as soon as Burst 2
  *   reaches `SECOND_BURST_MIN_MS` (40 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (280 ms).
  */
-const SINGLE_BURST_CONFIRM_MS = 620;
+const SINGLE_BURST_CONFIRM_MS = 720;
 const ASSERTIVE_CONFIRM_MS = 220;
 const ASSERTIVE_RMS_DB = -18;
 const ASSERTIVE_MIN_ZCR = 0.045;
-// v34 WAV-calibrated consonant/fricative floor-take discrimination (live prod backchannels stay <= 0.0273 ZCR @ 48 kHz)
+// v37 16 kHz WAV-calibrated consonant/fricative floor-take discrimination:
+// live backchannels (Mm-hmm/Yeah/Uh-huh) stay <= 20 ms above 0.08 ZCR, while real interrupts
+// ("Wait, sorry...") deliver 80 ms of 0.18-0.29 ZCR right in the first 80 ms.
 const CONSONANT_RMS_DB = -30;
-const CONSONANT_MIN_ZCR = 0.055;
-const CONSONANT_CONFIRM_MS = 140;
-const CONSONANT_MIN_VOICED_MS = 260;
+const CONSONANT_MIN_ZCR = 0.08;
+const CONSONANT_CONFIRM_MS = 60;
+const CONSONANT_MIN_VOICED_MS = 220;
 const FIRST_BURST_MIN_MS = 120;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
